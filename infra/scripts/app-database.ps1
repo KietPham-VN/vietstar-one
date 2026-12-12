@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('worker', 'status', 'dead-letters', 'replay', 'integration', 'security', 'server', 'admin')]
+    [ValidateSet('worker', 'status', 'dead-letters', 'replay', 'skip', 'adopt-registry', 'integration', 'security', 'server', 'admin')]
     [string] $Action,
 
     [Parameter(Position = 1, ValueFromRemainingArguments)]
@@ -11,6 +11,27 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+
+# Application tasks use DATABASE_URL when the shell supplies one and otherwise
+# the local Terraform stack. The chosen target (never the credentials) is
+# printed to stderr before anything runs, so stdout stays machine-readable.
+function Write-DatabaseTarget([string] $Url, [string] $Source) {
+    $target = try {
+        $uri = [Uri] $Url
+        $port = if ($uri.Port -gt 0) { $uri.Port } else { 5432 }
+        "$($uri.Host):$port/$($uri.AbsolutePath.TrimStart('/'))"
+    } catch { '<unparseable URL>' }
+    [Console]::Error.WriteLine("Database target: $target ($Source)")
+}
+
+function Use-ApplicationDatabase {
+    if ($env:DATABASE_URL) {
+        Write-DatabaseTarget $env:DATABASE_URL 'DATABASE_URL from the environment'
+    } else {
+        $env:DATABASE_URL = Get-LocalDatabaseUrl
+        Write-DatabaseTarget $env:DATABASE_URL 'local Terraform stack'
+    }
+}
 
 function Get-LocalDatabaseUrl {
     $environment = Join-Path $PSScriptRoot '../terraform/environments/local'
@@ -41,13 +62,16 @@ function Set-LocalGarageEnvironment {
 
 function Get-TestDatabaseUrl {
     $database = $env:VIETSTAR_TEST_DATABASE_URL
+    $source = 'VIETSTAR_TEST_DATABASE_URL; tests create their own databases'
     if (-not $database) {
+        $source = 'local Terraform stack maintenance database; tests create their own databases'
         # The SQLx test harness creates separate databases. Use the local maintenance database
         # for its bookkeeping so the application's database stays untouched.
         $url = [UriBuilder]::new((Get-LocalDatabaseUrl))
         $url.Path = '/postgres'
         $database = $url.Uri.AbsoluteUri
     }
+    Write-DatabaseTarget $database $source
     return $database
 }
 
@@ -65,7 +89,7 @@ switch ($Action) {
         }
     }
     'server' {
-        if (-not $env:DATABASE_URL) { $env:DATABASE_URL = Get-LocalDatabaseUrl }
+        Use-ApplicationDatabase
         # Local Mailpit only accepts loopback SMTP; it is never a production mail provider.
         if (-not $env:VIETSTAR_SMTP_URL) { $env:VIETSTAR_SMTP_URL = 'smtp://127.0.0.1:11025' }
         if (-not $env:VIETSTAR_MAIL_FROM) { $env:VIETSTAR_MAIL_FROM = 'Vietstar One <no-reply@vietstar.test>' }
@@ -75,17 +99,19 @@ switch ($Action) {
         & cargo run --locked -p vietstar-server
     }
     'admin' {
-        if (-not $env:DATABASE_URL) { $env:DATABASE_URL = Get-LocalDatabaseUrl }
+        Use-ApplicationDatabase
         # Passwords are prompted for or read from stdin, never passed as arguments.
         & cargo run --locked --quiet -p vietstar-admin -- @Arguments
     }
     default {
-        if (-not $env:DATABASE_URL) { $env:DATABASE_URL = Get-LocalDatabaseUrl }
+        Use-ApplicationDatabase
         $workerArguments = switch ($Action) {
             'status' { @('--status') }
             'dead-letters' { @('--dead-letters') }
             # The worker refuses to change the queue unless the operator also passes --confirm.
             'replay' { @('--replay') + $Arguments }
+            'skip' { @('--skip') + $Arguments }
+            'adopt-registry' { @('--adopt-registry') + $Arguments }
             default { @() }
         }
         & cargo run --locked -p vietstar-worker -- @workerArguments

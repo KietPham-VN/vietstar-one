@@ -1,4 +1,5 @@
-﻿[toolchain]
-channel = "stable"
+[toolchain]
+# Pinned to the verified stable release; bump deliberately with a full task verify.
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

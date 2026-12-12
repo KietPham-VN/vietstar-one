@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - run: rustup show
+      - run: rustup toolchain install # the version pinned in rust-toolchain.toml
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
@@ -79,6 +79,22 @@ jobs:
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/ > "${RUNNER_TEMP}/grpcui.html"
           grep -Fq 'vietstar.system.v1.SystemService' "${RUNNER_TEMP}/grpcui.html"
 
+  supply-chain:
+    # RustSec advisories, licence allow-list, bans and sources (deny.toml).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install # the version pinned in rust-toolchain.toml
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: cargo-deny # exact version pinned in mise.toml
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo deny --locked check
+
   contracts-and-web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -101,6 +117,7 @@ jobs:
       - run: bun run --filter @vietstar/web lint
       - run: bun run --filter @vietstar/web test
       - run: bun run build:web # tsc -b followed by Vite
+      - run: bun run --filter @vietstar/web check:bundle # initial JavaScript budget, no staff code on the public entry
 
   web-e2e:
     # Browser flows, WCAG 2.1 AA (axe) and design-system checks against the
@@ -128,7 +145,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - run: rustup show
+      - run: rustup toolchain install # the version pinned in rust-toolchain.toml
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
@@ -205,7 +222,7 @@ jobs:
 
   infrastructure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -231,10 +248,45 @@ jobs:
         run: |
           task infra:up
           task infra:smoke
+      - name: Back up and verify restores into disposable resources
+        shell: bash
+        run: |
+          tf() { terraform -chdir=infra/terraform/environments/local output -json "$1"; }
+          container="$(tf containers | jq -r .postgres)"
+          user="$(tf postgres | jq -r .user)"
+          database="$(tf postgres | jq -r .database)"
+          # Give the fresh database the real schema (through the container's local socket).
+          for file in crates/database/migrations/*.sql; do
+            docker exec -i "$container" psql -U "$user" -d "$database" -v ON_ERROR_STOP=1 --single-transaction --quiet -f - < "$file"
+          done
+          # A few objects so the Garage recovery check compares real content.
+          credentials="$(tf credentials)"
+          VIETSTAR_GARAGE_ACCESS_KEY="$(jq -r .garage_access_key <<<"$credentials")"
+          VIETSTAR_GARAGE_SECRET_KEY="$(jq -r .garage_secret_key <<<"$credentials")"
+          echo "::add-mask::$VIETSTAR_GARAGE_SECRET_KEY"
+          export VIETSTAR_GARAGE_ACCESS_KEY VIETSTAR_GARAGE_SECRET_KEY
+          bun --no-env-file -e '
+            const client = new Bun.S3Client({ endpoint: "http://127.0.0.1:13900", region: "garage", bucket: "vietstar-assets",
+              accessKeyId: Bun.env.VIETSTAR_GARAGE_ACCESS_KEY, secretAccessKey: Bun.env.VIETSTAR_GARAGE_SECRET_KEY, virtualHostedStyle: false });
+            for (const size of [1, 4096, 300000]) await client.file(`ci-restore/${size}.bin`).write(crypto.getRandomValues(new Uint8Array(size)));'
+          unset VIETSTAR_GARAGE_ACCESS_KEY VIETSTAR_GARAGE_SECRET_KEY credentials
+          backups="$RUNNER_TEMP/backups"
+          task db:backup -- -Path "$backups/ci.dump"
+          test "$(stat -c %a "$backups/ci.dump")" = 600
+          task db:restore:verify -- -Path "$backups/ci.dump"
+          task infra:garage:backup -- -Path "$backups/garage"
+          test "$(stat -c %a "$backups/garage/meta.tar")" = 600
+          task infra:garage:restore:verify -- -Path "$backups/garage"
+          test -z "$(docker ps --all --quiet --filter name=vietstar-restore)"
+          test -z "$(docker volume ls --quiet --filter name=vietstar-restore)"
+          rm -rf "$backups"
       - name: Verify no Terraform drift
         env:
           TF_VAR_docker_host: unix:///var/run/docker.sock
-        run: terraform -chdir=infra/terraform/environments/local plan -input=false -detailed-exitcode
+        run: |
+          terraform -chdir=infra/terraform/environments/local plan -input=false -detailed-exitcode
+          task infra:plan | tee "$RUNNER_TEMP/plan.txt"
+          grep -F 'Plan summary: no changes' "$RUNNER_TEMP/plan.txt"
       - name: Verify stop, start and restart
         run: |
           task infra:stop

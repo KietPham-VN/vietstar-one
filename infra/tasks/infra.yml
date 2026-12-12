@@ -17,7 +17,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/local.ps1 validate
 
   plan:
-    desc: Preview Terraform changes
+    desc: Preview Terraform changes, report replacements and refuse volume or network deletion
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 plan
 
@@ -56,10 +56,25 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 restart
 
+  replace:
+    desc: Owner-approved replacement of one container, keeping its volumes (-Replace <address> -ConfirmReplace)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 replace {{.CLI_ARGS}}
+
   destroy:
-    desc: Request Terraform teardown with explicit confirmation
+    desc: Refuses while the protected data volumes exist; see docs/infrastructure/backup-and-recovery.md
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 destroy {{.CLI_ARGS}}
+
+  garage:backup:
+    desc: Online Garage backup (metadata snapshot plus data blocks) to an owner-only directory (-Path backups/garage-<date>)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 garage-backup {{.CLI_ARGS}}
+
+  garage:restore:verify:
+    desc: Restore a Garage backup into a disposable container and volumes, verify every object, then remove them (-Path <dir> [-Port 13910] [-Keep])
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 garage-restore-verify {{.CLI_ARGS}}
 
   smoke:
     desc: Verify the database, S3, email, proxy and Docker resources

@@ -1,0 +1,133 @@
+# Backup and recovery (local stack)
+
+This guide covers the data of the local Terraform stack: the PostgreSQL database `vietstar_one` in the volume `vietstar-one-local-postgres-data`, and the Garage object store in `vietstar-one-local-garage-meta` (metadata, keys, buckets) and `vietstar-one-local-garage-data` (object blocks). Run the tasks from the repository root with the mise tools on `PATH`. Names below assume the default prefix `vietstar-one-local`.
+
+## Handling backups
+
+Backups contain secrets. A database dump holds password hashes, sessions and every business record. A Garage backup holds the node key and the S3 secret keys stored in Garage's metadata.
+
+- The tasks write every backup file with owner-only permissions: mode `0600` in a `0700` directory on Linux, and an ACL with inheritance disabled that grants only the current user on Windows. They stage files in an owner-only directory first, so a backup is never readable by others, even briefly. Each task prints the permissions it applied.
+- Inside the repository, a backup path must be Git-ignored. The tasks check this with `git check-ignore` and refuse other paths. Use `backups/`, which `.gitignore` excludes along with `*.dump`. Paths outside the repository are allowed.
+- Never attach backups to tickets, CI artifacts or chat. Copy them only to access-controlled storage, together with a matching copy of `infra/terraform/environments/local/secrets.auto.tfvars.json` and the Terraform state (see [Local development](local-development.md#state-and-credentials)).
+- The tasks never print credentials. Credentials reach `psql`, `pg_dump`, Garage and the S3 client through environment variables or stdin, never through command arguments.
+
+## PostgreSQL
+
+### Back up
+
+```powershell
+task db:backup -- -Path backups/vietstar_one-2026-12-12.dump
+```
+
+The task runs `pg_dump --format=custom` inside the managed container and refuses an existing destination. It prints the database, size, permissions and duration.
+
+### Verify a backup without touching the database
+
+```powershell
+task db:restore:verify -- -Path backups/vietstar_one-2026-12-12.dump
+```
+
+The task creates a fresh database named `vietstar_restore_<UTC timestamp>` in the same PostgreSQL instance. It refuses `vietstar_one`, `vietstar_e2e`, `postgres` and the template databases. It restores the dump there with `pg_restore --single-transaction --exit-on-error`, without `--clean`, and compares the result with `vietstar_one`:
+
+| Check | How |
+| --- | --- |
+| Migration history | `_sqlx_migrations` version, SHA-384 checksum and success flag, row by row. |
+| Schema | `pg_dump --schema-only` of both databases, without comments, blank lines and the random `\restrict` keys. pg_dump output does not survive a round trip exactly: PostgreSQL re-parses CHECK and predicate expressions and drops redundant parentheses around nested `AND` groups. Lines that differ only in parentheses are listed by constraint name and accepted; any other difference fails. |
+| Data | Exact `count(*)` and an MD5 digest of the sorted row text, for every user table. |
+| Sequences | `last_value` of every sequence. |
+| Connectivity | An authenticated TCP query as the application role inside the container, and the host smoke query through the published loopback port. |
+| Application compatibility | Every applied migration must exist in `crates/database/migrations` with the same SHA-384 checksum that SQLx records. Repository migrations that the dump lacks are reported as pending. |
+
+Then it drops the disposable database. Pass `-Keep` to keep it for inspection, and drop it yourself afterwards. Verify promptly after the backup: the comparison is with the live database and fails if someone wrote to it in between. Never point the server or worker at a restored database while they use the live Garage bucket. The media sweep would treat the live bucket's objects as unreferenced (Phase 05.2 E-1).
+
+### Restore over the development database (destructive)
+
+```powershell
+task db:restore -- -Path backups/vietstar_one-2026-12-12.dump -ConfirmRestore
+```
+
+This restores with `--clean --if-exists --single-transaction` over `vietstar_one`. The task protects the restore in three ways:
+
+1. It reads the `_sqlx_migrations` rows from the dump (`pg_restore --data-only --table=_sqlx_migrations`). It refuses to run when the database has a newer migration than the dump. Restoring an older dump over a newer schema would leave tables of the newer migrations in place while the migration history claims otherwise, and SQLx would not reapply them. Restore an older dump into a disposable database instead, or recreate the database deliberately.
+2. Before it changes anything, it writes an automatic owner-only dump of the current database to `backups/pre-restore/<database>-<UTC timestamp>.dump` and prints the path.
+3. It prints the target before it acts.
+
+Recovery procedure:
+
+1. Stop `task dev:server`, `task dev:worker` and anything else that writes.
+2. Run `task db:restore:verify` on the dump you intend to restore.
+3. Run `task db:restore -- -Path <dump> -ConfirmRestore`.
+4. Run `task db:migrate:info` (and `task db:migrate` if the repository has newer migrations), then `task infra:smoke`.
+5. If the result is wrong, restore the printed pre-restore dump the same way.
+
+## Garage
+
+### Back up (online)
+
+```powershell
+task infra:garage:backup -- -Path backups/garage-2026-12-12
+```
+
+Garage keeps running. The task:
+
+1. Lists every object in `vietstar-assets` with the application key and records the key, size and SHA-256 of each.
+2. Runs `garage meta snapshot`, Garage 2.x's own online snapshot facility. It writes a consistent copy of the metadata database to `snapshots/<timestamp>/db.sqlite` in the metadata volume.
+3. In a throwaway helper container with both volumes mounted read-only (the cached `postgres:17.12-alpine3.24` image, no network), it archives the metadata directory with the snapshot in place of the live `db.sqlite` (`meta.tar`) and the data directory (`data.tar`).
+4. Lists the objects again and fails if anything changed during the backup.
+5. Writes `manifest.json` with the snapshot name, archive SHA-256 checksums and the object inventory, then removes the helper container.
+
+Data blocks are immutable and content-addressed. Every block the metadata snapshot references was written before the snapshot. Garage deletes a block only after its references are gone and a garbage-collection delay of several minutes has passed, so a copy taken right after the snapshot contains every referenced block. Extra blocks written after the snapshot are harmless.
+
+Each run leaves its snapshot directory in the live metadata volume (about 650 KiB each here). The task does not delete files from the live volume.
+
+### Verify a Garage backup on isolated resources
+
+```powershell
+task infra:garage:restore:verify -- -Path backups/garage-2026-12-12
+```
+
+The task checks the archive checksums against the manifest. It creates the volumes `vietstar-restore-garage-<timestamp>-meta` and `-data` and fills them from the archives through a throwaway loader container. It then starts `vietstar-restore-garage-<timestamp>` from `dxflrs/garage:v2.6.0` with the repository's `garage.toml`. This container gets a fresh RPC secret and admin token, joins the default bridge network instead of the Vietstar network, and publishes S3 on `127.0.0.1:13910` (`-Port` changes it). The task refuses an occupied port or the live port. Once the copy is healthy, the task lists and downloads every object with the application key. Keys, sizes and SHA-256 must match the manifest. This check also proves that the key, bucket and permissions were restored. Every disposable resource carries the label `io.vietstar-one.disposable=<name>`, and cleanup removes only containers and volumes with that exact label value. Pass `-Keep` to inspect them, and remove them yourself afterwards.
+
+### Recover the live Garage (owner only)
+
+Restoring into the live volumes destroys their current contents. The steps below were verified on disposable volumes only. Run them only with owner approval:
+
+1. Verify the backup with `task infra:garage:restore:verify`.
+2. If the current data might still be needed, take a fresh `task infra:garage:backup` while Garage is still running.
+3. Stop the server and worker, then stop Garage: `docker stop vietstar-one-local-garage`.
+4. Empty both volumes and extract `meta.tar` into the metadata volume and `data.tar` into the data volume, using a helper container that mounts them read-write.
+5. Start Garage with `task infra:up`, which also re-runs the bucket initialization. Then run `task infra:smoke` and open a product photo.
+
+### Consistent database and object snapshot
+
+The database references Garage objects (product photos). For a backup set that restores to a consistent state, take both at one quiesced point:
+
+1. Stop `task dev:server`, `task dev:worker` and any import or test process that writes to the database or the bucket. Infrastructure can keep running.
+2. `task db:backup -- -Path backups/<date>/vietstar_one.dump`
+3. `task infra:garage:backup -- -Path backups/<date>/garage`. It fails if objects change while it runs.
+4. Restart the application processes.
+5. Verify both: `task db:restore:verify -- -Path backups/<date>/vietstar_one.dump` and `task infra:garage:restore:verify -- -Path backups/<date>/garage`.
+
+Store the set together with matching copies of the secrets file and Terraform state.
+
+## Measured on 2026-12-12 (Windows 11, Docker Desktop)
+
+| Operation | Data | Duration (inside the task / whole task) |
+| --- | --- | --- |
+| `db:backup` | `vietstar_one`, 17 tables, 66 rows, 58.2 KiB dump | 0.7 s / 8.3 s |
+| `db:restore:verify` | restore 0.2 s; all checks passed (4 CHECK constraints differ only in redundant parentheses) | 2.0 s / 6.6 s |
+| `infra:garage:backup` | 28 objects (235 KiB), 675 KiB archives | 8.8 s / 12.7 s |
+| `infra:garage:restore:verify` | 28 of 28 objects match | 3.9 s / 15.6 s |
+
+The whole-task times include Terraform output reads, Docker ownership checks and the S3 inventory. CI repeats both verifications on every run against a fresh stack (`infrastructure` job). It applies the migrations and writes three random objects first.
+
+## Removing the local stack and its data
+
+The PostgreSQL and Garage volumes carry `lifecycle { prevent_destroy = true }`. Terraform refuses any plan that would destroy or replace them, and `task infra:destroy` stops with an explanation while they exist. `task infra:stop` stops the services and keeps all data. Deleting the data is deliberate and owner-only:
+
+1. Take and verify both backups as described above, and keep the secrets file and state with them.
+2. In a local, uncommitted edit, remove the `lifecycle` blocks from `infra/terraform/modules/postgres/main.tf` and `infra/terraform/modules/garage/main.tf`.
+3. Run `task infra:destroy -- -ConfirmDestroy` and review the plan Terraform prints.
+4. Revert the edit (`git checkout -- infra/terraform/modules`).
+
+Never use `docker volume rm` or `docker system prune` on these volumes.

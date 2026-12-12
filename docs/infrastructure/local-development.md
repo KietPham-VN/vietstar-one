@@ -6,10 +6,10 @@ Phase 01 manages the development dependencies described below. Run the Rust serv
 
 Use Docker Desktop in **Linux containers** mode on Windows, PowerShell 7.4 or newer (`pwsh`), Git, Rust through rustup, and mise. Linux with Docker Engine and PowerShell is also supported for infrastructure checks. You need permission to use your local Docker socket. Check `docker context show` and `docker info --format '{{.OSType}}'` before you start. The Docker Engine should be version 28.0 or newer for loopback-only Docker publishing. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
-The repository's mise configuration pins Terraform 1.17.3, Bun 1.4.5, Buf 1.76.0, protoc 37.0 and Task 3.55.0. The Terraform root pins the Docker Engine provider `kreuzwerker/docker` 4.7.0.
+The repository's mise configuration pins Terraform 1.17.3, Bun 1.4.5, Buf 1.76.0, protoc 37.0, Task 3.55.0, cargo-deny 0.22.3 and the PostgreSQL-only SQLx CLI 0.9.1 (built from crates.io with `--locked`). `rust-toolchain.toml` pins Rust 1.100.1 with rustfmt and Clippy; rustup installs it on first use. The Terraform root pins the Docker Engine provider `kreuzwerker/docker` 4.7.0.
 
 ```powershell
-mise install
+task install          # mise install, bun install --frozen-lockfile, cargo fetch --locked
 task infra:init
 task infra:validate
 task infra:plan
@@ -18,7 +18,9 @@ task infra:outputs
 task infra:smoke
 ```
 
-Run the commands from the repository root in a shell with the mise tools on `PATH`. If you use mise without shell activation, invoke the tasks with `mise exec -- task ...`.
+Run the commands from the repository root in a shell with the mise tools on `PATH`. If you use mise without shell activation, invoke the tasks with `mise exec -- task ...`. Tasks that need a tool check for it and name the `mise` step that installs it.
+
+`task verify` runs the CI gates locally, in the CI order: `cargo fmt --check`, `cargo check`/`clippy`/`test` with `--locked` including the `postgres-tests` feature builds, `cargo deny --locked check`, Buf lint/build/generate with a check that the generated clients are unchanged, the web type checks, lint, unit tests and build, and Terraform fmt/validate. Each part is also a task (`verify:rust`, `verify:deps`, `verify:contracts`, `verify:web`, `verify:infra`). The PostgreSQL suites (`task test:integration`, `task test:security`), `task test:e2e` and the infrastructure lifecycle checks need the running stack and stay separate.
 
 The environment lives under `infra/terraform/environments/local`. Set any machine-specific overrides in an ignored `local.auto.tfvars.json` in that directory. See `local.tfvars.example` for supported switches. The following example chooses a named Docker Desktop context and moves PostgreSQL to another loopback port. Keep overrides consistent for the life of the Terraform state.
 
@@ -64,17 +66,19 @@ On Docker Desktop, each of these upstreams uses `host.docker.internal`. Try nati
 | --- | --- |
 | `task infra:init` | Initialize the local Terraform root using the committed lockfile. |
 | `task infra:fmt` and `task infra:validate` | Format and validate Terraform. |
-| `task infra:plan` | Preview changes. |
-| `task infra:apply` | Apply a guarded plan, then initialize Garage. |
+| `task infra:plan` | Preview changes and print a summary per resource: create, update, or replace with Terraform's reason and the attributes that force it. Fails if any volume or the network would be deleted or replaced. |
+| `task infra:apply` | Apply a guarded plan, then initialize Garage. Refuses any plan that deletes or replaces a resource. |
+| `task infra:replace -- -Replace <address> -ConfirmReplace` | Owner-approved replacement of exactly one container (`module.{garage,caddy,mailpit,postgres}.docker_container.*`) with the same volume mounts. See the Garage section below. |
 | `task infra:up` | Start existing tracked containers and reconcile infrastructure. |
 | `task infra:status` and `task infra:logs` | Inspect project containers and recent logs. |
 | `task infra:outputs` | Print local endpoints without credentials. |
 | `task infra:stop` | Stop tracked containers and retain infrastructure state and data. |
 | `task infra:restart` | Restart tracked containers with existing volumes. |
 | `task infra:smoke` | Check database authentication and SQL, S3 object operations, SMTP and API retrieval, Caddy, Docker ownership and port bindings. |
-| `task infra:destroy -- -ConfirmDestroy` | Permanently remove the managed resources, including PostgreSQL and Garage data volumes. |
+| `task infra:destroy` | Refuses while the PostgreSQL and Garage data volumes exist: they carry `lifecycle { prevent_destroy = true }`. Use `task infra:stop` to stop the stack and keep the data. Deleting the data is an owner-only procedure in [Backup and recovery](backup-and-recovery.md#removing-the-local-stack-and-its-data). |
+| `task db:backup`, `task db:restore:verify`, `task infra:garage:backup`, `task infra:garage:restore:verify` | Backups and isolated restore checks, see [Backup and recovery](backup-and-recovery.md). |
 
-The tasks serialize operations within this checkout. Review `infra:plan` before requesting an apply. The normal Taskfile apply paths reject plans that delete or replace resources and refuse collisions with pre-existing Docker resources. The plan guard also verifies tracked storage and network ownership on the selected engine. A port, container image or rendered configuration change can require replacement after initial setup. Back up the affected data and review those changes before scheduling maintenance. Direct Docker or Terraform mutations bypass the Taskfile safeguards.
+The tasks serialize operations within this checkout. Review `infra:plan` before requesting an apply. The normal Taskfile apply paths reject plans that delete or replace resources and refuse collisions with pre-existing Docker resources; a planned container replacement is recognised as such (the existing container must be the one Terraform tracks) instead of being reported as a name collision. The plan guard also verifies tracked storage and network ownership on the selected engine. A port, container image or rendered configuration change can require replacement after initial setup. Back up the affected data and review those changes before scheduling maintenance. Direct Docker or Terraform mutations bypass the Taskfile safeguards.
 
 ### State and credentials
 
@@ -82,24 +86,30 @@ The first provisioning commands generate random local PostgreSQL and Garage cred
 
 Keep a matched backup of the state and the secret file. If Terraform state goes missing, pause provisioning, check the selected Docker context and recover state from the matching backup. If no suitable state backup exists, inventory and verify ownership of the existing resources before an owner-reviewed Terraform import. Reinitializing Terraform only reinstalls providers. Rotating PostgreSQL credentials on existing data requires a database password change. Editing the bootstrap variables alone cannot change the stored password.
 
-### SQLx migrations, database backup and restore
+### Which database a task uses
 
-Install the PostgreSQL-only SQLx CLI into the repository's ignored build directory. A compatible SQLx CLI on `PATH` also works.
+Every task that acts on a database prints its target (host, port and database name, never credentials) before it changes anything.
+
+- `db:*` and `infra:*` tasks always use the PostgreSQL of the local Terraform stack. If `DATABASE_URL` is set in the shell they ignore it and print a warning.
+- The application tasks (`dev:server`, `dev:worker`, `outbox:*`, `iam:*`) use `DATABASE_URL` when the shell sets it, otherwise the local stack, and print `Database target: <host>:<port>/<database> (<source>)` on stderr.
+- `test:integration` and `test:security` use `VIETSTAR_TEST_DATABASE_URL`, otherwise the local `postgres` maintenance database, and create a separate database per test.
+
+Check the printed target, especially when other projects run PostgreSQL on nearby ports.
+
+### SQLx migrations
+
+`mise install` builds the pinned SQLx CLI (`cargo:sqlx-cli` 0.9.1, PostgreSQL driver only) into the mise tool directory. The migration tasks look for `sqlx` on `PATH` and stop with an installation hint when it is missing.
 
 ```powershell
-cargo install sqlx-cli --version 0.9.1 --no-default-features --features postgres --root target/phase01-sqlx
 task db:migrate:info
 task db:migrate
 ```
 
-The tasks supply the local connection URL to SQLx and use `crates/database/migrations`. Phase 01 leaves this directory ready for future migrations.
+The tasks supply the local connection URL to SQLx through the environment and use `crates/database/migrations`.
 
-```powershell
-task db:backup -- -Path backups/dev.dump
-task db:restore -- -Path backups/dev.dump -ConfirmRestore
-```
+### Database and object-store backups
 
-The backup is a PostgreSQL custom-format dump from the managed container. Use a new destination file and keep dumps private. Restoring is destructive to matching database objects. Stop application writers and take a separate fresh dump before restoring. Restore into the matching local PostgreSQL environment and rerun migration status and the smoke tests afterward. Database dumps cover PostgreSQL data only. Keep a consistent copy of both Garage volumes for object-store recovery. Stop Garage before making a volume-level snapshot so its metadata and object data match.
+[Backup and recovery](backup-and-recovery.md) covers PostgreSQL dumps, verified restores into disposable databases, the destructive restore and its safeguards, Garage backups and their isolated recovery test, and the consistent combined snapshot.
 
 ## Troubleshooting
 
@@ -111,7 +121,7 @@ The backup is a PostgreSQL custom-format dump from the managed container. Use a 
 
 ### Garage container replacement after a line-ending change
 
-A container created from a checkout with CRLF line endings differs from the committed LF `garage.toml`, and Terraform plans `module.garage.docker_container.garage must be replaced` (ADR 0005). The configuration is otherwise identical, so the replacement is optional. Garage's data and keys are in the named volumes `vietstar-one-local-garage-meta` and `vietstar-one-local-garage-data`, which the replacement keeps (`remove_volumes = false`, volumes are separate resources). To reconcile when convenient:
+A container created from a checkout with CRLF line endings differs from the committed LF `garage.toml`, and `task infra:plan` reports `replace module.garage.docker_container.garage (reason: replace_because_cannot_update; forced by: upload)` (ADR 0005). The configuration is otherwise identical, so the replacement is optional. Garage's data and keys are in the named volumes `vietstar-one-local-garage-meta` and `vietstar-one-local-garage-data`. The replacement keeps them: the container sets `remove_volumes = false`, the volumes are separate resources with `prevent_destroy`, and the wrapper refuses a plan that touches any volume. Reconciling requires owner approval. When approved:
 
 1. Confirm the cause:
 
@@ -119,32 +129,25 @@ A container created from a checkout with CRLF line endings differs from the comm
    docker cp vietstar-one-local-garage:/etc/garage.toml $env:TEMP\garage.toml
    ```
 
-   The copy should differ from `infra/config/garage/garage.toml` only in line endings.
-2. Stop the server and anything else using the bucket. Back up anything you cannot recreate; product photographs are in the data volume.
-3. Save a targeted plan and read it:
+   The copy should differ from `infra/config/garage/garage.toml` only in line endings. `task infra:plan` must list this replacement as its only change.
+2. Stop the server, the worker and anything else using the bucket. Take a Garage backup and verify it on isolated resources (`task infra:garage:backup` and `task infra:garage:restore:verify`, see [Backup and recovery](backup-and-recovery.md)).
+3. Replace the container through the wrapper:
 
    ```powershell
-   terraform -chdir=infra/terraform/environments/local plan -target=module.garage -out garage.tfplan
+   task infra:replace -- -Replace module.garage.docker_container.garage -ConfirmReplace
    ```
 
-   It must replace only `module.garage.docker_container.garage`, with no `docker_volume` destroyed.
-4. Apply that saved plan:
-
-   ```powershell
-   terraform -chdir=infra/terraform/environments/local apply garage.tfplan
-   ```
-
-   Then delete `garage.tfplan`.
-5. Check the result:
-   - run `task infra:smoke`;
+   The wrapper pins the Docker endpoint, holds the operation lock, checks container, volume and network ownership, plans with `-replace` for that address only, and refuses the plan if it changes anything else, deletes a volume or the network, or changes the container's volume mounts. It then starts the stack and re-runs the Garage initialization.
+4. Check the result:
+   - run `task infra:plan` (expect no changes) and `task infra:smoke`;
    - start `task dev:server`;
    - open a published product photo to confirm that the existing objects are still served.
 
-Never use `-replace` on the volumes, `terraform destroy`, or `docker volume rm` for this.
+Never use `-replace` on the volumes, raw `terraform apply`, `terraform destroy`, or `docker volume rm` for this.
 - **Lock verification fails** — format and check the pinned provider update in a branch. Run `terraform providers lock -platform=windows_amd64 -platform=linux_amd64` inside the local root and review the lockfile diff.
 
 ## CI and future environments
 
-GitHub Actions checks Rust, Buf, TypeScript, the frontend build and Terraform. The integration job uses a dedicated disposable Linux runner with local Docker, fresh development credentials, and local state. It checks real service protocols and tests lifecycle operations and Terraform drift. It publishes no secrets or state.
+GitHub Actions checks Rust (with the pinned toolchain), the dependency policy (`cargo deny`), Buf, TypeScript, the frontend build and Terraform. The integration job uses a dedicated disposable Linux runner with local Docker, fresh development credentials, and local state. It checks real service protocols, takes a database dump and a Garage backup, verifies both by restoring into disposable resources (including the `0600` file mode), and tests lifecycle operations and Terraform drift through both raw Terraform and `task infra:plan`. It publishes no secrets, backups or state.
 
 Future staging and production environments should use distinct Terraform roots, locked remote state with encrypted storage and access control, and credentials managed by the deployment environment. Provision the state backend independently of managed application services. Mailpit, local HTTP and loopback port forwarding are specific to local development.

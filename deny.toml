@@ -1,0 +1,57 @@
+# cargo-deny policy: `cargo deny --locked check` (task verify, CI "supply-chain").
+# Every target is evaluated, so Windows, Linux and macOS dependencies all count.
+
+[graph]
+all-features = true
+
+[advisories]
+# RustSec advisory database. Vulnerabilities, unsound and unmaintained crates
+# fail the check; yanked versions in Cargo.lock fail as well. Any exception
+# must be listed in `ignore` with the advisory id and a reason.
+unmaintained = "all"
+yanked = "deny"
+ignore = [
+    # Unmaintained, not vulnerable; no maintained release exists. chrono is a
+    # direct dependency (server, database, catalog, identity) and also arrives
+    # through sqlx and object_store. Replacing it is tracked as a Rust
+    # follow-up (Phase 05.2 E-15); remove these entries when it lands.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; no safe upgrade, migration tracked" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime (via object_store) wraps chrono; no safe upgrade" },
+]
+
+[licenses]
+# The licences that the dependency graph actually uses (cargo deny list),
+# limited to permissive licences compatible with a proprietary application.
+# Add a licence only after review.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "deny"
+
+[licenses.private]
+# Workspace crates are `publish = false` and carry no licence field.
+ignore = true
+
+[bans]
+# Duplicate versions are reported for review but do not fail the build.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+# Only crates.io and the workspace itself; no git or alternate registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -11,11 +11,11 @@ tasks:
       - task --list
 
   install:
-    desc: Install project dependencies
+    desc: Install pinned tools and the locked Bun and Cargo dependencies
     cmds:
       - mise install
-      - bun install
-      - cargo fetch
+      - bun install --frozen-lockfile
+      - cargo fetch --locked
 
   dev:web:
     desc: Start frontend development server
@@ -24,7 +24,7 @@ tasks:
       - bun run --bun dev
 
   dev:server:
-    desc: Start the Rust server with identity on the local database and Mailpit
+    desc: Start the Rust server with identity on DATABASE_URL or the local database, and Mailpit
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 server
 
@@ -61,9 +61,19 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 dead-letters
 
   outbox:replay:
-    desc: Requeue one dead event (task outbox:replay -- <event-id> --confirm)
+    desc: "Requeue one dead event, audited (task outbox:replay -- <event-id> --reason '<why>' --confirm)"
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 replay {{.CLI_ARGS}}
+
+  outbox:skip:
+    desc: "Give up on one dead event so its aggregate moves on, audited (task outbox:skip -- <event-id> --reason '<why>' --confirm)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 skip {{.CLI_ARGS}}
+
+  outbox:adopt-registry:
+    desc: "Make this build's subscribers the shared outbox registry, audited; stop other workers first (task outbox:adopt-registry -- --confirm)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 adopt-registry {{.CLI_ARGS}}
 
   proto:generate:
     desc: Generate Protobuf clients
@@ -72,14 +82,65 @@ tasks:
       - buf generate
 
   check:
-    desc: Check workspace
+    desc: Quick workspace check (task verify runs every CI gate)
     cmds:
       - cargo fmt --all -- --check
-      - cargo check --workspace
-      - cargo clippy --workspace --all-targets -- -D warnings
+      - cargo check --locked --workspace
+      - cargo clippy --locked --workspace --all-targets -- -D warnings
       - buf lint
       - buf build
       - bun run build:web
+
+  verify:
+    desc: Run the CI gates locally (Rust, dependency policy, contracts, web, Terraform). PostgreSQL, E2E and infrastructure suites are separate tasks
+    cmds:
+      - task: verify:rust
+      - task: verify:deps
+      - task: verify:contracts
+      - task: verify:web
+      - task: verify:infra
+
+  verify:rust:
+    desc: CI Rust gates, including the postgres-tests feature builds (the tests that need PostgreSQL run in task test:integration and test:security)
+    cmds:
+      - cargo fmt --all -- --check
+      - cargo check --locked --workspace
+      - cargo clippy --locked --workspace --all-targets -- -D warnings
+      - cargo test --locked --workspace
+      - cargo clippy --locked -p vietstar-foundation-tests --features postgres-tests --all-targets -- -D warnings
+      - cargo clippy --locked -p vietstar-identity -p vietstar-catalog -p vietstar-transport-grpc --features vietstar-identity/postgres-tests,vietstar-catalog/postgres-tests,vietstar-transport-grpc/postgres-tests --all-targets -- -D warnings
+
+  verify:deps:
+    desc: Advisory, licence, ban and source policy (deny.toml)
+    cmds:
+      - cargo deny --locked check
+
+  verify:contracts:
+    desc: Buf lint and build, then check that generated clients are current
+    cmds:
+      - buf lint
+      - buf build
+      - buf generate
+      - git diff --exit-code -- packages/api-client/src/gen
+      - test -z "$(git status --porcelain -- packages/api-client/src/gen)"
+
+  verify:web:
+    desc: Frontend type checks, lint, unit tests and production build
+    cmds:
+      - bun install --frozen-lockfile
+      - bun run --filter @vietstar/ui typecheck
+      - bun run --filter @vietstar/ui lint
+      - bun run --filter @vietstar/web lint
+      - bun run --filter @vietstar/web test
+      - bun run build:web
+      - bun run --filter @vietstar/web check:bundle
+
+  verify:infra:
+    desc: Terraform formatting and validation
+    cmds:
+      - terraform fmt -check -recursive infra/terraform
+      - pwsh -NoProfile -File infra/scripts/local.ps1 init
+      - pwsh -NoProfile -File infra/scripts/local.ps1 validate
 
   test:
     desc: Run Rust tests

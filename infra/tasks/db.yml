@@ -1,22 +1,31 @@
 version: "3"
 
+# Every task here targets the PostgreSQL database of the local Terraform stack
+# and prints it before acting. An ambient DATABASE_URL is ignored (a warning
+# says so); the application tasks in the root Taskfile honour it instead.
+
 tasks:
   migrate:
-    desc: Run pending SQLx migrations against the local database
+    desc: Run pending SQLx migrations against the local database (needs sqlx from mise)
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 migrate
 
   migrate:info:
-    desc: Show SQLx migration status
+    desc: Show SQLx migration status of the local database
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 migrate-info
 
   backup:
-    desc: Write a PostgreSQL custom-format dump to the specified path
+    desc: Write an owner-only PostgreSQL custom-format dump (task db:backup -- -Path backups/dev.dump)
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 backup {{.CLI_ARGS}}
 
   restore:
-    desc: Restore a PostgreSQL dump with explicit confirmation
+    desc: Restore a dump over the local database after an automatic pre-restore dump (-Path <dump> -ConfirmRestore)
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 restore {{.CLI_ARGS}}
+
+  restore:verify:
+    desc: Restore a dump into a disposable vietstar_restore_* database, compare it with the local database, then drop it (-Path <dump> [-Keep])
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 restore-verify {{.CLI_ARGS}}

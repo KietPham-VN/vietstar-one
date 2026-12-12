@@ -7,6 +7,13 @@ resource "docker_volume" "garage" {
   for_each = toset(["meta", "data"])
   name     = "${var.name_prefix}-garage-${each.key}"
 
+  # Holds the only copy of local data: Terraform refuses any plan that would
+  # destroy or replace it. Removal is an owner-only procedure, see
+  # docs/infrastructure/backup-and-recovery.md.
+  lifecycle {
+    prevent_destroy = true
+  }
+
   dynamic "labels" {
     for_each = var.labels
     content {
