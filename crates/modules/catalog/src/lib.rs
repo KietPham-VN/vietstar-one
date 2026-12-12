@@ -143,7 +143,7 @@ impl Catalog {
     ) -> Result<C::Output, ApplicationError>
     where
         C: Command,
-        for<'h, 't> Handlers<'h>: CommandHandler<C, Tx<'t>>,
+        for<'t> Handlers: CommandHandler<C, Tx<'t>>,
     {
         self.run(context, command, None).await
     }
@@ -159,7 +159,7 @@ impl Catalog {
     ) -> Result<C::Output, ApplicationError>
     where
         C: Command,
-        for<'h, 't> Handlers<'h>: CommandHandler<C, Tx<'t>>,
+        for<'t> Handlers: CommandHandler<C, Tx<'t>>,
         C::Output: Serialize + DeserializeOwned,
     {
         let Actor::Principal(caller) = context.actor else {
@@ -182,9 +182,9 @@ impl Catalog {
     ) -> Result<C::Output, ApplicationError>
     where
         C: Command,
-        for<'h, 't> Handlers<'h>: CommandHandler<C, Tx<'t>>,
+        for<'t> Handlers: CommandHandler<C, Tx<'t>>,
     {
-        let handlers = Handlers { catalog: self };
+        let handlers = Handlers;
         let mut db_tx = self.pool.begin().await.map_err(database)?;
         let result: Result<C::Output, ApplicationError> = async {
             let tx = &mut db_tx;
@@ -242,10 +242,8 @@ struct Receipt<O> {
     decode: fn(serde_json::Value) -> Result<O, ApplicationError>,
 }
 
-pub(crate) struct Handlers<'a> {
-    #[allow(dead_code)]
-    catalog: &'a Catalog,
-}
+/// Command handlers; their state lives in the transaction and context.
+pub(crate) struct Handlers;
 
 pub(crate) fn database(error: sqlx::Error) -> ApplicationError {
     let sqlstate = error

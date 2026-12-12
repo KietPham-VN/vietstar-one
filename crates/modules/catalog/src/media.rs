@@ -7,7 +7,7 @@
 
 use bytes::Bytes;
 use image::{
-    DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb, RgbImage,
+    DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage,
     codecs::jpeg::JpegEncoder, imageops::FilterType,
 };
 use object_store::{ObjectStore, ObjectStoreExt, PutPayload, path::Path};
@@ -95,9 +95,11 @@ pub fn process(source: &[u8]) -> Result<ProcessedImage, ApplicationError> {
     if image.width().min(image.height()) < MIN_DIMENSION {
         return Err(ApplicationError::InvalidInput);
     }
-    let flat = DynamicImage::ImageRgb8(flatten(&image));
-    let display = fit(&flat, DISPLAY_EDGE);
-    let thumbnail = fit(&flat, THUMBNAIL_EDGE);
+    // Each step consumes its input, so at most one full-size copy is alive
+    // besides the resampler's working buffer. The thumbnail is derived from
+    // the display rendition, not from the full-size image again.
+    let display = fit(DynamicImage::ImageRgb8(flatten(image)), DISPLAY_EDGE);
+    let thumbnail = fit(display.clone(), THUMBNAIL_EDGE);
     Ok(ProcessedImage {
         width: display.width(),
         height: display.height(),
@@ -108,27 +110,36 @@ pub fn process(source: &[u8]) -> Result<ProcessedImage, ApplicationError> {
     })
 }
 
-/// Composites any transparency onto white.
-fn flatten(image: &DynamicImage) -> RgbImage {
+/// Composites any transparency onto white, reusing the decoded buffer.
+fn flatten(image: DynamicImage) -> RgbImage {
     if !image.color().has_alpha() {
-        return image.to_rgb8();
+        // No copy when the decoder already produced 8-bit RGB.
+        return image.into_rgb8();
     }
-    let rgba = image.to_rgba8();
-    RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
-        let [r, g, b, a] = rgba.get_pixel(x, y).0;
+    let rgba = image.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    let mut pixels = rgba.into_raw();
+    // Compact RGBA to RGB in place: pixel i is read from 4i before 3i is written.
+    for index in 0..pixels.len() / 4 {
+        let [r, g, b, a] = [0, 1, 2, 3].map(|offset| pixels[index * 4 + offset]);
         let alpha = u16::from(a);
         let blend = |channel: u8| {
             let value = (u16::from(channel) * alpha + 255 * (255 - alpha) + 127) / 255;
             u8::try_from(value).unwrap_or(u8::MAX)
         };
-        Rgb([blend(r), blend(g), blend(b)])
-    })
+        pixels[index * 3] = blend(r);
+        pixels[index * 3 + 1] = blend(g);
+        pixels[index * 3 + 2] = blend(b);
+    }
+    pixels.truncate(pixels.len() / 4 * 3);
+    pixels.shrink_to_fit();
+    RgbImage::from_raw(width, height, pixels).unwrap_or_else(|| RgbImage::new(width, height))
 }
 
 /// Scales down to fit a square of `edge` pixels; never scales up.
-fn fit(image: &DynamicImage, edge: u32) -> DynamicImage {
+fn fit(image: DynamicImage, edge: u32) -> DynamicImage {
     if image.width() <= edge && image.height() <= edge {
-        image.clone()
+        image
     } else {
         image.resize(edge, edge, FilterType::Lanczos3)
     }
@@ -189,28 +200,28 @@ impl MediaStore {
         }
     }
 
-    /// Every stored rendition: image ID (from the key) and last change. Keys
-    /// that do not follow the catalog layout are skipped.
-    pub async fn list(&self) -> Result<Vec<StoredObject>, ApplicationError> {
-        use futures_util::TryStreamExt;
-        let objects: Vec<_> = self
-            .store
+    /// Every stored rendition, streamed: image ID (from the key) and last
+    /// change. Keys that do not follow the catalog layout are skipped.
+    pub fn objects(
+        &self,
+    ) -> impl futures_util::Stream<Item = Result<StoredObject, ApplicationError>> + Send + '_ {
+        use futures_util::StreamExt;
+        self.store
             .list(Some(&Path::from(KEY_PREFIX)))
-            .try_collect()
-            .await
-            .map_err(storage)?;
-        Ok(objects
-            .into_iter()
-            .filter_map(|meta| {
-                let key = meta.location.to_string();
-                let image = image_of(&key)?;
-                Some(StoredObject {
-                    key,
-                    image,
-                    modified: meta.last_modified,
-                })
+            .filter_map(|meta| async move {
+                match meta {
+                    Err(error) => Some(Err(storage(error))),
+                    Ok(meta) => {
+                        let key = meta.location.to_string();
+                        let image = image_of(&key)?;
+                        Some(Ok(StoredObject {
+                            key,
+                            image,
+                            modified: meta.last_modified,
+                        }))
+                    }
+                }
             })
-            .collect())
     }
 
     /// Best effort: failures are logged and leave an orphaned object behind,

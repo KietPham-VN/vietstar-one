@@ -1038,3 +1038,217 @@ async fn the_media_sweep_removes_only_unreferenced_objects(pool: PgPool) -> Test
     );
     Ok(())
 }
+
+fn refused<T>(result: Result<T, ApplicationError>) {
+    assert_eq!(
+        result.map(|_| ()).unwrap_err(),
+        ApplicationError::PermissionDenied
+    );
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn writes_need_read_access_and_archiving_live_products_needs_publish(
+    pool: PgPool,
+) -> TestResult {
+    let h = harness(pool).await;
+    let product = h.create("falcon-f1").await;
+    let id = product.id.to_string();
+    // Every staff product command returns the whole product, drafts included.
+    let blind = h
+        .staff(
+            "catalog.blind",
+            &[
+                "catalog.products.create",
+                "catalog.products.update",
+                "catalog.products.archive",
+                "catalog.photos.manage",
+            ],
+        )
+        .await;
+    refused(
+        h.catalog
+            .create_product(&blind, &input("x-blind"), None)
+            .await,
+    );
+    refused(
+        h.catalog
+            .update_product(&blind, &id, product.version, &input("falcon-f1"))
+            .await,
+    );
+    refused(
+        h.catalog
+            .upload_image(&blind, &id, product.version, photo(), "", None)
+            .await,
+    );
+    refused(
+        h.catalog
+            .change_status(&blind, &id, product.version, Transition::Archive)
+            .await,
+    );
+
+    let archiver = h
+        .staff(
+            "catalog.archiver",
+            &["catalog.products.read", "catalog.products.archive"],
+        )
+        .await;
+    let live = h
+        .transition(&h.upload(&product, "").await, Transition::Publish)
+        .await;
+    // Archiving takes a live product off the website: that is publishing work.
+    refused(
+        h.catalog
+            .change_status(&archiver, &id, live.version, Transition::Archive)
+            .await,
+    );
+    let draft = h.transition(&live, Transition::Unpublish).await;
+    h.catalog
+        .change_status(&archiver, &id, draft.version, Transition::Archive)
+        .await?;
+    Ok(())
+}
+
+async fn intents(pool: &PgPool) -> sqlx::Result<i64> {
+    sqlx::query_scalar("SELECT count(*) FROM catalog_media_uploads")
+        .fetch_one(pool)
+        .await
+}
+
+async fn stored(media: &MediaStore) -> usize {
+    use futures_util::StreamExt;
+    media.objects().count().await
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn uploads_consume_their_intent_and_rejected_uploads_store_nothing(
+    pool: PgPool,
+) -> TestResult {
+    let h = harness(pool).await;
+    let product = h.create("intent").await;
+    let uploaded = h.upload(&product, "").await;
+    assert_eq!(intents(&h.pool).await?, 0);
+    assert_eq!(stored(&h.media).await, 2);
+    // A stale version, an archived product and a missing product are all
+    // refused before any processing slot, intent or object.
+    let id = product.id.to_string();
+    assert_eq!(
+        h.catalog
+            .upload_image(&h.admin, &id, product.version, photo(), "", None)
+            .await
+            .unwrap_err(),
+        ApplicationError::ConcurrencyConflict
+    );
+    let archived = h.transition(&uploaded, Transition::Archive).await;
+    assert_eq!(
+        h.catalog
+            .upload_image(&h.admin, &id, archived.version, photo(), "", None)
+            .await
+            .unwrap_err(),
+        ApplicationError::FailedPrecondition
+    );
+    assert_eq!(
+        h.catalog
+            .upload_image(
+                &h.admin,
+                &uuid::Uuid::now_v7().to_string(),
+                1,
+                photo(),
+                "",
+                None
+            )
+            .await
+            .unwrap_err(),
+        ApplicationError::NotFound
+    );
+    assert_eq!(intents(&h.pool).await?, 0);
+    assert_eq!(stored(&h.media).await, 2);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn live_upload_intents_protect_objects_until_they_expire(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let product = h.create("in-flight").await;
+    h.upload(&product, "").await;
+    // An upload that recorded its intent and stored its objects, but has not
+    // committed its image yet.
+    let image = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO catalog_media_uploads (image_id, product_id) VALUES ($1, $2)")
+        .bind(image)
+        .bind(product.id)
+        .execute(&h.pool)
+        .await?;
+    let keys = ImageKeys::new(product.id, image);
+    h.media.put(&keys.display, Bytes::from_static(b"x")).await?;
+    h.media
+        .put(&keys.thumbnail, Bytes::from_static(b"x"))
+        .await?;
+
+    let report = h
+        .catalog
+        .sweep_orphaned_media(std::time::Duration::ZERO)
+        .await?;
+    assert_eq!(
+        (report.scanned, report.deleted, report.expired_intents),
+        (4, 0, 0)
+    );
+    assert!(h.media.get(&keys.display).await?.is_some());
+
+    sqlx::query("UPDATE catalog_media_uploads SET created_at = created_at - INTERVAL '2 days'")
+        .execute(&h.pool)
+        .await?;
+    let report = h
+        .catalog
+        .sweep_orphaned_media(std::time::Duration::ZERO)
+        .await?;
+    assert_eq!(
+        (report.scanned, report.deleted, report.expired_intents),
+        (4, 2, 1)
+    );
+    assert!(h.media.get(&keys.display).await?.is_none());
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn the_sweep_refuses_a_database_that_records_no_photograph(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    // Storage holds renditions this (fresh, restored or mistaken) database
+    // knows nothing about.
+    let keys = ImageKeys::new(uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    h.media.put(&keys.display, Bytes::from_static(b"x")).await?;
+    assert_eq!(
+        h.catalog
+            .sweep_orphaned_media(std::time::Duration::ZERO)
+            .await
+            .unwrap_err(),
+        ApplicationError::FailedPrecondition
+    );
+    assert!(h.media.get(&keys.display).await?.is_some());
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn only_one_media_sweep_runs_at_a_time(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let mut other = h.pool.acquire().await?;
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(0x5653_4d45_4449_4131_i64)
+        .execute(&mut *other)
+        .await?;
+    let report = h
+        .catalog
+        .sweep_orphaned_media(std::time::Duration::ZERO)
+        .await?;
+    assert!(report.skipped);
+    sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(0x5653_4d45_4449_4131_i64)
+        .execute(&mut *other)
+        .await?;
+    assert!(
+        !h.catalog
+            .sweep_orphaned_media(std::time::Duration::ZERO)
+            .await?
+            .skipped
+    );
+    Ok(())
+}

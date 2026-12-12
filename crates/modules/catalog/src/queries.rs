@@ -39,7 +39,8 @@ pub struct PublishedEntry {
 
 /// A sitemap file holds at most 50,000 addresses; a few are kept for the
 /// website's own pages.
-pub const SITEMAP_PRODUCT_LIMIT: i64 = 49_000;
+/// Products per sitemap file, below the protocol's 50,000 URL limit.
+pub const SITEMAP_PAGE_SIZE: u32 = 40_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductPage {
@@ -139,14 +140,31 @@ impl Catalog {
             .ok_or(ApplicationError::NotFound)
     }
 
-    /// Every published product, most recently changed first, up to
-    /// [`SITEMAP_PRODUCT_LIMIT`].
-    pub async fn published_index(&self) -> Result<Vec<PublishedEntry>, ApplicationError> {
+    /// What the sitemap index lists: how many published products there are
+    /// and which categories have at least one.
+    pub async fn published_summary(&self) -> Result<(i64, Vec<String>), ApplicationError> {
+        let (count, categories): (i64, Vec<String>) = sqlx::query_as(
+            "SELECT count(*), COALESCE(array_agg(DISTINCT category ORDER BY category), '{}')
+             FROM catalog_products WHERE status = 'published'",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(database)?;
+        Ok((count, categories))
+    }
+
+    /// One sitemap file of published products, zero-based, in a stable
+    /// creation order so that pages do not shift as products change.
+    pub async fn published_index(
+        &self,
+        page: u32,
+    ) -> Result<Vec<PublishedEntry>, ApplicationError> {
         let rows: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
             "SELECT slug, updated_at FROM catalog_products WHERE status = 'published'
-             ORDER BY updated_at DESC, id DESC LIMIT $1",
+             ORDER BY id LIMIT $1 OFFSET $2",
         )
-        .bind(SITEMAP_PRODUCT_LIMIT)
+        .bind(i64::from(SITEMAP_PAGE_SIZE))
+        .bind(i64::from(page) * i64::from(SITEMAP_PAGE_SIZE))
         .fetch_all(&self.pool)
         .await
         .map_err(database)?;
