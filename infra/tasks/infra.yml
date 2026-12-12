@@ -1,0 +1,67 @@
+version: "3"
+
+tasks:
+  init:
+    desc: Initialize Terraform using the committed provider lockfile
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 init
+
+  fmt:
+    desc: Format the Terraform environment and modules
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 fmt
+
+  validate:
+    desc: Validate the local Terraform configuration
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 validate
+
+  plan:
+    desc: Preview Terraform changes
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 plan
+
+  apply:
+    desc: Apply guarded Terraform changes and initialize Garage
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 apply
+
+  status:
+    desc: Show Vietstar infrastructure container status
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 status
+
+  outputs:
+    desc: Show local endpoints without credentials
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 outputs
+
+  logs:
+    desc: Show recent Vietstar infrastructure logs
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 logs
+
+  up:
+    desc: Start and reconcile local infrastructure, then initialize Garage
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 up
+
+  stop:
+    desc: Stop Vietstar infrastructure and retain state and data
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 stop
+
+  restart:
+    desc: Restart Vietstar infrastructure and retain state and data
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 restart
+
+  destroy:
+    desc: Request Terraform teardown with explicit confirmation
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 destroy {{.CLI_ARGS}}
+
+  smoke:
+    desc: Verify the database, S3, email, proxy and Docker resources
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 smoke

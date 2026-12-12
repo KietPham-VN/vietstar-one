@@ -1,0 +1,11 @@
+# Copy only needed overrides to an ignored local variable file as documented.
+# The default environment uses the active Docker Desktop or Linux Docker context.
+# docker_context = "desktop-linux"
+# name_prefix = "vietstar-one-local-my-checkout"
+# postgres_port = 15433
+# garage_port = 13900
+# mailpit_smtp_port = 11025
+# mailpit_web_port = 18025
+# caddy_port = 8080
+# publish_postgres = false
+# caddy_native_routes = true

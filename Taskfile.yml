@@ -1,5 +1,9 @@
 ﻿version: "3"
 
+includes:
+  infra: ./infra/tasks/infra.yml
+  db: ./infra/tasks/db.yml
+
 tasks:
   default:
     cmds:

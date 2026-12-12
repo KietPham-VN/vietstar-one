@@ -1,0 +1,22 @@
+version: "3"
+
+tasks:
+  migrate:
+    desc: Run pending SQLx migrations against the local database
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 migrate
+
+  migrate:info:
+    desc: Show SQLx migration status
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 migrate-info
+
+  backup:
+    desc: Write a PostgreSQL custom-format dump to the specified path
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 backup {{.CLI_ARGS}}
+
+  restore:
+    desc: Restore a PostgreSQL dump with explicit confirmation
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/local.ps1 restore {{.CLI_ARGS}}

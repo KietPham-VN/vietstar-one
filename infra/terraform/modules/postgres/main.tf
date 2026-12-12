@@ -1,0 +1,98 @@
+resource "docker_image" "postgres" {
+  name         = "postgres:17.12-alpine3.24"
+  keep_locally = true
+}
+
+resource "docker_volume" "data" {
+  name = "${var.name_prefix}-postgres-data"
+
+  dynamic "labels" {
+    for_each = var.labels
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+}
+
+resource "docker_container" "postgres" {
+  name  = "${var.name_prefix}-postgres"
+  image = docker_image.postgres.image_id
+  start = true
+  # Local operations start owned containers and preserve intentional stops.
+  must_run       = false
+  restart        = "unless-stopped"
+  memory         = 384
+  memory_swap    = 768
+  shm_size       = 64
+  stop_timeout   = 60
+  wait           = true
+  wait_timeout   = 90
+  log_driver     = "local"
+  log_opts       = { max-size = "10m", max-file = "3" }
+  network_mode   = var.network_name
+  remove_volumes = false
+
+  env = [
+    "POSTGRES_DB=${var.database}",
+    "POSTGRES_USER=${var.user}",
+    "POSTGRES_PASSWORD=${var.password}",
+    "POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C.UTF-8 --auth-host=scram-sha-256",
+    "POSTGRES_HOST_AUTH_METHOD=scram-sha-256",
+  ]
+
+  command = [
+    "postgres",
+    "-c", "shared_buffers=64MB",
+    "-c", "max_connections=30",
+    "-c", "work_mem=2MB",
+    "-c", "maintenance_work_mem=32MB",
+  ]
+
+  mounts {
+    type   = "volume"
+    source = docker_volume.data.name
+    target = "/var/lib/postgresql/data"
+  }
+
+  networks_advanced {
+    name    = var.network_name
+    aliases = ["postgres"]
+  }
+
+  dynamic "ports" {
+    for_each = var.host_port == null ? [] : [var.host_port]
+    content {
+      internal = 5432
+      external = ports.value
+      ip       = var.host_ip
+    }
+  }
+
+  healthcheck {
+    test = [
+      "CMD-SHELL",
+      "PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -v ON_ERROR_STOP=1 -qAtc 'SELECT 1' >/dev/null",
+    ]
+    interval     = "5s"
+    timeout      = "3s"
+    retries      = 10
+    start_period = "10s"
+  }
+
+  dynamic "labels" {
+    for_each = var.labels
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+}
+
+output "container_name" {
+  value = docker_container.postgres.name
+}
+
+output "volume_name" {
+  value = docker_volume.data.name
+}

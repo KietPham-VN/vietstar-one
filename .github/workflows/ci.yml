@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --all -- --check
+      - run: cargo check --locked --workspace
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+
+  contracts-and-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun buf
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun install --frozen-lockfile
+      - run: buf lint
+      - run: buf build
+      - run: buf generate
+      - run: bun run build:web # tsc -b followed by Vite
+
+  infrastructure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: terraform task bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check formatting
+        run: terraform fmt -check -recursive infra/terraform
+      - name: Initialize and validate the local root
+        working-directory: infra/terraform/environments/local
+        run: |
+          terraform init -input=false -lockfile=readonly
+          terraform validate
+      - name: Verify Windows and Linux provider lock entries
+        working-directory: infra/terraform/environments/local
+        run: |
+          terraform providers lock -platform=windows_amd64 -platform=linux_amd64
+          git diff --exit-code -- .terraform.lock.hcl
+      - name: Provision and smoke test on the disposable runner
+        run: |
+          task infra:up
+          task infra:smoke
+      - name: Verify no Terraform drift
+        env:
+          TF_VAR_docker_host: unix:///var/run/docker.sock
+        run: terraform -chdir=infra/terraform/environments/local plan -input=false -detailed-exitcode
+      - name: Verify stop, start and restart
+        run: |
+          task infra:stop
+          task infra:up
+          task infra:restart
+          task infra:smoke

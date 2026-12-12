@@ -37,3 +37,16 @@ Thumbs.db
 # Private keys
 *.pem
 *.key
+
+# Terraform local state, generated plans, and secret inputs
+.terraform/
+*.tfstate*
+*.tfplan*
+*.plan
+*.tfvars
+*.tfvars.json
+*.tfvars.local
+crash.log
+crash.*.log
+local-operation.lock
+*.dump

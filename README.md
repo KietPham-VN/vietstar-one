@@ -64,6 +64,13 @@ Unified business management platform for Vietstar.
     task proto:generate
     task check
 
+## Local Infrastructure
+
+Terraform manages local PostgreSQL, Garage, Mailpit and Caddy. Run `task infra:up` to start the dependencies and `task infra:smoke` to verify them. Run the Rust and React applications on the host.
+
+- [Local infrastructure setup and operations](docs/infrastructure/local-development.md)
+- [ADR 0001 — Terraform owns local infrastructure](docs/adr/0001-terraform-local-infrastructure.md)
+
 ## License
 
 Proprietary. All rights reserved.
