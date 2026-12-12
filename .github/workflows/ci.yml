@@ -123,9 +123,6 @@ jobs:
         ports:
           - 1025/tcp
           - 8025/tcp
-    env:
-      DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-      MAILPIT_URL: http://127.0.0.1:${{ job.services.mailpit.ports[8025] }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -144,6 +141,8 @@ jobs:
       - run: cargo build --locked -p vietstar-server -p vietstar-admin
       - name: Apply migrations to the disposable database
         shell: bash
+        env:
+          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: |
           for file in crates/database/migrations/*.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$file"
@@ -151,6 +150,8 @@ jobs:
       - name: Bootstrap the E2E administrator and run the browser suite
         shell: bash
         env:
+          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          MAILPIT_URL: http://127.0.0.1:${{ job.services.mailpit.ports[8025] }}
           VIETSTAR_SMTP_URL: smtp://127.0.0.1:${{ job.services.mailpit.ports[1025] }}
           VIETSTAR_MAIL_FROM: Vietstar One <no-reply@vietstar.test>
           VIETSTAR_APP_BASE_URL: http://localhost:5173
