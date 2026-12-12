@@ -15,7 +15,7 @@ Tracked checklist for `phase-05.2-system-stabilization.md`. Findings come from f
 
 **Status:** fixed (with its regression test or measurement), documented (limitation kept, with justification in the ADR), deferred (real but out of scope for stabilisation; reason below), owner (needs an owner decision).
 
-Each row gives the evidence and root cause in short form. The full analysis is in the commit messages and ADR 0006.
+Each row gives the evidence and root cause in short form. The full analysis is in the commit messages and in ADRs 0002, 0003 and 0005, which were updated in this phase.
 
 ## T — Transaction integrity
 
@@ -38,7 +38,7 @@ Each row gives the evidence and root cause in short form. The full analysis is i
 | A-9 | low | performance | outbox worker | Poll delay after every batch, even a full one (≈4 events/s). | No delay after a full batch | fixed |
 | A-10 | low | performance | outbox claim | Claim query shape at large backlogs. | Bounded by A-4/A-5 retention; measured | documented |
 | A-11 | low | reliability | identity runner | `debug_assert!` drops identity events in release builds. | Return `Internal` if a handler records events | fixed |
-| A-12 | low | verification | idempotency | No defects. No concurrent cleanup-vs-duplicate test; catalog queries bypass `QueryHandler`. | Test added; query path documented | documented |
+| A-12 | low | verification | idempotency | No defects. No concurrent cleanup-vs-duplicate test; catalog queries bypass `QueryHandler`. | Gap kept: covered only in part by `expired_receipts_can_be_reused_and_cleaned_without_removing_active_receipts`. Cleanup deletes only expired receipts, and a duplicate within the lifetime finds its receipt by primary key | documented |
 | A-13 | medium | verification | outbox tests | Not covered: handler timeout, early commit then error, stale `finish`, multi-consumer replay, registry mismatch, retention, more than two versions with retries. | PostgreSQL regression tests | fixed |
 | A-14 | low | debt | workspace | `crates/messaging` is the `cargo new` template. | Remove | fixed |
 
@@ -77,13 +77,13 @@ Each row gives the evidence and root cause in short form. The full analysis is i
 | C-11 | medium | reliability | Peak memory per 50 MP job ≈ 0.5–0.75 GB. | `into_rgb8`, drop early, thumbnail from the display rendition; measured | fixed |
 | C-12 | low | verification | No medium rendition. | Evaluated | deferred |
 | C-13 | medium | defect | Unknown paths, trailing slashes and missing files return 200 with the app shell. | 404 + `noindex` for unknown paths; 301 for trailing slashes; staff routes 200 `noindex` | fixed |
-| C-14 | medium | reliability | No cache policy on build output; no compression. | Hashed assets immutable; shell `no-cache`; gzip/br | fixed |
+| C-14 | medium | reliability | No cache policy on build output; no compression. | Hashed assets immutable, other build files 1 h, shell `no-cache`; compression delegated to the TLS proxy (Caddy `encode`, ADR 0005) | fixed |
 | C-15 | medium | defect | Sitemap silently drops products beyond 49,000; category pages missing. | Sitemap index with paged product sitemaps and category pages | fixed |
 | C-16 | low | limitation | Crawlable catalog lists 48 products with no pagination. | `?page=N` links in server-rendered pages | documented |
 | C-17 | low | defect | `robots.txt` disallows a non-route and omits `/profile`, `/sessions`. | Fixed; `X-Robots-Tag: noindex` on the staff shell | fixed |
 | C-18 | low | limitation | Server-rendered content is Vietnamese only; React replaces it (no hydration). | Hydration rejected; trade-offs documented | documented |
 | C-19 | low | debt | `#[allow(dead_code)]` field in catalog `Handlers`. | Removed | fixed |
-| C-20 | low | verification | No handler-level tests for `/media`; gRPC-Web catalog path covered only by E2E. | Tests added | fixed |
+| C-20 | low | verification | No handler-level tests for `/media`; gRPC-Web catalog path covered only by E2E. | `/media` handler test added (ETag, 304, cache headers); the gRPC-Web catalog path stays covered by E2E | fixed |
 
 ## D — Frontend and E2E
 
@@ -126,7 +126,7 @@ Each row gives the evidence and root cause in short form. The full analysis is i
 | E-12 | low | verification | No local task mirrors CI. | `task verify` | fixed |
 | E-13 | — | — | Exit codes and credential handling sound. | — | n/a |
 | E-14 | medium | reliability | Rust toolchain unpinned (`stable`). | Pinned | fixed |
-| E-15 | medium | verification | No advisory, licence or source checks. | `cargo deny` locally and in CI | fixed |
+| E-15 | medium | verification | No advisory, licence or source checks. | `cargo deny` locally and in CI. Two informational advisories (chrono, humantime) are ignored with chains, risk, blocker and review date in `docs/security/dependency-advisories.md` | fixed |
 | E-16 | low | verification | No Windows CI; no `buf breaking`. | Evaluated | deferred |
 | E-17 | medium | defect | `RUST_LOG` ignored (no `env-filter`). | `EnvFilter` | fixed |
 | E-18 | medium | reliability | Health is static; a misconfigured server reports healthy. | `/api/readyz` and gRPC health from real checks | fixed |
@@ -144,12 +144,29 @@ Each row gives the evidence and root cause in short form. The full analysis is i
 - **E-16 (Windows CI, `buf breaking`):** there is no published API consumer yet, and a Windows runner doubles CI time.
 - **E-22 (workspace dependency inheritance):** a mechanical edit of every manifest with no behaviour change. The duplicate crate versions come from upstream crates (`cargo deny` reports them as warnings).
 
-## Owner decisions
+## Owner decisions and closure (2026-12-12)
 
-- **Garage container replacement: done 2026-12-12 with owner approval.** The server and worker were stopped first. A fresh backup of 52 objects was restored into disposable volumes and verified before the change. The replacement went through `task infra:replace`, and no volume was touched. Afterwards `task infra:plan` reports no changes, `task infra:smoke` passes, and all 52 live objects match the backup manifest by key, size and SHA-256.
-- **Unmaintained-crate advisories:** `deny.toml` ignores RUSTSEC-2026-0543 (chrono 0.4.46) and RUSTSEC-2026-0542 (humantime 2.4.0, through object_store). Neither has a fixed release.
-- **Backups:** the backups written by the verification runs are in `backups/phase-05.2/`. They contain secrets: keep them in protected storage or delete them.
-- **Garage snapshots:** each Garage backup leaves a metadata snapshot of about 650 KiB in the live volume (three so far).
+- **Garage container replacement: done with owner approval.**
+  - The server and worker were stopped first.
+  - A fresh backup of 52 objects was restored into disposable volumes and verified before the change.
+  - The replacement went through `task infra:replace`, and no volume was touched.
+  - Afterwards `task infra:plan` reports no changes, `task infra:smoke` passes, and all 52 live objects match the backup manifest by key, size and SHA-256.
+- **Unmaintained-crate advisories: external blocker, documented.**
+  - Both are informational and required by `object_store` 0.14.2, the newest release. humantime has no direct use.
+  - Moving our own chrono use to `time` was evaluated and deferred. It would not remove either advisory, it would add five crates, and it would need RFC 3339 adapters to keep stored receipts and cursors readable.
+  - Details and the 2027-03-12 review date: `docs/security/dependency-advisories.md`.
+- **Backups: sealed and verified; deleting the plaintext copies is an owner decision.**
+  - Never committed: `/backups/` is Git-ignored, and `git log --all` contains no backup, dump, state or key file.
+  - Every backup is sealed with age 1.4.0 (`task backup:seal`). The identity sits outside the repository at `~/.config/vietstar-one/`, owner-only. It needs an offline copy.
+  - Every sealed file was opened into an isolated directory and is byte-identical to its plaintext original.
+  - The Garage set taken before the replacement restored 52/52 objects on disposable volumes.
+  - A fresh database dump went through dump → seal → open → `db:restore:verify` with identical migrations (11), data (19 tables, 69 rows) and schema. The disposable database was dropped and the decrypted copies deleted.
+  - The plaintext originals remain in `backups/` until the owner deletes them.
+  - Encryption and retention policy: `docs/infrastructure/backup-and-recovery.md`.
+- **Garage snapshots: two exist, not three as reported earlier.**
+  - Garage keeps the two newest metadata snapshots and deletes older ones itself. At 16:27:42 the backup taken before the replacement rotated out the oldest snapshot. No snapshot was deleted manually.
+  - The remaining `2026-12-12T13:48:37Z` and `2026-12-12T16:27:42Z` are each preserved in a sealed backup (`garage-20261212`, `garage-pre-replace`).
+  - Policy: no manual deletion; durable retention lives in the sealed backups.
 
 ## Performance baseline (measured 2026-12-12, local Windows 11 workstation)
 
