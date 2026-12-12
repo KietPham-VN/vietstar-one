@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test'
+import { adminCredentials, createActivatedUser, expectDashboard, login, text, uniqueUsername } from './support'
+
+test('assigning a role grants access and removing it revokes access on the next request', async ({ page, browser }) => {
+  const admin = adminCredentials()
+  await login(page, admin.identifier, admin.password)
+  await expectDashboard(page)
+
+  // Admin creates a role that can read users.
+  const roleName = uniqueUsername('e2e-role')
+  await page.goto('/admin/roles/new')
+  await page.getByLabel(text.fields.name, { exact: true }).fill(roleName)
+  await page.getByLabel(/identity\.users\.read/).check()
+  await page.getByRole('button', { name: text.roles.editor.create }).click()
+  await expect(page).toHaveURL(/\/admin\/roles\/[^/]+$/)
+
+  const user = await createActivatedUser(page, browser, 'e2e-role-user')
+
+  // Assign the role.
+  await page.goto(`/admin/users/${user.id}`)
+  await page.getByRole('tab', { name: text.ui.userDetail.tabAccess }).click()
+  await page.getByLabel(text.fields.role, { exact: true }).selectOption({ label: roleName })
+  await page.getByRole('button', { name: text.users.assignments.assign }).click()
+  await expect(page.getByText(text.users.assignments.assigned)).toBeVisible()
+  await expect(page.getByRole('link', { name: roleName })).toBeVisible()
+
+  // The user now sees the user administration.
+  const userContext = await browser.newContext()
+  const userPage = await userContext.newPage()
+  await login(userPage, user.username, user.password)
+  await expectDashboard(userPage)
+  await expect(userPage.getByRole('link', { name: text.nav.users }).first()).toBeVisible()
+  await userPage.goto('/admin/users')
+  await expect(userPage.getByRole('heading', { level: 1, name: text.users.title })).toBeVisible()
+  await expect(userPage.getByTestId('permission-denied')).toHaveCount(0)
+
+  // Remove the assignment.
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: roleName }) })
+  await row.getByRole('button', { name: text.users.assignments.remove }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: text.users.assignments.remove }).click()
+  await expect(page.getByRole('link', { name: roleName })).toHaveCount(0)
+
+  // The next request reflects the revocation.
+  await userPage.goto('/admin/users')
+  await expect(userPage.getByTestId('permission-denied')).toBeVisible()
+  await expect(userPage.getByRole('link', { name: text.nav.users })).toHaveCount(0)
+  await userContext.close()
+})

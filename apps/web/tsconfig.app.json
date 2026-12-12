@@ -19,7 +19,9 @@
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "erasableSyntaxOnly": true,
+    /* Off because protoc-gen-es emits TypeScript enums (UserStatus, ScopeKind, ...)
+       into the generated sources this project compiles; Vite/Oxc transform them. */
+    "erasableSyntaxOnly": false,
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"]
