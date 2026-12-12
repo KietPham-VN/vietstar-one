@@ -285,7 +285,7 @@ function Get-ChangeKind($Change) {
 }
 
 function Write-PlanReport($Plan) {
-    $changes = Get-ResourceChanges $Plan
+    $changes = @(Get-ResourceChanges $Plan) # an empty result unrolls to $null
     if (-not $changes.Count) {
         Write-Host 'Plan summary: no changes. The local infrastructure matches the configuration.'
         return
