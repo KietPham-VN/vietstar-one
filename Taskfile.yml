@@ -1,0 +1,55 @@
+﻿version: "3"
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  install:
+    desc: Install project dependencies
+    cmds:
+      - mise install
+      - bun install
+      - cargo fetch
+
+  dev:web:
+    desc: Start frontend development server
+    dir: apps/web
+    cmds:
+      - bun run --bun dev
+
+  dev:server:
+    desc: Start Rust server
+    cmds:
+      - cargo run -p vietstar-server
+
+  dev:worker:
+    desc: Start background worker
+    cmds:
+      - cargo run -p vietstar-worker
+
+  proto:generate:
+    desc: Generate Protobuf clients
+    cmds:
+      - buf lint
+      - buf generate
+
+  check:
+    desc: Check workspace
+    cmds:
+      - cargo fmt --all -- --check
+      - cargo check --workspace
+      - cargo clippy --workspace --all-targets -- -D warnings
+      - buf lint
+      - bun run build:web
+
+  test:
+    desc: Run Rust tests
+    cmds:
+      - cargo test --workspace
+
+  build:
+    desc: Build production artifacts
+    cmds:
+      - cargo build --workspace --release
+      - bun run build:web

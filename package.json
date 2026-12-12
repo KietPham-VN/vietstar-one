@@ -1,0 +1,20 @@
+{
+  "name": "vietstar-one",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "bun run --filter @vietstar/web dev",
+    "build:web": "bun run --filter @vietstar/web build",
+    "proto:generate": "buf generate",
+    "proto:lint": "buf lint"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@bufbuild/protoc-gen-es": "^2.17.0",
+    "@playwright/test": "^1.66.0"
+  }
+}

@@ -1,0 +1,14 @@
+﻿syntax = "proto3";
+
+package vietstar.system.v1;
+
+service SystemService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {
+  string message = 1;
+  string version = 2;
+}

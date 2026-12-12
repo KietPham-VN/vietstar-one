@@ -1,0 +1,39 @@
+﻿# Rust
+/target/
+**/*.rs.bk
+
+# JavaScript / TypeScript
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Testing
+playwright-report/
+test-results/
+
+# Logs
+*.log
+logs/
+
+# IDE
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Local infrastructure data
+/data/
+/backups/
+/secrets/
+
+# Private keys
+*.pem
+*.key

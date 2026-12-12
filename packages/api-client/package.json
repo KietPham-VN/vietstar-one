@@ -1,0 +1,9 @@
+{
+    "private": true,
+    "name": "@vietstar/api-client",
+    "version": "0.1.0",
+    "type": "module",
+    "dependencies": {
+        "@bufbuild/protobuf": "^2.17.0"
+    }
+}

@@ -1,0 +1,28 @@
+﻿[workspace]
+resolver = "3"
+members = [
+    "apps/server",
+    "apps/worker",
+    "crates/modules/*",
+    "crates/shared-kernel",
+    "crates/database",
+    "crates/outbox",
+    "crates/messaging",
+    "crates/idempotency",
+    "crates/observability",
+    "crates/transport-grpc",
+    "crates/transport-http",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+debug = 1
