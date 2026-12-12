@@ -17,6 +17,11 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup show
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: protoc bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -24,6 +29,20 @@ jobs:
       - run: cargo check --locked --workspace
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - name: Verify gRPC-Web and HTTP through Vite
+        run: |
+          bun install --frozen-lockfile
+          cargo build --locked -p vietstar-server
+          target/debug/vietstar-server &
+          server_pid=$!
+          (
+            cd apps/web
+            exec bun ./node_modules/vite/bin/vite.js --host 127.0.0.1 --strictPort
+          ) &
+          vite_pid=$!
+          trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --max-time 3 http://127.0.0.1:5173/api/healthz
+          bun run --filter @vietstar/web smoke:rpc http://127.0.0.1:5173
 
   contracts-and-web:
     runs-on: ubuntu-24.04
@@ -41,6 +60,8 @@ jobs:
       - run: buf lint
       - run: buf build
       - run: buf generate
+      - run: git diff --exit-code -- packages/api-client/src/gen
+      - run: bun run --filter @vietstar/web test
       - run: bun run build:web # tsc -b followed by Vite
 
   infrastructure:

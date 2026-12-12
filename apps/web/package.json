@@ -7,7 +7,9 @@
         "dev": "vite",
         "build": "tsc -b && vite build",
         "lint": "oxlint",
-        "preview": "vite preview"
+        "preview": "vite preview",
+        "test": "vitest run",
+        "smoke:rpc": "bun scripts/rpc-smoke.ts"
     },
     "dependencies": {
         "@bufbuild/protobuf": "^2.17.0",
@@ -24,7 +26,8 @@
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-i18next": "^18.0.3",
-        "zod": "^4.6.7"
+        "zod": "^4.6.7",
+        "@vietstar/api-client": "workspace:*"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.3.5",

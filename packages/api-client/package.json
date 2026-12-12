@@ -5,5 +5,8 @@
     "type": "module",
     "dependencies": {
         "@bufbuild/protobuf": "^2.17.0"
+    },
+    "exports": {
+        "./system": "./src/gen/vietstar/system/v1/system_pb.ts"
     }
 }

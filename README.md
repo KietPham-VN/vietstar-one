@@ -71,6 +71,13 @@ Terraform manages local PostgreSQL, Garage, Mailpit and Caddy. Run `task infra:u
 - [Local infrastructure setup and operations](docs/infrastructure/local-development.md)
 - [ADR 0001 — Terraform owns local infrastructure](docs/adr/0001-terraform-local-infrastructure.md)
 
+## gRPC and gRPC-Web
+
+Run `task dev:server` and `task dev:web` in separate terminals. Open
+`http://localhost:5173` to check the server connection, or run `task rpc:smoke`.
+See the [gRPC development guide](docs/infrastructure/grpc-development.md) for
+contract generation, native clients, and proxy configuration.
+
 ## License
 
 Proprietary. All rights reserved.

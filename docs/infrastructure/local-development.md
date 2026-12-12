@@ -1,6 +1,6 @@
 # Local development infrastructure
 
-Phase 01 manages the development dependencies described below. Run the Rust server, Rust worker and React frontend directly on the development host using `task dev:server`, `task dev:worker` and `task dev:web`. The application entry points remain skeletons.
+Phase 01 manages the development dependencies described below. Run the Rust server, Rust worker and React frontend directly on the development host using `task dev:server`, `task dev:worker` and `task dev:web`. The [gRPC development guide](grpc-development.md) covers the server and browser connection check.
 
 ## Prerequisites and setup
 

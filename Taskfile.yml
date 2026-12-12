@@ -45,12 +45,23 @@ tasks:
       - cargo check --workspace
       - cargo clippy --workspace --all-targets -- -D warnings
       - buf lint
+      - buf build
       - bun run build:web
 
   test:
     desc: Run Rust tests
     cmds:
       - cargo test --workspace
+
+  test:web:
+    desc: Run frontend tests
+    cmds:
+      - bun run --filter @vietstar/web test
+
+  rpc:smoke:
+    desc: Verify HTTP health and gRPC-Web through the running frontend proxy
+    cmds:
+      - bun run --filter @vietstar/web smoke:rpc {{.CLI_ARGS}}
 
   build:
     desc: Build production artifacts
