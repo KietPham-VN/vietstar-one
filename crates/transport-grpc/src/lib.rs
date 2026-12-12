@@ -6,6 +6,7 @@ use tonic_web::GrpcWebLayer;
 
 mod application_status;
 mod catalog_services;
+mod detach;
 mod identity_services;
 mod web_security;
 pub use application_status::application_status;
@@ -201,6 +202,7 @@ pub async fn serve_with(
         .timeout(REQUEST_TIMEOUT)
         .layer(web_security::TransportMarkerLayer)
         .layer(GrpcWebLayer::new())
+        .layer(detach::DetachLayer::new(detach::MAX_RUNNING_HANDLERS))
         .add_service(SystemServiceServer::new(System))
         .add_service(health)
         .add_optional_service(reflection)

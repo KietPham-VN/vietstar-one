@@ -11,7 +11,7 @@ http = "1"
 ipnet = "2"
 prost = "0.14"
 prost-types = "0.14"
-tokio = { version = "1.54.2", features = ["net"] }
+tokio = { version = "1.54.2", features = ["net", "rt", "sync"] }
 tokio-stream = { version = "0.1", features = ["net"] }
 tonic = "0.14"
 tonic-health = "0.14"
