@@ -8,6 +8,22 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request supersedes the older run. Runs on main
+# are never cancelled: every commit on main gets its own verdict, which the
+# release workflow requires before it publishes that commit.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: "0"
+  # Cache keys for target/: Cargo 1.100 stores artifacts as
+  # target/debug/build/<crate>/<hash>/, which Swatinem/rust-cache 2.9 does not
+  # recognise (it pruned them and every run rebuilt ~180 crates). rust-cache
+  # now keeps only ~/.cargo; target/ is cached whole and saved from main when
+  # the dependency set changes. Cargo's fingerprints decide what is reused.
+  TARGET_CACHE_VERSION: v1
+
 jobs:
   rust:
     runs-on: ubuntu-24.04
@@ -36,29 +52,30 @@ jobs:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
         with:
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Restore build artifacts
+        id: target-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: target-${{ env.TARGET_CACHE_VERSION }}-rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: target-${{ env.TARGET_CACHE_VERSION }}-rust-${{ runner.os }}-
       - run: cargo fmt --all -- --check
-      - run: cargo check --locked --workspace
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
-      - run: cargo clippy --locked -p vietstar-foundation-tests --features postgres-tests --all-targets -- -D warnings
-      - run: cargo clippy --locked -p vietstar-identity -p vietstar-catalog -p vietstar-transport-grpc --features vietstar-identity/postgres-tests,vietstar-catalog/postgres-tests,vietstar-transport-grpc/postgres-tests --all-targets -- -D warnings
-      - name: Verify the application foundation on PostgreSQL
+      # One feature set for every step, so dependencies compile once per mode.
+      # The postgres-tests features only enable test targets.
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Check the default feature set as well
+        run: cargo check --locked --workspace --all-targets
+      - name: Unit tests and PostgreSQL integration tests (foundation, identity, catalog, authorization, transport security)
         env:
           DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-        run: cargo test --locked -p vietstar-foundation-tests --features postgres-tests --test foundation
-      - name: Verify identity, catalog, authorization and transport security on PostgreSQL
-        env:
-          DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-        run: |
-          cargo test --locked -p vietstar-identity --features postgres-tests
-          cargo test --locked -p vietstar-catalog --features postgres-tests
-          cargo test --locked -p vietstar-transport-grpc --features postgres-tests
+        run: cargo test --locked --workspace --all-features
       - name: Verify gRPC-Web, native diagnostics and HTTP
         shell: bash
         run: |
           bun install --frozen-lockfile
-          cargo build --locked -p vietstar-server
+          cargo build --locked --workspace --all-features --bins
           VIETSTAR_GRPC_REFLECTION=1 target/debug/vietstar-server &
           server_pid=$!
           (
@@ -78,6 +95,12 @@ jobs:
           trap 'kill "$server_pid" "$vite_pid" "$ui_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/ > "${RUNNER_TEMP}/grpcui.html"
           grep -Fq 'vietstar.system.v1.SystemService' "${RUNNER_TEMP}/grpcui.html"
+      - name: Save build artifacts
+        if: github.ref == 'refs/heads/main' && steps.target-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.target-cache.outputs.cache-primary-key }}
 
   supply-chain:
     # RustSec advisories, licence allow-list, bans and sources (deny.toml).
@@ -153,10 +176,34 @@ jobs:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
         with:
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Restore build artifacts
+        id: target-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: target-${{ env.TARGET_CACHE_VERSION }}-e2e-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: target-${{ env.TARGET_CACHE_VERSION }}-e2e-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: bun x playwright install --with-deps chromium
-      - run: cargo build --locked -p vietstar-server -p vietstar-admin
+      - name: Build the server and admin tool while Chromium installs
+        shell: bash
+        run: |
+          # The browser install is mostly apt and downloads; the build is CPU.
+          bun x playwright install --with-deps chromium > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
+          install_pid=$!
+          cargo build --locked -p vietstar-server -p vietstar-admin
+          if ! wait "$install_pid"; then
+            cat "$RUNNER_TEMP/playwright-install.log"
+            exit 1
+          fi
+          tail -n 3 "$RUNNER_TEMP/playwright-install.log"
+      - name: Save build artifacts
+        if: github.ref == 'refs/heads/main' && steps.target-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.target-cache.outputs.cache-primary-key }}
       - name: Apply migrations to the disposable database
         shell: bash
         env:
@@ -219,6 +266,18 @@ jobs:
           trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-all-errors --max-time 3 http://127.0.0.1:5173/api/healthz
           E2E_BASE_URL=http://localhost:5173 bun run --filter @vietstar/web test:e2e
+      - name: Keep failure screenshots
+        # Screenshots and page snapshots only: traces would contain the
+        # run's administrator password and session cookie.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            apps/web/e2e/test-results/**/*.png
+            apps/web/e2e/test-results/**/error-context.md
+          retention-days: 14
+          if-no-files-found: ignore
 
   infrastructure:
     runs-on: ubuntu-24.04
