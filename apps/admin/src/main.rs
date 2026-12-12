@@ -92,7 +92,10 @@ fn read_password(from_stdin: bool) -> Result<String, AdminError> {
 
 #[tokio::main]
 async fn main() -> Result<(), AdminError> {
-    tracing_subscriber::fmt().with_writer(io::stderr).init();
+    tracing_subscriber::fmt()
+        .with_writer(io::stderr)
+        .with_env_filter(log_filter())
+        .init();
     let options = parse(std::env::args().skip(1).collect())?;
     let database_url =
         std::env::var("DATABASE_URL").map_err(|_| invalid("DATABASE_URL is required"))?;
@@ -177,4 +180,10 @@ async fn run(
         _ => return Err(invalid(USAGE)),
     }
     Ok(())
+}
+
+/// `RUST_LOG` directives, `info` when unset or invalid.
+fn log_filter() -> tracing_subscriber::EnvFilter {
+    tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"))
 }

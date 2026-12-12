@@ -59,9 +59,14 @@ Node.js server or Next.js.
 - HTTP status: an unknown, draft or archived product returns **404** with
   `noindex`. Searches and condition filters are `noindex, follow`. A category
   page is canonical on its own.
-- `/sitemap.xml` lists the three site pages and every **published** product
-  with `lastmod`. `/robots.txt` allows the website, disallows the staff
-  portal, `/api/` and gRPC paths, and points at the sitemap.
+- `/sitemap.xml` is a sitemap index (Phase 05.2). It lists
+  `/sitemaps/pages.xml`, which holds the three site pages and every category
+  page with a published product, and one `/sitemaps/products-{n}.xml` per
+  40,000 published products in creation order, each with `lastmod`. There is
+  no upper limit on the number of products.
+- `/robots.txt` allows the website and disallows the staff portal (the same
+  path list the server uses for `noindex`), `/api/` and gRPC paths. It
+  points at the sitemap.
 - Text from the database is HTML-escaped. JSON-LD escapes `<`, `>` and `&`,
   so stored text cannot close the script element. Unit tests cover hostile
   names and descriptions.
@@ -78,6 +83,21 @@ Node.js server or Next.js.
     - other files from the build;
     - `index.html` for staff routes.
   - Caddy then forwards everything except gRPC-Web to the HTTP listener.
+  - Since Phase 05.2, in this mode:
+    - Unknown paths return **404** with the application document and
+      `X-Robots-Tag: noindex`.
+    - Staff routes return 200 with `noindex`.
+    - A trailing slash redirects (301) to the address without it.
+    - Directories are never listed.
+  - **Caching:** hashed build files are `immutable` for a year, other build
+    files are cached for an hour, and HTML documents are `no-cache`.
+  - **Headers:** every HTML response carries a content security policy:
+    - scripts only from the origin, plus the SHA-256 of each inline script
+      in the built `index.html` (the theme bootstrap), computed at start;
+    - `frame-ancestors 'none'`;
+    - `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy: no-referrer`.
+  - **Compression** is left to the TLS-terminating proxy (Caddy `encode`),
+    which must be configured with the production deployment.
 - **Client navigation:** `useDocumentMeta` keeps the title, description,
   canonical URL and preview tags in step as visitors move between pages. It
   removes the server's structured data once it describes a different page.
@@ -87,9 +107,12 @@ Node.js server or Next.js.
 - The server-rendered content is Vietnamese only. The English UI exists only
   client-side.
 - The React app replaces the content on start (no hydration).
-- Unknown non-product paths return the application document with status 200;
-  the client shows its not-found page.
-- The sitemap holds at most 49,000 products (one file).
+- The crawlable catalog page lists the first 48 products without pagination
+  links. Every product is still reachable through the sitemap.
+- Hydration was evaluated and rejected. The server document would have to
+  match React's first render in both languages and themes, which would
+  couple the Rust templates to the React component tree. Replacing the
+  content keeps the two independent at the cost of one re-render on start.
 - No production Caddy/hosting configuration exists in this repository yet,
   so the `VIETSTAR_WEB_DIST` mode is covered by unit tests and documentation,
   not by a deployed environment.
@@ -129,30 +152,76 @@ Reviewed and hardened:
   - Renditions of drafts and archived products are served only to staff with
     `catalog.products.read`, as `private, no-store`, with
     `default-src 'none'; sandbox` and `nosniff`. Everyone else gets 404.
-  - Published renditions are public. Their cache lifetime is now one hour
-    (was one day), which bounds how long an unpublished photo can linger in
-    shared caches.
-- **Consistency:**
-  - Renditions are written before the database transaction records them, and
-    deleted after the transaction that removes them commits. The database
-    never references a missing object.
-  - A failed upload, a rejected transaction, or an idempotent replay deletes
-    the objects it stored.
-- **Orphan cleanup (new):**
-  - A crash or storage error between those steps can only leave an
-    unreferenced object.
-  - The server sweeps object storage five minutes after start and every six
-    hours. It deletes catalog renditions that no photograph references and
-    that are older than one hour; the grace period protects in-flight
-    uploads.
+  - Published renditions are public, as `public, no-cache` with a strong
+    ETag (`"{image}-{variant}"`; a rendition's bytes never change for its
+    image ID). Caches keep a copy but revalidate on every use. The server
+    re-checks the product's status each time, answering 304 or 404, so an
+    unpublished photograph stops being served at once. Copies visitors
+    already downloaded cannot be recalled. 404 and 503 responses are
+    `no-store`.
+- **Consistency (upload intents, Phase 05.2):**
+  - Before any object is written, an upload commits an intent row
+    (`catalog_media_uploads`). It then writes the renditions. The AddImage
+    transaction records the image and deletes the intent; it fails unless
+    exactly one intent is consumed.
+  - Deleting an image removes its row first and its objects after the
+    transaction commits. The database never references a missing object.
+  - A rejected upload or an idempotent replay deletes its objects and intent
+    only after confirming that no image row exists for them.
+  - After an ambiguous failure (the commit's outcome unknown, for example a
+    lost acknowledgement), nothing is deleted. The objects stay with their
+    intent for the sweep.
+  - Before taking a processing slot, an upload checks the cheap conditions
+    without locking: permission, product status, version and photograph
+    count. An upload that would be refused is refused before any decoding.
+    A retry with an idempotency key checks only permissions, so it can
+    replay its stored result.
+- **Orphan cleanup:**
+  - The sweep deletes catalog renditions that neither a photograph nor a
+    live intent references. Intents expire after 24 hours, since uploads are
+    bounded by the request deadline. A one-hour storage-timestamp grace
+    remains only as a backstop.
+  - It runs only with `VIETSTAR_MEDIA_SWEEP=1`, five minutes after start and
+    every six hours. Enable it only on the server whose database is
+    authoritative for the bucket.
+  - It holds a PostgreSQL advisory lock, so one replica sweeps at a time.
+  - It reads the bucket in pages of 1,000 keys.
+  - It deletes at most 1,000 objects per run.
+  - It refuses to run when the database records no photograph while the
+    bucket holds some. That is what a fresh, restored or mistaken database
+    looks like.
   - Photographs of archived products are referenced and kept.
+- **Processing memory (Phase 05.2):**
+  - Each step now consumes its input: flattening reuses the decoded buffer,
+    and the thumbnail is derived from the display rendition.
+  - Measured with `cargo run --release -p vietstar-catalog --example
+    media_peak`, which counts the peak heap use of `media::process`.
+    Synthetic sources; output sizes are identical before and after.
+
+    | Source | Peak before | Peak after | Time before | Time after |
+    | --- | --- | --- | --- | --- |
+    | 8000×6000 RGB PNG | 426 MiB | 289 MiB | 1760 ms | 764 ms |
+    | 8000×6000 RGBA PNG | 503 MiB | 320 MiB | 1703 ms | 1060 ms |
+    | 4000×3000 RGB PNG | 147 MiB | 113 MiB | 386 ms | 253 ms |
+
+  - With two concurrent jobs, the processing budget is about 650 MiB.
 - **WebP and responsive images:**
   - Card and gallery images now use `srcset` over the two existing
     renditions, so phones and card slots load the 480 px thumbnail and large
     or high-density screens the 1600 px rendition.
-  - WebP output was evaluated and not adopted. The `image` crate encodes
-    WebP losslessly only, which is larger than quality-85 JPEG for
-    photographs. Lossy WebP needs libwebp, a C dependency.
+  - WebP output was not adopted. Correction (Phase 05.2): the `image`
+    crate's WebP encoder is lossless only, which is larger than
+    quality-85 JPEG for photographs. But `image-webp` 0.2.5, which it
+    already depends on, has a pure-Rust lossy encoder when used directly, so
+    lossy WebP does not require libwebp.
+  - The JPEG encoder uses 4:4:4 sampling with the standard Huffman tables.
+    4:2:0 sampling and optimised tables (for example the pure-Rust
+    `jpeg-encoder` crate) would usually make files smaller.
+  - Neither change was made, because no representative set of real product
+    photographs exists to measure file size and visual quality. The
+    development database has none, and the E2E images are synthetic. Both
+    remain measured follow-ups; `media_peak` accepts photo files as
+    arguments for that measurement.
   - A medium (≈960 px) rendition would need a backfill job for existing
     photographs.
   - Both stay possible follow-ups. Existing photographs are untouched.
@@ -178,6 +247,14 @@ reordering and describing photographs used to ride on
   addition to `.update` or `.photos.manage`. Staff without it unpublish
   through someone who has it, or edit drafts. A published product keeps at
   least one photograph. Archived products are read-only.
+- **Phase 05.2 changes:**
+  - Every staff product command (create, update, status changes and
+    photographs) also requires `catalog.products.read`. Each command returns
+    the whole product, drafts included, and must not disclose it to a
+    caller who cannot read it.
+  - Archiving a *published* product also requires `catalog.products.publish`,
+    because it takes the product off the website. Archiving a draft needs
+    only `.archive`.
 - Migration `20261215000100_catalog_photos_permission.sql` preserves existing
   abilities. It grants the new code to every role holding
   `catalog.products.update`, and alongside every live direct grant of it with
