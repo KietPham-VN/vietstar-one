@@ -78,7 +78,7 @@ Garage keeps running. The task:
 
 Data blocks are immutable and content-addressed. Every block the metadata snapshot references was written before the snapshot. Garage deletes a block only after its references are gone and a garbage-collection delay of several minutes has passed, so a copy taken right after the snapshot contains every referenced block. Extra blocks written after the snapshot are harmless.
 
-Each run leaves its snapshot directory in the live metadata volume (about 650 KiB each here). The task does not delete files from the live volume.
+The snapshot stays in the live metadata volume (about 650–710 KiB each here). The task itself never deletes files from the live volume. Garage, however, keeps only the two newest metadata snapshots, so each new snapshot makes Garage delete the oldest one (see [Garage metadata snapshots](#garage-metadata-snapshots)).
 
 ### Verify a Garage backup on isolated resources
 
@@ -109,6 +109,52 @@ The database references Garage objects (product photos). For a backup set that r
 5. Verify both: `task db:restore:verify -- -Path backups/<date>/vietstar_one.dump` and `task infra:garage:restore:verify -- -Path backups/<date>/garage`.
 
 Store the set together with matching copies of the secrets file and Terraform state.
+
+## Encryption
+
+Plaintext backups are for immediate verification only. Encrypt everything you keep with [age](https://age-encryption.org), pinned in `mise.toml`.
+
+1. **Once per owner:** `task backup:keygen`.
+   - It writes the identity (private key) to `~/.config/vietstar-one/backup-identity.txt` with owner-only permissions, and the public recipient to `backup-recipients.txt` next to it.
+   - It refuses to replace an existing identity, and refuses any location inside the repository.
+   - age 1.4 generates a hybrid post-quantum key.
+   - Keep a second, offline copy of the identity, for example in a password manager. Without it, no sealed backup can be opened. Never keep it beside the backups, in Git or in CI.
+2. **Seal:** `task backup:seal -- -Path <file or directory>`.
+   - It writes `<file>.age`, or `<dir>.tar.age` for a directory.
+   - It also writes a `.sha256` file for the ciphertext.
+   - Sealing needs only the public recipient. `-Recipients` (or `VIETSTAR_BACKUP_RECIPIENTS`) can name a file with several recipients, such as an offline recovery key.
+3. **Open:** `task backup:open -- -Path <x.age> -Destination <new dir>`.
+   - It checks the `.sha256`, then decrypts into a new owner-only directory outside Git (`-Identity` or `VIETSTAR_BACKUP_IDENTITY` overrides the default identity path).
+   - Verify the opened copy with `db:restore:verify` or `infra:garage:restore:verify`, then delete the decrypted copy.
+4. **Prove it end to end** whenever the procedure or the key changes: `db:backup`, then `backup:seal`, `backup:open` and `db:restore:verify`.
+
+The seal and open tasks never delete a plaintext backup. After a sealed copy has been opened and verified, the owner deletes the plaintext copy explicitly.
+
+## Retention
+
+| Kind | Keep | Where |
+| --- | --- | --- |
+| Verified, sealed database + Garage sets (quiesced, as above) | the last 7 daily sets, 4 weekly sets and 3 monthly sets | owner-controlled storage off this machine, sealed only |
+| Set taken before a destructive or irreversible operation (restore, container or volume replacement, migration rollback) | until the next verified monthly set exists | sealed, next to the regular sets |
+| Plaintext backups | only until the sealed copy is verified | `backups/` (Git-ignored), owner-only |
+| Decrypted copies | only for the duration of a restore check | a new owner-only directory outside Git |
+
+The identity, the secrets file and the Terraform state are needed for a full recovery. Store them separately from the sealed sets, under the same access control. Deleting a backup is an owner decision. The tasks never do it.
+
+## Garage metadata snapshots
+
+`garage meta snapshot` (used by `infra:garage:backup`) and Garage's optional `metadata_auto_snapshot_interval` both write to `snapshots/<timestamp>/` in the metadata volume, or to `metadata_snapshots_dir` when that is set.
+
+Garage manages this directory itself: it keeps the two newest snapshots and deletes older ones automatically after each new snapshot. That behaviour comes from the Garage configuration reference, and no setting changes the count. While a snapshot is being written, three can exist briefly, so leave room for about four times the metadata database size.
+
+These snapshots are therefore Garage's working copies, not a retention mechanism. Policy:
+
+- **Never delete or edit snapshot directories by hand.** Garage rotates them.
+- **Durable retention lives in the sealed backups.** Every Garage backup's `meta.tar` contains the snapshot it took (named in `manifest.json` as `metadataSnapshot`). A snapshot that Garage later rotates out therefore remains recoverable from that backup.
+- **Each `infra:garage:backup` rotates out the older snapshot.** Run it when a new backup set is due, not for experiments. `infra:garage:restore:verify` works on disposable volumes and takes no snapshot.
+- **No automatic snapshots on the local stack.** `metadata_auto_snapshot_interval` stays unset there. For a production node, set it (for example `"6h"`) only together with an off-node copy of the snapshots, because two local snapshots on the same disk do not protect against losing that disk.
+
+On 2026-12-12 the live volume held `2026-12-12T13:48:37Z` and `2026-12-12T16:27:42Z`. These are preserved in the backups `garage-20261212` and `garage-pre-replace` respectively. An earlier snapshot was rotated out by Garage when the `16:27:42Z` backup ran.
 
 ## Measured on 2026-12-12 (Windows 11, Docker Desktop)
 

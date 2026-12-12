@@ -11,3 +11,5 @@ cargo-deny = "0.22.3"
 # SQLx CLI for db:migrate, built from crates.io with the lockfile and only the
 # PostgreSQL driver (same version as the workspace's sqlx).
 "cargo:sqlx-cli" = { version = "0.9.1", default-features = false, features = "postgres", locked = true }
+# Backup encryption (task backup:seal / backup:open); keys never live in the repository.
+age = "1.4.0"

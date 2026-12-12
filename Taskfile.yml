@@ -17,6 +17,21 @@ tasks:
       - bun install --frozen-lockfile
       - cargo fetch --locked
 
+  backup:keygen:
+    desc: Create the age identity for backup encryption outside the repository (once; keep an offline copy)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/backup-crypt.ps1 keygen {{.CLI_ARGS}}
+
+  backup:seal:
+    desc: Encrypt a backup file or directory with age to <path>.age or <dir>.tar.age (task backup:seal -- -Path <path>)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/backup-crypt.ps1 seal {{.CLI_ARGS}}
+
+  backup:open:
+    desc: Decrypt a sealed backup into a new owner-only directory (-Path <x.age> -Destination <dir>)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/backup-crypt.ps1 open {{.CLI_ARGS}}
+
   dev:web:
     desc: Start frontend development server
     dir: apps/web
