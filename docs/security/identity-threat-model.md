@@ -59,7 +59,7 @@ The trust boundaries are:
 | S2 | Account enumeration through login, reset or timing | Dummy Argon2 verify for unknown accounts; identical errors for unknown, wrong-password, pending and disabled accounts; failure audits and reset work run after the response; reset always succeeds; throttled reset sends no mail | same tests, `password_reset_links_are_single_use_expire_and_revoke_sessions` |
 | S3 | Session token theft from the database | Only SHA-256 digests are stored; tokens carry 256 bits of entropy | `sessions_expire_rotate_and_revoke` (digest check) |
 | S4 | Session token theft through XSS | HttpOnly cookie; the token never appears in response bodies; the CSRF token is kept in memory only, with no local or session storage | `browser_sessions_require_cookie_origin_and_csrf`; frontend review |
-| S5 | Replaying a browser cookie as a bearer token, or the reverse | Session kind must match the transport; cookies are accepted only on gRPC-Web and bearer tokens only on native | both transport tests |
+| S5 | Replaying a browser cookie as a bearer token, or the reverse | Session kind must match the transport; cookies are accepted only on gRPC-Web and bearer tokens only on native. Outside a browser every header is attacker-controlled, so a *stolen* cookie can still be replayed over gRPC-Web with a forged `Origin` and the CSRF token derived from it; Origin and CSRF checks defend browsers, not against theft. HttpOnly, `__Host-`, idle and absolute expiry and revocation bound that risk | both transport tests |
 | S6 | Session fixation | Login revokes any presented cookie session and always issues a new token | `browser_sessions_require_cookie_origin_and_csrf` |
 | S7 | Stale sessions after a credential change | Change, reset, disable and admin revocation all revoke sessions in the same transaction | `sessions_expire_rotate_and_revoke`, reset test |
 | T1 | CSRF, including login CSRF | Trusted-Origin check on every gRPC-Web call; session-bound CSRF header; SameSite=Lax; no CORS | `browser_sessions_require_cookie_origin_and_csrf` |
@@ -77,7 +77,7 @@ The trust boundaries are:
 | E3 | Unknown or legacy permission codes, wildcards | Only catalog codes that are present and not deprecated authorize; client codes are validated | `catalog_sync_is_idempotent_and_unknown_codes_never_authorize` |
 | E4 | Revoked permission still honoured (TOCTOU or cache) | No caching; authorization in the handler transaction with `FOR SHARE` locks; replays authorize again | `authorization_defaults_to_deny_and_unions_live_grants`, `idempotent_replay_revalidates_authorization` |
 | E5 | Public or default administrator | No bootstrap endpoint and no default credentials; CLI only; password never in argv; bootstrap is idempotent and concurrency-safe | `bootstrap_is_idempotent_concurrency_safe_and_recoverable` |
-| E6 | Development weakening in production | Insecure cookies and default trusted origins apply only on a loopback listener; reflection is loopback-only; SMTP must use TLS off loopback | `web_security` unit tests, `identity_config` |
+| E6 | Development weakening in production | `VIETSTAR_ENVIRONMENT=production` requires explicit public https origins, declared trusted proxies and a public URL, and refuses insecure cookies and reflection, whatever the listener address; SMTP must use TLS off loopback | `web_security` and `identity_config` unit tests |
 
 ## Residual risks and accepted trade-offs
 

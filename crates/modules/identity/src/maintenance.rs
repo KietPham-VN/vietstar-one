@@ -22,12 +22,25 @@ const ADMINISTRATOR_ROLE_DESCRIPTION: &str =
 pub struct SyncReport {
     pub upserted: u64,
     pub deprecated: u64,
+    /// Deprecated codes the source catalog defines again. Each returns with no
+    /// holders: its old direct grants were revoked and it was removed from
+    /// custom roles. The Administrator role holds it again.
+    pub revived: u64,
 }
 
 /// Makes the database catalog match the source catalog and keeps the system
 /// administrator role holding every catalog permission. Idempotent and safe
 /// to run concurrently. Codes removed from the source are marked deprecated,
 /// never deleted, and stop authorizing immediately.
+///
+/// A deprecated code that the source defines again never silently restores
+/// the access it gave before: a returning code may not mean what it meant,
+/// and its old grants were made by people who could no longer review them.
+/// Keeping it deprecated would instead leave a catalog permission that no one,
+/// administrators included, could ever hold. So it is revived empty: in the
+/// same transaction its live direct grants are revoked (kept for history) and
+/// it is removed from every custom role, whose version is bumped. Anyone who
+/// needs it must be granted it again, through the normal delegation rules.
 pub async fn sync_permissions(
     pool: &PgPool,
     context: &ExecutionContext,
@@ -44,6 +57,44 @@ pub async fn sync_permissions(
             .map_err(database)?;
             let codes: Vec<&str> = Permission::ALL.iter().map(|p| p.code()).collect();
             let descriptions: Vec<&str> = Permission::ALL.iter().map(|p| p.description()).collect();
+            let revived: Vec<String> = sqlx::query_scalar(
+                "SELECT code FROM identity_permissions
+             WHERE deprecated_at IS NOT NULL AND code = ANY($1::text[])
+             ORDER BY code FOR UPDATE",
+            )
+            .bind(&codes)
+            .fetch_all(tx.as_mut())
+            .await
+            .map_err(database)?;
+            if !revived.is_empty() {
+                sqlx::query(
+                    "UPDATE identity_permission_grants
+                 SET revoked_at = GREATEST(clock_timestamp(), granted_at)
+                 WHERE permission_code = ANY($1::text[]) AND revoked_at IS NULL",
+                )
+                .bind(&revived)
+                .execute(tx.as_mut())
+                .await
+                .map_err(database)?;
+                sqlx::query(
+                    "WITH removed AS (
+                    DELETE FROM identity_role_permissions
+                    WHERE permission_code = ANY($1::text[])
+                    RETURNING role_id
+                 )
+                 UPDATE identity_roles
+                 SET version = version + 1, updated_at = clock_timestamp()
+                 WHERE system_key IS NULL AND id IN (SELECT role_id FROM removed)",
+                )
+                .bind(&revived)
+                .execute(tx.as_mut())
+                .await
+                .map_err(database)?;
+                tracing::warn!(
+                    codes = ?revived,
+                    "deprecated permissions returned to the catalog without their old grants"
+                );
+            }
             let upserted = sqlx::query(
                 "INSERT INTO identity_permissions (code, description, created_at)
              SELECT code, description, clock_timestamp()
@@ -87,7 +138,7 @@ pub async fn sync_permissions(
             .execute(tx.as_mut())
             .await
             .map_err(database)?;
-            if upserted > 0 || deprecated > 0 {
+            if upserted > 0 || deprecated > 0 || !revived.is_empty() {
                 audit(
                     tx,
                     context,
@@ -101,6 +152,7 @@ pub async fn sync_permissions(
             Ok(SyncReport {
                 upserted,
                 deprecated,
+                revived: u64::try_from(revived.len()).unwrap_or(u64::MAX),
             })
         }
         .await;

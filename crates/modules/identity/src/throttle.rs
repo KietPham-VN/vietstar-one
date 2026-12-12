@@ -8,6 +8,9 @@
 //! administrative status. A tight per-(account, source) bucket stops guessing
 //! from one place, while the account-wide bucket only trips at a much higher
 //! rate, so a distributed attacker cannot cheaply keep an employee locked out.
+//! The user bucket joins the username and email of one account once it is
+//! resolved, so alternating identifiers does not double the account limit.
+//! Sources are IPv4 addresses or IPv6 /64 prefixes (see `auth::source_key`).
 
 use crate::{policy::database, secret::throttle_key};
 use sqlx::PgPool;
@@ -18,7 +21,11 @@ use vietstar_application::ApplicationError;
 pub enum Bucket {
     LoginAccountSource,
     LoginAccount,
+    /// Keyed by the resolved user ID, or by the identifier when no account
+    /// matches, so it behaves the same whether or not the account exists.
+    LoginUser,
     LoginSource,
+    ResetAccountSource,
     ResetAccount,
     ResetSource,
 }
@@ -38,7 +45,9 @@ impl Bucket {
         match self {
             Self::LoginAccountSource => "login_account_source",
             Self::LoginAccount => "login_account",
+            Self::LoginUser => "login_user",
             Self::LoginSource => "login_source",
+            Self::ResetAccountSource => "reset_account_source",
             Self::ResetAccount => "reset_account",
             Self::ResetSource => "reset_source",
         }
@@ -53,7 +62,7 @@ impl Bucket {
                 base_block: Duration::from_secs(30),
                 max_block: Duration::from_secs(15 * MINUTE),
             },
-            Self::LoginAccount => Limit {
+            Self::LoginAccount | Self::LoginUser => Limit {
                 attempts: 20,
                 window: Duration::from_secs(15 * MINUTE),
                 base_block: Duration::from_secs(60),
@@ -65,8 +74,16 @@ impl Bucket {
                 base_block: Duration::from_secs(60),
                 max_block: Duration::from_secs(30 * MINUTE),
             },
-            Self::ResetAccount => Limit {
+            Self::ResetAccountSource => Limit {
                 attempts: 3,
+                window: Duration::from_secs(60 * MINUTE),
+                base_block: Duration::from_secs(15 * MINUTE),
+                max_block: Duration::from_secs(60 * MINUTE),
+            },
+            // Several sources may legitimately ask for the same account's link;
+            // the ceiling only bounds mail volume to one mailbox.
+            Self::ResetAccount => Limit {
+                attempts: 10,
                 window: Duration::from_secs(60 * MINUTE),
                 base_block: Duration::from_secs(15 * MINUTE),
                 max_block: Duration::from_secs(60 * MINUTE),
@@ -160,4 +177,28 @@ pub async fn clear(pool: &PgPool, bucket: Bucket, value: &str) -> Result<(), App
 
 fn millis(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+}
+
+/// Clears a bucket after an operation has already committed. A failure here
+/// must not turn that committed success into an error, so it is logged; the
+/// bucket's window then expires on its own.
+pub async fn clear_after_commit(pool: &PgPool, bucket: Bucket, value: &str) {
+    if let Err(error) = clear(pool, bucket, value).await {
+        tracing::warn!(
+            ?error,
+            bucket = bucket.name(),
+            "throttle bucket could not be cleared after a committed success"
+        );
+    }
+}
+
+/// Like `release`, after an operation has already committed; see `clear_after_commit`.
+pub async fn release_after_commit(pool: &PgPool, bucket: Bucket, value: &str) {
+    if let Err(error) = release(pool, bucket, value).await {
+        tracing::warn!(
+            ?error,
+            bucket = bucket.name(),
+            "throttle attempt could not be returned after a committed success"
+        );
+    }
 }

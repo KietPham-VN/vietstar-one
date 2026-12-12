@@ -2,9 +2,10 @@
 //! session revocation.
 //!
 //! Every command authorizes inside its own transaction, locking the grants it
-//! relies on. Delegation never exceeds the actor's own authority: conferring or
-//! removing a permission at a scope requires holding it at a covering scope,
-//! and administering another account requires holding everything it holds.
+//! relies on. Delegation never exceeds the actor's own authority: conferring a
+//! permission at a scope, or removing it from someone else, requires holding it
+//! at a covering scope for at least as long, and administering another account
+//! requires holding everything it holds.
 
 use crate::{
     AssignmentView, GrantView, Handlers, Identity, RoleView, Tx, UserView, actor_id, audit,
@@ -147,6 +148,25 @@ async fn require_user_exists(tx: &mut Tx<'_>, user: Uuid) -> Result<UserId, Appl
     UserId::try_from(user).map_err(|_| ApplicationError::NotFound)
 }
 
+/// Locks the live roles assigned to `user` (`FOR SHARE`, in ID order), so a
+/// concurrent `UpdateRole`, which locks its role `FOR UPDATE`, cannot add
+/// permissions to them before this transaction commits.
+async fn lock_roles_of(tx: &mut Tx<'_>, user: Uuid) -> Result<(), ApplicationError> {
+    sqlx::query(
+        "SELECT 1 FROM identity_roles
+         WHERE deleted_at IS NULL AND id IN (
+            SELECT role_id FROM identity_role_assignments
+            WHERE user_id = $1 AND revoked_at IS NULL
+         )
+         ORDER BY id FOR SHARE",
+    )
+    .bind(user)
+    .execute(tx.as_mut())
+    .await
+    .map_err(database)?;
+    Ok(())
+}
+
 /// Administering another account requires holding everything it holds.
 async fn require_dominates(
     tx: &mut Tx<'_>,
@@ -158,14 +178,20 @@ async fn require_dominates(
     if target == actor.user_id {
         return Ok(());
     }
-    // Locking the target first blocks concurrent assignments and grants to it
-    // (their foreign keys need KEY SHARE), so its grants cannot grow between
-    // this check and commit.
+    // The target's grants must not grow between this check and commit:
+    // - its roles are locked before its row, the order in which the commands
+    //   that remove administrators lock the Administrator role and then users;
+    // - locking its row blocks new assignments and grants to it (their foreign
+    //   keys need KEY SHARE);
+    // - its roles are locked again under the row lock, covering any role
+    //   assigned in between, so `UpdateRole` cannot widen them.
+    lock_roles_of(tx, target.as_uuid()).await?;
     sqlx::query("SELECT 1 FROM identity_users WHERE id = $1 FOR UPDATE")
         .bind(target.as_uuid())
         .execute(tx.as_mut())
         .await
         .map_err(database)?;
+    lock_roles_of(tx, target.as_uuid()).await?;
     let target_grants = effective_grants(tx.as_mut(), target, Lock::None).await?;
     dominates(actor_grants, &target_grants)
         .then_some(())
@@ -1048,7 +1074,7 @@ impl<'t> CommandHandler<RemoveRoleAssignment, Tx<'t>> for Handlers<'_> {
         tx: &mut Tx<'t>,
     ) -> Result<(), ApplicationError> {
         lock_administrator_role(tx.as_mut()).await?;
-        let (_, grants) = actor(tx, context).await?;
+        let (principal, grants) = actor(tx, context).await?;
         require_any_scope(&grants, Permission::RolesAssign)?;
         let assignment = views::load_assignment(tx.as_mut(), command.assignment)
             .await?
@@ -1057,10 +1083,16 @@ impl<'t> CommandHandler<RemoveRoleAssignment, Tx<'t>> for Handlers<'_> {
         let role = views::load_role(tx.as_mut(), assignment.role_id)
             .await?
             .ok_or(ApplicationError::NotFound)?;
-        for permission in codes_of(&role) {
-            require(&grants, permission, &assignment.scope)?;
-        }
-        Ok(())
+        require_may_remove(
+            tx,
+            principal,
+            &grants,
+            assignment.user_id,
+            &codes_of(&role),
+            &assignment.scope,
+            assignment.expires_at,
+        )
+        .await
     }
 
     async fn handle(
@@ -1095,6 +1127,33 @@ impl<'t> CommandHandler<RemoveRoleAssignment, Tx<'t>> for Handlers<'_> {
         )
         .await
     }
+}
+
+/// Removing access follows the same rules as conferring it (ADR 0003): from
+/// another user, the actor must be able to delegate each removed permission at
+/// its scope for as long as it was held (`may_delegate`) and must dominate the
+/// holder, so temporary or partial authority cannot strip a more privileged
+/// account. Giving up one's own access needs only that the actor holds it at
+/// that scope; the last-administrator check still applies.
+async fn require_may_remove(
+    tx: &mut Tx<'_>,
+    actor: Principal,
+    grants: &[EffectiveGrant],
+    holder: Uuid,
+    permissions: &[Permission],
+    scope: &Scope,
+    held_until: Option<DateTime<Utc>>,
+) -> Result<(), ApplicationError> {
+    if actor.user_id.as_uuid() == holder {
+        for permission in permissions {
+            require(grants, *permission, scope)?;
+        }
+        return Ok(());
+    }
+    for permission in permissions {
+        require_delegable(grants, *permission, scope, held_until)?;
+    }
+    require_dominates(tx, actor, grants, holder).await
 }
 
 /// Lets a scoped holder see that the permission exists before the scope check,
@@ -1214,17 +1273,25 @@ impl<'t> CommandHandler<RevokePermission, Tx<'t>> for Handlers<'_> {
         context: &ExecutionContext,
         tx: &mut Tx<'t>,
     ) -> Result<(), ApplicationError> {
-        let (_, grants) = actor(tx, context).await?;
+        let (principal, grants) = actor(tx, context).await?;
         require_any_scope(&grants, Permission::PermissionsRevoke)?;
         let grant = views::load_grant(tx.as_mut(), command.grant)
             .await?
             .ok_or(ApplicationError::NotFound)?;
         require(&grants, Permission::PermissionsRevoke, &grant.scope)?;
-        // A grant of a code outside the catalog confers nothing and may be removed.
-        if let Some(permission) = Permission::parse(&grant.code) {
-            require(&grants, permission, &grant.scope)?;
-        }
-        Ok(())
+        // A grant of a code outside the catalog confers nothing, so only the
+        // holder's dominance is checked for it.
+        let permissions: Vec<Permission> = Permission::parse(&grant.code).into_iter().collect();
+        require_may_remove(
+            tx,
+            principal,
+            &grants,
+            grant.user_id,
+            &permissions,
+            &grant.scope,
+            grant.expires_at,
+        )
+        .await
     }
 
     async fn handle(

@@ -214,23 +214,8 @@ impl PasswordHasher {
         let exists = stored.is_some();
         let hash = stored.unwrap_or_else(|| self.dummy_hash.clone());
         self.run(move || {
-            let parsed = PasswordHash::new(&hash).map_err(|_| ApplicationError::Internal)?;
-            let valid = argon2(&params)
-                .verify_password(password.as_bytes(), &parsed)
-                .is_ok()
-                && exists;
-            let outdated = parsed.algorithm != argon2::ARGON2ID_IDENT
-                || Params::try_from(&parsed).map_or(true, |current| {
-                    current.m_cost() != params.m_cost()
-                        || current.t_cost() != params.t_cost()
-                        || current.p_cost() != params.p_cost()
-                });
-            let rehash = if valid && outdated {
-                Some(hash_blocking(&params, password.as_bytes())?)
-            } else {
-                None
-            };
-            Ok(Verification { valid, rehash })
+            verify_blocking(&params, password.as_bytes(), &hash, exists)
+                .map(|(verification, _)| verification)
         })
         .await?
     }
@@ -251,6 +236,83 @@ impl PasswordHasher {
         .await
         .map_err(|_| ApplicationError::Internal)
     }
+}
+
+/// Verifies `password` against `hash` under the current `params`. Also
+/// returns the parameters of any padding work done, for tests.
+///
+/// A wrong password checked against a hash with outdated, cheaper parameters
+/// would finish faster than one checked against a current hash or the dummy
+/// hash, revealing that the account exists and has not signed in since the
+/// parameters were raised. Such failures are padded with Argon2 work making up
+/// the difference (memory blocks times passes), so they take about as long as
+/// any other failure. A correct password is rehashed instead, which costs at
+/// least as much.
+fn verify_blocking(
+    params: &Params,
+    password: &[u8],
+    hash: &str,
+    exists: bool,
+) -> Result<(Verification, Option<Params>), ApplicationError> {
+    let parsed = PasswordHash::new(hash).map_err(|_| ApplicationError::Internal)?;
+    let valid = argon2(params).verify_password(password, &parsed).is_ok() && exists;
+    let stored = Params::try_from(&parsed).ok();
+    let outdated = parsed.algorithm != argon2::ARGON2ID_IDENT
+        || stored.as_ref().is_none_or(|stored| {
+            stored.m_cost() != params.m_cost()
+                || stored.t_cost() != params.t_cost()
+                || stored.p_cost() != params.p_cost()
+        });
+    if valid && outdated {
+        let rehash = hash_blocking(params, password)?;
+        return Ok((
+            Verification {
+                valid,
+                rehash: Some(rehash),
+            },
+            None,
+        ));
+    }
+    let padding = if outdated {
+        padding(stored.as_ref(), params)
+    } else {
+        None
+    };
+    if let Some(padding) = &padding {
+        let mut output = [0u8; 32];
+        argon2(padding)
+            .hash_password_into(password, b"vietstar-timing-padding", &mut output)
+            .map_err(|_| ApplicationError::Internal)?;
+    }
+    Ok((
+        Verification {
+            valid,
+            rehash: None,
+        },
+        padding,
+    ))
+}
+
+/// Argon2 parameters whose work makes up what `stored` costs less than
+/// `current`, using no more memory than `current`; `None` when `stored` costs
+/// at least as much. Unknown stored parameters are padded with a full `current`
+/// computation.
+fn padding(stored: Option<&Params>, current: &Params) -> Option<Params> {
+    let cost = |params: &Params| u64::from(params.m_cost()) * u64::from(params.t_cost());
+    let Some(stored) = stored else {
+        return Some(current.clone());
+    };
+    let deficit = cost(current).checked_sub(cost(stored)).filter(|d| *d > 0)?;
+    let memory = u64::from(current.m_cost());
+    let passes = deficit.div_ceil(memory);
+    let blocks = deficit.div_ceil(passes).max(u64::from(Params::MIN_M_COST));
+    Params::new(
+        u32::try_from(blocks).ok()?,
+        u32::try_from(passes).ok()?,
+        1,
+        None,
+    )
+    .ok()
 }
 
 fn argon2(params: &Params) -> Argon2<'static> {
@@ -374,12 +436,19 @@ mod tests {
         let upgraded = stronger
             .verify(
                 Password::candidate("correct horse battery").unwrap(),
-                Some(first),
+                Some(first.clone()),
             )
             .await
             .unwrap();
         assert!(upgraded.valid);
         assert!(upgraded.rehash.unwrap().contains("m=19456,t=3,p=1"));
+        // A wrong password against the outdated hash is padded up to the
+        // current cost, so it fails no faster than against a current hash.
+        let wrong_outdated = stronger
+            .verify(Password::candidate("wrong horse").unwrap(), Some(first))
+            .await
+            .unwrap();
+        assert!(!wrong_outdated.valid && wrong_outdated.rehash.is_none());
         assert!(
             PasswordHasher::new(HashingConfig {
                 memory_kib: 4096,
@@ -387,5 +456,42 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn failures_against_outdated_hashes_are_padded_to_the_current_cost() {
+        let old = Params::new(19_456, 2, 1, None).unwrap();
+        let current = Params::new(19_456, 3, 1, None).unwrap();
+        let stored = hash_blocking(&old, b"correct horse battery").unwrap();
+        let current_hash = hash_blocking(&current, b"correct horse battery").unwrap();
+
+        let (wrong, padded) = verify_blocking(&current, b"wrong horse", &stored, true).unwrap();
+        assert!(!wrong.valid && wrong.rehash.is_none());
+        let padded = padded.expect("a cheaper stored hash is padded");
+        assert_eq!(
+            u64::from(padded.m_cost()) * u64::from(padded.t_cost()),
+            19_456,
+            "the padding makes up exactly the missing pass"
+        );
+        assert!(padded.m_cost() <= current.m_cost());
+
+        // Correct passwords are rehashed instead; current hashes need nothing.
+        let (right, padded) =
+            verify_blocking(&current, b"correct horse battery", &stored, true).unwrap();
+        assert!(right.valid && right.rehash.is_some() && padded.is_none());
+        let (_, padded) = verify_blocking(&current, b"wrong horse", &current_hash, true).unwrap();
+        assert!(padded.is_none());
+        // A costlier stored hash is never padded further.
+        let (_, padded) = verify_blocking(&old, b"wrong horse", &current_hash, true).unwrap();
+        assert!(padded.is_none());
+
+        // Memory-heavier current settings are made up in passes, never more memory.
+        let big = Params::new(65_536, 2, 1, None).unwrap();
+        let pad = padding(Some(&old), &big).unwrap();
+        assert!(pad.m_cost() <= big.m_cost());
+        let made_up = u64::from(pad.m_cost()) * u64::from(pad.t_cost());
+        let deficit = 65_536 * 2 - 19_456 * 2;
+        assert!(made_up >= deficit && made_up < deficit + u64::from(pad.t_cost()));
+        assert_eq!(padding(None, &current), Some(current.clone()));
     }
 }

@@ -29,6 +29,7 @@ use crate::{
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use std::{future::Future, pin::Pin, sync::Arc, sync::Mutex, time::Duration};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 use vietstar_application::{
     ApplicationError, Command, CommandHandler, PendingEvents, authorize_command, execute_authorized,
@@ -96,6 +97,47 @@ impl Default for IdentityConfig {
     }
 }
 
+/// Detached identity tasks (failure audits, reset links) that may run at once.
+const MAX_BACKGROUND_TASKS: usize = 64;
+
+/// Runs work off the response path with a fixed bound. Anonymous requests
+/// start this work, so when the bound is reached new work is dropped with a
+/// warning instead of queueing: memory and connection use stay bounded under
+/// a flood, and the caller's response is unchanged.
+#[derive(Clone)]
+pub(crate) struct Background {
+    permits: Arc<Semaphore>,
+}
+
+impl Background {
+    fn new(limit: usize) -> Self {
+        Self {
+            permits: Arc::new(Semaphore::new(limit)),
+        }
+    }
+
+    /// Spawns `work` when a slot is free and reports whether it was started.
+    pub(crate) fn spawn(
+        &self,
+        task: &'static str,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) -> bool {
+        match self.permits.clone().try_acquire_owned() {
+            Ok(permit) => {
+                tokio::spawn(async move {
+                    work.await;
+                    drop(permit);
+                });
+                true
+            }
+            Err(_) => {
+                tracing::warn!(task, "identity background work dropped: too much in flight");
+                false
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Identity {
     pool: PgPool,
@@ -103,6 +145,7 @@ pub struct Identity {
     config: IdentityConfig,
     mail: Arc<dyn MailSink>,
     scopes: Arc<dyn ScopeRegistry>,
+    background: Background,
 }
 
 impl Identity {
@@ -120,6 +163,7 @@ impl Identity {
             config,
             mail,
             scopes,
+            background: Background::new(MAX_BACKGROUND_TASKS),
         })
     }
 
@@ -203,9 +247,13 @@ impl Identity {
             }
             let mut events = PendingEvents::default();
             let output = execute_authorized(authorized, &mut events).await?;
-            // Identity changes are synchronous and audited. No module subscribes
-            // to identity events yet, so none are recorded in the outbox.
-            debug_assert!(events.as_slice().is_empty());
+            // Identity changes are synchronous and audited; security-critical
+            // effects never wait for outbox delivery. A handler that records an
+            // event would lose it here, so the command fails in every build.
+            if !events.as_slice().is_empty() {
+                tracing::error!("identity command recorded outbox events, which are not persisted");
+                return Err(ApplicationError::Internal);
+            }
             if let Some(receipt) = &receipt {
                 let response = (receipt.encode)(&output)?;
                 complete(
@@ -293,7 +341,7 @@ impl Identity {
         resource_id: Uuid,
     ) {
         let pool = self.pool.clone();
-        tokio::spawn(async move {
+        self.background.spawn("audit record", async move {
             let result = async {
                 let mut tx = begin(&pool).await?;
                 audit(&mut tx, &context, None, action, resource_type, resource_id).await?;
@@ -339,4 +387,31 @@ pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
         .as_database_error()
         .and_then(|source| source.code())
         .is_some_and(|code| code == "23505")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Background;
+    use tokio::sync::oneshot;
+
+    #[tokio::test]
+    async fn background_work_is_dropped_rather_than_queued_when_full() {
+        let background = Background::new(1);
+        let (release, wait) = oneshot::channel::<()>();
+        let (finished, done) = oneshot::channel::<()>();
+        assert!(background.spawn("first", async move {
+            let _ = wait.await;
+            let _ = finished.send(());
+        }));
+        let (dropped, never) = oneshot::channel::<()>();
+        assert!(!background.spawn("second", async move {
+            let _ = dropped.send(());
+        }));
+        assert!(never.await.is_err(), "dropped work never runs");
+        release.send(()).unwrap();
+        done.await.unwrap();
+        // The permit is returned only after the task completes; wait for it.
+        drop(background.permits.acquire().await.unwrap());
+        assert!(background.spawn("third", async {}));
+    }
 }

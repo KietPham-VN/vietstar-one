@@ -222,8 +222,17 @@ scoped filtering of rows, pages and counts.
   (`dominates`). This applies to update, disable/enable and revoking their
   sessions, so a user manager cannot lock out an administrator. The target's
   row is locked `FOR UPDATE` before its grants are read. New assignments and
-  grants need a `KEY SHARE` lock on that row, so the target's access cannot
-  grow between the check and commit.
+  grants need a `KEY SHARE` lock on that row. Since Phase 05.2 the target's
+  live roles are also locked `FOR SHARE`, before and after the row lock,
+  which conflicts with a role update's `FOR UPDATE`. The target's access
+  therefore cannot grow between the check and commit, either directly or
+  through a role it already holds.
+- **Removal (Phase 05.2).** Removing another user's role assignment or
+  direct grant requires what conferring it would have required: `may_delegate`
+  for each affected permission at that scope and expiry, plus dominance over
+  the holder. Temporary authority therefore cannot permanently strip an
+  administrator. Removing one's own access keeps the earlier rule: hold each
+  permission at that scope. The last-administrator check still applies.
 - **Lapsed access.** An expired assignment or grant leaves the live
   uniqueness key when the same user next receives access, so it can be
   conferred again.
@@ -278,6 +287,10 @@ sets their first password.
   `UPDATE … SET consumed_at = now() WHERE … AND consumed_at IS NULL RETURNING`,
   so concurrent redemptions succeed once.
 - Redemption consumes the user's other tokens and revokes all of their sessions.
+- Issuing a link does not invalidate earlier unexpired links of the same
+  purpose (Phase 05.2). Otherwise an anonymous reset request could cancel the
+  link a user, or an administrator's activation mail, had just delivered. An
+  email change still retires every outstanding link.
 - A password that fails the policy leaves the token unused.
 
 **Responses:**
@@ -303,9 +316,17 @@ the account or source:
 | --- | --- | --- | --- |
 | Login per account and source IP | 5 | 15 min | 30 s doubling up to 15 min |
 | Login per account | 20 | 15 min | 60 s doubling up to 15 min |
+| Login per resolved user (username and email share it) | 20 | 15 min | 60 s doubling up to 15 min |
 | Login per source IP (failures) | 50 | 15 min | 60 s doubling up to 30 min |
-| Reset per account | 3 | 60 min | 15 min doubling up to 60 min |
+| Reset per account and source IP | 3 | 60 min | 15 min doubling up to 60 min |
+| Reset per account | 10 | 60 min | 15 min doubling up to 60 min |
 | Reset per source IP | 20 | 60 min | 15 min doubling up to 60 min |
+
+"Source IP" is the address for IPv4 (IPv4-mapped IPv6 included) and the /64
+prefix for IPv6, so rotating addresses inside one allocation does not escape
+the limit. The per-user login bucket is reserved after the account lookup.
+For unknown accounts it is keyed by the typed identifier, so behaviour is
+the same either way.
 
 Each attempt is reserved atomically before the password is verified or a link
 is issued, in one `INSERT … ON CONFLICT DO UPDATE … RETURNING` statement. A
@@ -322,11 +343,45 @@ so response time does not reveal whether an account exists:
 
 - the audit record of a failed login is written by a background task;
 - a reset request returns once its throttle is reserved, and the lookup,
-  token, audit and mail follow in a background task.
+  token, audit and mail follow in a background task;
+- background identity work runs in at most 64 slots; when they are full the
+  work is dropped with a warning rather than queued without bound;
+- a wrong password checked against a stored hash with older, cheaper Argon2
+  parameters is padded with extra work up to the current cost, so it takes
+  as long as a check against current parameters.
+
+Throttle cleanup after a committed login, password change or reset is
+best-effort. A failure is logged and never turns the committed success into
+an error.
 
 **Source address.** The source address is the TCP peer. `X-Forwarded-For` is
 read only when that peer is in `VIETSTAR_TRUSTED_PROXIES` (CIDRs), and then the
 rightmost address not in that list is used.
+
+**Environment (Phase 05.2).** `VIETSTAR_ENVIRONMENT` is `development` (the
+default) or `production`. A loopback listener no longer implies development,
+since production also listens on loopback behind a local proxy. Production
+refuses to start without all of the following:
+
+- explicit `VIETSTAR_TRUSTED_ORIGINS`, all https and none on a loopback host;
+- `VIETSTAR_TRUSTED_PROXIES`, either CIDRs or the literal `none` for direct
+  exposure;
+- `VIETSTAR_PUBLIC_URL`.
+
+It also refuses `VIETSTAR_INSECURE_DEV_COOKIES=1` and
+`VIETSTAR_GRPC_REFLECTION=1`. Without a declared proxy, every client would
+share the proxy's throttle buckets.
+
+**Transport classification.** The native transport accepts only
+`application/grpc`, `application/grpc+…` and `application/grpc;…`. Any other
+non-gRPC-Web content type gets HTTP 415, and a native request carrying
+`Origin`, or a `Sec-Fetch-Site` other than `none`, is refused. A browser
+therefore cannot reach the native anonymous calls, even through a proxy that
+forwards all HTTP/2.
+
+**Catalog sync.** A permission code that returns after being deprecated
+comes back empty. Its old direct grants stay revoked and it is removed from
+custom roles, so re-adding a code never silently restores old access.
 
 **Request limits:**
 

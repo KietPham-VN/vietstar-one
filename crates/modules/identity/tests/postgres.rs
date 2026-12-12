@@ -445,8 +445,11 @@ async fn catalog_sync_is_idempotent_and_unknown_codes_never_authorize(pool: PgPo
     let report = maintenance::sync_permissions(&h.pool, &anonymous()).await?;
     assert_eq!(report.deprecated, 1);
 
-    // Deprecating a catalog code stops it authorizing until the catalog restores it.
+    // Deprecating a catalog code stops it authorizing at once.
     h.grant(&carol, Permission::UsersRead).await;
+    let readers = h
+        .role("Readers", &[Permission::UsersRead, Permission::RolesRead])
+        .await;
     assert!(h.list_users(&carol_context).await.is_ok());
     sqlx::query(
         "UPDATE identity_permissions SET deprecated_at = now() WHERE code = 'identity.users.read'",
@@ -457,8 +460,39 @@ async fn catalog_sync_is_idempotent_and_unknown_codes_never_authorize(pool: PgPo
         failure(h.list_users(&carol_context).await),
         ApplicationError::PermissionDenied
     );
-    maintenance::sync_permissions(&h.pool, &anonymous()).await?;
+    // When the catalog defines it again it returns without its old holders:
+    // direct grants are revoked (kept for history) and custom roles lose it.
+    let report = maintenance::sync_permissions(&h.pool, &anonymous()).await?;
+    assert_eq!(report.revived, 1);
+    assert_eq!(
+        failure(h.list_users(&carol_context).await),
+        ApplicationError::PermissionDenied,
+        "a returning code never silently restores old grants"
+    );
+    let revoked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM identity_permission_grants
+         WHERE user_id = $1 AND permission_code = 'identity.users.read' AND revoked_at IS NOT NULL",
+    )
+    .bind(carol.id)
+    .fetch_one(&h.pool)
+    .await?;
+    assert_eq!(revoked, 1);
+    let role = h.identity.get_role(&h.admin, &readers.to_string()).await?;
+    assert_eq!(
+        role.permission_codes,
+        vec!["identity.roles.read".to_owned()]
+    );
+    assert_eq!(role.version, 2, "the role's version records the change");
+    // Administrators hold it again, and it can be granted afresh.
+    assert!(h.list_users(&h.admin).await.is_ok());
+    h.grant(&carol, Permission::UsersRead).await;
     assert!(h.list_users(&carol_context).await.is_ok());
+    assert_eq!(
+        maintenance::sync_permissions(&h.pool, &anonymous())
+            .await?
+            .revived,
+        0
+    );
 
     // Client-supplied unknown codes are rejected, never stored.
     assert_eq!(
@@ -818,8 +852,8 @@ async fn password_reset_links_are_single_use_expire_and_revoke_sessions(
         ApplicationError::FailedPrecondition
     );
 
-    // Requests are throttled per identifier (three an hour); the response
-    // never reveals whether the account exists.
+    // Requests are throttled per identifier and source (three an hour); the
+    // response never reveals whether the account exists.
     let seen = h.mail.count(&address);
     for _ in 0..2 {
         h.identity
@@ -1584,5 +1618,370 @@ async fn scoped_grants_filter_rows_and_counts_in_sql(pool: PgPool) -> TestResult
         ),
         ApplicationError::InvalidInput
     );
+    Ok(())
+}
+
+async fn login_from(
+    identity: &Identity,
+    who: &str,
+    password: &str,
+    address: &str,
+) -> Result<LoginOutcome, ApplicationError> {
+    identity
+        .login(
+            &anonymous(),
+            LoginInput {
+                identifier: who,
+                password,
+                kind: SessionKind::Browser,
+                client: &ClientInfo {
+                    user_agent: "identity-tests".into(),
+                    address: Some(address.parse().unwrap()),
+                },
+                replaces: None,
+            },
+        )
+        .await
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn ipv6_clients_are_throttled_per_64_bit_prefix(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    h.user("quan.ngo").await;
+    // A host rotating through its /64 is still one source.
+    for host in 1..=5 {
+        assert_eq!(
+            failure(
+                login_from(
+                    &h.identity,
+                    "quan.ngo",
+                    "wrong password entirely",
+                    &format!("2001:db8:1:2::{host:x}"),
+                )
+                .await
+            ),
+            ApplicationError::Unauthenticated
+        );
+    }
+    assert_eq!(
+        failure(login_from(&h.identity, "quan.ngo", PASSWORD, "2001:db8:1:2:ffff::1").await),
+        ApplicationError::ResourceExhausted
+    );
+    // Another /64 is another source.
+    assert!(
+        login_from(&h.identity, "quan.ngo", PASSWORD, "2001:db8:1:3::1")
+            .await
+            .is_ok()
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn username_and_email_share_one_account_limit(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let (pat, _) = h.user("pat.mai").await;
+    // Twenty failures by username, each from its own source, fill the
+    // account-wide allowance without tripping any per-source bucket.
+    for source in 0..20 {
+        assert_eq!(
+            failure(
+                login_from(
+                    &h.identity,
+                    "pat.mai",
+                    "wrong password entirely",
+                    &format!("198.51.100.{source}"),
+                )
+                .await
+            ),
+            ApplicationError::Unauthenticated
+        );
+    }
+    // Switching to the email address does not open a fresh allowance.
+    assert_eq!(
+        failure(
+            login_from(
+                &h.identity,
+                &pat.email,
+                "wrong password entirely",
+                "203.0.113.50"
+            )
+            .await
+        ),
+        ApplicationError::ResourceExhausted
+    );
+    assert_eq!(
+        failure(login_from(&h.identity, &pat.email, PASSWORD, "203.0.113.51").await),
+        ApplicationError::ResourceExhausted
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn throttle_cleanup_failures_do_not_undo_committed_successes(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    h.user("olga.ly").await;
+    // Make every throttle cleanup (a DELETE) fail after the work has committed.
+    sqlx::query(
+        "CREATE FUNCTION refuse_throttle_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN RAISE EXCEPTION 'throttle cleanup unavailable'; END $$",
+    )
+    .execute(&h.pool)
+    .await?;
+    sqlx::query(
+        "CREATE TRIGGER refuse_throttle_cleanup BEFORE DELETE ON identity_auth_throttle
+         FOR EACH ROW EXECUTE FUNCTION refuse_throttle_cleanup()",
+    )
+    .execute(&h.pool)
+    .await?;
+    let context = login(&h.identity, "olga.ly", PASSWORD).await?;
+    assert!(h.identity.current_user(&context).await.is_ok());
+    let session = h
+        .identity
+        .change_password(&context, PASSWORD, NEW_PASSWORD, &client())
+        .await?;
+    assert!(!session.token.expose().is_empty());
+    assert!(login(&h.identity, "olga.ly", NEW_PASSWORD).await.is_ok());
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM identity_auth_throttle")
+        .fetch_one(&h.pool)
+        .await?;
+    assert!(kept > 0, "the buckets were left to expire on their own");
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn earlier_reset_links_stay_valid_until_one_is_redeemed(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let (alice, _) = h.user("alice.tran").await;
+    let address = alice.email.clone();
+    let reset = |from: &'static str| {
+        let (identity, address) = (&h.identity, &address);
+        async move {
+            identity
+                .request_password_reset(
+                    &anonymous(),
+                    address,
+                    &ClientInfo {
+                        user_agent: "identity-tests".into(),
+                        address: Some(from.parse().unwrap()),
+                    },
+                )
+                .await
+        }
+    };
+    let seen = h.mail.count(&address);
+    reset("192.0.2.10").await?;
+    let first = h
+        .mail
+        .next(&address, LinkPurpose::PasswordReset, seen)
+        .await;
+    // Anyone can ask for another link; it must not cancel the one already sent.
+    reset("203.0.113.9").await?;
+    let second = h
+        .mail
+        .next(&address, LinkPurpose::PasswordReset, seen + 1)
+        .await;
+    assert_ne!(first.expose(), second.expose());
+    h.identity
+        .complete_password_reset(&anonymous(), first.expose(), NEW_PASSWORD)
+        .await?;
+    assert_eq!(
+        failure(
+            h.identity
+                .complete_password_reset(&anonymous(), second.expose(), PASSWORD)
+                .await
+        ),
+        ApplicationError::FailedPrecondition,
+        "redeeming one link retires the others"
+    );
+    assert!(login(&h.identity, "alice.tran", NEW_PASSWORD).await.is_ok());
+
+    // One source exhausts only its own allowance for the account...
+    for _ in 0..2 {
+        reset("203.0.113.9").await?;
+    }
+    assert_eq!(
+        failure(reset("203.0.113.9").await),
+        ApplicationError::ResourceExhausted
+    );
+    reset("192.0.2.10").await?;
+    // ...under an account-wide ceiling of ten an hour.
+    for from in [
+        "198.51.100.1",
+        "198.51.100.2",
+        "198.51.100.3",
+        "198.51.100.4",
+        "198.51.100.5",
+    ] {
+        reset(from).await?;
+    }
+    assert_eq!(
+        failure(reset("198.51.100.6").await),
+        ApplicationError::ResourceExhausted
+    );
+    // Activation plus ten reset links; nothing more is sent.
+    h.mail.wait_for(&address, seen + 10).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(h.mail.count(&address), seen + 10);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn removing_access_requires_delegation_and_dominance(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let administrator = h
+        .identity
+        .list_roles(&h.admin)
+        .await?
+        .into_iter()
+        .find(|role| role.system)
+        .unwrap()
+        .id;
+    let (frank, frank_context) = h.user("frank.do").await;
+    let frank_assignment = h.assign(&frank, administrator).await.to_string();
+
+    // Lena holds the whole catalog until tomorrow, and `roles.assign` and
+    // `permissions.revoke` permanently.
+    let (lena, lena_context) = h.user("lena.ha").await;
+    let tomorrow = chrono::Utc::now() + chrono::Duration::days(1);
+    for permission in Permission::ALL {
+        let permanent = matches!(
+            permission,
+            Permission::RolesAssign | Permission::PermissionsRevoke
+        );
+        h.identity
+            .grant_permission(
+                &h.admin,
+                &lena.id.to_string(),
+                permission.code(),
+                Scope::Global,
+                (!permanent).then_some(tomorrow),
+            )
+            .await?;
+    }
+    assert_eq!(
+        failure(
+            h.identity
+                .remove_role_assignment(&lena_context, &frank_assignment)
+                .await
+        ),
+        ApplicationError::PermissionDenied,
+        "temporary authority cannot strip a permanent administrator"
+    );
+    assert_eq!(maintenance::active_administrators(&h.pool).await?, 2);
+
+    // The same holds for direct grants: a permanent grant needs a permanent
+    // delegator, while one that lapses before Lena's own may be revoked.
+    let (nam, _) = h.user("nam.ta").await;
+    let permanent = h.grant(&nam, Permission::UsersRead).await;
+    assert_eq!(
+        failure(
+            h.identity
+                .revoke_permission(&lena_context, &permanent.to_string())
+                .await
+        ),
+        ApplicationError::PermissionDenied
+    );
+    let (mai, _) = h.user("mai.lam").await;
+    let brief = h
+        .identity
+        .grant_permission(
+            &h.admin,
+            &mai.id.to_string(),
+            Permission::UsersRead.code(),
+            Scope::Global,
+            Some(chrono::Utc::now() + chrono::Duration::hours(1)),
+        )
+        .await?
+        .id;
+    h.identity
+        .revoke_permission(&lena_context, &brief.to_string())
+        .await?;
+
+    // Delegating the removed permission is not enough without dominating the holder.
+    let (dave, dave_context) = h.user("dave.pham").await;
+    let delegator = h
+        .role(
+            "Delegator",
+            &[Permission::RolesAssign, Permission::UsersRead],
+        )
+        .await;
+    h.assign(&dave, delegator).await;
+    let (erin, _) = h.user("erin.vo").await;
+    let readers = h.role("Readers", &[Permission::UsersRead]).await;
+    let erin_readers = h.assign(&erin, readers).await.to_string();
+    h.grant(&erin, Permission::AuditRead).await;
+    assert_eq!(
+        failure(
+            h.identity
+                .remove_role_assignment(&dave_context, &erin_readers)
+                .await
+        ),
+        ApplicationError::PermissionDenied
+    );
+    let (gia, _) = h.user("gia.ho").await;
+    let gia_readers = h.assign(&gia, readers).await.to_string();
+    h.identity
+        .remove_role_assignment(&dave_context, &gia_readers)
+        .await?;
+
+    // Giving up one's own access is unchanged: Frank may leave the
+    // Administrator role while another administrator remains.
+    h.identity
+        .remove_role_assignment(&frank_context, &frank_assignment)
+        .await?;
+    assert_eq!(maintenance::active_administrators(&h.pool).await?, 1);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn dominance_checks_lock_the_targets_roles(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let (nora, _) = h.user("nora.vu").await;
+    let readers = h.role("Readers", &[Permission::UsersRead]).await;
+    h.assign(&nora, readers).await;
+
+    // Hold Nora's session rows so the command stops after authorizing, with
+    // every lock it took still held.
+    let mut blocker = h.pool.begin().await?;
+    sqlx::query("SELECT 1 FROM identity_sessions WHERE user_id = $1 FOR UPDATE")
+        .bind(nora.id)
+        .execute(&mut *blocker)
+        .await?;
+    let (identity, admin, target) = (h.identity.clone(), h.admin, nora.id.to_string());
+    let command = tokio::spawn(async move { identity.revoke_user_sessions(&admin, &target).await });
+    assert!(
+        eventually(async || {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+            waiting > 0
+        })
+        .await,
+        "the command must wait on the session rows"
+    );
+    // A role update needs the role FOR UPDATE, which the dominance check holds.
+    let mut probe = h.pool.acquire().await?;
+    let error = sqlx::query("SELECT 1 FROM identity_roles WHERE id = $1 FOR UPDATE NOWAIT")
+        .bind(readers)
+        .execute(&mut *probe)
+        .await
+        .expect_err("the target's role is locked until the command commits");
+    assert_eq!(
+        error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .as_deref(),
+        Some("55P03")
+    );
+    blocker.rollback().await?;
+    assert!(command.await?? >= 1);
+    sqlx::query("SELECT 1 FROM identity_roles WHERE id = $1 FOR UPDATE NOWAIT")
+        .bind(readers)
+        .execute(&mut *probe)
+        .await?;
     Ok(())
 }

@@ -17,7 +17,10 @@ use crate::{
     views,
 };
 use sqlx::PgConnection;
-use std::time::Duration;
+use std::{
+    net::{IpAddr, Ipv6Addr},
+    time::Duration,
+};
 use uuid::Uuid;
 use vietstar_application::{ApplicationError, Command, CommandHandler, PendingEvents};
 use vietstar_shared_kernel::ExecutionContext;
@@ -75,10 +78,32 @@ async fn find_account(
         .map_err(database)
 }
 
+/// Throttle source for a client address. IPv4 sources are single addresses.
+/// IPv6 sources are /64 prefixes, the smallest block normally routed to one
+/// subscriber, because a host can rotate through its /64 at no cost. An
+/// IPv4-mapped IPv6 address counts as its IPv4 address.
 fn source_key(client: &ClientInfo) -> String {
-    client
-        .address
-        .map_or_else(|| "unknown".to_owned(), |address| address.to_string())
+    match client.address {
+        None => "unknown".to_owned(),
+        Some(IpAddr::V4(address)) => address.to_string(),
+        Some(IpAddr::V6(address)) => match address.to_ipv4_mapped() {
+            Some(mapped) => mapped.to_string(),
+            None => {
+                let [a, b, c, d, ..] = address.segments();
+                format!("{}/64", Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+            }
+        },
+    }
+}
+
+/// Key of the per-user login bucket: the resolved account, so its username
+/// and email share one limit, or the identifier when no account matches, so
+/// unknown identifiers cost the same work and throttle the same way.
+fn user_key(account: Option<Uuid>, account_key: &str) -> String {
+    account.map_or_else(
+        || format!("identifier:{account_key}"),
+        |id| format!("user:{id}"),
+    )
 }
 
 /// Throttle key for an identifier even when it is malformed, so malformed
@@ -117,6 +142,8 @@ impl Identity {
             }
             None => None,
         };
+        let user_key = user_key(account.as_ref().map(|account| account.id), &account_key);
+        throttle::reserve(&self.pool, Bucket::LoginUser, &user_key).await?;
         let verification = match Password::candidate(input.password) {
             Ok(password) => {
                 self.hasher
@@ -208,10 +235,12 @@ impl Identity {
             .await;
             crate::settle(db_tx, result).await
         }?;
-        throttle::clear(&self.pool, Bucket::LoginAccountSource, &pair).await?;
-        throttle::clear(&self.pool, Bucket::LoginAccount, &account_key).await?;
+        // The login has committed; throttle cleanup failures are only logged.
+        throttle::clear_after_commit(&self.pool, Bucket::LoginAccountSource, &pair).await;
+        throttle::clear_after_commit(&self.pool, Bucket::LoginAccount, &account_key).await;
+        throttle::clear_after_commit(&self.pool, Bucket::LoginUser, &user_key).await;
         // The source bucket counts failures only.
-        throttle::release(&self.pool, Bucket::LoginSource, &source).await?;
+        throttle::release_after_commit(&self.pool, Bucket::LoginSource, &source).await;
         Ok(outcome)
     }
 
@@ -255,7 +284,9 @@ impl Identity {
             .await
             .map_err(database)?;
         drop(connection);
+        let user_key = user_key(Some(account.id), &account.username);
         throttle::reserve(&self.pool, Bucket::LoginAccount, &account.username).await?;
+        throttle::reserve(&self.pool, Bucket::LoginUser, &user_key).await?;
         let current = Password::candidate(current_password)
             .map_err(|_| ApplicationError::PermissionDenied)?;
         let verified = self
@@ -281,13 +312,16 @@ impl Identity {
                 },
             )
             .await?;
-        throttle::clear(&self.pool, Bucket::LoginAccount, &account.username).await?;
+        throttle::clear_after_commit(&self.pool, Bucket::LoginAccount, &account.username).await;
+        throttle::clear_after_commit(&self.pool, Bucket::LoginUser, &user_key).await;
         Ok(session)
     }
 
     /// Always succeeds for well-formed requests, whether or not the account
     /// exists. Active accounts receive a reset link and pending accounts a new
-    /// activation link; disabled accounts receive nothing.
+    /// activation link; disabled accounts receive nothing. Links already sent
+    /// stay valid until they expire or one of them is redeemed, so an anonymous
+    /// request cannot invalidate a link its owner is about to use.
     pub async fn request_password_reset(
         &self,
         context: &ExecutionContext,
@@ -297,16 +331,22 @@ impl Identity {
         let parsed = LoginIdentifier::parse(identifier).ok();
         let account_key = account_key(identifier, parsed.as_ref());
         let source = source_key(client);
+        // One source exhausts its own small allowance for an account long
+        // before the account-wide ceiling, which only bounds mail volume.
+        let pair = format!("{account_key}\u{0}{source}");
+        throttle::reserve(&self.pool, Bucket::ResetAccountSource, &pair).await?;
         throttle::reserve(&self.pool, Bucket::ResetAccount, &account_key).await?;
         throttle::reserve(&self.pool, Bucket::ResetSource, &source).await?;
         let Some(identifier) = parsed else {
             return Ok(());
         };
         // The lookup, token issuance, audit and mail run after the response is
-        // decided, so the response time does not reveal whether the account exists.
+        // decided, so the response time does not reveal whether the account
+        // exists. When too much such work is in flight the request is dropped
+        // and logged; the response is the same either way.
         let identity = self.clone();
         let context = *context;
-        tokio::spawn(async move {
+        self.background.spawn("password reset link", async move {
             if let Err(error) = identity.send_reset_link(&context, identifier).await {
                 tracing::error!(?error, "password reset request could not be completed");
             }
@@ -464,9 +504,12 @@ impl Identity {
             .await;
             crate::settle(db_tx, result).await
         }?;
+        // The password is set; throttle cleanup failures are only logged.
         for key in [&account.username, &account.email] {
-            throttle::clear(&self.pool, Bucket::LoginAccount, key).await?;
+            throttle::clear_after_commit(&self.pool, Bucket::LoginAccount, key).await;
         }
+        let user_key = user_key(Some(account.id), &account.username);
+        throttle::clear_after_commit(&self.pool, Bucket::LoginUser, &user_key).await;
         Ok(())
     }
 }
@@ -500,22 +543,17 @@ impl TokenPurpose {
     }
 }
 
-/// Replaces any outstanding token of the same purpose with a new one.
+/// Issues a new token. Earlier unexpired tokens stay valid: issuing is
+/// reachable anonymously (`request_password_reset`), so it must not let anyone
+/// invalidate a link its owner already holds. Redeeming any token consumes all
+/// of the user's others (`consume_tokens`), and commands that must retire old
+/// links, such as an email change, call `consume_tokens` first.
 pub(crate) async fn issue_token(
     connection: &mut PgConnection,
     user: Uuid,
     purpose: &str,
     lifetime: Duration,
 ) -> Result<SecretToken, ApplicationError> {
-    sqlx::query(
-        "UPDATE identity_password_tokens SET consumed_at = clock_timestamp()
-         WHERE user_id = $1 AND purpose = $2 AND consumed_at IS NULL",
-    )
-    .bind(user)
-    .bind(purpose)
-    .execute(&mut *connection)
-    .await
-    .map_err(database)?;
     let token = SecretToken::generate();
     sqlx::query(
         "INSERT INTO identity_password_tokens (id, user_id, purpose, token_hash, created_at, expires_at)
@@ -765,5 +803,48 @@ impl<'t> CommandHandler<ChangePassword, Tx<'t>> for Handlers<'_> {
         )
         .await?;
         Ok(session)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn from(address: &str) -> String {
+        source_key(&ClientInfo {
+            user_agent: String::new(),
+            address: Some(address.parse().unwrap()),
+        })
+    }
+
+    #[test]
+    fn ipv6_sources_are_grouped_by_their_64_bit_prefix() {
+        assert_eq!(from("192.0.2.10"), "192.0.2.10");
+        assert_ne!(from("192.0.2.10"), from("192.0.2.11"));
+        assert_eq!(from("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+        assert_eq!(
+            from("2001:db8:1:2:aaaa::1"),
+            from("2001:db8:1:2:ffff:1:2:3")
+        );
+        assert_ne!(from("2001:db8:1:2::1"), from("2001:db8:1:3::1"));
+        assert_eq!(from("::ffff:192.0.2.10"), "192.0.2.10");
+        assert_eq!(
+            source_key(&ClientInfo {
+                user_agent: String::new(),
+                address: None,
+            }),
+            "unknown"
+        );
+    }
+
+    #[test]
+    fn user_keys_separate_resolved_accounts_from_identifiers() {
+        let id = Uuid::now_v7();
+        assert_eq!(user_key(Some(id), "alice"), format!("user:{id}"));
+        assert_eq!(
+            user_key(Some(id), "alice"),
+            user_key(Some(id), "alice@example.vn")
+        );
+        assert_eq!(user_key(None, "alice"), "identifier:alice");
     }
 }

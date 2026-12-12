@@ -11,7 +11,9 @@ use crate::application_status;
 use ipnet::IpNet;
 use std::{
     fmt,
+    future::Future,
     net::{IpAddr, SocketAddr},
+    pin::Pin,
     sync::Arc,
     task::{Context, Poll},
     time::Duration,
@@ -55,30 +57,85 @@ impl<S> tower::Layer<S> for TransportMarkerLayer {
 #[derive(Debug, Clone)]
 pub struct TransportMarker<S>(S);
 
-impl<S, B> tower::Service<http::Request<B>> for TransportMarker<S>
+/// Why a request was refused before reaching any service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    /// Neither gRPC nor gRPC-Web: HTTP 415, as the gRPC protocol specifies.
+    NotGrpc,
+    /// Native gRPC carrying browser headers. Browsers can only speak gRPC-Web,
+    /// so such a request was forged or relayed from a browser context, and it
+    /// must not reach the transport that accepts bearer tokens.
+    BrowserHeaders,
+}
+
+/// gRPC-Web is `application/grpc-web*`; native gRPC is exactly
+/// `application/grpc`, optionally with `+codec` or parameters. Anything else
+/// is refused rather than treated as native.
+fn classify(headers: &http::HeaderMap) -> Result<Transport, Refusal> {
+    let content_type = headers
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    if content_type.starts_with("application/grpc-web") {
+        return Ok(Transport::Web);
+    }
+    let native = content_type
+        .strip_prefix("application/grpc")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['+', ';']));
+    if !native {
+        return Err(Refusal::NotGrpc);
+    }
+    let cross_context = headers
+        .get_all("sec-fetch-site")
+        .iter()
+        .any(|value| value != "none");
+    if headers.contains_key(http::header::ORIGIN) || cross_context {
+        return Err(Refusal::BrowserHeaders);
+    }
+    Ok(Transport::Native)
+}
+
+fn refusal<B: Default>(refusal: Refusal) -> http::Response<B> {
+    match refusal {
+        Refusal::NotGrpc => {
+            let mut response = http::Response::new(B::default());
+            *response.status_mut() = http::StatusCode::UNSUPPORTED_MEDIA_TYPE;
+            response
+        }
+        Refusal::BrowserHeaders => {
+            Status::permission_denied("browser requests must use gRPC-Web").into_http()
+        }
+    }
+}
+
+type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+impl<S, B, ResBody> tower::Service<http::Request<B>> for TransportMarker<S>
 where
-    S: tower::Service<http::Request<B>>,
+    S: tower::Service<http::Request<B>, Response = http::Response<ResBody>>,
+    S::Future: Send + 'static,
+    S::Error: Send + 'static,
+    ResBody: Default + Send + 'static,
 {
     type Response = S::Response;
     type Error = S::Error;
-    type Future = S::Future;
+    type Future = BoxFuture<Result<S::Response, S::Error>>;
 
     fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         self.0.poll_ready(cx)
     }
 
     fn call(&mut self, mut request: http::Request<B>) -> Self::Future {
-        let web = request
-            .headers()
-            .get(http::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.starts_with("application/grpc-web"));
-        request.extensions_mut().insert(if web {
-            Transport::Web
-        } else {
-            Transport::Native
-        });
-        self.0.call(request)
+        match classify(request.headers()) {
+            Ok(transport) => {
+                request.extensions_mut().insert(transport);
+                Box::pin(self.0.call(request))
+            }
+            Err(refused) => {
+                tracing::debug!(?refused, "request refused by the transport marker");
+                Box::pin(std::future::ready(Ok(refusal(refused))))
+            }
+        }
     }
 }
 
@@ -158,6 +215,37 @@ impl WebSecurity {
         self.cookie
     }
 
+    /// Refuses settings a production deployment must not use: development
+    /// cookies, and trusted origins that are not https on a public host.
+    pub fn require_production(&self) -> Result<(), WebSecurityError> {
+        if self.cookie != CookieMode::Secure {
+            return Err(WebSecurityError(
+                "production requires Secure session cookies",
+            ));
+        }
+        for origin in &self.trusted_origins {
+            let Some(authority) = origin.strip_prefix("https://") else {
+                return Err(WebSecurityError("production trusted origins must be https"));
+            };
+            if is_loopback_authority(authority) || host(authority).ends_with(".localhost") {
+                return Err(WebSecurityError(
+                    "production trusted origins must not be loopback hosts",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether any trusted origin is served from beyond this machine, which
+    /// usually means requests arrive through a reverse proxy.
+    pub fn has_remote_origin(&self) -> bool {
+        self.trusted_origins.iter().any(|origin| {
+            origin
+                .split_once("://")
+                .is_some_and(|(_, authority)| !is_loopback_authority(authority))
+        })
+    }
+
     fn cookie_name(&self) -> &'static str {
         match self.cookie {
             CookieMode::Secure => SECURE_COOKIE,
@@ -190,12 +278,16 @@ impl WebSecurity {
     }
 }
 
-fn is_loopback_authority(authority: &str) -> bool {
-    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+fn host(authority: &str) -> &str {
+    if let Some(bracketed) = authority.strip_prefix('[') {
         bracketed.split(']').next().unwrap_or_default()
     } else {
         authority.split(':').next().unwrap_or_default()
-    };
+    }
+}
+
+fn is_loopback_authority(authority: &str) -> bool {
+    let host = host(authority);
     host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
@@ -557,5 +649,130 @@ mod tests {
         assert_eq!(bearer(&metadata).unwrap().as_deref(), Some("token"));
         metadata.insert("authorization", "Basic dXNlcg==".parse().unwrap());
         assert!(bearer(&metadata).is_err());
+    }
+
+    #[test]
+    fn production_requires_secure_cookies_and_public_https_origins() {
+        let web = |origins: &[&str], cookie| {
+            WebSecurity::new(
+                origins.iter().map(|o| (*o).to_owned()).collect(),
+                cookie,
+                vec![],
+            )
+            .unwrap()
+        };
+        let public = web(&["https://erp.example.vn"], CookieMode::Secure);
+        assert!(public.require_production().is_ok());
+        assert!(public.has_remote_origin());
+        for origins in [
+            &["http://localhost:5173"][..],
+            &["https://localhost"],
+            &["https://127.0.0.1:8443"],
+            &["https://[::1]:8443"],
+            &["https://erp.localhost"],
+            &["https://erp.example.vn", "http://127.0.0.1:8080"],
+        ] {
+            assert!(
+                web(origins, CookieMode::Secure)
+                    .require_production()
+                    .is_err(),
+                "{origins:?}"
+            );
+        }
+        let development = web(
+            &["http://localhost:5173"],
+            CookieMode::InsecureLoopbackDevelopment,
+        );
+        assert!(development.require_production().is_err());
+        assert!(!development.has_remote_origin());
+    }
+
+    fn headers(pairs: &[(&'static str, &str)]) -> http::HeaderMap {
+        let mut headers = http::HeaderMap::new();
+        for (name, value) in pairs {
+            headers.append(*name, value.parse().unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn only_grpc_content_types_reach_services_and_native_refuses_browser_headers() {
+        for content_type in [
+            "application/grpc-web",
+            "application/grpc-web+proto",
+            "application/grpc-web-text",
+        ] {
+            assert_eq!(
+                classify(&headers(&[
+                    ("content-type", content_type),
+                    ("origin", "https://erp.example.vn"),
+                    ("sec-fetch-site", "same-origin"),
+                ])),
+                Ok(Transport::Web),
+                "{content_type}"
+            );
+        }
+        for content_type in [
+            "application/grpc",
+            "application/grpc+proto",
+            "application/grpc;charset=utf-8",
+        ] {
+            assert_eq!(
+                classify(&headers(&[("content-type", content_type)])),
+                Ok(Transport::Native),
+                "{content_type}"
+            );
+        }
+        assert_eq!(
+            classify(&headers(&[
+                ("content-type", "application/grpc"),
+                ("sec-fetch-site", "none"),
+            ])),
+            Ok(Transport::Native),
+            "a user-initiated fetch is not cross-context"
+        );
+        for content_type in [
+            "",
+            "text/plain",
+            "application/json",
+            "application/grpcx",
+            "application/x-www-form-urlencoded",
+            "multipart/form-data",
+        ] {
+            let pairs: &[(&'static str, &str)] = if content_type.is_empty() {
+                &[]
+            } else {
+                &[("content-type", content_type)]
+            };
+            assert_eq!(
+                classify(&headers(pairs)),
+                Err(Refusal::NotGrpc),
+                "{content_type}"
+            );
+        }
+        for browser in [
+            ("origin", "https://erp.example.vn"),
+            ("origin", "null"),
+            ("sec-fetch-site", "cross-site"),
+            ("sec-fetch-site", "same-origin"),
+        ] {
+            assert_eq!(
+                classify(&headers(&[("content-type", "application/grpc"), browser])),
+                Err(Refusal::BrowserHeaders),
+                "{browser:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn refusals_are_415_or_a_permission_denied_grpc_status() {
+        let response: http::Response<String> = refusal(Refusal::NotGrpc);
+        assert_eq!(response.status(), http::StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        let response: http::Response<String> = refusal(Refusal::BrowserHeaders);
+        assert_eq!(response.status(), http::StatusCode::OK);
+        assert_eq!(
+            response.headers().get("grpc-status").unwrap(),
+            &(tonic::Code::PermissionDenied as i32).to_string()
+        );
     }
 }
