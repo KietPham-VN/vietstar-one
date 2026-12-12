@@ -233,9 +233,13 @@ async fn harness(pool: PgPool) -> Harness {
 
 impl Harness {
     async fn pending(&self, name: &str) -> UserView {
+        self.pending_by(&self.admin, name).await
+    }
+
+    async fn pending_by(&self, creator: &ExecutionContext, name: &str) -> UserView {
         self.identity
             .create_user(
-                &self.admin,
+                creator,
                 NewUser {
                     username: name,
                     email: &format!("{name}@example.vn"),
@@ -249,7 +253,17 @@ impl Harness {
 
     /// Creates, activates through the emailed link and signs in a user.
     async fn user(&self, name: &str) -> (UserView, ExecutionContext) {
-        let created = self.pending(name).await;
+        self.user_by(&self.admin, name).await
+    }
+
+    /// Like `user`, created by `creator` (for tests where the root
+    /// administrator may have lost its access).
+    async fn user_by(
+        &self,
+        creator: &ExecutionContext,
+        name: &str,
+    ) -> (UserView, ExecutionContext) {
+        let created = self.pending_by(creator, name).await;
         let token = self.mail.last(&created.email, LinkPurpose::Activation);
         self.identity
             .activate_account(&anonymous(), token.expose(), PASSWORD)
@@ -1388,7 +1402,9 @@ async fn the_last_administrator_survives_concurrent_removal(pool: PgPool) -> Tes
     } else {
         &h.admin
     };
-    let (gina, gina_context) = h.user("gina.ho").await;
+    // Either administrator may win the race above, so the survivor creates the
+    // next one: the root administrator may no longer hold any permission.
+    let (gina, gina_context) = h.user_by(survivor, "gina.ho").await;
     h.identity
         .assign_role(
             survivor,
