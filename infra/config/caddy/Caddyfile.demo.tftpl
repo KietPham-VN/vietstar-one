@@ -1,0 +1,76 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		# Only the Docker port forwarder (the network gateway, where Tailscale
+		# Serve and other loopback clients arrive) may supply X-Forwarded-For.
+		# Tailscale Serve overwrites any client-supplied value with the
+		# tailnet peer address, so the chain cannot be spoofed through it.
+		trusted_proxies static ${forwarder}
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+:8080 {
+	# Access log on stdout (Docker "local" driver, rotated). Caddy redacts
+	# Cookie, Set-Cookie and Authorization values and never logs bodies.
+	# Activation and password-reset links carry a one-time token in the
+	# query string: it is removed before the entry is written.
+	log {
+		output stdout
+		format filter {
+			fields {
+				request>uri query {
+					delete token
+				}
+				request>headers>Referer delete
+			}
+			wrap json
+		}
+	}
+	# Requests must name the public host (Tailscale Serve keeps it) or a
+	# loopback address used by local operators; anything else is refused.
+	@site host ${hosts}
+	handle @site {
+		header {
+			# Defence in depth; the server sets its own security headers.
+			-Server
+			X-Content-Type-Options nosniff
+			# Users only ever reach this host over HTTPS (Tailscale Serve or a
+			# tunnel terminates TLS). Scoped to this host; no preload.
+			Strict-Transport-Security "max-age=31536000"
+%{ if noindex ~}
+			# Private demo: keep every page out of search engines.
+			X-Robots-Tag "noindex, nofollow"
+%{ endif ~}
+		}
+		route {
+			respond /healthz "ok" 200
+%{ if noindex ~}
+			# The server's robots.txt invites crawling; a private demo must not.
+			header /robots.txt Content-Type "text/plain; charset=utf-8"
+			respond /robots.txt <<TXT
+				User-agent: *
+				Disallow: /
+				TXT 200
+%{ endif ~}
+			# Tonic-Web terminates gRPC-Web and sends trailers in the body.
+			# Native gRPC (application/grpc) is never routed from outside.
+			@grpcWeb header Content-Type application/grpc-web*
+			reverse_proxy @grpcWeb ${server}:50051 {
+				flush_interval -1
+				header_up -Tailscale-*
+			}
+			@nativeGrpc header Content-Type application/grpc*
+			respond @nativeGrpc 415
+			reverse_proxy ${server}:8000 {
+				header_up -Tailscale-*
+			}
+		}
+	}
+	handle {
+		respond 421
+	}
+}

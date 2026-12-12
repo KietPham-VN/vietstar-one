@@ -6,7 +6,10 @@ param(
 
     [string] $Container,
     [string] $DockerContext,
-    [uri] $Endpoint
+    [uri] $Endpoint,
+    # Ownership label the container must carry: local (development) or demo.
+    [ValidateSet('local', 'demo')]
+    [string] $Environment = 'local'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,8 +40,8 @@ if ($DockerContext) {
     $dockerArgs = @('--context', $DockerContext)
 }
 $owner = & docker @dockerArgs inspect --type container --format '{{index .Config.Labels "io.vietstar-one.project"}}/{{index .Config.Labels "io.vietstar-one.environment"}}' $Container 2>$null
-if ($LASTEXITCODE -ne 0 -or $owner -cne 'vietstar-one/local') {
-    throw 'Garage initialization requires a Vietstar One local container.'
+if ($LASTEXITCODE -ne 0 -or $owner -cne "vietstar-one/$Environment") {
+    throw "Garage initialization requires a Vietstar One $Environment container."
 }
 
 function Invoke-GarageApi([string] $Operation, [hashtable] $Body = @{}) {

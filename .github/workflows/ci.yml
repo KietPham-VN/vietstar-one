@@ -244,6 +244,24 @@ jobs:
         run: |
           terraform providers lock -platform=windows_amd64 -platform=linux_amd64
           git diff --exit-code -- .terraform.lock.hcl
+      - name: Validate the DEMO, tailnet and Cloudflare Tunnel roots (never applied in CI)
+        shell: bash
+        run: |
+          for root in demo tailnet cloudflare-tunnel; do
+            dir="infra/terraform/environments/$root"
+            terraform -chdir="$dir" init -input=false -backend=false -lockfile=readonly
+            terraform -chdir="$dir" validate
+            terraform -chdir="$dir" providers lock -platform=windows_amd64 -platform=linux_amd64
+            git diff --exit-code -- "$dir/.terraform.lock.hcl"
+          done
+      - name: Parse the operator scripts
+        shell: pwsh
+        run: |
+          foreach ($script in Get-ChildItem infra/scripts -Filter *.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref] $null, [ref] $errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Error "$($script.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+          }
       - name: Provision and smoke test on the disposable runner
         run: |
           task infra:up

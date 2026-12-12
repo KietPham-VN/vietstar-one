@@ -15,7 +15,14 @@ variable "host_ip" {
 }
 
 variable "host_port" {
-  type = number
+  type     = number
+  nullable = true
+}
+
+variable "memory" {
+  description = "Memory limit in MiB (swap is twice this)."
+  type        = number
+  default     = 192
 }
 
 variable "rpc_secret" {
@@ -26,4 +33,10 @@ variable "rpc_secret" {
 variable "admin_token" {
   type      = string
   sensitive = true
+}
+
+variable "network_container" {
+  description = "ID of a container whose network namespace Garage joins; null attaches Garage to network_name."
+  type        = string
+  default     = null
 }

@@ -23,10 +23,15 @@ resource "docker_container" "this" {
   user         = "1000:1000"
   wait         = true
   stop_timeout = 10
-  network_mode = var.network_name
+  # A fixed address needs network_mode "bridge": the provider then detaches
+  # the default bridge before the first start and attaches the network with
+  # its IPAM settings (with the network itself as network_mode they are
+  # silently ignored).
+  network_mode = var.ipv4_address == null ? var.network_name : "bridge"
 
   networks_advanced {
-    name = var.network_name
+    name         = var.network_name
+    ipv4_address = var.ipv4_address
   }
 
   ports {
@@ -38,10 +43,10 @@ resource "docker_container" "this" {
   upload {
     file = "/etc/caddy/Caddyfile"
     # Normalized line endings: changed content forces a new container.
-    content = replace(templatefile("${path.module}/../../../config/caddy/Caddyfile.tftpl", {
+    content = replace(coalesce(var.caddyfile, templatefile("${path.module}/../../../config/caddy/Caddyfile.tftpl", {
       allowed_hosts = join(" ", distinct(["localhost", "127.0.0.1", var.host_ip]))
       native_routes = var.native_routes
-    }), "\r\n", "\n")
+    })), "\r\n", "\n")
   }
 
   healthcheck {

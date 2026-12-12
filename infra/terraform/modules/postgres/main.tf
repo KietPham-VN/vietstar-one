@@ -29,8 +29,8 @@ resource "docker_container" "postgres" {
   # Local operations start owned containers and preserve intentional stops.
   must_run       = false
   restart        = "unless-stopped"
-  memory         = 384
-  memory_swap    = 768
+  memory         = var.memory
+  memory_swap    = var.memory * 2
   shm_size       = 64
   stop_timeout   = 60
   wait           = true
@@ -51,7 +51,7 @@ resource "docker_container" "postgres" {
   command = [
     "postgres",
     "-c", "shared_buffers=64MB",
-    "-c", "max_connections=30",
+    "-c", "max_connections=${var.max_connections}",
     "-c", "work_mem=2MB",
     "-c", "maintenance_work_mem=32MB",
   ]

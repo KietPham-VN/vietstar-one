@@ -22,3 +22,15 @@ variable "native_routes" {
   type    = bool
   default = false
 }
+
+variable "caddyfile" {
+  description = "Complete Caddyfile; null renders the local development template."
+  type        = string
+  default     = null
+}
+
+variable "ipv4_address" {
+  description = "Fixed address on the network, for proxies that must trust this one."
+  type        = string
+  default     = null
+}

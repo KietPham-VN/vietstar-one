@@ -6,9 +6,23 @@ variable "labels" {
   type = map(string)
 }
 
+variable "subnet" {
+  description = "IPv4 subnet (CIDR) for fixed container addresses; null lets Docker choose."
+  type        = string
+  default     = null
+}
+
 resource "docker_network" "local" {
   name   = "${var.name_prefix}-network"
   driver = "bridge"
+
+  dynamic "ipam_config" {
+    for_each = var.subnet == null ? [] : [var.subnet]
+    content {
+      subnet  = ipam_config.value
+      gateway = cidrhost(ipam_config.value, 1)
+    }
+  }
 
   dynamic "labels" {
     for_each = var.labels

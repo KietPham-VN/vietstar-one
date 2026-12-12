@@ -1,0 +1,131 @@
+version: "3"
+
+# Self-hosted DEMO deployment. See docs/deployment/demo.md.
+# Pass options after --, e.g. task demo:status -- -Instance verify
+
+tasks:
+  init:
+    desc: "Initialize the DEMO instance: Terraform backend outside the repository, new credentials, settings (task demo:init -- [-Instance verify] [-Image ref])"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 init {{.CLI_ARGS}}
+
+  plan:
+    desc: "Preview DEMO changes; refuses volume or network deletion and objects outside the instance"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 plan {{.CLI_ARGS}}
+
+  up:
+    desc: "Provision the DEMO instance with its configured image, migrate and smoke test"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 up {{.CLI_ARGS}}
+
+  status:
+    desc: "Show DEMO containers, health, memory and CPU"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 status {{.CLI_ARGS}}
+
+  outputs:
+    desc: "Show DEMO endpoints and names without credentials"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 outputs {{.CLI_ARGS}}
+
+  logs:
+    desc: "Show DEMO logs (task demo:logs -- [-Service server] [-Tail 200])"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 logs {{.CLI_ARGS}}
+
+  stop:
+    desc: "Stop the DEMO containers (data volumes are kept)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 stop {{.CLI_ARGS}}
+
+  start:
+    desc: "Start the DEMO containers"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 start {{.CLI_ARGS}}
+
+  restart:
+    desc: "Stop and start the DEMO containers"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 restart {{.CLI_ARGS}}
+
+  bootstrap-admin:
+    desc: "Create the first DEMO administrator (task demo:bootstrap-admin -- -Username <name> -Email <address>; password prompted)"
+    interactive: true
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 bootstrap-admin {{.CLI_ARGS}}
+
+  migrate-status:
+    desc: "Compare the DEMO schema with an image's migrations (task demo:migrate-status -- [-Image ref])"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 migrate-status {{.CLI_ARGS}}
+
+  deploy:
+    desc: "Deploy a release image by digest: compatibility check, pre-deploy backup, migrate, apply, smoke (task demo:deploy -- -Image ghcr.io/...@sha256:...)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 deploy {{.CLI_ARGS}}
+
+  rollback:
+    desc: "Roll the code back to the previous image when the schema allows it; never rolls the database back"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 rollback {{.CLI_ARGS}}
+
+  history:
+    desc: "Show the DEMO deployment history"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 history {{.CLI_ARGS}}
+
+  backup:
+    desc: "Back up the DEMO database and objects, sealed with age when a recipient exists"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 backup {{.CLI_ARGS}}
+
+  restore:
+    desc: "Replace DEMO data with a backup (owner decision; task demo:restore -- -Path <backup> -ConfirmRestore)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 restore {{.CLI_ARGS}}
+
+  restore-verify:
+    desc: "Restore a DEMO backup into disposable containers and compare it with its manifest (task demo:restore-verify -- -Path <backup>)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 restore-verify {{.CLI_ARGS}}
+
+  smoke:
+    desc: "Check routing, security headers, exposure and health of the DEMO through its loopback origin"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 smoke {{.CLI_ARGS}}
+
+  remove-instance:
+    desc: "Delete a verification instance and its data (task demo:remove-instance -- -Instance verify -ConfirmRemove); refuses the real demo"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 remove-instance {{.CLI_ARGS}}
+
+  image:build:
+    desc: "Build the release image locally as vietstar-one:local-<commit>"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 image-build {{.CLI_ARGS}}
+
+  tailscale:status:
+    desc: "Show Tailscale state and Serve/Funnel mappings (peer names omitted)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 tailscale-status {{.CLI_ARGS}}
+
+  tailscale:serve:
+    desc: "Serve the DEMO privately to the tailnet over HTTPS with Tailscale Serve"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 tailscale-serve {{.CLI_ARGS}}
+
+  tailscale:stop:
+    desc: "Remove this instance's Tailscale Serve mapping only"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 tailscale-stop {{.CLI_ARGS}}
+
+  tailscale:doctor:
+    desc: "Check Tailscale, Serve, certificates and HTTPS reachability from this device"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 tailscale-doctor {{.CLI_ARGS}}
+
+  tailscale:funnel:
+    desc: "Public exposure with Funnel: disabled unless -ConfirmPublicExposure; -Off turns it off"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 tailscale-funnel {{.CLI_ARGS}}

@@ -24,20 +24,22 @@ resource "docker_volume" "garage" {
 }
 
 resource "docker_container" "garage" {
-  name           = "${var.name_prefix}-garage"
-  image          = docker_image.garage.image_id
-  command        = ["/garage", "server", "--single-node"]
-  restart        = "unless-stopped"
-  start          = true
-  must_run       = false
-  memory         = 192
-  memory_swap    = 384
-  stop_timeout   = 30
-  wait           = true
-  wait_timeout   = 60
-  log_driver     = "local"
-  log_opts       = { max-size = "10m", max-file = "3" }
-  network_mode   = var.network_name
+  name         = "${var.name_prefix}-garage"
+  image        = docker_image.garage.image_id
+  command      = ["/garage", "server", "--single-node"]
+  restart      = "unless-stopped"
+  start        = true
+  must_run     = false
+  memory       = var.memory
+  memory_swap  = var.memory * 2
+  stop_timeout = 30
+  wait         = true
+  wait_timeout = 60
+  log_driver   = "local"
+  log_opts     = { max-size = "10m", max-file = "3" }
+  # Either its own endpoint on the network, or the network namespace of a
+  # holder container shared with the application (S3 then on loopback).
+  network_mode   = var.network_container == null ? var.network_name : "container:${var.network_container}"
   remove_volumes = false
 
   env = [
@@ -62,15 +64,23 @@ resource "docker_container" "garage" {
     }
   }
 
-  networks_advanced {
-    name    = var.network_name
-    aliases = ["garage"]
+  dynamic "networks_advanced" {
+    for_each = var.network_container == null ? [var.network_name] : []
+    content {
+      name    = networks_advanced.value
+      aliases = ["garage"]
+    }
   }
 
-  ports {
-    internal = 3900
-    external = var.host_port
-    ip       = var.host_ip
+  # The S3 API is published on loopback for operators; null keeps it private
+  # to the Docker network.
+  dynamic "ports" {
+    for_each = var.host_port == null || var.network_container != null ? [] : [var.host_port]
+    content {
+      internal = 3900
+      external = ports.value
+      ip       = var.host_ip
+    }
   }
 
   healthcheck {

@@ -31,3 +31,15 @@ variable "password" {
   type      = string
   sensitive = true
 }
+
+variable "memory" {
+  description = "Memory limit in MiB (swap is twice this)."
+  type        = number
+  default     = 384
+}
+
+variable "max_connections" {
+  description = "PostgreSQL max_connections."
+  type        = number
+  default     = 30
+}
