@@ -11,12 +11,13 @@ all-features = true
 unmaintained = "all"
 yanked = "deny"
 ignore = [
-    # Unmaintained, not vulnerable; no maintained release exists. chrono is a
-    # direct dependency (server, database, catalog, identity) and also arrives
-    # through sqlx and object_store. Replacing it is tracked as a Rust
-    # follow-up (Phase 05.2 E-15); remove these entries when it lands.
-    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; no safe upgrade, migration tracked" },
-    { id = "RUSTSEC-2026-0542", reason = "humantime (via object_store) wraps chrono; no safe upgrade" },
+    # Informational "unmaintained" advisories (no vulnerability, no patched
+    # release). object_store 0.14.2, the newest release, requires both crates
+    # unconditionally and exposes chrono in its public API, so they stay in the
+    # build even if our own code moves to `time`. Chains, risk, blocker and the
+    # review date: docs/security/dependency-advisories.md. Review by 2027-03-12.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; required by object_store 0.14.2 (latest); review 2027-03-12" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained; required by object_store 0.14.2 (latest); review 2027-03-12" },
 ]
 
 [licenses]
