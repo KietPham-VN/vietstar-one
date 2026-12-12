@@ -1,0 +1,7 @@
+# Files uploaded into containers or read by Linux tools keep LF endings in
+# every checkout (Terraform recreates a container when uploaded content
+# changes, even by a carriage return).
+infra/** text eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+*.proto text eol=lf

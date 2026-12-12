@@ -37,10 +37,11 @@ resource "docker_container" "this" {
 
   upload {
     file = "/etc/caddy/Caddyfile"
-    content = templatefile("${path.module}/../../../config/caddy/Caddyfile.tftpl", {
+    # Normalized line endings: changed content forces a new container.
+    content = replace(templatefile("${path.module}/../../../config/caddy/Caddyfile.tftpl", {
       allowed_hosts = join(" ", distinct(["localhost", "127.0.0.1", var.host_ip]))
       native_routes = var.native_routes
-    })
+    }), "\r\n", "\n")
   }
 
   healthcheck {

@@ -39,9 +39,11 @@ resource "docker_container" "garage" {
     "NO_COLOR=1",
   ]
 
+  # Uploaded content forces a new container when it changes, so line endings
+  # are normalized: a Windows checkout must not recreate the container.
   upload {
     file    = "/etc/garage.toml"
-    content = file("${path.module}/../../../config/garage/garage.toml")
+    content = replace(file("${path.module}/../../../config/garage/garage.toml"), "\r\n", "\n")
   }
 
   dynamic "mounts" {
