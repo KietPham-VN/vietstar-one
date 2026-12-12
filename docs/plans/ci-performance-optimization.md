@@ -120,4 +120,86 @@ Considered and not adopted:
 
 ## 3. Results
 
-See section 4 (filled in from the runs after the change).
+Runs after the change, same runner type, same five jobs. The suite also grew
+by seven theme tests (25 instead of 18), which makes web-e2e numbers
+conservative.
+
+| Run | Commit | Cache | Wall clock | Runner minutes |
+|---|---|---|---|---|
+| [49013759994](https://github.com/KietPham-VN/vietstar-one/actions/runs/49013759994) | `bc2acc7` | cold (new target keys) | 7.4 min | 17.1 |
+| [49014610329](https://github.com/KietPham-VN/vietstar-one/actions/runs/49014610329) | `0f74ba0` | warm | 4.7 min | 10.1 |
+| [49015167062](https://github.com/KietPham-VN/vietstar-one/actions/runs/49015167062) | `902ec34` | warm, 2 Playwright workers (experiment) | 5.4 min | 11.1 |
+| [49015815555](https://github.com/KietPham-VN/vietstar-one/actions/runs/49015815555) | `c87014e` | warm | 4.8 min | 10.8 |
+
+Before and after, warm cache (after = mean of 49014610329 and 49015815555):
+
+| Job | Before | After | Saved | Change | Cache |
+|---|---|---|---|---|---|
+| rust | 10.2 min | 3.5 min | 6.7 min | −66 % | target restored (exact key), 0 dependencies rebuilt |
+| web-e2e | 6.5 min | 4.7 min | 1.8 min | −28 % | target restored, build 39–45 s instead of 105–152 s |
+| infrastructure | 1.4 min | 1.4 min | 0 | 0 % | unchanged (+2 validation steps, 16 s) |
+| contracts-and-web | 0.6 min | 0.6 min | 0 | 0 % | unchanged |
+| supply-chain | 0.4 min | 0.3 min | 0.1 min | | unchanged |
+| **Workflow wall clock** | **10.3 min** | **4.75 min** | **5.5 min** | **−54 %** | |
+| **Runner minutes** | **19.5** | **10.45** | **9.0** | **−46 %** | |
+
+Cold cache (first run on new keys): 7.4 min wall clock, 17.1 runner minutes,
+which is still 28 % faster than the old warm runs because the rust job now
+compiles each mode once (clippy 135 s, tests 196 s) instead of seven times.
+
+Inside the rust job (warm): restore 36–41 s, clippy 13 s, default-feature
+check 8 s, unit and PostgreSQL tests 68–97 s (almost all execution), gRPC
+smoke 10 s. The compile share fell from about 435 s to about 40 s.
+
+**Release image.** With the Rust stage isolated from the web app and the
+dependencies cooked in their own layer:
+
+| Release run | Change type | Image build |
+|---|---|---|
+| [49009609960](https://github.com/KietPham-VN/vietstar-one/actions/runs/49009609960) (before) | Rust and docs | 405 s |
+| [49014527197](https://github.com/KietPham-VN/vietstar-one/actions/runs/49014527197) | Dockerfile changed (all layers new) | 383 s |
+| [49015731071](https://github.com/KietPham-VN/vietstar-one/actions/runs/49015731071) | frontend test config only | 32 s (Rust stage reused; before the change it recompiled the binaries) |
+| [49015092896](https://github.com/KietPham-VN/vietstar-one/actions/runs/49015092896) | docs only | 519 s: it started while 49014527197 was still writing the new layers, so it found no cache. Releases of different commits may overlap; this is the cost of that overlap, not of the Dockerfile |
+
+For a Rust source change the cooked dependency layer is reused (measured
+locally: dependency cook 65 s skipped, only the 12 workspace crates compiled).
+Not yet observed on CI because no Rust source changed after the switch.
+
+The primary bottleneck was cache misses hidden behind successful cache
+restores (root cause 1); repeated feature resolution (root cause 2) was the
+second. Both are fixed without removing any check.
+
+### Unsuccessful experiment
+
+**Two Playwright workers** (run 49015167062): 25 passed, no retries, but the
+suite took 185 s against 171–173 s with one worker. Playwright parallelizes
+by file, and the two `design-system` administration tests (21.6 s each) and
+the catalog publishing flow (24.3 s) dominate; a second browser competed with
+the server, Vite and PostgreSQL for the 4 vCPUs. Reverted (`c87014e`); the
+suite stays at one worker.
+
+## 4. Verification kept intact
+
+Every check that ran before still runs and is required: rustfmt; Clippy with
+`-D warnings` (now on all targets with all features, which is stricter than
+before); a default-feature check; all unit tests; the foundation, identity,
+catalog and transport PostgreSQL suites; the gRPC-Web, reflection, health
+and gRPCui smoke test; Buf lint, build and generated-code drift; frontend
+type checks, lint, Vitest, production build and bundle budget; cargo-deny;
+Terraform format, validation, provisioning, smoke, backup and restore
+verification, drift and lifecycle checks; the full Playwright suite with axe
+in both themes. No `continue-on-error`, no added retries (`retries: 1` on CI
+is unchanged), no path filters. Caches hold only compiler output, the Cargo
+registry and tool binaries; Terraform state, credentials and test passwords
+are never cached or uploaded.
+
+## 5. Remaining opportunities
+
+| Item | Measured cost | Note |
+|---|---|---|
+| Browser suite | 171–173 s | Dominated by axe and screenshots of every administration screen in two themes; shortening it would reduce coverage. |
+| `target/` restore | 16–41 s per Rust job | Could shrink with `debug = 0` in CI, at the cost of line numbers in CI backtraces. |
+| Grype vulnerability database download | 62–80 s per release | The action can cache the database; left as is so every scan uses a fresh database. |
+| Release thin-LTO link of the workspace crates | ~70 s locally | Inherent to the release profile. |
+| `rustup toolchain install` | 9–12 s in each of three jobs | Cheaper than caching `~/.rustup` (~600 MB). |
+| Overlapping releases of consecutive commits | see 49015092896 | Could be serialized with a single release concurrency group, at the cost of a queue. |

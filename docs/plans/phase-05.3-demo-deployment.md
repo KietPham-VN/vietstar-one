@@ -716,3 +716,11 @@ Design: [ADR 0006](../adr/0006-self-hosted-demo-deployment.md). Runbook: [DEMO d
 | Second-device check | Only this laptop was tested through Tailscale. The checklist is in `docs/deployment/tailscale.md`. |
 | Availability | Depends on the laptop being on, awake and signed in, with Docker Desktop running (`docs/deployment/windows-host.md`). No Windows setting was changed. |
 | Funnel, the Tailscale provider and Cloudflare Tunnel | Prepared and disabled. They need owner approval and credentials. |
+
+### Addendum: CI optimization and default Light theme (2026-12-13)
+
+| Item | Status |
+|---|---|
+| CI performance | Done. Warm-cache wall clock fell from 10.3 to 4.75 min (−54 %) and runner time from 19.5 to 10.45 min (−46 %), with every check kept. The root cause was Rust caches that restored but were never used under Cargo 1.100's build layout. Details and run links: [CI performance](ci-performance-optimization.md). |
+| Release image | Dependencies are cooked in their own layer, and web-only changes no longer rebuild the binaries (32 s instead of ~6.5 min for a frontend-only release). |
+| Default Light theme | Done. Light is the default for first visits, new users and browsers without a choice, also with a dark operating system. Light, Dark and System are explicit choices. The first-paint script is allowed by its CSP hash, and server-rendered pages stay light. Covered by unit tests and seven Playwright tests, run on CI against Vite and the development server and locally against the production DEMO deployment (25/25). |
