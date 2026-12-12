@@ -96,7 +96,7 @@ Revoke the token on GitHub when it is no longer needed.
    task demo:tailscale:doctor
    ```
 
-6. Sign in at `https://<device>.<tailnet>.ts.net/admin`. Check from a second
+6. Sign in at `https://<device>.<tailnet>.ts.net/login`. Check from a second
    device with the [Tailscale checklist](tailscale.md#second-device-checklist).
 
 ## Everyday operations

@@ -109,7 +109,7 @@ second computer). Only this laptop was tested in Phase 05.3.
 2. Open `https://<device>.<tailnet>.ts.net/`. The page loads with a valid
    certificate and no warning.
 3. Open `/products`, a product page and `/contact`. Photographs load.
-4. Open `/admin` and sign in with a DEMO account. Sign out, and sign in again.
+4. Open `/login` and sign in with a DEMO account (the dashboard follows). Sign out, and sign in again.
 5. In the browser's developer tools, the session cookie is `Secure` and
    `HttpOnly`, and the response has `X-Robots-Tag: noindex, nofollow` and
    `Strict-Transport-Security`.
