@@ -42,10 +42,17 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo clippy --locked -p vietstar-foundation-tests --features postgres-tests --all-targets -- -D warnings
+      - run: cargo clippy --locked -p vietstar-identity -p vietstar-transport-grpc --features vietstar-identity/postgres-tests,vietstar-transport-grpc/postgres-tests --all-targets -- -D warnings
       - name: Verify the application foundation on PostgreSQL
         env:
           DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: cargo test --locked -p vietstar-foundation-tests --features postgres-tests --test foundation
+      - name: Verify identity, authorization and transport security on PostgreSQL
+        env:
+          DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: |
+          cargo test --locked -p vietstar-identity --features postgres-tests
+          cargo test --locked -p vietstar-transport-grpc --features postgres-tests
       - name: Verify gRPC-Web, native diagnostics and HTTP
         shell: bash
         run: |
