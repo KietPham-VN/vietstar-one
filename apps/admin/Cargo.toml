@@ -9,5 +9,6 @@ rpassword = "7.4"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres"] }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+vietstar-database = { path = "../../crates/database" }
 vietstar-identity = { path = "../../crates/modules/identity" }
 vietstar-shared-kernel = { path = "../../crates/shared-kernel" }

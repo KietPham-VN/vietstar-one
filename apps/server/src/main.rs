@@ -22,6 +22,10 @@ type ServerError = Box<dyn Error + Send + Sync>;
 
 #[tokio::main]
 async fn main() -> Result<(), ServerError> {
+    // Container health probe: the runtime image has no shell or HTTP client.
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        return healthcheck().await;
+    }
     tracing_subscriber::fmt()
         .with_env_filter(log_filter())
         .init();
@@ -203,6 +207,30 @@ fn address(variable: &str, port: u16) -> Result<SocketAddr, ServerError> {
         }),
         Err(std::env::VarError::NotPresent) => Ok(SocketAddr::from(([127, 0, 0, 1], port))),
         Err(error) => Err(error.into()),
+    }
+}
+
+/// Exits successfully when `/api/readyz` on this container's HTTP listener
+/// answers 200 within three seconds.
+async fn healthcheck() -> Result<(), ServerError> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let port = address("VIETSTAR_HTTP_ADDR", 8000)?.port();
+    let probe = async {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        stream
+            .write_all(b"GET /api/readyz HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            .await?;
+        let mut head = [0u8; 12];
+        stream.read_exact(&mut head).await?;
+        io::Result::Ok(head)
+    };
+    let head = tokio::time::timeout(Duration::from_secs(3), probe)
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "readiness probe timed out"))??;
+    if head.starts_with(b"HTTP/1.") && &head[9..12] == b"200" {
+        Ok(())
+    } else {
+        Err(io::Error::other("server is not ready").into())
     }
 }
 
