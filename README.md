@@ -91,6 +91,15 @@ isolated PostgreSQL test databases.
 See the [application development guide](docs/infrastructure/application-development.md)
 and [ADR 0002](docs/adr/0002-postgresql-application-foundation.md).
 
+## Identity and Access Management
+
+Vietstar One authenticates its own users with Argon2id password hashes and stateful PostgreSQL sessions. Browsers use an HttpOnly `__Host-` cookie with Origin and CSRF checks. Native gRPC clients use bearer tokens. Permissions are defined in code and assigned through roles and direct grants, scoped and denied by default.
+After `task db:migrate`, create the first administrator with `task iam:bootstrap-admin -- --username <name> --email <address>`, which prompts for the password. Run `task test:security` to verify authentication and authorization against isolated databases.
+
+- [Identity administration](docs/infrastructure/identity-administration.md)
+- [ADR 0003 — Identity and access management](docs/adr/0003-identity-and-access-management.md)
+- [Identity threat model](docs/security/identity-threat-model.md)
+
 ## License
 
 Proprietary. All rights reserved.
