@@ -14,6 +14,7 @@ the application.
 | Tokens, themes, typography, radii, motion | `packages/ui/src/theme.css` |
 | Shared components | `packages/ui/src/components/*` (exported from `@vietstar/ui`) |
 | Application shell, navigation, breadcrumbs | `apps/web/src/components/app-shell.tsx` on `AppShell` from `@vietstar/ui` |
+| Public website frame, product card and page | `apps/web/src/pages/site/*`, `apps/web/src/components/catalog/*` |
 | Compliance tests (axe WCAG 2.1 AA, keyboard, responsive) | `apps/web/e2e/design-system.spec.ts` |
 
 Stack: React, Vite, Tailwind CSS v4, shadcn/ui-style components on Radix
@@ -117,6 +118,26 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
   (`SessionExpiredBanner` on the sign-in page) states.
 - **Icons**: `lucide-react`, `strokeWidth` 1.75, 16–18 px, always
   `aria-hidden` next to a text label or inside a labelled button.
+
+## Public website
+
+The public website (`/`, `/products`, `/products/:slug`, `/contact`) uses the
+same tokens, type scale and components as the application, in a simpler
+frame (`apps/web/src/pages/site/site-layout.tsx`): a 56 px top bar with the
+brand, three navigation links (active link underlined in `primary`), language,
+theme and a link to the staff portal; content capped at 1152 px; a footer with
+the contact details staff entered.
+
+- The home page states what Vietstar sells in one `headline-lg` heading and a
+  short paragraph, then links to categories and shows the latest published
+  products. No hero image, slogans, counters, testimonials or invented
+  claims.
+- Product cards and pages show only data staff entered: photographs at 4:3
+  on `surface-subtle`, category and condition, brand and model, the price in
+  VND or "Liên hệ báo giá" when none is set, plain-text description and the
+  specification table. The staff preview renders the same component.
+- Contact details appear only when entered under **Thông tin liên hệ**; an
+  empty field is hidden rather than filled with a placeholder.
 
 ## Content and data
 

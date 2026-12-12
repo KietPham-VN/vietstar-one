@@ -84,6 +84,9 @@ readable.
 | `VIETSTAR_MAIL_FROM` | unset | Sender address. |
 | `VIETSTAR_INSECURE_DEV_COOKIES` | 0 | 1 enables non-Secure loopback-only cookies for development. |
 | `VIETSTAR_DATABASE_POOL_SIZE` | 16 | |
+| `VIETSTAR_S3_ENDPOINT` | required with `DATABASE_URL` | S3-compatible endpoint for catalog photographs. https, or http on loopback only. `task dev:server` reads the local Garage endpoint from Terraform. |
+| `VIETSTAR_S3_BUCKET` / `VIETSTAR_S3_REGION` | required / `garage` | |
+| `VIETSTAR_S3_ACCESS_KEY_ID` / `VIETSTAR_S3_SECRET_ACCESS_KEY` | required with `DATABASE_URL` | Read from the environment only; never pass them as arguments. |
 
 Never configure Mailpit as a production mail provider.
 
