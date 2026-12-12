@@ -41,7 +41,7 @@ async fn serve(
     {
         Ok(Some(object)) => {
             let cache = if object.public {
-                "public, max-age=86400"
+                "public, max-age=3600"
             } else {
                 "private, no-store"
             };

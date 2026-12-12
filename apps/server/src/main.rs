@@ -5,6 +5,7 @@ use tokio::{net::TcpListener, sync::watch};
 mod catalog_config;
 mod identity_config;
 mod media;
+mod website;
 
 type ServerError = Box<dyn Error + Send + Sync>;
 
@@ -32,7 +33,10 @@ async fn main() -> Result<(), ServerError> {
     let (identity, catalog) = match identity {
         Some((auth, pool)) => {
             let catalog = catalog_config::catalog(pool)?;
-            http_routes = http_routes.merge(media::router(catalog.clone(), auth.clone()));
+            http_routes = http_routes
+                .merge(media::router(catalog.clone(), auth.clone()))
+                .merge(website::router(catalog.clone(), website::config()?)?);
+            spawn_media_sweep(catalog.clone());
             (Some(auth), Some(catalog))
         }
         None => (None, None),
@@ -68,6 +72,32 @@ async fn main() -> Result<(), ServerError> {
     )?;
 
     Ok(())
+}
+
+/// Removes unreferenced photograph objects shortly after start and then
+/// every six hours. Failures are logged and retried at the next run.
+fn spawn_media_sweep(catalog: std::sync::Arc<vietstar_catalog::Catalog>) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval_at(
+            tokio::time::Instant::now() + std::time::Duration::from_secs(5 * 60),
+            std::time::Duration::from_secs(6 * 60 * 60),
+        );
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            interval.tick().await;
+            match catalog
+                .sweep_orphaned_media(vietstar_catalog::ORPHAN_GRACE)
+                .await
+            {
+                Ok(report) => tracing::debug!(
+                    scanned = report.scanned,
+                    deleted = report.deleted,
+                    "catalog media sweep finished"
+                ),
+                Err(error) => tracing::warn!(error = %error, "catalog media sweep failed"),
+            }
+        }
+    });
 }
 
 fn address(variable: &str, port: u16) -> Result<SocketAddr, ServerError> {
