@@ -1360,6 +1360,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
+name = "matchers"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
+dependencies = [
+ "regex-automata",
+]
+
+[[package]]
 name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3068,10 +3077,14 @@ version = "0.3.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
 dependencies = [
+ "matchers",
  "nu-ansi-term",
+ "once_cell",
+ "regex-automata",
  "sharded-slab",
  "smallvec",
  "thread_local",
+ "tracing",
  "tracing-core",
  "tracing-log",
 ]
@@ -3236,10 +3249,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "vietstar-customer"
-version = "0.1.0"
-
-[[package]]
 name = "vietstar-database"
 version = "0.1.0"
 dependencies = [
@@ -3249,14 +3258,6 @@ dependencies = [
  "tracing",
  "uuid",
 ]
-
-[[package]]
-name = "vietstar-delivery"
-version = "0.1.0"
-
-[[package]]
-name = "vietstar-finance"
-version = "0.1.0"
 
 [[package]]
 name = "vietstar-foundation-tests"
@@ -3312,18 +3313,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "vietstar-inventory"
-version = "0.1.0"
-
-[[package]]
-name = "vietstar-machine"
-version = "0.1.0"
-
-[[package]]
-name = "vietstar-messaging"
-version = "0.1.0"
-
-[[package]]
 name = "vietstar-observability"
 version = "0.1.0"
 dependencies = [
@@ -3344,32 +3333,24 @@ dependencies = [
  "tracing",
  "uuid",
  "vietstar-application",
+ "vietstar-database",
 ]
-
-[[package]]
-name = "vietstar-procurement"
-version = "0.1.0"
-
-[[package]]
-name = "vietstar-repair"
-version = "0.1.0"
-
-[[package]]
-name = "vietstar-sales"
-version = "0.1.0"
 
 [[package]]
 name = "vietstar-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "ipnet",
  "object_store",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
+ "tower",
  "tower-http",
  "tracing",
  "tracing-subscriber",
@@ -3422,14 +3403,6 @@ dependencies = [
  "vietstar-identity",
  "vietstar-shared-kernel",
 ]
-
-[[package]]
-name = "vietstar-transport-http"
-version = "0.1.0"
-
-[[package]]
-name = "vietstar-warranty"
-version = "0.1.0"
 
 [[package]]
 name = "vietstar-worker"
