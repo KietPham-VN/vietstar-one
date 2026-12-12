@@ -1,0 +1,297 @@
+# DEMO deployment runbook
+
+The DEMO is a production-configured Vietstar One instance running on the
+owner's Windows laptop. It is reachable only inside the tailnet, at
+`https://<device>.<tailnet>.ts.net`. Design and rationale are in
+[ADR 0006](../adr/0006-self-hosted-demo-deployment.md).
+
+```
+tailnet device ──HTTPS──▶ Tailscale Serve (Windows client, :443)
+                            │ http://127.0.0.1:18090
+                            ▼
+                         Caddy  vietstar-one-demo-caddy   172.31.250.10
+                            │  gRPC-Web → :50051, everything else → :8000
+                            ▼
+      pod vietstar-one-demo-app 172.31.250.20 (shared network namespace)
+        ├─ vietstar-one-demo-server  (website, API, media; S3 on 127.0.0.1:3900)
+        └─ vietstar-one-demo-garage  (S3 photographs)
+      vietstar-one-demo-worker   172.31.250.21  (outbox)
+      vietstar-one-demo-postgres                (database)
+```
+
+All commands are Taskfile tasks. Options follow `--`, for example
+`task demo:status -- -Instance verify`. The default instance is the real demo.
+
+## Prerequisites (already present on the owner's laptop)
+
+- Docker Desktop (Linux engine 28 or newer), Terraform 1.17.3, Task, PowerShell 7.4+.
+- The Tailscale Windows client, signed in, with MagicDNS and HTTPS
+  certificates enabled for the tailnet.
+- An age identity for sealed backups (`task backup:keygen`, once). The
+  identity stays in `~/.config/vietstar-one/`.
+- To pull release images: Docker signed in to GHCR (next section).
+
+## Pull access to GHCR (owner, once)
+
+Release images are private packages. Sign Docker in with a token that can only
+read packages. Never paste the token into chat, a file in the repository, or a
+command-line argument.
+
+1. On GitHub: **Settings → Developer settings → Personal access tokens →
+   Tokens (classic) → Generate new token**. Select only the `read:packages`
+   scope and set an expiry (90 days, for example). Fine-grained tokens cannot
+   read GHCR packages of a personal account.
+2. In PowerShell, read the token without echoing it and pass it on stdin:
+
+   ```powershell
+   $token = Read-Host -AsSecureString 'GHCR read:packages token'
+   [Net.NetworkCredential]::new('', $token).Password | docker login ghcr.io --username KietPham-VN --password-stdin
+   Remove-Variable token
+   ```
+
+   Docker Desktop keeps the credential in the Windows Credential Manager.
+3. Check that it works: `docker pull ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>`.
+
+Revoke the token on GitHub when it is no longer needed.
+
+## First deployment
+
+1. **Choose the release.** Open the latest successful **Release image** workflow
+   run on GitHub. Its summary shows the deploy reference
+   `ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>`, and its `release-<sha>`
+   artifact contains `release.json` and the SBOM.
+2. **Initialize** (creates the private state directory, generates new
+   credentials and detects the MagicDNS name):
+
+   ```powershell
+   task demo:init
+   ```
+
+   The defaults are subnet `172.31.250.0/24`, origin port `18090` and the
+   public URL `https://<this device>.<tailnet>.ts.net`. Override them with
+   `-Subnet`, `-HttpPort` or `-PublicUrl` if they collide. `init` refuses to
+   generate credentials while DEMO volumes exist without their secrets file.
+3. **Deploy.** This provisions everything, applies migrations, starts the
+   services and runs the smoke test:
+
+   ```powershell
+   task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>
+   ```
+
+4. **Create the first administrator.** The password is prompted for and never
+   passes through arguments:
+
+   ```powershell
+   task demo:bootstrap-admin -- -Username <name> -Email <address>
+   ```
+
+5. **Publish to the tailnet** (private HTTPS, persistent across reboots), then
+   check it:
+
+   ```powershell
+   task demo:tailscale:serve
+   ```
+
+   ```powershell
+   task demo:tailscale:doctor
+   ```
+
+6. Sign in at `https://<device>.<tailnet>.ts.net/admin`. Check from a second
+   device with the [Tailscale checklist](tailscale.md#second-device-checklist).
+
+## Everyday operations
+
+| Task | What it does |
+|---|---|
+| `demo:status` | Containers, health, memory and CPU |
+| `demo:logs -- [-Service server] [-Tail 200]` | Recent logs (Caddy access logs have tokens removed) |
+| `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected |
+| `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
+| `demo:plan` | Terraform preview; refuses volume/network deletion |
+| `demo:outputs` | Names and endpoints without credentials |
+| `demo:history` | Deployments and rollbacks with image IDs and revisions |
+| `demo:migrate-status -- [-Image ref]` | Compare the schema with an image's migrations |
+| `demo:tailscale:status` | Serve/Funnel mappings (peer names omitted) |
+
+### Upgrading
+
+```powershell
+task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one@sha256:<new digest>
+```
+
+The deploy refuses mutable tags (`latest`) and images that do not recognise
+the database's migrations. Before it migrates, it takes a sealed backup.
+Migrations are forward-only. The service is unavailable for about a second
+while the server is replaced.
+
+### Rolling back
+
+```powershell
+task demo:rollback
+```
+
+```powershell
+task demo:rollback -- -Image <ref>
+```
+
+Rollback changes code only. It succeeds only if the older image knows every
+migration already applied. If a release added a migration, rollback refuses.
+In that case, deploy a fixed newer release, or (owner decision) restore the
+pre-deploy backup with `demo:restore`, losing changes made since.
+
+## Backups and restore
+
+```powershell
+task demo:backup
+```
+
+```powershell
+task demo:restore-verify -- -Path backups/demo/vietstar-one-demo/<stamp>.tar.age
+```
+
+```powershell
+task demo:restore -- -Path <backup> -ConfirmRestore
+```
+
+- `backup` writes `database.dump`, the Garage metadata snapshot and data, and
+  `manifest.json` (checksums, latest migration, object inventory). It seals
+  everything into `backups/demo/<prefix>/<stamp>-<label>.tar.age` with a
+  `.sha256`. The plaintext working copy that the same run created is then
+  removed. Without age recipients the backup stays as plaintext, with a
+  warning.
+- `restore-verify` decrypts into a temporary owner-only directory and
+  restores into disposable PostgreSQL and Garage containers on an internal
+  network. It compares migrations and every object's SHA-256 with the
+  manifest, then removes everything it created. Use it to test every backup
+  you rely on.
+- `restore` replaces the instance's database and objects. It takes a
+  pre-restore backup first and requires `-ConfirmRestore`. It is an owner
+  decision for the real demo.
+- Measured on the verification instance:
+  - a 0.65 MiB backup took 3–7 s;
+  - verification took 6 s;
+  - a full restore took 21 s, including its pre-restore backup.
+- Copy sealed backups off the laptop (another disk or cloud storage). The
+  laptop is a single point of failure. Keep the age identity separately from
+  the backups.
+
+## Moving catalog content from DEV
+
+Nothing is copied automatically. DEV users, sessions, audit records and test
+data never belong in the DEMO.
+
+**Recommended for a small catalog: re-enter it through the DEMO admin.**
+Create the products and upload the photographs again. The application
+validates, resizes and stores everything itself, and the actions are audited
+under the DEMO administrator.
+
+**Bulk copy of product text (owner-run; not automated, and not exercised
+against the real demo).**
+
+1. `task demo:backup`. Keep the backup until the result is checked.
+2. Export the rows from DEV as CSV, into a Git-ignored path:
+
+   ```powershell
+   docker exec vietstar-one-local-postgres psql -U <dev user> -d vietstar_one -X -c "\copy (select * from catalog_products where archived_at is null) to stdout with csv header" > backups/catalog-products.csv
+   ```
+
+3. Load the file into a staging table in the DEMO database:
+
+   ```sql
+   create table staging_products (like catalog_products)
+   ```
+
+   Then `\copy staging_products from stdin with csv header`, piping the file
+   through `docker exec -i vietstar-one-demo-postgres psql ...`.
+4. Insert the rows, replacing `created_by` and `updated_by` with the DEMO
+   administrator's ID:
+
+   ```sql
+   insert into catalog_products select ... from staging_products on conflict do nothing
+   ```
+
+   Then drop the staging table.
+5. Photographs cannot be copied by SQL, because their object keys live in
+   Garage. Upload them through the admin.
+6. Check the result with `task demo:smoke` and in the browser.
+
+## Verification instances
+
+A verification instance is a complete DEMO copy with its own prefix, network,
+volumes, state and credentials. Use one to try a release, a backup, a restore
+or an infrastructure change without touching the real demo.
+
+```powershell
+task demo:init -- -Instance verify -Image <ref> -TestMailboxPort 18092
+```
+
+```powershell
+task demo:up -- -Instance verify
+```
+
+```powershell
+task demo:tailscale:serve -- -Instance verify
+```
+
+```powershell
+task demo:remove-instance -- -Instance verify -ConfirmRemove
+```
+
+`demo:up` uses `https://<device>.<tailnet>.ts.net:8443` and origin port
+18091. `demo:tailscale:serve` publishes on tailnet port 8443.
+`demo:remove-instance` deletes the instance's containers, volumes, network
+and private state; it refuses the real demo.
+
+`-TestMailboxPort` adds a private Mailpit in the pod. The server then sends
+activation and reset mail to `smtp://127.0.0.1:1025`, and the inbox is at
+`http://127.0.0.1:18092` (loopback only). The real demo never runs it.
+
+Playwright against an instance:
+
+```powershell
+$env:E2E_BASE_URL = 'https://<device>.<tailnet>.ts.net:8443'
+$env:MAILPIT_URL = 'http://127.0.0.1:18092'
+task test:e2e
+```
+
+`E2E_ADMIN_IDENTIFIER` and `E2E_ADMIN_PASSWORD` must also be set in the
+process environment for the run.
+
+## Resource budget
+
+The configured limits and the usage measured on the verification instance
+during the Playwright suite (which includes photograph uploads):
+
+| Container | Limit (MiB) | Idle | Peak measured |
+|---|---|---|---|
+| server | 1024 | ~2–20 MiB | 125 MiB |
+| postgres | 384 | 26 MiB | 45 MiB |
+| garage | 192 | 7 MiB | 13 MiB |
+| caddy | 64 | 17 MiB | 30 MiB |
+| worker | 128 | 1 MiB | 1 MiB |
+| pod (pause) | 16 | <1 MiB | <1 MiB |
+| **total** | **1808** | **~55 MiB** | **~215 MiB** |
+
+The limits fit the 2–3 GB budget. The server's limit leaves room for its two
+concurrent photograph jobs. Each decodes up to 50 MP, about 300 MiB with
+resize buffers; the test images in the suite are small, so this peak was not
+reached. Swap equals the
+limit for the server and worker, so memory pressure shows up as a restart
+rather than a stall. Docker Desktop's VM has about 7.9 GiB on this laptop.
+
+## Troubleshooting
+
+- **`demo:deploy` cannot pull.** Sign Docker in to GHCR (see above), and
+  check the digest.
+- **The server restarts in a loop.** Run `task demo:logs -- -Service server`.
+  Configuration errors are reported on start, for example a missing setting.
+- **The tailnet URL does not answer.**
+  1. Run `task demo:tailscale:doctor`.
+  2. Check that Docker Desktop is running and that you are signed in to
+     Windows (see [Windows host](windows-host.md)).
+  3. Check that the laptop is not asleep.
+- **421 Misdirected Request.** The request's host is not the instance's
+  public host. Use the exact `ts.net` name.
+- **Untrusted Origin (`permission denied`).** The page was opened through a
+  different origin than `VIETSTAR_PUBLIC_URL`. Run `demo:init -- -PublicUrl`
+  again with the right URL, then `demo:up`.

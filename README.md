@@ -100,6 +100,21 @@ After `task db:migrate`, create the first administrator with `task iam:bootstrap
 - [ADR 0003 — Identity and access management](docs/adr/0003-identity-and-access-management.md)
 - [Identity threat model](docs/security/identity-threat-model.md)
 
+## Self-Hosted DEMO
+
+A production-configured instance runs on the owner's laptop, separate from the
+development stack. It is published privately to the tailnet with Tailscale
+Serve. Images are built and scanned by GitHub Actions, published to GHCR, and
+deployed by digest with `task demo:deploy`.
+
+- [DEMO runbook](docs/deployment/demo.md)
+- [Release images](docs/deployment/release-images.md)
+- [Tailscale access](docs/deployment/tailscale.md)
+- [Windows host lifecycle](docs/deployment/windows-host.md)
+- [E-mail](docs/deployment/smtp.md)
+- [Cloudflare Tunnel (prepared, disabled)](docs/deployment/cloudflare-tunnel.md)
+- [ADR 0006 — Self-hosted DEMO deployment](docs/adr/0006-self-hosted-demo-deployment.md)
+
 ## License
 
 Proprietary. All rights reserved.

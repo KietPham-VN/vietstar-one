@@ -1,0 +1,60 @@
+# E-mail for the DEMO
+
+The server sends activation and password-reset mail through SMTP
+(`VIETSTAR_SMTP_URL`, `VIETSTAR_MAIL_FROM`). In production it requires one of:
+
+- `smtps://` (implicit TLS);
+- `smtp://…?tls=required` (STARTTLS);
+- plain SMTP to a loopback host.
+
+Certificates are checked against the public web PKI (`webpki-roots`), so a
+private CA cannot be used.
+
+## Status in Phase 05.3
+
+- **Real demo: e-mail is disabled.** No relay credentials were provided. The
+  server logs `VIETSTAR_SMTP_URL is not set`. Administrators create users and
+  set their passwords. Self-service password reset does not send mail.
+- **Verification instances** use a private Mailpit inside the pod
+  (`smtp://127.0.0.1:1025`). Its inbox is published on loopback only. The
+  Playwright activation and reset flows passed through it. This proves the
+  application's mail flow end to end, but not delivery to the internet.
+  **External delivery has not been tested.**
+
+## Configuring a relay (Brevo or similar)
+
+1. Create the sending identity at the provider. Use a domain the owner
+   controls, because `*.ts.net` addresses cannot be used as senders.
+2. Add the DNS records the provider gives for that domain:
+   - **SPF**: a TXT record on the domain that includes the provider, for
+     example `v=spf1 include:spf.brevo.com ~all`. Merge it with any existing
+     SPF record; a domain may have only one.
+   - **DKIM**: the TXT (or CNAME) records for the provider's selector(s),
+     exactly as shown in its console.
+   - **DMARC**: TXT on `_dmarc.<domain>`. Start with
+     `v=DMARC1; p=none; rua=mailto:<reports address>`. Move to
+     `p=quarantine` once reports show aligned SPF/DKIM.
+3. Create an SMTP key at the provider. Do not use the account password.
+4. Put the settings into the DEMO's **secrets** file. They are not stored in
+   the settings file, because the URL contains the key. Edit
+   `~/.local/state/vietstar-one/demo/default/secrets.tfvars.json` and add:
+
+   ```json
+   "smtp": {
+     "url": "smtp://<login>:<url-encoded key>@smtp-relay.brevo.com:587?tls=required",
+     "from": "Vietstar One <no-reply@<your domain>>"
+   }
+   ```
+
+5. Run `task demo:up` (or the next `demo:deploy`). Then trigger "forgot
+   password" for a test account and confirm the message arrives. Check its
+   headers for `spf=pass`, `dkim=pass` and `dmarc=pass`.
+
+## Limitations
+
+- Activation and reset links use `VIETSTAR_PUBLIC_URL`, the tailnet address.
+  They work only for recipients who are in the tailnet.
+- The token in a link is single-use and expires. Caddy removes it from access
+  logs.
+- Free relay tiers have daily limits. The demo sends mail only for account
+  activation and password reset.
