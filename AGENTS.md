@@ -6,3 +6,14 @@
 - After pushing, monitor GitHub Actions and fix failures on `main`. Verify the resulting CI status and clean working tree.
 - Use isolated worktrees or separate file ownership for parallel work. Only the main orchestrator may integrate and push. Use one Terraform operator per state.
 - Destructive infrastructure operations, secret rotation, data deletion, and irreversible changes require explicit owner authorization.
+
+## Frontend design-system compliance
+
+- `DESIGN.md` is the authoritative design contract. Read it before changing any screen; exported mock-ups are visual references, never code to paste.
+- Build screens from `@vietstar/ui` (`packages/ui`). Extend or add a shared component there instead of duplicating markup or styling in `apps/web`.
+- Use only the semantic tokens and type scale from `packages/ui/src/theme.css`. No raw palette classes (`slate-*`, `red-*`, ...), hard-coded colors, arbitrary font sizes, or radii above 8 px in feature code.
+- Prohibited: gradients, glassmorphism or `backdrop-blur`, neumorphism, decorative blobs or illustrations, excessive rounded corners or animation, landing-page heroes inside the app, and generic AI-dashboard styling.
+- Show real API data only. Never present fake statistics, sample records, invented permissions, or unimplemented business operations as working features; future modules stay out of navigation until their backend exists.
+- Every screen supports light and dark themes, Vietnamese and English (keys kept in sync in `apps/web/src/i18n`), keyboard operation, and the loading, empty, error, permission-denied and session-expired states.
+- Keep the stack: React, Vite, Bun workspaces, Tailwind CSS, shadcn/ui-style Radix components, Lucide React, TanStack Router/Query/Form/Table, Connect-Query and the generated protobuf clients. Do not introduce Next.js, Firebase, Supabase, external authentication, or a replacement backend.
+- Frontend changes must pass `task lint:web`, the web unit tests and build, and `task test:e2e` (Playwright flows plus axe WCAG 2.1 AA checks in both themes). Review UI changes with real browser screenshots (`E2E_SCREENSHOTS=1`) against the approved references before committing.
