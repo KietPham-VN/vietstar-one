@@ -83,6 +83,14 @@ With `task dev:server` running, start `task grpc:ui` and open
 `task grpc:list`, `task grpc:describe`, `task grpc:health`, and
 `task grpc:ping` provide the same checks from a terminal.
 
+## Application Foundation
+
+Run `task db:migrate` after starting the infrastructure, `task outbox:status`
+to inspect the queue, and `task test:integration` to verify the foundation against
+isolated PostgreSQL test databases.
+See the [application development guide](docs/infrastructure/application-development.md)
+and [ADR 0002](docs/adr/0002-postgresql-application-foundation.md).
+
 ## License
 
 Proprietary. All rights reserved.
