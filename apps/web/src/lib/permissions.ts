@@ -20,6 +20,7 @@ export const P = {
   productsUpdate: 'catalog.products.update',
   productsPublish: 'catalog.products.publish',
   productsArchive: 'catalog.products.archive',
+  photosManage: 'catalog.photos.manage',
   siteUpdate: 'catalog.site.update',
 } as const
 

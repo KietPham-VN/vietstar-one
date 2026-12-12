@@ -3,6 +3,7 @@ import type { TranslationShape } from './types'
 export const en: TranslationShape = {
   common: {
     appName: 'Vietstar One',
+    opensInNewTab: '(opens in a new tab)',
     loading: 'Loading…',
     retry: 'Try again',
     reload: 'Reload page',
@@ -396,6 +397,7 @@ export const en: TranslationShape = {
       revoke: 'Revoke',
       publish: 'Publish / unpublish',
       archive: 'Archive / restore',
+      manage: 'Manage',
     },
     groups: {
       users: 'Users',
@@ -404,6 +406,7 @@ export const en: TranslationShape = {
       sessions: 'Sessions',
       audit: 'Audit log',
       catalogProducts: 'Products (website)',
+      catalogPhotos: 'Product photos',
       catalogSite: 'Website details',
     },
     sessions: {
@@ -420,6 +423,12 @@ export const en: TranslationShape = {
   site: {
     brand: 'Vietstar',
     tagline: 'Coffee equipment',
+    meta: {
+      homeTitle: '{{site}} – Coffee equipment',
+      homeDescription: '{{site}}: espresso machines, grinders, manual brewing equipment, water treatment, accessories and spare parts for cafés and businesses.',
+      productsDescription: 'Coffee equipment and accessories at {{site}}: photos, specifications, condition and prices.',
+      contactDescription: 'Contact {{site}} for advice on coffee equipment.',
+    },
     nav: {
       label: 'Website navigation',
       home: 'Home',
@@ -430,7 +439,7 @@ export const en: TranslationShape = {
     home: {
       title: 'Coffee equipment for cafés and businesses',
       intro:
-        'Vietstar supplies espresso machines, grinders, manual brewing equipment, water treatment, accessories and spare parts. The catalog below is updated directly from our inventory.',
+        'Vietstar supplies espresso machines, grinders, manual brewing equipment, water treatment, accessories and spare parts. The catalog below is maintained by Vietstar staff.',
       browse: 'Browse the catalog',
       contact: 'Contact us',
       categoriesTitle: 'Product categories',
@@ -462,6 +471,11 @@ export const en: TranslationShape = {
       enquire: 'Ask about this product',
       gallery: 'Product photos',
       showPhoto: 'Show photo {{index}}',
+      photoPosition: 'Photo {{current}} of {{total}}',
+      previousPhoto: 'Previous photo',
+      nextPhoto: 'Next photo',
+      openPhoto: 'Open large photo',
+      contactPrompt: 'Contact us for advice and a quote',
       notFoundTitle: 'Product not found',
       notFoundBody: 'The product does not exist or is no longer listed.',
       brandModel: 'Brand / model',
@@ -475,6 +489,9 @@ export const en: TranslationShape = {
       address: 'Address',
       hours: 'Business hours',
       map: 'View map',
+      call: 'Call',
+      zalo: 'Chat on Zalo',
+      zaloNumber: 'Zalo',
       notConfigured: 'Contact details are being updated.',
     },
     footer: {
@@ -567,6 +584,7 @@ export const en: TranslationShape = {
       saved: 'Changes saved.',
       created: 'Draft created. Add at least one photo before publishing it.',
       archivedReadOnly: 'Archived products are read-only. Restore the product to edit it.',
+      liveReadOnly: 'This product is live on the website. Changes appear immediately, so they also need the permission to publish products.',
       viewPublic: 'View on website',
       publish: 'Publish',
       unpublish: 'Unpublish',
@@ -619,8 +637,10 @@ export const en: TranslationShape = {
       address: 'Address',
       businessHours: 'Business hours',
       mapUrl: 'Map link',
+      zaloPhone: 'Zalo number',
+      zaloPhoneHint: 'The phone number registered with Zalo. The website shows a “Chat on Zalo” button when it is set.',
       mapUrlHint: 'An https:// link to a map, for example Google Maps.',
-      phoneInvalid: 'Use digits, spaces and + ( ) . - only.',
+      phoneInvalid: 'Enter 8 to 15 digits; spaces and + ( ) . - are allowed.',
       mapUrlInvalid: 'The link must start with https://',
       saved: 'Contact details saved.',
       lastUpdated: 'Last updated',

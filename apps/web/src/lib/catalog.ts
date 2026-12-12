@@ -97,5 +97,32 @@ export function paragraphs(text: string): string[] {
 }
 
 export function hasContact(contact: SiteContact | undefined): contact is SiteContact {
-  return Boolean(contact && (contact.companyName || contact.phone || contact.email || contact.address || contact.businessHours))
+  return Boolean(
+    contact && (contact.companyName || contact.phone || contact.zaloPhone || contact.email || contact.address || contact.businessHours),
+  )
+}
+
+/** `tel:` link for a phone number as staff typed it. */
+export function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, '')}`
+}
+
+/** Zalo chat link for the number registered with Zalo. */
+export function zaloHref(phone: string): string {
+  return `https://zalo.me/${phone.replace(/\D/g, '')}`
+}
+
+/** Longest side of the stored thumbnail rendition (see the catalog media module). */
+const THUMBNAIL_EDGE = 480
+
+/**
+ * `srcSet` over both stored renditions, so small slots load the thumbnail and
+ * large or high-density screens the display rendition. Widths are those of
+ * the stored files.
+ */
+export function imageSrcSet(image: { thumbnailUrl: string; displayUrl: string; width: number; height: number }): string {
+  const scale = Math.min(1, THUMBNAIL_EDGE / Math.max(image.width, image.height, 1))
+  const thumbnailWidth = Math.max(1, Math.round(image.width * scale))
+  if (thumbnailWidth >= image.width) return `${image.displayUrl} ${image.width}w`
+  return `${image.thumbnailUrl} ${thumbnailWidth}w, ${image.displayUrl} ${image.width}w`
 }

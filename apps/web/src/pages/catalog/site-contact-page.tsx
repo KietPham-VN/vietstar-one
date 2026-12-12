@@ -28,6 +28,14 @@ export function SiteContactPage(): JSX.Element {
 
 const PHONE = /^[\d +().-]*$/
 
+/** Mirrors the server: digits with + ( ) . - and spaces, 8 to 15 digits. */
+function phoneValid(value: string): boolean {
+  const phone = value.trim()
+  if (!phone) return true
+  const digits = phone.replace(/\D/g, '').length
+  return PHONE.test(phone) && digits >= 8 && digits <= 15
+}
+
 function ContactForm({ contact }: { contact: SiteContact }) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -43,6 +51,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
       address: contact.address,
       businessHours: contact.businessHours,
       mapUrl: contact.mapUrl,
+      zaloPhone: contact.zaloPhone,
     },
     onSubmit: async ({ value }) => {
       try {
@@ -54,6 +63,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
           address: value.address.trim(),
           businessHours: value.businessHours.trim(),
           mapUrl: value.mapUrl.trim(),
+          zaloPhone: value.zaloPhone.trim(),
         })
         notify.success(t('catalog.site.saved'))
         await invalidateServices(queryClient, PublicCatalogService)
@@ -88,12 +98,31 @@ function ContactForm({ contact }: { contact: SiteContact }) {
             </form.Field>
             <form.Field
               name="phone"
-              validators={{ onBlur: ({ value }) => (PHONE.test(value.trim()) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
+              validators={{ onBlur: ({ value }) => (phoneValid(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
             >
               {(field) => (
                 <FormField id="site-phone" label={t('catalog.site.phone')} errors={field.state.meta.errors}>
                   <Input
                     id="site-phone"
+                    type="tel"
+                    autoComplete="off"
+                    className="tabular-nums"
+                    maxLength={40}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  />
+                </FormField>
+              )}
+            </form.Field>
+            <form.Field
+              name="zaloPhone"
+              validators={{ onBlur: ({ value }) => (phoneValid(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
+            >
+              {(field) => (
+                <FormField id="site-zalo" label={t('catalog.site.zaloPhone')} hint={t('catalog.site.zaloPhoneHint')} errors={field.state.meta.errors}>
+                  <Input
+                    id="site-zalo"
                     type="tel"
                     autoComplete="off"
                     className="tabular-nums"

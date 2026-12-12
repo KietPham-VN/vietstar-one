@@ -7,7 +7,9 @@ import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { Button, buttonClasses, FilterToolbar, Label, NativeSelect, PageHeader, Panel, SearchInput } from '@vietstar/ui'
 import { Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { ProductCard } from '../../components/catalog/product-card'
+import { ProductCard, ProductGridSkeleton } from '../../components/catalog/product-card'
+import { useDocumentMeta } from '../../lib/document-meta'
+import { useSiteName } from './site-meta'
 import { EmptyState, QueryState } from '../../components/states'
 import {
   CATEGORY_CODES,
@@ -23,6 +25,14 @@ const PAGE_SIZE = 12
 export function ProductsPage(): JSX.Element {
   const { t } = useTranslation()
   const { q, category, condition } = useSearch({ from: '/_site/products' })
+  const site = useSiteName()
+  const heading = category ? t(`catalog.category.${category}`) : t('site.products.title')
+  useDocumentMeta({
+    title: `${heading} | ${site}`,
+    description: t('site.meta.productsDescription', { site }),
+    // Searches are not indexed; a category is its own page.
+    canonicalPath: q || condition ? null : category ? `/products?category=${category}` : '/products',
+  })
   return (
     <>
       <PageHeader title={t('site.products.title')} description={t('site.products.description')} />
@@ -46,12 +56,33 @@ function ProductGrid({ q, category, condition }: { q?: string; category?: Catego
     { pageParamKey: 'pageToken', getNextPageParam: (last) => last.nextPageToken || undefined },
   )
   const items = products.data?.pages.flatMap((page) => page.products) ?? []
+  const filtered = Boolean(q || category || condition)
 
   return (
-    <QueryState query={products}>
+    <QueryState query={products} loading={<ProductGridSkeleton />}>
       {items.length === 0 ? (
         <Panel>
-          <EmptyState title={t('site.products.empty')} description={t('site.products.emptyHint')} />
+          {filtered ? (
+            <EmptyState
+              title={t('site.products.empty')}
+              description={t('site.products.emptyHint')}
+              action={
+                <Link to="/products" className={buttonClasses('secondary', 'sm')}>
+                  <X aria-hidden />
+                  {t('common.clear')}
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState
+              title={t('site.home.emptyCatalog')}
+              action={
+                <Link to="/contact" className={buttonClasses('secondary', 'sm')}>
+                  {t('site.home.contact')}
+                </Link>
+              }
+            />
+          )}
         </Panel>
       ) : (
         <div className="space-y-6">

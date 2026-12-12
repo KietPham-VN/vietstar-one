@@ -46,7 +46,12 @@ function ProductEditor({ product }: { product: Product }) {
   const pending = confirm ? transitions[confirm] : null
 
   const archived = product.status === ProductStatus.ARCHIVED
-  const editable = !archived && can(P.productsUpdate)
+  // Changes to a published product go live at once, so the server also
+  // requires the permission to publish for them.
+  const live = product.status === ProductStatus.PUBLISHED
+  const mayChangeLive = !live || can(P.productsPublish)
+  const editable = !archived && mayChangeLive && can(P.productsUpdate)
+  const photosEditable = !archived && mayChangeLive && can(P.photosManage)
   const noPhotos = product.images.length === 0
 
   async function applyTransition() {
@@ -121,6 +126,7 @@ function ProductEditor({ product }: { product: Product }) {
           can(P.productsPublish) && <Alert tone="warning">{t('catalog.editor.publishNeedsPhoto')}</Alert>
         )}
         {archived && <Alert tone="info">{t('catalog.editor.archivedReadOnly')}</Alert>}
+        {!archived && !mayChangeLive && <Alert tone="info">{t('catalog.editor.liveReadOnly')}</Alert>}
       </div>
       <Tabs
         value={tab}
@@ -162,7 +168,7 @@ function ProductEditor({ product }: { product: Product }) {
           />
         </TabsContent>
         <TabsContent value="photos" className="max-w-4xl pt-4">
-          <ProductPhotos product={product} editable={editable} />
+          <ProductPhotos product={product} editable={photosEditable} />
         </TabsContent>
         <TabsContent value="preview" className="pt-4">
           <Alert tone="info" className="mb-4">

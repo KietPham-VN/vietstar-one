@@ -40,6 +40,7 @@ const GROUP_KEYS = {
   'identity.sessions': 'ui.groups.sessions',
   'identity.audit': 'ui.groups.audit',
   'catalog.products': 'ui.groups.catalogProducts',
+  'catalog.photos': 'ui.groups.catalogPhotos',
   'catalog.site': 'ui.groups.catalogSite',
 } as const
 
@@ -54,6 +55,7 @@ const ACTION_KEYS = {
   revoke: 'ui.actions.revoke',
   publish: 'ui.actions.publish',
   archive: 'ui.actions.archive',
+  manage: 'ui.actions.manage',
 } as const
 
 /** Translated group label; codes outside the known catalog show their raw group. */

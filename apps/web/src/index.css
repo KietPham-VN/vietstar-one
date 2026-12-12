@@ -3,3 +3,38 @@
 
 /* Scan the shared component sources for utility classes. */
 @source '../../../packages/ui/src';
+
+/*
+ * Website content rendered by the server (apps/server/src/website) for
+ * crawlers and visitors without JavaScript. The application replaces it when
+ * it starts.
+ */
+[data-prerendered] {
+  @apply mx-auto max-w-6xl space-y-4 px-4 py-8 text-body-md text-foreground;
+
+  & nav {
+    @apply flex flex-wrap gap-4 border-b border-border pb-3 text-label-lg;
+  }
+  & a {
+    @apply text-primary underline underline-offset-2;
+  }
+  & h1 {
+    @apply text-headline-lg;
+  }
+  & h2 {
+    @apply text-headline-md;
+  }
+  & dt {
+    @apply text-label-sm text-muted uppercase;
+  }
+  & ul {
+    @apply list-disc space-y-1 pl-5;
+  }
+  & th,
+  & td {
+    @apply border-b border-border px-2 py-1 text-left;
+  }
+  & img {
+    @apply inline-block max-h-96 w-auto rounded-md border border-border;
+  }
+}

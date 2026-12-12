@@ -70,14 +70,18 @@ export function QueryState({
   children,
   compact,
   skeleton,
+  loading,
 }: {
   query: QueryLike
   children: ReactNode
   compact?: boolean
   skeleton?: { columns?: number; rows?: number }
+  /** Shown while pending, in place of the default. */
+  loading?: ReactNode
 }) {
   const { t } = useTranslation()
   if (query.isPending) {
+    if (loading) return <>{loading}</>
     return skeleton ? <TableSkeleton label={t('common.loading')} columns={skeleton.columns} rows={skeleton.rows} /> : <LoadingState />
   }
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} compact={compact} />

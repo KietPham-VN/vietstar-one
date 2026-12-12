@@ -6,10 +6,13 @@ import { buttonClasses, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ContactDetails } from '../../components/catalog/contact-details'
-import { ProductCard } from '../../components/catalog/product-card'
+import { ContactActions } from '../../components/catalog/contact-actions'
+import { ProductCard, ProductGridSkeleton } from '../../components/catalog/product-card'
 import { EmptyState, QueryState } from '../../components/states'
 import { CATEGORY_LIST, hasContact } from '../../lib/catalog'
+import { useDocumentMeta } from '../../lib/document-meta'
 import { SITE_CONTACT_STALE_MS } from './site-layout'
+import { useSiteName } from './site-meta'
 
 const LATEST_COUNT = 8
 
@@ -19,6 +22,14 @@ export function HomePage(): JSX.Element {
   const latest = useQuery(PublicCatalogService.method.listPublishedProducts, { pageSize: LATEST_COUNT })
   const contact = useQuery(PublicCatalogService.method.getSiteContact, {}, { staleTime: SITE_CONTACT_STALE_MS }).data?.contact
   const products = latest.data?.products ?? []
+  const site = useSiteName()
+  const cover = products.find((product) => product.cover)?.cover
+  useDocumentMeta({
+    title: t('site.meta.homeTitle', { site }),
+    description: t('site.meta.homeDescription', { site }),
+    canonicalPath: '/',
+    image: cover?.displayUrl,
+  })
 
   return (
     <div className="space-y-10">
@@ -36,6 +47,7 @@ export function HomePage(): JSX.Element {
             {t('site.home.contact')}
           </Link>
         </div>
+        {(contact?.phone || contact?.zaloPhone) && <ContactActions contact={contact} className="pt-1" />}
       </section>
 
       <section aria-labelledby="home-categories" className="space-y-3">
@@ -69,7 +81,7 @@ export function HomePage(): JSX.Element {
             </Link>
           )}
         </div>
-        <QueryState query={latest}>
+        <QueryState query={latest} loading={<ProductGridSkeleton count={4} />}>
           {products.length === 0 ? (
             <Panel>
               <EmptyState title={t('site.home.emptyCatalog')} />

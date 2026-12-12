@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paragraphs, parsePrice, SLUG_PATTERN, slugify } from './catalog'
+import { imageSrcSet, paragraphs, parsePrice, SLUG_PATTERN, slugify, telHref, zaloHref } from './catalog'
 import { isPublicPath, safeRedirectTarget } from './public-paths'
 
 describe('catalog helpers', () => {
@@ -37,5 +37,23 @@ describe('public paths', () => {
     expect(safeRedirectTarget('/products/x')).toBe('/dashboard')
     expect(safeRedirectTarget('//evil.example')).toBe('/dashboard')
     expect(safeRedirectTarget('/admin/products?q=x')).toBe('/admin/products?q=x')
+  })
+})
+
+describe('contact links', () => {
+  it('dial and open Zalo with digits only', () => {
+    expect(telHref('+84 (28) 1234-5678')).toBe('tel:+842812345678')
+    expect(zaloHref('0901 234 567')).toBe('https://zalo.me/0901234567')
+  })
+})
+
+describe('imageSrcSet', () => {
+  const urls = { thumbnailUrl: '/media/catalog/a/thumbnail', displayUrl: '/media/catalog/a/display' }
+  it('offers both renditions at their stored widths', () => {
+    expect(imageSrcSet({ ...urls, width: 1600, height: 1200 })).toBe('/media/catalog/a/thumbnail 480w, /media/catalog/a/display 1600w')
+    expect(imageSrcSet({ ...urls, width: 900, height: 1600 })).toBe('/media/catalog/a/thumbnail 270w, /media/catalog/a/display 900w')
+  })
+  it('uses one rendition when the photo is no larger than a thumbnail', () => {
+    expect(imageSrcSet({ ...urls, width: 400, height: 300 })).toBe('/media/catalog/a/display 400w')
   })
 })

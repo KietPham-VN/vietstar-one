@@ -4,6 +4,7 @@
 export const vi = {
   common: {
     appName: 'Vietstar One',
+    opensInNewTab: '(mở trong thẻ mới)',
     loading: 'Đang tải…',
     retry: 'Thử lại',
     reload: 'Tải lại trang',
@@ -397,6 +398,7 @@ export const vi = {
       revoke: 'Thu hồi',
       publish: 'Hiển thị / ngừng hiển thị',
       archive: 'Lưu trữ / khôi phục',
+      manage: 'Quản lý',
     },
     groups: {
       users: 'Người dùng',
@@ -405,6 +407,7 @@ export const vi = {
       sessions: 'Phiên đăng nhập',
       audit: 'Nhật ký kiểm tra',
       catalogProducts: 'Sản phẩm (website)',
+      catalogPhotos: 'Ảnh sản phẩm',
       catalogSite: 'Thông tin website',
     },
     sessions: {
@@ -421,6 +424,12 @@ export const vi = {
   site: {
     brand: 'Vietstar',
     tagline: 'Thiết bị cà phê',
+    meta: {
+      homeTitle: '{{site}} – Thiết bị pha chế cà phê',
+      homeDescription: '{{site}}: máy pha espresso, máy xay, thiết bị pha thủ công, lọc nước, phụ kiện và linh kiện cho quán cà phê và doanh nghiệp.',
+      productsDescription: 'Thiết bị và phụ kiện pha chế cà phê tại {{site}}: hình ảnh, thông số, tình trạng và giá.',
+      contactDescription: 'Liên hệ {{site}} để được tư vấn thiết bị pha chế cà phê.',
+    },
     nav: {
       label: 'Điều hướng website',
       home: 'Trang chủ',
@@ -431,7 +440,7 @@ export const vi = {
     home: {
       title: 'Thiết bị pha chế cà phê cho quán và doanh nghiệp',
       intro:
-        'Vietstar cung cấp máy pha espresso, máy xay, thiết bị pha thủ công, hệ thống lọc nước, phụ kiện và linh kiện thay thế. Danh mục dưới đây được cập nhật trực tiếp từ kho của chúng tôi.',
+        'Vietstar cung cấp máy pha espresso, máy xay, thiết bị pha thủ công, hệ thống lọc nước, phụ kiện và linh kiện thay thế. Danh mục dưới đây do nhân viên Vietstar cập nhật.',
       browse: 'Xem danh mục sản phẩm',
       contact: 'Liên hệ tư vấn',
       categoriesTitle: 'Nhóm sản phẩm',
@@ -463,6 +472,11 @@ export const vi = {
       enquire: 'Liên hệ về sản phẩm này',
       gallery: 'Ảnh sản phẩm',
       showPhoto: 'Xem ảnh {{index}}',
+      photoPosition: 'Ảnh {{current}} / {{total}}',
+      previousPhoto: 'Ảnh trước',
+      nextPhoto: 'Ảnh sau',
+      openPhoto: 'Xem ảnh cỡ lớn',
+      contactPrompt: 'Liên hệ để được tư vấn và báo giá',
       notFoundTitle: 'Không tìm thấy sản phẩm',
       notFoundBody: 'Sản phẩm không tồn tại hoặc đã ngừng hiển thị.',
       brandModel: 'Thương hiệu / model',
@@ -476,6 +490,9 @@ export const vi = {
       address: 'Địa chỉ',
       hours: 'Giờ làm việc',
       map: 'Xem bản đồ',
+      call: 'Gọi',
+      zalo: 'Nhắn Zalo',
+      zaloNumber: 'Zalo',
       notConfigured: 'Thông tin liên hệ đang được cập nhật.',
     },
     footer: {
@@ -568,6 +585,7 @@ export const vi = {
       saved: 'Đã lưu thay đổi.',
       created: 'Đã tạo bản nháp. Hãy thêm ít nhất một ảnh trước khi hiển thị lên website.',
       archivedReadOnly: 'Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa.',
+      liveReadOnly: 'Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.',
       viewPublic: 'Xem trên website',
       publish: 'Hiển thị lên website',
       unpublish: 'Ngừng hiển thị',
@@ -620,8 +638,10 @@ export const vi = {
       address: 'Địa chỉ',
       businessHours: 'Giờ làm việc',
       mapUrl: 'Liên kết bản đồ',
+      zaloPhone: 'Số Zalo',
+      zaloPhoneHint: 'Số điện thoại đã đăng ký Zalo. Website hiển thị nút “Nhắn Zalo” khi có số này.',
       mapUrlHint: 'Đường dẫn https:// tới bản đồ, ví dụ Google Maps.',
-      phoneInvalid: 'Chỉ dùng chữ số, khoảng trắng và các ký tự + ( ) . -',
+      phoneInvalid: 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -',
       mapUrlInvalid: 'Liên kết phải bắt đầu bằng https://',
       saved: 'Đã lưu thông tin liên hệ.',
       lastUpdated: 'Cập nhật lần cuối',
