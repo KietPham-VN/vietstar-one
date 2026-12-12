@@ -17,7 +17,7 @@
 				flush_interval -1
 			}
 
-			@api path /api /api/*
+			@api path /api /api/* /media/*
 			reverse_proxy @api host.docker.internal:8000
 
 			# Vite handles assets and the WebSocket used for hot reload.

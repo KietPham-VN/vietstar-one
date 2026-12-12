@@ -25,11 +25,11 @@ const LOOPBACK_DEVELOPMENT_ORIGINS: [&str; 4] = [
     "http://127.0.0.1:8080",
 ];
 
-fn invalid(message: impl Into<String>) -> ServerError {
+pub(crate) fn invalid(message: impl Into<String>) -> ServerError {
     io::Error::new(io::ErrorKind::InvalidInput, message.into()).into()
 }
 
-fn variable(name: &str) -> Result<Option<String>, ServerError> {
+pub(crate) fn variable(name: &str) -> Result<Option<String>, ServerError> {
     match std::env::var(name) {
         Ok(value) if value.trim().is_empty() => Ok(None),
         Ok(value) => Ok(Some(value.trim().to_owned())),
@@ -61,7 +61,9 @@ fn list(name: &str) -> Result<Vec<String>, ServerError> {
 
 /// Builds the identity module when `DATABASE_URL` is set. The permission
 /// catalog is synchronized on startup; migrations must already be applied.
-pub async fn identity(grpc: SocketAddr) -> Result<Option<Authenticator>, ServerError> {
+pub async fn identity(
+    grpc: SocketAddr,
+) -> Result<Option<(Authenticator, sqlx::PgPool)>, ServerError> {
     let Some(database_url) = variable("DATABASE_URL")? else {
         tracing::warn!("DATABASE_URL is not set; identity services are disabled");
         return Ok(None);
@@ -162,7 +164,7 @@ pub async fn identity(grpc: SocketAddr) -> Result<Option<Authenticator>, ServerE
         tracing::warn!("no active administrator exists; run `task iam:bootstrap-admin`");
     }
     let identity = Identity::new(
-        pool,
+        pool.clone(),
         hasher,
         IdentityConfig {
             sessions,
@@ -171,5 +173,5 @@ pub async fn identity(grpc: SocketAddr) -> Result<Option<Authenticator>, ServerE
         mail,
         Arc::new(GlobalScopeOnly),
     )?;
-    Ok(Some(Authenticator::new(Arc::new(identity), web)))
+    Ok(Some((Authenticator::new(Arc::new(identity), web), pool)))
 }

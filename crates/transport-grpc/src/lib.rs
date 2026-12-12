@@ -5,9 +5,11 @@ use tonic::{Request, Response, Status, transport::Server};
 use tonic_web::GrpcWebLayer;
 
 mod application_status;
+mod catalog_services;
 mod identity_services;
 mod web_security;
 pub use application_status::application_status;
+pub use catalog_services::{CatalogServices, media_path};
 pub use web_security::{
     Authenticator, CSRF_HEADER, CookieMode, DEVELOPMENT_COOKIE, SECURE_COOKIE, Transport,
     WebSecurity, WebSecurityError,
@@ -30,6 +32,18 @@ pub mod identity {
         tonic::include_proto!("vietstar.identity.v1");
     }
 }
+
+pub mod catalog {
+    pub mod v1 {
+        tonic::include_proto!("vietstar.catalog.v1");
+    }
+}
+
+use catalog::v1::{
+    product_service_server::ProductServiceServer,
+    public_catalog_service_server::PublicCatalogServiceServer,
+    site_settings_service_server::SiteSettingsServiceServer,
+};
 
 use identity::v1::{
     audit_service_server::AuditServiceServer, auth_service_server::AuthServiceServer,
@@ -61,6 +75,8 @@ pub struct ServeOptions {
     pub reflection: bool,
     /// Identity services; omitted when the server runs without a database.
     pub identity: Option<Authenticator>,
+    /// Catalog services; they need the identity services for staff calls.
+    pub catalog: Option<std::sync::Arc<vietstar_catalog::Catalog>>,
 }
 
 pub async fn serve(
@@ -73,6 +89,7 @@ pub async fn serve(
         ServeOptions {
             reflection: enable_reflection,
             identity: None,
+            catalog: None,
         },
         shutdown,
     )
@@ -136,6 +153,37 @@ pub async fn serve_with(
             .set_serving::<AuditServiceServer<Authenticator>>()
             .await;
     }
+    let catalog = match (&options.identity, options.catalog) {
+        (Some(auth), Some(catalog)) => Some(CatalogServices::new(auth.clone(), catalog)),
+        (None, Some(_)) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "catalog services require the identity services",
+            )
+            .into());
+        }
+        _ => None,
+    };
+    if catalog.is_some() {
+        health_reporter
+            .set_serving::<PublicCatalogServiceServer<CatalogServices>>()
+            .await;
+        health_reporter
+            .set_serving::<ProductServiceServer<CatalogServices>>()
+            .await;
+        health_reporter
+            .set_serving::<SiteSettingsServiceServer<CatalogServices>>()
+            .await;
+    }
+    macro_rules! catalog_service {
+        ($server:ident, $limit:expr) => {
+            catalog.clone().map(|service| {
+                $server::new(service)
+                    .max_decoding_message_size($limit)
+                    .max_encoding_message_size(4 * 1024 * 1024)
+            })
+        };
+    }
     let identity = options.identity;
     macro_rules! identity_service {
         ($server:ident) => {
@@ -162,6 +210,18 @@ pub async fn serve_with(
         .add_optional_service(identity_service!(RoleServiceServer))
         .add_optional_service(identity_service!(PermissionServiceServer))
         .add_optional_service(identity_service!(AuditServiceServer))
+        .add_optional_service(catalog_service!(
+            PublicCatalogServiceServer,
+            MAX_IDENTITY_MESSAGE_BYTES
+        ))
+        .add_optional_service(catalog_service!(
+            ProductServiceServer,
+            catalog_services::MAX_UPLOAD_MESSAGE_BYTES
+        ))
+        .add_optional_service(catalog_service!(
+            SiteSettingsServiceServer,
+            MAX_IDENTITY_MESSAGE_BYTES
+        ))
         .serve_with_incoming_shutdown(TcpListenerStream::new(listener), shutdown)
         .await?;
     Ok(())

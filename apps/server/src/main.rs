@@ -2,7 +2,9 @@ use axum::{Router, routing::get};
 use std::{error::Error, io, net::SocketAddr};
 use tokio::{net::TcpListener, sync::watch};
 
+mod catalog_config;
 mod identity_config;
+mod media;
 
 type ServerError = Box<dyn Error + Send + Sync>;
 
@@ -26,7 +28,15 @@ async fn main() -> Result<(), ServerError> {
     tracing::info!(grpc = %grpc.local_addr()?, http = %http.local_addr()?, "Vietstar One listening");
 
     let identity = identity_config::identity(grpc.local_addr()?).await?;
-    let health = Router::new().route("/api/healthz", get(|| async { "ok" }));
+    let mut http_routes = Router::new().route("/api/healthz", get(|| async { "ok" }));
+    let (identity, catalog) = match identity {
+        Some((auth, pool)) => {
+            let catalog = catalog_config::catalog(pool)?;
+            http_routes = http_routes.merge(media::router(catalog.clone(), auth.clone()));
+            (Some(auth), Some(catalog))
+        }
+        None => (None, None),
+    };
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let grpc_shutdown = shutdown_rx.clone();
 
@@ -37,6 +47,7 @@ async fn main() -> Result<(), ServerError> {
                 vietstar_transport_grpc::ServeOptions {
                     reflection: enable_reflection,
                     identity,
+                    catalog,
                 },
                 wait_for_shutdown(grpc_shutdown),
             )
@@ -44,7 +55,7 @@ async fn main() -> Result<(), ServerError> {
             Ok::<(), ServerError>(())
         },
         async {
-            axum::serve(http, health)
+            axum::serve(http, http_routes)
                 .with_graceful_shutdown(wait_for_shutdown(shutdown_rx))
                 .await?;
             Ok::<(), ServerError>(())

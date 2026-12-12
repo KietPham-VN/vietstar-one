@@ -75,6 +75,7 @@ impl Server {
             ServeOptions {
                 reflection: false,
                 identity: Some(Authenticator::new(Arc::new(identity), web)),
+                catalog: None,
             },
             async {
                 let _ = stop.await;

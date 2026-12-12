@@ -329,6 +329,24 @@ impl Authenticator {
         })
     }
 
+    /// The browser session behind a plain HTTP GET, such as an image request.
+    /// No CSRF token is involved because the request changes nothing; the
+    /// caller still authorizes what the session may read.
+    pub async fn browser_context(&self, headers: &http::HeaderMap) -> Option<ExecutionContext> {
+        let metadata = MetadataMap::from_headers(headers.clone());
+        let token = SecretToken::parse(&self.cookie(&metadata).ok().flatten()?)?;
+        let session = session::authenticate(
+            self.identity.pool(),
+            self.identity.session_config(),
+            &token,
+            SessionKind::Browser,
+        )
+        .await
+        .ok()
+        .flatten()?;
+        Some(context(&metadata, Actor::Principal(session.user_id)).with_session(session.session_id))
+    }
+
     fn require_trusted_origin(&self, metadata: &MetadataMap) -> Result<(), Status> {
         let origin = metadata
             .get("origin")

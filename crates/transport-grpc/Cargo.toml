@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes = "1.12.2"
 chrono = "0.4.46"
 http = "1"
 ipnet = "2"
@@ -21,6 +22,7 @@ tower = { version = "0.5", default-features = false }
 tracing = "0.1.44"
 uuid = "1.29.3"
 vietstar-application = { path = "../application" }
+vietstar-catalog = { path = "../modules/catalog" }
 vietstar-identity = { path = "../modules/identity" }
 vietstar-shared-kernel = { path = "../shared-kernel" }
 

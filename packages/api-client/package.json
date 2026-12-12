@@ -14,6 +14,10 @@
         "./identity/users": "./src/gen/vietstar/identity/v1/users_pb.ts",
         "./identity/roles": "./src/gen/vietstar/identity/v1/roles_pb.ts",
         "./identity/permissions": "./src/gen/vietstar/identity/v1/permissions_pb.ts",
-        "./identity/audit": "./src/gen/vietstar/identity/v1/audit_pb.ts"
+        "./identity/audit": "./src/gen/vietstar/identity/v1/audit_pb.ts",
+        "./catalog": "./src/gen/vietstar/catalog/v1/catalog_pb.ts",
+        "./catalog/public": "./src/gen/vietstar/catalog/v1/public_pb.ts",
+        "./catalog/products": "./src/gen/vietstar/catalog/v1/products_pb.ts",
+        "./catalog/site": "./src/gen/vietstar/catalog/v1/site_pb.ts"
     }
 }

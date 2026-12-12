@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package vietstar.catalog.v1;
+
+import "vietstar/catalog/v1/catalog.proto";
+
+// Staff management of the public website's contact details; needs
+// catalog.site.update.
+service SiteSettingsService {
+  rpc UpdateSiteContact(UpdateSiteContactRequest) returns (UpdateSiteContactResponse);
+}
+
+message UpdateSiteContactRequest {
+  // Zero before the details are first saved.
+  int64 expected_version = 1;
+  string company_name = 2;
+  string phone = 3;
+  string email = 4;
+  string address = 5;
+  string business_hours = 6;
+  string map_url = 7;
+}
+
+message UpdateSiteContactResponse {
+  SiteContact contact = 1;
+}

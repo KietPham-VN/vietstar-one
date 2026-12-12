@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package vietstar.catalog.v1;
+
+import "vietstar/catalog/v1/catalog.proto";
+
+// The public website. No session is required and only published products
+// are visible.
+service PublicCatalogService {
+  rpc ListPublishedProducts(ListPublishedProductsRequest) returns (ListPublishedProductsResponse);
+  rpc GetPublishedProduct(GetPublishedProductRequest) returns (GetPublishedProductResponse);
+  rpc GetSiteContact(GetSiteContactRequest) returns (GetSiteContactResponse);
+}
+
+message ListPublishedProductsRequest {
+  // 1 to 60; 0 selects the default of 12.
+  int32 page_size = 1;
+  string page_token = 2;
+  ProductCategory category = 3;
+  ProductCondition condition = 4;
+  // Case-insensitive substring of the name, brand or model; at most 100 characters.
+  string search = 5;
+}
+
+message ListPublishedProductsResponse {
+  repeated ProductSummary products = 1;
+  string next_page_token = 2;
+}
+
+message GetPublishedProductRequest {
+  string slug = 1;
+}
+
+message GetPublishedProductResponse {
+  Product product = 1;
+}
+
+message GetSiteContactRequest {}
+
+message GetSiteContactResponse {
+  SiteContact contact = 1;
+}

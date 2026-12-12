@@ -222,6 +222,12 @@ catalog! {
     PermissionsRevoke => "identity.permissions.revoke", "Revoke direct permission grants";
     SessionsRevoke => "identity.sessions.revoke", "Revoke other users' sessions";
     AuditRead => "identity.audit.read", "View the security audit trail";
+    CatalogProductsRead => "catalog.products.read", "View catalog products, including drafts and archived products";
+    CatalogProductsCreate => "catalog.products.create", "Create catalog products";
+    CatalogProductsUpdate => "catalog.products.update", "Edit catalog products and their photographs";
+    CatalogProductsPublish => "catalog.products.publish", "Publish and unpublish catalog products";
+    CatalogProductsArchive => "catalog.products.archive", "Archive and restore catalog products";
+    CatalogSiteUpdate => "catalog.site.update", "Edit the contact details shown on the public website";
 }
 
 impl fmt::Display for Permission {

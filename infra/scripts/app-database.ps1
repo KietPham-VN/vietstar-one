@@ -21,6 +21,24 @@ function Get-LocalDatabaseUrl {
     return $connection
 }
 
+# Garage S3 settings for catalog photographs, from the local Terraform stack.
+# Credentials stay in the process environment and never reach the command line.
+function Set-LocalGarageEnvironment {
+    if ($env:VIETSTAR_S3_ENDPOINT) { return }
+    $environment = Join-Path $PSScriptRoot '../terraform/environments/local'
+    $garage = & terraform "-chdir=$environment" output -json garage
+    if ($LASTEXITCODE -ne 0) { throw 'Start the local Terraform stack or supply VIETSTAR_S3_* settings.' }
+    $credentials = & terraform "-chdir=$environment" output -json credentials
+    if ($LASTEXITCODE -ne 0) { throw 'Start the local Terraform stack or supply VIETSTAR_S3_* settings.' }
+    $garage = $garage | Out-String | ConvertFrom-Json
+    $credentials = $credentials | Out-String | ConvertFrom-Json
+    $env:VIETSTAR_S3_ENDPOINT = $garage.endpoint
+    $env:VIETSTAR_S3_BUCKET = $garage.bucket
+    $env:VIETSTAR_S3_REGION = $garage.region
+    $env:VIETSTAR_S3_ACCESS_KEY_ID = $credentials.garage_access_key
+    $env:VIETSTAR_S3_SECRET_ACCESS_KEY = $credentials.garage_secret_key
+}
+
 function Get-TestDatabaseUrl {
     $database = $env:VIETSTAR_TEST_DATABASE_URL
     if (-not $database) {
@@ -39,11 +57,11 @@ switch ($Action) {
         & cargo test --locked -p vietstar-foundation-tests --features postgres-tests --test foundation
     }
     'security' {
-        # Identity and transport security suites, each test in its own database.
+        # Identity, catalog and transport security suites, each test in its own database.
         $env:DATABASE_URL = Get-TestDatabaseUrl
-        & cargo test --locked -p vietstar-identity --features postgres-tests
-        if ($LASTEXITCODE -eq 0) {
-            & cargo test --locked -p vietstar-transport-grpc --features postgres-tests
+        foreach ($package in 'vietstar-identity', 'vietstar-catalog', 'vietstar-transport-grpc') {
+            & cargo test --locked -p $package --features postgres-tests
+            if ($LASTEXITCODE -ne 0) { break }
         }
     }
     'server' {
@@ -53,6 +71,7 @@ switch ($Action) {
         if (-not $env:VIETSTAR_MAIL_FROM) { $env:VIETSTAR_MAIL_FROM = 'Vietstar One <no-reply@vietstar.test>' }
         if (-not $env:VIETSTAR_APP_BASE_URL) { $env:VIETSTAR_APP_BASE_URL = 'http://localhost:5173' }
         if (-not $env:VIETSTAR_GRPC_REFLECTION) { $env:VIETSTAR_GRPC_REFLECTION = '1' }
+        Set-LocalGarageEnvironment
         & cargo run --locked -p vietstar-server
     }
     'admin' {
