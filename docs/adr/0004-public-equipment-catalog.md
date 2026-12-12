@@ -1,6 +1,7 @@
 # ADR 0004 — Public equipment catalog and staff product management
 
-**Status** Accepted for Phase 05
+**Status** Accepted for Phase 05. Search, SEO, photograph handling and the
+permission set were updated by ADR 0005 (Phase 05.1).
 
 Vietstar One's first customer-facing feature: a public coffee-equipment website
 (home, catalog, product pages, contact) and an authenticated staff area for

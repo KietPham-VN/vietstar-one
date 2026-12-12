@@ -107,7 +107,40 @@ The backup is a PostgreSQL custom-format dump from the managed container. Use a 
 - **A port is occupied** — identify its owning process. Set an available local override before the first apply and run the plan again. Leave other projects' containers running.
 - **A resource name already exists** — check the context, state and ownership labels. Restore the correct state or use a dedicated prefix and ports for your checkout.
 - **Application calls through Caddy fail while health passes** — check that the optional routes are enabled and that the native processes are listening where Docker Desktop can reach them.
-- **Terraform plans replacement** — inspect the configuration and Docker state before changing anything. The common operations protect against unintended replacement.
+- **Terraform plans replacement** — inspect the configuration and Docker state before changing anything. The common operations protect against unintended replacement. For Garage, see below.
+
+### Garage container replacement after a line-ending change
+
+A container created from a checkout with CRLF line endings differs from the committed LF `garage.toml`, and Terraform plans `module.garage.docker_container.garage must be replaced` (ADR 0005). The configuration is otherwise identical, so the replacement is optional. Garage's data and keys are in the named volumes `vietstar-one-local-garage-meta` and `vietstar-one-local-garage-data`, which the replacement keeps (`remove_volumes = false`, volumes are separate resources). To reconcile when convenient:
+
+1. Confirm the cause:
+
+   ```powershell
+   docker cp vietstar-one-local-garage:/etc/garage.toml $env:TEMP\garage.toml
+   ```
+
+   The copy should differ from `infra/config/garage/garage.toml` only in line endings.
+2. Stop the server and anything else using the bucket. Back up anything you cannot recreate; product photographs are in the data volume.
+3. Save a targeted plan and read it:
+
+   ```powershell
+   terraform -chdir=infra/terraform/environments/local plan -target=module.garage -out garage.tfplan
+   ```
+
+   It must replace only `module.garage.docker_container.garage`, with no `docker_volume` destroyed.
+4. Apply that saved plan:
+
+   ```powershell
+   terraform -chdir=infra/terraform/environments/local apply garage.tfplan
+   ```
+
+   Then delete `garage.tfplan`.
+5. Check the result:
+   - run `task infra:smoke`;
+   - start `task dev:server`;
+   - open a published product photo to confirm that the existing objects are still served.
+
+Never use `-replace` on the volumes, `terraform destroy`, or `docker volume rm` for this.
 - **Lock verification fails** — format and check the pinned provider update in a branch. Run `terraform providers lock -platform=windows_amd64 -platform=linux_amd64` inside the local root and review the lockfile diff.
 
 ## CI and future environments

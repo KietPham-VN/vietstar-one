@@ -87,6 +87,8 @@ readable.
 | `VIETSTAR_S3_ENDPOINT` | required with `DATABASE_URL` | S3-compatible endpoint for catalog photographs. https, or http on loopback only. `task dev:server` reads the local Garage endpoint from Terraform. |
 | `VIETSTAR_S3_BUCKET` / `VIETSTAR_S3_REGION` | required / `garage` | |
 | `VIETSTAR_S3_ACCESS_KEY_ID` / `VIETSTAR_S3_SECRET_ACCESS_KEY` | required with `DATABASE_URL` | Read from the environment only; never pass them as arguments. |
+| `VIETSTAR_PUBLIC_URL` | `http://localhost:5173` (warning) | Public website origin for canonical links, Open Graph, `sitemap.xml` and `robots.txt`, e.g. `https://vietstar.vn`. Set it in every deployment. |
+| `VIETSTAR_WEB_DIST` | unset | Built `apps/web/dist`. When set, the HTTP listener serves the web application with server-rendered website documents (ADR 0005); without it only `/robots.txt`, `/sitemap.xml` and `/api/site/page` are served. |
 
 Never configure Mailpit as a production mail provider.
 

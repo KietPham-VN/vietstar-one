@@ -138,6 +138,19 @@ the contact details staff entered.
   specification table. The staff preview renders the same component.
 - Contact details appear only when entered under **Thông tin liên hệ**; an
   empty field is hidden rather than filled with a placeholder.
+- Call and Zalo actions (`components/catalog/contact-actions.tsx`) appear
+  only for numbers staff entered. Otherwise a link to the contact page stands
+  in. On phones, product pages keep them in a bordered `surface` bar fixed to
+  the bottom edge.
+- Photographs use `srcSet` over the stored 480 px and 1600 px renditions. The
+  gallery offers previous and next buttons, a position counter, and the large
+  rendition in a new tab.
+- While a product list loads it shows card-shaped `Skeleton` placeholders. A
+  filtered search with no result offers to clear the filters; an empty
+  catalog offers the contact page.
+- The server renders each website page's title, description, canonical link,
+  Open Graph tags and plain content (ADR 0005). Keep client-side titles
+  (`useDocumentMeta`) in the same form: `{page} | {company}`.
 
 ## Content and data
 
