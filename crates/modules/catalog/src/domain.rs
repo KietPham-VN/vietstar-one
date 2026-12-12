@@ -211,17 +211,30 @@ pub struct SiteContact {
     pub address: String,
     pub business_hours: String,
     pub map_url: String,
+    /// The phone number registered with Zalo, for the website's Zalo action.
+    pub zalo_phone: String,
+}
+
+/// A phone number as people write it: digits with spaces, +, (), . or -,
+/// and 8 to 15 digits in all. Empty means not given.
+fn phone_number(value: &str) -> Result<String, ApplicationError> {
+    let phone = text(value, 40, false)?;
+    let digits = phone.chars().filter(char::is_ascii_digit).count();
+    if !phone.is_empty()
+        && (!phone
+            .chars()
+            .all(|c| c.is_ascii_digit() || " +().-".contains(c))
+            || !(8..=15).contains(&digits))
+    {
+        return invalid();
+    }
+    Ok(phone)
 }
 
 impl SiteContact {
     pub fn parse(input: &SiteContact) -> Result<Self, ApplicationError> {
-        let phone = text(&input.phone, 40, false)?;
-        if !phone
-            .chars()
-            .all(|c| c.is_ascii_digit() || " +().-".contains(c))
-        {
-            return invalid();
-        }
+        let phone = phone_number(&input.phone)?;
+        let zalo_phone = phone_number(&input.zalo_phone)?;
         let email = text(&input.email, 254, false)?.to_ascii_lowercase();
         if !email.is_empty() {
             let Some((local, domain)) = email.split_once('@') else {
@@ -247,6 +260,7 @@ impl SiteContact {
             address: text(&input.address, 500, true)?,
             business_hours: text(&input.business_hours, 200, true)?,
             map_url,
+            zalo_phone,
         })
     }
 }
@@ -330,6 +344,7 @@ mod tests {
             address: "Quận 1\nTP.HCM".into(),
             business_hours: "8:00–17:30".into(),
             map_url: "https://maps.example.com/?q=vietstar".into(),
+            zalo_phone: "0901 234 567".into(),
         };
         assert_eq!(
             SiteContact::parse(&valid).unwrap().email,
@@ -343,6 +358,14 @@ mod tests {
             },
             SiteContact {
                 map_url: "http://maps.example.com".into(),
+                ..valid.clone()
+            },
+            SiteContact {
+                zalo_phone: "zalo.me/123".into(),
+                ..valid.clone()
+            },
+            SiteContact {
+                zalo_phone: "1234".into(),
                 ..valid.clone()
             },
             SiteContact {

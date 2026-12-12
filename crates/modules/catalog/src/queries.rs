@@ -24,9 +24,22 @@ pub struct ProductFilter<'a> {
     pub status: Option<&'a str>,
     pub category: Option<&'a str>,
     pub condition: Option<&'a str>,
-    /// Case-insensitive substring of the name, brand or model.
+    /// Words matched case- and accent-insensitively ("may xay" finds
+    /// "Máy xay"); every word must appear in the name, brand, model, slug, or
+    /// the category or condition label.
     pub query: &'a str,
 }
+
+/// A published product's address and last change, for the sitemap.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishedEntry {
+    pub slug: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// A sitemap file holds at most 50,000 addresses; a few are kept for the
+/// website's own pages.
+pub const SITEMAP_PRODUCT_LIMIT: i64 = 49_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductPage {
@@ -47,7 +60,25 @@ struct Parsed {
     category: Option<&'static str>,
     condition: Option<&'static str>,
     query: String,
-    pattern: String,
+    /// One LIKE pattern per search word; every word must match.
+    patterns: Vec<String>,
+}
+
+/// Search words beyond this are ignored.
+const MAX_SEARCH_WORDS: usize = 8;
+
+/// `%word%` with LIKE wildcards escaped (backslash is LIKE's default escape).
+fn like_pattern(word: &str) -> String {
+    let mut pattern = String::with_capacity(word.len() + 2);
+    pattern.push('%');
+    for c in word.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    pattern
 }
 
 fn parse_filter(filter: &ProductFilter<'_>) -> Result<Parsed, ApplicationError> {
@@ -58,12 +89,10 @@ fn parse_filter(filter: &ProductFilter<'_>) -> Result<Parsed, ApplicationError> 
     if query.chars().count() > MAX_QUERY_CHARS || query.chars().any(char::is_control) {
         return Err(ApplicationError::InvalidInput);
     }
-    let escaped: String = query
-        .chars()
-        .flat_map(|c| match c {
-            '\\' | '%' | '_' => vec!['\\', c],
-            _ => vec![c],
-        })
+    let patterns = query
+        .split_whitespace()
+        .take(MAX_SEARCH_WORDS)
+        .map(like_pattern)
         .collect();
     Ok(Parsed {
         status: non_empty(filter.status)
@@ -78,8 +107,8 @@ fn parse_filter(filter: &ProductFilter<'_>) -> Result<Parsed, ApplicationError> 
             .map(Condition::parse)
             .transpose()?
             .map(Condition::code),
-        pattern: format!("%{escaped}%"),
         query,
+        patterns,
     })
 }
 
@@ -108,6 +137,23 @@ impl Catalog {
         views::load_published(&mut connection, slug.trim())
             .await?
             .ok_or(ApplicationError::NotFound)
+    }
+
+    /// Every published product, most recently changed first, up to
+    /// [`SITEMAP_PRODUCT_LIMIT`].
+    pub async fn published_index(&self) -> Result<Vec<PublishedEntry>, ApplicationError> {
+        let rows: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT slug, updated_at FROM catalog_products WHERE status = 'published'
+             ORDER BY updated_at DESC, id DESC LIMIT $1",
+        )
+        .bind(SITEMAP_PRODUCT_LIMIT)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(database)?;
+        Ok(rows
+            .into_iter()
+            .map(|(slug, updated_at)| PublishedEntry { slug, updated_at })
+            .collect())
     }
 
     pub async fn site_contact(&self) -> Result<SiteContactView, ApplicationError> {
@@ -238,18 +284,25 @@ impl Catalog {
         } else {
             parsed.status
         };
-        let sql = if published_only {
-            summary_list!("p.published_at")
-        } else {
-            summary_list!("p.updated_at")
+        let searching = !parsed.patterns.is_empty();
+        let sql = match (published_only, searching) {
+            (true, true) => summary_list!("p.published_at", search),
+            (true, false) => summary_list!("p.published_at", list),
+            (false, true) => summary_list!("p.updated_at", search),
+            (false, false) => summary_list!("p.updated_at", list),
         };
+        // The longest word is the most selective one for the trigram index.
+        let anchor = parsed
+            .patterns
+            .iter()
+            .max_by_key(|pattern| pattern.chars().count());
         let mut connection = self.pool.acquire().await.map_err(database)?;
         let mut rows: Vec<SummaryRow> = sqlx::query_as(sql)
             .bind(status)
             .bind(parsed.category)
             .bind(parsed.condition)
-            .bind(&parsed.query)
-            .bind(&parsed.pattern)
+            .bind(searching.then_some(&parsed.patterns))
+            .bind(anchor)
             .bind(after.as_ref().map(|cursor| cursor.sort_key))
             .bind(after.as_ref().map(|cursor| cursor.tie_breaker))
             .bind(size.fetch_limit())

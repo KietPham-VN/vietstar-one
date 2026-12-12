@@ -211,6 +211,7 @@ fn contact(view: SiteContactView) -> pb::SiteContact {
         address: view.address,
         business_hours: view.business_hours,
         map_url: view.map_url,
+        zalo_phone: view.zalo_phone,
         version: view.version,
         updated_at: view.updated_at.map(timestamp),
     }
@@ -577,6 +578,7 @@ impl SiteSettingsService for CatalogServices {
                     address: body.address,
                     business_hours: body.business_hours,
                     map_url: body.map_url,
+                    zalo_phone: body.zalo_phone,
                 },
             )
             .await

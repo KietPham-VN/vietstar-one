@@ -21,6 +21,9 @@ pub const MAX_UPLOAD_BYTES: usize = 10 * 1024 * 1024;
 /// Shortest accepted side of an upload, in pixels.
 pub const MIN_DIMENSION: u32 = 200;
 const MAX_DIMENSION: u32 = 12_000;
+/// Largest accepted decoded image (50 megapixels), checked from the header
+/// before any pixel is decoded. Bounds peak memory to a few hundred MiB.
+pub const MAX_PIXELS: u64 = 50_000_000;
 const MAX_DECODE_BYTES: u64 = 512 * 1024 * 1024;
 const DISPLAY_EDGE: u32 = 1600;
 const THUMBNAIL_EDGE: u32 = 480;
@@ -79,6 +82,10 @@ pub fn process(source: &[u8]) -> Result<ProcessedImage, ApplicationError> {
     let mut decoder = reader
         .into_decoder()
         .map_err(|_| ApplicationError::InvalidInput)?;
+    let (width, height) = decoder.dimensions();
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return Err(ApplicationError::InvalidInput);
+    }
     let orientation = decoder
         .orientation()
         .map_err(|_| ApplicationError::InvalidInput)?;
@@ -135,6 +142,9 @@ fn encode(image: &DynamicImage) -> Result<Bytes, ApplicationError> {
     Ok(Bytes::from(buffer))
 }
 
+/// Prefix of every catalog object key.
+pub const KEY_PREFIX: &str = "catalog/products";
+
 /// Object keys of one image's renditions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageKeys {
@@ -144,7 +154,7 @@ pub struct ImageKeys {
 
 impl ImageKeys {
     pub fn new(product: Uuid, image: Uuid) -> Self {
-        let prefix = format!("catalog/products/{product}/{image}");
+        let prefix = format!("{KEY_PREFIX}/{product}/{image}");
         Self {
             display: format!("{prefix}/display.jpg"),
             thumbnail: format!("{prefix}/thumbnail.jpg"),
@@ -179,6 +189,30 @@ impl MediaStore {
         }
     }
 
+    /// Every stored rendition: image ID (from the key) and last change. Keys
+    /// that do not follow the catalog layout are skipped.
+    pub async fn list(&self) -> Result<Vec<StoredObject>, ApplicationError> {
+        use futures_util::TryStreamExt;
+        let objects: Vec<_> = self
+            .store
+            .list(Some(&Path::from(KEY_PREFIX)))
+            .try_collect()
+            .await
+            .map_err(storage)?;
+        Ok(objects
+            .into_iter()
+            .filter_map(|meta| {
+                let key = meta.location.to_string();
+                let image = image_of(&key)?;
+                Some(StoredObject {
+                    key,
+                    image,
+                    modified: meta.last_modified,
+                })
+            })
+            .collect())
+    }
+
     /// Best effort: failures are logged and leave an orphaned object behind,
     /// never a dangling database reference.
     pub async fn delete_quietly(&self, keys: &[String]) {
@@ -191,6 +225,24 @@ impl MediaStore {
             }
         }
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct StoredObject {
+    pub key: String,
+    pub image: Uuid,
+    pub modified: chrono::DateTime<chrono::Utc>,
+}
+
+/// `catalog/products/{product}/{image}/{variant}.jpg` → image ID.
+fn image_of(key: &str) -> Option<Uuid> {
+    let rest = key.strip_prefix(KEY_PREFIX)?.strip_prefix('/')?;
+    let mut parts = rest.split('/');
+    let (_product, image, file) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || !matches!(file, "display.jpg" | "thumbnail.jpg") {
+        return None;
+    }
+    Uuid::parse_str(image).ok()
 }
 
 fn storage(error: object_store::Error) -> ApplicationError {
@@ -229,6 +281,59 @@ mod tests {
         // Fully transparent pixels become white rather than black.
         let pixel = thumbnail.to_rgb8().get_pixel(10, 10).0;
         assert!(pixel.iter().all(|channel| *channel > 245), "{pixel:?}");
+    }
+
+    #[test]
+    fn camera_metadata_is_not_kept() {
+        // A JPEG carrying an Exif segment with a GPS marker.
+        let mut jpeg = Vec::new();
+        JpegEncoder::new_with_quality(&mut jpeg, 90)
+            .encode_image(&DynamicImage::ImageRgb8(RgbImage::new(320, 240)))
+            .unwrap();
+        let payload = b"Exif\0\0MM\0*GPSLatitude 10.7769 GPSLongitude 106.7009";
+        let length = u16::try_from(payload.len() + 2).unwrap().to_be_bytes();
+        let mut tagged = jpeg[..2].to_vec();
+        tagged.extend_from_slice(&[0xFF, 0xE1, length[0], length[1]]);
+        tagged.extend_from_slice(payload);
+        tagged.extend_from_slice(&jpeg[2..]);
+        assert!(image::load_from_memory(&tagged).is_ok());
+        let processed = process(&tagged).unwrap();
+        for variant in [&processed.display, &processed.thumbnail] {
+            let found = |needle: &[u8]| variant.windows(needle.len()).any(|w| w == needle);
+            assert!(!found(b"Exif") && !found(b"GPS"));
+        }
+    }
+
+    #[test]
+    fn decompression_bombs_are_rejected_from_the_header() {
+        // 8000 × 8000 = 64 megapixels in a tiny, highly compressible PNG.
+        let image = RgbImage::new(8000, 8000);
+        let mut buffer = Vec::new();
+        PngEncoder::new(&mut buffer)
+            .write_image(image.as_raw(), 8000, 8000, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        assert!(buffer.len() < MAX_UPLOAD_BYTES);
+        assert!(matches!(
+            process(&buffer),
+            Err(ApplicationError::InvalidInput)
+        ));
+    }
+
+    #[test]
+    fn only_catalog_rendition_keys_name_an_image() {
+        let (product, image) = (Uuid::now_v7(), Uuid::now_v7());
+        let keys = ImageKeys::new(product, image);
+        assert_eq!(image_of(&keys.display), Some(image));
+        assert_eq!(image_of(&keys.thumbnail), Some(image));
+        assert_eq!(
+            image_of(&format!("{KEY_PREFIX}/{product}/{image}/original.png")),
+            None
+        );
+        assert_eq!(
+            image_of(&format!("{KEY_PREFIX}/{product}/not-an-id/display.jpg")),
+            None
+        );
+        assert_eq!(image_of("other/display.jpg"), None);
     }
 
     #[test]

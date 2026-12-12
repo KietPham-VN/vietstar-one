@@ -426,7 +426,11 @@ async fn staff_operations_require_catalog_permissions(pool: PgPool) -> TestResul
     let editor = h
         .staff(
             "catalog.editor",
-            &["catalog.products.read", "catalog.products.update"],
+            &[
+                "catalog.products.read",
+                "catalog.products.update",
+                "catalog.photos.manage",
+            ],
         )
         .await;
 
@@ -622,6 +626,7 @@ async fn site_contact_is_versioned_and_public(pool: PgPool) -> TestResult {
         address: "TP. Hồ Chí Minh".into(),
         business_hours: "8:00 – 17:30".into(),
         map_url: String::new(),
+        zalo_phone: "0901 234 567".into(),
     };
     let saved = h.catalog.update_site_contact(&h.admin, 0, &contact).await?;
     assert_eq!(
@@ -645,6 +650,391 @@ async fn site_contact_is_versioned_and_public(pool: PgPool) -> TestResult {
             .await
             .unwrap_err(),
         ApplicationError::PermissionDenied
+    );
+    Ok(())
+}
+
+fn user_of(context: &ExecutionContext) -> String {
+    match context.actor {
+        Actor::Principal(principal) => principal.as_uuid().to_string(),
+        _ => unreachable!("staff contexts are signed in"),
+    }
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn photographs_and_live_products_need_their_own_permissions(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let draft = h.create("rocket-r58").await;
+    let id = draft.id.to_string();
+    // Product details only: no photographs, nothing live.
+    let writer = h
+        .staff(
+            "catalog.writer",
+            &["catalog.products.read", "catalog.products.update"],
+        )
+        .await;
+    let photographer = h
+        .staff(
+            "catalog.photographer",
+            &["catalog.products.read", "catalog.photos.manage"],
+        )
+        .await;
+    let publisher = h
+        .staff(
+            "catalog.publisher",
+            &[
+                "catalog.products.read",
+                "catalog.products.update",
+                "catalog.photos.manage",
+                "catalog.products.publish",
+            ],
+        )
+        .await;
+    fn denied<T>(result: Result<T, ApplicationError>) {
+        assert_eq!(
+            result.map(|_| ()).unwrap_err(),
+            ApplicationError::PermissionDenied
+        );
+    }
+
+    denied(
+        h.catalog
+            .upload_image(&writer, &id, draft.version, photo(), "", None)
+            .await,
+    );
+    let edited = h
+        .catalog
+        .update_product(&writer, &id, draft.version, &input("rocket-r58"))
+        .await?;
+    denied(
+        h.catalog
+            .update_product(&photographer, &id, edited.version, &input("rocket-r58"))
+            .await,
+    );
+    let uploaded = h
+        .catalog
+        .upload_image(
+            &photographer,
+            &id,
+            edited.version,
+            photo(),
+            "Mặt trước",
+            None,
+        )
+        .await?;
+    let second = h
+        .catalog
+        .upload_image(
+            &photographer,
+            &id,
+            uploaded.product.version,
+            photo(),
+            "",
+            None,
+        )
+        .await?;
+    let live = h.transition(&second.product, Transition::Publish).await;
+
+    // A published product's content is live: changing it also needs the
+    // permission to publish, for details and photographs alike.
+    denied(
+        h.catalog
+            .update_product(&writer, &id, live.version, &input("rocket-r58"))
+            .await,
+    );
+    let image = second.image_id.to_string();
+    denied(
+        h.catalog
+            .upload_image(&photographer, &id, live.version, photo(), "", None)
+            .await,
+    );
+    denied(
+        h.catalog
+            .update_image(&photographer, &id, live.version, &image, "Mặt bên")
+            .await,
+    );
+    denied(
+        h.catalog
+            .delete_image(&photographer, &id, live.version, &image)
+            .await,
+    );
+    let changed = h
+        .catalog
+        .update_product(&publisher, &id, live.version, &input("rocket-r58"))
+        .await?;
+    let changed = h
+        .catalog
+        .delete_image(&publisher, &id, changed.version, &image)
+        .await?;
+    assert_eq!(changed.images.len(), 1);
+    // The last photograph of a published product stays.
+    assert_eq!(
+        h.catalog
+            .delete_image(
+                &publisher,
+                &id,
+                changed.version,
+                &changed.images[0].id.to_string()
+            )
+            .await
+            .unwrap_err(),
+        ApplicationError::FailedPrecondition
+    );
+
+    // Revoking a grant takes effect on the next request.
+    let drafted = h.transition(&changed, Transition::Unpublish).await;
+    let grant = h
+        .identity
+        .grant_permission(
+            &h.admin,
+            &user_of(&writer),
+            "catalog.photos.manage",
+            Scope::Global,
+            None,
+        )
+        .await?;
+    let with_grant = h
+        .catalog
+        .update_image(
+            &writer,
+            &id,
+            drafted.version,
+            &drafted.images[0].id.to_string(),
+            "Ảnh bìa",
+        )
+        .await?;
+    h.identity
+        .revoke_permission(&h.admin, &grant.id.to_string())
+        .await?;
+    denied(
+        h.catalog
+            .update_image(
+                &writer,
+                &id,
+                with_grant.version,
+                &with_grant.images[0].id.to_string(),
+                "Ảnh khác",
+            )
+            .await,
+    );
+
+    // Archived products and their photographs leave the website.
+    let archived = h.transition(&with_grant, Transition::Archive).await;
+    assert_eq!(
+        h.catalog.get_published("rocket-r58").await.unwrap_err(),
+        ApplicationError::NotFound
+    );
+    assert!(
+        h.catalog
+            .media_object(None, &archived.images[0].id.to_string(), Variant::Display)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn search_ignores_case_and_vietnamese_accents(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let products = [
+        (
+            "ek43",
+            "Máy xay cà phê Mahlkönig",
+            "Mahlkönig",
+            "EK-43",
+            "grinder",
+            "used",
+        ),
+        (
+            "linea",
+            "Máy pha La Marzocco Linea",
+            "La Marzocco",
+            "Linea PB",
+            "espresso_machine",
+            "new",
+        ),
+        (
+            "dau-loc",
+            "Đầu lọc nước BWT Bestmax",
+            "BWT",
+            "Bestmax M",
+            "water_treatment",
+            "new",
+        ),
+        (
+            "tay-cam",
+            "Tay cầm 58_mm 100% thép",
+            "",
+            "",
+            "accessory",
+            "refurbished",
+        ),
+    ];
+    for (slug, name, brand, model, category, condition) in products {
+        let mut product = input(slug);
+        product.name = name;
+        product.brand = brand;
+        product.model = model;
+        product.category = category;
+        product.condition = condition;
+        let created = h.catalog.create_product(&h.admin, &product, None).await?;
+        let photographed = h.upload(&created, "").await;
+        h.transition(&photographed, Transition::Publish).await;
+    }
+    let search = |query: &'static str| {
+        let catalog = h.catalog.clone();
+        async move {
+            let mut slugs: Vec<String> = catalog
+                .list_published(
+                    &ProductFilter {
+                        query,
+                        ..ProductFilter::default()
+                    },
+                    50,
+                    None,
+                )
+                .await
+                .unwrap()
+                .products
+                .into_iter()
+                .map(|product| product.slug)
+                .collect();
+            slugs.sort();
+            slugs
+        }
+    };
+    assert_eq!(search("may xay").await, ["ek43"]);
+    assert_eq!(search("MÁY PHA").await, ["linea"]);
+    assert_eq!(search("may").await, ["ek43", "linea"]);
+    assert_eq!(search("dau loc").await, ["dau-loc"]);
+    assert_eq!(search("ĐẦU LỌC").await, ["dau-loc"]);
+    assert_eq!(search("đầu").await, ["dau-loc"]);
+    assert_eq!(search("da qua su dung").await, ["ek43"]);
+    assert_eq!(search("Đã qua sử dụng").await, ["ek43"]);
+    assert_eq!(search("tan trang").await, ["tay-cam"]);
+    assert_eq!(search("loc nuoc").await, ["dau-loc"]);
+    assert_eq!(search("mahlkonig").await, ["ek43"]);
+    assert_eq!(search("ek43").await, ["ek43"]);
+    assert_eq!(search("EK-43").await, ["ek43"]);
+    assert_eq!(search("la marzocco linea").await, ["linea"]);
+    assert_eq!(search("bestmax").await, ["dau-loc"]);
+    // Words may come in any order, and every word must match.
+    assert_eq!(search("linea marzocco").await, ["linea"]);
+    assert!(search("linea grinder-that-is-not-there").await.is_empty());
+    // LIKE wildcards are literal.
+    assert_eq!(search("100%").await, ["tay-cam"]);
+    assert_eq!(search("58_mm").await, ["tay-cam"]);
+    assert_eq!(search("%").await, ["tay-cam"]);
+    assert_eq!(search("_").await, ["tay-cam"]);
+    // Staff search uses the same rules.
+    let staff = h
+        .catalog
+        .list_products(
+            &h.admin,
+            &ProductFilter {
+                query: "may xay mahlkonig",
+                ..ProductFilter::default()
+            },
+            50,
+            None,
+        )
+        .await?;
+    assert_eq!(staff.products.len(), 1);
+    Ok(())
+}
+
+macro_rules! bulk_search {
+    () => {
+        "SELECT count(*) FROM catalog_products
+         WHERE search_text LIKE catalog_search_normalize('%thử nghiệm 54321%')"
+    };
+}
+
+/// Plan (as JSON text), matches and run time of the bulk search.
+async fn timed_search(
+    connection: &mut sqlx::PgConnection,
+) -> Result<(String, i64, std::time::Duration), sqlx::Error> {
+    let plan: serde_json::Value =
+        sqlx::query_scalar(concat!("EXPLAIN (FORMAT JSON) ", bulk_search!()))
+            .fetch_one(&mut *connection)
+            .await?;
+    let started = std::time::Instant::now();
+    let found: i64 = sqlx::query_scalar(bulk_search!())
+        .fetch_one(&mut *connection)
+        .await?;
+    Ok((plan.to_string(), found, started.elapsed()))
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn search_uses_the_trigram_index(pool: PgPool) -> TestResult {
+    let _h = harness(pool.clone()).await;
+    // 100,000 products. At catalog sizes a sequential scan can be cheaper;
+    // the index must still serve the search when the planner wants it.
+    sqlx::query(
+        "INSERT INTO catalog_products (id, slug, name, brand, model, category, condition, summary,
+            description, specifications, price_vnd, status, version, created_at, updated_at,
+            created_by, updated_by)
+         SELECT gen_random_uuid(), 'bulk-' || n, 'Máy pha thử nghiệm ' || n, 'Brand' || (n % 97),
+            'M-' || n, 'espresso_machine', 'new', '', '', '[]'::jsonb, NULL, 'draft', 1,
+            clock_timestamp(), clock_timestamp(), u.id, u.id
+         FROM generate_series(1, 100000) AS n, (SELECT id FROM identity_users LIMIT 1) AS u",
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query("ANALYZE catalog_products")
+        .execute(&pool)
+        .await?;
+    let mut connection = pool.acquire().await?;
+    let (chosen, found, elapsed) = timed_search(&mut connection).await?;
+    assert_eq!(found, 1);
+    println!(
+        "planner's choice over 100,000 products: {elapsed:?}, index used: {}",
+        chosen.contains("catalog_products_search")
+    );
+    sqlx::query("SET enable_seqscan = off")
+        .execute(&mut *connection)
+        .await?;
+    let (indexed, found, elapsed) = timed_search(&mut connection).await?;
+    assert_eq!(found, 1);
+    assert!(
+        indexed.contains("catalog_products_search"),
+        "the trigram index serves accent-insensitive search: {indexed}"
+    );
+    println!("trigram index over 100,000 products: {elapsed:?}");
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn the_media_sweep_removes_only_unreferenced_objects(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let product = h.create("sweep").await;
+    let kept = h.upload(&product, "").await;
+    let orphan = ImageKeys::new(product.id, uuid::Uuid::now_v7());
+    h.media
+        .put(&orphan.display, Bytes::from_static(b"x"))
+        .await?;
+    h.media
+        .put(&orphan.thumbnail, Bytes::from_static(b"x"))
+        .await?;
+
+    // Within the grace period nothing is removed: an upload may be in flight.
+    let report = h
+        .catalog
+        .sweep_orphaned_media(vietstar_catalog::ORPHAN_GRACE)
+        .await?;
+    assert_eq!((report.scanned, report.deleted), (4, 0));
+    let report = h
+        .catalog
+        .sweep_orphaned_media(std::time::Duration::ZERO)
+        .await?;
+    assert_eq!((report.scanned, report.deleted), (4, 2));
+    assert!(h.media.get(&orphan.display).await?.is_none());
+    let image = kept.images[0].id.to_string();
+    assert!(
+        h.catalog
+            .media_object(Some(&h.admin), &image, Variant::Display)
+            .await?
+            .is_some()
     );
     Ok(())
 }

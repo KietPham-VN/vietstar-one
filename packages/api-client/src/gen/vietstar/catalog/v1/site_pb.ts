@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/catalog/v1/site.proto.
  */
 export const file_vietstar_catalog_v1_site: GenFile = /*@__PURE__*/
-  fileDesc("Ch52aWV0c3Rhci9jYXRhbG9nL3YxL3NpdGUucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEiogEKGFVwZGF0ZVNpdGVDb250YWN0UmVxdWVzdBIYChBleHBlY3RlZF92ZXJzaW9uGAEgASgDEhQKDGNvbXBhbnlfbmFtZRgCIAEoCRINCgVwaG9uZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIPCgdhZGRyZXNzGAUgASgJEhYKDmJ1c2luZXNzX2hvdXJzGAYgASgJEg8KB21hcF91cmwYByABKAkiTgoZVXBkYXRlU2l0ZUNvbnRhY3RSZXNwb25zZRIxCgdjb250YWN0GAEgASgLMiAudmlldHN0YXIuY2F0YWxvZy52MS5TaXRlQ29udGFjdDKJAQoTU2l0ZVNldHRpbmdzU2VydmljZRJyChFVcGRhdGVTaXRlQ29udGFjdBItLnZpZXRzdGFyLmNhdGFsb2cudjEuVXBkYXRlU2l0ZUNvbnRhY3RSZXF1ZXN0Gi4udmlldHN0YXIuY2F0YWxvZy52MS5VcGRhdGVTaXRlQ29udGFjdFJlc3BvbnNlYgZwcm90bzM", [file_vietstar_catalog_v1_catalog]);
+  fileDesc("Ch52aWV0c3Rhci9jYXRhbG9nL3YxL3NpdGUucHJvdG8SE3ZpZXRzdGFyLmNhdGFsb2cudjEitgEKGFVwZGF0ZVNpdGVDb250YWN0UmVxdWVzdBIYChBleHBlY3RlZF92ZXJzaW9uGAEgASgDEhQKDGNvbXBhbnlfbmFtZRgCIAEoCRINCgVwaG9uZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIPCgdhZGRyZXNzGAUgASgJEhYKDmJ1c2luZXNzX2hvdXJzGAYgASgJEg8KB21hcF91cmwYByABKAkSEgoKemFsb19waG9uZRgIIAEoCSJOChlVcGRhdGVTaXRlQ29udGFjdFJlc3BvbnNlEjEKB2NvbnRhY3QYASABKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLlNpdGVDb250YWN0MokBChNTaXRlU2V0dGluZ3NTZXJ2aWNlEnIKEVVwZGF0ZVNpdGVDb250YWN0Ei0udmlldHN0YXIuY2F0YWxvZy52MS5VcGRhdGVTaXRlQ29udGFjdFJlcXVlc3QaLi52aWV0c3Rhci5jYXRhbG9nLnYxLlVwZGF0ZVNpdGVDb250YWN0UmVzcG9uc2ViBnByb3RvMw", [file_vietstar_catalog_v1_catalog]);
 
 /**
  * @generated from message vietstar.catalog.v1.UpdateSiteContactRequest
@@ -54,6 +54,11 @@ export type UpdateSiteContactRequest = Message<"vietstar.catalog.v1.UpdateSiteCo
    * @generated from field: string map_url = 7;
    */
   mapUrl: string;
+
+  /**
+   * @generated from field: string zalo_phone = 8;
+   */
+  zaloPhone: string;
 };
 
 /**

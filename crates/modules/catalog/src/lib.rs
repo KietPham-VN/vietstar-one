@@ -17,9 +17,23 @@ macro_rules! product_select {
 
 /// Product list rows with their cover image and image count, sorted by
 /// `$sort` descending with the ID as tie-breaker. Parameters: $1 status,
-/// $2 category, $3 condition, $4 query, $5 ILIKE pattern, $6/$7 cursor, $8 limit.
+/// $2 category, $3 condition, $4 search patterns (text[]), $5 the most
+/// selective pattern, $6/$7 cursor, $8 limit.
+///
+/// Searching and listing are separate statements, so a cached generic plan
+/// for plain listing never hides the trigram index from searches.
 macro_rules! summary_list {
-    ($sort:literal) => {
+    ($sort:literal, search) => {
+        summary_list!(
+            $sort,
+            "p.search_text LIKE catalog_search_normalize($5::text) \
+             AND p.search_text LIKE ALL (SELECT catalog_search_normalize(t) FROM unnest($4::text[]) AS t)"
+        )
+    };
+    ($sort:literal, list) => {
+        summary_list!($sort, "$4::text[] IS NULL AND $5::text IS NULL")
+    };
+    ($sort:literal, $search:literal) => {
         concat!(
             "SELECT p.id, p.slug, p.name, p.brand, p.model, p.category, p.condition, p.summary, \
              p.price_vnd, p.status, p.published_at, p.version, p.updated_at, \
@@ -31,9 +45,9 @@ macro_rules! summary_list {
              WHERE ($1::text IS NULL OR p.status = $1) \
                AND ($2::text IS NULL OR p.category = $2) \
                AND ($3::text IS NULL OR p.condition = $3) \
-               AND ($4::text = '' OR p.name ILIKE $5 ESCAPE '\\' OR p.brand ILIKE $5 ESCAPE '\\' \
-                    OR p.model ILIKE $5 ESCAPE '\\' OR p.slug ILIKE $5 ESCAPE '\\') \
-               AND ($6::timestamptz IS NULL OR (",
+               AND ",
+            $search,
+            " AND ($6::timestamptz IS NULL OR (",
             $sort,
             ", p.id) < ($6, $7)) ORDER BY ",
             $sort,
@@ -44,18 +58,21 @@ macro_rules! summary_list {
 
 mod commands;
 pub mod domain;
+mod maintenance;
 pub mod media;
 mod queries;
 mod views;
 
 pub use commands::*;
+pub use maintenance::*;
 pub use queries::*;
 pub use views::*;
 
 use crate::media::MediaStore;
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{PgPool, Postgres, Transaction};
-use std::{num::NonZeroU16, time::Duration};
+use std::{num::NonZeroU16, sync::Arc, time::Duration};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 use vietstar_application::{
     ApplicationError, Command, CommandHandler, PendingEvents, authorize_command, execute_authorized,
@@ -79,12 +96,20 @@ pub const PRODUCT_AGGREGATE: &str = "catalog.product";
 pub struct CatalogConfig {
     /// How long successful idempotent command results are kept for replay.
     pub receipt_retention: Duration,
+    /// Uploads decoded and re-encoded at the same time. Each can hold a few
+    /// hundred MiB while it runs; further uploads wait their turn.
+    pub image_jobs: usize,
+    /// How long an upload waits for a processing slot before it is refused
+    /// as busy.
+    pub image_queue_wait: Duration,
 }
 
 impl Default for CatalogConfig {
     fn default() -> Self {
         Self {
             receipt_retention: Duration::from_secs(24 * 60 * 60),
+            image_jobs: 2,
+            image_queue_wait: Duration::from_secs(30),
         }
     }
 }
@@ -94,6 +119,7 @@ pub struct Catalog {
     pool: PgPool,
     media: MediaStore,
     config: CatalogConfig,
+    image_jobs: Arc<Semaphore>,
 }
 
 impl Catalog {
@@ -101,6 +127,7 @@ impl Catalog {
         Self {
             pool,
             media,
+            image_jobs: Arc::new(Semaphore::new(config.image_jobs.max(1))),
             config,
         }
     }

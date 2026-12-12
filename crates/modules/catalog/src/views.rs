@@ -66,6 +66,7 @@ pub struct SiteContactView {
     pub address: String,
     pub business_hours: String,
     pub map_url: String,
+    pub zalo_phone: String,
     /// Zero until the details are first saved.
     pub version: i64,
     pub updated_at: Option<DateTime<Utc>>,
@@ -228,6 +229,7 @@ struct SiteContactRow {
     address: String,
     business_hours: String,
     map_url: String,
+    zalo_phone: String,
     version: i64,
     updated_at: DateTime<Utc>,
 }
@@ -236,7 +238,7 @@ pub(crate) async fn load_site_contact(
     connection: &mut PgConnection,
 ) -> Result<SiteContactView, ApplicationError> {
     let row: Option<SiteContactRow> = sqlx::query_as(
-        "SELECT company_name, phone, email, address, business_hours, map_url, version, updated_at
+        "SELECT company_name, phone, email, address, business_hours, map_url, zalo_phone, version, updated_at
          FROM catalog_site_settings WHERE id = 1",
     )
     .fetch_optional(connection)
@@ -250,6 +252,7 @@ pub(crate) async fn load_site_contact(
             address: row.address,
             business_hours: row.business_hours,
             map_url: row.map_url,
+            zalo_phone: row.zalo_phone,
             version: row.version,
             updated_at: Some(row.updated_at),
         },
@@ -260,6 +263,7 @@ pub(crate) async fn load_site_contact(
             address: String::new(),
             business_hours: String::new(),
             map_url: String::new(),
+            zalo_phone: String::new(),
             version: 0,
             updated_at: None,
         },

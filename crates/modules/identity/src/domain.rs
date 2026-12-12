@@ -224,9 +224,10 @@ catalog! {
     AuditRead => "identity.audit.read", "View the security audit trail";
     CatalogProductsRead => "catalog.products.read", "View catalog products, including drafts and archived products";
     CatalogProductsCreate => "catalog.products.create", "Create catalog products";
-    CatalogProductsUpdate => "catalog.products.update", "Edit catalog products and their photographs";
+    CatalogProductsUpdate => "catalog.products.update", "Edit catalog product details; published products also need catalog.products.publish";
     CatalogProductsPublish => "catalog.products.publish", "Publish and unpublish catalog products";
     CatalogProductsArchive => "catalog.products.archive", "Archive and restore catalog products";
+    CatalogPhotosManage => "catalog.photos.manage", "Upload, describe, reorder and delete product photographs; published products also need catalog.products.publish";
     CatalogSiteUpdate => "catalog.site.update", "Edit the contact details shown on the public website";
 }
 

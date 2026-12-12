@@ -106,4 +106,6 @@ message SiteContact {
   // Zero until the details are first saved.
   int64 version = 7;
   google.protobuf.Timestamp updated_at = 8;
+  // The number registered with Zalo, or empty.
+  string zalo_phone = 9;
 }

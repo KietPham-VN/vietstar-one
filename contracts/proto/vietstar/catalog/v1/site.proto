@@ -19,6 +19,7 @@ message UpdateSiteContactRequest {
   string address = 5;
   string business_hours = 6;
   string map_url = 7;
+  string zalo_phone = 8;
 }
 
 message UpdateSiteContactResponse {

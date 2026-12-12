@@ -66,6 +66,32 @@ async fn touch(
     .map_err(database)
 }
 
+/// Locks a product for a change to its content. Archived products are read
+/// only. A published product's content is live on the website, so changing
+/// it also needs the permission to publish.
+async fn lock_editable(
+    tx: &mut Tx<'_>,
+    context: &ExecutionContext,
+    product: Uuid,
+    expected_version: i64,
+) -> Result<ProductStatus, ApplicationError> {
+    let status = lock_product(tx, product, expected_version).await?;
+    match status {
+        ProductStatus::Archived => Err(ApplicationError::FailedPrecondition),
+        ProductStatus::Published => {
+            require(
+                tx.as_mut(),
+                context,
+                Permission::CatalogProductsPublish,
+                Lock::Shared,
+            )
+            .await?;
+            Ok(status)
+        }
+        ProductStatus::Draft => Ok(status),
+    }
+}
+
 async fn image_count(tx: &mut Tx<'_>, product: Uuid) -> Result<i64, ApplicationError> {
     sqlx::query_scalar("SELECT count(*) FROM catalog_product_images WHERE product_id = $1")
         .bind(product)
@@ -160,14 +186,26 @@ impl Catalog {
             require(
                 &mut connection,
                 context,
-                Permission::CatalogProductsUpdate,
+                Permission::CatalogPhotosManage,
                 Lock::None,
             )
             .await?;
         }
+        // The slot moves into the blocking task, so it stays taken until the
+        // work ends even if the caller goes away.
+        let slot = tokio::time::timeout(
+            self.config.image_queue_wait,
+            self.image_jobs.clone().acquire_owned(),
+        )
+        .await
+        .map_err(|_| ApplicationError::ResourceExhausted)?
+        .map_err(|_| ApplicationError::Internal)?;
         let processed = tokio::task::spawn_blocking({
             let source = source.clone();
-            move || media::process(&source)
+            move || {
+                let _slot = slot;
+                media::process(&source)
+            }
         })
         .await
         .map_err(|_| ApplicationError::Internal)??;
@@ -384,10 +422,7 @@ impl<'t> CommandHandler<UpdateProduct, Tx<'t>> for Handlers<'_> {
         tx: &mut Tx<'t>,
         events: &mut PendingEvents,
     ) -> Result<ProductView, ApplicationError> {
-        let status = lock_product(tx, command.product, command.expected_version).await?;
-        if status == ProductStatus::Archived {
-            return Err(ApplicationError::FailedPrecondition);
-        }
+        lock_editable(tx, context, command.product, command.expected_version).await?;
         let d = &command.details;
         sqlx::query(
             "UPDATE catalog_products SET slug = $2, name = $3, brand = $4, model = $5,
@@ -548,7 +583,7 @@ impl<'t> CommandHandler<AddImage, Tx<'t>> for Handlers<'_> {
         require(
             tx.as_mut(),
             context,
-            Permission::CatalogProductsUpdate,
+            Permission::CatalogPhotosManage,
             Lock::Shared,
         )
         .await
@@ -561,10 +596,7 @@ impl<'t> CommandHandler<AddImage, Tx<'t>> for Handlers<'_> {
         tx: &mut Tx<'t>,
         events: &mut PendingEvents,
     ) -> Result<UploadedImage, ApplicationError> {
-        let status = lock_product(tx, command.product, command.expected_version).await?;
-        if status == ProductStatus::Archived {
-            return Err(ApplicationError::FailedPrecondition);
-        }
+        lock_editable(tx, context, command.product, command.expected_version).await?;
         let count = image_count(tx, command.product).await?;
         if usize::try_from(count).unwrap_or(usize::MAX) >= MAX_IMAGES_PER_PRODUCT {
             return Err(ApplicationError::ResourceExhausted);
@@ -634,7 +666,7 @@ impl<'t> CommandHandler<UpdateImage, Tx<'t>> for Handlers<'_> {
         require(
             tx.as_mut(),
             context,
-            Permission::CatalogProductsUpdate,
+            Permission::CatalogPhotosManage,
             Lock::Shared,
         )
         .await
@@ -647,11 +679,7 @@ impl<'t> CommandHandler<UpdateImage, Tx<'t>> for Handlers<'_> {
         tx: &mut Tx<'t>,
         events: &mut PendingEvents,
     ) -> Result<ProductView, ApplicationError> {
-        if lock_product(tx, command.product, command.expected_version).await?
-            == ProductStatus::Archived
-        {
-            return Err(ApplicationError::FailedPrecondition);
-        }
+        lock_editable(tx, context, command.product, command.expected_version).await?;
         let updated = sqlx::query(
             "UPDATE catalog_product_images SET alt_text = $3 WHERE id = $2 AND product_id = $1",
         )
@@ -703,7 +731,7 @@ impl<'t> CommandHandler<ReorderImages, Tx<'t>> for Handlers<'_> {
         require(
             tx.as_mut(),
             context,
-            Permission::CatalogProductsUpdate,
+            Permission::CatalogPhotosManage,
             Lock::Shared,
         )
         .await
@@ -716,11 +744,7 @@ impl<'t> CommandHandler<ReorderImages, Tx<'t>> for Handlers<'_> {
         tx: &mut Tx<'t>,
         events: &mut PendingEvents,
     ) -> Result<ProductView, ApplicationError> {
-        if lock_product(tx, command.product, command.expected_version).await?
-            == ProductStatus::Archived
-        {
-            return Err(ApplicationError::FailedPrecondition);
-        }
+        lock_editable(tx, context, command.product, command.expected_version).await?;
         let mut current: Vec<Uuid> =
             sqlx::query_scalar("SELECT id FROM catalog_product_images WHERE product_id = $1")
                 .bind(command.product)
@@ -787,7 +811,7 @@ impl<'t> CommandHandler<DeleteImage, Tx<'t>> for Handlers<'_> {
         require(
             tx.as_mut(),
             context,
-            Permission::CatalogProductsUpdate,
+            Permission::CatalogPhotosManage,
             Lock::Shared,
         )
         .await
@@ -800,10 +824,7 @@ impl<'t> CommandHandler<DeleteImage, Tx<'t>> for Handlers<'_> {
         tx: &mut Tx<'t>,
         events: &mut PendingEvents,
     ) -> Result<DeletedImage, ApplicationError> {
-        let status = lock_product(tx, command.product, command.expected_version).await?;
-        if status == ProductStatus::Archived {
-            return Err(ApplicationError::FailedPrecondition);
-        }
+        let status = lock_editable(tx, context, command.product, command.expected_version).await?;
         // A published product always keeps at least one photograph.
         if status == ProductStatus::Published && image_count(tx, command.product).await? <= 1 {
             return Err(ApplicationError::FailedPrecondition);
@@ -890,12 +911,13 @@ impl<'t> CommandHandler<UpdateSiteContact, Tx<'t>> for Handlers<'_> {
         // Version 0 creates the row; otherwise the stored version must match.
         let written = sqlx::query(
             "INSERT INTO catalog_site_settings (
-                id, company_name, phone, email, address, business_hours, map_url, version, updated_at, updated_by
-             ) VALUES (1, $2, $3, $4, $5, $6, $7, 1, clock_timestamp(), $8)
+                id, company_name, phone, email, address, business_hours, map_url, zalo_phone,
+                version, updated_at, updated_by
+             ) VALUES (1, $2, $3, $4, $5, $6, $7, $9, 1, clock_timestamp(), $8)
              ON CONFLICT (id) DO UPDATE SET
                 company_name = EXCLUDED.company_name, phone = EXCLUDED.phone, email = EXCLUDED.email,
                 address = EXCLUDED.address, business_hours = EXCLUDED.business_hours,
-                map_url = EXCLUDED.map_url, version = catalog_site_settings.version + 1,
+                map_url = EXCLUDED.map_url, zalo_phone = EXCLUDED.zalo_phone, version = catalog_site_settings.version + 1,
                 updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
              WHERE catalog_site_settings.version = $1",
         )
@@ -907,6 +929,7 @@ impl<'t> CommandHandler<UpdateSiteContact, Tx<'t>> for Handlers<'_> {
         .bind(&c.business_hours)
         .bind(&c.map_url)
         .bind(staff(context)?)
+        .bind(&c.zalo_phone)
         .execute(tx.as_mut())
         .await
         .map_err(database)?

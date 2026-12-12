@@ -33,10 +33,16 @@ tonic-prost-build = "0.14"
 postgres-tests = []
 
 [dev-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+object_store = "0.14.2"
 hyper-util = { version = "0.1.22", features = ["client-legacy", "http1", "tokio"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
 tokio = { version = "1.54.2", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 
 [[test]]
 name = "identity"
+required-features = ["postgres-tests"]
+
+[[test]]
+name = "catalog"
 required-features = ["postgres-tests"]
