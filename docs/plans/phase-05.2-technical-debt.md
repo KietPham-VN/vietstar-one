@@ -146,10 +146,10 @@ Each row gives the evidence and root cause in short form. The full analysis is i
 
 ## Owner decisions
 
-- **Garage container replacement:** `task infra:plan` shows one replacement, `module.garage.docker_container.garage`, forced by `upload` (the Phase 05.1 line-ending normalisation). Volumes are not affected. Apply it with `task infra:replace -- -Replace module.garage.docker_container.garage -ConfirmReplace`, after stopping the server and worker and running a fresh Garage backup and restore check.
+- **Garage container replacement: done 2026-12-12 with owner approval.** The server and worker were stopped first. A fresh backup of 52 objects was restored into disposable volumes and verified before the change. The replacement went through `task infra:replace`, and no volume was touched. Afterwards `task infra:plan` reports no changes, `task infra:smoke` passes, and all 52 live objects match the backup manifest by key, size and SHA-256.
 - **Unmaintained-crate advisories:** `deny.toml` ignores RUSTSEC-2026-0543 (chrono 0.4.46) and RUSTSEC-2026-0542 (humantime 2.4.0, through object_store). Neither has a fixed release.
 - **Backups:** the backups written by the verification runs are in `backups/phase-05.2/`. They contain secrets: keep them in protected storage or delete them.
-- **Garage snapshots:** each Garage backup leaves a metadata snapshot of about 650 KiB in the live volume.
+- **Garage snapshots:** each Garage backup leaves a metadata snapshot of about 650 KiB in the live volume (three so far).
 
 ## Performance baseline (measured 2026-12-12, local Windows 11 workstation)
 
