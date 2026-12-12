@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package vietstar.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vietstar/identity/v1/identity.proto";
+
+service PermissionService {
+  // The permission catalog defined by the server.
+  rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse);
+  rpc ListPermissionGrants(ListPermissionGrantsRequest) returns (ListPermissionGrantsResponse);
+  rpc GrantPermission(GrantPermissionRequest) returns (GrantPermissionResponse);
+  rpc RevokePermission(RevokePermissionRequest) returns (RevokePermissionResponse);
+  // Union of the user's live role and direct grants, each with its own scope.
+  rpc GetEffectivePermissions(GetEffectivePermissionsRequest) returns (GetEffectivePermissionsResponse);
+}
+
+message PermissionGrant {
+  string id = 1;
+  string user_id = 2;
+  string code = 3;
+  Scope scope = 4;
+  google.protobuf.Timestamp granted_at = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message ListPermissionsRequest {}
+
+message ListPermissionsResponse {
+  repeated Permission permissions = 1;
+}
+
+message ListPermissionGrantsRequest {
+  string user_id = 1;
+}
+
+message ListPermissionGrantsResponse {
+  repeated PermissionGrant grants = 1;
+}
+
+message GrantPermissionRequest {
+  string user_id = 1;
+  string code = 2;
+  Scope scope = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message GrantPermissionResponse {
+  PermissionGrant grant = 1;
+}
+
+message RevokePermissionRequest {
+  string grant_id = 1;
+}
+
+message RevokePermissionResponse {}
+
+message GetEffectivePermissionsRequest {
+  // Empty means the caller.
+  string user_id = 1;
+}
+
+message GetEffectivePermissionsResponse {
+  repeated EffectivePermission permissions = 1;
+}

@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package vietstar.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service SessionService {
+  // The caller's own live sessions.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // Revoke one of the caller's own sessions.
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse);
+  // Revoke every live session of another user. Requires identity.sessions.revoke.
+  rpc RevokeUserSessions(RevokeUserSessionsRequest) returns (RevokeUserSessionsResponse);
+}
+
+enum SessionKind {
+  SESSION_KIND_UNSPECIFIED = 0;
+  SESSION_KIND_BROWSER = 1;
+  SESSION_KIND_NATIVE = 2;
+}
+
+message Session {
+  string id = 1;
+  SessionKind kind = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp last_seen_at = 4;
+  google.protobuf.Timestamp idle_expires_at = 5;
+  google.protobuf.Timestamp absolute_expires_at = 6;
+  string user_agent = 7;
+  bool current = 8;
+}
+
+message ListSessionsRequest {}
+
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+}
+
+message RevokeSessionRequest {
+  string session_id = 1;
+}
+
+message RevokeSessionResponse {}
+
+message RevokeUserSessionsRequest {
+  string user_id = 1;
+}
+
+message RevokeUserSessionsResponse {
+  int64 revoked_sessions = 1;
+}

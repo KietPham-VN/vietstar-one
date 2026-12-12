@@ -1,6 +1,7 @@
 ﻿[workspace]
 resolver = "3"
 members = [
+    "apps/admin",
     "apps/server",
     "apps/worker",
     "crates/modules/*",
@@ -28,3 +29,11 @@ strip = "symbols"
 
 [profile.dev]
 debug = 1
+
+# Password hashing is deliberately expensive; unoptimized builds make tests
+# and local logins needlessly slow without changing the parameters.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

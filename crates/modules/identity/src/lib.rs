@@ -1,14 +1,342 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+//! Identity and access management: users, authentication, sessions and
+//! permission-based authorization for the Vietstar One modular monolith.
+
+mod admin;
+mod auth;
+pub mod domain;
+pub mod mail;
+pub mod maintenance;
+pub mod password;
+pub mod policy;
+mod queries;
+pub mod secret;
+pub mod session;
+pub mod throttle;
+mod views;
+
+pub use admin::*;
+pub use auth::*;
+pub use queries::*;
+pub use views::*;
+
+use crate::{
+    domain::Scope,
+    mail::{LinkMail, MailSink},
+    password::PasswordHasher,
+    policy::database,
+    session::SessionConfig,
+};
+use serde::{Serialize, de::DeserializeOwned};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use std::{future::Future, pin::Pin, sync::Arc, sync::Mutex, time::Duration};
+use uuid::Uuid;
+use vietstar_application::{
+    ApplicationError, Command, CommandHandler, PendingEvents, authorize_command, execute_authorized,
+};
+use vietstar_database::{AuditRecord, append_audit};
+use vietstar_idempotency::{Acquisition, Fingerprint, Scope as ReceiptScope, acquire, complete};
+use vietstar_shared_kernel::{Actor, ExecutionContext};
+
+pub(crate) type Tx<'t> = Transaction<'t, Postgres>;
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Confirms that a non-global scope names a real branch, warehouse or resource.
+pub trait ScopeRegistry: Send + Sync {
+    fn contains<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        scope: &'a Scope,
+    ) -> BoxFuture<'a, Result<bool, ApplicationError>>;
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Phase 04 registry: no branch, warehouse or resource registry exists yet,
+/// so only the global scope is accepted and arbitrary IDs are rejected.
+pub struct GlobalScopeOnly;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+impl ScopeRegistry for GlobalScopeOnly {
+    fn contains<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        scope: &'a Scope,
+    ) -> BoxFuture<'a, Result<bool, ApplicationError>> {
+        Box::pin(async move { Ok(matches!(scope, Scope::Global)) })
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct TokenLifetimes {
+    pub password_reset: Duration,
+    pub activation: Duration,
+}
+
+impl Default for TokenLifetimes {
+    fn default() -> Self {
+        Self {
+            password_reset: Duration::from_secs(30 * 60),
+            activation: Duration::from_secs(72 * 60 * 60),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct IdentityConfig {
+    pub sessions: SessionConfig,
+    pub tokens: TokenLifetimes,
+    /// How long successful idempotent command results are kept for replay.
+    pub receipt_retention: Duration,
+}
+
+impl Default for IdentityConfig {
+    fn default() -> Self {
+        Self {
+            sessions: SessionConfig::default(),
+            tokens: TokenLifetimes::default(),
+            receipt_retention: Duration::from_secs(24 * 60 * 60),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Identity {
+    pool: PgPool,
+    hasher: Arc<PasswordHasher>,
+    config: IdentityConfig,
+    mail: Arc<dyn MailSink>,
+    scopes: Arc<dyn ScopeRegistry>,
+}
+
+impl Identity {
+    pub fn new(
+        pool: PgPool,
+        hasher: Arc<PasswordHasher>,
+        config: IdentityConfig,
+        mail: Arc<dyn MailSink>,
+        scopes: Arc<dyn ScopeRegistry>,
+    ) -> Result<Self, ApplicationError> {
+        config.sessions.validate()?;
+        Ok(Self {
+            pool,
+            hasher,
+            config,
+            mail,
+            scopes,
+        })
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    pub fn session_config(&self) -> &SessionConfig {
+        &self.config.sessions
+    }
+
+    pub(crate) async fn execute<C>(
+        &self,
+        context: &ExecutionContext,
+        command: C,
+    ) -> Result<C::Output, ApplicationError>
+    where
+        C: Command,
+        for<'h, 't> Handlers<'h>: CommandHandler<C, Tx<'t>>,
+    {
+        self.run(context, command, None).await
+    }
+
+    /// Like `execute`, but a retry with the same key and inputs returns the
+    /// stored result. The key is scoped to the authenticated caller and the
+    /// command, and authorization runs again before any replay.
+    pub(crate) async fn execute_idempotent<C>(
+        &self,
+        context: &ExecutionContext,
+        command: C,
+        key: &str,
+        canonical_request: &[u8],
+    ) -> Result<C::Output, ApplicationError>
+    where
+        C: Command,
+        for<'h, 't> Handlers<'h>: CommandHandler<C, Tx<'t>>,
+        C::Output: Serialize + DeserializeOwned,
+    {
+        let Actor::Principal(caller) = context.actor else {
+            return Err(ApplicationError::Unauthenticated);
+        };
+        let receipt = Receipt {
+            scope: ReceiptScope::new(caller.as_uuid(), C::NAME, key)?,
+            fingerprint: Fingerprint::sha256(canonical_request),
+            encode: |output| serde_json::to_value(output).map_err(|_| ApplicationError::Internal),
+            decode: |value| serde_json::from_value(value).map_err(|_| ApplicationError::Internal),
+        };
+        self.run(context, command, Some(receipt)).await
+    }
+
+    /// One transaction: validation and authorization first, then the receipt
+    /// lookup, the handler with its audit records, and the receipt. Emails
+    /// queued by the handler are sent only after commit.
+    async fn run<C>(
+        &self,
+        context: &ExecutionContext,
+        command: C,
+        receipt: Option<Receipt<C::Output>>,
+    ) -> Result<C::Output, ApplicationError>
+    where
+        C: Command,
+        for<'h, 't> Handlers<'h>: CommandHandler<C, Tx<'t>>,
+    {
+        let handlers = Handlers {
+            identity: self,
+            mail: Mutex::new(Vec::new()),
+        };
+        let mut db_tx = begin(&self.pool).await?;
+        let result: Result<C::Output, ApplicationError> = async {
+            let tx = &mut db_tx;
+            let mut authorized = authorize_command(&handlers, command, context, tx).await?;
+            if let Some(receipt) = &receipt
+                && let Acquisition::Replay(stored) = acquire(
+                    authorized.transaction_mut(),
+                    &receipt.scope,
+                    &receipt.fingerprint,
+                )
+                .await?
+            {
+                return (receipt.decode)(stored);
+            }
+            let mut events = PendingEvents::default();
+            let output = execute_authorized(authorized, &mut events).await?;
+            // Identity changes are synchronous and audited. No module subscribes
+            // to identity events yet, so none are recorded in the outbox.
+            debug_assert!(events.as_slice().is_empty());
+            if let Some(receipt) = &receipt {
+                let response = (receipt.encode)(&output)?;
+                complete(
+                    tx,
+                    &receipt.scope,
+                    &receipt.fingerprint,
+                    &response,
+                    self.config.receipt_retention,
+                )
+                .await?;
+            }
+            Ok(output)
+        }
+        .await;
+        let output = settle(db_tx, result).await?;
+        for mail in handlers.mail.into_inner().unwrap_or_default() {
+            self.mail.deliver(mail);
+        }
+        Ok(output)
+    }
+}
+
+struct Receipt<O> {
+    scope: ReceiptScope,
+    fingerprint: Fingerprint,
+    encode: fn(&O) -> Result<serde_json::Value, ApplicationError>,
+    decode: fn(serde_json::Value) -> Result<O, ApplicationError>,
+}
+
+/// Command handlers. Mail queued here is delivered only after commit.
+pub(crate) struct Handlers<'a> {
+    identity: &'a Identity,
+    mail: Mutex<Vec<LinkMail>>,
+}
+
+impl Handlers<'_> {
+    fn queue_mail(&self, mail: LinkMail) {
+        if let Ok(mut pending) = self.mail.lock() {
+            pending.push(mail);
+        }
+    }
+}
+
+pub(crate) async fn begin(pool: &PgPool) -> Result<Tx<'static>, ApplicationError> {
+    pool.begin().await.map_err(database)
+}
+
+/// Commits on success and rolls back on failure. A failed rollback is logged;
+/// the connection is then discarded, which also ends the transaction.
+pub(crate) async fn settle<T>(
+    tx: Tx<'_>,
+    result: Result<T, ApplicationError>,
+) -> Result<T, ApplicationError> {
+    match result {
+        Ok(value) => {
+            tx.commit().await.map_err(database)?;
+            Ok(value)
+        }
+        Err(error) => {
+            if tx.rollback().await.is_err() {
+                tracing::warn!("identity transaction rollback could not be confirmed");
+            }
+            Err(error)
+        }
+    }
+}
+
+pub(crate) fn actor_id(context: &ExecutionContext) -> Option<Uuid> {
+    match context.actor {
+        Actor::Principal(id) | Actor::Service(id) => Some(id.as_uuid()),
+        Actor::Anonymous => None,
+    }
+}
+
+/// Appends a security audit record in the caller's transaction. Records carry
+/// identifiers and action labels only, never secrets or request bodies.
+impl Identity {
+    /// Records an audit entry off the response path, so its cost does not
+    /// reveal anything, such as whether an account exists, to the caller.
+    pub(crate) fn audit_detached(
+        &self,
+        context: ExecutionContext,
+        action: &'static str,
+        resource_type: &'static str,
+        resource_id: Uuid,
+    ) {
+        let pool = self.pool.clone();
+        tokio::spawn(async move {
+            let result = async {
+                let mut tx = begin(&pool).await?;
+                audit(&mut tx, &context, None, action, resource_type, resource_id).await?;
+                tx.commit().await.map_err(policy::database)
+            }
+            .await;
+            if let Err(error) = result {
+                tracing::error!(?error, action, "audit record could not be written");
+            }
+        });
+    }
+}
+
+pub(crate) async fn audit(
+    tx: &mut Tx<'_>,
+    context: &ExecutionContext,
+    actor: Option<Uuid>,
+    action: &str,
+    resource_type: &str,
+    resource_id: Uuid,
+) -> Result<(), ApplicationError> {
+    append_audit(
+        tx,
+        &AuditRecord {
+            id: Uuid::now_v7(),
+            request_id: context.request_id.as_uuid(),
+            correlation_id: context.correlation_id.as_uuid(),
+            causation_id: context.causation_id.map(|id| id.as_uuid()),
+            actor_id: actor,
+            action,
+            resource_type,
+            resource_id,
+            occurred_at: chrono::Utc::now(),
+        },
+    )
+    .await
+    .map_err(database)
+}
+
+/// True for PostgreSQL unique violations.
+pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|source| source.code())
+        .is_some_and(|code| code == "23505")
 }

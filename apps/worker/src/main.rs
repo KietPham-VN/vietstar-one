@@ -184,6 +184,19 @@ async fn clean_receipts(pool: PgPool, every: Duration, mut stopped: watch::Recei
         if removed > 0 {
             tracing::info!(removed, "expired command receipts removed");
         }
+        // Ended sessions, used or expired links and idle throttling rows.
+        match vietstar_identity::maintenance::cleanup(&pool, 1_000).await {
+            Ok(report) if report.sessions + report.tokens + report.throttles > 0 => {
+                tracing::info!(
+                    sessions = report.sessions,
+                    tokens = report.tokens,
+                    throttles = report.throttles,
+                    "expired identity records removed"
+                );
+            }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(error = error.code(), "identity cleanup failed"),
+        }
     }
 }
 

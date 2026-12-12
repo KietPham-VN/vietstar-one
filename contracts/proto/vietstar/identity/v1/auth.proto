@@ -1,0 +1,101 @@
+syntax = "proto3";
+
+package vietstar.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vietstar/identity/v1/identity.proto";
+
+// Authentication for browsers and native gRPC clients.
+//
+// Browsers call Login over gRPC-Web. The server sets an HttpOnly session
+// cookie and never returns the session secret in a response body. Native
+// clients such as grpcurl call NativeLogin and send the returned token as
+// "authorization: Bearer <token>" metadata. Each flow rejects the other's
+// transport.
+service AuthService {
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc NativeLogin(NativeLoginRequest) returns (NativeLoginResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc LogoutAll(LogoutAllRequest) returns (LogoutAllResponse);
+  rpc GetCurrentUser(GetCurrentUserRequest) returns (GetCurrentUserResponse);
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
+  // Always succeeds with the same response whether or not the account exists.
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
+  rpc CompletePasswordReset(CompletePasswordResetRequest) returns (CompletePasswordResetResponse);
+  rpc ActivateAccount(ActivateAccountRequest) returns (ActivateAccountResponse);
+}
+
+message LoginRequest {
+  // Username or email address.
+  string identifier = 1;
+  string password = 2;
+}
+
+message LoginResponse {
+  User user = 1;
+  // Send as "x-vietstar-csrf" metadata on cookie-authenticated calls.
+  string csrf_token = 2;
+}
+
+message NativeLoginRequest {
+  string identifier = 1;
+  string password = 2;
+}
+
+message NativeLoginResponse {
+  User user = 1;
+  // Opaque session secret for "authorization: Bearer" metadata.
+  string session_token = 2;
+  google.protobuf.Timestamp absolute_expires_at = 3;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message LogoutAllRequest {}
+
+message LogoutAllResponse {
+  int64 revoked_sessions = 1;
+}
+
+message GetCurrentUserRequest {}
+
+message GetCurrentUserResponse {
+  User user = 1;
+  repeated EffectivePermission permissions = 2;
+  // Empty for native sessions, which do not need CSRF protection.
+  string csrf_token = 3;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1;
+  string new_password = 2;
+}
+
+message ChangePasswordResponse {
+  // Browser sessions receive a rotated cookie and a new CSRF token.
+  string csrf_token = 1;
+  // Native sessions receive their replacement bearer token here; empty for browsers.
+  string session_token = 2;
+}
+
+message RequestPasswordResetRequest {
+  string identifier = 1;
+}
+
+message RequestPasswordResetResponse {}
+
+message CompletePasswordResetRequest {
+  string token = 1;
+  string new_password = 2;
+}
+
+message CompletePasswordResetResponse {}
+
+message ActivateAccountRequest {
+  string token = 1;
+  string new_password = 2;
+}
+
+message ActivateAccountResponse {}

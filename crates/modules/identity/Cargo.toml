@@ -5,3 +5,33 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+argon2 = { version = "0.5.3", features = ["std"] }
+base64 = "0.22"
+chrono = { version = "0.4.46", features = ["serde"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots", "hostname"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "0.11.3", default-features = false }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json"] }
+subtle = "2.6"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["rt", "sync", "time"] }
+tracing = "0.1.44"
+unicode-normalization = "0.1.26"
+uuid = { version = "1.29.3", features = ["v7", "serde"] }
+vietstar-application = { path = "../../application" }
+vietstar-database = { path = "../../database" }
+vietstar-idempotency = { path = "../../idempotency" }
+vietstar-shared-kernel = { path = "../../shared-kernel" }
+
+[features]
+postgres-tests = []
+
+[dev-dependencies]
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }
+
+[[test]]
+name = "postgres"
+required-features = ["postgres-tests"]

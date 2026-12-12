@@ -6,7 +6,11 @@ publish.workspace = true
 
 [dependencies]
 axum = "0.8.9"
+ipnet = "2"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres"] }
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
+vietstar-identity = { path = "../../crates/modules/identity" }
+vietstar-shared-kernel = { path = "../../crates/shared-kernel" }
 vietstar-transport-grpc = { path = "../../crates/transport-grpc" }

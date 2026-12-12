@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package vietstar.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Administrative account state. Authentication throttling is tracked separately
+// and never changes this status.
+enum UserStatus {
+  USER_STATUS_UNSPECIFIED = 0;
+  USER_STATUS_PENDING_ACTIVATION = 1;
+  USER_STATUS_ACTIVE = 2;
+  USER_STATUS_DISABLED = 3;
+}
+
+message User {
+  string id = 1;
+  // Lowercase ASCII letters, digits, '.', '_' and '-'; 3 to 64 characters.
+  string username = 2;
+  // Trimmed and lowercased.
+  string email = 3;
+  string display_name = 4;
+  UserStatus status = 5;
+  int64 version = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+enum ScopeKind {
+  SCOPE_KIND_UNSPECIFIED = 0;
+  SCOPE_KIND_GLOBAL = 1;
+  SCOPE_KIND_BRANCH = 2;
+  SCOPE_KIND_WAREHOUSE = 3;
+  SCOPE_KIND_RESOURCE = 4;
+}
+
+// A grant's scope. Branch, warehouse and resource scopes must name a resource
+// that the server can validate; until those registries exist the server
+// rejects them.
+message Scope {
+  ScopeKind kind = 1;
+  // Branch, warehouse or resource ID. Empty for the global scope.
+  string resource_id = 2;
+  // Resource type for SCOPE_KIND_RESOURCE, for example "repair.work_order".
+  string resource_type = 3;
+}
+
+message Permission {
+  // Stable catalog code such as "identity.users.read".
+  string code = 1;
+  string description = 2;
+}
+
+enum GrantSource {
+  GRANT_SOURCE_UNSPECIFIED = 0;
+  GRANT_SOURCE_ROLE = 1;
+  GRANT_SOURCE_DIRECT = 2;
+}
+
+// One effective permission with the scope of the grant that conferred it.
+message EffectivePermission {
+  string code = 1;
+  Scope scope = 2;
+  GrantSource source = 3;
+  // Role ID for role grants, grant ID for direct grants.
+  string source_id = 4;
+  // Role name for role grants.
+  string source_name = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}

@@ -1,4 +1,4 @@
-use crate::{CausationId, CorrelationId, PrincipalId, RequestId};
+use crate::{CausationId, CorrelationId, PrincipalId, RequestId, SessionId};
 use chrono::{DateTime, Utc};
 
 pub type Timestamp = DateTime<Utc>;
@@ -46,6 +46,8 @@ pub struct ExecutionContext {
     pub correlation_id: CorrelationId,
     pub causation_id: Option<CausationId>,
     pub actor: Actor,
+    /// The authenticated session behind a principal, revalidated by policy checks.
+    pub session_id: Option<SessionId>,
 }
 
 impl ExecutionContext {
@@ -60,6 +62,14 @@ impl ExecutionContext {
             correlation_id,
             causation_id,
             actor,
+            session_id: None,
+        }
+    }
+
+    pub const fn with_session(self, session_id: SessionId) -> Self {
+        Self {
+            session_id: Some(session_id),
+            ..self
         }
     }
 }

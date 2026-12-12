@@ -2,6 +2,8 @@ use axum::{Router, routing::get};
 use std::{error::Error, io, net::SocketAddr};
 use tokio::{net::TcpListener, sync::watch};
 
+mod identity_config;
+
 type ServerError = Box<dyn Error + Send + Sync>;
 
 #[tokio::main]
@@ -23,15 +25,19 @@ async fn main() -> Result<(), ServerError> {
     let http = TcpListener::bind(address("VIETSTAR_HTTP_ADDR", 8000)?).await?;
     tracing::info!(grpc = %grpc.local_addr()?, http = %http.local_addr()?, "Vietstar One listening");
 
+    let identity = identity_config::identity(grpc.local_addr()?).await?;
     let health = Router::new().route("/api/healthz", get(|| async { "ok" }));
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let grpc_shutdown = shutdown_rx.clone();
 
     tokio::try_join!(
         async {
-            vietstar_transport_grpc::serve(
+            vietstar_transport_grpc::serve_with(
                 grpc,
-                enable_reflection,
+                vietstar_transport_grpc::ServeOptions {
+                    reflection: enable_reflection,
+                    identity,
+                },
                 wait_for_shutdown(grpc_shutdown),
             )
             .await?;

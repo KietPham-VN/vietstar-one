@@ -7,6 +7,13 @@
         "@bufbuild/protobuf": "^2.17.0"
     },
     "exports": {
-        "./system": "./src/gen/vietstar/system/v1/system_pb.ts"
+        "./system": "./src/gen/vietstar/system/v1/system_pb.ts",
+        "./identity": "./src/gen/vietstar/identity/v1/identity_pb.ts",
+        "./identity/auth": "./src/gen/vietstar/identity/v1/auth_pb.ts",
+        "./identity/sessions": "./src/gen/vietstar/identity/v1/sessions_pb.ts",
+        "./identity/users": "./src/gen/vietstar/identity/v1/users_pb.ts",
+        "./identity/roles": "./src/gen/vietstar/identity/v1/roles_pb.ts",
+        "./identity/permissions": "./src/gen/vietstar/identity/v1/permissions_pb.ts",
+        "./identity/audit": "./src/gen/vietstar/identity/v1/audit_pb.ts"
     }
 }

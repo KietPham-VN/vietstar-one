@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package vietstar.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Read access to the security audit trail. Requires identity.audit.read.
+service AuditService {
+  rpc ListAuditRecords(ListAuditRecordsRequest) returns (ListAuditRecordsResponse);
+}
+
+message AuditRecord {
+  string id = 1;
+  string action = 2;
+  string resource_type = 3;
+  string resource_id = 4;
+  string actor_id = 5;
+  string request_id = 6;
+  string correlation_id = 7;
+  google.protobuf.Timestamp occurred_at = 8;
+}
+
+message ListAuditRecordsRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+  // Optional filter.
+  string resource_id = 3;
+}
+
+message ListAuditRecordsResponse {
+  repeated AuditRecord records = 1;
+  string next_page_token = 2;
+}

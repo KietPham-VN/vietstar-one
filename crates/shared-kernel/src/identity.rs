@@ -54,6 +54,7 @@ uuid_v7_id!(CorrelationId);
 uuid_v7_id!(EventId);
 uuid_v7_id!(CausationId);
 uuid_v7_id!(PrincipalId);
+uuid_v7_id!(SessionId);
 
 impl From<EventId> for CausationId {
     fn from(id: EventId) -> Self {

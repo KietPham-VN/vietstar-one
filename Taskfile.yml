@@ -24,9 +24,26 @@ tasks:
       - bun run --bun dev
 
   dev:server:
-    desc: Start Rust server
+    desc: Start the Rust server with identity on the local database and Mailpit
     cmds:
-      - VIETSTAR_GRPC_REFLECTION="${VIETSTAR_GRPC_REFLECTION:-1}" cargo run -p vietstar-server
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 server
+
+  iam:bootstrap-admin:
+    desc: Create the first administrator (task iam:bootstrap-admin -- --username <name> --email <address>)
+    interactive: true
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin bootstrap-admin {{.CLI_ARGS}}
+
+  iam:recover-admin:
+    desc: Break-glass reset of an administrator (task iam:recover-admin -- --username <name> --confirm)
+    interactive: true
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin recover-admin {{.CLI_ARGS}}
+
+  iam:sync-permissions:
+    desc: Synchronize the permission catalog into the local database
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin sync-permissions
 
   dev:worker:
     desc: Start the PostgreSQL-backed outbox worker
@@ -78,6 +95,11 @@ tasks:
     desc: Test the application foundation with isolated PostgreSQL test databases
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 integration
+
+  test:security:
+    desc: Run identity, authorization and transport security tests against isolated PostgreSQL databases
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
   rpc:smoke:
     desc: Verify HTTP health and gRPC-Web through the running frontend proxy

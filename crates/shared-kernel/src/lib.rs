@@ -5,7 +5,9 @@ mod value;
 
 pub use context::{Actor, Clock, ExecutionContext, FixedClock, SystemClock, Timestamp};
 pub use event::{AggregateRef, EventMetadata};
-pub use identity::{AggregateId, CausationId, CorrelationId, EventId, PrincipalId, RequestId};
+pub use identity::{
+    AggregateId, CausationId, CorrelationId, EventId, PrincipalId, RequestId, SessionId,
+};
 pub use value::{AggregateVersion, Currency, Money};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

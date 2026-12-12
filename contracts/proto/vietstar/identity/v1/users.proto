@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package vietstar.identity.v1;
+
+import "vietstar/identity/v1/identity.proto";
+
+// User administration. There is no self-registration.
+service UserService {
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+  // Creates a pending account and emails an activation link.
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
+  rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse);
+  rpc DisableUser(DisableUserRequest) returns (DisableUserResponse);
+  rpc EnableUser(EnableUserRequest) returns (EnableUserResponse);
+}
+
+message ListUsersRequest {
+  // 1 to 100; 0 selects the default of 25.
+  int32 page_size = 1;
+  string page_token = 2;
+  // Case-insensitive prefix match on username, email or display name.
+  string search = 3;
+  UserStatus status = 4;
+}
+
+message ListUsersResponse {
+  repeated User users = 1;
+  string next_page_token = 2;
+}
+
+message GetUserRequest {
+  string user_id = 1;
+}
+
+message GetUserResponse {
+  User user = 1;
+}
+
+message CreateUserRequest {
+  string username = 1;
+  string email = 2;
+  string display_name = 3;
+  // Optional. Retrying with the same key and input returns the original user.
+  string idempotency_key = 4;
+}
+
+message CreateUserResponse {
+  User user = 1;
+}
+
+message UpdateUserRequest {
+  string user_id = 1;
+  int64 expected_version = 2;
+  string email = 3;
+  string display_name = 4;
+}
+
+message UpdateUserResponse {
+  User user = 1;
+}
+
+message DisableUserRequest {
+  string user_id = 1;
+  int64 expected_version = 2;
+}
+
+message DisableUserResponse {
+  User user = 1;
+}
+
+message EnableUserRequest {
+  string user_id = 1;
+  int64 expected_version = 2;
+}
+
+message EnableUserResponse {
+  User user = 1;
+}
