@@ -1,32 +1,19 @@
-# React + TypeScript + Vite
+# @vietstar/web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The Vietstar One browser application: the public website (`/`, `/products`,
+`/contact`), the sign-in pages and the staff portal, in one React + Vite app
+built from the shared `@vietstar/ui` design system. It talks to the API over
+gRPC-Web with the generated `@vietstar/api-client`; in development Vite proxies
+those calls, `/api` and `/media` to the local server (`vite.config.ts`).
 
-Currently, two official plugins are available:
+Read `DESIGN.md` and `AGENTS.md` at the repository root before changing a
+screen.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+| Command | Purpose |
+| --- | --- |
+| `bun run dev` | Vite dev server on http://localhost:5173 |
+| `bun run build` | Type-check and build to `dist/` |
+| `bun run check:bundle` | After a build: entry-chunk size budget and public/staff code separation |
+| `bun run test` | Vitest unit and component tests |
+| `bun run lint` | Oxlint (`task lint:web` also type-checks `@vietstar/ui`) |
+| `bun run test:e2e` | Playwright flows and axe checks against a running stack (see `task test:e2e`) |

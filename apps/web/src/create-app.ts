@@ -19,6 +19,8 @@ export interface AppInstance {
   router: AppRouter
   queryClient: QueryClient
   transport: Transport
+  /** The session-expiry handling, also run when another tab signs out. */
+  handleSessionExpired: () => void
 }
 
 export interface CreateAppOptions {
@@ -46,5 +48,5 @@ export function createApp({ history, makeTransport = createAppTransport }: Creat
   })
   const transport = makeTransport(onUnauthenticated)
   router = createAppRouter({ queryClient, transport, history })
-  return { router, queryClient, transport }
+  return { router, queryClient, transport, handleSessionExpired: onUnauthenticated }
 }

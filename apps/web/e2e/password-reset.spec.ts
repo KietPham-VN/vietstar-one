@@ -1,19 +1,16 @@
-import { expect, test } from '@playwright/test'
 import {
-  adminCredentials,
   createActivatedUser,
+  expect,
   expectDashboard,
   login,
   newPassword,
   setPasswordFromLink,
+  test,
   text,
   waitForTokenLink,
 } from './support'
 
-test('forgot-password email resets the password and invalidates old sessions', async ({ page, browser }) => {
-  const admin = adminCredentials()
-  await login(page, admin.identifier, admin.password)
-  await expectDashboard(page)
+test('forgot-password email resets the password and invalidates old sessions', async ({ adminPage: page, browser }) => {
   const user = await createActivatedUser(page, browser, 'e2e-reset')
 
   // The user has an existing session in one browser.

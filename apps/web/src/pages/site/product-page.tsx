@@ -74,7 +74,7 @@ export function ProductPage(): JSX.Element {
           }
         />
         {/* Kept in reach on phones, where the actions above scroll away. */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface px-4 py-3 sm:hidden">
+        <div data-testid="mobile-contact-bar" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface px-4 py-3 sm:hidden">
           <ContactActions contact={contact} stretch />
         </div>
       </>

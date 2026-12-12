@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test'
+import { join } from 'node:path'
+import { test as base, type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page } from '@playwright/test'
 import { vi as text } from '../src/i18n/vi'
 
-export { text }
+export { expect, text }
+
+/** The administrator's signed-in browser state, written once per run by auth.setup.ts. */
+export const ADMIN_STATE = join(import.meta.dirname, '.auth', 'admin.json')
+
+/** Fills `{{name}}` placeholders of a translation, as i18next does. */
+export function interpolate(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+}
 
 export const SESSION_COOKIE_NAMES = ['__Host-vietstar_session', 'vietstar_session']
 
@@ -37,6 +46,34 @@ export async function expectDashboard(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: text.dashboard.title })).toBeVisible()
 }
 
+/**
+ * A new browser context signed in as the administrator, reusing the session
+ * from auth.setup.ts instead of signing in again (the server throttles
+ * sign-ins per account and address). Opens the dashboard. Specs about signing
+ * in and out themselves must keep using `login`.
+ */
+export async function adminContext(
+  browser: Browser,
+  options: BrowserContextOptions = {},
+  beforeLoad?: (page: Page) => Promise<void>,
+): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ ...options, storageState: ADMIN_STATE })
+  const page = await context.newPage()
+  await beforeLoad?.(page)
+  await page.goto('/dashboard')
+  await expectDashboard(page)
+  return { context, page }
+}
+
+/** `test` with `adminPage`: a page signed in as the administrator, on the dashboard. */
+export const test = base.extend<{ adminPage: Page }>({
+  adminPage: async ({ browser }, provide) => {
+    const { context, page } = await adminContext(browser)
+    await provide(page)
+    await context.close()
+  },
+})
+
 export async function logout(page: Page): Promise<void> {
   await page.getByRole('button', { name: text.nav.userMenu }).click()
   await page.getByRole('menuitem', { name: text.nav.logout }).click()
@@ -64,7 +101,7 @@ interface MailpitMessage {
 }
 
 async function mailpit<T>(path: string): Promise<T> {
-  const response = await fetch(new URL(path, MAILPIT_URL))
+  const response = await fetch(new URL(path, MAILPIT_URL), { signal: AbortSignal.timeout(5_000) })
   if (!response.ok) throw new Error(`Mailpit ${path} returned ${response.status}`)
   return (await response.json()) as T
 }

@@ -1,5 +1,5 @@
 import { isMessage } from '@bufbuild/protobuf'
-import { Code, ConnectError, type Interceptor } from '@connectrpc/connect'
+import { Code, ConnectError, type Interceptor, type Transport } from '@connectrpc/connect'
 import { createGrpcWebTransport } from '@connectrpc/connect-web'
 import {
   ChangePasswordResponseSchema,
@@ -73,10 +73,32 @@ export function createAppInterceptors(onUnauthenticated: () => void): Intercepto
 const sameOriginFetch: typeof globalThis.fetch = (input, init) =>
   globalThis.fetch(input, { ...init, credentials: 'same-origin' })
 
+/** Deadline of an ordinary call. */
+export const DEFAULT_TIMEOUT_MS = 15_000
+
+/**
+ * Deadline of a photograph upload: up to 10 MB over a slow connection, plus up
+ * to 30 s the server may wait for a processing slot.
+ */
+export const UPLOAD_TIMEOUT_MS = 120_000
+
+/**
+ * The same transport (and interceptors) with a different deadline for every
+ * unary call that does not set its own.
+ */
+export function withDeadline(transport: Transport, timeoutMs: number): Transport {
+  return {
+    unary: (method, signal, callTimeoutMs, header, input, contextValues) =>
+      transport.unary(method, signal, callTimeoutMs ?? timeoutMs, header, input, contextValues),
+    stream: (method, signal, callTimeoutMs, header, input, contextValues) =>
+      transport.stream(method, signal, callTimeoutMs ?? timeoutMs, header, input, contextValues),
+  }
+}
+
 export function createAppTransport(onUnauthenticated: () => void) {
   return createGrpcWebTransport({
     baseUrl: window.location.origin,
-    defaultTimeoutMs: 15_000,
+    defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
     fetch: sameOriginFetch,
     interceptors: createAppInterceptors(onUnauthenticated),
   })

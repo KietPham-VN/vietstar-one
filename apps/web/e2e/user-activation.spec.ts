@@ -1,10 +1,6 @@
-import { expect, test } from '@playwright/test'
-import { adminCredentials, createActivatedUser, expectDashboard, login, text } from './support'
+import { createActivatedUser, expect, expectDashboard, login, test, text } from './support'
 
-test('admin creates a user who activates by email and has no admin access', async ({ page, browser }) => {
-  const admin = adminCredentials()
-  await login(page, admin.identifier, admin.password)
-  await expectDashboard(page)
+test('admin creates a user who activates by email and has no admin access', async ({ adminPage: page, browser }) => {
 
   const user = await createActivatedUser(page, browser, 'e2e-activate')
 

@@ -107,7 +107,7 @@ export function Code({ className, ...props }: ComponentProps<'code'>) {
 export function Kbd({ className, ...props }: ComponentProps<'kbd'>) {
   return (
     <kbd
-      className={cn('rounded-xs border border-border bg-surface-subtle px-1 font-mono text-[11px] text-muted', className)}
+      className={cn('rounded-xs border border-border bg-surface-subtle px-1 font-mono text-label-sm text-muted', className)}
       {...props}
     />
   )

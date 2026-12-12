@@ -12,7 +12,7 @@ import {
 import { cn } from '../lib/cn'
 import { Button } from './button'
 import { Drawer } from './dialog'
-import { Tooltip } from './menu'
+import { Tooltip, TooltipProvider } from './menu'
 
 const COLLAPSE_KEY = 'vietstar.sidebar-collapsed'
 
@@ -82,64 +82,68 @@ export function AppShell({ brand, navigation, topbar, actions, labels, children 
   const railCollapsed = desktop && collapsed
   const toggleLabel = desktop ? (collapsed ? labels.expand : labels.collapse) : labels.openNavigation
 
+  // The collapsed rail is the only place with tooltips, so the shell provides
+  // their shared timing (and the public website never loads them).
   return (
-    <div className="flex min-h-svh bg-background">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2 focus:text-label-lg focus:shadow-overlay"
-      >
-        {labels.skipToContent}
-      </a>
-      <aside
-        data-collapsed={railCollapsed}
-        className={cn(
-          'group/sidebar sticky top-0 hidden h-svh shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-100 ease-out lg:flex',
-          railCollapsed ? 'w-16' : 'w-60',
-        )}
-      >
-        <div className="flex h-12 shrink-0 items-center border-b border-sidebar-border px-3">{brand(railCollapsed)}</div>
-        <SidebarContext.Provider value={{ collapsed: railCollapsed, onNavigate: () => {} }}>
-          <nav aria-label={labels.navigation} className="flex-1 space-y-5 overflow-y-auto px-2 py-3">
-            {navigation}
-          </nav>
-        </SidebarContext.Provider>
-      </aside>
+    <TooltipProvider>
+      <div className="flex min-h-svh bg-background">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2 focus:text-label-lg focus:shadow-overlay"
+        >
+          {labels.skipToContent}
+        </a>
+        <aside
+          data-collapsed={railCollapsed}
+          className={cn(
+            'group/sidebar sticky top-0 hidden h-svh shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-100 ease-out lg:flex',
+            railCollapsed ? 'w-16' : 'w-60',
+          )}
+        >
+          <div className="flex h-12 shrink-0 items-center border-b border-sidebar-border px-3">{brand(railCollapsed)}</div>
+          <SidebarContext.Provider value={{ collapsed: railCollapsed, onNavigate: () => {} }}>
+            <nav aria-label={labels.navigation} className="flex-1 space-y-5 overflow-y-auto px-2 py-3">
+              {navigation}
+            </nav>
+          </SidebarContext.Provider>
+        </aside>
 
-      <Drawer
-        open={drawerOpen && !desktop}
-        onClose={() => setDrawerOpen(false)}
-        side="left"
-        title={brand(false)}
-        closeLabel={labels.closeNavigation}
-        className="max-w-[280px] border-sidebar-border bg-sidebar [&_h2]:text-sidebar-strong"
-      >
-        <SidebarContext.Provider value={{ collapsed: false, onNavigate: () => setDrawerOpen(false) }}>
-          <nav aria-label={labels.navigation} className="space-y-5 px-2 py-3">
-            {navigation}
-          </nav>
-        </SidebarContext.Provider>
-      </Drawer>
+        <Drawer
+          open={drawerOpen && !desktop}
+          onClose={() => setDrawerOpen(false)}
+          side="left"
+          title={brand(false)}
+          closeLabel={labels.closeNavigation}
+          className="max-w-[280px] border-sidebar-border bg-sidebar [&_h2]:text-sidebar-strong"
+        >
+          <SidebarContext.Provider value={{ collapsed: false, onNavigate: () => setDrawerOpen(false) }}>
+            <nav aria-label={labels.navigation} className="space-y-5 px-2 py-3">
+              {navigation}
+            </nav>
+          </SidebarContext.Provider>
+        </Drawer>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 lg:px-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={toggleLabel}
-            title={toggleLabel}
-            aria-expanded={desktop ? !collapsed : drawerOpen}
-            onClick={toggleSidebar}
-          >
-            <PanelLeft aria-hidden />
-          </Button>
-          <div className="min-w-0 flex-1">{topbar}</div>
-          {actions && <div className="flex items-center gap-1">{actions}</div>}
-        </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 focus:outline-none lg:px-6">
-          {children}
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 lg:px-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={toggleLabel}
+              title={toggleLabel}
+              aria-expanded={desktop ? !collapsed : drawerOpen}
+              onClick={toggleSidebar}
+            >
+              <PanelLeft aria-hidden />
+            </Button>
+            <div className="min-w-0 flex-1">{topbar}</div>
+            {actions && <div className="flex items-center gap-1">{actions}</div>}
+          </header>
+          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 focus:outline-none lg:px-6">
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   )
 }
 

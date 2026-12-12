@@ -43,6 +43,7 @@ import { type CurrentUser, CurrentUserContext } from '../auth/current-user-conte
 import { clearCsrfToken } from '../lib/csrf'
 import { hasCode } from '../lib/errors'
 import { hasGlobalPermission, P, type PermissionCode } from '../lib/permissions'
+import { announceSignOut } from '../lib/session-broadcast'
 import { BrandMark } from './brand-mark'
 import { LanguageSwitcher } from './language-switcher'
 import { ErrorState, LoadingState } from './states'
@@ -281,6 +282,7 @@ function UserMenu({ name, username }: { name: string; username: string }) {
     }
     clearCsrfToken()
     queryClient.clear()
+    announceSignOut()
     await navigate({ to: '/login', replace: true })
   }
 

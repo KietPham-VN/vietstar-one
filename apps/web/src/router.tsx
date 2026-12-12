@@ -10,20 +10,22 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router'
 import type { ComponentType } from 'react'
-import { z } from 'zod'
 import { RequirePermission } from './auth/require-permission'
-import { AppShell } from './components/app-shell'
+import { RouteError } from './components/route-error'
 import { LoadingState } from './components/states'
 import { P, type PermissionCode } from './lib/permissions'
+import { definedOnly, optionalBoolean, optionalEnum, optionalString } from './lib/search-params'
 import { NotFoundPage } from './pages/not-found-page'
-import { ActivatePage } from './pages/public/activate-page'
-import { ForgotPasswordPage } from './pages/public/forgot-password-page'
-import { LoginPage } from './pages/public/login-page'
-import { ResetPasswordPage } from './pages/public/reset-password-page'
 import { SiteLayout } from './pages/site/site-layout'
 
-// Authenticated pages load on demand, so the sign-in page does not ship the
-// administration screens.
+// Only the public website frame is part of the entry chunk. The sign-in pages,
+// the authenticated shell and every staff page load on demand, so visitors of
+// the website never download the administration screens.
+const AppShell = lazyRouteComponent(() => import('./components/app-shell'), 'AppShell')
+const LoginPage = lazyRouteComponent(() => import('./pages/public/login-page'), 'LoginPage')
+const ForgotPasswordPage = lazyRouteComponent(() => import('./pages/public/forgot-password-page'), 'ForgotPasswordPage')
+const ResetPasswordPage = lazyRouteComponent(() => import('./pages/public/reset-password-page'), 'ResetPasswordPage')
+const ActivatePage = lazyRouteComponent(() => import('./pages/public/activate-page'), 'ActivatePage')
 const DashboardPage = lazyRouteComponent(() => import('./pages/dashboard-page'), 'DashboardPage')
 const ProfilePage = lazyRouteComponent(() => import('./pages/profile-page'), 'ProfilePage')
 const SessionsPage = lazyRouteComponent(() => import('./pages/sessions-page'), 'SessionsPage')
@@ -70,7 +72,8 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'login',
-  validateSearch: z.object({ redirect: z.string().optional(), expired: z.boolean().optional() }),
+  validateSearch: (search: Record<string, unknown>) =>
+    definedOnly({ redirect: optionalString(search.redirect), expired: optionalBoolean(search.expired) }),
   component: LoginPage,
 })
 const forgotPasswordRoute = createRoute({
@@ -78,7 +81,7 @@ const forgotPasswordRoute = createRoute({
   path: 'forgot-password',
   component: ForgotPasswordPage,
 })
-const tokenSearch = z.object({ token: z.string().optional() })
+const tokenSearch = (search: Record<string, unknown>) => definedOnly({ token: optionalString(search.token) })
 const resetPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'reset-password',
@@ -95,15 +98,16 @@ const activateRoute = createRoute({
 // The public website: no session needed, published products only.
 const siteRoute = createRoute({ getParentRoute: () => rootRoute, id: '_site', component: SiteLayout })
 const homeRoute = createRoute({ getParentRoute: () => siteRoute, path: '/', component: HomePage })
-const categorySearch = z.enum(['espresso_machine', 'grinder', 'brewer', 'water_treatment', 'accessory', 'spare_part']).optional().catch(undefined)
+const CATEGORIES = ['espresso_machine', 'grinder', 'brewer', 'water_treatment', 'accessory', 'spare_part'] as const
 const catalogRoute = createRoute({
   getParentRoute: () => siteRoute,
   path: 'products',
-  validateSearch: z.object({
-    q: z.string().max(100).optional().catch(undefined),
-    category: categorySearch,
-    condition: z.enum(['new', 'refurbished', 'used']).optional().catch(undefined),
-  }),
+  validateSearch: (search: Record<string, unknown>) =>
+    definedOnly({
+      q: optionalString(search.q, 100),
+      category: optionalEnum(CATEGORIES, search.category),
+      condition: optionalEnum(['new', 'refurbished', 'used'], search.condition),
+    }),
   component: ProductsPage,
 })
 const productRoute = createRoute({ getParentRoute: () => siteRoute, path: 'products/$slug', component: ProductPage })
@@ -119,10 +123,8 @@ const sessionsRoute = createRoute({ getParentRoute: () => appRoute, path: 'sessi
 const usersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/users',
-  validateSearch: z.object({
-    q: z.string().optional(),
-    status: z.enum(['pending', 'active', 'disabled']).optional(),
-  }),
+  validateSearch: (search: Record<string, unknown>) =>
+    definedOnly({ q: optionalString(search.q), status: optionalEnum(['pending', 'active', 'disabled'], search.status) }),
   component: gated(P.usersRead, UsersListPage),
 })
 const userCreateRoute = createRoute({
@@ -133,10 +135,8 @@ const userCreateRoute = createRoute({
 const userDetailRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/users/$userId',
-  validateSearch: z.object({
-    created: z.boolean().optional(),
-    tab: z.enum(['profile', 'access', 'effective']).optional(),
-  }),
+  validateSearch: (search: Record<string, unknown>) =>
+    definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(['profile', 'access', 'effective'], search.tab) }),
   component: gated(P.usersRead, UserDetailPage),
 })
 const rolesRoute = createRoute({
@@ -157,18 +157,19 @@ const roleEditRoute = createRoute({
 const auditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/audit',
-  validateSearch: z.object({ resourceId: z.string().optional() }),
+  validateSearch: (search: Record<string, unknown>) => definedOnly({ resourceId: optionalString(search.resourceId) }),
   component: gated(P.auditRead, AuditPage),
 })
 
 const productsAdminRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/products',
-  validateSearch: z.object({
-    q: z.string().max(100).optional().catch(undefined),
-    status: z.enum(['draft', 'published', 'archived']).optional().catch(undefined),
-    category: categorySearch,
-  }),
+  validateSearch: (search: Record<string, unknown>) =>
+    definedOnly({
+      q: optionalString(search.q, 100),
+      status: optionalEnum(['draft', 'published', 'archived'], search.status),
+      category: optionalEnum(CATEGORIES, search.category),
+    }),
   component: gated(P.productsRead, ProductsListPage),
 })
 const productCreateRoute = createRoute({
@@ -179,10 +180,8 @@ const productCreateRoute = createRoute({
 const productEditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/products/$productId',
-  validateSearch: z.object({
-    created: z.boolean().optional(),
-    tab: z.enum(['details', 'photos', 'preview']).optional(),
-  }),
+  validateSearch: (search: Record<string, unknown>) =>
+    definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(['details', 'photos', 'preview'], search.tab) }),
   component: gated(P.productsRead, ProductEditPage),
 })
 const siteContactRoute = createRoute({
@@ -224,6 +223,7 @@ export function createAppRouter({ history, ...context }: RouterContext & { histo
     history,
     defaultPreload: 'intent',
     defaultPendingComponent: () => <LoadingState />,
+    defaultErrorComponent: RouteError,
     scrollRestoration: true,
   })
 }

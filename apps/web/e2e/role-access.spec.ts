@@ -1,10 +1,6 @@
-import { expect, test } from '@playwright/test'
-import { adminCredentials, createActivatedUser, expectDashboard, login, text, uniqueUsername } from './support'
+import { createActivatedUser, expect, expectDashboard, login, test, text, uniqueUsername } from './support'
 
-test('assigning a role grants access and removing it revokes access on the next request', async ({ page, browser }) => {
-  const admin = adminCredentials()
-  await login(page, admin.identifier, admin.password)
-  await expectDashboard(page)
+test('assigning a role grants access and removing it revokes access on the next request', async ({ adminPage: page, browser }) => {
 
   // Admin creates a role that can read users.
   const roleName = uniqueUsername('e2e-role')

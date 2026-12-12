@@ -27,3 +27,10 @@ export function timestampFromLocalInput(value: string): Timestamp | undefined {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? undefined : timestampFromDate(date)
 }
+
+/** File size for people: `850 kB`, `2,4 MB` (binary units, as the 10 MB upload limit). */
+export function formatFileSize(bytes: number, language: string): string {
+  const megabytes = bytes / (1024 * 1024)
+  const [value, unit] = megabytes >= 1 ? [megabytes, 'megabyte'] : [Math.max(bytes / 1024, 0.1), 'kilobyte']
+  return new Intl.NumberFormat(localeFor(language), { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 1 }).format(value)
+}

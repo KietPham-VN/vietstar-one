@@ -27,3 +27,6 @@ dist-ssr
 e2e/test-results
 e2e/playwright-report
 e2e/screenshots
+
+# Signed-in E2E session (cookies), written by e2e/auth.setup.ts
+e2e/.auth

@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { expect, type Page, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { check, type Theme, THEMES } from './a11y'
 import { testPng } from './images'
-import { adminCredentials, createActivatedUser, expectDashboard, login, text, uniqueUsername } from './support'
+import { createActivatedUser, expect, expectDashboard, interpolate, login, test, text, uniqueUsername } from './support'
+
+/** The price as the website formats it (vi-VN, whole đồng). */
+const formatVnd = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value)
 
 /** The document a crawler receives: no JavaScript runs. */
 async function crawl(page: Page, path: string) {
@@ -10,12 +13,44 @@ async function crawl(page: Page, path: string) {
   return { status: response.status(), html: await response.text() }
 }
 
-async function sitemap(page: Page) {
-  return (await page.request.get('/sitemap.xml')).text()
+/** XML from `path`, failing the test on a non-200 answer. */
+async function fetchXml(page: Page, path: string): Promise<string> {
+  const response = await page.request.get(path)
+  expect(response.status(), `${path} status`).toBe(200)
+  return response.text()
+}
+
+/**
+ * Every sitemap the index at /sitemap.xml lists, concatenated. The index uses
+ * the public address (VIETSTAR_PUBLIC_URL), which may differ from the test's
+ * base URL, so each file is fetched by its path.
+ */
+async function sitemap(page: Page): Promise<string> {
+  const index = await fetchXml(page, '/sitemap.xml')
+  expect(index, 'sitemap.xml is a sitemap index').toContain('<sitemapindex')
+  const paths = [...index.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => {
+    const url = new URL(match[1].trim())
+    return `${url.pathname}${url.search}`
+  })
+  expect(paths, 'the index lists the pages sitemap').toContain('/sitemaps/pages.xml')
+  return (await Promise.all(paths.map((path) => fetchXml(page, path)))).join('\n')
+}
+
+interface ContactNumbers {
+  phone: string
+  zalo: string
+}
+
+/** The phone and Zalo numbers currently entered under the site contact details. */
+async function contactNumbers(page: Page): Promise<ContactNumbers> {
+  await page.goto('/admin/site')
+  const phone = page.getByLabel(text.catalog.site.phone, { exact: true })
+  await expect(phone).toBeEditable()
+  return { phone: await phone.inputValue(), zalo: await page.getByLabel(text.catalog.site.zaloPhone, { exact: true }).inputValue() }
 }
 
 /** Phone and Zalo numbers for the website's contact actions. */
-async function setContactNumbers(page: Page, phone: string, zalo: string) {
+async function setContactNumbers(page: Page, { phone, zalo }: ContactNumbers) {
   await page.goto('/admin/site')
   await page.getByLabel(text.catalog.site.phone, { exact: true }).fill(phone)
   await page.getByLabel(text.catalog.site.zaloPhone, { exact: true }).fill(zalo)
@@ -28,14 +63,11 @@ async function setTheme(page: Page, theme: Theme) {
   await page.reload()
 }
 
-test('staff publish a product with a photograph and visitors can browse it', async ({ browser, page }) => {
-  const admin = adminCredentials()
+test('staff publish a product with a photograph and visitors can browse it', async ({ browser, adminPage: page }) => {
   const suffix = randomUUID().slice(0, 8)
   const name = `Máy xay E2E ${suffix}`
   const slug = `may-xay-e2e-${suffix}`
-
-  await login(page, admin.identifier, admin.password)
-  await expectDashboard(page)
+  const photosTab = interpolate(text.catalog.editor.tabPhotos, { count: 1 })
 
   // Create a draft; the slug is suggested from the name.
   await page.goto('/admin/products/new')
@@ -94,7 +126,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
     await page.getByRole('tab', { name: text.catalog.editor.tabPreview }).click()
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
     await check(page, `${theme}-product-preview`)
-    await page.getByRole('tab', { name: /^Ảnh/ }).click()
+    await page.getByRole('tab', { name: photosTab }).click()
   }
   await setTheme(page, 'light')
 
@@ -117,46 +149,53 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   expect(document.html).toContain('<td>800 W</td>')
   expect(await sitemap(visitorPage)).toContain(`/products/${slug}</loc>`)
 
-  // Phone and Zalo actions come from the contact details staff entered.
-  await setContactNumbers(page, '0901 234 567', '0901 234 568')
+  // Phone and Zalo actions come from the contact details staff entered; the
+  // details the site had before are put back afterwards.
+  const originalNumbers = await contactNumbers(page)
+  await setContactNumbers(page, { phone: '0901 234 567', zalo: '0901 234 568' })
+  try {
 
-  // Visitors find it without typing accents and see the photograph.
-  await visitorPage.goto(`/products?q=${encodeURIComponent(`may xay e2e ${suffix}`)}`)
-  await visitorPage.getByRole('link', { name: new RegExp(name) }).click()
-  await expect(visitorPage).toHaveURL(new RegExp(`/products/${slug}$`))
-  await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
-  await expect(visitorPage.getByText('12.500.000')).toBeVisible()
-  await expect(visitorPage.getByRole('img', { name: 'Ảnh kiểm thử máy xay' })).toBeVisible()
-  await expect(visitorPage).toHaveTitle(new RegExp(`^${name} – `))
-  await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.zalo) }).first()).toHaveAttribute(
-    'href',
-    'https://zalo.me/0901234568',
-  )
-  await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.call) }).first()).toHaveAttribute('href', 'tel:0901234567')
-  const publicImage = await visitor.request.get(thumbnail)
-  expect(publicImage.status()).toBe(200)
-  expect(publicImage.headers()['cache-control']).toContain('public')
-  for (const theme of THEMES) {
-    await setTheme(visitorPage, theme)
+    // Visitors find it without typing accents and see the photograph.
+    await visitorPage.goto(`/products?q=${encodeURIComponent(`may xay e2e ${suffix}`)}`)
+    await visitorPage.getByRole('link', { name: new RegExp(name) }).click()
+    await expect(visitorPage).toHaveURL(new RegExp(`/products/${slug}$`))
     await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
-    await check(visitorPage, `${theme}-site-product`)
-    await visitorPage.goto(`/products?q=${encodeURIComponent(suffix)}`)
-    await expect(visitorPage.getByRole('link', { name: new RegExp(name) })).toBeVisible()
-    await check(visitorPage, `${theme}-site-products-results`)
-    await visitorPage.goto(`/products/${slug}`)
-  }
+    await expect(visitorPage.getByText(formatVnd(12_500_000), { exact: true })).toBeVisible()
+    await expect(visitorPage.getByRole('img', { name: 'Ảnh kiểm thử máy xay' })).toBeVisible()
+    await expect(visitorPage).toHaveTitle(new RegExp(`^${name} – `))
+    await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.zalo) }).first()).toHaveAttribute(
+      'href',
+      'https://zalo.me/0901234568',
+    )
+    await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.call) }).first()).toHaveAttribute('href', 'tel:0901234567')
+    const publicImage = await visitor.request.get(thumbnail)
+    expect(publicImage.status()).toBe(200)
+    expect(publicImage.headers()['cache-control']).toContain('public')
+    for (const theme of THEMES) {
+      await setTheme(visitorPage, theme)
+      await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
+      await check(visitorPage, `${theme}-site-product`)
+      await visitorPage.goto(`/products?q=${encodeURIComponent(suffix)}`)
+      await expect(visitorPage.getByRole('link', { name: new RegExp(name) })).toBeVisible()
+      await check(visitorPage, `${theme}-site-products-results`)
+      await visitorPage.goto(`/products/${slug}`)
+    }
 
-  // Phones: the gallery fits and the contact actions stay in reach.
-  await visitorPage.setViewportSize({ width: 390, height: 844 })
-  for (const theme of THEMES) {
-    await setTheme(visitorPage, theme)
-    await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
-    const bar = visitorPage.locator('.fixed').filter({ has: visitorPage.getByRole('link', { name: new RegExp(text.site.contact.zalo) }) })
-    await expect(bar).toBeInViewport()
-    await check(visitorPage, `${theme}-site-product-mobile`)
-    await visitorPage.goto('/products')
-    await check(visitorPage, `${theme}-site-products-mobile`)
-    await visitorPage.goto(`/products/${slug}`)
+    // Phones: the gallery fits and the contact actions stay in reach.
+    await visitorPage.setViewportSize({ width: 390, height: 844 })
+    for (const theme of THEMES) {
+      await setTheme(visitorPage, theme)
+      await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
+      const bar = visitorPage.getByTestId('mobile-contact-bar')
+      await expect(bar.getByRole('link', { name: new RegExp(text.site.contact.zalo) })).toBeVisible()
+      await expect(bar).toBeInViewport()
+      await check(visitorPage, `${theme}-site-product-mobile`)
+      await visitorPage.goto('/products')
+      await check(visitorPage, `${theme}-site-products-mobile`)
+      await visitorPage.goto(`/products/${slug}`)
+    }
+  } finally {
+    await setContactNumbers(page, originalNumbers)
   }
 
   // Archive: it leaves the website.
@@ -172,10 +211,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await visitor.close()
 })
 
-test('staff without catalog permissions cannot manage products', async ({ browser, page }) => {
-  const admin = adminCredentials()
-  await login(page, admin.identifier, admin.password)
-  await expectDashboard(page)
+test('staff without catalog permissions cannot manage products', async ({ browser, adminPage: page }) => {
   const user = await createActivatedUser(page, browser, 'e2e-catalog')
 
   const context = await browser.newContext()
@@ -190,12 +226,10 @@ test('staff without catalog permissions cannot manage products', async ({ browse
   await context.close()
 })
 
-test('changing a live product needs the permission to publish', async ({ browser, page }) => {
-  const admin = adminCredentials()
+test('changing a live product needs the permission to publish', async ({ browser, adminPage: page }) => {
   const suffix = randomUUID().slice(0, 8)
   const name = `Máy pha E2E ${suffix}`
-  await login(page, admin.identifier, admin.password)
-  await expectDashboard(page)
+  const photosTab = interpolate(text.catalog.editor.tabPhotos, { count: 1 })
 
   // A role that may edit product details, but neither publish nor manage photographs.
   const roleName = uniqueUsername('e2e-writer')
@@ -238,7 +272,7 @@ test('changing a live product needs the permission to publish', async ({ browser
   await writer.goto(productPath)
   await expect(writer.getByText(text.catalog.editor.liveReadOnly)).toBeVisible()
   await expect(writer.getByLabel(text.catalog.fields.name, { exact: true })).toBeDisabled()
-  await writer.getByRole('tab', { name: /^Ảnh/ }).click()
+  await writer.getByRole('tab', { name: photosTab }).click()
   await expect(writer.getByLabel(text.catalog.photos.chooseFile, { exact: true })).toHaveCount(0)
   await check(writer, 'light-product-live-read-only')
 
@@ -250,7 +284,7 @@ test('changing a live product needs the permission to publish', async ({ browser
   await writer.goto(productPath)
   await expect(writer.getByLabel(text.catalog.fields.name, { exact: true })).toBeEnabled()
   await expect(writer.getByText(text.catalog.editor.liveReadOnly)).toHaveCount(0)
-  await writer.getByRole('tab', { name: /^Ảnh/ }).click()
+  await writer.getByRole('tab', { name: photosTab }).click()
   await expect(writer.getByLabel(text.catalog.photos.chooseFile, { exact: true })).toHaveCount(0)
   await context.close()
 

@@ -9,6 +9,7 @@
         "lint": "oxlint",
         "preview": "vite preview",
         "test": "vitest run",
+        "check:bundle": "bun scripts/check-bundle.ts",
         "smoke:rpc": "bun scripts/rpc-smoke.ts",
         "test:e2e": "playwright test -c e2e/playwright.config.ts"
     },
@@ -20,14 +21,11 @@
         "@tanstack/react-form": "^1.33.6",
         "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
-        "@tanstack/react-table": "^9.3.1",
-        "@tanstack/react-virtual": "^3.14.34",
         "i18next": "^27.2.12",
-        "lucide-react": "^1.90.0",
+        "lucide-react": "^1.91.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-i18next": "^18.0.3",
-        "zod": "^4.6.7",
         "@vietstar/api-client": "workspace:*",
         "@vietstar/ui": "workspace:*"
     },

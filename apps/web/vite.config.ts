@@ -61,6 +61,25 @@ export default defineConfig({
   optimizeDeps: {
     entries: ['index.html', 'src/**/*.{ts,tsx}', '!src/**/*.test.{ts,tsx}', '!src/test/**'],
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Libraries every page loads get their own long-lived chunks, so a
+        // release that changes only application code leaves them cached.
+        // Only packages the entry chunk needs anyway belong here: a group
+        // pulls its modules into the initial download.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ },
+            {
+              name: 'vendor',
+              test: /[\\/]node_modules[\\/](?:@bufbuild[\\/]protobuf|@connectrpc[\\/][^\\/]+|@tanstack[\\/](?:history|query-core|react-query|react-router|router-core|store)|i18next|react-i18next|tailwind-merge)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/vietstar.system.v1.SystemService': grpcTarget,
@@ -73,6 +92,8 @@ export default defineConfig({
       '/media': httpTarget,
       '/robots.txt': httpTarget,
       '/sitemap.xml': httpTarget,
+      // The sitemap index's files (pages.xml, products-N.xml).
+      '/sitemaps/': httpTarget,
     },
   },
   test: {

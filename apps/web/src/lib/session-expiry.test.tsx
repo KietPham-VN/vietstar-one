@@ -2,9 +2,10 @@ import { Code, ConnectError } from '@connectrpc/connect'
 import { QueryClient } from '@tanstack/react-query'
 import { waitFor } from '@testing-library/react'
 import { AuthService } from '@vietstar/api-client/identity/auth'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestApp, renderApp } from '../test/render-app'
 import { clearCsrfToken, getCsrfToken, setCsrfToken } from './csrf'
+import { announceSignOut, closeSessionChannel, listenForSignOut } from './session-broadcast'
 import { createSessionExpiryHandler } from './session-expiry'
 
 describe('createSessionExpiryHandler', () => {
@@ -75,5 +76,33 @@ describe('session expiry in the app', () => {
     const loginNavigations = navigate.mock.calls.filter(([options]) => options.to === '/login')
     expect(loginNavigations).toHaveLength(1)
     expect(app.router.state.location.pathname).toBe('/login')
+  })
+})
+
+describe('sign-out in another tab', () => {
+  afterEach(() => closeSessionChannel())
+
+  it('runs the session-expiry handling when another tab announces a sign-out', async () => {
+    const onSignedOut = vi.fn()
+    const stop = listenForSignOut(onSignedOut)
+    // Another tab: its own channel instance with the same name.
+    const otherTab = new BroadcastChannel('vietstar.session')
+    otherTab.postMessage({ type: 'signed-out' })
+    otherTab.postMessage({ type: 'something-else' })
+    await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1))
+    otherTab.close()
+    stop()
+  })
+
+  it('does not run it for a sign-out announced by the same tab', async () => {
+    const onSignedOut = vi.fn()
+    const stop = listenForSignOut(onSignedOut)
+    const otherTab = new BroadcastChannel('vietstar.session')
+    const received = new Promise((resolve) => otherTab.addEventListener('message', resolve, { once: true }))
+    announceSignOut()
+    await received
+    expect(onSignedOut).not.toHaveBeenCalled()
+    otherTab.close()
+    stop()
   })
 })

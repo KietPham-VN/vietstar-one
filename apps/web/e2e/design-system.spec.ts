@@ -1,6 +1,6 @@
 import { type Browser, expect, test } from '@playwright/test'
 import { applyTheme, capture, check, THEMES, type Theme } from './a11y'
-import { adminCredentials, createActivatedUser, expectDashboard, login, text } from './support'
+import { adminContext, adminCredentials, createActivatedUser, expectDashboard, login, text } from './support'
 
 // Design-system compliance: every screen passes WCAG 2.1 AA checks
 // (including color contrast) in both themes, and keyboard navigation works.
@@ -8,13 +8,7 @@ import { adminCredentials, createActivatedUser, expectDashboard, login, text } f
 // e2e/screenshots/ for comparison with the approved design references.
 
 async function adminPage(browser: Browser, theme: Theme, viewport = { width: 1440, height: 900 }) {
-  const context = await browser.newContext({ viewport, locale: 'vi-VN' })
-  const page = await context.newPage()
-  await applyTheme(page, theme)
-  const admin = adminCredentials()
-  await login(page, admin.identifier, admin.password)
-  await expectDashboard(page)
-  return { context, page }
+  return adminContext(browser, { viewport, locale: 'vi-VN' }, (page) => applyTheme(page, theme))
 }
 
 for (const theme of THEMES) {
@@ -43,7 +37,8 @@ for (const theme of THEMES) {
       await check(page, `${theme}-activate-missing-token`)
     })
 
-    test('public website', async ({ page }) => {
+    // Tagged: runs in the `website` project, before specs that change products or contact details.
+    test('public website', { tag: '@website' }, async ({ page }) => {
       await applyTheme(page, theme)
       await page.goto('/')
       await expect(page.getByRole('heading', { level: 1, name: text.site.home.title })).toBeVisible()
@@ -92,8 +87,15 @@ for (const theme of THEMES) {
       await expect(page.getByText(text.validation.required).first()).toBeVisible()
       await check(page, `${theme}-user-create-validation`)
 
-      await page.goto('/admin/users')
-      await page.getByRole('table', { name: text.users.title }).getByRole('link').first().click()
+      // A known user (the administrator), not whichever row happens to be first.
+      const admin = adminCredentials()
+      await page.goto(`/admin/users?q=${encodeURIComponent(admin.identifier)}`)
+      await page
+        .getByRole('table', { name: text.users.title })
+        .getByRole('row')
+        .filter({ has: page.getByText(admin.identifier, { exact: true }) })
+        .getByRole('link')
+        .click()
       await expect(page.getByRole('tab', { name: text.ui.userDetail.tabProfile })).toBeVisible()
       await check(page, `${theme}-user-detail-profile`)
       await page.getByRole('tab', { name: text.ui.userDetail.tabAccess }).click()
@@ -107,7 +109,8 @@ for (const theme of THEMES) {
       await page.goto('/admin/roles')
       await expect(page.getByRole('table', { name: text.roles.title })).toBeVisible()
       await check(page, `${theme}-roles`)
-      await page.getByRole('table', { name: text.roles.title }).getByRole('link').first().click()
+      // The built-in Administrator role exists on every installation.
+      await page.getByRole('table', { name: text.roles.title }).getByRole('link', { name: 'Administrator', exact: true }).click()
       await expect(page.getByRole('table', { name: text.ui.roles.matrix })).toBeVisible()
       await check(page, `${theme}-role-matrix`)
       await page.goto('/admin/roles/new')

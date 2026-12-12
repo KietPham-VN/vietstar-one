@@ -18,15 +18,15 @@ export interface DialogProps {
   description?: ReactNode
   children?: ReactNode
   footer?: ReactNode
-  /** Accessible label of the close button. */
-  closeLabel?: string
+  /** Accessible label of the close button, translated by the caller. */
+  closeLabel: string
   size?: 'sm' | 'md' | 'lg'
 }
 
 const sizes = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-xl' }
 
 /** Modal dialog: focus is trapped and restored, Escape and the backdrop close it. */
-export function Dialog({ open, onClose, title, description, children, footer, closeLabel = 'Close', size = 'md' }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, closeLabel, size = 'md' }: DialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogPrimitive.Portal>
@@ -124,13 +124,14 @@ export interface DrawerProps {
   description?: ReactNode
   children?: ReactNode
   footer?: ReactNode
-  closeLabel?: string
+  /** Accessible label of the close button, translated by the caller. */
+  closeLabel: string
   side?: 'right' | 'left'
   className?: string
 }
 
 /** Slide-over drawer (480–560px) for quick edits and inspectors; also the mobile navigation. */
-export function Drawer({ open, onClose, title, description, children, footer, closeLabel = 'Close', side = 'right', className }: DrawerProps) {
+export function Drawer({ open, onClose, title, description, children, footer, closeLabel, side = 'right', className }: DrawerProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogPrimitive.Portal>

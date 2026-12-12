@@ -26,6 +26,7 @@ import { ErrorAlert } from '../components/error-alert'
 import { DateTime } from '../components/identity-labels'
 import { QueryState } from '../components/states'
 import { clearCsrfToken } from '../lib/csrf'
+import { announceSignOut } from '../lib/session-broadcast'
 import { describeUserAgent } from '../lib/user-agent'
 
 const helper = createAppColumnHelper<Session>()
@@ -79,6 +80,7 @@ export function SessionsPage(): JSX.Element {
   async function signOutLocally() {
     clearCsrfToken()
     queryClient.clear()
+    announceSignOut()
     await navigate({ to: '/login', replace: true })
   }
 

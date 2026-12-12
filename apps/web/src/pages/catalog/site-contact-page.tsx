@@ -12,7 +12,7 @@ import { FormField } from '../../components/form-field'
 import { QueryState } from '../../components/states'
 import { formatTimestamp } from '../../lib/format'
 import { invalidateServices } from '../../lib/invalidate'
-import { emailError } from '../../lib/validation'
+import { isContactEmail, isMapUrl } from '../../lib/validation'
 
 export function SiteContactPage(): JSX.Element {
   const { t } = useTranslation()
@@ -134,7 +134,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="email" validators={{ onBlur: ({ value }) => (value.trim() ? emailError(value, t) : undefined) }}>
+            <form.Field name="email" validators={{ onBlur: ({ value }) => (isContactEmail(value) ? undefined : t('validation.email')) }}>
               {(field) => (
                 <FormField id="site-email" label={t('catalog.site.email')} errors={field.state.meta.errors}>
                   <Input
@@ -169,7 +169,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
                 onBlur: ({ value }) => {
                   const url = value.trim()
                   if (url && !url.startsWith('https://')) return t('catalog.site.mapUrlInvalid')
-                  return max(500)({ value })
+                  return max(500)({ value }) ?? (isMapUrl(value) ? undefined : t('catalog.site.mapUrlInvalid'))
                 },
               }}
             >

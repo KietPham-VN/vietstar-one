@@ -1,15 +1,17 @@
-import { useMutation } from '@connectrpc/connect-query'
+import { useMutation, useTransport } from '@connectrpc/connect-query'
 import type { Product, ProductImage } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { Badge, Button, ConfirmDialog, EmptyState, Input, notify, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
 import { ArrowDown, ArrowUp, Trash2, Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '../../components/error-alert'
 import { FormField } from '../../components/form-field'
 import { ACCEPTED_IMAGE_TYPES, MAX_PHOTOS, MAX_UPLOAD_BYTES } from '../../lib/catalog'
 import { useStoreProduct } from '../../lib/catalog-cache'
+import { formatFileSize } from '../../lib/format'
 import { useIdempotencyKey } from '../../lib/idempotency'
+import { UPLOAD_TIMEOUT_MS, withDeadline } from '../../lib/transport'
 
 /** Upload, caption, order and delete product photographs. The first photo is the cover. */
 export function ProductPhotos({ product, editable }: { product: Product; editable: boolean }) {
@@ -135,16 +137,26 @@ export function ProductPhotos({ product, editable }: { product: Product; editabl
   )
 }
 
-function UploadForm({ product }: { product: Product }) {
-  const { t } = useTranslation()
+export function UploadForm({ product }: { product: Product }) {
+  const { t, i18n } = useTranslation()
   const store = useStoreProduct()
-  const upload = useMutation(ProductService.method.uploadProductImage)
+  // Uploads carry up to 10 MB and may wait for a processing slot, so they get
+  // a longer deadline than ordinary calls. The idempotency key makes a retry
+  // after a timeout safe.
+  const transport = useTransport()
+  const uploadTransport = useMemo(() => withDeadline(transport, UPLOAD_TIMEOUT_MS), [transport])
+  const upload = useMutation(ProductService.method.uploadProductImage, { transport: uploadTransport })
   const idempotency = useIdempotencyKey()
   const fileInput = useRef<HTMLInputElement>(null)
+  // Set synchronously when a submission starts: reading the file takes time
+  // before the mutation is pending, and a second submit must not slip in.
+  const submitting = useRef(false)
+  const [busy, setBusy] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [altText, setAltText] = useState('')
   const [fileError, setFileError] = useState<string | null>(null)
   const full = product.images.length >= MAX_PHOTOS
+  const fileDetails = file ? { name: file.name, size: formatFileSize(file.size, i18n.language) } : null
 
   function choose(next: File | null) {
     setFile(next)
@@ -155,11 +167,14 @@ function UploadForm({ product }: { product: Product }) {
   }
 
   async function submit() {
+    if (submitting.current) return
     if (!file) {
       setFileError(t('catalog.photos.fileRequired'))
       return
     }
     if (fileError) return
+    submitting.current = true
+    setBusy(true)
     const alt = altText.trim()
     const idempotencyKey = idempotency.keyFor(`${product.id}|${product.version}|${file.name}|${file.size}|${file.lastModified}|${alt}`)
     try {
@@ -179,6 +194,9 @@ function UploadForm({ product }: { product: Product }) {
       if (fileInput.current) fileInput.current.value = ''
     } catch (error) {
       idempotency.settle(error)
+    } finally {
+      submitting.current = false
+      setBusy(false)
     }
   }
 
@@ -187,6 +205,7 @@ function UploadForm({ product }: { product: Product }) {
       <PanelHeader title={t('catalog.photos.upload')} />
       <form
         noValidate
+        aria-busy={busy}
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
@@ -195,8 +214,14 @@ function UploadForm({ product }: { product: Product }) {
         <PanelBody className="space-y-4">
           {full && <p className="text-body-md text-muted">{t('catalog.photos.limitReached')}</p>}
           {upload.error && <ErrorAlert error={upload.error} />}
-          <fieldset disabled={full || upload.isPending} className="grid gap-4 sm:grid-cols-2">
-            <FormField id="photo-file" label={t('catalog.photos.chooseFile')} required errors={fileError ? [fileError] : []}>
+          <fieldset disabled={full || busy} className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              id="photo-file"
+              label={t('catalog.photos.chooseFile')}
+              required
+              hint={fileDetails && !fileError ? t('catalog.photos.selectedFile', fileDetails) : undefined}
+              errors={fileError ? [fileError] : []}
+            >
               <input
                 ref={fileInput}
                 id="photo-file"
@@ -210,10 +235,16 @@ function UploadForm({ product }: { product: Product }) {
               <Input id="photo-alt" maxLength={200} value={altText} onChange={(e) => setAltText(e.target.value)} />
             </FormField>
           </fieldset>
-          <Button type="submit" disabled={full} loading={upload.isPending}>
-            <Upload aria-hidden />
-            {upload.isPending ? t('catalog.photos.uploading') : t('catalog.photos.upload')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={full} loading={busy}>
+              <Upload aria-hidden />
+              {busy ? t('catalog.photos.uploading') : t('catalog.photos.upload')}
+            </Button>
+            {/* Indeterminate: the button's spinner shows activity, this line announces it. */}
+            <p role="status" aria-live="polite" className="text-body-md text-muted">
+              {busy && fileDetails ? t('catalog.photos.uploadingStatus', fileDetails) : null}
+            </p>
+          </div>
         </PanelBody>
       </form>
     </Panel>
