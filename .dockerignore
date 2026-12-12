@@ -1,0 +1,22 @@
+# Allow-list: the image is built only from tracked sources. Secrets, state,
+# backups, build output and local tooling never enter the build context.
+*
+!Cargo.toml
+!Cargo.lock
+!package.json
+!bun.lock
+!apps/
+!crates/
+!contracts/
+!packages/
+
+**/node_modules
+**/target
+**/dist
+**/.vite
+**/*.tsbuildinfo
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+apps/web/e2e/.auth

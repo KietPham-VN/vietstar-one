@@ -1,0 +1,187 @@
+name: Release image
+
+# Publishes the release image to GHCR for a commit on main only after the CI
+# workflow passed for that exact commit. Nothing is deployed: the owner pulls
+# an image by digest with `task demo:deploy`.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA on main whose CI run succeeded
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.workflow_run.head_sha || inputs.sha }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Find a verified revision
+    # A failed or pull-request CI run is skipped, not reported as a failure.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.revision.outputs.sha }}
+    steps:
+      - id: revision
+        name: Require a successful CI push run on main for the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_SHA: ${{ inputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_run ]; then
+            if [ "$RUN_CONCLUSION" != success ] || [ "$RUN_EVENT" != push ]; then
+              echo "CI did not pass for a push to main; nothing to publish."
+              exit 1
+            fi
+            sha="$RUN_SHA"
+          else
+            sha="$INPUT_SHA"
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "A full 40-character commit SHA is required." >&2
+            exit 1
+          fi
+          # The commit must be on main and CI must have succeeded for it.
+          gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status \
+            | grep -Eq '^(ahead|identical)$' \
+            || { echo "Commit $sha is not on main." >&2; exit 1; }
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success" --jq '.total_count')
+          [ "$passed" -gt 0 ] || { echo "No successful CI run for $sha." >&2; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  image:
+    name: Build, scan and publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SHA: ${{ needs.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - id: meta
+        name: Image name and labels
+        shell: bash
+        run: |
+          set -euo pipefail
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
+          echo "tag=$repository:sha-$SHA" >> "$GITHUB_OUTPUT"
+          echo "created=$(git log -1 --format=%cI "$SHA")" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # 1. Build into the runner's image store and scan before anything is
+      #    pushed: a failing scan publishes nothing.
+      - name: Build for scanning
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: false
+          tags: vietstar-one:scan
+          build-args: |
+            VERSION=sha-${{ env.SHA }}
+            REVISION=${{ env.SHA }}
+            CREATED=${{ steps.meta.outputs.created }}
+          cache-from: type=gha,scope=release
+          cache-to: type=gha,scope=release,mode=max
+
+      # Operating-system packages in the runtime image. Rust dependencies are
+      # checked against RustSA advisories by cargo-deny in CI.
+      - name: Scan for fixable high and critical vulnerabilities
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: vietstar-one:scan
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Software bill of materials (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: vietstar-one:scan
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # 2. Push the same build (every layer comes from the cache) with an
+      #    immutable commit tag, BuildKit provenance and an SBOM attestation.
+      - id: push
+        name: Publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: ${{ steps.meta.outputs.tag }}
+          build-args: |
+            VERSION=sha-${{ env.SHA }}
+            REVISION=${{ env.SHA }}
+            CREATED=${{ steps.meta.outputs.created }}
+          cache-from: type=gha,scope=release
+
+      - name: Record the digest
+        env:
+          REPOSITORY: ${{ steps.meta.outputs.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -n --arg sha "$SHA" --arg tag "$TAG" --arg digest "$DIGEST" \
+            --arg reference "$REPOSITORY@$DIGEST" --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{revision: $sha, tag: $tag, digest: $digest, reference: $reference, run: $run}' > release.json
+          {
+            echo "### Release image"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Revision | \`$SHA\` |"
+            echo "| Tag | \`$TAG\` |"
+            echo "| Deploy reference | \`$REPOSITORY@$DIGEST\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ env.SHA }}
+          path: |
+            release.json
+            sbom.spdx.json
+          retention-days: 90
