@@ -101,6 +101,18 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
+  test:e2e:
+    desc: Run Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack (Vite, API, Mailpit). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots
+    cmds:
+      - bun run --filter @vietstar/web test:e2e
+
+  lint:web:
+    desc: Lint and type-check the frontend and the shared UI library
+    cmds:
+      - bun run --filter @vietstar/ui typecheck
+      - bun run --filter @vietstar/ui lint
+      - bun run --filter @vietstar/web lint
+
   rpc:smoke:
     desc: Verify HTTP health and gRPC-Web through the running frontend proxy
     cmds:

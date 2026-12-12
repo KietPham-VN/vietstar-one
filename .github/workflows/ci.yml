@@ -95,8 +95,83 @@ jobs:
       - run: buf build
       - run: buf generate
       - run: git diff --exit-code -- packages/api-client/src/gen
+      - run: bun run --filter @vietstar/ui typecheck
+      - run: bun run --filter @vietstar/ui lint
+      - run: bun run --filter @vietstar/web lint
       - run: bun run --filter @vietstar/web test
       - run: bun run build:web # tsc -b followed by Vite
+
+  web-e2e:
+    # Browser flows, WCAG 2.1 AA (axe) and design-system checks against the
+    # real server, a disposable PostgreSQL database and Mailpit.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17.12-alpine3.24
+        env:
+          POSTGRES_PASSWORD: e2e-ci-${{ github.run_id }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        ports:
+          - 1025/tcp
+          - 8025/tcp
+    env:
+      DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+      MAILPIT_URL: http://127.0.0.1:${{ job.services.mailpit.ports[8025] }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: protoc bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun install --frozen-lockfile
+      - run: bun x playwright install --with-deps chromium
+      - run: cargo build --locked -p vietstar-server -p vietstar-admin
+      - name: Apply migrations to the disposable database
+        shell: bash
+        run: |
+          for file in crates/database/migrations/*.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$file"
+          done
+      - name: Bootstrap the E2E administrator and run the browser suite
+        shell: bash
+        env:
+          VIETSTAR_SMTP_URL: smtp://127.0.0.1:${{ job.services.mailpit.ports[1025] }}
+          VIETSTAR_MAIL_FROM: Vietstar One <no-reply@vietstar.test>
+          VIETSTAR_APP_BASE_URL: http://localhost:5173
+          E2E_ADMIN_IDENTIFIER: e2e.admin
+        run: |
+          E2E_ADMIN_PASSWORD="e2e-$(openssl rand -hex 16)"
+          echo "::add-mask::$E2E_ADMIN_PASSWORD"
+          export E2E_ADMIN_PASSWORD
+          # The password reaches the CLI on stdin only, never as an argument.
+          printf '%s\n' "$E2E_ADMIN_PASSWORD" | target/debug/vietstar-admin bootstrap-admin \
+            --username e2e.admin --email e2e.admin@example.test --display-name 'E2E Admin' --password-stdin
+          target/debug/vietstar-server &
+          server_pid=$!
+          (
+            cd apps/web
+            exec bun ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort
+          ) &
+          vite_pid=$!
+          trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --max-time 3 http://127.0.0.1:5173/api/healthz
+          E2E_BASE_URL=http://localhost:5173 bun run --filter @vietstar/web test:e2e
 
   infrastructure:
     runs-on: ubuntu-24.04
