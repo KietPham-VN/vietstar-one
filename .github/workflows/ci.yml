@@ -42,16 +42,17 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo clippy --locked -p vietstar-foundation-tests --features postgres-tests --all-targets -- -D warnings
-      - run: cargo clippy --locked -p vietstar-identity -p vietstar-transport-grpc --features vietstar-identity/postgres-tests,vietstar-transport-grpc/postgres-tests --all-targets -- -D warnings
+      - run: cargo clippy --locked -p vietstar-identity -p vietstar-catalog -p vietstar-transport-grpc --features vietstar-identity/postgres-tests,vietstar-catalog/postgres-tests,vietstar-transport-grpc/postgres-tests --all-targets -- -D warnings
       - name: Verify the application foundation on PostgreSQL
         env:
           DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: cargo test --locked -p vietstar-foundation-tests --features postgres-tests --test foundation
-      - name: Verify identity, authorization and transport security on PostgreSQL
+      - name: Verify identity, catalog, authorization and transport security on PostgreSQL
         env:
           DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: |
           cargo test --locked -p vietstar-identity --features postgres-tests
+          cargo test --locked -p vietstar-catalog --features postgres-tests
           cargo test --locked -p vietstar-transport-grpc --features postgres-tests
       - name: Verify gRPC-Web, native diagnostics and HTTP
         shell: bash
@@ -103,7 +104,7 @@ jobs:
 
   web-e2e:
     # Browser flows, WCAG 2.1 AA (axe) and design-system checks against the
-    # real server, a disposable PostgreSQL database and Mailpit.
+    # real server, a disposable PostgreSQL database, Garage and Mailpit.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -147,6 +148,34 @@ jobs:
           for file in crates/database/migrations/*.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$file"
           done
+      - name: Start a disposable Garage bucket for product photographs
+        shell: bash
+        run: |
+          garage_api() { docker exec -i garage /garage json-api "$@" 2>/dev/null; }
+          docker run --detach --name garage --publish 127.0.0.1:3900:3900 \
+            --env "GARAGE_RPC_SECRET=$(openssl rand -hex 32)" --env "GARAGE_ADMIN_TOKEN=$(openssl rand -hex 32)" \
+            --volume "$PWD/infra/config/garage/garage.toml:/etc/garage.toml:ro" \
+            dxflrs/garage:v2.6.0 /garage server --single-node
+          for _ in $(seq 1 30); do
+            if garage_api GetClusterHealth | jq -e '.status == "healthy"' >/dev/null; then break; fi
+            sleep 1
+          done
+          garage_api GetClusterHealth | jq -e '.status == "healthy"' >/dev/null
+          access_key="GK$(openssl rand -hex 16)"
+          secret_key="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret_key"
+          jq -n --arg id "$access_key" --arg secret "$secret_key" \
+            '{accessKeyId: $id, secretAccessKey: $secret, name: "vietstar-e2e"}' | garage_api ImportKey - >/dev/null
+          bucket_id="$(echo '{"globalAlias":"vietstar-assets"}' | garage_api CreateBucket - | jq -r .id)"
+          jq -n --arg bucket "$bucket_id" --arg key "$access_key" \
+            '{bucketId: $bucket, accessKeyId: $key, permissions: {read: true, write: true}}' | garage_api AllowBucketKey - >/dev/null
+          {
+            echo "VIETSTAR_S3_ENDPOINT=http://127.0.0.1:3900"
+            echo "VIETSTAR_S3_REGION=garage"
+            echo "VIETSTAR_S3_BUCKET=vietstar-assets"
+            echo "VIETSTAR_S3_ACCESS_KEY_ID=$access_key"
+            echo "VIETSTAR_S3_SECRET_ACCESS_KEY=$secret_key"
+          } >> "$GITHUB_ENV"
       - name: Bootstrap the E2E administrator and run the browser suite
         shell: bash
         env:
