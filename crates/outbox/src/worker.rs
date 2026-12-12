@@ -1,0 +1,385 @@
+use crate::store::{self, ClaimedEvent, Routes};
+use futures_util::{StreamExt, stream};
+use sqlx::{PgConnection, PgPool};
+use std::{collections::HashSet, future::Future, time::Duration};
+use thiserror::Error;
+use tokio::time::Instant;
+use tracing::Instrument;
+use uuid::Uuid;
+
+#[derive(Debug, Clone)]
+pub struct WorkerConfig {
+    pub batch_size: u32,
+    pub max_concurrency: usize,
+    pub poll_interval: Duration,
+    pub lease_duration: Duration,
+    pub max_attempts: i32,
+    pub retry_base: Duration,
+    pub retry_cap: Duration,
+}
+
+impl Default for WorkerConfig {
+    fn default() -> Self {
+        Self {
+            batch_size: 4,
+            max_concurrency: 4,
+            poll_interval: Duration::from_secs(1),
+            lease_duration: Duration::from_secs(30),
+            max_attempts: 8,
+            retry_base: Duration::from_secs(1),
+            retry_cap: Duration::from_secs(300),
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("batch size and maximum attempts must be positive, with concurrency in 1..=64")]
+    Limits,
+    #[error("intervals must be in 1 ms..=31 days and the retry base must not exceed the cap")]
+    Intervals,
+    #[error(
+        "subscription names and event types must be trimmed, nonempty and at most 200 characters, with schema versions in 1..=65535"
+    )]
+    InvalidSubscription,
+    #[error("duplicate consumer registration for one event type and schema version")]
+    DuplicateSubscription,
+}
+
+/// Consumer identity is a stable identifier. Deployments of the same version share it.
+#[derive(Debug, Clone, Copy)]
+pub struct Subscription<'a> {
+    pub consumer: &'a str,
+    pub event_type: &'a str,
+    pub schema_version: i32,
+}
+
+/// Transactional consumers use the supplied connection for database effects.
+/// A consumer must not perform external effects inside this transaction.
+pub trait Consumer: Send + Sync {
+    fn subscription(&self) -> Subscription<'_>;
+
+    fn handle<'a>(
+        &'a self,
+        event: &'a ClaimedEvent,
+        connection: &'a mut PgConnection,
+    ) -> impl Future<Output = Result<(), HandlerError>> + Send + 'a;
+}
+
+#[derive(Debug, Error)]
+pub enum HandlerError {
+    #[error("retryable consumer failure")]
+    Retryable,
+    #[error("permanent consumer failure")]
+    Permanent,
+    #[error("database consumer failure")]
+    Database(#[from] sqlx::Error),
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RunStats {
+    pub claimed: u64,
+    pub completed: u64,
+    pub retried: u64,
+    pub dead_lettered: u64,
+    pub lease_lost: u64,
+}
+
+pub struct Worker<C> {
+    pool: PgPool,
+    consumers: Vec<C>,
+    routes: Routes,
+    id: Uuid,
+    config: WorkerConfig,
+}
+
+impl<C: Consumer> Worker<C> {
+    pub fn new(pool: PgPool, consumers: Vec<C>, config: WorkerConfig) -> Result<Self, ConfigError> {
+        if config.batch_size == 0
+            || !(1..=64).contains(&config.max_concurrency)
+            || config.max_attempts < 1
+        {
+            return Err(ConfigError::Limits);
+        }
+        const MAX_INTERVAL: Duration = Duration::from_secs(31 * 24 * 60 * 60);
+        for interval in [
+            config.poll_interval,
+            config.lease_duration,
+            config.retry_base,
+            config.retry_cap,
+        ] {
+            if !(Duration::from_millis(1)..=MAX_INTERVAL).contains(&interval) {
+                return Err(ConfigError::Intervals);
+            }
+        }
+        if config.retry_base > config.retry_cap {
+            return Err(ConfigError::Intervals);
+        }
+
+        let mut identities = HashSet::new();
+        let mut routes = Routes::default();
+        for consumer in &consumers {
+            let subscription = consumer.subscription();
+            if !(1..=65535).contains(&subscription.schema_version)
+                || [subscription.consumer, subscription.event_type]
+                    .into_iter()
+                    .any(|label| {
+                        label.is_empty() || label.trim() != label || label.chars().count() > 200
+                    })
+            {
+                return Err(ConfigError::InvalidSubscription);
+            }
+            let event = (subscription.event_type, subscription.schema_version);
+            if !identities.insert((subscription.consumer, event)) {
+                return Err(ConfigError::DuplicateSubscription);
+            }
+            routes.event_types.push(event.0.to_owned());
+            routes.schema_versions.push(event.1);
+            routes.consumers.push(subscription.consumer.to_owned());
+        }
+
+        Ok(Self {
+            pool,
+            consumers,
+            routes,
+            id: Uuid::now_v7(),
+            config,
+        })
+    }
+
+    /// Claim only as many events as can start immediately. Each aggregate has
+    /// at most one eligible event, across all worker instances.
+    pub async fn run_once(&self) -> Result<RunStats, sqlx::Error> {
+        if self.consumers.is_empty() {
+            return Ok(RunStats::default());
+        }
+        let limit = i64::from(self.config.batch_size).min(self.config.max_concurrency as i64);
+        let reconciled =
+            store::reap_exhausted(&self.pool, &self.routes, limit, self.config.max_attempts)
+                .await?;
+        if reconciled.dead > 0 {
+            tracing::warn!(worker_id = %self.id, count = reconciled.dead, "exhausted outbox events dead-lettered");
+        }
+        // Taken before the claim, so it never outlives the lease the database grants.
+        let lease_deadline = Instant::now() + self.config.lease_duration;
+        let events = store::claim(
+            &self.pool,
+            &self.routes,
+            self.id,
+            limit,
+            self.config.max_attempts,
+            self.config.lease_duration.as_millis() as i64,
+        )
+        .await?;
+        let mut stats = RunStats {
+            claimed: events.len() as u64,
+            dead_lettered: reconciled.dead as u64,
+            completed: reconciled.completed as u64,
+            ..RunStats::default()
+        };
+        let results = stream::iter(events)
+            .map(|event| async move {
+                let span = tracing::info_span!(
+                    "outbox_event",
+                    event_id = %event.event_id,
+                    aggregate_id = %event.aggregate_id,
+                    aggregate_version = event.aggregate_version,
+                    correlation_id = %event.correlation_id,
+                    causation_id = ?event.causation_id,
+                    attempt = event.attempt_count,
+                );
+                self.process(event, lease_deadline).instrument(span).await
+            })
+            .buffer_unordered(self.config.max_concurrency);
+        tokio::pin!(results);
+
+        let mut error = None;
+        while let Some(result) = results.next().await {
+            match result {
+                Ok(Outcome::Completed) => stats.completed += 1,
+                Ok(Outcome::Retried) => stats.retried += 1,
+                Ok(Outcome::Dead) => stats.dead_lettered += 1,
+                Ok(Outcome::LeaseLost) => stats.lease_lost += 1,
+                Err(failure) => {
+                    error.get_or_insert(failure);
+                }
+            }
+        }
+        if stats.claimed > 0 || stats.dead_lettered > 0 || stats.completed > 0 {
+            tracing::info!(worker_id = %self.id, ?stats, "outbox batch processed");
+        }
+        error.map_or(Ok(stats), Err)
+    }
+
+    /// Poll without spinning. On shutdown, stop claiming and drain the active batch.
+    pub async fn run_until(&self, shutdown: impl Future<Output = ()>) {
+        if self.consumers.is_empty() {
+            tracing::info!("no outbox subscriptions registered; worker is idle");
+            shutdown.await;
+            return;
+        }
+        tokio::pin!(shutdown);
+        let mut delay = Duration::ZERO;
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut shutdown => break,
+                () = tokio::time::sleep(delay) => {}
+            }
+            if let Err(error) = self.run_once().await {
+                let sqlstate = error.as_database_error().and_then(|source| source.code());
+                tracing::warn!(worker_id = %self.id, ?sqlstate, "outbox batch encountered a database failure");
+            }
+            delay = self.config.poll_interval;
+        }
+    }
+
+    async fn process(
+        &self,
+        event: ClaimedEvent,
+        lease_deadline: Instant,
+    ) -> Result<Outcome, sqlx::Error> {
+        let mut failure = None;
+        for (index, consumer) in self.consumers.iter().enumerate() {
+            if self.routes.event_types[index] != event.event_type
+                || self.routes.schema_versions[index] != event.schema_version
+            {
+                continue;
+            }
+            let identity = &self.routes.consumers[index];
+            match self
+                .deliver(consumer, identity, &event, lease_deadline)
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => return Ok(Outcome::LeaseLost),
+                Err(error) => {
+                    let code = error.failure();
+                    let sqlstate = match &error {
+                        HandlerError::Database(error) => {
+                            error.as_database_error().and_then(|source| source.code())
+                        }
+                        _ => None,
+                    };
+                    tracing::warn!(
+                        consumer = identity,
+                        failure = code,
+                        ?sqlstate,
+                        "outbox delivery failed"
+                    );
+                    if failure != Some("handler_permanent") {
+                        failure = Some(code);
+                    }
+                }
+            }
+        }
+
+        let (state, outcome, delay) = match failure {
+            None => ("completed", Outcome::Completed, 0),
+            Some(code)
+                if code == "handler_permanent"
+                    || event.attempt_count >= self.config.max_attempts =>
+            {
+                ("dead", Outcome::Dead, 0)
+            }
+            Some(_) => {
+                let entropy = (event.lease_token.as_u128() ^ event.event_id.as_u128()) as u64;
+                let retry_delay = retry_ms(&self.config, event.attempt_count, entropy);
+                ("pending", Outcome::Retried, retry_delay)
+            }
+        };
+        if !store::finish(&self.pool, &event, state, failure, delay).await? {
+            tracing::debug!("event lease lost before acknowledgement");
+            return Ok(Outcome::LeaseLost);
+        }
+        match outcome {
+            Outcome::Dead => tracing::warn!(failure, "outbox event dead-lettered"),
+            Outcome::Retried => {
+                tracing::info!(retry_after_ms = delay, failure, "outbox retry scheduled")
+            }
+            _ => {}
+        }
+        Ok(outcome)
+    }
+
+    async fn deliver(
+        &self,
+        consumer: &C,
+        identity: &str,
+        event: &ClaimedEvent,
+        lease_deadline: Instant,
+    ) -> Result<bool, HandlerError> {
+        let mut transaction = self.pool.begin().await?;
+        if let Some(transaction_id) =
+            store::begin_delivery(&mut transaction, event, identity).await?
+        {
+            // Bound every subscriber by the claim's lease, not a fresh timeout each.
+            let result =
+                tokio::time::timeout_at(lease_deadline, consumer.handle(event, &mut transaction))
+                    .await
+                    .unwrap_or(Err(HandlerError::Retryable));
+            if let Err(error) = result {
+                transaction.rollback().await?;
+                return Err(error);
+            }
+            if !store::same_transaction(&mut transaction, &transaction_id).await? {
+                tracing::error!(
+                    consumer = identity,
+                    "consumer ended its delivery transaction; its effects bypassed the lease fence"
+                );
+                transaction.rollback().await?;
+                return Err(HandlerError::Permanent);
+            }
+        }
+        if !store::fence_delivery(&mut transaction, event).await? {
+            transaction.rollback().await?;
+            return Ok(false);
+        }
+        transaction.commit().await?;
+        Ok(true)
+    }
+}
+
+impl HandlerError {
+    fn failure(&self) -> &'static str {
+        match self {
+            Self::Retryable => "handler_retryable",
+            Self::Permanent => "handler_permanent",
+            Self::Database(_) => "database_error",
+        }
+    }
+}
+
+enum Outcome {
+    Completed,
+    Retried,
+    Dead,
+    LeaseLost,
+}
+
+fn retry_ms(config: &WorkerConfig, attempt: i32, entropy: u64) -> i64 {
+    let exponent = (attempt.saturating_sub(1)).clamp(0, 62);
+    let delay = (config.retry_base.as_millis() as i64)
+        .saturating_mul(1i64 << exponent)
+        .min(config.retry_cap.as_millis() as i64);
+    let minimum = (delay / 2).max(1);
+    minimum + (entropy % ((delay - minimum) as u64 + 1)) as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_delays_grow_with_jitter_and_cap() {
+        let config = WorkerConfig {
+            retry_base: Duration::from_millis(20),
+            retry_cap: Duration::from_millis(120),
+            ..WorkerConfig::default()
+        };
+        assert_eq!(retry_ms(&config, 1, 0), 10);
+        assert_eq!(retry_ms(&config, 1, 10), 20);
+        assert_eq!(retry_ms(&config, 3, 40), 80);
+        assert_eq!(retry_ms(&config, i32::MAX, 60), 120);
+    }
+}

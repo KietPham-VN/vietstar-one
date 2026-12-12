@@ -4,6 +4,9 @@ use tokio_stream::wrappers::TcpListenerStream;
 use tonic::{Request, Response, Status, transport::Server};
 use tonic_web::GrpcWebLayer;
 
+mod application_status;
+pub use application_status::application_status;
+
 const APP_DESCRIPTOR: &[u8] = tonic::include_file_descriptor_set!("vietstar_descriptor");
 
 pub mod system {

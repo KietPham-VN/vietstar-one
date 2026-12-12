@@ -4,6 +4,8 @@ members = [
     "apps/server",
     "apps/worker",
     "crates/modules/*",
+    "crates/application",
+    "crates/foundation-tests",
     "crates/shared-kernel",
     "crates/database",
     "crates/outbox",

@@ -13,6 +13,7 @@ tonic-health = "0.14"
 tonic-prost = "0.14"
 tonic-reflection = "0.14"
 tonic-web = "0.14"
+vietstar-application = { path = "../application" }
 
 [build-dependencies]
 tonic-prost-build = "0.14"

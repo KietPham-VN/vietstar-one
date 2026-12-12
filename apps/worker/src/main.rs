@@ -1,3 +1,245 @@
-fn main() {
-    println!("Hello, world!");
+use sqlx::{PgConnection, PgPool, postgres::PgPoolOptions};
+use std::{error::Error, io, str::FromStr, time::Duration};
+use tokio::sync::watch;
+use uuid::Uuid;
+use vietstar_idempotency::{MAX_CLEANUP_BATCH, cleanup_expired};
+use vietstar_outbox::{
+    ClaimedEvent, Consumer, HandlerError, MAX_DEAD_LETTER_PAGE, Subscription, Worker, WorkerConfig,
+    dead_letters, queue_status, replay_dead,
+};
+
+const USAGE: &str =
+    "usage: vietstar-worker [--status | --dead-letters | --replay <event-id> --confirm]";
+
+// Future bounded contexts register handlers here as variants. An empty registry
+// leaves every event pending until its real consumer has been deployed.
+enum RegisteredConsumer {}
+
+impl Consumer for RegisteredConsumer {
+    fn subscription(&self) -> Subscription<'_> {
+        match *self {}
+    }
+
+    async fn handle<'a>(
+        &'a self,
+        _event: &'a ClaimedEvent,
+        _connection: &'a mut PgConnection,
+    ) -> Result<(), HandlerError> {
+        match *self {}
+    }
+}
+
+enum Mode {
+    Run,
+    Status,
+    DeadLetters,
+    Replay(Uuid),
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
+    tracing_subscriber::fmt::init();
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    let mode = match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => Mode::Run,
+        ["--status"] => Mode::Status,
+        ["--dead-letters"] => Mode::DeadLetters,
+        ["--replay", id, "--confirm"] => {
+            Mode::Replay(Uuid::parse_str(id).map_err(|_| invalid_input("invalid event ID"))?)
+        }
+        ["--replay", _] => {
+            return Err(invalid_input(
+                "replay changes the outbox; repeat the command with --confirm",
+            )
+            .into());
+        }
+        _ => return Err(invalid_input(USAGE).into()),
+    };
+    let database_url =
+        std::env::var("DATABASE_URL").map_err(|_| invalid_input("DATABASE_URL is required"))?;
+    if !matches!(mode, Mode::Run) {
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .map_err(database_error)?;
+        let result = operate(&pool, mode).await;
+        pool.close().await;
+        return result;
+    }
+
+    let config = worker_config()?;
+    let cleanup_interval = interval("VIETSTAR_RECEIPT_CLEANUP_MS", Duration::from_secs(300))?;
+    if cleanup_interval.is_zero() {
+        return Err(invalid_setting("VIETSTAR_RECEIPT_CLEANUP_MS").into());
+    }
+    // One connection per concurrent delivery, one for claiming and one for receipt cleanup.
+    let pool = PgPoolOptions::new()
+        .max_connections((config.max_concurrency.min(64) + 2) as u32)
+        .connect(&database_url)
+        .await
+        .map_err(database_error)?;
+    let worker = Worker::<RegisteredConsumer>::new(pool.clone(), Vec::new(), config)?;
+
+    let (stop, stopped) = watch::channel(false);
+    tokio::spawn(async move {
+        if let Err(error) = shutdown_signal().await {
+            tracing::error!(error_kind = ?error.kind(), "could not wait for a shutdown signal");
+        }
+        let _ = stop.send(true);
+    });
+    let cleanup = tokio::spawn(clean_receipts(
+        pool.clone(),
+        cleanup_interval,
+        stopped.clone(),
+    ));
+    worker.run_until(wait_for_stop(stopped)).await;
+    if cleanup.await.is_err() {
+        tracing::error!("receipt cleanup task ended abnormally");
+    }
+    pool.close().await;
+    tracing::info!("outbox worker stopped");
+    Ok(())
+}
+
+async fn operate(pool: &PgPool, mode: Mode) -> Result<(), Box<dyn Error + Send + Sync>> {
+    match mode {
+        Mode::Status => {
+            let counts = queue_status(pool).await.map_err(database_error)?;
+            println!(
+                "pending={} processing={} completed={} dead={}",
+                counts.pending, counts.processing, counts.completed, counts.dead
+            );
+        }
+        Mode::DeadLetters => {
+            let dead = dead_letters(pool, MAX_DEAD_LETTER_PAGE)
+                .await
+                .map_err(database_error)?;
+            for event in &dead {
+                println!(
+                    "{} {}:{} v{} {}@{} attempts={} failure={} at={}",
+                    event.event_id,
+                    event.aggregate_type,
+                    event.aggregate_id,
+                    event.aggregate_version,
+                    event.event_type,
+                    event.schema_version,
+                    event.attempt_count,
+                    event.last_failure,
+                    event.processed_at.to_rfc3339(),
+                );
+            }
+            println!(
+                "dead={} (oldest first, at most {MAX_DEAD_LETTER_PAGE})",
+                dead.len()
+            );
+        }
+        Mode::Replay(event_id) => {
+            if !replay_dead(pool, event_id).await.map_err(database_error)? {
+                return Err(invalid_input("no dead event has that ID").into());
+            }
+            tracing::warn!(%event_id, "dead outbox event returned to the queue by an operator");
+            println!("replayed {event_id}");
+        }
+        Mode::Run => unreachable!("the worker loop is not an operator command"),
+    }
+    Ok(())
+}
+
+/// Removes expired command receipts in bounded batches until a batch comes back short.
+async fn clean_receipts(pool: PgPool, every: Duration, mut stopped: watch::Receiver<bool>) {
+    let mut delay = Duration::ZERO;
+    loop {
+        tokio::select! {
+            biased;
+            _ = stopped.wait_for(|stopped| *stopped) => return,
+            () = tokio::time::sleep(delay) => {}
+        }
+        delay = every;
+        let mut removed = 0u64;
+        loop {
+            let batch = match pool.acquire().await {
+                Ok(mut connection) => cleanup_expired(&mut connection, MAX_CLEANUP_BATCH).await,
+                Err(error) => Err(error.into()),
+            };
+            match batch {
+                Ok(count) => {
+                    removed += count;
+                    if count < u64::from(MAX_CLEANUP_BATCH) || *stopped.borrow() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    let sqlstate = match &error {
+                        vietstar_idempotency::IdempotencyError::Database(error) => {
+                            error.as_database_error().and_then(|source| source.code())
+                        }
+                        _ => None,
+                    };
+                    tracing::warn!(?sqlstate, "expired receipt cleanup failed");
+                    break;
+                }
+            }
+        }
+        if removed > 0 {
+            tracing::info!(removed, "expired command receipts removed");
+        }
+    }
+}
+
+async fn wait_for_stop(mut stopped: watch::Receiver<bool>) {
+    let _ = stopped.wait_for(|stopped| *stopped).await;
+}
+
+fn worker_config() -> io::Result<WorkerConfig> {
+    let default = WorkerConfig::default();
+    Ok(WorkerConfig {
+        batch_size: setting("VIETSTAR_WORKER_BATCH_SIZE", default.batch_size)?,
+        max_concurrency: setting("VIETSTAR_WORKER_CONCURRENCY", default.max_concurrency)?,
+        max_attempts: setting("VIETSTAR_WORKER_MAX_ATTEMPTS", default.max_attempts)?,
+        poll_interval: interval("VIETSTAR_WORKER_POLL_MS", default.poll_interval)?,
+        lease_duration: interval("VIETSTAR_WORKER_LEASE_MS", default.lease_duration)?,
+        retry_base: interval("VIETSTAR_WORKER_RETRY_BASE_MS", default.retry_base)?,
+        retry_cap: interval("VIETSTAR_WORKER_RETRY_CAP_MS", default.retry_cap)?,
+    })
+}
+
+fn setting<T: FromStr>(name: &str, default: T) -> io::Result<T> {
+    match std::env::var(name) {
+        Ok(value) => value.parse().map_err(|_| invalid_setting(name)),
+        Err(std::env::VarError::NotPresent) => Ok(default),
+        Err(_) => Err(invalid_setting(name)),
+    }
+}
+
+fn interval(name: &str, default: Duration) -> io::Result<Duration> {
+    setting(name, default.as_millis() as u64).map(Duration::from_millis)
+}
+
+fn invalid_setting(name: &str) -> io::Error {
+    invalid_input(&format!("invalid {name}"))
+}
+
+fn invalid_input(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message.to_owned())
+}
+
+fn database_error(error: sqlx::Error) -> io::Error {
+    let sqlstate = error.as_database_error().and_then(|source| source.code());
+    tracing::error!(?sqlstate, "outbox database check failed");
+    io::Error::other("outbox database unavailable; check the local database and migrations")
+}
+
+async fn shutdown_signal() -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result,
+            _ = terminate.recv() => Ok(()),
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await
 }

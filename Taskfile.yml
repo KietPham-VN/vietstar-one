@@ -29,9 +29,24 @@ tasks:
       - VIETSTAR_GRPC_REFLECTION="${VIETSTAR_GRPC_REFLECTION:-1}" cargo run -p vietstar-server
 
   dev:worker:
-    desc: Start background worker
+    desc: Start the PostgreSQL-backed outbox worker
     cmds:
-      - cargo run -p vietstar-worker
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 worker
+
+  outbox:status:
+    desc: Show outbox counts by processing state
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 status
+
+  outbox:dead:
+    desc: List dead-lettered outbox events without payloads
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 dead-letters
+
+  outbox:replay:
+    desc: Requeue one dead event (task outbox:replay -- <event-id> --confirm)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 replay {{.CLI_ARGS}}
 
   proto:generate:
     desc: Generate Protobuf clients
@@ -58,6 +73,11 @@ tasks:
     desc: Run frontend tests
     cmds:
       - bun run --filter @vietstar/web test
+
+  test:integration:
+    desc: Test the application foundation with isolated PostgreSQL test databases
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 integration
 
   rpc:smoke:
     desc: Verify HTTP health and gRPC-Web through the running frontend proxy

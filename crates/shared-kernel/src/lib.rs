@@ -1,14 +1,29 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+mod context;
+mod event;
+mod identity;
+mod value;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub use context::{Actor, Clock, ExecutionContext, FixedClock, SystemClock, Timestamp};
+pub use event::{AggregateRef, EventMetadata};
+pub use identity::{AggregateId, CausationId, CorrelationId, EventId, PrincipalId, RequestId};
+pub use value::{AggregateVersion, Currency, Money};
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum DomainError {
+    #[error("identifier must be a UUIDv7")]
+    InvalidIdentifier,
+    #[error("aggregate version cannot be negative")]
+    InvalidAggregateVersion,
+    #[error("aggregate version limit reached")]
+    AggregateVersionExhausted,
+    #[error("currency must contain three uppercase ASCII letters")]
+    InvalidCurrency,
+    #[error("monetary amounts use different currencies")]
+    CurrencyMismatch,
+    #[error("monetary amount exceeds decimal range")]
+    AmountOverflow,
+    #[error("event and aggregate names must use 1 to 128 ASCII identifier characters")]
+    InvalidEventName,
+    #[error("events require a positive aggregate version")]
+    UncommittedAggregateVersion,
 }
