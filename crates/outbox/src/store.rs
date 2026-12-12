@@ -1,8 +1,10 @@
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use std::time::Duration;
 use uuid::Uuid;
 use vietstar_application::PendingEvent;
+use vietstar_database::{AuditRecord, append_audit};
 
 /// Append an event using the command's existing transaction.
 ///
@@ -58,6 +60,7 @@ pub struct QueueStatus {
     pub processing: i64,
     pub completed: i64,
     pub dead: i64,
+    pub skipped: i64,
 }
 
 /// Inspect counts without reading any event payloads or altering the queue.
@@ -66,7 +69,8 @@ pub async fn queue_status(pool: &PgPool) -> Result<QueueStatus, sqlx::Error> {
         "SELECT count(*) FILTER (WHERE state = 'pending') AS pending,
                 count(*) FILTER (WHERE state = 'processing') AS processing,
                 count(*) FILTER (WHERE state = 'completed') AS completed,
-                count(*) FILTER (WHERE state = 'dead') AS dead
+                count(*) FILTER (WHERE state = 'dead') AS dead,
+                count(*) FILTER (WHERE state = 'skipped') AS skipped
          FROM outbox_events",
     )
     .fetch_one(pool)
@@ -83,6 +87,7 @@ pub struct DeadLetter {
     pub event_type: String,
     pub schema_version: i32,
     pub attempt_count: i32,
+    pub replay_count: i32,
     pub last_failure: String,
     pub processed_at: DateTime<Utc>,
 }
@@ -94,7 +99,7 @@ pub async fn dead_letters(pool: &PgPool, limit: u32) -> Result<Vec<DeadLetter>, 
     let limit = i64::from(limit.clamp(1, MAX_DEAD_LETTER_PAGE));
     sqlx::query_as(
         "SELECT event_id, aggregate_type, aggregate_id, aggregate_version, event_type,
-                schema_version, attempt_count, last_failure, processed_at
+                schema_version, attempt_count, replay_count, last_failure, processed_at
          FROM outbox_events WHERE state = 'dead'
          ORDER BY processed_at, event_id
          LIMIT $1",
@@ -104,33 +109,234 @@ pub async fn dead_letters(pool: &PgPool, limit: u32) -> Result<Vec<DeadLetter>, 
     .await
 }
 
-/// Return one dead event to the queue with a fresh attempt budget. Subscribers
-/// whose inbox receipt already exists are skipped on the next delivery.
-/// Returns false when the event does not exist or is not dead.
-pub async fn replay_dead(pool: &PgPool, event_id: Uuid) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query(
-        "UPDATE outbox_events
-         SET state = 'pending', attempt_count = 0, next_attempt_at = clock_timestamp(),
-             processed_at = NULL
-         WHERE event_id = $1 AND state = 'dead'",
-    )
-    .bind(event_id)
-    .execute(pool)
-    .await?;
-    Ok(result.rows_affected() == 1)
+/// Why an operator recovery command was refused.
+#[derive(Debug, thiserror::Error)]
+pub enum RecoveryError {
+    #[error("a reason of 1 to 500 characters is required")]
+    Reason,
+    #[error("no dead event has that ID")]
+    NotDead,
+    #[error("outbox database failure")]
+    Database(#[from] sqlx::Error),
 }
 
+/// Return one dead event to the queue with a fresh attempt budget. Subscribers
+/// whose inbox receipt already exists are skipped on the next delivery, so a
+/// replay never runs a subscriber that already committed. The replay and its
+/// reason are audited in the same transaction.
+pub async fn replay_dead(pool: &PgPool, event_id: Uuid, reason: &str) -> Result<(), RecoveryError> {
+    recover(
+        pool,
+        event_id,
+        reason,
+        "UPDATE outbox_events
+         SET state = 'pending', attempt_count = 0, next_attempt_at = clock_timestamp(),
+             processed_at = NULL, replay_count = replay_count + 1, recovery_reason = $2
+         WHERE event_id = $1 AND state = 'dead'",
+        "outbox.event.replayed",
+    )
+    .await
+}
+
+/// Give up on one dead event: it becomes `skipped` and stops blocking its
+/// aggregate's later events. Subscribers that have not processed it never will;
+/// this deliberately breaks their ordering for this one event, so it needs a
+/// reason and is audited in the same transaction.
+pub async fn skip_dead(pool: &PgPool, event_id: Uuid, reason: &str) -> Result<(), RecoveryError> {
+    recover(
+        pool,
+        event_id,
+        reason,
+        "UPDATE outbox_events
+         SET state = 'skipped', processed_at = clock_timestamp(), recovery_reason = $2
+         WHERE event_id = $1 AND state = 'dead'",
+        "outbox.event.skipped",
+    )
+    .await
+}
+
+async fn recover(
+    pool: &PgPool,
+    event_id: Uuid,
+    reason: &str,
+    statement: &'static str,
+    action: &'static str,
+) -> Result<(), RecoveryError> {
+    let reason = reason.trim();
+    if !(1..=500).contains(&reason.chars().count()) {
+        return Err(RecoveryError::Reason);
+    }
+    let mut transaction = pool.begin().await?;
+    let updated = sqlx::query(statement)
+        .bind(event_id)
+        .bind(reason)
+        .execute(&mut *transaction)
+        .await?;
+    if updated.rows_affected() != 1 {
+        transaction.rollback().await?;
+        return Err(RecoveryError::NotDead);
+    }
+    operator_audit(&mut transaction, action, "outbox_event", event_id).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Operator commands run from the CLI with database credentials and no
+/// application principal, so the audit record has no actor.
+async fn operator_audit(
+    transaction: &mut Transaction<'_, Postgres>,
+    action: &str,
+    resource_type: &str,
+    resource_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    let request = Uuid::now_v7();
+    append_audit(
+        transaction,
+        &AuditRecord {
+            id: Uuid::now_v7(),
+            request_id: request,
+            correlation_id: request,
+            causation_id: None,
+            actor_id: None,
+            action,
+            resource_type,
+            resource_id,
+            occurred_at: Utc::now(),
+        },
+    )
+    .await
+}
+
+/// A worker's subscriptions, in delivery order, and the same routes sorted,
+/// which is how the shared registry stores them.
 #[derive(Default)]
 pub(crate) struct Routes {
     pub event_types: Vec<String>,
     pub schema_versions: Vec<i32>,
     pub consumers: Vec<String>,
+    pub registry: Registry,
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
+pub struct Registry {
+    pub consumers: Vec<String>,
+    pub event_types: Vec<String>,
+    pub schema_versions: Vec<i32>,
+}
+
+impl Routes {
+    pub(crate) fn seal(&mut self) {
+        let mut sorted: Vec<_> = self
+            .consumers
+            .iter()
+            .zip(&self.event_types)
+            .zip(&self.schema_versions)
+            .map(|((consumer, event), version)| (consumer.clone(), event.clone(), *version))
+            .collect();
+        sorted.sort();
+        self.registry = Registry {
+            consumers: sorted.iter().map(|route| route.0.clone()).collect(),
+            event_types: sorted.iter().map(|route| route.1.clone()).collect(),
+            schema_versions: sorted.iter().map(|route| route.2).collect(),
+        };
+    }
+}
+
+/// How this worker's registry relates to the shared one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Registration {
+    /// No registry existed; this worker's became the shared registry.
+    Registered,
+    /// The shared registry is this worker's.
+    Matched,
+    /// Another registry is in force; this worker claims and acknowledges nothing.
+    Mismatch { generation: i64 },
+}
+
+/// Registers the worker's routes when no registry exists yet; never replaces one.
+pub(crate) async fn register(
+    pool: &PgPool,
+    registry: &Registry,
+) -> Result<Registration, sqlx::Error> {
+    let inserted = sqlx::query(
+        "INSERT INTO outbox_registry (consumers, event_types, schema_versions)
+         VALUES ($1, $2, $3) ON CONFLICT (singleton) DO NOTHING",
+    )
+    .bind(&registry.consumers)
+    .bind(&registry.event_types)
+    .bind(&registry.schema_versions)
+    .execute(pool)
+    .await?;
+    if inserted.rows_affected() == 1 {
+        return Ok(Registration::Registered);
+    }
+    let (generation, same): (i64, bool) = sqlx::query_as(
+        "SELECT generation,
+                consumers = $1 AND event_types = $2 AND schema_versions = $3
+         FROM outbox_registry",
+    )
+    .bind(&registry.consumers)
+    .bind(&registry.event_types)
+    .bind(&registry.schema_versions)
+    .fetch_one(pool)
+    .await?;
+    Ok(if same {
+        Registration::Matched
+    } else {
+        Registration::Mismatch { generation }
+    })
+}
+
+/// Makes this registry the shared one. Workers still running the previous
+/// registry stop claiming and acknowledging immediately. Audited.
+pub(crate) async fn adopt(pool: &PgPool, registry: &Registry) -> Result<i64, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let generation: i64 = sqlx::query_scalar(
+        "INSERT INTO outbox_registry (consumers, event_types, schema_versions)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (singleton) DO UPDATE
+         SET consumers = EXCLUDED.consumers, event_types = EXCLUDED.event_types,
+             schema_versions = EXCLUDED.schema_versions,
+             generation = outbox_registry.generation + 1, updated_at = clock_timestamp()
+         RETURNING generation",
+    )
+    .bind(&registry.consumers)
+    .bind(&registry.event_types)
+    .bind(&registry.schema_versions)
+    .fetch_one(&mut *transaction)
+    .await?;
+    operator_audit(
+        &mut transaction,
+        "outbox.registry.adopted",
+        "outbox_registry",
+        Uuid::nil(),
+    )
+    .await?;
+    transaction.commit().await?;
+    Ok(generation)
 }
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct Reconciled {
     pub completed: i64,
     pub dead: i64,
+}
+
+// Every statement that moves an event or commits a delivery requires the
+// worker's registry to be the shared one ($R1 consumers, $R2 event types,
+// $R3 schema versions).
+macro_rules! registry_in_force {
+    ($consumers:literal, $events:literal, $versions:literal) => {
+        concat!(
+            " AND EXISTS (SELECT 1 FROM outbox_registry r WHERE r.consumers = $",
+            $consumers,
+            "::text[] AND r.event_types = $",
+            $events,
+            "::text[] AND r.schema_versions = $",
+            $versions,
+            "::integer[])"
+        )
+    };
 }
 
 pub(crate) async fn reap_exhausted(
@@ -140,7 +346,7 @@ pub(crate) async fn reap_exhausted(
     attempt_limit: i32,
 ) -> Result<Reconciled, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    let exhausted: Vec<Uuid> = sqlx::query_scalar(
+    let exhausted: Vec<Uuid> = sqlx::query_scalar(concat!(
         "SELECT event_id FROM outbox_events e
          WHERE (
              (e.state = 'processing' AND e.lease_expires_at <= statement_timestamp())
@@ -149,15 +355,19 @@ pub(crate) async fn reap_exhausted(
            AND EXISTS (
               SELECT 1 FROM unnest($1::text[], $2::integer[]) AS route(event_type, schema_version)
               WHERE route.event_type = e.event_type AND route.schema_version = e.schema_version
-           )
-         ORDER BY e.next_attempt_at, e.event_id
+           )",
+        registry_in_force!("5", "6", "7"),
+        " ORDER BY e.next_attempt_at, e.event_id
          LIMIT $3
-         FOR NO KEY UPDATE OF e SKIP LOCKED",
-    )
+         FOR NO KEY UPDATE OF e SKIP LOCKED"
+    ))
     .bind(&routes.event_types)
     .bind(&routes.schema_versions)
     .bind(limit)
     .bind(attempt_limit)
+    .bind(&routes.registry.consumers)
+    .bind(&routes.registry.event_types)
+    .bind(&routes.registry.schema_versions)
     .fetch_all(&mut *transaction)
     .await?;
     if exhausted.is_empty() {
@@ -217,7 +427,7 @@ pub(crate) async fn claim(
     attempt_limit: i32,
     lease_ms: i64,
 ) -> Result<Vec<ClaimedEvent>, sqlx::Error> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "WITH candidates AS (
             SELECT e.event_id
             FROM outbox_events e
@@ -231,18 +441,21 @@ pub(crate) async fn claim(
               )
               -- Order only against routed predecessors. An event type without a
               -- registered subscriber stays pending and must not stall its aggregate.
+              -- Completed and operator-skipped predecessors no longer block.
               AND NOT EXISTS (
                  SELECT 1 FROM outbox_events older
                  WHERE older.aggregate_type = e.aggregate_type
-                   AND older.aggregate_id = e.aggregate_id AND older.state <> 'completed'
+                   AND older.aggregate_id = e.aggregate_id
+                   AND older.state NOT IN ('completed', 'skipped')
                    AND (older.aggregate_version, older.event_id) < (e.aggregate_version, e.event_id)
                    AND EXISTS (
                       SELECT 1 FROM unnest($1::text[], $2::integer[]) AS route(event_type, schema_version)
                       WHERE route.event_type = older.event_type
                         AND route.schema_version = older.schema_version
                    )
-              )
-            ORDER BY e.next_attempt_at, e.event_id
+              )",
+        registry_in_force!("8", "9", "10"),
+        " ORDER BY e.next_attempt_at, e.event_id
             LIMIT $3
             FOR NO KEY UPDATE OF e SKIP LOCKED
          )
@@ -253,8 +466,8 @@ pub(crate) async fn claim(
          WHERE e.event_id = candidates.event_id
          RETURNING e.event_id, e.aggregate_id, e.aggregate_type, e.aggregate_version, e.event_type,
                    e.schema_version, e.payload, e.correlation_id, e.causation_id, e.created_at,
-                   e.attempt_count, e.lease_owner, e.lease_token",
-    )
+                   e.attempt_count, e.lease_owner, e.lease_token"
+    ))
     .bind(&routes.event_types)
     .bind(&routes.schema_versions)
     .bind(limit)
@@ -262,8 +475,41 @@ pub(crate) async fn claim(
     .bind(worker_id)
     .bind(Uuid::now_v7())
     .bind(lease_ms)
+    .bind(&routes.registry.consumers)
+    .bind(&routes.registry.event_types)
+    .bind(&routes.registry.schema_versions)
     .fetch_all(pool)
     .await
+}
+
+/// Bounds every statement and lock wait of the delivery transaction, and the
+/// time it may sit idle, by the claim's remaining lease. A stuck statement
+/// then ends when the lease does instead of stalling the worker and the
+/// worker that takes the event over.
+pub(crate) async fn limit_delivery(
+    connection: &mut PgConnection,
+    remaining: Duration,
+) -> Result<(), sqlx::Error> {
+    let limit = format!("{}ms", remaining.as_millis().max(1));
+    sqlx::query(
+        "SELECT set_config('statement_timeout', $1, true),
+                set_config('lock_timeout', $1, true),
+                set_config('idle_in_transaction_session_timeout', $1, true)",
+    )
+    .bind(limit)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Undoes session state a consumer may have changed through SQL functions
+/// (`set_config(..., false)`, session advisory locks) before the connection
+/// returns to the pool. Runs inside the delivery transaction, before the fence.
+pub(crate) async fn reset_session(connection: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::raw_sql("RESET ALL; SELECT pg_advisory_unlock_all()")
+        .execute(connection)
+        .await?;
+    Ok(())
 }
 
 /// Returns the delivery transaction's ID when this subscriber still has to run.
@@ -288,8 +534,8 @@ pub(crate) async fn begin_delivery(
     .await
 }
 
-/// Detects a consumer that ended the delivery transaction itself, which would
-/// commit effects outside the lease fence.
+/// Detects a delivery transaction that was ended inside the handler, which
+/// would commit effects outside the lease fence.
 pub(crate) async fn same_transaction(
     connection: &mut PgConnection,
     transaction_id: &str,
@@ -305,16 +551,21 @@ pub(crate) async fn same_transaction(
 pub(crate) async fn fence_delivery(
     connection: &mut PgConnection,
     event: &ClaimedEvent,
+    routes: &Routes,
 ) -> Result<bool, sqlx::Error> {
-    let current: Option<Uuid> = sqlx::query_scalar(
+    let current: Option<Uuid> = sqlx::query_scalar(concat!(
         "SELECT event_id FROM outbox_events
          WHERE event_id = $1 AND state = 'processing' AND lease_owner = $2 AND lease_token = $3
-           AND lease_expires_at > clock_timestamp()
-         FOR NO KEY UPDATE",
-    )
+           AND lease_expires_at > clock_timestamp()",
+        registry_in_force!("4", "5", "6"),
+        " FOR NO KEY UPDATE"
+    ))
     .bind(event.event_id)
     .bind(event.lease_owner)
     .bind(event.lease_token)
+    .bind(&routes.registry.consumers)
+    .bind(&routes.registry.event_types)
+    .bind(&routes.registry.schema_versions)
     .fetch_optional(connection)
     .await?;
     Ok(current.is_some())
@@ -323,11 +574,12 @@ pub(crate) async fn fence_delivery(
 pub(crate) async fn finish(
     pool: &PgPool,
     event: &ClaimedEvent,
+    routes: &Routes,
     state: &str,
     failure: Option<&str>,
     retry_delay_ms: i64,
 ) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query(
+    let result = sqlx::query(concat!(
         "UPDATE outbox_events
          SET state = $4, last_failure = $5,
              processed_at = CASE WHEN $4 IN ('completed', 'dead') THEN clock_timestamp() END,
@@ -336,14 +588,73 @@ pub(crate) async fn finish(
              lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL
          WHERE event_id = $1 AND state = 'processing' AND lease_owner = $2 AND lease_token = $3
            AND lease_expires_at > clock_timestamp()",
-    )
+        registry_in_force!("7", "8", "9")
+    ))
     .bind(event.event_id)
     .bind(event.lease_owner)
     .bind(event.lease_token)
     .bind(state)
     .bind(failure)
     .bind(retry_delay_ms)
+    .bind(&routes.registry.consumers)
+    .bind(&routes.registry.event_types)
+    .bind(&routes.registry.schema_versions)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+/// What one retention batch removed.
+#[derive(Debug, Default, PartialEq, Eq, sqlx::FromRow)]
+pub struct Purged {
+    /// Completed or skipped events, with their inbox receipts.
+    pub finished: i64,
+    /// Events never attempted whose type no registered subscriber handles.
+    pub unrouted: i64,
+}
+
+/// Removes one bounded batch of events older than `retention`:
+///
+/// - completed and skipped events, with their inbox receipts. Both states are
+///   terminal and event IDs are never reused, so nothing removed here can be
+///   delivered again;
+/// - events never attempted whose type and schema version no route of the
+///   shared registry covers (with no registry, none is covered). A subscriber
+///   registered later receives only the backlog younger than `retention`.
+///
+/// Pending, processing and dead events of routed types, and their receipts,
+/// are never removed: they still carry ordering and deduplication.
+pub async fn purge(pool: &PgPool, retention: Duration, limit: u32) -> Result<Purged, sqlx::Error> {
+    sqlx::query_as(
+        "WITH victims AS (
+            SELECT e.event_id, e.state FROM outbox_events e
+            WHERE (
+                e.state IN ('completed', 'skipped')
+                AND e.processed_at < clock_timestamp() - $1::bigint * INTERVAL '1 millisecond'
+            ) OR (
+                e.state = 'pending' AND e.attempt_count = 0
+                AND e.created_at < clock_timestamp() - $1::bigint * INTERVAL '1 millisecond'
+                AND NOT EXISTS (
+                    SELECT 1 FROM outbox_registry r,
+                         unnest(r.event_types, r.schema_versions) AS route(event_type, schema_version)
+                    WHERE route.event_type = e.event_type AND route.schema_version = e.schema_version
+                )
+            )
+            ORDER BY e.event_id
+            LIMIT $2
+            FOR UPDATE OF e SKIP LOCKED
+         ), receipts AS (
+            DELETE FROM consumer_inbox i USING victims v WHERE i.event_id = v.event_id
+         ), removed AS (
+            DELETE FROM outbox_events e USING victims v WHERE e.event_id = v.event_id
+            RETURNING v.state
+         )
+         SELECT count(*) FILTER (WHERE state <> 'pending') AS finished,
+                count(*) FILTER (WHERE state = 'pending') AS unrouted
+         FROM removed",
+    )
+    .bind(i64::try_from(retention.as_millis()).unwrap_or(i64::MAX))
+    .bind(i64::from(limit.max(1)))
+    .fetch_one(pool)
+    .await
 }

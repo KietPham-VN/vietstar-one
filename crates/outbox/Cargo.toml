@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "vietstar-outbox"
 version.workspace = true
 edition.workspace = true
@@ -14,3 +14,4 @@ tokio = { version = "1.54.2", features = ["macros", "time"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v7"] }
 vietstar-application = { path = "../application" }
+vietstar-database = { path = "../database" }

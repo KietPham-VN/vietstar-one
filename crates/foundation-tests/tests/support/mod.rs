@@ -1,5 +1,5 @@
 use serde_json::json;
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use std::{
     num::NonZeroU16,
     sync::{
@@ -16,7 +16,7 @@ use vietstar_database::{
     AuditRecord, TransactionError, VersionedUpdateError, append_audit, require_updated, transaction,
 };
 use vietstar_idempotency::{Acquisition, Fingerprint, Scope, acquire, complete};
-use vietstar_outbox::{ClaimedEvent, Consumer, HandlerError, Subscription, enqueue};
+use vietstar_outbox::{ClaimedEvent, Consumer, DeliveryTx, HandlerError, Subscription, enqueue};
 use vietstar_shared_kernel::{
     Actor, AggregateId, AggregateRef, AggregateVersion, CorrelationId, EventMetadata,
     ExecutionContext, PrincipalId, RequestId, SystemClock,
@@ -278,8 +278,11 @@ pub enum Fault {
     None,
     FailOnce(Arc<AtomicBool>),
     RejectOnce(Arc<AtomicBool>),
-    /// API misuse: the consumer commits the delivery transaction itself.
+    /// API misuse: the consumer tries to commit the delivery transaction itself,
+    /// ignores the refusal and reports success.
     CommitsItself,
+    /// A statement that outlives the claim's lease.
+    Stalls,
     Pause {
         entered: Arc<Notify>,
         release: Arc<Notify>,
@@ -313,12 +316,13 @@ impl Consumer for ProjectionConsumer {
     async fn handle<'a>(
         &'a self,
         event: &'a ClaimedEvent,
-        connection: &'a mut PgConnection,
+        transaction: &'a mut DeliveryTx,
     ) -> Result<(), HandlerError> {
         let delta = event.payload["delta"]
             .as_i64()
             .ok_or(HandlerError::Permanent)?;
-        let write = sqlx::query(
+        let (name, aggregate, version) = (self.name, event.aggregate_id, event.aggregate_version);
+        let write = transaction.execute(
             "INSERT INTO fixture_projection (consumer, id, amount, deliveries, last_version)
              SELECT $1, $2, $3, 1, $4
              WHERE $4 = 1 OR EXISTS (SELECT 1 FROM fixture_projection WHERE consumer = $1 AND id = $2)
@@ -327,9 +331,9 @@ impl Consumer for ProjectionConsumer {
                  deliveries = fixture_projection.deliveries + 1,
                  last_version = EXCLUDED.last_version
              WHERE fixture_projection.last_version + 1 = EXCLUDED.last_version",
+            move |query| query.bind(name).bind(aggregate).bind(delta).bind(version),
         )
-        .bind(self.name).bind(event.aggregate_id).bind(delta).bind(event.aggregate_version)
-        .execute(&mut *connection).await
+        .await
         .map_err(HandlerError::Database)?;
         if write.rows_affected() != 1 {
             return Err(HandlerError::Permanent);
@@ -345,7 +349,14 @@ impl Consumer for ProjectionConsumer {
             }
             Fault::RejectOnce(_) => {}
             Fault::CommitsItself => {
-                sqlx::raw_sql("COMMIT").execute(connection).await?;
+                let refused = transaction.execute("COMMIT", |query| query).await;
+                assert!(refused.is_err());
+            }
+            Fault::Stalls => {
+                transaction
+                    .execute("SELECT pg_sleep(60)", |query| query)
+                    .await
+                    .map_err(HandlerError::Database)?;
             }
             Fault::Pause { entered, release } => {
                 entered.notify_one();

@@ -1,7 +1,15 @@
-use crate::store::{self, ClaimedEvent, Routes};
+use crate::{
+    delivery::DeliveryTx,
+    store::{self, ClaimedEvent, Registration, Routes},
+};
 use futures_util::{StreamExt, stream};
-use sqlx::{PgConnection, PgPool};
-use std::{collections::HashSet, future::Future, time::Duration};
+use sqlx::PgPool;
+use std::{
+    collections::HashSet,
+    future::Future,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 use thiserror::Error;
 use tokio::time::Instant;
 use tracing::Instrument;
@@ -54,7 +62,8 @@ pub struct Subscription<'a> {
     pub schema_version: i32,
 }
 
-/// Transactional consumers use the supplied connection for database effects.
+/// Transactional consumers make their database effects through the supplied
+/// [`DeliveryTx`], which commits with the inbox receipt under the lease fence.
 /// A consumer must not perform external effects inside this transaction.
 pub trait Consumer: Send + Sync {
     fn subscription(&self) -> Subscription<'_>;
@@ -62,7 +71,7 @@ pub trait Consumer: Send + Sync {
     fn handle<'a>(
         &'a self,
         event: &'a ClaimedEvent,
-        connection: &'a mut PgConnection,
+        transaction: &'a mut DeliveryTx,
     ) -> impl Future<Output = Result<(), HandlerError>> + Send + 'a;
 }
 
@@ -74,6 +83,16 @@ pub enum HandlerError {
     Permanent,
     #[error("database consumer failure")]
     Database(#[from] sqlx::Error),
+}
+
+#[derive(Debug, Error)]
+pub enum WorkerError {
+    #[error("outbox database failure")]
+    Database(#[from] sqlx::Error),
+    /// Another subscriber registry is in force. This worker claims and
+    /// acknowledges nothing until an operator adopts its registry.
+    #[error("the shared outbox registry (generation {generation}) differs from this worker's")]
+    RegistryMismatch { generation: i64 },
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -91,6 +110,7 @@ pub struct Worker<C> {
     routes: Routes,
     id: Uuid,
     config: WorkerConfig,
+    registered: AtomicBool,
 }
 
 impl<C: Consumer> Worker<C> {
@@ -137,6 +157,7 @@ impl<C: Consumer> Worker<C> {
             routes.schema_versions.push(event.1);
             routes.consumers.push(subscription.consumer.to_owned());
         }
+        routes.seal();
 
         Ok(Self {
             pool,
@@ -144,14 +165,43 @@ impl<C: Consumer> Worker<C> {
             routes,
             id: Uuid::now_v7(),
             config,
+            registered: AtomicBool::new(false),
         })
+    }
+
+    /// Compares this worker's subscriptions with the shared registry, creating
+    /// it when none exists. Never replaces another registry: see [`Self::adopt_registry`].
+    pub async fn register(&self) -> Result<Registration, sqlx::Error> {
+        if self.consumers.is_empty() {
+            return Ok(Registration::Matched);
+        }
+        let registration = store::register(&self.pool, &self.routes.registry).await?;
+        self.registered.store(
+            !matches!(registration, Registration::Mismatch { .. }),
+            Ordering::SeqCst,
+        );
+        Ok(registration)
+    }
+
+    /// Operator action for deploying a changed set of subscriptions: makes this
+    /// worker's registry the shared one, audited. Workers still running the old
+    /// registry stop claiming and acknowledging at once, so stop them first.
+    pub async fn adopt_registry(&self) -> Result<i64, sqlx::Error> {
+        let generation = store::adopt(&self.pool, &self.routes.registry).await?;
+        self.registered.store(true, Ordering::SeqCst);
+        Ok(generation)
     }
 
     /// Claim only as many events as can start immediately. Each aggregate has
     /// at most one eligible event, across all worker instances.
-    pub async fn run_once(&self) -> Result<RunStats, sqlx::Error> {
+    pub async fn run_once(&self) -> Result<RunStats, WorkerError> {
         if self.consumers.is_empty() {
             return Ok(RunStats::default());
+        }
+        if !self.registered.load(Ordering::SeqCst)
+            && let Registration::Mismatch { generation } = self.register().await?
+        {
+            return Err(WorkerError::RegistryMismatch { generation });
         }
         let limit = i64::from(self.config.batch_size).min(self.config.max_concurrency as i64);
         let reconciled =
@@ -171,6 +221,11 @@ impl<C: Consumer> Worker<C> {
             self.config.lease_duration.as_millis() as i64,
         )
         .await?;
+        if events.is_empty() {
+            // Idle: confirm the shared registry again on the next run, so a
+            // worker an operator has superseded reports it instead of idling.
+            self.registered.store(false, Ordering::SeqCst);
+        }
         let mut stats = RunStats {
             claimed: events.len() as u64,
             dead_lettered: reconciled.dead as u64,
@@ -208,7 +263,7 @@ impl<C: Consumer> Worker<C> {
         if stats.claimed > 0 || stats.dead_lettered > 0 || stats.completed > 0 {
             tracing::info!(worker_id = %self.id, ?stats, "outbox batch processed");
         }
-        error.map_or(Ok(stats), Err)
+        error.map_or(Ok(stats), |error| Err(error.into()))
     }
 
     /// Poll without spinning. On shutdown, stop claiming and drain the active batch.
@@ -219,6 +274,7 @@ impl<C: Consumer> Worker<C> {
             return;
         }
         tokio::pin!(shutdown);
+        let full = u64::from(self.config.batch_size).min(self.config.max_concurrency as u64);
         let mut delay = Duration::ZERO;
         loop {
             tokio::select! {
@@ -226,11 +282,24 @@ impl<C: Consumer> Worker<C> {
                 () = &mut shutdown => break,
                 () = tokio::time::sleep(delay) => {}
             }
-            if let Err(error) = self.run_once().await {
-                let sqlstate = error.as_database_error().and_then(|source| source.code());
-                tracing::warn!(worker_id = %self.id, ?sqlstate, "outbox batch encountered a database failure");
-            }
-            delay = self.config.poll_interval;
+            delay = match self.run_once().await {
+                // A full batch suggests more due work: claim again at once.
+                Ok(stats) if stats.claimed >= full => Duration::ZERO,
+                Ok(_) => self.config.poll_interval,
+                Err(WorkerError::RegistryMismatch { generation }) => {
+                    tracing::error!(
+                        worker_id = %self.id,
+                        generation,
+                        "this worker's subscriptions differ from the shared outbox registry; it processes nothing until an operator adopts one registry"
+                    );
+                    REGISTRY_RETRY.max(self.config.poll_interval)
+                }
+                Err(WorkerError::Database(error)) => {
+                    let sqlstate = error.as_database_error().and_then(|source| source.code());
+                    tracing::warn!(worker_id = %self.id, ?sqlstate, "outbox batch encountered a database failure");
+                    self.config.poll_interval
+                }
+            };
         }
     }
 
@@ -288,7 +357,7 @@ impl<C: Consumer> Worker<C> {
                 ("pending", Outcome::Retried, retry_delay)
             }
         };
-        if !store::finish(&self.pool, &event, state, failure, delay).await? {
+        if !store::finish(&self.pool, &event, &self.routes, state, failure, delay).await? {
             tracing::debug!("event lease lost before acknowledgement");
             return Ok(Outcome::LeaseLost);
         }
@@ -309,29 +378,42 @@ impl<C: Consumer> Worker<C> {
         event: &ClaimedEvent,
         lease_deadline: Instant,
     ) -> Result<bool, HandlerError> {
+        let remaining = lease_deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Ok(false);
+        }
         let mut transaction = self.pool.begin().await?;
+        store::limit_delivery(&mut transaction, remaining).await?;
         if let Some(transaction_id) =
             store::begin_delivery(&mut transaction, event, identity).await?
         {
+            let mut delivery = DeliveryTx::new(transaction);
             // Bound every subscriber by the claim's lease, not a fresh timeout each.
             let result =
-                tokio::time::timeout_at(lease_deadline, consumer.handle(event, &mut transaction))
+                tokio::time::timeout_at(lease_deadline, consumer.handle(event, &mut delivery))
                     .await
                     .unwrap_or(Err(HandlerError::Retryable));
-            if let Err(error) = result {
-                transaction.rollback().await?;
-                return Err(error);
-            }
-            if !store::same_transaction(&mut transaction, &transaction_id).await? {
+            let misused;
+            (transaction, misused) = delivery.into_parts();
+            // Checked on every outcome: effects committed early must never be
+            // retried as if they had rolled back.
+            let escaped = !store::same_transaction(&mut transaction, &transaction_id).await?;
+            if misused || escaped {
                 tracing::error!(
                     consumer = identity,
-                    "consumer ended its delivery transaction; its effects bypassed the lease fence"
+                    escaped,
+                    "consumer tried to control its delivery transaction; the event is dead-lettered"
                 );
                 transaction.rollback().await?;
                 return Err(HandlerError::Permanent);
             }
+            if let Err(error) = result {
+                transaction.rollback().await?;
+                return Err(error);
+            }
+            store::reset_session(&mut transaction).await?;
         }
-        if !store::fence_delivery(&mut transaction, event).await? {
+        if !store::fence_delivery(&mut transaction, event, &self.routes).await? {
             transaction.rollback().await?;
             return Ok(false);
         }
@@ -356,6 +438,9 @@ enum Outcome {
     Dead,
     LeaseLost,
 }
+
+/// How long a worker with a mismatched registry waits before checking again.
+const REGISTRY_RETRY: Duration = Duration::from_secs(30);
 
 fn retry_ms(config: &WorkerConfig, attempt: i32, entropy: u64) -> i64 {
     let exponent = (attempt.saturating_sub(1)).clamp(0, 62);
