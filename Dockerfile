@@ -31,29 +31,53 @@ RUN bun run --filter @vietstar/web build \
     && find apps/web/dist -type f -exec chmod 0444 {} +
 
 # --- Rust: release binaries ---------------------------------------------------
-FROM ${RUST_IMAGE} AS rust
+FROM ${RUST_IMAGE} AS rust-base
 # protoc for tonic-prost-build, the same release mise pins, checked by digest.
 ARG PROTOC_VERSION=37.0
 ADD --checksum=sha256:afa8f4004b4c8f446c03359258f6819d57bf061e6a92d5d52b42949a28c6ba88 \
     https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/protoc-${PROTOC_VERSION}-linux-x86_64.zip \
     /tmp/protoc.zip
+# cargo-chef splits dependency compilation into its own layer, so a source
+# change reuses the cached dependencies (also from the CI layer cache).
+ARG CARGO_CHEF_VERSION=0.1.78
+ADD --checksum=sha256:70ef940ef90d04d122f0176fdb8d6c39069191b484a1eaa29b327370c2e1c3c0 \
+    https://github.com/LukeMathWalker/cargo-chef/releases/download/v${CARGO_CHEF_VERSION}/cargo-chef-x86_64-unknown-linux-gnu.tar.xz \
+    /tmp/cargo-chef.tar.xz
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends unzip \
+    && apt-get install --yes --no-install-recommends unzip xz-utils \
     && unzip -q /tmp/protoc.zip -d /usr/local bin/protoc 'include/*' \
-    && rm -rf /tmp/protoc.zip /var/lib/apt/lists/*
+    && tar -xJf /tmp/cargo-chef.tar.xz -C /tmp \
+    && install -m 0755 /tmp/cargo-chef-x86_64-unknown-linux-gnu/cargo-chef /usr/local/cargo/bin/cargo-chef \
+    && rm -rf /tmp/protoc.zip /tmp/cargo-chef* /var/lib/apt/lists/*
 # The image's toolchain is the one rust-toolchain.toml pins; this stops
 # rustup from fetching the components that file lists for development.
 ENV RUSTUP_TOOLCHAIN=1.100.1 \
     CARGO_TERM_COLOR=never \
     PROTOC=/usr/local/bin/protoc
 WORKDIR /src
+
+FROM rust-base AS rust-sources
 COPY Cargo.toml Cargo.lock ./
-COPY apps apps
+# Only the Rust members: a change to the web app must not invalidate this stage.
+COPY apps/admin apps/admin
+COPY apps/server apps/server
+COPY apps/worker apps/worker
 COPY crates crates
 COPY contracts contracts
+
+FROM rust-sources AS rust-plan
+RUN cargo chef prepare --recipe-path /recipe.json
+
+FROM rust-base AS rust
+COPY --from=rust-plan /recipe.json /recipe.json
+# Dependencies only; this layer changes when Cargo.lock or a manifest does.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/src/target,sharing=locked \
+    cargo chef cook --release --locked --recipe-path /recipe.json \
+        -p vietstar-server -p vietstar-worker -p vietstar-admin
+COPY --from=rust-sources /src /src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
     cargo build --release --locked \
         -p vietstar-server -p vietstar-worker -p vietstar-admin \
     && mkdir -p /out \
