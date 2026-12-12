@@ -2,7 +2,26 @@ import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
 import { check, type Theme, THEMES } from './a11y'
 import { testPng } from './images'
-import { adminCredentials, createActivatedUser, expectDashboard, login, text } from './support'
+import { adminCredentials, createActivatedUser, expectDashboard, login, text, uniqueUsername } from './support'
+
+/** The document a crawler receives: no JavaScript runs. */
+async function crawl(page: Page, path: string) {
+  const response = await page.request.get(path, { headers: { Accept: 'text/html' } })
+  return { status: response.status(), html: await response.text() }
+}
+
+async function sitemap(page: Page) {
+  return (await page.request.get('/sitemap.xml')).text()
+}
+
+/** Phone and Zalo numbers for the website's contact actions. */
+async function setContactNumbers(page: Page, phone: string, zalo: string) {
+  await page.goto('/admin/site')
+  await page.getByLabel(text.catalog.site.phone, { exact: true }).fill(phone)
+  await page.getByLabel(text.catalog.site.zaloPhone, { exact: true }).fill(zalo)
+  await page.getByRole('button', { name: text.common.save }).click()
+  await expect(page.getByText(text.catalog.site.saved)).toBeVisible()
+}
 
 async function setTheme(page: Page, theme: Theme) {
   await page.evaluate((value) => window.localStorage.setItem('vietstar.theme', value), theme)
@@ -44,6 +63,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   const visitorPage = await visitor.newPage()
   await visitorPage.goto(`/products/${slug}`)
   await expect(visitorPage.getByRole('heading', { level: 1, name: text.site.product.notFoundTitle })).toBeVisible()
+  expect((await crawl(visitorPage, `/products/${slug}`)).status, 'drafts are 404 for crawlers').toBe(404)
 
   // Upload a photograph; the server re-encodes it as JPEG.
   await page.getByLabel(text.catalog.photos.chooseFile, { exact: true }).setInputFiles({
@@ -85,13 +105,34 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await dialog.getByRole('button', { name: text.catalog.editor.publish }).click()
   await expect(page.getByText(text.catalog.status.published, { exact: true })).toBeVisible()
 
-  // Visitors find it in the catalog and see the photograph.
-  await visitorPage.goto(`/products?q=${encodeURIComponent(suffix)}`)
+  // Crawlers and link previews get the product in the first response.
+  const document = await crawl(visitorPage, `/products/${slug}`)
+  expect(document.status).toBe(200)
+  expect(document.html).toContain(`<title>${name} – Vietstar E2E E2E-${suffix} | `)
+  expect(document.html).toMatch(new RegExp(`<link rel="canonical" href="https?://[^"]+/products/${slug}"`))
+  expect(document.html).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/media\/catalog\/[0-9a-f-]+\/display"/)
+  expect(document.html).toContain('"@type":"Product"')
+  expect(document.html).toContain('"price":12500000,"priceCurrency":"VND"')
+  expect(document.html).toContain(`<h1>${name}</h1>`)
+  expect(document.html).toContain('<td>800 W</td>')
+  expect(await sitemap(visitorPage)).toContain(`/products/${slug}</loc>`)
+
+  // Phone and Zalo actions come from the contact details staff entered.
+  await setContactNumbers(page, '0901 234 567', '0901 234 568')
+
+  // Visitors find it without typing accents and see the photograph.
+  await visitorPage.goto(`/products?q=${encodeURIComponent(`may xay e2e ${suffix}`)}`)
   await visitorPage.getByRole('link', { name: new RegExp(name) }).click()
   await expect(visitorPage).toHaveURL(new RegExp(`/products/${slug}$`))
   await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
   await expect(visitorPage.getByText('12.500.000')).toBeVisible()
   await expect(visitorPage.getByRole('img', { name: 'Ảnh kiểm thử máy xay' })).toBeVisible()
+  await expect(visitorPage).toHaveTitle(new RegExp(`^${name} – `))
+  await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.zalo) }).first()).toHaveAttribute(
+    'href',
+    'https://zalo.me/0901234568',
+  )
+  await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.call) }).first()).toHaveAttribute('href', 'tel:0901234567')
   const publicImage = await visitor.request.get(thumbnail)
   expect(publicImage.status()).toBe(200)
   expect(publicImage.headers()['cache-control']).toContain('public')
@@ -105,6 +146,19 @@ test('staff publish a product with a photograph and visitors can browse it', asy
     await visitorPage.goto(`/products/${slug}`)
   }
 
+  // Phones: the gallery fits and the contact actions stay in reach.
+  await visitorPage.setViewportSize({ width: 390, height: 844 })
+  for (const theme of THEMES) {
+    await setTheme(visitorPage, theme)
+    await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
+    const bar = visitorPage.locator('.fixed').filter({ has: visitorPage.getByRole('link', { name: new RegExp(text.site.contact.zalo) }) })
+    await expect(bar).toBeInViewport()
+    await check(visitorPage, `${theme}-site-product-mobile`)
+    await visitorPage.goto('/products')
+    await check(visitorPage, `${theme}-site-products-mobile`)
+    await visitorPage.goto(`/products/${slug}`)
+  }
+
   // Archive: it leaves the website.
   await page.goto(productUrl)
   await page.getByRole('button', { name: text.catalog.editor.archive }).click()
@@ -113,6 +167,8 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await visitorPage.goto(`/products/${slug}`)
   await expect(visitorPage.getByRole('heading', { level: 1, name: text.site.product.notFoundTitle })).toBeVisible()
   expect((await visitor.request.get(thumbnail)).status(), 'archived photos are private').toBe(404)
+  expect((await crawl(visitorPage, `/products/${slug}`)).status).toBe(404)
+  expect(await sitemap(visitorPage)).not.toContain(`/products/${slug}</loc>`)
   await visitor.close()
 })
 
@@ -132,4 +188,74 @@ test('staff without catalog permissions cannot manage products', async ({ browse
   await userPage.goto('/admin/site')
   await expect(userPage.getByTestId('permission-denied')).toBeVisible()
   await context.close()
+})
+
+test('changing a live product needs the permission to publish', async ({ browser, page }) => {
+  const admin = adminCredentials()
+  const suffix = randomUUID().slice(0, 8)
+  const name = `Máy pha E2E ${suffix}`
+  await login(page, admin.identifier, admin.password)
+  await expectDashboard(page)
+
+  // A role that may edit product details, but neither publish nor manage photographs.
+  const roleName = uniqueUsername('e2e-writer')
+  await page.goto('/admin/roles/new')
+  await page.getByLabel(text.fields.name, { exact: true }).fill(roleName)
+  await page.getByLabel(/catalog\.products\.read/).check()
+  await page.getByLabel(/catalog\.products\.update/).check()
+  await page.getByRole('button', { name: text.roles.editor.create }).click()
+  // Wait for the role to exist: /admin/roles/new itself must not satisfy this,
+  // or navigating on would abort the create request.
+  await expect(page.getByText(text.roles.editor.created)).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/roles\/(?!new$)[^/]+$/)
+  const user = await createActivatedUser(page, browser, 'e2e-writer')
+  await page.goto(`/admin/users/${user.id}`)
+  await page.getByRole('tab', { name: text.ui.userDetail.tabAccess }).click()
+  await page.getByLabel(text.fields.role, { exact: true }).selectOption({ label: roleName })
+  await page.getByRole('button', { name: text.users.assignments.assign }).click()
+  await expect(page.getByText(text.users.assignments.assigned)).toBeVisible()
+
+  // The administrator publishes a product.
+  await page.goto('/admin/products/new')
+  await page.getByLabel(text.catalog.fields.name, { exact: true }).fill(name)
+  await page.getByLabel(text.catalog.fields.category, { exact: true }).selectOption('espresso_machine')
+  await page.getByLabel(text.catalog.fields.condition, { exact: true }).selectOption('refurbished')
+  await page.getByRole('button', { name: text.catalog.create.submit }).click()
+  await expect(page.getByText(text.catalog.editor.created)).toBeVisible()
+  const productPath = new URL(page.url()).pathname
+  await page.getByLabel(text.catalog.photos.chooseFile, { exact: true }).setInputFiles({ name: 'machine.png', mimeType: 'image/png', buffer: testPng() })
+  await page.getByRole('button', { name: text.catalog.photos.upload }).click()
+  await expect(page.getByText(text.catalog.photos.uploaded)).toBeVisible()
+  await page.getByRole('button', { name: text.catalog.editor.publish }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: text.catalog.editor.publish }).click()
+  await expect(page.getByText(text.catalog.status.published, { exact: true })).toBeVisible()
+
+  // The writer may look, but the live product is read-only for them.
+  const context = await browser.newContext()
+  const writer = await context.newPage()
+  await login(writer, user.username, user.password)
+  await expectDashboard(writer)
+  await writer.goto(productPath)
+  await expect(writer.getByText(text.catalog.editor.liveReadOnly)).toBeVisible()
+  await expect(writer.getByLabel(text.catalog.fields.name, { exact: true })).toBeDisabled()
+  await writer.getByRole('tab', { name: /^Ảnh/ }).click()
+  await expect(writer.getByLabel(text.catalog.photos.chooseFile, { exact: true })).toHaveCount(0)
+  await check(writer, 'light-product-live-read-only')
+
+  // Back in draft, details are editable again; photographs still are not.
+  await page.goto(productPath)
+  await page.getByRole('button', { name: text.catalog.editor.unpublish }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: text.catalog.editor.unpublish }).click()
+  await expect(page.getByText(text.catalog.status.draft, { exact: true })).toBeVisible()
+  await writer.goto(productPath)
+  await expect(writer.getByLabel(text.catalog.fields.name, { exact: true })).toBeEnabled()
+  await expect(writer.getByText(text.catalog.editor.liveReadOnly)).toHaveCount(0)
+  await writer.getByRole('tab', { name: /^Ảnh/ }).click()
+  await expect(writer.getByLabel(text.catalog.photos.chooseFile, { exact: true })).toHaveCount(0)
+  await context.close()
+
+  await page.goto(productPath)
+  await page.getByRole('button', { name: text.catalog.editor.archive }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: text.catalog.editor.archive }).click()
+  await expect(page.getByText(text.catalog.editor.archivedReadOnly)).toBeVisible()
 })

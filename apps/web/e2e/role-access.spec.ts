@@ -12,7 +12,10 @@ test('assigning a role grants access and removing it revokes access on the next 
   await page.getByLabel(text.fields.name, { exact: true }).fill(roleName)
   await page.getByLabel(/identity\.users\.read/).check()
   await page.getByRole('button', { name: text.roles.editor.create }).click()
-  await expect(page).toHaveURL(/\/admin\/roles\/[^/]+$/)
+  // Wait for the role to exist: /admin/roles/new itself must not satisfy this,
+  // or navigating on would abort the create request.
+  await expect(page.getByText(text.roles.editor.created)).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/roles\/(?!new$)[^/]+$/)
 
   const user = await createActivatedUser(page, browser, 'e2e-role-user')
 
