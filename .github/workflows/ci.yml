@@ -44,15 +44,15 @@ jobs:
           trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 15 --retry-all-errors --max-time 3 http://127.0.0.1:5173/api/healthz
           bun run --filter @vietstar/web smoke:rpc http://127.0.0.1:5173
-          task grpc:list | rg -Fx 'vietstar.system.v1.SystemService'
-          task grpc:describe SYMBOL=vietstar.system.v1.PingResponse | rg 'string version = 2;'
-          task grpc:health | rg '"status": "SERVING"'
-          task grpc:ping | rg '"message": "pong"'
+          task grpc:list | grep -Fx 'vietstar.system.v1.SystemService'
+          task grpc:describe SYMBOL=vietstar.system.v1.PingResponse | grep -F 'string version = 2;'
+          task grpc:health | grep -F '"status": "SERVING"'
+          task grpc:ping | grep -F '"message": "pong"'
           grpcui -open-browser=false -bind 127.0.0.1 -port 18080 -plaintext 127.0.0.1:50051 &
           ui_pid=$!
           trap 'kill "$server_pid" "$vite_pid" "$ui_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/ > "${RUNNER_TEMP}/grpcui.html"
-          rg -q 'vietstar.system.v1.SystemService' "${RUNNER_TEMP}/grpcui.html"
+          grep -Fq 'vietstar.system.v1.SystemService' "${RUNNER_TEMP}/grpcui.html"
 
   contracts-and-web:
     runs-on: ubuntu-24.04
