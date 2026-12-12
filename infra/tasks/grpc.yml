@@ -1,0 +1,29 @@
+version: "3"
+
+tasks:
+  ui:
+    desc: Start the local interactive gRPC dashboard
+    cmds:
+      - grpcui -open-browser=false -bind 127.0.0.1 -port "${VIETSTAR_GRPC_UI_PORT:-18080}" -plaintext "${VIETSTAR_GRPC_TARGET:-127.0.0.1:50051}"
+
+  list:
+    desc: Discover deployed gRPC services through reflection
+    cmds:
+      - grpcurl -plaintext "${VIETSTAR_GRPC_TARGET:-127.0.0.1:50051}" list
+
+  describe:
+    desc: Describe a gRPC service, message, or method (override with SYMBOL)
+    env:
+      RPC_SYMBOL: '{{.SYMBOL | default "vietstar.system.v1.SystemService"}}'
+    cmds:
+      - grpcurl -plaintext "${VIETSTAR_GRPC_TARGET:-127.0.0.1:50051}" describe "$RPC_SYMBOL"
+
+  health:
+    desc: Call the standard gRPC server health check
+    cmds:
+      - grpcurl -plaintext -d '{}' "${VIETSTAR_GRPC_TARGET:-127.0.0.1:50051}" grpc.health.v1.Health/Check
+
+  ping:
+    desc: Call SystemService.Ping with grpcurl
+    cmds:
+      - grpcurl -plaintext -d '{}' "${VIETSTAR_GRPC_TARGET:-127.0.0.1:50051}" vietstar.system.v1.SystemService/Ping

@@ -9,7 +9,9 @@ prost = "0.14"
 tokio = { version = "1.54.2", features = ["net"] }
 tokio-stream = { version = "0.1", features = ["net"] }
 tonic = "0.14"
+tonic-health = "0.14"
 tonic-prost = "0.14"
+tonic-reflection = "0.14"
 tonic-web = "0.14"
 
 [build-dependencies]

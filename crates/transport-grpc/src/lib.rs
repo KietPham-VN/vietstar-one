@@ -1,8 +1,10 @@
-use std::future::Future;
+use std::{error::Error, future::Future, io};
 use tokio::net::TcpListener;
 use tokio_stream::wrappers::TcpListenerStream;
 use tonic::{Request, Response, Status, transport::Server};
 use tonic_web::GrpcWebLayer;
+
+const APP_DESCRIPTOR: &[u8] = tonic::include_file_descriptor_set!("vietstar_descriptor");
 
 pub mod system {
     pub mod v1 {
@@ -29,12 +31,38 @@ impl SystemService for System {
 
 pub async fn serve(
     listener: TcpListener,
+    enable_reflection: bool,
     shutdown: impl Future<Output = ()> + Send,
-) -> Result<(), tonic::transport::Error> {
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let reflection = if enable_reflection {
+        if !listener.local_addr()?.ip().is_loopback() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "gRPC reflection requires a loopback listener",
+            )
+            .into());
+        }
+        Some(
+            tonic_reflection::server::Builder::configure()
+                .register_encoded_file_descriptor_set(APP_DESCRIPTOR)
+                .register_encoded_file_descriptor_set(tonic_health::pb::FILE_DESCRIPTOR_SET)
+                .build_v1()?,
+        )
+    } else {
+        None
+    };
+    let (health_reporter, health) = tonic_health::server::health_reporter();
+    health_reporter
+        .set_serving::<SystemServiceServer<System>>()
+        .await;
+
     Server::builder()
         .accept_http1(true)
         .layer(GrpcWebLayer::new())
         .add_service(SystemServiceServer::new(System))
+        .add_service(health)
+        .add_optional_service(reflection)
         .serve_with_incoming_shutdown(TcpListenerStream::new(listener), shutdown)
-        .await
+        .await?;
+    Ok(())
 }

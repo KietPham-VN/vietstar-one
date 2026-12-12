@@ -3,6 +3,7 @@
 includes:
   infra: ./infra/tasks/infra.yml
   db: ./infra/tasks/db.yml
+  grpc: ./infra/tasks/grpc.yml
 
 tasks:
   default:
@@ -25,7 +26,7 @@ tasks:
   dev:server:
     desc: Start Rust server
     cmds:
-      - cargo run -p vietstar-server
+      - VIETSTAR_GRPC_REFLECTION="${VIETSTAR_GRPC_REFLECTION:-1}" cargo run -p vietstar-server
 
   dev:worker:
     desc: Start background worker

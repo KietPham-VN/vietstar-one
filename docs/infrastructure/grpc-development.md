@@ -31,6 +31,53 @@ bind addresses. Set `VIETSTAR_GRPC_PROXY_TARGET` or
 alternate local ports. Use loopback addresses for direct development. The
 liveness and ping checks do not require storage.
 
+## Interactive native gRPC testing
+
+`mise install` installs grpcurl `1.9.4` and gRPCui `1.5.4` from upstream
+release binaries, including Windows AMD64. Run `task dev:server`, then use
+these commands from a second terminal.
+
+```powershell
+task grpc:list
+task grpc:describe
+task grpc:describe SYMBOL=vietstar.system.v1.PingResponse
+task grpc:health
+task grpc:ping
+task grpc:ui
+```
+
+Open `http://127.0.0.1:18080`. Select `vietstar.system.v1.SystemService`,
+choose `Ping`, and click **Invoke** with the empty request. The response
+contains `pong` and the server version. The dashboard discovers services and
+request schemas through native reflection. The terminal health check calls
+`grpc.health.v1.Health/Check` and returns `SERVING` when the process can serve
+RPCs. It does not test storage connectivity.
+
+```powershell
+$env:VIETSTAR_GRPC_TARGET = '127.0.0.1:50051'
+$env:VIETSTAR_GRPC_UI_PORT = '18081'
+task grpc:ui
+```
+
+`VIETSTAR_GRPC_TARGET` applies to all `grpc:*` tasks. The dashboard listener
+stays on IPv4 loopback. Use the supplied plaintext commands with local
+development servers. Stop gRPCui with Ctrl+C when finished. Keep the dashboard
+off public interfaces and use only disposable development credentials when a
+test requires authenticated metadata.
+
+Direct server startup leaves reflection disabled. `task dev:server` enables
+it through `VIETSTAR_GRPC_REFLECTION=1`, and reflection requires a loopback
+gRPC listener. Set `VIETSTAR_GRPC_REFLECTION=0` when testing a configuration
+that binds a non-loopback address. Standard gRPC health remains available when
+reflection is disabled.
+
+grpcurl and gRPCui call native HTTP/2 gRPC. gRPCui happens to render a browser
+interface, with its local process making the native calls server-side.
+`task rpc:smoke` exercises the separate browser gRPC-Web path through Vite or
+Caddy and does not rely on reflection.
+
+## Proxy and verification
+
 The optional Docker-hosted Caddy routes also support the same-origin browser
 flow. See the [local infrastructure guide](local-development.md#caddy-and-native-processes)
 for host reachability and firewall guidance. If enabled, run

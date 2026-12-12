@@ -8,6 +8,17 @@ type ServerError = Box<dyn Error + Send + Sync>;
 async fn main() -> Result<(), ServerError> {
     tracing_subscriber::fmt::init();
 
+    let enable_reflection = match std::env::var("VIETSTAR_GRPC_REFLECTION").as_deref() {
+        Ok("1") => true,
+        Ok("0") | Err(std::env::VarError::NotPresent) => false,
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "VIETSTAR_GRPC_REFLECTION must be 0 or 1",
+            )
+            .into());
+        }
+    };
     let grpc = TcpListener::bind(address("VIETSTAR_GRPC_ADDR", 50051)?).await?;
     let http = TcpListener::bind(address("VIETSTAR_HTTP_ADDR", 8000)?).await?;
     tracing::info!(grpc = %grpc.local_addr()?, http = %http.local_addr()?, "Vietstar One listening");
@@ -18,7 +29,12 @@ async fn main() -> Result<(), ServerError> {
 
     tokio::try_join!(
         async {
-            vietstar_transport_grpc::serve(grpc, wait_for_shutdown(grpc_shutdown)).await?;
+            vietstar_transport_grpc::serve(
+                grpc,
+                enable_reflection,
+                wait_for_shutdown(grpc_shutdown),
+            )
+            .await?;
             Ok::<(), ServerError>(())
         },
         async {

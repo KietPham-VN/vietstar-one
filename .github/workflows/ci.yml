@@ -20,7 +20,7 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: protoc bun
+          install_args: protoc bun task grpcurl github:fullstorydev/grpcui
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
         with:
@@ -29,11 +29,12 @@ jobs:
       - run: cargo check --locked --workspace
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
-      - name: Verify gRPC-Web and HTTP through Vite
+      - name: Verify gRPC-Web, native diagnostics and HTTP
+        shell: bash
         run: |
           bun install --frozen-lockfile
           cargo build --locked -p vietstar-server
-          target/debug/vietstar-server &
+          VIETSTAR_GRPC_REFLECTION=1 target/debug/vietstar-server &
           server_pid=$!
           (
             cd apps/web
@@ -43,6 +44,15 @@ jobs:
           trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 15 --retry-all-errors --max-time 3 http://127.0.0.1:5173/api/healthz
           bun run --filter @vietstar/web smoke:rpc http://127.0.0.1:5173
+          task grpc:list | rg -Fx 'vietstar.system.v1.SystemService'
+          task grpc:describe SYMBOL=vietstar.system.v1.PingResponse | rg 'string version = 2;'
+          task grpc:health | rg '"status": "SERVING"'
+          task grpc:ping | rg '"message": "pong"'
+          grpcui -open-browser=false -bind 127.0.0.1 -port 18080 -plaintext 127.0.0.1:50051 &
+          ui_pid=$!
+          trap 'kill "$server_pid" "$vite_pid" "$ui_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/ > "${RUNNER_TEMP}/grpcui.html"
+          rg -q 'vietstar.system.v1.SystemService' "${RUNNER_TEMP}/grpcui.html"
 
   contracts-and-web:
     runs-on: ubuntu-24.04

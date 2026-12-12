@@ -78,6 +78,11 @@ Run `task dev:server` and `task dev:web` in separate terminals. Open
 See the [gRPC development guide](docs/infrastructure/grpc-development.md) for
 contract generation, native clients, and proxy configuration.
 
+With `task dev:server` running, start `task grpc:ui` and open
+`http://127.0.0.1:18080` to discover and invoke native gRPC methods.
+`task grpc:list`, `task grpc:describe`, `task grpc:health`, and
+`task grpc:ping` provide the same checks from a terminal.
+
 ## License
 
 Proprietary. All rights reserved.
