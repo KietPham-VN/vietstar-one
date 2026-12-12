@@ -12,7 +12,7 @@ export function NotFoundPage(): JSX.Element {
         description={t('states.notFoundBody')}
         action={
           <Link to="/" className={buttonClasses('secondary', 'sm')}>
-            {t('states.goHome')}
+            {t('site.nav.home')}
           </Link>
         }
       />

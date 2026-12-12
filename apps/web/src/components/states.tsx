@@ -31,7 +31,7 @@ export function PermissionDeniedState({ compact, code }: { compact?: boolean; co
       code={code}
       action={
         !compact && (
-          <Link to="/" className={buttonClasses('secondary', 'sm')}>
+          <Link to="/dashboard" className={buttonClasses('secondary', 'sm')}>
             {t('states.goHome')}
           </Link>
         )

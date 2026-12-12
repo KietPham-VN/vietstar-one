@@ -19,7 +19,7 @@ describe('AppShell navigation', () => {
   beforeEach(() => clearCsrfToken())
 
   it('hides the Users nav item without identity.users.read', async () => {
-    renderApp(appWith('/', []))
+    renderApp(appWith('/dashboard', []))
 
     expect((await screen.findAllByRole('link', { name: viText.nav.dashboard })).length).toBeGreaterThan(0)
     expect(screen.queryAllByRole('link', { name: viText.nav.users })).toHaveLength(0)
@@ -27,14 +27,14 @@ describe('AppShell navigation', () => {
   })
 
   it('shows the Users nav item with a global identity.users.read grant', async () => {
-    renderApp(appWith('/', [P.usersRead]))
+    renderApp(appWith('/dashboard', [P.usersRead]))
 
     expect((await screen.findAllByRole('link', { name: viText.nav.users })).length).toBeGreaterThan(0)
     expect(screen.queryAllByRole('link', { name: viText.nav.audit })).toHaveLength(0)
   })
 
   it('does not treat a non-global grant as holding the permission', async () => {
-    renderApp(appWith('/', [P.usersRead], ScopeKind.BRANCH))
+    renderApp(appWith('/dashboard', [P.usersRead], ScopeKind.BRANCH))
 
     await screen.findAllByRole('link', { name: viText.nav.dashboard })
     expect(screen.queryAllByRole('link', { name: viText.nav.users })).toHaveLength(0)

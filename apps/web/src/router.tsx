@@ -20,6 +20,7 @@ import { ActivatePage } from './pages/public/activate-page'
 import { ForgotPasswordPage } from './pages/public/forgot-password-page'
 import { LoginPage } from './pages/public/login-page'
 import { ResetPasswordPage } from './pages/public/reset-password-page'
+import { SiteLayout } from './pages/site/site-layout'
 
 // Authenticated pages load on demand, so the sign-in page does not ship the
 // administration screens.
@@ -33,6 +34,16 @@ const RolesListPage = lazyRouteComponent(() => import('./pages/admin/roles-list-
 const RoleCreatePage = lazyRouteComponent(() => import('./pages/admin/role-editor-page'), 'RoleCreatePage')
 const RoleEditPage = lazyRouteComponent(() => import('./pages/admin/role-editor-page'), 'RoleEditPage')
 const AuditPage = lazyRouteComponent(() => import('./pages/admin/audit-page'), 'AuditPage')
+const ProductsListPage = lazyRouteComponent(() => import('./pages/catalog/products-list-page'), 'ProductsListPage')
+const ProductCreatePage = lazyRouteComponent(() => import('./pages/catalog/product-create-page'), 'ProductCreatePage')
+const ProductEditPage = lazyRouteComponent(() => import('./pages/catalog/product-edit-page'), 'ProductEditPage')
+const SiteContactPage = lazyRouteComponent(() => import('./pages/catalog/site-contact-page'), 'SiteContactPage')
+
+// Public website pages.
+const HomePage = lazyRouteComponent(() => import('./pages/site/home-page'), 'HomePage')
+const ProductsPage = lazyRouteComponent(() => import('./pages/site/products-page'), 'ProductsPage')
+const ProductPage = lazyRouteComponent(() => import('./pages/site/product-page'), 'ProductPage')
+const ContactPage = lazyRouteComponent(() => import('./pages/site/contact-page'), 'ContactPage')
 
 export interface RouterContext {
   queryClient: QueryClient
@@ -81,10 +92,27 @@ const activateRoute = createRoute({
   component: ActivatePage,
 })
 
+// The public website: no session needed, published products only.
+const siteRoute = createRoute({ getParentRoute: () => rootRoute, id: '_site', component: SiteLayout })
+const homeRoute = createRoute({ getParentRoute: () => siteRoute, path: '/', component: HomePage })
+const categorySearch = z.enum(['espresso_machine', 'grinder', 'brewer', 'water_treatment', 'accessory', 'spare_part']).optional().catch(undefined)
+const catalogRoute = createRoute({
+  getParentRoute: () => siteRoute,
+  path: 'products',
+  validateSearch: z.object({
+    q: z.string().max(100).optional().catch(undefined),
+    category: categorySearch,
+    condition: z.enum(['new', 'refurbished', 'used']).optional().catch(undefined),
+  }),
+  component: ProductsPage,
+})
+const productRoute = createRoute({ getParentRoute: () => siteRoute, path: 'products/$slug', component: ProductPage })
+const contactRoute = createRoute({ getParentRoute: () => siteRoute, path: 'contact', component: ContactPage })
+
 // Authenticated routes render inside the shell, which loads the current user first.
 const appRoute = createRoute({ getParentRoute: () => rootRoute, id: '_app', component: AppShell })
 
-const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: DashboardPage })
+const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: 'dashboard', component: DashboardPage })
 const profileRoute = createRoute({ getParentRoute: () => appRoute, path: 'profile', component: ProfilePage })
 const sessionsRoute = createRoute({ getParentRoute: () => appRoute, path: 'sessions', component: SessionsPage })
 
@@ -133,11 +161,42 @@ const auditRoute = createRoute({
   component: gated(P.auditRead, AuditPage),
 })
 
+const productsAdminRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'admin/products',
+  validateSearch: z.object({
+    q: z.string().max(100).optional().catch(undefined),
+    status: z.enum(['draft', 'published', 'archived']).optional().catch(undefined),
+    category: categorySearch,
+  }),
+  component: gated(P.productsRead, ProductsListPage),
+})
+const productCreateRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'admin/products/new',
+  component: gated(P.productsCreate, ProductCreatePage),
+})
+const productEditRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'admin/products/$productId',
+  validateSearch: z.object({
+    created: z.boolean().optional(),
+    tab: z.enum(['details', 'photos', 'preview']).optional(),
+  }),
+  component: gated(P.productsRead, ProductEditPage),
+})
+const siteContactRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'admin/site',
+  component: gated(P.siteUpdate, SiteContactPage),
+})
+
 export const routeTree = rootRoute.addChildren([
   loginRoute,
   forgotPasswordRoute,
   resetPasswordRoute,
   activateRoute,
+  siteRoute.addChildren([homeRoute, catalogRoute, productRoute, contactRoute]),
   appRoute.addChildren([
     dashboardRoute,
     profileRoute,
@@ -149,6 +208,10 @@ export const routeTree = rootRoute.addChildren([
     roleCreateRoute,
     roleEditRoute,
     auditRoute,
+    productsAdminRoute,
+    productCreateRoute,
+    productEditRoute,
+    siteContactRoute,
   ]),
 ])
 

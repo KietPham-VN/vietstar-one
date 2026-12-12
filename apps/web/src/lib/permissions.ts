@@ -15,6 +15,12 @@ export const P = {
   permissionsRevoke: 'identity.permissions.revoke',
   sessionsRevoke: 'identity.sessions.revoke',
   auditRead: 'identity.audit.read',
+  productsRead: 'catalog.products.read',
+  productsCreate: 'catalog.products.create',
+  productsUpdate: 'catalog.products.update',
+  productsPublish: 'catalog.products.publish',
+  productsArchive: 'catalog.products.archive',
+  siteUpdate: 'catalog.site.update',
 } as const
 
 export type PermissionCode = (typeof P)[keyof typeof P]

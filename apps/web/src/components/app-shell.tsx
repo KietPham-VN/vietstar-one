@@ -24,7 +24,10 @@ import {
 } from '@vietstar/ui'
 import {
   ChevronDown,
+  Contact,
+  Globe,
   History,
+  Package,
   LayoutDashboard,
   LogOut,
   type LucideIcon,
@@ -44,8 +47,17 @@ import { BrandMark } from './brand-mark'
 import { LanguageSwitcher } from './language-switcher'
 import { ErrorState, LoadingState } from './states'
 
-type NavTo = '/' | '/profile' | '/sessions' | '/admin/users' | '/admin/roles' | '/admin/audit'
-type NavLabel = 'nav.dashboard' | 'nav.profile' | 'nav.sessions' | 'nav.users' | 'nav.roles' | 'nav.audit'
+type NavTo = '/' | '/dashboard' | '/profile' | '/sessions' | '/admin/users' | '/admin/roles' | '/admin/audit' | '/admin/products' | '/admin/site'
+type NavLabel =
+  | 'nav.dashboard'
+  | 'nav.profile'
+  | 'nav.sessions'
+  | 'nav.users'
+  | 'nav.roles'
+  | 'nav.audit'
+  | 'catalog.nav.products'
+  | 'catalog.nav.site'
+  | 'catalog.nav.viewWebsite'
 
 interface NavItem {
   to: NavTo
@@ -55,9 +67,15 @@ interface NavItem {
 }
 
 const MAIN_NAV: readonly NavItem[] = [
-  { to: '/', label: 'nav.dashboard', icon: LayoutDashboard },
+  { to: '/dashboard', label: 'nav.dashboard', icon: LayoutDashboard },
   { to: '/profile', label: 'nav.profile', icon: UserRound },
   { to: '/sessions', label: 'nav.sessions', icon: MonitorSmartphone },
+]
+
+const CATALOG_NAV: readonly NavItem[] = [
+  { to: '/admin/products', label: 'catalog.nav.products', icon: Package, permission: P.productsRead },
+  { to: '/admin/site', label: 'catalog.nav.site', icon: Contact, permission: P.siteUpdate },
+  { to: '/', label: 'catalog.nav.viewWebsite', icon: Globe },
 ]
 
 const ADMIN_NAV: readonly NavItem[] = [
@@ -96,7 +114,10 @@ export function AppShell(): JSX.Element {
     )
   }
 
-  const visibleAdmin = ADMIN_NAV.filter((item) => !item.permission || hasGlobalPermission(current.permissions, item.permission))
+  const visible = (items: readonly NavItem[]) =>
+    items.filter((item) => !item.permission || hasGlobalPermission(current.permissions, item.permission))
+  const visibleAdmin = visible(ADMIN_NAV)
+  const visibleCatalog = visible(CATALOG_NAV)
   const name = current.user.displayName || current.user.username
 
   return (
@@ -114,6 +135,7 @@ export function AppShell(): JSX.Element {
         navigation={
           <>
             <NavSection title={t('ui.shell.sectionWorkspace')} items={MAIN_NAV} />
+            <NavSection title={t('catalog.nav.section')} items={visibleCatalog} />
             {visibleAdmin.length > 0 && <NavSection title={t('nav.administration')} items={visibleAdmin} />}
           </>
         }
@@ -122,7 +144,7 @@ export function AppShell(): JSX.Element {
             <div className="min-w-0 flex-1">
               <RouteBreadcrumbs />
             </div>
-            <QuickSearch items={[...MAIN_NAV, ...visibleAdmin]} permissions={current.permissions} />
+            <QuickSearch items={[...MAIN_NAV, ...visibleCatalog, ...visibleAdmin]} permissions={current.permissions} />
           </div>
         }
         actions={
@@ -173,6 +195,17 @@ function QuickSearch({ items, permissions }: { items: readonly NavItem[]; permis
     ...(hasGlobalPermission(permissions, P.usersCreate)
       ? [{ id: 'new-user', label: t('users.new'), group: t('ui.command.actions'), icon: Plus, onSelect: () => void navigate({ to: '/admin/users/new' }) }]
       : []),
+    ...(hasGlobalPermission(permissions, P.productsCreate)
+      ? [
+          {
+            id: 'new-product',
+            label: t('catalog.list.new'),
+            group: t('ui.command.actions'),
+            icon: Plus,
+            onSelect: () => void navigate({ to: '/admin/products/new' }),
+          },
+        ]
+      : []),
     ...(hasGlobalPermission(permissions, P.rolesCreate)
       ? [{ id: 'new-role', label: t('roles.new'), group: t('ui.command.actions'), icon: Plus, onSelect: () => void navigate({ to: '/admin/roles/new' }) }]
       : []),
@@ -197,12 +230,12 @@ function RouteBreadcrumbs() {
   const home: BreadcrumbItem = {
     label: t('ui.shell.home'),
     link: (className) => (
-      <Link to="/" className={className}>
+      <Link to="/dashboard" className={className}>
         {t('ui.shell.home')}
       </Link>
     ),
   }
-  const section = (to: '/admin/users' | '/admin/roles', label: string): BreadcrumbItem => ({
+  const section = (to: '/admin/users' | '/admin/roles' | '/admin/products', label: string): BreadcrumbItem => ({
     label,
     link: (className) => (
       <Link to={to} className={className}>
@@ -212,7 +245,7 @@ function RouteBreadcrumbs() {
   })
 
   let items: BreadcrumbItem[]
-  if (pathname === '/') items = [{ label: t('nav.dashboard') }]
+  if (pathname === '/dashboard') items = [{ label: t('nav.dashboard') }]
   else if (pathname === '/profile') items = [home, { label: t('nav.profile') }]
   else if (pathname === '/sessions') items = [home, { label: t('nav.sessions') }]
   else if (pathname === '/admin/users') items = [home, { label: t('nav.users') }]
@@ -223,6 +256,12 @@ function RouteBreadcrumbs() {
   else if (pathname === '/admin/roles/new') items = [home, section('/admin/roles', t('nav.roles')), { label: t('roles.editor.createTitle') }]
   else if (pathname.startsWith('/admin/roles/')) items = [home, section('/admin/roles', t('nav.roles')), { label: t('ui.roles.matrix') }]
   else if (pathname === '/admin/audit') items = [home, { label: t('nav.audit') }]
+  else if (pathname === '/admin/products') items = [home, { label: t('catalog.nav.products') }]
+  else if (pathname === '/admin/products/new')
+    items = [home, section('/admin/products', t('catalog.nav.products')), { label: t('catalog.create.title') }]
+  else if (pathname.startsWith('/admin/products/'))
+    items = [home, section('/admin/products', t('catalog.nav.products')), { label: t('catalog.editor.tabDetails') }]
+  else if (pathname === '/admin/site') items = [home, { label: t('catalog.nav.site') }]
   else items = [home]
 
   return <Breadcrumbs label={t('ui.shell.breadcrumb')} items={items} />

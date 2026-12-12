@@ -1,44 +1,11 @@
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import AxeBuilder from '@axe-core/playwright'
-import { type Browser, expect, type Page, test } from '@playwright/test'
+import { type Browser, expect, test } from '@playwright/test'
+import { applyTheme, capture, check, THEMES, type Theme } from './a11y'
 import { adminCredentials, createActivatedUser, expectDashboard, login, text } from './support'
 
-// Design-system compliance: every Phase 04 screen passes WCAG 2.1 AA checks
+// Design-system compliance: every screen passes WCAG 2.1 AA checks
 // (including color contrast) in both themes, and keyboard navigation works.
 // Set E2E_SCREENSHOTS=1 to also write full-page screenshots to
 // e2e/screenshots/ for comparison with the approved design references.
-
-type Theme = 'light' | 'dark'
-const THEMES: Theme[] = ['light', 'dark']
-const SCREENSHOT_DIR = join(import.meta.dirname, 'screenshots')
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
-
-async function applyTheme(page: Page, theme: Theme) {
-  await page.addInitScript((value) => window.localStorage.setItem('vietstar.theme', value), theme)
-}
-
-async function capture(page: Page, name: string) {
-  if (!process.env.E2E_SCREENSHOTS) return
-  mkdirSync(SCREENSHOT_DIR, { recursive: true })
-  await page.screenshot({ path: join(SCREENSHOT_DIR, `${name}.png`), fullPage: true })
-}
-
-/** Fails with a readable list of rule ids and offending selectors. */
-async function expectAccessible(page: Page, name: string) {
-  // Let entrance transitions settle so contrast is measured on final colors.
-  await page.waitForTimeout(250)
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-  const violations = results.violations.map(
-    (v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')}`,
-  )
-  expect(violations, `${name} has accessibility violations`).toEqual([])
-}
-
-async function check(page: Page, name: string) {
-  await expectAccessible(page, name)
-  await capture(page, name)
-}
 
 async function adminPage(browser: Browser, theme: Theme, viewport = { width: 1440, height: 900 }) {
   const context = await browser.newContext({ viewport, locale: 'vi-VN' })
@@ -74,6 +41,30 @@ for (const theme of THEMES) {
       await check(page, `${theme}-reset-missing-token`)
       await page.goto('/activate')
       await check(page, `${theme}-activate-missing-token`)
+    })
+
+    test('public website', async ({ page }) => {
+      await applyTheme(page, theme)
+      await page.goto('/')
+      await expect(page.getByRole('heading', { level: 1, name: text.site.home.title })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: text.site.home.latestTitle })).toBeVisible()
+      await check(page, `${theme}-site-home`)
+
+      await page.goto('/products')
+      await expect(page.getByRole('heading', { level: 1, name: text.site.products.title })).toBeVisible()
+      await check(page, `${theme}-site-products`)
+
+      await page.goto(`/products?q=${encodeURIComponent(`no-match-${Date.now()}`)}`)
+      await expect(page.getByText(text.site.products.empty)).toBeVisible()
+      await check(page, `${theme}-site-products-empty`)
+
+      await page.goto('/products/does-not-exist')
+      await expect(page.getByRole('heading', { level: 1, name: text.site.product.notFoundTitle })).toBeVisible()
+      await check(page, `${theme}-site-product-not-found`)
+
+      await page.goto('/contact')
+      await expect(page.getByRole('heading', { level: 1, name: text.site.contact.title })).toBeVisible()
+      await check(page, `${theme}-site-contact`)
     })
 
     test('administration screens', async ({ browser }) => {
@@ -126,6 +117,19 @@ for (const theme of THEMES) {
       await page.goto('/admin/audit')
       await expect(page.getByRole('table', { name: text.audit.title })).toBeVisible()
       await check(page, `${theme}-audit`)
+
+      await page.goto('/admin/products')
+      await expect(page.getByRole('table', { name: text.catalog.list.title })).toBeVisible()
+      await check(page, `${theme}-products`)
+
+      await page.goto('/admin/products/new')
+      await page.getByRole('button', { name: text.catalog.create.submit }).click()
+      await expect(page.getByText(text.validation.required).first()).toBeVisible()
+      await check(page, `${theme}-product-create-validation`)
+
+      await page.goto('/admin/site')
+      await expect(page.getByRole('heading', { level: 1, name: text.catalog.site.title })).toBeVisible()
+      await check(page, `${theme}-site-contact-settings`)
 
       await page.goto('/sessions')
       await page.getByRole('button', { name: text.sessions.logoutAll }).click()

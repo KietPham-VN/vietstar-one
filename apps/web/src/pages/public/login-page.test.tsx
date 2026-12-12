@@ -79,6 +79,6 @@ describe('LoginPage', () => {
 
     await submitLogin('admin', 'correct horse battery')
 
-    await waitFor(() => expect(app.router.state.location.href).toBe('/'))
+    await waitFor(() => expect(app.router.state.location.href).toBe('/dashboard'))
   })
 })
