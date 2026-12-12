@@ -1,12 +1,13 @@
 import { useQuery } from '@connectrpc/connect-query'
 import { Link, Outlet } from '@tanstack/react-router'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { buttonClasses, ThemeToggle } from '@vietstar/ui'
+import { buttonClasses } from '@vietstar/ui'
 import { LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../../components/language-switcher'
 import { STAFF_HOME } from '../../lib/public-paths'
+import { ThemeSwitcher } from '../../components/theme-switcher'
 
 const NAV = [
   { to: '/', label: 'site.nav.home', exact: true },
@@ -35,7 +36,7 @@ export function SiteLayout() {
           </Link>
           <div className="ml-auto flex items-center gap-1 sm:order-last">
             <LanguageSwitcher />
-            <ThemeToggle labels={{ toLight: t('ui.theme.toLight'), toDark: t('ui.theme.toDark') }} />
+            <ThemeSwitcher />
             <Link to={STAFF_HOME} className={buttonClasses('ghost', 'sm')}>
               <LogIn aria-hidden />
               <span className="hidden md:inline">{t('site.nav.staff')}</span>

@@ -20,7 +20,6 @@ import {
   DropdownMenuTrigger,
   SidebarLink,
   SidebarSection,
-  ThemeToggle,
 } from '@vietstar/ui'
 import {
   ChevronDown,
@@ -47,6 +46,7 @@ import { announceSignOut } from '../lib/session-broadcast'
 import { BrandMark } from './brand-mark'
 import { LanguageSwitcher } from './language-switcher'
 import { ErrorState, LoadingState } from './states'
+import { ThemeSwitcher } from './theme-switcher'
 
 type NavTo = '/' | '/dashboard' | '/profile' | '/sessions' | '/admin/users' | '/admin/roles' | '/admin/audit' | '/admin/products' | '/admin/site'
 type NavLabel =
@@ -153,7 +153,7 @@ export function AppShell(): JSX.Element {
             <div className="hidden sm:block">
               <LanguageSwitcher />
             </div>
-            <ThemeToggle labels={{ toLight: t('ui.theme.toLight'), toDark: t('ui.theme.toDark') }} />
+            <ThemeSwitcher />
             <UserMenu name={name} username={current.user.username} />
           </>
         }

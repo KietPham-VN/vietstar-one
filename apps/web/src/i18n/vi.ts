@@ -298,8 +298,10 @@ export const vi = {
       actions: 'Thao tác',
     },
     theme: {
-      toLight: 'Chuyển sang giao diện sáng',
-      toDark: 'Chuyển sang giao diện tối',
+      label: 'Giao diện',
+      light: 'Sáng',
+      dark: 'Tối',
+      system: 'Theo hệ thống',
     },
     password: {
       show: 'Hiện mật khẩu',

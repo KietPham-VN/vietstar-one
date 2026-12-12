@@ -297,8 +297,10 @@ export const en: TranslationShape = {
       actions: 'Actions',
     },
     theme: {
-      toLight: 'Switch to light theme',
-      toDark: 'Switch to dark theme',
+      label: 'Theme',
+      light: 'Light',
+      dark: 'Dark',
+      system: 'System',
     },
     password: {
       show: 'Show password',

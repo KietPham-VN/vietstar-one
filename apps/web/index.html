@@ -6,15 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- One-time tokens arrive in the query string; never leak them via Referer. -->
     <meta name="referrer" content="no-referrer" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="light" />
     <title>Vietstar One</title>
-    <!-- Applies the saved light/dark preference before first paint (no flash). Keep in sync with @vietstar/ui ThemeProvider. -->
+    <!-- Applies the theme before first paint: Light unless the user chose Dark, or System and the OS is dark. Keep in sync with @vietstar/ui ThemeProvider. The server allows this script by its hash (CSP). -->
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('vietstar.theme')
-          if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-          if (t === 'dark') document.documentElement.classList.add('dark')
+          var p = localStorage.getItem('vietstar.theme')
+          if (p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark')
+            document.documentElement.style.colorScheme = 'dark'
+          }
         } catch (e) {}
       })()
     </script>

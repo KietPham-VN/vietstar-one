@@ -64,9 +64,22 @@ allowed.
 | `info` / container | `#3568A8` / `#EBF1FF` on `#014785` | `#D4E3FF` / `#00315F` |
 
 The shell uses the approved **Solid Graphite** sidebar: `sidebar` `#24282B`,
-inactive items `#B0B7BD`, active item `#183D32` with white text. The theme is
-the `dark` class on `<html>`, chosen by the user and remembered locally
-(`vietstar.theme`); `index.html` applies it before first paint.
+inactive items `#B0B7BD`, active item `#183D32` with white text; it stays
+graphite in both themes.
+
+**Light is the default theme.** First visits, new users and browsers without
+a saved choice get Light, also when the operating system or browser is in
+dark mode. Users choose Light, Dark or System from the theme menu in every
+top bar; only System follows `prefers-color-scheme`, and it keeps following
+it while the page is open. The choice is remembered locally
+(`vietstar.theme`: `light`, `dark` or `system`); a missing or unknown value
+means Light. Dark is the `dark` class on `<html>`. `ThemeProvider` in
+`@vietstar/ui` is the only place that decides the theme, and the script in
+`index.html` applies the same rules before first paint (the server allows it
+by hash in its Content Security Policy), so server-rendered pages never
+flash. Earlier versions saved only explicit Light or Dark choices, so those
+are kept; visitors who never chose used to follow the system and now start in
+Light.
 
 ## Typography
 
@@ -92,7 +105,7 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
 
 - **Shell**: 240 px sidebar collapsible to 64 px (tooltips in the rail);
   below 1024 px it becomes a slide-over drawer. 48 px top bar with collapse
-  toggle, breadcrumbs, `Ctrl+K` / `⌘K` quick search, language, theme toggle
+  toggle, breadcrumbs, `Ctrl+K` / `⌘K` quick search, language, theme menu
   and user menu. Content is capped at 1440 px with 16–24 px padding. A
   notification indicator is not shown until a notification service exists.
 - **Page header** (`PageHeader`): `headline-lg` title, optional mono code or

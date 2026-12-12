@@ -1,19 +1,17 @@
-import { ThemeToggle } from '@vietstar/ui'
 import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { BrandMark } from '../../components/brand-mark'
 import { LanguageSwitcher } from '../../components/language-switcher'
+import { ThemeSwitcher } from '../../components/theme-switcher'
 
 /** Frame for pages shown without a session: brand bar, language and theme controls. */
 export function PublicFrame({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
   return (
     <div className="flex min-h-svh flex-col bg-background">
       <header className="flex h-12 items-center justify-between gap-3 border-b border-border bg-surface px-4">
         <BrandMark />
         <div className="flex items-center gap-1">
           <LanguageSwitcher />
-          <ThemeToggle labels={{ toLight: t('ui.theme.toLight'), toDark: t('ui.theme.toDark') }} />
+          <ThemeSwitcher />
         </div>
       </header>
       <main id="main" className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center">
