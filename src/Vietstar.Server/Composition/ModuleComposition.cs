@@ -1,3 +1,5 @@
+using Vietstar.Server.Catalog;
+
 namespace Vietstar.Server.Composition;
 
 /// <summary>
@@ -10,11 +12,13 @@ internal static class ModuleComposition
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(settings);
+        CatalogComposition.AddCatalog(builder, settings);
     }
 
     public static void MapModules(WebApplication app, ServerSettings settings)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(settings);
+        CatalogComposition.MapCatalog(app);
     }
 }
