@@ -365,6 +365,12 @@
       "vietstar.identity": {
         "type": "Project",
         "dependencies": {
+          "Vietstar.Outbox": "[1.0.0, )"
+        }
+      },
+      "vietstar.outbox": {
+        "type": "Project",
+        "dependencies": {
           "Vietstar.Database": "[1.0.0, )"
         }
       },

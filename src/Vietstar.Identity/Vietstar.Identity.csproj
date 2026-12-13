@@ -3,7 +3,7 @@
     <Description>The Identity module: domain, use cases (Mediator commands and queries) and persistence.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Vietstar.Database/Vietstar.Database.csproj" />
+    <ProjectReference Include="../Vietstar.Outbox/Vietstar.Outbox.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Vietstar.Identity.Tests" />

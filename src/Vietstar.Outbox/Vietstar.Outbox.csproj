@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The transactional outbox/inbox engine: claims with leases and fencing, per-aggregate ordering, retries, dead letters, the shared subscriber registry and retention. Consumers implement IOutboxConsumer.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.Database/Vietstar.Database.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vietstar.Outbox.Tests" />
+  </ItemGroup>
+</Project>
