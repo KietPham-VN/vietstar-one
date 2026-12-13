@@ -1,0 +1,54 @@
+# ADR 0009 — Keycloak as identity provider behind an ASP.NET Core BFF
+
+**Status** Proposed in Phase 05.6. Migrating real accounts or invalidating real sessions needs owner approval.
+
+## Decision
+
+- **Keycloak 26.8.2** (Apache-2.0), pinned by tag and digest, is the identity provider. It handles:
+  authentication, password hashing and policy, email verification, password recovery, MFA,
+  passkeys/WebAuthn, brute-force protection, the IdP session and OIDC.
+  - It has its own `keycloak` database and role on the same PostgreSQL instance.
+  - Keycloak supports PostgreSQL 14–18, so PostgreSQL 19 is dropped from the target.
+  - Nothing writes to Keycloak's tables directly.
+- **Vietstar One keeps authorization**: internal user IDs, profile, account status, PBAC (permissions, roles,
+  grants, scopes, delegation and dominance, last-administrator protection), audit and permission
+  synchronization. All of it runs in the application transaction, and permissions are recomputed from the
+  database on every request. No token claims are trusted for authorization.
+- **BFF flow.** ASP.NET Core is a confidential OIDC client using the Authorization Code flow with PKCE
+  (S256), state and nonce.
+  - The callback maps `(issuer, subject)` to the business user. Accounts are **never linked by email**.
+  - An unknown or disabled user gets no session.
+  - A server-side application session is stored in PostgreSQL, using the existing opaque-token
+    `identity_sessions`.
+  - Keycloak tokens are stored server-side, encrypted with Data Protection, and never reach the browser.
+  - The cookie is `__Host-vietstar_session` (HttpOnly, Secure, SameSite=Lax).
+  - CSRF (`x-vietstar-csrf`) and Origin checks are unchanged. gRPC never redirects: it returns
+    UNAUTHENTICATED or PERMISSION_DENIED.
+- **Revocation.**
+  - Local revocation (disable, permission change, revoke, logout) stays synchronous and immediate.
+  - Keycloak-side events arrive by Back-Channel Logout. The logout token is validated, and its `jti` is
+    replay-protected.
+  - A bounded refresh check covers the rest: `invalid_grant` revokes the session. If Keycloak is
+    unreachable, authenticated requests are denied (fail-closed).
+- **Provisioning.**
+  - Account changes record outbox events in the same transaction.
+  - The first worker consumer calls the Keycloak Admin REST API idempotently, keyed by the
+    `vietstar_user_id` attribute, using a narrowly scoped `vietstar-provisioner` service account (user
+    management only, never realm-admin or the master realm).
+  - It stores the `(issuer, subject)` link.
+  - Failures retry, then dead-letter, and a reconciliation pass detects drift.
+  - Self-registration is off.
+- **Credential RPCs.** `Login`, `NativeLogin`, `ChangePassword`, `RequestPasswordReset`,
+  `CompletePasswordReset` and `ActivateAccount` are deprecated and return `UNIMPLEMENTED`.
+
+## Intentional differences from the legacy release
+
+Each needs owner sign-off and is in the cutover runbook:
+- Existing sessions end.
+- Old activation and reset links stop working.
+- PostgreSQL throttling is replaced by Keycloak brute-force detection.
+- Password policy differences, including the NFKC normalization the legacy release applied.
+- Accounts created after cutover cannot sign in to a rolled-back Rust release.
+
+Argon2id hash import is proven with synthetic golden vectors before any real account is considered. The
+fallback is a controlled password reset.
