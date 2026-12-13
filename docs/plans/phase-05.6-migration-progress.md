@@ -20,7 +20,12 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M3 | Outbox consumer contract; engine port (claim/lease/fence, ordering, retries, dead letters, registry, recovery, retention); unit tests (38) | 31f4e3f, 1d32301 |
 | 2026-12-14 | M3 | `vietstar-worker` host (delivery, cleanup, operator commands; smoke on a disposable DB) | e70550a |
 | 2026-12-14 | M3 | `vietstar-admin` (migrate, migrate-status; identity commands refused until integration) | 772ce9b |
-| 2026-12-14 | M1 | Architecture tests (layering, module isolation, transport without persistence, domain purity, request rules, IL scan: only the pipeline controls transactions) and host tests (11 + 11) | (this commit) |
+| 2026-12-14 | M1 | Architecture tests (layering, module isolation, transport without persistence, domain purity, request rules, IL scan: only the pipeline controls transactions) and host tests (11 + 11) | da00e18 |
+| 2026-12-14 | M3 | Port of the 20 legacy outbox integration tests (61 outbox tests, six runs without flakiness); a consumer could commit through `command.Transaction` (fixed) | bdf376b |
+| 2026-12-14 | M3 | Consumers get `ExecuteAsync`/`ScalarAsync`/`QueryAsync` only, never the command, connection or transaction; `DatabaseSession` tracks completion because Npgsql 11 keeps `Transaction.Connection` after commit (62 outbox tests) | e557172 |
+| 2026-12-14 | M7 | Chiseled backend image (204 MB, idle 36 MiB): admin migrate, worker status, server healthz/readyz/healthcheck and gRPC-Web Ping smoke-tested from the image; start-up validation exits 2 without a stack trace; HTTP listener HTTP/1.1 only | 6dc77ba |
+| 2026-12-14 | M7 | `dotnet` CI job (reusable `.github/workflows/dotnet.yml`), rules and plan tests; fitness checks pass. Branch pushed, draft PR KietPham-VN/vietstar-one#16 | 4a8ef4b |
+| 2026-12-14 | M8 | ADRs 0007-0010 proposed | 7eaa7cb |
 
 ## Decisions
 
@@ -59,6 +64,8 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 - Disposable PostgreSQL 17.12 container `vietstar-migration-pg` (label `io.vietstar-one.purpose=migration-tests`,
   `127.0.0.1:25432`, tmpfs, synthetic credentials `vietstar_test`/`vietstar_test_only`, never real data).
   `export VIETSTAR_TEST_DATABASE_URL='postgres://vietstar_test:vietstar_test_only@127.0.0.1:25432/postgres'`.
+- Docker images: build backend locally with `docker buildx build -f docker/backend.Dockerfile -t vietstar-backend:candidate --load .`;
+  in Git Bash set `MSYS_NO_PATHCONV=1` before passing `/app/...` arguments to `docker run`.
 - Scratch database `legacy_ref` holds the legacy schema applied as raw SQL (no `_sqlx_migrations`; it is
   correctly refused as Foreign by `vietstar-admin migrate`).
 
@@ -69,7 +76,8 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | `migration/web-angular` | `migration-web-angular` | Angular 22 + NG-ZORRO app (`apps/web-ng`), design tokens, Vitest, Playwright |
 | `migration/identity` | `migration-identity` | Identity module, PBAC, sessions, Keycloak BFF, provisioning consumer, realm, Argon2 import proof |
 | `migration/catalog` | `migration-catalog` | Catalog module, media (Magick.NET, S3/Garage), sweep, media/robots/sitemap endpoints |
-| `migration/outbox-tests` | `migration-outbox-tests` | Port of the 13 PostgreSQL outbox integration tests |
+| `migration/outbox-tests` | `migration-outbox-tests` | Port of the outbox integration tests (merged in bdf376b) |
+| `migration/keycloak-theme` | `migration-keycloak-theme` | Keycloakify Angular theme (`apps/keycloak-theme`), JAR, `theme:*` tasks |
 
 ## Pending / next action
 
@@ -78,4 +86,5 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
   `Assert.NotEmpty(ApplicationMessages())` / request-count assertions so the architecture and composition
   tests stop being vacuous for modules.
 - Verify adoption end to end against a database migrated by the real Rust `vietstar-admin migrate`.
-- Keycloak theme (`apps/keycloak-theme`), M7 infrastructure, M8 verification.
+- M7: web SSR and Keycloak images, Terraform `keycloak`/`web` modules, candidate Caddyfile, secrets schema,
+  isolated candidate stack, SBOM/Grype for the new images, backup/restore. M8 verification.
