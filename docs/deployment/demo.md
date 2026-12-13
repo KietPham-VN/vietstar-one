@@ -115,6 +115,8 @@ Revoke the token on GitHub when it is no longer needed.
 
 Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
 
+Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
+
 ### Upgrading
 
 ```powershell

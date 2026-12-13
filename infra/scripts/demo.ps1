@@ -58,6 +58,11 @@ $stateBase = if ($env:VIETSTAR_DEMO_STATE_DIR) { $env:VIETSTAR_DEMO_STATE_DIR } 
 $stateBase = [IO.Path]::GetFullPath($stateBase)
 if ($Instance -eq 'instances') { throw "'instances' is reserved; choose another instance name." }
 $privateDir = Join-Path $stateBase $Instance
+# Terraform's working directory data (backend location, workspace, providers)
+# lives with the state it points at, not in the shared repository checkout:
+# a run with another VIETSTAR_DEMO_STATE_DIR must never redirect later runs
+# to a different state (audit defect D20).
+$terraformData = Join-Path $stateBase 'terraform-data'
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $secretsFile = Join-Path $privateDir 'secrets.tfvars.json'
 $historyFile = Join-Path $privateDir 'deployments.jsonl'
@@ -87,6 +92,20 @@ function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
 }
 
 function Invoke-Docker { Invoke-Checked docker ($dockerArgs + $args) }
+
+# Points Terraform at this state directory's backend, initializing the data
+# directory on first use and whenever its recorded backend is not this one.
+function Connect-StateBackend([switch] $Force) {
+    $env:TF_DATA_DIR = $terraformData
+    $statePath = Join-Path $stateBase 'default/terraform.tfstate'
+    $workspaceDir = Join-Path $stateBase 'instances'
+    $marker = Join-Path $terraformData 'terraform.tfstate'
+    $current = if (Test-Path -LiteralPath $marker) { (Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json -AsHashtable)['backend']['config'] }
+    if ($Force -or -not $current -or $current['path'] -cne $statePath -or $current['workspace_dir'] -cne $workspaceDir) {
+        Invoke-Checked terraform @("-chdir=$demoDir", 'init', '-input=false', '-reconfigure',
+            "-backend-config=path=$statePath", "-backend-config=workspace_dir=$workspaceDir") | Out-Null
+    }
+}
 
 function Invoke-Terraform {
     $env:TF_WORKSPACE = $Instance
@@ -431,9 +450,7 @@ function Invoke-Init {
     New-PrivateDirectory $privateDir
     Assert-PrivateDirectory $privateDir
 
-    Invoke-Checked terraform @("-chdir=$demoDir", 'init', '-input=false', '-reconfigure',
-        "-backend-config=path=$(Join-Path $stateBase 'default/terraform.tfstate')",
-        "-backend-config=workspace_dir=$(Join-Path $stateBase 'instances')") | Out-Null
+    Connect-StateBackend -Force
     $workspaces = @(Invoke-Checked terraform @("-chdir=$demoDir", 'workspace', 'list') | ForEach-Object { $_.Trim(' ', '*') })
     if ($Instance -notin $workspaces) { Invoke-Checked terraform @("-chdir=$demoDir", 'workspace', 'new', '-lock-timeout=30s', $Instance) | Out-Null }
     Invoke-Checked terraform @("-chdir=$demoDir", 'workspace', 'select', 'default') | Out-Null
@@ -1364,6 +1381,10 @@ if ($Action -in $exclusive) {
 }
 
 if ($Action -notin @('tailscale-status')) { Select-DockerEndpoint }
+if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
+    (Test-Path -LiteralPath (Join-Path $stateBase 'default'))) {
+    Connect-StateBackend
+}
 switch ($Action) {
     'init' { Invoke-Init }
     'validate' { Invoke-Checked terraform @("-chdir=$demoDir", 'validate') }

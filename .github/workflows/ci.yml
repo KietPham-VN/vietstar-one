@@ -338,9 +338,17 @@ jobs:
         # secrets stay in the runner's temporary directory.
         env:
           VIETSTAR_DEMO_STATE_DIR: ${{ runner.temp }}/demo-state
+        # The checkout's Terraform data must stay untouched: the backend lives
+        # with the state directory (audit defect D20).
         run: |
+          shared=infra/terraform/environments/demo/.terraform/terraform.tfstate
+          before=$(sha256sum "$shared" 2>/dev/null || echo absent)
           pwsh -NoProfile -File infra/scripts/demo.ps1 init -Instance ci -PublicUrl https://ci.example.ts.net:8443 -Image vietstar-one:local-ci -HttpPort 18099 -Subnet 172.31.252.0/24
           pwsh -NoProfile -File infra/scripts/demo.ps1 plan -Instance ci -Image vietstar-one:local-ci
+          test "$before" = "$(sha256sum "$shared" 2>/dev/null || echo absent)"
+          test -f "$VIETSTAR_DEMO_STATE_DIR/terraform-data/terraform.tfstate"
+          terraform -chdir=infra/terraform/modules/application init -backend=false -input=false >/dev/null
+          terraform -chdir=infra/terraform/modules/application test
       - name: Provision and smoke test on the disposable runner
         run: |
           task infra:up
