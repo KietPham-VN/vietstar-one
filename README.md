@@ -69,7 +69,7 @@ Install [Task](https://taskfile.dev/installation/) (for example `winget install 
     task dev:server
     task dev:web
 
-Pass `task setup -- -SkipInfra` to skip Docker and the local stack, or `-SkipBrowsers` to skip Chromium. See [local development](docs/infrastructure/local-development.md#prerequisites-and-setup) for the details.
+On Windows it starts Docker Desktop when it is installed but not running. Pass `task setup -- -SkipInfra` to skip Docker and the local stack, or `-SkipBrowsers` to skip Chromium. See [local development](docs/infrastructure/local-development.md#prerequisites-and-setup) for the details.
 
 ## Local Infrastructure
 

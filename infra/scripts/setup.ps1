@@ -11,7 +11,10 @@ param(
     # Leave Docker, the local stack and the database alone.
     [switch] $SkipInfra,
     # Skip Playwright's Chromium (for example when E2E_BROWSER_CHANNEL names an installed browser).
-    [switch] $SkipBrowsers
+    [switch] $SkipBrowsers,
+    # How long to wait for a Docker Desktop that setup started (Windows).
+    [ValidateRange(0, 3600)]
+    [int] $DockerWaitSeconds = 240
 )
 
 Set-StrictMode -Version Latest
@@ -19,6 +22,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $PSScriptRoot 'lib/setup-checks.ps1')
+# A failed step prints one line, not a PowerShell stack trace.
+trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
 
 function Invoke-Step([string] $Title, [string] $Executable, [string[]] $Arguments) {
     Write-Host ''
@@ -32,6 +37,31 @@ function Get-DockerCheck {
         return New-SetupCheck 'Docker Engine' $false 'not installed' 'Run task setup (Windows installs Docker Desktop) or install Docker Engine 28+'
     }
     Test-DockerServer "$(docker version --format '{{.Server.Version}} {{.Server.Os}}' 2>$null)"
+}
+
+# Windows: starts an installed Docker Desktop that is not running, switches it
+# to Linux containers when needed, and waits for the engine. Returns the
+# final check.
+function Start-DockerDesktop([object] $Check, [int] $TimeoutSeconds) {
+    $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    if (-not $IsWindows -or -not (Test-Path -LiteralPath $desktop) -or $Check.Detail -eq 'not installed') { return $Check }
+    if ($Check.Detail -like '*windows containers') {
+        Write-Host 'Switching Docker Desktop to Linux containers ...'
+        & (Join-Path $env:ProgramFiles 'Docker\Docker\DockerCli.exe') -SwitchLinuxEngine
+    }
+    elseif (-not (Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue)) {
+        Write-Host 'Starting Docker Desktop ...'
+        Start-Process -FilePath $desktop
+    }
+    Write-Host "Waiting up to $TimeoutSeconds s for the Docker engine (accept Docker Desktop's terms if it asks on first start) " -NoNewline
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    do {
+        Start-Sleep -Seconds 5
+        Write-Host '.' -NoNewline
+        $Check = Get-DockerCheck
+    } until ($Check.Ok -or [DateTime]::UtcNow -gt $deadline)
+    Write-Host ''
+    $Check
 }
 
 function Get-MiseCheck {
@@ -123,6 +153,7 @@ try {
     }
     if (-not $SkipInfra) {
         $docker = Get-DockerCheck
+        if (-not $docker.Ok) { $docker = Start-DockerDesktop $docker $DockerWaitSeconds }
         if (-not $docker.Ok) {
             Write-Report @($docker)
             throw ("Docker is not ready ($($docker.Detail)): $($docker.Fix). The dependencies are installed; " +

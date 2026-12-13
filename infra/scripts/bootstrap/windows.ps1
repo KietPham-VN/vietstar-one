@@ -9,6 +9,8 @@
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
+# A failed step prints one line, not a PowerShell stack trace.
+trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $forward = @($args | ForEach-Object { "$_" })
 $checkOnly = $forward -contains '-CheckOnly'
@@ -226,8 +228,11 @@ try {
             [Environment]::SetEnvironmentVariable('Path', (@($shims) + @("$userPath" -split ';' | Where-Object { $_ }) -join ';'), 'User')
             Write-Host "Added $shims to your user PATH (new terminals pick it up)."
         }
-        Invoke-Native 'Developer setup (infra/scripts/setup.ps1)' mise (@('exec', '--', 'pwsh', '-NoLogo', '-NoProfile', '-File', 'infra/scripts/setup.ps1') + $forward)
-        exit 0
+        # setup.ps1 reports its own failures.
+        Write-Host ''
+        Write-Host '==> Developer setup (infra/scripts/setup.ps1)' -ForegroundColor Cyan
+        & mise exec -- pwsh -NoLogo -NoProfile -File infra/scripts/setup.ps1 @forward
+        exit $LASTEXITCODE
     }
 
     # task doctor: report with any PowerShell 7, without installing anything.
