@@ -21,6 +21,10 @@ export default defineConfig({
       'apps/worker/**',
       'contracts/**',
       'crates/**',
+      // The .NET solution follows .editorconfig and dotnet format; NuGet owns its lock files.
+      'src/**',
+      'artifacts/**',
+      'docker/**',
       'deploy/**',
       'docs/**',
       'infra/**',
