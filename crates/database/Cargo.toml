@@ -9,5 +9,6 @@ chrono = "0.4.46"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "rust_decimal", "json", "migrate", "macros"] }
 thiserror = "2.0.21"
 tracing = "0.1.44"
-uuid = "1.29.3"
+uuid = { version = "1.29.3", features = ["v7"] }
 vietstar-application = { path = "../application" }
+vietstar-shared-kernel = { path = "../shared-kernel" }

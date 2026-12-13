@@ -307,17 +307,13 @@ pub(crate) async fn audit(
 ) -> Result<(), ApplicationError> {
     append_audit(
         tx,
-        &AuditRecord {
-            id: Uuid::now_v7(),
-            request_id: context.request_id.as_uuid(),
-            correlation_id: context.correlation_id.as_uuid(),
-            causation_id: context.causation_id.map(|id| id.as_uuid()),
-            actor_id: staff(context).ok(),
+        &AuditRecord::new(
+            context,
+            staff(context).ok(),
             action,
             resource_type,
             resource_id,
-            occurred_at: chrono::Utc::now(),
-        },
+        ),
     )
     .await
     .map_err(database)

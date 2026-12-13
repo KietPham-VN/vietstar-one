@@ -183,17 +183,13 @@ pub async fn submit(
         }
         append_audit(
             tx,
-            &AuditRecord {
-                id: uuid::Uuid::now_v7(),
-                request_id: request.request_id.as_uuid(),
-                correlation_id: request.correlation_id.as_uuid(),
-                causation_id: request.causation_id.map(|id| id.as_uuid()),
-                actor_id: Some(principal.as_uuid()),
-                action: Increment::NAME,
-                resource_type: "fixture",
-                resource_id: command.id.as_uuid(),
-                occurred_at: chrono::Utc::now(),
-            },
+            &AuditRecord::new(
+                request,
+                Some(principal.as_uuid()),
+                Increment::NAME,
+                "fixture",
+                command.id.as_uuid(),
+            ),
         )
         .await?;
         complete(

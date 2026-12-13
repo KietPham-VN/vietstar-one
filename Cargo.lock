@@ -3259,6 +3259,7 @@ dependencies = [
  "tracing",
  "uuid",
  "vietstar-application",
+ "vietstar-shared-kernel",
 ]
 
 [[package]]

@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Postgres, Transaction, migrate::Migrator};
 use tracing::Instrument;
 use uuid::Uuid;
+use vietstar_shared_kernel::ExecutionContext;
 
 pub mod error;
 
@@ -94,6 +95,30 @@ pub struct AuditRecord<'a> {
     pub resource_type: &'a str,
     pub resource_id: Uuid,
     pub occurred_at: DateTime<Utc>,
+}
+
+impl<'a> AuditRecord<'a> {
+    /// A record of `action` on a resource, made now for the request in
+    /// `context`. The module decides who the actor is.
+    pub fn new(
+        context: &ExecutionContext,
+        actor_id: Option<Uuid>,
+        action: &'a str,
+        resource_type: &'a str,
+        resource_id: Uuid,
+    ) -> Self {
+        Self {
+            id: Uuid::now_v7(),
+            request_id: context.request_id.as_uuid(),
+            correlation_id: context.correlation_id.as_uuid(),
+            causation_id: context.causation_id.map(|id| id.as_uuid()),
+            actor_id,
+            action,
+            resource_type,
+            resource_id,
+            occurred_at: Utc::now(),
+        }
+    }
 }
 
 /// Appends audit metadata through the caller's transaction.
