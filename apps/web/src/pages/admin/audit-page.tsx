@@ -8,7 +8,6 @@ import {
   Button,
   buttonClasses,
   Code,
-  CursorPagination,
   createAppColumnHelper,
   DataTable,
   EmptyState,
@@ -17,8 +16,9 @@ import {
   SearchInput,
 } from '@vietstar/ui'
 import { Search, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CursorFooter } from '../../components/cursor-footer'
 import { DateTime } from '../../components/identity-labels'
 import { QueryState } from '../../components/states'
 
@@ -43,20 +43,14 @@ export function AuditPage(): JSX.Element {
 
 function AuditTable({ resourceId }: { resourceId: string | undefined }) {
   const { t } = useTranslation()
-  const [pageIndex, setPageIndex] = useState(0)
   const records = useInfiniteQuery(
     AuditService.method.listAuditRecords,
     { pageSize: PAGE_SIZE, pageToken: '', resourceId: resourceId ?? '' },
     { pageParamKey: 'pageToken', getNextPageParam: (last) => last.nextPageToken || undefined },
   )
-  const pages = records.data?.pages ?? []
-  const rows = pages[pageIndex]?.records ?? NO_RECORDS
-  const hasNext = pageIndex < pages.length - 1 || Boolean(records.hasNextPage)
+  const pages = useCursorPages(records)
+  const rows = pages.page?.records ?? NO_RECORDS
 
-  async function next() {
-    if (pageIndex >= pages.length - 1) await records.fetchNextPage()
-    setPageIndex((index) => index + 1)
-  }
 
   const columns: AppColumns<AuditRecord> = useMemo(
     () =>
@@ -101,25 +95,7 @@ function AuditTable({ resourceId }: { resourceId: string | undefined }) {
           data={rows}
           getRowId={(row) => row.id}
           empty={<EmptyState title={t('audit.empty')} />}
-          footer={
-            (pageIndex > 0 || hasNext) && (
-              <CursorPagination
-                page={pageIndex + 1}
-                hasPrevious={pageIndex > 0}
-                hasNext={hasNext}
-                busy={records.isFetchingNextPage}
-                onPrevious={() => setPageIndex((index) => Math.max(0, index - 1))}
-                onNext={() => void next()}
-                pageSize={PAGE_SIZE}
-                labels={{
-                  page: t('ui.pagination.page'),
-                  previous: t('ui.pagination.previous'),
-                  next: t('ui.pagination.next'),
-                  rowsPerPage: t('ui.pagination.rowsPerPage'),
-                }}
-              />
-            )
-          }
+          footer={<CursorFooter pages={pages} rowCount={rows.length} pageSize={PAGE_SIZE} />}
         />
       </QueryState>
     </>
@@ -169,3 +145,4 @@ function AuditFilter({ resourceId, summary }: { resourceId: string; summary?: st
     </form>
   )
 }
+import { useCursorPages } from '../../lib/cursor-pages'

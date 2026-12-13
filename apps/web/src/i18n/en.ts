@@ -311,6 +311,7 @@ export const en: TranslationShape = {
       previous: 'Previous',
       next: 'Next',
       rowsPerPage: 'Rows per page',
+      nextFailed: 'The next page could not be loaded',
     },
     session: {
       expiredTitle: 'Your session has expired',

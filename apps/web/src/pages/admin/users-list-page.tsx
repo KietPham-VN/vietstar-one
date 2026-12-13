@@ -10,7 +10,6 @@ import {
   Button,
   buttonClasses,
   Code,
-  CursorPagination,
   createAppColumnHelper,
   DataTable,
   EmptyState,
@@ -23,10 +22,12 @@ import {
 import { Plus, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CursorFooter } from '../../components/cursor-footer'
 import { useCan } from '../../auth/current-user-context'
 import { DateTime, StatusBadge } from '../../components/identity-labels'
 import { QueryState } from '../../components/states'
 import { statusKey } from '../../lib/labels'
+import { useCursorPages } from '../../lib/cursor-pages'
 import { P } from '../../lib/permissions'
 
 const USER_STATUS_FILTERS = {
@@ -78,7 +79,6 @@ function UsersTable({
   onPageSizeChange: (size: number) => void
 }) {
   const { t } = useTranslation()
-  const [pageIndex, setPageIndex] = useState(0)
   const users = useInfiniteQuery(
     UserService.method.listUsers,
     {
@@ -89,14 +89,9 @@ function UsersTable({
     },
     { pageParamKey: 'pageToken', getNextPageParam: (last) => last.nextPageToken || undefined },
   )
-  const pages = users.data?.pages ?? []
-  const rows = pages[pageIndex]?.users ?? NO_USERS
-  const hasNext = pageIndex < pages.length - 1 || Boolean(users.hasNextPage)
+  const pages = useCursorPages(users)
+  const rows = pages.page?.users ?? NO_USERS
 
-  async function next() {
-    if (pageIndex >= pages.length - 1) await users.fetchNextPage()
-    setPageIndex((index) => index + 1)
-  }
 
   const columns: AppColumns<User> = useMemo(
     () =>
@@ -147,27 +142,7 @@ function UsersTable({
           data={rows}
           getRowId={(row) => row.id}
           empty={<EmptyState title={t('users.empty')} />}
-          footer={
-            (pageIndex > 0 || hasNext || rows.length > 0) && (
-              <CursorPagination
-                page={pageIndex + 1}
-                hasPrevious={pageIndex > 0}
-                hasNext={hasNext}
-                busy={users.isFetchingNextPage}
-                onPrevious={() => setPageIndex((index) => Math.max(0, index - 1))}
-                onNext={() => void next()}
-                pageSize={pageSize}
-                pageSizeOptions={PAGE_SIZES}
-                onPageSizeChange={onPageSizeChange}
-                labels={{
-                  page: t('ui.pagination.page'),
-                  previous: t('ui.pagination.previous'),
-                  next: t('ui.pagination.next'),
-                  rowsPerPage: t('ui.pagination.rowsPerPage'),
-                }}
-              />
-            )
-          }
+          footer={<CursorFooter pages={pages} rowCount={rows.length} pageSize={pageSize} pageSizeOptions={PAGE_SIZES} onPageSizeChange={onPageSizeChange} />}
         />
       </QueryState>
     </>

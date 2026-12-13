@@ -312,6 +312,7 @@ export const vi = {
       previous: 'Trước',
       next: 'Sau',
       rowsPerPage: 'Số dòng mỗi trang',
+      nextFailed: 'Không tải được trang tiếp theo',
     },
     session: {
       expiredTitle: 'Phiên làm việc đã hết hạn',

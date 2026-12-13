@@ -10,7 +10,6 @@ import {
   Button,
   buttonClasses,
   Code,
-  CursorPagination,
   createAppColumnHelper,
   DataTable,
   EmptyState,
@@ -23,6 +22,7 @@ import {
 import { ImageOff, Plus, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CursorFooter } from '../../components/cursor-footer'
 import { useCan } from '../../auth/current-user-context'
 import { ProductStatusBadge } from '../../components/catalog/product-status'
 import { DateTime } from '../../components/identity-labels'
@@ -37,6 +37,7 @@ import {
   STATUS_LIST,
   type StatusCode,
 } from '../../lib/catalog'
+import { useCursorPages } from '../../lib/cursor-pages'
 import { P } from '../../lib/permissions'
 
 const helper = createAppColumnHelper<ProductSummary>()
@@ -88,7 +89,6 @@ function ProductsTable({
   onPageSizeChange: (size: number) => void
 }) {
   const { t, i18n } = useTranslation()
-  const [pageIndex, setPageIndex] = useState(0)
   const products = useInfiniteQuery(
     ProductService.method.listProducts,
     {
@@ -100,15 +100,10 @@ function ProductsTable({
     },
     { pageParamKey: 'pageToken', getNextPageParam: (last) => last.nextPageToken || undefined },
   )
-  const pages = products.data?.pages ?? []
-  const rows = pages[pageIndex]?.products ?? NO_PRODUCTS
-  const hasNext = pageIndex < pages.length - 1 || Boolean(products.hasNextPage)
+  const pages = useCursorPages(products)
+  const rows = pages.page?.products ?? NO_PRODUCTS
   const filtered = Boolean(q || status || category)
 
-  async function next() {
-    if (pageIndex >= pages.length - 1) await products.fetchNextPage()
-    setPageIndex((index) => index + 1)
-  }
 
   const columns: AppColumns<ProductSummary> = useMemo(
     () =>
@@ -174,27 +169,7 @@ function ProductsTable({
           data={rows}
           getRowId={(row) => row.id}
           empty={<EmptyState title={filtered ? t('catalog.list.emptyFiltered') : t('catalog.list.empty')} />}
-          footer={
-            (pageIndex > 0 || hasNext || rows.length > 0) && (
-              <CursorPagination
-                page={pageIndex + 1}
-                hasPrevious={pageIndex > 0}
-                hasNext={hasNext}
-                busy={products.isFetchingNextPage}
-                onPrevious={() => setPageIndex((index) => Math.max(0, index - 1))}
-                onNext={() => void next()}
-                pageSize={pageSize}
-                pageSizeOptions={PAGE_SIZES}
-                onPageSizeChange={onPageSizeChange}
-                labels={{
-                  page: t('ui.pagination.page'),
-                  previous: t('ui.pagination.previous'),
-                  next: t('ui.pagination.next'),
-                  rowsPerPage: t('ui.pagination.rowsPerPage'),
-                }}
-              />
-            )
-          }
+          footer={<CursorFooter pages={pages} rowCount={rows.length} pageSize={pageSize} pageSizeOptions={PAGE_SIZES} onPageSizeChange={onPageSizeChange} />}
         />
       </QueryState>
     </>

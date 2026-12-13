@@ -59,6 +59,8 @@ interface QueryLike {
   isError: boolean
   error: unknown
   refetch: () => unknown
+  /** Infinite queries: only loading a further page failed; the loaded pages stay. */
+  isFetchNextPageError?: boolean
 }
 
 /**
@@ -84,6 +86,6 @@ export function QueryState({
     if (loading) return <>{loading}</>
     return skeleton ? <TableSkeleton label={t('common.loading')} columns={skeleton.columns} rows={skeleton.rows} /> : <LoadingState />
   }
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} compact={compact} />
+  if (query.isError && !query.isFetchNextPageError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} compact={compact} />
   return <>{children}</>
 }
