@@ -41,12 +41,16 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
 COPY contracts/proto contracts/proto
 COPY src src
 ARG VERSION=0.1.0
+ARG TARGETARCH=amd64
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
     for project in Server Worker Admin; do \
       dotnet publish "src/Vietstar.$project/Vietstar.$project.csproj" -c Release --no-restore \
         -p:Version="$VERSION" -p:DebugType=none -o /out || exit 1; \
     done \
     && rm -f /out/*.xml \
+    # Native libraries (ImageMagick) for the image's platform only: about 200 MB of other platforms' builds.
+    && case "$TARGETARCH" in amd64) keep=linux-x64 ;; arm64) keep=linux-arm64 ;; *) echo "unsupported $TARGETARCH"; exit 1 ;; esac \
+    && find /out/runtimes -mindepth 1 -maxdepth 1 ! -name "$keep" -exec rm -rf {} + \
     && chmod -R a=rX,u+w /out
 
 FROM ${RUNTIME_IMAGE}

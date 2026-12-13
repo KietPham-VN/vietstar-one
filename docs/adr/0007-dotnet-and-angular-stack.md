@@ -46,7 +46,7 @@ and what is deliberately left out. Exact versions, sources and licences are in
   - The backend keeps robots, sitemaps, media and health.
 - **Runtime image.** `mcr.microsoft.com/dotnet/aspnet:11.0.1-azurelinux3.0-distroless`: no shell, non-root
   (UID 1654), pinned by digest.
-  - The image measures 227 MB, against 85 MB for the Rust distroless image.
+  - The image measures 290 MB with ImageMagick for one platform, against 85 MB for the Rust distroless image.
   - Idle server memory measured 36 MiB.
 
 ## Left out
