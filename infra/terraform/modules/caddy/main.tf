@@ -1,11 +1,3 @@
-terraform {
-  required_providers {
-    docker = {
-      source = "kreuzwerker/docker"
-    }
-  }
-}
-
 locals {
   # Pinned in one place: infra/config/images.json (task check:architecture
   # verifies the copies that cannot read it).

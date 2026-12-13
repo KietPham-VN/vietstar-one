@@ -1,11 +1,3 @@
-terraform {
-  required_providers {
-    docker = {
-      source = "kreuzwerker/docker"
-    }
-  }
-}
-
 # The release image: server, worker and operator CLI from one commit.
 resource "docker_image" "release" {
   name         = var.image

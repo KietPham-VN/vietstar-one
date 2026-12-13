@@ -25,17 +25,16 @@ module "network" {
 }
 
 module "postgres" {
-  source          = "../../modules/postgres"
-  name_prefix     = var.name_prefix
-  network_name    = module.network.name
-  labels          = local.labels
-  host_ip         = "127.0.0.1"
-  host_port       = null # reachable only on the demo network
-  database        = var.postgres_database
-  user            = var.postgres_user
-  password        = var.postgres_password
-  memory          = var.postgres_memory
-  max_connections = 30
+  source       = "../../modules/postgres"
+  name_prefix  = var.name_prefix
+  network_name = module.network.name
+  labels       = local.labels
+  host_ip      = "127.0.0.1"
+  host_port    = null # reachable only on the demo network
+  database     = var.postgres_database
+  user         = var.postgres_user
+  password     = var.postgres_password
+  memory       = var.postgres_memory
 }
 
 module "garage" {

@@ -145,24 +145,49 @@ variable "worker_memory" {
 variable "postgres_password" {
   type      = string
   sensitive = true
+
+  validation {
+    condition     = length(var.postgres_password) >= 16 && !can(regex("[\r\n\u0000]", var.postgres_password))
+    error_message = "The PostgreSQL password must contain at least 16 characters and no line breaks or NUL bytes."
+  }
 }
 
 variable "garage_rpc_secret" {
   type      = string
   sensitive = true
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{64}$", var.garage_rpc_secret))
+    error_message = "The Garage RPC secret must be 64 lowercase hexadecimal characters."
+  }
 }
 
 variable "garage_admin_token" {
   type      = string
   sensitive = true
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{64}$", var.garage_admin_token))
+    error_message = "The Garage admin token must be 64 lowercase hexadecimal characters."
+  }
 }
 
 variable "garage_access_key" {
   type      = string
   sensitive = true
+
+  validation {
+    condition     = can(regex("^GK[0-9a-f]{32}$", var.garage_access_key))
+    error_message = "The Garage access key must start with GK followed by 32 lowercase hexadecimal characters."
+  }
 }
 
 variable "garage_secret_key" {
   type      = string
   sensitive = true
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{64}$", var.garage_secret_key))
+    error_message = "The Garage S3 secret must be 64 lowercase hexadecimal characters."
+  }
 }

@@ -1,11 +1,3 @@
-terraform {
-  required_providers {
-    docker = {
-      source = "kreuzwerker/docker"
-    }
-  }
-}
-
 # Optional Cloudflare Tunnel connector for a future public website. Disabled
 # unless a tunnel token is supplied; the tunnel, its ingress rules and DNS
 # live in Cloudflare (see infra/terraform/environments/cloudflare-tunnel).
