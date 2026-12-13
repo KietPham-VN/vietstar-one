@@ -45,7 +45,7 @@ public sealed partial class KeycloakRealm : IAsyncDisposable
         {
             ["VIETSTAR_KEYCLOAK_REALM"] = realm.Name,
             ["VIETSTAR_KEYCLOAK_SSL_REQUIRED"] = "none",
-            ["VIETSTAR_SMTP_HOST"] = "host.docker.internal",
+            ["VIETSTAR_SMTP_HOST"] = KeycloakServer.Current.HostAlias,
             ["VIETSTAR_SMTP_PORT"] = realm.Smtp.Port.ToString(global::System.Globalization.CultureInfo.InvariantCulture),
             ["VIETSTAR_SMTP_FROM"] = "no-reply@vietstar.test",
             ["VIETSTAR_SMTP_STARTTLS"] = "false",
@@ -53,7 +53,7 @@ public sealed partial class KeycloakRealm : IAsyncDisposable
             ["VIETSTAR_OIDC_CLIENT_SECRET"] = realm.WebClientSecret,
             ["VIETSTAR_KEYCLOAK_PROVISIONER_SECRET"] = realm.ProvisionerSecret,
             ["VIETSTAR_PUBLIC_URL"] = $"http://127.0.0.1:{realm.AppPort}",
-            ["VIETSTAR_BACKCHANNEL_LOGOUT_URL"] = $"http://host.docker.internal:{realm.AppPort}/api/auth/backchannel-logout",
+            ["VIETSTAR_BACKCHANNEL_LOGOUT_URL"] = $"http://{KeycloakServer.Current.HostAlias}:{realm.AppPort}/api/auth/backchannel-logout",
         };
         var json = Fill(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "realm", "vietstar.json"), cancellationToken), values);
         using var response = await realm.AdminAsync(HttpMethod.Post, "admin/realms", JsonNode.Parse(json), cancellationToken);

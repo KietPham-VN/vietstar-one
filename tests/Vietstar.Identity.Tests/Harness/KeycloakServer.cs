@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 
 namespace Vietstar.Identity.Tests.Harness;
@@ -18,16 +19,24 @@ public sealed class KeycloakServer
     private static readonly Lazy<Task<KeycloakServer>> Shared = new(StartAsync);
     private static KeycloakServer? _current;
 
-    private KeycloakServer(Uri url, string username, string password)
+    private KeycloakServer(Uri url, string username, string password, string hostAlias)
     {
         Url = url;
         Username = username;
         Password = password;
+        HostAlias = hostAlias;
     }
 
     public Uri Url { get; }
     public string Username { get; }
     public string Password { get; }
+
+    /// <summary>
+    /// The name under which Keycloak reaches the tests' listeners on loopback (SMTP sink, back-channel logout):
+    /// <c>host.docker.internal</c> with Docker Desktop; <c>127.0.0.1</c> on Linux, where the container shares the
+    /// host's network (host.docker.internal would be the bridge address, which loopback listeners do not answer).
+    /// </summary>
+    public string HostAlias { get; }
 
     /// <summary>The started server; <see cref="InstanceAsync"/> must have completed first.</summary>
     public static KeycloakServer Current => _current ?? throw new InvalidOperationException("The test Keycloak has not been started.");
@@ -42,7 +51,8 @@ public sealed class KeycloakServer
             return new KeycloakServer(
                 new Uri(configured.TrimEnd('/') + "/"),
                 Environment.GetEnvironmentVariable("VIETSTAR_TEST_KEYCLOAK_ADMIN_USERNAME") ?? throw new InvalidOperationException("VIETSTAR_TEST_KEYCLOAK_ADMIN_USERNAME"),
-                Environment.GetEnvironmentVariable("VIETSTAR_TEST_KEYCLOAK_ADMIN_PASSWORD") ?? throw new InvalidOperationException("VIETSTAR_TEST_KEYCLOAK_ADMIN_PASSWORD"));
+                Environment.GetEnvironmentVariable("VIETSTAR_TEST_KEYCLOAK_ADMIN_PASSWORD") ?? throw new InvalidOperationException("VIETSTAR_TEST_KEYCLOAK_ADMIN_PASSWORD"),
+                Environment.GetEnvironmentVariable("VIETSTAR_TEST_KEYCLOAK_HOST_ALIAS") ?? "host.docker.internal");
         }
 
         var name = $"vietstar-identity-tests-{Environment.ProcessId}-{RandomNumberGenerator.GetHexString(6, lowercase: true)}";
@@ -54,14 +64,19 @@ public sealed class KeycloakServer
             File.SetUnixFileMode(directory.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         var config = Path.Combine(directory.FullName, "keycloak.conf");
+        // Docker Desktop forwards host.docker.internal to the host's loopback; plain Docker on Linux does not.
+        var hostNetwork = OperatingSystem.IsLinux();
+        var port = hostNetwork ? IdentityHost.FreePort() : 8080;
         await File.WriteAllTextAsync(config, $"bootstrap-admin-username={username}\nbootstrap-admin-password={password}\n").ConfigureAwait(false);
         try
         {
-            await DockerAsync(["create", "--name", name, "--label", "io.vietstar-one.purpose=migration-tests",
-                // The realms send mail to the tests' SMTP sink on the host.
-                "--add-host", "host.docker.internal:host-gateway",
-                "-p", "127.0.0.1::8080", Image,
-                "--config-file=/opt/keycloak/conf/vietstar-test.conf", "start-dev", "--http-port", "8080",
+            string[] network = hostNetwork
+                ? ["--network", "host"]
+                : ["--add-host", "host.docker.internal:host-gateway", "-p", $"127.0.0.1::{port}"];
+            await DockerAsync(["create", "--name", name, "--label", "io.vietstar-one.purpose=migration-tests", .. network, Image,
+                "--config-file=/opt/keycloak/conf/vietstar-test.conf", "start-dev",
+                // Loopback only, also with the host's network.
+                "--http-host", hostNetwork ? "127.0.0.1" : "0.0.0.0", "--http-port", port.ToString(CultureInfo.InvariantCulture),
                 // As in production: imported legacy Argon2id hashes are verified without rehashing.
                 "--spi-password-hashing--argon2--memory=19456",
                 "--spi-password-hashing--argon2--iterations=2",
@@ -76,8 +91,10 @@ public sealed class KeycloakServer
             directory.Delete(recursive: true);
         }
 
-        var port = (await DockerAsync(["port", name, "8080/tcp"]).ConfigureAwait(false)).Trim().Split('\n')[0].Trim();
-        var server = new KeycloakServer(new Uri($"http://{port}/"), username, password);
+        var address = hostNetwork
+            ? $"127.0.0.1:{port}"
+            : (await DockerAsync(["port", name, "8080/tcp"]).ConfigureAwait(false)).Trim().Split('\n')[0].Trim();
+        var server = new KeycloakServer(new Uri($"http://{address}/"), username, password, hostNetwork ? "127.0.0.1" : "host.docker.internal");
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         var deadline = DateTime.UtcNow.AddMinutes(3);
         while (true)
