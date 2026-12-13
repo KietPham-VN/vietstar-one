@@ -29,12 +29,12 @@
       "reason": "Pre-05.4 baseline; decomposed in B12 (test layout)"
     },
     "infra/scripts/demo.ps1": {
-      "lines": 1195,
-      "reason": "Pre-05.4 baseline (1076) plus the D2 restore staging and fail-closed recovery and the D12 operation lock; decomposed in B11 (script library)"
+      "lines": 739,
+      "reason": "Decomposed in B11 (1195 to 739): shared helpers in lib/, backup and restore in demo/backup.ps1, Tailscale in demo/tailscale.ps1. What remains is parameters, instance state, plan safety, lifecycle actions, smoke test and dispatch, which share the script state"
     },
     "infra/scripts/local.ps1": {
-      "lines": 952,
-      "reason": "Pre-05.4 baseline (984) less the owner-only file helpers moved to lib/private-files.ps1 (D11); decomposed in B11 (script library)"
+      "lines": 516,
+      "reason": "Decomposed in B11 (952 to 516): shared helpers in lib/, PostgreSQL in local/postgres.ps1, Garage backup in local/garage-backup.ps1. What remains is parameters, plan safety, stack lifecycle and dispatch"
     }
   },
   "publicSurface": {
