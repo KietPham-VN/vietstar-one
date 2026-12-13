@@ -52,6 +52,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $demoDir = Join-Path $root 'infra/terraform/environments/demo'
+. (Join-Path $PSScriptRoot 'lib/redaction.ps1')
 $stateBase = if ($env:VIETSTAR_DEMO_STATE_DIR) { $env:VIETSTAR_DEMO_STATE_DIR } else {
     Join-Path $HOME '.local/state/vietstar-one/demo' }
 $stateBase = [IO.Path]::GetFullPath($stateBase)
@@ -593,15 +594,23 @@ function Invoke-Status {
     }
 }
 
+# `demo logs` masks the instance's generated secrets and common credential
+# shapes (audit defect D12); see lib/redaction.ps1.
+function Get-LogRedactor {
+    $secrets = Read-Json $secretsFile
+    New-LogRedactor @($secrets.PSObject.Properties | ForEach-Object { "$($_.Value)" })
+}
+
 function Invoke-Logs {
     Assert-Initialized
     $state = Get-State
+    $redact = Get-LogRedactor
     $targets = if ($Service) {
         if ($Service -eq 'test-mailbox') { @("$prefix-test-mailbox") } else { @($state.containers.value[$Service]) }
     } else { @($services | ForEach-Object { $state.containers.value[$_] }) }
     foreach ($name in $targets) {
         Write-Host "==> $name"
-        & docker @dockerArgs logs --tail $Tail --timestamps $name 2>&1
+        & docker @dockerArgs logs --tail $Tail --timestamps $name 2>&1 | ForEach-Object { & $redact "$_" }
     }
 }
 
@@ -1337,6 +1346,25 @@ function Invoke-TailscaleDoctor {
 }
 
 # --- Dispatch ---------------------------------------------------------------------------
+
+# Actions that change the instance hold an exclusive per-instance lock for
+# their whole run, so a deploy, backup, restore or stop cannot interleave
+# with another one (audit defect D12). Read-only actions do not take it. The
+# operating system releases the lock when the process ends, also on a crash.
+$exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'deploy', 'rollback', 'backup',
+    'restore', 'restore-verify', 'smoke', 'remove-instance', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
+$operationLock = $null
+if ($Action -in $exclusive) {
+    if ($Action -eq 'init') { New-PrivateDirectory $stateBase }
+    if (-not (Test-Path -LiteralPath $stateBase)) { throw "Instance '$Instance' is not initialized. Run task demo:init first." }
+    Assert-PrivateDirectory $stateBase
+    $lockFile = Join-Path $stateBase "$Instance.lock"
+    try {
+        $operationLock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch [IO.IOException] {
+        throw "Another DEMO operation is running for instance '$Instance' (lock $lockFile). Wait for it to finish; the lock is released when that process exits."
+    }
+}
 
 if ($Action -notin @('tailscale-status')) { Select-DockerEndpoint }
 switch ($Action) {

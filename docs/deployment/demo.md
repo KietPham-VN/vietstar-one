@@ -104,7 +104,7 @@ Revoke the token on GitHub when it is no longer needed.
 | Task | What it does |
 |---|---|
 | `demo:status` | Containers, health, memory and CPU |
-| `demo:logs -- [-Service server] [-Tail 200]` | Recent logs (Caddy access logs have tokens removed) |
+| `demo:logs -- [-Service server] [-Tail 200]` | Recent logs with the instance's generated secrets, URL passwords, bearer tokens, session cookies and password/secret/token assignments masked (best effort: review before sharing) |
 | `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected |
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
@@ -112,6 +112,8 @@ Revoke the token on GitHub when it is no longer needed.
 | `demo:history` | Deployments and rollbacks with image IDs and revisions |
 | `demo:migrate-status -- [-Image ref]` | Compare the schema with an image's migrations |
 | `demo:tailscale:status` | Serve/Funnel mappings (peer names omitted) |
+
+Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
 
 ### Upgrading
 
