@@ -38,6 +38,11 @@ function Get-MiseCheck {
     if (-not (Get-Command mise -CommandType Application -ErrorAction SilentlyContinue)) {
         return New-SetupCheck 'mise tools' $false 'mise is not installed' 'task setup'
     }
+    $minimum = Get-MiseMinimumVersion (Get-Content -LiteralPath (Join-Path $root 'mise.toml') -Raw)
+    $version = "$(mise --version 2>$null)"
+    if ($minimum -and -not (Test-MinimumVersion $version $minimum)) {
+        return New-SetupCheck 'mise tools' $false "mise $(($version -split '\s+')[0]) is older than $minimum" 'task setup (updates mise)'
+    }
     $output = @(& mise ls --current --missing 2>&1 | ForEach-Object { "$_" })
     if ($LASTEXITCODE -ne 0) {
         return New-SetupCheck 'mise tools' $false "mise could not read mise.toml: $($output | Select-Object -First 1)" 'task setup (trusts mise.toml and installs the tools)'
@@ -58,6 +63,16 @@ function Get-RustCheck {
     New-SetupCheck 'Rust toolchain' $true "$channel (rust-toolchain.toml)"
 }
 
+function Get-RustLinkCheck {
+    $failure = Invoke-RustLinkProbe
+    if (-not $failure) { return New-SetupCheck 'Rust linker' $true 'an empty program compiles and links' }
+    $hint = if ($IsWindows) { "Visual Studio Installer: add 'Desktop development with C++' (on ARM64 also 'MSVC ARM64 build tools')" }
+    elseif ($IsMacOS) { 'xcode-select --install' } else { 'install a C compiler, e.g. sudo apt install build-essential' }
+    $lines = @($failure -split "\r?\n")
+    $detail = @($lines | Where-Object { $_ -match 'error' }) + $lines | Select-Object -First 1
+    New-SetupCheck 'Rust linker' $false $detail $hint
+}
+
 function Get-PlaywrightBrowsersDir {
     if ($env:PLAYWRIGHT_BROWSERS_PATH) { return $env:PLAYWRIGHT_BROWSERS_PATH }
     if ($IsWindows) { return Join-Path $env:LOCALAPPDATA 'ms-playwright' }
@@ -70,7 +85,9 @@ function Get-SetupChecks {
     New-SetupCheck 'Git' $git $(if ($git) { (git --version) } else { 'not installed' }) 'task setup'
     New-SetupCheck 'PowerShell' $true "$($PSVersionTable.PSVersion)"
     Get-MiseCheck
-    Get-RustCheck
+    $rust = Get-RustCheck
+    $rust
+    if ($rust.Ok) { Get-RustLinkCheck }
     $packages = Test-Path -LiteralPath (Join-Path $root 'node_modules')
     New-SetupCheck 'Bun packages' $packages $(if ($packages) { 'node_modules present' } else { 'not installed' }) 'task install'
     if (-not $SkipBrowsers) {

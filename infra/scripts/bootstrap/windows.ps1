@@ -12,6 +12,8 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $forward = @($args | ForEach-Object { "$_" })
 $checkOnly = $forward -contains '-CheckOnly'
+. (Join-Path $root 'infra\scripts\lib\setup-checks.ps1')
+$miseMinimum = Get-MiseMinimumVersion (Get-Content -LiteralPath (Join-Path $root 'mise.toml') -Raw)
 
 # winget results that mean the package is in place already.
 $wingetAlreadyInstalled = @(0, [int] 0x8A15002B, [int] 0x8A150061)
@@ -30,11 +32,65 @@ function Update-SessionPath {
     $env:Path = (@($entries | Where-Object { $_ } | Select-Object -Unique) -join ';')
 }
 
-# Rust on Windows links with the MSVC tools of Visual Studio or its Build Tools.
+# Rust on Windows links with link.exe from Visual Studio or its Build Tools,
+# built for the machine's own architecture (rustup installs the native host).
+$msvcArch = if (@($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) -contains 'ARM64') { 'arm64' } else { 'x64' }
+$msvcAdd = @('--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended')
+if ($msvcArch -eq 'arm64') { $msvcAdd += @('--add', 'Microsoft.VisualStudio.Component.VC.Tools.ARM64') }
+$vsInstallerDir = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+
+function Get-VsInstallations([string] $Product = '*') {
+    $vswhere = Join-Path $vsInstallerDir 'vswhere.exe'
+    if (-not (Test-Path -LiteralPath $vswhere)) { return @() }
+    @(& $vswhere -products $Product -property installationPath | Where-Object { $_ })
+}
+
+# Looks for the linker itself: a Visual Studio without the C++ workload, or
+# with x64 tools only on an ARM64 machine, does not count.
 function Test-MsvcTools {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (-not (Test-Path -LiteralPath $vswhere)) { return $false }
-    [bool] (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+    foreach ($installation in Get-VsInstallations) {
+        if (Test-Path (Join-Path $installation "VC\Tools\MSVC\*\bin\Host$msvcArch\$msvcArch\link.exe")) { return $true }
+    }
+    $false
+}
+
+# Adds the C++ workload to installed Build Tools, otherwise installs the Build
+# Tools (next to any Visual Studio edition, whose C++ workload has another
+# name). Returns the installer's exit code.
+function Install-MsvcTools {
+    $existing = @(Get-VsInstallations 'Microsoft.VisualStudio.Product.BuildTools') | Select-Object -First 1
+    if ($existing) {
+        Write-Host "Adding the C++ workload ($msvcArch) to the Build Tools in $existing ..."
+        $arguments = @('modify', '--installPath', "`"$existing`"") + $msvcAdd + @('--passive', '--norestart')
+        return (Start-Process -FilePath (Join-Path $vsInstallerDir 'setup.exe') -ArgumentList $arguments -Verb RunAs -Wait -PassThru).ExitCode
+    }
+    & winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --override "--wait --passive --norestart $($msvcAdd -join ' ')" | Out-Host
+    $LASTEXITCODE
+}
+
+function Test-MiseVersion {
+    if (-not $miseMinimum) { return $true }
+    $ErrorActionPreference = 'Continue'
+    Test-MinimumVersion "$(& mise --version 2>$null)" $miseMinimum
+}
+
+# mise reads the repository's tool registry entries only from $miseMinimum on;
+# an older one cannot resolve tools such as cargo-deny.
+function Update-Mise {
+    if (Test-MiseVersion) { return }
+    $mise = (Get-Command mise -CommandType Application).Source
+    Write-Host ''
+    Write-Host "==> Update mise to $miseMinimum or newer" -ForegroundColor Cyan
+    if ($mise -match '\\WinGet\\' -and (Test-Command winget)) {
+        & winget upgrade --id jdx.mise --exact --source winget | Out-Host
+        Update-SessionPath
+    }
+    else {
+        & mise self-update --yes | Out-Host
+    }
+    if (-not (Test-MiseVersion)) {
+        throw "mise $(& mise --version) is older than $miseMinimum, which mise.toml needs. Update mise (winget upgrade jdx.mise, or mise self-update) and run task setup again."
+    }
 }
 
 function Invoke-Native([string] $Title, [string] $Executable, [string[]] $Arguments) {
@@ -46,12 +102,11 @@ function Invoke-Native([string] $Title, [string] $Executable, [string[]] $Argume
 
 # Order matters: rustup's installer looks for the MSVC tools.
 $prerequisites = @(
-    @{ Name = 'Git'; Test = { Test-Command git }; Id = 'Git.Git'; Extra = @() },
-    @{ Name = 'MSVC C++ build tools'; Test = { Test-MsvcTools }; Id = 'Microsoft.VisualStudio.2022.BuildTools'
-        Extra = @('--override', '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended') },
-    @{ Name = 'rustup'; Test = { Test-Command rustup }; Id = 'Rustlang.Rustup'; Extra = @() },
-    @{ Name = 'mise'; Test = { Test-Command mise }; Id = 'jdx.mise'; Extra = @() },
-    @{ Name = 'Docker Desktop'; Test = { Test-Command docker }; Id = 'Docker.DockerDesktop'; Extra = @() }
+    @{ Name = 'Git'; Test = { Test-Command git }; Id = 'Git.Git' },
+    @{ Name = "MSVC C++ build tools ($msvcArch linker)"; Test = { Test-MsvcTools }; Install = { Install-MsvcTools } },
+    @{ Name = 'rustup'; Test = { Test-Command rustup }; Id = 'Rustlang.Rustup' },
+    @{ Name = 'mise'; Test = { Test-Command mise }; Id = 'jdx.mise' },
+    @{ Name = 'Docker Desktop'; Test = { Test-Command docker }; Id = 'Docker.DockerDesktop' }
 )
 
 Write-Host 'Machine prerequisites' -ForegroundColor Cyan
@@ -62,9 +117,13 @@ foreach ($item in $prerequisites) {
     $mark = if ($present) { 'ok  ' } else { 'MISS' }
     Write-Host ("  {0}  {1}" -f $mark, $item.Name) -ForegroundColor $(if ($present) { 'Green' } else { 'Yellow' })
 }
+if ((Test-Command mise) -and -not (Test-MiseVersion)) {
+    Write-Host "  OLD   mise $(& mise --version) (mise.toml needs $miseMinimum or newer)" -ForegroundColor Yellow
+    if ($checkOnly) { $missing += @{ Name = 'mise update' } }
+}
 
 if ($missing.Count -and $checkOnly) {
-    Write-Host '        -> task setup installs them with winget.'
+    Write-Host '        -> task setup installs and updates them.'
     exit 1
 }
 
@@ -76,11 +135,15 @@ if ($missing.Count) {
     }
     foreach ($item in $missing) {
         Write-Host ''
-        Write-Host "==> Install $($item.Name) (winget $($item.Id))" -ForegroundColor Cyan
-        & winget install --id $item.Id --exact --source winget @($item.Extra)
-        if ($wingetRebootRequired -contains $LASTEXITCODE) { $rebootNeeded = $true }
-        elseif ($wingetAlreadyInstalled -notcontains $LASTEXITCODE) {
-            throw "winget could not install $($item.Name) (exit $LASTEXITCODE). Install it yourself and run task setup again."
+        Write-Host "==> Install $($item.Name)" -ForegroundColor Cyan
+        if ($item.ContainsKey('Install')) { $code = & $item.Install }
+        else {
+            & winget install --id $item.Id --exact --source winget | Out-Host
+            $code = $LASTEXITCODE
+        }
+        if ($wingetRebootRequired -contains $code) { $rebootNeeded = $true }
+        elseif ($wingetAlreadyInstalled -notcontains $code) {
+            throw "Installing $($item.Name) failed (exit $code). Install it yourself and run task setup again."
         }
     }
     Update-SessionPath
@@ -96,7 +159,18 @@ if ($missing.Count) {
 Push-Location $root
 try {
     if (-not $checkOnly) {
+        Update-Mise
         Invoke-Native 'Install the Rust toolchain pinned in rust-toolchain.toml' rustup @('toolchain', 'install')
+        Write-Host ''
+        Write-Host '==> Check that Rust can link a program' -ForegroundColor Cyan
+        $linkError = Invoke-RustLinkProbe
+        if ($linkError) {
+            Write-Host $linkError
+            throw ("Rust cannot link on this machine, so the cargo builds would fail. Open the Visual Studio Installer, choose Modify on your " +
+                "Visual Studio or Build Tools and add 'Desktop development with C++'" +
+                $(if ($msvcArch -eq 'arm64') { " and 'MSVC ARM64 build tools'" } else { '' }) + ', then run task setup again.')
+        }
+        Write-Host 'Rust links.'
         Invoke-Native 'Trust the repository mise.toml' mise @('trust', (Join-Path $root 'mise.toml'))
         Invoke-Native 'Install the tools pinned in mise.toml' mise @('install')
         Invoke-Native 'Refresh the mise shims' mise @('reshim')

@@ -1,3 +1,7 @@
+# Older mise releases cannot resolve every tool below (cargo-deny, for one).
+# CI pins the same version in jdx/mise-action; task setup updates an older mise.
+min_version = "2026.12.0"
+
 [tools]
 buf = "1.76.0"
 bun = "1.4.5"

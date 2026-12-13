@@ -50,10 +50,31 @@ Test-Case 'the pinned Rust channel is read and matched exactly' {
     Assert-Equal $true (Test-RustToolchainListed @('1.100.1') '1.100.1')
 }
 
-Test-Case 'the Windows bootstrap parses in Windows PowerShell 5.1' {
+Test-Case 'the minimum mise version is read from mise.toml' {
+    Assert-Equal '2026.12.0' (Get-MiseMinimumVersion "# note`nmin_version = `"2026.12.0`"`n[tools]")
+    Assert-Equal $null (Get-MiseMinimumVersion "[tools]`nbun = `"1.4.5`"")
+    $pinned = Get-MiseMinimumVersion (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../mise.toml') -Raw)
+    if ($pinned -notmatch '^\d{4}\.\d+\.\d+$') { throw "mise.toml min_version is '$pinned'" }
+    Assert-Equal $true (Test-MinimumVersion '2026.12.0 windows-x64 (2026-12-01)' $pinned)
+    Assert-Equal $false (Test-MinimumVersion '2025.6.1 linux-x64 (2025-06-01)' $pinned)
+}
+
+Test-Case 'the link probe compiles an empty program with the pinned toolchain' {
+    # Only where the pinned toolchain is installed: the probe must not download one.
+    if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { return }
+    $channel = Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../rust-toolchain.toml') -Raw)
+    if (-not (Test-RustToolchainListed @(rustup toolchain list) $channel)) { return }
+    Push-Location (Join-Path $PSScriptRoot '../../..')
+    try { Assert-Equal $null (Invoke-RustLinkProbe) }
+    finally { Pop-Location }
+}
+
+Test-Case 'the Windows bootstrap and its helpers load in Windows PowerShell 5.1' {
     if (-not $IsWindows) { return }
     $bootstrap = Join-Path $PSScriptRoot '../bootstrap/windows.ps1'
-    $probe = "`$e = `$null; [void][Management.Automation.Language.Parser]::ParseFile('$bootstrap', [ref]`$null, [ref]`$e); `$e | ForEach-Object { `$_.Message }"
+    $helpers = Join-Path $PSScriptRoot '../lib/setup-checks.ps1'
+    $probe = "`$e = `$null; [void][Management.Automation.Language.Parser]::ParseFile('$bootstrap', [ref]`$null, [ref]`$e); `$e | ForEach-Object { `$_.Message }; " +
+        "Set-StrictMode -Version 2.0; . '$helpers'; if (-not (Test-MinimumVersion '29.1.0' '28.0') -or (Test-MinimumVersion '2025.1.0' '2026.12.0')) { 'helpers misbehave' }"
     $errors = @(powershell.exe -NoLogo -NoProfile -NonInteractive -Command $probe)
     if ($LASTEXITCODE -ne 0 -or $errors.Count) { throw ($errors -join '; ') }
 }

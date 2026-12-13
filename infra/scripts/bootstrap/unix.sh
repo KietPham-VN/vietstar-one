@@ -65,6 +65,14 @@ if ! have mise; then
   curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
 fi
 
+# An older mise cannot resolve every tool in mise.toml (cargo-deny, for one).
+mise_minimum=$(sed -n 's/^min_version *= *"\([^"]*\)".*/\1/p' mise.toml)
+mise_version=$(mise --version | cut -d' ' -f1)
+if [ -n "$mise_minimum" ] && [ "$(printf '%s\n%s\n' "$mise_minimum" "$mise_version" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" != "$mise_minimum" ]; then
+  step "Update mise $mise_version to $mise_minimum or newer"
+  mise self-update --yes
+fi
+
 step "Install the Rust toolchain pinned in rust-toolchain.toml"
 rustup toolchain install
 step "Trust the repository mise.toml"

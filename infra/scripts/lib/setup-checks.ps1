@@ -1,6 +1,7 @@
-# Pure helpers for infra/scripts/setup.ps1 (task setup and task doctor). They
-# parse tool output and compare versions but run nothing, so
-# infra/scripts/tests/setup.tests.ps1 can test them without the tools.
+# Helpers for infra/scripts/setup.ps1 (task setup and task doctor) and the
+# Windows bootstrap, so they must also run in Windows PowerShell 5.1. Apart
+# from Invoke-RustLinkProbe they only parse tool output and compare versions,
+# so infra/scripts/tests/setup.tests.ps1 tests them without the tools.
 
 # One line of the doctor report. Fix is the command that repairs a failed check.
 function New-SetupCheck([string] $Name, [bool] $Ok, [string] $Detail, [string] $Fix = '') {
@@ -49,4 +50,30 @@ function Get-PinnedRustChannel([string] $ToolchainToml) {
 function Test-RustToolchainListed([string[]] $ToolchainList, [string] $Channel) {
     $pattern = "^$([regex]::Escape($Channel))(-|\s|$)"
     @($ToolchainList | Where-Object { "$_".Trim() -match $pattern }).Count -gt 0
+}
+
+# The oldest mise that understands mise.toml (its min_version), or $null.
+function Get-MiseMinimumVersion([string] $MiseToml) {
+    if ($MiseToml -match '(?m)^\s*min_version\s*=\s*"([^"]+)"') { return $Matches[1] }
+    $null
+}
+
+# Compiles an empty Rust program with the toolchain of the current directory.
+# Returns $null when it links, otherwise rustc's output. Catches a missing or
+# wrong-architecture MSVC linker before a long cargo build fails on it.
+# Unlike the parsers above it runs rustc; it also runs in Windows PowerShell 5.1.
+function Invoke-RustLinkProbe {
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('vietstar-link-' + [guid]::NewGuid().ToString('n'))
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    try {
+        $source = Join-Path $dir 'probe.rs'
+        Set-Content -LiteralPath $source -Value 'fn main() {}' -Encoding Ascii
+        $ErrorActionPreference = 'Continue'
+        $output = @(& rustc $source --out-dir $dir 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -eq 0) { return $null }
+        ($output | Where-Object { $_.Trim() }) -join [Environment]::NewLine
+    }
+    finally {
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
