@@ -63,7 +63,7 @@ break-glass secret and rotate it after use.
 
 ## Permission catalog
 
-The catalog is code (`crates/modules/identity/src/domain.rs`). The server
+The catalog is code (`crates/modules/identity/src/domain/permissions.rs`, one section per module). The server
 synchronizes it at startup, and `task iam:sync-permissions` synchronizes it
 without starting the server. Removed codes are marked deprecated and stop
 authorizing immediately, but they are never deleted, so audit history stays
