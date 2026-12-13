@@ -315,3 +315,18 @@ missing from the dropdown later.
 The React `use()` warning in the log was a symptom of that navigation, not
 the cause. The test now waits for the success notice and a URL that excludes
 `new`; the new catalog test does the same. The application was correct.
+
+A second cause surfaced in Phase 05.4: one full parallel run saw the Users
+link still in the navigation after revocation, while `permission-denied` was
+shown. The confirmation dialog hides the rest of the page from the
+accessibility tree while `RemoveRoleAssignment` runs, so
+`getByRole('link', { name: roleName })` reached zero before the server had
+removed anything. The user page then loaded `GetCurrentUser` with the old
+grants (kept for its 30-second `staleTime`) and `ListUsers` after the commit.
+A trace with the request held for 2 s showed both user-page calls starting
+121 ms and 463 ms into the 2 033 ms removal. The test now waits for the dialog
+to close, which happens only after the server confirmed, and holds the
+request for 1.5 s on every run, so the race is certain rather than
+load-dependent: without the wait it fails 3 out of 3 runs, and with it it
+passed 10 serial and 8 parallel repeats and three full parallel runs (25/25
+each). The application was correct; the server reads grants on every request.
