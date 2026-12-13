@@ -12,6 +12,7 @@ mod queries;
 pub mod secret;
 pub mod session;
 pub mod throttle;
+mod tokens;
 mod views;
 
 pub use admin::*;

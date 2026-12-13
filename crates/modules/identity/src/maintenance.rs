@@ -3,11 +3,11 @@
 
 use crate::{
     audit,
-    auth::consume_tokens,
     domain::{DisplayName, EmailAddress, Permission, UserId, Username},
     password::{Password, PasswordHasher, PasswordRejection},
     policy::database,
     session::{self, RevocationReason},
+    tokens::consume_tokens,
 };
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;

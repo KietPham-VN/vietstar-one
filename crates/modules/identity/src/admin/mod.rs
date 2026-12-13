@@ -11,7 +11,6 @@ use vietstar_database::is_unique_violation;
 
 use crate::{
     AssignmentView, GrantView, Handlers, Identity, RoleView, Tx, UserView, actor_id, audit,
-    auth::{consume_tokens, issue_token},
     domain::{DisplayName, EmailAddress, Permission, Scope, UserId, Username},
     mail::{LinkMail, LinkPurpose},
     policy::{
@@ -20,6 +19,7 @@ use crate::{
         verify_principal,
     },
     session::{self, RevocationReason},
+    tokens::{consume_tokens, issue_token},
     views,
 };
 use chrono::{DateTime, Utc};
