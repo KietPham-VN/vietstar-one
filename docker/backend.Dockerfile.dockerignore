@@ -1,0 +1,18 @@
+# Allow-list: the backend image is built only from tracked .NET sources and the
+# protobuf contracts. Secrets, state, backups and build output never enter it.
+*
+!global.json
+!Directory.Build.props
+!Directory.Build.targets
+!Directory.Packages.props
+!Vietstar.slnx
+!.editorconfig
+!contracts/proto/
+!src/
+
+**/bin
+**/obj
+**/artifacts
+**/.env
+**/.env.*
+**/*.user

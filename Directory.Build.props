@@ -21,6 +21,8 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
+    <!-- The product version, as the legacy Cargo workspace; releases pass -p:Version=<semver>. -->
+    <Version>0.1.0</Version>
     <Company>Vietstar One</Company>
     <Product>Vietstar One</Product>
     <Copyright>Proprietary</Copyright>

@@ -26,7 +26,7 @@ public static class ServerApplication
             // Native gRPC needs HTTP/2 prior knowledge; cleartext Kestrel cannot share it with HTTP/1.1 on one port.
             kestrel.Listen(settings.GrpcAddress, listen => listen.Protocols = HttpProtocols.Http2);
             // gRPC-Web, /api, /media, robots and sitemaps over HTTP/1.1 behind the reverse proxy.
-            kestrel.Listen(settings.HttpAddress, listen => listen.Protocols = HttpProtocols.Http1AndHttp2);
+            kestrel.Listen(settings.HttpAddress, listen => listen.Protocols = HttpProtocols.Http1);
         });
 
         var web = settings.WebSecurity;
