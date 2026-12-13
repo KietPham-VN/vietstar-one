@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Vietstar.Identity;
@@ -12,6 +13,7 @@ namespace Vietstar.Server.Identity;
 internal static class IdentityServer
 {
     public const string Scheme = "keycloak";
+    public const string NoneScheme = "vietstar-none";
 
     public static IServiceCollection AddIdentityServer(this IServiceCollection services, bool production)
     {
@@ -28,7 +30,21 @@ internal static class IdentityServer
         services.AddSingleton<OidcSessionRefresher>();
         services.AddSingleton<IIdentityProviderSessions>(sp => sp.GetRequiredService<OidcSessionRefresher>());
         services.AddSingleton<BackchannelLogout>();
-        services.AddAuthentication().AddOpenIdConnect(Scheme, options => Configure(options, oidc));
+        // The OpenID Connect handler must never be the default scheme. With it as the only scheme, ASP.NET Core picks
+        // it implicitly as the default, the automatically added authentication middleware authenticates every request
+        // with it, and its unset sign-in scheme resolves back to itself: endless recursion (stack overflow). A
+        // non-authenticating default scheme keeps every request, gRPC included, anonymous to the middleware; sessions
+        // are resolved by CallerAuthenticator only.
+        services.AddAuthentication(options =>
+            {
+                options.AddScheme<NoAuthenticationHandler>(NoneScheme, null);
+                options.DefaultScheme = NoneScheme;
+            })
+            .AddOpenIdConnect(Scheme, options =>
+            {
+                Configure(options, oidc);
+                options.SignInScheme = NoneScheme;
+            });
         services.AddSingleton<OidcCallback>();
         return services;
     }
@@ -94,10 +110,39 @@ internal static class IdentityServer
         {
             return app;
         }
-        // Only the auth endpoints see the authentication middleware; gRPC and everything else never redirect.
-        app.UseWhen(static http => http.Request.Path.StartsWithSegments("/api/auth/callback", StringComparison.Ordinal), static branch => branch.UseAuthentication());
+        // The authentication middleware WebApplication adds lets the OpenID Connect handler take /api/auth/callback; every
+        // other request meets only the non-authenticating default scheme, so gRPC and the rest never redirect.
         AuthEndpoints.Map(app);
         return app;
+    }
+}
+
+/// <summary>
+/// The default scheme: authenticates nobody and never redirects (401/403). The OpenID Connect handler names it as its
+/// sign-in scheme, which is never reached because the callback always completes the response itself.
+/// </summary>
+internal sealed class NoAuthenticationHandler : IAuthenticationHandler
+{
+    private HttpContext? _context;
+
+    public Task InitializeAsync(AuthenticationScheme scheme, HttpContext context)
+    {
+        _context = context;
+        return Task.CompletedTask;
+    }
+
+    public Task<AuthenticateResult> AuthenticateAsync() => Task.FromResult(AuthenticateResult.NoResult());
+
+    public Task ChallengeAsync(AuthenticationProperties? properties)
+    {
+        _context!.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    }
+
+    public Task ForbidAsync(AuthenticationProperties? properties)
+    {
+        _context!.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
     }
 }
 

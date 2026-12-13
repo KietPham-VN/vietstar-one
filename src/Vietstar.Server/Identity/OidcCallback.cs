@@ -29,6 +29,14 @@ internal sealed partial class OidcCallback(
         var subject = context.Principal?.FindFirst("sub")?.Value;
         var issuer = context.SecurityToken?.Issuer;
         var response = context.TokenEndpointResponse;
+        // The handler does not enforce the nonce in the code flow when its cookie is missing: require the ID token's
+        // nonce to match the one this browser was given.
+        var nonce = context.SecurityToken?.Payload.Nonce;
+        if (string.IsNullOrEmpty(nonce) || !string.Equals(nonce, context.Nonce, StringComparison.Ordinal))
+        {
+            Redirect(context, FailedPage);
+            return;
+        }
         if (string.IsNullOrEmpty(subject) || string.IsNullOrEmpty(issuer) || response is null || string.IsNullOrEmpty(response.RefreshToken))
         {
             Redirect(context, FailedPage);

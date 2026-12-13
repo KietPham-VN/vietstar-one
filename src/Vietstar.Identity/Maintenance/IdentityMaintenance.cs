@@ -137,6 +137,10 @@ public static class IdentityMaintenance
         var subject = await provisioner.SyncAsync(user, new ConnectionProvisioningStore(services.GetRequiredService<NpgsqlDataSource>()), cancellationToken)
             .ConfigureAwait(false) ?? throw new VietstarException(ErrorCode.NotFound);
         await provisioner.Client.SetTemporaryPasswordAsync(subject, password, cancellationToken).ConfigureAwait(false);
+        // Break-glass: the operator on the host vouches for the account, and recovery must work while mail is down, so
+        // the only step left at Keycloak is choosing a new password (no email verification in between).
+        await provisioner.Client.UpdateAsync(subject, new KeycloakUser { EmailVerified = true, RequiredActions = ["UPDATE_PASSWORD"] }, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static async Task<TResponse> SendAsync<TResponse>(IServiceProvider services, IAppCommand<TResponse> command, CancellationToken cancellationToken)
