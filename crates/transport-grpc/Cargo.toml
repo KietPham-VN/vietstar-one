@@ -5,14 +5,14 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-bytes = "1.12.2"
-chrono = "0.4.46"
+bytes.workspace = true
+chrono.workspace = true
 http = "1"
 http-body-util = "0.1.3"
-ipnet = "2"
+ipnet.workspace = true
 prost = "0.14"
 prost-types = "0.14"
-tokio = { version = "1.54.2", features = ["net", "rt", "sync"] }
+tokio = { workspace = true, features = ["net", "rt", "sync"] }
 tokio-stream = { version = "0.1", features = ["net"] }
 tonic = "0.14"
 tonic-health = "0.14"
@@ -20,12 +20,12 @@ tonic-prost = "0.14"
 tonic-reflection = "0.14"
 tonic-web = "0.14"
 tower = { version = "0.5", default-features = false }
-tracing = "0.1.44"
-uuid = "1.29.3"
-vietstar-application = { path = "../application" }
-vietstar-catalog = { path = "../modules/catalog" }
-vietstar-identity = { path = "../modules/identity" }
-vietstar-shared-kernel = { path = "../shared-kernel" }
+tracing.workspace = true
+uuid.workspace = true
+vietstar-application.workspace = true
+vietstar-catalog.workspace = true
+vietstar-identity.workspace = true
+vietstar-shared-kernel.workspace = true
 
 [build-dependencies]
 tonic-prost-build = "0.14"
@@ -34,11 +34,11 @@ tonic-prost-build = "0.14"
 postgres-tests = []
 
 [dev-dependencies]
-image = { version = "0.25.10", default-features = false, features = ["png"] }
-object_store = "0.14.2"
+image = { workspace = true, features = ["png"] }
+object_store.workspace = true
 hyper-util = { version = "0.1.22", features = ["client-legacy", "http1", "tokio"] }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
-tokio = { version = "1.54.2", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 
 [[test]]
 name = "identity"

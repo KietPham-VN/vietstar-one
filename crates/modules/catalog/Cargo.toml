@@ -5,31 +5,31 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-bytes = "1.12.2"
-chrono = { version = "0.4.46", features = ["serde"] }
-futures-util = "0.3"
+bytes.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+futures-util.workspace = true
 hex = "0.4.3"
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
-object_store = { version = "0.14.2", features = ["aws"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+image = { workspace = true, features = ["jpeg", "png", "webp"] }
+object_store = { workspace = true, features = ["aws"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 sha2 = "0.11.3"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json"] }
-tokio = { version = "1.54.2", features = ["rt", "sync", "time"] }
-tracing = "0.1.44"
-uuid = { version = "1.29.3", features = ["v7", "serde"] }
-vietstar-application = { path = "../../application" }
-vietstar-database = { path = "../../database" }
-vietstar-identity = { path = "../identity" }
-vietstar-outbox = { path = "../../outbox" }
-vietstar-shared-kernel = { path = "../../shared-kernel" }
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["v7", "serde"] }
+vietstar-application.workspace = true
+vietstar-database.workspace = true
+vietstar-identity.workspace = true
+vietstar-outbox.workspace = true
+vietstar-shared-kernel.workspace = true
 
 [features]
 postgres-tests = []
 
 [dev-dependencies]
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
-tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [[test]]
 name = "postgres"

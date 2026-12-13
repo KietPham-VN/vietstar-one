@@ -6,24 +6,24 @@ publish.workspace = true
 
 [dependencies]
 axum = "0.8.9"
-base64 = "0.22"
-object_store = { version = "0.14.2", features = ["aws"] }
-ipnet = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+base64.workspace = true
+object_store = { workspace = true, features = ["aws"] }
+ipnet.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 sha2 = { version = "0.11.3", default-features = false }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres"] }
-tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5", features = ["limit", "util"] }
 tower-http = { version = "0.6.11", features = ["fs", "set-header", "timeout"] }
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-uuid = { version = "1.29.3", features = ["v7"] }
-vietstar-application = { path = "../../crates/application" }
-vietstar-catalog = { path = "../../crates/modules/catalog" }
-vietstar-identity = { path = "../../crates/modules/identity" }
-vietstar-shared-kernel = { path = "../../crates/shared-kernel" }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+uuid = { workspace = true, features = ["v7"] }
+vietstar-application.workspace = true
+vietstar-catalog.workspace = true
+vietstar-identity.workspace = true
+vietstar-shared-kernel.workspace = true
 vietstar-transport-grpc = { path = "../../crates/transport-grpc" }
 
 [dev-dependencies]
-chrono = "0.4.46"
+chrono.workspace = true

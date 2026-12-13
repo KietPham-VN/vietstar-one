@@ -8,15 +8,15 @@ publish.workspace = true
 postgres-tests = ["dep:serde_json", "dep:sqlx", "dep:tokio", "dep:uuid", "dep:vietstar-application", "dep:vietstar-database", "dep:vietstar-idempotency", "dep:vietstar-outbox", "dep:vietstar-shared-kernel"]
 
 [dependencies]
-serde_json = { version = "1", optional = true }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "migrate", "macros"], optional = true }
-tokio = { version = "1", features = ["sync", "time"], optional = true }
-uuid = { version = "1", features = ["serde", "v7"], optional = true }
-vietstar-application = { path = "../application", optional = true }
-vietstar-database = { path = "../database", optional = true }
-vietstar-idempotency = { path = "../idempotency", optional = true }
-vietstar-outbox = { path = "../outbox", optional = true }
-vietstar-shared-kernel = { path = "../shared-kernel", optional = true }
+serde_json = { workspace = true, optional = true }
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "migrate", "macros"], optional = true }
+tokio = { workspace = true, features = ["sync", "time"], optional = true }
+uuid = { workspace = true, features = ["serde", "v7"], optional = true }
+vietstar-application = { workspace = true, optional = true }
+vietstar-database = { workspace = true, optional = true }
+vietstar-idempotency = { workspace = true, optional = true }
+vietstar-outbox = { workspace = true, optional = true }
+vietstar-shared-kernel = { workspace = true, optional = true }
 
 [[test]]
 name = "foundation"

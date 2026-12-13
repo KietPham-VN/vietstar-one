@@ -5,13 +5,13 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-chrono = "0.4.46"
-serde = "1"
-serde_json = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "rust_decimal", "json", "migrate", "macros"] }
-thiserror = "2.0.21"
-tracing = "0.1.44"
-uuid = { version = "1.29.3", features = ["v7"] }
-vietstar-application = { path = "../application" }
-vietstar-idempotency = { path = "../idempotency" }
-vietstar-shared-kernel = { path = "../shared-kernel" }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "rust_decimal", "json", "migrate", "macros"] }
+thiserror.workspace = true
+tracing.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+vietstar-application.workspace = true
+vietstar-idempotency.workspace = true
+vietstar-shared-kernel.workspace = true

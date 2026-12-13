@@ -5,13 +5,13 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-chrono = "0.4"
-futures-util = "0.3"
-serde_json = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "derive"] }
-thiserror = "2"
-tokio = { version = "1.54.2", features = ["macros", "time"] }
-tracing = "0.1"
-uuid = { version = "1", features = ["v7"] }
-vietstar-application = { path = "../application" }
-vietstar-database = { path = "../database" }
+chrono.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "derive"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "time"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+vietstar-application.workspace = true
+vietstar-database.workspace = true

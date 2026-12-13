@@ -5,9 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-serde_json = "1.0.157"
+serde_json.workspace = true
 sha2 = { version = "0.11.3", default-features = false }
-sqlx = { version = "0.9", default-features = false, features = ["postgres", "uuid", "json"] }
-thiserror = "2.0.21"
-uuid = "1.29.3"
-vietstar-application = { path = "../application" }
+sqlx = { workspace = true, features = ["postgres", "uuid", "json"] }
+thiserror.workspace = true
+uuid.workspace = true
+vietstar-application.workspace = true
