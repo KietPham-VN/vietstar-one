@@ -12,6 +12,23 @@ tasks:
     cmds:
       - task --list
 
+  setup:
+    desc: "Set up a new developer machine; needs only Task: prerequisites, pinned tools, dependencies, Playwright Chromium, local stack and migrations. Safe to rerun (task setup -- -SkipInfra -SkipBrowsers)"
+    interactive: true
+    cmds:
+      - cmd: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File infra/scripts/bootstrap/windows.ps1 {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: sh infra/scripts/bootstrap/unix.sh {{.CLI_ARGS}}
+        platforms: [linux, darwin]
+
+  doctor:
+    desc: Check the developer prerequisites, pinned tools, dependencies and Docker without changing anything
+    cmds:
+      - cmd: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File infra/scripts/bootstrap/windows.ps1 -CheckOnly {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: sh infra/scripts/bootstrap/unix.sh -CheckOnly {{.CLI_ARGS}}
+        platforms: [linux, darwin]
+
   install:
     desc: Install pinned tools and the locked Bun and Cargo dependencies
     cmds:
@@ -184,7 +201,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
   test:scripts:
-    desc: Test the operator scripts that need no running stack (owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling; needs age and terraform)
+    desc: Test the operator scripts that need no running stack (owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, developer setup checks; needs age and terraform)
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/private-files.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/common.tests.ps1
@@ -192,6 +209,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/local-plan.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/app-database.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/backup-crypt.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/setup.tests.ps1
 
   test:proxy:
     desc: Test the DEMO proxy chain (client address trust, header stripping) with the pinned Caddy image on a disposable Docker network

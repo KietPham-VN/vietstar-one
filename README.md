@@ -59,10 +59,17 @@ Unified business management platform for Vietstar.
 
 ## Getting Started
 
-    mise install
-    task install
-    task proto:generate
-    task check
+Install [Task](https://taskfile.dev/installation/) (for example `winget install Task.Task`), clone the repository and run:
+
+    task setup
+
+`task setup` installs everything else and is safe to run again. On Windows it installs the missing prerequisites with winget (Git, the MSVC C++ build tools, rustup, mise, Docker Desktop); on Linux and macOS it installs rustup and mise and names the package-manager command for Docker and a C compiler. It then installs the pinned Rust toolchain and mise tools (PowerShell 7 included), the locked Bun and Cargo dependencies and Playwright's Chromium, starts the local stack and applies the migrations. `task doctor` reports what is missing without changing anything. Then:
+
+    task iam:bootstrap-admin -- --username <name> --email <address>
+    task dev:server
+    task dev:web
+
+Pass `task setup -- -SkipInfra` to skip Docker and the local stack, or `-SkipBrowsers` to skip Chromium. See [local development](docs/infrastructure/local-development.md#prerequisites-and-setup) for the details.
 
 ## Local Infrastructure
 

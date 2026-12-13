@@ -4,11 +4,18 @@ Phase 01 manages the development dependencies described below. Run the Rust serv
 
 ## Prerequisites and setup
 
-Use Docker Desktop in **Linux containers** mode on Windows, PowerShell 7.4 or newer (`pwsh`), Git, Rust through rustup, and mise. Linux with Docker Engine and PowerShell is also supported for infrastructure checks. You need permission to use your local Docker socket. Check `docker context show` and `docker info --format '{{.OSType}}'` before you start. The Docker Engine should be version 28.0 or newer for loopback-only Docker publishing. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+A new machine needs only [Task](https://taskfile.dev/installation/) and the cloned repository: `task setup` installs the rest and can be run again at any time. `task doctor` prints the same checks without installing anything.
 
-The repository's mise configuration pins Terraform 1.17.3, Bun 1.4.5, Buf 1.76.0, protoc 37.0, Task 3.55.0, cargo-deny 0.22.3 and the PostgreSQL-only SQLx CLI 0.9.1 (built from crates.io with `--locked`). `rust-toolchain.toml` pins Rust 1.100.1 with rustfmt and Clippy; rustup installs it on first use. The Terraform root pins the Docker Engine provider `kreuzwerker/docker` 4.7.0.
+- **Windows.** The bootstrap (`infra/scripts/bootstrap/windows.ps1`) runs in Windows PowerShell 5.1 and installs what is missing with winget: Git, the Visual Studio 2022 Build Tools with the C++ workload (Rust links with MSVC), rustup, mise and Docker Desktop. winget asks you to accept each package's terms, and the Build Tools and Docker Desktop ask for administrator approval. It adds the mise shims to your user PATH unless mise is activated in your shell. After Docker Desktop is installed, start it, choose Linux containers and run `task setup` again; Windows may ask for a restart first.
+- **Linux and macOS.** The bootstrap (`infra/scripts/bootstrap/unix.sh`) installs rustup and mise for your user with their official installers. Docker Engine and a C compiler need your package manager and sudo, so it prints the command instead.
+- **Both.** The bootstrap installs the Rust toolchain from `rust-toolchain.toml`, trusts and installs `mise.toml` (PowerShell 7 included), then runs `infra/scripts/setup.ps1`: `task install`, Playwright's Chromium, `task infra:up`, `task infra:smoke` and `task db:migrate`, followed by the doctor report. Without a running Docker it installs the dependencies and stops before the local stack. `task setup -- -SkipInfra` skips the stack and `-SkipBrowsers` skips Chromium.
+
+The stack itself needs Docker Desktop in **Linux containers** mode on Windows, PowerShell 7.4 or newer (`pwsh`), Git, Rust through rustup, and mise. Linux with Docker Engine and PowerShell is also supported for infrastructure checks. You need permission to use your local Docker socket. Check `docker context show` and `docker info --format '{{.OSType}}'` before you start. The Docker Engine should be version 28.0 or newer for loopback-only Docker publishing. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+
+The repository's mise configuration pins PowerShell 7.7.1, Terraform 1.17.3, Bun 1.4.5, Buf 1.76.0, protoc 37.0, Task 3.55.0, cargo-deny 0.22.3 and the PostgreSQL-only SQLx CLI 0.9.1 (built from crates.io with `--locked`). `rust-toolchain.toml` pins Rust 1.100.1 with rustfmt and Clippy; rustup installs it on first use. The Terraform root pins the Docker Engine provider `kreuzwerker/docker` 4.7.0.
 
 ```powershell
+task setup            # first time on a machine: everything below plus prerequisites and migrations
 task install          # mise install, bun install --frozen-lockfile, cargo fetch --locked
 task infra:init
 task infra:validate

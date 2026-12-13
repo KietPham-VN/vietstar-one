@@ -5,6 +5,8 @@ grpcurl = "1.9.4"
 "github:fullstorydev/grpcui" = "1.5.4"
 protoc = "37.0"
 task = "3.55.0"
+# PowerShell for the operator scripts; task setup installs it, so a new machine needs no separate install.
+powershell = "7.7.1"
 # Syntax-tree rules for the architecture fitness checks (sgconfig.yml).
 ast-grep = "0.51.3"
 terraform = "1.17.3"
