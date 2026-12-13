@@ -12,10 +12,6 @@
   },
   "growthAllowance": 0.05,
   "files": {
-    "apps/server/src/website/render.rs": {
-      "lines": 644,
-      "reason": "Pre-05.4 baseline; decomposed in B6 (website renderer)"
-    },
     "apps/web/src/pages/admin/role-editor-page.tsx": {
       "lines": 417,
       "reason": "Pre-05.4 baseline; decomposed in B9 (roles feature)"
