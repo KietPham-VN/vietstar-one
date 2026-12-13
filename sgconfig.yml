@@ -1,0 +1,3 @@
+# ast-grep project configuration: architecture rules (task check:architecture).
+ruleDirs:
+  - scripts/fitness/rules

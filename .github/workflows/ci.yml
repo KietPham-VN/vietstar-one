@@ -128,9 +128,17 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: bun buf
+          install_args: bun buf ast-grep
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
+      - name: Architecture fitness (file sizes, crate layers, domain purity, imports, public surface, dependencies)
+        run: |
+          bun scripts/fitness/size.ts
+          bun scripts/fitness/crates.ts
+          ast-grep scan
+          bun scripts/fitness/imports.ts
+          bun scripts/fitness/surface.ts
+          bun scripts/fitness/duplicates.ts
       - run: buf lint
       - run: buf build
       - run: buf generate
@@ -321,6 +329,14 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref] $null, [ref] $errors) | Out-Null
             if ($errors) { $errors | ForEach-Object { Write-Error "$($script.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
           }
+      - name: Plan a throwaway DEMO instance through the operator script (never applied)
+        # Exercises demo.ps1 init and plan against the real DEMO root; generated
+        # secrets stay in the runner's temporary directory.
+        env:
+          VIETSTAR_DEMO_STATE_DIR: ${{ runner.temp }}/demo-state
+        run: |
+          pwsh -NoProfile -File infra/scripts/demo.ps1 init -Instance ci -PublicUrl https://ci.example.ts.net:8443 -Image vietstar-one:local-ci -HttpPort 18099 -Subnet 172.31.252.0/24
+          pwsh -NoProfile -File infra/scripts/demo.ps1 plan -Instance ci -Image vietstar-one:local-ci
       - name: Provision and smoke test on the disposable runner
         run: |
           task infra:up

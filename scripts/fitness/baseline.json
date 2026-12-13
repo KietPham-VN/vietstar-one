@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "thresholds": {
+    "rust": 500,
+    "rust-test": 800,
+    "react": 400,
+    "typescript": 400,
+    "web-test": 800,
+    "powershell": 400,
+    "workflow": 400,
+    "terraform": 500
+  },
+  "growthAllowance": 0.05,
+  "files": {
+    "apps/server/src/website/render.rs": {
+      "lines": 644,
+      "reason": "Pre-05.4 baseline; decomposed in B6 (website renderer)"
+    },
+    "apps/web/src/pages/admin/role-editor-page.tsx": {
+      "lines": 417,
+      "reason": "Pre-05.4 baseline; decomposed in B9 (roles feature)"
+    },
+    "apps/web/src/pages/admin/user-detail-page.tsx": {
+      "lines": 772,
+      "reason": "Pre-05.4 baseline; decomposed in B9 (users feature)"
+    },
+    "crates/foundation-tests/tests/foundation.rs": {
+      "lines": 1069,
+      "reason": "Pre-05.4 baseline; decomposed in B12 (test layout)"
+    },
+    "crates/modules/catalog/src/commands.rs": {
+      "lines": 951,
+      "reason": "Pre-05.4 baseline; decomposed in B3 (catalog slices)"
+    },
+    "crates/modules/catalog/tests/postgres.rs": {
+      "lines": 1156,
+      "reason": "Pre-05.4 baseline; decomposed in B12 (test layout)"
+    },
+    "crates/modules/identity/src/admin.rs": {
+      "lines": 1202,
+      "reason": "Pre-05.4 baseline; decomposed in B2 (identity slices)"
+    },
+    "crates/modules/identity/src/auth.rs": {
+      "lines": 714,
+      "reason": "Pre-05.4 baseline; decomposed in B2 (identity slices)"
+    },
+    "crates/modules/identity/src/queries.rs": {
+      "lines": 610,
+      "reason": "Pre-05.4 baseline; decomposed in B2 (identity queries)"
+    },
+    "crates/modules/identity/tests/postgres.rs": {
+      "lines": 1854,
+      "reason": "Pre-05.4 baseline; decomposed in B12 (test layout)"
+    },
+    "crates/outbox/src/store.rs": {
+      "lines": 571,
+      "reason": "Pre-05.4 baseline; decomposed in B7 (outbox store)"
+    },
+    "crates/transport-grpc/src/catalog_services.rs": {
+      "lines": 542,
+      "reason": "Pre-05.4 baseline; decomposed in B5 (transport)"
+    },
+    "crates/transport-grpc/src/identity_services.rs": {
+      "lines": 759,
+      "reason": "Pre-05.4 baseline; decomposed in B5 (transport)"
+    },
+    "infra/scripts/demo.ps1": {
+      "lines": 1076,
+      "reason": "Pre-05.4 baseline; decomposed in B11 (script library)"
+    },
+    "infra/scripts/local.ps1": {
+      "lines": 984,
+      "reason": "Pre-05.4 baseline; decomposed in B11 (script library)"
+    }
+  },
+  "publicSurface": {
+    "@vietstar/ui": 73,
+    "vietstar-application": 40,
+    "vietstar-catalog": 200,
+    "vietstar-database": 16,
+    "vietstar-idempotency": 10,
+    "vietstar-identity": 276,
+    "vietstar-observability": 4,
+    "vietstar-outbox": 87,
+    "vietstar-server": 32,
+    "vietstar-shared-kernel": 48,
+    "vietstar-transport-grpc": 47
+  }
+}
