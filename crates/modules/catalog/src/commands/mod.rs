@@ -14,7 +14,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use vietstar_application::{ApplicationError, CommandHandler, PendingEvents, command};
-use vietstar_identity::{domain::Permission, policy::Lock};
+use vietstar_identity::access::{Lock, Permission};
 use vietstar_shared_kernel::ExecutionContext;
 
 /// Locks a product row and checks the caller's expected version.

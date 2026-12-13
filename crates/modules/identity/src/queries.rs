@@ -3,11 +3,12 @@
 //! visible when the caller's access was confirmed.
 
 use crate::{
-    AssignmentView, AuditView, GrantView, Identity, PageOf, RoleView, Tx, USER_COLUMNS, UserView,
+    AssignmentView, AuditView, GrantView, Identity, PageOf, RoleView, Tx, UserView,
     domain::{Permission, ResourceScopes, UserId},
     policy::{self, EffectiveGrant, Lock, Principal, database, verify_principal},
     session::{self, SessionView},
     views,
+    views::USER_COLUMNS,
 };
 use chrono::{DateTime, Utc};
 use sqlx::QueryBuilder;

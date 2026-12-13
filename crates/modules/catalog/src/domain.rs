@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use vietstar_application::ApplicationError;
-use vietstar_identity::domain::Permission;
+use vietstar_identity::access::Permission;
 
 /// Images per product; the cover is the first.
 pub const MAX_IMAGES_PER_PRODUCT: usize = 12;

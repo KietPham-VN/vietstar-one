@@ -90,7 +90,7 @@ pub async fn allowed_scopes(
     Ok((principal, allowed))
 }
 
-pub async fn verify_principal(
+pub(crate) async fn verify_principal(
     connection: &mut PgConnection,
     principal: Principal,
     lock: Lock,
@@ -192,7 +192,7 @@ pub struct EffectiveGrant {
 /// With `Lock::Shared`, the user's assignments, their roles' permission rows and
 /// direct grants are locked until commit, so delegation decisions based on them
 /// cannot be invalidated by a concurrent revocation.
-pub async fn effective_grants(
+pub(crate) async fn effective_grants(
     connection: &mut PgConnection,
     user_id: UserId,
     lock: Lock,
@@ -300,7 +300,7 @@ pub fn push_scope_filter(
 }
 
 /// The actor currently holds `permission` at a scope covering `scope`.
-pub fn holds(actor: &[EffectiveGrant], permission: Permission, scope: &Scope) -> bool {
+pub(crate) fn holds(actor: &[EffectiveGrant], permission: Permission, scope: &Scope) -> bool {
     actor
         .iter()
         .any(|grant| grant.permission == permission && grant.scope.covers(scope))
@@ -310,7 +310,7 @@ pub fn holds(actor: &[EffectiveGrant], permission: Permission, scope: &Scope) ->
 /// (`None` meaning indefinitely) only while holding it through a grant whose
 /// scope covers it and which lasts at least as long. Temporary authority can
 /// therefore never be turned into permanent or longer-lived authority.
-pub fn may_delegate(
+pub(crate) fn may_delegate(
     actor: &[EffectiveGrant],
     permission: Permission,
     scope: &Scope,
@@ -330,7 +330,7 @@ pub fn may_delegate(
 /// An actor may administer another account only when every grant the target
 /// holds is also delegable by the actor for as long as the target holds it,
 /// so no one can take over, disable or rename a more privileged account.
-pub fn dominates(actor: &[EffectiveGrant], target: &[EffectiveGrant]) -> bool {
+pub(crate) fn dominates(actor: &[EffectiveGrant], target: &[EffectiveGrant]) -> bool {
     target
         .iter()
         .all(|grant| may_delegate(actor, grant.permission, &grant.scope, grant.expires_at))
@@ -338,7 +338,7 @@ pub fn dominates(actor: &[EffectiveGrant], target: &[EffectiveGrant]) -> bool {
 
 /// Serializes every change that could remove the last administrator. Take this
 /// lock before any other identity row lock to keep a single lock order.
-pub async fn lock_administrator_role(
+pub(crate) async fn lock_administrator_role(
     connection: &mut PgConnection,
 ) -> Result<Uuid, ApplicationError> {
     sqlx::query_scalar(
@@ -351,7 +351,7 @@ pub async fn lock_administrator_role(
 }
 
 /// Call after applying a change, under `lock_administrator_role`.
-pub async fn ensure_administrator_remains(
+pub(crate) async fn ensure_administrator_remains(
     connection: &mut PgConnection,
     administrator_role: Uuid,
 ) -> Result<(), ApplicationError> {

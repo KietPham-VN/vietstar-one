@@ -79,10 +79,7 @@ use vietstar_application::{ApplicationError, Command, CommandHandler, PendingEve
 use vietstar_database::{
     AuditRecord, CommandModule, CommandTransaction, Receipt, append_audit, run_command,
 };
-use vietstar_identity::{
-    domain::{Permission, ResourceScopes},
-    policy::{self, Lock},
-};
+use vietstar_identity::access::{self, Lock, Permission, ResourceScopes};
 use vietstar_shared_kernel::{
     Actor, AggregateId, AggregateRef, AggregateVersion, EventMetadata, ExecutionContext,
     SystemClock,
@@ -258,7 +255,7 @@ pub(crate) async fn require_all(
     permissions: &[Permission],
     lock: Lock,
 ) -> Result<(), ApplicationError> {
-    policy::require_all(
+    access::require_all(
         connection,
         context,
         permissions,

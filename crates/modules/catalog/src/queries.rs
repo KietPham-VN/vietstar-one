@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 use vietstar_application::{ApplicationError, KeysetCursor, PageSize};
 use vietstar_database::read_snapshot;
-use vietstar_identity::{domain::Permission, policy::Lock};
+use vietstar_identity::access::{Lock, Permission};
 use vietstar_shared_kernel::ExecutionContext;
 
 pub const MAX_PAGE_SIZE: u32 = 60;

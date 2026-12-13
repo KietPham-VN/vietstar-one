@@ -28,21 +28,9 @@
       "lines": 1149,
       "reason": "Pre-05.4 baseline (1069) plus the D9 read-snapshot and B1 shared-pipeline tests; decomposed in B12 (test layout)"
     },
-    "crates/modules/catalog/src/commands.rs": {
-      "lines": 951,
-      "reason": "Pre-05.4 baseline; decomposed in B3 (catalog slices)"
-    },
     "crates/modules/catalog/tests/postgres.rs": {
       "lines": 1256,
       "reason": "Pre-05.4 baseline (1156) plus the D8, D10 and B1 pipeline regression tests; decomposed in B12 (test layout)"
-    },
-    "crates/modules/identity/src/admin.rs": {
-      "lines": 1202,
-      "reason": "Pre-05.4 baseline; decomposed in B2 (identity slices)"
-    },
-    "crates/modules/identity/src/auth.rs": {
-      "lines": 714,
-      "reason": "Pre-05.4 baseline; decomposed in B2 (identity slices)"
     },
     "crates/modules/identity/src/queries.rs": {
       "lines": 610,
@@ -76,10 +64,10 @@
   "publicSurface": {
     "@vietstar/ui": 73,
     "vietstar-application": 40,
-    "vietstar-catalog": 204,
+    "vietstar-catalog": 207,
     "vietstar-database": 32,
     "vietstar-idempotency": 10,
-    "vietstar-identity": 274,
+    "vietstar-identity": 271,
     "vietstar-observability": 4,
     "vietstar-outbox": 87,
     "vietstar-server": 32,

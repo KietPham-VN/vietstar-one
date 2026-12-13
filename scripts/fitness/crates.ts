@@ -2,7 +2,7 @@
 // (exact: no source parsing, no cargo invocation).
 //   bun scripts/fitness/crates.ts [--advisory]
 
-import { fail, report, workspaceCrates } from './common'
+import { fail, read, report, trackedFiles, workspaceCrates } from './common'
 
 const advisory = process.argv.includes('--advisory')
 
@@ -63,6 +63,19 @@ function visit(node: string, stack: string[]): void {
   state.set(node, 2)
 }
 for (const name of graph.keys()) if (!state.has(name)) visit(name, [name])
+
+// The allowed module edge goes through identity's authorization contract
+// only: another module's sources may name `vietstar_identity::access` and
+// nothing else of identity (its tests may set identity up directly).
+const sources = trackedFiles().filter((f) => f.endsWith('.rs'))
+for (const { name, dir } of crates) {
+  if (!MODULES.has(name) || name === 'vietstar-identity') continue
+  for (const file of sources.filter((f) => f.startsWith(`${dir}/src/`))) {
+    for (const match of read(file).matchAll(/vietstar_identity::(\w+)/g)) {
+      if (match[1] !== 'access') problems.push(`${file}: uses vietstar_identity::${match[1]}; import from vietstar_identity::access`)
+    }
+  }
+}
 
 report('Crate boundaries (F5)', [
   `${crates.length} crates, ${[...graph.values()].reduce((n, d) => n + d.length, 0)} internal dependencies; ${problems.length} problems.`,

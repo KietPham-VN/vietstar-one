@@ -1,6 +1,7 @@
 //! Identity and access management: users, authentication, sessions and
 //! permission-based authorization for the Vietstar One modular monolith.
 
+pub mod access;
 mod admin;
 mod auth;
 pub mod domain;
@@ -11,14 +12,14 @@ pub mod policy;
 mod queries;
 pub mod secret;
 pub mod session;
-pub mod throttle;
+mod throttle;
 mod tokens;
 mod views;
 
-pub use admin::*;
-pub use auth::*;
-pub use queries::*;
-pub use views::*;
+pub use admin::NewUser;
+pub use auth::{LoginInput, LoginOutcome};
+pub use queries::{CurrentUser, UserFilter};
+pub use views::{AssignmentView, AuditView, GrantView, PageOf, RoleView, UserView};
 
 use crate::{
     domain::Scope,
