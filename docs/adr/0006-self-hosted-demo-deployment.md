@@ -74,7 +74,7 @@ its own:
 | Names, labels | `vietstar-one-local-*`, `environment=local` | `vietstar-one-demo[-<instance>]-*`, `environment=demo` |
 | Network | `vietstar-one-local-network` | dedicated `/24` (172.31.250.0/24 for the real demo) |
 | Volumes | `…-local-*` | `…-demo-*`, `prevent_destroy` |
-| Credentials | `secrets.auto.tfvars.json` | newly generated per instance; init refuses one equal to a DEV secret |
+| Credentials | `secrets.tfvars.json`, read by the operator script only (Terraform gets the mounted directories) | newly generated per instance; init refuses one equal to a DEV secret. `default` is materialized from Doppler config `stg` since 2026-12-13 (docs/security/secrets-management.md) |
 | Entry point | `127.0.0.1:8080` | `127.0.0.1:18090` |
 | Backups | `backups/` | `backups/demo/<prefix>/`, sealed with age |
 

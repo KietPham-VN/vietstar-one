@@ -35,10 +35,16 @@ private CA cannot be used.
      `v=DMARC1; p=none; rua=mailto:<reports address>`. Move to
      `p=quarantine` once reports show aligned SPF/DKIM.
 3. Create an SMTP key at the provider. Do not use the account password.
-4. Put the settings into the DEMO's **secrets** file. They are not stored in
-   the settings file, because the URL contains the key. Edit
+4. Put the settings into the DEMO's **secrets** file, not the settings file,
+   because the URL contains the key. The URL's source is Doppler config `stg`
+   ([Secrets management](../security/secrets-management.md)): store it there as
+   `SMTP_URL` (dashboard, or `doppler secrets set SMTP_URL --project
+   vietstar-one --config stg` and paste it at the prompt, never as an
+   argument), add only `"smtp": { "from": "..." }` to the file below, then run
+   `task secrets:sync -- -Environment demo -AcceptChanges`, which writes
+   `smtp.url` beside it. Without Doppler, edit
    `$env:VIETSTAR_DEMO_STATE_DIR\default\secrets.tfvars.json` (on the owner's laptop
-   `D:\State\vietstar-one\demo\default\secrets.tfvars.json`) and add:
+   `D:\State\vietstar-one\demo\default\secrets.tfvars.json`) and add both:
 
    ```json
    "smtp": {

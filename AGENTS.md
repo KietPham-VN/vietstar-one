@@ -33,3 +33,11 @@
 - Never upload source code, `graphify-out/` or graph data to external services, and never commit `graphify-out/` (it is git-ignored). Keep `.graphifyignore` excluding secrets, state, backups, generated clients and build output.
 - Graphify is not a CI, build or production dependency, and no task may require it. Do not install Git hooks for it in the repository; a developer may opt into Graphify's own hooks on their machine.
 - Treat graph output as a hint: confirm findings in the code before acting, and refresh the graph (`task graph:update`) after large refactors.
+
+## Secrets
+
+- `docs/security/secrets-management.md` is authoritative. Doppler (project `vietstar-one`: `dev` for DEV, `stg` for DEMO `default`, `prd` reserved and empty) is the source of the managed credentials; the host materializes owner-only files with `task secrets:*`, and containers read them from read-only `/run/secrets` mounts. DEMO `verify`, CI, the age backup identity, GHCR and Tailscale credentials stay outside Doppler.
+- Never print, log, commit or pass a secret value or token as a command-line argument; use standard input, owner-only files or memory. No credential in Terraform variables, tfvars, outputs, state or container environments, and no `doppler_secrets` data source.
+- Agents do not read or index secrets files, `mounted-secrets/`, `*.last-known-good`, Terraform state, saved plans, Doppler secret values or the age identity unless a task cannot be done otherwise, and never upload them. Keep `.gitignore` and `.graphifyignore` excluding them.
+- No Doppler MCP server, no broad agent access to Doppler, no new Doppler environment, config or token, no migration and no rotation without the owner's explicit approval. `secrets:sync` never restarts services; a changed value is written only with `-AcceptChanges` as part of an approved rotation.
+- Lint, tests, builds, CI and Git must never need Doppler.

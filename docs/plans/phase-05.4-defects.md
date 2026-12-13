@@ -2,7 +2,7 @@
 
 Status of the defects found by the Phase 05.4 audit
 ([phase-05.4-codebase-refactoring.md](phase-05.4-codebase-refactoring.md), table D1–D18) and of
-those found while fixing them (D19–D21). Each fix has its own commit and a regression test that
+those found while fixing them (D19–D21) and during the Final Closure (D22–D26). Each fix has its own commit and a regression test that
 fails without it, unless the row says otherwise. Commits are on `main`.
 
 | ID | Status | Root cause | Regression test or check | Commits |
@@ -28,13 +28,16 @@ fails without it, unless the row says otherwise. Commits are on `main`.
 | D19 | Fixed (found during D2) | `demo status` passed several container names as one argument and failed on stopped containers | Verified on the real and verify instances | 54cfaf7 |
 | D20 | Fixed (found during D13) | `demo.ps1 init -reconfigure` recorded the backend in the shared checkout, so one run with another `VIETSTAR_DEMO_STATE_DIR` pointed later runs at that state. The plan safety check refused to create existing containers and the real state was never touched | CI plan step checks the checkout's backend data is unchanged and the state directory has its own; local reproduction of the CI sequence; real DEMO re-planned against its own state | 8132f5f, a5d14fb |
 | D21 | Fixed (found during B0 strict mode) | `app-database.ps1` splatted a bare string, so `db:outbox:status` and `db:outbox:dead-letters` passed one character per argument and never worked | `infra/scripts/tests/app-database.tests.ps1` (stand-in cargo; fails on the old script) | 5b565a7 |
+| D22 | Fixed (found replacing DEV Caddy) | `infra:replace` required `remove_volumes = false`, which Caddy (no volume, provider default `true`) can never meet, so the replacement it recommended was refused | `infra/scripts/tests/local-plan.tests.ps1`; DEV Caddy then replaced, smoke passed, plan without changes | 598955c |
+| D23 | Fixed (found moving the DEMO state to D:) | A shell opened before `VIETSTAR_DEMO_STATE_DIR` was set fell back to the old state directory and could deploy from stale state | `demo-operations.tests.ps1` (moved-state marker refused); user-scope variable read when the process lacks it | e3c6e72 |
+| D24 | Fixed (found moving PostgreSQL and Garage to mounted files) | Docker Desktop records the bind source of a container with further mounts as `/host_mnt/<drive>/…`, so plans never converged; changing the server's source instead would plan an in-place update that provider 4.7.0 applies without changing the mount (checked on a disposable container) | `private-files.tests.ps1` (source form); `replace_triggered_by` on the credential directories; DEV, DEMO `default` and `verify` plans without changes | 7bb2cfe, 2ee416b |
+| D25 | Fixed (found after the DEV Garage replacement, owner's commit) | The DEV Garage backup and smoke test matched mounts by name, and the new bind mount has none, so strict mode stopped them | DEV `infra:garage:backup` and `garage:restore:verify` after the change; `infra:smoke` | f451f89, 7bb2cfe |
+| D26 | Fixed (Final Closure item) | The role-access E2E flake: the confirmation dialog hides the page from the accessibility tree while `RemoveRoleAssignment` runs, so the spec saw the role link gone before the server removed it and the user page loaded its permissions too early (ADR 0005) | The spec holds the request 1.5 s and waits for the dialog to close; without the wait it fails 3/3, with it 10 serial, 8 parallel and three full parallel runs passed | 4b9367a |
 
 ## Open items
 
-- DEV Caddy runs the Caddyfile from before D1, without the proxy body limits. Applying it
-  replaces the stateless Caddy container, which the DEV wrapper blocks without owner approval
-  (`task infra:replace -- -Replace module.caddy.docker_container.this -ConfirmReplace`). The
-  server-side limits from D1 apply to DEV regardless.
+- Closed at the Final Closure: DEV Caddy was replaced with the owner's approval (D22), so the D1
+  proxy body limits apply to DEV too.
 - The real DEMO was updated at the end of Phase 05.4 (image built from dee9bc5, the revision
   published to GHCR as `sha256:3852409d…6dde`): server, worker and Caddy replaced with the D1 and
   D4 fixes and the mounted credential files; smoke test 28/28, Tailscale doctor clean, plan

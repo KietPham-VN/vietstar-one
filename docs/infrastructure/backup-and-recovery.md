@@ -8,7 +8,7 @@ Backups contain secrets. A database dump holds password hashes, sessions and eve
 
 - The tasks write every backup file with owner-only permissions: mode `0600` in a `0700` directory on Linux, and an ACL with inheritance disabled that grants only the current user on Windows. They stage files in an owner-only directory first, so a backup is never readable by others, even briefly. Each task prints the permissions it applied.
 - Inside the repository, a backup path must be Git-ignored. The tasks check this with `git check-ignore` and refuse other paths. Use `backups/`, which `.gitignore` excludes along with `*.dump`. Paths outside the repository are allowed.
-- Never attach backups to tickets, CI artifacts or chat. Copy them only to access-controlled storage, together with a matching copy of `infra/terraform/environments/local/secrets.auto.tfvars.json` and the Terraform state (see [Local development](local-development.md#state-and-credentials)).
+- Never attach backups to tickets, CI artifacts or chat. Copy them only to access-controlled storage, together with a matching copy of `infra/terraform/environments/local/secrets.json` (also kept in Doppler config `dev`, see [Secrets management](../security/secrets-management.md)) and the Terraform state (see [Local development](local-development.md#state-and-credentials)).
 - The tasks never print credentials. Credentials reach `psql`, `pg_dump`, Garage and the S3 client through environment variables or stdin, never through command arguments.
 
 ## PostgreSQL

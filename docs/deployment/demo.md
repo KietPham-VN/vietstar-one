@@ -152,7 +152,7 @@ To move it (no DEMO operation may run meanwhile):
    $i = 'default'; $state = "$env:VIETSTAR_DEMO_STATE_DIR\$i"; $plan = "$state\migrate.tfplan"
    $env:TF_DATA_DIR = "$env:VIETSTAR_DEMO_STATE_DIR\terraform-data"; $env:TF_WORKSPACE = $i
    terraform -chdir=infra/terraform/environments/demo plan -input=false -out="$plan" `
-     "-var-file=$state\settings.tfvars.json" "-var-file=$state\secrets.tfvars.json" `
+     "-var-file=$state\settings.tfvars.json" `
      "-var-file=$state\secret-directories.tfvars.json" '-var=docker_context=' `
      "-var=docker_host=$(docker context inspect --format '{{.Endpoints.docker.Host}}')" `
      '-replace=module.application.docker_container.server' '-replace=module.application.docker_container.worker'
@@ -272,13 +272,16 @@ Limits:
   (`docker exec`, `docker cp`, the mount source). Docker access is
   administrator access; this hides credentials from inspection output, logs
   and support bundles, not from an administrator.
-- PostgreSQL and Garage still take their passwords and tokens as environment
-  variables: their modules are shared with DEV, and moving them to files
-  replaces the DEV containers, which needs the owner's approval.
+- PostgreSQL and Garage read their password, RPC secret and admin token the
+  same way (`mounted-secrets/postgres/`, `mounted-secrets/garage/`), since
+  2026-12-13 also in DEV. Terraform gets only the directory paths.
 - One-off operator commands (`migrate`, `bootstrap-admin`, restore checks)
   pass `DATABASE_URL` by name to a short-lived container.
 - A running container keeps the values it started with. After changing a
-  credential, redeploy so the containers are recreated.
+  credential, redeploy so the containers are recreated. The `default`
+  instance's secrets file comes from Doppler config `stg`
+  ([Secrets management](../security/secrets-management.md)); `verify` keeps
+  local credentials.
 
 ## Proxy trust and client addresses
 
