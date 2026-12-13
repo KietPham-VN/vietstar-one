@@ -1,0 +1,61 @@
+# The .NET migration candidate (Phase 05.6): build with analyzers as errors and
+# locked restore, whitespace format check, unit, architecture and PostgreSQL
+# integration tests, and the backend image. Called by ci.yml when the change
+# detection plans the dotnet job; it never needs Doppler or real credentials.
+name: dotnet
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17.12-alpine3.24
+        env:
+          POSTGRES_PASSWORD: dotnet-ci-${{ github.run_id }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: dotnet
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - name: Restore NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      # Locked restore (CI=true), NuGet audit, analyzers and code style as errors; a missing Mediator handler fails the build.
+      - run: dotnet build Vietstar.slnx -c Release
+      - run: dotnet format whitespace Vietstar.slnx --verify-no-changes
+      - name: Unit, architecture and PostgreSQL integration tests
+        env:
+          VIETSTAR_TEST_DATABASE_URL: postgres://postgres:dotnet-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        run: |
+          for project in tests/Vietstar.*.Tests/*.csproj; do
+            case "$project" in */Vietstar.TestSupport/*) continue ;; esac
+            echo "::group::$project"
+            dotnet test --project "$project" -c Release --no-build || exit 1
+            echo "::endgroup::"
+          done
+      - name: Build the backend image
+        run: docker build -f docker/backend.Dockerfile -t vietstar-backend:ci .

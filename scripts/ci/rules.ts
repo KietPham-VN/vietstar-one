@@ -8,6 +8,7 @@ export const JOB_IDS = [
   'docs',
   'workflows',
   'rust',
+  'dotnet',
   'supply-chain',
   'contracts-and-web',
   'web-e2e',
@@ -36,6 +37,7 @@ export type Category =
   | 'contracts'
   | 'frontend'
   | 'backend'
+  | 'dotnet'
   | 'toolchain'
   | 'test-services'
   | 'operator-scripts'
@@ -56,7 +58,7 @@ export interface Rule {
 export const RULES: Rule[] = [
   {
     category: 'ci',
-    patterns: ['.github/workflows/ci.yml', 'scripts/ci/**'],
+    patterns: ['.github/workflows/ci.yml', '.github/workflows/dotnet.yml', 'scripts/ci/**'],
     jobs: ALL,
     why: 'the CI pipeline and its change detection decide every other job',
   },
@@ -99,8 +101,8 @@ export const RULES: Rule[] = [
   {
     category: 'contracts',
     patterns: ['contracts/**', 'buf.yaml', 'buf.gen.yaml', 'buf.lock', 'packages/api-client/**'],
-    jobs: ['architecture', 'contracts-and-web', 'rust', 'web-e2e'],
-    why: 'the Protobuf contracts generate both the Rust services and the TypeScript client',
+    jobs: ['architecture', 'contracts-and-web', 'rust', 'dotnet', 'web-e2e'],
+    why: 'the Protobuf contracts generate the Rust services, the C# services and the TypeScript client',
   },
   {
     category: 'frontend',
@@ -113,6 +115,24 @@ export const RULES: Rule[] = [
     patterns: ['apps/server/**', 'apps/admin/**', 'apps/worker/**', 'crates/**'],
     jobs: ['architecture', 'rust', 'web-e2e'],
     why: 'Rust services are tested directly and serve the browser suite',
+  },
+  {
+    category: 'dotnet',
+    patterns: [
+      'src/**',
+      'tests/**',
+      'Vietstar.slnx',
+      'Directory.Build.props',
+      'Directory.Build.targets',
+      'Directory.Packages.props',
+      'global.json',
+      '.editorconfig',
+      '.config/dotnet-tools.json',
+      'docker/backend.Dockerfile',
+      'docker/backend.Dockerfile.dockerignore',
+    ],
+    jobs: ['architecture', 'dotnet'],
+    why: 'the .NET migration candidate (server, worker, admin, modules and their tests) builds and tests on its own',
   },
   {
     category: 'toolchain',

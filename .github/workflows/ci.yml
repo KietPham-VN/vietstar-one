@@ -166,6 +166,12 @@ jobs:
           path: target
           key: ${{ steps.target-cache.outputs.cache-primary-key }}
 
+  dotnet:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'dotnet')
+    # The .NET migration candidate's build, tests and image (reusable workflow).
+    uses: ./.github/workflows/dotnet.yml
+
   supply-chain:
     # RustSec advisories, licence allow-list, bans and sources (deny.toml).
     needs: changes
@@ -417,7 +423,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, rust, supply-chain, contracts-and-web, web-e2e, infrastructure, windows-scripts]
+    needs: [changes, architecture, docs, workflows, rust, dotnet, supply-chain, contracts-and-web, web-e2e, infrastructure, windows-scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

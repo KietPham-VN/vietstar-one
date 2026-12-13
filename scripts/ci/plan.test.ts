@@ -34,6 +34,11 @@ describe('classification', () => {
     ['.github/workflows/release.yml', 'workflows'],
     ['scripts/fitness/size.ts', 'architecture'],
     ['Dockerfile', 'container'],
+    ['src/Vietstar.Outbox/OutboxWorker.cs', 'dotnet'],
+    ['tests/Vietstar.Foundation.Tests/PipelineFixture.cs', 'dotnet'],
+    ['Directory.Packages.props', 'dotnet'],
+    ['docker/backend.Dockerfile', 'dotnet'],
+    ['src/Vietstar.Migrations/Legacy/README.md', 'docs'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
   })
@@ -73,8 +78,8 @@ describe('pull request decisions', () => {
     expect(pr(modified('mise.toml'))).toEqual([...JOB_IDS])
   })
 
-  test('contracts run both the Rust and the TypeScript side', () => {
-    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'rust', 'contracts-and-web', 'web-e2e'])
+  test('contracts run the Rust, C# and TypeScript sides', () => {
+    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'rust', 'dotnet', 'contracts-and-web', 'web-e2e'])
   })
 
   test('migrations run the database, integration and restore checks', () => {
