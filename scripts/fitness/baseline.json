@@ -44,14 +44,6 @@
       "lines": 571,
       "reason": "Pre-05.4 baseline; decomposed in B7 (outbox store)"
     },
-    "crates/transport-grpc/src/catalog_services.rs": {
-      "lines": 542,
-      "reason": "Pre-05.4 baseline; decomposed in B5 (transport)"
-    },
-    "crates/transport-grpc/src/identity_services.rs": {
-      "lines": 759,
-      "reason": "Pre-05.4 baseline; decomposed in B5 (transport)"
-    },
     "infra/scripts/demo.ps1": {
       "lines": 1195,
       "reason": "Pre-05.4 baseline (1076) plus the D2 restore staging and fail-closed recovery and the D12 operation lock; decomposed in B11 (script library)"
