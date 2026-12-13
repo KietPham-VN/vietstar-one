@@ -1,0 +1,64 @@
+# The Angular server-side renderer (docker/web.Dockerfile): hashed browser
+# assets and rendered pages. It reads catalog data from the backend over the
+# internal network; it holds no credentials.
+resource "docker_image" "web" {
+  name         = var.image
+  keep_locally = true
+}
+
+resource "docker_container" "web" {
+  name         = "${var.name_prefix}-web"
+  image        = docker_image.web.image_id
+  start        = true
+  must_run     = false
+  restart      = "unless-stopped"
+  memory       = var.memory
+  memory_swap  = var.memory
+  cpus         = var.cpus
+  stop_timeout = 15
+  network_mode = var.network_name
+
+  # Hardening: nothing in the image is writable, no Linux capabilities.
+  user      = "65532:65532"
+  read_only = true
+  capabilities { drop = ["ALL"] }
+  security_opts = ["no-new-privileges:true"]
+  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m" }
+
+  env = [
+    "NODE_ENV=production",
+    "PORT=4000",
+    "VIETSTAR_PUBLIC_URL=${var.public_url}",
+    "VIETSTAR_API_INTERNAL_URL=${var.api_internal_url}",
+    # Bounded heap: the container limit, not the host, sizes V8.
+    "NODE_OPTIONS=--max-old-space-size=${floor(var.memory * 0.75)}",
+  ]
+
+  networks_advanced {
+    name    = var.network_name
+    aliases = ["web"]
+  }
+
+  healthcheck {
+    test         = ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    interval     = "10s"
+    timeout      = "4s"
+    retries      = 3
+    start_period = "15s"
+  }
+
+  log_driver = "local"
+  log_opts   = { max-size = "10m", max-file = "3" }
+
+  dynamic "labels" {
+    for_each = merge(var.labels, { "io.vietstar-one.role" = "web" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+}
+
+output "container_name" {
+  value = docker_container.web.name
+}
