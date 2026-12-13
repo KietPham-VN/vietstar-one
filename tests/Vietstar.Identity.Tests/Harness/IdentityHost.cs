@@ -68,7 +68,7 @@ public sealed class IdentityHost : IAsyncDisposable
     /// </summary>
     public static async Task<IdentityHost> StartAsync(
         KeycloakRealm? realm, IReadOnlyDictionary<string, string>? extra, CancellationToken cancellationToken, Action<WebApplicationBuilder>? configure = null,
-        bool listen = false)
+        bool listen = false, bool bootstrap = true)
     {
         var database = await TestDatabase.CreateAsync(cancellationToken);
         var (httpPort, grpcPort) = realm is null ? (FreePort(), FreePort()) : (realm.AppPort, FreePort());
@@ -125,8 +125,11 @@ public sealed class IdentityHost : IAsyncDisposable
         {
             await IdentityMaintenance.SyncPermissionsAsync(app.Services, cancellationToken);
         }
-        var outcome = await IdentityMaintenance.BootstrapAdminAsync(app.Services, "root.admin", "root.admin@example.vn", "Root Admin", null, cancellationToken);
-        host.Admin = await host.SignInAsync(outcome.CreatedUserId!.Value, "root.admin", SessionKind.Browser, cancellationToken);
+        if (bootstrap)
+        {
+            var outcome = await IdentityMaintenance.BootstrapAdminAsync(app.Services, "root.admin", "root.admin@example.vn", "Root Admin", null, cancellationToken);
+            host.Admin = await host.SignInAsync(outcome.CreatedUserId!.Value, "root.admin", SessionKind.Browser, cancellationToken);
+        }
         return host;
     }
 
