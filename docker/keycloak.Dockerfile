@@ -35,7 +35,6 @@ WORKDIR /src/apps/keycloak-theme
 COPY apps/keycloak-theme/package.json apps/keycloak-theme/bun.lock ./
 RUN --mount=type=cache,id=bun,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --ignore-scripts
-COPY packages/design-tokens /src/packages/design-tokens
 COPY apps/keycloak-theme ./
 RUN --mount=type=cache,id=maven,target=/root/.m2 \
     node scripts/build-theme.mjs \

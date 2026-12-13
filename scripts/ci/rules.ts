@@ -9,6 +9,7 @@ export const JOB_IDS = [
   'workflows',
   'rust',
   'dotnet',
+  'keycloak-theme',
   'supply-chain',
   'contracts-and-web',
   'web-e2e',
@@ -38,6 +39,7 @@ export type Category =
   | 'frontend'
   | 'backend'
   | 'dotnet'
+  | 'keycloak-theme'
   | 'toolchain'
   | 'test-services'
   | 'operator-scripts'
@@ -58,7 +60,7 @@ export interface Rule {
 export const RULES: Rule[] = [
   {
     category: 'ci',
-    patterns: ['.github/workflows/ci.yml', '.github/workflows/dotnet.yml', 'scripts/ci/**'],
+    patterns: ['.github/workflows/ci.yml', '.github/workflows/dotnet.yml', '.github/workflows/keycloak-theme.yml', 'scripts/ci/**'],
     jobs: ALL,
     why: 'the CI pipeline and its change detection decide every other job',
   },
@@ -115,6 +117,12 @@ export const RULES: Rule[] = [
     patterns: ['apps/server/**', 'apps/admin/**', 'apps/worker/**', 'crates/**'],
     jobs: ['architecture', 'rust', 'web-e2e'],
     why: 'Rust services are tested directly and serve the browser suite',
+  },
+  {
+    category: 'keycloak-theme',
+    patterns: ['apps/keycloak-theme/**', 'docker/keycloak.Dockerfile', 'docker/keycloak.Dockerfile.dockerignore'],
+    jobs: ['architecture', 'keycloak-theme'],
+    why: 'the Keycloak theme is a standalone Angular project packaged into the Keycloak image',
   },
   {
     category: 'dotnet',

@@ -23,6 +23,10 @@
     "infra/scripts/local.ps1": {
       "lines": 403,
       "reason": "Decomposed in B11 (952 to 516) and at the Final Closure (to 403): shared helpers in lib/, PostgreSQL in local/postgres.ps1, Garage backup in local/garage-backup.ps1, plan safety in local/plan-safety.ps1. What remains is parameters, credentials, stack lifecycle, smoke test and dispatch"
+    },
+    "apps/keycloak-theme/src/login/i18n/messages_vi.ts": {
+      "lines": 486,
+      "reason": "Phase 05.6: the theme's Vietnamese message catalog (470 Keycloakify keys and 70 Keycloak 26.8 server-template keys), data without logic. Keycloakify reads it as one plain object literal to generate messages_vi.properties, so it cannot be split across modules"
     }
   },
   "publicSurface": {

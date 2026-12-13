@@ -38,6 +38,8 @@ describe('classification', () => {
     ['tests/Vietstar.Foundation.Tests/PipelineFixture.cs', 'dotnet'],
     ['Directory.Packages.props', 'dotnet'],
     ['docker/backend.Dockerfile', 'dotnet'],
+    ['apps/keycloak-theme/src/login/pages/login/login.component.ts', 'keycloak-theme'],
+    ['docker/keycloak.Dockerfile', 'keycloak-theme'],
     ['src/Vietstar.Migrations/Legacy/README.md', 'docs'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
