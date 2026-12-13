@@ -3,5 +3,13 @@
     <Project Path="src/Vietstar.SharedKernel/Vietstar.SharedKernel.csproj" />
     <Project Path="src/Vietstar.Application/Vietstar.Application.csproj" />
     <Project Path="src/Vietstar.Database/Vietstar.Database.csproj" />
+    <Project Path="src/Vietstar.Contracts/Vietstar.Contracts.csproj" />
+    <Project Path="src/Vietstar.Identity/Vietstar.Identity.csproj" />
+    <Project Path="src/Vietstar.Catalog/Vietstar.Catalog.csproj" />
+    <Project Path="src/Vietstar.Migrations/Vietstar.Migrations.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
+    <Project Path="tests/Vietstar.Migrations.Tests/Vietstar.Migrations.Tests.csproj" />
   </Folder>
 </Solution>

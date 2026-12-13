@@ -34,6 +34,7 @@ public static class DatabaseServiceCollectionExtensions
         services.TryAddScoped<AuditLog>();
         services.TryAddSingleton<IClock>(SystemClock.Instance);
         services.TryAddSingleton(typeof(IReceiptCodec<>), typeof(JsonReceiptCodec<>));
+        services.AddModuleDbContext<Persistence.FoundationDbContext>();
         return services;
     }
 
