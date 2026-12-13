@@ -229,6 +229,25 @@ export class QueryClient {
     await Promise.all(refetches)
   }
 
+  /**
+   * Like `invalidateServices`, for the responses of the given methods only
+   * (unary and infinite), e.g. the product lists after a product changed.
+   */
+  async invalidateMethods(...methods: { name: string; parent: { typeName: string } }[]): Promise<void> {
+    const prefixes = methods.flatMap((method) => ['unary', 'infinite'].map((kind) => `${kind}:${method.parent.typeName}/${method.name}:`))
+    const refetches: Promise<void>[] = []
+    for (const entry of this.entries.values()) {
+      if (!prefixes.some((prefix) => entry.key.startsWith(prefix))) continue
+      entry.stale = true
+      if (entry.subscribers > 0) {
+        entry.inflight?.controller.abort()
+        entry.inflight = undefined
+        refetches.push(this.fetch(entry))
+      }
+    }
+    await Promise.all(refetches)
+  }
+
   /** Drops every cached response and cancels every request: nothing of the previous session stays in memory. */
   clear(): void {
     for (const entry of this.entries.values()) {

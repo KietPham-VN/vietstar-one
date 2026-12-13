@@ -1,8 +1,9 @@
+// The public website renders these states too: keep NG-ZORRO out of this file
+// (scripts/check-bundle.ts fails the build check otherwise).
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import { LucideClock, LucideInbox, LucideRefreshCw, LucideShieldX, LucideTriangleExclamationPoint } from '@lucide/angular'
-import { NzButtonModule } from 'ng-zorro-antd/button'
 import { errorMessage, hasCode } from '../../core/errors'
 
 /** Spinner plus label, announced politely. */
@@ -73,7 +74,7 @@ export class EmptyState {
 @Component({
   selector: 'vs-permission-denied-state',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideShieldX, RouterLink, NzButtonModule],
+  imports: [LucideShieldX, RouterLink],
   host: { 'data-testid': 'permission-denied', class: 'flex flex-col items-center justify-center gap-3 px-6 py-12 text-center' },
   template: `
     <span class="flex size-10 items-center justify-center rounded-md bg-error-container text-on-error-container"><svg lucideShieldX class="size-5"></svg></span>
@@ -87,7 +88,7 @@ export class EmptyState {
       <p class="text-body-md text-muted">Tài khoản của bạn không được cấp quyền xem nội dung này. Hãy liên hệ quản trị viên nếu bạn cần quyền truy cập.</p>
     </div>
     @if (!compact()) {
-      <a nz-button nzSize="small" routerLink="/dashboard">Về trang tổng quan</a>
+      <a class="vs-button vs-button-sm vs-button-secondary" routerLink="/dashboard">Về trang tổng quan</a>
     }
   `,
 })
@@ -100,7 +101,7 @@ export class PermissionDeniedState {
 @Component({
   selector: 'vs-error-state',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideTriangleExclamationPoint, LucideRefreshCw, NzButtonModule, PermissionDeniedState],
+  imports: [LucideTriangleExclamationPoint, LucideRefreshCw, PermissionDeniedState],
   template: `
     @if (denied()) {
       <vs-permission-denied-state [compact]="compact()" />
@@ -114,7 +115,7 @@ export class PermissionDeniedState {
           <p class="text-body-md text-muted">{{ description() }}</p>
         </div>
         @if (retryable()) {
-          <button nz-button nzSize="small" type="button" (click)="retry.emit()">
+          <button class="vs-button vs-button-sm vs-button-secondary" type="button" (click)="retry.emit()">
             <svg lucideRefreshCw class="size-4"></svg>
             {{ retryLabel() }}
           </button>

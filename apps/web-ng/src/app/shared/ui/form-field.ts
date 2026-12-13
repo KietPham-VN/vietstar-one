@@ -77,5 +77,5 @@ export interface ErrorSource {
 
 /** The first error message of a field once the user has left it (or tried to submit). */
 export function shownError(state: ErrorSource): string | undefined {
-  return state.touched() ? state.errors()[0]?.message : undefined
+  return state.touched() ? state.errors().find((error) => error.message)?.message : undefined
 }
