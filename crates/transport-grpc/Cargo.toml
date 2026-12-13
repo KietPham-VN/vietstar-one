@@ -41,9 +41,5 @@ sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "migrate", "
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 
 [[test]]
-name = "identity"
-required-features = ["postgres-tests"]
-
-[[test]]
-name = "catalog"
+name = "postgres"
 required-features = ["postgres-tests"]
