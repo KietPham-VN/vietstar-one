@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Npgsql;
 using Vietstar.Database;
+using Vietstar.Hosting;
 using Vietstar.Server.Composition;
 using Vietstar.Transport.Grpc;
 
@@ -16,8 +17,7 @@ public static class ServerApplication
     {
         var settings = ServerSettings.FromEnvironment();
         var builder = WebApplication.CreateSlimBuilder(args);
-        builder.Logging.ClearProviders();
-        builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "O "; o.UseUtcTimestamp = true; });
+        builder.Logging.AddVietstarConsole();
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;

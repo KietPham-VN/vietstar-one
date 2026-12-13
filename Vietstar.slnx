@@ -11,6 +11,7 @@
     <Project Path="src/Vietstar.Hosting/Vietstar.Hosting.csproj" />
     <Project Path="src/Vietstar.Transport.Grpc/Vietstar.Transport.Grpc.csproj" />
     <Project Path="src/Vietstar.Server/Vietstar.Server.csproj" />
+    <Project Path="src/Vietstar.Worker/Vietstar.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
