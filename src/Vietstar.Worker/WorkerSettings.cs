@@ -1,11 +1,17 @@
 using Vietstar.Database;
 using Vietstar.Hosting;
+using Vietstar.Identity.Keycloak;
 using Vietstar.Outbox;
 
 namespace Vietstar.Worker;
 
 /// <summary>Worker settings with the legacy variable names and defaults.</summary>
-internal sealed record WorkerSettings(DatabaseOptions Database, OutboxWorkerOptions Outbox, TimeSpan CleanupInterval, TimeSpan Retention)
+/// <remarks>
+/// <see cref="Keycloak"/> is required in production: without it the identity events (new accounts, disable, sign-out
+/// everywhere) would never reach Keycloak.
+/// </remarks>
+internal sealed record WorkerSettings(
+    DatabaseOptions Database, OutboxWorkerOptions Outbox, TimeSpan CleanupInterval, TimeSpan Retention, KeycloakProvisioningOptions? Keycloak)
 {
     public static WorkerSettings FromEnvironment()
     {
@@ -34,7 +40,8 @@ internal sealed record WorkerSettings(DatabaseOptions Database, OutboxWorkerOpti
             MaxPoolSize = Math.Min(outbox.MaxConcurrency, 64) + 2,
             ApplicationName = "vietstar-worker",
         };
-        return new WorkerSettings(database, outbox, cleanup, TimeSpan.FromHours(retentionHours));
+        var keycloak = KeycloakProvisioningOptions.FromEnvironment(HostSettings.Environment() == HostEnvironment.Production);
+        return new WorkerSettings(database, outbox, cleanup, TimeSpan.FromHours(retentionHours), keycloak);
     }
 
     private static TimeSpan Milliseconds(string name, TimeSpan defaultValue) =>

@@ -34,6 +34,9 @@ resource "docker_container" "keycloak" {
 
   env = [
     "KC_HOSTNAME=${var.public_url}/auth",
+    # Back-channel endpoints (token, keys) follow the request host, so the server and worker
+    # reach them on the internal network while the issuer stays the public URL.
+    "KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true",
     "KC_HTTP_ENABLED=true",
     "KC_PROXY_HEADERS=xforwarded",
     "KC_PROXY_TRUSTED_ADDRESSES=${join(",", var.trusted_proxies)}",

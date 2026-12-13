@@ -32,13 +32,25 @@ try
             }
             return 0;
         default:
-            return await AdminIdentityCommands.RunAsync(options, connectionString).ConfigureAwait(false);
+            // Identity commands run through the command pipeline with the server's statement limits.
+            return await AdminIdentityCommands.RunAsync(options, database with { StatementTimeout = TimeSpan.FromSeconds(30), LockTimeout = TimeSpan.FromSeconds(10) })
+                .ConfigureAwait(false);
     }
 }
 catch (ArgumentException invalid)
 {
     await Console.Error.WriteLineAsync(invalid.Message).ConfigureAwait(false);
     return 2;
+}
+catch (Vietstar.SharedKernel.VietstarException failed)
+{
+    await Console.Error.WriteLineAsync($"refused ({failed.Code}): {failed.Message}").ConfigureAwait(false);
+    return 1;
+}
+catch (Vietstar.Identity.Keycloak.KeycloakException unavailable)
+{
+    await Console.Error.WriteLineAsync($"keycloak call failed ({(unavailable.Status is { } status ? (int)status : 0)}): {unavailable.Message}").ConfigureAwait(false);
+    return 1;
 }
 catch (InvalidOperationException refused)
 {

@@ -8,7 +8,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Vietstar.Hosting/Vietstar.Hosting.csproj" />
+    <ProjectReference Include="../Vietstar.Identity/Vietstar.Identity.csproj" />
     <ProjectReference Include="../Vietstar.Migrations/Vietstar.Migrations.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" OutputItemType="Analyzer" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Vietstar.Hosts.Tests" />

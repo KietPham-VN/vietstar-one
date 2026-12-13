@@ -29,7 +29,7 @@ builder.Services.AddSingleton(settings.Outbox);
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
     command.Mode == WorkerMode.Run ? settings.Database.ConnectionString() : (settings.Database with { MaxPoolSize = 1 }).ConnectionString()));
 builder.Services.AddSingleton<OutboxWorker>();
-builder.Services.AddModules();
+builder.Services.AddModules(settings);
 if (command.Mode == WorkerMode.Run)
 {
     builder.Services.AddHostedService<OutboxDeliveryService>();

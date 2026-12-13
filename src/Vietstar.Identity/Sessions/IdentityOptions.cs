@@ -44,8 +44,21 @@ public sealed record OidcOptions
     /// <summary>The issuer, e.g. <c>https://auth.example.vn/realms/vietstar</c>.</summary>
     public required Uri Authority { get; init; }
 
-    /// <summary>Where the discovery document is fetched; defaults to the authority's well-known URL.</summary>
+    /// <summary>Where the discovery document is fetched; defaults to the realm's well-known URL under <see cref="InternalUrl"/> or the authority.</summary>
     public Uri? MetadataUrl { get; init; }
+
+    /// <summary>
+    /// Keycloak's base on the internal network (<c>VIETSTAR_KEYCLOAK_INTERNAL_URL</c>, e.g. <c>http://keycloak:8080/auth/</c>)
+    /// for discovery, tokens, keys and the admin API. Keycloak must run with <c>hostname-backchannel-dynamic</c> so the
+    /// discovery document fetched there names internal back-channel endpoints and the public issuer and browser endpoints.
+    /// </summary>
+    public Uri? InternalUrl { get; init; }
+
+    /// <summary>The discovery document the handler reads.</summary>
+    public Uri EffectiveMetadataUrl => MetadataUrl
+        ?? (InternalUrl is { } internalUrl
+            ? new Uri(internalUrl, $"realms/{Uri.EscapeDataString(KeycloakRealm.Realm)}/.well-known/openid-configuration")
+            : new Uri(Issuer + "/.well-known/openid-configuration"));
 
     public required string ClientId { get; init; }
 
@@ -78,21 +91,21 @@ public sealed record OidcOptions
 
     public Uri BackchannelLogoutUri => new(PublicUrl, "/api/auth/backchannel-logout");
 
-    /// <summary>The Keycloak realm name and server base, derived from <c>{base}/realms/{realm}</c>.</summary>
-    public (Uri Server, string Realm) KeycloakRealm
-    {
-        get
+    /// <summary>The Keycloak realm name and the server base the host calls (<see cref="InternalUrl"/> when set).</summary>
+    public (Uri Server, string Realm) KeycloakRealm => Keycloak.KeycloakUrls.Split(Authority, InternalUrl);
+
+    /// <summary>Provisioning settings when the provisioner secret is configured.</summary>
+    public Keycloak.KeycloakProvisioningOptions? Provisioning => ProvisionerClientSecret is { Length: > 0 } secret
+        ? new Keycloak.KeycloakProvisioningOptions
         {
-            var path = Authority.AbsolutePath.TrimEnd('/');
-            var marker = path.LastIndexOf("/realms/", StringComparison.Ordinal);
-            if (marker < 0)
-            {
-                throw new InvalidOperationException("VIETSTAR_OIDC_AUTHORITY must be a Keycloak realm URL (…/realms/<realm>)");
-            }
-            var server = new UriBuilder(Authority) { Path = path[..marker] + "/" }.Uri;
-            return (server, path[(marker + "/realms/".Length)..]);
+            Authority = Authority,
+            InternalUrl = InternalUrl,
+            ClientId = ProvisionerClientId,
+            ClientSecret = secret,
+            RequestTimeout = RequestTimeout,
+            ActionsLinkLifespan = ActionsLinkLifespan,
         }
-    }
+        : null;
 
     public static OidcOptions? FromEnvironment(bool production)
     {
@@ -110,6 +123,7 @@ public sealed record OidcOptions
         {
             Authority = Absolute(authority, "VIETSTAR_OIDC_AUTHORITY"),
             MetadataUrl = metadata is null ? null : Absolute(metadata, "VIETSTAR_OIDC_METADATA_URL"),
+            InternalUrl = Keycloak.KeycloakUrls.InternalFromEnvironment(),
             ClientId = Settings.Required("VIETSTAR_OIDC_CLIENT_ID"),
             ClientSecret = Settings.Required("VIETSTAR_OIDC_CLIENT_SECRET"),
             PublicUrl = Absolute(Settings.Required("VIETSTAR_PUBLIC_URL"), "VIETSTAR_PUBLIC_URL"),
@@ -131,17 +145,19 @@ public sealed record OidcOptions
         {
             throw new InvalidOperationException("the OIDC client id and secret are required");
         }
-        if (production)
+        if (production && (!RequireHttpsMetadata || Authority.Scheme != Uri.UriSchemeHttps || PublicUrl.Scheme != Uri.UriSchemeHttps))
         {
-            if (!RequireHttpsMetadata || Authority.Scheme != Uri.UriSchemeHttps || PublicUrl.Scheme != Uri.UriSchemeHttps
-                || (MetadataUrl is { } metadata && metadata.Scheme != Uri.UriSchemeHttps))
-            {
-                throw new InvalidOperationException("production requires HTTPS for the OIDC authority, metadata and public URL");
-            }
+            throw new InvalidOperationException("production requires HTTPS for the OIDC authority and public URL");
         }
-        if (RequireHttpsMetadata && (Authority.Scheme != Uri.UriSchemeHttps || MetadataUrl is { Scheme: not "https" }))
+        if (RequireHttpsMetadata)
         {
-            throw new InvalidOperationException("HTTPS metadata is required; set VIETSTAR_OIDC_REQUIRE_HTTPS_METADATA=0 only for local development");
+            // The issuer is what browsers see; discovery, tokens and keys may stay on the internal container network.
+            if (Authority.Scheme != Uri.UriSchemeHttps)
+            {
+                throw new InvalidOperationException("HTTPS is required; set VIETSTAR_OIDC_REQUIRE_HTTPS_METADATA=0 only for local development");
+            }
+            Keycloak.KeycloakUrls.RequireSecureBackchannel(EffectiveMetadataUrl, "VIETSTAR_OIDC_METADATA_URL");
+            Keycloak.KeycloakUrls.RequireSecureBackchannel(InternalUrl, "VIETSTAR_KEYCLOAK_INTERNAL_URL");
         }
         if (RefreshInterval < TimeSpan.FromSeconds(1) || RequestTimeout < TimeSpan.FromMilliseconds(100))
         {
@@ -151,8 +167,5 @@ public sealed record OidcOptions
         return this;
     }
 
-    private static Uri Absolute(string value, string name) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && string.IsNullOrEmpty(uri.UserInfo)
-            ? uri
-            : throw new InvalidOperationException($"{name} must be an absolute http(s) URL");
+    private static Uri Absolute(string value, string name) => Keycloak.KeycloakUrls.Absolute(value, name);
 }

@@ -38,6 +38,17 @@
   - It stores the `(issuer, subject)` link.
   - Failures retry, then dead-letter, and a reconciliation pass detects drift.
   - Self-registration is off.
+- **Network paths.** Browsers reach Keycloak only through the edge proxy at `/auth/realms/*` and
+  `/auth/resources/*`; the admin console, the master realm, health and metrics answer 404 there.
+  - The server and worker call Keycloak on the internal container network (`VIETSTAR_KEYCLOAK_INTERNAL_URL`,
+    e.g. `http://keycloak:8080/auth/`) for discovery, tokens, keys, PAR and the Admin REST API.
+  - Keycloak runs with `hostname` set to the public URL and `hostname-backchannel-dynamic=true`. Verified on
+    26.8.2: the discovery document fetched internally keeps the public issuer, authorization and end-session
+    endpoints and names internal token, JWKS, userinfo and PAR endpoints.
+  - Plain HTTP is accepted only to a single-label container alias, never to an IP address, `localhost` or a
+    dotted name; the issuer and public URL must be HTTPS in production.
+  - Only the worker (provisioning) and `vietstar-admin` (bootstrap, recovery, reconciliation) hold the
+    provisioner secret; the server does not.
 - **Credential RPCs.** `Login`, `NativeLogin`, `ChangePassword`, `RequestPasswordReset`,
   `CompletePasswordReset` and `ActivateAccount` are deprecated and return `UNIMPLEMENTED`.
 

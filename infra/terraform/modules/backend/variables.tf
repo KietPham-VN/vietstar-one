@@ -47,9 +47,14 @@ variable "realm" {
 }
 
 variable "keycloak_internal_url" {
-  description = "Keycloak on the internal network, for OIDC discovery, keys, token calls and provisioning."
+  description = "Keycloak origin on the internal network, for OIDC discovery, keys, token calls and provisioning. Plain HTTP only to a container alias (no dots)."
   type        = string
   default     = "http://keycloak:8080"
+
+  validation {
+    condition     = can(regex("^(https://[a-z0-9.-]+|http://[a-z0-9-]+)(:[0-9]+)?$", var.keycloak_internal_url))
+    error_message = "keycloak_internal_url must be an origin: https, or http to a container alias without dots."
+  }
 }
 
 variable "oidc_client_id" {

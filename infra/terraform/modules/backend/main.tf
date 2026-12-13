@@ -14,10 +14,10 @@ locals {
     "VIETSTAR_ENVIRONMENT=production",
     "DATABASE_URL_FILE=/run/secrets/database_url",
     "VIETSTAR_DATABASE_POOL_SIZE=${var.database_pool_size}",
-    # Issuer as browsers see it; discovery and keys over the internal network.
+    # The issuer as browsers see it; discovery, tokens, keys and the admin API over the internal network
+    # (plain HTTP is accepted only to a container alias; Keycloak runs with hostname-backchannel-dynamic).
     "VIETSTAR_OIDC_AUTHORITY=${local.realm_url}",
-    "VIETSTAR_OIDC_METADATA_URL=${var.keycloak_internal_url}/auth/realms/${var.realm}/.well-known/openid-configuration",
-    "VIETSTAR_OIDC_REQUIRE_HTTPS_METADATA=false",
+    "VIETSTAR_KEYCLOAK_INTERNAL_URL=${var.keycloak_internal_url}/auth/",
   ]
 
   server_env = concat(local.common_env, [

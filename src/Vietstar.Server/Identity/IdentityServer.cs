@@ -52,8 +52,9 @@ internal static class IdentityServer
     private static void Configure(OpenIdConnectOptions options, OidcOptions oidc)
     {
         options.Authority = oidc.Issuer;
-        options.MetadataAddress = (oidc.MetadataUrl ?? new Uri(oidc.Issuer + "/.well-known/openid-configuration")).AbsoluteUri;
-        options.RequireHttpsMetadata = oidc.RequireHttpsMetadata;
+        options.MetadataAddress = oidc.EffectiveMetadataUrl.AbsoluteUri;
+        // OidcOptions.Validate allows plain HTTP only to a container alias on the internal network (or in development).
+        options.RequireHttpsMetadata = oidc.EffectiveMetadataUrl.Scheme == Uri.UriSchemeHttps;
         options.ClientId = oidc.ClientId;
         options.ClientSecret = oidc.ClientSecret;
         options.ResponseType = OpenIdConnectResponseType.Code;

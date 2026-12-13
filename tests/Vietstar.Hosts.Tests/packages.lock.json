@@ -452,6 +452,7 @@
         "type": "Project",
         "dependencies": {
           "Vietstar.Hosting": "[0.1.0, )",
+          "Vietstar.Identity": "[0.1.0, )",
           "Vietstar.Migrations": "[0.1.0, )"
         }
       },
@@ -468,6 +469,7 @@
         "dependencies": {
           "Microsoft.Extensions.Hosting": "[11.0.1, )",
           "Vietstar.Hosting": "[0.1.0, )",
+          "Vietstar.Identity": "[0.1.0, )",
           "Vietstar.Outbox": "[0.1.0, )"
         }
       },

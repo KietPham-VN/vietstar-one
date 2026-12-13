@@ -34,4 +34,16 @@ public static class IdentityModule
         }
         return services;
     }
+
+    /// <summary>
+    /// Keycloak provisioning for hosts without the relying party (worker, admin CLI): the Admin REST client, the
+    /// provisioner and the outbox consumers of the identity events.
+    /// </summary>
+    public static IServiceCollection AddIdentityProvisioning(this IServiceCollection services, Keycloak.KeycloakProvisioningOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(options);
+        Keycloak.KeycloakRegistration.AddProvisioning(services, options);
+        return services;
+    }
 }
