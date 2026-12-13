@@ -6,24 +6,36 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "vietstar/identity/v1/identity.proto";
 
-// Authentication for browsers and native gRPC clients.
+// Session-level authentication for browsers and native gRPC clients.
 //
-// Browsers call Login over gRPC-Web. The server sets an HttpOnly session
-// cookie and never returns the session secret in a response body. Native
-// clients such as grpcurl call NativeLogin and send the returned token as
-// "authorization: Bearer <token>" metadata. Each flow rejects the other's
-// transport.
+// Sign-in, passwords, activation and resets are handled by the identity
+// provider (Keycloak) through the backend-for-frontend endpoints under
+// /api/auth/ (login, callback, logout, change-password). The browser receives
+// an HttpOnly session cookie and never a token. The credential RPCs below are
+// kept for wire compatibility, are deprecated and answer UNIMPLEMENTED.
 service AuthService {
-  rpc Login(LoginRequest) returns (LoginResponse);
-  rpc NativeLogin(NativeLoginRequest) returns (NativeLoginResponse);
+  rpc Login(LoginRequest) returns (LoginResponse) {
+    option deprecated = true;
+  }
+  rpc NativeLogin(NativeLoginRequest) returns (NativeLoginResponse) {
+    option deprecated = true;
+  }
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc LogoutAll(LogoutAllRequest) returns (LogoutAllResponse);
   rpc GetCurrentUser(GetCurrentUserRequest) returns (GetCurrentUserResponse);
-  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
-  // Always succeeds with the same response whether or not the account exists.
-  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
-  rpc CompletePasswordReset(CompletePasswordResetRequest) returns (CompletePasswordResetResponse);
-  rpc ActivateAccount(ActivateAccountRequest) returns (ActivateAccountResponse);
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
+    option deprecated = true;
+  }
+  // Deprecated: always answers UNIMPLEMENTED; resets go through the identity provider.
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse) {
+    option deprecated = true;
+  }
+  rpc CompletePasswordReset(CompletePasswordResetRequest) returns (CompletePasswordResetResponse) {
+    option deprecated = true;
+  }
+  rpc ActivateAccount(ActivateAccountRequest) returns (ActivateAccountResponse) {
+    option deprecated = true;
+  }
 }
 
 message LoginRequest {
