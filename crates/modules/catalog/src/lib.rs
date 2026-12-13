@@ -248,10 +248,20 @@ pub(crate) async fn require(
     permission: Permission,
     lock: Lock,
 ) -> Result<(), ApplicationError> {
-    policy::require(
+    require_all(connection, context, &[permission], lock).await
+}
+
+/// Catalog resources are global; see `policy::require_all`.
+pub(crate) async fn require_all(
+    connection: &mut sqlx::PgConnection,
+    context: &ExecutionContext,
+    permissions: &[Permission],
+    lock: Lock,
+) -> Result<(), ApplicationError> {
+    policy::require_all(
         connection,
         context,
-        permission,
+        permissions,
         &ResourceScopes::GLOBAL_ONLY,
         lock,
     )

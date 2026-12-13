@@ -7,7 +7,7 @@ use crate::{
         Transition, alt_text,
     },
     media::{self, ImageKeys, ProcessedImage},
-    parse_id, record, require, staff,
+    parse_id, record, require, require_all, staff,
     views::{self, ProductView, SiteContactView},
 };
 use bytes::Bytes;
@@ -87,14 +87,8 @@ async fn require_staff(
     context: &ExecutionContext,
     permission: Permission,
 ) -> Result<(), ApplicationError> {
-    require(tx.as_mut(), context, permission, Lock::Shared).await?;
-    require(
-        tx.as_mut(),
-        context,
-        Permission::CatalogProductsRead,
-        Lock::Shared,
-    )
-    .await
+    let permissions = [permission, Permission::CatalogProductsRead];
+    require_all(tx.as_mut(), context, &permissions, Lock::Shared).await
 }
 
 async fn image_count(tx: &mut Tx<'_>, product: Uuid) -> Result<i64, ApplicationError> {

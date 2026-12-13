@@ -47,14 +47,30 @@ pub async fn require(
     resource: &ResourceScopes,
     lock: Lock,
 ) -> Result<Principal, ApplicationError> {
+    require_all(connection, context, &[permission], resource, lock).await
+}
+
+/// `require` for several permissions on one resource: verifies the principal
+/// once, then checks the permissions in order, locking each one's grants as
+/// it goes, and stops at the first that does not cover the resource. The
+/// rows locked are the same, in the same order, as consecutive `require`
+/// calls would lock.
+pub async fn require_all(
+    connection: &mut PgConnection,
+    context: &ExecutionContext,
+    permissions: &[Permission],
+    resource: &ResourceScopes,
+    lock: Lock,
+) -> Result<Principal, ApplicationError> {
     let principal = Principal::from_context(context)?;
     verify_principal(connection, principal, lock).await?;
-    let scopes = grant_scopes(connection, principal.user_id, permission, lock).await?;
-    if scopes.iter().any(|scope| resource.is_covered_by(scope)) {
-        Ok(principal)
-    } else {
-        Err(ApplicationError::PermissionDenied)
+    for &permission in permissions {
+        let scopes = grant_scopes(connection, principal.user_id, permission, lock).await?;
+        if !scopes.iter().any(|scope| resource.is_covered_by(scope)) {
+            return Err(ApplicationError::PermissionDenied);
+        }
     }
+    Ok(principal)
 }
 
 /// For list, search, count and detail queries over scoped resources. An empty

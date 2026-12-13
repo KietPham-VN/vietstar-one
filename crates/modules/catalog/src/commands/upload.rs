@@ -128,20 +128,11 @@ impl Catalog {
         check_state: bool,
     ) -> Result<(), ApplicationError> {
         let mut connection = self.pool.acquire().await.map_err(database)?;
-        require(
-            &mut connection,
-            context,
+        let permissions = [
             Permission::CatalogPhotosManage,
-            Lock::None,
-        )
-        .await?;
-        require(
-            &mut connection,
-            context,
             Permission::CatalogProductsRead,
-            Lock::None,
-        )
-        .await?;
+        ];
+        require_all(&mut connection, context, &permissions, Lock::None).await?;
         if !check_state {
             return Ok(());
         }
