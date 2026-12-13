@@ -262,7 +262,7 @@ function Test-RestoredDatabase($State, $Containers) {
             $url.Path = "/$name"
             $env:DATABASE_URL = $url.Uri.AbsoluteUri
             try {
-                & bun --no-env-file "$PSScriptRoot/postgres-smoke.ts"
+                & bun --no-env-file "$scriptsDir/postgres-smoke.ts"
                 if ($LASTEXITCODE -ne 0) { $failures += 'host connectivity' }
                 else { Write-Host "Connectivity: authenticated query through the published port $($pg.host):$($pg.port) passed." }
             } finally { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue }

@@ -51,6 +51,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+# The operator scripts' directory. Files dot-sourced from demo/ and local/ use
+# it: inside them $PSScriptRoot names their own folder.
+$scriptsDir = $PSScriptRoot
 $demoDir = Join-Path $root 'infra/terraform/environments/demo'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')

@@ -33,5 +33,13 @@ Test-Case 'image pins load from infra/config/images.json' {
     if ($pinnedImages.postgres -notmatch '^postgres:\d') { throw "postgres pin is '$($pinnedImages.postgres)'" }
 }
 
+Test-Case 'dot-sourced action files locate scripts through $scriptsDir' {
+    # Inside demo/*.ps1 and local/*.ps1 $PSScriptRoot is their own folder, so
+    # a path built from it misses the scripts next to demo.ps1 and local.ps1.
+    $offenders = @(Get-ChildItem (Join-Path $PSScriptRoot '..') -Directory | Where-Object Name -in 'demo', 'local' |
+        Get-ChildItem -Filter *.ps1 | Select-String -SimpleMatch 'PSScriptRoot' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+    if ($offenders) { throw "uses `$PSScriptRoot: $($offenders -join ', ')" }
+}
+
 Write-Host "$passed passed, $($failures.Count) failed"
 if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }

@@ -14,7 +14,7 @@ function Get-GarageInventory($State, [string] $Container) {
         # Joins the namespace Garage listens in (the pod's, or a disposable
         # Garage's own), so the S3 API is on loopback and never published.
         $json = & docker @dockerArgs run --rm --network "container:$Container" --read-only --cap-drop ALL --user bun `
-            --tmpfs /tmp -e BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 -e VIETSTAR_GARAGE_ACCESS_KEY -e VIETSTAR_GARAGE_SECRET_KEY -v "${PSScriptRoot}:/scripts:ro" `
+            --tmpfs /tmp -e BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 -e VIETSTAR_GARAGE_ACCESS_KEY -e VIETSTAR_GARAGE_SECRET_KEY -v "${scriptsDir}:/scripts:ro" `
             $bunImage bun --no-env-file /scripts/garage-inventory.ts http://127.0.0.1:3900 $State.garage.value.bucket
         if ($LASTEXITCODE -ne 0) { throw "Could not list the Garage bucket of $Container." }
         , @(($json | Out-String | ConvertFrom-Json -AsHashtable -NoEnumerate) | ForEach-Object { $_ } |
@@ -104,7 +104,7 @@ tar -C /data -cf /out/data.tar .
     Write-Host "Backup: database (migration $migrations), $($after.Count) objects, $(Format-Size $bytes), in $(Format-Duration $timer.Elapsed)."
 
     if (Test-Path -LiteralPath (Get-RecipientsFile)) {
-        & "$PSScriptRoot/backup-crypt.ps1" seal -Path $directory | Out-Host
+        & "$scriptsDir/backup-crypt.ps1" seal -Path $directory | Out-Host
         $sealed = "$directory.tar.age"
         if (-not (Test-Path -LiteralPath $sealed)) { throw 'Sealing failed; the plaintext backup is kept.' }
         # The plaintext copy was created by this run only; the sealed archive replaces it.
@@ -120,7 +120,7 @@ tar -C /data -cf /out/data.tar .
 function Open-Backup([string] $Source, [string] $Work) {
     if ($Source.EndsWith('.age')) {
         # backup-crypt seals a directory's contents, so they open into $Work itself.
-        & "$PSScriptRoot/backup-crypt.ps1" open -Path $Source -Destination $Work | Out-Host
+        & "$scriptsDir/backup-crypt.ps1" open -Path $Source -Destination $Work | Out-Host
         if (-not (Test-Path -LiteralPath (Join-Path $Work 'manifest.json'))) { throw "$Source is not a DEMO backup." }
         return $Work
     }

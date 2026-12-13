@@ -6,7 +6,7 @@ function Get-GarageInventory($State, [string] $Endpoint) {
     $env:VIETSTAR_GARAGE_ACCESS_KEY = $State.credentials.value.garage_access_key
     $env:VIETSTAR_GARAGE_SECRET_KEY = $State.credentials.value.garage_secret_key
     try {
-        $json = & bun --no-env-file "$PSScriptRoot/garage-inventory.ts" $Endpoint $State.garage.value.bucket
+        $json = & bun --no-env-file "$scriptsDir/garage-inventory.ts" $Endpoint $State.garage.value.bucket
         if ($LASTEXITCODE -ne 0) { throw "Could not list the Garage bucket at $Endpoint." }
         return , @(($json | Out-String | ConvertFrom-Json -AsHashtable -NoEnumerate) |
             ForEach-Object { $_ } | ForEach-Object { "$($_.key)|$($_.size)|$($_.sha256)" })
