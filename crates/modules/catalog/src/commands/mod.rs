@@ -13,22 +13,9 @@ use crate::{
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use vietstar_application::{ApplicationError, Command, CommandHandler, PendingEvents};
+use vietstar_application::{ApplicationError, CommandHandler, PendingEvents, command};
 use vietstar_identity::{domain::Permission, policy::Lock};
 use vietstar_shared_kernel::ExecutionContext;
-
-macro_rules! command {
-    ($name:ident, $output:ty, $code:literal) => {
-        impl Command for $name {
-            type Output = $output;
-            const NAME: &'static str = $code;
-
-            fn validate(&self) -> Result<(), ApplicationError> {
-                Ok(())
-            }
-        }
-    };
-}
 
 /// Locks a product row and checks the caller's expected version.
 async fn lock_product(

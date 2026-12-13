@@ -24,7 +24,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
-use vietstar_application::{ApplicationError, Command, CommandHandler, PendingEvents};
+use vietstar_application::{ApplicationError, Command, CommandHandler, PendingEvents, command};
 use vietstar_shared_kernel::ExecutionContext;
 
 const MAX_ROLE_PERMISSIONS: usize = 100;
@@ -237,19 +237,6 @@ fn require_any_scope(
         .any(|grant| grant.permission == permission)
         .then_some(())
         .ok_or(ApplicationError::PermissionDenied)
-}
-
-macro_rules! command {
-    ($ty:ty, $output:ty, $name:literal) => {
-        impl Command for $ty {
-            type Output = $output;
-            const NAME: &'static str = $name;
-
-            fn validate(&self) -> Result<(), ApplicationError> {
-                Ok(())
-            }
-        }
-    };
 }
 
 mod assignments;

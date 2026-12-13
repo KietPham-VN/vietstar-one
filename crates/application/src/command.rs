@@ -3,6 +3,23 @@ use std::future::Future;
 use tracing::Instrument;
 use vietstar_shared_kernel::ExecutionContext;
 
+/// Implements [`Command`] for a command whose fields are already validated
+/// value objects, so `validate` has nothing left to check:
+/// `command!(CreateRole, RoleView, "identity.role.create");`
+#[macro_export]
+macro_rules! command {
+    ($ty:ty, $output:ty, $name:literal) => {
+        impl $crate::Command for $ty {
+            type Output = $output;
+            const NAME: &'static str = $name;
+
+            fn validate(&self) -> ::core::result::Result<(), $crate::ApplicationError> {
+                Ok(())
+            }
+        }
+    };
+}
+
 pub trait Command: Send + Sync {
     type Output: Send;
     const NAME: &'static str;
