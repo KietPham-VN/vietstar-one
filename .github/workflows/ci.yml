@@ -212,14 +212,18 @@ jobs:
         with:
           path: target
           key: ${{ steps.target-cache.outputs.cache-primary-key }}
-      - name: Apply migrations to the disposable database
+      - name: Apply migrations with the release migration command
+        # The production path (audit defect D17): vietstar-admin migrate records
+        # every migration in _sqlx_migrations; a second run applies nothing and
+        # migrate-status must accept the result.
         shell: bash
         env:
           DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: |
-          for file in crates/database/migrations/*.sql; do
-            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$file"
-          done
+          target/debug/vietstar-admin migrate
+          target/debug/vietstar-admin migrate | tee "$RUNNER_TEMP/migrate-again.log"
+          grep -q '^migrations: 0 applied now' "$RUNNER_TEMP/migrate-again.log"
+          target/debug/vietstar-admin migrate-status
       - name: Start a disposable Garage bucket for product photographs
         shell: bash
         run: |
@@ -360,7 +364,9 @@ jobs:
           container="$(tf containers | jq -r .postgres)"
           user="$(tf postgres | jq -r .user)"
           database="$(tf postgres | jq -r .database)"
-          # Give the fresh database the real schema (through the container's local socket).
+          # Give the fresh database the real schema (through the container's local
+          # socket). This job builds no Rust, so it uses psql; web-e2e applies the
+          # same migrations with vietstar-admin migrate, the production path.
           for file in crates/database/migrations/*.sql; do
             docker exec -i "$container" psql -U "$user" -d "$database" -v ON_ERROR_STOP=1 --single-transaction --quiet -f - < "$file"
           done
