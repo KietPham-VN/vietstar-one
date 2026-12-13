@@ -99,8 +99,7 @@ async fn main() -> Result<(), AdminError> {
         .with_env_filter(log_filter())
         .init();
     let options = parse(std::env::args().skip(1).collect())?;
-    let database_url =
-        std::env::var("DATABASE_URL").map_err(|_| invalid("DATABASE_URL is required"))?;
+    let database_url = vietstar_database::settings::database_url()?;
     let pool = PgPoolOptions::new()
         .max_connections(2)
         .connect(&database_url)

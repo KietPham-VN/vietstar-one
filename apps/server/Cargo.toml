@@ -21,6 +21,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 uuid = { workspace = true, features = ["v7"] }
 vietstar-application.workspace = true
 vietstar-catalog.workspace = true
+vietstar-database.workspace = true
 vietstar-identity.workspace = true
 vietstar-shared-kernel.workspace = true
 vietstar-transport-grpc = { path = "../../crates/transport-grpc" }

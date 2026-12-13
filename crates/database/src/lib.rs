@@ -8,6 +8,7 @@ use vietstar_shared_kernel::ExecutionContext;
 
 pub mod command;
 pub mod error;
+pub mod settings;
 
 pub use command::{CommandModule, CommandTransaction, Receipt, run_command, settle};
 pub use error::{application_error, is_unique_violation, sqlstate};

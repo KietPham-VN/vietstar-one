@@ -3360,6 +3360,7 @@ dependencies = [
  "uuid",
  "vietstar-application",
  "vietstar-catalog",
+ "vietstar-database",
  "vietstar-identity",
  "vietstar-shared-kernel",
  "vietstar-transport-grpc",

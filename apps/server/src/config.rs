@@ -10,13 +10,10 @@ pub(crate) fn invalid(message: impl Into<String>) -> ServerError {
     io::Error::new(io::ErrorKind::InvalidInput, message.into()).into()
 }
 
+/// A setting from `name` or from the file named by `<name>_FILE`; blank
+/// counts as unset. See `vietstar_database::settings`.
 pub(crate) fn variable(name: &str) -> Result<Option<String>, ServerError> {
-    match std::env::var(name) {
-        Ok(value) if value.trim().is_empty() => Ok(None),
-        Ok(value) => Ok(Some(value.trim().to_owned())),
-        Err(std::env::VarError::NotPresent) => Ok(None),
-        Err(_) => Err(invalid(format!("{name} must be valid Unicode"))),
-    }
+    Ok(vietstar_database::settings::setting(name)?)
 }
 
 pub(crate) fn number<T: std::str::FromStr>(name: &str, default: T) -> Result<T, ServerError> {

@@ -74,8 +74,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         }
         _ => return Err(invalid_input(USAGE).into()),
     };
-    let database_url =
-        std::env::var("DATABASE_URL").map_err(|_| invalid_input("DATABASE_URL is required"))?;
+    let database_url = vietstar_database::settings::database_url()?;
     if !matches!(mode, Mode::Run) {
         let pool = PgPoolOptions::new()
             .max_connections(1)
