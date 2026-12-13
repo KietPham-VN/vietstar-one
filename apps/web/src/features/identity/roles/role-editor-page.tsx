@@ -44,5 +44,3 @@ export function RoleEditPage(): JSX.Element {
     </>
   )
 }
-
-/** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */

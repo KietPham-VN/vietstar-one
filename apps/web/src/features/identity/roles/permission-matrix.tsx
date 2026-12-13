@@ -1,8 +1,13 @@
 import type { Permission } from '@vietstar/api-client/identity'
 import { Checkbox, Code, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@vietstar/ui'
 import { useTranslation } from 'react-i18next'
-import { actionLabel, buildMatrix, groupLabel } from './permission-catalog'
+import { actionLabel, buildMatrix, groupLabel, groupRows, toggleCodes } from './permission-catalog'
 
+/**
+ * Groups × actions grid derived from the catalog (`identity.users.read` →
+ * row "identity.users", column "read"). Each checkbox is labelled with its
+ * permission code; a cell without a code is not applicable.
+ */
 export function PermissionMatrix({
   permissions,
   extra,
@@ -11,7 +16,8 @@ export function PermissionMatrix({
   onChange,
 }: {
   permissions: readonly Permission[]
-  extra: readonly Permission[]
+  /** Codes on the role that the catalog does not list. */
+  extra: readonly string[]
   value: readonly string[]
   readOnly: boolean
   onChange: (codes: string[]) => void
@@ -21,14 +27,7 @@ export function PermissionMatrix({
   const descriptions = new Map(permissions.map((p) => [p.code, p.description]))
   const selected = new Set(value)
 
-  function toggle(codes: string[], on: boolean) {
-    const next = new Set(value)
-    for (const code of codes) {
-      if (on) next.add(code)
-      else next.delete(code)
-    }
-    onChange([...next])
-  }
+  const toggle = (codes: readonly string[], on: boolean) => onChange(toggleCodes(value, codes, on))
 
   return (
     <>
@@ -45,9 +44,7 @@ export function PermissionMatrix({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {matrix.groups.map((group) => {
-              const codes = matrix.actions.map((a) => matrix.cells.get(`${group}|${a}`)).filter((c): c is string => Boolean(c))
-              const held = codes.filter((c) => selected.has(c)).length
+            {groupRows(matrix, selected).map(({ group, codes, state }) => {
               const label = groupLabel(group, t)
               return (
                 <TableRow key={group}>
@@ -55,9 +52,9 @@ export function PermissionMatrix({
                     <div className="flex items-center gap-3">
                       <Checkbox
                         aria-label={t('ui.roles.toggleGroup', { group: label })}
-                        checked={held === 0 ? false : held === codes.length ? true : 'indeterminate'}
+                        checked={state}
                         disabled={readOnly}
-                        onCheckedChange={() => toggle(codes, held !== codes.length)}
+                        onCheckedChange={() => toggle(codes, state !== true)}
                       />
                       <div className="min-w-0">
                         <p className="text-label-lg text-foreground">{label}</p>
@@ -95,16 +92,16 @@ export function PermissionMatrix({
         <div className="space-y-2 border-t border-border px-4 py-3">
           <p className="text-label-sm text-muted uppercase">{t('ui.roles.otherCodes')}</p>
           <ul className="flex flex-wrap gap-4">
-            {extra.map((permission) => (
-              <li key={permission.code} className="flex items-center gap-2">
+            {extra.map((code) => (
+              <li key={code} className="flex items-center gap-2">
                 <Checkbox
-                  id={`perm-${permission.code}`}
-                  checked={selected.has(permission.code)}
+                  id={`perm-${code}`}
+                  checked={selected.has(code)}
                   disabled={readOnly}
-                  onCheckedChange={(checked) => toggle([permission.code], checked === true)}
+                  onCheckedChange={(checked) => toggle([code], checked === true)}
                 />
-                <label htmlFor={`perm-${permission.code}`}>
-                  <Code>{permission.code}</Code>
+                <label htmlFor={`perm-${code}`}>
+                  <Code>{code}</Code>
                 </label>
               </li>
             ))}

@@ -33,6 +33,32 @@ export function buildMatrix(codes: readonly string[]): PermissionMatrix {
   return { groups, actions, cells }
 }
 
+/** One matrix row: the group's codes and how many of them `selected` holds. */
+export interface GroupRow {
+  group: string
+  codes: string[]
+  /** The group checkbox: all, none, or some of its codes. */
+  state: boolean | 'indeterminate'
+}
+
+export function groupRows(matrix: PermissionMatrix, selected: ReadonlySet<string>): GroupRow[] {
+  return matrix.groups.map((group) => {
+    const codes = matrix.actions.map((a) => matrix.cells.get(`${group}|${a}`)).filter((c): c is string => Boolean(c))
+    const held = codes.filter((c) => selected.has(c)).length
+    return { group, codes, state: held === 0 ? false : held === codes.length ? true : 'indeterminate' }
+  })
+}
+
+/** `value` with `codes` added (`on`) or removed, in first-seen order. */
+export function toggleCodes(value: readonly string[], codes: readonly string[], on: boolean): string[] {
+  const next = new Set(value)
+  for (const code of codes) {
+    if (on) next.add(code)
+    else next.delete(code)
+  }
+  return [...next]
+}
+
 const GROUP_KEYS = {
   'identity.users': 'ui.groups.users',
   'identity.roles': 'ui.groups.roles',

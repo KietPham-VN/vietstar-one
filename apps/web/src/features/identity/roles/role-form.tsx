@@ -1,14 +1,11 @@
-import { Code as RpcCode } from '@connectrpc/connect'
 import { useMutation, useQuery } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import type { Permission } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
-import { Alert, Badge, Button, buttonClasses, Input, notify, PageHeader, Panel, PanelBody, PanelHeader, Textarea } from '@vietstar/ui'
-import { Lock, Trash2 } from 'lucide-react'
+import { Button, buttonClasses, Input, notify, Panel, PanelBody, PanelHeader, Textarea } from '@vietstar/ui'
 import { useTranslation } from 'react-i18next'
 import { ChangedElsewhereAlert } from '../../../components/changed-elsewhere'
 import { useEditBaseline } from '../../../lib/edit-baseline'
@@ -17,14 +14,15 @@ import { ErrorAlert } from '../../../components/error-alert'
 import { MutationConfirmDialog } from '../../../components/mutation-confirm-dialog'
 import { useConfirmTarget } from '../../../components/use-confirm-target'
 import { FormField } from '../../../components/form-field'
-import { LoadingState } from '../../../components/states'
-import { hasCode } from '../../../lib/errors'
 import { useIdempotencyKey } from '../../../lib/idempotency'
 import { invalidateServices } from '../../../lib/invalidate'
 import { P } from '../../../lib/permissions'
 import { requiredError } from '../../../lib/validation'
-import { PermissionMatrix } from './permission-matrix'
+import { extraPermissionCodes, roleReadOnly } from './role-access'
+import { RoleHeader } from './role-header'
+import { RolePermissionsPanel } from './role-permissions-panel'
 
+/** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */
 export function RoleForm({ role }: { role?: Role }) {
   const { t } = useTranslation()
   const can = useCan()
@@ -38,7 +36,7 @@ export function RoleForm({ role }: { role?: Role }) {
   const deleting = useConfirmTarget<true>()
 
   const isNew = role === undefined
-  const readOnly = role?.system === true || (isNew ? !can(P.rolesCreate) : !can(P.rolesUpdate))
+  const readOnly = roleReadOnly(role, can)
   const mutationError = isNew ? create.error : update.error
 
   const refresh = () => invalidateServices(queryClient, RoleService, PermissionService, AuthService)
@@ -94,11 +92,7 @@ export function RoleForm({ role }: { role?: Role }) {
     await navigate({ to: '/admin/roles' })
   }
 
-  // Codes on the role that the catalog does not list (e.g. retired codes) stay visible.
-  const catalogCodes = new Set(catalog.data?.permissions.map((p) => p.code) ?? [])
-  const extraPermissions: Permission[] = (role?.permissionCodes ?? [])
-    .filter((code) => catalog.data && !catalogCodes.has(code))
-    .map((code) => ({ code, description: '' }) as Permission)
+  const extra = extraPermissionCodes(role?.permissionCodes ?? [], catalog.data?.permissions.map((p) => p.code))
 
   return (
     <form
@@ -109,39 +103,7 @@ export function RoleForm({ role }: { role?: Role }) {
         void form.handleSubmit({ expectedVersion: baseline.version })
       }}
     >
-      {role && (
-        <PageHeader
-          title={role.name}
-          meta={
-            role.system ? (
-              <Badge tone="info">
-                <Lock aria-hidden className="size-3" />
-                {t('roles.systemBadge')}
-              </Badge>
-            ) : (
-              <Badge>{t('ui.roles.custom')}</Badge>
-            )
-          }
-          description={role.description || undefined}
-          actions={
-            !role.system &&
-            can(P.rolesDelete) && (
-              <Button
-                variant="destructive-outline"
-                onClick={() => deleting.open(true)}
-              >
-                <Trash2 aria-hidden />
-                {t('common.delete')}
-              </Button>
-            )
-          }
-        />
-      )}
-      {role?.system && (
-        <Alert tone="info" title={t('roles.systemBadge')}>
-          {t('roles.editor.systemReadOnly')}
-        </Alert>
-      )}
+      {role && <RoleHeader role={role} onDelete={!role.system && can(P.rolesDelete) ? () => deleting.open(true) : undefined} />}
       <ChangedElsewhereAlert baseline={baseline} />
       {mutationError && <ErrorAlert error={mutationError} />}
 
@@ -180,55 +142,14 @@ export function RoleForm({ role }: { role?: Role }) {
 
       <form.Field name="permissionCodes">
         {(field) => (
-          <Panel>
-            <PanelHeader
-              title={t('ui.roles.matrix')}
-              description={t('ui.roles.matrixDescription')}
-              actions={
-                catalog.data && (
-                  <Badge tone="primary" className="tabular-nums">
-                    {t('ui.roles.selected', {
-                      count: field.state.value.length,
-                      total: catalog.data.permissions.length + extraPermissions.length,
-                    })}
-                  </Badge>
-                )
-              }
-            />
-            {catalog.isPending && <LoadingState />}
-            {catalog.isError && (
-              <PanelBody className="space-y-3">
-                {hasCode(catalog.error, RpcCode.PermissionDenied) ? (
-                  <Alert tone="warning">{t('roles.editor.catalogDenied')}</Alert>
-                ) : (
-                  <ErrorAlert error={catalog.error} />
-                )}
-                {role && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {role.permissionCodes.map((code) => (
-                      <Badge key={code} variant="outline" className="font-mono">
-                        {code}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
-              </PanelBody>
-            )}
-            {catalog.data && catalog.data.permissions.length === 0 && (
-              <PanelBody>
-                <p className="text-body-md text-muted">{t('roles.editor.noPermissions')}</p>
-              </PanelBody>
-            )}
-            {catalog.data && catalog.data.permissions.length > 0 && (
-              <PermissionMatrix
-                permissions={catalog.data.permissions}
-                extra={extraPermissions}
-                value={field.state.value}
-                readOnly={readOnly}
-                onChange={field.handleChange}
-              />
-            )}
-          </Panel>
+          <RolePermissionsPanel
+            catalog={catalog}
+            role={role}
+            extra={extra}
+            value={field.state.value}
+            readOnly={readOnly}
+            onChange={field.handleChange}
+          />
         )}
       </form.Field>
 
@@ -262,9 +183,3 @@ export function RoleForm({ role }: { role?: Role }) {
     </form>
   )
 }
-
-/**
- * Groups × actions grid derived from the catalog (`identity.users.read` →
- * row "identity.users", column "read"). Each checkbox is labelled with its
- * permission code; a cell without a code is not applicable.
- */

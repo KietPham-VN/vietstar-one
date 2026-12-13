@@ -76,5 +76,3 @@ export function UserDetailPage(): JSX.Element {
     </>
   )
 }
-
-/** Refreshes everything that a change to a user's access can affect. */
