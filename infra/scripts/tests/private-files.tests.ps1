@@ -74,6 +74,36 @@ try {
         Assert-True $threw 'reused an existing directory'
     }
 
+    Test-Case 'a private directory gets a missing parent and can tolerate an existing path' {
+        $nested = Join-Path $scratch 'parent/child'
+        New-PrivateDirectory $nested
+        Assert-PrivateDirectory $nested
+        New-PrivateDirectory $nested -AllowExisting
+        $refused = $false
+        try { New-PrivateDirectory $nested } catch { $refused = $true }
+        Assert-True $refused 'reused an existing directory without -AllowExisting'
+    }
+
+    Test-Case 'an inherited directory fails the private directory check on Windows' {
+        $plain = Join-Path $scratch 'plain'
+        $null = New-Item -ItemType Directory -Path $plain
+        $refused = $false
+        try { Assert-PrivateDirectory $plain } catch { $refused = $true }
+        Assert-True ($refused -eq $IsWindows) "refused=$refused on Windows=$IsWindows"
+    }
+
+    Test-Case 'git-ignored and outside paths pass the repository check, tracked paths do not' {
+        $repository = Join-Path $scratch 'repo'
+        $null = New-Item -ItemType Directory -Path $repository
+        & git -C $repository init --quiet
+        Set-Content -LiteralPath (Join-Path $repository '.gitignore') -Value 'backups/'
+        Assert-GitIgnoredPath $repository (Join-Path $repository 'backups/x.dump') 'unused {0}'
+        Assert-GitIgnoredPath $repository (Join-Path $scratch 'elsewhere/x.dump') 'unused {0}'
+        $message = $null
+        try { Assert-GitIgnoredPath $repository (Join-Path $repository 'src/x.dump') 'not ignored: {0}' } catch { $message = $_.Exception.Message }
+        Assert-True ($message -eq "not ignored: $(Join-Path 'src' 'x.dump')") "message was '$message'"
+    }
+
     Test-Case 'terraform keeps a pre-created private plan file private' {
         if (-not (Get-Command terraform -ErrorAction SilentlyContinue)) { throw 'terraform is not on PATH' }
         $config = Join-Path $scratch 'tf'

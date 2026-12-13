@@ -18,8 +18,16 @@ function New-PrivateFileSecurity {
     $security
 }
 
-function New-PrivateDirectory([string] $Directory) {
-    if (Test-Path -LiteralPath $Directory) { throw "$Directory already exists." }
+# Creates an owner-only directory; a missing parent is created as an ordinary
+# directory. An existing directory is an error unless -AllowExisting is given,
+# in which case it is left as it is (check it with Assert-PrivateDirectory).
+function New-PrivateDirectory([string] $Directory, [switch] $AllowExisting) {
+    if (Test-Path -LiteralPath $Directory) {
+        if ($AllowExisting) { return }
+        throw "$Directory already exists."
+    }
+    $parent = [IO.Path]::GetDirectoryName($Directory)
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent }
     if ($IsWindows) {
         $security = [Security.AccessControl.DirectorySecurity]::new()
         $security.SetAccessRuleProtection($true, $false)
@@ -71,4 +79,26 @@ function Test-PrivateFile([string] $File) {
 function Get-PermissionSummary([string] $File) {
     if (-not (Test-PrivateFile $File)) { throw "$File is not restricted to the current user." }
     if ($IsWindows) { 'owner-only ACL (inheritance disabled, current user only)' } else { 'mode 0600' }
+}
+
+# Windows: throws unless the directory has the owner-only ACL. Elsewhere the
+# directory got mode 0700 when it was created and is not checked again.
+function Assert-PrivateDirectory([string] $Directory) {
+    if (-not $IsWindows) { return }
+    $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($Directory))
+    $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+    if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference -ne (Get-CurrentUserSid)) {
+        throw "$Directory is not restricted to the current user. Restore its owner-only ACL before continuing."
+    }
+}
+
+# Throws unless $Target is outside the repository at $Root or Git-ignored, so
+# secrets and backups never reach a commit. $Message is a format string; {0}
+# is the path relative to the repository.
+function Assert-GitIgnoredPath([string] $Root, [string] $Target, [string] $Message) {
+    $relative = [IO.Path]::GetRelativePath($Root, $Target)
+    if ($relative -eq '..' -or $relative.StartsWith("..$([IO.Path]::DirectorySeparatorChar)") -or
+        [IO.Path]::IsPathRooted($relative)) { return }
+    & git -C $Root check-ignore --quiet --no-index -- ($relative -replace '\\', '/')
+    if ($LASTEXITCODE -ne 0) { throw ($Message -f $relative) }
 }

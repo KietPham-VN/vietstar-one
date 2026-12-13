@@ -32,6 +32,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 # The Windows tar is bsdtar, which understands drive letters; Git's GNU tar does not.
+. (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 $tar = if ($IsWindows) { Join-Path $env:SystemRoot 'System32/tar.exe' } else { 'tar' }
 
 function Resolve-UserPath([string] $Value, [string] $Name) {
@@ -39,42 +40,9 @@ function Resolve-UserPath([string] $Value, [string] $Name) {
     $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Value)
 }
 
-function Get-CurrentUserSid { [Security.Principal.WindowsIdentity]::GetCurrent().User }
-
-function New-PrivateDirectory([string] $Directory) {
-    if (Test-Path -LiteralPath $Directory) { throw "$Directory already exists." }
-    $parent = [IO.Path]::GetDirectoryName($Directory)
-    if ($parent -and -not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent }
-    if ($IsWindows) {
-        $security = [Security.AccessControl.DirectorySecurity]::new()
-        $security.SetAccessRuleProtection($true, $false)
-        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-                (Get-CurrentUserSid), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
-        [IO.FileSystemAclExtensions]::Create([IO.DirectoryInfo]::new($Directory), $security)
-    } else {
-        $null = [IO.Directory]::CreateDirectory($Directory, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
-    }
-}
-
-function Protect-PrivateFile([string] $File) {
-    if ($IsWindows) {
-        $security = [Security.AccessControl.FileSecurity]::new()
-        $security.SetAccessRuleProtection($true, $false)
-        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-                (Get-CurrentUserSid), 'FullControl', 'Allow'))
-        [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($File), $security)
-    } else {
-        [IO.File]::SetUnixFileMode($File, [IO.UnixFileMode] 'UserRead, UserWrite')
-    }
-}
-
 # Keys and decrypted copies must never land where Git could pick them up.
 function Assert-OutsideGit([string] $Target, [string] $What) {
-    $relative = [IO.Path]::GetRelativePath($root, $Target)
-    if ($relative -eq '..' -or $relative.StartsWith("..$([IO.Path]::DirectorySeparatorChar)") -or
-        [IO.Path]::IsPathRooted($relative)) { return }
-    & git -C $root check-ignore --quiet --no-index -- ($relative -replace '\\', '/')
-    if ($LASTEXITCODE -ne 0) { throw "$What must be outside the repository or Git-ignored ($relative is not)." }
+    Assert-GitIgnoredPath $root $Target "$What must be outside the repository or Git-ignored ({0} is not)."
 }
 
 function Assert-OutsideRepository([string] $Target, [string] $What) {

@@ -154,8 +154,8 @@ function Protect-LocalSecrets {
 
 # --- Owner-only backup files -------------------------------------------------
 
-# Get-CurrentUserSid, New-PrivateDirectory, New-PrivateFile, Protect-PrivateFile
-# and Get-PermissionSummary come from lib/private-files.ps1.
+# Get-CurrentUserSid, New-PrivateDirectory, New-PrivateFile, Protect-PrivateFile,
+# Get-PermissionSummary and Assert-GitIgnoredPath come from lib/private-files.ps1.
 
 function Resolve-UserPath([string] $Value) {
     if (-not $Value) { throw 'Pass a path using -Path.' }
@@ -164,13 +164,7 @@ function Resolve-UserPath([string] $Value) {
 
 # Backups inside the repository must be Git-ignored so they never reach a commit.
 function Assert-IgnoredPath([string] $Target) {
-    $relative = [IO.Path]::GetRelativePath($root, $Target)
-    if ($relative -eq '..' -or $relative.StartsWith("..$([IO.Path]::DirectorySeparatorChar)") -or
-        [IO.Path]::IsPathRooted($relative)) { return }
-    & git -C $root check-ignore --quiet --no-index -- ($relative -replace '\\', '/')
-    if ($LASTEXITCODE -ne 0) {
-        throw "Write backups outside the repository or to a Git-ignored path such as backups/ ($relative is not ignored)."
-    }
+    Assert-GitIgnoredPath $root $Target 'Write backups outside the repository or to a Git-ignored path such as backups/ ({0} is not ignored).'
 }
 
 function Initialize-BackupDirectory([string] $Directory) {

@@ -52,6 +52,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $demoDir = Join-Path $root 'infra/terraform/environments/demo'
+. (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/redaction.ps1')
 $stateBase = if ($env:VIETSTAR_DEMO_STATE_DIR) { $env:VIETSTAR_DEMO_STATE_DIR } else {
     Join-Path $HOME '.local/state/vietstar-one/demo' }
@@ -122,43 +123,6 @@ function Format-Size([long] $Bytes) {
 
 function New-HexSecret([int] $Bytes = 32) {
     [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes($Bytes)).ToLowerInvariant()
-}
-
-function Get-CurrentUserSid { [Security.Principal.WindowsIdentity]::GetCurrent().User }
-
-function New-PrivateDirectory([string] $Directory) {
-    if (Test-Path -LiteralPath $Directory) { return }
-    $parent = [IO.Path]::GetDirectoryName($Directory)
-    if ($parent -and -not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent }
-    if ($IsWindows) {
-        $security = [Security.AccessControl.DirectorySecurity]::new()
-        $security.SetAccessRuleProtection($true, $false)
-        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            (Get-CurrentUserSid), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
-        [IO.FileSystemAclExtensions]::Create([IO.DirectoryInfo]::new($Directory), $security)
-    } else {
-        $null = [IO.Directory]::CreateDirectory($Directory, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
-    }
-}
-
-function Protect-PrivateFile([string] $File) {
-    if ($IsWindows) {
-        $security = [Security.AccessControl.FileSecurity]::new()
-        $security.SetAccessRuleProtection($true, $false)
-        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new((Get-CurrentUserSid), 'FullControl', 'Allow'))
-        [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($File), $security)
-    } else {
-        [IO.File]::SetUnixFileMode($File, [IO.UnixFileMode] 'UserRead, UserWrite')
-    }
-}
-
-function Assert-PrivateDirectory([string] $Directory) {
-    if (-not $IsWindows) { return }
-    $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($Directory))
-    $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-    if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference -ne (Get-CurrentUserSid)) {
-        throw "$Directory is not restricted to the current user. Restore its owner-only ACL before continuing."
-    }
 }
 
 function Write-PrivateJson([string] $File, $Value) {
@@ -445,9 +409,9 @@ function Get-History {
 # --- Actions: lifecycle --------------------------------------------------------------
 
 function Invoke-Init {
-    New-PrivateDirectory $stateBase
+    New-PrivateDirectory $stateBase -AllowExisting
     Assert-PrivateDirectory $stateBase
-    New-PrivateDirectory $privateDir
+    New-PrivateDirectory $privateDir -AllowExisting
     Assert-PrivateDirectory $privateDir
 
     Connect-StateBackend -Force
@@ -827,11 +791,11 @@ function Invoke-Backup([string] $Label = 'manual') {
     $containers = Get-InstanceContainers
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
     $base = Join-Path $root "backups/demo/$prefix"
-    New-PrivateDirectory (Join-Path $root 'backups/demo')
-    New-PrivateDirectory $base
+    New-PrivateDirectory (Join-Path $root 'backups/demo') -AllowExisting
+    New-PrivateDirectory $base -AllowExisting
     $directory = Join-Path $base "$stamp-$Label"
     if (Test-Path -LiteralPath $directory) { throw "$directory exists." }
-    New-PrivateDirectory $directory
+    New-PrivateDirectory $directory -AllowExisting
     $timer = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "Backing up $prefix to $directory ..."
 
@@ -1370,7 +1334,7 @@ $exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'dep
     'restore', 'restore-verify', 'smoke', 'remove-instance', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
 $operationLock = $null
 if ($Action -in $exclusive) {
-    if ($Action -eq 'init') { New-PrivateDirectory $stateBase }
+    if ($Action -eq 'init') { New-PrivateDirectory $stateBase -AllowExisting }
     if (-not (Test-Path -LiteralPath $stateBase)) { throw "Instance '$Instance' is not initialized. Run task demo:init first." }
     Assert-PrivateDirectory $stateBase
     $lockFile = Join-Path $stateBase "$Instance.lock"
