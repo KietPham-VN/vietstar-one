@@ -59,6 +59,7 @@ function Sync-LocalSecretFiles {
             postgres = [ordered] @{ postgres_password = $secrets.postgres_password }
             garage = [ordered] @{ rpc_secret = $secrets.garage_rpc_secret; admin_token = $secrets.garage_admin_token }
         })
+    foreach ($role in 'postgres', 'garage') { $directories[$role] = ConvertTo-DockerSourcePath $directories[$role] }
     $json = @{ secret_directories = $directories } | ConvertTo-Json
     if (-not (Test-Path -LiteralPath $localSecretDirectoriesFile) -or
         (Get-Content -LiteralPath $localSecretDirectoriesFile -Raw) -cne "$json`n") {

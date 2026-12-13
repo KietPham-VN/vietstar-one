@@ -108,7 +108,7 @@ function Assert-GitIgnoredPath([string] $Root, [string] $Target, [string] $Messa
 # reader trims it). A file is replaced atomically and only when its value
 # changes, so a running container keeps what it started with until it is
 # recreated; the file of an empty value is removed. Returns the directories
-# by role as bind-mount sources (ConvertTo-DockerSourcePath).
+# by role, with forward slashes.
 # Linux keeps file modes in bind mounts, and PostgreSQL (uid 70) and the
 # application (uid 65532) are not the host user: there the base directory
 # stays 0700, so no other host account can reach the files, and the role
@@ -137,16 +137,18 @@ function Write-MountedSecretFiles([string] $Base, $Values) {
         if (-not $IsWindows) {
             [IO.File]::SetUnixFileMode($directory, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute, GroupRead, GroupExecute, OtherRead, OtherExecute')
         }
-        $directories[$role] = ConvertTo-DockerSourcePath $directory
+        $directories[$role] = $directory -replace '\\', '/'
     }
     $directories
 }
 
-# Docker Desktop on Windows records a bind source as /host_mnt/<drive>/... as
-# soon as a container has another mount (a volume), so a D:/... source would
-# differ from what Terraform reads back and never converge. The /host_mnt form
-# is what Docker Desktop's VM mounts, and it is stored as given. Docker Desktop
-# is the only engine supported on Windows (docs/infrastructure).
+# Docker Desktop on Windows records the bind source of a container that has
+# further mounts (PostgreSQL and Garage have their volumes) as
+# /host_mnt/<drive>/..., so a D:/... source would differ from what Terraform
+# reads back and never converge; the /host_mnt form is stored as given. A
+# container with the bind mount alone (server, worker) keeps D:/... and must
+# not be converted: the provider cannot change the mounts of an existing
+# container. Docker Desktop is the only engine supported on Windows.
 function ConvertTo-DockerSourcePath([string] $Path) {
     $path = $Path -replace '\\', '/'
     if ($IsWindows -and $path -match '^([A-Za-z]):/(.*)$') { return "/host_mnt/$($Matches[1].ToLowerInvariant())/$($Matches[2])" }

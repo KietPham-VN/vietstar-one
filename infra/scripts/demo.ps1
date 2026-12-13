@@ -188,6 +188,7 @@ function Sync-SecretFiles {
         worker = [ordered] @{ database_url = $credentials.database_url }
     }
     $directories = Write-MountedSecretFiles (Join-Path $privateDir 'mounted-secrets') $values
+    foreach ($role in 'postgres', 'garage') { $directories[$role] = ConvertTo-DockerSourcePath $directories[$role] }
     # Terraform gets paths and the sender address, never a credential.
     $generated = [ordered] @{ secret_directories = $directories }
     if ($secrets['smtp']) { $generated['smtp'] = @{ from = $secrets.smtp['from'] } }

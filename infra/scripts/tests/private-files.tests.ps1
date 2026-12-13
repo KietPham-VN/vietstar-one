@@ -128,7 +128,7 @@ try {
         if ($IsWindows) {
             Assert-True (Test-PrivateFile $file) 'credential file is not owner-only'
             Assert-PrivateDirectory (Join-Path $base 'postgres')
-            Assert-True ($directories.postgres -ceq (ConvertTo-DockerSourcePath (Join-Path $base 'postgres'))) "source $($directories.postgres)"
+            Assert-True ($directories.postgres -ceq ((Join-Path $base 'postgres') -replace '\\', '/')) "source $($directories.postgres)"
         } else {
             Assert-True ([IO.File]::GetUnixFileMode($base) -eq [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') 'base directory must stay 0700'
         }
