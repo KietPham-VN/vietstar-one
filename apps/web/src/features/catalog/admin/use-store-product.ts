@@ -5,7 +5,7 @@ import type { Product } from '@vietstar/api-client/catalog'
 import { GetProductResponseSchema, ProductService } from '@vietstar/api-client/catalog/products'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { useCallback } from 'react'
-import { invalidateServices } from './invalidate'
+import { invalidateServices } from '../../../lib/invalidate'
 
 /**
  * Stores a product returned by a mutation, so the next change is sent with the

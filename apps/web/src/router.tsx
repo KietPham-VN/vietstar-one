@@ -36,10 +36,10 @@ const RolesListPage = lazyRouteComponent(() => import('./features/identity/roles
 const RoleCreatePage = lazyRouteComponent(() => import('./features/identity/roles/role-editor-page'), 'RoleCreatePage')
 const RoleEditPage = lazyRouteComponent(() => import('./features/identity/roles/role-editor-page'), 'RoleEditPage')
 const AuditPage = lazyRouteComponent(() => import('./pages/admin/audit-page'), 'AuditPage')
-const ProductsListPage = lazyRouteComponent(() => import('./pages/catalog/products-list-page'), 'ProductsListPage')
-const ProductCreatePage = lazyRouteComponent(() => import('./pages/catalog/product-create-page'), 'ProductCreatePage')
-const ProductEditPage = lazyRouteComponent(() => import('./pages/catalog/product-edit-page'), 'ProductEditPage')
-const SiteContactPage = lazyRouteComponent(() => import('./pages/catalog/site-contact-page'), 'SiteContactPage')
+const ProductsListPage = lazyRouteComponent(() => import('./features/catalog/admin/products-list-page'), 'ProductsListPage')
+const ProductCreatePage = lazyRouteComponent(() => import('./features/catalog/admin/product-create-page'), 'ProductCreatePage')
+const ProductEditPage = lazyRouteComponent(() => import('./features/catalog/admin/product-edit-page'), 'ProductEditPage')
+const SiteContactPage = lazyRouteComponent(() => import('./features/catalog/admin/site-contact-page'), 'SiteContactPage')
 
 // Public website pages.
 const HomePage = lazyRouteComponent(() => import('./pages/site/home-page'), 'HomePage')

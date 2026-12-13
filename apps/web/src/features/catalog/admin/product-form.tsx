@@ -3,12 +3,12 @@ import { Button, Input, NativeSelect, Panel, PanelBody, PanelHeader, Textarea } 
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useEditBaseline } from '../../lib/edit-baseline'
-import { ChangedElsewhereAlert } from '../changed-elsewhere'
+import { useEditBaseline } from '../../../lib/edit-baseline'
+import { ChangedElsewhereAlert } from '../../../components/changed-elsewhere'
 import type { TFunction } from 'i18next'
-import { CATEGORY_LIST, type CategoryCode, CONDITION_LIST, type ConditionCode, parsePrice, SLUG_PATTERN, slugify } from '../../lib/catalog'
-import { MAX_SPECIFICATIONS, type ProductFormValues } from '../../lib/product-form-values'
-import { FormField } from '../form-field'
+import { CATEGORY_LIST, type CategoryCode, CONDITION_LIST, type ConditionCode, parsePrice, SLUG_PATTERN, slugify } from '../../../lib/catalog'
+import { MAX_SPECIFICATIONS, type ProductFormValues } from './product-form-values'
+import { FormField } from '../../../components/form-field'
 
 function lengthError(value: string, max: number, t: TFunction, required = false): string | undefined {
   const trimmed = value.trim()

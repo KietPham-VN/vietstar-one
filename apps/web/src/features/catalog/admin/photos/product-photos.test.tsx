@@ -6,9 +6,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ProductSchema } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { describe, expect, it } from 'vitest'
-import { vi as viText } from '../../i18n/vi'
-import { createAppInterceptors, UPLOAD_TIMEOUT_MS } from '../../lib/transport'
-import { UploadForm } from './product-photos'
+import { vi as viText } from '../../../../i18n/vi'
+import { createAppInterceptors, UPLOAD_TIMEOUT_MS } from '../../../../lib/transport'
+import { UploadForm } from './upload-form'
 
 function deferred<T>() {
   let resolve: (value: T) => void = () => {}

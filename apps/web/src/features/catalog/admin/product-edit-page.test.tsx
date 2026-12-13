@@ -5,10 +5,10 @@ import { ProductService } from '@vietstar/api-client/catalog/products'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { vi as viText } from '../../i18n/vi'
-import { clearCsrfToken } from '../../lib/csrf'
-import { P } from '../../lib/permissions'
-import { createTestApp, currentUser, renderApp } from '../../test/render-app'
+import { vi as viText } from '../../../i18n/vi'
+import { clearCsrfToken } from '../../../lib/csrf'
+import { P } from '../../../lib/permissions'
+import { createTestApp, currentUser, renderApp } from '../../../test/render-app'
 
 const editor = viText.catalog.editor
 

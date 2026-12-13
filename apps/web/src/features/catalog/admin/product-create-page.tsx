@@ -5,11 +5,11 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { buttonClasses, PageHeader } from '@vietstar/ui'
 import { useTranslation } from 'react-i18next'
-import { ProductForm } from '../../components/catalog/product-form'
-import { EMPTY_PRODUCT, productFields } from '../../lib/product-form-values'
-import { ErrorAlert } from '../../components/error-alert'
-import { useStoreProduct } from '../../lib/catalog-cache'
-import { useIdempotencyKey } from '../../lib/idempotency'
+import { ProductForm } from './product-form'
+import { EMPTY_PRODUCT, productFields } from './product-form-values'
+import { ErrorAlert } from '../../../components/error-alert'
+import { useStoreProduct } from './use-store-product'
+import { useIdempotencyKey } from '../../../lib/idempotency'
 
 export function ProductCreatePage(): JSX.Element {
   const { t } = useTranslation()
