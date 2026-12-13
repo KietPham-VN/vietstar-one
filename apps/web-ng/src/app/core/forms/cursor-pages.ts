@@ -1,4 +1,4 @@
-import { computed, signal, type Signal } from '@angular/core'
+import { computed, effect, type Injector, signal, type Signal, untracked } from '@angular/core'
 
 /** The parts of an infinite query that page-by-page navigation needs. */
 export interface InfinitePagesQuery<Page> {
@@ -59,4 +59,21 @@ export class CursorPages<Page> {
     this.nextError.set(undefined)
     this.pageIndex.set(0)
   }
+}
+
+/**
+ * CursorPages over `query`, back on the first page whenever `resetKey`
+ * changes (other filters, search or page size). Call in an injection context
+ * or pass an injector.
+ */
+export function cursorPagesFor<Page>(query: InfinitePagesQuery<Page>, resetKey: () => unknown, injector?: Injector): CursorPages<Page> {
+  const pages = new CursorPages(query)
+  effect(
+    () => {
+      resetKey()
+      untracked(() => pages.reset())
+    },
+    injector ? { injector } : undefined,
+  )
+  return pages
 }

@@ -1,4 +1,289 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
+import { form, FormField, readonly, submit, validate } from '@angular/forms/signals'
+import { Router, RouterLink } from '@angular/router'
+import { Code } from '@connectrpc/connect'
+import { LucideArrowLeft, LucideLock, LucideTrash } from '@lucide/angular'
+import { AuthService } from '@vietstar/api-client/identity/auth'
+import { PermissionService } from '@vietstar/api-client/identity/permissions'
+import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
+import { NzAlertModule } from 'ng-zorro-antd/alert'
+import { NzButtonModule } from 'ng-zorro-antd/button'
+import { NzInputModule } from 'ng-zorro-antd/input'
+import { NzMessageService } from 'ng-zorro-antd/message'
+import { NzTagModule } from 'ng-zorro-antd/tag'
+import { hasCode } from '../../../core/errors'
+import { requiredError } from '../../../core/format/validation'
+import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { P } from '../../../core/identity/permissions'
+import { injectMutation, injectQuery, invalidateServices } from '../../../core/query/query'
+import { QueryClient } from '../../../core/query/query-client'
+import { CurrentUser } from '../../../core/session/current-user'
+import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
+import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { QueryState } from '../../../shared/ui/query-state'
+import { LoadingState } from '../../../shared/ui/states'
+import { PermissionMatrix } from './permission-matrix'
+import { extraPermissionCodes, roleReadOnly } from './role-access'
 
-@Component({ selector: 'vs-role-editor-page', changeDetection: ChangeDetectionStrategy.OnPush, template: '' })
-export class RoleEditorPage {}
+const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
+
+interface RoleValues {
+  name: string
+  description: string
+  permissionCodes: string[]
+}
+
+/** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */
+@Component({
+  selector: 'vs-role-form',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    FormField,
+    RouterLink,
+    LucideLock,
+    LucideTrash,
+    NzAlertModule,
+    NzButtonModule,
+    NzInputModule,
+    NzTagModule,
+    ChangedElsewhereAlert,
+    ConfirmDialog,
+    ErrorAlert,
+    FormFieldFrame,
+    PageHeader,
+    Panel,
+    LoadingState,
+    PermissionMatrix,
+  ],
+  template: `
+    <form novalidate class="block space-y-4" (submit)="$event.preventDefault(); save()">
+      @if (role(); as role) {
+        <vs-page-header [title]="role.name" [description]="role.description">
+          <ng-container vsMeta>
+            @if (role.system) {
+              <nz-tag nzColor="blue"><svg lucideLock class="mr-1 inline size-3" aria-hidden="true"></svg>Vai trò hệ thống</nz-tag>
+            } @else {
+              <nz-tag>Tùy chỉnh</nz-tag>
+            }
+          </ng-container>
+          @if (canDelete()) {
+            <button vsActions nz-button nzDanger type="button" (click)="deleting.open(true)"><svg lucideTrash class="size-4" aria-hidden="true"></svg>Xóa</button>
+          }
+        </vs-page-header>
+        @if (role.system) {
+          <nz-alert nzType="info" nzShowIcon nzMessage="Vai trò hệ thống" nzDescription="Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa." />
+        }
+      }
+      <vs-changed-elsewhere-alert [baseline]="baseline" />
+      @if (mutationError()) {
+        <vs-error-alert [error]="mutationError()" />
+      }
+      <vs-panel title="Thông tin vai trò">
+        <div class="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <vs-form-field label="Tên" for="role-name" [required]="!readOnly()" [error]="nameError()">
+            <input
+              nz-input
+              id="role-name"
+              [formField]="model.name"
+              [attr.aria-invalid]="!!nameError()"
+              [attr.aria-describedby]="describedBy('role-name', nameError())"
+            />
+          </vs-form-field>
+          <vs-form-field label="Mô tả" for="role-description">
+            <textarea nz-input id="role-description" rows="2" class="min-h-9" [formField]="model.description"></textarea>
+          </vs-form-field>
+        </div>
+      </vs-panel>
+      <vs-panel
+        title="Ma trận phân quyền"
+        description="Mỗi ô là một mã quyền trong danh mục do máy chủ quản lý. Ô trống nghĩa là thao tác không tồn tại cho nhóm đó."
+      >
+        @if (catalog.data(); as data) {
+          <nz-tag vsActions nzColor="green" class="tabular-nums">Đã chọn {{ values().permissionCodes.length }}/{{ data.permissions.length + extra().length }} quyền</nz-tag>
+        }
+        @if (catalog.isPending()) {
+          <vs-loading-state />
+        } @else if (catalog.error()) {
+          <div class="space-y-3 p-4">
+            @if (catalogDenied()) {
+              <nz-alert nzType="warning" nzShowIcon nzMessage="Bạn không có quyền xem danh mục quyền." />
+            } @else {
+              <vs-error-alert [error]="catalog.error()" />
+            }
+            @if (role(); as role) {
+              <div class="flex flex-wrap gap-1.5">
+                @for (code of role.permissionCodes; track code) {
+                  <nz-tag class="font-mono">{{ code }}</nz-tag>
+                }
+              </div>
+            }
+          </div>
+        } @else if (catalog.data(); as data) {
+          @if (data.permissions.length === 0) {
+            <p class="p-4 text-body-md text-muted">Danh mục quyền trống.</p>
+          } @else {
+            <vs-permission-matrix
+              [permissions]="data.permissions"
+              [extra]="extra()"
+              [value]="values().permissionCodes"
+              [readOnly]="readOnly()"
+              (valueChange)="setCodes($event)"
+            />
+          }
+        }
+      </vs-panel>
+      @if (!readOnly()) {
+        <div class="flex justify-end gap-2">
+          <a nz-button routerLink="/admin/roles">Hủy</a>
+          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()" [disabled]="catalog.isPending() && !role()">
+            {{ role() ? 'Lưu' : 'Tạo vai trò' }}
+          </button>
+        </div>
+      }
+    </form>
+    @if (role(); as role) {
+      <vs-confirm-dialog
+        [open]="deleting.isOpen()"
+        title="Xóa vai trò?"
+        [description]="'Vai trò ' + role.name + ' sẽ bị xóa vĩnh viễn. Không thể xóa vai trò đang được gán cho người dùng.'"
+        confirmLabel="Xóa"
+        [destructive]="true"
+        [pending]="remove.isPending()"
+        [error]="remove.error()"
+        (confirm)="confirmRemove()"
+        (closed)="deleting.close(); remove.reset()"
+      />
+    }
+  `,
+})
+export class RoleForm {
+  readonly role = input<Role>()
+  private readonly current = inject(CurrentUser)
+  private readonly router = inject(Router)
+  private readonly queryClient = inject(QueryClient)
+  private readonly notify = inject(NzMessageService)
+  private readonly idempotency = new IdempotencyKey()
+  protected readonly describedBy = describedBy
+  protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
+  protected readonly create = injectMutation(RoleService.method.createRole)
+  protected readonly update = injectMutation(RoleService.method.updateRole)
+  protected readonly remove = injectMutation(RoleService.method.deleteRole)
+  protected readonly deleting = new ConfirmTarget<true>()
+  protected readonly readOnly = computed(() => roleReadOnly(this.role(), (code) => this.current.can(code)))
+  protected readonly canDelete = computed(() => {
+    const role = this.role()
+    return !!role && !role.system && this.current.can(P.rolesDelete)
+  })
+  protected readonly mutationError = computed(() => (this.role() ? this.update.error() : this.create.error()))
+  protected readonly catalogDenied = computed(() => hasCode(this.catalog.error(), Code.PermissionDenied))
+  protected readonly extra = computed(() =>
+    extraPermissionCodes(
+      this.role()?.permissionCodes ?? [],
+      this.catalog.data()?.permissions.map((p) => p.code),
+    ),
+  )
+
+  protected readonly values = signal<RoleValues>({ name: '', description: '', permissionCodes: [] })
+  protected readonly model = form(this.values, (path) => {
+    readonly(path, () => this.readOnly())
+    validate(path.name, ({ value }) => message(requiredError(value())))
+  })
+  protected readonly baseline = signalFormBaseline(this.values, this.model)
+  protected readonly nameError = () => shownError(this.model.name())
+
+  constructor() {
+    effect(() => {
+      const role = this.role()
+      untracked(() => this.baseline.sync({ name: role?.name ?? '', description: role?.description ?? '', permissionCodes: role ? [...role.permissionCodes] : [] }, role?.version ?? 0n))
+    })
+  }
+
+  protected setCodes(codes: string[]): void {
+    this.values.update((value) => ({ ...value, permissionCodes: codes }))
+    this.model.permissionCodes().markAsDirty()
+  }
+
+  private refresh(): Promise<void> {
+    return invalidateServices(this.queryClient, RoleService, PermissionService, AuthService)
+  }
+
+  protected save(): void {
+    const expectedVersion = this.baseline.version()
+    void submit(this.model, async () => {
+      const value = this.values()
+      const input = { name: value.name.trim(), description: value.description.trim(), permissionCodes: [...value.permissionCodes].sort() }
+      const role = this.role()
+      if (!role) {
+        let roleId: string | undefined
+        try {
+          const created = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
+          roleId = created.role?.id
+        } catch {
+          return undefined
+        }
+        this.notify.success('Đã tạo vai trò.')
+        await this.refresh()
+        await (roleId ? this.router.navigate(['/admin/roles', roleId]) : this.router.navigate(['/admin/roles']))
+        return undefined
+      }
+      try {
+        await this.update.mutate({ roleId: role.id, expectedVersion, ...input })
+      } catch {
+        return undefined
+      }
+      this.notify.success('Đã lưu vai trò.')
+      await this.refresh()
+      return undefined
+    })
+  }
+
+  protected async confirmRemove(): Promise<void> {
+    const role = this.role()
+    if (!role) return
+    try {
+      await this.remove.mutate({ roleId: role.id, expectedVersion: role.version })
+    } catch {
+      return
+    }
+    this.deleting.close()
+    await this.refresh()
+    await this.router.navigate(['/admin/roles'])
+  }
+}
+
+/** `/admin/roles/new` (no roleId) and `/admin/roles/:roleId`. */
+@Component({
+  selector: 'vs-role-editor-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, LucideArrowLeft, PageHeader, QueryState, RoleForm],
+  template: `
+    <div class="mb-3">
+      <a routerLink="/admin/roles" class="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
+        <svg lucideArrowLeft class="size-3.5" aria-hidden="true"></svg>
+        Danh sách vai trò
+      </a>
+    </div>
+    @if (roleId(); as roleId) {
+      <vs-query-state [query]="roleQuery">
+        <ng-template>
+          @if (roleQuery.data()?.role; as role) {
+            <vs-role-form [role]="role" />
+          }
+        </ng-template>
+      </vs-query-state>
+    } @else {
+      <vs-page-header title="Thêm vai trò" description="Nhóm các quyền để gán cho người dùng." />
+      <vs-role-form />
+    }
+  `,
+})
+export class RoleEditorPage {
+  readonly roleId = input<string>()
+  protected readonly roleQuery = injectQuery(() => {
+    const roleId = this.roleId()
+    return roleId ? { method: RoleService.method.getRole, input: { roleId } } : null
+  })
+}

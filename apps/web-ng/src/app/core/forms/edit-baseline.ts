@@ -80,3 +80,20 @@ export class EditBaseline<Values> {
     this.form.reset(values)
   }
 }
+
+/** The parts of a Signal Forms form an EditBaseline drives. */
+export interface SignalFormLike<Values> {
+  (): { submitting: () => boolean; reset: (value?: Values) => void }
+}
+
+/** An EditBaseline over a Signal Forms model and its writable values. */
+export function signalFormBaseline<Values>(values: { (): Values; set: (value: Values) => void }, model: SignalFormLike<Values>): EditBaseline<Values> {
+  return new EditBaseline<Values>({
+    values: () => values(),
+    submitting: () => model().submitting(),
+    reset: (next) => {
+      values.set(next)
+      model().reset(next)
+    },
+  })
+}

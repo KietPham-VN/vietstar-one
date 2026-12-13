@@ -1,9 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, input, type Signal } from '@angular/core'
 import { Code } from '@connectrpc/connect'
 import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { connectCode, errorMessage } from '../../core/errors'
-import type { EditBaseline } from '../../core/forms/edit-baseline'
 
 /**
  * A failed command's Vietnamese message, chosen by the status code. A
@@ -60,5 +59,5 @@ export class ErrorAlert {
   `,
 })
 export class ChangedElsewhereAlert {
-  readonly baseline = input.required<EditBaseline<unknown>>()
+  readonly baseline = input.required<{ changedElsewhere: Signal<boolean>; discard: () => void }>()
 }
