@@ -17,7 +17,7 @@
   ],
   "defaultLocale": "vi",
   "loginTheme": "vietstar",
-  "emailTheme": "keycloak",
+  "emailTheme": "vietstar",
   "accountTheme": "keycloak.v3",
   "passwordPolicy": "length(12) and maxLength(128) and notUsername(undefined) and notEmail(undefined) and hashAlgorithm(argon2)",
   "bruteForceProtected": true,
@@ -92,8 +92,7 @@
         "basic",
         "email",
         "profile",
-        "acr",
-        "web-origins"
+        "acr"
       ],
       "optionalClientScopes": []
     },
@@ -122,7 +121,9 @@
         "standard.token.exchange.enabled": "false"
       },
       "defaultClientScopes": [
-        "basic"
+        "basic",
+        "roles",
+        "kc-admin-api"
       ],
       "optionalClientScopes": []
     }
