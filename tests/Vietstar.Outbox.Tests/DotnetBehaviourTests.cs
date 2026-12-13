@@ -45,7 +45,9 @@ public sealed class DotnetBehaviourTests : OutboxTestBase
 
         await Host.ExecuteAsync("""
             UPDATE outbox_events SET next_attempt_at = clock_timestamp(),
-                lease_expires_at = LEAST(lease_expires_at, clock_timestamp())
+                -- LEAST ignores NULL: a pending event (the retry won) keeps its empty lease.
+                lease_expires_at = CASE WHEN lease_expires_at IS NULL THEN NULL
+                    ELSE LEAST(lease_expires_at, clock_timestamp()) END
             WHERE aggregate_id = $1
             """, id);
         Assert.Equal(1, (await Host.Worker(new ProjectionConsumer("read-model")).RunOnceAsync(Ct)).Completed);
