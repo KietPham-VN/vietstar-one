@@ -1,7 +1,7 @@
 import { ProductStatus } from '@vietstar/api-client/catalog'
 import { Badge, type BadgeTone } from '@vietstar/ui'
 import { useTranslation } from 'react-i18next'
-import { statusLabel } from '../../lib/catalog'
+import { statusLabel } from '../../../lib/catalog'
 
 const tone: Record<ProductStatus, BadgeTone> = {
   [ProductStatus.UNSPECIFIED]: 'neutral',

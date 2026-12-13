@@ -1024,7 +1024,7 @@ Passing tests alone does not satisfy these criteria; the metrics and boundary ch
 | E9 | `transport-grpc` depending on all modules | acceptable at two modules; R8's per-module folders make a later split mechanical |
 | E10 | Generated protobuf (TypeScript in `gen/`, Rust in `OUT_DIR`) | generated; size is not a defect (Clippy's long generated functions excluded) |
 | E11 | i18n dictionaries (~600 lines each) | data, key-synced by test; `vi` intentionally in the entry chunk |
-| E12 | Integration scenario tests over 60 lines (26 functions) | each is one end-to-end security scenario; readability comes from the shared harness (T1), not from splitting scenarios |
+| E12 | Integration scenario tests over 60 lines (26 functions) | each is one end-to-end security scenario; readability comes from each binary's `harness` module (T1 was not adopted, see §21), not from splitting scenarios |
 | E13 | `ProductForm` fields inline | extracting fields would require passing a typed form instance around; validators and the specifications field are extracted instead |
 | E14 | `RoleAssignmentsPanel`/`DirectGrantsPanel` kept separate | similar shape, different data, gating and labels |
 | E15 | Terraform `application` module's 24 explicit arguments; separate `tailnet`/`cloudflare-tunnel` roots; DEV state in the git-ignored repo directory | explicit plans are easier to inspect than grouped objects; independent lifecycles |
@@ -1043,6 +1043,22 @@ Current offenders to record in the B0 baseline (removed batch by batch):
 - TypeScript: `ProductForm`, `RoleForm`, `ProductEditor`, `ContactForm` (length); `ProductEditor`,
   `RoleForm`, `ProductsTable`, `ProductPage`, `describeUserAgent` (complexity); `lib/transport.ts:91,
   93` (parameters) (9 entries).
+
+
+## 21. Formal plan updates at the Final Closure
+
+Six targets of this plan were delivered differently or not at all. Each was re-checked against the
+code at the Final Closure; files were not moved only to match the plan, and no abstraction was added
+without a second user. These decisions replace the corresponding targets above.
+
+| ID | Plan target | Delivered | Decision and reason |
+|---|---|---|---|
+| U1 | F4: `features/catalog/shared/{catalog.ts, product-detail.tsx, product-status.tsx}` | `lib/catalog.ts` and `lib/catalog-codes.ts`; `components/catalog/{product-detail, product-card, contact-actions, contact-details}.tsx`; admin code in `features/catalog/admin/` | **Plan updated.** These modules serve the public website (`pages/site`), the router in the entry chunk (search validation through `lib/catalog-codes.ts`) and the admin feature. Under `features/catalog` the public site and the entry chunk would depend on the admin feature folder, whose `index.ts` is the only allowed entry for other features, and a barrel mixing admin pages with public pieces is the bundling risk F4 names. `product-status.tsx` was admin-only and moved to `features/catalog/admin/` at the closure. |
+| U2 | F4: phone rule in a new `site-contact-validation.ts` | `isContactPhone` in `lib/validation.ts`, beside the e-mail and map rules, tested in `lib/validation.test.ts` against the server rule (`SiteContact::parse`) | **Plan updated.** The three contact rules mirror one server parser and now have one owner; a one-function file next to the page would split them again. |
+| U3 | F5: permissions and destinations from one `navigation.ts`, including the router | `features/shell/navigation.ts` feeds navigation, quick search, dashboard links and breadcrumbs; `router.tsx` keeps `gated(code, Page)` around `auth/require-permission.tsx` | **Plan updated.** `navigation.ts` imports Lucide icons and lives in the authenticated shell, which the fitness rule keeps out of the entry chunk (`router.tsx` must not import `features/shell/`). Create and edit routes are not navigation destinations either. The gate is UX only; the server authorizes every call. |
+| U4 | F7: fold `ui.<feature>` keys into feature roots | Unchanged: one `ui.*` tree, key-synced by `i18n.test.ts` | **Dropped from 05.4.** The plan marked it optional and low priority; it is a mechanical rename across every screen and the E2E specs with no behaviour change, and the Final Closure excludes another broad refactoring cycle. Revisit when a feature's keys are reorganised anyway. |
+| U5 | T1: `crates/test-support` shared by the identity, catalog and transport tests | Each test binary keeps its own `harness` module (T2's one-binary layout) | **Not adopted.** What is identical is about 25 lines (`Mailbox` with its `MailSink`, the anonymous context, two password constants). The rest differs: identity's mailbox has `count`/`last`/`wait_for` for reset and activation flows, catalog wires `Identity` + `Catalog` + `MediaStore`, transport starts a gRPC server. A crate would add a workspace member, a public surface and a dependency edge for that, and carry identity-only helpers into the others (AGENTS.md: extract only shared behaviour). Reconsider when a third module needs the same fixtures. |
+| U6 | I2: one shared `PostgresRestore.ps1` for DEV and DEMO | DEV: `local/postgres.ps1` restores a dump into a disposable database and compares migration checksums, schema, per-table digests and sequences. DEMO: `demo/backup.ps1` restores database and objects into disposable containers, checks the backup against the release image's migrations (D2) and compares its manifest | **Plan updated.** The drift I2 reported (DEMO had no compatibility check or recovery) is closed by D2. The two procedures restore different things into different targets, so a shared library would share little beyond `pg_restore` itself; both keep their own verification. |
 
 ---
 
