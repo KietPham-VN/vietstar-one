@@ -50,3 +50,6 @@ crash.log
 crash.*.log
 local-operation.lock
 *.dump
+
+# Local code knowledge graph (task graph:build); never committed
+graphify-out/

@@ -1,0 +1,57 @@
+version: "3"
+
+# Local code knowledge graph (Graphify, AST only: no LLM, no upload).
+# Optional developer tool; never needed by CI or production.
+# Install once: uv tool install graphifyy==0.9.129 (or set GRAPHIFY to its path).
+# Output stays in graphify-out/ (git-ignored); .graphifyignore keeps secrets,
+# backups, state, generated clients and build output out of the graph.
+
+vars:
+  GRAPHIFY:
+    sh: echo "${GRAPHIFY:-graphify}"
+
+tasks:
+  check:
+    internal: true
+    preconditions:
+      - sh: command -v "{{.GRAPHIFY}}"
+        msg: "Graphify is not installed. Run: uv tool install graphifyy==0.9.129 (or set GRAPHIFY to the executable)."
+
+  build:
+    desc: Build the code graph from scratch (local AST extraction, crate dependencies included)
+    dir: "{{.ROOT_DIR}}"
+    deps: [check]
+    cmds:
+      - '"{{.GRAPHIFY}}" extract . --code-only --cargo --force'
+      # Report and communities without LLM naming (placeholders stay "Community N").
+      - '"{{.GRAPHIFY}}" cluster-only . --no-label'
+
+  update:
+    desc: Re-extract changed code files after edits (pass --force after deleting code)
+    dir: "{{.ROOT_DIR}}"
+    deps: [check]
+    cmds:
+      - '"{{.GRAPHIFY}}" update . {{.CLI_ARGS}}'
+
+  status:
+    desc: Show the graph's hubs, file-level import cycles and whether it is stale
+    dir: "{{.ROOT_DIR}}"
+    deps: [check]
+    cmds:
+      - '"{{.GRAPHIFY}}" check-update .'
+      - '"{{.GRAPHIFY}}" god-nodes --top 15'
+      - '"{{.GRAPHIFY}}" cycles --top 20'
+
+  query:
+    desc: Ask the graph (task graph:query -- "how does the catalog authorize uploads")
+    dir: "{{.ROOT_DIR}}"
+    deps: [check]
+    cmds:
+      - '"{{.GRAPHIFY}}" query {{.CLI_ARGS}}'
+
+  impact:
+    desc: Show what depends on a symbol or file before changing it (task graph:impact -- Identity)
+    dir: "{{.ROOT_DIR}}"
+    deps: [check]
+    cmds:
+      - '"{{.GRAPHIFY}}" affected {{.CLI_ARGS}}'

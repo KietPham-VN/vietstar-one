@@ -1,0 +1,47 @@
+# Graphify (local code knowledge graph) ignores these in addition to .gitignore.
+# Never index secrets, private data, generated code or build output.
+
+# Secrets, credentials and keys
+secrets/
+.env
+.env.*
+*.pem
+*.key
+*.age
+*.tfvars
+*.tfvars.json
+*.tfvars.local
+**/secrets.auto.tfvars.json
+
+# Backups and local data
+backups/
+data/
+*.dump
+*.tar
+
+# Terraform state, plans and provider caches
+.terraform/
+*.tfstate*
+*.tfplan*
+*.plan
+
+# Generated clients and build artifacts
+packages/api-client/src/gen/
+target/
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Design exports
+docs/desgin/
+
+# Test artifacts and saved sign-in state
+test-results/
+playwright-report/
+apps/web/e2e/.auth/
+
+# Tool configuration and the graph itself
+.claude/
+.codex/
+graphify-out/

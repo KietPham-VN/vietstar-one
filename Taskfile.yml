@@ -5,6 +5,7 @@ includes:
   db: ./infra/tasks/db.yml
   grpc: ./infra/tasks/grpc.yml
   demo: ./infra/tasks/demo.yml
+  graph: ./infra/tasks/graph.yml
 
 tasks:
   default:
