@@ -1,3 +1,4 @@
+#Requires -Version 7.4
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -11,6 +12,7 @@ param(
     [string] $SmtpHost = '127.0.0.1'
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $Endpoint.IsAbsoluteUri -or -not $Endpoint.IsLoopback) {
     throw 'A loopback Mailpit Web API endpoint URL is required.'

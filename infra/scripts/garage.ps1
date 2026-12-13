@@ -1,3 +1,4 @@
+#Requires -Version 7.4
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -12,6 +13,7 @@ param(
     [string] $Environment = 'local'
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $accessKey = $env:VIETSTAR_GARAGE_ACCESS_KEY
