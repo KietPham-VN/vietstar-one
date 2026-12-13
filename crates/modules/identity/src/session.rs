@@ -115,6 +115,8 @@ pub struct NewSession {
 pub struct AuthenticatedSession {
     pub session_id: SessionId,
     pub user_id: UserId,
+    /// When the session ends regardless of activity.
+    pub absolute_expires_at: DateTime<Utc>,
 }
 
 /// Client details stored for the user's session list. Bounded and optional.
@@ -170,9 +172,9 @@ pub async fn authenticate(
     token: &SecretToken,
     kind: SessionKind,
 ) -> Result<Option<AuthenticatedSession>, ApplicationError> {
-    let row: Option<(Uuid, Uuid)> = sqlx::query_as(
+    let row: Option<(Uuid, Uuid, DateTime<Utc>)> = sqlx::query_as(
         "WITH live AS (
-            SELECT s.id, s.user_id, s.last_seen_at
+            SELECT s.id, s.user_id, s.last_seen_at, s.absolute_expires_at
             FROM identity_sessions s
             JOIN identity_users u ON u.id = s.user_id AND u.status = 'active'
             WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL
@@ -189,7 +191,7 @@ pub async fn authenticate(
               AND live.last_seen_at < clock_timestamp() - $4 * INTERVAL '1 millisecond'
             RETURNING s.id
          )
-         SELECT id, user_id FROM live",
+         SELECT id, user_id, absolute_expires_at FROM live",
     )
     .bind(token.digest().as_slice())
     .bind(kind.as_str())
@@ -198,10 +200,11 @@ pub async fn authenticate(
     .fetch_optional(pool)
     .await
     .map_err(database)?;
-    row.map(|(session, user)| {
+    row.map(|(session, user, absolute_expires_at)| {
         Ok(AuthenticatedSession {
             session_id: SessionId::try_from(session).map_err(|_| ApplicationError::Internal)?,
             user_id: UserId::try_from(user).map_err(|_| ApplicationError::Internal)?,
+            absolute_expires_at,
         })
     })
     .transpose()

@@ -3,7 +3,7 @@
 
 use crate::application_status;
 use chrono::{DateTime, Utc};
-use prost_types::Timestamp;
+use prost_types::{Duration, Timestamp};
 use tonic::{Response, Status};
 use vietstar_application::ApplicationError;
 
@@ -22,6 +22,14 @@ pub(crate) fn timestamp(value: DateTime<Utc>) -> Timestamp {
         seconds: value.timestamp(),
         nanos: i32::try_from(value.timestamp_subsec_nanos()).unwrap_or(0),
     }
+}
+
+/// A protobuf duration; one beyond its range is clamped to the maximum.
+pub(crate) fn duration(value: std::time::Duration) -> Duration {
+    Duration::try_from(value).unwrap_or(Duration {
+        seconds: i64::MAX,
+        nanos: 999_999_999,
+    })
 }
 
 /// An optional protobuf timestamp; one outside chrono's range is invalid.

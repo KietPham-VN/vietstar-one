@@ -48,6 +48,10 @@ Sessions are stateful rows in `identity_sessions`:
   SHA-256 digest is stored, so a database leak yields no usable tokens.
 - **Expiry:** an idle timeout (30 minutes) and an absolute lifetime (12 hours),
   both configurable. The idle deadline slides at most once a minute.
+  `GetCurrentUser` returns both, relative to the response, so the web client
+  can send an idle user to the sign-in page when the session ends. It checks
+  only once the deadline has passed since the last call in any tab: polling
+  would itself be activity and keep an unused session alive.
 - **Kind:** each session is `browser` or `native`. A token is accepted only on
   its own transport, so a stolen cookie cannot be replayed as a bearer token,
   and a bearer token cannot be planted as a cookie.

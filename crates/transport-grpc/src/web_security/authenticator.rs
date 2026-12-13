@@ -16,6 +16,8 @@ pub(crate) struct Caller {
     pub transport: Transport,
     pub token: SecretToken,
     pub client: ClientInfo,
+    /// When the presented session ends regardless of activity.
+    pub session_expires_at: DateTime<Utc>,
 }
 
 pub(crate) struct Anonymous {
@@ -126,6 +128,7 @@ impl Authenticator {
             transport,
             token,
             client: self.client(request),
+            session_expires_at: session.absolute_expires_at,
         })
     }
 
