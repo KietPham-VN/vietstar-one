@@ -30,7 +30,7 @@ Unified business management platform for Vietstar.
 ### Frontend
 
 - React and TypeScript
-- Bun and Vite
+- Bun and Vite+ (Vite, Rolldown, Vitest, Oxlint, Oxfmt)
 - TanStack Ecosystem
 - Connect-ES and Connect-Query
 - Tailwind CSS and shadcn/ui
@@ -55,7 +55,7 @@ Unified business management platform for Vietstar.
 - Buf
 - mise
 - Task
-- Biome
+- Vite+ (`vp`) for the frontend: dev server, build, tests, lint and formatting
 
 ## Getting Started
 
