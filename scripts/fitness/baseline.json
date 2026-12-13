@@ -26,16 +26,16 @@
     }
   },
   "publicSurface": {
-    "@vietstar/ui": 73,
+    "@vietstar/ui": 74,
     "vietstar-application": 40,
-    "vietstar-catalog": 207,
-    "vietstar-database": 32,
+    "vietstar-catalog": 209,
+    "vietstar-database": 35,
     "vietstar-idempotency": 10,
     "vietstar-identity": 274,
     "vietstar-observability": 4,
-    "vietstar-outbox": 87,
-    "vietstar-server": 32,
+    "vietstar-outbox": 93,
+    "vietstar-server": 39,
     "vietstar-shared-kernel": 48,
-    "vietstar-transport-grpc": 47
+    "vietstar-transport-grpc": 48
   }
 }
