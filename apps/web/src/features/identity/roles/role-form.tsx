@@ -143,7 +143,14 @@ export function RoleForm({ role }: { role?: Role }) {
 
       <form.Field name="permissionCodes">
         {(field) => (
-          <RolePermissionsPanel catalog={catalog} role={role} extra={extra} value={field.state.value} readOnly={readOnly} onChange={field.handleChange} />
+          <RolePermissionsPanel
+            catalog={catalog}
+            role={role}
+            extra={extra}
+            value={field.state.value}
+            readOnly={readOnly}
+            onChange={field.handleChange}
+          />
         )}
       </form.Field>
 

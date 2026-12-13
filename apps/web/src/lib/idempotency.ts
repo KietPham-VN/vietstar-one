@@ -6,11 +6,7 @@ import { connectCode } from './errors'
 function isTransient(error: unknown): boolean {
   const code = connectCode(error)
   return (
-    code === Code.Unavailable ||
-    code === Code.DeadlineExceeded ||
-    code === Code.Unknown ||
-    code === Code.Canceled ||
-    code === Code.Internal
+    code === Code.Unavailable || code === Code.DeadlineExceeded || code === Code.Unknown || code === Code.Canceled || code === Code.Internal
   )
 }
 

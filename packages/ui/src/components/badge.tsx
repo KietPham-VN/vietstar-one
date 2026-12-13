@@ -2,26 +2,23 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import type { ComponentProps } from 'react'
 import { cn } from '../lib/cn'
 
-const badgeVariants = cva(
-  'inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs px-1.5 text-label-md tabular-nums',
-  {
-    variants: {
-      tone: {
-        neutral: 'bg-surface-subtle text-muted',
-        primary: 'bg-primary-container text-on-primary-container',
-        success: 'bg-success-container text-on-success-container',
-        warning: 'bg-warning-container text-on-warning-container',
-        danger: 'bg-error-container text-on-error-container',
-        info: 'bg-info-container text-on-info-container',
-      },
-      variant: {
-        solid: '',
-        outline: 'border border-border bg-transparent text-muted',
-      },
+const badgeVariants = cva('inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs px-1.5 text-label-md tabular-nums', {
+  variants: {
+    tone: {
+      neutral: 'bg-surface-subtle text-muted',
+      primary: 'bg-primary-container text-on-primary-container',
+      success: 'bg-success-container text-on-success-container',
+      warning: 'bg-warning-container text-on-warning-container',
+      danger: 'bg-error-container text-on-error-container',
+      info: 'bg-info-container text-on-info-container',
     },
-    defaultVariants: { tone: 'neutral', variant: 'solid' },
+    variant: {
+      solid: '',
+      outline: 'border border-border bg-transparent text-muted',
+    },
   },
-)
+  defaultVariants: { tone: 'neutral', variant: 'solid' },
+})
 
 export type BadgeTone = NonNullable<VariantProps<typeof badgeVariants>['tone']>
 

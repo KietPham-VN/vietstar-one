@@ -41,7 +41,14 @@ describe('navigation table', () => {
   })
 
   it('lists every dashboard link with a hint and every action with a permission', () => {
-    expect(DASHBOARD_LINKS.map((d) => d.to)).toEqual(['/admin/products', '/admin/users', '/admin/roles', '/admin/audit', '/sessions', '/profile'])
+    expect(DASHBOARD_LINKS.map((d) => d.to)).toEqual([
+      '/admin/products',
+      '/admin/users',
+      '/admin/roles',
+      '/admin/audit',
+      '/sessions',
+      '/profile',
+    ])
     expect(DASHBOARD_LINKS.every((d) => d.hint)).toBe(true)
     expect(visible(QUICK_ACTIONS, holding(P.rolesCreate)).map((a) => a.id)).toEqual(['new-role'])
   })

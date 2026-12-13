@@ -18,11 +18,18 @@ export function ProductCreatePage(): JSX.Element {
 
   return (
     <div className="max-w-4xl">
-      <PageHeader title="Thêm sản phẩm" description="Sản phẩm mới được lưu ở dạng bản nháp. Thêm ảnh rồi hiển thị lên website khi sẵn sàng." />
+      <PageHeader
+        title="Thêm sản phẩm"
+        description="Sản phẩm mới được lưu ở dạng bản nháp. Thêm ảnh rồi hiển thị lên website khi sẵn sàng."
+      />
       <ProductForm
         initial={EMPTY_PRODUCT}
         autoSlug
-        error={create.error && <ErrorAlert error={create.error} overrides={{ [Code.AlreadyExists]: 'Slug này đã được dùng cho một sản phẩm khác.' }} />}
+        error={
+          create.error && (
+            <ErrorAlert error={create.error} overrides={{ [Code.AlreadyExists]: 'Slug này đã được dùng cho một sản phẩm khác.' }} />
+          )
+        }
         submitLabel="Tạo bản nháp"
         submittingLabel="Đang tạo…"
         onSubmit={async (values) => {
@@ -32,7 +39,11 @@ export function ProductCreatePage(): JSX.Element {
             const { product } = await idempotency.run(fingerprint, (idempotencyKey) => create.mutateAsync({ fields, idempotencyKey }))
             await store(product)
             if (product) {
-              await navigate({ to: '/admin/products/$productId', params: { productId: product.id }, search: { created: true, tab: 'photos' } })
+              await navigate({
+                to: '/admin/products/$productId',
+                params: { productId: product.id },
+                search: { created: true, tab: 'photos' },
+              })
             }
           } catch {
             // Shown above the form.

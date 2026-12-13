@@ -2,7 +2,17 @@ import type { JSX } from 'react'
 import { useQuery } from '@connectrpc/connect-query'
 import { Link } from '@tanstack/react-router'
 import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
-import { type AppColumns, Badge, buttonClasses, createAppColumnHelper, DataTable, EmptyState, FilterToolbar, PageHeader, SearchInput } from '@vietstar/ui'
+import {
+  type AppColumns,
+  Badge,
+  buttonClasses,
+  createAppColumnHelper,
+  DataTable,
+  EmptyState,
+  FilterToolbar,
+  PageHeader,
+  SearchInput,
+} from '@vietstar/ui'
 import { ChevronRight, Lock, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useCan } from '../../../auth/current-user-context'
@@ -34,7 +44,9 @@ export function RolesListPage(): JSX.Element {
               >
                 {info.getValue()}
               </Link>
-              {info.row.original.description && <p className="max-w-xl truncate text-body-sm text-muted">{info.row.original.description}</p>}
+              {info.row.original.description && (
+                <p className="max-w-xl truncate text-body-sm text-muted">{info.row.original.description}</p>
+              )}
             </div>
           ),
         }),
@@ -85,7 +97,13 @@ export function RolesListPage(): JSX.Element {
         <SearchInput id="roles-filter" label="Tìm kiếm" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </FilterToolbar>
       <QueryState query={roles} skeleton={{ columns: 3 }}>
-        <DataTable label="Vai trò" columns={columns} data={rows} getRowId={(row) => row.id} empty={<EmptyState title="Chưa có vai trò nào." />} />
+        <DataTable
+          label="Vai trò"
+          columns={columns}
+          data={rows}
+          getRowId={(row) => row.id}
+          empty={<EmptyState title="Chưa có vai trò nào." />}
+        />
       </QueryState>
     </>
   )

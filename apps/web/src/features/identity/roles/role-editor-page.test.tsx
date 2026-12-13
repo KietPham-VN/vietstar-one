@@ -41,7 +41,13 @@ function backend(path: string, roles: Record<string, ReturnType<typeof role>> = 
         sent.update.push(req)
         const current = roles[req.roleId]
         if (!current) throw new Error('unknown role')
-        roles[req.roleId] = { ...current, name: req.name, description: req.description, permissionCodes: req.permissionCodes, version: current.version + 1n }
+        roles[req.roleId] = {
+          ...current,
+          name: req.name,
+          description: req.description,
+          permissionCodes: req.permissionCodes,
+          version: current.version + 1n,
+        }
         return { role: roles[req.roleId] }
       },
       deleteRole: (req) => {

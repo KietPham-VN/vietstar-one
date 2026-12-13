@@ -1,10 +1,4 @@
-import {
-  createColumnHelper,
-  type RowData,
-  type TableOptions,
-  tableFeatures,
-  useTable,
-} from '@tanstack/react-table'
+import { createColumnHelper, type RowData, type TableOptions, tableFeatures, useTable } from '@tanstack/react-table'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'

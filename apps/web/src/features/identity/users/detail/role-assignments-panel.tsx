@@ -53,8 +53,16 @@ export function RoleAssignmentsPanel({ userId }: { userId: string }) {
           ),
         }),
         assignmentHelper.display({ id: 'scope', header: () => 'Phạm vi', cell: (info) => <ScopeLabel scope={info.row.original.scope} /> }),
-        assignmentHelper.display({ id: 'granted', header: () => 'Ngày cấp', cell: (info) => <DateTime value={info.row.original.grantedAt} /> }),
-        assignmentHelper.display({ id: 'expires', header: () => 'Hết hạn', cell: (info) => <Expiry value={info.row.original.expiresAt} /> }),
+        assignmentHelper.display({
+          id: 'granted',
+          header: () => 'Ngày cấp',
+          cell: (info) => <DateTime value={info.row.original.grantedAt} />,
+        }),
+        assignmentHelper.display({
+          id: 'expires',
+          header: () => 'Hết hạn',
+          cell: (info) => <Expiry value={info.row.original.expiresAt} />,
+        }),
         ...(canAssign
           ? [
               assignmentHelper.display({

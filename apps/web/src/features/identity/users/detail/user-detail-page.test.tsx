@@ -97,7 +97,9 @@ describe('user detail page (characterization)', () => {
     fireEvent.change(screen.getByLabelText(new RegExp('Tên hiển thị')), { target: { value: ' Thủ kho chính ' } })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu' })))
     expect(await screen.findByText('Đã lưu thay đổi.')).toBeInTheDocument()
-    expect(sent.update).toEqual([expect.objectContaining({ userId: 'u-2', expectedVersion: 4n, email: 'thu.kho@example.test', displayName: 'Thủ kho chính' })])
+    expect(sent.update).toEqual([
+      expect.objectContaining({ userId: 'u-2', expectedVersion: 4n, email: 'thu.kho@example.test', displayName: 'Thủ kho chính' }),
+    ])
   })
 
   it('disables and re-enables the account after confirmation, each with the current version', async () => {

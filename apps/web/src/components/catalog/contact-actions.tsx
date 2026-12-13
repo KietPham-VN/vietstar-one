@@ -8,7 +8,15 @@ import { telHref, zaloHref } from '../../lib/catalog'
  * Call and Zalo actions from the contact details staff entered. Without a
  * number, a link to the contact page stands in.
  */
-export function ContactActions({ contact, className, stretch }: { contact: SiteContact | undefined; className?: string; stretch?: boolean }) {
+export function ContactActions({
+  contact,
+  className,
+  stretch,
+}: {
+  contact: SiteContact | undefined
+  className?: string
+  stretch?: boolean
+}) {
   const phone = contact?.phone ?? ''
   const zalo = contact?.zaloPhone ?? ''
   const item = stretch ? 'flex-1 justify-center' : undefined
@@ -23,7 +31,12 @@ export function ContactActions({ contact, className, stretch }: { contact: SiteC
         </a>
       )}
       {zalo && (
-        <a href={zaloHref(zalo)} target="_blank" rel="noopener noreferrer" className={cn(buttonClasses(phone ? 'secondary' : 'primary'), item)}>
+        <a
+          href={zaloHref(zalo)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(buttonClasses(phone ? 'secondary' : 'primary'), item)}
+        >
           <MessageCircle aria-hidden />
           Nhắn Zalo
           <span className="sr-only">(mở trong thẻ mới)</span>

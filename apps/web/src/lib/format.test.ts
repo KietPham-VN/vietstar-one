@@ -7,7 +7,9 @@ import { formatFileSize, formatTimestamp } from './format'
 describe('Vietnamese formatting', () => {
   it('formats whole VND, including zero, and distinguishes an absent price', () => {
     expect(formatPrice(undefined)).toBe('Liên hệ báo giá')
-    expect(formatPrice(0n)).toBe(new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(0n))
+    expect(formatPrice(0n)).toBe(
+      new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(0n),
+    )
     expect(formatPrice(12_500_000n).replace(/\s/g, ' ')).toBe('12.500.000 ₫')
   })
 

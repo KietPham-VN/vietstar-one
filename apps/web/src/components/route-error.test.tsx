@@ -59,7 +59,9 @@ describe('router error component', () => {
     page.error = new TypeError('Failed to fetch dynamically imported module: http://localhost/assets/contact-page-abc.js')
     renderApp(contactApp())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được phần này của ứng dụng. Ứng dụng có thể vừa được cập nhật; hãy tải lại trang.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không tải được phần này của ứng dụng. Ứng dụng có thể vừa được cập nhật; hãy tải lại trang.',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Tải lại trang' }))
     expect(reload).toHaveBeenCalledTimes(1)
   })

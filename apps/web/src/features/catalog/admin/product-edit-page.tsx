@@ -62,7 +62,10 @@ function ProductEditor({ product }: { product: Product }) {
 
   return (
     <>
-      <Link to="/admin/products" className="mb-3 inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline">
+      <Link
+        to="/admin/products"
+        className="mb-3 inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline"
+      >
         <ArrowLeft aria-hidden className="size-4" />
         Sản phẩm
       </Link>
@@ -87,7 +90,8 @@ function ProductEditor({ product }: { product: Product }) {
         {created && noPhotos ? (
           <Alert tone="success">Đã tạo bản nháp. Hãy thêm ít nhất một ảnh trước khi hiển thị lên website.</Alert>
         ) : (
-          capabilities.publishNeedsPhoto && can(P.productsPublish) && <Alert tone="warning">Cần ít nhất một ảnh trước khi hiển thị lên website.</Alert>
+          capabilities.publishNeedsPhoto &&
+          can(P.productsPublish) && <Alert tone="warning">Cần ít nhất một ảnh trước khi hiển thị lên website.</Alert>
         )}
         {archived && <Alert tone="info">Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa.</Alert>}
         {!archived && !mayChangeLive && (
@@ -117,7 +121,11 @@ function ProductEditor({ product }: { product: Product }) {
             version={product.version}
             initial={productValues(product)}
             disabled={!editable}
-            error={update.error && <ErrorAlert error={update.error} overrides={{ [RpcCode.AlreadyExists]: 'Slug này đã được dùng cho một sản phẩm khác.' }} />}
+            error={
+              update.error && (
+                <ErrorAlert error={update.error} overrides={{ [RpcCode.AlreadyExists]: 'Slug này đã được dùng cho một sản phẩm khác.' }} />
+              )
+            }
             submitLabel="Lưu"
             submittingLabel="Đang lưu…"
             onSubmit={async (values, expectedVersion) => {

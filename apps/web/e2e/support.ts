@@ -132,7 +132,12 @@ export async function waitForTokenLink(recipient: string, pathname: '/activate' 
   throw new Error(`No ${pathname} email for ${recipient} arrived in Mailpit`)
 }
 
-export async function setPasswordFromLink(page: Page, link: string, password: string, labels: { submit: string; success: string }): Promise<void> {
+export async function setPasswordFromLink(
+  page: Page,
+  link: string,
+  password: string,
+  labels: { submit: string; success: string },
+): Promise<void> {
   await page.goto(link)
   // The token is removed from the address bar as soon as it has been read.
   await expect(page).not.toHaveURL(/token=/)

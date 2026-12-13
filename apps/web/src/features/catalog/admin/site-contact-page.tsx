@@ -104,7 +104,8 @@ function ContactForm({ contact }: { contact: SiteContact }) {
             <form.Field
               name="phone"
               validators={{
-                onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -'),
+                onBlur: ({ value }) =>
+                  isContactPhone(value) ? max(40)({ value }) : 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -',
               }}
             >
               {(field) => (
@@ -125,7 +126,8 @@ function ContactForm({ contact }: { contact: SiteContact }) {
             <form.Field
               name="zaloPhone"
               validators={{
-                onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -'),
+                onBlur: ({ value }) =>
+                  isContactPhone(value) ? max(40)({ value }) : 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -',
               }}
             >
               {(field) => (
@@ -148,7 +150,10 @@ function ContactForm({ contact }: { contact: SiteContact }) {
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="email" validators={{ onBlur: ({ value }) => (isContactEmail(value) ? undefined : 'Địa chỉ email không hợp lệ.') }}>
+            <form.Field
+              name="email"
+              validators={{ onBlur: ({ value }) => (isContactEmail(value) ? undefined : 'Địa chỉ email không hợp lệ.') }}
+            >
               {(field) => (
                 <FormField id="site-email" label="Email" errors={field.state.meta.errors}>
                   <Input
@@ -197,7 +202,9 @@ function ContactForm({ contact }: { contact: SiteContact }) {
                 onBlur: ({ value }) => {
                   const url = value.trim()
                   if (url && !url.startsWith('https://')) return 'Liên kết phải bắt đầu bằng https:// và không chứa khoảng trắng.'
-                  return max(500)({ value }) ?? (isMapUrl(value) ? undefined : 'Liên kết phải bắt đầu bằng https:// và không chứa khoảng trắng.')
+                  return (
+                    max(500)({ value }) ?? (isMapUrl(value) ? undefined : 'Liên kết phải bắt đầu bằng https:// và không chứa khoảng trắng.')
+                  )
                 },
               }}
             >

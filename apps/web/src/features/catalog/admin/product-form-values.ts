@@ -1,7 +1,15 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
 import type { Product } from '@vietstar/api-client/catalog'
 import type { ProductFieldsSchema } from '@vietstar/api-client/catalog/products'
-import { CATEGORY_CODES, type CategoryCode, CONDITION_CODES, type ConditionCode, categoryCode, conditionCode, parsePrice } from '../../../lib/catalog'
+import {
+  CATEGORY_CODES,
+  type CategoryCode,
+  CONDITION_CODES,
+  type ConditionCode,
+  categoryCode,
+  conditionCode,
+  parsePrice,
+} from '../../../lib/catalog'
 
 export const MAX_SPECIFICATIONS = 40
 

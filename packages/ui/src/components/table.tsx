@@ -32,12 +32,7 @@ export function TableRow({ className, ...props }: ComponentProps<'tr'>) {
 }
 
 export function TableHead({ className, ...props }: ComponentProps<'th'>) {
-  return (
-    <th
-      className={cn('h-10 whitespace-nowrap px-4 text-left align-middle text-label-md text-muted', className)}
-      {...props}
-    />
-  )
+  return <th className={cn('h-10 whitespace-nowrap px-4 text-left align-middle text-label-md text-muted', className)} {...props} />
 }
 
 export function TableCell({ className, ...props }: ComponentProps<'td'>) {
