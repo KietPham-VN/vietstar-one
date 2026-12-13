@@ -3381,6 +3381,7 @@ dependencies = [
  "bytes",
  "chrono",
  "http",
+ "http-body-util",
  "hyper-util",
  "image",
  "ipnet",

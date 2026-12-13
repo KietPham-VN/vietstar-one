@@ -453,3 +453,75 @@ async fn catalog_permissions_are_enforced_on_every_request(pool: PgPool) -> Test
     drop(products);
     stack.stop().await
 }
+
+/// Audit defect D1: the upload's 11 MiB limit no longer applies to the rest
+/// of the service, and upload bodies need an authenticated session before
+/// they are read.
+#[sqlx::test(migrations = "../database/migrations")]
+async fn oversized_and_unauthenticated_bodies_are_refused_before_decoding(
+    pool: PgPool,
+) -> TestResult {
+    let stack = Stack::start(pool).await?;
+    let admin = stack.token(ADMIN, ADMIN_PASSWORD).await?;
+    let mut products = stack.products();
+
+    // A forged token cannot send an upload body.
+    let forged = products
+        .upload_product_image(authorized(
+            UploadProductImageRequest {
+                product_id: "01900000-0000-7000-8000-000000000001".into(),
+                expected_version: 1,
+                content: vec![0; 10 * 1024 * 1024],
+                alt_text: String::new(),
+                idempotency_key: String::new(),
+            },
+            "Bearer forged-token",
+        ))
+        .await;
+    assert_eq!(code(forged), Code::Unauthenticated);
+
+    // Other methods of the upload's service accept 256 KiB, not 11 MiB,
+    // even for an administrator.
+    let oversized = products
+        .create_product(authorized(
+            CreateProductRequest {
+                fields: Some(fields("oversized")),
+                idempotency_key: "k".repeat(300 * 1024),
+            },
+            &admin,
+        ))
+        .await;
+    assert_eq!(code(oversized), Code::ResourceExhausted);
+
+    // A real product with the largest text the catalog accepts still fits.
+    let mut largest = fields("largest");
+    largest.description = "a".repeat(10_000);
+    let created = products
+        .create_product(authorized(
+            CreateProductRequest {
+                fields: Some(largest),
+                idempotency_key: String::new(),
+            },
+            &admin,
+        ))
+        .await?
+        .into_inner()
+        .product
+        .unwrap();
+    // And an authenticated upload near the 10 MiB file limit is admitted
+    // (the catalog then rejects the bytes as not an image).
+    let upload = products
+        .upload_product_image(authorized(
+            UploadProductImageRequest {
+                product_id: created.id,
+                expected_version: created.version,
+                content: vec![0xFF; 10 * 1024 * 1024 - 1],
+                alt_text: String::new(),
+                idempotency_key: String::new(),
+            },
+            &admin,
+        ))
+        .await;
+    assert_eq!(code(upload), Code::InvalidArgument);
+    stack.stop().await
+}

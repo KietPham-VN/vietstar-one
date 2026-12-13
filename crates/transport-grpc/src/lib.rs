@@ -4,6 +4,7 @@ use tokio_stream::wrappers::TcpListenerStream;
 use tonic::{Request, Response, Status, transport::Server};
 use tonic_web::GrpcWebLayer;
 
+mod admission;
 mod application_status;
 mod catalog_services;
 mod detach;
@@ -201,6 +202,11 @@ pub async fn serve_with(
         .accept_http1(true)
         .timeout(REQUEST_TIMEOUT)
         .layer(web_security::TransportMarkerLayer)
+        // Body limits and upload admission run before any message is buffered.
+        .layer(admission::AdmissionLayer::new(
+            catalog_services::MAX_UPLOAD_MESSAGE_BYTES,
+            identity.clone(),
+        ))
         .layer(GrpcWebLayer::new())
         .layer(detach::DetachLayer::new(detach::MAX_RUNNING_HANDLERS))
         .add_service(SystemServiceServer::new(System))
