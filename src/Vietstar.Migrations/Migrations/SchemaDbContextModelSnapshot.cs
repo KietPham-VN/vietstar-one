@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213173853_LegacyBaseline";
+    public override string LastMigrationId => "20261213180643_ExternalIdentity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -29,6 +29,28 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<string>("FriendlyName")
+                    .HasColumnType("text")
+                    .HasColumnName("friendly_name");
+
+                b.Property<string>("Xml")
+                    .HasColumnType("text")
+                    .HasColumnName("xml");
+
+                b.HasKey("Id");
+
+                b.ToTable("identity_data_protection_keys");
+            });
 
         modelBuilder.Entity("Vietstar.Catalog.Persistence.MediaUploadRow", b =>
             {
@@ -609,6 +631,121 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("identity_auth_throttle");
             });
 
+        modelBuilder.Entity("Vietstar.Identity.Persistence.ExternalIdentityRow", b =>
+            {
+                b.Property<string>("Issuer")
+                    .HasColumnType("text")
+                    .HasColumnName("issuer")
+                    .UseCollation("C");
+
+                b.Property<string>("Subject")
+                    .HasColumnType("text")
+                    .HasColumnName("subject")
+                    .UseCollation("C");
+
+                b.Property<DateTimeOffset?>("LastLoginAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_login_at");
+
+                b.Property<DateTimeOffset>("LinkedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("linked_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Issuer", "Subject");
+
+                b.HasIndex("UserId", "Issuer")
+                    .IsUnique()
+                    .HasDatabaseName("identity_external_identities_user_issuer_key");
+
+                b.ToTable("identity_external_identities", t =>
+                    {
+                        t.HasCheckConstraint("identity_external_identities_text_check", "char_length(issuer) BETWEEN 1 AND 512 AND char_length(subject) BETWEEN 1 AND 255");
+                    });
+            });
+
+        modelBuilder.Entity("Vietstar.Identity.Persistence.LogoutTokenRow", b =>
+            {
+                b.Property<string>("Issuer")
+                    .HasColumnType("text")
+                    .HasColumnName("issuer")
+                    .UseCollation("C");
+
+                b.Property<string>("TokenId")
+                    .HasColumnType("text")
+                    .HasColumnName("token_id")
+                    .UseCollation("C");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<DateTimeOffset>("ReceivedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("received_at");
+
+                b.HasKey("Issuer", "TokenId");
+
+                b.HasIndex("ExpiresAt")
+                    .HasDatabaseName("identity_logout_tokens_expiry");
+
+                b.ToTable("identity_logout_tokens");
+            });
+
+        modelBuilder.Entity("Vietstar.Identity.Persistence.OidcSessionRow", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<DateTimeOffset>("AccessExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("access_expires_at");
+
+                b.Property<string>("IdpSessionId")
+                    .HasColumnType("text")
+                    .HasColumnName("idp_session_id")
+                    .UseCollation("C");
+
+                b.Property<string>("Issuer")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("issuer")
+                    .UseCollation("C");
+
+                b.Property<string>("ProtectedTokens")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("protected_tokens");
+
+                b.Property<DateTimeOffset?>("RefreshClaimedUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("refresh_claimed_until");
+
+                b.Property<DateTimeOffset>("RefreshedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("refreshed_at");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("subject")
+                    .UseCollation("C");
+
+                b.HasKey("SessionId");
+
+                b.HasIndex("Issuer", "IdpSessionId")
+                    .HasDatabaseName("identity_oidc_sessions_idp_session");
+
+                b.HasIndex("Issuer", "Subject")
+                    .HasDatabaseName("identity_oidc_sessions_subject");
+
+                b.ToTable("identity_oidc_sessions");
+            });
+
         modelBuilder.Entity("Vietstar.Identity.Persistence.PasswordTokenRow", b =>
             {
                 b.Property<Guid>("Id")
@@ -1027,6 +1164,26 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("consumer_inbox_event_id_fkey");
+            });
+
+        modelBuilder.Entity("Vietstar.Identity.Persistence.ExternalIdentityRow", b =>
+            {
+                b.HasOne("Vietstar.Identity.Persistence.UserRow", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("identity_external_identities_user_id_fkey");
+            });
+
+        modelBuilder.Entity("Vietstar.Identity.Persistence.OidcSessionRow", b =>
+            {
+                b.HasOne("Vietstar.Identity.Persistence.SessionRow", null)
+                    .WithOne()
+                    .HasForeignKey("Vietstar.Identity.Persistence.OidcSessionRow", "SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("identity_oidc_sessions_session_id_fkey");
             });
 
         modelBuilder.Entity("Vietstar.Identity.Persistence.PasswordTokenRow", b =>

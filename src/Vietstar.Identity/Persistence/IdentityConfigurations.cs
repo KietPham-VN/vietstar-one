@@ -134,3 +134,60 @@ internal sealed class AuthThrottleConfiguration : IEntityTypeConfiguration<AuthT
         builder.HasIndex(x => x.UpdatedAt).HasDatabaseName("identity_auth_throttle_updated");
     }
 }
+
+internal sealed class ExternalIdentityConfiguration : IEntityTypeConfiguration<ExternalIdentityRow>
+{
+    public void Configure(EntityTypeBuilder<ExternalIdentityRow> builder)
+    {
+        builder.ToTable("identity_external_identities", t => t.HasCheckConstraint(
+            "identity_external_identities_text_check",
+            "char_length(issuer) BETWEEN 1 AND 512 AND char_length(subject) BETWEEN 1 AND 255"));
+        builder.HasKey(x => new { x.Issuer, x.Subject });
+        builder.Property(x => x.Issuer).UseCollation("C");
+        builder.Property(x => x.Subject).UseCollation("C");
+        builder.HasOne<UserRow>().WithMany().HasForeignKey(x => x.UserId)
+            .HasConstraintName("identity_external_identities_user_id_fkey").OnDelete(DeleteBehavior.NoAction);
+        builder.HasIndex(x => new { x.UserId, x.Issuer }).IsUnique().HasDatabaseName("identity_external_identities_user_issuer_key");
+    }
+}
+
+internal sealed class OidcSessionConfiguration : IEntityTypeConfiguration<OidcSessionRow>
+{
+    public void Configure(EntityTypeBuilder<OidcSessionRow> builder)
+    {
+        builder.ToTable("identity_oidc_sessions");
+        builder.HasKey(x => x.SessionId);
+        builder.Property(x => x.SessionId).ValueGeneratedNever();
+        builder.Property(x => x.Issuer).UseCollation("C");
+        builder.Property(x => x.Subject).UseCollation("C");
+        builder.Property(x => x.IdpSessionId).UseCollation("C");
+        // Cascade: the legacy cleanup deletes ended sessions and must keep working after a rollback.
+        builder.HasOne<SessionRow>().WithOne().HasForeignKey<OidcSessionRow>(x => x.SessionId)
+            .HasConstraintName("identity_oidc_sessions_session_id_fkey").OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.Issuer, x.IdpSessionId }).HasDatabaseName("identity_oidc_sessions_idp_session");
+        builder.HasIndex(x => new { x.Issuer, x.Subject }).HasDatabaseName("identity_oidc_sessions_subject");
+    }
+}
+
+internal sealed class LogoutTokenConfiguration : IEntityTypeConfiguration<LogoutTokenRow>
+{
+    public void Configure(EntityTypeBuilder<LogoutTokenRow> builder)
+    {
+        builder.ToTable("identity_logout_tokens");
+        builder.HasKey(x => new { x.Issuer, x.TokenId });
+        builder.Property(x => x.Issuer).UseCollation("C");
+        builder.Property(x => x.TokenId).UseCollation("C");
+        builder.HasIndex(x => x.ExpiresAt).HasDatabaseName("identity_logout_tokens_expiry");
+    }
+}
+
+/// <summary>The ASP.NET Core Data Protection key ring (XML elements whose keys are encrypted at rest).</summary>
+internal sealed class DataProtectionKeyConfiguration : IEntityTypeConfiguration<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey>
+{
+    public void Configure(EntityTypeBuilder<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey> builder)
+    {
+        builder.ToTable("identity_data_protection_keys");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).UseIdentityAlwaysColumn();
+    }
+}

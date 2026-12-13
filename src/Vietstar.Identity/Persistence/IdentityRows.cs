@@ -105,3 +105,41 @@ public sealed class AuthThrottleRow
     public DateTimeOffset? BlockedUntil { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }
+
+/// <summary>
+/// Links an account at the identity provider (issuer, subject) to a business user. Created only by provisioning,
+/// never by matching an email address.
+/// </summary>
+public sealed class ExternalIdentityRow
+{
+    public string Issuer { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public Guid UserId { get; set; }
+    public DateTimeOffset LinkedAt { get; set; }
+    public DateTimeOffset? LastLoginAt { get; set; }
+}
+
+/// <summary>
+/// The identity-provider side of a browser session: the provider's session id and the tokens (refresh token, ID
+/// token hint) protected with ASP.NET Core Data Protection. Tokens never reach the browser.
+/// </summary>
+public sealed class OidcSessionRow
+{
+    public Guid SessionId { get; set; }
+    public string Issuer { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string? IdpSessionId { get; set; }
+    public string ProtectedTokens { get; set; } = string.Empty;
+    public DateTimeOffset AccessExpiresAt { get; set; }
+    public DateTimeOffset RefreshedAt { get; set; }
+    public DateTimeOffset? RefreshClaimedUntil { get; set; }
+}
+
+/// <summary>Back-channel logout tokens already processed (replay protection), kept until they expire.</summary>
+public sealed class LogoutTokenRow
+{
+    public string Issuer { get; set; } = string.Empty;
+    public string TokenId { get; set; } = string.Empty;
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset ReceivedAt { get; set; }
+}
