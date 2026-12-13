@@ -13,7 +13,9 @@ resource "docker_image" "release" {
 }
 
 locals {
-  database_url = "postgresql://${var.database_user}:${urlencode(var.database_password)}@${var.database_host}:5432/${var.database_name}"
+  # urlencode() is form encoding: it turns a space into "+", which a URL
+  # parser reads as a literal plus in user-info. Percent-encode it instead.
+  database_url = "postgresql://${replace(urlencode(var.database_user), "+", "%20")}:${replace(urlencode(var.database_password), "+", "%20")}@${var.database_host}:5432/${var.database_name}"
 
   # Settings both processes read.
   common_env = [
