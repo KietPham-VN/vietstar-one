@@ -1,1 +1,127 @@
+/*
+ * Application stylesheet: shared design tokens, Tailwind CSS 4 and the
+ * fonts (self-hosted through @fontsource, no third-party requests). The
+ * cascade-layer order (theme, base, zorro, components, utilities) is
+ * declared first in zorro.less, which the build places before this file.
+ */
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/500.css';
+@import '@fontsource/be-vietnam-pro/600.css';
+@import '@fontsource/source-code-pro/400.css';
+@import '@fontsource/source-code-pro/500.css';
+@import '@vietstar/design-tokens/tokens.css';
 @import 'tailwindcss';
+@import '@vietstar/design-tokens/tailwind.css';
+
+@keyframes vs-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@layer base {
+  /* The root keeps the browser's 16px so the rem spacing scale matches
+     DESIGN.md (w-60 = 240px sidebar, h-12 = 48px top bar, h-9 = 36px controls).
+     Body text is 13px through the type scale instead. */
+  html {
+    font-family: var(--font-sans);
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    font-size: var(--text-body-md);
+    line-height: var(--text-body-md--line-height);
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  ::placeholder {
+    color: var(--faint);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* A link or button styled as a button, outside NG-ZORRO's nz-button (router links on the public website). */
+@utility vs-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: var(--size-control);
+  padding-inline: 1rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-label-lg);
+  line-height: var(--text-label-lg--line-height);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--motion-duration-state) var(--motion-ease-state);
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  & svg {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+}
+@utility vs-button-sm {
+  height: var(--size-control-sm);
+  padding-inline: 0.75rem;
+  font-size: var(--text-label-md);
+  line-height: var(--text-label-md--line-height);
+}
+@utility vs-button-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  &:hover {
+    background: var(--primary-hover);
+    color: var(--on-primary);
+  }
+}
+@utility vs-button-secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--foreground);
+  &:hover {
+    background: var(--surface-subtle);
+    color: var(--foreground);
+  }
+}
+@utility vs-button-ghost {
+  color: var(--foreground);
+  &:hover {
+    background: var(--surface-subtle);
+    color: var(--foreground);
+  }
+}
+@utility vs-skeleton {
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  animation: vs-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}

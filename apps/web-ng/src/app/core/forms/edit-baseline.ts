@@ -1,0 +1,82 @@
+import { computed, signal, type Signal } from '@angular/core'
+import { fingerprintOf } from './idempotency'
+
+/** The parts of an edit form the baseline needs. */
+export interface BaselineForm<Values> {
+  /** The values the form holds now. */
+  values: () => Values
+  /** A save is running. */
+  submitting: () => boolean
+  /** Replaces the form's values (and clears its touched state). */
+  reset: (values: Values) => void
+}
+
+interface Tracked {
+  /** Saved values and version last seen. */
+  key: string
+  version: bigint
+  /** Saved values and version the form's edits are based on. */
+  baseKey: string
+  baseVersion: bigint
+  changedElsewhere: boolean
+}
+
+/**
+ * Keeps a form's unsaved edits when the record it edits gets a new version
+ * (audit defect D6): a photo upload, a status change or a refetch must not
+ * silently discard them. Call `sync` whenever the saved record changes.
+ *
+ * When the record changes:
+ * - its edited fields are unchanged (only photos, status or other parts
+ *   moved): the edits stay and saving uses the new version;
+ * - this form's own save stored it (the change arrives while the submit
+ *   is running), the form has no edits, or it already holds what the form
+ *   holds: the form adopts the saved values;
+ * - otherwise someone changed these fields elsewhere: the edits stay but the
+ *   save keeps the version they were based on, so the server refuses it as
+ *   a conflict instead of overwriting the other change. `changedElsewhere`
+ *   lets the screen say so and offer `discard`.
+ */
+export class EditBaseline<Values> {
+  private readonly tracked = signal<Tracked | null>(null)
+  private latest: { values: Values; version: bigint } | null = null
+
+  /** The version to send as `expectedVersion` when saving. */
+  readonly version: Signal<bigint> = computed(() => this.tracked()?.baseVersion ?? 0n)
+  /** The edited fields changed elsewhere while this form had unsaved edits. */
+  readonly changedElsewhere: Signal<boolean> = computed(() => this.tracked()?.changedElsewhere ?? false)
+
+  constructor(private readonly form: BaselineForm<Values>) {}
+
+  /** Reports the saved record's values and version. */
+  sync(values: Values, version: bigint): void {
+    const key = fingerprintOf(values)
+    this.latest = { values, version }
+    const tracked = this.tracked()
+    if (!tracked) {
+      this.tracked.set({ key, version, baseKey: key, baseVersion: version, changedElsewhere: false })
+      this.form.reset(values)
+      return
+    }
+    if (key === tracked.key && version === tracked.version) return
+    const formKey = fingerprintOf(this.form.values())
+    const dirty = formKey !== tracked.baseKey
+    if (key === tracked.baseKey) {
+      this.tracked.set({ ...tracked, key, version, baseVersion: version })
+    } else if (this.form.submitting() || !dirty || key === formKey) {
+      this.adopt(values, version, key)
+    } else {
+      this.tracked.set({ ...tracked, key, version, changedElsewhere: true })
+    }
+  }
+
+  /** Drops the unsaved edits and adopts the latest saved values. */
+  discard(): void {
+    if (this.latest) this.adopt(this.latest.values, this.latest.version, fingerprintOf(this.latest.values))
+  }
+
+  private adopt(values: Values, version: bigint, key: string): void {
+    this.tracked.set({ key, version, baseKey: key, baseVersion: version, changedElsewhere: false })
+    this.form.reset(values)
+  }
+}
