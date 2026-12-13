@@ -3,7 +3,6 @@ import { buttonClasses } from '@vietstar/ui'
 import { LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { STAFF_HOME } from '../../lib/public-paths'
-import { ThemeSwitcher } from '../../components/theme-switcher'
 import { useSiteContact } from './use-site-contact'
 
 const NAV = [
@@ -12,7 +11,7 @@ const NAV = [
   { to: '/contact', label: 'Liên hệ', exact: false },
 ] as const
 
-/** Public website frame: brand, navigation, theme, and a footer with the contact details. */
+/** Public website frame: brand, navigation, and a footer with the contact details. */
 export function SiteLayout() {
   return (
     <div className="flex min-h-svh flex-col bg-background">
@@ -31,14 +30,13 @@ export function SiteLayout() {
             <SiteMark />
           </Link>
           <div className="ml-auto flex items-center gap-1 sm:order-last">
-            <ThemeSwitcher />
             <Link to={STAFF_HOME} className={buttonClasses('ghost', 'sm')}>
               <LogIn aria-hidden />
-              <span className="hidden md:inline">Cổng nhân viên</span>
-              <span className="sr-only md:hidden">Cổng nhân viên</span>
+              <span className="hidden md:inline">Đăng nhập</span>
+              <span className="sr-only md:hidden">Đăng nhập</span>
             </Link>
           </div>
-          <nav aria-label="Điều hướng website" className="-mx-1 w-full overflow-x-auto sm:mx-0 sm:w-auto">
+          <nav aria-label="Điều hướng website" className="-mx-1 w-full sm:mx-0 sm:w-auto">
             <ul className="flex h-10 items-stretch gap-1 sm:h-14">
               {NAV.map(({ to, label, exact }) => (
                 <li key={to} className="flex">
@@ -66,10 +64,7 @@ export function SiteLayout() {
 function SiteMark() {
   return (
     <>
-      <span
-        aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary dark:bg-sidebar-active dark:text-sidebar-on-active"
-      >
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary">
         V
       </span>
       <span className="leading-tight">

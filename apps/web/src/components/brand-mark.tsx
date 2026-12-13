@@ -7,10 +7,7 @@ import { cn } from '@vietstar/ui'
 export function BrandMark({ compact, inverted, className }: { compact?: boolean; inverted?: boolean; className?: string }) {
   return (
     <span className={cn('flex min-w-0 items-center gap-2.5', compact && 'w-full justify-center', className)}>
-      <span
-        aria-hidden
-        className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-md text-on-primary dark:bg-sidebar-active dark:text-sidebar-on-active"
-      >
+      <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-md text-on-primary">
         V1
       </span>
       <span className={cn('min-w-0 leading-tight', compact && 'sr-only')}>

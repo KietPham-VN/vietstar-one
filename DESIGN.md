@@ -11,7 +11,7 @@ the application.
 
 | Concern | Where |
 | --- | --- |
-| Tokens, themes, typography, radii, motion | `packages/ui/src/theme.css` |
+| Tokens, typography, radii, motion | `packages/ui/src/theme.css` |
 | Shared components | `packages/ui/src/components/*` (exported from `@vietstar/ui`) |
 | Application shell, navigation, breadcrumbs | `apps/web/src/components/app-shell.tsx` on `AppShell` from `@vietstar/ui` |
 | Public website frame, product card and page | `apps/web/src/pages/site/*`, `apps/web/src/components/catalog/*` |
@@ -47,39 +47,29 @@ Feature code uses semantic utilities only (`bg-surface`, `text-muted`,
 classes (`slate-*`, `red-*`, ...) and hex values outside `theme.css` are not
 allowed.
 
-| Token | Light | Dark |
-| --- | --- | --- |
-| `background` | `#F5F6F7` | `#141719` |
-| `surface` | `#FFFFFF` | `#181C1F` |
-| `surface-subtle` | `#EEF1F5` | `#24282B` |
-| `foreground` | `#24282B` | `#EEF1F5` |
-| `muted` | `#5B5F62` | `#A8ABAF` |
-| `faint` | `#71777D` | `#A8ABAF` |
-| `border` / `border-strong` | `#E2E5E7` / `#B0B7BD` | `#2D3134` / `#43474A` |
-| `primary` (Deep Forest Green) | `#183D32` | `#8DB3A5` |
-| `primary-container` / `on-primary-container` | `#E5F4EC` / `#11372C` | `#11372C` / `#D1FAE9` |
-| `success` / container | `#287D46` / `#E5F4EC` on `#005227` | `#A0F6B2` / `#003919` |
-| `warning` / container | `#B7791F` / `#FFEEDE` on `#653E00` | `#FFDDB8` / `#472A00` |
-| `error` / container | `#BC3838` / `#FFEDEB` on `#8D141B` | `#FFB4AB` / `#68000B` |
-| `info` / container | `#3568A8` / `#EBF1FF` on `#014785` | `#D4E3FF` / `#00315F` |
+| Token | Value |
+| --- | --- |
+| `background` | `#F5F6F7` |
+| `surface` | `#FFFFFF` |
+| `surface-subtle` | `#EEF1F5` |
+| `foreground` | `#24282B` |
+| `muted` | `#5B5F62` |
+| `faint` | `#71777D` |
+| `border` / `border-strong` | `#E2E5E7` / `#B0B7BD` |
+| `primary` (Deep Forest Green) | `#183D32` |
+| `primary-container` / `on-primary-container` | `#E5F4EC` / `#11372C` |
+| `success` / container | `#287D46` / `#E5F4EC` on `#005227` |
+| `warning` / container | `#B7791F` / `#FFEEDE` on `#653E00` |
+| `error` / container | `#BC3838` / `#FFEDEB` on `#8D141B` |
+| `info` / container | `#3568A8` / `#EBF1FF` on `#014785` |
 
 The shell uses the approved **Solid Graphite** sidebar: `sidebar` `#24282B`,
-inactive items `#B0B7BD`, active item `#183D32` with white text; it stays
-graphite in both themes.
+inactive items `#B0B7BD`, active item `#183D32` with white text; it stays graphite.
 
-**Light is the default theme.** First visits, new users and browsers without
-a saved choice get Light, also when the operating system or browser is in
-dark mode. Users choose Light, Dark or System from the theme menu in every
-top bar; only System follows `prefers-color-scheme`, and it keeps following
-it while the page is open. The choice is remembered locally
-(`vietstar.theme`: `light`, `dark` or `system`); a missing or unknown value
-means Light. Dark is the `dark` class on `<html>`. `ThemeProvider` in
-`@vietstar/ui` is the only place that decides the theme, and the script in
-`index.html` applies the same rules before first paint (the server allows it
-by hash in its Content Security Policy), so server-rendered pages never
-flash. Earlier versions saved only explicit Light or Dark choices, so those
-are kept; visitors who never chose used to follow the system and now start in
-Light.
+**The frontend has one fixed light appearance.** It does not follow the operating
+system or legacy saved preferences. There is no theme menu, provider, or
+pre-paint theme script. The semantic tokens in `packages/ui/src/theme.css`
+and the light color-scheme metadata in `index.html` define the appearance.
 
 ## Typography
 
@@ -105,8 +95,7 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
 
 - **Shell**: 240 px sidebar collapsible to 64 px (tooltips in the rail);
   below 1024 px it becomes a slide-over drawer. 48 px top bar with collapse
-  toggle, breadcrumbs, `Ctrl+K` / `⌘K` quick search, theme menu
-  and user menu. Content is capped at 1440 px with 16–24 px padding. A
+  toggle, breadcrumbs, `Ctrl+K` / `⌘K` quick search and user menu. Content is capped at 1440 px with 16–24 px padding. A
   notification indicator is not shown until a notification service exists.
 - **Page header** (`PageHeader`): `headline-lg` title, optional mono code or
   status badges, short description, right-aligned actions.
@@ -137,8 +126,8 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
 The public website (`/`, `/products`, `/products/:slug`, `/contact`) uses the
 same tokens, type scale and components as the application, in a simpler
 frame (`apps/web/src/pages/site/site-layout.tsx`): a 56 px top bar with the
-brand, three navigation links (active link underlined in `primary`),
-theme and a link to the staff portal; content capped at 1152 px; a footer with
+brand, three navigation links (active link underlined in `primary`)
+and a sign-in link; content capped at 1152 px; a footer with
 the contact details staff entered.
 
 - The home page states what Vietstar sells in one `headline-lg` heading and a
@@ -181,8 +170,7 @@ the contact details staff entered.
 
 ## Accessibility
 
-- WCAG 2.1 AA: 4.5:1 for text, 3:1 for large text and UI boundaries, in both
-  themes. Verified with axe-core on every screen by the E2E suite.
+- WCAG 2.1 AA: 4.5:1 for text, 3:1 for large text and UI boundaries, in the fixed light appearance. Verified with axe-core on every screen by the E2E suite.
 - Visible focus rings on every interactive element; skip link to `#main`;
   `aria-current="page"` on the active navigation item; `aria-expanded` on
   toggles; `role="alert"` for errors.
@@ -194,6 +182,6 @@ the contact details staff entered.
 
 Run the stack (API, Vite, Mailpit) and `task test:e2e` with
 `E2E_ADMIN_IDENTIFIER` and `E2E_ADMIN_PASSWORD`. Set `E2E_SCREENSHOTS=1` to
-write full-page screenshots of every screen in both themes and at tablet and
+write full-page screenshots of every screen in the fixed light appearance and at tablet and
 mobile widths to `apps/web/e2e/screenshots/` for side-by-side comparison
 with the approved references.

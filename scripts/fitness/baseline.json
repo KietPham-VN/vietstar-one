@@ -26,7 +26,7 @@
     }
   },
   "publicSurface": {
-    "@vietstar/ui": 74,
+    "@vietstar/ui": 68,
     "vietstar-application": 40,
     "vietstar-catalog": 209,
     "vietstar-database": 35,

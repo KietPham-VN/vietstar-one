@@ -3,14 +3,14 @@ import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
-export type Theme = 'light' | 'dark'
-export const THEMES: Theme[] = ['light', 'dark']
+export type Theme = 'light'
+export const THEMES: Theme[] = ['light']
 const SCREENSHOT_DIR = join(import.meta.dirname, 'screenshots')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
-/** Applies the theme before the next page load (the app reads it before first paint). */
+/** Sets the OS appearance used by the fixed-light design checks. */
 export async function applyTheme(page: Page, theme: Theme) {
-  await page.addInitScript((value) => window.localStorage.setItem('vietstar.theme', value), theme)
+  await page.emulateMedia({ colorScheme: theme })
 }
 
 /**
@@ -41,9 +41,7 @@ export async function capture(page: Page, name: string) {
 export async function expectAccessible(page: Page, name: string) {
   await settle(page)
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-  const violations = results.violations.map(
-    (v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')}`,
-  )
+  const violations = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')}`)
   expect(violations, `${name} has accessibility violations`).toEqual([])
 }
 

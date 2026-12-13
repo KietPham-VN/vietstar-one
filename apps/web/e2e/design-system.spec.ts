@@ -3,7 +3,7 @@ import { applyTheme, capture, check, THEMES, type Theme } from './a11y'
 import { adminContext, adminCredentials, createActivatedUser, expectDashboard, login } from './support'
 
 // Design-system compliance: every screen passes WCAG 2.1 AA checks
-// (including color contrast) in both themes, and keyboard navigation works.
+// (including color contrast) in the fixed light appearance, and keyboard navigation works.
 // Set E2E_SCREENSHOTS=1 to also write full-page screenshots to
 // e2e/screenshots/ for comparison with the approved design references.
 

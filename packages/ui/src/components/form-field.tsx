@@ -49,7 +49,7 @@ export function FormField({ id, label, required, hint, errors = [], children, cl
         </p>
       )}
       {errors.length > 0 && (
-        <div id={errorId} role="alert" className="space-y-0.5 text-body-sm text-error dark:text-on-error-container">
+        <div id={errorId} role="alert" className="space-y-0.5 text-body-sm text-error">
           {errors.map((message) => (
             <p key={message}>{message}</p>
           ))}
