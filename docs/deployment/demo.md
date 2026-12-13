@@ -117,6 +117,58 @@ Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `stop`, `st
 
 Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
 
+### State directory
+
+The state directory holds every instance's settings, generated secrets,
+Terraform state, deployment history and the credential files the containers
+mount. On the owner's laptop it is `D:\State\vietstar-one\demo`, set by the
+user-scope environment variable `VIETSTAR_DEMO_STATE_DIR` (without it the
+script uses `~/.local/state/vietstar-one/demo`). Docker Desktop shares `D:`
+but not `C:`, so the mounted credential files must live on `D:`. Open a new
+terminal after changing the variable; a shell started earlier still uses the
+old location.
+
+To move it (no DEMO operation may run meanwhile):
+
+1. Check that `<old>\default.lock` and `<old>\verify.lock` are free and no
+   `demo.ps1` or `terraform` process is running.
+2. Create the new directory owner-only with `New-PrivateDirectory` from
+   `infra/scripts/lib/private-files.ps1` (its parent too, when the parent's ACL
+   is broader than a user profile's), then copy with ACLs:
+   `robocopy <old> <new> /E /COPY:DATS /DCOPY:DAT /XF *.lock`. Compare file
+   hashes and access rules of every item before going on.
+3. With `VIETSTAR_DEMO_STATE_DIR` pointing at the new directory, run
+   `task demo:plan -- -Instance <name>` for each instance. The script
+   re-initializes the Terraform backend for the new location and rewrites
+   `secret-directories.tfvars.json`; the plan then changes only the server's
+   and worker's `mounts`. Terraform calls that an in-place update, but Docker
+   cannot change a container's mounts: recreate both containers instead
+   (owner approval; they are stateless and no volume is touched). The wrapper
+   has no replace option, so plan and apply this one change with Terraform
+   directly, using the same inputs the wrapper passes (keep the quotes:
+   PowerShell splits unquoted arguments that contain dots):
+
+   ```powershell
+   $i = 'default'; $state = "$env:VIETSTAR_DEMO_STATE_DIR\$i"; $plan = "$state\migrate.tfplan"
+   $env:TF_DATA_DIR = "$env:VIETSTAR_DEMO_STATE_DIR\terraform-data"; $env:TF_WORKSPACE = $i
+   terraform -chdir=infra/terraform/environments/demo plan -input=false -out="$plan" `
+     "-var-file=$state\settings.tfvars.json" "-var-file=$state\secrets.tfvars.json" `
+     "-var-file=$state\secret-directories.tfvars.json" '-var=docker_context=' `
+     "-var=docker_host=$(docker context inspect --format '{{.Endpoints.docker.Host}}')" `
+     '-replace=module.application.docker_container.server' '-replace=module.application.docker_container.worker'
+   terraform -chdir=infra/terraform/environments/demo show "$plan"   # 2 to add, 0 to change, 2 to destroy
+   terraform -chdir=infra/terraform/environments/demo apply "$plan"; Remove-Item "$plan"
+   Remove-Item Env:TF_DATA_DIR, Env:TF_WORKSPACE
+   ```
+
+   Then run `task demo:smoke -- -Instance <name>` and `task demo:plan --
+   -Instance <name>` (expect no changes).
+4. Set the variable at user scope:
+   `[Environment]::SetEnvironmentVariable('VIETSTAR_DEMO_STATE_DIR', '<new>', 'User')`.
+5. Keep the old directory as a backup (it is still owner-only) until the
+   smoke tests pass on every instance; remove it only as an explicit owner
+   decision.
+
 ### Upgrading
 
 ```powershell

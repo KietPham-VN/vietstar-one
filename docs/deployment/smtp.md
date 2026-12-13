@@ -37,7 +37,8 @@ private CA cannot be used.
 3. Create an SMTP key at the provider. Do not use the account password.
 4. Put the settings into the DEMO's **secrets** file. They are not stored in
    the settings file, because the URL contains the key. Edit
-   `~/.local/state/vietstar-one/demo/default/secrets.tfvars.json` and add:
+   `$env:VIETSTAR_DEMO_STATE_DIR\default\secrets.tfvars.json` (on the owner's laptop
+   `D:\State\vietstar-one\demo\default\secrets.tfvars.json`) and add:
 
    ```json
    "smtp": {
