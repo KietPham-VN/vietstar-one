@@ -1,0 +1,175 @@
+# The .NET backend image (docker/backend.Dockerfile): vietstar-server and
+# vietstar-worker from one commit. Every credential is a file in the read-only
+# /run/secrets mount, read through the NAME_FILE form of its setting; nothing
+# secret is in the environment, the command line or Terraform state.
+resource "docker_image" "backend" {
+  name         = var.image
+  keep_locally = true
+}
+
+locals {
+  realm_url = "${var.public_url}/auth/realms/${var.realm}"
+
+  common_env = [
+    "VIETSTAR_ENVIRONMENT=production",
+    "DATABASE_URL_FILE=/run/secrets/database_url",
+    "VIETSTAR_DATABASE_POOL_SIZE=${var.database_pool_size}",
+    # Issuer as browsers see it; discovery and keys over the internal network.
+    "VIETSTAR_OIDC_AUTHORITY=${local.realm_url}",
+    "VIETSTAR_OIDC_METADATA_URL=${var.keycloak_internal_url}/auth/realms/${var.realm}/.well-known/openid-configuration",
+    "VIETSTAR_OIDC_REQUIRE_HTTPS_METADATA=false",
+  ]
+
+  server_env = concat(local.common_env, [
+    "VIETSTAR_PUBLIC_URL=${var.public_url}",
+    "VIETSTAR_TRUSTED_ORIGINS=${var.public_url}",
+    "VIETSTAR_TRUSTED_PROXIES=${join(",", var.trusted_proxies)}",
+    "VIETSTAR_HTTP_ADDR=0.0.0.0:8000",
+    "VIETSTAR_GRPC_ADDR=0.0.0.0:50051",
+    "VIETSTAR_OIDC_CLIENT_ID=${var.oidc_client_id}",
+    "VIETSTAR_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret",
+    "VIETSTAR_DATA_PROTECTION_KEY_FILE=/run/secrets/data_protection_key",
+    "VIETSTAR_MEDIA_SWEEP=${var.media_sweep ? "1" : "0"}",
+    "VIETSTAR_S3_ENDPOINT=${var.s3_endpoint}",
+    "VIETSTAR_S3_BUCKET=${var.s3_bucket}",
+    "VIETSTAR_S3_REGION=${var.s3_region}",
+    "VIETSTAR_S3_ACCESS_KEY_ID_FILE=/run/secrets/s3_access_key_id",
+    "VIETSTAR_S3_SECRET_ACCESS_KEY_FILE=/run/secrets/s3_secret_access_key",
+  ])
+
+  worker_env = concat(local.common_env, [
+    "VIETSTAR_OUTBOX_RETENTION_HOURS=${var.outbox_retention_hours}",
+    "VIETSTAR_KEYCLOAK_PROVISIONER_CLIENT_ID=${var.provisioner_client_id}",
+    "VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE=/run/secrets/keycloak_provisioner_secret",
+  ])
+
+  hardening = {
+    user          = "1654:1654"
+    security_opts = ["no-new-privileges:true"]
+  }
+}
+
+# Docker cannot change the mounts of an existing container.
+resource "terraform_data" "secret_mounts" {
+  input = var.secret_directories
+}
+
+resource "docker_container" "server" {
+  name         = "${var.name_prefix}-server"
+  image        = docker_image.backend.image_id
+  command      = ["/app/vietstar-server"]
+  start        = true
+  must_run     = false
+  restart      = "unless-stopped"
+  memory       = var.server_memory
+  memory_swap  = var.server_memory
+  cpus         = var.server_cpus
+  stop_timeout = 35
+  wait         = true
+  wait_timeout = 90
+  network_mode = var.network_name
+
+  user      = local.hardening.user
+  read_only = true
+  capabilities { drop = ["ALL"] }
+  security_opts = local.hardening.security_opts
+  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=64m" }
+
+  env = local.server_env
+
+  mounts {
+    type      = "bind"
+    source    = var.secret_directories.server
+    target    = "/run/secrets"
+    read_only = true
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.secret_mounts]
+  }
+
+  networks_advanced {
+    name    = var.network_name
+    aliases = ["server"]
+  }
+
+  healthcheck {
+    test         = ["CMD", "/app/vietstar-server", "healthcheck"]
+    interval     = "10s"
+    timeout      = "4s"
+    retries      = 3
+    start_period = "20s"
+  }
+
+  log_driver = "local"
+  log_opts   = { max-size = "10m", max-file = "3" }
+
+  dynamic "labels" {
+    for_each = merge(var.labels, { "io.vietstar-one.role" = "server" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+}
+
+resource "docker_container" "worker" {
+  name         = "${var.name_prefix}-worker"
+  image        = docker_image.backend.image_id
+  command      = ["/app/vietstar-worker"]
+  start        = true
+  must_run     = false
+  restart      = "unless-stopped"
+  memory       = var.worker_memory
+  memory_swap  = var.worker_memory
+  cpus         = var.worker_cpus
+  stop_timeout = 35
+  network_mode = var.network_name
+
+  user      = local.hardening.user
+  read_only = true
+  capabilities { drop = ["ALL"] }
+  security_opts = local.hardening.security_opts
+  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m" }
+
+  env = local.worker_env
+
+  mounts {
+    type      = "bind"
+    source    = var.secret_directories.worker
+    target    = "/run/secrets"
+    read_only = true
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.secret_mounts]
+  }
+
+  networks_advanced {
+    name = var.network_name
+  }
+
+  # No listener: a crash exits non-zero and the restart policy brings it back.
+  healthcheck {
+    test = ["NONE"]
+  }
+
+  log_driver = "local"
+  log_opts   = { max-size = "10m", max-file = "3" }
+
+  dynamic "labels" {
+    for_each = merge(var.labels, { "io.vietstar-one.role" = "worker" })
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+}
+
+output "server_container_name" {
+  value = docker_container.server.name
+}
+
+output "worker_container_name" {
+  value = docker_container.worker.name
+}

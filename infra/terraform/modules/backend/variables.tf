@@ -1,0 +1,125 @@
+variable "name_prefix" {
+  type = string
+}
+
+variable "network_name" {
+  type = string
+}
+
+variable "labels" {
+  type = map(string)
+}
+
+variable "image" {
+  description = "Backend image reference: a digest (repo@sha256:...), an immutable commit tag or a local build tag. Never `latest`."
+  type        = string
+
+  validation {
+    condition     = !can(regex(":latest$", var.image)) && can(regex("(@sha256:[0-9a-f]{64}$|:sha-[0-9a-f]{7,40}$|:local-[a-z0-9.-]+$)", var.image))
+    error_message = "Use an immutable reference: repo@sha256:<digest>, repo:sha-<commit> or a local build tag repo:local-<name>."
+  }
+}
+
+variable "public_url" {
+  description = "Public https origin, e.g. https://host.tailnet.ts.net"
+  type        = string
+
+  validation {
+    condition     = can(regex("^https://[a-z0-9.-]+(:[0-9]+)?$", var.public_url))
+    error_message = "public_url must be a lowercase https origin without a path."
+  }
+}
+
+variable "trusted_proxies" {
+  description = "Addresses whose X-Forwarded-For the server reads (the edge proxy)."
+  type        = list(string)
+}
+
+variable "realm" {
+  description = "Keycloak realm of the application (never master)."
+  type        = string
+  default     = "vietstar"
+
+  validation {
+    condition     = var.realm != "master" && can(regex("^[a-z0-9-]{1,64}$", var.realm))
+    error_message = "realm must be a lowercase realm name other than master."
+  }
+}
+
+variable "keycloak_internal_url" {
+  description = "Keycloak on the internal network, for OIDC discovery, keys, token calls and provisioning."
+  type        = string
+  default     = "http://keycloak:8080"
+}
+
+variable "oidc_client_id" {
+  type    = string
+  default = "vietstar-web"
+}
+
+variable "provisioner_client_id" {
+  type    = string
+  default = "vietstar-provisioner"
+}
+
+variable "s3_endpoint" {
+  type = string
+}
+
+variable "s3_bucket" {
+  type = string
+}
+
+variable "s3_region" {
+  type    = string
+  default = "garage"
+}
+
+variable "secret_directories" {
+  description = <<-EOT
+    Owner-only host directories mounted read-only at /run/secrets. server:
+    database_url, oidc_client_secret, data_protection_key, s3_access_key_id,
+    s3_secret_access_key. worker: database_url, keycloak_provisioner_secret.
+    UID 1654 must be able to read the files.
+  EOT
+  type = object({
+    server = string
+    worker = string
+  })
+}
+
+variable "database_pool_size" {
+  type    = number
+  default = 8
+}
+
+variable "media_sweep" {
+  type    = bool
+  default = true
+}
+
+variable "outbox_retention_hours" {
+  type    = number
+  default = 168
+}
+
+variable "server_memory" {
+  description = "MiB. Two concurrent photograph jobs of up to 50 MP need about 300 MiB each."
+  type        = number
+  default     = 1024
+}
+
+variable "server_cpus" {
+  type    = string
+  default = "2"
+}
+
+variable "worker_memory" {
+  type    = number
+  default = 192
+}
+
+variable "worker_cpus" {
+  type    = string
+  default = "0.5"
+}
