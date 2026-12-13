@@ -16,8 +16,6 @@
 @import '@fontsource/source-code-pro/400.css';
 @import '@fontsource/source-code-pro/500.css';
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 :root {
   color-scheme: light;
   --background: #f5f6f7;
@@ -53,7 +51,7 @@
   --on-info-container: #014785;
   --ring: #183d32;
   --overlay: rgb(24 28 31 / 0.4);
-  /* Solid Graphite sidebar: the same in both themes. */
+  /* Solid Graphite sidebar. */
   --sidebar: #24282b;
   --sidebar-foreground: #b0b7bd;
   --sidebar-strong: #eef1f5;
@@ -61,45 +59,6 @@
   --sidebar-border: #2d3134;
   --sidebar-active: #183d32;
   --sidebar-on-active: #ffffff;
-}
-
-.dark {
-  color-scheme: dark;
-  --background: #141719;
-  --foreground: #eef1f5;
-  --surface: #181c1f;
-  --surface-subtle: #24282b;
-  --muted: #a8abaf;
-  --faint: #a8abaf;
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8abaf' stroke-width='1.75'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --border: #2d3134;
-  --border-strong: #43474a;
-  --primary: #8db3a5;
-  --primary-hover: #a8cfc0;
-  --on-primary: #002118;
-  --primary-container: #11372c;
-  --on-primary-container: #d1fae9;
-  --success: #a0f6b2;
-  --on-success: #003919;
-  --success-container: #003919;
-  --on-success-container: #a0f6b2;
-  --warning: #ffddb8;
-  --on-warning: #472a00;
-  --warning-container: #472a00;
-  --on-warning-container: #ffddb8;
-  --error: #ffb4ab;
-  --on-error: #68000b;
-  --error-container: #68000b;
-  --on-error-container: #ffdad7;
-  --info: #d4e3ff;
-  --on-info: #00315f;
-  --info-container: #00315f;
-  --on-info-container: #d4e3ff;
-  --ring: #8db3a5;
-  --overlay: rgb(0 0 0 / 0.55);
-  --sidebar: #1c2023;
-  --sidebar-hover: #2d3134;
-  --sidebar-border: #2d3134;
 }
 
 @theme inline {

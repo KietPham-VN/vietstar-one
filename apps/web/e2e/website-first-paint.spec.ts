@@ -25,7 +25,7 @@ const VIEWPORTS = {
 /** The application's entry module: Vite's source module, or the built entry chunk. */
 const ENTRY = /\/src\/main\.tsx(?:\?.*)?$|\/assets\/index-[\w-]+\.js$/
 
-/** Opens `path` as the server sent it: the inline theme script runs, the application never starts. */
+/** Opens `path` as the server sent it: the application never starts. */
 async function openServerDocument(page: Page, path: string) {
   await page.route(ENTRY, (route) => route.abort())
   await page.goto(path)
@@ -108,16 +108,14 @@ test.describe('website first paint', { tag: '@website' }, () => {
         await applyTheme(page, theme)
         for (const { path, section } of PAGES) {
           await openServerDocument(page, path)
-          expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark')
+          expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false)
           const server = await measureFrame(page)
           await openApplication(page, path)
           const application = await measureFrame(page)
 
           expect(server.links.find((link) => link.current === 'page')?.text, `${path} marks its section`).toBe(section)
-          // NativeSelect's chevron, stroked in the theme's --faint color.
-          expect(application.theme?.chevron, 'the theme select shows its chevron').toContain(
-            theme === 'dark' ? "stroke='%23a8abaf'" : "stroke='%2371777d'",
-          )
+          expect(application.theme, 'the fixed-light header has no theme selector').toBeNull()
+          expect(server.theme, 'the server document has no theme selector').toBeNull()
           expect(server, `${path}: the server document's frame matches the application's`).toEqual(application)
         }
       })

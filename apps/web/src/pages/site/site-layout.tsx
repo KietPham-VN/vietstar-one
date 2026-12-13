@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { SiteHeader } from './site-header'
 import { useSiteContact } from './use-site-contact'
 
-/** Public website frame: brand, navigation, theme, and a footer with the contact details. */
+/** Public website frame: brand, navigation, and a footer with the contact details. */
 export function SiteLayout() {
   return (
     <div className="flex min-h-svh flex-col bg-background">

@@ -60,7 +60,7 @@ async function setContactNumbers(page: Page, { phone, zalo }: ContactNumbers) {
 }
 
 async function setTheme(page: Page, theme: Theme) {
-  await page.evaluate((value) => window.localStorage.setItem('vietstar.theme', value), theme)
+  await page.emulateMedia({ colorScheme: theme })
   await page.reload()
 }
 

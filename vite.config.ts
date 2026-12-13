@@ -14,7 +14,7 @@ export default defineConfig({
     // keep their own conventions.
     ignorePatterns: [
       'packages/api-client/src/gen/**',
-      // The inline theme bootstrap is allowed by its CSP hash; keep it byte-stable.
+      // The server consumes the HTML entry as its render-blocking document template.
       'apps/web/index.html',
       'apps/admin/**',
       'apps/server/**',

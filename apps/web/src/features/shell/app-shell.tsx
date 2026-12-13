@@ -12,7 +12,6 @@ import { hasGlobalPermission, type PermissionCode } from '../../lib/permissions'
 import { sessionDeadlines } from '../../lib/session-lifetime'
 import { BrandMark } from '../../components/brand-mark'
 import { ErrorState, LoadingState } from '../../components/states'
-import { ThemeSwitcher } from '../../components/theme-switcher'
 import { type Destination, NAV_SECTIONS, visible } from './navigation'
 import { QuickSearch } from './quick-search'
 import { RouteBreadcrumbs } from './route-breadcrumbs'
@@ -86,8 +85,6 @@ export function AppShell(): JSX.Element {
         }
         actions={
           <>
-            <div className="hidden sm:block"></div>
-            <ThemeSwitcher />
             <UserMenu name={name} username={current.user.username} />
           </>
         }

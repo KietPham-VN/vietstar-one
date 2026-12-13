@@ -27,7 +27,7 @@ describe('SiteHeader', () => {
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(panel()).not.toHaveClass('hidden')
-    expect(within(panel()!).getByLabelText('Giao diện')).toBeInTheDocument()
+    expect(within(panel()!).queryByLabelText('Giao diện')).toBeNull()
 
     fireEvent.keyDown(button, { key: 'Escape' })
     expect(button).toHaveAttribute('aria-expanded', 'false')

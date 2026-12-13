@@ -4,8 +4,8 @@ import { useMutation } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
 import { Link, useSearch } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
-import { Button, Input, PasswordInput, SessionExpiredBanner } from '@vietstar/ui'
-import { KeyRound, LockKeyhole, ShieldCheck, Timer } from 'lucide-react'
+import { Button, buttonClasses, Input, PasswordInput, SessionExpiredBanner } from '@vietstar/ui'
+import { ArrowLeft, KeyRound } from 'lucide-react'
 import { useCompleteSignIn } from '../../auth/use-complete-sign-in'
 import { ErrorAlert } from '../../components/error-alert'
 import { FormField } from '../../components/form-field'
@@ -49,36 +49,31 @@ export function LoginPage(): JSX.Element {
   }
 
   return (
-    <PublicFrame>
+    <PublicFrame
+      header={
+        <Link to="/" className={buttonClasses('ghost', 'sm')}>
+          <ArrowLeft aria-hidden />
+          Trang chủ
+        </Link>
+      }
+    >
       <div className="grid w-full max-w-[880px] overflow-hidden rounded-md border border-border bg-surface md:grid-cols-[1fr_1.1fr]">
-        <aside className="hidden flex-col justify-between gap-8 bg-sidebar p-8 text-sidebar-foreground md:flex">
-          <div className="space-y-3">
-            <p className="text-label-sm text-sidebar-foreground uppercase">Chỉ dành cho nhân sự nội bộ</p>
-            <p className="text-headline-lg text-sidebar-strong">Nền tảng vận hành nội bộ</p>
-            <p className="text-body-md">Truy cập bằng tài khoản do quản trị viên cấp. Hệ thống không hỗ trợ tự đăng ký.</p>
-          </div>
-          <ul className="space-y-3 text-body-md">
-            {[
-              { icon: LockKeyhole, text: 'Phiên đăng nhập lưu trong cookie HttpOnly, có thời hạn và có thể thu hồi.' },
-              { icon: ShieldCheck, text: 'Mọi thao tác quản trị được kiểm tra quyền trên máy chủ và ghi nhật ký.' },
-              { icon: Timer, text: 'Đăng nhập sai nhiều lần sẽ bị tạm chặn trong thời gian ngắn.' },
-            ].map(({ icon: Icon, text }) => (
-              <li key={text} className="flex gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-sidebar-hover text-sidebar-strong">
-                  <Icon aria-hidden className="size-4" strokeWidth={1.75} />
-                </span>
-                <span className="pt-1">{text}</span>
-              </li>
-            ))}
-          </ul>
-        </aside>
+        <div className="relative hidden overflow-hidden bg-surface-subtle md:block">
+          <img
+            src="/images/login-security.jpg"
+            alt=""
+            width={1122}
+            height={1402}
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        </div>
         <div className="space-y-5 px-6 py-8 sm:px-10">
           <div className="space-y-1">
             <span className="mb-3 flex size-9 items-center justify-center rounded-sm bg-primary-container text-on-primary-container">
               <KeyRound aria-hidden className="size-5" strokeWidth={1.75} />
             </span>
             <h1 className="text-headline-lg text-foreground">Đăng nhập</h1>
-            <p className="text-body-md text-muted">Hệ thống quản trị nội bộ Vietstar One</p>
           </div>
           {expired && !login.error && (
             <SessionExpiredBanner

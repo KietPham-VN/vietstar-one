@@ -9,7 +9,7 @@ export function BrandMark({ compact, inverted, className }: { compact?: boolean;
     <span className={cn('flex min-w-0 items-center gap-2.5', compact && 'w-full justify-center', className)}>
       <span
         aria-hidden
-        className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-md text-on-primary dark:bg-sidebar-active dark:text-sidebar-on-active"
+        className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-md text-on-primary"
       >
         V1
       </span>

@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import { Button, buttonClasses, cn } from '@vietstar/ui'
 import { LogIn, Menu, X } from 'lucide-react'
 import { type KeyboardEvent, useId, useRef, useState } from 'react'
-import { ThemeSwitcher } from '../../components/theme-switcher'
 import { STAFF_HOME } from '../../lib/public-paths'
 
 const NAV = [
@@ -11,8 +10,8 @@ const NAV = [
   { to: '/contact', label: 'Liên hệ', exact: false },
 ] as const
 
-// One row from 768 px: the links never wrap or scroll. Below that they sit, with
-// the theme choice, in a panel under the bar that the menu button opens.
+// One row from 768 px: the links never wrap or scroll. Below that they sit
+// in a panel under the bar that the menu button opens.
 const linkClasses = cn(
   'flex h-11 items-center whitespace-nowrap border-l-2 border-transparent px-3 text-label-lg text-muted',
   'md:-mb-px md:h-14 md:border-b-2 md:border-l-0 md:px-2',
@@ -21,7 +20,7 @@ const linkClasses = cn(
   'data-[status=active]:border-primary data-[status=active]:text-foreground',
 )
 
-/** Public website top bar: brand, navigation, theme and the staff portal link. */
+/** Public website top bar: brand, navigation and the sign-in link. */
 export function SiteHeader() {
   const [open, setOpen] = useState(false)
   const panelId = useId()
@@ -44,13 +43,10 @@ export function SiteHeader() {
           <SiteMark />
         </Link>
         <div className="ml-auto flex h-14 shrink-0 items-center gap-1 md:order-last">
-          <div className="hidden md:block">
-            <ThemeSwitcher />
-          </div>
           <Link to={STAFF_HOME} className={buttonClasses('ghost', 'sm')}>
             <LogIn aria-hidden />
-            <span className="hidden lg:inline">Cổng nhân viên</span>
-            <span className="sr-only lg:hidden">Cổng nhân viên</span>
+            <span className="hidden lg:inline">Đăng nhập</span>
+            <span className="sr-only lg:hidden">Đăng nhập</span>
           </Link>
           <Button
             ref={toggle}
@@ -80,12 +76,6 @@ export function SiteHeader() {
               ))}
             </ul>
           </nav>
-          {/* Phones have no room for the theme choice in the bar; it is rendered only while the panel is open. */}
-          {open && (
-            <div className="mt-2 border-t border-border px-3 pt-3 md:hidden">
-              <ThemeSwitcher />
-            </div>
-          )}
         </div>
       </div>
     </header>
@@ -97,7 +87,7 @@ function SiteMark() {
     <>
       <span
         aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary dark:bg-sidebar-active dark:text-sidebar-on-active"
+        className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary"
       >
         V
       </span>

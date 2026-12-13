@@ -26,7 +26,7 @@
     @apply flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
 
     & > span:first-child {
-      @apply flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary dark:bg-sidebar-active dark:text-sidebar-on-active;
+      @apply flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary;
     }
     & > span:last-child {
       @apply leading-tight whitespace-nowrap;
@@ -39,23 +39,10 @@
     }
   }
 
-  /* ThemeSwitcher (from 768 px), the staff portal link and the menu button (below 768 px). */
+  /* The sign-in link and the menu button (below 768 px). */
   & [data-site-tools] {
     @apply ml-auto flex h-14 shrink-0 items-center gap-1 md:order-last;
 
-    & > span {
-      @apply hidden items-center gap-2 md:flex;
-    }
-    & label {
-      @apply sr-only;
-    }
-    & > span > span {
-      @apply size-4;
-    }
-    /* NativeSelect at h-8 w-auto, styled as enabled: the application enables it in place. */
-    & select {
-      @apply h-8 w-auto min-w-0 cursor-not-allowed appearance-none rounded-sm border border-border-strong bg-surface px-3 pr-8 text-body-md text-foreground select-chevron;
-    }
     & a,
     & button {
       @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-sm font-medium whitespace-nowrap text-foreground transition-colors duration-100 ease-out hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring;
@@ -66,7 +53,7 @@
     & a > span {
       @apply sr-only lg:not-sr-only;
     }
-    /* Like the select: enabled in place once the application runs. */
+    /* Enabled in place once the application runs. */
     & button {
       @apply size-8 cursor-not-allowed p-0 md:hidden;
     }

@@ -8,19 +8,7 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light" />
     <title>Vietstar One</title>
-    <!-- Applies the theme before first paint: Light unless the user chose Dark, or System and the OS is dark. Keep in sync with @vietstar/ui ThemeProvider. The server allows this script by its hash (CSP). -->
-    <script>
-      (function () {
-        try {
-          var p = localStorage.getItem('vietstar.theme')
-          if (p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark')
-            document.documentElement.style.colorScheme = 'dark'
-          }
-        } catch (e) {}
-      })()
-    </script>
-    <!-- Linked, not imported by main.tsx: render-blocking in development too, so the server-rendered content in #root never paints unstyled. After the theme script, which must not wait for it. -->
+    <!-- Render-blocking in development too: the server-rendered content never paints unstyled. -->
     <link rel="stylesheet" href="/src/index.css" />
   </head>
   <body>

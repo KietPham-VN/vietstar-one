@@ -64,7 +64,7 @@ for (const width of [390, 320]) {
     await menuButton(page).click()
     await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true')
     for (const label of NAV_LABELS) await expect(nav(page).getByRole('link', { name: label })).toBeVisible()
-    await expect(page.getByRole('banner').getByLabel('Giao diện').filter({ visible: true })).toBeVisible()
+    await expect(page.getByRole('banner').getByLabel('Giao diện')).toHaveCount(0)
     expect(await headerLayout(page)).toMatchObject({ scrollable: 0, pageOverflowsX: false, lines: [1, 1, 1], clipped: false })
 
     await page.keyboard.press('Escape')

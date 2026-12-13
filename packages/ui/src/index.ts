@@ -55,14 +55,3 @@ export { EmptyState, ErrorState, LoadingState, PermissionDeniedState, SessionExp
 export { Table, TableBody, TableCaption, TableCell, TableContainer, TableHead, TableHeader, TableRow } from './components/table'
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './components/tabs'
 export { notify, Toaster } from './components/toast'
-export {
-  readThemePreference,
-  resolveTheme,
-  type Theme,
-  THEME_STORAGE_KEY,
-  type ThemePreference,
-  ThemeProvider,
-  ThemeSelect,
-  type ThemeSelectLabels,
-  useTheme,
-} from './components/theme'

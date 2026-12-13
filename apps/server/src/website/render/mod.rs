@@ -256,20 +256,15 @@ const NAV: [(Section, &str, &str); 3] = [
     (Section::Contact, "/contact", "Liên hệ"),
 ];
 
-/// The site header in the structure of the React site header
-/// (`apps/web/src/pages/site/site-header.tsx`): brand, theme control, staff
-/// portal link, menu button and navigation, so the page keeps its layout when
-/// the application replaces this content. The web application's `index.css`
-/// styles it, and its E2E spec `website-first-paint.spec.ts` compares the
-/// two. The theme control and the menu button work only in the application,
-/// so they are disabled here; as in the application with its menu closed, the
-/// navigation is shown from 768 px. The theme icon, which shows the visitor's
-/// saved choice, is left to the application.
+/// The site header mirrors the React header, including its sign-in link and
+/// mobile navigation. The menu button works only in the application and is
+/// disabled here; the navigation is shown from 768 px until the app starts.
+/// The first-paint E2E checks compare both frames to prevent layout shifts.
 fn header(current: Section) -> String {
     let mut out = String::from(
         r#"<header><div>
 <a href="/" data-site-mark><span aria-hidden="true">V</span><span><span>Vietstar</span> <span>Thiết bị cà phê</span></span></a>
-<div data-site-tools><span><label for="site-theme">Giao diện</label><span aria-hidden="true"></span><select id="site-theme" disabled><option value="light">Sáng</option><option value="dark">Tối</option><option value="system">Theo hệ thống</option></select></span><a href="/dashboard" rel="nofollow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg><span>Cổng nhân viên</span></a><button type="button" aria-label="Menu điều hướng" disabled><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button></div>
+<div data-site-tools><a href="/dashboard" rel="nofollow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg><span>Đăng nhập</span></a><button type="button" aria-label="Menu điều hướng" disabled><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button></div>
 <div data-site-nav><nav aria-label="Điều hướng website"><ul>
 "#,
     );
