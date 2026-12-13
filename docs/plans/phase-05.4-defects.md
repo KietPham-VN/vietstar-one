@@ -35,5 +35,8 @@ fails without it, unless the row says otherwise. Commits are on `main`.
   replaces the stateless Caddy container, which the DEV wrapper blocks without owner approval
   (`task infra:replace -- -Replace module.caddy.docker_container.this -ConfirmReplace`). The
   server-side limits from D1 apply to DEV regardless.
-- The real DEMO plan replaces the server (trusted proxies, D4) and Caddy (body limits and header
-  handling, D1 and D4). That is part of the DEMO update at the end of Phase 05.4.
+- The real DEMO was updated at the end of Phase 05.4 (image built from dee9bc5, the revision
+  published to GHCR as `sha256:3852409d…6dde`): server, worker and Caddy replaced with the D1 and
+  D4 fixes and the mounted credential files; smoke test 28/28, Tailscale doctor clean, plan
+  without changes afterwards. Pulling the GHCR image itself needs the owner's one-time
+  `docker login ghcr.io` with a `read:packages` token (docs/deployment/demo.md).
