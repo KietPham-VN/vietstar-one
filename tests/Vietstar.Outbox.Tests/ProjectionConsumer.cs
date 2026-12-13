@@ -28,8 +28,8 @@ public abstract record Fault
     public static readonly Fault ThrowsUnexpected = new ThrowsUnexpectedFault();
 
     /// <summary>
-    /// .NET-only misuse: commits the delivery transaction through the command's <c>Transaction</c> property, which the
-    /// legacy <c>DeliveryTx</c> never exposed, and reports success.
+    /// Misuse beyond the API: commits the delivery transaction obtained by reflection (the API exposes none) and
+    /// reports success. The engine must still detect the escape and dead-letter.
     /// </summary>
     public static readonly Fault CommitsThroughCommand = new CommitsThroughCommandFault();
 
@@ -82,8 +82,7 @@ public sealed class ProjectionConsumer(string name, Fault? fault = null) : IOutb
         var delta = JsonNode.Parse(claimed.Payload)?["delta"] is JsonValue value && value.TryGetValue<long>(out var parsed)
             ? parsed
             : throw new PermanentConsumerException("payload has no delta");
-        int written;
-        await using (var write = transaction.Sql("""
+        var written = await transaction.ExecuteAsync("""
             INSERT INTO fixture_projection (consumer, id, amount, deliveries, last_version)
             SELECT $1, $2, $3, 1, $4
             WHERE $4 = 1 OR EXISTS (SELECT 1 FROM fixture_projection WHERE consumer = $1 AND id = $2)
@@ -92,14 +91,7 @@ public sealed class ProjectionConsumer(string name, Fault? fault = null) : IOutb
                 deliveries = fixture_projection.deliveries + 1,
                 last_version = EXCLUDED.last_version
             WHERE fixture_projection.last_version + 1 = EXCLUDED.last_version
-            """))
-        {
-            write.Parameters.AddWithValue(Name);
-            write.Parameters.AddWithValue(claimed.AggregateId);
-            write.Parameters.AddWithValue(delta);
-            write.Parameters.AddWithValue(claimed.AggregateVersion);
-            written = await write.ExecuteNonQueryAsync(cancellationToken);
-        }
+            """, cancellationToken, Name, claimed.AggregateId, delta, claimed.AggregateVersion);
         if (written != 1)
         {
             throw new PermanentConsumerException("projection out of order");
@@ -111,13 +103,10 @@ public sealed class ProjectionConsumer(string name, Fault? fault = null) : IOutb
             case Fault.RejectOnceFault rejectOnce when rejectOnce.First.Take():
                 throw new PermanentConsumerException("fixture rejects once");
             case Fault.CommitsItselfFault:
-                Assert.Throws<InvalidOperationException>(() => transaction.Sql("COMMIT"));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => transaction.ExecuteAsync("COMMIT", CancellationToken.None));
                 break;
             case Fault.StallsFault:
-                await using (var stall = transaction.Sql("SELECT pg_sleep(60)"))
-                {
-                    await stall.ExecuteNonQueryAsync(CancellationToken.None);
-                }
+                await transaction.ExecuteAsync("SELECT pg_sleep(60)", CancellationToken.None);
                 break;
             case Fault.PauseFault pause:
                 pause.Entered.Release();
@@ -126,10 +115,11 @@ public sealed class ProjectionConsumer(string name, Fault? fault = null) : IOutb
             case Fault.ThrowsUnexpectedFault:
                 throw new InvalidOperationException("an unexpected consumer bug");
             case Fault.CommitsThroughCommandFault:
-                await using (var escape = transaction.Sql("SELECT 1"))
-                {
-                    await escape.Transaction!.CommitAsync(CancellationToken.None);
-                }
+                // The API exposes no transaction; reach the private one as a determined bug or hack might.
+                var escape = (Npgsql.NpgsqlTransaction)typeof(DeliveryTransaction)
+                    .GetField("_transaction", global::System.Reflection.BindingFlags.NonPublic | global::System.Reflection.BindingFlags.Instance)!
+                    .GetValue(transaction)!;
+                await escape.CommitAsync(CancellationToken.None);
                 break;
             case Fault.WaitsForLeaseFault:
                 await Task.Delay(Timeout.Infinite, cancellationToken);

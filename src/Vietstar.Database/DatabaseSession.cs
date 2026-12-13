@@ -31,6 +31,7 @@ public sealed class DatabaseSession(NpgsqlDataSource dataSource, IEnumerable<IMo
     private readonly Dictionary<Type, DbContext> _contexts = [];
     private NpgsqlConnection? _connection;
     private NpgsqlTransaction? _transaction;
+    private bool _completed;
     private PendingEvents? _events;
 
     public SessionMode Mode { get; private set; }
@@ -109,21 +110,28 @@ public sealed class DatabaseSession(NpgsqlDataSource dataSource, IEnumerable<IMo
             throw;
         }
         Mode = mode;
+        _completed = false;
         _events = mode == SessionMode.Command ? new PendingEvents() : null;
     }
 
     /// <summary>Commits. Never cancellable: a commit that started must finish or fail on its own.</summary>
-    internal Task CommitAsync() => Transaction.CommitAsync(CancellationToken.None);
+    internal async Task CommitAsync()
+    {
+        // Completed whether it succeeds or not: after a failed COMMIT the transaction cannot be rolled back.
+        _completed = true;
+        await Transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+    }
 
     /// <summary>Rolls back; a rollback that cannot be confirmed leaves the connection to be discarded.</summary>
     internal async Task<bool> TryRollbackAsync()
     {
-        if (_transaction is null || _transaction.IsCompleted())
+        if (_transaction is null || _completed)
         {
             return true;
         }
         try
         {
+            _completed = true;
             await _transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             return true;
         }
@@ -174,11 +182,6 @@ public sealed class DatabaseSession(NpgsqlDataSource dataSource, IEnumerable<IMo
 
     private static InvalidOperationException NotInTransaction() =>
         new("No pipeline transaction is open: send a command or query through Mediator instead of calling persistence directly.");
-}
-
-internal static class NpgsqlTransactionExtensions
-{
-    public static bool IsCompleted(this NpgsqlTransaction transaction) => transaction.Connection is null;
 }
 
 /// <summary>Refuses SQL that would end or change the pipeline-owned transaction.</summary>

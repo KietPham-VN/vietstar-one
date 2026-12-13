@@ -103,4 +103,22 @@ public sealed class EngineUnitTests
         var duplicate = Assert.Throws<InvalidOperationException>(() => Routes.From([At("a", "x", 1), At("a", "x", 1)]));
         Assert.StartsWith("duplicate", duplicate.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Consumers_never_receive_the_command_connection_or_transaction()
+    {
+        Type[] forbidden = [typeof(System.Data.Common.DbCommand), typeof(System.Data.Common.DbConnection), typeof(System.Data.Common.DbTransaction)];
+        var exposed = typeof(DeliveryTransaction).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static)
+            .SelectMany(m => m switch
+            {
+                System.Reflection.MethodInfo method => method.GetParameters().Select(p => p.ParameterType).Append(method.ReturnType),
+                System.Reflection.PropertyInfo property => [property.PropertyType],
+                System.Reflection.FieldInfo field => [field.FieldType],
+                _ => [],
+            })
+            .SelectMany(t => t.IsGenericType ? t.GetGenericArguments().Append(t) : [t])
+            .Where(t => forbidden.Any(f => f.IsAssignableFrom(t)))
+            .ToArray();
+        Assert.Empty(exposed);
+    }
 }

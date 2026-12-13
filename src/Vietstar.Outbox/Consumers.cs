@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Npgsql;
 
 namespace Vietstar.Outbox;
@@ -40,9 +41,11 @@ public sealed class RetryableConsumerException(string reason, Exception? inner =
 public sealed class PermanentConsumerException(string reason, Exception? inner = null) : Exception(reason, inner);
 
 /// <summary>
-/// The restricted transaction a consumer receives: single parameterized statements only. Statements that
-/// would end the transaction, manage savepoints or change session state are refused, and the delivery is then
-/// dead-lettered as a misuse instead of retried (legacy <c>DeliveryTx</c>).
+/// The restricted transaction a consumer receives: single parameterized statements only, and never the
+/// underlying command, connection or transaction (which would let a consumer commit outside the lease fence).
+/// Statements that would end the transaction, manage savepoints or change session state are refused, and the
+/// delivery is then dead-lettered as a misuse instead of retried (legacy <c>DeliveryTx</c>). Parameters are
+/// positional (<c>$1</c>, <c>$2</c>, …) in the order given; null becomes SQL NULL.
 /// </summary>
 public sealed class DeliveryTransaction
 {
@@ -63,17 +66,50 @@ public sealed class DeliveryTransaction
     }
 
     /// <summary>Set when the consumer tried a refused statement.</summary>
-    public bool Misused { get; private set; }
+    internal bool Misused { get; private set; }
 
-    /// <summary>A command enlisted in the delivery transaction. Add parameters positionally (<c>$1</c>, <c>$2</c>).</summary>
-    public NpgsqlCommand Sql(string sql)
+    /// <summary>Runs one statement and returns the number of rows it affected.</summary>
+    public async Task<int> ExecuteAsync(string sql, CancellationToken cancellationToken, params object?[] parameters)
+    {
+        await using var command = Command(sql, parameters);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs one statement and returns the first column of the first row, or default when there is none.</summary>
+    public async Task<T?> ScalarAsync<T>(string sql, CancellationToken cancellationToken, params object?[] parameters)
+    {
+        await using var command = Command(sql, parameters);
+        var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return value is null or DBNull ? default : (T)value;
+    }
+
+    /// <summary>Runs one statement and maps every row; the reader is closed before this returns.</summary>
+    public async Task<IReadOnlyList<T>> QueryAsync<T>(string sql, Func<DbDataReader, T> map, CancellationToken cancellationToken, params object?[] parameters)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        await using var command = Command(sql, parameters);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var rows = new List<T>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(map(reader));
+        }
+        return rows;
+    }
+
+    private NpgsqlCommand Command(string sql, object?[]? parameters)
     {
         if (!Allowed(sql))
         {
             Misused = true;
             throw new InvalidOperationException("transaction and session control are not allowed in an outbox consumer");
         }
-        return new NpgsqlCommand(sql, _connection, _transaction);
+        var command = new NpgsqlCommand(sql, _connection, _transaction);
+        foreach (var value in parameters ?? [])
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = value ?? DBNull.Value });
+        }
+        return command;
     }
 
     /// <summary>
