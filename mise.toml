@@ -18,6 +18,9 @@ powershell = "7.7.1"
 # Syntax-tree rules for the architecture fitness checks (sgconfig.yml).
 ast-grep = "0.51.3"
 terraform = "1.17.3"
+# GitHub Actions workflow lint and the shell linter it and task test:ci use (CI job workflows).
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
 # Supply-chain policy check (deny.toml); prebuilt release binary.
 cargo-deny = "0.22.3"
 # SQLx CLI for db:migrate, built from crates.io with the lockfile and only the

@@ -200,8 +200,9 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
   test:scripts:
-    desc: Test the operator scripts that need no running stack (owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, developer setup checks, Doppler secrets sync against a fake CLI; needs age and terraform)
+    desc: Test the operator scripts that need no running stack (every script parses, owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, developer setup checks, Doppler secrets sync against a fake CLI; needs age and terraform)
     cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/parse.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/private-files.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/common.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-operations.tests.ps1
@@ -231,6 +232,18 @@ tasks:
       - bun scripts/fitness/surface.ts
       - bun scripts/fitness/duplicates.ts
       - bun scripts/fitness/images.ts
+
+  ci:plan:
+    desc: Preview which CI jobs this branch's changes run, and why (task ci:plan -- --base origin/main --head HEAD)
+    cmds:
+      - bun scripts/ci/changes.ts {{.CLI_ARGS}}
+
+  test:ci:
+    desc: Lint the workflows (actionlint) and the CI step scripts (ShellCheck), and test the CI change detection and status decisions
+    cmds:
+      - actionlint
+      - shellcheck scripts/ci/*.sh
+      - bun test scripts/ci
 
   lint:web:
     desc: Format check (Oxfmt), lint (Oxlint) and type checks for the frontend and the shared UI library
