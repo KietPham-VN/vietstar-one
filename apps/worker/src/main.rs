@@ -2,7 +2,8 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{error::Error, io, str::FromStr, time::Duration};
 use tokio::sync::watch;
 use uuid::Uuid;
-use vietstar_idempotency::{MAX_CLEANUP_BATCH, cleanup_expired};
+use vietstar_database::sqlstate;
+use vietstar_idempotency::{IdempotencyError, MAX_CLEANUP_BATCH, cleanup_expired};
 use vietstar_outbox::{
     ClaimedEvent, Consumer, DeliveryTx, HandlerError, MAX_DEAD_LETTER_PAGE, RecoveryError,
     Registration, Subscription, Worker, WorkerConfig, dead_letters, purge, queue_status,
@@ -198,8 +199,8 @@ async fn operate(pool: &PgPool, mode: Mode) -> Result<(), Box<dyn Error + Send +
     Ok(())
 }
 
-/// Removes expired command receipts, old outbox events and expired identity
-/// records, each in bounded batches until a batch comes back short.
+/// Runs the cleanup jobs right away and then every `every`: expired command
+/// receipts, old outbox events and expired identity records.
 async fn clean_up(
     pool: PgPool,
     every: Duration,
@@ -214,68 +215,78 @@ async fn clean_up(
             () = tokio::time::sleep(delay) => {}
         }
         delay = every;
-        let mut removed = 0u64;
-        loop {
-            let batch = match pool.acquire().await {
-                Ok(mut connection) => cleanup_expired(&mut connection, MAX_CLEANUP_BATCH).await,
-                Err(error) => Err(error.into()),
-            };
-            match batch {
-                Ok(count) => {
-                    removed += count;
-                    if count < u64::from(MAX_CLEANUP_BATCH) || *stopped.borrow() {
-                        break;
-                    }
-                }
-                Err(error) => {
-                    let sqlstate = match &error {
-                        vietstar_idempotency::IdempotencyError::Database(error) => {
-                            error.as_database_error().and_then(|source| source.code())
-                        }
-                        _ => None,
-                    };
-                    tracing::warn!(?sqlstate, "expired receipt cleanup failed");
+        remove_expired_receipts(&pool, &stopped).await;
+        purge_old_events(&pool, retention, &stopped).await;
+        remove_expired_identity_records(&pool).await;
+    }
+}
+
+/// Expired command receipts, in bounded batches until one comes back short.
+async fn remove_expired_receipts(pool: &PgPool, stopped: &watch::Receiver<bool>) {
+    let mut removed = 0u64;
+    loop {
+        let batch = match pool.acquire().await {
+            Ok(mut connection) => cleanup_expired(&mut connection, MAX_CLEANUP_BATCH).await,
+            Err(error) => Err(error.into()),
+        };
+        match batch {
+            Ok(count) => {
+                removed += count;
+                if count < u64::from(MAX_CLEANUP_BATCH) || *stopped.borrow() {
                     break;
                 }
             }
+            Err(error) => {
+                let sqlstate = match &error {
+                    IdempotencyError::Database(error) => sqlstate(error),
+                    _ => None,
+                };
+                tracing::warn!(?sqlstate, "expired receipt cleanup failed");
+                break;
+            }
         }
-        if removed > 0 {
-            tracing::info!(removed, "expired command receipts removed");
-        }
-        let (mut finished, mut unrouted) = (0, 0);
-        loop {
-            match purge(&pool, retention, PURGE_BATCH).await {
-                Ok(batch) => {
-                    finished += batch.finished;
-                    unrouted += batch.unrouted;
-                    if batch.finished + batch.unrouted < i64::from(PURGE_BATCH) || *stopped.borrow()
-                    {
-                        break;
-                    }
-                }
-                Err(error) => {
-                    let sqlstate = error.as_database_error().and_then(|source| source.code());
-                    tracing::warn!(?sqlstate, "outbox retention failed");
+    }
+    if removed > 0 {
+        tracing::info!(removed, "expired command receipts removed");
+    }
+}
+
+/// Outbox events past retention, in bounded batches until one comes back short.
+async fn purge_old_events(pool: &PgPool, retention: Duration, stopped: &watch::Receiver<bool>) {
+    let (mut finished, mut unrouted) = (0, 0);
+    loop {
+        match purge(pool, retention, PURGE_BATCH).await {
+            Ok(batch) => {
+                finished += batch.finished;
+                unrouted += batch.unrouted;
+                if batch.finished + batch.unrouted < i64::from(PURGE_BATCH) || *stopped.borrow() {
                     break;
                 }
             }
-        }
-        if finished + unrouted > 0 {
-            tracing::info!(finished, unrouted, "old outbox events removed");
-        }
-        // Ended sessions, used or expired links and idle throttling rows.
-        match vietstar_identity::maintenance::cleanup(&pool, 1_000).await {
-            Ok(report) if report.sessions + report.tokens + report.throttles > 0 => {
-                tracing::info!(
-                    sessions = report.sessions,
-                    tokens = report.tokens,
-                    throttles = report.throttles,
-                    "expired identity records removed"
-                );
+            Err(error) => {
+                tracing::warn!(sqlstate = ?sqlstate(&error), "outbox retention failed");
+                break;
             }
-            Ok(_) => {}
-            Err(error) => tracing::warn!(error = error.code(), "identity cleanup failed"),
         }
+    }
+    if finished + unrouted > 0 {
+        tracing::info!(finished, unrouted, "old outbox events removed");
+    }
+}
+
+/// Ended sessions, used or expired links and idle throttling rows.
+async fn remove_expired_identity_records(pool: &PgPool) {
+    match vietstar_identity::maintenance::cleanup(pool, 1_000).await {
+        Ok(report) if report.sessions + report.tokens + report.throttles > 0 => {
+            tracing::info!(
+                sessions = report.sessions,
+                tokens = report.tokens,
+                throttles = report.throttles,
+                "expired identity records removed"
+            );
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(error = error.code(), "identity cleanup failed"),
     }
 }
 
@@ -328,8 +339,7 @@ fn invalid_input(message: &str) -> io::Error {
 }
 
 fn database_error(error: sqlx::Error) -> io::Error {
-    let sqlstate = error.as_database_error().and_then(|source| source.code());
-    tracing::error!(?sqlstate, "outbox database check failed");
+    tracing::error!(sqlstate = ?sqlstate(&error), "outbox database check failed");
     io::Error::other("outbox database unavailable; check the local database and migrations")
 }
 

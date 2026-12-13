@@ -3417,6 +3417,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "vietstar-database",
  "vietstar-idempotency",
  "vietstar-identity",
  "vietstar-outbox",

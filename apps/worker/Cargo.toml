@@ -10,6 +10,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 uuid.workspace = true
+vietstar-database.workspace = true
 vietstar-idempotency.workspace = true
 vietstar-identity.workspace = true
 vietstar-outbox.workspace = true
