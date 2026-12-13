@@ -15,6 +15,7 @@ internal static class CatalogComposition
 
     public static void MapCatalog(WebApplication app)
     {
+        app.UseCatalogGrpc();
         app.MapCatalogGrpc();
         MediaEndpoints.Map(app);
         WebsiteEndpoints.Map(app);

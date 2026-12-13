@@ -39,7 +39,8 @@ public static class ImageProcessor
         ResourceLimits.Width = MaxDimension;
         ResourceLimits.Height = MaxDimension;
         ResourceLimits.Area = (ulong)MaxPixels;
-        ResourceLimits.ListLength = 1;
+        // A few images per list: the decoder is asked for the first frame only.
+        ResourceLimits.ListLength = 8;
         ResourceLimits.Memory = MaxDecodeBytes;
         ResourceLimits.MaxMemoryRequest = MaxDecodeBytes / 2;
         // Never page the pixel cache to temporary files.

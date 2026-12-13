@@ -218,7 +218,7 @@ internal static class WebsiteEndpoints
         };
     }
 
-    /// <summary>Runs a public query for this request as an anonymous visitor; any failure is null (503).</summary>
+    /// <summary>Runs a public query for this request as an anonymous visitor; any failure is null (503, as in the legacy server).</summary>
     internal static async Task<T?> AnonymousAsync<T>(HttpContext http, IAppQuery<T> query)
         where T : class
     {
@@ -231,7 +231,7 @@ internal static class WebsiteEndpoints
         {
             return await http.RequestServices.GetRequiredService<ISender>().Send(query, http.RequestAborted).ConfigureAwait(false);
         }
-        catch (VietstarException)
+        catch (Exception error) when (MediaEndpoints.IsFailure(error, http))
         {
             return null;
         }

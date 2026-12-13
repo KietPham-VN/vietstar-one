@@ -187,13 +187,17 @@ public static class CatalogGrpcExtensions
 {
     /// <summary>
     /// The catalog's per-service options: only <see cref="ProductGrpcService"/> accepts messages up to 11 MiB (a 10 MiB
-    /// photograph plus its envelope); <see cref="AdmissionMiddleware"/> still bounds every other method's body to 256 KiB.
+    /// photograph plus its envelope); <see cref="ProductMessageLimit"/> keeps every other method of the service at
+    /// 256 KiB, and <see cref="AdmissionMiddleware"/> bounds each method's body.
     /// </summary>
     public static IServiceCollection AddCatalogGrpc(this IServiceCollection services)
     {
         services.AddGrpc().AddServiceOptions<ProductGrpcService>(o => o.MaxReceiveMessageSize = AdmissionMiddleware.UploadMessageBytes);
         return services;
     }
+
+    /// <summary>Per-method message limits of <see cref="ProductGrpcService"/>; must run before the gRPC endpoints.</summary>
+    public static IApplicationBuilder UseCatalogGrpc(this IApplicationBuilder app) => app.UseMiddleware<ProductMessageLimit>();
 
     public static IEndpointRouteBuilder MapCatalogGrpc(this IEndpointRouteBuilder endpoints)
     {

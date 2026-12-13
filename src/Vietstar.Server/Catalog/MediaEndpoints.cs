@@ -35,7 +35,7 @@ public static class MediaEndpoints
         {
             access = await AccessAsync(http, image, parsed).ConfigureAwait(false);
         }
-        catch (VietstarException)
+        catch (Exception error) when (IsFailure(error, http))
         {
             NotStored(response, StatusCodes.Status503ServiceUnavailable);
             return;
@@ -70,7 +70,7 @@ public static class MediaEndpoints
         {
             bytes = await http.RequestServices.GetRequiredService<IMediaStore>().GetAsync(access.Key, http.RequestAborted).ConfigureAwait(false);
         }
-        catch (VietstarException)
+        catch (Exception error) when (IsFailure(error, http))
         {
             Reset(response);
             NotStored(response, StatusCodes.Status503ServiceUnavailable);
@@ -140,6 +140,10 @@ public static class MediaEndpoints
         }
         return candidate;
     }
+
+    /// <summary>Any failure but the client going away is "unavailable" (the legacy server answered every error with 503).</summary>
+    internal static bool IsFailure(Exception error, HttpContext http) =>
+        !(error is OperationCanceledException && http.RequestAborted.IsCancellationRequested);
 
     private static void Reset(HttpResponse response) => response.Headers.Clear();
 
