@@ -60,5 +60,9 @@ jobs:
       - name: Owner-only ACLs, DEMO log redaction and lock, backup encryption
         shell: pwsh
         run: |
+          # Use Windows' own tar like the owner's machine, not the MSYS tar that
+          # the unzip step put on PATH.
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notlike '*\Git\usr\bin' }) -join ';'
           $PSVersionTable.PSVersion.ToString()
+          (Get-Command tar).Source
           task test:scripts
