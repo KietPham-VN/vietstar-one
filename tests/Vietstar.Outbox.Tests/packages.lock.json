@@ -17,6 +17,25 @@
           "xunit.v3.mtp-v2": "[4.0.4]"
         }
       },
+      "AWSSDK.Core": {
+        "type": "Transitive",
+        "resolved": "4.1.3.1",
+        "contentHash": "gF3nG2BIMzR/5SHHEyRVjfJ5Gann5X9W69MqAxeJhpNioaLuhl9q54PjJviWcBMullaoYA8pfBAFy6CJfzUFSw==",
+        "dependencies": {
+          "AWSSDK.Extensions.Numerics": "[4.1.0, 5.0.0)",
+          "System.IO.Hashing": "11.0.0"
+        }
+      },
+      "AWSSDK.Extensions.Numerics": {
+        "type": "Transitive",
+        "resolved": "4.1.0",
+        "contentHash": "hhoiXT1aUyVgIiQbQoqG3L1EEneqXDh2GKyH5izUlO6Rzi9GAAi8S6mlLiVwow23+EGg77zHjdmUi+ia3RSUTg=="
+      },
+      "Magick.NET.Core": {
+        "type": "Transitive",
+        "resolved": "15.1.2",
+        "contentHash": "M22/jgdjaHrV4Msda2fv3VHs1WPT1zfSzYtBSd2QBBJR37ovaK+pOEb0WDD3ouKfnaKR7ZyxsTbgbAJ07ARzBA=="
+      },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
         "resolved": "2.23.0",
@@ -227,6 +246,11 @@
         "resolved": "11.0.1",
         "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
       },
+      "System.IO.Hashing": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "U+Bv2qCYt6eONi+arSP0QIp4uTO6os6uceBsqiAwruZ+Wo2HrRhO/0tj38M9URJtS+4DhAtT3ka2TGNFYsnhyQ=="
+      },
       "System.Security.AccessControl": {
         "type": "Transitive",
         "resolved": "6.0.1",
@@ -297,13 +321,15 @@
         "dependencies": {
           "FluentValidation": "[12.2.0, )",
           "Mediator.Abstractions": "[3.0.2, )",
-          "Vietstar.SharedKernel": "[1.0.0, )"
+          "Vietstar.SharedKernel": "[0.1.0, )"
         }
       },
       "vietstar.catalog": {
         "type": "Project",
         "dependencies": {
-          "Vietstar.Database": "[1.0.0, )"
+          "AWSSDK.S3": "[4.1.4.3, )",
+          "Magick.NET-Q8-AnyCPU": "[15.1.2, )",
+          "Vietstar.Database": "[0.1.0, )"
         }
       },
       "vietstar.database": {
@@ -316,26 +342,26 @@
           "Microsoft.Extensions.Hosting": "[11.0.1, )",
           "Npgsql": "[11.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
-          "Vietstar.Application": "[1.0.0, )"
+          "Vietstar.Application": "[0.1.0, )"
         }
       },
       "vietstar.identity": {
         "type": "Project",
         "dependencies": {
-          "Vietstar.Outbox": "[1.0.0, )"
+          "Vietstar.Outbox": "[0.1.0, )"
         }
       },
       "vietstar.migrations": {
         "type": "Project",
         "dependencies": {
-          "Vietstar.Catalog": "[1.0.0, )",
-          "Vietstar.Identity": "[1.0.0, )"
+          "Vietstar.Catalog": "[0.1.0, )",
+          "Vietstar.Identity": "[0.1.0, )"
         }
       },
       "vietstar.outbox": {
         "type": "Project",
         "dependencies": {
-          "Vietstar.Database": "[1.0.0, )"
+          "Vietstar.Database": "[0.1.0, )"
         }
       },
       "vietstar.sharedkernel": {
@@ -344,8 +370,17 @@
       "vietstar.testsupport": {
         "type": "Project",
         "dependencies": {
-          "Vietstar.Migrations": "[1.0.0, )",
+          "Vietstar.Migrations": "[0.1.0, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"
+        }
+      },
+      "AWSSDK.S3": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.4.3, )",
+        "resolved": "4.1.4.3",
+        "contentHash": "UKiIRQ5h5/TqZ1tBXUAqKErLRXcz5x0xR2mGh77F6HSSeYZW90YebjZ+Emu4nZZEURcc1QFdqqbA+KLSFL+t/w==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
         }
       },
       "FluentValidation": {
@@ -361,6 +396,15 @@
         "contentHash": "QpKXgiO9E6wXCh19X2Musn8MZM0xt7KQt/QrD6GDBn3MCUfy8a+rkhCzrYJNCfoxTsTRQ7bpKP8T3geTnJNNeQ==",
         "dependencies": {
           "FluentValidation": "12.2.0"
+        }
+      },
+      "Magick.NET-Q8-AnyCPU": {
+        "type": "CentralTransitive",
+        "requested": "[15.1.2, )",
+        "resolved": "15.1.2",
+        "contentHash": "zDvk6x+qDzugrMEakGxrurCWiEWx/VGCU0WrLV3NmBR3/QbWdSZc5bt8ic0gVxnzKqEG7zk/s3eyCHHa/FUzZg==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.2"
         }
       },
       "Mediator.Abstractions": {
