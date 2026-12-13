@@ -4,7 +4,6 @@ import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { Alert, Tabs, TabsContent, TabsList, TabsTrigger } from '@vietstar/ui'
 import { KeyRound, ShieldCheck, UserRound } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { QueryState } from '../../../../components/states'
 import { UserHeader } from './user-header'
 import { ProfileTab } from './profile-tab'
@@ -14,7 +13,6 @@ import { EffectiveTab } from './effective-tab'
 import type { UserDetailTab } from '../search'
 
 export function UserDetailPage(): JSX.Element {
-  const { t } = useTranslation()
   const { userId } = useParams({ from: '/_app/admin/users/$userId' })
   const { created, tab = 'profile' } = useSearch({ from: '/_app/admin/users/$userId' })
   const navigate = useNavigate()
@@ -29,7 +27,7 @@ export function UserDetailPage(): JSX.Element {
             <UserHeader user={user} />
             {created && (
               <Alert tone="success" className="mb-4">
-                {t('users.create.success', { username: user.username })}
+                {`Đã tạo người dùng ${user.username} và gửi email kích hoạt.`}
               </Alert>
             )}
             <Tabs
@@ -46,15 +44,15 @@ export function UserDetailPage(): JSX.Element {
               <TabsList>
                 <TabsTrigger value="profile">
                   <UserRound aria-hidden />
-                  {t('ui.userDetail.tabProfile')}
+                  Hồ sơ
                 </TabsTrigger>
                 <TabsTrigger value="access">
                   <KeyRound aria-hidden />
-                  {t('ui.userDetail.tabAccess')}
+                  Vai trò &amp; quyền trực tiếp
                 </TabsTrigger>
                 <TabsTrigger value="effective">
                   <ShieldCheck aria-hidden />
-                  {t('ui.userDetail.tabEffective')}
+                  Kiểm tra quyền hiệu lực (PBAC)
                 </TabsTrigger>
               </TabsList>
               {/* Kept mounted so unsaved profile edits survive switching tabs. */}

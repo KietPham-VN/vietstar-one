@@ -3,12 +3,10 @@ import { useMutation } from '@connectrpc/connect-query'
 import { useSearch } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { ShieldCheck } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { TokenPasswordPage } from './token-password-page'
 import { useOneTimeToken } from './use-one-time-token'
 
 export function ActivatePage(): JSX.Element {
-  const { t } = useTranslation()
   const search = useSearch({ from: '/activate' })
   const token = useOneTimeToken('/activate', search.token)
   const activate = useMutation(AuthService.method.activateAccount)
@@ -18,12 +16,12 @@ export function ActivatePage(): JSX.Element {
       idPrefix="activate"
       token={token}
       icon={<ShieldCheck aria-hidden strokeWidth={1.75} />}
-      title={t('auth.activate.title')}
-      description={t('auth.activate.description')}
-      submitLabel={t('auth.activate.submit')}
-      successText={t('auth.activate.success')}
-      invalidTokenText={t('auth.activate.invalidToken')}
-      missingTokenText={t('auth.activate.missingToken')}
+      title="Kích hoạt tài khoản"
+      description="Đặt mật khẩu để bắt đầu sử dụng tài khoản."
+      submitLabel="Kích hoạt"
+      successText="Tài khoản đã được kích hoạt. Bạn có thể đăng nhập ngay bây giờ."
+      invalidTokenText="Liên kết kích hoạt không hợp lệ hoặc đã hết hạn. Vui lòng liên hệ quản trị viên."
+      missingTokenText="Liên kết không đầy đủ. Vui lòng mở lại liên kết trong email."
       submit={(input) => activate.mutateAsync(input)}
     />
   )

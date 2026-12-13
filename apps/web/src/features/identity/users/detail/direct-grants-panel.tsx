@@ -2,7 +2,6 @@ import { useMutation, useQuery } from '@connectrpc/connect-query'
 import { type PermissionGrant, PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type AppColumns, Button, Code, createAppColumnHelper, DataTable, EmptyState, Panel, PanelHeader } from '@vietstar/ui'
 import { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
 import { useCan } from '../../../../auth/current-user-context'
 import { MutationConfirmDialog } from '../../../../components/mutation-confirm-dialog'
 import { useConfirmTarget } from '../../../../components/use-confirm-target'
@@ -18,7 +17,6 @@ const grantHelper = createAppColumnHelper<PermissionGrant>()
 const NO_GRANTS: PermissionGrant[] = []
 
 export function DirectGrantsPanel({ userId }: { userId: string }) {
-  const { t } = useTranslation()
   const can = useCan()
   const canRevoke = can(P.permissionsRevoke)
   const refresh = useRefreshAccess()
@@ -41,42 +39,38 @@ export function DirectGrantsPanel({ userId }: { userId: string }) {
   const columns: AppColumns<PermissionGrant> = useMemo(
     () =>
       grantHelper.columns([
-        grantHelper.accessor('code', { header: () => t('fields.permission'), cell: (info) => <Code>{info.getValue()}</Code> }),
-        grantHelper.display({ id: 'scope', header: () => t('scope.label'), cell: (info) => <ScopeLabel scope={info.row.original.scope} /> }),
-        grantHelper.display({ id: 'granted', header: () => t('fields.grantedAt'), cell: (info) => <DateTime value={info.row.original.grantedAt} /> }),
-        grantHelper.display({ id: 'expires', header: () => t('fields.expiresAt'), cell: (info) => <Expiry value={info.row.original.expiresAt} /> }),
+        grantHelper.accessor('code', { header: () => 'Quyền', cell: (info) => <Code>{info.getValue()}</Code> }),
+        grantHelper.display({ id: 'scope', header: () => 'Phạm vi', cell: (info) => <ScopeLabel scope={info.row.original.scope} /> }),
+        grantHelper.display({ id: 'granted', header: () => 'Ngày cấp', cell: (info) => <DateTime value={info.row.original.grantedAt} /> }),
+        grantHelper.display({ id: 'expires', header: () => 'Hết hạn', cell: (info) => <Expiry value={info.row.original.expiresAt} /> }),
         ...(canRevoke
           ? [
               grantHelper.display({
                 id: 'actions',
-                header: () => <span className="sr-only">{t('common.actions')}</span>,
+                header: () => <span className="sr-only">Thao tác</span>,
                 meta: { className: 'text-right' },
                 cell: (info) => (
-                  <Button
-                    variant="destructive-outline"
-                    size="sm"
-                    onClick={() => openRevoke(info.row.original)}
-                  >
-                    {t('users.grants.revoke')}
+                  <Button variant="destructive-outline" size="sm" onClick={() => openRevoke(info.row.original)}>
+                    Thu hồi
                   </Button>
                 ),
               }),
             ]
           : []),
       ]),
-    [t, canRevoke, openRevoke],
+    [canRevoke, openRevoke],
   )
 
   return (
     <Panel>
-      <PanelHeader title={t('users.grants.title')} />
+      <PanelHeader title="Quyền cấp trực tiếp" />
       <QueryState query={grants} compact skeleton={{ columns: 4, rows: 2 }}>
         <DataTable
-          label={t('users.grants.title')}
+          label="Quyền cấp trực tiếp"
           columns={columns}
           data={grants.data?.grants ?? NO_GRANTS}
           getRowId={(row) => row.id}
-          empty={<EmptyState title={t('users.grants.empty')} />}
+          empty={<EmptyState title="Không có quyền nào được cấp trực tiếp." />}
           className="rounded-none border-0"
         />
       </QueryState>
@@ -89,9 +83,9 @@ export function DirectGrantsPanel({ userId }: { userId: string }) {
         open={revoking.target !== null}
         onClose={revoking.close}
         mutation={revoke}
-        title={t('users.grants.revokeTitle')}
-        description={t('users.grants.revokeBody', { code: revoking.target?.code ?? '' })}
-        confirmLabel={t('users.grants.revoke')}
+        title="Thu hồi quyền?"
+        description={`Quyền ${revoking.target?.code ?? ''} sẽ bị thu hồi khỏi người dùng.`}
+        confirmLabel="Thu hồi"
         destructive
         onConfirm={() => void confirmRevoke()}
       />

@@ -20,25 +20,22 @@ import {
 } from '@vietstar/ui'
 import { Plus, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { CursorFooter } from '../../../components/cursor-footer'
 import { useCan } from '../../../auth/current-user-context'
 import { DateTime } from '../../../components/date-time'
 import { StatusBadge } from '../../../components/identity-labels'
 import { QueryState } from '../../../components/states'
-import { statusKey } from '../../../lib/labels'
+import { userStatusLabel } from '../../../lib/labels'
 import { useCursorPages } from '../../../lib/cursor-pages'
 import { P } from '../../../lib/permissions'
 import { USER_STATUS_FILTER_KEYS, type UserStatusFilter } from './search'
 import { USER_STATUS_FILTERS } from './user-status-filters'
-
 
 const helper = createAppColumnHelper<User>()
 const PAGE_SIZES = [10, 25, 50] as const
 const NO_USERS: User[] = []
 
 export function UsersListPage(): JSX.Element {
-  const { t } = useTranslation()
   const can = useCan()
   const { q, status } = useSearch({ from: '/_app/admin/users' })
   const [pageSize, setPageSize] = useState<number>(25)
@@ -46,13 +43,13 @@ export function UsersListPage(): JSX.Element {
   return (
     <>
       <PageHeader
-        title={t('users.title')}
-        description={t('users.description')}
+        title="Người dùng"
+        description="Quản lý tài khoản nhân viên. Hệ thống không cho phép tự đăng ký."
         actions={
           can(P.usersCreate) && (
             <Link to="/admin/users/new" className={buttonClasses('primary')}>
               <Plus aria-hidden />
-              {t('users.new')}
+              Thêm người dùng
             </Link>
           )
         }
@@ -74,7 +71,6 @@ function UsersTable({
   pageSize: number
   onPageSizeChange: (size: number) => void
 }) {
-  const { t } = useTranslation()
   const users = useInfiniteQuery(
     UserService.method.listUsers,
     {
@@ -88,13 +84,12 @@ function UsersTable({
   const pages = useCursorPages(users)
   const rows = pages.page?.users ?? NO_USERS
 
-
   const columns: AppColumns<User> = useMemo(
     () =>
       helper.columns([
         helper.display({
           id: 'user',
-          header: () => t('ui.users.user'),
+          header: () => 'Người dùng',
           cell: (info) => {
             const user = info.row.original
             const name = user.displayName || user.username
@@ -115,12 +110,12 @@ function UsersTable({
             )
           },
         }),
-        helper.accessor('email', { header: () => t('fields.email'), cell: (info) => <span className="text-muted">{info.getValue()}</span> }),
-        helper.display({ id: 'status', header: () => t('fields.status'), cell: (info) => <StatusBadge status={info.row.original.status} /> }),
-        helper.display({ id: 'created', header: () => t('fields.createdAt'), cell: (info) => <DateTime value={info.row.original.createdAt} /> }),
-        helper.display({ id: 'updated', header: () => t('fields.updatedAt'), cell: (info) => <DateTime value={info.row.original.updatedAt} /> }),
+        helper.accessor('email', { header: () => 'Email', cell: (info) => <span className="text-muted">{info.getValue()}</span> }),
+        helper.display({ id: 'status', header: () => 'Trạng thái', cell: (info) => <StatusBadge status={info.row.original.status} /> }),
+        helper.display({ id: 'created', header: () => 'Ngày tạo', cell: (info) => <DateTime value={info.row.original.createdAt} /> }),
+        helper.display({ id: 'updated', header: () => 'Cập nhật lần cuối', cell: (info) => <DateTime value={info.row.original.updatedAt} /> }),
       ]),
-    [t],
+    [],
   )
 
   return (
@@ -129,15 +124,15 @@ function UsersTable({
         key={`${q ?? ''}|${status ?? ''}`}
         q={q ?? ''}
         status={status}
-        summary={users.data ? t('ui.users.resultCount', { count: rows.length }) : undefined}
+        summary={users.data ? `${rows.length} người dùng trên trang này` : undefined}
       />
       <QueryState query={users} skeleton={{ columns: 5 }}>
         <DataTable
-          label={t('users.title')}
+          label="Người dùng"
           columns={columns}
           data={rows}
           getRowId={(row) => row.id}
-          empty={<EmptyState title={t('users.empty')} />}
+          empty={<EmptyState title="Không tìm thấy người dùng nào." />}
           footer={<CursorFooter pages={pages} rowCount={rows.length} pageSize={pageSize} pageSizeOptions={PAGE_SIZES} onPageSizeChange={onPageSizeChange} />}
         />
       </QueryState>
@@ -146,7 +141,6 @@ function UsersTable({
 }
 
 function UserFilters({ q, status, summary }: { q: string; status: UserStatusFilter | undefined; summary?: string }) {
-  const { t } = useTranslation()
   const navigate = useNavigate()
   const form = useForm({
     defaultValues: { q, status: status ?? '' },
@@ -170,7 +164,7 @@ function UserFilters({ q, status, summary }: { q: string; status: UserStatusFilt
           {(field) => (
             <SearchInput
               id="users-search"
-              label={t('users.searchLabel')}
+              label="Tìm theo tên đăng nhập, email hoặc tên hiển thị"
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
             />
@@ -180,9 +174,9 @@ function UserFilters({ q, status, summary }: { q: string; status: UserStatusFilt
           {(field) => (
             <FilterSelect
               id="users-status"
-              label={t('users.statusFilter')}
-              allLabel={`${t('fields.status')}: ${t('common.all')}`}
-              options={USER_STATUS_FILTER_KEYS.map((key) => ({ value: key, label: t(statusKey(USER_STATUS_FILTERS[key])) }))}
+              label="Lọc theo trạng thái"
+              allLabel={`${'Trạng thái'}: ${'Tất cả'}`}
+              options={USER_STATUS_FILTER_KEYS.map((key) => ({ value: key, label: userStatusLabel(USER_STATUS_FILTERS[key]) }))}
               className="w-48"
               value={field.state.value}
               onChange={(value) => {
@@ -194,12 +188,12 @@ function UserFilters({ q, status, summary }: { q: string; status: UserStatusFilt
         </form.Field>
         <Button type="submit" variant="secondary">
           <Search aria-hidden />
-          {t('common.search')}
+          Tìm kiếm
         </Button>
         {(q || status) && (
           <Link to="/admin/users" search={{}} className={buttonClasses('ghost')}>
             <X aria-hidden />
-            {t('common.clear')}
+            Xóa bộ lọc
           </Link>
         )}
       </FilterToolbar>

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { check, type Theme, THEMES } from './a11y'
 import { testPng } from './images'
-import { createActivatedUser, expect, expectDashboard, interpolate, login, test, text, uniqueUsername } from './support'
+import { createActivatedUser, expect, expectDashboard, interpolate, login, test, uniqueUsername } from './support'
 
 /** The price as the website formats it (vi-VN, whole đồng). */
 const formatVnd = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value)
@@ -44,18 +44,18 @@ interface ContactNumbers {
 /** The phone and Zalo numbers currently entered under the site contact details. */
 async function contactNumbers(page: Page): Promise<ContactNumbers> {
   await page.goto('/admin/site')
-  const phone = page.getByLabel(text.catalog.site.phone, { exact: true })
+  const phone = page.getByLabel('Điện thoại', { exact: true })
   await expect(phone).toBeEditable()
-  return { phone: await phone.inputValue(), zalo: await page.getByLabel(text.catalog.site.zaloPhone, { exact: true }).inputValue() }
+  return { phone: await phone.inputValue(), zalo: await page.getByLabel('Số Zalo', { exact: true }).inputValue() }
 }
 
 /** Phone and Zalo numbers for the website's contact actions. */
 async function setContactNumbers(page: Page, { phone, zalo }: ContactNumbers) {
   await page.goto('/admin/site')
-  await page.getByLabel(text.catalog.site.phone, { exact: true }).fill(phone)
-  await page.getByLabel(text.catalog.site.zaloPhone, { exact: true }).fill(zalo)
-  await page.getByRole('button', { name: text.common.save }).click()
-  await expect(page.getByText(text.catalog.site.saved)).toBeVisible()
+  await page.getByLabel('Điện thoại', { exact: true }).fill(phone)
+  await page.getByLabel('Số Zalo', { exact: true }).fill(zalo)
+  await page.getByRole('button', { name: 'Lưu' }).click()
+  await expect(page.getByText('Đã lưu thông tin liên hệ.')).toBeVisible()
 }
 
 async function setTheme(page: Page, theme: Theme) {
@@ -67,45 +67,45 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   const suffix = randomUUID().slice(0, 8)
   const name = `Máy xay E2E ${suffix}`
   const slug = `may-xay-e2e-${suffix}`
-  const photosTab = interpolate(text.catalog.editor.tabPhotos, { count: 1 })
+  const photosTab = interpolate('Ảnh ({{count}})', { count: 1 })
 
   // Create a draft; the slug is suggested from the name.
   await page.goto('/admin/products/new')
-  await page.getByLabel(text.catalog.fields.name, { exact: true }).fill(name)
-  await expect(page.getByLabel(text.catalog.fields.slug, { exact: true })).toHaveValue(slug)
-  await page.getByLabel(text.catalog.fields.brand, { exact: true }).fill('Vietstar E2E')
-  await page.getByLabel(text.catalog.fields.model, { exact: true }).fill(`E2E-${suffix}`)
-  await page.getByLabel(text.catalog.fields.category, { exact: true }).selectOption('grinder')
-  await page.getByLabel(text.catalog.fields.condition, { exact: true }).selectOption('new')
-  await page.getByLabel(text.catalog.fields.price, { exact: true }).fill('12.500.000')
-  await page.getByLabel(text.catalog.fields.summary, { exact: true }).fill('Máy xay dùng cho kiểm thử tự động.')
-  await page.getByLabel(text.catalog.fields.description, { exact: true }).fill('Đoạn một.\n\nĐoạn hai.')
-  await page.getByRole('button', { name: text.catalog.fields.addSpec }).click()
-  await page.getByLabel(`${text.catalog.fields.specLabel} 1`, { exact: true }).fill('Công suất')
-  await page.getByLabel(text.catalog.fields.specValue, { exact: true }).fill('800 W')
-  await page.getByRole('button', { name: text.catalog.create.submit }).click()
+  await page.getByLabel('Tên sản phẩm', { exact: true }).fill(name)
+  await expect(page.getByLabel('Đường dẫn (slug)', { exact: true })).toHaveValue(slug)
+  await page.getByLabel('Thương hiệu', { exact: true }).fill('Vietstar E2E')
+  await page.getByLabel('Model', { exact: true }).fill(`E2E-${suffix}`)
+  await page.getByLabel('Nhóm sản phẩm', { exact: true }).selectOption('grinder')
+  await page.getByLabel('Tình trạng', { exact: true }).selectOption('new')
+  await page.getByLabel('Giá tham khảo (VND)', { exact: true }).fill('12.500.000')
+  await page.getByLabel('Tóm tắt', { exact: true }).fill('Máy xay dùng cho kiểm thử tự động.')
+  await page.getByLabel('Mô tả chi tiết', { exact: true }).fill('Đoạn một.\n\nĐoạn hai.')
+  await page.getByRole('button', { name: 'Thêm thông số' }).click()
+  await page.getByLabel(`${'Thông số'} 1`, { exact: true }).fill('Công suất')
+  await page.getByLabel('Giá trị', { exact: true }).fill('800 W')
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click()
 
   await expect(page).toHaveURL(/\/admin\/products\/[^/?]+\?/)
-  await expect(page.getByText(text.catalog.editor.created)).toBeVisible()
+  await expect(page.getByText('Đã tạo bản nháp. Hãy thêm ít nhất một ảnh trước khi hiển thị lên website.')).toBeVisible()
   const productUrl = new URL(page.url()).pathname
-  await expect(page.getByRole('button', { name: text.catalog.editor.publish })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Hiển thị lên website' })).toBeDisabled()
 
   // Drafts are invisible to visitors.
   const visitor = await browser.newContext()
   const visitorPage = await visitor.newPage()
   await visitorPage.goto(`/products/${slug}`)
-  await expect(visitorPage.getByRole('heading', { level: 1, name: text.site.product.notFoundTitle })).toBeVisible()
+  await expect(visitorPage.getByRole('heading', { level: 1, name: 'Không tìm thấy sản phẩm' })).toBeVisible()
   expect((await crawl(visitorPage, `/products/${slug}`)).status, 'drafts are 404 for crawlers').toBe(404)
 
   // Upload a photograph; the server re-encodes it as JPEG.
-  await page.getByLabel(text.catalog.photos.chooseFile, { exact: true }).setInputFiles({
+  await page.getByLabel('Tệp ảnh', { exact: true }).setInputFiles({
     name: 'grinder.png',
     mimeType: 'image/png',
     buffer: testPng(),
   })
-  await page.getByLabel(text.catalog.photos.altText, { exact: true }).fill('Ảnh kiểm thử máy xay')
-  await page.getByRole('button', { name: text.catalog.photos.upload }).click()
-  await expect(page.getByText(text.catalog.photos.uploaded)).toBeVisible()
+  await page.getByLabel('Mô tả ảnh (alt)', { exact: true }).fill('Ảnh kiểm thử máy xay')
+  await page.getByRole('button', { name: 'Tải ảnh lên' }).click()
+  await expect(page.getByText('Đã tải ảnh lên.')).toBeVisible()
   const photo = page.getByRole('img', { name: 'Ảnh kiểm thử máy xay' })
   await expect(photo).toBeVisible()
   const thumbnail = (await photo.getAttribute('src')) ?? ''
@@ -120,10 +120,10 @@ test('staff publish a product with a photograph and visitors can browse it', asy
     await setTheme(page, theme)
     await expect(photo).toBeVisible()
     await check(page, `${theme}-product-photos`)
-    await page.getByRole('tab', { name: text.catalog.editor.tabDetails }).click()
-    await expect(page.getByLabel(text.catalog.fields.name, { exact: true })).toHaveValue(name)
+    await page.getByRole('tab', { name: 'Thông tin' }).click()
+    await expect(page.getByLabel('Tên sản phẩm', { exact: true })).toHaveValue(name)
     await check(page, `${theme}-product-details`)
-    await page.getByRole('tab', { name: text.catalog.editor.tabPreview }).click()
+    await page.getByRole('tab', { name: 'Xem trước' }).click()
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
     await check(page, `${theme}-product-preview`)
     await page.getByRole('tab', { name: photosTab }).click()
@@ -131,11 +131,11 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await setTheme(page, 'light')
 
   // Publish.
-  await page.getByRole('button', { name: text.catalog.editor.publish }).click()
+  await page.getByRole('button', { name: 'Hiển thị lên website' }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: text.catalog.editor.publish }).click()
-  await expect(page.getByText(text.catalog.status.published, { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Hiển thị lên website' }).click()
+  await expect(page.getByText('Đang hiển thị', { exact: true })).toBeVisible()
 
   // Crawlers and link previews get the product in the first response.
   const document = await crawl(visitorPage, `/products/${slug}`)
@@ -154,7 +154,6 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   const originalNumbers = await contactNumbers(page)
   await setContactNumbers(page, { phone: '0901 234 567', zalo: '0901 234 568' })
   try {
-
     // Visitors find it without typing accents and see the photograph.
     await visitorPage.goto(`/products?q=${encodeURIComponent(`may xay e2e ${suffix}`)}`)
     await visitorPage.getByRole('link', { name: new RegExp(name) }).click()
@@ -163,11 +162,8 @@ test('staff publish a product with a photograph and visitors can browse it', asy
     await expect(visitorPage.getByText(formatVnd(12_500_000), { exact: true })).toBeVisible()
     await expect(visitorPage.getByRole('img', { name: 'Ảnh kiểm thử máy xay' })).toBeVisible()
     await expect(visitorPage).toHaveTitle(new RegExp(`^${name} – `))
-    await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.zalo) }).first()).toHaveAttribute(
-      'href',
-      'https://zalo.me/0901234568',
-    )
-    await expect(visitorPage.getByRole('link', { name: new RegExp(text.site.contact.call) }).first()).toHaveAttribute('href', 'tel:0901234567')
+    await expect(visitorPage.getByRole('link', { name: new RegExp('Nhắn Zalo') }).first()).toHaveAttribute('href', 'https://zalo.me/0901234568')
+    await expect(visitorPage.getByRole('link', { name: new RegExp('Gọi') }).first()).toHaveAttribute('href', 'tel:0901234567')
     const publicImage = await visitor.request.get(thumbnail)
     expect(publicImage.status()).toBe(200)
     expect(publicImage.headers()['cache-control']).toContain('public')
@@ -187,7 +183,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
       await setTheme(visitorPage, theme)
       await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()
       const bar = visitorPage.getByTestId('mobile-contact-bar')
-      await expect(bar.getByRole('link', { name: new RegExp(text.site.contact.zalo) })).toBeVisible()
+      await expect(bar.getByRole('link', { name: new RegExp('Nhắn Zalo') })).toBeVisible()
       await expect(bar).toBeInViewport()
       await check(visitorPage, `${theme}-site-product-mobile`)
       await visitorPage.goto('/products')
@@ -200,11 +196,11 @@ test('staff publish a product with a photograph and visitors can browse it', asy
 
   // Archive: it leaves the website.
   await page.goto(productUrl)
-  await page.getByRole('button', { name: text.catalog.editor.archive }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: text.catalog.editor.archive }).click()
-  await expect(page.getByText(text.catalog.editor.archivedReadOnly)).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu trữ' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Lưu trữ' }).click()
+  await expect(page.getByText('Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa.')).toBeVisible()
   await visitorPage.goto(`/products/${slug}`)
-  await expect(visitorPage.getByRole('heading', { level: 1, name: text.site.product.notFoundTitle })).toBeVisible()
+  await expect(visitorPage.getByRole('heading', { level: 1, name: 'Không tìm thấy sản phẩm' })).toBeVisible()
   expect((await visitor.request.get(thumbnail)).status(), 'archived photos are private').toBe(404)
   expect((await crawl(visitorPage, `/products/${slug}`)).status).toBe(404)
   expect(await sitemap(visitorPage)).not.toContain(`/products/${slug}</loc>`)
@@ -218,7 +214,7 @@ test('staff without catalog permissions cannot manage products', async ({ browse
   const userPage = await context.newPage()
   await login(userPage, user.username, user.password)
   await expectDashboard(userPage)
-  await expect(userPage.getByRole('link', { name: text.catalog.nav.products })).toHaveCount(0)
+  await expect(userPage.getByRole('link', { name: 'Sản phẩm' })).toHaveCount(0)
   await userPage.goto('/admin/products')
   await expect(userPage.getByTestId('permission-denied')).toBeVisible()
   await userPage.goto('/admin/site')
@@ -229,40 +225,40 @@ test('staff without catalog permissions cannot manage products', async ({ browse
 test('changing a live product needs the permission to publish', async ({ browser, adminPage: page }) => {
   const suffix = randomUUID().slice(0, 8)
   const name = `Máy pha E2E ${suffix}`
-  const photosTab = interpolate(text.catalog.editor.tabPhotos, { count: 1 })
+  const photosTab = interpolate('Ảnh ({{count}})', { count: 1 })
 
   // A role that may edit product details, but neither publish nor manage photographs.
   const roleName = uniqueUsername('e2e-writer')
   await page.goto('/admin/roles/new')
-  await page.getByLabel(text.fields.name, { exact: true }).fill(roleName)
+  await page.getByLabel('Tên', { exact: true }).fill(roleName)
   await page.getByLabel(/catalog\.products\.read/).check()
   await page.getByLabel(/catalog\.products\.update/).check()
-  await page.getByRole('button', { name: text.roles.editor.create }).click()
+  await page.getByRole('button', { name: 'Tạo vai trò' }).click()
   // Wait for the role to exist: /admin/roles/new itself must not satisfy this,
   // or navigating on would abort the create request.
-  await expect(page.getByText(text.roles.editor.created)).toBeVisible()
+  await expect(page.getByText('Đã tạo vai trò.')).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/roles\/(?!new$)[^/]+$/)
   const user = await createActivatedUser(page, browser, 'e2e-writer')
   await page.goto(`/admin/users/${user.id}`)
-  await page.getByRole('tab', { name: text.ui.userDetail.tabAccess }).click()
-  await page.getByLabel(text.fields.role, { exact: true }).selectOption({ label: roleName })
-  await page.getByRole('button', { name: text.users.assignments.assign }).click()
-  await expect(page.getByText(text.users.assignments.assigned)).toBeVisible()
+  await page.getByRole('tab', { name: 'Vai trò & quyền trực tiếp' }).click()
+  await page.getByLabel('Vai trò', { exact: true }).selectOption({ label: roleName })
+  await page.getByRole('button', { name: 'Gán vai trò' }).click()
+  await expect(page.getByText('Đã gán vai trò.')).toBeVisible()
 
   // The administrator publishes a product.
   await page.goto('/admin/products/new')
-  await page.getByLabel(text.catalog.fields.name, { exact: true }).fill(name)
-  await page.getByLabel(text.catalog.fields.category, { exact: true }).selectOption('espresso_machine')
-  await page.getByLabel(text.catalog.fields.condition, { exact: true }).selectOption('refurbished')
-  await page.getByRole('button', { name: text.catalog.create.submit }).click()
-  await expect(page.getByText(text.catalog.editor.created)).toBeVisible()
+  await page.getByLabel('Tên sản phẩm', { exact: true }).fill(name)
+  await page.getByLabel('Nhóm sản phẩm', { exact: true }).selectOption('espresso_machine')
+  await page.getByLabel('Tình trạng', { exact: true }).selectOption('refurbished')
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click()
+  await expect(page.getByText('Đã tạo bản nháp. Hãy thêm ít nhất một ảnh trước khi hiển thị lên website.')).toBeVisible()
   const productPath = new URL(page.url()).pathname
-  await page.getByLabel(text.catalog.photos.chooseFile, { exact: true }).setInputFiles({ name: 'machine.png', mimeType: 'image/png', buffer: testPng() })
-  await page.getByRole('button', { name: text.catalog.photos.upload }).click()
-  await expect(page.getByText(text.catalog.photos.uploaded)).toBeVisible()
-  await page.getByRole('button', { name: text.catalog.editor.publish }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: text.catalog.editor.publish }).click()
-  await expect(page.getByText(text.catalog.status.published, { exact: true })).toBeVisible()
+  await page.getByLabel('Tệp ảnh', { exact: true }).setInputFiles({ name: 'machine.png', mimeType: 'image/png', buffer: testPng() })
+  await page.getByRole('button', { name: 'Tải ảnh lên' }).click()
+  await expect(page.getByText('Đã tải ảnh lên.')).toBeVisible()
+  await page.getByRole('button', { name: 'Hiển thị lên website' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Hiển thị lên website' }).click()
+  await expect(page.getByText('Đang hiển thị', { exact: true })).toBeVisible()
 
   // The writer may look, but the live product is read-only for them.
   const context = await browser.newContext()
@@ -270,26 +266,26 @@ test('changing a live product needs the permission to publish', async ({ browser
   await login(writer, user.username, user.password)
   await expectDashboard(writer)
   await writer.goto(productPath)
-  await expect(writer.getByText(text.catalog.editor.liveReadOnly)).toBeVisible()
-  await expect(writer.getByLabel(text.catalog.fields.name, { exact: true })).toBeDisabled()
+  await expect(writer.getByText('Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.')).toBeVisible()
+  await expect(writer.getByLabel('Tên sản phẩm', { exact: true })).toBeDisabled()
   await writer.getByRole('tab', { name: photosTab }).click()
-  await expect(writer.getByLabel(text.catalog.photos.chooseFile, { exact: true })).toHaveCount(0)
+  await expect(writer.getByLabel('Tệp ảnh', { exact: true })).toHaveCount(0)
   await check(writer, 'light-product-live-read-only')
 
   // Back in draft, details are editable again; photographs still are not.
   await page.goto(productPath)
-  await page.getByRole('button', { name: text.catalog.editor.unpublish }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: text.catalog.editor.unpublish }).click()
-  await expect(page.getByText(text.catalog.status.draft, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Ngừng hiển thị' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ngừng hiển thị' }).click()
+  await expect(page.getByText('Bản nháp', { exact: true })).toBeVisible()
   await writer.goto(productPath)
-  await expect(writer.getByLabel(text.catalog.fields.name, { exact: true })).toBeEnabled()
-  await expect(writer.getByText(text.catalog.editor.liveReadOnly)).toHaveCount(0)
+  await expect(writer.getByLabel('Tên sản phẩm', { exact: true })).toBeEnabled()
+  await expect(writer.getByText('Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.')).toHaveCount(0)
   await writer.getByRole('tab', { name: photosTab }).click()
-  await expect(writer.getByLabel(text.catalog.photos.chooseFile, { exact: true })).toHaveCount(0)
+  await expect(writer.getByLabel('Tệp ảnh', { exact: true })).toHaveCount(0)
   await context.close()
 
   await page.goto(productPath)
-  await page.getByRole('button', { name: text.catalog.editor.archive }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: text.catalog.editor.archive }).click()
-  await expect(page.getByText(text.catalog.editor.archivedReadOnly)).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu trữ' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Lưu trữ' }).click()
+  await expect(page.getByText('Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa.')).toBeVisible()
 })

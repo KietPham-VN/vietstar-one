@@ -9,47 +9,34 @@ export function hasCode(error: unknown, code: Code): boolean {
   return connectCode(error) === code
 }
 
-export type ErrorMessageKey =
-  | 'errors.unauthenticated'
-  | 'errors.permissionDenied'
-  | 'errors.notFound'
-  | 'errors.alreadyExists'
-  | 'errors.invalidArgument'
-  | 'errors.failedPrecondition'
-  | 'errors.aborted'
-  | 'errors.resourceExhausted'
-  | 'errors.unavailable'
-  | 'errors.deadlineExceeded'
-  | 'errors.unknown'
-
 /**
  * Server messages are short English category strings, so the UI shows a
- * translated message chosen by status code instead.
+ * Vietnamese message chosen by status code instead.
  */
-export function errorMessageKey(error: unknown): ErrorMessageKey {
+export function errorMessage(error: unknown): string {
   switch (connectCode(error)) {
     case Code.Unauthenticated:
-      return 'errors.unauthenticated'
+      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
     case Code.PermissionDenied:
-      return 'errors.permissionDenied'
+      return 'Bạn không có quyền thực hiện thao tác này.'
     case Code.NotFound:
-      return 'errors.notFound'
+      return 'Không tìm thấy dữ liệu yêu cầu.'
     case Code.AlreadyExists:
-      return 'errors.alreadyExists'
+      return 'Dữ liệu này đã tồn tại.'
     case Code.InvalidArgument:
-      return 'errors.invalidArgument'
+      return 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường đã nhập.'
     case Code.FailedPrecondition:
-      return 'errors.failedPrecondition'
+      return 'Không thể thực hiện thao tác ở trạng thái hiện tại.'
     case Code.Aborted:
-      return 'errors.aborted'
+      return 'Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại trang rồi thử lại.'
     case Code.ResourceExhausted:
-      return 'errors.resourceExhausted'
+      return 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.'
     case Code.Unavailable:
-      return 'errors.unavailable'
+      return 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.'
     case Code.DeadlineExceeded:
-      return 'errors.deadlineExceeded'
+      return 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.'
     default:
-      return 'errors.unknown'
+      return 'Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.'
   }
 }
 

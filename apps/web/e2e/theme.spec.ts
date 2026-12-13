@@ -1,5 +1,5 @@
 import { type Browser, type Page, test } from '@playwright/test'
-import { adminContext, adminCredentials, expect, expectDashboard, login, logout, text } from './support'
+import { adminContext, adminCredentials, expect, expectDashboard, login, logout } from './support'
 
 // Light is the default everywhere, also when the operating system is dark.
 // The operating system is followed only after the user picks System.
@@ -19,7 +19,7 @@ async function expectTheme(page: Page, theme: 'light' | 'dark') {
   expect((await appearance(page)).scheme).toBe(theme)
 }
 
-const themeControl = (page: Page) => page.getByRole('combobox', { name: text.ui.theme.label }).first()
+const themeControl = (page: Page) => page.getByRole('combobox', { name: 'Giao diện' }).first()
 
 async function choose(page: Page, option: 'light' | 'dark' | 'system') {
   await themeControl(page).selectOption(option)

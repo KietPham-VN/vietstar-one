@@ -18,7 +18,6 @@ import {
 } from '@vietstar/ui'
 import { Globe, LogOut, MonitorSmartphone, TerminalSquare } from 'lucide-react'
 import { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
 import { useSignOutLocally } from '../auth/use-sign-out-locally'
 import { MutationConfirmDialog } from '../components/mutation-confirm-dialog'
 import { useConfirmTarget } from '../components/use-confirm-target'
@@ -29,19 +28,18 @@ import { describeUserAgent } from '../lib/user-agent'
 const helper = createAppColumnHelper<Session>()
 const NO_SESSIONS: Session[] = []
 
-function kindKey(kind: SessionKind) {
+function sessionKindLabel(kind: SessionKind) {
   switch (kind) {
     case SessionKind.BROWSER:
-      return 'sessions.browser' as const
+      return 'Trình duyệt' as const
     case SessionKind.NATIVE:
-      return 'sessions.native' as const
+      return 'Ứng dụng / API' as const
     default:
-      return 'sessions.unspecified' as const
+      return 'Không xác định' as const
   }
 }
 
 function DeviceCell({ session }: { session: Session }) {
-  const { t } = useTranslation()
   const device = describeUserAgent(session.userAgent)
   const Icon = session.kind === SessionKind.NATIVE ? TerminalSquare : Globe
   return (
@@ -52,18 +50,17 @@ function DeviceCell({ session }: { session: Session }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-label-lg text-foreground" title={session.userAgent || undefined}>
-            {device ? [device.browser, device.os].filter(Boolean).join(' · ') : t('sessions.unknownAgent')}
+            {device ? [device.browser, device.os].filter(Boolean).join(' · ') : 'Không rõ'}
           </span>
-          {session.current && <Badge tone="primary">{t('sessions.current')}</Badge>}
+          {session.current && <Badge tone="primary">Phiên hiện tại</Badge>}
         </div>
-        <Code className="text-body-sm text-muted">{t(kindKey(session.kind))}</Code>
+        <Code className="text-body-sm text-muted">{sessionKindLabel(session.kind)}</Code>
       </div>
     </div>
   )
 }
 
 export function SessionsPage(): JSX.Element {
-  const { t } = useTranslation()
   const signOutLocally = useSignOutLocally()
   const sessions = useQuery(SessionService.method.listSessions, {})
   const revoke = useMutation(SessionService.method.revokeSession)
@@ -87,7 +84,7 @@ export function SessionsPage(): JSX.Element {
       await signOutLocally()
       return
     }
-    notify.success(t('sessions.revoked'))
+    notify.success('Đã thu hồi phiên đăng nhập.')
     await sessions.refetch()
   }
 
@@ -103,49 +100,42 @@ export function SessionsPage(): JSX.Element {
   const columns: AppColumns<Session> = useMemo(
     () =>
       helper.columns([
-        helper.display({ id: 'device', header: () => t('sessions.userAgent'), cell: (info) => <DeviceCell session={info.row.original} /> }),
-        helper.display({ id: 'created', header: () => t('sessions.createdAt'), cell: (info) => <DateTime value={info.row.original.createdAt} /> }),
-        helper.display({ id: 'lastSeen', header: () => t('sessions.lastSeenAt'), cell: (info) => <DateTime value={info.row.original.lastSeenAt} /> }),
-        helper.display({ id: 'idle', header: () => t('sessions.idleExpiresAt'), cell: (info) => <DateTime value={info.row.original.idleExpiresAt} /> }),
+        helper.display({ id: 'device', header: () => 'Thiết bị', cell: (info) => <DeviceCell session={info.row.original} /> }),
+        helper.display({ id: 'created', header: () => 'Bắt đầu', cell: (info) => <DateTime value={info.row.original.createdAt} /> }),
+        helper.display({ id: 'lastSeen', header: () => 'Hoạt động gần nhất', cell: (info) => <DateTime value={info.row.original.lastSeenAt} /> }),
+        helper.display({ id: 'idle', header: () => 'Hết hạn nếu không hoạt động', cell: (info) => <DateTime value={info.row.original.idleExpiresAt} /> }),
         helper.display({
           id: 'absolute',
-          header: () => t('sessions.absoluteExpiresAt'),
+          header: () => 'Hết hạn tuyệt đối',
           cell: (info) => <DateTime value={info.row.original.absoluteExpiresAt} />,
         }),
         helper.display({
           id: 'actions',
-          header: () => <span className="sr-only">{t('common.actions')}</span>,
+          header: () => <span className="sr-only">Thao tác</span>,
           meta: { className: 'text-right' },
           cell: (info) => (
-            <Button
-              variant="destructive-outline"
-              size="sm"
-              onClick={() => openRevoke(info.row.original)}
-            >
-              {t('sessions.revoke')}
+            <Button variant="destructive-outline" size="sm" onClick={() => openRevoke(info.row.original)}>
+              Thu hồi
             </Button>
           ),
         }),
       ]),
-    [t, openRevoke],
+    [openRevoke],
   )
 
   return (
     <>
-      <PageHeader title={t('sessions.title')} description={t('sessions.description')} />
+      <PageHeader title="Phiên đăng nhập" description="Các phiên đang hoạt động của tài khoản bạn." />
       <div className="space-y-4">
         <Panel>
-          <PanelHeader
-            title={t('sessions.title')}
-            description={sessions.data ? t('ui.sessions.count', { count: rows.length }) : undefined}
-          />
+          <PanelHeader title="Phiên đăng nhập" description={sessions.data ? `${rows.length} phiên đang hoạt động` : undefined} />
           <QueryState query={sessions} skeleton={{ columns: 5, rows: 3 }}>
             <DataTable
-              label={t('sessions.title')}
+              label="Phiên đăng nhập"
               columns={columns}
               data={rows}
               getRowId={(row) => row.id}
-              empty={<EmptyState title={t('sessions.empty')} />}
+              empty={<EmptyState title="Không có phiên đăng nhập nào đang hoạt động." />}
               className="rounded-none border-0"
             />
           </QueryState>
@@ -155,16 +145,13 @@ export function SessionsPage(): JSX.Element {
             <div className="flex items-start gap-3">
               <MonitorSmartphone aria-hidden className="mt-0.5 size-4 text-error" strokeWidth={1.75} />
               <div className="space-y-0.5">
-                <h2 className="text-headline-sm text-foreground">{t('ui.sessions.dangerTitle')}</h2>
-                <p className="text-body-md text-muted">{t('ui.sessions.dangerBody')}</p>
+                <h2 className="text-headline-sm text-foreground">Đăng xuất khỏi mọi thiết bị</h2>
+                <p className="text-body-md text-muted">Thu hồi mọi phiên của tài khoản, kể cả phiên hiện tại trên trình duyệt này.</p>
               </div>
             </div>
-            <Button
-              variant="destructive"
-              onClick={() => loggingOutAll.open(true)}
-            >
+            <Button variant="destructive" onClick={() => loggingOutAll.open(true)}>
               <LogOut aria-hidden />
-              {t('sessions.logoutAll')}
+              Đăng xuất khỏi mọi thiết bị
             </Button>
           </PanelBody>
         </Panel>
@@ -173,9 +160,13 @@ export function SessionsPage(): JSX.Element {
         open={revoking.target !== null}
         onClose={revoking.close}
         mutation={revoke}
-        title={t('sessions.revokeTitle')}
-        description={revoking.target?.current ? t('sessions.revokeCurrentBody') : t('sessions.revokeBody')}
-        confirmLabel={t('sessions.revoke')}
+        title="Thu hồi phiên đăng nhập?"
+        description={
+          revoking.target?.current
+            ? 'Đây là phiên hiện tại. Bạn sẽ bị đăng xuất khỏi trình duyệt này.'
+            : 'Thiết bị dùng phiên này sẽ bị đăng xuất ngay lập tức.'
+        }
+        confirmLabel="Thu hồi"
         destructive
         onConfirm={() => void confirmRevoke()}
       />
@@ -183,9 +174,9 @@ export function SessionsPage(): JSX.Element {
         open={loggingOutAll.target !== null}
         onClose={loggingOutAll.close}
         mutation={logoutAll}
-        title={t('sessions.logoutAllTitle')}
-        description={t('sessions.logoutAllBody')}
-        confirmLabel={t('sessions.logoutAll')}
+        title="Đăng xuất khỏi mọi thiết bị?"
+        description="Tất cả phiên đăng nhập của bạn, kể cả phiên hiện tại, sẽ bị thu hồi."
+        confirmLabel="Đăng xuất khỏi mọi thiết bị"
         destructive
         onConfirm={() => void confirmLogoutAll()}
       />

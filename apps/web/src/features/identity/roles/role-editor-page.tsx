@@ -4,35 +4,31 @@ import { Link, useParams } from '@tanstack/react-router'
 import { RoleService } from '@vietstar/api-client/identity/roles'
 import { PageHeader } from '@vietstar/ui'
 import { ArrowLeft } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { QueryState } from '../../../components/states'
 import { RoleForm } from './role-form'
 
 function BackToRoles() {
-  const { t } = useTranslation()
   return (
     <div className="mb-3">
       <Link to="/admin/roles" className="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
         <ArrowLeft aria-hidden className="size-3.5" />
-        {t('roles.editor.backToList')}
+        Danh sách vai trò
       </Link>
     </div>
   )
 }
 
 export function RoleCreatePage(): JSX.Element {
-  const { t } = useTranslation()
   return (
     <>
       <BackToRoles />
-      <PageHeader title={t('roles.editor.createTitle')} description={t('roles.description')} />
+      <PageHeader title="Thêm vai trò" description="Nhóm các quyền để gán cho người dùng." />
       <RoleForm />
     </>
   )
 }
 
 export function RoleEditPage(): JSX.Element {
-  const { t } = useTranslation()
   const { roleId } = useParams({ from: '/_app/admin/roles/$roleId' })
   const roleQuery = useQuery(RoleService.method.getRole, { roleId })
   const role = roleQuery.data?.role
@@ -40,7 +36,7 @@ export function RoleEditPage(): JSX.Element {
     <>
       <BackToRoles />
       <QueryState query={roleQuery}>{role && <RoleForm key={role.id} role={role} />}</QueryState>
-      {!role && roleQuery.isPending && <PageHeader title={t('roles.title')} />}
+      {!role && roleQuery.isPending && <PageHeader title="Vai trò" />}
     </>
   )
 }

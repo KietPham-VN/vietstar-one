@@ -15,20 +15,11 @@ export function read(path: string): string {
 }
 
 /** Category of a tracked file; `null` means "not authored source, never measured". */
-export type Category =
-  | 'rust'
-  | 'rust-test'
-  | 'react'
-  | 'typescript'
-  | 'web-test'
-  | 'powershell'
-  | 'workflow'
-  | 'terraform'
+export type Category = 'rust' | 'rust-test' | 'react' | 'typescript' | 'web-test' | 'powershell' | 'workflow' | 'terraform'
 
 export function categorize(path: string): Category | null {
   if (path.includes('/gen/')) return null // generated protobuf clients
   if (/\/migrations\//.test(path) || path.endsWith('.sql')) return null // applied migrations are immutable
-  if (/apps\/web\/src\/i18n\/(vi|en)\.ts$/.test(path)) return null // localization dictionaries
   if (path.startsWith('docs/')) return null
   if (path.endsWith('.rs')) {
     if (/(^|\/)tests\//.test(path) || path.startsWith('crates/foundation-tests/') || path.includes('/examples/')) return 'rust-test'

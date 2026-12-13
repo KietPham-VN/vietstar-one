@@ -5,12 +5,9 @@ import { ProductService } from '@vietstar/api-client/catalog/products'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { vi as viText } from '../../../i18n/vi'
 import { clearCsrfToken } from '../../../lib/csrf'
 import { P } from '../../../lib/permissions'
 import { createTestApp, currentUser, renderApp } from '../../../test/render-app'
-
-const editor = viText.catalog.editor
 
 /** One draft product with a photo; status changes and saves bump its version. */
 function backend() {
@@ -46,7 +43,7 @@ function backend() {
   return { app, updates }
 }
 
-const nameInput = () => screen.getByLabelText<HTMLInputElement>(new RegExp(viText.catalog.fields.name))
+const nameInput = () => screen.getByLabelText<HTMLInputElement>(new RegExp('Tên sản phẩm'))
 
 describe('product editor unsaved edits (D6)', () => {
   beforeEach(() => clearCsrfToken())
@@ -59,19 +56,19 @@ describe('product editor unsaved edits (D6)', () => {
 
     // Switching tabs used to unmount the form.
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Ảnh/ }))
-    fireEvent.mouseDown(screen.getByRole('tab', { name: editor.tabDetails }))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Thông tin' }))
     expect(nameInput().value).toBe('Máy xay EK43 (đã sửa)')
 
     // Publishing bumps the version; the form used to be keyed by it.
-    fireEvent.click(screen.getByRole('button', { name: editor.publish }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hiển thị lên website' }))
     const dialog = await screen.findByRole('alertdialog')
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: editor.publish })))
-    expect(await screen.findByText(viText.catalog.editor.statusChanged)).toBeInTheDocument()
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Hiển thị lên website' })))
+    expect(await screen.findByText('Đã cập nhật trạng thái sản phẩm.')).toBeInTheDocument()
     expect(nameInput().value).toBe('Máy xay EK43 (đã sửa)')
-    expect(screen.queryByText(viText.common.changedElsewhereTitle)).not.toBeInTheDocument()
+    expect(screen.queryByText('Đã được người khác thay đổi')).not.toBeInTheDocument()
 
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: viText.common.save })))
-    expect(await screen.findByText(editor.saved)).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu' })))
+    expect(await screen.findByText('Đã lưu thay đổi.')).toBeInTheDocument()
     expect(updates).toEqual([{ expectedVersion: 2n, name: 'Máy xay EK43 (đã sửa)' }])
     expect(nameInput().value).toBe('Máy xay EK43 (đã sửa)')
   })

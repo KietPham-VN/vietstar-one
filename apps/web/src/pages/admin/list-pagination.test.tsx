@@ -6,7 +6,6 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { vi as viText } from '../../i18n/vi'
 import { clearCsrfToken } from '../../lib/csrf'
 import { P } from '../../lib/permissions'
 import { createTestApp, currentUser, renderApp } from '../../test/render-app'
@@ -33,26 +32,26 @@ function pagedBackend(failures = 1) {
 }
 
 function pagerOf(): HTMLElement {
-  return screen.getByRole('navigation', { name: viText.ui.pagination.page })
+  return screen.getByRole('navigation', { name: 'Trang' })
 }
 
 async function failThenRetry(firstRow: string, secondRow: string) {
   expect(await screen.findByText(firstRow)).toBeInTheDocument()
-  fireEvent.click(within(pagerOf()).getByRole('button', { name: viText.ui.pagination.next }))
+  fireEvent.click(within(pagerOf()).getByRole('button', { name: 'Sau' }))
 
   const alert = await screen.findByRole('alert')
-  expect(within(alert).getByText(viText.ui.pagination.nextFailed)).toBeInTheDocument()
+  expect(within(alert).getByText('Không tải được trang tiếp theo')).toBeInTheDocument()
   // Still on page 1 with its records.
-  expect(within(pagerOf()).getByText(`${viText.ui.pagination.page} 1`)).toBeInTheDocument()
+  expect(within(pagerOf()).getByText(`${'Trang'} 1`)).toBeInTheDocument()
   expect(screen.getByText(firstRow)).toBeInTheDocument()
 
-  fireEvent.click(within(alert).getByRole('button', { name: viText.common.retry }))
+  fireEvent.click(within(alert).getByRole('button', { name: 'Thử lại' }))
   expect(await screen.findByText(secondRow)).toBeInTheDocument()
-  expect(within(pagerOf()).getByText(`${viText.ui.pagination.page} 2`)).toBeInTheDocument()
+  expect(within(pagerOf()).getByText(`${'Trang'} 2`)).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
   // Back to page 1 without another request.
-  fireEvent.click(within(pagerOf()).getByRole('button', { name: viText.ui.pagination.previous }))
+  fireEvent.click(within(pagerOf()).getByRole('button', { name: 'Trước' }))
   expect(await screen.findByText(firstRow)).toBeInTheDocument()
 }
 

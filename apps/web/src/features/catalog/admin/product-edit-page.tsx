@@ -1,3 +1,4 @@
+import { PRODUCT_TRANSITIONS } from './product-transition-copy'
 import type { JSX } from 'react'
 import { Code as RpcCode } from '@connectrpc/connect'
 import { useMutation, useQuery } from '@connectrpc/connect-query'
@@ -6,7 +7,6 @@ import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { Alert, Code, notify, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@vietstar/ui'
 import { ArrowLeft } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { useCan } from '../../../auth/current-user-context'
 import { ProductDetail } from '../../../components/catalog/product-detail'
 import { ProductForm } from './product-form'
@@ -31,7 +31,6 @@ export function ProductEditPage(): JSX.Element {
 }
 
 function ProductEditor({ product }: { product: Product }) {
-  const { t } = useTranslation()
   const can = useCan()
   const navigate = useNavigate()
   const { created, tab = 'details' } = useSearch({ from: '/_app/admin/products/$productId' })
@@ -54,7 +53,7 @@ function ProductEditor({ product }: { product: Product }) {
     try {
       const response = await transitions[confirm].mutateAsync({ productId: product.id, expectedVersion: product.version })
       await store(response.product)
-      notify.success(t('catalog.editor.statusChanged'))
+      notify.success('Đã cập nhật trạng thái sản phẩm.')
       confirming.close()
     } catch {
       // Shown in the dialog.
@@ -65,7 +64,7 @@ function ProductEditor({ product }: { product: Product }) {
     <>
       <Link to="/admin/products" className="mb-3 inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline">
         <ArrowLeft aria-hidden className="size-4" />
-        {t('catalog.list.title')}
+        Sản phẩm
       </Link>
       <PageHeader
         title={product.name}
@@ -86,13 +85,14 @@ function ProductEditor({ product }: { product: Product }) {
       />
       <div className="mb-4 space-y-2">
         {created && noPhotos ? (
-          <Alert tone="success">{t('catalog.editor.created')}</Alert>
+          <Alert tone="success">Đã tạo bản nháp. Hãy thêm ít nhất một ảnh trước khi hiển thị lên website.</Alert>
         ) : (
-          capabilities.publishNeedsPhoto &&
-          can(P.productsPublish) && <Alert tone="warning">{t('catalog.editor.publishNeedsPhoto')}</Alert>
+          capabilities.publishNeedsPhoto && can(P.productsPublish) && <Alert tone="warning">Cần ít nhất một ảnh trước khi hiển thị lên website.</Alert>
         )}
-        {archived && <Alert tone="info">{t('catalog.editor.archivedReadOnly')}</Alert>}
-        {!archived && !mayChangeLive && <Alert tone="info">{t('catalog.editor.liveReadOnly')}</Alert>}
+        {archived && <Alert tone="info">Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa.</Alert>}
+        {!archived && !mayChangeLive && (
+          <Alert tone="info">Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.</Alert>
+        )}
       </div>
       <Tabs
         value={tab}
@@ -106,9 +106,9 @@ function ProductEditor({ product }: { product: Product }) {
         }
       >
         <TabsList>
-          <TabsTrigger value="details">{t('catalog.editor.tabDetails')}</TabsTrigger>
-          <TabsTrigger value="photos">{t('catalog.editor.tabPhotos', { count: product.images.length })}</TabsTrigger>
-          <TabsTrigger value="preview">{t('catalog.editor.tabPreview')}</TabsTrigger>
+          <TabsTrigger value="details">Thông tin</TabsTrigger>
+          <TabsTrigger value="photos">{`Ảnh (${product.images.length})`}</TabsTrigger>
+          <TabsTrigger value="preview">Xem trước</TabsTrigger>
         </TabsList>
         {/* Kept mounted so unsaved edits survive switching tabs. */}
         <TabsContent value="details" forceMount className="max-w-4xl pt-4 data-[state=inactive]:hidden">
@@ -117,9 +117,9 @@ function ProductEditor({ product }: { product: Product }) {
             version={product.version}
             initial={productValues(product)}
             disabled={!editable}
-            error={update.error && <ErrorAlert error={update.error} overrides={{ [RpcCode.AlreadyExists]: t('catalog.validation.slugTaken') }} />}
-            submitLabel={t('common.save')}
-            submittingLabel={t('common.saving')}
+            error={update.error && <ErrorAlert error={update.error} overrides={{ [RpcCode.AlreadyExists]: 'Slug này đã được dùng cho một sản phẩm khác.' }} />}
+            submitLabel="Lưu"
+            submittingLabel="Đang lưu…"
             onSubmit={async (values, expectedVersion) => {
               try {
                 const response = await update.mutateAsync({
@@ -128,7 +128,7 @@ function ProductEditor({ product }: { product: Product }) {
                   fields: productFields(values),
                 })
                 await store(response.product)
-                notify.success(t('catalog.editor.saved'))
+                notify.success('Đã lưu thay đổi.')
               } catch {
                 // Shown above the form.
               }
@@ -140,7 +140,7 @@ function ProductEditor({ product }: { product: Product }) {
         </TabsContent>
         <TabsContent value="preview" className="pt-4">
           <Alert tone="info" className="mb-4">
-            {t('catalog.editor.previewNote')}
+            Bản xem trước dùng dữ liệu hiện tại, kể cả khi sản phẩm chưa hiển thị.
           </Alert>
           <div className="rounded-md border border-border bg-background p-4 sm:p-6">
             <ProductDetail product={product} headingLevel={2} />
@@ -153,9 +153,9 @@ function ProductEditor({ product }: { product: Product }) {
           open
           onClose={confirming.close}
           mutation={transitions[confirm]}
-          title={t(`catalog.editor.${confirm}Title`)}
-          description={t(`catalog.editor.${confirm}Body`, { name: product.name })}
-          confirmLabel={t(`catalog.editor.${confirm}`)}
+          title={PRODUCT_TRANSITIONS[confirm].title}
+          description={PRODUCT_TRANSITIONS[confirm].description(product.name)}
+          confirmLabel={PRODUCT_TRANSITIONS[confirm].label}
           destructive={confirm === 'archive'}
           onConfirm={() => void applyTransition()}
         />

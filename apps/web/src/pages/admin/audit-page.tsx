@@ -17,7 +17,6 @@ import {
 } from '@vietstar/ui'
 import { Search, X } from 'lucide-react'
 import { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
 import { CursorFooter } from '../../components/cursor-footer'
 import { DateTime } from '../../components/date-time'
 import { QueryState } from '../../components/states'
@@ -32,18 +31,16 @@ function Mono({ value }: { value: string }) {
 }
 
 export function AuditPage(): JSX.Element {
-  const { t } = useTranslation()
   const { resourceId } = useSearch({ from: '/_app/admin/audit' })
   return (
     <>
-      <PageHeader title={t('audit.title')} description={t('audit.description')} />
+      <PageHeader title="Nhật ký kiểm tra" description="Các sự kiện bảo mật được ghi lại bởi hệ thống." />
       <AuditTable key={resourceId ?? ''} resourceId={resourceId} />
     </>
   )
 }
 
 function AuditTable({ resourceId }: { resourceId: string | undefined }) {
-  const { t } = useTranslation()
   const records = useInfiniteQuery(
     AuditService.method.listAuditRecords,
     { pageSize: PAGE_SIZE, pageToken: '', resourceId: resourceId ?? '' },
@@ -52,19 +49,18 @@ function AuditTable({ resourceId }: { resourceId: string | undefined }) {
   const pages = useCursorPages(records)
   const rows = pages.page?.records ?? NO_RECORDS
 
-
   const columns: AppColumns<AuditRecord> = useMemo(
     () =>
       helper.columns([
         helper.display({
           id: 'occurredAt',
-          header: () => t('audit.occurredAt'),
+          header: () => 'Thời điểm',
           cell: (info) => <DateTime value={info.row.original.occurredAt} />,
         }),
-        helper.accessor('action', { header: () => t('audit.action'), cell: (info) => <Mono value={info.getValue()} /> }),
+        helper.accessor('action', { header: () => 'Hành động', cell: (info) => <Mono value={info.getValue()} /> }),
         helper.display({
           id: 'resource',
-          header: () => t('ui.audit.resource'),
+          header: () => 'Đối tượng',
           cell: (info) => (
             <div className="min-w-0">
               <Mono value={info.row.original.resourceType} />
@@ -80,22 +76,22 @@ function AuditTable({ resourceId }: { resourceId: string | undefined }) {
             </div>
           ),
         }),
-        helper.accessor('actorId', { header: () => t('audit.actor'), cell: (info) => <Mono value={info.getValue()} /> }),
-        helper.accessor('requestId', { header: () => t('audit.requestId'), cell: (info) => <Mono value={info.getValue()} /> }),
+        helper.accessor('actorId', { header: () => 'Người thực hiện', cell: (info) => <Mono value={info.getValue()} /> }),
+        helper.accessor('requestId', { header: () => 'Mã yêu cầu', cell: (info) => <Mono value={info.getValue()} /> }),
       ]),
-    [t],
+    [],
   )
 
   return (
     <>
-      <AuditFilter resourceId={resourceId ?? ''} summary={records.data ? t('ui.audit.resultCount', { count: rows.length }) : undefined} />
+      <AuditFilter resourceId={resourceId ?? ''} summary={records.data ? `${rows.length} bản ghi trên trang này` : undefined} />
       <QueryState query={records} skeleton={{ columns: 5, rows: 8 }}>
         <DataTable
-          label={t('audit.title')}
+          label="Nhật ký kiểm tra"
           columns={columns}
           data={rows}
           getRowId={(row) => row.id}
-          empty={<EmptyState title={t('audit.empty')} />}
+          empty={<EmptyState title="Không có bản ghi nào." />}
           footer={<CursorFooter pages={pages} rowCount={rows.length} pageSize={PAGE_SIZE} />}
         />
       </QueryState>
@@ -104,7 +100,6 @@ function AuditTable({ resourceId }: { resourceId: string | undefined }) {
 }
 
 function AuditFilter({ resourceId, summary }: { resourceId: string; summary?: string }) {
-  const { t } = useTranslation()
   const navigate = useNavigate()
   const form = useForm({
     defaultValues: { resourceId },
@@ -125,7 +120,7 @@ function AuditFilter({ resourceId, summary }: { resourceId: string; summary?: st
           {(field) => (
             <SearchInput
               id="audit-resource"
-              label={t('audit.filterLabel')}
+              label="Lọc theo mã đối tượng"
               inputClassName="font-mono"
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
@@ -134,12 +129,12 @@ function AuditFilter({ resourceId, summary }: { resourceId: string; summary?: st
         </form.Field>
         <Button type="submit" variant="secondary">
           <Search aria-hidden />
-          {t('common.search')}
+          Tìm kiếm
         </Button>
         {resourceId && (
           <Link to="/admin/audit" search={{}} className={buttonClasses('ghost')}>
             <X aria-hidden />
-            {t('common.clear')}
+            Xóa bộ lọc
           </Link>
         )}
       </FilterToolbar>

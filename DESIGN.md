@@ -105,7 +105,7 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
 
 - **Shell**: 240 px sidebar collapsible to 64 px (tooltips in the rail);
   below 1024 px it becomes a slide-over drawer. 48 px top bar with collapse
-  toggle, breadcrumbs, `Ctrl+K` / `⌘K` quick search, language, theme menu
+  toggle, breadcrumbs, `Ctrl+K` / `⌘K` quick search, theme menu
   and user menu. Content is capped at 1440 px with 16–24 px padding. A
   notification indicator is not shown until a notification service exists.
 - **Page header** (`PageHeader`): `headline-lg` title, optional mono code or
@@ -137,7 +137,7 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
 The public website (`/`, `/products`, `/products/:slug`, `/contact`) uses the
 same tokens, type scale and components as the application, in a simpler
 frame (`apps/web/src/pages/site/site-layout.tsx`): a 56 px top bar with the
-brand, three navigation links (active link underlined in `primary`), language,
+brand, three navigation links (active link underlined in `primary`),
 theme and a link to the staff portal; content capped at 1152 px; a footer with
 the contact details staff entered.
 
@@ -167,7 +167,8 @@ the contact details staff entered.
 
 ## Content and data
 
-- Vietnamese (`vi-VN`) is the default; every string exists in `vi` and `en`.
+- The frontend uses Vietnamese only, with `vi-VN` formatting and direct copy;
+  there is no translation layer or language selector.
   Tone is direct and factual: no marketing copy, no exclamation marks.
 - Screens show real API data only. No fake statistics, KPI strips, sample
   records, invented permissions, or controls for operations the backend does

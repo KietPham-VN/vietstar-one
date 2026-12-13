@@ -4,26 +4,23 @@ import { useMutation } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { Avatar, Button, Code as CodeText, DescriptionList, notify, PageHeader, Panel, PanelBody, PanelHeader, PasswordInput } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { useCurrentUser } from '../auth/current-user-context'
 import { ErrorAlert } from '../components/error-alert'
 import { FormField } from '../components/form-field'
 import { DateTime } from '../components/date-time'
 import { EffectivePermissionsTable, StatusBadge } from '../components/identity-labels'
-import { LanguageSwitcher } from '../components/language-switcher'
 import { confirmPasswordError, newPasswordError, PASSWORD_MAX_LENGTH } from '../lib/validation'
 
 export function ProfilePage(): JSX.Element {
-  const { t } = useTranslation()
   const { user, permissions } = useCurrentUser()
   const name = user.displayName || user.username
 
   return (
     <>
-      <PageHeader title={t('profile.title')} />
+      <PageHeader title="Hồ sơ của tôi" />
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel>
-          <PanelHeader title={t('profile.account')} />
+          <PanelHeader title="Thông tin tài khoản" />
           <PanelBody className="space-y-5">
             <div className="flex items-center gap-3">
               <Avatar name={name} className="size-10" />
@@ -35,21 +32,18 @@ export function ProfilePage(): JSX.Element {
             <DescriptionList
               className="lg:grid-cols-2"
               items={[
-                { term: t('fields.username'), detail: <CodeText>{user.username}</CodeText> },
-                { term: t('fields.email'), detail: <CodeText>{user.email}</CodeText> },
-                { term: t('fields.status'), detail: <StatusBadge status={user.status} /> },
-                { term: t('fields.createdAt'), detail: <DateTime value={user.createdAt} /> },
+                { term: 'Tên đăng nhập', detail: <CodeText>{user.username}</CodeText> },
+                { term: 'Email', detail: <CodeText>{user.email}</CodeText> },
+                { term: 'Trạng thái', detail: <StatusBadge status={user.status} /> },
+                { term: 'Ngày tạo', detail: <DateTime value={user.createdAt} /> },
               ]}
             />
-            <div className="max-w-60 border-t border-border pt-4">
-              <LanguageSwitcher showLabel id="profile-language" />
-            </div>
           </PanelBody>
         </Panel>
         <ChangePasswordPanel />
         <Panel className="lg:col-span-2">
-          <PanelHeader title={t('profile.effectivePermissions')} description={t('users.effective.description')} />
-          <EffectivePermissionsTable permissions={permissions} emptyText={t('users.effective.empty')} className="rounded-none border-0" />
+          <PanelHeader title="Quyền hiệu lực" description="Tổng hợp quyền từ các vai trò và quyền cấp trực tiếp còn hiệu lực." />
+          <EffectivePermissionsTable permissions={permissions} emptyText="Người dùng chưa có quyền nào." className="rounded-none border-0" />
         </Panel>
       </div>
     </>
@@ -57,10 +51,9 @@ export function ProfilePage(): JSX.Element {
 }
 
 function ChangePasswordPanel() {
-  const { t } = useTranslation()
   // The CSRF interceptor stores the rotated token from ChangePasswordResponse.
   const change = useMutation(AuthService.method.changePassword)
-  const labels = { show: t('ui.password.show'), hide: t('ui.password.hide') }
+  const labels = { show: 'Hiện mật khẩu', hide: 'Ẩn mật khẩu' }
 
   const form = useForm({
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
@@ -72,13 +65,13 @@ function ChangePasswordPanel() {
         return
       }
       formApi.reset()
-      notify.success(t('profile.changePassword.success'))
+      notify.success('Đã đổi mật khẩu thành công.')
     },
   })
 
   return (
     <Panel>
-      <PanelHeader title={t('profile.changePassword.title')} description={t('profile.changePassword.description')} />
+      <PanelHeader title="Đổi mật khẩu" description="Sau khi đổi mật khẩu, các phiên đăng nhập khác có thể bị đăng xuất." />
       <PanelBody>
         <form
           noValidate
@@ -92,14 +85,14 @@ function ChangePasswordPanel() {
             <ErrorAlert
               error={change.error}
               overrides={{
-                [Code.Unauthenticated]: t('profile.changePassword.currentIncorrect'),
-                [Code.PermissionDenied]: t('profile.changePassword.currentIncorrect'),
+                [Code.Unauthenticated]: 'Mật khẩu hiện tại không đúng.',
+                [Code.PermissionDenied]: 'Mật khẩu hiện tại không đúng.',
               }}
             />
           )}
-          <form.Field name="currentPassword" validators={{ onBlur: ({ value }) => (value ? undefined : t('validation.required')) }}>
+          <form.Field name="currentPassword" validators={{ onBlur: ({ value }) => (value ? undefined : 'Vui lòng nhập trường này.') }}>
             {(field) => (
-              <FormField id="cp-current" label={t('profile.changePassword.current')} required errors={field.state.meta.errors}>
+              <FormField id="cp-current" label="Mật khẩu hiện tại" required errors={field.state.meta.errors}>
                 <PasswordInput
                   id="cp-current"
                   autoComplete="current-password"
@@ -112,9 +105,15 @@ function ChangePasswordPanel() {
               </FormField>
             )}
           </form.Field>
-          <form.Field name="newPassword" validators={{ onBlur: ({ value }) => newPasswordError(value, t) }}>
+          <form.Field name="newPassword" validators={{ onBlur: ({ value }) => newPasswordError(value) }}>
             {(field) => (
-              <FormField id="cp-new" label={t('auth.newPassword')} required hint={t('validation.passwordHint')} errors={field.state.meta.errors}>
+              <FormField
+                id="cp-new"
+                label="Mật khẩu mới"
+                required
+                hint="Từ 12 đến 128 ký tự. Nên dùng một cụm từ dài, dễ nhớ."
+                errors={field.state.meta.errors}
+              >
                 <PasswordInput
                   id="cp-new"
                   autoComplete="new-password"
@@ -130,11 +129,11 @@ function ChangePasswordPanel() {
           <form.Field
             name="confirmPassword"
             validators={{
-              onBlur: ({ value, fieldApi }) => confirmPasswordError(value, fieldApi.form.getFieldValue('newPassword'), t),
+              onBlur: ({ value, fieldApi }) => confirmPasswordError(value, fieldApi.form.getFieldValue('newPassword')),
             }}
           >
             {(field) => (
-              <FormField id="cp-confirm" label={t('auth.confirmPassword')} required errors={field.state.meta.errors}>
+              <FormField id="cp-confirm" label="Nhập lại mật khẩu mới" required errors={field.state.meta.errors}>
                 <PasswordInput
                   id="cp-confirm"
                   autoComplete="new-password"
@@ -151,7 +150,7 @@ function ChangePasswordPanel() {
             <form.Subscribe selector={(s) => s.isSubmitting}>
               {(isSubmitting) => (
                 <Button type="submit" loading={isSubmitting}>
-                  {isSubmitting ? t('common.saving') : t('profile.changePassword.submit')}
+                  {isSubmitting ? 'Đang lưu…' : 'Đổi mật khẩu'}
                 </Button>
               )}
             </form.Subscribe>

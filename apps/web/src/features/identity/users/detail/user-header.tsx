@@ -5,7 +5,6 @@ import { SessionService } from '@vietstar/api-client/identity/sessions'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { Avatar, Badge, Button, notify, PageHeader } from '@vietstar/ui'
 import { ArrowLeft, LogOut, UserRound, UserX } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { useCan } from '../../../../auth/current-user-context'
 import { MutationConfirmDialog } from '../../../../components/mutation-confirm-dialog'
 import { useConfirmTarget } from '../../../../components/use-confirm-target'
@@ -14,7 +13,6 @@ import { P } from '../../../../lib/permissions'
 import { useRefreshAccess } from './use-refresh-access'
 
 export function UserHeader({ user }: { user: User }) {
-  const { t } = useTranslation()
   const can = useCan()
   const refresh = useRefreshAccess()
   const confirm = useConfirmTarget<'status' | 'sessions'>()
@@ -43,7 +41,7 @@ export function UserHeader({ user }: { user: User }) {
       return
     }
     confirm.close()
-    notify.success(t('users.detail.revokedSessions', { count: Number(count) }))
+    notify.success(`Đã thu hồi ${Number(count)} phiên đăng nhập.`)
   }
 
   return (
@@ -51,7 +49,7 @@ export function UserHeader({ user }: { user: User }) {
       <div className="mb-3">
         <Link to="/admin/users" className="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
           <ArrowLeft aria-hidden className="size-3.5" />
-          {t('users.detail.backToList')}
+          Danh sách người dùng
         </Link>
       </div>
       <PageHeader
@@ -69,21 +67,15 @@ export function UserHeader({ user }: { user: User }) {
         actions={
           <>
             {can(P.sessionsRevoke) && (
-              <Button
-                variant="secondary"
-                onClick={() => confirm.open('sessions')}
-              >
+              <Button variant="secondary" onClick={() => confirm.open('sessions')}>
                 <LogOut aria-hidden />
-                {t('users.detail.revokeSessions')}
+                Đăng xuất mọi phiên của người dùng
               </Button>
             )}
             {can(P.usersDisable) && (
-              <Button
-                variant={isDisabled ? 'secondary' : 'destructive-outline'}
-                onClick={() => confirm.open('status')}
-              >
+              <Button variant={isDisabled ? 'secondary' : 'destructive-outline'} onClick={() => confirm.open('status')}>
                 {isDisabled ? <UserRound aria-hidden /> : <UserX aria-hidden />}
-                {isDisabled ? t('users.detail.enable') : t('users.detail.disable')}
+                {isDisabled ? 'Kích hoạt lại' : 'Vô hiệu hóa'}
               </Button>
             )}
           </>
@@ -93,13 +85,13 @@ export function UserHeader({ user }: { user: User }) {
         open={confirm.target === 'status'}
         onClose={confirm.close}
         mutation={statusMutation}
-        title={isDisabled ? t('users.detail.enableTitle') : t('users.detail.disableTitle')}
+        title={isDisabled ? 'Kích hoạt lại tài khoản?' : 'Vô hiệu hóa tài khoản?'}
         description={
           isDisabled
-            ? t('users.detail.enableBody', { username: user.username })
-            : t('users.detail.disableBody', { username: user.username })
+            ? `Tài khoản ${user.username} sẽ có thể đăng nhập trở lại.`
+            : `Tài khoản ${user.username} sẽ không thể đăng nhập cho đến khi được kích hoạt lại.`
         }
-        confirmLabel={isDisabled ? t('users.detail.enable') : t('users.detail.disable')}
+        confirmLabel={isDisabled ? 'Kích hoạt lại' : 'Vô hiệu hóa'}
         destructive={!isDisabled}
         onConfirm={() => void confirmStatus()}
       />
@@ -107,9 +99,9 @@ export function UserHeader({ user }: { user: User }) {
         open={confirm.target === 'sessions'}
         onClose={confirm.close}
         mutation={revokeSessions}
-        title={t('users.detail.revokeSessionsTitle')}
-        description={t('users.detail.revokeSessionsBody', { username: user.username })}
-        confirmLabel={t('sessions.revoke')}
+        title="Thu hồi mọi phiên đăng nhập?"
+        description={`Tất cả thiết bị của ${user.username} sẽ bị đăng xuất ngay lập tức.`}
+        confirmLabel="Thu hồi"
         destructive
         onConfirm={() => void confirmRevokeSessions()}
       />

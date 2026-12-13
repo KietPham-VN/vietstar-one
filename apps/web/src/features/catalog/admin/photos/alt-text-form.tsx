@@ -3,13 +3,11 @@ import type { Product, ProductImage } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { Button, Input } from '@vietstar/ui'
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '../../../../components/error-alert'
 import { FormField } from '../../../../components/form-field'
 import { useStoreProduct } from '../use-store-product'
 
 export function AltTextForm({ product, image, index, editable }: { product: Product; image: ProductImage; index: number; editable: boolean }) {
-  const { t } = useTranslation()
   const store = useStoreProduct()
   const update = useMutation(ProductService.method.updateProductImage)
   const [value, setValue] = useState(image.altText)
@@ -31,11 +29,11 @@ export function AltTextForm({ product, image, index, editable }: { product: Prod
       }}
     >
       <div className="flex flex-wrap items-end gap-2">
-        <FormField id={id} label={`${t('catalog.photos.altText')} (${index + 1})`} className="min-w-48 flex-1">
+        <FormField id={id} label={`${'Mô tả ảnh (alt)'} (${index + 1})`} className="min-w-48 flex-1">
           <Input id={id} maxLength={200} value={value} onChange={(e) => setValue(e.target.value)} />
         </FormField>
         <Button type="submit" variant="secondary" disabled={!changed} loading={update.isPending}>
-          {t('catalog.photos.saveAlt')}
+          Lưu mô tả
         </Button>
       </div>
       {update.error && <ErrorAlert error={update.error} />}

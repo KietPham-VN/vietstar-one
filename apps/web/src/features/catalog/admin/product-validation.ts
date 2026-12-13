@@ -1,4 +1,3 @@
-import type { TFunction } from 'i18next'
 import { parsePrice, SLUG_PATTERN } from '../../../lib/catalog'
 import type { ProductFormValues } from './product-form-values'
 
@@ -22,35 +21,35 @@ export const PRODUCT_LIMITS = {
 const length = (value: string) => [...value].length
 
 /** Too long after trimming, or blank when `required`. */
-export function lengthError(value: string, max: number, t: TFunction, required = false): string | undefined {
+export function lengthError(value: string, max: number, required = false): string | undefined {
   const trimmed = value.trim()
-  if (required && !trimmed) return t('validation.required')
-  return length(trimmed) > max ? t('catalog.validation.tooLong', { max }) : undefined
+  if (required && !trimmed) return 'Vui lòng nhập trường này.'
+  return length(trimmed) > max ? `Tối đa ${max} ký tự.` : undefined
 }
 
-export function slugError(value: string, t: TFunction): string | undefined {
+export function slugError(value: string): string | undefined {
   const slug = value.trim()
-  if (!slug) return t('validation.required')
+  if (!slug) return 'Vui lòng nhập trường này.'
   return slug.length < PRODUCT_LIMITS.slugMin || slug.length > PRODUCT_LIMITS.slug || !SLUG_PATTERN.test(slug)
-    ? t('catalog.validation.slug')
+    ? 'Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.'
     : undefined
 }
 
-export function priceError(value: string, t: TFunction): string | undefined {
-  return parsePrice(value) === null ? t('catalog.validation.price') : undefined
+export function priceError(value: string): string | undefined {
+  return parsePrice(value) === null ? 'Giá phải là số nguyên VND từ 0 đến 1.000.000.000.000.' : undefined
 }
 
-export function choiceError(value: string, t: TFunction): string | undefined {
-  return value ? undefined : t('validation.required')
+export function choiceError(value: string): string | undefined {
+  return value ? undefined : 'Vui lòng nhập trường này.'
 }
 
 /** Every row needs both a label and a value, each within its limit. */
-export function specificationsError(rows: ProductFormValues['specifications'], t: TFunction): string | undefined {
+export function specificationsError(rows: ProductFormValues['specifications']): string | undefined {
   if (rows.some(({ label, value }) => Boolean(label.trim()) !== Boolean(value.trim()))) {
-    return t('catalog.validation.specIncomplete')
+    return 'Nhập đủ tên và giá trị cho mỗi thông số.'
   }
   if (rows.some(({ label, value }) => length(label.trim()) > PRODUCT_LIMITS.specLabel || length(value.trim()) > PRODUCT_LIMITS.specValue)) {
-    return t('catalog.validation.tooLong', { max: PRODUCT_LIMITS.specValue })
+    return `Tối đa ${PRODUCT_LIMITS.specValue} ký tự.`
   }
   return undefined
 }

@@ -1,39 +1,36 @@
-import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
 import { choiceError, lengthError, priceError, slugError, specificationsError } from './product-validation'
 
-const t = ((key: string, options?: Record<string, unknown>) => (options ? `${key} ${JSON.stringify(options)}` : key)) as unknown as TFunction
-
 describe('product validation', () => {
   it('counts characters, not UTF-16 units, after trimming', () => {
-    expect(lengthError('  ab  ', 2, t)).toBeUndefined()
-    expect(lengthError('🙂🙂', 2, t)).toBeUndefined()
-    expect(lengthError('abc', 2, t)).toBe('catalog.validation.tooLong {"max":2}')
-    expect(lengthError('   ', 10, t, true)).toBe('validation.required')
-    expect(lengthError('', 10, t)).toBeUndefined()
+    expect(lengthError('  ab  ', 2)).toBeUndefined()
+    expect(lengthError('🙂🙂', 2)).toBeUndefined()
+    expect(lengthError('abc', 2)).toBe('Tối đa 2 ký tự.')
+    expect(lengthError('   ', 10, true)).toBe('Vui lòng nhập trường này.')
+    expect(lengthError('', 10)).toBeUndefined()
   })
 
   it('accepts slugs of 3 to 120 lowercase letters, digits and single hyphens', () => {
-    expect(slugError('may-pha-espresso', t)).toBeUndefined()
-    expect(slugError('', t)).toBe('validation.required')
-    expect(slugError('ab', t)).toBe('catalog.validation.slug')
-    expect(slugError('a'.repeat(121), t)).toBe('catalog.validation.slug')
-    expect(slugError('Có-dấu', t)).toBe('catalog.validation.slug')
+    expect(slugError('may-pha-espresso')).toBeUndefined()
+    expect(slugError('')).toBe('Vui lòng nhập trường này.')
+    expect(slugError('ab')).toBe('Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
+    expect(slugError('a'.repeat(121))).toBe('Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
+    expect(slugError('Có-dấu')).toBe('Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
   })
 
   it('checks prices and required choices', () => {
-    expect(priceError('', t)).toBeUndefined()
-    expect(priceError('12.500.000', t)).toBeUndefined()
-    expect(priceError('abc', t)).toBe('catalog.validation.price')
-    expect(choiceError('', t)).toBe('validation.required')
-    expect(choiceError('grinder', t)).toBeUndefined()
+    expect(priceError('')).toBeUndefined()
+    expect(priceError('12.500.000')).toBeUndefined()
+    expect(priceError('abc')).toBe('Giá phải là số nguyên VND từ 0 đến 1.000.000.000.000.')
+    expect(choiceError('')).toBe('Vui lòng nhập trường này.')
+    expect(choiceError('grinder')).toBeUndefined()
   })
 
   it('needs both halves of a specification, each within its limit', () => {
-    expect(specificationsError([], t)).toBeUndefined()
-    expect(specificationsError([{ label: 'Công suất', value: '1500 W' }], t)).toBeUndefined()
-    expect(specificationsError([{ label: 'Công suất', value: ' ' }], t)).toBe('catalog.validation.specIncomplete')
-    expect(specificationsError([{ label: 'x'.repeat(81), value: 'y' }], t)).toBe('catalog.validation.tooLong {"max":300}')
-    expect(specificationsError([{ label: 'x', value: 'y'.repeat(301) }], t)).toBe('catalog.validation.tooLong {"max":300}')
+    expect(specificationsError([])).toBeUndefined()
+    expect(specificationsError([{ label: 'Công suất', value: '1500 W' }])).toBeUndefined()
+    expect(specificationsError([{ label: 'Công suất', value: ' ' }])).toBe('Nhập đủ tên và giá trị cho mỗi thông số.')
+    expect(specificationsError([{ label: 'x'.repeat(81), value: 'y' }])).toBe('Tối đa 300 ký tự.')
+    expect(specificationsError([{ label: 'x', value: 'y'.repeat(301) }])).toBe('Tối đa 300 ký tự.')
   })
 })

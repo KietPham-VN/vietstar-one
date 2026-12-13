@@ -6,7 +6,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ProductSchema } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { describe, expect, it } from 'vitest'
-import { vi as viText } from '../../../../i18n/vi'
 import { createAppInterceptors, UPLOAD_TIMEOUT_MS } from '../../../../lib/transport'
 import { UploadForm } from './upload-form'
 
@@ -52,20 +51,20 @@ describe('UploadForm', () => {
   it('uploads once even when submitted again while the file is still being read', async () => {
     const { calls } = setup()
     const read = deferred<ArrayBuffer>()
-    fireEvent.change(screen.getByLabelText(new RegExp(viText.catalog.photos.chooseFile)), { target: { files: [slowFile(read.promise)] } })
+    fireEvent.change(screen.getByLabelText(new RegExp('Tệp ảnh')), { target: { files: [slowFile(read.promise)] } })
     expect(screen.getByText(/grinder\.png \(2,5\sMB\)/)).toBeInTheDocument()
 
-    const form = screen.getByRole('button', { name: viText.catalog.photos.upload }).closest('form')!
+    const form = screen.getByRole('button', { name: 'Tải ảnh lên' }).closest('form')!
     fireEvent.submit(form)
     fireEvent.submit(form)
     fireEvent.submit(form)
 
     // In progress: an announced, indeterminate status with the file and its size.
     expect(screen.getByRole('status')).toHaveTextContent(/Đang tải lên grinder\.png \(2,5\sMB\)/)
-    expect(screen.getByRole('button', { name: viText.catalog.photos.uploading })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Đang tải ảnh…' })).toBeDisabled()
 
     await act(async () => read.resolve(new ArrayBuffer(16)))
-    expect(await screen.findByRole('button', { name: viText.catalog.photos.upload })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Tải ảnh lên' })).toBeInTheDocument()
     expect(calls).toHaveLength(1)
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
@@ -73,10 +72,10 @@ describe('UploadForm', () => {
   it('gives the upload its own deadline instead of the 15 s default', async () => {
     const { calls } = setup()
     const read = deferred<ArrayBuffer>()
-    fireEvent.change(screen.getByLabelText(new RegExp(viText.catalog.photos.chooseFile)), { target: { files: [slowFile(read.promise)] } })
-    fireEvent.click(screen.getByRole('button', { name: viText.catalog.photos.upload }))
+    fireEvent.change(screen.getByLabelText(new RegExp('Tệp ảnh')), { target: { files: [slowFile(read.promise)] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tải ảnh lên' }))
     await act(async () => read.resolve(new ArrayBuffer(16)))
-    await screen.findByRole('button', { name: viText.catalog.photos.upload })
+    await screen.findByRole('button', { name: 'Tải ảnh lên' })
 
     expect(calls).toHaveLength(1)
     // Remaining time when the handler runs: just under the configured deadline.

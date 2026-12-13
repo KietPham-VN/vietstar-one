@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { test as base, type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page } from '@playwright/test'
-import { vi as text } from '../src/i18n/vi'
 
-export { expect, text }
+export { expect }
 
 /** The administrator's signed-in browser state, written once per run by auth.setup.ts. */
 export const ADMIN_STATE = join(import.meta.dirname, '.auth', 'admin.json')
 
-/** Fills `{{name}}` placeholders of a translation, as i18next does. */
+/** Fills `{{name}}` placeholders in test expectations. */
 export function interpolate(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
 }
@@ -37,13 +36,13 @@ export function newPassword(): string {
 
 export async function login(page: Page, identifier: string, password: string): Promise<void> {
   await page.goto('/login')
-  await page.getByLabel(text.auth.login.identifier, { exact: true }).fill(identifier)
-  await page.getByLabel(text.auth.login.password, { exact: true }).fill(password)
-  await page.getByRole('button', { name: text.auth.login.submit }).click()
+  await page.getByLabel('Tên đăng nhập hoặc email', { exact: true }).fill(identifier)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
 }
 
 export async function expectDashboard(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { level: 1, name: text.dashboard.title })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeVisible()
 }
 
 /**
@@ -75,8 +74,8 @@ export const test = base.extend<{ adminPage: Page }>({
 })
 
 export async function logout(page: Page): Promise<void> {
-  await page.getByRole('button', { name: text.nav.userMenu }).click()
-  await page.getByRole('menuitem', { name: text.nav.logout }).click()
+  await page.getByRole('button', { name: 'Tài khoản' }).click()
+  await page.getByRole('menuitem', { name: 'Đăng xuất' }).click()
   await expect(page).toHaveURL(/\/login(\?|$)/)
 }
 
@@ -123,9 +122,7 @@ export async function waitForTokenLink(recipient: string, pathname: '/activate' 
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     const list = await mailpit<MailpitList>('/api/v1/messages')
-    const candidates = list.messages.filter((m) =>
-      (m.To ?? []).some((to) => to.Address.toLowerCase() === recipient.toLowerCase()),
-    )
+    const candidates = list.messages.filter((m) => (m.To ?? []).some((to) => to.Address.toLowerCase() === recipient.toLowerCase()))
     for (const summary of candidates) {
       const link = findTokenLink(await mailpit<MailpitMessage>(`/api/v1/message/${summary.ID}`), pathname)
       if (link) return link
@@ -135,17 +132,12 @@ export async function waitForTokenLink(recipient: string, pathname: '/activate' 
   throw new Error(`No ${pathname} email for ${recipient} arrived in Mailpit`)
 }
 
-export async function setPasswordFromLink(
-  page: Page,
-  link: string,
-  password: string,
-  labels: { submit: string; success: string },
-): Promise<void> {
+export async function setPasswordFromLink(page: Page, link: string, password: string, labels: { submit: string; success: string }): Promise<void> {
   await page.goto(link)
   // The token is removed from the address bar as soon as it has been read.
   await expect(page).not.toHaveURL(/token=/)
-  await page.getByLabel(text.auth.newPassword, { exact: true }).fill(password)
-  await page.getByLabel(text.auth.confirmPassword, { exact: true }).fill(password)
+  await page.getByLabel('Mật khẩu mới', { exact: true }).fill(password)
+  await page.getByLabel('Nhập lại mật khẩu mới', { exact: true }).fill(password)
   await page.getByRole('button', { name: labels.submit }).click()
   await expect(page.getByText(labels.success)).toBeVisible()
 }
@@ -164,20 +156,20 @@ export async function createActivatedUser(adminPage: Page, browser: Browser, pre
   const password = newPassword()
 
   await adminPage.goto('/admin/users/new')
-  await adminPage.getByLabel(text.fields.username, { exact: true }).fill(username)
-  await adminPage.getByLabel(text.fields.email, { exact: true }).fill(email)
-  await adminPage.getByLabel(text.fields.displayName, { exact: true }).fill(`E2E ${username}`)
-  await adminPage.getByRole('button', { name: text.users.create.submit }).click()
+  await adminPage.getByLabel('Tên đăng nhập', { exact: true }).fill(username)
+  await adminPage.getByLabel('Email', { exact: true }).fill(email)
+  await adminPage.getByLabel('Tên hiển thị', { exact: true }).fill(`E2E ${username}`)
+  await adminPage.getByRole('button', { name: 'Tạo người dùng' }).click()
   await expect(adminPage).toHaveURL(/\/admin\/users\/[^/?]+\?created=true/)
-  await expect(adminPage.getByText(text.status.pending)).toBeVisible()
+  await expect(adminPage.getByText('Chờ kích hoạt')).toBeVisible()
   const id = new URL(adminPage.url()).pathname.split('/').at(-1) ?? ''
 
   const link = await waitForTokenLink(email, '/activate')
   const context = await browser.newContext()
   try {
     await setPasswordFromLink(await context.newPage(), link, password, {
-      submit: text.auth.activate.submit,
-      success: text.auth.activate.success,
+      submit: 'Kích hoạt',
+      success: 'Tài khoản đã được kích hoạt. Bạn có thể đăng nhập ngay bây giờ.',
     })
   } finally {
     await context.close()

@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS, CONDITION_LABELS } from '../../lib/catalog-labels'
 import type { JSX } from 'react'
 import { useInfiniteQuery } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
@@ -6,36 +7,27 @@ import { ProductCategory, ProductCondition } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { Button, buttonClasses, EmptyState, FilterSelect, FilterToolbar, PageHeader, Panel, SearchInput } from '@vietstar/ui'
 import { Search, X } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { ProductCard, ProductGridSkeleton } from '../../components/catalog/product-card'
 import { useDocumentMeta } from '../../lib/document-meta'
 import { useSiteName } from './site-meta'
 import { QueryState } from '../../components/states'
-import {
-  CATEGORY_CODES,
-  CATEGORY_LIST,
-  type CategoryCode,
-  CONDITION_CODES,
-  CONDITION_LIST,
-  type ConditionCode,
-} from '../../lib/catalog'
+import { CATEGORY_CODES, CATEGORY_LIST, type CategoryCode, CONDITION_CODES, CONDITION_LIST, type ConditionCode } from '../../lib/catalog'
 
 const PAGE_SIZE = 12
 
 export function ProductsPage(): JSX.Element {
-  const { t } = useTranslation()
   const { q, category, condition } = useSearch({ from: '/_site/products' })
   const site = useSiteName()
-  const heading = category ? t(`catalog.category.${category}`) : t('site.products.title')
+  const heading = category ? CATEGORY_LABELS[category] : 'Danh mục sản phẩm'
   useDocumentMeta({
     title: `${heading} | ${site}`,
-    description: t('site.meta.productsDescription', { site }),
+    description: `Thiết bị và phụ kiện pha chế cà phê tại ${site}: hình ảnh, thông số, tình trạng và giá.`,
     // Searches are not indexed; a category is its own page.
     canonicalPath: q || condition ? null : category ? `/products?category=${category}` : '/products',
   })
   return (
     <>
-      <PageHeader title={t('site.products.title')} description={t('site.products.description')} />
+      <PageHeader title="Danh mục sản phẩm" description="Thiết bị và phụ kiện pha chế cà phê đang được Vietstar phân phối." />
       <CatalogFilters key={`${q ?? ''}|${category ?? ''}|${condition ?? ''}`} q={q ?? ''} category={category} condition={condition} />
       <ProductGrid key={`${q ?? ''}|${category ?? ''}|${condition ?? ''}`} q={q} category={category} condition={condition} />
     </>
@@ -43,7 +35,6 @@ export function ProductsPage(): JSX.Element {
 }
 
 function ProductGrid({ q, category, condition }: { q?: string; category?: CategoryCode; condition?: ConditionCode }) {
-  const { t } = useTranslation()
   const products = useInfiniteQuery(
     PublicCatalogService.method.listPublishedProducts,
     {
@@ -64,21 +55,21 @@ function ProductGrid({ q, category, condition }: { q?: string; category?: Catego
         <Panel>
           {filtered ? (
             <EmptyState
-              title={t('site.products.empty')}
-              description={t('site.products.emptyHint')}
+              title="Không có sản phẩm phù hợp"
+              description="Thử bỏ bớt bộ lọc hoặc tìm với từ khóa khác."
               action={
                 <Link to="/products" className={buttonClasses('secondary', 'sm')}>
                   <X aria-hidden />
-                  {t('common.clear')}
+                  Xóa bộ lọc
                 </Link>
               }
             />
           ) : (
             <EmptyState
-              title={t('site.home.emptyCatalog')}
+              title="Danh mục đang được cập nhật. Vui lòng liên hệ để được tư vấn thiết bị phù hợp."
               action={
                 <Link to="/contact" className={buttonClasses('secondary', 'sm')}>
-                  {t('site.home.contact')}
+                  Liên hệ tư vấn
                 </Link>
               }
             />
@@ -94,11 +85,11 @@ function ProductGrid({ q, category, condition }: { q?: string; category?: Catego
           {products.hasNextPage ? (
             <div className="flex justify-center">
               <Button variant="secondary" loading={products.isFetchingNextPage} onClick={() => void products.fetchNextPage()}>
-                {t('site.products.loadMore')}
+                Xem thêm sản phẩm
               </Button>
             </div>
           ) : (
-            <p className="text-center text-body-sm text-muted tabular-nums">{t('site.products.resultCount', { count: items.length })}</p>
+            <p className="text-center text-body-sm text-muted tabular-nums">{`${items.length} sản phẩm`}</p>
           )}
         </div>
       )}
@@ -107,7 +98,6 @@ function ProductGrid({ q, category, condition }: { q?: string; category?: Catego
 }
 
 function CatalogFilters({ q, category, condition }: { q: string; category?: CategoryCode; condition?: ConditionCode }) {
-  const { t } = useTranslation()
   const navigate = useNavigate()
   const form = useForm({
     defaultValues: { q, category: category ?? '', condition: condition ?? '' },
@@ -136,7 +126,7 @@ function CatalogFilters({ q, category, condition }: { q: string; category?: Cate
           {(field) => (
             <SearchInput
               id="catalog-search"
-              label={t('site.products.searchLabel')}
+              label="Tìm theo tên, thương hiệu hoặc model"
               maxLength={100}
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
@@ -147,9 +137,9 @@ function CatalogFilters({ q, category, condition }: { q: string; category?: Cate
           {(field) => (
             <FilterSelect
               id="catalog-category"
-              label={t('site.products.categoryFilter')}
-              allLabel={t('site.products.allCategories')}
-              options={CATEGORY_LIST.map((code) => ({ value: code, label: t(`catalog.category.${code}`) }))}
+              label="Nhóm sản phẩm"
+              allLabel="Tất cả nhóm"
+              options={CATEGORY_LIST.map((code) => ({ value: code, label: CATEGORY_LABELS[code] }))}
               className="w-52"
               value={field.state.value}
               onChange={(value) => {
@@ -163,9 +153,9 @@ function CatalogFilters({ q, category, condition }: { q: string; category?: Cate
           {(field) => (
             <FilterSelect
               id="catalog-condition"
-              label={t('site.products.conditionFilter')}
-              allLabel={t('site.products.allConditions')}
-              options={CONDITION_LIST.map((code) => ({ value: code, label: t(`catalog.condition.${code}`) }))}
+              label="Tình trạng"
+              allLabel="Mọi tình trạng"
+              options={CONDITION_LIST.map((code) => ({ value: code, label: CONDITION_LABELS[code] }))}
               className="w-44"
               value={field.state.value}
               onChange={(value) => {
@@ -177,12 +167,12 @@ function CatalogFilters({ q, category, condition }: { q: string; category?: Cate
         </form.Field>
         <Button type="submit" variant="secondary">
           <Search aria-hidden />
-          {t('common.search')}
+          Tìm kiếm
         </Button>
         {(q || category || condition) && (
           <Link to="/products" search={{}} className={buttonClasses('ghost')}>
             <X aria-hidden />
-            {t('common.clear')}
+            Xóa bộ lọc
           </Link>
         )}
       </FilterToolbar>

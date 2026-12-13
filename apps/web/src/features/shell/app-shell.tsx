@@ -5,12 +5,10 @@ import { Link, Outlet } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { AppShell as UiAppShell, SidebarLink, SidebarSection } from '@vietstar/ui'
 import { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
 import { type CurrentUser, CurrentUserContext } from '../../auth/current-user-context'
 import { hasCode } from '../../lib/errors'
 import { hasGlobalPermission, type PermissionCode } from '../../lib/permissions'
 import { BrandMark } from '../../components/brand-mark'
-import { LanguageSwitcher } from '../../components/language-switcher'
 import { ErrorState, LoadingState } from '../../components/states'
 import { ThemeSwitcher } from '../../components/theme-switcher'
 import { type Destination, NAV_SECTIONS, visible } from './navigation'
@@ -24,13 +22,9 @@ import { UserMenu } from './user-menu'
  * no other call is made without a known session.
  */
 export function AppShell(): JSX.Element {
-  const { t } = useTranslation()
   const me = useQuery(AuthService.method.getCurrentUser, {}, { staleTime: 30_000 })
 
-  const current = useMemo<CurrentUser | null>(
-    () => (me.data?.user ? { user: me.data.user, permissions: me.data.permissions } : null),
-    [me.data],
-  )
+  const current = useMemo<CurrentUser | null>(() => (me.data?.user ? { user: me.data.user, permissions: me.data.permissions } : null), [me.data])
 
   if (me.isPending || (me.isError && hasCode(me.error, Code.Unauthenticated))) {
     // Unauthenticated is handled globally (redirect to /login); keep a neutral state meanwhile.
@@ -56,18 +50,18 @@ export function AppShell(): JSX.Element {
     <CurrentUserContext.Provider value={current}>
       <UiAppShell
         labels={{
-          skipToContent: t('nav.skipToContent'),
-          navigation: t('ui.shell.navigation'),
-          collapse: t('ui.shell.collapse'),
-          expand: t('ui.shell.expand'),
-          openNavigation: t('ui.shell.openNavigation'),
-          closeNavigation: t('ui.shell.closeNavigation'),
+          skipToContent: 'Chuyển đến nội dung chính',
+          navigation: 'Điều hướng chính',
+          collapse: 'Thu gọn thanh điều hướng',
+          expand: 'Mở rộng thanh điều hướng',
+          openNavigation: 'Mở menu điều hướng',
+          closeNavigation: 'Đóng menu điều hướng',
         }}
         brand={(collapsed) => <BrandMark compact={collapsed} inverted />}
         navigation={
           <>
             {sections.map((section) => (
-              <NavSection key={section.title} title={t(section.title)} items={section.items} />
+              <NavSection key={section.title} title={section.title} items={section.items} />
             ))}
           </>
         }
@@ -81,9 +75,7 @@ export function AppShell(): JSX.Element {
         }
         actions={
           <>
-            <div className="hidden sm:block">
-              <LanguageSwitcher />
-            </div>
+            <div className="hidden sm:block"></div>
             <ThemeSwitcher />
             <UserMenu name={name} username={current.user.username} />
           </>
@@ -96,16 +88,10 @@ export function AppShell(): JSX.Element {
 }
 
 function NavSection({ title, items }: { title: string; items: readonly Destination[] }) {
-  const { t } = useTranslation()
   return (
     <SidebarSection title={title}>
       {items.map(({ to, label, icon }) => (
-        <SidebarLink
-          key={to}
-          icon={icon}
-          label={t(label)}
-          render={(props) => <Link to={to} activeOptions={{ exact: to === '/' }} {...props} />}
-        />
+        <SidebarLink key={to} icon={icon} label={label} render={(props) => <Link to={to} activeOptions={{ exact: to === '/' }} {...props} />} />
       ))}
     </SidebarSection>
   )

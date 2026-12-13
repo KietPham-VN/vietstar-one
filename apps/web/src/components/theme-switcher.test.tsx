@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readThemePreference, resolveTheme, THEME_STORAGE_KEY, ThemeProvider } from '@vietstar/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { vi as viText } from '../i18n/vi'
 import { ThemeSwitcher } from './theme-switcher'
 
 let systemDark = false
@@ -43,7 +42,7 @@ function renderSwitcher() {
   )
 }
 
-const control = () => screen.getByRole('combobox', { name: viText.ui.theme.label })
+const control = () => screen.getByRole('combobox', { name: 'Giao diện' })
 
 function choose(option: 'light' | 'dark' | 'system') {
   fireEvent.change(control(), { target: { value: option } })
@@ -57,7 +56,11 @@ describe('theme preference', () => {
       expect(readThemePreference(localStorage)).toBe('light')
     }
     expect(readThemePreference(undefined)).toBe('light')
-    const throwing = { getItem: () => { throw new Error('denied') } }
+    const throwing = {
+      getItem: () => {
+        throw new Error('denied')
+      },
+    }
     expect(readThemePreference(throwing)).toBe('light')
   })
 
@@ -83,7 +86,7 @@ describe('ThemeSwitcher', () => {
     expect(isDark()).toBe(false)
     expect(document.documentElement.style.colorScheme).toBe('light')
     expect(control()).toHaveValue('light')
-    expect(screen.getByRole('option', { name: viText.ui.theme.light, selected: true })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Sáng', selected: true })).toBeInTheDocument()
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull()
   })
 

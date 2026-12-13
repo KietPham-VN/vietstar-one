@@ -2,7 +2,6 @@ import type { Product, ProductImage } from '@vietstar/api-client/catalog'
 import { Badge, buttonClasses, cn } from '@vietstar/ui'
 import { ChevronLeft, ChevronRight, Expand, ImageOff } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { categoryLabel, conditionLabel, formatPrice, imageSrcSet, paragraphs } from '../../lib/catalog'
 
 /**
@@ -10,7 +9,6 @@ import { categoryLabel, conditionLabel, formatPrice, imageSrcSet, paragraphs } f
  * the preview shows exactly what visitors will see.
  */
 export function ProductDetail({ product, headingLevel = 1, actions }: { product: Product; headingLevel?: 1 | 2; actions?: ReactNode }) {
-  const { t, i18n } = useTranslation()
   const Heading = headingLevel === 1 ? 'h1' : 'h2'
   const brandModel = [product.brand, product.model].filter(Boolean).join(' · ')
   const text = paragraphs(product.description)
@@ -21,16 +19,16 @@ export function ProductDetail({ product, headingLevel = 1, actions }: { product:
         <Gallery images={product.images} name={product.name} />
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            <Badge tone="primary">{categoryLabel(product.category, t)}</Badge>
-            <Badge variant="outline">{conditionLabel(product.condition, t)}</Badge>
+            <Badge tone="primary">{categoryLabel(product.category)}</Badge>
+            <Badge variant="outline">{conditionLabel(product.condition)}</Badge>
           </div>
           <div className="space-y-1">
             <Heading className="text-headline-lg text-foreground">{product.name}</Heading>
             {brandModel && <p className="text-body-md text-muted">{brandModel}</p>}
           </div>
           <div className="rounded-md border border-border bg-surface p-4">
-            <p className="text-label-sm text-muted uppercase">{t('site.product.price')}</p>
-            <p className="mt-1 text-headline-md text-foreground tabular-nums">{formatPrice(product.priceVnd, i18n.language, t)}</p>
+            <p className="text-label-sm text-muted uppercase">Giá tham khảo</p>
+            <p className="mt-1 text-headline-md text-foreground tabular-nums">{formatPrice(product.priceVnd)}</p>
           </div>
           {product.summary && <p className="text-body-md text-foreground">{product.summary}</p>}
           {actions}
@@ -42,7 +40,7 @@ export function ProductDetail({ product, headingLevel = 1, actions }: { product:
           {text.length > 0 && (
             <section aria-labelledby="product-description" className="space-y-3">
               <h2 id="product-description" className="text-headline-md text-foreground">
-                {t('site.product.description')}
+                Mô tả
               </h2>
               {text.map((paragraph, index) => (
                 <p key={index} className="text-body-md whitespace-pre-line text-foreground">
@@ -54,7 +52,7 @@ export function ProductDetail({ product, headingLevel = 1, actions }: { product:
           {product.specifications.length > 0 && (
             <section aria-labelledby="product-specifications" className="space-y-3">
               <h2 id="product-specifications" className="text-headline-md text-foreground">
-                {t('site.product.specifications')}
+                Thông số kỹ thuật
               </h2>
               <dl className="divide-y divide-border rounded-md border border-border bg-surface">
                 {product.specifications.map((spec, index) => (
@@ -73,7 +71,6 @@ export function ProductDetail({ product, headingLevel = 1, actions }: { product:
 }
 
 function Gallery({ images, name }: { images: ProductImage[]; name: string }) {
-  const { t } = useTranslation()
   const [selected, setSelected] = useState(0)
   if (images.length === 0) return <NoPhoto className="aspect-4/3" />
   const index = Math.min(selected, images.length - 1)
@@ -96,34 +93,34 @@ function Gallery({ images, name }: { images: ProductImage[]; name: string }) {
       </figure>
       <div className="flex items-center justify-between gap-2">
         <p aria-live="polite" className="text-body-sm text-muted tabular-nums">
-          {many ? t('site.product.photoPosition', { current: index + 1, total: images.length }) : null}
+          {many ? `Ảnh ${index + 1} / ${images.length}` : null}
         </p>
         <div className="flex items-center gap-1">
           {many && (
             <>
-              <button type="button" onClick={() => show(index - 1)} className={buttonClasses('ghost', 'sm')} aria-label={t('site.product.previousPhoto')}>
+              <button type="button" onClick={() => show(index - 1)} className={buttonClasses('ghost', 'sm')} aria-label="Ảnh trước">
                 <ChevronLeft aria-hidden />
               </button>
-              <button type="button" onClick={() => show(index + 1)} className={buttonClasses('ghost', 'sm')} aria-label={t('site.product.nextPhoto')}>
+              <button type="button" onClick={() => show(index + 1)} className={buttonClasses('ghost', 'sm')} aria-label="Ảnh sau">
                 <ChevronRight aria-hidden />
               </button>
             </>
           )}
           <a href={current.displayUrl} target="_blank" rel="noopener" className={buttonClasses('ghost', 'sm')}>
             <Expand aria-hidden />
-            <span className="hidden sm:inline">{t('site.product.openPhoto')}</span>
-            <span className="sr-only sm:hidden">{t('site.product.openPhoto')}</span>
-            <span className="sr-only"> {t('common.opensInNewTab')}</span>
+            <span className="hidden sm:inline">Xem ảnh cỡ lớn</span>
+            <span className="sr-only sm:hidden">Xem ảnh cỡ lớn</span>
+            <span className="sr-only"> (mở trong thẻ mới)</span>
           </a>
         </div>
       </div>
       {many && (
-        <ul aria-label={t('site.product.gallery')} className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        <ul aria-label="Ảnh sản phẩm" className="grid grid-cols-4 gap-2 sm:grid-cols-6">
           {images.map((image, position) => (
             <li key={image.id}>
               <button
                 type="button"
-                aria-label={t('site.product.showPhoto', { index: position + 1 })}
+                aria-label={`Xem ảnh ${position + 1}`}
                 aria-pressed={position === index}
                 onClick={() => setSelected(position)}
                 className={cn(
@@ -143,11 +140,10 @@ function Gallery({ images, name }: { images: ProductImage[]; name: string }) {
 }
 
 export function NoPhoto({ className }: { className?: string }) {
-  const { t } = useTranslation()
   return (
     <div className={cn('flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-surface-subtle text-muted', className)}>
       <ImageOff aria-hidden className="size-6" strokeWidth={1.75} />
-      <span className="text-body-sm">{t('site.products.noPhoto')}</span>
+      <span className="text-body-sm">Chưa có ảnh</span>
     </div>
   )
 }

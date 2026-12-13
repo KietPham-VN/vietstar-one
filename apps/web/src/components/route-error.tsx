@@ -2,26 +2,23 @@ import type { ErrorComponentProps } from '@tanstack/react-router'
 import { useRouter } from '@tanstack/react-router'
 import { ErrorState as UiErrorState } from '@vietstar/ui'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { i18n } from '../i18n'
 import { isChunkLoadError } from '../lib/chunk-reload'
 import { ErrorState } from './states'
 
 /**
- * Router error component for every route: the translated error state with a
+ * Router error component for every route: the Vietnamese error state with a
  * retry that reloads the route's data. When the route's code itself failed to
  * load (usually after a deployment), retrying means reloading the page.
  */
 export function RouteError({ error }: ErrorComponentProps) {
-  const { t } = useTranslation()
   const router = useRouter()
   if (isChunkLoadError(error)) {
     return (
       <div className="mx-auto max-w-lg p-8">
         <UiErrorState
-          title={t('states.errorTitle')}
-          description={t('states.chunkLoadFailed')}
-          retryLabel={t('common.reload')}
+          title="Không thể tải dữ liệu"
+          description="Không tải được phần này của ứng dụng. Ứng dụng có thể vừa được cập nhật; hãy tải lại trang."
+          retryLabel="Tải lại trang"
           onRetry={() => window.location.reload()}
         />
       </div>
@@ -36,7 +33,7 @@ export function RouteError({ error }: ErrorComponentProps) {
 
 /**
  * Last-resort boundary around the providers and the router. It must not
- * depend on any provider, so it reads the shared i18n instance directly.
+ * depend on any provider.
  */
 export class RootErrorBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
   state: { error: unknown } = { error: null }
@@ -55,9 +52,13 @@ export class RootErrorBoundary extends Component<{ children: ReactNode }, { erro
     return (
       <main className="flex min-h-svh items-center justify-center bg-background p-8">
         <UiErrorState
-          title={i18n.t('states.errorTitle')}
-          description={i18n.t(chunk ? 'states.chunkLoadFailed' : 'errors.unknown')}
-          retryLabel={i18n.t('common.reload')}
+          title="Không thể tải dữ liệu"
+          description={
+            chunk
+              ? 'Không tải được phần này của ứng dụng. Ứng dụng có thể vừa được cập nhật; hãy tải lại trang.'
+              : 'Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.'
+          }
+          retryLabel="Tải lại trang"
           onRetry={() => window.location.reload()}
         />
       </main>

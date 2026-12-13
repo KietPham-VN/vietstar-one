@@ -1,24 +1,21 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { type BreadcrumbItem, Breadcrumbs } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { breadcrumbTrail } from './navigation'
 
 /** Breadcrumb trail derived from the current path; details pages show their section. */
 export function RouteBreadcrumbs() {
-  const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const items: BreadcrumbItem[] = breadcrumbTrail(pathname).map(({ label, to }) => {
-    const text = t(label)
     return to
       ? {
-          label: text,
+          label,
           link: (className) => (
             <Link to={to} className={className}>
-              {text}
+              {label}
             </Link>
           ),
         }
-      : { label: text }
+      : { label }
   })
-  return <Breadcrumbs label={t('ui.shell.breadcrumb')} items={items} />
+  return <Breadcrumbs label="Đường dẫn" items={items} />
 }

@@ -1,16 +1,14 @@
 import type { ReactNode } from 'react'
 import { BrandMark } from '../../components/brand-mark'
-import { LanguageSwitcher } from '../../components/language-switcher'
 import { ThemeSwitcher } from '../../components/theme-switcher'
 
-/** Frame for pages shown without a session: brand bar, language and theme controls. */
+/** Frame for pages shown without a session: brand bar and theme controls. */
 export function PublicFrame({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-svh flex-col bg-background">
       <header className="flex h-12 items-center justify-between gap-3 border-b border-border bg-surface px-4">
         <BrandMark />
         <div className="flex items-center gap-1">
-          <LanguageSwitcher />
           <ThemeSwitcher />
         </div>
       </header>

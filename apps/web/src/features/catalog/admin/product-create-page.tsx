@@ -4,7 +4,6 @@ import { useMutation } from '@connectrpc/connect-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { buttonClasses, PageHeader } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { ProductForm } from './product-form'
 import { EMPTY_PRODUCT, productFields } from './product-form-values'
 import { ErrorAlert } from '../../../components/error-alert'
@@ -12,7 +11,6 @@ import { useStoreProduct } from './use-store-product'
 import { useIdempotencyKey } from '../../../lib/idempotency'
 
 export function ProductCreatePage(): JSX.Element {
-  const { t } = useTranslation()
   const navigate = useNavigate()
   const create = useMutation(ProductService.method.createProduct)
   const idempotency = useIdempotencyKey()
@@ -20,13 +18,13 @@ export function ProductCreatePage(): JSX.Element {
 
   return (
     <div className="max-w-4xl">
-      <PageHeader title={t('catalog.create.title')} description={t('catalog.create.description')} />
+      <PageHeader title="Thêm sản phẩm" description="Sản phẩm mới được lưu ở dạng bản nháp. Thêm ảnh rồi hiển thị lên website khi sẵn sàng." />
       <ProductForm
         initial={EMPTY_PRODUCT}
         autoSlug
-        error={create.error && <ErrorAlert error={create.error} overrides={{ [Code.AlreadyExists]: t('catalog.validation.slugTaken') }} />}
-        submitLabel={t('catalog.create.submit')}
-        submittingLabel={t('catalog.create.submitting')}
+        error={create.error && <ErrorAlert error={create.error} overrides={{ [Code.AlreadyExists]: 'Slug này đã được dùng cho một sản phẩm khác.' }} />}
+        submitLabel="Tạo bản nháp"
+        submittingLabel="Đang tạo…"
         onSubmit={async (values) => {
           const fields = productFields(values)
           const fingerprint = JSON.stringify(fields, (_, v) => (typeof v === 'bigint' ? v.toString() : v))
@@ -42,7 +40,7 @@ export function ProductCreatePage(): JSX.Element {
         }}
         footer={
           <Link to="/admin/products" className={buttonClasses('ghost')}>
-            {t('common.cancel')}
+            Hủy
           </Link>
         }
       />

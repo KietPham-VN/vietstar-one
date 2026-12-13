@@ -1,6 +1,5 @@
 import type { Permission } from '@vietstar/api-client/identity'
 import { Checkbox, Code, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { actionLabel, buildMatrix, groupLabel, groupRows, toggleCodes } from './permission-catalog'
 
 /**
@@ -22,7 +21,6 @@ export function PermissionMatrix({
   readOnly: boolean
   onChange: (codes: string[]) => void
 }) {
-  const { t } = useTranslation()
   const matrix = buildMatrix(permissions.map((p) => p.code))
   const descriptions = new Map(permissions.map((p) => [p.code, p.description]))
   const selected = new Set(value)
@@ -32,26 +30,26 @@ export function PermissionMatrix({
   return (
     <>
       <div className="overflow-x-auto">
-        <Table aria-label={t('ui.roles.matrix')}>
+        <Table aria-label="Ma trận phân quyền">
           <TableHeader>
             <TableRow>
-              <TableHead className="min-w-56">{t('ui.roles.group')}</TableHead>
+              <TableHead className="min-w-56">Nhóm quyền</TableHead>
               {matrix.actions.map((action) => (
                 <TableHead key={action} className="text-center">
-                  {actionLabel(action, t)}
+                  {actionLabel(action)}
                 </TableHead>
               ))}
             </TableRow>
           </TableHeader>
           <TableBody>
             {groupRows(matrix, selected).map(({ group, codes, state }) => {
-              const label = groupLabel(group, t)
+              const label = groupLabel(group)
               return (
                 <TableRow key={group}>
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <Checkbox
-                        aria-label={t('ui.roles.toggleGroup', { group: label })}
+                        aria-label={`Chọn tất cả quyền của nhóm ${label}`}
                         checked={state}
                         disabled={readOnly}
                         onCheckedChange={() => toggle(codes, state !== true)}
@@ -90,7 +88,7 @@ export function PermissionMatrix({
       </div>
       {extra.length > 0 && (
         <div className="space-y-2 border-t border-border px-4 py-3">
-          <p className="text-label-sm text-muted uppercase">{t('ui.roles.otherCodes')}</p>
+          <p className="text-label-sm text-muted uppercase">Mã quyền khác</p>
           <ul className="flex flex-wrap gap-4">
             {extra.map((code) => (
               <li key={code} className="flex items-center gap-2">

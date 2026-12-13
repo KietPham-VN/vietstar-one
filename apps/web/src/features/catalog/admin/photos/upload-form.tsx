@@ -4,7 +4,6 @@ import { ProductService } from '@vietstar/api-client/catalog/products'
 import { Button, Input, notify, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
 import { Upload } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '../../../../components/error-alert'
 import { FormField } from '../../../../components/form-field'
 import { ACCEPTED_IMAGE_TYPES, MAX_PHOTOS, MAX_UPLOAD_BYTES } from '../../../../lib/catalog'
@@ -14,7 +13,6 @@ import { useIdempotencyKey } from '../../../../lib/idempotency'
 import { UPLOAD_TIMEOUT_MS, withDeadline } from '../../../../lib/transport'
 
 export function UploadForm({ product }: { product: Product }) {
-  const { t, i18n } = useTranslation()
   const store = useStoreProduct()
   // Uploads carry up to 10 MB and may wait for a processing slot, so they get
   // a longer deadline than ordinary calls. The idempotency key makes a retry
@@ -32,20 +30,20 @@ export function UploadForm({ product }: { product: Product }) {
   const [altText, setAltText] = useState('')
   const [fileError, setFileError] = useState<string | null>(null)
   const full = product.images.length >= MAX_PHOTOS
-  const fileDetails = file ? { name: file.name, size: formatFileSize(file.size, i18n.language) } : null
+  const fileDetails = file ? { name: file.name, size: formatFileSize(file.size) } : null
 
   function choose(next: File | null) {
     setFile(next)
     if (!next) setFileError(null)
-    else if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(next.type)) setFileError(t('catalog.photos.fileType'))
-    else if (next.size > MAX_UPLOAD_BYTES) setFileError(t('catalog.photos.fileSize'))
+    else if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(next.type)) setFileError('Chỉ nhận ảnh JPEG, PNG hoặc WebP.')
+    else if (next.size > MAX_UPLOAD_BYTES) setFileError('Ảnh vượt quá 10 MB.')
     else setFileError(null)
   }
 
   async function submit() {
     if (submitting.current) return
     if (!file) {
-      setFileError(t('catalog.photos.fileRequired'))
+      setFileError('Vui lòng chọn một tệp ảnh.')
       return
     }
     if (fileError) return
@@ -64,7 +62,7 @@ export function UploadForm({ product }: { product: Product }) {
         }),
       )
       await store(response.product)
-      notify.success(t('catalog.photos.uploaded'))
+      notify.success('Đã tải ảnh lên.')
       setFile(null)
       setAltText('')
       if (fileInput.current) fileInput.current.value = ''
@@ -78,7 +76,7 @@ export function UploadForm({ product }: { product: Product }) {
 
   return (
     <Panel>
-      <PanelHeader title={t('catalog.photos.upload')} />
+      <PanelHeader title="Tải ảnh lên" />
       <form
         noValidate
         aria-busy={busy}
@@ -88,14 +86,14 @@ export function UploadForm({ product }: { product: Product }) {
         }}
       >
         <PanelBody className="space-y-4">
-          {full && <p className="text-body-md text-muted">{t('catalog.photos.limitReached')}</p>}
+          {full && <p className="text-body-md text-muted">Đã đạt giới hạn 12 ảnh.</p>}
           {upload.error && <ErrorAlert error={upload.error} />}
           <fieldset disabled={full || busy} className="grid gap-4 sm:grid-cols-2">
             <FormField
               id="photo-file"
-              label={t('catalog.photos.chooseFile')}
+              label="Tệp ảnh"
               required
-              hint={fileDetails && !fileError ? t('catalog.photos.selectedFile', fileDetails) : undefined}
+              hint={fileDetails && !fileError ? `Đã chọn ${fileDetails.name} (${fileDetails.size}).` : undefined}
               errors={fileError ? [fileError] : []}
             >
               <input
@@ -107,18 +105,18 @@ export function UploadForm({ product }: { product: Product }) {
                 className="block w-full cursor-pointer rounded-sm border border-border-strong bg-surface text-body-md text-foreground file:mr-3 file:h-9 file:cursor-pointer file:border-0 file:border-r file:border-border file:bg-surface-subtle file:px-3 file:text-label-lg file:text-foreground"
               />
             </FormField>
-            <FormField id="photo-alt" label={t('catalog.photos.altText')} hint={t('catalog.photos.altHint')}>
+            <FormField id="photo-alt" label="Mô tả ảnh (alt)" hint="Mô tả ngắn nội dung ảnh cho người dùng trình đọc màn hình.">
               <Input id="photo-alt" maxLength={200} value={altText} onChange={(e) => setAltText(e.target.value)} />
             </FormField>
           </fieldset>
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={full} loading={busy}>
               <Upload aria-hidden />
-              {busy ? t('catalog.photos.uploading') : t('catalog.photos.upload')}
+              {busy ? 'Đang tải ảnh…' : 'Tải ảnh lên'}
             </Button>
             {/* Indeterminate: the button's spinner shows activity, this line announces it. */}
             <p role="status" aria-live="polite" className="text-body-md text-muted">
-              {busy && fileDetails ? t('catalog.photos.uploadingStatus', fileDetails) : null}
+              {busy && fileDetails ? `Đang tải lên ${fileDetails.name} (${fileDetails.size}). Ảnh lớn có thể mất đến hai phút.` : null}
             </p>
           </div>
         </PanelBody>
