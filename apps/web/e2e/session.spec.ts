@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { adminCredentials, expectDashboard, login, logout, sessionCookie, text } from './support'
+import { adminCredentials, expectDashboard, login, logout, sessionCookie } from './support'
 
 test('admin signs in with an HttpOnly session cookie and signs out cleanly', async ({ page, context }) => {
   const admin = adminCredentials()
@@ -30,5 +30,5 @@ test('admin signs in with an HttpOnly session cookie and signs out cleanly', asy
 
   await page.goto('/admin/users')
   await expect(page).toHaveURL(/\/login\?redirect=/)
-  await expect(page.getByRole('heading', { level: 1, name: text.auth.login.title })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible()
 })

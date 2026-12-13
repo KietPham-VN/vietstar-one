@@ -1,8 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { en as enText } from '../i18n/en'
-import { changeLanguage } from '../i18n'
-import { vi as viText } from '../i18n/vi'
 import { isChunkLoadError, reloadOnce } from '../lib/chunk-reload'
 import { createTestApp, renderApp } from '../test/render-app'
 import { RootErrorBoundary } from './route-error'
@@ -25,35 +22,35 @@ describe('router error component', () => {
     // React reports every caught render error on the console.
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
-  afterEach(async () => {
+  afterEach(() => {
     page.error = null
+    localStorage.removeItem('vietstar.language')
     vi.restoreAllMocks()
-    await changeLanguage('vi')
   })
 
-  it('renders the translated error state for a throwing route and retries it', async () => {
+  it('renders the Vietnamese error state for a throwing route and retries it', async () => {
     page.error = new Error('render failed')
     renderApp(contactApp())
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(viText.states.errorTitle)
-    expect(alert).toHaveTextContent(viText.errors.unknown)
+    expect(alert).toHaveTextContent('Không thể tải dữ liệu')
+    expect(alert).toHaveTextContent('Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.')
     // The public frame around the route stays usable.
-    expect(screen.getAllByRole('link', { name: viText.site.nav.home }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'Trang chủ' }).length).toBeGreaterThan(0)
 
     page.error = null
-    fireEvent.click(screen.getByRole('button', { name: viText.common.retry }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     expect(await screen.findByRole('heading', { name: 'contact page' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('follows the interface language', async () => {
-    await changeLanguage('en')
+  it('keeps errors in Vietnamese with an old English preference', async () => {
+    localStorage.setItem('vietstar.language', 'en')
     page.error = new Error('render failed')
     renderApp(contactApp())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(enText.states.errorTitle)
-    expect(screen.getByRole('button', { name: enText.common.retry })).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không thể tải dữ liệu')
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
   })
 
   it('offers a full reload when the route code could not be loaded', async () => {
@@ -62,14 +59,14 @@ describe('router error component', () => {
     page.error = new TypeError('Failed to fetch dynamically imported module: http://localhost/assets/contact-page-abc.js')
     renderApp(contactApp())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(viText.states.chunkLoadFailed)
-    fireEvent.click(screen.getByRole('button', { name: viText.common.reload }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được phần này của ứng dụng. Ứng dụng có thể vừa được cập nhật; hãy tải lại trang.')
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại trang' }))
     expect(reload).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('RootErrorBoundary', () => {
-  it('replaces a crashed tree with the translated error state', () => {
+  it('replaces a crashed tree with the Vietnamese error state', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     function Broken(): never {
       throw new Error('provider failed')
@@ -79,8 +76,8 @@ describe('RootErrorBoundary', () => {
         <Broken />
       </RootErrorBoundary>,
     )
-    expect(screen.getByRole('alert')).toHaveTextContent(viText.states.errorTitle)
-    expect(screen.getByRole('button', { name: viText.common.reload })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Không thể tải dữ liệu')
+    expect(screen.getByRole('button', { name: 'Tải lại trang' })).toBeInTheDocument()
     vi.restoreAllMocks()
   })
 })

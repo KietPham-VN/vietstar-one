@@ -2,7 +2,6 @@ import { Code } from '@connectrpc/connect'
 import { Link } from '@tanstack/react-router'
 import { Alert, buttonClasses } from '@vietstar/ui'
 import { type ReactNode, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '../../components/error-alert'
 import { PublicLayout } from './public-layout'
 import { SetPasswordForm } from './set-password-form'
@@ -22,7 +21,6 @@ export interface TokenPasswordPageProps {
 
 /** Shared screen for activation and password reset links. */
 export function TokenPasswordPage(props: TokenPasswordPageProps) {
-  const { t } = useTranslation()
   const [error, setError] = useState<unknown>(null)
   const [done, setDone] = useState(false)
 
@@ -32,7 +30,7 @@ export function TokenPasswordPage(props: TokenPasswordPageProps) {
       <div className="space-y-4">
         <Alert tone="success">{props.successText}</Alert>
         <Link to="/login" className={buttonClasses('primary', 'md', 'w-full')}>
-          {t('auth.goToLogin')}
+          Đến trang đăng nhập
         </Link>
       </div>
     )
@@ -41,7 +39,7 @@ export function TokenPasswordPage(props: TokenPasswordPageProps) {
       <div className="space-y-4">
         <Alert tone="error">{props.missingTokenText}</Alert>
         <Link to="/login" className={buttonClasses('secondary', 'md', 'w-full')}>
-          {t('auth.goToLogin')}
+          Đến trang đăng nhập
         </Link>
       </div>
     )

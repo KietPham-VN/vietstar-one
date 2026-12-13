@@ -1,9 +1,9 @@
 # Vietstar One repository workflow
 
-- Work and commit directly on `main`. Push to `origin/main` when the authorized remote is available. Create a feature branch or pull request only when the owner explicitly requests it.
+- Create a feature branch before committing changes or pushing. Never push directly to `main`; push the feature branch and use a pull request for integration.
 - Keep Conventional Commits focused and preserve existing user changes. Never force-push to `main`, rewrite published history, or commit secrets, credentials, Terraform state, or local environment overrides.
 - Before pushing, run the applicable Rust format, check, Clippy and test commands, Buf lint/build/generation, TypeScript and frontend build/tests, and Terraform format/validate and infrastructure smoke checks. Report real failures and any unavailable checks.
-- After pushing, monitor GitHub Actions and fix failures on `main`. Verify the resulting CI status and clean working tree.
+- After pushing, monitor GitHub Actions and fix failures on the feature branch. Verify the resulting CI status and clean working tree.
 - Use isolated worktrees or separate file ownership for parallel work. Only the main orchestrator may integrate and push. Use one Terraform operator per state.
 - Destructive infrastructure operations, secret rotation, data deletion, and irreversible changes require explicit owner authorization.
 
@@ -15,7 +15,7 @@
 - Prohibited: gradients, glassmorphism or `backdrop-blur`, neumorphism, decorative blobs or illustrations, excessive rounded corners or animation, landing-page heroes inside the app, and generic AI-dashboard styling.
 - Show real API data only. Never present fake statistics, sample records, invented permissions, or unimplemented business operations as working features; future modules stay out of navigation until their backend exists.
 - Light is the default theme, also when the operating system is dark; Dark and System are explicit user choices handled only by `ThemeProvider` in `@vietstar/ui` and the `index.html` bootstrap.
-- Every screen supports light and dark themes, Vietnamese and English (keys kept in sync in `apps/web/src/i18n`), keyboard operation, and the loading, empty, error, permission-denied and session-expired states.
+- Every screen supports light and dark themes, Vietnamese copy without a translation layer, keyboard operation, and the loading, empty, error, permission-denied and session-expired states.
 - Keep the stack: React, Vite, Bun workspaces, Tailwind CSS, shadcn/ui-style Radix components, Lucide React, TanStack Router/Query/Form/Table, Connect-Query and the generated protobuf clients. Do not introduce Next.js, Firebase, Supabase, external authentication, or a replacement backend.
 - Frontend changes must pass `task lint:web`, the web unit tests and build, and `task test:e2e` (Playwright flows plus axe WCAG 2.1 AA checks in both themes). Review UI changes with real browser screenshots (`E2E_SCREENSHOTS=1`) against the approved references before committing.
 

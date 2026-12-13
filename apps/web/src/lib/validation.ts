@@ -1,5 +1,3 @@
-import type { TFunction } from 'i18next'
-
 const PASSWORD_MIN_LENGTH = 12
 export const PASSWORD_MAX_LENGTH = 128
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,64}$/
@@ -16,21 +14,21 @@ function length(value: string): number {
   return [...value].length
 }
 
-export function requiredError(value: string, t: TFunction): string | undefined {
-  return value.trim() ? undefined : t('validation.required')
+export function requiredError(value: string): string | undefined {
+  return value.trim() ? undefined : 'Vui lòng nhập trường này.'
 }
 
 /** Client-side hint only; the server enforces the password policy. */
-export function newPasswordError(value: string, t: TFunction): string | undefined {
-  if (!value) return t('validation.required')
-  if (length(value) < PASSWORD_MIN_LENGTH) return t('validation.passwordMin')
-  if (length(value) > PASSWORD_MAX_LENGTH) return t('validation.passwordMax')
+export function newPasswordError(value: string): string | undefined {
+  if (!value) return 'Vui lòng nhập trường này.'
+  if (length(value) < PASSWORD_MIN_LENGTH) return 'Mật khẩu phải có ít nhất 12 ký tự.'
+  if (length(value) > PASSWORD_MAX_LENGTH) return 'Mật khẩu không được dài quá 128 ký tự.'
   return undefined
 }
 
-export function confirmPasswordError(value: string, password: string, t: TFunction): string | undefined {
-  if (!value) return t('validation.required')
-  return value === password ? undefined : t('validation.passwordMismatch')
+export function confirmPasswordError(value: string, password: string): string | undefined {
+  if (!value) return 'Vui lòng nhập trường này.'
+  return value === password ? undefined : 'Mật khẩu xác nhận không khớp.'
 }
 
 /** Lowercases ASCII letters only, as the server does (`to_ascii_lowercase`). */
@@ -51,12 +49,7 @@ export function isAccountEmail(raw: string): boolean {
   const local = value.slice(0, at)
   const domain = value.slice(at + 1)
   const labels = domain.split('.')
-  return (
-    EMAIL_LOCAL_PATTERN.test(local) &&
-    domain.length <= 253 &&
-    labels.length >= 2 &&
-    labels.every((label) => EMAIL_LABEL_PATTERN.test(label))
-  )
+  return EMAIL_LOCAL_PATTERN.test(local) && domain.length <= 253 && labels.length >= 2 && labels.every((label) => EMAIL_LABEL_PATTERN.test(label))
 }
 
 /**
@@ -104,12 +97,12 @@ export function isMapUrl(raw: string): boolean {
   return value.startsWith('https://') && [...value].length <= 500 && !WHITESPACE.test(value) && !CONTROL.test(value)
 }
 
-export function emailError(value: string, t: TFunction): string | undefined {
-  if (!value.trim()) return t('validation.required')
-  return isAccountEmail(value) ? undefined : t('validation.email')
+export function emailError(value: string): string | undefined {
+  if (!value.trim()) return 'Vui lòng nhập trường này.'
+  return isAccountEmail(value) ? undefined : 'Địa chỉ email không hợp lệ.'
 }
 
-export function usernameError(value: string, t: TFunction): string | undefined {
-  if (!value.trim()) return t('validation.required')
-  return USERNAME_PATTERN.test(value.trim()) ? undefined : t('validation.username')
+export function usernameError(value: string): string | undefined {
+  if (!value.trim()) return 'Vui lòng nhập trường này.'
+  return USERNAME_PATTERN.test(value.trim()) ? undefined : 'Tên đăng nhập gồm 3–64 ký tự: chữ thường, chữ số, dấu chấm, gạch dưới hoặc gạch ngang.'
 }

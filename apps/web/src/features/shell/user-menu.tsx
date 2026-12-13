@@ -1,13 +1,20 @@
 import { useMutation } from '@connectrpc/connect-query'
 import { Link } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
-import { Avatar, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@vietstar/ui'
+import {
+  Avatar,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@vietstar/ui'
 import { ChevronDown, LogOut, MonitorSmartphone, UserRound } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { useSignOutLocally } from '../../auth/use-sign-out-locally'
 
 export function UserMenu({ name, username }: { name: string; username: string }) {
-  const { t } = useTranslation()
   const signOutLocally = useSignOutLocally()
   const logout = useMutation(AuthService.method.logout)
 
@@ -29,7 +36,7 @@ export function UserMenu({ name, username }: { name: string; username: string })
             <Avatar name={name} className="size-6 text-label-sm" />
           </span>
           <span className="hidden max-w-40 truncate md:inline">{name}</span>
-          <span className="sr-only">{t('nav.userMenu')}</span>
+          <span className="sr-only">Tài khoản</span>
           <ChevronDown aria-hidden className="text-muted" />
         </Button>
       </DropdownMenuTrigger>
@@ -42,13 +49,13 @@ export function UserMenu({ name, username }: { name: string; username: string })
         <DropdownMenuItem asChild>
           <Link to="/profile">
             <UserRound aria-hidden />
-            {t('nav.profile')}
+            Hồ sơ của tôi
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to="/sessions">
             <MonitorSmartphone aria-hidden />
-            {t('nav.sessions')}
+            Phiên đăng nhập
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -60,7 +67,7 @@ export function UserMenu({ name, username }: { name: string; username: string })
           }}
         >
           <LogOut aria-hidden />
-          {logout.isPending ? t('nav.loggingOut') : t('nav.logout')}
+          {logout.isPending ? 'Đang đăng xuất…' : 'Đăng xuất'}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

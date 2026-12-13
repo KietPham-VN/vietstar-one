@@ -1,7 +1,7 @@
+import { PRODUCT_TRANSITIONS } from './product-transition-copy'
 import type { Product } from '@vietstar/api-client/catalog'
 import { Button, buttonClasses } from '@vietstar/ui'
 import { Archive, ExternalLink, Eye, EyeOff, RotateCcw } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import type { ProductCapabilities, Transition } from './product-capabilities'
 
 const TRANSITION_BUTTONS = {
@@ -23,13 +23,12 @@ export function ProductStatusActions({
   live: boolean
   onTransition: (transition: Transition) => void
 }) {
-  const { t } = useTranslation()
   return (
     <>
       {live && (
         <a href={`/products/${product.slug}`} target="_blank" rel="noopener" className={buttonClasses('secondary')}>
           <ExternalLink aria-hidden />
-          {t('catalog.editor.viewPublic')}
+          Xem trên website
         </a>
       )}
       {capabilities.transitions.map((transition) => {
@@ -42,7 +41,7 @@ export function ProductStatusActions({
             onClick={() => onTransition(transition)}
           >
             <Icon aria-hidden />
-            {t(`catalog.editor.${transition}`)}
+            {PRODUCT_TRANSITIONS[transition].label}
           </Button>
         )
       })}

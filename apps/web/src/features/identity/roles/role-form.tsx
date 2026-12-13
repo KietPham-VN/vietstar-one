@@ -6,7 +6,6 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
 import { Button, buttonClasses, Input, notify, Panel, PanelBody, PanelHeader, Textarea } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { ChangedElsewhereAlert } from '../../../components/changed-elsewhere'
 import { useEditBaseline } from '../../../lib/edit-baseline'
 import { useCan } from '../../../auth/current-user-context'
@@ -24,7 +23,6 @@ import { RolePermissionsPanel } from './role-permissions-panel'
 
 /** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */
 export function RoleForm({ role }: { role?: Role }) {
-  const { t } = useTranslation()
   const can = useCan()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -63,7 +61,7 @@ export function RoleForm({ role }: { role?: Role }) {
         } catch {
           return
         }
-        notify.success(t('roles.editor.created'))
+        notify.success('Đã tạo vai trò.')
         await refresh()
         await (roleId ? navigate({ to: '/admin/roles/$roleId', params: { roleId } }) : navigate({ to: '/admin/roles' }))
         return
@@ -73,7 +71,7 @@ export function RoleForm({ role }: { role?: Role }) {
       } catch {
         return
       }
-      notify.success(t('roles.editor.saved'))
+      notify.success('Đã lưu vai trò.')
       await refresh()
     },
   })
@@ -92,7 +90,10 @@ export function RoleForm({ role }: { role?: Role }) {
     await navigate({ to: '/admin/roles' })
   }
 
-  const extra = extraPermissionCodes(role?.permissionCodes ?? [], catalog.data?.permissions.map((p) => p.code))
+  const extra = extraPermissionCodes(
+    role?.permissionCodes ?? [],
+    catalog.data?.permissions.map((p) => p.code),
+  )
 
   return (
     <form
@@ -108,11 +109,11 @@ export function RoleForm({ role }: { role?: Role }) {
       {mutationError && <ErrorAlert error={mutationError} />}
 
       <Panel>
-        <PanelHeader title={t('ui.roles.details')} />
+        <PanelHeader title="Thông tin vai trò" />
         <PanelBody className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <form.Field name="name" validators={{ onBlur: ({ value }) => requiredError(value, t) }}>
+          <form.Field name="name" validators={{ onBlur: ({ value }) => requiredError(value) }}>
             {(field) => (
-              <FormField id="role-name" label={t('fields.name')} required={!readOnly} errors={field.state.meta.errors}>
+              <FormField id="role-name" label="Tên" required={!readOnly} errors={field.state.meta.errors}>
                 <Input
                   id="role-name"
                   readOnly={readOnly}
@@ -125,7 +126,7 @@ export function RoleForm({ role }: { role?: Role }) {
           </form.Field>
           <form.Field name="description">
             {(field) => (
-              <FormField id="role-description" label={t('fields.description')}>
+              <FormField id="role-description" label="Mô tả">
                 <Textarea
                   id="role-description"
                   rows={2}
@@ -142,26 +143,19 @@ export function RoleForm({ role }: { role?: Role }) {
 
       <form.Field name="permissionCodes">
         {(field) => (
-          <RolePermissionsPanel
-            catalog={catalog}
-            role={role}
-            extra={extra}
-            value={field.state.value}
-            readOnly={readOnly}
-            onChange={field.handleChange}
-          />
+          <RolePermissionsPanel catalog={catalog} role={role} extra={extra} value={field.state.value} readOnly={readOnly} onChange={field.handleChange} />
         )}
       </form.Field>
 
       {!readOnly && (
         <div className="flex justify-end gap-2">
           <Link to="/admin/roles" className={buttonClasses('secondary')}>
-            {t('common.cancel')}
+            Hủy
           </Link>
           <form.Subscribe selector={(s) => s.isSubmitting}>
             {(isSubmitting) => (
               <Button type="submit" loading={isSubmitting} disabled={catalog.isPending && isNew}>
-                {isNew ? t('roles.editor.create') : t('common.save')}
+                {isNew ? 'Tạo vai trò' : 'Lưu'}
               </Button>
             )}
           </form.Subscribe>
@@ -173,9 +167,9 @@ export function RoleForm({ role }: { role?: Role }) {
           open={deleting.target !== null}
           onClose={deleting.close}
           mutation={remove}
-          title={t('roles.editor.deleteTitle')}
-          description={t('roles.editor.deleteBody', { name: role.name })}
-          confirmLabel={t('common.delete')}
+          title="Xóa vai trò?"
+          description={`Vai trò ${role.name} sẽ bị xóa vĩnh viễn. Không thể xóa vai trò đang được gán cho người dùng.`}
+          confirmLabel="Xóa"
           destructive
           onConfirm={() => void confirmRemove()}
         />

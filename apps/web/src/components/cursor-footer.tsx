@@ -1,7 +1,6 @@
 import { Alert, Button, CursorPagination } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import type { CursorPages } from '../lib/cursor-pages'
-import { errorMessageKey } from '../lib/errors'
+import { errorMessage } from '../lib/errors'
 
 /**
  * Table footer for cursor-paginated lists: the pager, plus an inline error
@@ -21,7 +20,6 @@ export function CursorFooter<Page>({
   pageSizeOptions?: readonly number[]
   onPageSizeChange?: (size: number) => void
 }) {
-  const { t } = useTranslation()
   const sizable = onPageSizeChange !== undefined && rowCount > 0
   if (!pages.hasPrevious && !pages.hasNext && !sizable) return null
   return (
@@ -30,14 +28,14 @@ export function CursorFooter<Page>({
         <div className="border-t border-border px-4 py-3">
           <Alert
             tone="error"
-            title={t('ui.pagination.nextFailed')}
+            title="Không tải được trang tiếp theo"
             action={
               <Button variant="secondary" size="sm" loading={pages.busy} onClick={() => void pages.next()}>
-                {t('common.retry')}
+                Thử lại
               </Button>
             }
           >
-            {t(errorMessageKey(pages.nextError))}
+            {errorMessage(pages.nextError)}
           </Alert>
         </div>
       )}
@@ -52,10 +50,10 @@ export function CursorFooter<Page>({
         pageSizeOptions={pageSizeOptions}
         onPageSizeChange={onPageSizeChange}
         labels={{
-          page: t('ui.pagination.page'),
-          previous: t('ui.pagination.previous'),
-          next: t('ui.pagination.next'),
-          rowsPerPage: t('ui.pagination.rowsPerPage'),
+          page: 'Trang',
+          previous: 'Trước',
+          next: 'Sau',
+          rowsPerPage: 'Số dòng mỗi trang',
         }}
       />
     </>

@@ -6,7 +6,6 @@ import type { SiteContact } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { SiteSettingsService } from '@vietstar/api-client/catalog/site'
 import { Button, Input, notify, PageHeader, Panel, PanelBody, PanelHeader, Textarea } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { ChangedElsewhereAlert } from '../../../components/changed-elsewhere'
 import { useEditBaseline } from '../../../lib/edit-baseline'
 import { ErrorAlert } from '../../../components/error-alert'
@@ -17,23 +16,26 @@ import { invalidateServices } from '../../../lib/invalidate'
 import { isContactEmail, isContactPhone, isMapUrl } from '../../../lib/validation'
 
 export function SiteContactPage(): JSX.Element {
-  const { t } = useTranslation()
   const query = useQuery(PublicCatalogService.method.getSiteContact, {})
   const contact = query.data?.contact
   return (
     <div className="max-w-3xl">
-      <PageHeader title={t('catalog.site.title')} description={t('catalog.site.description')} />
+      <PageHeader
+        title="Thông tin liên hệ"
+        description="Thông tin hiển thị ở trang Liên hệ và chân trang của website công khai. Trường để trống sẽ không hiển thị."
+      />
       <QueryState query={query}>{contact && <ContactForm contact={contact} />}</QueryState>
     </div>
   )
 }
 
 function ContactForm({ contact }: { contact: SiteContact }) {
-  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const save = useMutation(SiteSettingsService.method.updateSiteContact)
-  const max = (limit: number) => ({ value }: { value: string }) =>
-    [...value.trim()].length > limit ? t('catalog.validation.tooLong', { max: limit }) : undefined
+  const max =
+    (limit: number) =>
+    ({ value }: { value: string }) =>
+      [...value.trim()].length > limit ? `Tối đa ${limit} ký tự.` : undefined
 
   const saved = {
     companyName: contact.companyName,
@@ -59,7 +61,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
           mapUrl: value.mapUrl.trim(),
           zaloPhone: value.zaloPhone.trim(),
         })
-        notify.success(t('catalog.site.saved'))
+        notify.success('Đã lưu thông tin liên hệ.')
         await invalidateServices(queryClient, PublicCatalogService)
       } catch {
         // Shown above the form.
@@ -72,8 +74,8 @@ function ContactForm({ contact }: { contact: SiteContact }) {
   return (
     <Panel>
       <PanelHeader
-        title={t('catalog.site.title')}
-        description={`${t('catalog.site.lastUpdated')}: ${contact.updatedAt ? formatTimestamp(contact.updatedAt, i18n.language) : t('catalog.site.never')}`}
+        title="Thông tin liên hệ"
+        description={`${'Cập nhật lần cuối'}: ${contact.updatedAt ? formatTimestamp(contact.updatedAt) : 'Chưa được thiết lập'}`}
       />
       <form
         noValidate
@@ -88,17 +90,25 @@ function ContactForm({ contact }: { contact: SiteContact }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <form.Field name="companyName" validators={{ onBlur: max(200) }}>
               {(field) => (
-                <FormField id="site-company" label={t('catalog.site.companyName')} errors={field.state.meta.errors} className="sm:col-span-2">
-                  <Input id="site-company" maxLength={200} value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} />
+                <FormField id="site-company" label="Tên đơn vị" errors={field.state.meta.errors} className="sm:col-span-2">
+                  <Input
+                    id="site-company"
+                    maxLength={200}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  />
                 </FormField>
               )}
             </form.Field>
             <form.Field
               name="phone"
-              validators={{ onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
+              validators={{
+                onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -'),
+              }}
             >
               {(field) => (
-                <FormField id="site-phone" label={t('catalog.site.phone')} errors={field.state.meta.errors}>
+                <FormField id="site-phone" label="Điện thoại" errors={field.state.meta.errors}>
                   <Input
                     id="site-phone"
                     type="tel"
@@ -114,10 +124,17 @@ function ContactForm({ contact }: { contact: SiteContact }) {
             </form.Field>
             <form.Field
               name="zaloPhone"
-              validators={{ onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
+              validators={{
+                onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -'),
+              }}
             >
               {(field) => (
-                <FormField id="site-zalo" label={t('catalog.site.zaloPhone')} hint={t('catalog.site.zaloPhoneHint')} errors={field.state.meta.errors}>
+                <FormField
+                  id="site-zalo"
+                  label="Số Zalo"
+                  hint="Số điện thoại đã đăng ký Zalo. Website hiển thị nút “Nhắn Zalo” khi có số này."
+                  errors={field.state.meta.errors}
+                >
                   <Input
                     id="site-zalo"
                     type="tel"
@@ -131,9 +148,9 @@ function ContactForm({ contact }: { contact: SiteContact }) {
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="email" validators={{ onBlur: ({ value }) => (isContactEmail(value) ? undefined : t('validation.email')) }}>
+            <form.Field name="email" validators={{ onBlur: ({ value }) => (isContactEmail(value) ? undefined : 'Địa chỉ email không hợp lệ.') }}>
               {(field) => (
-                <FormField id="site-email" label={t('catalog.site.email')} errors={field.state.meta.errors}>
+                <FormField id="site-email" label="Email" errors={field.state.meta.errors}>
                   <Input
                     id="site-email"
                     type="email"
@@ -148,15 +165,29 @@ function ContactForm({ contact }: { contact: SiteContact }) {
             </form.Field>
             <form.Field name="address" validators={{ onBlur: max(500) }}>
               {(field) => (
-                <FormField id="site-address" label={t('catalog.site.address')} errors={field.state.meta.errors} className="sm:col-span-2">
-                  <Textarea id="site-address" rows={3} maxLength={500} value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} />
+                <FormField id="site-address" label="Địa chỉ" errors={field.state.meta.errors} className="sm:col-span-2">
+                  <Textarea
+                    id="site-address"
+                    rows={3}
+                    maxLength={500}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  />
                 </FormField>
               )}
             </form.Field>
             <form.Field name="businessHours" validators={{ onBlur: max(200) }}>
               {(field) => (
-                <FormField id="site-hours" label={t('catalog.site.businessHours')} errors={field.state.meta.errors} className="sm:col-span-2">
-                  <Textarea id="site-hours" rows={2} maxLength={200} value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} />
+                <FormField id="site-hours" label="Giờ làm việc" errors={field.state.meta.errors} className="sm:col-span-2">
+                  <Textarea
+                    id="site-hours"
+                    rows={2}
+                    maxLength={200}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  />
                 </FormField>
               )}
             </form.Field>
@@ -165,14 +196,27 @@ function ContactForm({ contact }: { contact: SiteContact }) {
               validators={{
                 onBlur: ({ value }) => {
                   const url = value.trim()
-                  if (url && !url.startsWith('https://')) return t('catalog.site.mapUrlInvalid')
-                  return max(500)({ value }) ?? (isMapUrl(value) ? undefined : t('catalog.site.mapUrlInvalid'))
+                  if (url && !url.startsWith('https://')) return 'Liên kết phải bắt đầu bằng https:// và không chứa khoảng trắng.'
+                  return max(500)({ value }) ?? (isMapUrl(value) ? undefined : 'Liên kết phải bắt đầu bằng https:// và không chứa khoảng trắng.')
                 },
               }}
             >
               {(field) => (
-                <FormField id="site-map" label={t('catalog.site.mapUrl')} hint={t('catalog.site.mapUrlHint')} errors={field.state.meta.errors} className="sm:col-span-2">
-                  <Input id="site-map" type="url" maxLength={500} value={field.state.value} onBlur={field.handleBlur} onChange={(e) => field.handleChange(e.target.value)} />
+                <FormField
+                  id="site-map"
+                  label="Liên kết bản đồ"
+                  hint="Đường dẫn https:// tới bản đồ, ví dụ Google Maps."
+                  errors={field.state.meta.errors}
+                  className="sm:col-span-2"
+                >
+                  <Input
+                    id="site-map"
+                    type="url"
+                    maxLength={500}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  />
                 </FormField>
               )}
             </form.Field>
@@ -180,7 +224,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(submitting) => (
               <Button type="submit" loading={submitting}>
-                {submitting ? t('common.saving') : t('common.save')}
+                {submitting ? 'Đang lưu…' : 'Lưu'}
               </Button>
             )}
           </form.Subscribe>

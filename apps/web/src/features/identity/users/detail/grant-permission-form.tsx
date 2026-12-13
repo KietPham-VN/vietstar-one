@@ -2,7 +2,6 @@ import { useMutation, useQuery } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { Button, NativeSelect, notify } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '../../../../components/error-alert'
 import { FormField } from '../../../../components/form-field'
 import { ScopeFields } from '../../../../components/scope-fields'
@@ -11,7 +10,6 @@ import { GLOBAL_SCOPE, type ScopeValue, toScopeInit } from '../../../../lib/scop
 import { ExpiresField } from './expires-field'
 
 export function GrantPermissionForm({ userId, onGranted }: { userId: string; onGranted: () => Promise<void> }) {
-  const { t } = useTranslation()
   const catalog = useQuery(PermissionService.method.listPermissions, {})
   const grant = useMutation(PermissionService.method.grantPermission)
 
@@ -29,7 +27,7 @@ export function GrantPermissionForm({ userId, onGranted }: { userId: string; onG
         return
       }
       formApi.reset()
-      notify.success(t('users.grants.granted'))
+      notify.success('Đã cấp quyền.')
       await onGranted()
     },
   })
@@ -43,13 +41,13 @@ export function GrantPermissionForm({ userId, onGranted }: { userId: string; onG
         void form.handleSubmit()
       }}
     >
-      <h3 className="text-headline-sm text-foreground">{t('users.grants.grant')}</h3>
+      <h3 className="text-headline-sm text-foreground">Cấp quyền</h3>
       {grant.error && <ErrorAlert error={grant.error} />}
       {catalog.isError && <ErrorAlert error={catalog.error} />}
       <div className="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
-        <form.Field name="code" validators={{ onSubmit: ({ value }) => (value ? undefined : t('validation.required')) }}>
+        <form.Field name="code" validators={{ onSubmit: ({ value }) => (value ? undefined : 'Vui lòng nhập trường này.') }}>
           {(field) => (
-            <FormField id="grant-code" label={t('fields.permission')} required errors={field.state.meta.errors}>
+            <FormField id="grant-code" label="Quyền" required errors={field.state.meta.errors}>
               <NativeSelect
                 id="grant-code"
                 className="font-mono"
@@ -57,7 +55,7 @@ export function GrantPermissionForm({ userId, onGranted }: { userId: string; onG
                 disabled={catalog.isPending}
                 onChange={(e) => field.handleChange(e.target.value)}
               >
-                <option value="">{t('users.grants.selectPermission')}</option>
+                <option value="">Chọn quyền</option>
                 {catalog.data?.permissions.map((permission) => (
                   <option key={permission.code} value={permission.code}>
                     {permission.code}
@@ -67,16 +65,12 @@ export function GrantPermissionForm({ userId, onGranted }: { userId: string; onG
             </FormField>
           )}
         </form.Field>
-        <form.Field name="scope">
-          {(field) => <ScopeFields idPrefix="grant" value={field.state.value} onChange={field.handleChange} />}
-        </form.Field>
-        <form.Field name="expiresAt">
-          {(field) => <ExpiresField id="grant-expires" value={field.state.value} onChange={field.handleChange} />}
-        </form.Field>
+        <form.Field name="scope">{(field) => <ScopeFields idPrefix="grant" value={field.state.value} onChange={field.handleChange} />}</form.Field>
+        <form.Field name="expiresAt">{(field) => <ExpiresField id="grant-expires" value={field.state.value} onChange={field.handleChange} />}</form.Field>
         <form.Subscribe selector={(s) => s.isSubmitting}>
           {(isSubmitting) => (
             <Button type="submit" className="md:mt-[22px]" loading={isSubmitting}>
-              {t('users.grants.grant')}
+              Cấp quyền
             </Button>
           )}
         </form.Subscribe>

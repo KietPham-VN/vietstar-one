@@ -1,8 +1,7 @@
 import { type EffectivePermission, GrantSource, type Scope, ScopeKind, UserStatus } from '@vietstar/api-client/identity'
 import { type AppColumns, Badge, type BadgeTone, Code, createAppColumnHelper, DataTable, EmptyState } from '@vietstar/ui'
 import { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
-import { scopeKindKey, sourceKey, statusKey } from '../lib/labels'
+import { scopeKindLabel, grantSourceLabel, userStatusLabel } from '../lib/labels'
 import { Expiry } from './date-time'
 
 const statusTone: Record<UserStatus, BadgeTone> = {
@@ -13,31 +12,28 @@ const statusTone: Record<UserStatus, BadgeTone> = {
 }
 
 export function StatusBadge({ status }: { status: UserStatus }) {
-  const { t } = useTranslation()
   return (
     <Badge dot tone={statusTone[status] ?? 'neutral'}>
-      {t(statusKey(status))}
+      {userStatusLabel(status)}
     </Badge>
   )
 }
 
 export function ScopeLabel({ scope }: { scope: Scope | undefined }) {
-  const { t } = useTranslation()
   const kind = scope?.kind ?? ScopeKind.UNSPECIFIED
   const target = [scope?.resourceType, scope?.resourceId].filter(Boolean).join(':')
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <Badge variant="outline">{t(scopeKindKey(kind))}</Badge>
+      <Badge variant="outline">{scopeKindLabel(kind)}</Badge>
       {target && <Code className="text-muted">{target}</Code>}
     </span>
   )
 }
 
 export function SourceBadge({ source, name }: { source: GrantSource; name?: string }) {
-  const { t } = useTranslation()
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <Badge tone={source === GrantSource.ROLE ? 'primary' : 'info'}>{t(sourceKey(source))}</Badge>
+      <Badge tone={source === GrantSource.ROLE ? 'primary' : 'info'}>{grantSourceLabel(source)}</Badge>
       {name && <span className="text-body-sm text-muted">{name}</span>}
     </span>
   )
@@ -62,35 +58,34 @@ export function EffectivePermissionsTable({
   /** Pass `rounded-none border-0` when the table fills a Panel. */
   className?: string
 }) {
-  const { t } = useTranslation()
   const columns: AppColumns<EffectivePermission> = useMemo(
     () =>
       permissionHelper.columns([
         permissionHelper.accessor('code', {
-          header: () => t('fields.permission'),
+          header: () => 'Quyền',
           cell: (info) => <Code>{info.getValue()}</Code>,
         }),
         permissionHelper.display({
           id: 'source',
-          header: () => t('fields.source'),
+          header: () => 'Nguồn',
           cell: (info) => <SourceBadge source={info.row.original.source} name={info.row.original.sourceName} />,
         }),
         permissionHelper.display({
           id: 'scope',
-          header: () => t('scope.label'),
+          header: () => 'Phạm vi',
           cell: (info) => <ScopeLabel scope={info.row.original.scope} />,
         }),
         permissionHelper.display({
           id: 'expiresAt',
-          header: () => t('fields.expiresAt'),
+          header: () => 'Hết hạn',
           cell: (info) => <Expiry value={info.row.original.expiresAt} />,
         }),
       ]),
-    [t],
+    [],
   )
   return (
     <DataTable
-      label={label ?? t('profile.effectivePermissions')}
+      label={label ?? 'Quyền hiệu lực'}
       columns={columns}
       data={permissions}
       getRowId={effectivePermissionId}

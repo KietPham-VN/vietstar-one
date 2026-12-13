@@ -1,42 +1,42 @@
 import { GrantSource, ScopeKind, UserStatus } from '@vietstar/api-client/identity'
 
-// Translation keys for protobuf enum values.
+// Vietnamese labels for protobuf enum values.
 
-export function statusKey(status: UserStatus) {
+export function userStatusLabel(status: UserStatus) {
   switch (status) {
     case UserStatus.PENDING_ACTIVATION:
-      return 'status.pending' as const
+      return 'Chờ kích hoạt' as const
     case UserStatus.ACTIVE:
-      return 'status.active' as const
+      return 'Đang hoạt động' as const
     case UserStatus.DISABLED:
-      return 'status.disabled' as const
+      return 'Đã vô hiệu hóa' as const
     default:
-      return 'status.unspecified' as const
+      return 'Không xác định' as const
   }
 }
 
-export function scopeKindKey(kind: ScopeKind) {
+export function scopeKindLabel(kind: ScopeKind) {
   switch (kind) {
     case ScopeKind.GLOBAL:
-      return 'scope.global' as const
+      return 'Toàn hệ thống' as const
     case ScopeKind.BRANCH:
-      return 'scope.branch' as const
+      return 'Chi nhánh' as const
     case ScopeKind.WAREHOUSE:
-      return 'scope.warehouse' as const
+      return 'Kho' as const
     case ScopeKind.RESOURCE:
-      return 'scope.resource' as const
+      return 'Tài nguyên' as const
     default:
-      return 'scope.unspecified' as const
+      return 'Không xác định' as const
   }
 }
 
-export function sourceKey(source: GrantSource) {
+export function grantSourceLabel(source: GrantSource) {
   switch (source) {
     case GrantSource.ROLE:
-      return 'source.role' as const
+      return 'Vai trò' as const
     case GrantSource.DIRECT:
-      return 'source.direct' as const
+      return 'Cấp trực tiếp' as const
     default:
-      return 'source.unspecified' as const
+      return 'Không xác định' as const
   }
 }

@@ -5,7 +5,6 @@ import { Link, useParams } from '@tanstack/react-router'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { EmptyState, Panel } from '@vietstar/ui'
 import { ArrowLeft } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { ContactActions } from '../../components/catalog/contact-actions'
 import { ProductDetail } from '../../components/catalog/product-detail'
 import { ErrorState, LoadingState } from '../../components/states'
@@ -15,7 +14,6 @@ import { useSiteContact } from './use-site-contact'
 import { useSiteName } from './site-meta'
 
 export function ProductPage(): JSX.Element {
-  const { t } = useTranslation()
   const { slug } = useParams({ from: '/_site/products/$slug' })
   const query = useQuery(PublicCatalogService.method.getPublishedProduct, { slug })
   const product = query.data?.product
@@ -31,7 +29,7 @@ export function ProductPage(): JSX.Element {
           image: product.images[0]?.displayUrl,
         }
       : notFound
-        ? { title: `${t('site.product.notFoundTitle')} | ${site}`, description: t('site.product.notFoundBody'), canonicalPath: null }
+        ? { title: `${'Không tìm thấy sản phẩm'} | ${site}`, description: 'Sản phẩm không tồn tại hoặc đã ngừng hiển thị.', canonicalPath: null }
         : null,
   )
   const contact = useSiteContact().data?.contact
@@ -39,7 +37,7 @@ export function ProductPage(): JSX.Element {
   const back = (
     <Link to="/products" className="inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline">
       <ArrowLeft aria-hidden className="size-4" />
-      {t('site.product.back')}
+      Quay lại danh mục
     </Link>
   )
 
@@ -48,10 +46,7 @@ export function ProductPage(): JSX.Element {
   else if (notFound) {
     body = (
       <Panel>
-        <EmptyState
-          title={<h1 className="text-headline-md">{t('site.product.notFoundTitle')}</h1>}
-          description={t('site.product.notFoundBody')}
-        />
+        <EmptyState title={<h1 className="text-headline-md">Không tìm thấy sản phẩm</h1>} description="Sản phẩm không tồn tại hoặc đã ngừng hiển thị." />
       </Panel>
     )
   } else if (query.isError || !product) body = <ErrorState error={query.error} onRetry={() => void query.refetch()} />
@@ -62,12 +57,12 @@ export function ProductPage(): JSX.Element {
           product={product}
           actions={
             <div className="space-y-2">
-              <p className="text-label-lg text-foreground">{t('site.product.contactPrompt')}</p>
+              <p className="text-label-lg text-foreground">Liên hệ để được tư vấn và báo giá</p>
               {/* On phones the same actions sit in the bar at the bottom. */}
               <ContactActions contact={contact} className="hidden sm:flex" />
               {(contact?.phone || contact?.zaloPhone) && (
                 <Link to="/contact" className="inline-block text-label-lg text-primary underline-offset-2 hover:underline">
-                  {t('site.product.enquire')}
+                  Liên hệ về sản phẩm này
                 </Link>
               )}
             </div>

@@ -1,11 +1,10 @@
+import { CATEGORY_LABELS, CONDITION_LABELS, PRODUCT_STATUS_LABELS } from './catalog-labels'
 import { ProductCategory, ProductCondition, ProductStatus, type SiteContact } from '@vietstar/api-client/catalog'
-import type { TFunction } from 'i18next'
 import { CATEGORY_KEYS, type CategoryCode, CONDITION_KEYS, type ConditionCode, STATUS_KEYS, type StatusCode } from './catalog-codes'
-import { localeFor } from './format'
 
 export type { CategoryCode, ConditionCode, StatusCode }
 
-/** URL and translation codes for the protobuf enums (matching the server's codes). */
+/** URL codes for the protobuf enums (matching the server's codes). */
 export const CATEGORY_CODES = {
   espresso_machine: ProductCategory.ESPRESSO_MACHINE,
   grinder: ProductCategory.GRINDER,
@@ -42,22 +41,22 @@ export function conditionCode(value: ProductCondition): ConditionCode | undefine
   return codeOf(CONDITION_CODES, value)
 }
 
-export function categoryLabel(value: ProductCategory, t: TFunction): string {
-  return t(`catalog.category.${categoryCode(value) ?? 'unspecified'}`)
+export function categoryLabel(value: ProductCategory): string {
+  return CATEGORY_LABELS[categoryCode(value) ?? 'unspecified']
 }
 
-export function conditionLabel(value: ProductCondition, t: TFunction): string {
-  return t(`catalog.condition.${conditionCode(value) ?? 'unspecified'}`)
+export function conditionLabel(value: ProductCondition): string {
+  return CONDITION_LABELS[conditionCode(value) ?? 'unspecified']
 }
 
-export function statusLabel(value: ProductStatus, t: TFunction): string {
-  return t(`catalog.status.${codeOf(STATUS_CODES, value) ?? 'unspecified'}`)
+export function statusLabel(value: ProductStatus): string {
+  return PRODUCT_STATUS_LABELS[codeOf(STATUS_CODES, value) ?? 'unspecified']
 }
 
 /** `12.500.000 ₫`, or the "price on request" text when no price is set. */
-export function formatPrice(price: bigint | undefined, language: string, t: TFunction): string {
-  if (price === undefined) return t('site.product.priceOnRequest')
-  return new Intl.NumberFormat(localeFor(language), { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(price)
+export function formatPrice(price: bigint | undefined): string {
+  if (price === undefined) return 'Liên hệ báo giá'
+  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(price)
 }
 
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -97,9 +96,7 @@ export function paragraphs(text: string): string[] {
 }
 
 export function hasContact(contact: SiteContact | undefined): contact is SiteContact {
-  return Boolean(
-    contact && (contact.companyName || contact.phone || contact.zaloPhone || contact.email || contact.address || contact.businessHours),
-  )
+  return Boolean(contact && (contact.companyName || contact.phone || contact.zaloPhone || contact.email || contact.address || contact.businessHours))
 }
 
 /** `tel:` link for a phone number as staff typed it. */

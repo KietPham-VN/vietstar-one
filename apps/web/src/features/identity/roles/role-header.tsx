@@ -1,11 +1,9 @@
 import type { Role } from '@vietstar/api-client/identity/roles'
 import { Alert, Badge, Button, PageHeader } from '@vietstar/ui'
 import { Lock, Trash2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 
 /** An existing role's title, system or custom badge, delete action and the system-role notice. */
 export function RoleHeader({ role, onDelete }: { role: Role; onDelete?: () => void }) {
-  const { t } = useTranslation()
   return (
     <>
       <PageHeader
@@ -14,10 +12,10 @@ export function RoleHeader({ role, onDelete }: { role: Role; onDelete?: () => vo
           role.system ? (
             <Badge tone="info">
               <Lock aria-hidden className="size-3" />
-              {t('roles.systemBadge')}
+              Vai trò hệ thống
             </Badge>
           ) : (
-            <Badge>{t('ui.roles.custom')}</Badge>
+            <Badge>Tùy chỉnh</Badge>
           )
         }
         description={role.description || undefined}
@@ -25,14 +23,14 @@ export function RoleHeader({ role, onDelete }: { role: Role; onDelete?: () => vo
           onDelete && (
             <Button variant="destructive-outline" onClick={onDelete}>
               <Trash2 aria-hidden />
-              {t('common.delete')}
+              Xóa
             </Button>
           )
         }
       />
       {role.system && (
-        <Alert tone="info" title={t('roles.systemBadge')}>
-          {t('roles.editor.systemReadOnly')}
+        <Alert tone="info" title="Vai trò hệ thống">
+          Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa.
         </Alert>
       )}
     </>

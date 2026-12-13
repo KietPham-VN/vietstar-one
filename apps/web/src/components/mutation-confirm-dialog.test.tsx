@@ -1,7 +1,6 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { vi as viText } from '../i18n/vi'
 import { MutationConfirmDialog } from './mutation-confirm-dialog'
 import { useConfirmTarget } from './use-confirm-target'
 
@@ -28,7 +27,7 @@ describe('MutationConfirmDialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce()
     expect(reset).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: viText.common.cancel }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
     expect(reset).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
   })

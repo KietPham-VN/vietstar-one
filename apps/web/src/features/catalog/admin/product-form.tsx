@@ -1,8 +1,8 @@
+import { CATEGORY_LABELS, CONDITION_LABELS } from '../../../lib/catalog-labels'
 import { useForm } from '@tanstack/react-form'
 import { Button, Input, NativeSelect, Panel, PanelBody, PanelHeader, Textarea } from '@vietstar/ui'
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { useEditBaseline } from '../../../lib/edit-baseline'
 import { ChangedElsewhereAlert } from '../../../components/changed-elsewhere'
 import { CATEGORY_LIST, type CategoryCode, CONDITION_LIST, type ConditionCode, slugify } from '../../../lib/catalog'
@@ -35,7 +35,6 @@ export function ProductForm({
   /** Version of the product being edited; omitted for a new product. */
   version?: bigint
 }) {
-  const { t } = useTranslation()
   const slugEdited = useRef(!autoSlug)
   const form = useForm({
     defaultValues: initial,
@@ -56,12 +55,12 @@ export function ProductForm({
       {error}
       <ChangedElsewhereAlert baseline={baseline} />
       <Panel>
-        <PanelHeader title={t('catalog.editor.tabDetails')} />
+        <PanelHeader title="Thông tin" />
         <PanelBody className="space-y-4">
           <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
-            <form.Field name="name" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.name, t, true) }}>
+            <form.Field name="name" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.name, true) }}>
               {(field) => (
-                <FormField id="product-name" label={t('catalog.fields.name')} required errors={field.state.meta.errors}>
+                <FormField id="product-name" label="Tên sản phẩm" required errors={field.state.meta.errors}>
                   <Input
                     id="product-name"
                     maxLength={PRODUCT_LIMITS.name}
@@ -75,16 +74,13 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field
-              name="slug"
-              validators={{ onBlur: ({ value }) => slugError(value, t) }}
-            >
+            <form.Field name="slug" validators={{ onBlur: ({ value }) => slugError(value) }}>
               {(field) => (
                 <FormField
                   id="product-slug"
-                  label={t('catalog.fields.slug')}
+                  label="Đường dẫn (slug)"
                   required
-                  hint={t('catalog.fields.slugHint')}
+                  hint="Chữ thường không dấu, số và dấu gạch ngang. Ví dụ: may-pha-la-marzocco-linea-mini"
                   errors={field.state.meta.errors}
                 >
                   <Input
@@ -103,9 +99,9 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="brand" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.brand, t) }}>
+            <form.Field name="brand" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.brand) }}>
               {(field) => (
-                <FormField id="product-brand" label={t('catalog.fields.brand')} errors={field.state.meta.errors}>
+                <FormField id="product-brand" label="Thương hiệu" errors={field.state.meta.errors}>
                   <Input
                     id="product-brand"
                     maxLength={PRODUCT_LIMITS.brand}
@@ -116,9 +112,9 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="model" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.model, t) }}>
+            <form.Field name="model" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.model) }}>
               {(field) => (
-                <FormField id="product-model" label={t('catalog.fields.model')} errors={field.state.meta.errors}>
+                <FormField id="product-model" label="Model" errors={field.state.meta.errors}>
                   <Input
                     id="product-model"
                     maxLength={PRODUCT_LIMITS.model}
@@ -129,48 +125,37 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="category" validators={{ onSubmit: ({ value }) => choiceError(value, t) }}>
+            <form.Field name="category" validators={{ onSubmit: ({ value }) => choiceError(value) }}>
               {(field) => (
-                <FormField id="product-category" label={t('catalog.fields.category')} required errors={field.state.meta.errors}>
-                  <NativeSelect
-                    id="product-category"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value as CategoryCode | '')}
-                  >
-                    <option value="">{t('catalog.fields.choose')}</option>
+                <FormField id="product-category" label="Nhóm sản phẩm" required errors={field.state.meta.errors}>
+                  <NativeSelect id="product-category" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as CategoryCode | '')}>
+                    <option value="">Chọn…</option>
                     {CATEGORY_LIST.map((code) => (
                       <option key={code} value={code}>
-                        {t(`catalog.category.${code}`)}
+                        {CATEGORY_LABELS[code]}
                       </option>
                     ))}
                   </NativeSelect>
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="condition" validators={{ onSubmit: ({ value }) => choiceError(value, t) }}>
+            <form.Field name="condition" validators={{ onSubmit: ({ value }) => choiceError(value) }}>
               {(field) => (
-                <FormField id="product-condition" label={t('catalog.fields.condition')} required errors={field.state.meta.errors}>
-                  <NativeSelect
-                    id="product-condition"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value as ConditionCode | '')}
-                  >
-                    <option value="">{t('catalog.fields.choose')}</option>
+                <FormField id="product-condition" label="Tình trạng" required errors={field.state.meta.errors}>
+                  <NativeSelect id="product-condition" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as ConditionCode | '')}>
+                    <option value="">Chọn…</option>
                     {CONDITION_LIST.map((code) => (
                       <option key={code} value={code}>
-                        {t(`catalog.condition.${code}`)}
+                        {CONDITION_LABELS[code]}
                       </option>
                     ))}
                   </NativeSelect>
                 </FormField>
               )}
             </form.Field>
-            <form.Field
-              name="price"
-              validators={{ onBlur: ({ value }) => priceError(value, t) }}
-            >
+            <form.Field name="price" validators={{ onBlur: ({ value }) => priceError(value) }}>
               {(field) => (
-                <FormField id="product-price" label={t('catalog.fields.price')} hint={t('catalog.fields.priceHint')} errors={field.state.meta.errors}>
+                <FormField id="product-price" label="Giá tham khảo (VND)" hint="Để trống để hiển thị “Liên hệ báo giá”." errors={field.state.meta.errors}>
                   <Input
                     id="product-price"
                     inputMode="numeric"
@@ -183,12 +168,12 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="summary" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.summary, t) }}>
+            <form.Field name="summary" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.summary) }}>
               {(field) => (
                 <FormField
                   id="product-summary"
-                  label={t('catalog.fields.summary')}
-                  hint={t('catalog.fields.summaryHint')}
+                  label="Tóm tắt"
+                  hint="Hiển thị trong danh mục, tối đa 300 ký tự."
                   errors={field.state.meta.errors}
                   className="sm:col-span-2"
                 >
@@ -203,12 +188,12 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="description" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.description, t) }}>
+            <form.Field name="description" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.description) }}>
               {(field) => (
                 <FormField
                   id="product-description"
-                  label={t('catalog.fields.description')}
-                  hint={t('catalog.fields.descriptionHint')}
+                  label="Mô tả chi tiết"
+                  hint="Văn bản thuần; để một dòng trống giữa các đoạn."
                   errors={field.state.meta.errors}
                   className="sm:col-span-2"
                 >
@@ -228,22 +213,18 @@ export function ProductForm({
       </Panel>
 
       <Panel>
-        <PanelHeader title={t('catalog.fields.specifications')} />
+        <PanelHeader title="Thông số kỹ thuật" />
         <PanelBody>
-          <form.Field
-            name="specifications"
-            mode="array"
-            validators={{ onSubmit: ({ value }) => specificationsError(value, t) }}
-          >
+          <form.Field name="specifications" mode="array" validators={{ onSubmit: ({ value }) => specificationsError(value) }}>
             {(field) => (
               <fieldset disabled={disabled} className="space-y-3">
-                <legend className="sr-only">{t('catalog.fields.specifications')}</legend>
-                {field.state.value.length === 0 && <p className="text-body-md text-muted">{t('catalog.fields.noSpecs')}</p>}
+                <legend className="sr-only">Thông số kỹ thuật</legend>
+                {field.state.value.length === 0 && <p className="text-body-md text-muted">Chưa có thông số nào.</p>}
                 {field.state.value.map((_, index) => (
                   <div key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-end gap-2">
                     <form.Field name={`specifications[${index}].label`}>
                       {(sub) => (
-                        <FormField id={`spec-label-${index}`} label={`${t('catalog.fields.specLabel')} ${index + 1}`}>
+                        <FormField id={`spec-label-${index}`} label={`${'Thông số'} ${index + 1}`}>
                           <Input
                             id={`spec-label-${index}`}
                             maxLength={PRODUCT_LIMITS.specLabel}
@@ -255,7 +236,7 @@ export function ProductForm({
                     </form.Field>
                     <form.Field name={`specifications[${index}].value`}>
                       {(sub) => (
-                        <FormField id={`spec-value-${index}`} label={t('catalog.fields.specValue')}>
+                        <FormField id={`spec-value-${index}`} label="Giá trị">
                           <Input
                             id={`spec-value-${index}`}
                             maxLength={PRODUCT_LIMITS.specValue}
@@ -265,13 +246,7 @@ export function ProductForm({
                         </FormField>
                       )}
                     </form.Field>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-md"
-                      aria-label={t('catalog.fields.removeSpec', { index: index + 1 })}
-                      onClick={() => field.removeValue(index)}
-                    >
+                    <Button type="button" variant="ghost" size="icon-md" aria-label={`Xóa thông số ${index + 1}`} onClick={() => field.removeValue(index)}>
                       <Trash2 aria-hidden />
                     </Button>
                   </div>
@@ -284,7 +259,7 @@ export function ProductForm({
                 {field.state.value.length < MAX_SPECIFICATIONS && (
                   <Button type="button" variant="secondary" size="sm" onClick={() => field.pushValue({ label: '', value: '' })}>
                     <Plus aria-hidden />
-                    {t('catalog.fields.addSpec')}
+                    Thêm thông số
                   </Button>
                 )}
               </fieldset>

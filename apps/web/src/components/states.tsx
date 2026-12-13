@@ -8,26 +8,23 @@ import {
   TableSkeleton,
 } from '@vietstar/ui'
 import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { errorMessageKey, hasCode } from '../lib/errors'
+import { errorMessage, hasCode } from '../lib/errors'
 
 export function LoadingState({ label }: { label?: string }) {
-  const { t } = useTranslation()
-  return <UiLoadingState label={label ?? t('common.loading')} />
+  return <UiLoadingState label={label ?? 'Đang tải…'} />
 }
 
 /** 403 state. `compact` hides the navigation action when shown inside a panel. */
 export function PermissionDeniedState({ compact, code }: { compact?: boolean; code?: string }) {
-  const { t } = useTranslation()
   return (
     <UiPermissionDeniedState
-      title={t('states.permissionDeniedTitle')}
-      description={t('states.permissionDeniedBody')}
+      title="Không có quyền truy cập"
+      description="Tài khoản của bạn không được cấp quyền xem nội dung này. Hãy liên hệ quản trị viên nếu bạn cần quyền truy cập."
       code={code}
       action={
         !compact && (
           <Link to="/dashboard" className={buttonClasses('secondary', 'sm')}>
-            {t('states.goHome')}
+            Về trang tổng quan
           </Link>
         )
       }
@@ -37,16 +34,8 @@ export function PermissionDeniedState({ compact, code }: { compact?: boolean; co
 
 /** Error state for failed loads; PermissionDenied gets its own dedicated state. */
 export function ErrorState({ error, onRetry, compact }: { error: unknown; onRetry?: () => void; compact?: boolean }) {
-  const { t } = useTranslation()
   if (hasCode(error, Code.PermissionDenied)) return <PermissionDeniedState compact={compact} />
-  return (
-    <UiErrorState
-      title={t('states.errorTitle')}
-      description={t(errorMessageKey(error))}
-      retryLabel={t('common.retry')}
-      onRetry={onRetry}
-    />
-  )
+  return <UiErrorState title="Không thể tải dữ liệu" description={errorMessage(error)} retryLabel="Thử lại" onRetry={onRetry} />
 }
 
 interface QueryLike {
@@ -76,10 +65,9 @@ export function QueryState({
   /** Shown while pending, in place of the default. */
   loading?: ReactNode
 }) {
-  const { t } = useTranslation()
   if (query.isPending) {
     if (loading) return <>{loading}</>
-    return skeleton ? <TableSkeleton label={t('common.loading')} columns={skeleton.columns} rows={skeleton.rows} /> : <LoadingState />
+    return skeleton ? <TableSkeleton label="Đang tải…" columns={skeleton.columns} rows={skeleton.rows} /> : <LoadingState />
   }
   if (query.isError && !query.isFetchNextPageError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} compact={compact} />
   return <>{children}</>

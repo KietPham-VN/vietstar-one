@@ -1,5 +1,3 @@
-import type { TFunction } from 'i18next'
-
 /** A permission code split into its group (`identity.users`) and action (`read`). */
 export interface ParsedCode {
   code: string
@@ -59,38 +57,38 @@ export function toggleCodes(value: readonly string[], codes: readonly string[], 
   return [...next]
 }
 
-const GROUP_KEYS = {
-  'identity.users': 'ui.groups.users',
-  'identity.roles': 'ui.groups.roles',
-  'identity.permissions': 'ui.groups.permissions',
-  'identity.sessions': 'ui.groups.sessions',
-  'identity.audit': 'ui.groups.audit',
-  'catalog.products': 'ui.groups.catalogProducts',
-  'catalog.photos': 'ui.groups.catalogPhotos',
-  'catalog.site': 'ui.groups.catalogSite',
+const GROUP_LABELS = {
+  'identity.users': 'Người dùng',
+  'identity.roles': 'Vai trò',
+  'identity.permissions': 'Quyền',
+  'identity.sessions': 'Phiên đăng nhập',
+  'identity.audit': 'Nhật ký kiểm tra',
+  'catalog.products': 'Sản phẩm (website)',
+  'catalog.photos': 'Ảnh sản phẩm',
+  'catalog.site': 'Thông tin website',
 } as const
 
-const ACTION_KEYS = {
-  read: 'ui.actions.read',
-  create: 'ui.actions.create',
-  update: 'ui.actions.update',
-  delete: 'ui.actions.delete',
-  disable: 'ui.actions.disable',
-  assign: 'ui.actions.assign',
-  grant: 'ui.actions.grant',
-  revoke: 'ui.actions.revoke',
-  publish: 'ui.actions.publish',
-  archive: 'ui.actions.archive',
-  manage: 'ui.actions.manage',
+const ACTION_LABELS = {
+  read: 'Xem',
+  create: 'Tạo',
+  update: 'Sửa',
+  delete: 'Xóa',
+  disable: 'Khóa / mở khóa',
+  assign: 'Gán',
+  grant: 'Cấp',
+  revoke: 'Thu hồi',
+  publish: 'Hiển thị / ngừng hiển thị',
+  archive: 'Lưu trữ / khôi phục',
+  manage: 'Quản lý',
 } as const
 
-/** Translated group label; codes outside the known catalog show their raw group. */
-export function groupLabel(group: string, t: TFunction): string {
-  const key = GROUP_KEYS[group as keyof typeof GROUP_KEYS]
-  return key ? t(key) : group
+/** Vietnamese group label; codes outside the known catalog show their raw group. */
+export function groupLabel(group: string): string {
+  const label = GROUP_LABELS[group as keyof typeof GROUP_LABELS]
+  return label ?? group
 }
 
-export function actionLabel(action: string, t: TFunction): string {
-  const key = ACTION_KEYS[action as keyof typeof ACTION_KEYS]
-  return key ? t(key) : action
+export function actionLabel(action: string): string {
+  const label = ACTION_LABELS[action as keyof typeof ACTION_LABELS]
+  return label ?? action
 }

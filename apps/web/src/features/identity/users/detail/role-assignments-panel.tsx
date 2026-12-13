@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import { type RoleAssignment, RoleService } from '@vietstar/api-client/identity/roles'
 import { type AppColumns, Button, createAppColumnHelper, DataTable, EmptyState, Panel, PanelHeader } from '@vietstar/ui'
 import { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
 import { useCan } from '../../../../auth/current-user-context'
 import { MutationConfirmDialog } from '../../../../components/mutation-confirm-dialog'
 import { useConfirmTarget } from '../../../../components/use-confirm-target'
@@ -19,7 +18,6 @@ const assignmentHelper = createAppColumnHelper<RoleAssignment>()
 const NO_ASSIGNMENTS: RoleAssignment[] = []
 
 export function RoleAssignmentsPanel({ userId }: { userId: string }) {
-  const { t } = useTranslation()
   const can = useCan()
   const canAssign = can(P.rolesAssign)
   const refresh = useRefreshAccess()
@@ -43,7 +41,7 @@ export function RoleAssignmentsPanel({ userId }: { userId: string }) {
     () =>
       assignmentHelper.columns([
         assignmentHelper.accessor('roleName', {
-          header: () => t('fields.role'),
+          header: () => 'Vai trò',
           cell: (info) => (
             <Link
               to="/admin/roles/$roleId"
@@ -54,41 +52,37 @@ export function RoleAssignmentsPanel({ userId }: { userId: string }) {
             </Link>
           ),
         }),
-        assignmentHelper.display({ id: 'scope', header: () => t('scope.label'), cell: (info) => <ScopeLabel scope={info.row.original.scope} /> }),
-        assignmentHelper.display({ id: 'granted', header: () => t('fields.grantedAt'), cell: (info) => <DateTime value={info.row.original.grantedAt} /> }),
-        assignmentHelper.display({ id: 'expires', header: () => t('fields.expiresAt'), cell: (info) => <Expiry value={info.row.original.expiresAt} /> }),
+        assignmentHelper.display({ id: 'scope', header: () => 'Phạm vi', cell: (info) => <ScopeLabel scope={info.row.original.scope} /> }),
+        assignmentHelper.display({ id: 'granted', header: () => 'Ngày cấp', cell: (info) => <DateTime value={info.row.original.grantedAt} /> }),
+        assignmentHelper.display({ id: 'expires', header: () => 'Hết hạn', cell: (info) => <Expiry value={info.row.original.expiresAt} /> }),
         ...(canAssign
           ? [
               assignmentHelper.display({
                 id: 'actions',
-                header: () => <span className="sr-only">{t('common.actions')}</span>,
+                header: () => <span className="sr-only">Thao tác</span>,
                 meta: { className: 'text-right' },
                 cell: (info) => (
-                  <Button
-                    variant="destructive-outline"
-                    size="sm"
-                    onClick={() => openRemove(info.row.original)}
-                  >
-                    {t('users.assignments.remove')}
+                  <Button variant="destructive-outline" size="sm" onClick={() => openRemove(info.row.original)}>
+                    Gỡ
                   </Button>
                 ),
               }),
             ]
           : []),
       ]),
-    [t, canAssign, openRemove],
+    [canAssign, openRemove],
   )
 
   return (
     <Panel>
-      <PanelHeader title={t('users.assignments.title')} />
+      <PanelHeader title="Vai trò được gán" />
       <QueryState query={assignments} compact skeleton={{ columns: 4, rows: 2 }}>
         <DataTable
-          label={t('users.assignments.title')}
+          label="Vai trò được gán"
           columns={columns}
           data={assignments.data?.assignments ?? NO_ASSIGNMENTS}
           getRowId={(row) => row.id}
-          empty={<EmptyState title={t('users.assignments.empty')} />}
+          empty={<EmptyState title="Người dùng chưa được gán vai trò nào." />}
           className="rounded-none border-0"
         />
       </QueryState>
@@ -101,9 +95,9 @@ export function RoleAssignmentsPanel({ userId }: { userId: string }) {
         open={removing.target !== null}
         onClose={removing.close}
         mutation={remove}
-        title={t('users.assignments.removeTitle')}
-        description={t('users.assignments.removeBody', { role: removing.target?.roleName ?? '' })}
-        confirmLabel={t('users.assignments.remove')}
+        title="Gỡ vai trò?"
+        description={`Người dùng sẽ mất các quyền đến từ vai trò ${removing.target?.roleName ?? ''}.`}
+        confirmLabel="Gỡ"
         destructive
         onConfirm={() => void confirmRemove()}
       />

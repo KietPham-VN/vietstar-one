@@ -3,7 +3,6 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import type { ListPermissionsResponse } from '@vietstar/api-client/identity/permissions'
 import type { Role } from '@vietstar/api-client/identity/roles'
 import { Alert, Badge, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
-import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '../../../components/error-alert'
 import { LoadingState } from '../../../components/states'
 import { hasCode } from '../../../lib/errors'
@@ -28,19 +27,15 @@ export function RolePermissionsPanel({
   readOnly: boolean
   onChange: (codes: string[]) => void
 }) {
-  const { t } = useTranslation()
   return (
     <Panel>
       <PanelHeader
-        title={t('ui.roles.matrix')}
-        description={t('ui.roles.matrixDescription')}
+        title="Ma trận phân quyền"
+        description="Mỗi ô là một mã quyền trong danh mục do máy chủ quản lý. Ô trống nghĩa là thao tác không tồn tại cho nhóm đó."
         actions={
           catalog.data && (
             <Badge tone="primary" className="tabular-nums">
-              {t('ui.roles.selected', {
-                count: value.length,
-                total: catalog.data.permissions.length + extra.length,
-              })}
+              {`Đã chọn ${value.length}/${catalog.data.permissions.length + extra.length} quyền`}
             </Badge>
           )
         }
@@ -49,7 +44,7 @@ export function RolePermissionsPanel({
       {catalog.isError && (
         <PanelBody className="space-y-3">
           {hasCode(catalog.error, RpcCode.PermissionDenied) ? (
-            <Alert tone="warning">{t('roles.editor.catalogDenied')}</Alert>
+            <Alert tone="warning">Bạn không có quyền xem danh mục quyền.</Alert>
           ) : (
             <ErrorAlert error={catalog.error} />
           )}
@@ -66,7 +61,7 @@ export function RolePermissionsPanel({
       )}
       {catalog.data && catalog.data.permissions.length === 0 && (
         <PanelBody>
-          <p className="text-body-md text-muted">{t('roles.editor.noPermissions')}</p>
+          <p className="text-body-md text-muted">Danh mục quyền trống.</p>
         </PanelBody>
       )}
       {catalog.data && catalog.data.permissions.length > 0 && (

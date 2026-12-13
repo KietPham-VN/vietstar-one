@@ -8,7 +8,6 @@ import { SessionService } from '@vietstar/api-client/identity/sessions'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { vi as viText } from '../../../../i18n/vi'
 import { clearCsrfToken } from '../../../../lib/csrf'
 import { P } from '../../../../lib/permissions'
 import { createTestApp, currentUser, renderApp } from '../../../../test/render-app'
@@ -18,7 +17,17 @@ import { createTestApp, currentUser, renderApp } from '../../../../test/render-a
  * profile save, status and session actions, and role assignment removal.
  */
 
-const STAFF = [P.usersRead, P.usersUpdate, P.usersDisable, P.sessionsRevoke, P.rolesRead, P.rolesAssign, P.permissionsRead, P.permissionsGrant, P.permissionsRevoke]
+const STAFF = [
+  P.usersRead,
+  P.usersUpdate,
+  P.usersDisable,
+  P.sessionsRevoke,
+  P.rolesRead,
+  P.rolesAssign,
+  P.permissionsRead,
+  P.permissionsGrant,
+  P.permissionsRevoke,
+]
 const GLOBAL = { kind: ScopeKind.GLOBAL }
 
 function backend(path = '/admin/users/u-2') {
@@ -77,66 +86,62 @@ function backend(path = '/admin/users/u-2') {
   return { app, sent }
 }
 
-const detail = viText.users.detail
-
 describe('user detail page (characterization)', () => {
   beforeEach(() => clearCsrfToken())
 
   it('saves the profile trimmed and lowercased with the expected version', async () => {
     const { app, sent } = backend()
     renderApp(app)
-    const email = await screen.findByLabelText(new RegExp(viText.fields.email))
+    const email = await screen.findByLabelText(new RegExp('Email'))
     fireEvent.change(email, { target: { value: '  Thu.Kho@Example.TEST ' } })
-    fireEvent.change(screen.getByLabelText(new RegExp(viText.fields.displayName)), { target: { value: ' Thủ kho chính ' } })
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: viText.common.save })))
-    expect(await screen.findByText(detail.saved)).toBeInTheDocument()
-    expect(sent.update).toEqual([
-      expect.objectContaining({ userId: 'u-2', expectedVersion: 4n, email: 'thu.kho@example.test', displayName: 'Thủ kho chính' }),
-    ])
+    fireEvent.change(screen.getByLabelText(new RegExp('Tên hiển thị')), { target: { value: ' Thủ kho chính ' } })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu' })))
+    expect(await screen.findByText('Đã lưu thay đổi.')).toBeInTheDocument()
+    expect(sent.update).toEqual([expect.objectContaining({ userId: 'u-2', expectedVersion: 4n, email: 'thu.kho@example.test', displayName: 'Thủ kho chính' })])
   })
 
   it('disables and re-enables the account after confirmation, each with the current version', async () => {
     const { app, sent } = backend()
     renderApp(app)
-    fireEvent.click(await screen.findByRole('button', { name: detail.disable }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Vô hiệu hóa' }))
     let dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText(detail.disableTitle)).toBeInTheDocument()
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: detail.disable })))
+    expect(within(dialog).getByText('Vô hiệu hóa tài khoản?')).toBeInTheDocument()
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Vô hiệu hóa' })))
     expect(sent.disable).toEqual([expect.objectContaining({ userId: 'u-2', expectedVersion: 4n })])
 
-    fireEvent.click(await screen.findByRole('button', { name: detail.enable }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kích hoạt lại' }))
     dialog = await screen.findByRole('alertdialog')
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: detail.enable })))
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Kích hoạt lại' })))
     expect(sent.enable).toEqual([expect.objectContaining({ userId: 'u-2', expectedVersion: 5n })])
   })
 
   it('revokes every session of the user and reports how many', async () => {
     const { app, sent } = backend()
     renderApp(app)
-    fireEvent.click(await screen.findByRole('button', { name: detail.revokeSessions }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Đăng xuất mọi phiên của người dùng' }))
     const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText(detail.revokeSessionsTitle)).toBeInTheDocument()
+    expect(within(dialog).getByText('Thu hồi mọi phiên đăng nhập?')).toBeInTheDocument()
     await act(async () => fireEvent.click(within(dialog).getAllByRole('button').at(-1) as HTMLElement))
     expect(sent.revoke).toEqual([expect.objectContaining({ userId: 'u-2' })])
-    expect(await screen.findByText(detail.revokedSessions.replace('{{count}}', '3'))).toBeInTheDocument()
+    expect(await screen.findByText('Đã thu hồi {{count}} phiên đăng nhập.'.replace('{{count}}', '3'))).toBeInTheDocument()
   })
 
   it('removes a role assignment from the access tab after confirmation', async () => {
     const { app, sent } = backend('/admin/users/u-2?tab=access')
     renderApp(app)
-    const table = await screen.findByRole('table', { name: viText.users.assignments.title })
+    const table = await screen.findByRole('table', { name: 'Vai trò được gán' })
     expect(await within(table).findByText('Kho')).toBeInTheDocument()
-    fireEvent.click(within(table).getByRole('button', { name: viText.users.assignments.remove }))
+    fireEvent.click(within(table).getByRole('button', { name: 'Gỡ' }))
     const dialog = await screen.findByRole('alertdialog')
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: viText.users.assignments.remove })))
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Gỡ' })))
     expect(sent.remove).toEqual([expect.objectContaining({ assignmentId: 'a-1' })])
-    expect(await within(table).findByText(viText.users.assignments.empty)).toBeInTheDocument()
+    expect(await within(table).findByText('Người dùng chưa được gán vai trò nào.')).toBeInTheDocument()
   })
 
   it('shows effective permissions on the effective tab', async () => {
     const { app } = backend('/admin/users/u-2?tab=effective')
     renderApp(app)
-    const table = await screen.findByRole('table', { name: viText.users.effective.title })
+    const table = await screen.findByRole('table', { name: 'Quyền hiệu lực' })
     expect(await within(table).findByText('catalog.products.read')).toBeInTheDocument()
   })
 })

@@ -6,23 +6,20 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { Alert, Button, buttonClasses, Input } from '@vietstar/ui'
 import { ArrowLeft, MailCheck } from 'lucide-react'
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { FormField } from '../../components/form-field'
 import { requiredError } from '../../lib/validation'
 import { PublicLayout } from './public-layout'
 
 function BackToLogin() {
-  const { t } = useTranslation()
   return (
     <Link to="/login" className="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
       <ArrowLeft aria-hidden className="size-3.5" />
-      {t('auth.forgot.backToLogin')}
+      Quay lại đăng nhập
     </Link>
   )
 }
 
 export function ForgotPasswordPage(): JSX.Element {
-  const { t } = useTranslation()
   const [done, setDone] = useState(false)
   const request = useMutation(AuthService.method.requestPasswordReset)
 
@@ -38,16 +35,16 @@ export function ForgotPasswordPage(): JSX.Element {
 
   return (
     <PublicLayout
-      title={t('auth.forgot.title')}
-      description={done ? undefined : t('auth.forgot.description')}
+      title="Quên mật khẩu"
+      description={done ? undefined : 'Nhập tên đăng nhập hoặc email. Nếu tài khoản tồn tại, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu.'}
       icon={<MailCheck aria-hidden strokeWidth={1.75} />}
       aside={<BackToLogin />}
     >
       {done ? (
         <div className="space-y-4">
-          <Alert tone="success">{t('auth.forgot.confirmation')}</Alert>
+          <Alert tone="success">Nếu thông tin trùng khớp với một tài khoản, email hướng dẫn đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư.</Alert>
           <Link to="/login" className={buttonClasses('secondary', 'md', 'w-full')}>
-            {t('auth.forgot.backToLogin')}
+            Quay lại đăng nhập
           </Link>
         </div>
       ) : (
@@ -59,9 +56,9 @@ export function ForgotPasswordPage(): JSX.Element {
             void form.handleSubmit()
           }}
         >
-          <form.Field name="identifier" validators={{ onBlur: ({ value }) => requiredError(value, t) }}>
+          <form.Field name="identifier" validators={{ onBlur: ({ value }) => requiredError(value) }}>
             {(field) => (
-              <FormField id="forgot-identifier" label={t('auth.login.identifier')} required errors={field.state.meta.errors}>
+              <FormField id="forgot-identifier" label="Tên đăng nhập hoặc email" required errors={field.state.meta.errors}>
                 <Input
                   id="forgot-identifier"
                   autoComplete="username"
@@ -77,7 +74,7 @@ export function ForgotPasswordPage(): JSX.Element {
           <form.Subscribe selector={(s) => s.isSubmitting}>
             {(isSubmitting) => (
               <Button type="submit" className="w-full" loading={isSubmitting}>
-                {isSubmitting ? t('auth.forgot.submitting') : t('auth.forgot.submit')}
+                {isSubmitting ? 'Đang gửi…' : 'Gửi hướng dẫn'}
               </Button>
             )}
           </form.Subscribe>

@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Avatar, Badge, Button, Code, PageHeader, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { useCan, useCurrentUser } from '../auth/current-user-context'
 import { StatusBadge } from '../components/identity-labels'
 import { DASHBOARD_LINKS, visible } from '../features/shell/navigation'
@@ -12,7 +11,6 @@ import { systemPingOptions } from '../system-ping'
 
 /** Landing page: the signed-in account, real server status and links the user may open. No synthetic metrics. */
 export function DashboardPage(): JSX.Element {
-  const { t } = useTranslation()
   const { user, permissions } = useCurrentUser()
   const can = useCan()
   const transport = useTransport()
@@ -22,10 +20,10 @@ export function DashboardPage(): JSX.Element {
 
   return (
     <>
-      <PageHeader title={t('dashboard.title')} description={t('dashboard.welcome', { name })} />
+      <PageHeader title="Tổng quan" description={`Xin chào, ${name}!`} />
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <Panel>
-          <PanelHeader title={t('ui.dashboard.quickLinks')} />
+          <PanelHeader title="Truy cập nhanh" />
           <ul className="divide-y divide-border">
             {links.map(({ to, label, hint, icon: Icon }) => (
               <li key={to}>
@@ -37,8 +35,8 @@ export function DashboardPage(): JSX.Element {
                     <Icon aria-hidden className="size-4" strokeWidth={1.75} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-label-lg text-foreground">{t(label)}</span>
-                    <span className="block text-body-sm text-muted">{t(hint)}</span>
+                    <span className="block text-label-lg text-foreground">{label}</span>
+                    <span className="block text-body-sm text-muted">{hint}</span>
                   </span>
                   <ChevronRight aria-hidden className="size-4 text-faint" />
                 </Link>
@@ -48,7 +46,7 @@ export function DashboardPage(): JSX.Element {
         </Panel>
         <div className="space-y-4">
           <Panel>
-            <PanelHeader title={t('ui.dashboard.account')} />
+            <PanelHeader title="Tài khoản của bạn" />
             <PanelBody className="space-y-3">
               <div className="flex items-center gap-3">
                 <Avatar name={name} className="size-10" />
@@ -60,20 +58,20 @@ export function DashboardPage(): JSX.Element {
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={user.status} />
                 <Badge tone="primary" className="tabular-nums">
-                  {t('ui.dashboard.permissionCount', { count: permissions.length })}
+                  {`${permissions.length} quyền hiệu lực`}
                 </Badge>
               </div>
             </PanelBody>
           </Panel>
           <Panel>
             <PanelHeader
-              title={t('ui.dashboard.system')}
+              title="Trạng thái hệ thống"
               actions={
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={t('dashboard.checkConnection')}
-                  title={t('dashboard.checkConnection')}
+                  aria-label="Kiểm tra kết nối"
+                  title="Kiểm tra kết nối"
                   disabled={ping.isFetching}
                   onClick={() => void ping.refetch()}
                 >
@@ -83,15 +81,15 @@ export function DashboardPage(): JSX.Element {
             />
             <PanelBody>
               <p role="status" className="flex items-center gap-2 text-body-md text-foreground">
-                {ping.isPending && <Badge dot>{t('dashboard.connecting')}</Badge>}
+                {ping.isPending && <Badge dot>Đang kết nối đến máy chủ…</Badge>}
                 {ping.isError && (
                   <Badge dot tone="danger">
-                    {t('dashboard.connectionFailed')}
+                    Không thể kết nối đến máy chủ.
                   </Badge>
                 )}
                 {ping.data && (
                   <Badge dot tone="success">
-                    {t('dashboard.connected', { version: ping.data.version })}
+                    {`Đã kết nối máy chủ phiên bản ${ping.data.version}`}
                   </Badge>
                 )}
               </p>

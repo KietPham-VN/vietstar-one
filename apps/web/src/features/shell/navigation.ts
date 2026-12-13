@@ -1,15 +1,4 @@
-import {
-  Contact,
-  Globe,
-  History,
-  LayoutDashboard,
-  type LucideIcon,
-  MonitorSmartphone,
-  Package,
-  ShieldCheck,
-  UserRound,
-  Users,
-} from 'lucide-react'
+import { Contact, Globe, History, LayoutDashboard, type LucideIcon, MonitorSmartphone, Package, ShieldCheck, UserRound, Users } from 'lucide-react'
 import { P, type PermissionCode } from '../../lib/permissions'
 
 // Staff destinations in one table: the sidebar, the command palette, the
@@ -17,78 +6,77 @@ import { P, type PermissionCode } from '../../lib/permissions'
 // so only the lazily loaded shell and staff pages import it, never the
 // router or the public website.
 
-type NavLabel =
-  | 'nav.dashboard'
-  | 'nav.profile'
-  | 'nav.sessions'
-  | 'nav.users'
-  | 'nav.roles'
-  | 'nav.audit'
-  | 'catalog.nav.products'
-  | 'catalog.nav.site'
-  | 'catalog.nav.viewWebsite'
-type SectionTitle = 'ui.shell.sectionWorkspace' | 'catalog.nav.section' | 'nav.administration'
-type DashboardHint =
-  | 'ui.dashboard.productsHint'
-  | 'ui.dashboard.usersHint'
-  | 'ui.dashboard.rolesHint'
-  | 'ui.dashboard.auditHint'
-  | 'ui.dashboard.sessionsHint'
-  | 'ui.dashboard.profileHint'
-type ActionLabel = 'users.new' | 'catalog.list.new' | 'roles.new'
-type CrumbLabel =
-  | NavLabel
-  | 'ui.shell.home'
-  | 'users.create.title'
-  | 'users.detail.title'
-  | 'roles.editor.createTitle'
-  | 'ui.roles.matrix'
-  | 'catalog.create.title'
-  | 'catalog.editor.tabDetails'
-
 export type NavTo = '/' | '/dashboard' | '/profile' | '/sessions' | '/admin/users' | '/admin/roles' | '/admin/audit' | '/admin/products' | '/admin/site'
 
 export interface Destination {
   to: NavTo
-  label: NavLabel
+  label: string
   icon: LucideIcon
   /** Shown only with this permission (UX only; the server authorizes every call). */
   permission?: PermissionCode
   /** The dashboard's one-line description; destinations without one are not on the dashboard. */
-  hint?: DashboardHint
+  hint?: string
 }
 
-const dashboard = { to: '/dashboard', label: 'nav.dashboard', icon: LayoutDashboard } satisfies Destination
-const profile = { to: '/profile', label: 'nav.profile', icon: UserRound, hint: 'ui.dashboard.profileHint' } satisfies Destination
-const sessions = { to: '/sessions', label: 'nav.sessions', icon: MonitorSmartphone, hint: 'ui.dashboard.sessionsHint' } satisfies Destination
+const dashboard = { to: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard } satisfies Destination
+const profile = { to: '/profile', label: 'Hồ sơ của tôi', icon: UserRound, hint: 'Thông tin cá nhân và đổi mật khẩu.' } satisfies Destination
+const sessions = {
+  to: '/sessions',
+  label: 'Phiên đăng nhập',
+  icon: MonitorSmartphone,
+  hint: 'Thiết bị đang đăng nhập bằng tài khoản của bạn.',
+} satisfies Destination
 const products = {
   to: '/admin/products',
-  label: 'catalog.nav.products',
+  label: 'Sản phẩm',
   icon: Package,
   permission: P.productsRead,
-  hint: 'ui.dashboard.productsHint',
+  hint: 'Sản phẩm và ảnh hiển thị trên website',
 } satisfies Destination
-const site = { to: '/admin/site', label: 'catalog.nav.site', icon: Contact, permission: P.siteUpdate } satisfies Destination
-const website = { to: '/', label: 'catalog.nav.viewWebsite', icon: Globe } satisfies Destination
-const users = { to: '/admin/users', label: 'nav.users', icon: Users, permission: P.usersRead, hint: 'ui.dashboard.usersHint' } satisfies Destination
-const roles = { to: '/admin/roles', label: 'nav.roles', icon: ShieldCheck, permission: P.rolesRead, hint: 'ui.dashboard.rolesHint' } satisfies Destination
-const audit = { to: '/admin/audit', label: 'nav.audit', icon: History, permission: P.auditRead, hint: 'ui.dashboard.auditHint' } satisfies Destination
+const site = { to: '/admin/site', label: 'Thông tin liên hệ', icon: Contact, permission: P.siteUpdate } satisfies Destination
+const website = { to: '/', label: 'Xem website', icon: Globe } satisfies Destination
+const users = {
+  to: '/admin/users',
+  label: 'Người dùng',
+  icon: Users,
+  permission: P.usersRead,
+  hint: 'Tạo, khóa và quản lý tài khoản nhân sự.',
+} satisfies Destination
+const roles = {
+  to: '/admin/roles',
+  label: 'Vai trò & phân quyền',
+  icon: ShieldCheck,
+  permission: P.rolesRead,
+  hint: 'Nhóm quyền và ma trận phân quyền.',
+} satisfies Destination
+const audit = {
+  to: '/admin/audit',
+  label: 'Nhật ký kiểm tra',
+  icon: History,
+  permission: P.auditRead,
+  hint: 'Sự kiện bảo mật đã ghi nhận.',
+} satisfies Destination
 
 /** Sidebar sections in order; a section whose items are all hidden is left out. */
-export const NAV_SECTIONS: readonly { title: SectionTitle; items: readonly Destination[] }[] = [
-  { title: 'ui.shell.sectionWorkspace', items: [dashboard, profile, sessions] },
-  { title: 'catalog.nav.section', items: [products, site, website] },
-  { title: 'nav.administration', items: [users, roles, audit] },
+export const NAV_SECTIONS: readonly { title: string; items: readonly Destination[] }[] = [
+  { title: 'Không gian làm việc', items: [dashboard, profile, sessions] },
+  { title: 'Website & sản phẩm', items: [products, site, website] },
+  { title: 'Quản trị truy cập (IAM)', items: [users, roles, audit] },
 ]
 
 /** Dashboard quick links, busiest first. */
-export const DASHBOARD_LINKS: readonly (Destination & { hint: DashboardHint })[] = [products, users, roles, audit, sessions, profile]
+export const DASHBOARD_LINKS: readonly (Destination & { hint: string })[] = [products, users, roles, audit, sessions, profile]
 
 /** Command palette actions that start a creation flow. */
-export const QUICK_ACTIONS: readonly { id: string; to: '/admin/users/new' | '/admin/products/new' | '/admin/roles/new'; label: ActionLabel; permission: PermissionCode }[] = [
-  { id: 'new-user', to: '/admin/users/new', label: 'users.new', permission: P.usersCreate },
-  { id: 'new-product', to: '/admin/products/new', label: 'catalog.list.new', permission: P.productsCreate },
-  { id: 'new-role', to: '/admin/roles/new', label: 'roles.new', permission: P.rolesCreate },
+export const QUICK_ACTIONS: readonly {
+  id: string
+  to: '/admin/users/new' | '/admin/products/new' | '/admin/roles/new'
+  label: string
+  permission: PermissionCode
+}[] = [
+  { id: 'new-user', to: '/admin/users/new', label: 'Thêm người dùng', permission: P.usersCreate },
+  { id: 'new-product', to: '/admin/products/new', label: 'Thêm sản phẩm', permission: P.productsCreate },
+  { id: 'new-role', to: '/admin/roles/new', label: 'Thêm vai trò', permission: P.rolesCreate },
 ]
 
 export function visible<T extends { permission?: PermissionCode }>(items: readonly T[], can: (code: PermissionCode) => boolean): T[] {
@@ -96,27 +84,27 @@ export function visible<T extends { permission?: PermissionCode }>(items: readon
 }
 
 export interface Crumb {
-  label: CrumbLabel
+  label: string
   /** The section a detail page belongs to; the last crumb has none. */
   to?: '/dashboard' | '/admin/users' | '/admin/roles' | '/admin/products'
 }
 
-const HOME: Crumb = { label: 'ui.shell.home', to: '/dashboard' }
-const PAGES: Partial<Record<string, NavLabel>> = {
-  '/profile': 'nav.profile',
-  '/sessions': 'nav.sessions',
-  '/admin/audit': 'nav.audit',
-  '/admin/site': 'catalog.nav.site',
+const HOME: Crumb = { label: 'Trang chủ', to: '/dashboard' }
+const PAGES: Partial<Record<string, string>> = {
+  '/profile': 'Hồ sơ của tôi',
+  '/sessions': 'Phiên đăng nhập',
+  '/admin/audit': 'Nhật ký kiểm tra',
+  '/admin/site': 'Thông tin liên hệ',
 }
-const SECTIONS: readonly { to: NonNullable<Crumb['to']>; label: NavLabel; create: CrumbLabel; detail: CrumbLabel }[] = [
-  { to: '/admin/users', label: 'nav.users', create: 'users.create.title', detail: 'users.detail.title' },
-  { to: '/admin/roles', label: 'nav.roles', create: 'roles.editor.createTitle', detail: 'ui.roles.matrix' },
-  { to: '/admin/products', label: 'catalog.nav.products', create: 'catalog.create.title', detail: 'catalog.editor.tabDetails' },
+const SECTIONS: readonly { to: NonNullable<Crumb['to']>; label: string; create: string; detail: string }[] = [
+  { to: '/admin/users', label: 'Người dùng', create: 'Thêm người dùng', detail: 'Chi tiết người dùng' },
+  { to: '/admin/roles', label: 'Vai trò & phân quyền', create: 'Thêm vai trò', detail: 'Ma trận phân quyền' },
+  { to: '/admin/products', label: 'Sản phẩm', create: 'Thêm sản phẩm', detail: 'Thông tin' },
 ]
 
 /** The breadcrumb trail for a staff path; create and detail pages show their section. */
 export function breadcrumbTrail(pathname: string): Crumb[] {
-  if (pathname === '/dashboard') return [{ label: 'nav.dashboard' }]
+  if (pathname === '/dashboard') return [{ label: 'Tổng quan' }]
   const page = PAGES[pathname]
   if (page) return [HOME, { label: page }]
   for (const section of SECTIONS) {
