@@ -116,9 +116,9 @@ directory.
     email bundle: verify email, password reset, required actions, email update,
     lockout notices and event notifications. Text emails use Keycloak's base
     text templates with these messages.
-- `src/tokens.css`: a temporary copy of the values in
-  `packages/ui/src/theme.css`. It is imported only from `src/styles.css` and
-  will be replaced by `@vietstar/design-tokens` at integration.
+- Design tokens: `src/styles.css` imports the shared, generated
+  `packages/design-tokens/generated/tokens.css` (the same source as the web
+  app and NG-ZORRO); the image build copies only that file next to the theme.
 
 ## Decisions
 

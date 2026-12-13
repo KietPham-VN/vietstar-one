@@ -36,6 +36,7 @@ COPY apps/keycloak-theme/package.json apps/keycloak-theme/bun.lock ./
 RUN --mount=type=cache,id=bun,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --ignore-scripts
 COPY apps/keycloak-theme ./
+COPY packages/design-tokens/generated/tokens.css /src/packages/design-tokens/generated/tokens.css
 RUN --mount=type=cache,id=maven,target=/root/.m2 \
     node scripts/build-theme.mjs \
     && test -f dist_keycloak/vietstar-keycloak-theme-*.jar

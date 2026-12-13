@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-const css = readFileSync(new URL('../src/tokens.css', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../../../packages/design-tokens/generated/tokens.css', import.meta.url), 'utf8')
 const tokens = Object.fromEntries([...css.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map(([, name, value]) => [name, value]))
 
 function luminance(hex) {
@@ -40,7 +40,7 @@ const textPairs = [
   ['on-success-container', 'success-container'],
 ]
 
-test('tokens are parsed from src/tokens.css', () => {
+test('tokens are parsed from the shared design tokens', () => {
   assert.equal(tokens.primary, '#183d32')
   assert.equal(tokens.foreground, '#24282b')
 })

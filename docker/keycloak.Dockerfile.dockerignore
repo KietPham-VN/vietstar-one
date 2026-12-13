@@ -1,6 +1,8 @@
-# Allow-list: the Keycloak image is built from the theme project only.
+# Allow-list: the Keycloak image is built from the theme project and the
+# generated shared design tokens only.
 *
 !apps/keycloak-theme/
+!packages/design-tokens/generated/tokens.css
 
 **/node_modules
 **/dist

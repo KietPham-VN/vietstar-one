@@ -1,8 +1,9 @@
 /*
  * Vietstar One Keycloak theme stylesheet (DESIGN.md).
  *
- * Tokens come from one place (./tokens.css); this file only uses the
- * variables. Flat colors, 1 px borders, radii 4-8 px, no gradients, blur or
+ * Tokens come from one place, the shared @vietstar/design-tokens package
+ * (packages/design-tokens, also used by the web app and NG-ZORRO); this file
+ * only uses the variables. Flat colors, 1 px borders, radii 4-8 px, no gradients, blur or
  * decorative effects. Fonts are bundled with the theme (no external requests).
  */
 /* Latin, Latin Extended and Vietnamese subsets only (the same faces as the application). */
@@ -21,7 +22,8 @@
 @import '@fontsource/source-code-pro/latin-500.css';
 @import '@fontsource/source-code-pro/latin-ext-500.css';
 @import '@fontsource/source-code-pro/vietnamese-500.css';
-@import './tokens.css';
+/* Shared design tokens (generated from packages/design-tokens/tokens.json). */
+@import '../../../packages/design-tokens/generated/tokens.css';
 
 /* Base */
 *,
