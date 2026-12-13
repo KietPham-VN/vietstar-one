@@ -29,6 +29,12 @@ const app = express()
 app.disable('x-powered-by')
 const angularApp = new AngularNodeAppEngine({ allowedHosts: allowedHosts() })
 
+// Container healthcheck (internal: Caddy answers /healthz at the edge). Never calls the backend.
+app.get('/healthz', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.type('text/plain').send('ok')
+})
+
 // Hashed build output; robots, sitemaps, /media and /api are served by the backend behind Caddy.
 app.use(express.static(browserDistFolder, { maxAge: '1y', immutable: true, index: false, redirect: false }))
 app.use((req, res, next) => {

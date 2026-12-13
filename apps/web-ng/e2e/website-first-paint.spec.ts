@@ -1,0 +1,156 @@
+import { expect, type Page, test } from '@playwright/test'
+import { applyTheme, THEMES } from './a11y'
+
+// The first paint of a website page (issue #4: flash of unstyled content on
+// reload). Adapted from apps/web: Angular renders each page on the server and
+// hydrates it in the browser instead of replacing prerendered markup, so:
+// - the server document is styled before any script runs (stylesheet or
+//   inlined critical CSS in <head>, never injected by a module script);
+// - it has the application's site frame, so nothing moves when the
+//   application takes over;
+// - hydration keeps the server's DOM: the application never empties or
+//   re-creates the page.
+// These hold on a cold cache and a slow network alike: none depends on timing.
+
+const PAGES = [
+  { path: '/', section: 'Trang chủ' },
+  { path: '/products', section: 'Sản phẩm' },
+  { path: '/contact', section: 'Liên hệ' },
+]
+const VIEWPORTS = {
+  desktop: { width: 1280, height: 800 },
+  mobile: { width: 375, height: 812 },
+}
+
+/** The application's scripts: the built entry and its chunks. */
+const SCRIPTS = /\/(main|polyfills|chunk)-[\w-]+\.js$/
+
+/** Opens `path` as the server sent it: the application never starts. */
+async function openServerDocument(page: Page, path: string) {
+  await page.route(SCRIPTS, (route) => route.abort())
+  await page.goto(path)
+  await expect(page.locator('vs-root main'), 'the server renders the page').toHaveCount(1)
+  // Hydration removes the server's `ngh` markers: still there, nothing ran.
+  await expect(page.locator('vs-root[ngh]'), 'the application has not started').toHaveCount(1)
+  await page.evaluate(() => document.fonts.ready)
+}
+
+async function openApplication(page: Page, path: string) {
+  await page.unroute(SCRIPTS)
+  await page.goto(path)
+  await expect(page.locator('vs-root[ngh]'), 'the application has hydrated the page').toHaveCount(0)
+  await expect(page.locator('vs-root main')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+}
+
+/** Position, size and colors of the site frame: header, brand, navigation and main column. */
+function measureFrame(page: Page) {
+  return page.evaluate(() => {
+    const root = document.querySelector('vs-root')
+    if (!root?.firstElementChild) throw new Error('nothing rendered')
+    const frame = root.firstElementChild
+    const box = (element: Element | null) => {
+      if (!element) return null
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
+    }
+    const header = root.querySelector('header')
+    const nav = root.querySelector('nav[aria-label="Điều hướng website"]')
+    const main = root.querySelector('main')
+    const mainBox = box(main)
+    const theme = header?.querySelector('select') ?? null
+    const staff = header?.querySelector('a[href="/dashboard"]') ?? null
+    const menu = header?.querySelector('button[aria-label="Menu điều hướng"]') ?? null
+    return {
+      pageBackground: getComputedStyle(frame).backgroundColor,
+      header: box(header),
+      headerBackground: header && getComputedStyle(header).backgroundColor,
+      brand: box(header?.querySelector('a[href="/"]') ?? null),
+      theme: theme && {
+        box: box(theme),
+        label: theme.labels[0]?.textContent,
+        colors: `${getComputedStyle(theme).color} on ${getComputedStyle(theme).backgroundColor}, border ${getComputedStyle(theme).borderColor}`,
+        chevron: `${getComputedStyle(theme).backgroundImage} at ${getComputedStyle(theme).backgroundPosition}, ${getComputedStyle(theme).backgroundSize}`,
+      },
+      staff: staff && { box: box(staff), text: (staff as HTMLElement).innerText.trim(), color: getComputedStyle(staff).color },
+      menu: menu && { box: box(menu), color: getComputedStyle(menu).color },
+      links: [...(nav?.querySelectorAll('a') ?? [])].map((link) => ({
+        text: link.textContent.trim(),
+        box: box(link),
+        current: link.getAttribute('aria-current'),
+        color: getComputedStyle(link).color,
+        underline: getComputedStyle(link).borderBottomColor,
+        font: `${getComputedStyle(link).fontWeight} ${getComputedStyle(link).fontSize} ${getComputedStyle(link).fontFamily}`,
+      })),
+      // The content differs (crawler content against the application's
+      // page); the column it sits in does not.
+      main: mainBox && { x: mainBox.x, y: mainBox.y, width: mainBox.width },
+      mainPadding: main && getComputedStyle(main).padding,
+    }
+  })
+}
+
+test.describe('website first paint', { tag: '@website' }, () => {
+  test('the stylesheet is render-blocking, not injected by a script', async ({ page }) => {
+    await openServerDocument(page, '/')
+    const styles = await page.evaluate(() => ({
+      head: [...document.querySelectorAll('head link[rel="stylesheet"], head style')].filter(
+        (element) => (element as HTMLLinkElement | HTMLStyleElement).sheet,
+      ).length,
+      body: document.querySelectorAll('body link[rel="stylesheet"], body style').length,
+      font: getComputedStyle(document.body).fontFamily,
+      header: Math.round(document.querySelector('vs-root header')?.getBoundingClientRect().height ?? 0),
+    }))
+    expect(styles.head, 'a loaded stylesheet (or inlined critical CSS) in <head>').toBeGreaterThan(0)
+    expect(styles.body, 'no stylesheet outside <head>').toBe(0)
+    expect(styles.font).toContain('Be Vietnam Pro')
+    expect(styles.header, 'the header is laid out before any script').toBeGreaterThanOrEqual(56)
+  })
+
+  for (const theme of THEMES) {
+    for (const [name, viewport] of Object.entries(VIEWPORTS)) {
+      test(`the server document has the application's frame (${theme}, ${name})`, async ({ page }) => {
+        await page.setViewportSize(viewport)
+        await applyTheme(page, theme)
+        for (const { path, section } of PAGES) {
+          await openServerDocument(page, path)
+          expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false)
+          const server = await measureFrame(page)
+          await openApplication(page, path)
+          const application = await measureFrame(page)
+
+          expect(server.links.find((link) => link.current === 'page')?.text, `${path} marks its section`).toBe(section)
+          expect(application.theme, 'the fixed-light header has no theme selector').toBeNull()
+          expect(server.theme, 'the server document has no theme selector').toBeNull()
+          expect(server, `${path}: the server document's frame matches the application's`).toEqual(application)
+        }
+      })
+    }
+  }
+
+  test('hydration keeps the server content: the page is never emptied or re-created', async ({ page }) => {
+    // Remembers the first <main> the parser creates and whether the root was
+    // ever emptied, from the first byte.
+    await page.addInitScript(() => {
+      const record = { emptied: false, first: null as Element | null }
+      ;(window as unknown as { firstPaint: typeof record }).firstPaint = record
+      new MutationObserver(() => {
+        const root = document.querySelector('vs-root')
+        if (!root) return
+        const main = root.querySelector('main')
+        if (main && !record.first) record.first = main
+        if (record.first && root.childElementCount === 0) record.emptied = true
+      }).observe(document, { childList: true, subtree: true })
+    })
+    for (const { path } of PAGES) {
+      await page.goto(path)
+      await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
+      await expect(page.locator('vs-root main')).toBeVisible()
+      const result = await page.evaluate(() => {
+        const record = (window as unknown as { firstPaint: { emptied: boolean; first: Element | null } }).firstPaint
+        return { emptied: record.emptied, same: record.first !== null && record.first === document.querySelector('vs-root main') }
+      })
+      expect(result, path).toEqual({ emptied: false, same: true })
+    }
+  })
+})

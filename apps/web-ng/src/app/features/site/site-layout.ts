@@ -15,69 +15,71 @@ const NAV = [
   selector: 'vs-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RouterLinkActive, LucideLogIn, LucideMenu, LucideX],
-  host: { class: 'block border-b border-border bg-surface', '(keydown.escape)': 'closeMenu(true)' },
+  host: { class: 'block', '(keydown.escape)': 'closeMenu(true)' },
   template: `
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 md:h-14 md:flex-nowrap">
-      <a
-        routerLink="/"
-        class="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        <span
-          aria-hidden="true"
-          class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary"
-          >V</span
+    <header class="block border-b border-border bg-surface">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 md:h-14 md:flex-nowrap">
+        <a
+          routerLink="/"
+          class="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-        <span class="leading-tight whitespace-nowrap">
-          <span class="block text-headline-sm text-foreground">Vietstar</span>
-          <span class="block text-label-sm text-muted uppercase">Thiết bị cà phê</span>
-        </span>
-      </a>
-      <div class="ml-auto flex h-14 shrink-0 items-center gap-1 md:order-last">
-        <a [routerLink]="staffHome" class="vs-button vs-button-ghost vs-button-sm">
-          <svg lucideLogIn></svg>
-          <span class="hidden lg:inline">Đăng nhập</span>
-          <span class="sr-only lg:hidden">Đăng nhập</span>
+          <span
+            aria-hidden="true"
+            class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary"
+            >V</span
+          >
+          <span class="leading-tight whitespace-nowrap">
+            <span class="block text-headline-sm text-foreground">Vietstar</span>
+            <span class="block text-label-sm text-muted uppercase">Thiết bị cà phê</span>
+          </span>
         </a>
-        <button
-          #toggle
-          type="button"
-          class="vs-button vs-button-ghost vs-button-sm md:hidden"
-          aria-label="Menu điều hướng"
-          [attr.aria-expanded]="open()"
-          aria-controls="site-navigation-panel"
-          (click)="open.set(!open())"
-        >
-          @if (open()) {
-            <svg lucideX></svg>
-          } @else {
-            <svg lucideMenu></svg>
-          }
-        </button>
-      </div>
-      <div
-        id="site-navigation-panel"
-        class="w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0"
-        [class.hidden]="!open()"
-      >
-        <nav aria-label="Điều hướng website">
-          <ul class="flex flex-col md:flex-row md:gap-1">
-            @for (item of nav; track item.to) {
-              <li>
-                <a
-                  [routerLink]="item.to"
-                  routerLinkActive="border-primary! text-foreground!"
-                  ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{ exact: item.exact }"
-                  (click)="closeMenu(false)"
-                  class="flex h-11 items-center border-l-2 border-transparent px-3 text-label-lg whitespace-nowrap text-muted transition-colors duration-100 ease-out hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:-mb-px md:h-14 md:border-b-2 md:border-l-0 md:px-2"
-                  >{{ item.label }}</a
-                >
-              </li>
+        <div class="ml-auto flex h-14 shrink-0 items-center gap-1 md:order-last">
+          <a [routerLink]="staffHome" class="vs-button vs-button-ghost vs-button-sm">
+            <svg lucideLogIn></svg>
+            <span class="hidden lg:inline">Đăng nhập</span>
+            <span class="sr-only lg:hidden">Đăng nhập</span>
+          </a>
+          <button
+            #toggle
+            type="button"
+            class="vs-button vs-button-ghost vs-button-sm md:hidden"
+            aria-label="Menu điều hướng"
+            [attr.aria-expanded]="open()"
+            aria-controls="site-navigation-panel"
+            (click)="open.set(!open())"
+          >
+            @if (open()) {
+              <svg lucideX></svg>
+            } @else {
+              <svg lucideMenu></svg>
             }
-          </ul>
-        </nav>
+          </button>
+        </div>
+        <div
+          id="site-navigation-panel"
+          class="w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0"
+          [class.hidden]="!open()"
+        >
+          <nav aria-label="Điều hướng website">
+            <ul class="flex flex-col md:flex-row md:gap-1">
+              @for (item of nav; track item.to) {
+                <li>
+                  <a
+                    [routerLink]="item.to"
+                    routerLinkActive="border-primary! text-foreground!"
+                    ariaCurrentWhenActive="page"
+                    [routerLinkActiveOptions]="{ exact: item.exact }"
+                    (click)="closeMenu(false)"
+                    class="flex h-11 items-center border-l-2 border-transparent px-3 text-label-lg whitespace-nowrap text-muted transition-colors duration-100 ease-out hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:-mb-px md:h-14 md:border-b-2 md:border-l-0 md:px-2"
+                    >{{ item.label }}</a
+                  >
+                </li>
+              }
+            </ul>
+          </nav>
+        </div>
       </div>
-    </div>
+    </header>
   `,
 })
 export class SiteHeader {

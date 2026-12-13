@@ -5,7 +5,7 @@ import { createSessionExpiryHandlers, type SessionExpiryDeps } from './session-e
 
 // Ported from apps/web/src/lib/session-expiry.test.tsx (handler and
 // broadcast cases). The two "in the app" cases are covered against the
-// Angular router in app/features/auth/session-expiry-app.spec.ts.
+// Angular router in app/session-expiry-app.spec.ts.
 
 type NavigateToLogin = SessionExpiryDeps['navigateToLogin']
 

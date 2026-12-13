@@ -22,6 +22,10 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
+            "outputPath": {
+              "base": "dist/web-ng",
+              "media": "fonts"
+            },
             "browser": "src/main.ts",
             "server": "src/main.server.ts",
             "outputMode": "server",

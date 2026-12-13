@@ -4,26 +4,7 @@
 // pages, the client-only staff pages and the 503 on a catalog failure.
 //
 //   bun run build && bun run smoke:ssr
-import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from 'esbuild'
-import type { StubBackend } from './ssr-stub-backend.ts'
-
-const root = join(import.meta.dirname, '..')
-const outDir = join(root, 'out-tsc', 'smoke')
-mkdirSync(outDir, { recursive: true })
-const stubFile = join(outDir, 'ssr-stub-backend.mjs')
-await build({
-  entryPoints: [join(import.meta.dirname, 'ssr-stub-backend.ts')],
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  outfile: stubFile,
-  logLevel: 'error',
-})
-const { startStubBackend } = (await import(pathToFileURL(stubFile).href)) as { startStubBackend: () => Promise<StubBackend> }
+import { startPublicStack } from './public-stack.ts'
 
 const PUBLIC_URL = 'https://vietstar.example'
 const failures: string[] = []
@@ -34,27 +15,8 @@ function check(name: string, condition: boolean, detail = ''): void {
   else failures.push(`${name}${detail ? `: ${detail}` : ''}`)
 }
 
-async function waitForServer(url: string, child: ChildProcess): Promise<void> {
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`server exited with ${child.exitCode}`)
-    try {
-      await fetch(url, { signal: AbortSignal.timeout(1_000) })
-      return
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 200))
-    }
-  }
-  throw new Error('server did not start')
-}
-
-const backend = await startStubBackend()
-const port = 4300 + Math.floor(Math.random() * 500)
-const server = spawn(process.execPath, [join(root, 'dist', 'web-ng', 'server', 'server.mjs')], {
-  env: { ...process.env, PORT: String(port), VIETSTAR_API_INTERNAL_URL: backend.url, VIETSTAR_PUBLIC_URL: PUBLIC_URL },
-  stdio: ['ignore', 'inherit', 'inherit'],
-})
-const base = `http://127.0.0.1:${port}`
+const stack = await startPublicStack({ port: 4300 + Math.floor(Math.random() * 500), publicUrl: PUBLIC_URL })
+const { backend, base } = stack
 
 async function page(path: string) {
   const response = await fetch(`${base}${path}`, {
@@ -69,6 +31,7 @@ async function page(path: string) {
     (m) => JSON.parse(m[1] ?? 'null') as Record<string, unknown>,
   )
   return {
+    html,
     status: response.status,
     headers: response.headers,
     title: /<title>([^<]*)<\/title>/.exec(head)?.[1],
@@ -80,13 +43,21 @@ async function page(path: string) {
 }
 
 try {
-  await waitForServer(base, server)
+  const health = await fetch(`${base}/healthz`)
+  const before = backend.headers.length
+  check(
+    '/healthz answers ok without the backend',
+    health.status === 200 && (await health.text()) === 'ok' && backend.headers.length === before,
+  )
+  check('/healthz is not cached', health.headers.get('cache-control') === 'no-store')
 
   const home = await page('/')
   check('/ status', home.status === 200, String(home.status))
   check('/ title', home.title === 'Vietstar Test – Thiết bị pha chế cà phê', home.title)
   check('/ canonical', home.canonical === `${PUBLIC_URL}/`, home.canonical)
   check('/ og:image', home.meta('property', 'og:image') === `${PUBLIC_URL}/media/catalog/0190a000-0000-7000-8000-000000000001/display`)
+  // /media/* belongs to the API (catalog photos) behind the reverse proxy.
+  check('/ build assets stay out of /media/', !/(href|src)="\/?media\/(?!catalog\/)/.test(home.html))
   check('/ og:site_name', home.meta('property', 'og:site_name') === 'Vietstar Test')
   check(
     '/ Organization JSON-LD',
@@ -159,8 +130,7 @@ try {
   check('/products 503 on catalog failure', down.status === 503, String(down.status))
   check('/products error body', down.body.includes('Không thể tải dữ liệu'))
 } finally {
-  server.kill()
-  await backend.close()
+  await stack.stop()
 }
 
 console.log(`SSR smoke: ${passed} passed, ${failures.length} failed`)

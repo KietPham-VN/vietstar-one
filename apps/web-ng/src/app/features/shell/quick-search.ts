@@ -55,7 +55,7 @@ function normalize(text: string): string {
             placeholder="Tìm trang hoặc thao tác…"
             class="h-11 w-full bg-transparent text-body-md text-foreground outline-none"
             [value]="term()"
-            (input)="setTerm($any($event.target).value)"
+            (input)="setTerm(search.value)"
             (keydown)="onKey($event)"
           />
         </div>

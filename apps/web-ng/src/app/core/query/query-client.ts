@@ -111,33 +111,36 @@ export class QueryClient {
       existing.load = load
       return existing
     }
+    const codec = transfer && PUBLIC_SERVICES.has(service) ? transfer : undefined
+    // Entries are created while a computed runs (the query's key follows
+    // signals), where writing to a signal is not allowed: data transferred
+    // from the server becomes the signals' initial values instead.
+    const transferred = !this.server && codec ? this.takeTransferred(key, codec) : undefined
     const entry: QueryEntry<T> = {
       key,
       service,
-      data: signal<T | undefined>(undefined),
+      data: signal<T | undefined>(transferred?.data),
       error: signal<unknown>(undefined),
-      status: signal<QueryStatus>('pending'),
+      status: signal<QueryStatus>(transferred ? 'success' : 'pending'),
       fetching: signal(false),
-      updatedAt: signal(0),
-      stale: true,
+      updatedAt: signal(transferred ? Date.now() : 0),
+      stale: !transferred,
       subscribers: 0,
       inflight: undefined,
       load,
-      transfer: transfer && PUBLIC_SERVICES.has(service) ? transfer : undefined,
-    }
-    if (!this.server && entry.transfer) {
-      const stateKey = makeStateKey<JsonValue>(key)
-      const json = this.transferState.get(stateKey, null)
-      if (json !== null) {
-        this.transferState.remove(stateKey)
-        entry.data.set(entry.transfer.decode(json))
-        entry.status.set('success')
-        entry.updatedAt.set(Date.now())
-        entry.stale = false
-      }
+      transfer: codec,
     }
     this.entries.set(key, entry as QueryEntry<unknown>)
     return entry
+  }
+
+  /** The response the server rendered with for `key`, removed from TransferState so it is used once. */
+  private takeTransferred<T>(key: string, codec: TransferCodec<T>): { data: T } | undefined {
+    const stateKey = makeStateKey<JsonValue>(key)
+    const json = this.transferState.get(stateKey, null)
+    if (json === null) return undefined
+    this.transferState.remove(stateKey)
+    return { data: codec.decode(json) }
   }
 
   /** Whether `entry` should load now: never loaded, invalidated, or older than `staleTime`. */

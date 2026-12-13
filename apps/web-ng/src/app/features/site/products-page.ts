@@ -30,22 +30,24 @@ const SEARCH_MAX = 100
           <label for="catalog-search" class="sr-only">Tìm theo tên, thương hiệu hoặc model</label>
           <svg lucideSearch class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint"></svg>
           <input
+            #searchField
             id="catalog-search"
             type="search"
             [maxLength]="searchMax"
             placeholder="Tìm theo tên, thương hiệu hoặc model"
             [value]="draftQ()"
-            (input)="draftQ.set($any($event.target).value)"
+            (input)="draftQ.set(searchField.value)"
             class="h-control w-full rounded-sm border border-border-strong bg-surface pr-3 pl-8 text-body-md text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
           />
         </div>
         <div>
           <label for="catalog-category" class="sr-only">Nhóm sản phẩm</label>
           <select
+            #categoryField
             id="catalog-category"
             class="vs-native-select w-52"
             [value]="categoryFilter() ?? ''"
-            (change)="apply({ category: $any($event.target).value })"
+            (change)="apply({ category: categoryField.value })"
           >
             <option value="">Tất cả nhóm</option>
             @for (code of categoryKeys; track code) {
@@ -56,10 +58,11 @@ const SEARCH_MAX = 100
         <div>
           <label for="catalog-condition" class="sr-only">Tình trạng</label>
           <select
+            #conditionField
             id="catalog-condition"
             class="vs-native-select w-44"
             [value]="conditionFilter() ?? ''"
-            (change)="apply({ condition: $any($event.target).value })"
+            (change)="apply({ condition: conditionField.value })"
           >
             <option value="">Mọi tình trạng</option>
             @for (code of conditionKeys; track code) {

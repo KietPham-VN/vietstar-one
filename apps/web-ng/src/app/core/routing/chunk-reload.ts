@@ -15,7 +15,12 @@ function isStaleChunkError(error: unknown): boolean {
  * code is gone after a deployment. A second failure within the same tab
  * session is left to the error page so a broken build cannot loop.
  */
-export function reloadOnStaleChunk(error: NavigationError): void {
+export function reloadOnStaleChunk(
+  error: NavigationError,
+  open: (url: string) => void = (url) => {
+    window.location.assign(url)
+  },
+): void {
   if (typeof window === 'undefined' || !isStaleChunkError(error.error)) return
   try {
     if (sessionStorage.getItem(RELOAD_KEY) === error.url) return
@@ -23,5 +28,5 @@ export function reloadOnStaleChunk(error: NavigationError): void {
   } catch {
     // Storage unavailable: reload anyway; the browser's own cache breaks the loop.
   }
-  window.location.assign(error.url)
+  open(error.url)
 }

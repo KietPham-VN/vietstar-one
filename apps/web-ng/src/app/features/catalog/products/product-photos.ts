@@ -79,7 +79,7 @@ export function fileProblem(file: { type: string; size: number }): string | null
             </vs-form-field>
           </fieldset>
           <div class="flex flex-wrap items-center gap-3">
-            <button nz-button nzType="primary" type="submit" [disabled]="full()" [nzLoading]="busy()">
+            <button nz-button nzType="primary" type="submit" [disabled]="full() || busy()" [nzLoading]="busy()">
               <svg lucideUpload class="size-4" aria-hidden="true"></svg>{{ busy() ? 'Đang tải ảnh…' : 'Tải ảnh lên' }}
             </button>
             <!-- Indeterminate: the button's spinner shows activity, this line announces it. -->

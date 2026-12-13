@@ -3,7 +3,9 @@
   "compilerOptions": {
     "outDir": "./out-tsc/e2e",
     "types": ["node"],
-    "noPropertyAccessFromIndexSignature": false
+    "noPropertyAccessFromIndexSignature": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["e2e/**/*.ts", "scripts/**/*.ts"]
 }
