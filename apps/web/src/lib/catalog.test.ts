@@ -37,6 +37,11 @@ describe('public paths', () => {
     expect(safeRedirectTarget('/products/x')).toBe('/dashboard')
     expect(safeRedirectTarget('//evil.example')).toBe('/dashboard')
     expect(safeRedirectTarget('/admin/products?q=x')).toBe('/admin/products?q=x')
+    // D16: what the URL parser would turn into another origin or a public page.
+    for (const crafted of ['/\t/evil.example', '/\n/evil.example', '/\r\n/evil.example', '/\\evil.example', '/admin/../products', '/\u0000x']) {
+      expect(safeRedirectTarget(crafted), JSON.stringify(crafted)).toBe('/dashboard')
+    }
+    expect(safeRedirectTarget('/admin/users#roles')).toBe('/admin/users#roles')
   })
 })
 
