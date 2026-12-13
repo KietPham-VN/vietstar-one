@@ -16,6 +16,8 @@ export default defineConfig({
       'packages/api-client/src/gen/**',
       // The server consumes the HTML entry as its render-blocking document template.
       'apps/web/index.html',
+      // The Keycloak theme is an Angular project formatted with its own Prettier config.
+      'apps/keycloak-theme/**',
       'apps/admin/**',
       'apps/server/**',
       'apps/worker/**',
