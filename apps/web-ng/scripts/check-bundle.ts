@@ -1,5 +1,5 @@
-// Bundle budget for the public website (run after `bun run build -- --stats-json`
-// or `bun run build:stats`):
+// Bundle budget for the public website (run after `bun run build`: the
+// production configuration writes dist/web-ng/browser-stats.json):
 // - the initial JavaScript (main plus its static imports) must stay within
 //   INITIAL_JS_GZIP_BUDGET bytes gzipped (level 9);
 // - the JavaScript a public page loads (the initial chunks plus each site route
