@@ -44,23 +44,6 @@ variable "worker_ipv4" {
   type = string
 }
 
-variable "database_host" {
-  type = string
-}
-
-variable "database_name" {
-  type = string
-}
-
-variable "database_user" {
-  type = string
-}
-
-variable "database_password" {
-  type      = string
-  sensitive = true
-}
-
 variable "s3_endpoint" {
   type = string
 }
@@ -73,24 +56,25 @@ variable "s3_region" {
   type = string
 }
 
-variable "s3_access_key" {
-  type      = string
-  sensitive = true
-}
-
-variable "s3_secret_key" {
-  type      = string
-  sensitive = true
-}
-
-variable "smtp" {
-  description = "Real SMTP relay (TLS required off loopback), or null to disable activation and reset email."
+variable "secret_directories" {
+  description = <<-EOT
+    Host directories mounted read-only at /run/secrets, so no credential is in
+    the container environment or in docker inspect. server: database_url,
+    s3_access_key_id, s3_secret_access_key and, with mail_from, smtp_url.
+    worker: database_url. UID 65532 must be able to read the files (Docker
+    Desktop exposes shared host files to every UID; on a Linux host give them
+    to UID 65532 with mode 0400).
+  EOT
   type = object({
-    url  = string
-    from = string
+    server = string
+    worker = string
   })
-  default   = null
-  sensitive = true
+}
+
+variable "mail_from" {
+  description = "Sender of activation and reset email, or null to disable email (the SMTP URL is the server's smtp_url secret file)."
+  type        = string
+  default     = null
 }
 
 variable "test_mailbox" {

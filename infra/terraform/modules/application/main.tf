@@ -13,13 +13,11 @@ resource "docker_image" "release" {
 }
 
 locals {
-  # urlencode() is form encoding: it turns a space into "+", which a URL
-  # parser reads as a literal plus in user-info. Percent-encode it instead.
-  database_url = "postgresql://${replace(urlencode(var.database_user), "+", "%20")}:${replace(urlencode(var.database_password), "+", "%20")}@${var.database_host}:5432/${var.database_name}"
-
+  # Secrets are files in /run/secrets (var.secret_directories), named by the
+  # <NAME>_FILE form of each setting.
   # Settings both processes read.
   common_env = [
-    "DATABASE_URL=${local.database_url}",
+    "DATABASE_URL_FILE=/run/secrets/database_url",
     "RUST_LOG=${var.log_filter}",
     "VIETSTAR_ENVIRONMENT=production",
   ]
@@ -37,11 +35,11 @@ locals {
     "VIETSTAR_S3_ENDPOINT=${var.s3_endpoint}",
     "VIETSTAR_S3_BUCKET=${var.s3_bucket}",
     "VIETSTAR_S3_REGION=${var.s3_region}",
-    "VIETSTAR_S3_ACCESS_KEY_ID=${var.s3_access_key}",
-    "VIETSTAR_S3_SECRET_ACCESS_KEY=${var.s3_secret_key}",
-    ], var.smtp == null ? [] : [
-    "VIETSTAR_SMTP_URL=${var.smtp.url}",
-    "VIETSTAR_MAIL_FROM=${var.smtp.from}",
+    "VIETSTAR_S3_ACCESS_KEY_ID_FILE=/run/secrets/s3_access_key_id",
+    "VIETSTAR_S3_SECRET_ACCESS_KEY_FILE=/run/secrets/s3_secret_access_key",
+    ], var.mail_from == null ? [] : [
+    "VIETSTAR_SMTP_URL_FILE=/run/secrets/smtp_url",
+    "VIETSTAR_MAIL_FROM=${var.mail_from}",
     "VIETSTAR_APP_BASE_URL=${var.public_url}",
   ])
 
@@ -77,6 +75,13 @@ resource "docker_container" "server" {
   tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m" }
 
   env = local.server_env
+
+  mounts {
+    type      = "bind"
+    source    = var.secret_directories.server
+    target    = "/run/secrets"
+    read_only = true
+  }
 
   healthcheck {
     test         = ["CMD", "/usr/local/bin/vietstar-server", "healthcheck"]
@@ -121,6 +126,13 @@ resource "docker_container" "worker" {
   security_opts = ["no-new-privileges:true"]
 
   env = local.worker_env
+
+  mounts {
+    type      = "bind"
+    source    = var.secret_directories.worker
+    target    = "/run/secrets"
+    read_only = true
+  }
 
   networks_advanced {
     name         = var.network_name

@@ -199,6 +199,32 @@ task demo:restore -- -Path <backup> -ConfirmRestore
   laptop is a single point of failure. Keep the age identity separately from
   the backups.
 
+## Credentials in containers
+
+The server and the worker read their credentials from files, not from
+environment variables: before every plan `demo.ps1` writes
+`mounted-secrets/server/` (`database_url`, `s3_access_key_id`,
+`s3_secret_access_key` and, when email is configured, `smtp_url`) and
+`mounted-secrets/worker/` (`database_url`) inside the instance's owner-only
+state directory, and Terraform mounts each directory read-only at
+`/run/secrets`. The processes take the `<NAME>_FILE` form of each setting, so
+`docker inspect` shows file paths, not values; the smoke test checks that no
+generated secret appears in either container's environment.
+
+Limits:
+
+- Anyone who administers Docker on the laptop can still read the files
+  (`docker exec`, `docker cp`, the mount source). Docker access is
+  administrator access; this hides credentials from inspection output, logs
+  and support bundles, not from an administrator.
+- PostgreSQL and Garage still take their passwords and tokens as environment
+  variables: their modules are shared with DEV, and moving them to files
+  replaces the DEV containers, which needs the owner's approval.
+- One-off operator commands (`migrate`, `bootstrap-admin`, restore checks)
+  pass `DATABASE_URL` by name to a short-lived container.
+- A running container keeps the values it started with. After changing a
+  credential, redeploy so the containers are recreated.
+
 ## Proxy trust and client addresses
 
 The sign-in throttle counts attempts per client address and per account.

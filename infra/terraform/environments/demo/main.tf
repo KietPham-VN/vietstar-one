@@ -119,21 +119,18 @@ module "application" {
   trusted_proxies = ["${local.address.caddy}/32"]
   pod_container   = docker_container.pod.id
   worker_ipv4     = local.address.worker
-  # Container names: Docker's DNS on the instance network resolves them.
-  database_host     = module.postgres.container_name
-  database_name     = var.postgres_database
-  database_user     = var.postgres_user
-  database_password = var.postgres_password
-  s3_endpoint       = "http://127.0.0.1:3900"
-  s3_bucket         = module.garage.bucket
-  s3_region         = module.garage.region
-  s3_access_key     = var.garage_access_key
-  s3_secret_key     = var.garage_secret_key
-  smtp              = var.smtp
-  test_mailbox      = var.test_mailbox_port != null
-  media_sweep       = var.media_sweep
-  server_memory     = var.server_memory
-  worker_memory     = var.worker_memory
+  s3_endpoint     = "http://127.0.0.1:3900"
+  s3_bucket       = module.garage.bucket
+  s3_region       = module.garage.region
+  # demo.ps1 writes the credential files from the instance's secrets before
+  # every plan; the database URL names the postgres container, which
+  # Docker's DNS on the instance network resolves.
+  secret_directories = var.secret_directories
+  mail_from          = var.smtp == null ? null : var.smtp.from
+  test_mailbox       = var.test_mailbox_port != null
+  media_sweep        = var.media_sweep
+  server_memory      = var.server_memory
+  worker_memory      = var.worker_memory
 
   depends_on = [module.postgres, module.garage]
 }

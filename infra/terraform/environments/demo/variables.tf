@@ -86,6 +86,14 @@ variable "smtp" {
   sensitive = true
 }
 
+variable "secret_directories" {
+  description = "Owner-only host directories holding the server's and the worker's credential files; demo.ps1 writes them and passes this variable."
+  type = object({
+    server = string
+    worker = string
+  })
+}
+
 variable "test_mailbox_port" {
   description = "Verification instances only: loopback port of a private test mailbox."
   type        = number

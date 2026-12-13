@@ -67,6 +67,7 @@ $privateDir = Join-Path $stateBase $Instance
 $terraformData = Join-Path $stateBase 'terraform-data'
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $secretsFile = Join-Path $privateDir 'secrets.tfvars.json'
+$secretDirectoriesFile = Join-Path $privateDir 'secret-directories.tfvars.json'
 $historyFile = Join-Path $privateDir 'deployments.jsonl'
 $prefix = if ($Instance -eq 'default') { 'vietstar-one-demo' } else { "vietstar-one-demo-$Instance" }
 $purpose = if ($Instance -eq 'default') { 'demo' } else { 'verify' }
@@ -156,8 +157,54 @@ function Assert-Initialized {
 
 function Get-Settings { Read-Json $settingsFile }
 
+# Credentials reach the server and the worker as files in owner-only
+# directories that Terraform mounts read-only at /run/secrets, so they are not
+# in the containers' environment or in docker inspect (anyone who administers
+# Docker can still read them). Written from the instance's secrets and
+# settings before every plan: a file is replaced only when its value changes
+# (a running container keeps the value it started with until it is
+# recreated), and the file of a disabled setting is removed.
+function Sync-SecretFiles {
+    $credentials = (Get-State).credentials.value
+    $smtp = (Read-Json $secretsFile)['smtp'] ?? (Get-Settings)['smtp']
+    $values = [ordered] @{
+        server = [ordered] @{
+            database_url = $credentials.database_url
+            s3_access_key_id = $credentials.garage_access_key
+            s3_secret_access_key = $credentials.garage_secret_key
+            smtp_url = if ($smtp) { $smtp['url'] }
+        }
+        worker = [ordered] @{ database_url = $credentials.database_url }
+    }
+    $base = Join-Path $privateDir 'mounted-secrets'
+    New-PrivateDirectory $base -AllowExisting
+    Assert-PrivateDirectory $base
+    $directories = [ordered] @{}
+    foreach ($role in $values.Keys) {
+        $directory = Join-Path $base $role
+        New-PrivateDirectory $directory -AllowExisting
+        Assert-PrivateDirectory $directory
+        foreach ($name in $values[$role].Keys) {
+            $file = Join-Path $directory $name
+            $value = $values[$role][$name]
+            if (-not $value) {
+                if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+            } elseif (-not (Test-Path -LiteralPath $file) -or (Get-Content -LiteralPath $file -Raw) -cne "$value`n") {
+                $temp = "$file.$([Guid]::NewGuid().ToString('N')).tmp"
+                New-PrivateFile $temp "$value`n"
+                Move-Item -LiteralPath $temp -Destination $file -Force
+            }
+        }
+        # Docker takes forward slashes on every platform.
+        $directories[$role] = $directory -replace '\\', '/'
+    }
+    Write-PrivateJson $secretDirectoriesFile @{ secret_directories = $directories }
+}
+
 function Get-TerraformVarArgs([string] $ImageOverride) {
-    $varArgs = @("-var-file=$settingsFile", "-var-file=$secretsFile", '-var=docker_context=', "-var=docker_host=$dockerHost")
+    Sync-SecretFiles
+    $varArgs = @("-var-file=$settingsFile", "-var-file=$secretsFile", "-var-file=$secretDirectoriesFile",
+        '-var=docker_context=', "-var=docker_host=$dockerHost")
     if ($ImageOverride) { $varArgs += "-var=image=$ImageOverride" }
     $varArgs
 }
@@ -720,6 +767,13 @@ function Invoke-Smoke {
     $serverEnv = Invoke-Docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $state.containers.value.server
     Check 'Server runs with VIETSTAR_ENVIRONMENT=production' ([bool] ($serverEnv | Where-Object { $_ -ceq 'VIETSTAR_ENVIRONMENT=production' }))
     Check 'Reflection and insecure cookies not configured' (-not ($serverEnv | Where-Object { $_ -match '^VIETSTAR_(GRPC_REFLECTION=1|INSECURE_DEV_COOKIES=1)' }))
+    # Credentials are mounted files (Sync-SecretFiles), never environment values.
+    $secretValues = @((Read-Json $secretsFile).Values | Where-Object { $_ -is [string] -and $_.Length -ge 8 })
+    foreach ($service in 'server', 'worker') {
+        $environment = Invoke-Docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $state.containers.value[$service]
+        $leaked = @($environment | Where-Object { $line = $_; $secretValues | Where-Object { $line.Contains($_) } })
+        Check "No credential in the $service environment" (-not $leaked.Count -and ($environment -match '^DATABASE_URL_FILE=')) "$($leaked.Count) leaked"
+    }
     if ($failures.Count) { throw "Smoke test failed: $($failures -join ', ')." }
     Write-Host 'Smoke test passed (from this machine through the loopback origin).'
 }
