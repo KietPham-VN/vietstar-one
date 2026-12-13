@@ -7,6 +7,8 @@ import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { SiteSettingsService } from '@vietstar/api-client/catalog/site'
 import { Button, Input, notify, PageHeader, Panel, PanelBody, PanelHeader, Textarea } from '@vietstar/ui'
 import { useTranslation } from 'react-i18next'
+import { ChangedElsewhereAlert } from '../../components/changed-elsewhere'
+import { useEditBaseline } from '../../lib/edit-baseline'
 import { ErrorAlert } from '../../components/error-alert'
 import { FormField } from '../../components/form-field'
 import { QueryState } from '../../components/states'
@@ -21,7 +23,7 @@ export function SiteContactPage(): JSX.Element {
   return (
     <div className="max-w-3xl">
       <PageHeader title={t('catalog.site.title')} description={t('catalog.site.description')} />
-      <QueryState query={query}>{contact && <ContactForm key={contact.version.toString()} contact={contact} />}</QueryState>
+      <QueryState query={query}>{contact && <ContactForm contact={contact} />}</QueryState>
     </div>
   )
 }
@@ -43,20 +45,22 @@ function ContactForm({ contact }: { contact: SiteContact }) {
   const max = (limit: number) => ({ value }: { value: string }) =>
     [...value.trim()].length > limit ? t('catalog.validation.tooLong', { max: limit }) : undefined
 
+  const saved = {
+    companyName: contact.companyName,
+    phone: contact.phone,
+    email: contact.email,
+    address: contact.address,
+    businessHours: contact.businessHours,
+    mapUrl: contact.mapUrl,
+    zaloPhone: contact.zaloPhone,
+  }
   const form = useForm({
-    defaultValues: {
-      companyName: contact.companyName,
-      phone: contact.phone,
-      email: contact.email,
-      address: contact.address,
-      businessHours: contact.businessHours,
-      mapUrl: contact.mapUrl,
-      zaloPhone: contact.zaloPhone,
-    },
-    onSubmit: async ({ value }) => {
+    defaultValues: saved,
+    onSubmitMeta: { expectedVersion: 0n },
+    onSubmit: async ({ value, meta }) => {
       try {
         await save.mutateAsync({
-          expectedVersion: contact.version,
+          expectedVersion: meta.expectedVersion,
           companyName: value.companyName.trim(),
           phone: value.phone.trim(),
           email: value.email.trim().toLowerCase(),
@@ -73,6 +77,8 @@ function ContactForm({ contact }: { contact: SiteContact }) {
     },
   })
 
+  const baseline = useEditBaseline(form, saved, contact.version)
+
   return (
     <Panel>
       <PanelHeader
@@ -83,10 +89,11 @@ function ContactForm({ contact }: { contact: SiteContact }) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          void form.handleSubmit()
+          void form.handleSubmit({ expectedVersion: baseline.version })
         }}
       >
         <PanelBody className="space-y-4">
+          <ChangedElsewhereAlert baseline={baseline} />
           {save.error && <ErrorAlert error={save.error} />}
           <div className="grid gap-4 sm:grid-cols-2">
             <form.Field name="companyName" validators={{ onBlur: max(200) }}>

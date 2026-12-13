@@ -38,6 +38,8 @@ import {
 import { ArrowLeft, CircleCheck, CircleSlash, KeyRound, LogOut, ShieldCheck, UserRound, UserX } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChangedElsewhereAlert } from '../../components/changed-elsewhere'
+import { useEditBaseline } from '../../lib/edit-baseline'
 import { useCan } from '../../auth/current-user-context'
 import { ErrorAlert } from '../../components/error-alert'
 import { FormField } from '../../components/form-field'
@@ -96,7 +98,8 @@ export function UserDetailPage(): JSX.Element {
                   {t('ui.userDetail.tabEffective')}
                 </TabsTrigger>
               </TabsList>
-              <TabsContent value="profile">
+              {/* Kept mounted so unsaved profile edits survive switching tabs. */}
+              <TabsContent value="profile" forceMount className="data-[state=inactive]:hidden">
                 <ProfileTab user={user} />
               </TabsContent>
               <TabsContent value="access" className="space-y-4">
@@ -243,7 +246,7 @@ function ProfileTab({ user }: { user: User }) {
     <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
       <Panel>
         <PanelHeader title={t('users.detail.profile')} />
-        <UserEditForm key={`${user.id}:${user.version}`} user={user} readOnly={!can(P.usersUpdate)} />
+        <UserEditForm key={user.id} user={user} readOnly={!can(P.usersUpdate)} />
       </Panel>
       <Panel>
         <PanelHeader title={t('ui.users.accountInfo')} />
@@ -269,15 +272,17 @@ function UserEditForm({ user, readOnly }: { user: User; readOnly: boolean }) {
   const refresh = useRefreshAccess()
   const update = useMutation(UserService.method.updateUser)
 
+  const saved = { email: user.email, displayName: user.displayName }
   const form = useForm({
-    defaultValues: { email: user.email, displayName: user.displayName },
-    onSubmit: async ({ value }) => {
+    defaultValues: saved,
+    onSubmitMeta: { expectedVersion: 0n },
+    onSubmit: async ({ value, meta }) => {
       try {
         // Optimistic concurrency: the server rejects the update with Aborted if
-        // the user changed since it was loaded.
+        // the user changed since these edits began (see useEditBaseline).
         await update.mutateAsync({
           userId: user.id,
-          expectedVersion: user.version,
+          expectedVersion: meta.expectedVersion,
           email: value.email.trim().toLowerCase(),
           displayName: value.displayName.trim(),
         })
@@ -289,15 +294,18 @@ function UserEditForm({ user, readOnly }: { user: User; readOnly: boolean }) {
     },
   })
 
+  const baseline = useEditBaseline(form, saved, user.version)
+
   return (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void form.handleSubmit()
+        void form.handleSubmit({ expectedVersion: baseline.version })
       }}
     >
       <PanelBody className="grid gap-4 sm:grid-cols-2">
+        {baseline.changedElsewhere && <ChangedElsewhereAlert baseline={baseline} className="sm:col-span-2" />}
         {update.error && (
           <div className="sm:col-span-2">
             <ErrorAlert error={update.error} />

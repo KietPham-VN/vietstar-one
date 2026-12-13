@@ -144,19 +144,21 @@ function ProductEditor({ product }: { product: Product }) {
           <TabsTrigger value="photos">{t('catalog.editor.tabPhotos', { count: product.images.length })}</TabsTrigger>
           <TabsTrigger value="preview">{t('catalog.editor.tabPreview')}</TabsTrigger>
         </TabsList>
-        <TabsContent value="details" className="max-w-4xl pt-4">
+        {/* Kept mounted so unsaved edits survive switching tabs. */}
+        <TabsContent value="details" forceMount className="max-w-4xl pt-4 data-[state=inactive]:hidden">
           <ProductForm
-            key={product.version}
+            key={product.id}
+            version={product.version}
             initial={productValues(product)}
             disabled={!editable}
             error={update.error && <ErrorAlert error={update.error} overrides={{ [RpcCode.AlreadyExists]: t('catalog.validation.slugTaken') }} />}
             submitLabel={t('common.save')}
             submittingLabel={t('common.saving')}
-            onSubmit={async (values) => {
+            onSubmit={async (values, expectedVersion) => {
               try {
                 const response = await update.mutateAsync({
                   productId: product.id,
-                  expectedVersion: product.version,
+                  expectedVersion,
                   fields: productFields(values),
                 })
                 await store(response.product)

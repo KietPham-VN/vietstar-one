@@ -17,6 +17,9 @@ export const en: TranslationShape = {
     all: 'All',
     optional: 'optional',
     never: 'No expiry',
+    changedElsewhereTitle: 'Changed by someone else',
+    changedElsewhereBody: 'Your unsaved changes are kept, but saving will be refused until you discard them and start from the latest version.',
+    discardChanges: 'Discard my changes',
   },
   nav: {
     dashboard: 'Dashboard',

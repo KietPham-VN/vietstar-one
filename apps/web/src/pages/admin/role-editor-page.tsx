@@ -33,6 +33,8 @@ import {
 import { ArrowLeft, Lock, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChangedElsewhereAlert } from '../../components/changed-elsewhere'
+import { useEditBaseline } from '../../lib/edit-baseline'
 import { useCan } from '../../auth/current-user-context'
 import { ErrorAlert } from '../../components/error-alert'
 import { FormField } from '../../components/form-field'
@@ -75,7 +77,7 @@ export function RoleEditPage(): JSX.Element {
   return (
     <>
       <BackToRoles />
-      <QueryState query={roleQuery}>{role && <RoleForm key={`${role.id}:${role.version}`} role={role} />}</QueryState>
+      <QueryState query={roleQuery}>{role && <RoleForm key={role.id} role={role} />}</QueryState>
       {!role && roleQuery.isPending && <PageHeader title={t('roles.title')} />}
     </>
   )
@@ -100,13 +102,15 @@ function RoleForm({ role }: { role?: Role }) {
 
   const refresh = () => invalidateServices(queryClient, RoleService, PermissionService, AuthService)
 
+  const saved = {
+    name: role?.name ?? '',
+    description: role?.description ?? '',
+    permissionCodes: role ? [...role.permissionCodes] : ([] as string[]),
+  }
   const form = useForm({
-    defaultValues: {
-      name: role?.name ?? '',
-      description: role?.description ?? '',
-      permissionCodes: role ? [...role.permissionCodes] : ([] as string[]),
-    },
-    onSubmit: async ({ value }) => {
+    defaultValues: saved,
+    onSubmitMeta: { expectedVersion: 0n },
+    onSubmit: async ({ value, meta }) => {
       const input = {
         name: value.name.trim(),
         description: value.description.trim(),
@@ -128,7 +132,7 @@ function RoleForm({ role }: { role?: Role }) {
         return
       }
       try {
-        await update.mutateAsync({ roleId: role.id, expectedVersion: role.version, ...input })
+        await update.mutateAsync({ roleId: role.id, expectedVersion: meta.expectedVersion, ...input })
       } catch {
         return
       }
@@ -136,6 +140,8 @@ function RoleForm({ role }: { role?: Role }) {
       await refresh()
     },
   })
+
+  const baseline = useEditBaseline(form, saved, role?.version ?? 0n)
 
   async function confirmRemove() {
     if (!role) return
@@ -161,7 +167,7 @@ function RoleForm({ role }: { role?: Role }) {
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
-        void form.handleSubmit()
+        void form.handleSubmit({ expectedVersion: baseline.version })
       }}
     >
       {role && (
@@ -200,6 +206,7 @@ function RoleForm({ role }: { role?: Role }) {
           {t('roles.editor.systemReadOnly')}
         </Alert>
       )}
+      <ChangedElsewhereAlert baseline={baseline} />
       {mutationError && <ErrorAlert error={mutationError} />}
 
       <Panel>

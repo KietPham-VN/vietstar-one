@@ -3,6 +3,8 @@ import { Button, Input, NativeSelect, Panel, PanelBody, PanelHeader, Textarea } 
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useEditBaseline } from '../../lib/edit-baseline'
+import { ChangedElsewhereAlert } from '../changed-elsewhere'
 import type { TFunction } from 'i18next'
 import { CATEGORY_LIST, type CategoryCode, CONDITION_LIST, type ConditionCode, parsePrice, SLUG_PATTERN, slugify } from '../../lib/catalog'
 import { MAX_SPECIFICATIONS, type ProductFormValues } from '../../lib/product-form-values'
@@ -27,6 +29,7 @@ export function ProductForm({
   submittingLabel,
   onSubmit,
   footer,
+  version,
 }: {
   initial: ProductFormValues
   /** Fill the slug from the name until the slug is edited (new products). */
@@ -35,23 +38,32 @@ export function ProductForm({
   error?: ReactNode
   submitLabel: string
   submittingLabel: string
-  onSubmit: (values: ProductFormValues) => Promise<void>
+  /** Receives the version the edits are based on (see useEditBaseline). */
+  onSubmit: (values: ProductFormValues, expectedVersion: bigint) => Promise<void>
   footer?: ReactNode
+  /** Version of the product being edited; omitted for a new product. */
+  version?: bigint
 }) {
   const { t } = useTranslation()
   const slugEdited = useRef(!autoSlug)
-  const form = useForm({ defaultValues: initial, onSubmit: ({ value }) => onSubmit(value) })
+  const form = useForm({
+    defaultValues: initial,
+    onSubmitMeta: { expectedVersion: 0n },
+    onSubmit: ({ value, meta }) => onSubmit(value, meta.expectedVersion),
+  })
+  const baseline = useEditBaseline(form, initial, version ?? 0n)
 
   return (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void form.handleSubmit()
+        void form.handleSubmit({ expectedVersion: baseline.version })
       }}
       className="space-y-4"
     >
       {error}
+      <ChangedElsewhereAlert baseline={baseline} />
       <Panel>
         <PanelHeader title={t('catalog.editor.tabDetails')} />
         <PanelBody className="space-y-4">

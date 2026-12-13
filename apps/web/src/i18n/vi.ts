@@ -18,6 +18,9 @@ export const vi = {
     all: 'Tất cả',
     optional: 'không bắt buộc',
     never: 'Không giới hạn',
+    changedElsewhereTitle: 'Đã được người khác thay đổi',
+    changedElsewhereBody: 'Các thay đổi chưa lưu của bạn vẫn được giữ, nhưng sẽ không lưu được cho đến khi bạn bỏ chúng và bắt đầu từ phiên bản mới nhất.',
+    discardChanges: 'Bỏ thay đổi của tôi',
   },
   nav: {
     dashboard: 'Tổng quan',
