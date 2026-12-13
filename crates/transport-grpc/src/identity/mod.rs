@@ -14,7 +14,7 @@ mod sessions;
 mod users;
 
 use crate::{
-    convert::{Reply, from_timestamp, invalid, non_empty, page_size, status, timestamp},
+    convert::{Reply, duration, from_timestamp, invalid, non_empty, page_size, status, timestamp},
     identity::v1::{
         self as pb, audit_service_server::AuditService, auth_service_server::AuthService,
         permission_service_server::PermissionService, role_service_server::RoleService,
@@ -22,7 +22,7 @@ use crate::{
     },
     web_security::{Authenticator, Csrf, Transport, no_store, set_cookie},
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 use vietstar_application::ApplicationError;

@@ -207,6 +207,15 @@ async fn browser_sessions_require_cookie_origin_and_csrf(pool: PgPool) -> TestRe
         .into_inner();
     assert_eq!(current.csrf_token, csrf);
     assert_eq!(current.user.unwrap().username, ADMIN);
+    // The browser learns the session lifetime, relative to the response, so it
+    // can notice expiry without polling.
+    let lifetime = current.session.expect("session lifetime");
+    let defaults = IdentityConfig::default().sessions;
+    let idle = lifetime.idle_timeout.expect("idle timeout");
+    assert_eq!(std::time::Duration::try_from(idle)?, defaults.idle_timeout);
+    let remaining = std::time::Duration::try_from(lifetime.absolute_remaining.expect("remaining"))?;
+    assert!(remaining > defaults.absolute_timeout - std::time::Duration::from_secs(60));
+    assert!(remaining <= defaults.absolute_timeout);
     assert_eq!(
         code(
             auth.get_current_user(request(GetCurrentUserRequest {}, &[("cookie", &pair)]))

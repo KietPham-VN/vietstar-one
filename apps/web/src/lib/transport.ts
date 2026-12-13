@@ -3,6 +3,7 @@ import { Code, ConnectError, type Interceptor, type Transport } from '@connectrp
 import { createGrpcWebTransport } from '@connectrpc/connect-web'
 import { ChangePasswordResponseSchema, GetCurrentUserResponseSchema, LoginResponseSchema } from '@vietstar/api-client/identity/auth'
 import { CSRF_HEADER, getCsrfToken, setCsrfToken } from './csrf'
+import { recordSessionActivity } from './session-activity'
 
 const AUTH_SERVICE = 'vietstar.identity.v1.AuthService'
 
@@ -54,8 +55,31 @@ function createSessionExpiryInterceptor(onUnauthenticated: () => void): Intercep
   }
 }
 
+/**
+ * Errors that may never have reached the server, or that the server returned
+ * without a valid session; such a call did not restart the session's idle timer.
+ */
+const SESSION_UNTOUCHED = new Set([Code.Unauthenticated, Code.Unavailable, Code.DeadlineExceeded, Code.Canceled, Code.Unknown])
+
+/**
+ * Records session activity after every call the server answered while this
+ * tab holds a session (the CSRF token, captured by the inner interceptor, says
+ * so), so the expiry watch knows when the idle timeout can run out. Counting a
+ * call that did not touch the session only delays that check.
+ */
+const sessionActivityInterceptor: Interceptor = (next) => async (req) => {
+  try {
+    const res = await next(req)
+    if (getCsrfToken()) recordSessionActivity()
+    return res
+  } catch (error) {
+    if (getCsrfToken() && !SESSION_UNTOUCHED.has(ConnectError.from(error).code)) recordSessionActivity()
+    throw error
+  }
+}
+
 export function createAppInterceptors(onUnauthenticated: () => void): Interceptor[] {
-  return [createSessionExpiryInterceptor(onUnauthenticated), csrfInterceptor]
+  return [createSessionExpiryInterceptor(onUnauthenticated), sessionActivityInterceptor, csrfInterceptor]
 }
 
 // Same-origin only: the HttpOnly session cookie is sent by the browser and is

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package vietstar.identity.v1;
 
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "vietstar/identity/v1/identity.proto";
 
@@ -66,6 +67,19 @@ message GetCurrentUserResponse {
   repeated EffectivePermission permissions = 2;
   // Empty for native sessions, which do not need CSRF protection.
   string csrf_token = 3;
+  // How long the calling session lasts, so a client can notice its expiry
+  // without polling (a poll would itself keep the session alive).
+  SessionLifetime session = 4;
+}
+
+// The lifetime of the calling session, relative to the response, so client
+// and server clocks need not agree.
+message SessionLifetime {
+  // Inactivity after which the session ends. Every authenticated call restarts
+  // it, so the session never outlives the last call by more than this.
+  google.protobuf.Duration idle_timeout = 1;
+  // Time left until the session ends regardless of activity.
+  google.protobuf.Duration absolute_remaining = 2;
 }
 
 message ChangePasswordRequest {

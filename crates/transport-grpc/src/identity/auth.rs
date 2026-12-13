@@ -9,6 +9,17 @@ impl Authenticator {
             .unwrap_or_default();
         self.web().session_cookie(&session.token, remaining)
     }
+
+    /// The calling session's lifetime, relative to now.
+    fn session_lifetime(&self, absolute_expires_at: DateTime<Utc>) -> pb::SessionLifetime {
+        let remaining = (absolute_expires_at - Utc::now())
+            .to_std()
+            .unwrap_or_default();
+        pb::SessionLifetime {
+            idle_timeout: Some(duration(self.identity().session_config().idle_timeout)),
+            absolute_remaining: Some(duration(remaining)),
+        }
+    }
 }
 
 #[tonic::async_trait]
@@ -126,6 +137,7 @@ impl AuthService for Authenticator {
             user: Some(user(current.user)),
             permissions: current.grants.into_iter().map(effective).collect(),
             csrf_token,
+            session: Some(self.session_lifetime(caller.session_expires_at)),
         });
         no_store(&mut response);
         Ok(response)

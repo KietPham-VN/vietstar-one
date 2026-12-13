@@ -25,8 +25,20 @@ test('admin signs in with an HttpOnly session cookie and signs out cleanly', asy
   expect(exposed.storage).not.toContain(admin.password)
   expect(exposed.storage).not.toContain(cookie?.value ?? '<none>')
 
+  // A second tab of the same browser.
+  const other = await context.newPage()
+  await other.goto('/sessions')
+  await expect(other.getByRole('heading', { level: 1, name: 'Phiên đăng nhập' })).toBeVisible()
+
   await logout(page)
   expect(await sessionCookie(context)).toBeUndefined()
+  expect(new URL(page.url()).searchParams.has('redirect')).toBe(false)
+
+  // Signing out on purpose ends the other tab too, without offering to return
+  // to its page or calling the session expired.
+  await expect(other).toHaveURL(/\/login$/)
+  await expect(other.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible()
+  await expect(other.getByTestId('session-expired')).toHaveCount(0)
 
   await page.goto('/admin/users')
   await expect(page).toHaveURL(/\/login\?redirect=/)

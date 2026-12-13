@@ -4,8 +4,8 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { EffectivePermission, User } from "./identity_pb";
 import { file_vietstar_identity_v1_identity } from "./identity_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/identity/v1/auth.proto.
  */
 export const file_vietstar_identity_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSI0CgxMb2dpblJlcXVlc3QSEgoKaWRlbnRpZmllchgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSJNCg1Mb2dpblJlc3BvbnNlEigKBHVzZXIYASABKAsyGi52aWV0c3Rhci5pZGVudGl0eS52MS5Vc2VyEhIKCmNzcmZfdG9rZW4YAiABKAkiOgoSTmF0aXZlTG9naW5SZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkSEAoIcGFzc3dvcmQYAiABKAkijwEKE05hdGl2ZUxvZ2luUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISFQoNc2Vzc2lvbl90b2tlbhgCIAEoCRI3ChNhYnNvbHV0ZV9leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QilgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkiRwoVQ2hhbmdlUGFzc3dvcmRSZXF1ZXN0EhgKEGN1cnJlbnRfcGFzc3dvcmQYASABKAkSFAoMbmV3X3Bhc3N3b3JkGAIgASgJIkMKFkNoYW5nZVBhc3N3b3JkUmVzcG9uc2USEgoKY3NyZl90b2tlbhgBIAEoCRIVCg1zZXNzaW9uX3Rva2VuGAIgASgJIjEKG1JlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBISCgppZGVudGlmaWVyGAEgASgJIh4KHFJlcXVlc3RQYXNzd29yZFJlc2V0UmVzcG9uc2UiQwocQ29tcGxldGVQYXNzd29yZFJlc2V0UmVxdWVzdBINCgV0b2tlbhgBIAEoCRIUCgxuZXdfcGFzc3dvcmQYAiABKAkiHwodQ29tcGxldGVQYXNzd29yZFJlc2V0UmVzcG9uc2UiPQoWQWN0aXZhdGVBY2NvdW50UmVxdWVzdBINCgV0b2tlbhgBIAEoCRIUCgxuZXdfcGFzc3dvcmQYAiABKAkiGQoXQWN0aXZhdGVBY2NvdW50UmVzcG9uc2UywgcKC0F1dGhTZXJ2aWNlElAKBUxvZ2luEiIudmlldHN0YXIuaWRlbnRpdHkudjEuTG9naW5SZXF1ZXN0GiMudmlldHN0YXIuaWRlbnRpdHkudjEuTG9naW5SZXNwb25zZRJiCgtOYXRpdmVMb2dpbhIoLnZpZXRzdGFyLmlkZW50aXR5LnYxLk5hdGl2ZUxvZ2luUmVxdWVzdBopLnZpZXRzdGFyLmlkZW50aXR5LnYxLk5hdGl2ZUxvZ2luUmVzcG9uc2USUwoGTG9nb3V0EiMudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVxdWVzdBokLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dFJlc3BvbnNlElwKCUxvZ291dEFsbBImLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlcXVlc3QaJy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRBbGxSZXNwb25zZRJrCg5HZXRDdXJyZW50VXNlchIrLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVxdWVzdBosLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVzcG9uc2USawoOQ2hhbmdlUGFzc3dvcmQSKy52aWV0c3Rhci5pZGVudGl0eS52MS5DaGFuZ2VQYXNzd29yZFJlcXVlc3QaLC52aWV0c3Rhci5pZGVudGl0eS52MS5DaGFuZ2VQYXNzd29yZFJlc3BvbnNlEn0KFFJlcXVlc3RQYXNzd29yZFJlc2V0EjEudmlldHN0YXIuaWRlbnRpdHkudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0GjIudmlldHN0YXIuaWRlbnRpdHkudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZRKAAQoVQ29tcGxldGVQYXNzd29yZFJlc2V0EjIudmlldHN0YXIuaWRlbnRpdHkudjEuQ29tcGxldGVQYXNzd29yZFJlc2V0UmVxdWVzdBozLnZpZXRzdGFyLmlkZW50aXR5LnYxLkNvbXBsZXRlUGFzc3dvcmRSZXNldFJlc3BvbnNlEm4KD0FjdGl2YXRlQWNjb3VudBIsLnZpZXRzdGFyLmlkZW50aXR5LnYxLkFjdGl2YXRlQWNjb3VudFJlcXVlc3QaLS52aWV0c3Rhci5pZGVudGl0eS52MS5BY3RpdmF0ZUFjY291bnRSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp, file_vietstar_identity_v1_identity]);
+  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSI0CgxMb2dpblJlcXVlc3QSEgoKaWRlbnRpZmllchgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSJNCg1Mb2dpblJlc3BvbnNlEigKBHVzZXIYASABKAsyGi52aWV0c3Rhci5pZGVudGl0eS52MS5Vc2VyEhIKCmNzcmZfdG9rZW4YAiABKAkiOgoSTmF0aXZlTG9naW5SZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkSEAoIcGFzc3dvcmQYAiABKAkijwEKE05hdGl2ZUxvZ2luUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISFQoNc2Vzc2lvbl90b2tlbhgCIAEoCRI3ChNhYnNvbHV0ZV9leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QizgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkSNgoHc2Vzc2lvbhgEIAEoCzIlLnZpZXRzdGFyLmlkZW50aXR5LnYxLlNlc3Npb25MaWZldGltZSJ5Cg9TZXNzaW9uTGlmZXRpbWUSLwoMaWRsZV90aW1lb3V0GAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjUKEmFic29sdXRlX3JlbWFpbmluZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJHChVDaGFuZ2VQYXNzd29yZFJlcXVlc3QSGAoQY3VycmVudF9wYXNzd29yZBgBIAEoCRIUCgxuZXdfcGFzc3dvcmQYAiABKAkiQwoWQ2hhbmdlUGFzc3dvcmRSZXNwb25zZRISCgpjc3JmX3Rva2VuGAEgASgJEhUKDXNlc3Npb25fdG9rZW4YAiABKAkiMQobUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJDChxDb21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIfCh1Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXNwb25zZSI9ChZBY3RpdmF0ZUFjY291bnRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIZChdBY3RpdmF0ZUFjY291bnRSZXNwb25zZTLCBwoLQXV0aFNlcnZpY2USUAoFTG9naW4SIi52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlcXVlc3QaIy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlc3BvbnNlEmIKC05hdGl2ZUxvZ2luEigudmlldHN0YXIuaWRlbnRpdHkudjEuTmF0aXZlTG9naW5SZXF1ZXN0GikudmlldHN0YXIuaWRlbnRpdHkudjEuTmF0aXZlTG9naW5SZXNwb25zZRJTCgZMb2dvdXQSIy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRSZXF1ZXN0GiQudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVzcG9uc2USXAoJTG9nb3V0QWxsEiYudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0QWxsUmVxdWVzdBonLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlc3BvbnNlEmsKDkdldEN1cnJlbnRVc2VyEisudmlldHN0YXIuaWRlbnRpdHkudjEuR2V0Q3VycmVudFVzZXJSZXF1ZXN0GiwudmlldHN0YXIuaWRlbnRpdHkudjEuR2V0Q3VycmVudFVzZXJSZXNwb25zZRJrCg5DaGFuZ2VQYXNzd29yZBIrLnZpZXRzdGFyLmlkZW50aXR5LnYxLkNoYW5nZVBhc3N3b3JkUmVxdWVzdBosLnZpZXRzdGFyLmlkZW50aXR5LnYxLkNoYW5nZVBhc3N3b3JkUmVzcG9uc2USfQoUUmVxdWVzdFBhc3N3b3JkUmVzZXQSMS52aWV0c3Rhci5pZGVudGl0eS52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlcXVlc3QaMi52aWV0c3Rhci5pZGVudGl0eS52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlEoABChVDb21wbGV0ZVBhc3N3b3JkUmVzZXQSMi52aWV0c3Rhci5pZGVudGl0eS52MS5Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0GjMudmlldHN0YXIuaWRlbnRpdHkudjEuQ29tcGxldGVQYXNzd29yZFJlc2V0UmVzcG9uc2USbgoPQWN0aXZhdGVBY2NvdW50EiwudmlldHN0YXIuaWRlbnRpdHkudjEuQWN0aXZhdGVBY2NvdW50UmVxdWVzdBotLnZpZXRzdGFyLmlkZW50aXR5LnYxLkFjdGl2YXRlQWNjb3VudFJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_vietstar_identity_v1_identity]);
 
 /**
  * @generated from message vietstar.identity.v1.LoginRequest
@@ -204,6 +204,14 @@ export type GetCurrentUserResponse = Message<"vietstar.identity.v1.GetCurrentUse
    * @generated from field: string csrf_token = 3;
    */
   csrfToken: string;
+
+  /**
+   * How long the calling session lasts, so a client can notice its expiry
+   * without polling (a poll would itself keep the session alive).
+   *
+   * @generated from field: vietstar.identity.v1.SessionLifetime session = 4;
+   */
+  session?: SessionLifetime | undefined;
 };
 
 /**
@@ -212,6 +220,36 @@ export type GetCurrentUserResponse = Message<"vietstar.identity.v1.GetCurrentUse
  */
 export const GetCurrentUserResponseSchema: GenMessage<GetCurrentUserResponse> = /*@__PURE__*/
   messageDesc(file_vietstar_identity_v1_auth, 9);
+
+/**
+ * The lifetime of the calling session, relative to the response, so client
+ * and server clocks need not agree.
+ *
+ * @generated from message vietstar.identity.v1.SessionLifetime
+ */
+export type SessionLifetime = Message<"vietstar.identity.v1.SessionLifetime"> & {
+  /**
+   * Inactivity after which the session ends. Every authenticated call restarts
+   * it, so the session never outlives the last call by more than this.
+   *
+   * @generated from field: google.protobuf.Duration idle_timeout = 1;
+   */
+  idleTimeout?: Duration | undefined;
+
+  /**
+   * Time left until the session ends regardless of activity.
+   *
+   * @generated from field: google.protobuf.Duration absolute_remaining = 2;
+   */
+  absoluteRemaining?: Duration | undefined;
+};
+
+/**
+ * Describes the message vietstar.identity.v1.SessionLifetime.
+ * Use `create(SessionLifetimeSchema)` to create a new message.
+ */
+export const SessionLifetimeSchema: GenMessage<SessionLifetime> = /*@__PURE__*/
+  messageDesc(file_vietstar_identity_v1_auth, 10);
 
 /**
  * @generated from message vietstar.identity.v1.ChangePasswordRequest
@@ -233,7 +271,7 @@ export type ChangePasswordRequest = Message<"vietstar.identity.v1.ChangePassword
  * Use `create(ChangePasswordRequestSchema)` to create a new message.
  */
 export const ChangePasswordRequestSchema: GenMessage<ChangePasswordRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 10);
+  messageDesc(file_vietstar_identity_v1_auth, 11);
 
 /**
  * @generated from message vietstar.identity.v1.ChangePasswordResponse
@@ -259,7 +297,7 @@ export type ChangePasswordResponse = Message<"vietstar.identity.v1.ChangePasswor
  * Use `create(ChangePasswordResponseSchema)` to create a new message.
  */
 export const ChangePasswordResponseSchema: GenMessage<ChangePasswordResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 11);
+  messageDesc(file_vietstar_identity_v1_auth, 12);
 
 /**
  * @generated from message vietstar.identity.v1.RequestPasswordResetRequest
@@ -276,7 +314,7 @@ export type RequestPasswordResetRequest = Message<"vietstar.identity.v1.RequestP
  * Use `create(RequestPasswordResetRequestSchema)` to create a new message.
  */
 export const RequestPasswordResetRequestSchema: GenMessage<RequestPasswordResetRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 12);
+  messageDesc(file_vietstar_identity_v1_auth, 13);
 
 /**
  * @generated from message vietstar.identity.v1.RequestPasswordResetResponse
@@ -289,7 +327,7 @@ export type RequestPasswordResetResponse = Message<"vietstar.identity.v1.Request
  * Use `create(RequestPasswordResetResponseSchema)` to create a new message.
  */
 export const RequestPasswordResetResponseSchema: GenMessage<RequestPasswordResetResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 13);
+  messageDesc(file_vietstar_identity_v1_auth, 14);
 
 /**
  * @generated from message vietstar.identity.v1.CompletePasswordResetRequest
@@ -311,7 +349,7 @@ export type CompletePasswordResetRequest = Message<"vietstar.identity.v1.Complet
  * Use `create(CompletePasswordResetRequestSchema)` to create a new message.
  */
 export const CompletePasswordResetRequestSchema: GenMessage<CompletePasswordResetRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 14);
+  messageDesc(file_vietstar_identity_v1_auth, 15);
 
 /**
  * @generated from message vietstar.identity.v1.CompletePasswordResetResponse
@@ -324,7 +362,7 @@ export type CompletePasswordResetResponse = Message<"vietstar.identity.v1.Comple
  * Use `create(CompletePasswordResetResponseSchema)` to create a new message.
  */
 export const CompletePasswordResetResponseSchema: GenMessage<CompletePasswordResetResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 15);
+  messageDesc(file_vietstar_identity_v1_auth, 16);
 
 /**
  * @generated from message vietstar.identity.v1.ActivateAccountRequest
@@ -346,7 +384,7 @@ export type ActivateAccountRequest = Message<"vietstar.identity.v1.ActivateAccou
  * Use `create(ActivateAccountRequestSchema)` to create a new message.
  */
 export const ActivateAccountRequestSchema: GenMessage<ActivateAccountRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 16);
+  messageDesc(file_vietstar_identity_v1_auth, 17);
 
 /**
  * @generated from message vietstar.identity.v1.ActivateAccountResponse
@@ -359,7 +397,7 @@ export type ActivateAccountResponse = Message<"vietstar.identity.v1.ActivateAcco
  * Use `create(ActivateAccountResponseSchema)` to create a new message.
  */
 export const ActivateAccountResponseSchema: GenMessage<ActivateAccountResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 17);
+  messageDesc(file_vietstar_identity_v1_auth, 18);
 
 /**
  * Authentication for browsers and native gRPC clients.
