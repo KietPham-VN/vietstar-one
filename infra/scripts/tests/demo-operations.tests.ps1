@@ -95,6 +95,19 @@ try {
             Assert-True ($result.Output -notmatch 'Another DEMO operation') $result.Output
         } finally { $lock.Dispose() }
     }
+
+    Test-Case 'a state directory marked as moved refuses every action' {
+        $marker = Join-Path $scratch 'MOVED.txt'
+        Set-Content -LiteralPath $marker -Value 'D:\State\vietstar-one\demo' -Encoding utf8NoBOM
+        try {
+            foreach ($action in 'history', 'deploy') {
+                $result = Invoke-Demo @($action, '-Instance', 'locktest')
+                Assert-True ($result.Exit -ne 0) "$action ran on a moved state"
+                $flat = $result.Output -replace '[\s|]+', ' '
+                Assert-True ($flat -match 'was moved to D:\\State\\vietstar-one\\demo') "$action`: $flat"
+            }
+        } finally { Remove-Item -LiteralPath $marker }
+    }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }

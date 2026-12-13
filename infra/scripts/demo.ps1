@@ -9,7 +9,8 @@
 #
 # Private files (Terraform state, generated secrets, settings, deployment
 # history) live in an owner-only directory outside the repository:
-#   $VIETSTAR_DEMO_STATE_DIR, default ~/.local/state/vietstar-one/demo/<instance>/
+#   $VIETSTAR_DEMO_STATE_DIR (process, then user scope on Windows), default
+#   ~/.local/state/vietstar-one/demo/<instance>/
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
@@ -58,9 +59,21 @@ $demoDir = Join-Path $root 'infra/terraform/environments/demo'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/redaction.ps1')
-$stateBase = if ($env:VIETSTAR_DEMO_STATE_DIR) { $env:VIETSTAR_DEMO_STATE_DIR } else {
-    Join-Path $HOME '.local/state/vietstar-one/demo' }
+$stateBase = $env:VIETSTAR_DEMO_STATE_DIR
+# A terminal opened before the owner set the variable at user scope lacks it;
+# read the user scope so such a shell cannot fall back to an older location.
+if (-not $stateBase -and $IsWindows) {
+    $stateBase = [Environment]::GetEnvironmentVariable('VIETSTAR_DEMO_STATE_DIR', 'User')
+}
+if (-not $stateBase) { $stateBase = Join-Path $HOME '.local/state/vietstar-one/demo' }
 $stateBase = [IO.Path]::GetFullPath($stateBase)
+# A state directory kept as a backup after a move holds MOVED.txt with the new
+# location; operating on it would deploy from stale state.
+$movedMarker = Join-Path $stateBase 'MOVED.txt'
+if (Test-Path -LiteralPath $movedMarker) {
+    $target = (Get-Content -LiteralPath $movedMarker -TotalCount 1).Trim()
+    throw "The DEMO state in $stateBase was moved to $target. Set VIETSTAR_DEMO_STATE_DIR to that directory (docs/deployment/demo.md, State directory)."
+}
 if ($Instance -eq 'instances') { throw "'instances' is reserved; choose another instance name." }
 $privateDir = Join-Path $stateBase $Instance
 # Terraform's working directory data (backend location, workspace, providers)

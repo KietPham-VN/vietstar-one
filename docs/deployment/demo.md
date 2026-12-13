@@ -124,9 +124,9 @@ Terraform state, deployment history and the credential files the containers
 mount. On the owner's laptop it is `D:\State\vietstar-one\demo`, set by the
 user-scope environment variable `VIETSTAR_DEMO_STATE_DIR` (without it the
 script uses `~/.local/state/vietstar-one/demo`). Docker Desktop shares `D:`
-but not `C:`, so the mounted credential files must live on `D:`. Open a new
-terminal after changing the variable; a shell started earlier still uses the
-old location.
+but not `C:`, so the mounted credential files must live on `D:`. A terminal
+opened before the variable was set does not have it in its environment, so
+the script reads the variable from the user scope when the process lacks it.
 
 To move it (no DEMO operation may run meanwhile):
 
@@ -167,7 +167,10 @@ To move it (no DEMO operation may run meanwhile):
    `[Environment]::SetEnvironmentVariable('VIETSTAR_DEMO_STATE_DIR', '<new>', 'User')`.
 5. Keep the old directory as a backup (it is still owner-only) until the
    smoke tests pass on every instance; remove it only as an explicit owner
-   decision.
+   decision. Put `MOVED.txt` into it, created owner-only (`New-PrivateFile`),
+   whose first line is the new location: every action run against the old
+   directory then stops with "was moved to", so nothing deploys from stale
+   state.
 
 ### Upgrading
 
