@@ -577,7 +577,10 @@ function Invoke-Status {
     $rows = @(Invoke-Docker ps --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}|{{.Status}}|{{.Ports}}')
     if (-not $rows.Count) { Write-Host '  No containers.'; return }
     $stats = @{}
-    foreach ($line in @(Invoke-Docker stats --no-stream --format '{{.Name}}|{{.MemUsage}}|{{.CPUPerc}}' @($rows | ForEach-Object { ($_ -split '\|')[0] }))) {
+    # Only running containers have statistics; names are passed one per argument.
+    $running = @($rows | Where-Object { ($_ -split '\|')[1] -like 'Up*' } | ForEach-Object { ($_ -split '\|')[0] })
+    $lines = if ($running.Count) { @(Invoke-Docker stats --no-stream --format '{{.Name}}|{{.MemUsage}}|{{.CPUPerc}}' @running) } else { @() }
+    foreach ($line in $lines) {
         $name, $memory, $cpu = $line -split '\|'
         $stats[$name] = "$memory, CPU $cpu"
     }
