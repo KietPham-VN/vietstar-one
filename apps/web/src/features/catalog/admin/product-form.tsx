@@ -5,21 +5,12 @@ import { type ReactNode, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEditBaseline } from '../../../lib/edit-baseline'
 import { ChangedElsewhereAlert } from '../../../components/changed-elsewhere'
-import type { TFunction } from 'i18next'
-import { CATEGORY_LIST, type CategoryCode, CONDITION_LIST, type ConditionCode, parsePrice, SLUG_PATTERN, slugify } from '../../../lib/catalog'
+import { CATEGORY_LIST, type CategoryCode, CONDITION_LIST, type ConditionCode, slugify } from '../../../lib/catalog'
 import { MAX_SPECIFICATIONS, type ProductFormValues } from './product-form-values'
 import { FormField } from '../../../components/form-field'
+import { choiceError, lengthError, PRODUCT_LIMITS, priceError, slugError, specificationsError } from './product-validation'
 
-function lengthError(value: string, max: number, t: TFunction, required = false): string | undefined {
-  const trimmed = value.trim()
-  if (required && !trimmed) return t('validation.required')
-  return [...trimmed].length > max ? t('catalog.validation.tooLong', { max }) : undefined
-}
-
-/**
- * Product details form. Validation mirrors the server's rules for quick
- * feedback; the server remains the authority.
- */
+/** Product details form, validated with the server's rules (product-validation.ts). */
 export function ProductForm({
   initial,
   autoSlug,
@@ -68,12 +59,12 @@ export function ProductForm({
         <PanelHeader title={t('catalog.editor.tabDetails')} />
         <PanelBody className="space-y-4">
           <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
-            <form.Field name="name" validators={{ onBlur: ({ value }) => lengthError(value, 200, t, true) }}>
+            <form.Field name="name" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.name, t, true) }}>
               {(field) => (
                 <FormField id="product-name" label={t('catalog.fields.name')} required errors={field.state.meta.errors}>
                   <Input
                     id="product-name"
-                    maxLength={200}
+                    maxLength={PRODUCT_LIMITS.name}
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={(e) => {
@@ -86,13 +77,7 @@ export function ProductForm({
             </form.Field>
             <form.Field
               name="slug"
-              validators={{
-                onBlur: ({ value }) => {
-                  const slug = value.trim()
-                  if (!slug) return t('validation.required')
-                  return slug.length < 3 || slug.length > 120 || !SLUG_PATTERN.test(slug) ? t('catalog.validation.slug') : undefined
-                },
-              }}
+              validators={{ onBlur: ({ value }) => slugError(value, t) }}
             >
               {(field) => (
                 <FormField
@@ -105,7 +90,7 @@ export function ProductForm({
                   <Input
                     id="product-slug"
                     className="font-mono"
-                    maxLength={120}
+                    maxLength={PRODUCT_LIMITS.slug}
                     autoCapitalize="none"
                     spellCheck={false}
                     value={field.state.value}
@@ -118,12 +103,12 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="brand" validators={{ onBlur: ({ value }) => lengthError(value, 100, t) }}>
+            <form.Field name="brand" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.brand, t) }}>
               {(field) => (
                 <FormField id="product-brand" label={t('catalog.fields.brand')} errors={field.state.meta.errors}>
                   <Input
                     id="product-brand"
-                    maxLength={100}
+                    maxLength={PRODUCT_LIMITS.brand}
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={(e) => field.handleChange(e.target.value)}
@@ -131,12 +116,12 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="model" validators={{ onBlur: ({ value }) => lengthError(value, 100, t) }}>
+            <form.Field name="model" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.model, t) }}>
               {(field) => (
                 <FormField id="product-model" label={t('catalog.fields.model')} errors={field.state.meta.errors}>
                   <Input
                     id="product-model"
-                    maxLength={100}
+                    maxLength={PRODUCT_LIMITS.model}
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={(e) => field.handleChange(e.target.value)}
@@ -144,7 +129,7 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="category" validators={{ onSubmit: ({ value }) => (value ? undefined : t('validation.required')) }}>
+            <form.Field name="category" validators={{ onSubmit: ({ value }) => choiceError(value, t) }}>
               {(field) => (
                 <FormField id="product-category" label={t('catalog.fields.category')} required errors={field.state.meta.errors}>
                   <NativeSelect
@@ -162,7 +147,7 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="condition" validators={{ onSubmit: ({ value }) => (value ? undefined : t('validation.required')) }}>
+            <form.Field name="condition" validators={{ onSubmit: ({ value }) => choiceError(value, t) }}>
               {(field) => (
                 <FormField id="product-condition" label={t('catalog.fields.condition')} required errors={field.state.meta.errors}>
                   <NativeSelect
@@ -182,7 +167,7 @@ export function ProductForm({
             </form.Field>
             <form.Field
               name="price"
-              validators={{ onBlur: ({ value }) => (parsePrice(value) === null ? t('catalog.validation.price') : undefined) }}
+              validators={{ onBlur: ({ value }) => priceError(value, t) }}
             >
               {(field) => (
                 <FormField id="product-price" label={t('catalog.fields.price')} hint={t('catalog.fields.priceHint')} errors={field.state.meta.errors}>
@@ -198,7 +183,7 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="summary" validators={{ onBlur: ({ value }) => lengthError(value, 300, t) }}>
+            <form.Field name="summary" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.summary, t) }}>
               {(field) => (
                 <FormField
                   id="product-summary"
@@ -210,7 +195,7 @@ export function ProductForm({
                   <Textarea
                     id="product-summary"
                     rows={2}
-                    maxLength={300}
+                    maxLength={PRODUCT_LIMITS.summary}
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={(e) => field.handleChange(e.target.value)}
@@ -218,7 +203,7 @@ export function ProductForm({
                 </FormField>
               )}
             </form.Field>
-            <form.Field name="description" validators={{ onBlur: ({ value }) => lengthError(value, 10_000, t) }}>
+            <form.Field name="description" validators={{ onBlur: ({ value }) => lengthError(value, PRODUCT_LIMITS.description, t) }}>
               {(field) => (
                 <FormField
                   id="product-description"
@@ -230,7 +215,7 @@ export function ProductForm({
                   <Textarea
                     id="product-description"
                     rows={8}
-                    maxLength={10_000}
+                    maxLength={PRODUCT_LIMITS.description}
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={(e) => field.handleChange(e.target.value)}
@@ -248,14 +233,7 @@ export function ProductForm({
           <form.Field
             name="specifications"
             mode="array"
-            validators={{
-              onSubmit: ({ value }) =>
-                value.some(({ label, value: v }) => Boolean(label.trim()) !== Boolean(v.trim()))
-                  ? t('catalog.validation.specIncomplete')
-                  : value.some(({ label, value: v }) => [...label.trim()].length > 80 || [...v.trim()].length > 300)
-                    ? t('catalog.validation.tooLong', { max: 300 })
-                    : undefined,
-            }}
+            validators={{ onSubmit: ({ value }) => specificationsError(value, t) }}
           >
             {(field) => (
               <fieldset disabled={disabled} className="space-y-3">
@@ -268,7 +246,7 @@ export function ProductForm({
                         <FormField id={`spec-label-${index}`} label={`${t('catalog.fields.specLabel')} ${index + 1}`}>
                           <Input
                             id={`spec-label-${index}`}
-                            maxLength={80}
+                            maxLength={PRODUCT_LIMITS.specLabel}
                             value={sub.state.value}
                             onChange={(e) => sub.handleChange(e.target.value)}
                           />
@@ -280,7 +258,7 @@ export function ProductForm({
                         <FormField id={`spec-value-${index}`} label={t('catalog.fields.specValue')}>
                           <Input
                             id={`spec-value-${index}`}
-                            maxLength={300}
+                            maxLength={PRODUCT_LIMITS.specValue}
                             value={sub.state.value}
                             onChange={(e) => sub.handleChange(e.target.value)}
                           />

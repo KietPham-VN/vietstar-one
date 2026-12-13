@@ -14,7 +14,7 @@ import { FormField } from '../../../components/form-field'
 import { QueryState } from '../../../components/states'
 import { formatTimestamp } from '../../../lib/format'
 import { invalidateServices } from '../../../lib/invalidate'
-import { isContactEmail, isMapUrl } from '../../../lib/validation'
+import { isContactEmail, isContactPhone, isMapUrl } from '../../../lib/validation'
 
 export function SiteContactPage(): JSX.Element {
   const { t } = useTranslation()
@@ -26,16 +26,6 @@ export function SiteContactPage(): JSX.Element {
       <QueryState query={query}>{contact && <ContactForm contact={contact} />}</QueryState>
     </div>
   )
-}
-
-const PHONE = /^[\d +().-]*$/
-
-/** Mirrors the server: digits with + ( ) . - and spaces, 8 to 15 digits. */
-function phoneValid(value: string): boolean {
-  const phone = value.trim()
-  if (!phone) return true
-  const digits = phone.replace(/\D/g, '').length
-  return PHONE.test(phone) && digits >= 8 && digits <= 15
 }
 
 function ContactForm({ contact }: { contact: SiteContact }) {
@@ -105,7 +95,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
             </form.Field>
             <form.Field
               name="phone"
-              validators={{ onBlur: ({ value }) => (phoneValid(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
+              validators={{ onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
             >
               {(field) => (
                 <FormField id="site-phone" label={t('catalog.site.phone')} errors={field.state.meta.errors}>
@@ -124,7 +114,7 @@ function ContactForm({ contact }: { contact: SiteContact }) {
             </form.Field>
             <form.Field
               name="zaloPhone"
-              validators={{ onBlur: ({ value }) => (phoneValid(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
+              validators={{ onBlur: ({ value }) => (isContactPhone(value) ? max(40)({ value }) : t('catalog.site.phoneInvalid')) }}
             >
               {(field) => (
                 <FormField id="site-zalo" label={t('catalog.site.zaloPhone')} hint={t('catalog.site.zaloPhoneHint')} errors={field.state.meta.errors}>

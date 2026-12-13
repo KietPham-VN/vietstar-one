@@ -4,8 +4,8 @@ import { useMutation, useQuery } from '@connectrpc/connect-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
-import { Alert, Button, buttonClasses, Code, notify, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@vietstar/ui'
-import { Archive, ArrowLeft, ExternalLink, Eye, EyeOff, RotateCcw } from 'lucide-react'
+import { Alert, Code, notify, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@vietstar/ui'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCan } from '../../../auth/current-user-context'
 import { ProductDetail } from '../../../components/catalog/product-detail'
@@ -19,6 +19,8 @@ import { QueryState } from '../../../components/states'
 import { useStoreProduct } from './use-store-product'
 import { P } from '../../../lib/permissions'
 import { ProductPhotos } from './photos/product-photos'
+import { productCapabilities, type Transition } from './product-capabilities'
+import { ProductStatusActions } from './product-status-actions'
 
 export type ProductEditorTab = 'details' | 'photos' | 'preview'
 
@@ -28,8 +30,6 @@ export function ProductEditPage(): JSX.Element {
   const product = query.data?.product
   return <QueryState query={query}>{product && <ProductEditor product={product} />}</QueryState>
 }
-
-type Transition = 'publish' | 'unpublish' | 'archive' | 'restore'
 
 function ProductEditor({ product }: { product: Product }) {
   const { t } = useTranslation()
@@ -46,13 +46,8 @@ function ProductEditor({ product }: { product: Product }) {
   const confirming = useConfirmTarget<Transition>()
   const confirm = confirming.target
 
-  const archived = product.status === ProductStatus.ARCHIVED
-  // Changes to a published product go live at once, so the server also
-  // requires the permission to publish for them.
-  const live = product.status === ProductStatus.PUBLISHED
-  const mayChangeLive = !live || can(P.productsPublish)
-  const editable = !archived && mayChangeLive && can(P.productsUpdate)
-  const photosEditable = !archived && mayChangeLive && can(P.photosManage)
+  const capabilities = productCapabilities(product, can)
+  const { archived, mayChangeLive, editable, photosEditable } = capabilities
   const noPhotos = product.images.length === 0
 
   async function applyTransition() {
@@ -66,41 +61,6 @@ function ProductEditor({ product }: { product: Product }) {
       // Shown in the dialog.
     }
   }
-
-  const actions = (
-    <>
-      {product.status === ProductStatus.PUBLISHED && (
-        <a href={`/products/${product.slug}`} target="_blank" rel="noopener" className={buttonClasses('secondary')}>
-          <ExternalLink aria-hidden />
-          {t('catalog.editor.viewPublic')}
-        </a>
-      )}
-      {product.status === ProductStatus.DRAFT && can(P.productsPublish) && (
-        <Button disabled={noPhotos} onClick={() => confirming.open('publish')}>
-          <Eye aria-hidden />
-          {t('catalog.editor.publish')}
-        </Button>
-      )}
-      {product.status === ProductStatus.PUBLISHED && can(P.productsPublish) && (
-        <Button variant="secondary" onClick={() => confirming.open('unpublish')}>
-          <EyeOff aria-hidden />
-          {t('catalog.editor.unpublish')}
-        </Button>
-      )}
-      {!archived && can(P.productsArchive) && (
-        <Button variant="destructive-outline" onClick={() => confirming.open('archive')}>
-          <Archive aria-hidden />
-          {t('catalog.editor.archive')}
-        </Button>
-      )}
-      {archived && can(P.productsArchive) && (
-        <Button variant="secondary" onClick={() => confirming.open('restore')}>
-          <RotateCcw aria-hidden />
-          {t('catalog.editor.restore')}
-        </Button>
-      )}
-    </>
-  )
 
   return (
     <>
@@ -116,14 +76,20 @@ function ProductEditor({ product }: { product: Product }) {
             <Code className="text-muted">{product.slug}</Code>
           </>
         }
-        actions={actions}
+        actions={
+          <ProductStatusActions
+            product={product}
+            capabilities={capabilities}
+            live={product.status === ProductStatus.PUBLISHED}
+            onTransition={confirming.open}
+          />
+        }
       />
       <div className="mb-4 space-y-2">
         {created && noPhotos ? (
           <Alert tone="success">{t('catalog.editor.created')}</Alert>
         ) : (
-          product.status === ProductStatus.DRAFT &&
-          noPhotos &&
+          capabilities.publishNeedsPhoto &&
           can(P.productsPublish) && <Alert tone="warning">{t('catalog.editor.publishNeedsPhoto')}</Alert>
         )}
         {archived && <Alert tone="info">{t('catalog.editor.archivedReadOnly')}</Alert>}

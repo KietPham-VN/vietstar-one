@@ -79,6 +79,20 @@ export function isContactEmail(raw: string): boolean {
   )
 }
 
+const PHONE = /^[\d +().-]*$/
+
+/**
+ * Mirrors the server's rule for the website's phone and Zalo numbers
+ * (catalog `SiteContact::parse`): digits with + ( ) . - and spaces, 8 to 15
+ * digits. Empty means not given.
+ */
+export function isContactPhone(raw: string): boolean {
+  const phone = raw.trim()
+  if (!phone) return true
+  const digits = phone.replace(/\D/g, '').length
+  return PHONE.test(phone) && digits >= 8 && digits <= 15
+}
+
 /**
  * Mirrors the server's rule for the website's map link: `https://`, no
  * whitespace or control characters, 500 characters at most. Empty means not

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAccountEmail, isContactEmail, isMapUrl } from './validation'
+import { isAccountEmail, isContactEmail, isContactPhone, isMapUrl } from './validation'
 
 // Cases mirror the server's unit tests and rules in
 // crates/modules/identity/src/domain.rs (EmailAddress) and
@@ -47,6 +47,20 @@ describe('isContactEmail (catalog SiteContact::parse)', () => {
   it('rejects non-ASCII, whitespace, control characters and missing parts', () => {
     for (const invalid of ['no-at-sign', '@example.com', 'a@localhost', 'nguyễn@x.vn', 'an@việt.vn', 'a b@x.vn', 'a@x.vn\u0007', `${'a'.repeat(250)}@x.vn`]) {
       expect(isContactEmail(invalid), invalid).toBe(false)
+    }
+  })
+})
+
+describe('isContactPhone (catalog SiteContact::parse)', () => {
+  it('accepts empty and 8 to 15 digits with + ( ) . - and spaces', () => {
+    for (const valid of ['', '  ', '0901 234 567', '+84 (28) 3822-1234', '12345678', '123.456.789.012.345']) {
+      expect(isContactPhone(valid), valid).toBe(true)
+    }
+  })
+
+  it('rejects letters, other symbols and too few or too many digits', () => {
+    for (const invalid of ['1234567', '1234567890123456', '0901 234 56x', '0901/234/567', '０９０１２３４５６７']) {
+      expect(isContactPhone(invalid), invalid).toBe(false)
     }
   })
 })
