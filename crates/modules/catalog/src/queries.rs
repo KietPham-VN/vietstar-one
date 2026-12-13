@@ -12,6 +12,7 @@ use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 use vietstar_application::{ApplicationError, KeysetCursor, PageSize};
+use vietstar_database::read_snapshot;
 use vietstar_identity::{domain::Permission, policy::Lock};
 use vietstar_shared_kernel::ExecutionContext;
 
@@ -140,7 +141,9 @@ impl Catalog {
             parsed.condition.unwrap_or_default(),
             parsed.query
         );
-        self.list(&parsed, true, &scope, page_size, after).await
+        let mut connection = self.pool.acquire().await.map_err(database)?;
+        self.list(&mut connection, &parsed, true, &scope, page_size, after)
+            .await
     }
 
     pub async fn get_published(&self, slug: &str) -> Result<ProductView, ApplicationError> {
@@ -198,16 +201,15 @@ impl Catalog {
         after: Option<&str>,
     ) -> Result<ProductPage, ApplicationError> {
         let parsed = parse_filter(filter)?;
-        {
-            let mut connection = self.pool.acquire().await.map_err(database)?;
-            require(
-                &mut connection,
-                context,
-                Permission::CatalogProductsRead,
-                Lock::None,
-            )
-            .await?;
-        }
+        // Authorization and the read share one snapshot (audit defect D9).
+        let mut tx = read_snapshot(&self.pool).await.map_err(database)?;
+        require(
+            tx.as_mut(),
+            context,
+            Permission::CatalogProductsRead,
+            Lock::None,
+        )
+        .await?;
         let scope = format!(
             "catalog-staff-v1|{}|{}|{}|{}",
             parsed.status.unwrap_or_default(),
@@ -215,7 +217,11 @@ impl Catalog {
             parsed.condition.unwrap_or_default(),
             parsed.query
         );
-        self.list(&parsed, false, &scope, page_size, after).await
+        let page = self
+            .list(tx.as_mut(), &parsed, false, &scope, page_size, after)
+            .await?;
+        tx.commit().await.map_err(database)?;
+        Ok(page)
     }
 
     pub async fn get_product(
@@ -224,17 +230,19 @@ impl Catalog {
         product_id: &str,
     ) -> Result<ProductView, ApplicationError> {
         let id = parse_id(product_id)?;
-        let mut connection = self.pool.acquire().await.map_err(database)?;
+        let mut tx = read_snapshot(&self.pool).await.map_err(database)?;
         require(
-            &mut connection,
+            tx.as_mut(),
             context,
             Permission::CatalogProductsRead,
             Lock::None,
         )
         .await?;
-        views::load_product(&mut connection, id)
+        let product = views::load_product(tx.as_mut(), id)
             .await?
-            .ok_or(ApplicationError::NotFound)
+            .ok_or(ApplicationError::NotFound)?;
+        tx.commit().await.map_err(database)?;
+        Ok(product)
     }
 
     /// A rendition of a photograph. Photographs of unpublished products are
@@ -275,14 +283,14 @@ impl Catalog {
         let Ok(image) = parse_id(image_id) else {
             return Ok(None);
         };
-        let mut connection = self.pool.acquire().await.map_err(database)?;
+        let mut tx = read_snapshot(&self.pool).await.map_err(database)?;
         let row: Option<(String, String, String)> = sqlx::query_as(
             "SELECT i.display_key, i.thumbnail_key, p.status
              FROM catalog_product_images i JOIN catalog_products p ON p.id = i.product_id
              WHERE i.id = $1",
         )
         .bind(image)
-        .fetch_optional(&mut *connection)
+        .fetch_optional(tx.as_mut())
         .await
         .map_err(database)?;
         let Some((display, thumbnail, status)) = row else {
@@ -294,7 +302,7 @@ impl Catalog {
                 return Ok(None);
             };
             match require(
-                &mut connection,
+                tx.as_mut(),
                 context,
                 Permission::CatalogProductsRead,
                 Lock::None,
@@ -308,6 +316,7 @@ impl Catalog {
                 Err(error) => return Err(error),
             }
         }
+        tx.commit().await.map_err(database)?;
         let key = match variant {
             Variant::Display => display,
             Variant::Thumbnail => thumbnail,
@@ -317,6 +326,7 @@ impl Catalog {
 
     async fn list(
         &self,
+        connection: &mut sqlx::PgConnection,
         parsed: &Parsed,
         published_only: bool,
         scope: &str,
@@ -345,7 +355,6 @@ impl Catalog {
             .patterns
             .iter()
             .max_by_key(|pattern| pattern.chars().count());
-        let mut connection = self.pool.acquire().await.map_err(database)?;
         let mut rows: Vec<SummaryRow> = sqlx::query_as(sql)
             .bind(status)
             .bind(parsed.category)
@@ -355,7 +364,7 @@ impl Catalog {
             .bind(after.as_ref().map(|cursor| cursor.sort_key))
             .bind(after.as_ref().map(|cursor| cursor.tie_breaker))
             .bind(size.fetch_limit())
-            .fetch_all(&mut *connection)
+            .fetch_all(connection)
             .await
             .map_err(database)?;
         let has_more = rows.len() > usize::try_from(size.get()).unwrap_or(usize::MAX);

@@ -15,6 +15,17 @@ pub enum TransactionError<E> {
     Operation(#[source] E),
 }
 
+/// Opens a read-only REPEATABLE READ transaction: an authorization check
+/// and the read it guards see one snapshot, so a permission revoked in
+/// between cannot let the read through. Commit (or drop) it when done.
+pub async fn read_snapshot(pool: &PgPool) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(tx.as_mut())
+        .await?;
+    Ok(tx)
+}
+
 /// Owns the outer transaction. Every participating adapter must use the
 /// supplied transaction or its connection.
 pub async fn transaction<T, E>(

@@ -1145,3 +1145,41 @@ async fn retention_keeps_unattempted_events_a_registered_route_covers(pool: PgPo
     assert_eq!(worker.run_once().await?.completed, 1);
     Ok(())
 }
+
+/// Audit defect D9: an authorization check and the read it guards share one
+/// read-only snapshot, so a change committed between them is not seen.
+#[sqlx::test(migrations = "../database/migrations")]
+async fn read_snapshots_see_one_point_in_time_and_refuse_writes(pool: PgPool) -> TestResult {
+    sqlx::query("CREATE TABLE snapshot_probe (id INT PRIMARY KEY, allowed BOOLEAN NOT NULL)")
+        .execute(&pool)
+        .await?;
+    sqlx::query("INSERT INTO snapshot_probe VALUES (1, TRUE)")
+        .execute(&pool)
+        .await?;
+
+    let mut tx = vietstar_database::read_snapshot(&pool).await?;
+    let (isolation,): (String,) = sqlx::query_as("SHOW transaction_isolation")
+        .fetch_one(tx.as_mut())
+        .await?;
+    assert_eq!(isolation, "repeatable read");
+    let check: bool = sqlx::query_scalar("SELECT allowed FROM snapshot_probe WHERE id = 1")
+        .fetch_one(tx.as_mut())
+        .await?;
+    // Another session revokes in between the check and the read.
+    sqlx::query("UPDATE snapshot_probe SET allowed = FALSE WHERE id = 1")
+        .execute(&pool)
+        .await?;
+    let read: bool = sqlx::query_scalar("SELECT allowed FROM snapshot_probe WHERE id = 1")
+        .fetch_one(tx.as_mut())
+        .await?;
+    assert_eq!((check, read), (true, true), "both see the same snapshot");
+    let write = sqlx::query("UPDATE snapshot_probe SET allowed = TRUE")
+        .execute(tx.as_mut())
+        .await
+        .expect_err("read snapshots are read-only");
+    assert_eq!(
+        write.as_database_error().and_then(|e| e.code()).as_deref(),
+        Some("25006")
+    );
+    Ok(())
+}
