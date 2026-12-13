@@ -7,7 +7,7 @@ using Vietstar.SharedKernel;
 namespace Vietstar.Transport.Grpc.Catalog;
 
 /// <summary>
-/// gRPC limits message size per service, but only <c>UploadProductImage</c> needs 11 MiB (legacy audit defect D1).
+/// gRPC limits message size per service, but only <c>UploadProductImage</c> needs 11 MiB.
 /// For every other <c>ProductService</c> method this refuses a message whose frame header declares more than the
 /// 256 KiB default with "resource exhausted", before its body is read, as gRPC itself does for other services.
 /// The admission middleware's body limit stays the backstop.
