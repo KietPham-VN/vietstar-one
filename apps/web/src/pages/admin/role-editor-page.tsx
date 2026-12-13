@@ -15,7 +15,6 @@ import {
   buttonClasses,
   Checkbox,
   Code,
-  ConfirmDialog,
   Input,
   notify,
   PageHeader,
@@ -31,12 +30,13 @@ import {
   Textarea,
 } from '@vietstar/ui'
 import { ArrowLeft, Lock, Trash2 } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChangedElsewhereAlert } from '../../components/changed-elsewhere'
 import { useEditBaseline } from '../../lib/edit-baseline'
 import { useCan } from '../../auth/current-user-context'
 import { ErrorAlert } from '../../components/error-alert'
+import { MutationConfirmDialog } from '../../components/mutation-confirm-dialog'
+import { useConfirmTarget } from '../../components/use-confirm-target'
 import { FormField } from '../../components/form-field'
 import { LoadingState, QueryState } from '../../components/states'
 import { hasCode } from '../../lib/errors'
@@ -94,7 +94,7 @@ function RoleForm({ role }: { role?: Role }) {
   const update = useMutation(RoleService.method.updateRole)
   const remove = useMutation(RoleService.method.deleteRole)
   const idempotency = useIdempotencyKey()
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleting = useConfirmTarget<true>()
 
   const isNew = role === undefined
   const readOnly = role?.system === true || (isNew ? !can(P.rolesCreate) : !can(P.rolesUpdate))
@@ -150,7 +150,7 @@ function RoleForm({ role }: { role?: Role }) {
     } catch {
       return
     }
-    setConfirmDelete(false)
+    deleting.close()
     await refresh()
     await navigate({ to: '/admin/roles' })
   }
@@ -189,10 +189,7 @@ function RoleForm({ role }: { role?: Role }) {
             can(P.rolesDelete) && (
               <Button
                 variant="destructive-outline"
-                onClick={() => {
-                  remove.reset()
-                  setConfirmDelete(true)
-                }}
+                onClick={() => deleting.open(true)}
               >
                 <Trash2 aria-hidden />
                 {t('common.delete')}
@@ -312,19 +309,16 @@ function RoleForm({ role }: { role?: Role }) {
       )}
 
       {role && (
-        <ConfirmDialog
-          open={confirmDelete}
-          onOpenChange={setConfirmDelete}
+        <MutationConfirmDialog
+          open={deleting.target !== null}
+          onClose={deleting.close}
+          mutation={remove}
           title={t('roles.editor.deleteTitle')}
           description={t('roles.editor.deleteBody', { name: role.name })}
           confirmLabel={t('common.delete')}
-          cancelLabel={t('common.cancel')}
           destructive
-          pending={remove.isPending}
           onConfirm={() => void confirmRemove()}
-        >
-          {remove.error && <ErrorAlert error={remove.error} className="mt-3" />}
-        </ConfirmDialog>
+        />
       )}
     </form>
   )

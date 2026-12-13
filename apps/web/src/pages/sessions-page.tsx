@@ -9,7 +9,6 @@ import {
   Badge,
   Button,
   Code,
-  ConfirmDialog,
   createAppColumnHelper,
   DataTable,
   EmptyState,
@@ -20,9 +19,10 @@ import {
   PanelHeader,
 } from '@vietstar/ui'
 import { Globe, LogOut, MonitorSmartphone, TerminalSquare } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ErrorAlert } from '../components/error-alert'
+import { MutationConfirmDialog } from '../components/mutation-confirm-dialog'
+import { useConfirmTarget } from '../components/use-confirm-target'
 import { DateTime } from '../components/identity-labels'
 import { QueryState } from '../components/states'
 import { clearCsrfToken } from '../lib/csrf'
@@ -72,10 +72,10 @@ export function SessionsPage(): JSX.Element {
   const sessions = useQuery(SessionService.method.listSessions, {})
   const revoke = useMutation(SessionService.method.revokeSession)
   const logoutAll = useMutation(AuthService.method.logoutAll)
-  const [pendingRevoke, setPendingRevoke] = useState<Session | null>(null)
-  const [confirmAll, setConfirmAll] = useState(false)
+  const revoking = useConfirmTarget<Session>()
+  const loggingOutAll = useConfirmTarget<true>()
   const rows = sessions.data?.sessions ?? NO_SESSIONS
-  const resetRevoke = revoke.reset
+  const openRevoke = revoking.open
 
   async function signOutLocally() {
     clearCsrfToken()
@@ -85,14 +85,15 @@ export function SessionsPage(): JSX.Element {
   }
 
   async function confirmRevoke() {
-    if (!pendingRevoke) return
-    const wasCurrent = pendingRevoke.current
+    const session = revoking.target
+    if (!session) return
+    const wasCurrent = session.current
     try {
-      await revoke.mutateAsync({ sessionId: pendingRevoke.id })
+      await revoke.mutateAsync({ sessionId: session.id })
     } catch {
       return
     }
-    setPendingRevoke(null)
+    revoking.close()
     if (wasCurrent) {
       await signOutLocally()
       return
@@ -130,17 +131,14 @@ export function SessionsPage(): JSX.Element {
             <Button
               variant="destructive-outline"
               size="sm"
-              onClick={() => {
-                resetRevoke()
-                setPendingRevoke(info.row.original)
-              }}
+              onClick={() => openRevoke(info.row.original)}
             >
               {t('sessions.revoke')}
             </Button>
           ),
         }),
       ]),
-    [t, resetRevoke],
+    [t, openRevoke],
   )
 
   return (
@@ -174,10 +172,7 @@ export function SessionsPage(): JSX.Element {
             </div>
             <Button
               variant="destructive"
-              onClick={() => {
-                logoutAll.reset()
-                setConfirmAll(true)
-              }}
+              onClick={() => loggingOutAll.open(true)}
             >
               <LogOut aria-hidden />
               {t('sessions.logoutAll')}
@@ -185,32 +180,26 @@ export function SessionsPage(): JSX.Element {
           </PanelBody>
         </Panel>
       </div>
-      <ConfirmDialog
-        open={pendingRevoke !== null}
-        onOpenChange={(open) => !open && setPendingRevoke(null)}
+      <MutationConfirmDialog
+        open={revoking.target !== null}
+        onClose={revoking.close}
+        mutation={revoke}
         title={t('sessions.revokeTitle')}
-        description={pendingRevoke?.current ? t('sessions.revokeCurrentBody') : t('sessions.revokeBody')}
+        description={revoking.target?.current ? t('sessions.revokeCurrentBody') : t('sessions.revokeBody')}
         confirmLabel={t('sessions.revoke')}
-        cancelLabel={t('common.cancel')}
         destructive
-        pending={revoke.isPending}
         onConfirm={() => void confirmRevoke()}
-      >
-        {revoke.error && <ErrorAlert error={revoke.error} className="mt-3" />}
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={confirmAll}
-        onOpenChange={setConfirmAll}
+      />
+      <MutationConfirmDialog
+        open={loggingOutAll.target !== null}
+        onClose={loggingOutAll.close}
+        mutation={logoutAll}
         title={t('sessions.logoutAllTitle')}
         description={t('sessions.logoutAllBody')}
         confirmLabel={t('sessions.logoutAll')}
-        cancelLabel={t('common.cancel')}
         destructive
-        pending={logoutAll.isPending}
         onConfirm={() => void confirmLogoutAll()}
-      >
-        {logoutAll.error && <ErrorAlert error={logoutAll.error} className="mt-3" />}
-      </ConfirmDialog>
+      />
     </>
   )
 }

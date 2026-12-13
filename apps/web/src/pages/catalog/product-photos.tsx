@@ -1,11 +1,13 @@
 import { useMutation, useTransport } from '@connectrpc/connect-query'
 import type { Product, ProductImage } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
-import { Badge, Button, ConfirmDialog, EmptyState, Input, notify, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
+import { Badge, Button, EmptyState, Input, notify, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
 import { ArrowDown, ArrowUp, Trash2, Upload } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '../../components/error-alert'
+import { MutationConfirmDialog } from '../../components/mutation-confirm-dialog'
+import { useConfirmTarget } from '../../components/use-confirm-target'
 import { FormField } from '../../components/form-field'
 import { ACCEPTED_IMAGE_TYPES, MAX_PHOTOS, MAX_UPLOAD_BYTES } from '../../lib/catalog'
 import { useStoreProduct } from '../../lib/catalog-cache'
@@ -19,7 +21,7 @@ export function ProductPhotos({ product, editable }: { product: Product; editabl
   const store = useStoreProduct()
   const reorder = useMutation(ProductService.method.reorderProductImages)
   const remove = useMutation(ProductService.method.deleteProductImage)
-  const [removing, setRemoving] = useState<ProductImage | null>(null)
+  const removing = useConfirmTarget<ProductImage>()
   const images = product.images
 
   async function move(index: number, offset: -1 | 1) {
@@ -35,12 +37,13 @@ export function ProductPhotos({ product, editable }: { product: Product; editabl
   }
 
   async function confirmRemove() {
-    if (!removing) return
+    const image = removing.target
+    if (!image) return
     try {
-      const response = await remove.mutateAsync({ productId: product.id, expectedVersion: product.version, imageId: removing.id })
+      const response = await remove.mutateAsync({ productId: product.id, expectedVersion: product.version, imageId: image.id })
       await store(response.product)
       notify.success(t('catalog.photos.removed'))
-      setRemoving(null)
+      removing.close()
     } catch {
       // Shown in the dialog.
     }
@@ -101,7 +104,7 @@ export function ProductPhotos({ product, editable }: { product: Product; editabl
                       variant="ghost"
                       size="icon"
                       aria-label={t('catalog.photos.remove', { index: index + 1 })}
-                      onClick={() => setRemoving(image)}
+                      onClick={() => removing.open(image)}
                     >
                       <Trash2 aria-hidden />
                     </Button>
@@ -112,26 +115,23 @@ export function ProductPhotos({ product, editable }: { product: Product; editabl
           </ol>
         )}
       </Panel>
-      {removing && (
-        <ConfirmDialog
+      {removing.target && (
+        <MutationConfirmDialog
           open
-          onOpenChange={(open) => {
-            if (!open) {
-              remove.reset()
-              setRemoving(null)
-            }
-          }}
+          onClose={removing.close}
+          mutation={remove}
           title={t('catalog.photos.removeTitle')}
           description={t('catalog.photos.removeBody')}
           confirmLabel={t('common.delete')}
-          cancelLabel={t('common.cancel')}
           destructive
-          pending={remove.isPending}
           onConfirm={() => void confirmRemove()}
         >
-          <img src={removing.thumbnailUrl} alt={removing.altText} className="aspect-4/3 w-40 rounded-sm border border-border object-cover" />
-          {remove.error && <ErrorAlert error={remove.error} className="mt-3" />}
-        </ConfirmDialog>
+          <img
+            src={removing.target.thumbnailUrl}
+            alt={removing.target.altText}
+            className="aspect-4/3 w-40 rounded-sm border border-border object-cover"
+          />
+        </MutationConfirmDialog>
       )}
     </div>
   )

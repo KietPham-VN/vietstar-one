@@ -16,7 +16,6 @@ import {
   Badge,
   Button,
   Code,
-  ConfirmDialog,
   createAppColumnHelper,
   DataTable,
   DescriptionList,
@@ -42,6 +41,8 @@ import { ChangedElsewhereAlert } from '../../components/changed-elsewhere'
 import { useEditBaseline } from '../../lib/edit-baseline'
 import { useCan } from '../../auth/current-user-context'
 import { ErrorAlert } from '../../components/error-alert'
+import { MutationConfirmDialog } from '../../components/mutation-confirm-dialog'
+import { useConfirmTarget } from '../../components/use-confirm-target'
 import { FormField } from '../../components/form-field'
 import { DateTime, EffectivePermissionsTable, Expiry, ScopeLabel, SourceBadge, StatusBadge } from '../../components/identity-labels'
 import { ScopeFields } from '../../components/scope-fields'
@@ -127,7 +128,7 @@ function UserHeader({ user }: { user: User }) {
   const { t } = useTranslation()
   const can = useCan()
   const refresh = useRefreshAccess()
-  const [confirm, setConfirm] = useState<'status' | 'sessions' | null>(null)
+  const confirm = useConfirmTarget<'status' | 'sessions'>()
   const disable = useMutation(UserService.method.disableUser)
   const enable = useMutation(UserService.method.enableUser)
   const revokeSessions = useMutation(SessionService.method.revokeUserSessions)
@@ -141,7 +142,7 @@ function UserHeader({ user }: { user: User }) {
     } catch {
       return
     }
-    setConfirm(null)
+    confirm.close()
     await refresh()
   }
 
@@ -152,7 +153,7 @@ function UserHeader({ user }: { user: User }) {
     } catch {
       return
     }
-    setConfirm(null)
+    confirm.close()
     notify.success(t('users.detail.revokedSessions', { count: Number(count) }))
   }
 
@@ -181,10 +182,7 @@ function UserHeader({ user }: { user: User }) {
             {can(P.sessionsRevoke) && (
               <Button
                 variant="secondary"
-                onClick={() => {
-                  revokeSessions.reset()
-                  setConfirm('sessions')
-                }}
+                onClick={() => confirm.open('sessions')}
               >
                 <LogOut aria-hidden />
                 {t('users.detail.revokeSessions')}
@@ -193,10 +191,7 @@ function UserHeader({ user }: { user: User }) {
             {can(P.usersDisable) && (
               <Button
                 variant={isDisabled ? 'secondary' : 'destructive-outline'}
-                onClick={() => {
-                  statusMutation.reset()
-                  setConfirm('status')
-                }}
+                onClick={() => confirm.open('status')}
               >
                 {isDisabled ? <UserRound aria-hidden /> : <UserX aria-hidden />}
                 {isDisabled ? t('users.detail.enable') : t('users.detail.disable')}
@@ -205,9 +200,10 @@ function UserHeader({ user }: { user: User }) {
           </>
         }
       />
-      <ConfirmDialog
-        open={confirm === 'status'}
-        onOpenChange={(open) => !open && setConfirm(null)}
+      <MutationConfirmDialog
+        open={confirm.target === 'status'}
+        onClose={confirm.close}
+        mutation={statusMutation}
         title={isDisabled ? t('users.detail.enableTitle') : t('users.detail.disableTitle')}
         description={
           isDisabled
@@ -215,26 +211,19 @@ function UserHeader({ user }: { user: User }) {
             : t('users.detail.disableBody', { username: user.username })
         }
         confirmLabel={isDisabled ? t('users.detail.enable') : t('users.detail.disable')}
-        cancelLabel={t('common.cancel')}
         destructive={!isDisabled}
-        pending={statusMutation.isPending}
         onConfirm={() => void confirmStatus()}
-      >
-        {statusMutation.error && <ErrorAlert error={statusMutation.error} className="mt-3" />}
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={confirm === 'sessions'}
-        onOpenChange={(open) => !open && setConfirm(null)}
+      />
+      <MutationConfirmDialog
+        open={confirm.target === 'sessions'}
+        onClose={confirm.close}
+        mutation={revokeSessions}
         title={t('users.detail.revokeSessionsTitle')}
         description={t('users.detail.revokeSessionsBody', { username: user.username })}
         confirmLabel={t('sessions.revoke')}
-        cancelLabel={t('common.cancel')}
         destructive
-        pending={revokeSessions.isPending}
         onConfirm={() => void confirmRevokeSessions()}
-      >
-        {revokeSessions.error && <ErrorAlert error={revokeSessions.error} className="mt-3" />}
-      </ConfirmDialog>
+      />
     </>
   )
 }
@@ -364,17 +353,17 @@ function RoleAssignmentsPanel({ userId }: { userId: string }) {
   const refresh = useRefreshAccess()
   const assignments = useQuery(RoleService.method.listRoleAssignments, { userId })
   const remove = useMutation(RoleService.method.removeRoleAssignment)
-  const resetRemove = remove.reset
-  const [pendingRemove, setPendingRemove] = useState<RoleAssignment | null>(null)
+  const removing = useConfirmTarget<RoleAssignment>()
+  const openRemove = removing.open
 
   async function confirmRemove() {
-    if (!pendingRemove) return
+    if (!removing.target) return
     try {
-      await remove.mutateAsync({ assignmentId: pendingRemove.id })
+      await remove.mutateAsync({ assignmentId: removing.target.id })
     } catch {
       return
     }
-    setPendingRemove(null)
+    removing.close()
     await refresh()
   }
 
@@ -406,10 +395,7 @@ function RoleAssignmentsPanel({ userId }: { userId: string }) {
                   <Button
                     variant="destructive-outline"
                     size="sm"
-                    onClick={() => {
-                      resetRemove()
-                      setPendingRemove(info.row.original)
-                    }}
+                    onClick={() => openRemove(info.row.original)}
                   >
                     {t('users.assignments.remove')}
                   </Button>
@@ -418,7 +404,7 @@ function RoleAssignmentsPanel({ userId }: { userId: string }) {
             ]
           : []),
       ]),
-    [t, canAssign, resetRemove],
+    [t, canAssign, openRemove],
   )
 
   return (
@@ -439,19 +425,16 @@ function RoleAssignmentsPanel({ userId }: { userId: string }) {
           <AssignRoleForm userId={userId} onAssigned={refresh} />
         </div>
       )}
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <MutationConfirmDialog
+        open={removing.target !== null}
+        onClose={removing.close}
+        mutation={remove}
         title={t('users.assignments.removeTitle')}
-        description={t('users.assignments.removeBody', { role: pendingRemove?.roleName ?? '' })}
+        description={t('users.assignments.removeBody', { role: removing.target?.roleName ?? '' })}
         confirmLabel={t('users.assignments.remove')}
-        cancelLabel={t('common.cancel')}
         destructive
-        pending={remove.isPending}
         onConfirm={() => void confirmRemove()}
-      >
-        {remove.error && <ErrorAlert error={remove.error} className="mt-3" />}
-      </ConfirmDialog>
+      />
     </Panel>
   )
 }
@@ -552,17 +535,17 @@ function DirectGrantsPanel({ userId }: { userId: string }) {
   const refresh = useRefreshAccess()
   const grants = useQuery(PermissionService.method.listPermissionGrants, { userId })
   const revoke = useMutation(PermissionService.method.revokePermission)
-  const resetRevoke = revoke.reset
-  const [pendingRevoke, setPendingRevoke] = useState<PermissionGrant | null>(null)
+  const revoking = useConfirmTarget<PermissionGrant>()
+  const openRevoke = revoking.open
 
   async function confirmRevoke() {
-    if (!pendingRevoke) return
+    if (!revoking.target) return
     try {
-      await revoke.mutateAsync({ grantId: pendingRevoke.id })
+      await revoke.mutateAsync({ grantId: revoking.target.id })
     } catch {
       return
     }
-    setPendingRevoke(null)
+    revoking.close()
     await refresh()
   }
 
@@ -583,10 +566,7 @@ function DirectGrantsPanel({ userId }: { userId: string }) {
                   <Button
                     variant="destructive-outline"
                     size="sm"
-                    onClick={() => {
-                      resetRevoke()
-                      setPendingRevoke(info.row.original)
-                    }}
+                    onClick={() => openRevoke(info.row.original)}
                   >
                     {t('users.grants.revoke')}
                   </Button>
@@ -595,7 +575,7 @@ function DirectGrantsPanel({ userId }: { userId: string }) {
             ]
           : []),
       ]),
-    [t, canRevoke, resetRevoke],
+    [t, canRevoke, openRevoke],
   )
 
   return (
@@ -616,19 +596,16 @@ function DirectGrantsPanel({ userId }: { userId: string }) {
           <GrantPermissionForm userId={userId} onGranted={refresh} />
         </div>
       )}
-      <ConfirmDialog
-        open={pendingRevoke !== null}
-        onOpenChange={(open) => !open && setPendingRevoke(null)}
+      <MutationConfirmDialog
+        open={revoking.target !== null}
+        onClose={revoking.close}
+        mutation={revoke}
         title={t('users.grants.revokeTitle')}
-        description={t('users.grants.revokeBody', { code: pendingRevoke?.code ?? '' })}
+        description={t('users.grants.revokeBody', { code: revoking.target?.code ?? '' })}
         confirmLabel={t('users.grants.revoke')}
-        cancelLabel={t('common.cancel')}
         destructive
-        pending={revoke.isPending}
         onConfirm={() => void confirmRevoke()}
-      >
-        {revoke.error && <ErrorAlert error={revoke.error} className="mt-3" />}
-      </ConfirmDialog>
+      />
     </Panel>
   )
 }

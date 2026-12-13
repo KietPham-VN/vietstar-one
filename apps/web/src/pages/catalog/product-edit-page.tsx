@@ -4,9 +4,8 @@ import { useMutation, useQuery } from '@connectrpc/connect-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
-import { Alert, Button, buttonClasses, Code, ConfirmDialog, notify, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@vietstar/ui'
+import { Alert, Button, buttonClasses, Code, notify, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@vietstar/ui'
 import { Archive, ArrowLeft, ExternalLink, Eye, EyeOff, RotateCcw } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCan } from '../../auth/current-user-context'
 import { ProductDetail } from '../../components/catalog/product-detail'
@@ -14,6 +13,8 @@ import { ProductForm } from '../../components/catalog/product-form'
 import { productFields, productValues } from '../../lib/product-form-values'
 import { ProductStatusBadge } from '../../components/catalog/product-status'
 import { ErrorAlert } from '../../components/error-alert'
+import { MutationConfirmDialog } from '../../components/mutation-confirm-dialog'
+import { useConfirmTarget } from '../../components/use-confirm-target'
 import { QueryState } from '../../components/states'
 import { useStoreProduct } from '../../lib/catalog-cache'
 import { P } from '../../lib/permissions'
@@ -42,8 +43,8 @@ function ProductEditor({ product }: { product: Product }) {
   const archive = useMutation(ProductService.method.archiveProduct)
   const restore = useMutation(ProductService.method.restoreProduct)
   const transitions = { publish, unpublish, archive, restore }
-  const [confirm, setConfirm] = useState<Transition | null>(null)
-  const pending = confirm ? transitions[confirm] : null
+  const confirming = useConfirmTarget<Transition>()
+  const confirm = confirming.target
 
   const archived = product.status === ProductStatus.ARCHIVED
   // Changes to a published product go live at once, so the server also
@@ -60,7 +61,7 @@ function ProductEditor({ product }: { product: Product }) {
       const response = await transitions[confirm].mutateAsync({ productId: product.id, expectedVersion: product.version })
       await store(response.product)
       notify.success(t('catalog.editor.statusChanged'))
-      setConfirm(null)
+      confirming.close()
     } catch {
       // Shown in the dialog.
     }
@@ -75,25 +76,25 @@ function ProductEditor({ product }: { product: Product }) {
         </a>
       )}
       {product.status === ProductStatus.DRAFT && can(P.productsPublish) && (
-        <Button disabled={noPhotos} onClick={() => setConfirm('publish')}>
+        <Button disabled={noPhotos} onClick={() => confirming.open('publish')}>
           <Eye aria-hidden />
           {t('catalog.editor.publish')}
         </Button>
       )}
       {product.status === ProductStatus.PUBLISHED && can(P.productsPublish) && (
-        <Button variant="secondary" onClick={() => setConfirm('unpublish')}>
+        <Button variant="secondary" onClick={() => confirming.open('unpublish')}>
           <EyeOff aria-hidden />
           {t('catalog.editor.unpublish')}
         </Button>
       )}
       {!archived && can(P.productsArchive) && (
-        <Button variant="destructive-outline" onClick={() => setConfirm('archive')}>
+        <Button variant="destructive-outline" onClick={() => confirming.open('archive')}>
           <Archive aria-hidden />
           {t('catalog.editor.archive')}
         </Button>
       )}
       {archived && can(P.productsArchive) && (
-        <Button variant="secondary" onClick={() => setConfirm('restore')}>
+        <Button variant="secondary" onClick={() => confirming.open('restore')}>
           <RotateCcw aria-hidden />
           {t('catalog.editor.restore')}
         </Button>
@@ -183,24 +184,16 @@ function ProductEditor({ product }: { product: Product }) {
       </Tabs>
 
       {confirm && (
-        <ConfirmDialog
+        <MutationConfirmDialog
           open
-          onOpenChange={(open) => {
-            if (!open) {
-              pending?.reset()
-              setConfirm(null)
-            }
-          }}
+          onClose={confirming.close}
+          mutation={transitions[confirm]}
           title={t(`catalog.editor.${confirm}Title`)}
           description={t(`catalog.editor.${confirm}Body`, { name: product.name })}
           confirmLabel={t(`catalog.editor.${confirm}`)}
-          cancelLabel={t('common.cancel')}
           destructive={confirm === 'archive'}
-          pending={pending?.isPending}
           onConfirm={() => void applyTransition()}
-        >
-          {pending?.error && <ErrorAlert error={pending.error} />}
-        </ConfirmDialog>
+        />
       )}
     </>
   )
