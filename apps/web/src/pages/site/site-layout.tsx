@@ -1,16 +1,7 @@
 import { Link, Outlet } from '@tanstack/react-router'
-import { buttonClasses } from '@vietstar/ui'
-import { LogIn } from 'lucide-react'
 import { useState } from 'react'
-import { STAFF_HOME } from '../../lib/public-paths'
-import { ThemeSwitcher } from '../../components/theme-switcher'
+import { SiteHeader } from './site-header'
 import { useSiteContact } from './use-site-contact'
-
-const NAV = [
-  { to: '/', label: 'Trang chủ', exact: true },
-  { to: '/products', label: 'Sản phẩm', exact: false },
-  { to: '/contact', label: 'Liên hệ', exact: false },
-] as const
 
 /** Public website frame: brand, navigation, theme, and a footer with the contact details. */
 export function SiteLayout() {
@@ -22,61 +13,12 @@ export function SiteLayout() {
       >
         Chuyển đến nội dung chính
       </a>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 sm:h-14 sm:flex-nowrap sm:py-0">
-          <Link
-            to="/"
-            className="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <SiteMark />
-          </Link>
-          <div className="ml-auto flex items-center gap-1 sm:order-last">
-            <ThemeSwitcher />
-            <Link to={STAFF_HOME} className={buttonClasses('ghost', 'sm')}>
-              <LogIn aria-hidden />
-              <span className="hidden md:inline">Cổng nhân viên</span>
-              <span className="sr-only md:hidden">Cổng nhân viên</span>
-            </Link>
-          </div>
-          <nav aria-label="Điều hướng website" className="-mx-1 w-full overflow-x-auto sm:mx-0 sm:w-auto">
-            <ul className="flex h-10 items-stretch gap-1 sm:h-14">
-              {NAV.map(({ to, label, exact }) => (
-                <li key={to} className="flex">
-                  <Link
-                    to={to}
-                    activeOptions={{ exact, includeSearch: false }}
-                    className="-mb-px inline-flex items-center border-b-2 border-transparent px-2 text-label-lg text-muted transition-colors duration-100 ease-out hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring data-[status=active]:border-primary data-[status=active]:text-foreground"
-                  >
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader />
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none">
         <Outlet />
       </main>
       <SiteFooter />
     </div>
-  )
-}
-
-function SiteMark() {
-  return (
-    <>
-      <span
-        aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary dark:bg-sidebar-active dark:text-sidebar-on-active"
-      >
-        V
-      </span>
-      <span className="leading-tight">
-        <span className="block text-headline-sm text-foreground">Vietstar</span>
-        <span className="block text-label-sm text-muted uppercase">Thiết bị cà phê</span>
-      </span>
-    </>
   )
 }
 
