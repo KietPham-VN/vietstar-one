@@ -1496,6 +1496,97 @@ async fn idempotent_replay_revalidates_authorization(pool: PgPool) -> TestResult
     Ok(())
 }
 
+/// Makes every idempotency receipt write fail, so a command fails after its
+/// business writes, audit records and queued mail, just before commit.
+async fn fail_receipt_writes(pool: &PgPool, enabled: bool) {
+    let statements: &[&'static str] = if enabled {
+        &[
+            "CREATE FUNCTION test_fail_receipt() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN RAISE EXCEPTION 'injected receipt failure'; END $$",
+            "CREATE TRIGGER test_fail_receipt BEFORE INSERT ON command_idempotency
+             FOR EACH ROW EXECUTE FUNCTION test_fail_receipt()",
+        ]
+    } else {
+        &["DROP TRIGGER test_fail_receipt ON command_idempotency"]
+    };
+    for statement in statements {
+        sqlx::query(*statement).execute(pool).await.unwrap();
+    }
+}
+
+/// Pins the command pipeline before modules share it (Phase 05.4 B1): mail
+/// queued by a command leaves only after commit, a command that fails just
+/// before commit leaves no user, audit record or receipt, a replay writes
+/// nothing again, and idempotency keys need a signed-in principal.
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn the_command_pipeline_sends_mail_only_after_commit(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let input = || NewUser {
+        username: "ivy.ha",
+        email: "ivy.ha@example.vn",
+        display_name: "Ivy",
+    };
+    let created_audits = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_records WHERE action = 'identity.user.created'",
+        )
+        .fetch_one(&h.pool)
+        .await
+        .unwrap()
+    };
+    let audits_before = created_audits().await;
+    fail_receipt_writes(&h.pool, true).await;
+    assert_eq!(
+        failure(
+            h.identity
+                .create_user(&h.admin, input(), Some("create-ivy"))
+                .await
+        ),
+        ApplicationError::Infrastructure
+    );
+    fail_receipt_writes(&h.pool, false).await;
+    assert_eq!(
+        h.mail.count("ivy.ha@example.vn"),
+        0,
+        "no mail for a rolled-back command"
+    );
+    let users: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM identity_users WHERE username = 'ivy.ha'")
+            .fetch_one(&h.pool)
+            .await?;
+    assert_eq!(users, 0, "the user write is rolled back");
+    assert_eq!(
+        created_audits().await,
+        audits_before,
+        "the audit record is rolled back"
+    );
+
+    let created = h
+        .identity
+        .create_user(&h.admin, input(), Some("create-ivy"))
+        .await?;
+    let replay = h
+        .identity
+        .create_user(&h.admin, input(), Some("create-ivy"))
+        .await?;
+    assert_eq!(created, replay);
+    assert_eq!(h.mail.count("ivy.ha@example.vn"), 1);
+    assert_eq!(
+        created_audits().await,
+        audits_before + 1,
+        "a replay is not audited again"
+    );
+    assert_eq!(
+        failure(
+            h.identity
+                .create_user(&anonymous(), input(), Some("create-ivy"))
+                .await
+        ),
+        ApplicationError::Unauthenticated
+    );
+    Ok(())
+}
+
 #[sqlx::test(migrations = "../../database/migrations")]
 async fn scoped_grants_filter_rows_and_counts_in_sql(pool: PgPool) -> TestResult {
     sqlx::raw_sql(

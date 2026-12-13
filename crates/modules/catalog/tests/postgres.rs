@@ -431,6 +431,91 @@ async fn versions_slugs_and_idempotency_are_enforced(pool: PgPool) -> TestResult
     Ok(())
 }
 
+/// Makes every idempotency receipt write fail, so a command fails after its
+/// business writes, audit records and events, just before commit.
+async fn fail_receipt_writes(pool: &PgPool, enabled: bool) {
+    let statements: &[&'static str] = if enabled {
+        &[
+            "CREATE FUNCTION test_fail_receipt() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN RAISE EXCEPTION 'injected receipt failure'; END $$",
+            "CREATE TRIGGER test_fail_receipt BEFORE INSERT ON command_idempotency
+             FOR EACH ROW EXECUTE FUNCTION test_fail_receipt()",
+        ]
+    } else {
+        &["DROP TRIGGER test_fail_receipt ON command_idempotency"]
+    };
+    for statement in statements {
+        sqlx::query(*statement).execute(pool).await.unwrap();
+    }
+}
+
+async fn total(pool: &PgPool, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+/// Pins the command pipeline before modules share it (Phase 05.4 B1): a
+/// replay returns the stored result without writing again, even after the
+/// product moved on; a command that fails just before commit leaves no
+/// product, audit record, outbox event or receipt; keys need a principal.
+#[sqlx::test(migrations = "../../database/migrations")]
+async fn the_command_pipeline_replays_receipts_and_keeps_writes_atomic(pool: PgPool) -> TestResult {
+    let h = harness(pool).await;
+    let first = h
+        .catalog
+        .create_product(&h.admin, &input("gaggia-classic"), Some("pipeline-1"))
+        .await?;
+    h.catalog
+        .update_product(&h.admin, &first.id.to_string(), 1, &input("gaggia-pro"))
+        .await?;
+    let replay = h
+        .catalog
+        .create_product(&h.admin, &input("gaggia-classic"), Some("pipeline-1"))
+        .await?;
+    assert_eq!(replay, first, "a replay returns the stored result");
+    let events = "SELECT count(*) FROM outbox_events WHERE aggregate_id = $1";
+    let audits = "SELECT count(*) FROM audit_records WHERE resource_id = $1";
+    assert_eq!(h.count(events, first.id).await, 2, "create and update only");
+    assert_eq!(h.count(audits, first.id).await, 2, "create and update only");
+
+    let anonymous_key = h
+        .catalog
+        .create_product(&anonymous(), &input("faema-e61"), Some("pipeline-2"))
+        .await;
+    assert_eq!(
+        anonymous_key.unwrap_err(),
+        ApplicationError::Unauthenticated
+    );
+
+    let all_events = "SELECT count(*) FROM outbox_events";
+    let all_audits = "SELECT count(*) FROM audit_records";
+    let (events_before, audits_before) = (
+        total(&h.pool, all_events).await,
+        total(&h.pool, all_audits).await,
+    );
+    fail_receipt_writes(&h.pool, true).await;
+    let failed = h
+        .catalog
+        .create_product(&h.admin, &input("faema-e61"), Some("pipeline-3"))
+        .await;
+    assert_eq!(failed.unwrap_err(), ApplicationError::Infrastructure);
+    fail_receipt_writes(&h.pool, false).await;
+    let products: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM catalog_products WHERE slug = 'faema-e61'")
+            .fetch_one(&h.pool)
+            .await?;
+    assert_eq!(products, 0, "the product write is rolled back");
+    assert_eq!(total(&h.pool, all_events).await, events_before);
+    assert_eq!(total(&h.pool, all_audits).await, audits_before);
+    // Nothing was stored under the key, so the retry runs the command.
+    let retried = h
+        .catalog
+        .create_product(&h.admin, &input("faema-e61"), Some("pipeline-3"))
+        .await?;
+    assert_eq!((retried.slug.as_str(), retried.version), ("faema-e61", 1));
+    assert_eq!(h.count(events, retried.id).await, 1);
+    Ok(())
+}
+
 #[sqlx::test(migrations = "../../database/migrations")]
 async fn staff_operations_require_catalog_permissions(pool: PgPool) -> TestResult {
     let h = harness(pool).await;
