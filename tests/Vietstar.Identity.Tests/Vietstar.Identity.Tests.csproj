@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Identity integration tests on real PostgreSQL and a real Keycloak (VIETSTAR_TEST_KEYCLOAK_URL).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
+    <!-- The server is the composition root under test; its Mediator source generator serves these tests too. -->
+    <ProjectReference Include="../../src/Vietstar.Server/Vietstar.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Net.Client.Web" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../infra/keycloak/realm/vietstar.json" Link="realm/vietstar.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

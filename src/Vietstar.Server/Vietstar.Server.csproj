@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Vietstar.Server.Tests" />
+    <InternalsVisibleTo Include="Vietstar.Identity.Tests" />
   </ItemGroup>
 </Project>

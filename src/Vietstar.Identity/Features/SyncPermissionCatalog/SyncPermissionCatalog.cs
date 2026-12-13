@@ -56,22 +56,22 @@ internal sealed class SyncPermissionCatalogHandler(DatabaseSession session, Audi
             await ExecuteAsync("""
                 UPDATE identity_permission_grants SET revoked_at = GREATEST(clock_timestamp(), granted_at)
                 WHERE permission_code = ANY($1::text[]) AND revoked_at IS NULL
-                """, cancellationToken, returning).ConfigureAwait(false);
+                """, cancellationToken, (object)returning).ConfigureAwait(false);
             await ExecuteAsync("""
                 WITH removed AS (DELETE FROM identity_role_permissions WHERE permission_code = ANY($1::text[]) RETURNING role_id)
                 UPDATE identity_roles SET version = version + 1, updated_at = clock_timestamp()
                 WHERE system_key IS NULL AND id IN (SELECT role_id FROM removed)
-                """, cancellationToken, returning).ConfigureAwait(false);
+                """, cancellationToken, (object)returning).ConfigureAwait(false);
         }
         var upserted = await ExecuteAsync("""
             INSERT INTO identity_permissions (code, description, created_at)
             SELECT code, description, clock_timestamp() FROM unnest($1::text[], $2::text[]) AS catalog(code, description)
             ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description, deprecated_at = NULL
             WHERE identity_permissions.description IS DISTINCT FROM EXCLUDED.description OR identity_permissions.deprecated_at IS NOT NULL
-            """, cancellationToken, codes, descriptions).ConfigureAwait(false);
+            """, cancellationToken, (object)codes, (object)descriptions).ConfigureAwait(false);
         var deprecated = await ExecuteAsync(
             "UPDATE identity_permissions SET deprecated_at = clock_timestamp() WHERE deprecated_at IS NULL AND NOT (code = ANY($1::text[]))",
-            cancellationToken, codes).ConfigureAwait(false);
+            cancellationToken, (object)codes).ConfigureAwait(false);
         var role = await EnsureAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteAsync("DELETE FROM identity_role_permissions WHERE role_id = $1 AND NOT (permission_code = ANY($2::text[]))", cancellationToken, role, codes)
             .ConfigureAwait(false);
@@ -106,6 +106,7 @@ internal sealed class SyncPermissionCatalogHandler(DatabaseSession session, Audi
 
     private async Task<int> ExecuteAsync(string sql, CancellationToken cancellationToken, params object[] parameters)
     {
+        // Callers cast array arguments to object: a lone string[] would otherwise become the params array itself.
         await using var command = session.Sql(sql);
         foreach (var parameter in parameters)
         {
