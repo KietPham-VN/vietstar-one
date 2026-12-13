@@ -1,0 +1,12 @@
+<ng-template #headerNode>{{ i18n.msgStr('errorTitle') }}</ng-template>
+
+<div id="kc-error-message" class="vs-stack">
+  <div class="vs-alert vs-alert--error" role="alert">
+    <span class="vs-alert__text instruction" [innerHTML]="kcContext.message.summary | kcSanitize: 'html'"></span>
+  </div>
+  @if (!kcContext.skipLink && kcContext.client?.baseUrl) {
+    <a id="backToApplication" class="vs-btn vs-btn--secondary vs-btn--block" [href]="kcContext.client.baseUrl">
+      {{ i18n.msgStr('backToApplication') }}
+    </a>
+  }
+</div>

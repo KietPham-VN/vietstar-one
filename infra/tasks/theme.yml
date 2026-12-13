@@ -1,0 +1,63 @@
+version: "3"
+
+# Vietstar One Keycloak theme (apps/keycloak-theme): Keycloakify 11 + Angular,
+# packaged as one provider JAR with the login and email themes named "vietstar".
+# The project keeps its own Bun lockfile (see apps/keycloak-theme/README.md).
+# theme:build needs the JDK and Maven pinned in mise.toml (mise install).
+
+vars:
+  THEME_DIR: "{{.ROOT_DIR}}/apps/keycloak-theme"
+
+tasks:
+  install:
+    desc: Install the theme's locked dependencies (apps/keycloak-theme/bun.lock)
+    dir: "{{.THEME_DIR}}"
+    cmds:
+      - bun install --frozen-lockfile
+
+  dev:
+    desc: "Serve the theme with mock Keycloak contexts on http://127.0.0.1:4210 (?page=login.ftl&variant=invalid)"
+    dir: "{{.THEME_DIR}}"
+    deps: [install]
+    cmds:
+      - bun run start
+
+  build:
+    desc: Build the theme JAR into apps/keycloak-theme/dist_keycloak/ (keycloakify build; needs Java and Maven from mise)
+    dir: "{{.THEME_DIR}}"
+    deps: [install]
+    preconditions:
+      - sh: java -version
+        msg: "Java is missing. Run: mise install (mise.toml pins Temurin 21)."
+      - sh: mvn -v
+        msg: "Maven is missing. Run: mise install (mise.toml pins Maven)."
+    cmds:
+      - bun run build-keycloak-theme
+
+  test:
+    desc: Lint, format check, type check, unit tests (pages, Vietnamese text, form contract, axe) and token contrast
+    dir: "{{.THEME_DIR}}"
+    deps: [install]
+    cmds:
+      - bun run lint
+      - bun run format:check
+      - bun run typecheck
+      - bun run test
+
+  preview:
+    desc: "Start a disposable Keycloak 26.8.2 on 127.0.0.1:28180 with the built JAR and a synthetic realm (task theme:preview -- --optimized for kc.sh build). Stop: task theme:preview:stop"
+    dir: "{{.THEME_DIR}}"
+    cmds:
+      - node scripts/preview.mjs start {{.CLI_ARGS}}
+
+  preview:smoke:
+    desc: Check the running preview in headless Chromium (Vietnamese text, ids, axe) and refresh docs/screenshots/
+    dir: "{{.THEME_DIR}}"
+    cmds:
+      - node scripts/keycloak-smoke.mjs
+
+  preview:stop:
+    desc: Stop and remove the preview container, its optimized image and the synthetic credentials
+    dir: "{{.THEME_DIR}}"
+    cmds:
+      - node scripts/preview.mjs stop

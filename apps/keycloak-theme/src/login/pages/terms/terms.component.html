@@ -1,0 +1,15 @@
+<ng-template #headerNode>{{ i18n.msgStr('termsTitle') }}</ng-template>
+
+<div
+  id="kc-terms-text"
+  class="vs-terms"
+  tabindex="0"
+  [attr.aria-label]="i18n.msgStr('termsTitle')"
+  [innerHTML]="i18n.msgStr('termsText') | kcSanitize: 'html'"
+></div>
+<form class="vs-form" method="POST" [action]="kcContext.url.loginAction">
+  <div class="vs-actions vs-actions--row">
+    <input id="kc-accept" name="accept" type="submit" class="vs-btn vs-btn--primary" [value]="i18n.msgStr('doAccept')" />
+    <input id="kc-decline" name="cancel" type="submit" class="vs-btn vs-btn--secondary" [value]="i18n.msgStr('doDecline')" />
+  </div>
+</form>

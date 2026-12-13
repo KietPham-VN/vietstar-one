@@ -1,0 +1,15 @@
+<ng-template #headerNode>{{ i18n.msgStr('loginChooseAuthenticator') }}</ng-template>
+
+<form id="kc-select-credential-form" class="vs-form" method="post" [action]="kcContext.url.loginAction">
+  <div class="vs-choice-list">
+    @for (selection of kcContext.auth.authenticationSelections; track selection.authExecId) {
+      <button type="submit" name="authenticationExecution" class="vs-choice" [value]="selection.authExecId">
+        <span class="vs-choice__body">
+          <span class="vs-choice__title">{{ i18n.advancedMsgStr(selection.displayName) }}</span>
+          <span class="vs-choice__description">{{ i18n.advancedMsgStr(selection.helpText) }}</span>
+        </span>
+        <vs-icon name="chevron-right" />
+      </button>
+    }
+  </div>
+</form>

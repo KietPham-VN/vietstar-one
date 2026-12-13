@@ -1,0 +1,12 @@
+@let url = kcContext.url;
+
+<ng-template #headerNode>{{ i18n.msgStr('pageExpiredTitle') }}</ng-template>
+
+<div id="instruction1" class="vs-actions">
+  <a id="loginRestartLink" class="vs-btn vs-btn--primary vs-btn--block" [href]="url.loginRestartFlowUrl">
+    {{ i18n.msgStr('vsPageExpiredRestart') }}
+  </a>
+  <a id="loginContinueLink" class="vs-btn vs-btn--secondary vs-btn--block" [href]="url.loginAction">
+    {{ i18n.msgStr('vsPageExpiredContinue') }}
+  </a>
+</div>

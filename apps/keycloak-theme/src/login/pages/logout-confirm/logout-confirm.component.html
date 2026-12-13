@@ -1,0 +1,25 @@
+@let logoutConfirm = kcContext.logoutConfirm;
+@let client = kcContext.client;
+
+<ng-template #headerNode>{{ i18n.msgStr('logoutConfirmTitle') }}</ng-template>
+
+<div id="kc-logout-confirm" class="vs-stack">
+  <p class="vs-text instruction">{{ i18n.msgStr('logoutConfirmHeader') }}</p>
+  <form class="vs-form" method="POST" [action]="kcContext.url.logoutConfirmAction">
+    <input type="hidden" name="session_code" [value]="logoutConfirm.code" />
+    <div id="kc-form-buttons" class="vs-actions">
+      <input
+        id="kc-logout"
+        name="confirmLogout"
+        type="submit"
+        class="vs-btn vs-btn--primary vs-btn--block"
+        [value]="i18n.msgStr('doLogout')"
+      />
+    </div>
+  </form>
+  @if (!logoutConfirm.skipLink && client.baseUrl) {
+    <div id="kc-info-message" class="vs-options vs-options--center">
+      <a class="vs-link" [href]="client.baseUrl">{{ i18n.msgStr('backToApplication') }}</a>
+    </div>
+  }
+</div>

@@ -1,0 +1,153 @@
+@let totp = kcContext.totp;
+@let mode = kcContext.mode;
+@let messagesPerField = kcContext.messagesPerField;
+
+<ng-template #headerNode>{{ i18n.msgStr('loginTotpTitle') }}</ng-template>
+
+<ol id="kc-totp-settings" class="vs-steps">
+  <li>
+    <p class="vs-text">{{ i18n.msgStr('loginTotpStep1') }}</p>
+    <ul id="kc-totp-supported-apps" class="vs-list">
+      @for (app of totp.supportedApplications; track app) {
+        <li>{{ i18n.advancedMsgStr(app) }}</li>
+      }
+    </ul>
+  </li>
+  @if (mode === 'manual') {
+    <li>
+      <p class="vs-text">{{ i18n.msgStr('loginTotpManualStep2') }}</p>
+      <p class="vs-secret">
+        <span class="vs-sr-only">{{ i18n.msgStr('vsTotpSecretLabel') }}: </span
+        ><span id="kc-totp-secret-key">{{ totp.totpSecretEncoded }}</span>
+      </p>
+      <p>
+        <a id="mode-barcode" class="vs-link" [href]="totp.qrUrl">{{ i18n.msgStr('loginTotpScanBarcode') }}</a>
+      </p>
+    </li>
+    <li>
+      <p class="vs-text">{{ i18n.msgStr('loginTotpManualStep3') }}</p>
+      <dl class="vs-definition" [attr.aria-label]="i18n.msgStr('vsTotpSettingsLabel')">
+        <div id="kc-totp-type">
+          <dt>{{ i18n.msgStr('loginTotpType') }}</dt>
+          <dd>{{ i18n.advancedMsgStr('loginTotp.' + totp.policy.type) }}</dd>
+        </div>
+        <div id="kc-totp-algorithm">
+          <dt>{{ i18n.msgStr('loginTotpAlgorithm') }}</dt>
+          <dd>{{ totp.policy.getAlgorithmKey() }}</dd>
+        </div>
+        <div id="kc-totp-digits">
+          <dt>{{ i18n.msgStr('loginTotpDigits') }}</dt>
+          <dd>{{ totp.policy.digits }}</dd>
+        </div>
+        @if (totp.policy.type === 'totp') {
+          <div id="kc-totp-period">
+            <dt>{{ i18n.msgStr('loginTotpInterval') }}</dt>
+            <dd>{{ totp.policy.period }}</dd>
+          </div>
+        } @else {
+          <div id="kc-totp-counter">
+            <dt>{{ i18n.msgStr('loginTotpCounter') }}</dt>
+            <dd>{{ totp.policy.initialCounter }}</dd>
+          </div>
+        }
+      </dl>
+    </li>
+  } @else {
+    <li>
+      <p class="vs-text">{{ i18n.msgStr('loginTotpStep2') }}</p>
+      <img
+        id="kc-totp-secret-qr-code"
+        class="vs-qr"
+        width="180"
+        height="180"
+        [alt]="i18n.msgStr('vsTotpQrAlt')"
+        [src]="'data:image/png;base64, ' + totp.totpSecretQrCode"
+      />
+      <p>
+        <a id="mode-manual" class="vs-link" [href]="totp.manualUrl">{{ i18n.msgStr('loginTotpUnableToScan') }}</a>
+      </p>
+    </li>
+  }
+  <li>
+    <p class="vs-text">{{ i18n.msgStr('loginTotpStep3') }}</p>
+    <p class="vs-text vs-text--muted">{{ i18n.msgStr('loginTotpStep3DeviceName') }}</p>
+  </li>
+</ol>
+
+<form id="kc-totp-settings-form" class="vs-form" method="post" novalidate [action]="kcContext.url.loginAction">
+  <div class="vs-field">
+    <label for="totp" class="vs-label">{{ i18n.msgStr('authenticatorCode') }}<span class="vs-required" aria-hidden="true">*</span></label>
+    <input
+      id="totp"
+      name="totp"
+      type="text"
+      class="vs-input vs-input--code"
+      inputmode="numeric"
+      autocomplete="one-time-code"
+      aria-required="true"
+      [attr.aria-invalid]="totpError || null"
+      [attr.aria-describedby]="totpError ? 'input-error-otp-code' : null"
+    />
+    @if (totpError) {
+      <span
+        id="input-error-otp-code"
+        class="vs-field-error"
+        aria-live="polite"
+        [innerHTML]="messagesPerField.get('totp') | kcSanitize: 'html'"
+      ></span>
+    }
+    <input type="hidden" id="totpSecret" name="totpSecret" [value]="totp.totpSecret" />
+    @if (mode) {
+      <input type="hidden" id="mode" name="mode" [value]="mode" />
+    }
+  </div>
+
+  <div class="vs-field">
+    <label for="userLabel" class="vs-label">
+      {{ i18n.msgStr('loginTotpDeviceName') }}
+      @if (totp.otpCredentials.length >= 1) {
+        <span class="vs-required" aria-hidden="true">*</span>
+      }
+    </label>
+    <input
+      id="userLabel"
+      name="userLabel"
+      type="text"
+      class="vs-input"
+      autocomplete="off"
+      [attr.aria-required]="totp.otpCredentials.length >= 1 || null"
+      [attr.aria-invalid]="labelError || null"
+      [attr.aria-describedby]="labelError ? 'input-error-otp-label' : null"
+    />
+    @if (labelError) {
+      <span
+        id="input-error-otp-label"
+        class="vs-field-error"
+        aria-live="polite"
+        [innerHTML]="messagesPerField.get('userLabel') | kcSanitize: 'html'"
+      ></span>
+    }
+  </div>
+
+  <div id="kc-form-options" class="vs-options">
+    <label class="vs-check">
+      <input type="checkbox" id="logout-sessions" name="logout-sessions" value="on" class="vs-checkbox" />
+      <span class="vs-check__label">{{ i18n.msgStr('logoutOtherSessions') }}</span>
+    </label>
+  </div>
+
+  <div id="kc-form-buttons" class="vs-actions" [class.vs-actions--row]="kcContext.isAppInitiatedAction">
+    <input
+      id="saveTOTPBtn"
+      type="submit"
+      class="vs-btn vs-btn--primary"
+      [class.vs-btn--block]="!kcContext.isAppInitiatedAction"
+      [value]="i18n.msgStr('doSubmit')"
+    />
+    @if (kcContext.isAppInitiatedAction) {
+      <button id="cancelTOTPBtn" type="submit" name="cancel-aia" value="true" class="vs-btn vs-btn--secondary">
+        {{ i18n.msgStr('doCancel') }}
+      </button>
+    }
+  </div>
+</form>

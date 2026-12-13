@@ -7,6 +7,7 @@ includes:
   demo: ./infra/tasks/demo.yml
   graph: ./infra/tasks/graph.yml
   secrets: ./infra/tasks/secrets.yml
+  theme: ./infra/tasks/theme.yml
 
 tasks:
   default:

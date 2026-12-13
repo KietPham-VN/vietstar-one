@@ -1,0 +1,24 @@
+@let skipLink = kcContext.skipLink;
+@let pageRedirectUri = kcContext.pageRedirectUri;
+@let actionUri = kcContext.actionUri;
+@let client = kcContext.client;
+
+<ng-template #headerNode><span [innerHTML]="title | kcSanitize: 'html'"></span></ng-template>
+
+<div id="kc-info-message" class="vs-stack">
+  <p class="vs-text instruction" [innerHTML]="kcContext.message.summary | kcSanitize: 'html'"></p>
+  @if (requiredActions) {
+    <p class="vs-text">
+      {{ i18n.msgStr('vsRequiredActions') }} <strong>{{ requiredActions }}</strong>
+    </p>
+  }
+  @if (!skipLink) {
+    @if (pageRedirectUri) {
+      <a class="vs-btn vs-btn--primary vs-btn--block" [href]="pageRedirectUri">{{ i18n.msgStr('backToApplication') }}</a>
+    } @else if (actionUri) {
+      <a class="vs-btn vs-btn--primary vs-btn--block" [href]="actionUri">{{ i18n.msgStr('proceedWithAction') }}</a>
+    } @else if (client.baseUrl) {
+      <a class="vs-btn vs-btn--secondary vs-btn--block" [href]="client.baseUrl">{{ i18n.msgStr('backToApplication') }}</a>
+    }
+  }
+</div>
