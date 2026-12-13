@@ -12,6 +12,7 @@
     <ProjectReference Include="../Vietstar.Transport.Grpc/Vietstar.Transport.Grpc.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" OutputItemType="Analyzer" />
   </ItemGroup>
   <ItemGroup>

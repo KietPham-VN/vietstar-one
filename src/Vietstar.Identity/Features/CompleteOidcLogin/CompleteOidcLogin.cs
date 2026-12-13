@@ -18,11 +18,17 @@ public static class IdentityServices
 
     public static OperationContext BffContext() => OperationContext.System(Actor.Service(Bff));
 
-    internal static void RequireBff(OperationContext context)
+    public static OperationContext MaintenanceContext() => OperationContext.System(Actor.Service(Maintenance));
+
+    internal static void RequireBff(OperationContext context) => RequireService(context, Bff);
+
+    internal static void RequireMaintenance(OperationContext context) => RequireService(context, Maintenance);
+
+    private static void RequireService(OperationContext context, PrincipalId expected)
     {
-        if (context.Actor is not Actor.ServiceActor service || service.Id != Bff)
+        if (context.Actor is not Actor.ServiceActor service || service.Id != expected)
         {
-            throw new VietstarException(ErrorCode.PermissionDenied);
+            throw new VietstarException(context.Actor is Actor.AnonymousActor ? ErrorCode.Unauthenticated : ErrorCode.PermissionDenied);
         }
     }
 }
