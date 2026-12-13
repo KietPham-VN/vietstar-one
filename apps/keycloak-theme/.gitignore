@@ -1,0 +1,10 @@
+# Angular build output, consumed by `keycloakify build`.
+/dist/
+# Keycloakify output (keycloakifyBuildDirPath): the theme JAR and its intermediate Maven project.
+/dist_keycloak/
+/.angular/
+/out-tsc/
+/test-results/
+
+# Disposable preview Keycloak (scripts/preview.mjs): synthetic credentials, image build context.
+/.preview/

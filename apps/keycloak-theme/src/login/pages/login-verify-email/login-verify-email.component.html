@@ -1,0 +1,27 @@
+@let url = kcContext.url;
+
+<ng-template #headerNode>{{ i18n.msgStr('emailVerifyTitle') }}</ng-template>
+
+<ng-template #infoNode>
+  <p class="vs-text">
+    {{ i18n.msgStr('vsVerifyEmailResendHint') }}
+    <a class="vs-link" [href]="url.loginAction">{{ i18n.msgStr('vsVerifyEmailResend') }}</a>
+  </p>
+</ng-template>
+
+<p class="vs-text instruction">{{ instruction }}</p>
+
+@if (kcContext.isAppInitiatedAction) {
+  <form id="kc-verify-email-form" class="vs-form" method="post" [action]="url.loginAction">
+    <div id="kc-form-buttons" class="vs-actions vs-actions--row">
+      @if (kcContext.verifyEmail !== undefined) {
+        <input id="kc-resend" type="submit" class="vs-btn vs-btn--secondary" [value]="i18n.msgStr('emailVerifyResend')" />
+      } @else {
+        <input id="kc-send" type="submit" class="vs-btn vs-btn--primary" [value]="i18n.msgStr('emailVerifySend')" />
+      }
+      <button id="kc-cancel" type="submit" name="cancel-aia" value="true" formnovalidate class="vs-btn vs-btn--secondary">
+        {{ i18n.msgStr('doCancel') }}
+      </button>
+    </div>
+  </form>
+}

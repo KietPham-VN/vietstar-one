@@ -1,0 +1,52 @@
+@let otpLogin = kcContext.otpLogin;
+
+<ng-template #headerNode>{{ i18n.msgStr('loginOtpOneTime') }}</ng-template>
+
+<form id="kc-otp-login-form" class="vs-form" method="post" novalidate [action]="kcContext.url.loginAction">
+  @if (otpLogin.userOtpCredentials.length > 1) {
+    <fieldset class="vs-fieldset">
+      <legend class="vs-label">{{ i18n.msgStr('vsOtpCredentialLegend') }}</legend>
+      <div class="vs-choice-list">
+        @for (credential of otpLogin.userOtpCredentials; track credential.id; let i = $index) {
+          <label class="vs-choice vs-choice--radio" [for]="'kc-otp-credential-' + i">
+            <input
+              type="radio"
+              class="vs-radio"
+              name="selectedCredentialId"
+              [id]="'kc-otp-credential-' + i"
+              [value]="credential.id"
+              [checked]="credential.id === otpLogin.selectedCredentialId"
+            />
+            <span class="vs-choice__title">{{ credential.userLabel }}</span>
+          </label>
+        }
+      </div>
+    </fieldset>
+  }
+
+  <div class="vs-field">
+    <label for="otp" class="vs-label">{{ i18n.msgStr('loginOtpOneTime') }}</label>
+    <input
+      id="otp"
+      name="otp"
+      type="text"
+      class="vs-input vs-input--code"
+      inputmode="numeric"
+      autocomplete="one-time-code"
+      [attr.aria-invalid]="hasError || null"
+      [attr.aria-describedby]="hasError ? 'input-error-otp-code' : null"
+    />
+    @if (hasError) {
+      <span
+        id="input-error-otp-code"
+        class="vs-field-error"
+        aria-live="polite"
+        [innerHTML]="kcContext.messagesPerField.get('totp') | kcSanitize: 'html'"
+      ></span>
+    }
+  </div>
+
+  <div id="kc-form-buttons" class="vs-actions">
+    <input id="kc-login" name="login" type="submit" class="vs-btn vs-btn--primary vs-btn--block" [value]="i18n.msgStr('doLogIn')" />
+  </div>
+</form>

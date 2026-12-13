@@ -1,0 +1,115 @@
+@let realm = kcContext.realm;
+@let url = kcContext.url;
+@let messagesPerField = kcContext.messagesPerField;
+
+<ng-template #headerNode>{{ i18n.msgStr('loginAccountTitle') }}</ng-template>
+
+<ng-template #infoNode>
+  <p id="kc-registration">
+    {{ i18n.msgStr('noAccount') }}
+    <a class="vs-link" [href]="url.registrationUrl">{{ i18n.msgStr('doRegister') }}</a>
+  </p>
+</ng-template>
+
+<ng-template #socialProvidersNode>
+  @let social = kcContext.social;
+  @if (realm.password && social?.providers?.length) {
+    <div id="kc-social-providers" class="vs-social">
+      <p class="vs-divider">
+        <span>{{ i18n.msgStr('identity-provider-login-label') }}</span>
+      </p>
+      <ul class="vs-choice-list">
+        @for (provider of social?.providers; track provider.alias) {
+          <li>
+            <a class="vs-btn vs-btn--secondary vs-btn--block" [id]="'social-' + provider.alias" [href]="provider.loginUrl">
+              @if (provider.iconClasses) {
+                <i aria-hidden="true" [ngClass]="provider.iconClasses"></i>
+              }
+              <span [innerHTML]="provider.displayName | kcSanitize: 'html'"></span>
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</ng-template>
+
+<div id="kc-form">
+  <div id="kc-form-wrapper">
+    @if (realm.password) {
+      <form id="kc-form-login" class="vs-form" method="post" novalidate [action]="url.loginAction" (submit)="submitting.set(true)">
+        @if (!kcContext.usernameHidden) {
+          <div class="vs-field">
+            <label for="username" class="vs-label">{{ usernameLabel }}</label>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              class="vs-input"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              [value]="kcContext.login.username ?? ''"
+              [attr.aria-invalid]="hasCredentialError || null"
+              [attr.aria-describedby]="hasCredentialError ? 'input-error' : null"
+            />
+            @if (hasCredentialError) {
+              <span
+                id="input-error"
+                class="vs-field-error"
+                aria-live="polite"
+                [innerHTML]="messagesPerField.getFirstError('username', 'password') | kcSanitize: 'html'"
+              ></span>
+            }
+          </div>
+        }
+
+        <div class="vs-field">
+          <div class="vs-field__header">
+            <label for="password" class="vs-label">{{ i18n.msgStr('password') }}</label>
+            @if (realm.resetPasswordAllowed) {
+              <a class="vs-link vs-link--label" [href]="url.loginResetCredentialsUrl">{{ i18n.msgStr('doForgotPassword') }}</a>
+            }
+          </div>
+          <vs-password-input
+            inputId="password"
+            name="password"
+            autocomplete="current-password"
+            [invalid]="hasCredentialError"
+            [describedBy]="hasCredentialError ? 'input-error' : undefined"
+          />
+          @if (kcContext.usernameHidden && hasCredentialError) {
+            <span
+              id="input-error"
+              class="vs-field-error"
+              aria-live="polite"
+              [innerHTML]="messagesPerField.getFirstError('username', 'password') | kcSanitize: 'html'"
+            ></span>
+          }
+        </div>
+
+        @if (realm.rememberMe && !kcContext.usernameHidden) {
+          <div id="kc-form-options" class="vs-options">
+            <label class="vs-check">
+              <input id="rememberMe" name="rememberMe" type="checkbox" class="vs-checkbox" [checked]="!!kcContext.login.rememberMe" />
+              <span class="vs-check__label">{{ i18n.msgStr('rememberMe') }}</span>
+            </label>
+          </div>
+        }
+
+        <div id="kc-form-buttons" class="vs-actions">
+          <input type="hidden" id="id-hidden-input" name="credentialId" [value]="kcContext.auth?.selectedCredential ?? ''" />
+          <input
+            id="kc-login"
+            name="login"
+            type="submit"
+            class="vs-btn vs-btn--primary vs-btn--block"
+            [value]="submitting() ? i18n.msgStr('vsSigningIn') : i18n.msgStr('doLogIn')"
+            [disabled]="submitting()"
+            [attr.aria-busy]="submitting() || null"
+          />
+        </div>
+      </form>
+    }
+  </div>
+</div>

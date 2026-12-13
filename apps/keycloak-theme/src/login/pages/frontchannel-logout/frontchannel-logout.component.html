@@ -1,0 +1,24 @@
+@let logout = kcContext.logout;
+
+<ng-template #headerNode>{{ i18n.msgStr('frontchannel-logout.title') }}</ng-template>
+
+<div class="vs-stack">
+  <p class="vs-text">{{ i18n.msgStr('frontchannel-logout.message') }}</p>
+  <ul class="vs-list">
+    @for (client of logout.clients; track client.name) {
+      <li>
+        {{ client.name }}
+        <iframe
+          class="vs-hidden-frame"
+          tabindex="-1"
+          [title]="client.name"
+          [src]="client.frontChannelLogoutUrl | kcSanitize: 'resourceUrl'"
+          (load)="loaded.set(loaded() + 1)"
+        ></iframe>
+      </li>
+    }
+  </ul>
+  @if (logout.logoutRedirectUri) {
+    <a id="continue" class="vs-btn vs-btn--primary vs-btn--block" [href]="logout.logoutRedirectUri">{{ i18n.msgStr('doContinue') }}</a>
+  }
+</div>
