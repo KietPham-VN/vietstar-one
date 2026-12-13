@@ -139,7 +139,10 @@ same tokens, type scale and components as the application, in a simpler
 frame (`apps/web/src/pages/site/site-layout.tsx`): a 56 px top bar with the
 brand, three navigation links (active link underlined in `primary`),
 theme and a link to the staff portal; content capped at 1152 px; a footer with
-the contact details staff entered.
+the contact details staff entered. The links stay on one row and never wrap or
+scroll; below 768 px they and the theme choice move into a panel under the bar,
+opened by a menu button (`aria-expanded`, closed by `Escape` or choosing a
+link).
 
 - The home page states what Vietstar sells in one `headline-lg` heading and a
   short paragraph, then links to categories and shows the latest published
