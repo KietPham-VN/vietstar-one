@@ -10,6 +10,7 @@ export const JOB_IDS = [
   'rust',
   'dotnet',
   'keycloak-theme',
+  'web-angular',
   'supply-chain',
   'contracts-and-web',
   'web-e2e',
@@ -40,6 +41,7 @@ export type Category =
   | 'backend'
   | 'dotnet'
   | 'keycloak-theme'
+  | 'web-angular'
   | 'toolchain'
   | 'test-services'
   | 'operator-scripts'
@@ -60,7 +62,7 @@ export interface Rule {
 export const RULES: Rule[] = [
   {
     category: 'ci',
-    patterns: ['.github/workflows/ci.yml', '.github/workflows/dotnet.yml', '.github/workflows/keycloak-theme.yml', 'scripts/ci/**'],
+    patterns: ['.github/workflows/ci.yml', '.github/workflows/dotnet.yml', '.github/workflows/keycloak-theme.yml', '.github/workflows/web-angular.yml', 'scripts/ci/**'],
     jobs: ALL,
     why: 'the CI pipeline and its change detection decide every other job',
   },
@@ -91,7 +93,7 @@ export const RULES: Rule[] = [
   {
     category: 'web-dependencies',
     patterns: ['package.json', 'bun.lock', 'vite.config.ts', '**/package.json', 'tsconfig*.json'],
-    jobs: ['architecture', 'contracts-and-web', 'rust', 'web-e2e'],
+    jobs: ['architecture', 'contracts-and-web', 'rust', 'web-angular', 'web-e2e'],
     why: 'the Bun workspace is installed by the web jobs and by the rust job for its gRPC-Web smoke test',
   },
   {
@@ -103,8 +105,20 @@ export const RULES: Rule[] = [
   {
     category: 'contracts',
     patterns: ['contracts/**', 'buf.yaml', 'buf.gen.yaml', 'buf.lock', 'packages/api-client/**'],
-    jobs: ['architecture', 'contracts-and-web', 'rust', 'dotnet', 'web-e2e'],
+    jobs: ['architecture', 'contracts-and-web', 'rust', 'dotnet', 'web-angular', 'web-e2e'],
     why: 'the Protobuf contracts generate the Rust services, the C# services and the TypeScript client',
+  },
+  {
+    category: 'web-angular',
+    patterns: ['apps/web-ng/**', 'docker/web.Dockerfile', 'docker/web.Dockerfile.dockerignore'],
+    jobs: ['architecture', 'web-angular'],
+    why: 'the Angular web candidate is linted, tested, built with its bundle budget and packaged into the web image',
+  },
+  {
+    category: 'web-angular',
+    patterns: ['packages/design-tokens/**'],
+    jobs: ['architecture', 'web-angular', 'keycloak-theme'],
+    why: 'the shared design tokens style the Angular web candidate and the Keycloak theme',
   },
   {
     category: 'frontend',

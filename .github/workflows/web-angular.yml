@@ -1,0 +1,56 @@
+# The Angular 22 and NG-ZORRO web candidate (apps/web-ng): lint (type-aware,
+# template accessibility, import boundaries), type checks, unit and component
+# tests, the production SSR build with the bundle budget, the SSR smoke test,
+# then the web image with a vulnerability scan and an SBOM. Called by ci.yml
+# when the change detection plans the web-angular job.
+name: web-angular
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web-angular:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/web-ng
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun node
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build --configuration production
+      - run: bun run check:bundle
+      - run: bun run smoke:ssr
+      - name: Build the web image
+        working-directory: .
+        run: docker build -f docker/web.Dockerfile -t vietstar-web:ci .
+      - name: Scan the web image for fixable high and critical vulnerabilities
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: vietstar-web:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+      - name: Software bill of materials (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: vietstar-web:ci
+          format: spdx-json
+          output-file: web-sbom.spdx.json
+          upload-artifact: true
+          artifact-name: web-sbom.spdx.json

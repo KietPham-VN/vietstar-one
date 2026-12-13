@@ -1,0 +1,19 @@
+# Allow-list: the web image is built from the Bun workspace manifests, the
+# shared packages and the Angular app only.
+*
+!package.json
+!bun.lock
+!tsconfig*.json
+!vite.config.ts
+!apps/web/package.json
+!apps/web-ng/
+!packages/
+
+**/node_modules
+**/dist
+**/out-tsc
+**/.angular
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*

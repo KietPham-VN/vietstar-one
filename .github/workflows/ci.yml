@@ -178,6 +178,12 @@ jobs:
     # The Keycloak theme's checks and the Keycloak image (reusable workflow).
     uses: ./.github/workflows/keycloak-theme.yml
 
+  web-angular:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'web-angular')
+    # The Angular web candidate's checks and the web image (reusable workflow).
+    uses: ./.github/workflows/web-angular.yml
+
   supply-chain:
     # RustSec advisories, licence allow-list, bans and sources (deny.toml).
     needs: changes
@@ -429,7 +435,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, rust, dotnet, keycloak-theme, supply-chain, contracts-and-web, web-e2e, infrastructure, windows-scripts]
+    needs: [changes, architecture, docs, workflows, rust, dotnet, keycloak-theme, web-angular, supply-chain, contracts-and-web, web-e2e, infrastructure, windows-scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -40,6 +40,10 @@ describe('classification', () => {
     ['docker/backend.Dockerfile', 'dotnet'],
     ['apps/keycloak-theme/src/login/pages/login/login.component.ts', 'keycloak-theme'],
     ['docker/keycloak.Dockerfile', 'keycloak-theme'],
+    ['apps/web-ng/src/app/app.routes.ts', 'web-angular'],
+    ['docker/web.Dockerfile', 'web-angular'],
+    ['packages/design-tokens/tokens.css', 'web-angular'],
+    ['.github/workflows/web-angular.yml', 'ci'],
     ['src/Vietstar.Migrations/Legacy/README.md', 'docs'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
@@ -76,12 +80,12 @@ describe('pull request decisions', () => {
 
   test('shared dependencies run every affected component', () => {
     expect(pr(modified('Cargo.lock'))).toEqual(['architecture', 'rust', 'supply-chain', 'web-e2e'])
-    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'rust', 'contracts-and-web', 'web-e2e'])
+    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'rust', 'web-angular', 'contracts-and-web', 'web-e2e'])
     expect(pr(modified('mise.toml'))).toEqual([...JOB_IDS])
   })
 
   test('contracts run the Rust, C# and TypeScript sides', () => {
-    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'rust', 'dotnet', 'contracts-and-web', 'web-e2e'])
+    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'rust', 'dotnet', 'web-angular', 'contracts-and-web', 'web-e2e'])
   })
 
   test('migrations run the database, integration and restore checks', () => {
