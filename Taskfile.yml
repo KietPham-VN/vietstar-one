@@ -214,9 +214,15 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/secrets.tests.ps1
 
   test:proxy:
-    desc: Test the DEMO proxy chain (client address trust, header stripping) with the pinned Caddy image on a disposable Docker network
+    desc: Test the DEMO proxy chain (client address trust, header stripping) and the candidate edge with the pinned Caddy image on disposable Docker networks
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/proxy-chain.tests.ps1
+      - task: test:proxy:candidate
+
+  test:proxy:candidate:
+    desc: Test the Phase 05.6 candidate edge (routing to backend, Keycloak and web; private Keycloak paths; forwarding headers) with stand-in upstreams
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/candidate-routing.tests.ps1
 
   test:e2e:
     desc: Run Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack (Vite, API, Mailpit). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots

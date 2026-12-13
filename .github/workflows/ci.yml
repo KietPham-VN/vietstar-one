@@ -365,7 +365,7 @@ jobs:
           done
       - name: Parse every operator script; test owner-only files and backup encryption
         run: task test:scripts
-      - name: Test the DEMO proxy chain (client address trust and header stripping)
+      - name: Test the DEMO proxy chain and the candidate edge routing
         run: task test:proxy
       - name: Plan a throwaway DEMO instance through the operator script (never applied)
         # Exercises demo.ps1 init and plan against the real DEMO root; generated
