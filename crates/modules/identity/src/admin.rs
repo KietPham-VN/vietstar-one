@@ -7,11 +7,12 @@
 //! at a covering scope for at least as long, and administering another account
 //! requires holding everything it holds.
 
+use vietstar_database::is_unique_violation;
+
 use crate::{
     AssignmentView, GrantView, Handlers, Identity, RoleView, Tx, UserView, actor_id, audit,
     auth::{consume_tokens, issue_token},
     domain::{DisplayName, EmailAddress, Permission, Scope, UserId, Username},
-    is_unique_violation,
     mail::{LinkMail, LinkPurpose},
     policy::{
         EffectiveGrant, Lock, Principal, database, dominates, effective_grants,

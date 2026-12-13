@@ -363,13 +363,13 @@ impl Catalog {
                         .execute(&self.pool)
                         .await
                 {
-                    let sqlstate = error.as_database_error().and_then(|source| source.code());
+                    let sqlstate = vietstar_database::sqlstate(&error);
                     tracing::warn!(%image, ?sqlstate, "upload intent left for the sweep");
                 }
             }
             Ok(true) => {}
             Err(error) => {
-                let sqlstate = error.as_database_error().and_then(|source| source.code());
+                let sqlstate = vietstar_database::sqlstate(&error);
                 tracing::warn!(%image, ?sqlstate, "upload outcome unknown; objects left for the sweep");
             }
         }

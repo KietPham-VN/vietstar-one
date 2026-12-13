@@ -33,8 +33,8 @@
       "reason": "Pre-05.4 baseline; decomposed in B3 (catalog slices)"
     },
     "crates/modules/catalog/tests/postgres.rs": {
-      "lines": 1156,
-      "reason": "Pre-05.4 baseline; decomposed in B12 (test layout)"
+      "lines": 1256,
+      "reason": "Pre-05.4 baseline (1156) plus the D8, D10 and B1 pipeline regression tests; decomposed in B12 (test layout)"
     },
     "crates/modules/identity/src/admin.rs": {
       "lines": 1202,

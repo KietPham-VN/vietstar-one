@@ -295,7 +295,7 @@ impl<C: Consumer> Worker<C> {
                     REGISTRY_RETRY.max(self.config.poll_interval)
                 }
                 Err(WorkerError::Database(error)) => {
-                    let sqlstate = error.as_database_error().and_then(|source| source.code());
+                    let sqlstate = vietstar_database::sqlstate(&error);
                     tracing::warn!(worker_id = %self.id, ?sqlstate, "outbox batch encountered a database failure");
                     self.config.poll_interval
                 }
@@ -325,9 +325,7 @@ impl<C: Consumer> Worker<C> {
                 Err(error) => {
                     let code = error.failure();
                     let sqlstate = match &error {
-                        HandlerError::Database(error) => {
-                            error.as_database_error().and_then(|source| source.code())
-                        }
+                        HandlerError::Database(error) => vietstar_database::sqlstate(error),
                         _ => None,
                     };
                     tracing::warn!(

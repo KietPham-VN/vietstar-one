@@ -174,7 +174,7 @@ async fn ensure_administrator_role(
     .execute(&mut *connection)
     .await
     .map_err(|error| {
-        if crate::is_unique_violation(&error) {
+        if vietstar_database::is_unique_violation(&error) {
             // A custom role already uses the name; rename it, then retry.
             ApplicationError::Conflict
         } else {
@@ -266,7 +266,7 @@ pub async fn bootstrap_admin(
             .execute(tx.as_mut())
             .await
             .map_err(|error| {
-                if crate::is_unique_violation(&error) {
+                if vietstar_database::is_unique_violation(&error) {
                     ApplicationError::Conflict
                 } else {
                     database(error)

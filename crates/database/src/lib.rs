@@ -5,6 +5,10 @@ use sqlx::{PgPool, Postgres, Transaction, migrate::Migrator};
 use tracing::Instrument;
 use uuid::Uuid;
 
+pub mod error;
+
+pub use error::{application_error, is_unique_violation, sqlstate};
+
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 #[derive(Debug, thiserror::Error)]

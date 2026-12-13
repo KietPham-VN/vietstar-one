@@ -398,14 +398,6 @@ pub(crate) async fn audit(
     .map_err(database)
 }
 
-/// True for PostgreSQL unique violations.
-pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
-    error
-        .as_database_error()
-        .and_then(|source| source.code())
-        .is_some_and(|code| code == "23505")
-}
-
 #[cfg(test)]
 mod tests {
     use super::Background;

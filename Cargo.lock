@@ -3258,6 +3258,7 @@ dependencies = [
  "thiserror",
  "tracing",
  "uuid",
+ "vietstar-application",
 ]
 
 [[package]]

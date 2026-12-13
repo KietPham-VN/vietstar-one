@@ -245,15 +245,12 @@ struct Receipt<O> {
 /// Command handlers; their state lives in the transaction and context.
 pub(crate) struct Handlers;
 
-/// Maps database failures without exposing them. Deadlocks and
-/// serialization failures are retryable concurrency conflicts.
+/// Maps database failures without exposing them; see
+/// `vietstar_database::application_error`.
 pub(crate) fn database(error: sqlx::Error) -> ApplicationError {
     let source = error.as_database_error();
-    let sqlstate = source
-        .and_then(|source| source.code())
-        .map(|code| code.into_owned());
     classify(
-        sqlstate.as_deref(),
+        source.and_then(|source| source.code()).as_deref(),
         source.and_then(|source| source.constraint()),
     )
 }
@@ -264,12 +261,8 @@ pub(crate) fn database(error: sqlx::Error) -> ApplicationError {
 /// defect D10).
 fn classify(sqlstate: Option<&str>, constraint: Option<&str>) -> ApplicationError {
     match (sqlstate, constraint) {
-        (Some("40001" | "40P01"), _) => ApplicationError::ConcurrencyConflict,
         (Some("23505"), Some("catalog_products_slug_key")) => ApplicationError::Conflict,
-        _ => {
-            tracing::warn!(?sqlstate, ?constraint, "catalog database operation failed");
-            ApplicationError::Infrastructure
-        }
+        _ => vietstar_database::error::classify(sqlstate, constraint, "catalog"),
     }
 }
 

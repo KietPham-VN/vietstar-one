@@ -355,20 +355,11 @@ pub async fn ensure_administrator_remains(
     Ok(())
 }
 
-/// Maps database failures without exposing them. Deadlocks and serialization
-/// failures are retryable concurrency conflicts.
+/// Maps database failures without exposing them. Identity reports no unique
+/// violation as a conflict here: commands that expect one check for it with
+/// `is_unique_violation` and say which value is taken.
 pub(crate) fn database(error: sqlx::Error) -> ApplicationError {
-    let sqlstate = error
-        .as_database_error()
-        .and_then(|source| source.code())
-        .map(|code| code.into_owned());
-    match sqlstate.as_deref() {
-        Some("40001" | "40P01") => ApplicationError::ConcurrencyConflict,
-        _ => {
-            tracing::warn!(?sqlstate, "identity database operation failed");
-            ApplicationError::Infrastructure
-        }
-    }
+    vietstar_database::application_error(&error, "identity")
 }
 
 #[cfg(test)]
