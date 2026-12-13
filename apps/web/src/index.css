@@ -6,35 +6,115 @@
 
 /*
  * Website content rendered by the server (apps/server/src/website) for
- * crawlers and visitors without JavaScript. The application replaces it when
- * it starts.
+ * crawlers, link previews and the first paint, before the application
+ * starts and replaces it (no hydration). The frame mirrors SiteLayout and
+ * SiteHeader (pages/site/site-layout.tsx, site-header.tsx) class for class,
+ * with the menu closed, so nothing moves when the application takes over;
+ * the e2e spec website-first-paint.spec.ts compares the two. Keep them in
+ * step.
  */
 [data-prerendered] {
-  @apply mx-auto max-w-6xl space-y-4 px-4 py-8 text-body-md text-foreground;
+  @apply flex min-h-svh flex-col bg-background;
 
-  & nav {
-    @apply flex flex-wrap gap-4 border-b border-border pb-3 text-label-lg;
+  & > header {
+    @apply border-b border-border bg-surface;
   }
-  & a {
-    @apply text-primary underline underline-offset-2;
+  & > header > div {
+    @apply mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 md:h-14 md:flex-nowrap;
   }
-  & h1 {
-    @apply text-headline-lg;
+  & [data-site-mark] {
+    @apply flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+
+    & > span:first-child {
+      @apply flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary dark:bg-sidebar-active dark:text-sidebar-on-active;
+    }
+    & > span:last-child {
+      @apply leading-tight whitespace-nowrap;
+    }
+    & > span:last-child > span:first-child {
+      @apply block text-headline-sm text-foreground;
+    }
+    & > span:last-child > span:last-child {
+      @apply block text-label-sm text-muted uppercase;
+    }
   }
-  & h2 {
-    @apply text-headline-md;
+
+  /* ThemeSwitcher (from 768 px), the staff portal link and the menu button (below 768 px). */
+  & [data-site-tools] {
+    @apply ml-auto flex h-14 shrink-0 items-center gap-1 md:order-last;
+
+    & > span {
+      @apply hidden items-center gap-2 md:flex;
+    }
+    & label {
+      @apply sr-only;
+    }
+    & > span > span {
+      @apply size-4;
+    }
+    /* NativeSelect at h-8 w-auto, styled as enabled: the application enables it in place. */
+    & select {
+      @apply h-8 w-auto min-w-0 cursor-not-allowed appearance-none rounded-sm border border-border-strong bg-surface px-3 pr-8 text-body-md text-foreground select-chevron;
+    }
+    & a,
+    & button {
+      @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-sm font-medium whitespace-nowrap text-foreground transition-colors duration-100 ease-out hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring;
+    }
+    & a {
+      @apply h-8 px-3 text-label-md;
+    }
+    & a > span {
+      @apply sr-only lg:not-sr-only;
+    }
+    /* Like the select: enabled in place once the application runs. */
+    & button {
+      @apply size-8 cursor-not-allowed p-0 md:hidden;
+    }
+    & svg {
+      @apply size-4 shrink-0;
+    }
   }
-  & dt {
-    @apply text-label-sm text-muted uppercase;
+
+  /* The navigation panel, closed: the links show from 768 px. */
+  & [data-site-nav] {
+    @apply hidden w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0;
+
+    & ul {
+      @apply flex flex-col md:flex-row md:gap-1;
+    }
+    & a {
+      @apply flex h-11 items-center border-l-2 border-transparent px-3 text-label-lg whitespace-nowrap text-muted md:-mb-px md:h-14 md:border-b-2 md:border-l-0 md:px-2;
+      @apply transition-colors duration-100 ease-out hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring;
+    }
+    & a[aria-current='page'] {
+      @apply border-primary text-foreground;
+    }
   }
-  & ul {
-    @apply list-disc space-y-1 pl-5;
-  }
-  & th,
-  & td {
-    @apply border-b border-border px-2 py-1 text-left;
-  }
-  & img {
-    @apply inline-block max-h-96 w-auto rounded-md border border-border;
+
+  & > main {
+    @apply mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-8 text-body-md text-foreground;
+
+    & a {
+      @apply text-primary underline underline-offset-2;
+    }
+    & h1 {
+      @apply text-headline-lg;
+    }
+    & h2 {
+      @apply text-headline-md;
+    }
+    & dt {
+      @apply text-label-sm text-muted uppercase;
+    }
+    & ul {
+      @apply list-disc space-y-1 pl-5;
+    }
+    & th,
+    & td {
+      @apply border-b border-border px-2 py-1 text-left;
+    }
+    & img {
+      @apply inline-block max-h-96 w-auto rounded-md border border-border;
+    }
   }
 }

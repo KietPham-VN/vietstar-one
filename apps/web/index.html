@@ -20,6 +20,8 @@
         } catch (e) {}
       })()
     </script>
+    <!-- Linked, not imported by main.tsx: render-blocking in development too, so the server-rendered content in #root never paints unstyled. After the theme script, which must not wait for it. -->
+    <link rel="stylesheet" href="/src/index.css" />
   </head>
   <body>
     <div id="root"></div>

@@ -35,11 +35,17 @@ async function headerLayout(page: Page) {
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Điều hướng website' })
 const menuButton = (page: Page) => page.getByRole('button', { name: 'Menu điều hướng' })
 
+/** Opens `path` once the application has replaced the server-rendered header (which looks the same). */
+async function openPage(page: Page, path: string) {
+  await page.goto(path)
+  await expect(page.locator('#root > [data-prerendered]')).toHaveCount(0)
+}
+
 for (const width of [1440, 1024, 768]) {
   test(`website header keeps its links on one row at ${width} px`, { tag: '@website' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     for (const path of ['/', '/products', '/contact']) {
-      await page.goto(path)
+      await openPage(page, path)
       await expect(nav(page)).toBeVisible()
       await expect(menuButton(page)).toBeHidden()
       expect(await headerLayout(page)).toEqual({ scrollable: 0, pageOverflowsX: false, barHeight: 56, lines: [1, 1, 1], clipped: false })
