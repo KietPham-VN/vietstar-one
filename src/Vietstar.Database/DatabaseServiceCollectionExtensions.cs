@@ -12,9 +12,10 @@ namespace Vietstar.Database;
 public static class DatabaseServiceCollectionExtensions
 {
     /// <summary>
-    /// The ordered behavior list every composition root passes to <c>AddMediator</c>. Order is part of the
-    /// pipeline contract and is verified by architecture tests: validation, then the command transaction or the
-    /// query snapshot (a request is never both).
+    /// The canonical behavior order: validation, then the command transaction or the query snapshot (a request
+    /// is never both). The Mediator source generator only reads a literal array written inside the
+    /// <c>AddMediator</c> call, so each composition root repeats this list there; tests resolve the registered
+    /// behaviors and compare them with this one.
     /// </summary>
     public static readonly Type[] PipelineBehaviors =
     [

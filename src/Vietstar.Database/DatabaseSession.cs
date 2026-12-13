@@ -25,7 +25,7 @@ public enum SessionMode
 /// code in this assembly and the outbox) begin, commit or roll back; handlers get module DbContexts and SQL
 /// commands that are already enlisted, and cannot obtain a context outside a pipeline transaction.
 /// </summary>
-public sealed class DatabaseSession(NpgsqlDataSource dataSource, IEnumerable<IModuleDbContextFactory> factories) : IAsyncDisposable
+public sealed class DatabaseSession(NpgsqlDataSource dataSource, IEnumerable<IModuleDbContextFactory> factories) : IAsyncDisposable, IDisposable
 {
     private readonly Dictionary<Type, IModuleDbContextFactory> _factories = factories.ToDictionary(static f => f.ContextType);
     private readonly Dictionary<Type, DbContext> _contexts = [];
@@ -155,6 +155,22 @@ public sealed class DatabaseSession(NpgsqlDataSource dataSource, IEnumerable<IMo
     }
 
     public ValueTask DisposeAsync() => EndAsync();
+
+    /// <summary>Synchronous disposal for scopes disposed synchronously; releases the same resources.</summary>
+    public void Dispose()
+    {
+        foreach (var context in _contexts.Values)
+        {
+            context.Dispose();
+        }
+        _contexts.Clear();
+        _transaction?.Dispose();
+        _transaction = null;
+        _connection?.Dispose();
+        _connection = null;
+        _events = null;
+        Mode = SessionMode.None;
+    }
 
     private static InvalidOperationException NotInTransaction() =>
         new("No pipeline transaction is open: send a command or query through Mediator instead of calling persistence directly.");
