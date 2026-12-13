@@ -26,6 +26,7 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $infra = Join-Path $root 'infra/terraform'
 $local = Join-Path $infra 'environments/local'
 $migrations = Join-Path $root 'crates/database/migrations'
+. (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 $dockerArgs = @()
 $endpoint = $null
 $instance = 'vietstar-one-local'
@@ -133,60 +134,28 @@ function Initialize-Secrets {
         garage_access_key = "GK$(New-HexSecret 16)"
         garage_secret_key = New-HexSecret
     } | ConvertTo-Json
-    $options = [IO.FileStreamOptions]::new()
-    $options.Mode = [IO.FileMode]::CreateNew
-    $options.Access = [IO.FileAccess]::Write
-    if (-not $IsWindows) { $options.UnixCreateMode = 'UserRead, UserWrite' }
-    $writer = [IO.StreamWriter]::new([IO.File]::Open($file, $options))
-    try { $writer.WriteLine($secret) } finally { $writer.Dispose() }
+    New-PrivateFile $file ($secret + "`n")
     Write-Host 'Created local Terraform credentials.'
+}
+
+# Terraform writes state and plans with the directory's inherited ACL (or the
+# umask), and earlier releases created the secrets file the same way on
+# Windows (audit defect D11). Files holding credentials are made owner-only
+# before every operation and after Terraform writes them.
+function Protect-LocalSecrets {
+    $files = @(Get-ChildItem -LiteralPath $local -File | Where-Object {
+            $_.Name -in @('secrets.auto.tfvars.json', 'terraform.tfstate', 'terraform.tfstate.backup') -or
+            $_.Name -like 'terraform.tfstate.*.backup' -or $_.Extension -eq '.tfplan'
+        })
+    foreach ($file in $files) {
+        if (-not (Test-PrivateFile $file.FullName)) { Protect-PrivateFile $file.FullName }
+    }
 }
 
 # --- Owner-only backup files -------------------------------------------------
 
-function Get-CurrentUserSid {
-    [Security.Principal.WindowsIdentity]::GetCurrent().User
-}
-
-function New-PrivateDirectory([string] $Directory) {
-    if (Test-Path -LiteralPath $Directory) { throw "$Directory already exists." }
-    if ($IsWindows) {
-        $security = [Security.AccessControl.DirectorySecurity]::new()
-        $security.SetAccessRuleProtection($true, $false)
-        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            (Get-CurrentUserSid), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
-        [IO.FileSystemAclExtensions]::Create([IO.DirectoryInfo]::new($Directory), $security)
-    } else {
-        $null = [IO.Directory]::CreateDirectory($Directory, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
-    }
-}
-
-function Protect-PrivateFile([string] $File) {
-    if ($IsWindows) {
-        $security = [Security.AccessControl.FileSecurity]::new()
-        $security.SetAccessRuleProtection($true, $false)
-        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            (Get-CurrentUserSid), 'FullControl', 'Allow'))
-        [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($File), $security)
-    } else {
-        [IO.File]::SetUnixFileMode($File, [IO.UnixFileMode] 'UserRead, UserWrite')
-    }
-}
-
-function Get-PermissionSummary([string] $File) {
-    if ($IsWindows) {
-        $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($File))
-        $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-        $owner = Get-CurrentUserSid
-        if ($acl.AreAccessRulesProtected -and $rules.Count -eq 1 -and $rules[0].IdentityReference -eq $owner) {
-            return 'owner-only ACL (inheritance disabled, current user only)'
-        }
-        throw "$File is not restricted to the current user."
-    }
-    $mode = [IO.File]::GetUnixFileMode($File)
-    if ($mode -ne [IO.UnixFileMode] 'UserRead, UserWrite') { throw "$File has mode $mode instead of 0600." }
-    'mode 0600'
-}
+# Get-CurrentUserSid, New-PrivateDirectory, New-PrivateFile, Protect-PrivateFile
+# and Get-PermissionSummary come from lib/private-files.ps1.
 
 function Resolve-UserPath([string] $Value) {
     if (-not $Value) { throw 'Pass a path using -Path.' }
@@ -395,6 +364,9 @@ function Assert-FreePort([string] $Ip, [int] $Number) {
 function Invoke-Plan([switch] $Apply, [switch] $Destroy, [string] $ReplaceAddress) {
     Assert-TrackedStorage
     $file = Join-Path $local "local-$([Guid]::NewGuid().ToString('N')).tfplan"
+    # Terraform truncates and rewrites the empty plan file, which keeps its
+    # owner-only ACL or mode: the plan holds the credentials.
+    New-PrivateFile $file ''
     try {
         $options = @('plan', '-input=false', '-lock-timeout=30s', "-out=$file",
             '-var=docker_context=', "-var=docker_host=$endpoint")
@@ -417,6 +389,7 @@ function Invoke-Plan([switch] $Apply, [switch] $Destroy, [string] $ReplaceAddres
         }
         if ($Apply) { Invoke-Terraform apply -input=false -lock-timeout=30s $file }
     } finally {
+        Protect-LocalSecrets
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
     }
 }
@@ -1005,6 +978,7 @@ try {
         Invoke-Terraform init -input=false -lockfile=readonly
         Initialize-Secrets
     }
+    Protect-LocalSecrets
     if ($Action -eq 'plan') { Invoke-Plan; exit 0 }
     if ($Action -in @('apply', 'up')) {
         Invoke-Plan -Apply

@@ -184,8 +184,9 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
   test:scripts:
-    desc: Test the operator scripts that need no containers (backup encryption round trips and failure handling; needs age)
+    desc: Test the operator scripts that need no containers (owner-only files, backup encryption round trips and failure handling; needs age and terraform)
     cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/private-files.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/backup-crypt.tests.ps1
 
   test:proxy:

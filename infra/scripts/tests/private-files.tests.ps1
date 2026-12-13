@@ -1,0 +1,96 @@
+#Requires -Version 7.4
+# Tests infra/scripts/lib/private-files.ps1 (audit defect D11): new files and
+# directories are owner-only from the start (Windows ACL or Unix mode),
+# existing files can be restricted, reports refuse files that are not
+# private, and Terraform rewriting a pre-created plan file keeps it private.
+# Needs terraform on PATH for the last case. Run: task test:scripts
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../lib/private-files.ps1')
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar-private-tests-$([Guid]::NewGuid().ToString('N'))"
+$failures = [Collections.Generic.List[string]]::new()
+$passed = 0
+
+function Test-Case([string] $Name, [scriptblock] $Body) {
+    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
+    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
+}
+
+function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
+
+try {
+    $null = New-Item -ItemType Directory -Path $scratch
+
+    Test-Case 'a new private file is owner-only and holds its content' {
+        $file = Join-Path $scratch 'secrets.json'
+        New-PrivateFile $file "{`"k`":`"v`"}`n"
+        Assert-True (Test-PrivateFile $file) 'not private'
+        Assert-True ((Get-Content -LiteralPath $file -Raw) -ceq "{`"k`":`"v`"}`n") 'content differs'
+        Assert-True ((Get-PermissionSummary $file) -match 'owner-only|0600') 'summary'
+    }
+
+    Test-Case 'a new private file never replaces an existing one' {
+        $file = Join-Path $scratch 'existing.json'
+        [IO.File]::WriteAllText($file, 'keep')
+        $threw = $false
+        try { New-PrivateFile $file 'replace' } catch { $threw = $true }
+        Assert-True $threw 'no error'
+        Assert-True ((Get-Content -LiteralPath $file -Raw) -ceq 'keep') 'overwritten'
+    }
+
+    Test-Case 'an inherited file is reported and then restricted' {
+        $file = Join-Path $scratch 'terraform.tfstate'
+        [IO.File]::WriteAllText($file, '{}')
+        if (-not $IsWindows) { [IO.File]::SetUnixFileMode($file, [IO.UnixFileMode] 'UserRead, UserWrite, GroupRead, OtherRead') }
+        Assert-True (-not (Test-PrivateFile $file)) 'already private'
+        $threw = $false
+        try { $null = Get-PermissionSummary $file } catch { $threw = $true }
+        Assert-True $threw 'summary accepted a shared file'
+        Protect-PrivateFile $file
+        Assert-True (Test-PrivateFile $file) 'not restricted'
+        Assert-True ((Get-Content -LiteralPath $file -Raw) -ceq '{}') 'content changed'
+    }
+
+    Test-Case 'a new private directory is owner-only and refuses to reuse a path' {
+        $directory = Join-Path $scratch 'backup'
+        New-PrivateDirectory $directory
+        if ($IsWindows) {
+            $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($directory))
+            $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+            Assert-True ($acl.AreAccessRulesProtected -and $rules.Count -eq 1 -and $rules[0].IdentityReference -eq (Get-CurrentUserSid)) 'directory ACL'
+            # Files created inside inherit the single owner rule.
+            $inner = Join-Path $directory 'meta.tar'
+            [IO.File]::WriteAllText($inner, 'x')
+            $innerRules = @([IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($inner)).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+            Assert-True ($innerRules.Count -eq 1 -and $innerRules[0].IdentityReference -eq (Get-CurrentUserSid)) 'inherited rule'
+        } else {
+            Assert-True ([IO.File]::GetUnixFileMode($directory) -eq [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') 'directory mode'
+        }
+        $threw = $false
+        try { New-PrivateDirectory $directory } catch { $threw = $true }
+        Assert-True $threw 'reused an existing directory'
+    }
+
+    Test-Case 'terraform keeps a pre-created private plan file private' {
+        if (-not (Get-Command terraform -ErrorAction SilentlyContinue)) { throw 'terraform is not on PATH' }
+        $config = Join-Path $scratch 'tf'
+        $null = New-Item -ItemType Directory -Path $config
+        [IO.File]::WriteAllText((Join-Path $config 'main.tf'), "output `"secret`" {`n  value     = `"s3cret`"`n  sensitive = true`n}`n")
+        $plan = Join-Path $config 'test.tfplan'
+        New-PrivateFile $plan ''
+        $null = & terraform "-chdir=$config" init -input=false -backend=false 2>&1
+        if ($LASTEXITCODE) { throw 'terraform init failed' }
+        $null = & terraform "-chdir=$config" plan -input=false -lock=false -refresh=false "-out=$plan" 2>&1
+        if ($LASTEXITCODE) { throw 'terraform plan failed' }
+        Assert-True ((Get-Item -LiteralPath $plan).Length -gt 0) 'plan not written'
+        Assert-True (Test-PrivateFile $plan) 'terraform replaced the private plan file permissions'
+    }
+} finally {
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+}
+
+Write-Host "$passed passed, $($failures.Count) failed"
+if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }

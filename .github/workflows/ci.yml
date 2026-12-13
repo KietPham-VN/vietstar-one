@@ -329,7 +329,7 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref] $null, [ref] $errors) | Out-Null
             if ($errors) { $errors | ForEach-Object { Write-Error "$($script.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
           }
-      - name: Test backup encryption round trips and failure handling
+      - name: Test owner-only files and backup encryption (round trips and failure handling)
         run: task test:scripts
       - name: Test the DEMO proxy chain (client address trust and header stripping)
         run: task test:proxy
