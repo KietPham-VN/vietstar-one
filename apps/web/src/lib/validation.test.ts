@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { isAccountEmail, isContactEmail, isContactPhone, isMapUrl } from './validation'
 
 // Cases mirror the server's unit tests and rules in

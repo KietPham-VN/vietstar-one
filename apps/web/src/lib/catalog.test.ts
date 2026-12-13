@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { imageSrcSet, paragraphs, parsePrice, SLUG_PATTERN, slugify, telHref, zaloHref } from './catalog'
 import { isPublicPath, safeRedirectTarget } from './public-paths'
 

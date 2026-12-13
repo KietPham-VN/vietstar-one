@@ -1,6 +1,6 @@
 import { createRouterTransport } from '@connectrpc/connect'
 import { QueryClient } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { SystemService } from '@vietstar/api-client/system'
 import { systemPingOptions } from './system-ping'
 

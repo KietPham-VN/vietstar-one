@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { isChunkLoadError, reloadOnce } from '../lib/chunk-reload'
 import { createTestApp, renderApp } from '../test/render-app'
 import { RootErrorBoundary } from './route-error'

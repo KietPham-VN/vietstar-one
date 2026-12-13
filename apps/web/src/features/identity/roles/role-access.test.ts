@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { P, type PermissionCode } from '../../../lib/permissions'
 import { extraPermissionCodes, roleReadOnly } from './role-access'
 

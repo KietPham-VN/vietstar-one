@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readThemePreference, resolveTheme, THEME_STORAGE_KEY, ThemeProvider } from '@vietstar/ui'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { ThemeSwitcher } from './theme-switcher'
 
 let systemDark = false

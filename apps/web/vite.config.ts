@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import type { Plugin } from 'vite'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, lazyPlugins, type Plugin } from 'vite-plus'
 
 const grpcTarget = process.env.VIETSTAR_GRPC_PROXY_TARGET ?? 'http://127.0.0.1:50051'
 const httpTarget = process.env.VIETSTAR_HTTP_PROXY_TARGET ?? 'http://127.0.0.1:8000'
@@ -54,7 +53,22 @@ function websiteDocuments(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), websiteDocuments()],
+  // Oxlint through `vp lint`, formerly .oxlintrc.json. Type-aware rules and
+  // type checks stay off: they run tsrs 7.1.0-rc.1, and `tsc -b` in the build
+  // is the type-check gate (docs/plans/phase-05.5-vite-plus-migration.md).
+  lint: {
+    plugins: ['react', 'typescript', 'oxc'],
+    jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
+    rules: {
+      'react/rules-of-hooks': 'error',
+      'react/only-export-components': ['warn', { allowConstantExport: true }],
+      'vite-plus/prefer-vite-plus-imports': 'error',
+    },
+    options: { typeAware: false, typeCheck: false },
+  },
+  // Lazy, so `vp lint`, `vp fmt` and `vp check` read this file without
+  // instantiating the plugins.
+  plugins: lazyPlugins(() => [react(), tailwindcss(), websiteDocuments()]),
   // Scan every module up front. Routes load lazily, so dependencies first
   // seen on navigation would otherwise make Vite re-optimize and reload the
   // page mid-session (seen as an intermittent E2E failure).

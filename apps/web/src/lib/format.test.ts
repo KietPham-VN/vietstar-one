@@ -1,6 +1,6 @@
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { ProductCategory, ProductCondition, ProductStatus } from '@vietstar/api-client/catalog'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { categoryLabel, conditionLabel, formatPrice, statusLabel } from './catalog'
 import { formatFileSize, formatTimestamp } from './format'
 

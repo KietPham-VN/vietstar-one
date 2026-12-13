@@ -12,7 +12,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "oxlint src"
+    "lint": "vp lint src"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -35,6 +35,6 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "~7.0.2",
-    "oxlint": "^1.94.0"
+    "vite-plus": "catalog:"
   }
 }

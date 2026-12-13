@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { definedOnly, optionalBoolean, optionalEnum, optionalString } from './search-params'
 
 describe('search-parameter validators', () => {

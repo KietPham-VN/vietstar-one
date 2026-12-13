@@ -2,7 +2,7 @@ import { Code, ConnectError } from '@connectrpc/connect'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { clearCsrfToken, getCsrfToken } from '../../lib/csrf'
 import { createTestApp, currentUser, renderApp } from '../../test/render-app'
 
