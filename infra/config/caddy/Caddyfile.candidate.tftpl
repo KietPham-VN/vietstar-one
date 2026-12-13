@@ -1,0 +1,124 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		# As in the DEMO edge (Caddyfile.demo.tftpl): only the Docker port
+		# forwarder may supply X-Forwarded-For, and only its last untrusted
+		# entry counts.
+		trusted_proxies static ${forwarder}
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+	}
+}
+
+# Upstream forwarding headers: exactly one client address, so the backend and
+# Keycloak trust Caddy alone. The public scheme and host are fixed by each
+# service's configured public URL, never by client headers.
+(forwarding) {
+	header_up X-Forwarded-For {client_ip}
+	header_up X-Forwarded-Proto https
+	header_up -Forwarded
+	header_up -X-Real-IP
+	header_up -Tailscale-*
+}
+
+# The Phase 05.6 candidate (one origin, three upstreams):
+#   gRPC-Web, /api, /media, robots and sitemaps -> backend HTTP/1.1 listener
+#   /auth/realms, /auth/resources               -> Keycloak (public endpoints only)
+#   everything else                             -> Angular server-side renderer
+:8080 {
+	# Access log on stdout; Caddy redacts Cookie, Set-Cookie and Authorization.
+	# One-time values in query strings (OIDC code and state, Keycloak action
+	# tokens and keys) are removed before the entry is written.
+	log {
+		output stdout
+		format filter {
+			fields {
+				request>uri query {
+					delete code
+					delete state
+					delete session_state
+					delete key
+					delete token
+					delete execution
+					delete tab_id
+				}
+				request>headers>Referer delete
+			}
+			wrap json
+		}
+	}
+	@site host ${hosts}
+	handle @site {
+		header {
+			-Server
+			X-Content-Type-Options nosniff
+			Strict-Transport-Security "max-age=31536000"
+%{ if noindex ~}
+			X-Robots-Tag "noindex, nofollow"
+%{ endif ~}
+		}
+		route {
+			respond /healthz "ok" 200
+			# Request bodies stop at the edge: image uploads up to the server's
+			# 11 MiB message limit (base64 gRPC-Web text needs 4/3 of it), every
+			# other request 1 MiB. The server enforces tighter per-method limits.
+			@uploadBody path /vietstar.catalog.v1.ProductService/UploadProductImage
+			@otherBody not path /vietstar.catalog.v1.ProductService/UploadProductImage
+			request_body @uploadBody {
+				max_size 15MiB
+			}
+			request_body @otherBody {
+				max_size 1MiB
+			}
+%{ if noindex ~}
+			header /robots.txt Content-Type "text/plain; charset=utf-8"
+			respond /robots.txt <<TXT
+				User-agent: *
+				Disallow: /
+				TXT 200
+%{ endif ~}
+
+			# Keycloak: only the realm endpoints and static resources are
+			# public. The admin console and API, the master realm, metrics and
+			# health never leave the internal network (the management port is
+			# not published either).
+			@keycloakPrivate path /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/* /auth/metrics /auth/metrics/* /auth/health /auth/health/*
+			respond @keycloakPrivate 404
+			@keycloak path /auth/realms/* /auth/resources/*
+			reverse_proxy @keycloak ${keycloak}:8080 {
+				import forwarding
+			}
+			respond /auth 404
+			respond /auth/* 404
+
+			# The ASP.NET Core server terminates gRPC-Web on its HTTP/1.1
+			# listener. Native gRPC (application/grpc) is never routed from outside.
+			@grpcWeb header Content-Type application/grpc-web*
+			reverse_proxy @grpcWeb ${server}:8000 {
+				flush_interval -1
+				import forwarding
+			}
+			@nativeGrpc header Content-Type application/grpc*
+			respond @nativeGrpc 415
+
+			@backend path /api /api/* /media/* /robots.txt /sitemap.xml /sitemaps/*
+			reverse_proxy @backend ${server}:8000 {
+				import forwarding
+			}
+
+			reverse_proxy ${web}:4000 {
+				import forwarding
+			}
+		}
+	}
+	handle {
+		respond 421
+	}
+}
