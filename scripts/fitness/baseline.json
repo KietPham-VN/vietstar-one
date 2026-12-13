@@ -76,10 +76,10 @@
   "publicSurface": {
     "@vietstar/ui": 73,
     "vietstar-application": 40,
-    "vietstar-catalog": 200,
-    "vietstar-database": 16,
+    "vietstar-catalog": 204,
+    "vietstar-database": 17,
     "vietstar-idempotency": 10,
-    "vietstar-identity": 276,
+    "vietstar-identity": 274,
     "vietstar-observability": 4,
     "vietstar-outbox": 87,
     "vietstar-server": 32,
