@@ -10,7 +10,7 @@ use uuid::Uuid;
 use vietstar_application::ApplicationError;
 use vietstar_identity::{
     BoxFuture, GlobalScopeOnly, Identity, IdentityConfig, LoginInput, LoginOutcome, NewUser,
-    ScopeRegistry, UserFilter, UserView,
+    ScopeRegistry, UserFilter, UserStatus, UserView,
     domain::{Permission, Scope},
     mail::{LinkMail, LinkPurpose, MailSink},
     maintenance::{self, AdminAccount, BootstrapOutcome},
@@ -572,7 +572,7 @@ async fn login_is_generic_throttled_and_never_locks_out_permanently(pool: PgPool
             .get_user(&h.admin, &alice.id.to_string())
             .await?
             .status,
-        "active"
+        UserStatus::Active
     );
 
     assert!(eventually(async || h.audit_count("identity.login.failed").await >= 6).await);

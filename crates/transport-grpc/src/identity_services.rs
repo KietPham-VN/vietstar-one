@@ -17,7 +17,8 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 use vietstar_application::ApplicationError;
 use vietstar_identity::{
-    AssignmentView, AuditView, GrantView, LoginInput, NewUser, RoleView, UserFilter, UserView,
+    AssignmentView, AuditView, GrantView, LoginInput, NewUser, RoleView, UserFilter, UserStatus,
+    UserView,
     domain::Scope,
     policy::{EffectiveGrant, GrantSource},
     session::{NewSession, SessionKind},
@@ -48,13 +49,10 @@ fn from_timestamp(value: Option<Timestamp>) -> Result<Option<DateTime<Utc>>, Sta
 }
 
 fn user(view: UserView) -> pb::User {
-    // The database allows only these three values; anything else is reported
-    // as unspecified rather than passed off as a pending account.
-    let status = match view.status.as_str() {
-        "pending_activation" => pb::UserStatus::PendingActivation,
-        "active" => pb::UserStatus::Active,
-        "disabled" => pb::UserStatus::Disabled,
-        _ => pb::UserStatus::Unspecified,
+    let status = match view.status {
+        UserStatus::PendingActivation => pb::UserStatus::PendingActivation,
+        UserStatus::Active => pb::UserStatus::Active,
+        UserStatus::Disabled => pb::UserStatus::Disabled,
     };
     pb::User {
         id: view.id.to_string(),
@@ -396,10 +394,9 @@ impl SessionService for Authenticator {
             .map(|session| pb::Session {
                 current: session.id == current,
                 id: session.id.to_string(),
-                kind: if session.kind == "native" {
-                    pb::SessionKind::Native
-                } else {
-                    pb::SessionKind::Browser
+                kind: match session.kind {
+                    SessionKind::Native => pb::SessionKind::Native,
+                    SessionKind::Browser => pb::SessionKind::Browser,
                 }
                 .into(),
                 created_at: Some(timestamp(session.created_at)),

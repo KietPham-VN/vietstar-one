@@ -1,11 +1,40 @@
 //! Read models returned by catalog commands and queries.
 
-use crate::{database, domain::Specification};
+use crate::{
+    database,
+    domain::{Category, Condition, ProductStatus, Specification},
+};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use uuid::Uuid;
 use vietstar_application::ApplicationError;
+
+/// Stored as text and decoded at the row boundary, so a value outside the
+/// enum is a database error rather than a string the callers must check.
+macro_rules! text_column {
+    ($($name:ident),+) => {$(
+        impl sqlx::Type<sqlx::Postgres> for $name {
+            fn type_info() -> sqlx::postgres::PgTypeInfo {
+                <&str as sqlx::Type<sqlx::Postgres>>::type_info()
+            }
+
+            fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+                <&str as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+            }
+        }
+
+        impl<'r> sqlx::Decode<'r, sqlx::Postgres> for $name {
+            fn decode(value: sqlx::postgres::PgValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+                let code = <&str as sqlx::Decode<sqlx::Postgres>>::decode(value)?;
+                Self::parse(code)
+                    .map_err(|_| format!("unknown {} {code:?}", stringify!($name)).into())
+            }
+        }
+    )+};
+}
+
+text_column!(Category, Condition, ProductStatus);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct ImageView {
@@ -23,13 +52,13 @@ pub struct ProductView {
     pub name: String,
     pub brand: String,
     pub model: String,
-    pub category: String,
-    pub condition: String,
+    pub category: Category,
+    pub condition: Condition,
     pub summary: String,
     pub description: String,
     pub specifications: Vec<Specification>,
     pub price_vnd: Option<i64>,
-    pub status: String,
+    pub status: ProductStatus,
     pub published_at: Option<DateTime<Utc>>,
     pub version: i64,
     pub created_at: DateTime<Utc>,
@@ -46,11 +75,11 @@ pub struct ProductSummary {
     pub name: String,
     pub brand: String,
     pub model: String,
-    pub category: String,
-    pub condition: String,
+    pub category: Category,
+    pub condition: Condition,
     pub summary: String,
     pub price_vnd: Option<i64>,
-    pub status: String,
+    pub status: ProductStatus,
     pub published_at: Option<DateTime<Utc>>,
     pub version: i64,
     pub updated_at: DateTime<Utc>,
@@ -79,13 +108,13 @@ struct ProductRow {
     name: String,
     brand: String,
     model: String,
-    category: String,
-    condition: String,
+    category: Category,
+    condition: Condition,
     summary: String,
     description: String,
     specifications: sqlx::types::Json<Vec<Specification>>,
     price_vnd: Option<i64>,
-    status: String,
+    status: ProductStatus,
     published_at: Option<DateTime<Utc>>,
     version: i64,
     created_at: DateTime<Utc>,
@@ -169,11 +198,11 @@ pub(crate) struct SummaryRow {
     pub name: String,
     pub brand: String,
     pub model: String,
-    pub category: String,
-    pub condition: String,
+    pub category: Category,
+    pub condition: Condition,
     pub summary: String,
     pub price_vnd: Option<i64>,
-    pub status: String,
+    pub status: ProductStatus,
     pub published_at: Option<DateTime<Utc>>,
     pub version: i64,
     pub updated_at: DateTime<Utc>,
@@ -315,5 +344,21 @@ mod tests {
         assert_eq!(serde_json::to_value(&upload).unwrap(), recorded);
         let product: ProductView = serde_json::from_value(recorded["product"].clone()).unwrap();
         assert_eq!(serde_json::to_value(&product).unwrap(), recorded["product"]);
+        assert_eq!(
+            (product.category, product.condition, product.status),
+            (
+                Category::EspressoMachine,
+                Condition::Refurbished,
+                ProductStatus::Published
+            )
+        );
+        for field in ["category", "condition", "status"] {
+            let mut altered = recorded["product"].clone();
+            altered[field] = Value::from("unheard_of");
+            assert!(
+                serde_json::from_value::<ProductView>(altered).is_err(),
+                "{field}"
+            );
+        }
     }
 }

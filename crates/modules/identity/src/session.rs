@@ -55,6 +55,27 @@ impl SessionKind {
     }
 }
 
+impl sqlx::Type<sqlx::Postgres> for SessionKind {
+    fn type_info() -> sqlx::postgres::PgTypeInfo {
+        <&str as sqlx::Type<sqlx::Postgres>>::type_info()
+    }
+
+    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+        <&str as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+    }
+}
+
+/// Decoded at the row boundary; the database allows only these two kinds.
+impl<'r> sqlx::Decode<'r, sqlx::Postgres> for SessionKind {
+    fn decode(value: sqlx::postgres::PgValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        match <&str as sqlx::Decode<sqlx::Postgres>>::decode(value)? {
+            "browser" => Ok(Self::Browser),
+            "native" => Ok(Self::Native),
+            other => Err(format!("unknown session kind {other:?}").into()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevocationReason {
     Logout,
@@ -228,7 +249,7 @@ pub(crate) async fn revoke_all(
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct SessionView {
     pub id: Uuid,
-    pub kind: String,
+    pub kind: SessionKind,
     pub created_at: DateTime<Utc>,
     pub last_seen_at: DateTime<Utc>,
     pub idle_expires_at: DateTime<Utc>,

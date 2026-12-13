@@ -8,13 +8,59 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 use vietstar_application::ApplicationError;
 
+/// An account's lifecycle state. Decoded at the row boundary and serialized
+/// as the same snake_case text the database stores, as receipts always were.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UserStatus {
+    PendingActivation,
+    Active,
+    Disabled,
+}
+
+impl UserStatus {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::PendingActivation => "pending_activation",
+            Self::Active => "active",
+            Self::Disabled => "disabled",
+        }
+    }
+
+    pub fn parse(code: &str) -> Option<Self> {
+        match code {
+            "pending_activation" => Some(Self::PendingActivation),
+            "active" => Some(Self::Active),
+            "disabled" => Some(Self::Disabled),
+            _ => None,
+        }
+    }
+}
+
+impl sqlx::Type<sqlx::Postgres> for UserStatus {
+    fn type_info() -> sqlx::postgres::PgTypeInfo {
+        <&str as sqlx::Type<sqlx::Postgres>>::type_info()
+    }
+
+    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+        <&str as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Postgres> for UserStatus {
+    fn decode(value: sqlx::postgres::PgValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        let code = <&str as sqlx::Decode<sqlx::Postgres>>::decode(value)?;
+        Self::parse(code).ok_or_else(|| format!("unknown user status {code:?}").into())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct UserView {
     pub id: Uuid,
     pub username: String,
     pub email: String,
     pub display_name: String,
-    pub status: String,
+    pub status: UserStatus,
     pub version: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -290,6 +336,18 @@ mod tests {
         let user: Value = serde_json::from_str(RECORDED_USER).unwrap();
         let decoded: UserView = serde_json::from_value(user.clone()).unwrap();
         assert_eq!(serde_json::to_value(&decoded).unwrap(), user);
+        assert_eq!(decoded.status, UserStatus::PendingActivation);
+        for status in [
+            UserStatus::PendingActivation,
+            UserStatus::Active,
+            UserStatus::Disabled,
+        ] {
+            assert_eq!(serde_json::to_value(status).unwrap(), status.code());
+            assert_eq!(UserStatus::parse(status.code()), Some(status));
+        }
+        let mut altered = user.clone();
+        altered["status"] = Value::from("unheard_of");
+        assert!(serde_json::from_value::<UserView>(altered).is_err());
         let role: Value = serde_json::from_str(RECORDED_ROLE).unwrap();
         let decoded: RoleView = serde_json::from_value(role.clone()).unwrap();
         assert_eq!(serde_json::to_value(&decoded).unwrap(), role);

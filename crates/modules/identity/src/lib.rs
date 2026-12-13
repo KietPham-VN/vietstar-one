@@ -19,7 +19,7 @@ mod views;
 pub use admin::NewUser;
 pub use auth::{LoginInput, LoginOutcome};
 pub use queries::{CurrentUser, UserFilter};
-pub use views::{AssignmentView, AuditView, GrantView, PageOf, RoleView, UserView};
+pub use views::{AssignmentView, AuditView, GrantView, PageOf, RoleView, UserStatus, UserView};
 
 use crate::{
     domain::Scope,

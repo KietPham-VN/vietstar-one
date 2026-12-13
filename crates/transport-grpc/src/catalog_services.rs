@@ -89,16 +89,15 @@ fn category_code(value: i32) -> Result<Option<&'static str>, Status> {
     }))
 }
 
-fn category(code: &str) -> pb::ProductCategory {
+fn category(category: Category) -> pb::ProductCategory {
     use pb::ProductCategory as C;
-    match Category::parse(code) {
-        Ok(Category::EspressoMachine) => C::EspressoMachine,
-        Ok(Category::Grinder) => C::Grinder,
-        Ok(Category::Brewer) => C::Brewer,
-        Ok(Category::WaterTreatment) => C::WaterTreatment,
-        Ok(Category::Accessory) => C::Accessory,
-        Ok(Category::SparePart) => C::SparePart,
-        Err(_) => C::Unspecified,
+    match category {
+        Category::EspressoMachine => C::EspressoMachine,
+        Category::Grinder => C::Grinder,
+        Category::Brewer => C::Brewer,
+        Category::WaterTreatment => C::WaterTreatment,
+        Category::Accessory => C::Accessory,
+        Category::SparePart => C::SparePart,
     }
 }
 
@@ -112,13 +111,12 @@ fn condition_code(value: i32) -> Result<Option<&'static str>, Status> {
     }))
 }
 
-fn condition(code: &str) -> pb::ProductCondition {
+fn condition(condition: Condition) -> pb::ProductCondition {
     use pb::ProductCondition as C;
-    match Condition::parse(code) {
-        Ok(Condition::New) => C::New,
-        Ok(Condition::Refurbished) => C::Refurbished,
-        Ok(Condition::Used) => C::Used,
-        Err(_) => C::Unspecified,
+    match condition {
+        Condition::New => C::New,
+        Condition::Refurbished => C::Refurbished,
+        Condition::Used => C::Used,
     }
 }
 
@@ -132,13 +130,12 @@ fn status_code(value: i32) -> Result<Option<&'static str>, Status> {
     }))
 }
 
-fn product_status(code: &str) -> pb::ProductStatus {
+fn product_status(status: ProductStatus) -> pb::ProductStatus {
     use pb::ProductStatus as S;
-    match ProductStatus::parse(code) {
-        Ok(ProductStatus::Draft) => S::Draft,
-        Ok(ProductStatus::Published) => S::Published,
-        Ok(ProductStatus::Archived) => S::Archived,
-        Err(_) => S::Unspecified,
+    match status {
+        ProductStatus::Draft => S::Draft,
+        ProductStatus::Published => S::Published,
+        ProductStatus::Archived => S::Archived,
     }
 }
 
@@ -161,8 +158,8 @@ fn product(view: ProductView) -> pb::Product {
         name: view.name,
         brand: view.brand,
         model: view.model,
-        category: category(&view.category).into(),
-        condition: condition(&view.condition).into(),
+        category: category(view.category).into(),
+        condition: condition(view.condition).into(),
         summary: view.summary,
         description: view.description,
         specifications: view
@@ -174,7 +171,7 @@ fn product(view: ProductView) -> pb::Product {
             })
             .collect(),
         price_vnd: view.price_vnd,
-        status: product_status(&view.status).into(),
+        status: product_status(view.status).into(),
         published_at: view.published_at.map(timestamp),
         version: view.version,
         created_at: Some(timestamp(view.created_at)),
@@ -190,11 +187,11 @@ fn summary(view: ProductSummary) -> pb::ProductSummary {
         name: view.name,
         brand: view.brand,
         model: view.model,
-        category: category(&view.category).into(),
-        condition: condition(&view.condition).into(),
+        category: category(view.category).into(),
+        condition: condition(view.condition).into(),
         summary: view.summary,
         price_vnd: view.price_vnd,
-        status: product_status(&view.status).into(),
+        status: product_status(view.status).into(),
         published_at: view.published_at.map(timestamp),
         version: view.version,
         updated_at: Some(timestamp(view.updated_at)),

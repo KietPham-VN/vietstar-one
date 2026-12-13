@@ -9,7 +9,8 @@ use chrono::{DateTime, TimeZone, Utc};
 use std::path::PathBuf;
 use uuid::Uuid;
 use vietstar_catalog::{
-    ImageView, ProductSummary, ProductView, PublishedEntry, SiteContactView, domain::Specification,
+    ImageView, ProductSummary, ProductView, PublishedEntry, SiteContactView,
+    domain::{Category, Condition, ProductStatus, Specification},
 };
 
 fn at(day: u32) -> DateTime<Utc> {
@@ -71,11 +72,11 @@ fn summary(n: u128, category: &str, condition: &str, price: Option<i64>) -> Prod
         name: format!("Máy pha <{n}> & \"Espresso\""),
         brand: "La Marzocco".into(),
         model: format!("Linea {n}"),
-        category: category.into(),
-        condition: condition.into(),
+        category: Category::parse(category).unwrap(),
+        condition: Condition::parse(condition).unwrap(),
         summary: "Bảo dưỡng định kỳ, kèm phụ kiện.".into(),
         price_vnd: price,
-        status: "published".into(),
+        status: ProductStatus::Published,
         published_at: Some(at(3)),
         version: 2,
         updated_at: at(5),
@@ -91,8 +92,8 @@ fn product() -> ProductView {
         name: "Máy xay <EK43> & \"Turkish\"".into(),
         brand: "Mahlkönig".into(),
         model: "EK43".into(),
-        category: "grinder".into(),
-        condition: "used".into(),
+        category: Category::Grinder,
+        condition: Condition::Used,
         summary: "Máy xay đã qua sử dụng, bảo dưỡng 2026.".into(),
         description: "Đoạn một.\n\nĐoạn </script><script>alert(1)</script> hai.".into(),
         specifications: vec![
@@ -106,7 +107,7 @@ fn product() -> ProductView {
             },
         ],
         price_vnd: Some(45_000_000),
-        status: "published".into(),
+        status: ProductStatus::Published,
         published_at: Some(at(3)),
         version: 3,
         created_at: at(1),
@@ -149,7 +150,7 @@ fn check(name: &str, actual: &str) {
 #[test]
 fn snapshot_home_products_and_contact_pages() {
     let latest = [
-        summary(2, "espresso-machine", "refurbished", Some(120_000_000)),
+        summary(2, "espresso_machine", "refurbished", Some(120_000_000)),
         summary(3, "grinder", "new", None),
     ];
     check(
@@ -169,7 +170,7 @@ fn snapshot_home_products_and_contact_pages() {
         &page_text(&render::products(
             &site(),
             &contact(),
-            Some("grinder"),
+            Some(Category::Grinder),
             false,
             &latest[1..],
         )),
@@ -179,7 +180,7 @@ fn snapshot_home_products_and_contact_pages() {
         &page_text(&render::products(
             &site(),
             &contact(),
-            Some("grinder"),
+            Some(Category::Grinder),
             true,
             &[],
         )),
@@ -197,7 +198,7 @@ fn snapshot_product_and_missing_product_pages() {
     bare.price_vnd = None;
     bare.images.clear();
     bare.specifications.clear();
-    bare.condition = "new".into();
+    bare.condition = Condition::New;
     check(
         "product-bare",
         &page_text(&render::product(&site(), &empty_contact(), &bare)),

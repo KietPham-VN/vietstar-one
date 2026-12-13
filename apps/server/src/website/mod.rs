@@ -32,7 +32,10 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use tower::ServiceExt as _;
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 use vietstar_application::ApplicationError;
-use vietstar_catalog::{Catalog, ProductFilter, SITEMAP_PAGE_SIZE};
+use vietstar_catalog::{
+    Catalog, ProductFilter, SITEMAP_PAGE_SIZE,
+    domain::{Category, Condition},
+};
 
 use crate::{
     ServerError,
@@ -415,17 +418,15 @@ async fn page(
             let contact = catalog.site_contact().await?;
             let category = query
                 .get("category")
-                .map(String::as_str)
-                .filter(|code| render::category_label(code).is_some());
+                .and_then(|code| Category::parse(code).ok());
             let search = query.get("q").map(|q| q.trim()).unwrap_or_default();
             let condition = query
                 .get("condition")
-                .map(String::as_str)
-                .filter(|code| matches!(*code, "new" | "refurbished" | "used"));
+                .and_then(|code| Condition::parse(code).ok());
             let filter = ProductFilter {
                 status: None,
-                category,
-                condition,
+                category: category.map(Category::code),
+                condition: condition.map(Condition::code),
                 query: search,
             };
             let listed = match catalog

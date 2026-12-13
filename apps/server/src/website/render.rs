@@ -6,7 +6,10 @@
 
 use serde_json::{Value, json};
 use std::fmt::Write as _;
-use vietstar_catalog::{ProductSummary, ProductView, SiteContactView};
+use vietstar_catalog::{
+    ProductSummary, ProductView, SiteContactView,
+    domain::{Category, Condition},
+};
 
 /// Name used when staff have not entered a company name.
 pub const DEFAULT_SITE_NAME: &str = "Vietstar";
@@ -37,34 +40,31 @@ impl Site {
     }
 }
 
-pub fn category_label(code: &str) -> Option<&'static str> {
-    Some(match code {
-        "espresso_machine" => "Máy pha espresso",
-        "grinder" => "Máy xay cà phê",
-        "brewer" => "Thiết bị pha thủ công",
-        "water_treatment" => "Lọc nước",
-        "accessory" => "Phụ kiện",
-        "spare_part" => "Linh kiện thay thế",
-        _ => return None,
-    })
-}
-
-fn condition_label(code: &str) -> &'static str {
-    match code {
-        "new" => "Mới",
-        "refurbished" => "Tân trang",
-        "used" => "Đã qua sử dụng",
-        _ => "Chưa xác định",
+pub fn category_label(category: Category) -> &'static str {
+    match category {
+        Category::EspressoMachine => "Máy pha espresso",
+        Category::Grinder => "Máy xay cà phê",
+        Category::Brewer => "Thiết bị pha thủ công",
+        Category::WaterTreatment => "Lọc nước",
+        Category::Accessory => "Phụ kiện",
+        Category::SparePart => "Linh kiện thay thế",
     }
 }
 
-fn condition_schema(code: &str) -> Option<&'static str> {
-    Some(match code {
-        "new" => "https://schema.org/NewCondition",
-        "refurbished" => "https://schema.org/RefurbishedCondition",
-        "used" => "https://schema.org/UsedCondition",
-        _ => return None,
-    })
+fn condition_label(condition: Condition) -> &'static str {
+    match condition {
+        Condition::New => "Mới",
+        Condition::Refurbished => "Tân trang",
+        Condition::Used => "Đã qua sử dụng",
+    }
+}
+
+fn condition_schema(condition: Condition) -> &'static str {
+    match condition {
+        Condition::New => "https://schema.org/NewCondition",
+        Condition::Refurbished => "https://schema.org/RefurbishedCondition",
+        Condition::Used => "https://schema.org/UsedCondition",
+    }
 }
 
 /// "12.500.000 ₫", or the price-on-request label.
@@ -282,8 +282,8 @@ fn product_list(out: &mut String, products: &[ProductSummary]) {
             r#"<li><a href="/products/{}">{}</a> – {} – {} – {}</li>"#,
             escape(&product.slug),
             escape(&product.name),
-            escape(category_label(&product.category).unwrap_or_default()),
-            escape(condition_label(&product.condition)),
+            escape(category_label(product.category)),
+            escape(condition_label(product.condition)),
             escape(&price_label(product.price_vnd)),
         );
     }
@@ -349,18 +349,18 @@ pub fn home(site: &Site, contact: &SiteContactView, latest: &[ProductSummary]) -
 pub fn products(
     site: &Site,
     contact: &SiteContactView,
-    category: Option<&str>,
+    category: Option<Category>,
     searching: bool,
     products: &[ProductSummary],
 ) -> Page {
     let name = site_name(contact);
-    let label = category.and_then(category_label);
+    let label = category.map(category_label);
     let heading = label.unwrap_or("Danh mục sản phẩm");
     let canonical = match (searching, label) {
         (true, _) => None,
         (false, Some(_)) => Some(format!(
             "/products?category={}",
-            category.unwrap_or_default()
+            category.map(Category::code).unwrap_or_default()
         )),
         (false, None) => Some("/products".to_owned()),
     };
@@ -392,8 +392,8 @@ pub fn products(
 pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) -> Page {
     let name = site_name(contact);
     let path = format!("/products/{}", product.slug);
-    let category = category_label(&product.category);
-    let condition = condition_label(&product.condition);
+    let category = category_label(product.category);
+    let condition = condition_label(product.condition);
     let identity = [product.brand.as_str(), product.model.as_str()]
         .into_iter()
         .filter(|part| !part.is_empty())
@@ -404,7 +404,7 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
     } else if !product.description.is_empty() {
         product.description.clone()
     } else {
-        [category.unwrap_or_default(), &identity, condition]
+        [category, &identity, condition]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
@@ -440,9 +440,7 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
     if !product.model.is_empty() {
         data["model"] = json!(product.model);
     }
-    if let Some(category) = category {
-        data["category"] = json!(category);
-    }
+    data["category"] = json!(category);
     // An offer only with a price staff entered. Availability is not tracked,
     // so it is left out rather than guessed.
     if let Some(price) = product.price_vnd {
@@ -452,9 +450,7 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
             "priceCurrency": "VND",
             "url": site.url(&path),
         });
-        if let Some(schema) = condition_schema(&product.condition) {
-            offer["itemCondition"] = json!(schema);
-        }
+        offer["itemCondition"] = json!(condition_schema(product.condition));
         data["offers"] = offer;
     }
     let breadcrumbs = json!({
@@ -486,12 +482,10 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
     let mut body = String::from("<main>\n<article>\n");
     let _ = writeln!(body, "<h1>{}</h1>", escape(&product.name));
     let mut facts = vec![
+        ("Nhóm sản phẩm", category.to_owned()),
         ("Tình trạng", condition.to_owned()),
         ("Giá", price_label(product.price_vnd)),
     ];
-    if let Some(category) = category {
-        facts.insert(0, ("Nhóm sản phẩm", category.to_owned()));
-    }
     if !product.brand.is_empty() {
         facts.push(("Thương hiệu", product.brand.clone()));
     }
@@ -659,7 +653,7 @@ pub fn sitemap_pages(site: &Site, categories: &[String]) -> String {
     paths.extend(
         categories
             .iter()
-            .filter(|code| category_label(code).is_some())
+            .filter(|code| Category::parse(code).is_ok())
             .map(|code| format!("/products?category={code}")),
     );
     for path in paths {
@@ -712,7 +706,10 @@ mod tests {
     use super::*;
     use chrono::Utc;
     use uuid::Uuid;
-    use vietstar_catalog::{ImageView, domain::Specification};
+    use vietstar_catalog::{
+        ImageView,
+        domain::{ProductStatus, Specification},
+    };
 
     fn site() -> Site {
         Site {
@@ -742,8 +739,8 @@ mod tests {
             name: "Máy xay <EK43> & \"Turkish\"".into(),
             brand: "Mahlkönig".into(),
             model: "EK43".into(),
-            category: "grinder".into(),
-            condition: "used".into(),
+            category: Category::Grinder,
+            condition: Condition::Used,
             summary: "Máy xay đã qua sử dụng, bảo dưỡng 2026.".into(),
             description: "Đoạn một.\n\nĐoạn </script><script>alert(1)</script> hai.".into(),
             specifications: vec![Specification {
@@ -751,7 +748,7 @@ mod tests {
                 value: "1300 W".into(),
             }],
             price_vnd: Some(45_000_000),
-            status: "published".into(),
+            status: ProductStatus::Published,
             published_at: Some(now),
             version: 3,
             created_at: now,
@@ -839,7 +836,13 @@ mod tests {
     fn searches_are_not_indexed_and_categories_are_canonical() {
         let searched = products(&site(), &sample_contact(), None, true, &[]);
         assert!(searched.head.contains("noindex"));
-        let grinders = products(&site(), &sample_contact(), Some("grinder"), false, &[]);
+        let grinders = products(
+            &site(),
+            &sample_contact(),
+            Some(Category::Grinder),
+            false,
+            &[],
+        );
         assert!(
             grinders
                 .head
@@ -850,7 +853,9 @@ mod tests {
                 .head
                 .contains("<title>Máy xay cà phê | Vietstar</title>")
         );
-        let unknown = products(&site(), &sample_contact(), Some("<x>"), false, &[]);
+        // An unknown category in the query never reaches the renderer
+        // (`Category::parse` drops it), so the page is the plain list.
+        let unknown = products(&site(), &sample_contact(), None, false, &[]);
         assert!(
             unknown
                 .head

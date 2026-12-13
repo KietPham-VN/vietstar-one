@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use vietstar_application::ApplicationError;
 use vietstar_catalog::{
     Catalog, CatalogConfig, ProductFilter, ProductView, Transition,
-    domain::{ProductInput, SiteContact},
+    domain::{ProductInput, ProductStatus, SiteContact},
     media::{ImageKeys, MediaStore, Variant},
 };
 use vietstar_identity::{
@@ -252,7 +252,7 @@ fn public() -> ProductFilter<'static> {
 async fn drafts_stay_private_until_published_with_a_photograph(pool: PgPool) -> TestResult {
     let h = harness(pool).await;
     let draft = h.create("linea-pb").await;
-    assert_eq!((draft.status.as_str(), draft.version), ("draft", 1));
+    assert_eq!((draft.status, draft.version), (ProductStatus::Draft, 1));
 
     // Drafts are invisible publicly, by list and by slug.
     assert!(
@@ -278,7 +278,7 @@ async fn drafts_stay_private_until_published_with_a_photograph(pool: PgPool) -> 
     assert_eq!(with_photo.images.len(), 1);
     assert_eq!(with_photo.version, 2);
     let published = h.transition(&with_photo, Transition::Publish).await;
-    assert_eq!(published.status, "published");
+    assert_eq!(published.status, ProductStatus::Published);
     assert!(published.published_at.is_some());
 
     let page = h.catalog.list_published(&public(), 12, None).await?;
@@ -345,7 +345,7 @@ async fn drafts_stay_private_until_published_with_a_photograph(pool: PgPool) -> 
         .await;
     assert_eq!(edit.unwrap_err(), ApplicationError::FailedPrecondition);
     let restored = h.transition(&archived, Transition::Restore).await;
-    assert_eq!(restored.status, "draft");
+    assert_eq!(restored.status, ProductStatus::Draft);
 
     // Every change is audited and produced one outbox event per version.
     let events = h

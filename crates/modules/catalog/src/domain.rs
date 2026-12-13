@@ -78,6 +78,22 @@ macro_rules! string_enum {
                 }
             }
         }
+
+        /// Serialized as its code, as the views stored in idempotency
+        /// receipts always were.
+        impl Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.code())
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let code = String::deserialize(deserializer)?;
+                Self::parse(&code)
+                    .map_err(|_| serde::de::Error::unknown_variant(&code, &[$($code),+]))
+            }
+        }
     };
 }
 

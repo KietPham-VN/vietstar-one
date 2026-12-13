@@ -67,7 +67,7 @@
     "vietstar-catalog": 207,
     "vietstar-database": 32,
     "vietstar-idempotency": 10,
-    "vietstar-identity": 271,
+    "vietstar-identity": 274,
     "vietstar-observability": 4,
     "vietstar-outbox": 87,
     "vietstar-server": 32,
