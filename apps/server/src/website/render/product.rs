@@ -48,7 +48,7 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
     Page {
         status: 200,
         head: head(site, contact, &meta),
-        body: wrap(body),
+        body: wrap(Section::Products, body),
     }
 }
 

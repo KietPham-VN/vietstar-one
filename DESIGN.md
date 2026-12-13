@@ -167,6 +167,11 @@ link).
 - The server renders each website page's title, description, canonical link,
   Open Graph tags and plain content (ADR 0005). Keep client-side titles
   (`useDocumentMeta`) in the same form: `{page} | {company}`.
+- That server content is the first paint, so it uses the same top bar as
+  the application, with the menu closed (`apps/server/src/website/render`,
+  styled in `apps/web/src/index.css`, mirroring `site-header.tsx`). Change
+  the site frame in both places;
+  `e2e/website-first-paint.spec.ts` fails when they differ.
 
 ## Content and data
 

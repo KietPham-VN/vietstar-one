@@ -12,7 +12,15 @@ status: 200
 
 --- body
 <div data-prerendered>
-<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
+<header><div>
+<a href="/" data-site-mark><span aria-hidden="true">V</span><span><span>Vietstar</span> <span>Thiết bị cà phê</span></span></a>
+<div data-site-tools><span><label for="site-theme">Giao diện</label><span aria-hidden="true"></span><select id="site-theme" disabled><option value="light">Sáng</option><option value="dark">Tối</option><option value="system">Theo hệ thống</option></select></span><a href="/dashboard" rel="nofollow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg><span>Cổng nhân viên</span></a><button type="button" aria-label="Menu điều hướng" disabled><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button></div>
+<div data-site-nav><nav aria-label="Điều hướng website"><ul>
+<li><a href="/">Trang chủ</a></li>
+<li><a href="/products" aria-current="page">Sản phẩm</a></li>
+<li><a href="/contact">Liên hệ</a></li>
+</ul></nav></div>
+</div></header>
 <main>
 <h1>Máy xay cà phê</h1>
 <p>Chưa có sản phẩm phù hợp.</p>

@@ -242,9 +242,47 @@ fn organization(site: &Site, contact: &SiteContactView) -> Option<Value> {
     Some(org)
 }
 
-fn nav() -> &'static str {
-    r#"<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
-"#
+/// The website section a page belongs to, marked in the navigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Home,
+    Products,
+    Contact,
+}
+
+const NAV: [(Section, &str, &str); 3] = [
+    (Section::Home, "/", "Trang chủ"),
+    (Section::Products, "/products", "Sản phẩm"),
+    (Section::Contact, "/contact", "Liên hệ"),
+];
+
+/// The site header in the structure of the React site header
+/// (`apps/web/src/pages/site/site-header.tsx`): brand, theme control, staff
+/// portal link, menu button and navigation, so the page keeps its layout when
+/// the application replaces this content. The web application's `index.css`
+/// styles it, and its E2E spec `website-first-paint.spec.ts` compares the
+/// two. The theme control and the menu button work only in the application,
+/// so they are disabled here; as in the application with its menu closed, the
+/// navigation is shown from 768 px. The theme icon, which shows the visitor's
+/// saved choice, is left to the application.
+fn header(current: Section) -> String {
+    let mut out = String::from(
+        r#"<header><div>
+<a href="/" data-site-mark><span aria-hidden="true">V</span><span><span>Vietstar</span> <span>Thiết bị cà phê</span></span></a>
+<div data-site-tools><span><label for="site-theme">Giao diện</label><span aria-hidden="true"></span><select id="site-theme" disabled><option value="light">Sáng</option><option value="dark">Tối</option><option value="system">Theo hệ thống</option></select></span><a href="/dashboard" rel="nofollow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg><span>Cổng nhân viên</span></a><button type="button" aria-label="Menu điều hướng" disabled><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button></div>
+<div data-site-nav><nav aria-label="Điều hướng website"><ul>
+"#,
+    );
+    for (section, href, label) in NAV {
+        let marker = if current == section {
+            r#" aria-current="page""#
+        } else {
+            ""
+        };
+        let _ = writeln!(out, r#"<li><a href="{href}"{marker}>{label}</a></li>"#);
+    }
+    out.push_str("</ul></nav></div>\n</div></header>\n");
+    out
 }
 
 fn contact_block(out: &mut String, contact: &SiteContactView) {
@@ -265,8 +303,8 @@ fn contact_block(out: &mut String, contact: &SiteContactView) {
     out.push_str("</dl>\n");
 }
 
-fn wrap(body: String) -> String {
-    format!("<div data-prerendered>\n{}{body}</div>", nav())
+fn wrap(current: Section, body: String) -> String {
+    format!("<div data-prerendered>\n{}{body}</div>", header(current))
 }
 
 /// Places a page into the application's `index.html`: replaces `<title>`,
