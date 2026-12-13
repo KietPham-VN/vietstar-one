@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "vietstar-identity"
 version.workspace = true
 edition.workspace = true
