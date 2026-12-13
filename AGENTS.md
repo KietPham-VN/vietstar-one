@@ -24,6 +24,7 @@
 
 - `task check:architecture` runs in CI and must pass: file-size ratchet, crate layers, domain purity, frontend import rules, public surface, unused dependencies, duplicates and image pins (`scripts/fitness/`). Size thresholds (Rust file 500 / function 60, React file 400 / component 150, TS hook 250, PowerShell 400, test file 800, workflow 400) are review signals, not quotas.
 - `scripts/fitness/baseline.json` records the remaining exceptions with a reason. Lower an entry when a file shrinks and delete it when the file is back under the threshold; never raise one to make a change pass.
+- CI is change-aware (`docs/infrastructure/ci-pipeline.md`): `scripts/ci/rules.ts` is the only place that maps paths to CI jobs. Add a rule there for a new area instead of `paths:` filters, keep `CI status` the single required check, and preview with `task ci:plan`.
 - Commands go through the shared pipeline in `vietstar_database::command` (authorization before and on replay, one transaction, fingerprint and receipt, optimistic concurrency, audit and outbox in the same transaction). Do not add a parallel path or a generic repository framework.
 - Extract shared code only for shared behaviour: helpers that merely share a name stay separate. Operator scripts dot-source `infra/scripts/lib/`; container images are pinned once in `infra/config/images.json`.
 - Integration tests keep one binary per crate and feature (`tests/<name>/main.rs` plus modules); keep test function names stable, since documents cite them.

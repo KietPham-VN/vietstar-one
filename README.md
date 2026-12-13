@@ -116,6 +116,7 @@ deployed by digest with `task demo:deploy`.
 
 - [DEMO runbook](docs/deployment/demo.md)
 - [Release images](docs/deployment/release-images.md)
+- [CI pipeline and change detection](docs/infrastructure/ci-pipeline.md)
 - [Tailscale access](docs/deployment/tailscale.md)
 - [Windows host lifecycle](docs/deployment/windows-host.md)
 - [E-mail](docs/deployment/smtp.md)
