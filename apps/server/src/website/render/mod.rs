@@ -155,90 +155,28 @@ fn head(site: &Site, contact: &SiteContactView, meta: &Meta<'_>) -> String {
     let title = escape(&meta.title);
     let description = escape(&meta.description);
     let _ = writeln!(out, "<title>{title}</title>");
-    let _ = writeln!(
-        out,
-        r#"<meta name="description" content="{description}" data-seo />"#
-    );
+    tag(&mut out, "name", "description", &description);
     match &meta.canonical {
         Some(path) => {
             let url = escape(&site.url(path));
             let _ = writeln!(out, r#"<link rel="canonical" href="{url}" data-seo />"#);
-            let _ = writeln!(
-                out,
-                r#"<meta property="og:url" content="{url}" data-seo />"#
-            );
+            tag(&mut out, "property", "og:url", &url);
         }
-        None => {
-            let _ = writeln!(
-                out,
-                r#"<meta name="robots" content="noindex, follow" data-seo />"#
-            );
-        }
+        None => tag(&mut out, "name", "robots", "noindex, follow"),
     }
-    let _ = writeln!(
-        out,
-        r#"<meta property="og:type" content="website" data-seo />"#
+    tag(&mut out, "property", "og:type", "website");
+    tag(
+        &mut out,
+        "property",
+        "og:site_name",
+        &escape(site_name(contact)),
     );
-    let _ = writeln!(
-        out,
-        r#"<meta property="og:site_name" content="{}" data-seo />"#,
-        escape(site_name(contact))
-    );
-    let _ = writeln!(
-        out,
-        r#"<meta property="og:locale" content="vi_VN" data-seo />"#
-    );
-    let _ = writeln!(
-        out,
-        r#"<meta property="og:title" content="{title}" data-seo />"#
-    );
-    let _ = writeln!(
-        out,
-        r#"<meta property="og:description" content="{description}" data-seo />"#
-    );
+    tag(&mut out, "property", "og:locale", "vi_VN");
+    tag(&mut out, "property", "og:title", &title);
+    tag(&mut out, "property", "og:description", &description);
     match &meta.image {
-        Some((url, alt, width, height)) => {
-            let url = escape(url);
-            let _ = writeln!(
-                out,
-                r#"<meta property="og:image" content="{url}" data-seo />"#
-            );
-            if url.starts_with("https://") {
-                let _ = writeln!(
-                    out,
-                    r#"<meta property="og:image:secure_url" content="{url}" data-seo />"#
-                );
-            }
-            let _ = writeln!(
-                out,
-                r#"<meta property="og:image:type" content="image/jpeg" data-seo />"#
-            );
-            let _ = writeln!(
-                out,
-                r#"<meta property="og:image:width" content="{width}" data-seo />"#
-            );
-            let _ = writeln!(
-                out,
-                r#"<meta property="og:image:height" content="{height}" data-seo />"#
-            );
-            if !alt.is_empty() {
-                let _ = writeln!(
-                    out,
-                    r#"<meta property="og:image:alt" content="{}" data-seo />"#,
-                    escape(alt)
-                );
-            }
-            let _ = writeln!(
-                out,
-                r#"<meta name="twitter:card" content="summary_large_image" data-seo />"#
-            );
-        }
-        None => {
-            let _ = writeln!(
-                out,
-                r#"<meta name="twitter:card" content="summary" data-seo />"#
-            );
-        }
+        Some(image) => image_tags(&mut out, image),
+        None => tag(&mut out, "name", "twitter:card", "summary"),
     }
     for data in &meta.json_ld {
         let _ = writeln!(
@@ -248,6 +186,30 @@ fn head(site: &Site, contact: &SiteContactView, meta: &Meta<'_>) -> String {
         );
     }
     out
+}
+
+/// One `<meta>` tag; `content` must already be escaped.
+fn tag(out: &mut String, attribute: &str, key: &str, content: &str) {
+    let _ = writeln!(
+        out,
+        r#"<meta {attribute}="{key}" content="{content}" data-seo />"#
+    );
+}
+
+/// Open Graph and Twitter tags for the page's photograph.
+fn image_tags(out: &mut String, (url, alt, width, height): &(String, &str, i32, i32)) {
+    let url = escape(url);
+    tag(out, "property", "og:image", &url);
+    if url.starts_with("https://") {
+        tag(out, "property", "og:image:secure_url", &url);
+    }
+    tag(out, "property", "og:image:type", "image/jpeg");
+    tag(out, "property", "og:image:width", &width.to_string());
+    tag(out, "property", "og:image:height", &height.to_string());
+    if !alt.is_empty() {
+        tag(out, "property", "og:image:alt", &escape(alt));
+    }
+    tag(out, "name", "twitter:card", "summary_large_image");
 }
 
 /// Organization data from the contact details staff entered; `None` until a

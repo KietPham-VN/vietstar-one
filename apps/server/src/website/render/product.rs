@@ -12,17 +12,7 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    let lead = if !product.summary.is_empty() {
-        product.summary.clone()
-    } else if !product.description.is_empty() {
-        product.description.clone()
-    } else {
-        [category, &identity, condition]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    let lead = lead(product, category, condition, &identity);
     let description = excerpt(
         &format!(
             "{lead} Tình trạng: {condition}. Giá: {}.",
@@ -30,50 +20,10 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
         ),
         DESCRIPTION_LIMIT,
     );
-    let images: Vec<String> = product
-        .images
-        .iter()
-        .map(|image| site.image(image.id))
-        .collect();
-    let mut data = json!({
-        "@context": "https://schema.org",
-        "@type": "Product",
-        "name": product.name,
-        "url": site.url(&path),
-    });
-    if !lead.is_empty() {
-        data["description"] = json!(excerpt(&lead, 5000));
-    }
-    if !images.is_empty() {
-        data["image"] = json!(images);
-    }
-    if !product.brand.is_empty() {
-        data["brand"] = json!({ "@type": "Brand", "name": product.brand });
-    }
-    if !product.model.is_empty() {
-        data["model"] = json!(product.model);
-    }
-    data["category"] = json!(category);
-    // An offer only with a price staff entered. Availability is not tracked,
-    // so it is left out rather than guessed.
-    if let Some(price) = product.price_vnd {
-        let mut offer = json!({
-            "@type": "Offer",
-            "price": price,
-            "priceCurrency": "VND",
-            "url": site.url(&path),
-        });
-        offer["itemCondition"] = json!(condition_schema(product.condition));
-        data["offers"] = offer;
-    }
-    let breadcrumbs = json!({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-            { "@type": "ListItem", "position": 1, "name": "Sản phẩm", "item": site.url("/products") },
-            { "@type": "ListItem", "position": 2, "name": product.name, "item": site.url(&path) },
-        ],
-    });
+    let json_ld = vec![
+        structured_data(site, product, &path, &lead, category),
+        breadcrumbs(site, product, &path),
+    ];
     let meta = Meta {
         title: if identity.is_empty() || product.name.contains(&identity) {
             format!("{} | {name}", product.name)
@@ -90,8 +40,94 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
                 image.height,
             )
         }),
-        json_ld: vec![data, breadcrumbs],
+        json_ld,
     };
+    let mut body = article(product, category, condition);
+    contact_block(&mut body, contact);
+    body.push_str("</main>\n");
+    Page {
+        status: 200,
+        head: head(site, contact, &meta),
+        body: wrap(body),
+    }
+}
+
+/// What the page says first: the summary, else the description, else the
+/// facts staff entered.
+fn lead(product: &ProductView, category: &str, condition: &str, identity: &str) -> String {
+    if !product.summary.is_empty() {
+        product.summary.clone()
+    } else if !product.description.is_empty() {
+        product.description.clone()
+    } else {
+        [category, identity, condition]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+/// Product structured data. An offer appears only with a price staff
+/// entered; availability is not tracked, so it is left out.
+fn structured_data(
+    site: &Site,
+    product: &ProductView,
+    path: &str,
+    lead: &str,
+    category: &str,
+) -> Value {
+    let images: Vec<String> = product
+        .images
+        .iter()
+        .map(|image| site.image(image.id))
+        .collect();
+    let mut data = json!({
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": product.name,
+        "url": site.url(path),
+    });
+    if !lead.is_empty() {
+        data["description"] = json!(excerpt(lead, 5000));
+    }
+    if !images.is_empty() {
+        data["image"] = json!(images);
+    }
+    if !product.brand.is_empty() {
+        data["brand"] = json!({ "@type": "Brand", "name": product.brand });
+    }
+    if !product.model.is_empty() {
+        data["model"] = json!(product.model);
+    }
+    data["category"] = json!(category);
+    if let Some(price) = product.price_vnd {
+        let mut offer = json!({
+            "@type": "Offer",
+            "price": price,
+            "priceCurrency": "VND",
+            "url": site.url(path),
+        });
+        offer["itemCondition"] = json!(condition_schema(product.condition));
+        data["offers"] = offer;
+    }
+    data
+}
+
+fn breadcrumbs(site: &Site, product: &ProductView, path: &str) -> Value {
+    json!({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Sản phẩm", "item": site.url("/products") },
+            { "@type": "ListItem", "position": 2, "name": product.name, "item": site.url(path) },
+        ],
+    })
+}
+
+/// The crawlable article: facts, summary, description, specifications and
+/// photographs, as staff entered them.
+fn article(product: &ProductView, category: &str, condition: &str) -> String {
     let mut body = String::from("<main>\n<article>\n");
     let _ = writeln!(body, "<h1>{}</h1>", escape(&product.name));
     let mut facts = vec![
@@ -144,11 +180,5 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
         );
     }
     body.push_str("</article>\n");
-    contact_block(&mut body, contact);
-    body.push_str("</main>\n");
-    Page {
-        status: 200,
-        head: head(site, contact, &meta),
-        body: wrap(body),
-    }
+    body
 }
