@@ -57,7 +57,10 @@ export function ProductPhotos({ product, editable }: { product: Product; editabl
           </div>
         )}
         {images.length === 0 ? (
-          <EmptyState title="Chưa có ảnh nào" description={editable ? 'Tải ảnh lên để có thể hiển thị sản phẩm trên website.' : undefined} />
+          <EmptyState
+            title="Chưa có ảnh nào"
+            description={editable ? 'Tải ảnh lên để có thể hiển thị sản phẩm trên website.' : undefined}
+          />
         ) : (
           <ol className="divide-y divide-border">
             {images.map((image, index) => (
@@ -116,7 +119,11 @@ export function ProductPhotos({ product, editable }: { product: Product; editabl
           destructive
           onConfirm={() => void confirmRemove()}
         >
-          <img src={removing.target.thumbnailUrl} alt={removing.target.altText} className="aspect-4/3 w-40 rounded-sm border border-border object-cover" />
+          <img
+            src={removing.target.thumbnailUrl}
+            alt={removing.target.altText}
+            className="aspect-4/3 w-40 rounded-sm border border-border object-cover"
+          />
         </MutationConfirmDialog>
       )}
     </div>

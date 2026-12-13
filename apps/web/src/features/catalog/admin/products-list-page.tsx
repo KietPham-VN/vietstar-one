@@ -112,7 +112,11 @@ function ProductsTable({
           },
         }),
         helper.display({ id: 'category', header: () => 'Nhóm sản phẩm', cell: (info) => categoryLabel(info.row.original.category) }),
-        helper.display({ id: 'status', header: () => 'Trạng thái', cell: (info) => <ProductStatusBadge status={info.row.original.status} /> }),
+        helper.display({
+          id: 'status',
+          header: () => 'Trạng thái',
+          cell: (info) => <ProductStatusBadge status={info.row.original.status} />,
+        }),
         helper.display({
           id: 'price',
           header: () => 'Giá tham khảo (VND)',
@@ -123,7 +127,11 @@ function ProductsTable({
           header: () => 'Ảnh',
           cell: (info) => <Badge tone={info.row.original.imageCount > 0 ? 'neutral' : 'warning'}>{info.row.original.imageCount}</Badge>,
         }),
-        helper.display({ id: 'updated', header: () => 'Cập nhật lần cuối', cell: (info) => <DateTime value={info.row.original.updatedAt} /> }),
+        helper.display({
+          id: 'updated',
+          header: () => 'Cập nhật lần cuối',
+          cell: (info) => <DateTime value={info.row.original.updatedAt} />,
+        }),
       ]),
     [],
   )
@@ -144,7 +152,15 @@ function ProductsTable({
           data={rows}
           getRowId={(row) => row.id}
           empty={<EmptyState title={filtered ? 'Không có sản phẩm phù hợp với bộ lọc' : 'Chưa có sản phẩm nào'} />}
-          footer={<CursorFooter pages={pages} rowCount={rows.length} pageSize={pageSize} pageSizeOptions={PAGE_SIZES} onPageSizeChange={onPageSizeChange} />}
+          footer={
+            <CursorFooter
+              pages={pages}
+              rowCount={rows.length}
+              pageSize={pageSize}
+              pageSizeOptions={PAGE_SIZES}
+              onPageSizeChange={onPageSizeChange}
+            />
+          }
         />
       </QueryState>
     </>

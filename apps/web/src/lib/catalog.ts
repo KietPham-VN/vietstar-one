@@ -96,7 +96,9 @@ export function paragraphs(text: string): string[] {
 }
 
 export function hasContact(contact: SiteContact | undefined): contact is SiteContact {
-  return Boolean(contact && (contact.companyName || contact.phone || contact.zaloPhone || contact.email || contact.address || contact.businessHours))
+  return Boolean(
+    contact && (contact.companyName || contact.phone || contact.zaloPhone || contact.email || contact.address || contact.businessHours),
+  )
 }
 
 /** `tel:` link for a phone number as staff typed it. */

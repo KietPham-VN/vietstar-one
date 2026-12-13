@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { isAccountEmail, isContactEmail, isContactPhone, isMapUrl } from './validation'
 
 // Cases mirror the server's unit tests and rules in
@@ -45,7 +45,16 @@ describe('isContactEmail (catalog SiteContact::parse)', () => {
   })
 
   it('rejects non-ASCII, whitespace, control characters and missing parts', () => {
-    for (const invalid of ['no-at-sign', '@example.com', 'a@localhost', 'nguyễn@x.vn', 'an@việt.vn', 'a b@x.vn', 'a@x.vn\u0007', `${'a'.repeat(250)}@x.vn`]) {
+    for (const invalid of [
+      'no-at-sign',
+      '@example.com',
+      'a@localhost',
+      'nguyễn@x.vn',
+      'an@việt.vn',
+      'a b@x.vn',
+      'a@x.vn\u0007',
+      `${'a'.repeat(250)}@x.vn`,
+    ]) {
       expect(isContactEmail(invalid), invalid).toBe(false)
     }
   })

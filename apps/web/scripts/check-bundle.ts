@@ -45,7 +45,9 @@ for (const file of new Set(initial)) {
   initialSource.push(content.toString('utf8'))
   console.log(`${file.padEnd(44)} ${String(content.length).padStart(9)} B  ${String(size).padStart(8)} B gzip`)
 }
-console.log(`${'initial JavaScript'.padEnd(44)} ${String(raw).padStart(9)} B  ${String(gzip).padStart(8)} B gzip (budget ${INITIAL_GZIP_BUDGET})`)
+console.log(
+  `${'initial JavaScript'.padEnd(44)} ${String(raw).padStart(9)} B  ${String(gzip).padStart(8)} B gzip (budget ${INITIAL_GZIP_BUDGET})`,
+)
 
 if (gzip > INITIAL_GZIP_BUDGET) {
   failures.push(`initial JavaScript is ${gzip} B gzip, over the ${INITIAL_GZIP_BUDGET} B budget`)

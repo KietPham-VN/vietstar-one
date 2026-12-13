@@ -7,7 +7,17 @@ import { ErrorAlert } from '../../../../components/error-alert'
 import { FormField } from '../../../../components/form-field'
 import { useStoreProduct } from '../use-store-product'
 
-export function AltTextForm({ product, image, index, editable }: { product: Product; image: ProductImage; index: number; editable: boolean }) {
+export function AltTextForm({
+  product,
+  image,
+  index,
+  editable,
+}: {
+  product: Product
+  image: ProductImage
+  index: number
+  editable: boolean
+}) {
   const store = useStoreProduct()
   const update = useMutation(ProductService.method.updateProductImage)
   const [value, setValue] = useState(image.altText)

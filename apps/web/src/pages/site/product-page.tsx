@@ -29,7 +29,11 @@ export function ProductPage(): JSX.Element {
           image: product.images[0]?.displayUrl,
         }
       : notFound
-        ? { title: `${'Không tìm thấy sản phẩm'} | ${site}`, description: 'Sản phẩm không tồn tại hoặc đã ngừng hiển thị.', canonicalPath: null }
+        ? {
+            title: `${'Không tìm thấy sản phẩm'} | ${site}`,
+            description: 'Sản phẩm không tồn tại hoặc đã ngừng hiển thị.',
+            canonicalPath: null,
+          }
         : null,
   )
   const contact = useSiteContact().data?.contact
@@ -46,7 +50,10 @@ export function ProductPage(): JSX.Element {
   else if (notFound) {
     body = (
       <Panel>
-        <EmptyState title={<h1 className="text-headline-md">Không tìm thấy sản phẩm</h1>} description="Sản phẩm không tồn tại hoặc đã ngừng hiển thị." />
+        <EmptyState
+          title={<h1 className="text-headline-md">Không tìm thấy sản phẩm</h1>}
+          description="Sản phẩm không tồn tại hoặc đã ngừng hiển thị."
+        />
       </Panel>
     )
   } else if (query.isError || !product) body = <ErrorState error={query.error} onRetry={() => void query.refetch()} />
@@ -69,7 +76,10 @@ export function ProductPage(): JSX.Element {
           }
         />
         {/* Kept in reach on phones, where the actions above scroll away. */}
-        <div data-testid="mobile-contact-bar" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface px-4 py-3 sm:hidden">
+        <div
+          data-testid="mobile-contact-bar"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface px-4 py-3 sm:hidden"
+        >
           <ContactActions contact={contact} stretch />
         </div>
       </>

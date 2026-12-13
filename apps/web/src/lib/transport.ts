@@ -1,11 +1,7 @@
 import { isMessage } from '@bufbuild/protobuf'
 import { Code, ConnectError, type Interceptor, type Transport } from '@connectrpc/connect'
 import { createGrpcWebTransport } from '@connectrpc/connect-web'
-import {
-  ChangePasswordResponseSchema,
-  GetCurrentUserResponseSchema,
-  LoginResponseSchema,
-} from '@vietstar/api-client/identity/auth'
+import { ChangePasswordResponseSchema, GetCurrentUserResponseSchema, LoginResponseSchema } from '@vietstar/api-client/identity/auth'
 import { CSRF_HEADER, getCsrfToken, setCsrfToken } from './csrf'
 
 const AUTH_SERVICE = 'vietstar.identity.v1.AuthService'
@@ -15,13 +11,7 @@ const AUTH_SERVICE = 'vietstar.identity.v1.AuthService'
  * token rather than an expired session. They never trigger the global
  * session-expiry handling.
  */
-const CREDENTIAL_METHODS = new Set([
-  'Login',
-  'ChangePassword',
-  'RequestPasswordReset',
-  'CompletePasswordReset',
-  'ActivateAccount',
-])
+const CREDENTIAL_METHODS = new Set(['Login', 'ChangePassword', 'RequestPasswordReset', 'CompletePasswordReset', 'ActivateAccount'])
 
 /**
  * Sends the in-memory CSRF token as `x-vietstar-csrf` on every call once it is
@@ -70,8 +60,7 @@ export function createAppInterceptors(onUnauthenticated: () => void): Intercepto
 
 // Same-origin only: the HttpOnly session cookie is sent by the browser and is
 // never readable by this code.
-const sameOriginFetch: typeof globalThis.fetch = (input, init) =>
-  globalThis.fetch(input, { ...init, credentials: 'same-origin' })
+const sameOriginFetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, { ...init, credentials: 'same-origin' })
 
 /** Deadline of an ordinary call. */
 const DEFAULT_TIMEOUT_MS = 15_000

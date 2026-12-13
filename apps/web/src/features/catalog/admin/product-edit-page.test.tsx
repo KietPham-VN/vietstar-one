@@ -4,7 +4,7 @@ import { ProductCategory, ProductCondition, ProductSchema, ProductStatus } from 
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { clearCsrfToken } from '../../../lib/csrf'
 import { P } from '../../../lib/permissions'
 import { createTestApp, currentUser, renderApp } from '../../../test/render-app'

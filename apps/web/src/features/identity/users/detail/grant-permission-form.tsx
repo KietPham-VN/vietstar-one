@@ -65,8 +65,12 @@ export function GrantPermissionForm({ userId, onGranted }: { userId: string; onG
             </FormField>
           )}
         </form.Field>
-        <form.Field name="scope">{(field) => <ScopeFields idPrefix="grant" value={field.state.value} onChange={field.handleChange} />}</form.Field>
-        <form.Field name="expiresAt">{(field) => <ExpiresField id="grant-expires" value={field.state.value} onChange={field.handleChange} />}</form.Field>
+        <form.Field name="scope">
+          {(field) => <ScopeFields idPrefix="grant" value={field.state.value} onChange={field.handleChange} />}
+        </form.Field>
+        <form.Field name="expiresAt">
+          {(field) => <ExpiresField id="grant-expires" value={field.state.value} onChange={field.handleChange} />}
+        </form.Field>
         <form.Subscribe selector={(s) => s.isSubmitting}>
           {(isSubmitting) => (
             <Button type="submit" className="md:mt-[22px]" loading={isSubmitting}>

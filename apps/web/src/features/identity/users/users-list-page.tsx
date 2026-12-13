@@ -113,7 +113,11 @@ function UsersTable({
         helper.accessor('email', { header: () => 'Email', cell: (info) => <span className="text-muted">{info.getValue()}</span> }),
         helper.display({ id: 'status', header: () => 'Trạng thái', cell: (info) => <StatusBadge status={info.row.original.status} /> }),
         helper.display({ id: 'created', header: () => 'Ngày tạo', cell: (info) => <DateTime value={info.row.original.createdAt} /> }),
-        helper.display({ id: 'updated', header: () => 'Cập nhật lần cuối', cell: (info) => <DateTime value={info.row.original.updatedAt} /> }),
+        helper.display({
+          id: 'updated',
+          header: () => 'Cập nhật lần cuối',
+          cell: (info) => <DateTime value={info.row.original.updatedAt} />,
+        }),
       ]),
     [],
   )
@@ -133,7 +137,15 @@ function UsersTable({
           data={rows}
           getRowId={(row) => row.id}
           empty={<EmptyState title="Không tìm thấy người dùng nào." />}
-          footer={<CursorFooter pages={pages} rowCount={rows.length} pageSize={pageSize} pageSizeOptions={PAGE_SIZES} onPageSizeChange={onPageSizeChange} />}
+          footer={
+            <CursorFooter
+              pages={pages}
+              rowCount={rows.length}
+              pageSize={pageSize}
+              pageSizeOptions={PAGE_SIZES}
+              onPageSizeChange={onPageSizeChange}
+            />
+          }
         />
       </QueryState>
     </>

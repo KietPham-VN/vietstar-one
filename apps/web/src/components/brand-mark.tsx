@@ -15,7 +15,9 @@ export function BrandMark({ compact, inverted, className }: { compact?: boolean;
       </span>
       <span className={cn('min-w-0 leading-tight', compact && 'sr-only')}>
         <span className={cn('block truncate text-headline-sm', inverted ? 'text-sidebar-strong' : 'text-foreground')}>Vietstar One</span>
-        <span className={cn('block truncate text-label-sm uppercase', inverted ? 'text-sidebar-foreground' : 'text-muted')}>Quản trị nội bộ</span>
+        <span className={cn('block truncate text-label-sm uppercase', inverted ? 'text-sidebar-foreground' : 'text-muted')}>
+          Quản trị nội bộ
+        </span>
       </span>
     </span>
   )

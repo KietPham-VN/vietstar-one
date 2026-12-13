@@ -48,7 +48,12 @@ export function AssignRoleForm({ userId, onAssigned }: { userId: string; onAssig
         <form.Field name="roleId" validators={{ onSubmit: ({ value }) => (value ? undefined : 'Vui lòng nhập trường này.') }}>
           {(field) => (
             <FormField id="assign-role" label="Vai trò" required errors={field.state.meta.errors}>
-              <NativeSelect id="assign-role" value={field.state.value} disabled={roles.isPending} onChange={(e) => field.handleChange(e.target.value)}>
+              <NativeSelect
+                id="assign-role"
+                value={field.state.value}
+                disabled={roles.isPending}
+                onChange={(e) => field.handleChange(e.target.value)}
+              >
                 <option value="">Chọn vai trò</option>
                 {roles.data?.roles.map((role) => (
                   <option key={role.id} value={role.id}>
@@ -59,8 +64,12 @@ export function AssignRoleForm({ userId, onAssigned }: { userId: string; onAssig
             </FormField>
           )}
         </form.Field>
-        <form.Field name="scope">{(field) => <ScopeFields idPrefix="assign" value={field.state.value} onChange={field.handleChange} />}</form.Field>
-        <form.Field name="expiresAt">{(field) => <ExpiresField id="assign-expires" value={field.state.value} onChange={field.handleChange} />}</form.Field>
+        <form.Field name="scope">
+          {(field) => <ScopeFields idPrefix="assign" value={field.state.value} onChange={field.handleChange} />}
+        </form.Field>
+        <form.Field name="expiresAt">
+          {(field) => <ExpiresField id="assign-expires" value={field.state.value} onChange={field.handleChange} />}
+        </form.Field>
         <form.Subscribe selector={(s) => s.isSubmitting}>
           {(isSubmitting) => (
             <Button type="submit" className="md:mt-[22px]" loading={isSubmitting}>

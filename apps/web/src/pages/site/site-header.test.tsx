@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { createTestApp, renderApp } from '../../test/render-app'
 
 function renderSite(path = '/contact') {

@@ -1,4 +1,15 @@
-import { Contact, Globe, History, LayoutDashboard, type LucideIcon, MonitorSmartphone, Package, ShieldCheck, UserRound, Users } from 'lucide-react'
+import {
+  Contact,
+  Globe,
+  History,
+  LayoutDashboard,
+  type LucideIcon,
+  MonitorSmartphone,
+  Package,
+  ShieldCheck,
+  UserRound,
+  Users,
+} from 'lucide-react'
 import { P, type PermissionCode } from '../../lib/permissions'
 
 // Staff destinations in one table: the sidebar, the command palette, the
@@ -6,7 +17,16 @@ import { P, type PermissionCode } from '../../lib/permissions'
 // so only the lazily loaded shell and staff pages import it, never the
 // router or the public website.
 
-export type NavTo = '/' | '/dashboard' | '/profile' | '/sessions' | '/admin/users' | '/admin/roles' | '/admin/audit' | '/admin/products' | '/admin/site'
+export type NavTo =
+  | '/'
+  | '/dashboard'
+  | '/profile'
+  | '/sessions'
+  | '/admin/users'
+  | '/admin/roles'
+  | '/admin/audit'
+  | '/admin/products'
+  | '/admin/site'
 
 export interface Destination {
   to: NavTo
@@ -19,7 +39,12 @@ export interface Destination {
 }
 
 const dashboard = { to: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard } satisfies Destination
-const profile = { to: '/profile', label: 'Hồ sơ của tôi', icon: UserRound, hint: 'Thông tin cá nhân và đổi mật khẩu.' } satisfies Destination
+const profile = {
+  to: '/profile',
+  label: 'Hồ sơ của tôi',
+  icon: UserRound,
+  hint: 'Thông tin cá nhân và đổi mật khẩu.',
+} satisfies Destination
 const sessions = {
   to: '/sessions',
   label: 'Phiên đăng nhập',

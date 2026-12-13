@@ -69,17 +69,9 @@ export function PageHeader({
 }
 
 /** Search, filters and a result summary above a table. */
-export function FilterToolbar({
-  children,
-  summary,
-  className,
-  ...props
-}: ComponentProps<'div'> & { summary?: ReactNode }) {
+export function FilterToolbar({ children, summary, className, ...props }: ComponentProps<'div'> & { summary?: ReactNode }) {
   return (
-    <div
-      className={cn('mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2', className)}
-      {...props}
-    >
+    <div className={cn('mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2', className)} {...props}>
       {children}
       {summary && <div className="ml-auto px-2 text-body-sm text-muted tabular-nums">{summary}</div>}
     </div>

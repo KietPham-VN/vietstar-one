@@ -3,7 +3,18 @@ import { Code } from '@connectrpc/connect'
 import { useMutation } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
 import { AuthService } from '@vietstar/api-client/identity/auth'
-import { Avatar, Button, Code as CodeText, DescriptionList, notify, PageHeader, Panel, PanelBody, PanelHeader, PasswordInput } from '@vietstar/ui'
+import {
+  Avatar,
+  Button,
+  Code as CodeText,
+  DescriptionList,
+  notify,
+  PageHeader,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  PasswordInput,
+} from '@vietstar/ui'
 import { useCurrentUser } from '../auth/current-user-context'
 import { ErrorAlert } from '../components/error-alert'
 import { FormField } from '../components/form-field'
@@ -43,7 +54,11 @@ export function ProfilePage(): JSX.Element {
         <ChangePasswordPanel />
         <Panel className="lg:col-span-2">
           <PanelHeader title="Quyền hiệu lực" description="Tổng hợp quyền từ các vai trò và quyền cấp trực tiếp còn hiệu lực." />
-          <EffectivePermissionsTable permissions={permissions} emptyText="Người dùng chưa có quyền nào." className="rounded-none border-0" />
+          <EffectivePermissionsTable
+            permissions={permissions}
+            emptyText="Người dùng chưa có quyền nào."
+            className="rounded-none border-0"
+          />
         </Panel>
       </div>
     </>

@@ -23,11 +23,7 @@ export function DropdownMenuContent({ className, sideOffset = 4, align = 'end', 
   )
 }
 
-export function DropdownMenuItem({
-  className,
-  destructive,
-  ...props
-}: ComponentProps<typeof Menu.Item> & { destructive?: boolean }) {
+export function DropdownMenuItem({ className, destructive, ...props }: ComponentProps<typeof Menu.Item> & { destructive?: boolean }) {
   return (
     <Menu.Item
       className={cn(
@@ -56,7 +52,15 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
 }
 
 /** Short text hint on hover and focus; never the only place important information lives. */
-export function Tooltip({ content, children, side = 'right' }: { content: ReactNode; children: ReactNode; side?: 'top' | 'right' | 'bottom' | 'left' }) {
+export function Tooltip({
+  content,
+  children,
+  side = 'right',
+}: {
+  content: ReactNode
+  children: ReactNode
+  side?: 'top' | 'right' | 'bottom' | 'left'
+}) {
   return (
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>

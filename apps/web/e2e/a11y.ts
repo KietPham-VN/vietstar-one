@@ -24,7 +24,9 @@ export async function settle(page: Page) {
   await page.evaluate(async () => {
     const images = [...document.images].filter((image) => image.loading !== 'lazy' && !image.complete)
     await Promise.all(images.map((image) => image.decode().catch(() => undefined)))
-    const finite = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
+    const finite = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
     await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)))
   })
 }

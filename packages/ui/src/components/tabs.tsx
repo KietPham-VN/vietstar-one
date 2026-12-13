@@ -6,12 +6,7 @@ export const Tabs = TabsPrimitive.Root
 
 /** Horizontal underline tabs; Arrow keys move between tabs (Radix). */
 export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
-  return (
-    <TabsPrimitive.List
-      className={cn('flex h-10 items-end gap-5 overflow-x-auto border-b border-border', className)}
-      {...props}
-    />
-  )
+  return <TabsPrimitive.List className={cn('flex h-10 items-end gap-5 overflow-x-auto border-b border-border', className)} {...props} />
 }
 
 export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsPrimitive.Trigger>) {

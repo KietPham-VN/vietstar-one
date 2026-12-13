@@ -8,17 +8,7 @@ const merge = extendTailwindMerge({
     classGroups: {
       'font-size': [
         {
-          text: [
-            'headline-lg',
-            'headline-md',
-            'headline-sm',
-            'body-md',
-            'body-sm',
-            'label-lg',
-            'label-md',
-            'label-sm',
-            'mono-sm',
-          ],
+          text: ['headline-lg', 'headline-md', 'headline-sm', 'body-md', 'body-sm', 'label-lg', 'label-md', 'label-sm', 'mono-sm'],
         },
       ],
     },

@@ -1,14 +1,5 @@
 import { ChevronRight, PanelLeft } from 'lucide-react'
-import {
-  type ComponentType,
-  createContext,
-  Fragment,
-  type ReactElement,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useState,
-} from 'react'
+import { type ComponentType, createContext, Fragment, type ReactElement, type ReactNode, useContext, useEffect, useState } from 'react'
 import { cn } from '../lib/cn'
 import { Button } from './button'
 import { Drawer } from './dialog'

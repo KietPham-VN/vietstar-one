@@ -24,7 +24,10 @@ import { UserMenu } from './user-menu'
 export function AppShell(): JSX.Element {
   const me = useQuery(AuthService.method.getCurrentUser, {}, { staleTime: 30_000 })
 
-  const current = useMemo<CurrentUser | null>(() => (me.data?.user ? { user: me.data.user, permissions: me.data.permissions } : null), [me.data])
+  const current = useMemo<CurrentUser | null>(
+    () => (me.data?.user ? { user: me.data.user, permissions: me.data.permissions } : null),
+    [me.data],
+  )
 
   if (me.isPending || (me.isError && hasCode(me.error, Code.Unauthenticated))) {
     // Unauthenticated is handled globally (redirect to /login); keep a neutral state meanwhile.
@@ -91,7 +94,12 @@ function NavSection({ title, items }: { title: string; items: readonly Destinati
   return (
     <SidebarSection title={title}>
       {items.map(({ to, label, icon }) => (
-        <SidebarLink key={to} icon={icon} label={label} render={(props) => <Link to={to} activeOptions={{ exact: to === '/' }} {...props} />} />
+        <SidebarLink
+          key={to}
+          icon={icon}
+          label={label}
+          render={(props) => <Link to={to} activeOptions={{ exact: to === '/' }} {...props} />}
+        />
       ))}
     </SidebarSection>
   )

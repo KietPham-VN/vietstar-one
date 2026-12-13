@@ -102,8 +102,16 @@ export function SessionsPage(): JSX.Element {
       helper.columns([
         helper.display({ id: 'device', header: () => 'Thiết bị', cell: (info) => <DeviceCell session={info.row.original} /> }),
         helper.display({ id: 'created', header: () => 'Bắt đầu', cell: (info) => <DateTime value={info.row.original.createdAt} /> }),
-        helper.display({ id: 'lastSeen', header: () => 'Hoạt động gần nhất', cell: (info) => <DateTime value={info.row.original.lastSeenAt} /> }),
-        helper.display({ id: 'idle', header: () => 'Hết hạn nếu không hoạt động', cell: (info) => <DateTime value={info.row.original.idleExpiresAt} /> }),
+        helper.display({
+          id: 'lastSeen',
+          header: () => 'Hoạt động gần nhất',
+          cell: (info) => <DateTime value={info.row.original.lastSeenAt} />,
+        }),
+        helper.display({
+          id: 'idle',
+          header: () => 'Hết hạn nếu không hoạt động',
+          cell: (info) => <DateTime value={info.row.original.idleExpiresAt} />,
+        }),
         helper.display({
           id: 'absolute',
           header: () => 'Hết hạn tuyệt đối',

@@ -69,6 +69,7 @@ export function QueryState({
     if (loading) return <>{loading}</>
     return skeleton ? <TableSkeleton label="Đang tải…" columns={skeleton.columns} rows={skeleton.rows} /> : <LoadingState />
   }
-  if (query.isError && !query.isFetchNextPageError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} compact={compact} />
+  if (query.isError && !query.isFetchNextPageError)
+    return <ErrorState error={query.error} onRetry={() => void query.refetch()} compact={compact} />
   return <>{children}</>
 }

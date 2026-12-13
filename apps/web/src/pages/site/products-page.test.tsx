@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import { ProductCategory, ProductCondition } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import type { CategoryCode, ConditionCode } from '../../lib/catalog'
 import { createTestApp, renderApp } from '../../test/render-app'
 
