@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.12
 #
 # Vietstar One backend image: vietstar-server, vietstar-worker and vietstar-admin
-# (.NET 11, framework-dependent) on the chiseled ASP.NET Core runtime: no shell,
+# (.NET 11, framework-dependent) on the distroless ASP.NET Core runtime (Azure
+# Linux 3.0; the Ubuntu chiseled image carried a fixable high libc CVE): no shell,
 # no package manager, non-root. The Angular web app and Keycloak have their own
 # images (docker/web.Dockerfile, docker/keycloak.Dockerfile).
 #
@@ -10,7 +11,7 @@
 #
 # Base images are pinned by digest; bump them deliberately.
 ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:11.0.1-resolute-chiseled@sha256:c0ae9f8e4c8d69cee1d66dbed6b0fcc9fbbe460ac20315ea4abd1fc11fc8adf6
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:11.0.1-azurelinux3.0-distroless@sha256:aeff876ba67f0c9dd42c85889b4c3ad0524d9ba2dc087a34a8ba21d9b091fd3c
 
 FROM ${SDK_IMAGE} AS build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
@@ -68,7 +69,7 @@ ENV VIETSTAR_ENVIRONMENT=production \
     ASPNETCORE_HTTP_PORTS= \
     DOTNET_gcServer=0 \
     DOTNET_GCHeapHardLimitPercent=0x4B
-# The chiseled image's non-root user (APP_UID 1654). Nothing in /app is writable by it.
+# The distroless image's non-root user (APP_UID 1654). Nothing in /app is writable by it.
 USER 1654:1654
 EXPOSE 8000 50051
 STOPSIGNAL SIGTERM

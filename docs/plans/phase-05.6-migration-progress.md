@@ -26,6 +26,7 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M7 | Chiseled backend image (204 MB, idle 36 MiB): admin migrate, worker status, server healthz/readyz/healthcheck and gRPC-Web Ping smoke-tested from the image; start-up validation exits 2 without a stack trace; HTTP listener HTTP/1.1 only | 6dc77ba |
 | 2026-12-14 | M7 | `dotnet` CI job (reusable `.github/workflows/dotnet.yml`), rules and plan tests; fitness checks pass. Branch pushed, draft PR KietPham-VN/vietstar-one#16 | 4a8ef4b |
 | 2026-12-14 | M8 | ADRs 0007-0010 proposed | 7eaa7cb |
+| 2026-12-14 | M7 | Runtime base switched to `aspnet:11.0.1-azurelinux3.0-distroless` (Grype: the resolute chiseled image had a fixable high libc6 CVE, no rebuilt tag yet); Grype + SPDX SBOM in the dotnet job. Adoption end to end: real Rust `vietstar-admin migrate` (11) → image `vietstar-admin migrate` adopts (`Legacy` → `Managed`, no SQL replayed) → server readyz/healthcheck and worker status pass; the Rust admin still sees 11 applied, none pending (rollback-compatible) | (this commit) |
 
 ## Decisions
 
@@ -85,6 +86,5 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
   `vietstar-admin`, identity consumer and housekeeping into `WorkerComposition`, then add
   `Assert.NotEmpty(ApplicationMessages())` / request-count assertions so the architecture and composition
   tests stop being vacuous for modules.
-- Verify adoption end to end against a database migrated by the real Rust `vietstar-admin migrate`.
 - M7: web SSR and Keycloak images, Terraform `keycloak`/`web` modules, candidate Caddyfile, secrets schema,
   isolated candidate stack, SBOM/Grype for the new images, backup/restore. M8 verification.
