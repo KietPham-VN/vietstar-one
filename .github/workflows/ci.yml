@@ -331,6 +331,8 @@ jobs:
           }
       - name: Test backup encryption round trips and failure handling
         run: task test:scripts
+      - name: Test the DEMO proxy chain (client address trust and header stripping)
+        run: task test:proxy
       - name: Plan a throwaway DEMO instance through the operator script (never applied)
         # Exercises demo.ps1 init and plan against the real DEMO root; generated
         # secrets stay in the runner's temporary directory.

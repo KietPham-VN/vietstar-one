@@ -114,9 +114,9 @@ module "application" {
   labels       = local.labels
   image        = var.image
   public_url   = var.public_url
-  # The edge Caddy, and the Docker port forwarder (gateway) through which
-  # Tailscale Serve and loopback clients arrive. Nothing else.
-  trusted_proxies = ["${local.address.caddy}/32", "${local.address.gateway}/32"]
+  # Only the edge Caddy: it resolves the client behind the Docker port
+  # forwarder and sends that single address (Caddyfile.demo.tftpl).
+  trusted_proxies = ["${local.address.caddy}/32"]
   pod_container   = docker_container.pod.id
   worker_ipv4     = local.address.worker
   # Container names: Docker's DNS on the instance network resolves them.

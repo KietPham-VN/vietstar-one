@@ -211,6 +211,32 @@ impl WebSecurity {
         })
     }
 
+    /// The peer address, or the client named by a trusted reverse proxy.
+    /// X-Forwarded-For is read only when the direct peer is a configured proxy,
+    /// taking the rightmost address that is not itself a trusted proxy; any
+    /// other peer is the client, whatever it claims. Unparseable entries end
+    /// the walk, so a malformed hop cannot hide the address before it.
+    pub(crate) fn client_address<'a>(
+        &self,
+        peer: Option<IpAddr>,
+        forwarded: impl Iterator<Item = &'a str>,
+    ) -> Option<IpAddr> {
+        let trusted = |ip: &IpAddr| self.trusted_proxies.iter().any(|net| net.contains(ip));
+        let peer = peer?;
+        if !trusted(&peer) {
+            return Some(peer);
+        }
+        let hops: Vec<&str> = forwarded.flat_map(|value| value.split(',')).collect();
+        for hop in hops.iter().rev() {
+            match hop.trim().parse::<IpAddr>() {
+                Ok(ip) if trusted(&ip) => continue,
+                Ok(ip) => return Some(ip),
+                Err(_) => break,
+            }
+        }
+        Some(peer)
+    }
+
     pub fn cookie_mode(&self) -> CookieMode {
         self.cookie
     }
@@ -471,27 +497,16 @@ impl Authenticator {
             || !cookie_values(metadata, DEVELOPMENT_COOKIE).is_empty()
     }
 
-    /// The peer address, or the client named by a trusted reverse proxy.
-    /// X-Forwarded-For is read only when the direct peer is a configured proxy,
-    /// taking the rightmost address that is not itself a trusted proxy.
     fn client<T>(&self, request: &Request<T>) -> ClientInfo {
         let peer = request
             .remote_addr()
             .map(|address: SocketAddr| address.ip());
-        let trusted = |ip: &IpAddr| self.web.trusted_proxies.iter().any(|net| net.contains(ip));
-        let address = match peer {
-            Some(ip) if trusted(&ip) => request
-                .metadata()
-                .get_all("x-forwarded-for")
-                .iter()
-                .filter_map(|value| value.to_str().ok())
-                .flat_map(|value| value.split(','))
-                .filter_map(|part| part.trim().parse::<IpAddr>().ok())
-                .rev()
-                .find(|ip| !trusted(ip))
-                .or(Some(ip)),
-            other => other,
-        };
+        let forwarded = request
+            .metadata()
+            .get_all("x-forwarded-for")
+            .iter()
+            .filter_map(|value| value.to_str().ok());
+        let address = self.web.client_address(peer, forwarded);
         let user_agent = request
             .metadata()
             .get("user-agent")
@@ -574,6 +589,69 @@ pub(crate) fn no_store<T>(response: &mut tonic::Response<T>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Audit defect D4: only the configured proxy may name the client, and
+    /// only the hop it appended last (after its own trusted hops) counts.
+    #[test]
+    fn forwarded_addresses_are_read_only_from_trusted_proxies() {
+        let caddy: IpAddr = "172.31.250.10".parse().unwrap();
+        let web = WebSecurity::new(
+            vec!["https://demo.example.ts.net".into()],
+            CookieMode::Secure,
+            vec!["172.31.250.10/32".parse().unwrap()],
+        )
+        .unwrap();
+        let ip = |value: &str| Some(value.parse::<IpAddr>().unwrap());
+        let resolve = |peer: Option<IpAddr>, headers: &[&str]| {
+            web.client_address(peer, headers.iter().copied())
+        };
+
+        // Through Caddy: the address Caddy determined.
+        assert_eq!(
+            resolve(Some(caddy), &["100.101.102.103"]),
+            ip("100.101.102.103")
+        );
+        // A client-supplied prefix is ignored: the rightmost untrusted hop wins.
+        assert_eq!(
+            resolve(Some(caddy), &["203.0.113.9, 100.101.102.103"]),
+            ip("100.101.102.103")
+        );
+        assert_eq!(
+            resolve(Some(caddy), &["203.0.113.9", "100.101.102.103"]),
+            ip("100.101.102.103")
+        );
+        // Trusted hops are skipped; a chain of only trusted hops is the peer.
+        assert_eq!(
+            resolve(Some(caddy), &["100.101.102.103, 172.31.250.10"]),
+            ip("100.101.102.103")
+        );
+        assert_eq!(resolve(Some(caddy), &["172.31.250.10"]), Some(caddy));
+        // No header, or a malformed last hop: the proxy itself.
+        assert_eq!(resolve(Some(caddy), &[]), Some(caddy));
+        assert_eq!(
+            resolve(Some(caddy), &["203.0.113.9, not-an-ip"]),
+            Some(caddy)
+        );
+        // Direct to the origin (any other peer): the header is ignored.
+        let direct = ip("172.31.250.1");
+        assert_eq!(resolve(direct, &["100.101.102.103"]), direct);
+        assert_eq!(
+            resolve(ip("127.0.0.1"), &["100.101.102.103"]),
+            ip("127.0.0.1")
+        );
+        assert_eq!(resolve(None, &["100.101.102.103"]), None);
+        // Without trusted proxies nothing is ever forwarded.
+        let none = WebSecurity::new(
+            vec!["https://demo.example.ts.net".into()],
+            CookieMode::Secure,
+            vec![],
+        )
+        .unwrap();
+        assert_eq!(
+            none.client_address(Some(caddy), ["100.101.102.103"].into_iter()),
+            Some(caddy)
+        );
+    }
 
     #[test]
     fn origins_cookie_modes_and_cookie_attributes_are_strict() {

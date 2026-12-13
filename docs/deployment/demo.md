@@ -195,6 +195,49 @@ task demo:restore -- -Path <backup> -ConfirmRestore
   laptop is a single point of failure. Keep the age identity separately from
   the backups.
 
+## Proxy trust and client addresses
+
+The sign-in throttle counts attempts per client address and per account.
+The address must therefore come from a hop that can be trusted:
+
+1. A tailnet device connects to Tailscale Serve on this machine. Serve
+   terminates TLS and replaces any `X-Forwarded-For` with the device's
+   tailnet address.
+2. Serve connects to the loopback port `127.0.0.1:<http_port>`. Docker's
+   port forwarder passes the connection on; inside the instance network it
+   comes from the network gateway.
+3. Caddy reads `X-Forwarded-For` only from the gateway and takes its last
+   untrusted entry. It sends the server exactly that one address and removes
+   `Forwarded`, `X-Real-IP` and every `Tailscale-*` header.
+4. The server reads `X-Forwarded-For` only when the direct peer is Caddy
+   (`VIETSTAR_TRUSTED_PROXIES` lists Caddy alone). Any other container on the
+   network, such as the worker, is itself the client.
+
+Tailscale identity headers are never forwarded and never used to sign
+anyone in. `task test:proxy` runs this chain with the pinned Caddy image and
+the real Caddyfile; `forwarded_addresses_are_read_only_from_trusted_proxies`
+covers the server.
+
+Who can claim which address:
+
+- **Remote attacker** (a tailnet device; the internet only if Funnel were
+  enabled, which it is not): reaches Caddy only through Serve, which
+  overwrites the header. It cannot claim another address, and both the
+  address and the account limits apply.
+- **Local process on this machine**, under any Windows account: it can call
+  the loopback port directly and claim any address, so it can avoid the
+  per-address limits. The per-account limits do not depend on the address
+  and still apply. Caddy cannot tell Serve's loopback connections from other
+  loopback connections, so the host is inside the trust boundary.
+- **Host or Docker administrator**: controls everything, including container
+  environments, volumes, Terraform state and the server itself. Nothing here
+  protects against them.
+
+Funnel and the Cloudflare Tunnel stay disabled. A tunnel would reach Caddy
+from its own container, not from the gateway, so Caddy would ignore its
+`X-Forwarded-For`; enabling one needs this trust configuration reviewed
+first.
+
 ## Moving catalog content from DEV
 
 Nothing is copied automatically. DEV users, sessions, audit records and test

@@ -188,6 +188,11 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/backup-crypt.tests.ps1
 
+  test:proxy:
+    desc: Test the DEMO proxy chain (client address trust, header stripping) with the pinned Caddy image on a disposable Docker network
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/proxy-chain.tests.ps1
+
   test:e2e:
     desc: Run Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack (Vite, API, Mailpit). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots
     cmds:

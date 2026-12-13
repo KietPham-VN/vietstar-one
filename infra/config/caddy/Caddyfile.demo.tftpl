@@ -4,9 +4,12 @@
 	auto_https off
 	servers {
 		# Only the Docker port forwarder (the network gateway, where Tailscale
-		# Serve and other loopback clients arrive) may supply X-Forwarded-For.
-		# Tailscale Serve overwrites any client-supplied value with the
-		# tailnet peer address, so the chain cannot be spoofed through it.
+		# Serve and other loopback clients arrive) may supply X-Forwarded-For,
+		# and only its last untrusted entry counts. Tailscale Serve replaces
+		# any client-supplied value with the tailnet peer address, so tailnet
+		# clients cannot spoof it. A process on this machine that calls the
+		# loopback port directly can still claim any address: the host is
+		# inside the trust boundary (docs/deployment/demo.md, proxy trust).
 		trusted_proxies static ${forwarder}
 		trusted_proxies_strict
 		client_ip_headers X-Forwarded-For
@@ -18,6 +21,16 @@
 			idle 2m
 		}
 	}
+}
+
+# Upstream forwarding headers: exactly one address, the client Caddy
+# determined above, so the server trusts Caddy alone. Tailscale identity
+# headers and other client-supplied forwarding headers never reach it.
+(forwarding) {
+	header_up X-Forwarded-For {client_ip}
+	header_up -Forwarded
+	header_up -X-Real-IP
+	header_up -Tailscale-*
 }
 
 :8080 {
@@ -79,12 +92,12 @@
 			@grpcWeb header Content-Type application/grpc-web*
 			reverse_proxy @grpcWeb ${server}:50051 {
 				flush_interval -1
-				header_up -Tailscale-*
+				import forwarding
 			}
 			@nativeGrpc header Content-Type application/grpc*
 			respond @nativeGrpc 415
 			reverse_proxy ${server}:8000 {
-				header_up -Tailscale-*
+				import forwarding
 			}
 		}
 	}
