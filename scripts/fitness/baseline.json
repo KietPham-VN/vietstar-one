@@ -17,8 +17,8 @@
       "reason": "Pre-05.4 baseline; decomposed in B2 (identity queries)"
     },
     "infra/scripts/demo.ps1": {
-      "lines": 739,
-      "reason": "Decomposed in B11 (1195 to 739): shared helpers in lib/, backup and restore in demo/backup.ps1, Tailscale in demo/tailscale.ps1. What remains is parameters, instance state, plan safety, lifecycle actions, smoke test and dispatch, which share the script state"
+      "lines": 732,
+      "reason": "Decomposed in B11 (1195 to 739, 732 after the state directory moved to lib/common.ps1): shared helpers in lib/, backup and restore in demo/backup.ps1, Tailscale in demo/tailscale.ps1. What remains is parameters, instance state, plan safety, lifecycle actions, smoke test and dispatch, which share the script state"
     },
     "infra/scripts/local.ps1": {
       "lines": 516,

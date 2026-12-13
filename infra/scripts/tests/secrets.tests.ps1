@@ -1,0 +1,239 @@
+#Requires -Version 7.4
+# Tests the Doppler secrets tooling (lib/secret-sync.ps1) against a fake CLI
+# (fake-doppler.ps1) in a scratch directory: DEV and DEMO isolation, missing,
+# invalid and wrong-config answers, network failure and revoked tokens leave
+# the secrets file untouched, changed values need -AcceptChanges and keep the
+# last known-good file, migration never overwrites Doppler and survives a
+# partial failure, the service token goes through standard input only, and no
+# value or token appears in output or on a command line. Run: task test:scripts
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../lib/private-files.ps1')
+. (Join-Path $PSScriptRoot '../lib/secret-schema.ps1')
+. (Join-Path $PSScriptRoot '../lib/secret-sync.ps1')
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar-secrets-tests-$([Guid]::NewGuid().ToString('N'))"
+$failures = [Collections.Generic.List[string]]::new()
+$passed = 0
+
+function Test-Case([string] $Name, [scriptblock] $Body) {
+    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
+    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
+}
+
+function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
+
+function New-Secrets([string] $Seed) {
+    $hex = { param($n) -join ((1..64) | ForEach-Object { '0123456789abcdef'[($n + $_ * 7) % 16] }) }
+    [ordered] @{
+        POSTGRES_PASSWORD = "pw-$Seed-" + (& $hex 1)
+        GARAGE_RPC_SECRET = & $hex ($Seed.Length + 2)
+        GARAGE_ADMIN_TOKEN = & $hex ($Seed.Length + 3)
+        GARAGE_ACCESS_KEY_ID = 'GK' + (& $hex ($Seed.Length + 4)).Substring(0, 32)
+        GARAGE_SECRET_ACCESS_KEY = & $hex ($Seed.Length + 5)
+    }
+}
+
+# A fresh world: dev and stg hold different values, the personal login works
+# everywhere, and the DEMO scope has its stg service token.
+function New-World([hashtable] $Changes = @{}) {
+    $world = [ordered] @{
+        configs = [ordered] @{ dev = New-Secrets 'dev'; stg = New-Secrets 'stage'; prd = [ordered] @{} }
+        scopes = [ordered] @{ $demoScope = @{ type = 'service_token'; config = 'stg' } }
+        login = 'cli'; network = $false; wrong_config = $null; fail_set = $null; created_tokens = 0; token_config = $null; calls = @()
+    }
+    foreach ($key in $Changes.Keys) { $world[$key] = $Changes[$key] }
+    $world | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $worldFile -Encoding utf8NoBOM
+}
+
+function Get-World { Get-Content -LiteralPath $worldFile -Raw | ConvertFrom-Json -AsHashtable -DateKind String }
+
+function Reset-Files { Get-ChildItem -LiteralPath $devDir, $demoScope -File | Remove-Item -Force }
+
+# Runs a block and returns everything it printed, including the error.
+function Invoke-Captured([scriptblock] $Body) {
+    $text = try { & $Body *>&1 | Out-String } catch { "ERROR: $($_.Exception.Message)" }
+    $text
+}
+
+# No value of any config and no token appears in the text or in any argument.
+function Assert-NoSecretLeak([string] $Text) {
+    $world = Get-World
+    $values = @($world.configs.Values | ForEach-Object { $_.Values }) + @('dp.st.' + ('t' * 40))
+    $arguments = (@($world.calls | ForEach-Object { $_ -join ' ' }) -join "`n")
+    foreach ($value in $values) {
+        Assert-True (-not $Text.Contains($value)) 'a value appeared in the output'
+        Assert-True (-not $arguments.Contains($value)) 'a value appeared on a command line'
+    }
+}
+
+function Assert-Unchanged([string] $File, [string] $Before) {
+    Assert-True ((Get-Content -LiteralPath $File -Raw) -ceq $Before) "$File was changed"
+    Assert-True (-not (Test-Path -LiteralPath "$File.last-known-good")) 'a last known-good file appeared'
+}
+
+try {
+    $devDir = Join-Path $scratch 'dev'
+    $demoScope = Join-Path $scratch 'demo/default'
+    $null = New-Item -ItemType Directory -Path $devDir, $demoScope
+    $worldFile = Join-Path $scratch 'world.json'
+    $script:dopplerCommand = @((Get-Process -Id $PID).Path, '-NoProfile', '-File', (Join-Path $PSScriptRoot 'fake-doppler.ps1'), $worldFile)
+    $dev = [pscustomobject] @{ Name = 'DEV'; Environment = 'dev'; Config = 'dev'; Authentication = 'login'
+        File = Join-Path $devDir 'secrets.json'; Scope = $devDir; WriteScope = $devDir }
+    $demo = [pscustomobject] @{ Name = 'DEMO default'; Environment = 'demo'; Config = 'stg'; Authentication = 'service_token'
+        File = Join-Path $demoScope 'secrets.tfvars.json'; Scope = $demoScope; WriteScope = $devDir }
+
+    Test-Case 'sync writes each environment from its own config into an owner-only file' {
+        New-World; Reset-Files
+        $text = (Invoke-Captured { Sync-SecretTarget $dev }) + (Invoke-Captured { Sync-SecretTarget $demo })
+        $world = Get-World
+        $devFile = Read-SecretFile $dev.File
+        $demoFile = Read-SecretFile $demo.File
+        Assert-True ($devFile.postgres_password -ceq $world.configs.dev.POSTGRES_PASSWORD) 'DEV did not get the dev config'
+        Assert-True ($demoFile.postgres_password -ceq $world.configs.stg.POSTGRES_PASSWORD) 'DEMO did not get the stg config'
+        Assert-True ($devFile.garage_access_key -cne $demoFile.garage_access_key) 'DEV and DEMO share a value'
+        if ($IsWindows) { Assert-True ((Test-PrivateFile $dev.File) -and (Test-PrivateFile $demo.File)) 'a secrets file is not owner-only' }
+        else { Assert-True (([IO.File]::GetUnixFileMode($dev.File) -band 0x3F) -eq 0) 'a secrets file is readable by others' }
+        $record = Read-SecretFile (Get-SecretSyncRecordPath $demo.File)
+        Assert-True ($record.config -eq 'stg' -and $record.written_at) 'no sync record'
+        Assert-True (-not (Get-Content -LiteralPath (Get-SecretSyncRecordPath $demo.File) -Raw).Contains($world.configs.stg.POSTGRES_PASSWORD)) 'the record holds a value'
+        Assert-True (-not @(Get-ChildItem -LiteralPath $devDir, $demoScope -Filter '*.tmp' -Force).Count) 'temporary files left behind'
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'a second sync is a no-op that leaves the file untouched' {
+        $before = Get-Content -LiteralPath $dev.File -Raw
+        $written = (Get-Item -LiteralPath $dev.File).LastWriteTimeUtc
+        $text = Invoke-Captured { Sync-SecretTarget $dev }
+        Assert-True ($text -match 'nothing to write') $text
+        Assert-True ((Get-Item -LiteralPath $dev.File).LastWriteTimeUtc -eq $written) 'the file was rewritten'
+        Assert-Unchanged $dev.File $before
+    }
+
+    Test-Case 'a missing, invalid or wrong-config answer writes nothing' {
+        $before = Get-Content -LiteralPath $dev.File -Raw
+        $world = Get-World
+        $missing = $world.configs; $missing.dev.Remove('GARAGE_ADMIN_TOKEN')
+        New-World @{ configs = $missing }
+        $text = Invoke-Captured { Sync-SecretTarget $dev }
+        Assert-True ($text -match 'garage_admin_token is missing' -and $text -match 'nothing was written') $text
+        Assert-Unchanged $dev.File $before
+        $invalid = (Get-World).configs; $invalid.dev.GARAGE_ADMIN_TOKEN = 'not-hex'
+        New-World @{ configs = $invalid }
+        $text = Invoke-Captured { Sync-SecretTarget $dev }
+        Assert-True ($text -match 'garage_admin_token must be') $text
+        Assert-True (-not $text.Contains('not-hex')) 'the invalid value was shown'
+        Assert-Unchanged $dev.File $before
+        New-World @{ wrong_config = 'stg' }
+        $text = Invoke-Captured { Sync-SecretTarget $dev }
+        Assert-True ($text -match "instead of 'vietstar-one/dev'") $text
+        Assert-Unchanged $dev.File $before
+    }
+
+    Test-Case 'network failure and a revoked token keep the current file' {
+        $before = Get-Content -LiteralPath $demo.File -Raw
+        New-World @{ network = $true }
+        $text = Invoke-Captured { Sync-SecretTarget $demo }
+        Assert-True ($text -match 'no working token \(Unable to reach api') $text
+        Assert-Unchanged $demo.File $before
+        New-World @{ scopes = @{ $demoScope = @{ type = 'service_token'; config = 'stg'; revoked = $true } } }
+        $text = Invoke-Captured { Sync-SecretTarget $demo }
+        Assert-True ($text -match 'no working token \(Invalid Auth token\)' -and $text -match 'Nothing was written') $text
+        Assert-Unchanged $demo.File $before
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'DEMO refuses to read with the personal login' {
+        New-World @{ scopes = @{} }
+        $before = Get-Content -LiteralPath $demo.File -Raw
+        $text = Invoke-Captured { Sync-SecretTarget $demo }
+        Assert-True ($text -match "a token of type 'cli'" -and $text -match 'secrets:token') $text
+        Assert-Unchanged $demo.File $before
+        Assert-True (-not @((Get-World).calls | Where-Object { $_[0] -eq 'secrets' }).Count) 'secrets were downloaded with the personal login'
+    }
+
+    Test-Case 'a changed value needs -AcceptChanges and keeps the last known-good file' {
+        $before = Get-Content -LiteralPath $dev.File -Raw
+        $changed = (Get-World).configs; $changed.dev.GARAGE_SECRET_ACCESS_KEY = 'f' * 64
+        New-World @{ configs = $changed }
+        $text = Invoke-Captured { Sync-SecretTarget $dev }
+        Assert-True ($text -match 'differs from .* for GARAGE_SECRET_ACCESS_KEY\.' -and $text -match '-AcceptChanges') $text
+        Assert-Unchanged $dev.File $before
+        $text = Invoke-Captured { Sync-SecretTarget $dev -AcceptChanges }
+        Assert-True ((Read-SecretFile $dev.File).garage_secret_key -ceq ('f' * 64)) 'the accepted value was not written'
+        Assert-True ((Get-Content -LiteralPath "$($dev.File).last-known-good" -Raw) -ceq $before) 'the last known-good file is not the previous file'
+        if ($IsWindows) { Assert-True (Test-PrivateFile "$($dev.File).last-known-good") 'the last known-good file is not owner-only' }
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'migrate shows a plan, uploads only with -Confirm and verifies the result' {
+        $local = Read-SecretFile $dev.File
+        New-World @{ configs = [ordered] @{ dev = [ordered] @{}; stg = [ordered] @{} } }
+        $text = Invoke-Captured { Publish-SecretTarget $dev }
+        Assert-True ($text -match 'would upload POSTGRES_PASSWORD' -and $text -match '-Confirm') $text
+        Assert-True (-not (Get-World).configs.dev.Count) 'uploaded without -Confirm'
+        $text += Invoke-Captured { Publish-SecretTarget $dev -Confirm }
+        $world = Get-World
+        Assert-True ($world.configs.dev.POSTGRES_PASSWORD -ceq $local.postgres_password) 'the value was not uploaded exactly'
+        Assert-True (-not $world.configs.stg.Count) 'a DEV value reached stg'
+        Assert-True ($text -match 'verified') $text
+        $text += Invoke-Captured { Publish-SecretTarget $dev -Confirm }
+        Assert-True ($text -match 'nothing to upload') 'a repeated migration uploaded again'
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'migrate never overwrites a different value and resumes after a partial failure' {
+        $local = Read-SecretFile $dev.File
+        New-World @{ configs = [ordered] @{ dev = [ordered] @{ GARAGE_RPC_SECRET = 'e' * 64 }; stg = [ordered] @{} } }
+        $text = Invoke-Captured { Publish-SecretTarget $dev -Confirm }
+        Assert-True ($text -match 'already holds different values for GARAGE_RPC_SECRET' -and $text -match 'Nothing was uploaded') $text
+        Assert-True ((Get-World).configs.dev.Count -eq 1 -and (Get-World).configs.dev.GARAGE_RPC_SECRET -ceq ('e' * 64)) 'Doppler was changed'
+        New-World @{ configs = [ordered] @{ dev = [ordered] @{}; stg = [ordered] @{} }; fail_set = 'GARAGE_ACCESS_KEY_ID' }
+        $text = Invoke-Captured { Publish-SecretTarget $dev -Confirm }
+        Assert-True ($text -match 'Uploading GARAGE_ACCESS_KEY_ID .* failed' -and $text -match 'Uploaded before it: POSTGRES_PASSWORD, GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN') $text
+        $world = Get-World; $world.fail_set = $null
+        $world | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $worldFile -Encoding utf8NoBOM
+        $text += Invoke-Captured { Publish-SecretTarget $dev -Confirm }
+        Assert-True ((Get-World).configs.dev.GARAGE_SECRET_ACCESS_KEY -ceq $local.garage_secret_key) 'the rerun did not finish the migration'
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'the service token is created read-only and stored through standard input' {
+        New-World @{ scopes = @{} }
+        $text = Invoke-Captured { Install-SecretToken $demo }
+        Assert-True ($text -match 'would create the read-only service token' -and (Get-World).created_tokens -eq 0) $text
+        $text += Invoke-Captured { Install-SecretToken $demo -Confirm }
+        $world = Get-World
+        Assert-True ($world.created_tokens -eq 1 -and $world.token_config -eq 'stg') 'no stg token was created'
+        $create = @($world.calls | Where-Object { $_[0] -eq 'configs' })[0]
+        Assert-True ($create[[Array]::IndexOf($create, '--access') + 1] -eq 'read') 'the token is not read-only'
+        Assert-True ($world.scopes[$demoScope].type -eq 'service_token') 'the token was not stored for the DEMO scope'
+        $text += Invoke-Captured { Install-SecretToken $demo -Confirm }
+        Assert-True ((Get-World).created_tokens -eq 1 -and $text -match 'already has a service token') 'a second token was created'
+        $text += Invoke-Captured { Install-SecretToken $dev -Confirm }
+        Assert-True ($text -match 'gets no service token') 'DEV got a service token'
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'the CLI never reads DOPPLER_* variables from the environment' {
+        Assert-True (@((Get-World).calls | Where-Object { $_.Count -and '--no-read-env' -notin $_ }).Count -eq 0) 'a call may read DOPPLER_TOKEN'
+    }
+
+    Test-Case 'a sync record older than a month raises a warning' {
+        $record = Get-SecretSyncRecordPath $dev.File
+        $old = [ordered] @{ project = 'vietstar-one'; config = 'dev'; written_at = $null; checked_at = [DateTime]::UtcNow.AddDays(-45).ToString('o') }
+        Set-Content -LiteralPath $record -Value ($old | ConvertTo-Json) -Encoding utf8NoBOM
+        Assert-True ((Get-SecretSyncWarning $dev.File) -match '45 days ago') 'no staleness warning'
+        $old.checked_at = [DateTime]::UtcNow.AddDays(-2).ToString('o')
+        Set-Content -LiteralPath $record -Value ($old | ConvertTo-Json) -Encoding utf8NoBOM
+        Assert-True (-not (Get-SecretSyncWarning $dev.File)) 'a fresh record warned'
+        Assert-True (-not (Get-SecretSyncWarning (Join-Path $scratch 'none/secrets.json'))) 'a file never synced warned'
+    }
+} finally {
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+}
+
+Write-Host "$passed passed, $($failures.Count) failed"
+if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }

@@ -50,6 +50,8 @@ function Get-LocalCredentials($Postgres) {
 # variables file naming their directories (paths only).
 function Sync-LocalSecretFiles {
     $secrets = Read-LocalSecrets
+    $stale = Get-SecretSyncWarning $localSecretsFile
+    if ($stale) { Write-Warning $stale }
     $base = Join-Path $localEnvironmentDir 'mounted-secrets'
     # A file inside: the ignore rule names the directory, which may not exist yet.
     Assert-GitIgnoredPath (Resolve-Path (Join-Path $localEnvironmentDir '../../../..')).Path (Join-Path $base 'postgres/postgres_password') '{0} must be Git-ignored before credential files are written there.'

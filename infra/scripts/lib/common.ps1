@@ -37,6 +37,24 @@ function Resolve-UserPath([string] $Value) {
 # postgresql://user:password@host:5432/database with the user-info
 # percent-encoded (RFC 3986 unreserved characters only), so spaces and URL
 # delimiters in a password or user name survive (audit defect D13).
+# The DEMO state directory: VIETSTAR_DEMO_STATE_DIR from the process, then
+# from the user scope on Windows (a terminal opened before the owner set it
+# lacks it and must not fall back to an older location), else the default.
+# A directory kept as a backup after a move holds MOVED.txt naming the new
+# location; operating on it would deploy from stale state.
+function Resolve-DemoStateBase {
+    $base = $env:VIETSTAR_DEMO_STATE_DIR
+    if (-not $base -and $IsWindows) { $base = [Environment]::GetEnvironmentVariable('VIETSTAR_DEMO_STATE_DIR', 'User') }
+    if (-not $base) { $base = Join-Path $HOME '.local/state/vietstar-one/demo' }
+    $base = [IO.Path]::GetFullPath($base)
+    $marker = Join-Path $base 'MOVED.txt'
+    if (Test-Path -LiteralPath $marker) {
+        $target = (Get-Content -LiteralPath $marker -TotalCount 1).Trim()
+        throw "The DEMO state in $base was moved to $target. Set VIETSTAR_DEMO_STATE_DIR to that directory (docs/deployment/demo.md, State directory)."
+    }
+    $base
+}
+
 function New-PostgresUrl([string] $User, [string] $Password, [string] $DatabaseHost, [string] $Database, [int] $Port = 5432) {
     "postgresql://$([uri]::EscapeDataString($User)):$([uri]::EscapeDataString($Password))@${DatabaseHost}:$Port/$Database"
 }
