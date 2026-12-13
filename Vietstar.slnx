@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Vietstar.SharedKernel/Vietstar.SharedKernel.csproj" />
+    <Project Path="src/Vietstar.Application/Vietstar.Application.csproj" />
+    <Project Path="src/Vietstar.Database/Vietstar.Database.csproj" />
+  </Folder>
+</Solution>

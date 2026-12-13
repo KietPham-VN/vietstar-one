@@ -4,6 +4,8 @@ min_version = "2026.12.0"
 
 [tools]
 buf = "1.76.0"
+# .NET SDK for the ASP.NET Core server, worker and admin CLI (global.json pins the same SDK).
+dotnet = "11.0.101"
 bun = "1.4.5"
 # Bun installs packages and runs the Vite+ dev server and build. Vitest (jsdom
 # needs Node's undici) and Playwright run on Node; vite-plus 1.10.0 supports

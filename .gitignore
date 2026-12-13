@@ -60,3 +60,9 @@ local-operation.lock
 
 # Local code knowledge graph (task graph:build); never committed
 graphify-out/
+
+# .NET (UseArtifactsOutput puts every bin/obj under artifacts/)
+/artifacts/
+*.user
+.vs/
+TestResults/
