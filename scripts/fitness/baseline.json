@@ -65,8 +65,8 @@
       "reason": "Pre-05.4 baseline; decomposed in B5 (transport)"
     },
     "infra/scripts/demo.ps1": {
-      "lines": 1076,
-      "reason": "Pre-05.4 baseline; decomposed in B11 (script library)"
+      "lines": 1175,
+      "reason": "Pre-05.4 baseline (1076) plus the D2 restore staging and fail-closed recovery; decomposed in B11 (script library)"
     },
     "infra/scripts/local.ps1": {
       "lines": 984,
