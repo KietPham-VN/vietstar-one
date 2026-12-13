@@ -44,6 +44,19 @@ impl Variant {
             _ => None,
         }
     }
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Display => "display",
+            Self::Thumbnail => "thumbnail",
+        }
+    }
+
+    /// The public path of a photograph variant, which the server's HTTP
+    /// listener serves; the API, the website and the router share it.
+    pub fn path(self, image: Uuid) -> String {
+        format!("/media/catalog/{image}/{}", self.code())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -278,6 +291,18 @@ mod tests {
             )
             .unwrap();
         buffer
+    }
+
+    #[test]
+    fn variants_have_one_public_path() {
+        let image = Uuid::parse_str("0193b6a0-0000-7000-8000-000000000002").unwrap();
+        assert_eq!(
+            Variant::Display.path(image),
+            "/media/catalog/0193b6a0-0000-7000-8000-000000000002/display"
+        );
+        for variant in [Variant::Display, Variant::Thumbnail] {
+            assert_eq!(Variant::parse(variant.code()), Some(variant));
+        }
     }
 
     #[test]

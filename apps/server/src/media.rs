@@ -28,6 +28,7 @@ struct MediaState {
 
 pub fn router(catalog: Arc<Catalog>, auth: Authenticator) -> Router {
     Router::new()
+        // The paths `Variant::path` gives the API and the website.
         .route("/media/catalog/{image}/{variant}", get(serve))
         .with_state(MediaState { catalog, auth })
 }

@@ -22,20 +22,15 @@ use crate::{
 use bytes::Bytes;
 use std::sync::Arc;
 use tonic::{Request, Response, Status};
-use uuid::Uuid;
 use vietstar_catalog::{
     Catalog, ImageView, ProductFilter, ProductPage, ProductSummary, ProductView, SiteContactView,
     Transition,
     domain::{Category, Condition, ProductInput, ProductStatus, SiteContact},
+    media::Variant,
 };
 
 /// Largest accepted request: a 10 MiB photograph plus its envelope.
 pub(crate) const MAX_UPLOAD_MESSAGE_BYTES: usize = 11 * 1024 * 1024;
-
-/// Public product photograph paths, served by the HTTP listener.
-pub fn media_path(image: Uuid, variant: &str) -> String {
-    format!("/media/catalog/{image}/{variant}")
-}
 
 #[derive(Clone)]
 pub struct CatalogServices {
@@ -122,8 +117,8 @@ fn product_status(status: ProductStatus) -> pb::ProductStatus {
 
 fn image(view: ImageView) -> pb::ProductImage {
     pb::ProductImage {
-        display_url: media_path(view.id, "display"),
-        thumbnail_url: media_path(view.id, "thumbnail"),
+        display_url: Variant::Display.path(view.id),
+        thumbnail_url: Variant::Thumbnail.path(view.id),
         id: view.id.to_string(),
         position: view.position,
         alt_text: view.alt_text,

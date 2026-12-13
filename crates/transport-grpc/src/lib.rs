@@ -9,7 +9,7 @@ mod detach;
 mod server;
 mod web_security;
 pub use application_status::application_status;
-pub use catalog::{CatalogServices, media_path};
+pub use catalog::CatalogServices;
 pub use server::{ServeOptions, serve, serve_with};
 pub use web_security::{
     Authenticator, CSRF_HEADER, CookieMode, DEVELOPMENT_COOKIE, SECURE_COOKIE, Transport,

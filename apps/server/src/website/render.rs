@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use vietstar_catalog::{
     ProductSummary, ProductView, SiteContactView,
     domain::{Category, Condition},
+    media::Variant,
 };
 
 /// Name used when staff have not entered a company name.
@@ -35,8 +36,8 @@ impl Site {
         format!("{}{}", self.origin, path)
     }
 
-    fn image(&self, id: &uuid::Uuid, variant: &str) -> String {
-        self.url(&format!("/media/catalog/{id}/{variant}"))
+    fn image(&self, id: uuid::Uuid) -> String {
+        self.url(&Variant::Display.path(id))
     }
 }
 
@@ -328,7 +329,7 @@ pub fn home(site: &Site, contact: &SiteContactView, latest: &[ProductSummary]) -
         image: latest.iter().find_map(|p| {
             p.cover
                 .as_ref()
-                .map(|c| (site.image(&c.id, "display"), "", c.width, c.height))
+                .map(|c| (site.image(c.id), "", c.width, c.height))
         }),
         json_ld: organization(site, contact).into_iter().collect(),
     };
@@ -420,7 +421,7 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
     let images: Vec<String> = product
         .images
         .iter()
-        .map(|image| site.image(&image.id, "display"))
+        .map(|image| site.image(image.id))
         .collect();
     let mut data = json!({
         "@context": "https://schema.org",
@@ -471,7 +472,7 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
         canonical: Some(path),
         image: product.images.first().map(|image| {
             (
-                site.image(&image.id, "display"),
+                site.image(image.id),
                 image.alt_text.as_str(),
                 image.width,
                 image.height,
@@ -523,8 +524,8 @@ pub fn product(site: &Site, contact: &SiteContactView, product: &ProductView) ->
     for image in &product.images {
         let _ = writeln!(
             body,
-            r#"<img src="/media/catalog/{}/display" alt="{}" width="{}" height="{}" loading="lazy" />"#,
-            image.id,
+            r#"<img src="{}" alt="{}" width="{}" height="{}" loading="lazy" />"#,
+            Variant::Display.path(image.id),
             escape(&image.alt_text),
             image.width,
             image.height
