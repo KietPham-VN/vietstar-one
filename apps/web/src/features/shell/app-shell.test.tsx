@@ -3,10 +3,10 @@ import { ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { vi as viText } from '../i18n/vi'
-import { clearCsrfToken } from '../lib/csrf'
-import { P } from '../lib/permissions'
-import { createTestApp, currentUser, renderApp } from '../test/render-app'
+import { vi as viText } from '../../i18n/vi'
+import { clearCsrfToken } from '../../lib/csrf'
+import { P } from '../../lib/permissions'
+import { createTestApp, currentUser, renderApp } from '../../test/render-app'
 
 function appWith(path: string, codes: string[], scopeKind?: ScopeKind) {
   return createTestApp(path, (router) => {

@@ -24,7 +24,7 @@ import { SiteLayout } from './pages/site/site-layout'
 // Only the public website frame is part of the entry chunk. The sign-in pages,
 // the authenticated shell and every staff page load on demand, so visitors of
 // the website never download the administration screens.
-const AppShell = lazyRouteComponent(() => import('./components/app-shell'), 'AppShell')
+const AppShell = lazyRouteComponent(() => import('./features/shell/app-shell'), 'AppShell')
 const LoginPage = lazyRouteComponent(() => import('./pages/public/login-page'), 'LoginPage')
 const ForgotPasswordPage = lazyRouteComponent(() => import('./pages/public/forgot-password-page'), 'ForgotPasswordPage')
 const ResetPasswordPage = lazyRouteComponent(() => import('./pages/public/reset-password-page'), 'ResetPasswordPage')

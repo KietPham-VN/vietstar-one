@@ -25,22 +25,25 @@ function resolve(from: string, spec: string): string | null {
 const problems: string[] = []
 const graph = new Map<string, string[]>()
 
-// Layering rules: [importer pattern, forbidden import pattern, reason].
-const RULES: [RegExp, RegExp, string][] = [
+// Layering rules: [importer pattern, forbidden import pattern, reason, applies to
+// static imports only]. A dynamic import() becomes its own chunk, so it keeps
+// the target out of the importer's chunk.
+const RULES: [RegExp, RegExp, string, boolean?][] = [
   [/^packages\/ui\//, /^(@vietstar\/api-client|@connectrpc\/|@tanstack\/react-query|react-i18next|i18next)/, 'packages/ui stays free of API clients, server state and translations'],
   [/^packages\/ui\//, /apps\/web/, 'packages/ui never imports the app'],
   [/^apps\/web\/src\/lib\//, /\/(components|pages|features|auth)\//, 'lib/ is infrastructure and never imports UI'],
-  [/^apps\/web\/src\/router\.tsx$/, /features\/shell\//, 'the authenticated shell stays out of the public entry chunk'],
+  [/^apps\/web\/src\/router\.tsx$/, /features\/shell\//, 'the authenticated shell stays out of the public entry chunk (load it with import())', true],
 ]
 
 for (const file of sources) {
   const code = read(file)
   const imports = scanner[file.endsWith('.tsx') ? 'tsx' : 'ts'].scanImports(code)
   const edges: string[] = []
-  for (const { path: spec } of imports) {
+  for (const { path: spec, kind } of imports) {
     const target = resolve(file, spec)
     if (target) edges.push(target)
-    for (const [who, what, why] of RULES) {
+    for (const [who, what, why, staticOnly] of RULES) {
+      if (staticOnly && kind === 'dynamic-import') continue
       if (who.test(file) && (what.test(spec) || (target !== null && what.test(target)))) {
         problems.push(`${file} imports ${spec}: ${why}`)
       }
