@@ -117,13 +117,11 @@ function RoleForm({ role }: { role?: Role }) {
         permissionCodes: [...value.permissionCodes].sort(),
       }
       if (isNew) {
-        const idempotencyKey = idempotency.keyFor(JSON.stringify(input))
         let roleId: string | undefined
         try {
-          roleId = (await create.mutateAsync({ ...input, idempotencyKey })).role?.id
-          idempotency.settle()
-        } catch (error) {
-          idempotency.settle(error)
+          const created = await idempotency.run(JSON.stringify(input), (idempotencyKey) => create.mutateAsync({ ...input, idempotencyKey }))
+          roleId = created.role?.id
+        } catch {
           return
         }
         notify.success(t('roles.editor.created'))

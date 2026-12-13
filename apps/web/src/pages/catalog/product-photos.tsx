@@ -176,24 +176,24 @@ export function UploadForm({ product }: { product: Product }) {
     submitting.current = true
     setBusy(true)
     const alt = altText.trim()
-    const idempotencyKey = idempotency.keyFor(`${product.id}|${product.version}|${file.name}|${file.size}|${file.lastModified}|${alt}`)
+    const fingerprint = `${product.id}|${product.version}|${file.name}|${file.size}|${file.lastModified}|${alt}`
     try {
-      const content = new Uint8Array(await file.arrayBuffer())
-      const response = await upload.mutateAsync({
-        productId: product.id,
-        expectedVersion: product.version,
-        content,
-        altText: alt,
-        idempotencyKey,
-      })
-      idempotency.settle()
+      const response = await idempotency.run(fingerprint, async (idempotencyKey) =>
+        upload.mutateAsync({
+          productId: product.id,
+          expectedVersion: product.version,
+          content: new Uint8Array(await file.arrayBuffer()),
+          altText: alt,
+          idempotencyKey,
+        }),
+      )
       await store(response.product)
       notify.success(t('catalog.photos.uploaded'))
       setFile(null)
       setAltText('')
       if (fileInput.current) fileInput.current.value = ''
-    } catch (error) {
-      idempotency.settle(error)
+    } catch {
+      // Shown above the form.
     } finally {
       submitting.current = false
       setBusy(false)

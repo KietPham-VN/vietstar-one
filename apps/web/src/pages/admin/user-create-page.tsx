@@ -27,14 +27,11 @@ export function UserCreatePage(): JSX.Element {
         email: value.email.trim().toLowerCase(),
         displayName: value.displayName.trim(),
       }
-      const idempotencyKey = idempotency.keyFor(JSON.stringify(input))
       let userId: string | undefined
       try {
-        const res = await create.mutateAsync({ ...input, idempotencyKey })
-        idempotency.settle()
+        const res = await idempotency.run(JSON.stringify(input), (idempotencyKey) => create.mutateAsync({ ...input, idempotencyKey }))
         userId = res.user?.id
-      } catch (error) {
-        idempotency.settle(error)
+      } catch {
         return
       }
       await invalidateServices(queryClient, UserService)

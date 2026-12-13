@@ -24,14 +24,22 @@ export function useIdempotencyKey() {
   const attempt = useRef<{ key: string; fingerprint: string } | null>(null)
   return useMemo(
     () => ({
-      keyFor(fingerprint: string): string {
+      /**
+       * Sends `fingerprint`'s submission with its key. The key is kept for a
+       * retry only when the outcome is unknown (a transient failure).
+       */
+      async run<T>(fingerprint: string, send: (idempotencyKey: string) => Promise<T>): Promise<T> {
         if (attempt.current?.fingerprint !== fingerprint) {
           attempt.current = { key: crypto.randomUUID(), fingerprint }
         }
-        return attempt.current.key
-      },
-      settle(error?: unknown): void {
-        if (error === undefined || !isTransient(error)) attempt.current = null
+        try {
+          const result = await send(attempt.current.key)
+          attempt.current = null
+          return result
+        } catch (error) {
+          if (!isTransient(error)) attempt.current = null
+          throw error
+        }
       },
     }),
     [],

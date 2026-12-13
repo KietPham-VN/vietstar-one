@@ -29,16 +29,15 @@ export function ProductCreatePage(): JSX.Element {
         submittingLabel={t('catalog.create.submitting')}
         onSubmit={async (values) => {
           const fields = productFields(values)
-          const idempotencyKey = idempotency.keyFor(JSON.stringify(fields, (_, v) => (typeof v === 'bigint' ? v.toString() : v)))
+          const fingerprint = JSON.stringify(fields, (_, v) => (typeof v === 'bigint' ? v.toString() : v))
           try {
-            const { product } = await create.mutateAsync({ fields, idempotencyKey })
-            idempotency.settle()
+            const { product } = await idempotency.run(fingerprint, (idempotencyKey) => create.mutateAsync({ fields, idempotencyKey }))
             await store(product)
             if (product) {
               await navigate({ to: '/admin/products/$productId', params: { productId: product.id }, search: { created: true, tab: 'photos' } })
             }
-          } catch (error) {
-            idempotency.settle(error)
+          } catch {
+            // Shown above the form.
           }
         }}
         footer={
