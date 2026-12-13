@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>vietstar-admin: schema migrations and the operator commands for the identity module.</Description>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>vietstar-admin</AssemblyName>
+    <RootNamespace>Vietstar.Admin</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.Hosting/Vietstar.Hosting.csproj" />
+    <ProjectReference Include="../Vietstar.Migrations/Vietstar.Migrations.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vietstar.Hosts.Tests" />
+  </ItemGroup>
+</Project>
