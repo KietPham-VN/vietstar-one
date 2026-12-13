@@ -257,3 +257,41 @@ pub(crate) async fn list_grants(
     .map(grant)
     .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    /// Receipts of `create_user` and `create_role` as stored before views
+    /// carried typed enums. Receipts live for 24 hours, so a replay after
+    /// an upgrade must decode what the previous release stored.
+    const RECORDED_USER: &str = r#"{
+        "id": "0193b6a0-0000-7000-8000-000000000010",
+        "username": "henry.ly",
+        "email": "henry.ly@example.vn",
+        "display_name": "Henry",
+        "status": "pending_activation",
+        "version": 1,
+        "created_at": "2026-12-12T08:30:00Z",
+        "updated_at": "2026-12-12T08:30:00Z"
+    }"#;
+    const RECORDED_ROLE: &str = r#"{
+        "id": "0193b6a0-0000-7000-8000-000000000011",
+        "name": "Creators",
+        "description": "",
+        "system": false,
+        "version": 1,
+        "permission_codes": ["identity.users.create", "identity.users.read"]
+    }"#;
+
+    #[test]
+    fn receipts_recorded_by_earlier_releases_still_decode() {
+        let user: Value = serde_json::from_str(RECORDED_USER).unwrap();
+        let decoded: UserView = serde_json::from_value(user.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&decoded).unwrap(), user);
+        let role: Value = serde_json::from_str(RECORDED_ROLE).unwrap();
+        let decoded: RoleView = serde_json::from_value(role.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&decoded).unwrap(), role);
+    }
+}

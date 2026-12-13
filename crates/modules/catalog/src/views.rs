@@ -269,3 +269,51 @@ pub(crate) async fn load_site_contact(
         },
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::UploadedImage;
+    use serde_json::Value;
+
+    /// An upload receipt as stored before views carried typed enums.
+    /// Idempotency receipts live for 24 hours, so a replay after an upgrade
+    /// must decode what the previous release stored and answer with it.
+    const RECORDED_UPLOAD: &str = r#"{
+        "product": {
+            "id": "0193b6a0-0000-7000-8000-000000000001",
+            "slug": "rancilio-classe-9",
+            "name": "Rancilio Classe 9",
+            "brand": "Rancilio",
+            "model": "Classe 9 USB",
+            "category": "espresso_machine",
+            "condition": "refurbished",
+            "summary": "Two groups",
+            "description": "",
+            "specifications": [{"label": "Boilers", "value": "2"}],
+            "price_vnd": 125000000,
+            "status": "published",
+            "published_at": "2026-12-12T08:30:00Z",
+            "version": 4,
+            "created_at": "2026-12-10T02:00:00Z",
+            "updated_at": "2026-12-12T08:30:00Z",
+            "images": [{
+                "id": "0193b6a0-0000-7000-8000-000000000002",
+                "position": 0,
+                "alt_text": "Front",
+                "width": 1600,
+                "height": 1200
+            }]
+        },
+        "image_id": "0193b6a0-0000-7000-8000-000000000002"
+    }"#;
+
+    #[test]
+    fn receipts_recorded_by_earlier_releases_still_decode() {
+        let recorded: Value = serde_json::from_str(RECORDED_UPLOAD).unwrap();
+        let upload: UploadedImage = serde_json::from_value(recorded.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&upload).unwrap(), recorded);
+        let product: ProductView = serde_json::from_value(recorded["product"].clone()).unwrap();
+        assert_eq!(serde_json::to_value(&product).unwrap(), recorded["product"]);
+    }
+}
