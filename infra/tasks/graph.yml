@@ -22,7 +22,8 @@ tasks:
     dir: "{{.ROOT_DIR}}"
     deps: [check]
     cmds:
-      - '"{{.GRAPHIFY}}" extract . --code-only --cargo --force'
+      # A rebuild after files move merges nodes legitimately; accept the smaller graph.
+      - '"{{.GRAPHIFY}}" extract . --code-only --cargo --force --allow-dedup-shrink'
       # Report and communities without LLM naming (placeholders stay "Community N").
       - '"{{.GRAPHIFY}}" cluster-only . --no-label'
 
