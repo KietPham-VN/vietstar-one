@@ -3,25 +3,12 @@ import { useTransport } from '@connectrpc/connect-query'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Avatar, Badge, Button, Code, PageHeader, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
-import { ChevronRight, History, Package, type LucideIcon, MonitorSmartphone, RefreshCw, ShieldCheck, UserRound, Users } from 'lucide-react'
+import { ChevronRight, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCan, useCurrentUser } from '../auth/current-user-context'
 import { StatusBadge } from '../components/identity-labels'
-import { P, type PermissionCode } from '../lib/permissions'
+import { DASHBOARD_LINKS, visible } from '../features/shell/navigation'
 import { systemPingOptions } from '../system-ping'
-
-type QuickTo = '/admin/products' | '/admin/users' | '/admin/roles' | '/admin/audit' | '/sessions' | '/profile'
-type QuickLabel = 'catalog.nav.products' | 'nav.users' | 'nav.roles' | 'nav.audit' | 'nav.sessions' | 'nav.profile'
-type QuickHint = 'ui.dashboard.productsHint' | 'ui.dashboard.usersHint' | 'ui.dashboard.rolesHint' | 'ui.dashboard.auditHint' | 'ui.dashboard.sessionsHint' | 'ui.dashboard.profileHint'
-
-const QUICK_LINKS: { to: QuickTo; label: QuickLabel; hint: QuickHint; icon: LucideIcon; permission?: PermissionCode }[] = [
-  { to: '/admin/products', label: 'catalog.nav.products', hint: 'ui.dashboard.productsHint', icon: Package, permission: P.productsRead },
-  { to: '/admin/users', label: 'nav.users', hint: 'ui.dashboard.usersHint', icon: Users, permission: P.usersRead },
-  { to: '/admin/roles', label: 'nav.roles', hint: 'ui.dashboard.rolesHint', icon: ShieldCheck, permission: P.rolesRead },
-  { to: '/admin/audit', label: 'nav.audit', hint: 'ui.dashboard.auditHint', icon: History, permission: P.auditRead },
-  { to: '/sessions', label: 'nav.sessions', hint: 'ui.dashboard.sessionsHint', icon: MonitorSmartphone },
-  { to: '/profile', label: 'nav.profile', hint: 'ui.dashboard.profileHint', icon: UserRound },
-]
 
 /** Landing page: the signed-in account, real server status and links the user may open. No synthetic metrics. */
 export function DashboardPage(): JSX.Element {
@@ -31,7 +18,7 @@ export function DashboardPage(): JSX.Element {
   const transport = useTransport()
   const ping = useQuery(systemPingOptions(transport))
   const name = user.displayName || user.username
-  const links = QUICK_LINKS.filter((link) => !link.permission || can(link.permission))
+  const links = visible(DASHBOARD_LINKS, can)
 
   return (
     <>

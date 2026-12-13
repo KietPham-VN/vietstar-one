@@ -2,15 +2,14 @@ import { useNavigate } from '@tanstack/react-router'
 import { type CommandItem, CommandPalette } from '@vietstar/ui'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { CurrentUser } from '../../auth/current-user-context'
-import { hasGlobalPermission, P } from '../../lib/permissions'
-import type { NavItem } from './navigation'
+import type { PermissionCode } from '../../lib/permissions'
+import { type Destination, QUICK_ACTIONS, visible } from './navigation'
 
 /** Ctrl+K palette over the destinations and actions this user may open. */
-export function QuickSearch({ items, permissions }: { items: readonly NavItem[]; permissions: CurrentUser['permissions'] }) {
+export function QuickSearch({ destinations, can }: { destinations: readonly Destination[]; can: (code: PermissionCode) => boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const pages: CommandItem[] = items.map(({ to, label, icon }) => ({
+  const pages: CommandItem[] = destinations.map(({ to, label, icon }) => ({
     id: to,
     label: t(label),
     group: t('ui.command.pages'),
@@ -18,25 +17,13 @@ export function QuickSearch({ items, permissions }: { items: readonly NavItem[];
     icon,
     onSelect: () => void navigate({ to }),
   }))
-  const actions: CommandItem[] = [
-    ...(hasGlobalPermission(permissions, P.usersCreate)
-      ? [{ id: 'new-user', label: t('users.new'), group: t('ui.command.actions'), icon: Plus, onSelect: () => void navigate({ to: '/admin/users/new' }) }]
-      : []),
-    ...(hasGlobalPermission(permissions, P.productsCreate)
-      ? [
-          {
-            id: 'new-product',
-            label: t('catalog.list.new'),
-            group: t('ui.command.actions'),
-            icon: Plus,
-            onSelect: () => void navigate({ to: '/admin/products/new' }),
-          },
-        ]
-      : []),
-    ...(hasGlobalPermission(permissions, P.rolesCreate)
-      ? [{ id: 'new-role', label: t('roles.new'), group: t('ui.command.actions'), icon: Plus, onSelect: () => void navigate({ to: '/admin/roles/new' }) }]
-      : []),
-  ]
+  const actions: CommandItem[] = visible(QUICK_ACTIONS, can).map(({ id, to, label }) => ({
+    id,
+    label: t(label),
+    group: t('ui.command.actions'),
+    icon: Plus,
+    onSelect: () => void navigate({ to }),
+  }))
   return (
     <CommandPalette
       items={[...pages, ...actions]}

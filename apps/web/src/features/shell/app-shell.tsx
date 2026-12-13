@@ -8,12 +8,12 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CurrentUser, CurrentUserContext } from '../../auth/current-user-context'
 import { hasCode } from '../../lib/errors'
-import { hasGlobalPermission } from '../../lib/permissions'
+import { hasGlobalPermission, type PermissionCode } from '../../lib/permissions'
 import { BrandMark } from '../../components/brand-mark'
 import { LanguageSwitcher } from '../../components/language-switcher'
 import { ErrorState, LoadingState } from '../../components/states'
 import { ThemeSwitcher } from '../../components/theme-switcher'
-import { ADMIN_NAV, CATALOG_NAV, MAIN_NAV, type NavItem } from './navigation'
+import { type Destination, NAV_SECTIONS, visible } from './navigation'
 import { QuickSearch } from './quick-search'
 import { RouteBreadcrumbs } from './route-breadcrumbs'
 import { UserMenu } from './user-menu'
@@ -48,10 +48,8 @@ export function AppShell(): JSX.Element {
     )
   }
 
-  const visible = (items: readonly NavItem[]) =>
-    items.filter((item) => !item.permission || hasGlobalPermission(current.permissions, item.permission))
-  const visibleAdmin = visible(ADMIN_NAV)
-  const visibleCatalog = visible(CATALOG_NAV)
+  const can = (code: PermissionCode) => hasGlobalPermission(current.permissions, code)
+  const sections = NAV_SECTIONS.map((section) => ({ ...section, items: visible(section.items, can) })).filter((s) => s.items.length > 0)
   const name = current.user.displayName || current.user.username
 
   return (
@@ -68,9 +66,9 @@ export function AppShell(): JSX.Element {
         brand={(collapsed) => <BrandMark compact={collapsed} inverted />}
         navigation={
           <>
-            <NavSection title={t('ui.shell.sectionWorkspace')} items={MAIN_NAV} />
-            <NavSection title={t('catalog.nav.section')} items={visibleCatalog} />
-            {visibleAdmin.length > 0 && <NavSection title={t('nav.administration')} items={visibleAdmin} />}
+            {sections.map((section) => (
+              <NavSection key={section.title} title={t(section.title)} items={section.items} />
+            ))}
           </>
         }
         topbar={
@@ -78,7 +76,7 @@ export function AppShell(): JSX.Element {
             <div className="min-w-0 flex-1">
               <RouteBreadcrumbs />
             </div>
-            <QuickSearch items={[...MAIN_NAV, ...visibleCatalog, ...visibleAdmin]} permissions={current.permissions} />
+            <QuickSearch destinations={sections.flatMap((section) => section.items)} can={can} />
           </div>
         }
         actions={
@@ -97,7 +95,7 @@ export function AppShell(): JSX.Element {
   )
 }
 
-function NavSection({ title, items }: { title: string; items: readonly NavItem[] }) {
+function NavSection({ title, items }: { title: string; items: readonly Destination[] }) {
   const { t } = useTranslation()
   return (
     <SidebarSection title={title}>
