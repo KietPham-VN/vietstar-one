@@ -28,33 +28,34 @@ The worker can claim at most the lower of the batch size and concurrency. Its po
 
 ## Using the foundation from a module
 
-1. Define a typed `Command` and explicit `CommandHandler` policy. Run the operation in one transaction that the composition root owns: `vietstar_database::transaction` does this for you, and the Identity and Catalog modules open one with `pool.begin()` and commit it themselves. Pass the same transaction through authorization, optional idempotency, and persistence.
-2. If accepting an idempotency key, check the receipt after authorization with `authorize_command` and `vietstar_idempotency::acquire`. Use caller identity supplied by the host, a stable command name, and a fingerprint of the canonical request. Return a verified replay or run `execute_authorized`. Complete the receipt in the same transaction.
-3. Persist business state with an expected aggregate version: either `UPDATE ... WHERE id = $id AND version = $expected`, or, as the existing modules do, `SELECT ... FOR UPDATE`, compare the version, then update with `version = version + 1` and `require_updated` (see ADR 0002). Append required audit metadata and enqueue collected events through the same transaction. Return from the transaction wrapper to commit.
-4. Register each transactional `Consumer` under a stable name, event type, and schema version. Use only the supplied connection for database side effects. Access the projection through a `QueryHandler` with an explicit resource scope.
-5. At the gRPC boundary, convert failures to `ApplicationError` (`IdempotencyError` already converts) and return `vietstar_transport_grpc::application_status(error)`. Log SQLSTATE or other diagnostics server-side only.
+1. Define a typed `Command` and explicit `CommandHandler` policy, implemented for the module's handler type with the transaction type `vietstar_database::CommandTransaction`.
+2. Implement `vietstar_database::CommandModule` for the same handler type: a name for logs and `persist_events`, which runs in the command's transaction after the handler. Catalog enqueues events to the outbox there; Identity refuses any event, because its effects must not wait for delivery.
+3. Run every command through `vietstar_database::run_command`. It owns the transaction: validation and authorization first (again on every replay), then the receipt lookup, the handler, `persist_events` and the receipt, and it commits only when all of them succeeded. Work that must happen after commit, such as Identity's emails, is collected by the handler and done by the module once `run_command` returns. For an idempotency key, pass `Receipt::new::<C>(context, key, canonical_request, retention)`: it refuses callers that are not signed-in principals, scopes the key to the caller and command, and fingerprints the canonical request, which must cover every input that affects the result.
+4. Persist business state with an expected aggregate version: either `UPDATE ... WHERE id = $id AND version = $expected`, or, as the existing modules do, `SELECT ... FOR UPDATE`, compare the version, then update with `version = version + 1` and `require_updated` (see ADR 0002). Append audit records with `append_audit(tx, &AuditRecord::new(context, actor, action, resource_type, resource_id))` through the same transaction.
+5. Map database failures with `vietstar_database::application_error(&error, module)`: deadlocks and serialization failures become retryable conflicts, anything else an infrastructure failure logged with its SQLSTATE. A module that reports a particular unique constraint as the caller's conflict checks for it first (Catalog's duplicate slug), or tests `is_unique_violation` where it expects one.
+6. Register each transactional `Consumer` under a stable name, event type, and schema version. Use only the supplied connection for database side effects. Access the projection through a `QueryHandler` with an explicit resource scope.
+7. At the gRPC boundary, return `vietstar_transport_grpc::application_status(error)`. Log SQLSTATE or other diagnostics server-side only.
 
-A command composition root, condensed from the tested fixture in `crates/foundation-tests/tests/support/mod.rs`:
+A module's command entry points, condensed from Catalog (`crates/modules/catalog/src/lib.rs`) and the fixture in `crates/foundation-tests/tests/support/mod.rs`:
 
 ```rust
-transaction(&pool, async |tx| {
-    let mut authorized = authorize_command(&handler, command, &context, tx).await?;
-    let scope = Scope::new(caller_id, RelocateMachine::NAME, &idempotency_key)?;
-    let fingerprint = Fingerprint::sha256(&canonical_request_bytes);
-    if let Acquisition::Replay(stored) = acquire(authorized.transaction_mut(), &scope, &fingerprint).await? {
-        return Ok(serde_json::from_value(stored).map_err(|_| ApplicationError::Internal)?);
+impl CommandModule for Handlers {
+    const NAME: &'static str = "machines";
+
+    async fn persist_events(&self, tx: &mut CommandTransaction, events: &PendingEvents)
+        -> Result<(), ApplicationError> {
+        for event in events.iter() {
+            vietstar_outbox::enqueue(tx, event).await.map_err(database)?;
+        }
+        Ok(())
     }
-    let mut events = PendingEvents::default();
-    let output = execute_authorized(authorized, &mut events).await?; // versioned UPDATE inside
-    for event in events.iter() {
-        enqueue(tx, event).await?;
-    }
-    append_audit(tx, &audit_record).await?;
-    complete(tx, &scope, &fingerprint, &serde_json::to_value(&output)?, retention).await?;
-    Ok(output) // returning Ok commits, any Err rolls back every write above
-})
-.await
+}
+
+let receipt = Receipt::new::<RelocateMachine>(&context, key, &canonical_request, retention)?;
+let output = run_command(&pool, &Handlers, &context, command, Some(receipt)).await?;
 ```
+
+Code outside the command pipeline that needs its own transaction (Identity's sign-in and maintenance, for example) commits it with `vietstar_database::settle`, which logs a failed rollback and returns the original error. `vietstar_database::transaction` remains for code that wants a closure and the rollback error itself.
 
 An aggregate may emit event types that nothing subscribes to yet. They stay pending without blocking its subscribed events.
 
@@ -68,6 +69,6 @@ task test:integration
 
 This uses the local PostgreSQL maintenance database for SQLx test bookkeeping and creates a separate temporary database per test. It requires a login with database creation rights. To use a disposable PostgreSQL server of your own, set `VIETSTAR_TEST_DATABASE_URL` to its test administrator connection. Use this variable exclusively with development or test instances. The fixture's sample aggregate and projection tables are created only in the test databases.
 
-The 14 tests validate command receipts, rollback, optimistic concurrency, queue contention, subscriber deduplication, retry and dead-letter transitions, confirmed dead-letter replay, routing of unsubscribed event types, detection of consumers that end their own transaction, expired leases, graceful shutdown, and a typed SQLx read projection. Its list query binds filters, selects fixed ascending or descending SQL, and pages on an indexed `(amount, id)` key. Ordinary workspace tests do not require a database. GitHub Actions runs the integration suite against a disposable PostgreSQL service.
+The integration tests validate the shared command pipeline, command receipts, rollback, optimistic concurrency, queue contention, subscriber deduplication, retry and dead-letter transitions, confirmed dead-letter replay, routing of unsubscribed event types, detection of consumers that end their own transaction, expired leases, graceful shutdown, and a typed SQLx read projection. Its list query binds filters, selects fixed ascending or descending SQL, and pages on an indexed `(amount, id)` key. Ordinary workspace tests do not require a database. GitHub Actions runs the integration suite against a disposable PostgreSQL service.
 
 For consistency guarantees, operational limitations, and retention requirements, see [ADR 0002](../adr/0002-postgresql-application-foundation.md).

@@ -31,11 +31,10 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use std::{future::Future, pin::Pin, sync::Arc, sync::Mutex, time::Duration};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
-use vietstar_application::{
-    ApplicationError, Command, CommandHandler, PendingEvents, authorize_command, execute_authorized,
+use vietstar_application::{ApplicationError, Command, CommandHandler, PendingEvents};
+use vietstar_database::{
+    AuditRecord, CommandModule, CommandTransaction, Receipt, append_audit, run_command,
 };
-use vietstar_database::{AuditRecord, append_audit};
-use vietstar_idempotency::{Acquisition, Fingerprint, Scope as ReceiptScope, acquire, complete};
 use vietstar_shared_kernel::{Actor, ExecutionContext};
 
 pub(crate) type Tx<'t> = Transaction<'t, Postgres>;
@@ -219,21 +218,17 @@ impl Identity {
         for<'h, 't> Handlers<'h>: CommandHandler<C, Tx<'t>>,
         C::Output: Serialize + DeserializeOwned,
     {
-        let Actor::Principal(caller) = context.actor else {
-            return Err(ApplicationError::Unauthenticated);
-        };
-        let receipt = Receipt {
-            scope: ReceiptScope::new(caller.as_uuid(), C::NAME, key)?,
-            fingerprint: Fingerprint::sha256(canonical_request),
-            encode: |output| serde_json::to_value(output).map_err(|_| ApplicationError::Internal),
-            decode: |value| serde_json::from_value(value).map_err(|_| ApplicationError::Internal),
-        };
+        let receipt = Receipt::new::<C>(
+            context,
+            key,
+            canonical_request,
+            self.config.receipt_retention,
+        )?;
         self.run(context, command, Some(receipt)).await
     }
 
-    /// One transaction: validation and authorization first, then the receipt
-    /// lookup, the handler with its audit records, and the receipt. Emails
-    /// queued by the handler are sent only after commit.
+    /// Runs the command through the shared pipeline. Emails queued by the
+    /// handler are sent only after commit.
     async fn run<C>(
         &self,
         context: &ExecutionContext,
@@ -248,56 +243,12 @@ impl Identity {
             identity: self,
             mail: Mutex::new(Vec::new()),
         };
-        let mut db_tx = begin(&self.pool).await?;
-        let result: Result<C::Output, ApplicationError> = async {
-            let tx = &mut db_tx;
-            let mut authorized = authorize_command(&handlers, command, context, tx).await?;
-            if let Some(receipt) = &receipt
-                && let Acquisition::Replay(stored) = acquire(
-                    authorized.transaction_mut(),
-                    &receipt.scope,
-                    &receipt.fingerprint,
-                )
-                .await?
-            {
-                return (receipt.decode)(stored);
-            }
-            let mut events = PendingEvents::default();
-            let output = execute_authorized(authorized, &mut events).await?;
-            // Identity changes are synchronous and audited; security-critical
-            // effects never wait for outbox delivery. A handler that records an
-            // event would lose it here, so the command fails in every build.
-            if !events.as_slice().is_empty() {
-                tracing::error!("identity command recorded outbox events, which are not persisted");
-                return Err(ApplicationError::Internal);
-            }
-            if let Some(receipt) = &receipt {
-                let response = (receipt.encode)(&output)?;
-                complete(
-                    tx,
-                    &receipt.scope,
-                    &receipt.fingerprint,
-                    &response,
-                    self.config.receipt_retention,
-                )
-                .await?;
-            }
-            Ok(output)
-        }
-        .await;
-        let output = settle(db_tx, result).await?;
+        let output = run_command(&self.pool, &handlers, context, command, receipt).await?;
         for mail in handlers.mail.into_inner().unwrap_or_default() {
             self.mail.deliver(mail);
         }
         Ok(output)
     }
-}
-
-struct Receipt<O> {
-    scope: ReceiptScope,
-    fingerprint: Fingerprint,
-    encode: fn(&O) -> Result<serde_json::Value, ApplicationError>,
-    decode: fn(serde_json::Value) -> Result<O, ApplicationError>,
 }
 
 /// Command handlers. Mail queued here is delivered only after commit.
@@ -314,28 +265,36 @@ impl Handlers<'_> {
     }
 }
 
+/// Identity changes are synchronous and audited; security-critical effects
+/// never wait for outbox delivery. A handler that records an event would
+/// lose it, so the command fails in every build.
+impl CommandModule for Handlers<'_> {
+    const NAME: &'static str = "identity";
+
+    async fn persist_events(
+        &self,
+        _: &mut CommandTransaction,
+        events: &PendingEvents,
+    ) -> Result<(), ApplicationError> {
+        if events.as_slice().is_empty() {
+            return Ok(());
+        }
+        tracing::error!("identity command recorded outbox events, which are not persisted");
+        Err(ApplicationError::Internal)
+    }
+}
+
 pub(crate) async fn begin(pool: &PgPool) -> Result<Tx<'static>, ApplicationError> {
     pool.begin().await.map_err(database)
 }
 
-/// Commits on success and rolls back on failure. A failed rollback is logged;
-/// the connection is then discarded, which also ends the transaction.
+/// Commits on success and rolls back on failure; see
+/// `vietstar_database::settle`.
 pub(crate) async fn settle<T>(
     tx: Tx<'_>,
     result: Result<T, ApplicationError>,
 ) -> Result<T, ApplicationError> {
-    match result {
-        Ok(value) => {
-            tx.commit().await.map_err(database)?;
-            Ok(value)
-        }
-        Err(error) => {
-            if tx.rollback().await.is_err() {
-                tracing::warn!("identity transaction rollback could not be confirmed");
-            }
-            Err(error)
-        }
-    }
+    vietstar_database::settle(tx, result, "identity").await
 }
 
 pub(crate) fn actor_id(context: &ExecutionContext) -> Option<Uuid> {

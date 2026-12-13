@@ -8,7 +8,7 @@ use std::{
 use sqlx::PgPool;
 use support::{
     Fault, Increment, ProjectionConsumer, TestResult, context, create, enqueue_unsubscribed,
-    expire_lease, make_due, outbox_state, prepare, projection, submit,
+    expire_lease, make_due, outbox_state, prepare, projection, run_pipeline, submit,
 };
 use tokio::sync::{Notify, oneshot};
 use vietstar_application::ApplicationError;
@@ -16,7 +16,7 @@ use vietstar_outbox::{
     Purged, RecoveryError, Registration, Worker, WorkerConfig, WorkerError, dead_letters, purge,
     queue_status, replay_dead, skip_dead,
 };
-use vietstar_shared_kernel::Actor;
+use vietstar_shared_kernel::{Actor, CorrelationId, ExecutionContext, RequestId};
 
 fn config() -> WorkerConfig {
     WorkerConfig {
@@ -108,6 +108,60 @@ async fn command_rollback_replay_and_projection(pool: PgPool) -> TestResult {
         projection(&pool, &request, "read-model", id).await?,
         Some((5, 1))
     );
+    Ok(())
+}
+
+/// The shared command pipeline with a module of its own: a failing event step
+/// rolls back the business write and the receipt; a replay skips the handler
+/// and the event step; anonymous keys are refused.
+#[sqlx::test(migrations = "../database/migrations")]
+async fn the_shared_command_pipeline_commits_all_or_nothing(pool: PgPool) -> TestResult {
+    prepare(&pool).await?;
+    let id = create(&pool).await?;
+    let request = context();
+    let command = Increment::new(id, 0, 5);
+    let state = async || -> sqlx::Result<(i64, i64, i64, i64)> {
+        sqlx::query_as(
+            "SELECT (SELECT amount FROM fixture_aggregate WHERE id = $1),
+                    (SELECT version FROM fixture_aggregate WHERE id = $1),
+                    (SELECT count(*) FROM outbox_events),
+                    (SELECT count(*) FROM command_idempotency)",
+        )
+        .bind(id.as_uuid())
+        .fetch_one(&pool)
+        .await
+    };
+
+    let refused = run_pipeline(&pool, &request, command, Some("pipeline"), true).await;
+    assert_eq!(refused, Err(ApplicationError::FailedPrecondition));
+    assert_eq!(
+        state().await?,
+        (0, 0, 0, 0),
+        "nothing of the command remains"
+    );
+
+    assert_eq!(
+        run_pipeline(&pool, &request, command, Some("pipeline"), false).await,
+        Ok(1)
+    );
+    let replay = run_pipeline(&pool, &request, command, Some("pipeline"), true).await;
+    assert_eq!(
+        replay,
+        Ok(1),
+        "a replay runs neither the handler nor the event step"
+    );
+    assert_eq!(state().await?, (5, 1, 1, 1));
+
+    let stale = run_pipeline(&pool, &request, command, None, false).await;
+    assert_eq!(stale, Err(ApplicationError::ConcurrencyConflict));
+    let anonymous = ExecutionContext::new(
+        RequestId::generate(),
+        CorrelationId::generate(),
+        None,
+        Actor::Anonymous,
+    );
+    let refused = run_pipeline(&pool, &anonymous, command, Some("pipeline"), false).await;
+    assert_eq!(refused, Err(ApplicationError::Unauthenticated));
     Ok(())
 }
 

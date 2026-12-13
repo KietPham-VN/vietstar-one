@@ -25,8 +25,8 @@
       "reason": "Pre-05.4 baseline; decomposed in B9 (users feature)"
     },
     "crates/foundation-tests/tests/foundation.rs": {
-      "lines": 1069,
-      "reason": "Pre-05.4 baseline; decomposed in B12 (test layout)"
+      "lines": 1149,
+      "reason": "Pre-05.4 baseline (1069) plus the D9 read-snapshot and B1 shared-pipeline tests; decomposed in B12 (test layout)"
     },
     "crates/modules/catalog/src/commands.rs": {
       "lines": 951,
@@ -77,7 +77,7 @@
     "@vietstar/ui": 73,
     "vietstar-application": 40,
     "vietstar-catalog": 204,
-    "vietstar-database": 17,
+    "vietstar-database": 32,
     "vietstar-idempotency": 10,
     "vietstar-identity": 274,
     "vietstar-observability": 4,

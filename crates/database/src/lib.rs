@@ -6,8 +6,10 @@ use tracing::Instrument;
 use uuid::Uuid;
 use vietstar_shared_kernel::ExecutionContext;
 
+pub mod command;
 pub mod error;
 
+pub use command::{CommandModule, CommandTransaction, Receipt, run_command, settle};
 pub use error::{application_error, is_unique_violation, sqlstate};
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");

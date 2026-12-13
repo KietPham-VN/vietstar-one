@@ -3243,7 +3243,6 @@ dependencies = [
  "uuid",
  "vietstar-application",
  "vietstar-database",
- "vietstar-idempotency",
  "vietstar-identity",
  "vietstar-outbox",
  "vietstar-shared-kernel",
@@ -3254,11 +3253,14 @@ name = "vietstar-database"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror",
  "tracing",
  "uuid",
  "vietstar-application",
+ "vietstar-idempotency",
  "vietstar-shared-kernel",
 ]
 
@@ -3266,7 +3268,6 @@ dependencies = [
 name = "vietstar-foundation-tests"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "serde_json",
  "sqlx",
  "tokio",
@@ -3311,7 +3312,6 @@ dependencies = [
  "uuid",
  "vietstar-application",
  "vietstar-database",
- "vietstar-idempotency",
  "vietstar-shared-kernel",
 ]
 

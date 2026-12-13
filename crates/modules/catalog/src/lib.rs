@@ -74,11 +74,10 @@ use sqlx::{PgPool, Postgres, Transaction};
 use std::{num::NonZeroU16, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
-use vietstar_application::{
-    ApplicationError, Command, CommandHandler, PendingEvents, authorize_command, execute_authorized,
+use vietstar_application::{ApplicationError, Command, CommandHandler, PendingEvents};
+use vietstar_database::{
+    AuditRecord, CommandModule, CommandTransaction, Receipt, append_audit, run_command,
 };
-use vietstar_database::{AuditRecord, append_audit};
-use vietstar_idempotency::{Acquisition, Fingerprint, Scope as ReceiptScope, acquire, complete};
 use vietstar_identity::{
     domain::{Permission, ResourceScopes},
     policy::{self, Lock},
@@ -162,15 +161,12 @@ impl Catalog {
         for<'t> Handlers: CommandHandler<C, Tx<'t>>,
         C::Output: Serialize + DeserializeOwned,
     {
-        let Actor::Principal(caller) = context.actor else {
-            return Err(ApplicationError::Unauthenticated);
-        };
-        let receipt = Receipt {
-            scope: ReceiptScope::new(caller.as_uuid(), C::NAME, key)?,
-            fingerprint: Fingerprint::sha256(canonical_request),
-            encode: |output| serde_json::to_value(output).map_err(|_| ApplicationError::Internal),
-            decode: |value| serde_json::from_value(value).map_err(|_| ApplicationError::Internal),
-        };
+        let receipt = Receipt::new::<C>(
+            context,
+            key,
+            canonical_request,
+            self.config.receipt_retention,
+        )?;
         self.run(context, command, Some(receipt)).await
     }
 
@@ -184,66 +180,30 @@ impl Catalog {
         C: Command,
         for<'t> Handlers: CommandHandler<C, Tx<'t>>,
     {
-        let handlers = Handlers;
-        let mut db_tx = self.pool.begin().await.map_err(database)?;
-        let result: Result<C::Output, ApplicationError> = async {
-            let tx = &mut db_tx;
-            let mut authorized = authorize_command(&handlers, command, context, tx).await?;
-            if let Some(receipt) = &receipt
-                && let Acquisition::Replay(stored) = acquire(
-                    authorized.transaction_mut(),
-                    &receipt.scope,
-                    &receipt.fingerprint,
-                )
-                .await?
-            {
-                return (receipt.decode)(stored);
-            }
-            let mut events = PendingEvents::default();
-            let output = execute_authorized(authorized, &mut events).await?;
-            for event in events.iter() {
-                vietstar_outbox::enqueue(tx, event)
-                    .await
-                    .map_err(database)?;
-            }
-            if let Some(receipt) = &receipt {
-                let response = (receipt.encode)(&output)?;
-                complete(
-                    tx,
-                    &receipt.scope,
-                    &receipt.fingerprint,
-                    &response,
-                    self.config.receipt_retention,
-                )
-                .await?;
-            }
-            Ok(output)
-        }
-        .await;
-        match result {
-            Ok(output) => {
-                db_tx.commit().await.map_err(database)?;
-                Ok(output)
-            }
-            Err(error) => {
-                if db_tx.rollback().await.is_err() {
-                    tracing::warn!("catalog transaction rollback could not be confirmed");
-                }
-                Err(error)
-            }
-        }
+        run_command(&self.pool, &Handlers, context, command, receipt).await
     }
-}
-
-struct Receipt<O> {
-    scope: ReceiptScope,
-    fingerprint: Fingerprint,
-    encode: fn(&O) -> Result<serde_json::Value, ApplicationError>,
-    decode: fn(serde_json::Value) -> Result<O, ApplicationError>,
 }
 
 /// Command handlers; their state lives in the transaction and context.
 pub(crate) struct Handlers;
+
+/// Catalog events go to the outbox in the command's transaction.
+impl CommandModule for Handlers {
+    const NAME: &'static str = "catalog";
+
+    async fn persist_events(
+        &self,
+        transaction: &mut CommandTransaction,
+        events: &PendingEvents,
+    ) -> Result<(), ApplicationError> {
+        for event in events.iter() {
+            vietstar_outbox::enqueue(transaction, event)
+                .await
+                .map_err(database)?;
+        }
+        Ok(())
+    }
+}
 
 /// Maps database failures without exposing them; see
 /// `vietstar_database::application_error`.

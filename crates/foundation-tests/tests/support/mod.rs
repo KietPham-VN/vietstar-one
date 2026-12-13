@@ -13,7 +13,8 @@ use vietstar_application::{
     authorize_command, execute_authorized, execute_query,
 };
 use vietstar_database::{
-    AuditRecord, TransactionError, VersionedUpdateError, append_audit, require_updated, transaction,
+    AuditRecord, CommandModule, CommandTransaction, Receipt, TransactionError,
+    VersionedUpdateError, append_audit, require_updated, run_command, transaction,
 };
 use vietstar_idempotency::{Acquisition, Fingerprint, Scope, acquire, complete};
 use vietstar_outbox::{ClaimedEvent, Consumer, DeliveryTx, HandlerError, Subscription, enqueue};
@@ -145,6 +146,76 @@ impl CommandHandler<Increment, WriteTransaction> for WriteFixture {
         events.record(metadata, &json!({"delta": command.delta}))?;
         Ok(next.get())
     }
+}
+
+/// The fixture as a module of the shared command pipeline. Events go to the
+/// outbox unless `refuse_events` makes the event step fail.
+struct PipelineFixture {
+    refuse_events: bool,
+}
+
+impl CommandHandler<Increment, WriteTransaction> for PipelineFixture {
+    async fn authorize(
+        &self,
+        command: &Increment,
+        context: &ExecutionContext,
+        tx: &mut WriteTransaction,
+    ) -> Result<(), ApplicationError> {
+        WriteFixture.authorize(command, context, tx).await
+    }
+
+    async fn handle(
+        &self,
+        command: Increment,
+        context: &ExecutionContext,
+        tx: &mut WriteTransaction,
+        events: &mut PendingEvents,
+    ) -> Result<i64, ApplicationError> {
+        WriteFixture.handle(command, context, tx, events).await
+    }
+}
+
+impl CommandModule for PipelineFixture {
+    const NAME: &'static str = "fixture";
+
+    async fn persist_events(
+        &self,
+        tx: &mut CommandTransaction,
+        events: &PendingEvents,
+    ) -> Result<(), ApplicationError> {
+        if self.refuse_events {
+            return Err(ApplicationError::FailedPrecondition);
+        }
+        for event in events.iter() {
+            enqueue(tx, event)
+                .await
+                .map_err(|_| ApplicationError::Infrastructure)?;
+        }
+        Ok(())
+    }
+}
+
+/// Runs `command` through `vietstar_database::run_command`, idempotently
+/// when `key` is given.
+pub async fn run_pipeline(
+    pool: &PgPool,
+    request: &ExecutionContext,
+    command: Increment,
+    key: Option<&str>,
+    refuse_events: bool,
+) -> Result<i64, ApplicationError> {
+    let receipt = key
+        .map(|key| {
+            Receipt::new::<Increment>(
+                request,
+                key,
+                &command.id.as_uuid().into_bytes(),
+                std::time::Duration::from_secs(3600),
+            )
+        })
+        .transpose()?;
+    let module = PipelineFixture { refuse_events };
+    run_command(pool, &module, request, command, receipt).await
 }
 
 pub async fn submit(

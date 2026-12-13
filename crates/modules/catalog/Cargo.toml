@@ -20,7 +20,6 @@ tracing = "0.1.44"
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 vietstar-application = { path = "../../application" }
 vietstar-database = { path = "../../database" }
-vietstar-idempotency = { path = "../../idempotency" }
 vietstar-identity = { path = "../identity" }
 vietstar-outbox = { path = "../../outbox" }
 vietstar-shared-kernel = { path = "../../shared-kernel" }
