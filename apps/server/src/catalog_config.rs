@@ -1,12 +1,10 @@
 //! Catalog configuration: photographs live in an S3-compatible bucket
 //! (Garage locally). Invalid or partial settings stop the server.
 
-use crate::identity_config::{invalid, variable};
+use crate::config::{ServerError, invalid, variable};
 use object_store::aws::AmazonS3Builder;
 use std::sync::Arc;
 use vietstar_catalog::{Catalog, CatalogConfig, media::MediaStore};
-
-type ServerError = Box<dyn std::error::Error + Send + Sync>;
 
 fn required(name: &str) -> Result<String, ServerError> {
     variable(name)?.ok_or_else(|| {

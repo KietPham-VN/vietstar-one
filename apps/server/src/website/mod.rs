@@ -39,7 +39,7 @@ use vietstar_catalog::{
 
 use crate::{
     ServerError,
-    identity_config::{Environment, invalid, variable},
+    config::{Environment, invalid, variable},
 };
 
 /// Products listed in the crawlable catalog and home page content.

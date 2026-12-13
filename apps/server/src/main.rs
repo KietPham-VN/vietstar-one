@@ -4,7 +4,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use std::{error::Error, io, net::SocketAddr, time::Duration};
+use config::{ServerError, address, invalid, switch};
+use std::{io, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::watch};
 use tower_http::timeout::TimeoutLayer;
 
@@ -14,11 +15,11 @@ const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 const HTTP_CONCURRENCY: usize = 512;
 
 mod catalog_config;
+mod config;
+mod database;
 mod identity_config;
 mod media;
 mod website;
-
-type ServerError = Box<dyn Error + Send + Sync>;
 
 #[tokio::main]
 async fn main() -> Result<(), ServerError> {
@@ -30,69 +31,83 @@ async fn main() -> Result<(), ServerError> {
         .with_env_filter(log_filter())
         .init();
 
-    let enable_reflection = match std::env::var("VIETSTAR_GRPC_REFLECTION").as_deref() {
-        Ok("1") => true,
-        Ok("0") | Err(std::env::VarError::NotPresent) => false,
-        _ => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "VIETSTAR_GRPC_REFLECTION must be 0 or 1",
-            )
-            .into());
-        }
-    };
-    let environment = identity_config::environment()?;
+    let enable_reflection = switch("VIETSTAR_GRPC_REFLECTION")?;
+    let environment = config::environment()?;
     // Reflection publishes the whole API surface; development only.
     if enable_reflection && environment.is_production() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
+        return Err(invalid(
             "VIETSTAR_GRPC_REFLECTION=1 is refused when VIETSTAR_ENVIRONMENT=production",
-        )
-        .into());
+        ));
     }
     let grpc = TcpListener::bind(address("VIETSTAR_GRPC_ADDR", 50051)?).await?;
     let http = TcpListener::bind(address("VIETSTAR_HTTP_ADDR", 8000)?).await?;
     tracing::info!(grpc = %grpc.local_addr()?, http = %http.local_addr()?, "Vietstar One listening");
 
-    let identity = identity_config::identity(grpc.local_addr()?).await?;
+    let database = match database::url()? {
+        Some(url) => {
+            // Settings are validated before the database is contacted.
+            let settings =
+                identity_config::IdentitySettings::from_env(environment, grpc.local_addr()?)?;
+            let pool = database::connect(&url).await?;
+            let auth = identity_config::identity(settings, pool.clone()).await?;
+            let catalog = catalog_config::catalog(pool.clone())?;
+            Some((pool, auth, catalog))
+        }
+        None => None,
+    };
     // Liveness: the process answers. Readiness: it can also reach its database.
-    let ready_pool = identity.as_ref().map(|(_, pool)| pool.clone());
+    let ready_pool = database.as_ref().map(|(pool, ..)| pool.clone());
     let mut http_routes = Router::new()
         .route("/api/healthz", get(|| async { "ok" }))
         .route("/api/readyz", get(move || readiness(ready_pool.clone())));
-    let mut database = None;
-    let (identity, catalog) = match identity {
-        Some((auth, pool)) => {
-            database = Some(pool.clone());
-            let catalog = catalog_config::catalog(pool)?;
-            http_routes = http_routes
-                .merge(media::router(catalog.clone(), auth.clone()))
-                .merge(website::router(
-                    catalog.clone(),
-                    website::config(environment)?,
-                )?);
-            if media_sweep_enabled()? {
-                spawn_media_sweep(catalog.clone());
-            }
-            (Some(auth), Some(catalog))
+    if let Some((_, auth, catalog)) = &database {
+        http_routes = http_routes
+            .merge(media::router(catalog.clone(), auth.clone()))
+            .merge(website::router(
+                catalog.clone(),
+                website::config(environment)?,
+            )?);
+        if media_sweep_enabled()? {
+            spawn_media_sweep(catalog.clone());
         }
-        None => (None, None),
+    }
+    let (pool, identity, catalog) = match database {
+        Some((pool, auth, catalog)) => (Some(pool), Some(auth), Some(catalog)),
+        None => (None, None, None),
     };
+    serve(
+        grpc,
+        vietstar_transport_grpc::ServeOptions {
+            reflection: enable_reflection,
+            identity,
+            catalog,
+        },
+        http,
+        http_routes,
+    )
+    .await?;
+
+    if let Some(pool) = pool {
+        pool.close().await;
+    }
+    tracing::info!("Vietstar One stopped");
+    Ok(())
+}
+
+/// Runs both listeners until a shutdown signal, then lets each drain.
+async fn serve(
+    grpc: TcpListener,
+    options: vietstar_transport_grpc::ServeOptions,
+    http: TcpListener,
+    http_routes: Router,
+) -> Result<(), ServerError> {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let grpc_shutdown = shutdown_rx.clone();
 
     tokio::try_join!(
         async {
-            vietstar_transport_grpc::serve_with(
-                grpc,
-                vietstar_transport_grpc::ServeOptions {
-                    reflection: enable_reflection,
-                    identity,
-                    catalog,
-                },
-                wait_for_shutdown(grpc_shutdown),
-            )
-            .await?;
+            vietstar_transport_grpc::serve_with(grpc, options, wait_for_shutdown(grpc_shutdown))
+                .await?;
             Ok::<(), ServerError>(())
         },
         async {
@@ -115,11 +130,6 @@ async fn main() -> Result<(), ServerError> {
             Ok::<(), ServerError>(())
         },
     )?;
-
-    if let Some(pool) = database {
-        pool.close().await;
-    }
-    tracing::info!("Vietstar One stopped");
     Ok(())
 }
 
@@ -153,23 +163,16 @@ async fn readiness(pool: Option<sqlx::PgPool>) -> Response {
 /// authoritative one, never on a server pointed at a restored, verification
 /// or empty database that shares the bucket.
 fn media_sweep_enabled() -> Result<bool, ServerError> {
-    match std::env::var("VIETSTAR_MEDIA_SWEEP").as_deref() {
-        Ok("1") => Ok(true),
-        Ok("0") | Err(std::env::VarError::NotPresent) => {
-            tracing::info!("catalog media sweep disabled; set VIETSTAR_MEDIA_SWEEP=1 to enable it");
-            Ok(false)
-        }
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "VIETSTAR_MEDIA_SWEEP must be 0 or 1",
-        )
-        .into()),
+    let enabled = switch("VIETSTAR_MEDIA_SWEEP")?;
+    if !enabled {
+        tracing::info!("catalog media sweep disabled; set VIETSTAR_MEDIA_SWEEP=1 to enable it");
     }
+    Ok(enabled)
 }
 
 /// Removes unreferenced photograph objects shortly after start and then
 /// every six hours. Failures are logged and retried at the next run.
-fn spawn_media_sweep(catalog: std::sync::Arc<vietstar_catalog::Catalog>) {
+fn spawn_media_sweep(catalog: Arc<vietstar_catalog::Catalog>) {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval_at(
             tokio::time::Instant::now() + std::time::Duration::from_secs(5 * 60),
@@ -194,20 +197,6 @@ fn spawn_media_sweep(catalog: std::sync::Arc<vietstar_catalog::Catalog>) {
             }
         }
     });
-}
-
-fn address(variable: &str, port: u16) -> Result<SocketAddr, ServerError> {
-    match std::env::var(variable) {
-        Ok(value) => value.parse().map_err(|error| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("Invalid {variable}: {error}"),
-            )
-            .into()
-        }),
-        Err(std::env::VarError::NotPresent) => Ok(SocketAddr::from(([127, 0, 0, 1], port))),
-        Err(error) => Err(error.into()),
-    }
 }
 
 /// Exits successfully when `/api/readyz` on this container's HTTP listener

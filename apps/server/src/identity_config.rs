@@ -10,9 +10,9 @@
 //!   connect directly, so throttles never silently treat a proxy as the client;
 //! - session cookies are Secure (`VIETSTAR_INSECURE_DEV_COOKIES=1` is refused).
 
+use crate::config::{Environment, ServerError, invalid, number, split_list, variable};
 use ipnet::IpNet;
-use sqlx::postgres::PgPoolOptions;
-use std::{io, net::SocketAddr, sync::Arc, time::Duration};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 use vietstar_identity::{
     GlobalScopeOnly, Identity, IdentityConfig,
     mail::{DisabledMail, MailSink, SmtpMailer},
@@ -23,8 +23,6 @@ use vietstar_identity::{
 use vietstar_shared_kernel::{Actor, CorrelationId, ExecutionContext, RequestId};
 use vietstar_transport_grpc::{Authenticator, CookieMode, WebSecurity};
 
-type ServerError = Box<dyn std::error::Error + Send + Sync>;
-
 /// Development origins used only in development, when none are configured and
 /// the gRPC listener is loopback: Vite directly and through the local Caddy proxy.
 const LOOPBACK_DEVELOPMENT_ORIGINS: [&str; 4] = [
@@ -33,67 +31,6 @@ const LOOPBACK_DEVELOPMENT_ORIGINS: [&str; 4] = [
     "http://localhost:8080",
     "http://127.0.0.1:8080",
 ];
-
-pub(crate) fn invalid(message: impl Into<String>) -> ServerError {
-    io::Error::new(io::ErrorKind::InvalidInput, message.into()).into()
-}
-
-pub(crate) fn variable(name: &str) -> Result<Option<String>, ServerError> {
-    match std::env::var(name) {
-        Ok(value) if value.trim().is_empty() => Ok(None),
-        Ok(value) => Ok(Some(value.trim().to_owned())),
-        Err(std::env::VarError::NotPresent) => Ok(None),
-        Err(_) => Err(invalid(format!("{name} must be valid Unicode"))),
-    }
-}
-
-fn number<T: std::str::FromStr>(name: &str, default: T) -> Result<T, ServerError> {
-    variable(name)?.map_or(Ok(default), |value| {
-        value
-            .parse()
-            .map_err(|_| invalid(format!("{name} must be a number")))
-    })
-}
-
-fn split_list(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-/// The deployment environment, from `VIETSTAR_ENVIRONMENT`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Environment {
-    /// The default. Allows loopback development origins and cookies.
-    Development,
-    /// Refuses every development-only setting; see the module documentation.
-    Production,
-}
-
-impl Environment {
-    fn parse(value: Option<&str>) -> Result<Self, ServerError> {
-        match value {
-            None | Some("development") => Ok(Self::Development),
-            Some("production") => Ok(Self::Production),
-            Some(_) => Err(invalid(
-                "VIETSTAR_ENVIRONMENT must be development or production",
-            )),
-        }
-    }
-
-    pub fn is_production(self) -> bool {
-        self == Self::Production
-    }
-}
-
-/// Reads `VIETSTAR_ENVIRONMENT`. Callers gating other development-only
-/// switches, such as gRPC reflection, use this same value.
-pub fn environment() -> Result<Environment, ServerError> {
-    Environment::parse(variable("VIETSTAR_ENVIRONMENT")?.as_deref())
-}
 
 /// Browser-facing settings as read from the environment, before validation.
 #[derive(Debug, Default)]
@@ -196,41 +133,48 @@ fn web_security(
     Ok(web)
 }
 
-/// Builds the identity module when `DATABASE_URL` is set. The permission
-/// catalog is synchronized on startup; migrations must already be applied.
-pub async fn identity(
-    grpc: SocketAddr,
-) -> Result<Option<(Authenticator, sqlx::PgPool)>, ServerError> {
-    let Some(database_url) = variable("DATABASE_URL")? else {
-        tracing::warn!("DATABASE_URL is not set; identity services are disabled");
-        return Ok(None);
-    };
-    let sessions = SessionConfig {
-        idle_timeout: Duration::from_secs(number("VIETSTAR_SESSION_IDLE_MINUTES", 30u64)? * 60),
-        absolute_timeout: Duration::from_secs(
-            number("VIETSTAR_SESSION_ABSOLUTE_HOURS", 12u64)? * 3600,
-        ),
-        ..SessionConfig::default()
-    };
-    sessions.validate().map_err(|_| {
-        invalid("session timeouts must satisfy 1 min <= idle <= absolute <= 30 days")
-    })?;
-    let defaults = HashingConfig::default();
-    let hashing = HashingConfig {
-        memory_kib: number("VIETSTAR_ARGON2_MEMORY_KIB", defaults.memory_kib)?,
-        iterations: number("VIETSTAR_ARGON2_ITERATIONS", defaults.iterations)?,
-        parallelism: number("VIETSTAR_ARGON2_PARALLELISM", defaults.parallelism)?,
-        max_concurrent: number(
-            "VIETSTAR_PASSWORD_HASH_CONCURRENCY",
-            defaults.max_concurrent,
-        )?,
-        ..defaults
-    };
-    let hasher = Arc::new(PasswordHasher::new(hashing)?);
+/// Identity settings, read and validated before the database is touched.
+pub struct IdentitySettings {
+    sessions: SessionConfig,
+    hashing: HashingConfig,
+    web: WebSecurity,
+    mail: Arc<dyn MailSink>,
+}
 
-    let web = web_security(environment()?, grpc, &WebSettings::from_env()?)?;
+impl IdentitySettings {
+    pub fn from_env(environment: Environment, grpc: SocketAddr) -> Result<Self, ServerError> {
+        let sessions = SessionConfig {
+            idle_timeout: Duration::from_secs(number("VIETSTAR_SESSION_IDLE_MINUTES", 30u64)? * 60),
+            absolute_timeout: Duration::from_secs(
+                number("VIETSTAR_SESSION_ABSOLUTE_HOURS", 12u64)? * 3600,
+            ),
+            ..SessionConfig::default()
+        };
+        sessions.validate().map_err(|_| {
+            invalid("session timeouts must satisfy 1 min <= idle <= absolute <= 30 days")
+        })?;
+        let defaults = HashingConfig::default();
+        let hashing = HashingConfig {
+            memory_kib: number("VIETSTAR_ARGON2_MEMORY_KIB", defaults.memory_kib)?,
+            iterations: number("VIETSTAR_ARGON2_ITERATIONS", defaults.iterations)?,
+            parallelism: number("VIETSTAR_ARGON2_PARALLELISM", defaults.parallelism)?,
+            max_concurrent: number(
+                "VIETSTAR_PASSWORD_HASH_CONCURRENCY",
+                defaults.max_concurrent,
+            )?,
+            ..defaults
+        };
+        Ok(Self {
+            sessions,
+            hashing,
+            web: web_security(environment, grpc, &WebSettings::from_env()?)?,
+            mail: mail()?,
+        })
+    }
+}
 
-    let mail: Arc<dyn MailSink> = match variable("VIETSTAR_SMTP_URL")? {
+fn mail() -> Result<Arc<dyn MailSink>, ServerError> {
+    Ok(match variable("VIETSTAR_SMTP_URL")? {
         Some(smtp) => {
             let base_url = variable("VIETSTAR_APP_BASE_URL")?.ok_or_else(|| {
                 invalid("VIETSTAR_APP_BASE_URL is required with VIETSTAR_SMTP_URL")
@@ -243,23 +187,16 @@ pub async fn identity(
             tracing::warn!("VIETSTAR_SMTP_URL is not set; activation and reset email is disabled");
             Arc::new(DisabledMail)
         }
-    };
+    })
+}
 
-    // Requests end after 30 s (the gRPC and HTTP deadlines), but a dropped
-    // request does not stop a statement already running in PostgreSQL. These
-    // bound the database work itself; no request path legitimately runs longer.
-    let connect = database_url
-        .parse::<sqlx::postgres::PgConnectOptions>()?
-        .options([
-            ("statement_timeout", "30s"),
-            ("lock_timeout", "10s"),
-            ("idle_in_transaction_session_timeout", "60s"),
-        ]);
-    let pool = PgPoolOptions::new()
-        .max_connections(number("VIETSTAR_DATABASE_POOL_SIZE", 16u32)?)
-        .acquire_timeout(Duration::from_secs(5))
-        .connect_with(connect)
-        .await?;
+/// Builds the identity module. The permission catalog is synchronized on
+/// startup; migrations must already be applied.
+pub async fn identity(
+    settings: IdentitySettings,
+    pool: sqlx::PgPool,
+) -> Result<Authenticator, ServerError> {
+    let hasher = Arc::new(PasswordHasher::new(settings.hashing)?);
     let context = ExecutionContext::new(
         RequestId::generate(),
         CorrelationId::generate(),
@@ -283,16 +220,16 @@ pub async fn identity(
         tracing::warn!("no active administrator exists; run `task iam:bootstrap-admin`");
     }
     let identity = Identity::new(
-        pool.clone(),
+        pool,
         hasher,
         IdentityConfig {
-            sessions,
+            sessions: settings.sessions,
             ..IdentityConfig::default()
         },
-        mail,
+        settings.mail,
         Arc::new(GlobalScopeOnly),
     )?;
-    Ok(Some((Authenticator::new(Arc::new(identity), web), pool)))
+    Ok(Authenticator::new(Arc::new(identity), settings.web))
 }
 
 #[cfg(test)]
@@ -321,23 +258,6 @@ mod tests {
     ) -> Result<WebSecurity, String> {
         web_security(environment, listener.parse().unwrap(), settings)
             .map_err(|error| error.to_string())
-    }
-
-    #[test]
-    fn the_environment_defaults_to_development_and_rejects_unknown_values() {
-        assert_eq!(Environment::parse(None).unwrap(), Environment::Development);
-        assert_eq!(
-            Environment::parse(Some("development")).unwrap(),
-            Environment::Development
-        );
-        assert!(
-            Environment::parse(Some("production"))
-                .unwrap()
-                .is_production()
-        );
-        for value in ["prod", "Production", "staging", "1"] {
-            assert!(Environment::parse(Some(value)).is_err(), "{value}");
-        }
     }
 
     #[test]
