@@ -240,6 +240,17 @@ function Write-PlanReport($Plan) {
     }
 }
 
+# A replacement keeps the data when the provider leaves the volumes in place
+# (remove_volumes = false), or when the container has none to remove: no planned
+# mount or volume and no live mount (Caddy, whose image declares no VOLUME).
+function Test-ContainerKeepsVolumes($Before, $After, [int] $LiveMounts) {
+    if ($Before['remove_volumes'] -eq $false -and $After['remove_volumes'] -eq $false) { return $true }
+    $planned = @(foreach ($side in $Before, $After) {
+        foreach ($key in 'mounts', 'volumes') { @($side[$key]) | Where-Object { $_ } }
+    })
+    return $planned.Count -eq 0 -and $LiveMounts -eq 0
+}
+
 # Refuses any plan that deletes or replaces a volume or the network, and returns
 # the other deleting changes (container replacements) for the caller to judge.
 function Assert-PlanSafety($Plan, [string] $AllowedReplacement) {
@@ -263,8 +274,10 @@ function Assert-PlanSafety($Plan, [string] $AllowedReplacement) {
     }
     $before = $target[0].change.before
     $after = $target[0].change.after
-    if ($target[0].type -ne 'docker_container' -or $before['remove_volumes'] -ne $false -or $after['remove_volumes'] -ne $false) {
-        throw "$AllowedReplacement must be a container that keeps its volumes (remove_volumes = false)."
+    if ($target[0].type -ne 'docker_container') { throw "$AllowedReplacement is not a container." }
+    $liveMounts = [int] (Invoke-Docker container inspect --format '{{len .Mounts}}' $before['name'])
+    if (-not (Test-ContainerKeepsVolumes $before $after $liveMounts)) {
+        throw "$AllowedReplacement must be a container that keeps its volumes (remove_volumes = false) or has none."
     }
     $mountsBefore = @($before['mounts'] | ForEach-Object { "$($_.source)=$($_.target)" }) | Sort-Object
     $mountsAfter = @($after['mounts'] | ForEach-Object { "$($_.source)=$($_.target)" }) | Sort-Object
