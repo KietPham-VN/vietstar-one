@@ -6,13 +6,11 @@ use tonic_web::GrpcWebLayer;
 
 mod admission;
 mod application_status;
-mod catalog_services;
 mod convert;
 mod detach;
-mod identity_services;
 mod web_security;
 pub use application_status::application_status;
-pub use catalog_services::{CatalogServices, media_path};
+pub use catalog::{CatalogServices, media_path};
 pub use web_security::{
     Authenticator, CSRF_HEADER, CookieMode, DEVELOPMENT_COOKIE, SECURE_COOKIE, Transport,
     WebSecurity, WebSecurityError,
@@ -30,17 +28,9 @@ pub mod system {
     }
 }
 
-pub mod identity {
-    pub mod v1 {
-        tonic::include_proto!("vietstar.identity.v1");
-    }
-}
+pub mod identity;
 
-pub mod catalog {
-    pub mod v1 {
-        tonic::include_proto!("vietstar.catalog.v1");
-    }
-}
+pub mod catalog;
 
 use catalog::v1::{
     product_service_server::ProductServiceServer,
@@ -205,7 +195,7 @@ pub async fn serve_with(
         .layer(web_security::TransportMarkerLayer)
         // Body limits and upload admission run before any message is buffered.
         .layer(admission::AdmissionLayer::new(
-            catalog_services::MAX_UPLOAD_MESSAGE_BYTES,
+            catalog::MAX_UPLOAD_MESSAGE_BYTES,
             identity.clone(),
         ))
         .layer(GrpcWebLayer::new())
@@ -225,7 +215,7 @@ pub async fn serve_with(
         ))
         .add_optional_service(catalog_service!(
             ProductServiceServer,
-            catalog_services::MAX_UPLOAD_MESSAGE_BYTES
+            catalog::MAX_UPLOAD_MESSAGE_BYTES
         ))
         .add_optional_service(catalog_service!(
             SiteSettingsServiceServer,
