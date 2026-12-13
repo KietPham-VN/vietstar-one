@@ -64,6 +64,7 @@ mod queries;
 mod views;
 
 pub use commands::*;
+pub use domain::Transition;
 pub use maintenance::*;
 pub use queries::*;
 pub use views::*;

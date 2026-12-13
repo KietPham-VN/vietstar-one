@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use vietstar_application::ApplicationError;
+use vietstar_identity::domain::Permission;
 
 /// Images per product; the cover is the first.
 pub const MAX_IMAGES_PER_PRODUCT: usize = 12;
@@ -262,6 +263,47 @@ impl SiteContact {
             map_url,
             zalo_phone,
         })
+    }
+}
+
+/// Product lifecycle: drafts are published (needs a photograph) or
+/// archived; published products return to draft or are archived; archived
+/// products are restored as drafts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transition {
+    Publish,
+    Unpublish,
+    Archive,
+    Restore,
+}
+
+impl Transition {
+    pub(crate) fn permission(self) -> Permission {
+        match self {
+            Self::Publish | Self::Unpublish => Permission::CatalogProductsPublish,
+            Self::Archive | Self::Restore => Permission::CatalogProductsArchive,
+        }
+    }
+
+    pub(crate) fn target(self, from: ProductStatus) -> Option<ProductStatus> {
+        use ProductStatus::*;
+        match (self, from) {
+            (Self::Publish, Draft) => Some(Published),
+            (Self::Unpublish, Published) => Some(Draft),
+            (Self::Archive, Draft | Published) => Some(Archived),
+            (Self::Restore, Archived) => Some(Draft),
+            _ => None,
+        }
+    }
+
+    /// Audit action and outbox event type.
+    pub(crate) fn event(self) -> &'static str {
+        match self {
+            Self::Publish => "catalog.product.published",
+            Self::Unpublish => "catalog.product.unpublished",
+            Self::Archive => "catalog.product.archived",
+            Self::Restore => "catalog.product.restored",
+        }
     }
 }
 
