@@ -1,0 +1,149 @@
+@if (loading()) {
+  <div class="flex min-h-svh items-center justify-center bg-background"><vs-loading-state /></div>
+} @else if (me.isError() || !user()) {
+  <main id="main" class="mx-auto max-w-lg p-8"><vs-error-state [error]="me.error()" (retry)="me.refetch()" /></main>
+} @else {
+  <div class="flex min-h-svh bg-background">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2 focus:text-label-lg focus:shadow-overlay"
+      >Chuyển đến nội dung chính</a
+    >
+    <aside
+      [attr.data-collapsed]="railCollapsed()"
+      class="sticky top-0 hidden h-svh shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-100 ease-out lg:flex"
+      [class.w-sidebar]="!railCollapsed()"
+      [class.w-sidebar-collapsed]="railCollapsed()"
+    >
+      <div class="flex h-topbar shrink-0 items-center border-b border-sidebar-border px-3">
+        <ng-container [ngTemplateOutlet]="brand" [ngTemplateOutletContext]="{ compact: railCollapsed() }" />
+      </div>
+      <nav aria-label="Điều hướng chính" class="flex-1 space-y-5 overflow-y-auto px-2 py-3">
+        <ng-container [ngTemplateOutlet]="navigation" [ngTemplateOutletContext]="{ compact: railCollapsed() }" />
+      </nav>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-3 border-b border-border bg-surface px-3 lg:px-4">
+        <button
+          type="button"
+          class="vs-button vs-button-ghost vs-button-sm w-control-sm px-0!"
+          [attr.aria-label]="toggleLabel()"
+          [title]="toggleLabel()"
+          [attr.aria-expanded]="desktop() ? !collapsed() : false"
+          (click)="toggleSidebar()"
+        >
+          <svg lucidePanelLeft></svg>
+        </button>
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <nav aria-label="Đường dẫn" class="min-w-0 flex-1">
+            <ol class="flex min-w-0 items-center gap-1.5 text-body-sm text-muted">
+              @for (crumb of crumbs(); track $index; let last = $last) {
+                <li class="flex min-w-0 items-center gap-1.5">
+                  @if (crumb.to && !last) {
+                    <a [routerLink]="crumb.to" class="truncate hover:text-foreground hover:underline">{{ crumb.label }}</a>
+                    <span aria-hidden="true">/</span>
+                  } @else {
+                    <span class="truncate text-foreground" aria-current="page">{{ crumb.label }}</span>
+                  }
+                </li>
+              }
+            </ol>
+          </nav>
+          <vs-quick-search [destinations]="destinations()" [actions]="actions()" />
+        </div>
+        <div class="flex items-center gap-1">
+          <!-- Named by its content, so the visible display name is part of it (WCAG 2.5.3). -->
+          <button type="button" class="vs-button vs-button-ghost vs-button-sm gap-2 pr-2 pl-1" [cdkMenuTriggerFor]="userMenu">
+            <span aria-hidden="true" class="inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary text-label-sm text-on-primary">{{
+              initials()
+            }}</span>
+            <span class="hidden max-w-40 truncate md:inline">{{ name() }}</span>
+            <span class="sr-only">Tài khoản</span>
+            <svg lucideChevronDown class="text-muted"></svg>
+          </button>
+        </div>
+      </header>
+      <main id="main" tabindex="-1" class="mx-auto w-full max-w-content-max flex-1 px-4 py-5 focus:outline-none lg:px-6">
+        @if (deniedPermission(); as code) {
+          <vs-permission-denied-state [code]="code" />
+        } @else {
+          <router-outlet />
+        }
+      </main>
+    </div>
+  </div>
+}
+
+<ng-template #userMenu>
+  <div cdkMenu class="w-60 overflow-hidden rounded-md border border-border bg-surface py-1 shadow-overlay">
+    <div class="px-3 py-2">
+      <span class="block truncate text-label-lg text-foreground">{{ name() }}</span>
+      <span class="block truncate font-mono text-mono-sm text-muted">{{ user()?.username }}</span>
+    </div>
+    <div class="my-1 h-px bg-border" role="separator"></div>
+    <a cdkMenuItem routerLink="/profile" class="vs-menu-item"><svg lucideUserRound></svg>Hồ sơ của tôi</a>
+    <a cdkMenuItem routerLink="/sessions" class="vs-menu-item"><svg lucideMonitorSmartphone></svg>Phiên đăng nhập</a>
+    <div class="my-1 h-px bg-border" role="separator"></div>
+    <button cdkMenuItem type="button" class="vs-menu-item w-full" (cdkMenuItemTriggered)="signOut()"><svg lucideLogOut></svg>Đăng xuất</button>
+  </div>
+</ng-template>
+
+<ng-template #brand let-compact="compact">
+  <a routerLink="/dashboard" class="flex min-w-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+    <span aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-sidebar-active font-mono text-label-lg text-sidebar-on-active">V</span>
+    @if (!compact) {
+      <span class="truncate text-headline-sm text-sidebar-strong">Vietstar One</span>
+    } @else {
+      <span class="sr-only">Vietstar One</span>
+    }
+  </a>
+</ng-template>
+
+<ng-template #navigation let-compact="compact">
+  @for (section of sections(); track section.title) {
+    <div class="space-y-0.5">
+      @if (compact) {
+        <div aria-hidden="true" class="mx-2 mb-2 h-px bg-sidebar-border"></div>
+      } @else {
+        <p class="px-2 pb-1 text-label-sm text-sidebar-foreground/80 uppercase">{{ section.title }}</p>
+      }
+      <ul class="space-y-0.5">
+        @for (item of section.items; track item.to) {
+          <li>
+            <a
+              [routerLink]="item.to"
+              routerLinkActive="bg-sidebar-active! text-sidebar-on-active!"
+              ariaCurrentWhenActive="page"
+              [routerLinkActiveOptions]="{ exact: item.to === '/' }"
+              [attr.aria-label]="compact ? item.label : null"
+              [title]="compact ? item.label : ''"
+              (click)="closeDrawer()"
+              class="flex h-9 items-center gap-3 rounded-sm px-2 text-label-lg text-sidebar-foreground transition-colors duration-100 ease-out hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              [class.justify-center]="compact"
+            >
+              <svg [lucideIcon]="item.icon" class="size-4 shrink-0" [strokeWidth]="1.75"></svg>
+              @if (!compact) {
+                <span class="truncate">{{ item.label }}</span>
+              }
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</ng-template>
+
+<ng-template #drawer>
+  <div class="flex h-svh w-[min(280px,calc(100vw-3rem))] flex-col border-r border-sidebar-border bg-sidebar">
+    <div class="flex h-topbar shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-3">
+      <ng-container [ngTemplateOutlet]="brand" [ngTemplateOutletContext]="{ compact: false }" />
+      <button type="button" class="vs-button vs-button-sm px-2! text-sidebar-foreground hover:bg-sidebar-hover" aria-label="Đóng menu điều hướng" (click)="closeDrawer()">
+        <svg lucideX></svg>
+      </button>
+    </div>
+    <nav aria-label="Điều hướng chính" class="flex-1 space-y-5 overflow-y-auto px-2 py-3">
+      <ng-container [ngTemplateOutlet]="navigation" [ngTemplateOutletContext]="{ compact: false }" />
+    </nav>
+  </div>
+</ng-template>

@@ -1,0 +1,8 @@
+export { ProfilePage } from './profile/profile-page'
+export { SessionsPage } from './sessions/sessions-page'
+export { UsersPage } from './users/users-page'
+export { UserCreatePage } from './users/user-create-page'
+export { UserDetailPage } from './users/user-detail-page'
+export { RolesPage } from './roles/roles-page'
+export { RoleEditorPage } from './roles/role-editor-page'
+export { AuditPage } from './audit/audit-page'

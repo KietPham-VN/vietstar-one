@@ -1,0 +1,107 @@
+import { Dialog, type DialogRef } from '@angular/cdk/dialog'
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core'
+import { NzButtonModule } from 'ng-zorro-antd/button'
+import { ErrorAlert } from './alerts'
+
+let nextId = 0
+
+/**
+ * `alertdialog` confirmation for destructive or irreversible actions, with
+ * the command's progress and error. Built on the CDK dialog because NG-ZORRO's
+ * modal is always `role="dialog"`; the CDK gives focus trapping, Escape and
+ * focus restoration. Closing (Escape, "Hủy") emits `closed`; the caller resets
+ * its mutation there, so reopening starts clean. Project extra content.
+ */
+@Component({
+  selector: 'vs-confirm-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [NzButtonModule, ErrorAlert],
+  template: `
+    <ng-template #panel>
+      <div class="w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-border bg-surface shadow-overlay">
+        <div class="space-y-2 px-5 pt-5 pb-4">
+          <h2 [id]="titleId" class="text-headline-sm text-foreground">{{ title() }}</h2>
+          <p [id]="descriptionId" class="text-body-md text-muted">{{ description() }}</p>
+          <ng-content />
+          @if (error() != null) {
+            <vs-error-alert class="mt-3" [error]="error()" />
+          }
+        </div>
+        <div class="flex justify-end gap-2 border-t border-border px-5 py-3">
+          <button nz-button nzSize="small" type="button" (click)="dismiss()">Hủy</button>
+          <button nz-button nzType="primary" nzSize="small" type="button" [nzDanger]="destructive()" [nzLoading]="pending()" (click)="confirm.emit()">
+            {{ confirmLabel() }}
+          </button>
+        </div>
+      </div>
+    </ng-template>
+  `,
+})
+export class ConfirmDialog {
+  private readonly dialog = inject(Dialog)
+  private readonly panel = viewChild.required<TemplateRef<unknown>>('panel')
+  private ref: DialogRef<unknown, unknown> | undefined
+
+  readonly open = input.required<boolean>()
+  readonly title = input.required<string>()
+  readonly description = input.required<string>()
+  readonly confirmLabel = input.required<string>()
+  readonly destructive = input(false)
+  readonly pending = input(false)
+  readonly error = input<unknown>()
+  readonly confirm = output()
+  readonly closed = output()
+
+  protected readonly titleId = `vs-confirm-title-${nextId}`
+  protected readonly descriptionId = `vs-confirm-description-${nextId++}`
+
+  constructor() {
+    effect(() => {
+      const open = this.open()
+      untracked(() => (open ? this.show() : this.hide()))
+    })
+  }
+
+  protected dismiss(): void {
+    if (this.pending()) return
+    this.hide()
+    this.closed.emit()
+  }
+
+  private show(): void {
+    if (this.ref) return
+    const ref = this.dialog.open(this.panel(), {
+      role: 'alertdialog',
+      ariaLabelledBy: this.titleId,
+      ariaDescribedBy: this.descriptionId,
+      ariaModal: true,
+      autoFocus: 'first-tabbable',
+      restoreFocus: true,
+      disableClose: true,
+      backdropClass: 'vs-dialog-backdrop',
+    })
+    ref.keydownEvents.subscribe((event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        this.dismiss()
+      }
+    })
+    ref.backdropClick.subscribe(() => this.dismiss())
+    this.ref = ref
+  }
+
+  private hide(): void {
+    const ref = this.ref
+    this.ref = undefined
+    ref?.close()
+  }
+}
+
+/** What a confirmation is about: `null` while closed. */
+export class ConfirmTarget<T> {
+  private readonly state = signal<T | null>(null)
+  readonly target = this.state.asReadonly()
+  readonly isOpen = () => this.state() !== null
+  open = (next: T) => this.state.set(next)
+  close = () => this.state.set(null)
+}

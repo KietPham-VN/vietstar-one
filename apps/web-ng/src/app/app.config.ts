@@ -4,7 +4,6 @@ import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withNa
 import { provideBrowserTransport } from './core/api/browser-transport'
 import { reloadOnStaleChunk } from './core/routing/chunk-reload'
 import { provideDocumentTitles } from './core/seo/page-title'
-import { provideZorro } from './core/ui-config/zorro'
 import { routes } from './app.routes'
 
 export const appConfig: ApplicationConfig = {
@@ -21,6 +20,5 @@ export const appConfig: ApplicationConfig = {
     provideClientHydration(withEventReplay()),
     provideBrowserTransport(),
     provideDocumentTitles(),
-    provideZorro(),
   ],
 }

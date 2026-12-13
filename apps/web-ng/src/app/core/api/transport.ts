@@ -1,6 +1,4 @@
-import { isMessage } from '@bufbuild/protobuf'
 import { Code, ConnectError, type Interceptor, type Transport } from '@connectrpc/connect'
-import { GetCurrentUserResponseSchema } from '@vietstar/api-client/identity/auth'
 import { recordSessionActivity } from '../session/session-activity'
 import { CSRF_HEADER, type CsrfToken } from './csrf'
 
@@ -11,6 +9,8 @@ import { CSRF_HEADER, type CsrfToken } from './csrf'
  * renderer may call.
  */
 export const PUBLIC_SERVICES: ReadonlySet<string> = new Set(['vietstar.catalog.v1.PublicCatalogService', 'vietstar.system.v1.SystemService'])
+
+const AUTH_SERVICE = 'vietstar.identity.v1.AuthService'
 
 /** Deadline of an ordinary call. */
 export const DEFAULT_TIMEOUT_MS = 15_000
@@ -31,8 +31,10 @@ function createCsrfInterceptor(csrf: CsrfToken): Interceptor {
     const token = csrf.get()
     if (token) req.header.set(CSRF_HEADER, token)
     const res = await next(req)
-    if (!res.stream && isMessage(res.message, GetCurrentUserResponseSchema) && res.message.csrfToken) {
-      csrf.set(res.message.csrfToken)
+    // Matched by name, so the public website's bundle does not carry the identity schemas.
+    if (!res.stream && req.service.typeName === AUTH_SERVICE && req.method.name === 'GetCurrentUser') {
+      const message: object = res.message
+      if ('csrfToken' in message && typeof message.csrfToken === 'string' && message.csrfToken) csrf.set(message.csrfToken)
     }
     return res
   }

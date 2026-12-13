@@ -51,3 +51,17 @@ export const USER_STATUS_FILTERS = {
   active: UserStatus.ACTIVE,
   disabled: UserStatus.DISABLED,
 } as const satisfies Record<UserStatusFilter, UserStatus>
+
+/** NG-ZORRO tag colour (themed from the design tokens) of a user status. */
+export function userStatusColor(status: UserStatus): 'success' | 'warning' | 'error' | 'default' {
+  switch (status) {
+    case UserStatus.ACTIVE:
+      return 'success'
+    case UserStatus.PENDING_ACTIVATION:
+      return 'warning'
+    case UserStatus.DISABLED:
+      return 'error'
+    default:
+      return 'default'
+  }
+}
