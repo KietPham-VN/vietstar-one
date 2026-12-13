@@ -11,15 +11,15 @@ export function describeUserAgent(userAgent: string): { browser: string; os: str
     match(userAgent, /Chrome\/(\d+)/, 'Chrome') ??
     match(userAgent, /Version\/(\d+).*Safari/, 'Safari') ??
     match(userAgent, /^([A-Za-z][\w.-]*)\/(\d+)/, null)
-  const os = /Windows/.test(userAgent)
+  const os = userAgent.includes('Windows')
     ? 'Windows'
-    : /Android/.test(userAgent)
+    : userAgent.includes('Android')
       ? 'Android'
       : /iPhone|iPad|iOS/.test(userAgent)
         ? 'iOS'
         : /Mac OS X|Macintosh/.test(userAgent)
           ? 'macOS'
-          : /Linux/.test(userAgent)
+          : userAgent.includes('Linux')
             ? 'Linux'
             : ''
   if (!browser && !os) return null

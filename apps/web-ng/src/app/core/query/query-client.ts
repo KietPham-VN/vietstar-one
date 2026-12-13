@@ -210,8 +210,8 @@ export class QueryClient {
   }
 
   /** Replaces the cached data of `key`, e.g. with a mutation's response. */
-  setData<T>(key: string, data: T): void {
-    const entry = this.entries.get(key) as QueryEntry<T> | undefined
+  setData(key: string, data: unknown): void {
+    const entry = this.entries.get(key)
     if (!entry) return
     entry.data.set(data)
     entry.error.set(undefined)
@@ -221,8 +221,8 @@ export class QueryClient {
   }
 
   /** The cached data of `key`, if any. */
-  getData<T>(key: string): T | undefined {
-    return (this.entries.get(key) as QueryEntry<T> | undefined)?.data()
+  getData(key: string): unknown {
+    return this.entries.get(key)?.data()
   }
 
   /**

@@ -1,5 +1,6 @@
+import { fromJson } from '@bufbuild/protobuf'
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
-import { ProductCategory, ProductCondition, ProductStatus } from '@vietstar/api-client/catalog'
+import { ProductCategory, ProductCondition, ProductStatus, ProductSummarySchema } from '@vietstar/api-client/catalog'
 import { describe, expect, it } from 'vitest'
 import { categoryLabel, conditionLabel, formatPrice, statusLabel } from '../catalog/catalog'
 import { formatFileSize, formatTimestamp } from './format'
@@ -29,8 +30,10 @@ describe('Vietnamese formatting', () => {
     expect(categoryLabel(ProductCategory.GRINDER)).toBe('Máy xay cà phê')
     expect(conditionLabel(ProductCondition.NEW)).toBe('Mới')
     expect(statusLabel(ProductStatus.PUBLISHED)).toBe('Đang hiển thị')
-    expect(categoryLabel(999 as ProductCategory)).toBe('Chưa phân loại')
-    expect(conditionLabel(999 as ProductCondition)).toBe('Chưa xác định')
-    expect(statusLabel(999 as ProductStatus)).toBe('Không xác định')
+    // A value added to the protocol later arrives as a number the generated enum does not name.
+    const future = fromJson(ProductSummarySchema, { category: 999, condition: 999, status: 999 })
+    expect(categoryLabel(future.category)).toBe('Chưa phân loại')
+    expect(conditionLabel(future.condition)).toBe('Chưa xác định')
+    expect(statusLabel(future.status)).toBe('Không xác định')
   })
 })

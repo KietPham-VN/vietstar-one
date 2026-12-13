@@ -235,7 +235,7 @@ export class ProductEditor {
     <vs-query-state [query]="query">
       <ng-template>
         @if (query.data()?.product; as product) {
-          <vs-product-editor [product]="product" [created]="created()" [tab]="tab()" />
+          <vs-product-editor [product]="product" [created]="isCreated()" [tab]="activeTab()" />
         }
       </ng-template>
     </vs-query-state>
@@ -243,9 +243,9 @@ export class ProductEditor {
 })
 export class ProductEditPage {
   readonly productId = input.required<string>()
-  readonly createdParam = input<string>(undefined, { alias: 'created' })
-  readonly tabParam = input<string>(undefined, { alias: 'tab' })
-  protected readonly created = computed(() => optionalBoolean(this.createdParam()) === true)
-  protected readonly tab = computed(() => optionalEnum(PRODUCT_EDITOR_TABS, this.tabParam()) ?? 'details')
+  readonly created = input<string>()
+  readonly tab = input<string>()
+  protected readonly isCreated = computed(() => optionalBoolean(this.created()) === true)
+  protected readonly activeTab = computed(() => optionalEnum(PRODUCT_EDITOR_TABS, this.tab()) ?? 'details')
   protected readonly query = injectQuery(() => ({ method: ProductService.method.getProduct, input: { productId: this.productId() } }))
 }

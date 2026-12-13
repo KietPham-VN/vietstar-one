@@ -39,5 +39,5 @@ export class IdempotencyKey {
 
 /** Stable fingerprint of a submission (bigint-safe). */
 export function fingerprintOf(values: unknown): string {
-  return JSON.stringify(values, (_, value: unknown) => (typeof value === 'bigint' ? `${value}n` : value))
+  return JSON.stringify(values, (_, value: unknown) => (typeof value === 'bigint' ? `${value.toString()}n` : value))
 }

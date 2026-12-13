@@ -110,7 +110,14 @@ export async function startStubBackend(): Promise<StubBackend> {
   return {
     url: `http://127.0.0.1:${address.port}`,
     headers,
-    fail: (value) => (failing = value),
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    fail: (value) => {
+      failing = value
+    },
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => {
+          resolve()
+        })
+      }),
   }
 }

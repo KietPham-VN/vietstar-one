@@ -15,7 +15,7 @@ export interface SessionExpiryDeps {
    * there after signing in again; `expired` is true when this tab held a
    * session, so the login page can explain why.
    */
-  navigateToLogin: (redirect: string | undefined, expired: boolean) => Promise<unknown> | void
+  navigateToLogin: (redirect: string | undefined, expired: boolean) => Promise<unknown> | undefined
   /** Tells the other tabs that this tab found the session gone. */
   announceExpired?: () => void
 }
@@ -65,7 +65,14 @@ export function createSessionExpiryHandlers({
     })
   }
 
-  return { expired: () => leave(true), signedOutElsewhere: () => leave(false) }
+  return {
+    expired: () => {
+      leave(true)
+    },
+    signedOutElsewhere: () => {
+      leave(false)
+    },
+  }
 }
 
 /** The application's session-expiry handling (see createSessionExpiryHandlers). */
@@ -84,7 +91,9 @@ export class SessionExpiry implements SessionExpiryHandlers {
         queryParams: { redirect, expired: expired || undefined },
         replaceUrl: true,
       }),
-    announceExpired: () => announceSessionEvent('expired'),
+    announceExpired: () => {
+      announceSessionEvent('expired')
+    },
   })
 
   readonly expired = this.handlers.expired

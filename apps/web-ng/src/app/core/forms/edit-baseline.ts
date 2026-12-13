@@ -82,9 +82,7 @@ export class EditBaseline<Values> {
 }
 
 /** The parts of a Signal Forms form an EditBaseline drives. */
-export interface SignalFormLike<Values> {
-  (): { submitting: () => boolean; reset: (value?: Values) => void }
-}
+export type SignalFormLike<Values> = () => { submitting: () => boolean; reset: (value?: Values) => void }
 
 /** An EditBaseline over a Signal Forms model and its writable values. */
 export function signalFormBaseline<Values>(

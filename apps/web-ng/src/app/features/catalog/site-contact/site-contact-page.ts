@@ -17,7 +17,7 @@ import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
-const tooLong = (value: string, limit: number) => ([...value.trim()].length > limit ? `Tối đa ${limit} ký tự.` : undefined)
+const tooLong = (value: string, limit: number) => (Array.from(value.trim()).length > limit ? `Tối đa ${limit} ký tự.` : undefined)
 const PHONE_ERROR = 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -'
 const MAP_ERROR = 'Liên kết phải bắt đầu bằng https:// và không chứa khoảng trắng.'
 
@@ -187,7 +187,9 @@ export class SiteContactForm {
         mapUrl: c.mapUrl,
         zaloPhone: c.zaloPhone,
       }
-      untracked(() => this.baseline.sync(saved, c.version))
+      untracked(() => {
+        this.baseline.sync(saved, c.version)
+      })
     })
   }
 

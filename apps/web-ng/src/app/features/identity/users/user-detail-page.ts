@@ -164,7 +164,7 @@ export class UserHeader {
       <ng-template>
         @if (user(); as user) {
           <vs-user-header [user]="user" />
-          @if (created()) {
+          @if (isCreated()) {
             <nz-alert
               class="mb-4 block"
               nzType="success"
@@ -199,11 +199,11 @@ export class UserHeader {
 export class UserDetailPage {
   private readonly router = inject(Router)
   readonly userId = input.required<string>()
-  readonly createdParam = input<string>(undefined, { alias: 'created' })
-  readonly tabParam = input<string>(undefined, { alias: 'tab' })
-  protected readonly created = computed(() => optionalBoolean(this.createdParam()) === true)
+  readonly created = input<string>()
+  readonly tab = input<string>()
+  protected readonly isCreated = computed(() => optionalBoolean(this.created()) === true)
   protected readonly tabIndex = computed(() =>
-    Math.max(0, USER_DETAIL_TABS.indexOf(optionalEnum(USER_DETAIL_TABS, this.tabParam()) ?? 'profile')),
+    Math.max(0, USER_DETAIL_TABS.indexOf(optionalEnum(USER_DETAIL_TABS, this.tab()) ?? 'profile')),
   )
   protected readonly userQuery = injectQuery(() => ({ method: UserService.method.getUser, input: { userId: this.userId() } }))
   protected readonly user = computed(() => this.userQuery.data()?.user)

@@ -24,7 +24,7 @@ class Spike {
   readonly locked = signal(false)
   readonly values = signal({ name: 'Ban đầu', kind: 'a', active: false })
   readonly model = form(this.values, (path) => {
-    disabled(path.kind, () => this.locked())
+    disabled(path.kind, { when: () => this.locked() })
   })
 }
 
@@ -32,7 +32,7 @@ describe('Signal Forms with NG-ZORRO controls', () => {
   it('binds nz-input, nz-select and nz-checkbox both ways', async () => {
     const fixture = TestBed.createComponent(Spike)
     await fixture.whenStable()
-    const root: HTMLElement = fixture.nativeElement
+    const root = fixture.nativeElement as HTMLElement
     const input = root.querySelector<HTMLInputElement>('#name')
     const checkbox = root.querySelector<HTMLInputElement>('#active input[type="checkbox"]')
     expect(input?.value).toBe('Ban đầu')

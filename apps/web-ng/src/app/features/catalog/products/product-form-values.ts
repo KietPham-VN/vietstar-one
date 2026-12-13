@@ -1,5 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
-import type { Product } from '@vietstar/api-client/catalog'
+import { type Product, ProductCategory, ProductCondition } from '@vietstar/api-client/catalog'
 import type { ProductFieldsSchema } from '@vietstar/api-client/catalog/products'
 import {
   CATEGORY_CODES,
@@ -61,8 +61,8 @@ export function productFields(values: ProductFormValues): MessageInitShape<typeo
     slug: values.slug.trim(),
     brand: values.brand.trim(),
     model: values.model.trim(),
-    category: values.category ? CATEGORY_CODES[values.category] : 0,
-    condition: values.condition ? CONDITION_CODES[values.condition] : 0,
+    category: values.category ? CATEGORY_CODES[values.category] : ProductCategory.UNSPECIFIED,
+    condition: values.condition ? CONDITION_CODES[values.condition] : ProductCondition.UNSPECIFIED,
     summary: values.summary.trim(),
     description: values.description.trim(),
     priceVnd: parsePrice(values.price) ?? undefined,

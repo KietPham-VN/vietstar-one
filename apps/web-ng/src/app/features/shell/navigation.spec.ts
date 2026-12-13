@@ -37,7 +37,7 @@ describe('navigation table', () => {
 
   it('shows ungated destinations to everyone and gated ones with their permission', () => {
     expect(NAV_SECTIONS.map((s) => visible(s.items, none).map((d) => d.to))).toEqual([['/dashboard', '/profile', '/sessions'], ['/'], []])
-    expect(visible(NAV_SECTIONS[2]!.items, holding(P.usersRead)).map((d) => d.to)).toEqual(['/admin/users'])
+    expect(visible(NAV_SECTIONS[2]?.items ?? [], holding(P.usersRead)).map((d) => d.to)).toEqual(['/admin/users'])
   })
 
   it('lists every dashboard link with a hint and every action with a permission', () => {

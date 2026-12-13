@@ -1,5 +1,5 @@
 import { Dialog, type DialogRef } from '@angular/cdk/dialog'
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal, TemplateRef, viewChild } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal, type TemplateRef, viewChild } from '@angular/core'
 import { Router } from '@angular/router'
 import { LucideDynamicIcon, LucidePlus, LucideSearch } from '@lucide/angular'
 import type { Destination } from './navigation'
@@ -68,7 +68,9 @@ function normalize(text: string): string {
               role="option"
               [id]="'quick-search-' + item.id"
               [attr.aria-selected]="index === active()"
+              tabindex="-1"
               (click)="choose(item)"
+              (keydown.enter)="choose(item)"
               (mousemove)="active.set(index)"
               class="flex h-9 cursor-pointer items-center gap-2 rounded-sm px-2 text-body-md text-foreground"
               [class.bg-surface-subtle]="index === active()"
@@ -92,7 +94,7 @@ export class QuickSearch {
   private readonly dialog = inject(Dialog)
   private readonly router = inject(Router)
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel')
-  private ref: DialogRef<unknown, unknown> | undefined
+  private ref: DialogRef | undefined
 
   readonly destinations = input.required<readonly Destination[]>()
   readonly actions = input.required<readonly { id: string; to: string; label: string }[]>()

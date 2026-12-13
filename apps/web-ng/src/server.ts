@@ -35,7 +35,10 @@ app.use((req, res, next) => {
   angularApp
     .handle(req)
     .then((response) => {
-      if (!response) return next()
+      if (!response) {
+        next()
+        return
+      }
       // Rendered pages carry live catalog data: never cache them in shared caches.
       res.setHeader('Cache-Control', 'no-cache')
       res.setHeader('X-Content-Type-Options', 'nosniff')

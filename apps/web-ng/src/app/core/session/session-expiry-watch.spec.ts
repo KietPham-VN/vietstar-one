@@ -58,7 +58,9 @@ describe('session expiry watch', () => {
     const { check, stop } = watch()
     const otherTab = new BroadcastChannel('vietstar.session')
     otherTab.postMessage({ type: 'expired' })
-    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => {
+      expect(check).toHaveBeenCalledTimes(1)
+    })
     otherTab.close()
     stop()
   })

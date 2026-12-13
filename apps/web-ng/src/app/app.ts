@@ -15,6 +15,10 @@ export class App {
     if (!isPlatformBrowser(inject(PLATFORM_ID))) return
     // Another tab signed out on purpose: leave the staff pages here too.
     const injector = inject(Injector)
-    inject(DestroyRef).onDestroy(listenForSessionEvent('signed-out', () => injector.get(SessionExpiry).signedOutElsewhere()))
+    inject(DestroyRef).onDestroy(
+      listenForSessionEvent('signed-out', () => {
+        injector.get(SessionExpiry).signedOutElsewhere()
+      }),
+    )
   }
 }

@@ -18,7 +18,7 @@ export const PRODUCT_LIMITS = {
   specValue: 300,
 } as const
 
-const length = (value: string) => [...value].length
+const length = (value: string) => Array.from(value).length
 
 /** Too long after trimming, or blank when `required`. */
 export function lengthError(value: string, max: number, required = false): string | undefined {

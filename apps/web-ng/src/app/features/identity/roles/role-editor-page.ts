@@ -197,7 +197,7 @@ export class RoleForm {
 
   protected readonly values = signal<RoleValues>({ name: '', description: '', permissionCodes: [] })
   protected readonly model = form(this.values, (path) => {
-    readonly(path, () => this.readOnly())
+    readonly(path, { when: () => this.readOnly() })
     validate(path.name, ({ value }) => message(requiredError(value())))
   })
   protected readonly baseline = signalFormBaseline(this.values, this.model)
@@ -206,12 +206,12 @@ export class RoleForm {
   constructor() {
     effect(() => {
       const role = this.role()
-      untracked(() =>
+      untracked(() => {
         this.baseline.sync(
           { name: role?.name ?? '', description: role?.description ?? '', permissionCodes: role ? [...role.permissionCodes] : [] },
           role?.version ?? 0n,
-        ),
-      )
+        )
+      })
     })
   }
 

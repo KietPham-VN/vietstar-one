@@ -73,7 +73,13 @@ import { productStatusColor } from './store-product'
           (ngModelChange)="draftQ.set($event)"
         />
         <label for="products-status" class="sr-only">Lọc theo trạng thái</label>
-        <nz-select nzId="products-status" name="status" class="w-44" [ngModel]="status() ?? ''" (ngModelChange)="apply({ status: $event })">
+        <nz-select
+          nzId="products-status"
+          name="status"
+          class="w-44"
+          [ngModel]="statusFilter() ?? ''"
+          (ngModelChange)="apply({ status: $event })"
+        >
           <nz-option nzValue="" nzLabel="Trạng thái: Tất cả" />
           @for (code of statusList; track code) {
             <nz-option [nzValue]="code" [nzLabel]="statusText(statusCodes[code])" />
@@ -84,7 +90,7 @@ import { productStatusColor } from './store-product'
           nzId="products-category"
           name="category"
           class="w-52"
-          [ngModel]="category() ?? ''"
+          [ngModel]="categoryFilter() ?? ''"
           (ngModelChange)="apply({ category: $event })"
         >
           <nz-option nzValue="" nzLabel="Nhóm sản phẩm: Tất cả" />
@@ -163,14 +169,14 @@ import { productStatusColor } from './store-product'
 export class ProductsAdminPage {
   private readonly router = inject(Router)
   protected readonly P = P
-  readonly qParam = input<string>(undefined, { alias: 'q' })
-  readonly statusParam = input<string>(undefined, { alias: 'status' })
-  readonly categoryParam = input<string>(undefined, { alias: 'category' })
-  protected readonly q = computed(() => optionalString(this.qParam(), 100)?.trim() || undefined)
-  protected readonly status = computed(() => optionalEnum(STATUS_LIST, this.statusParam()))
-  protected readonly category = computed(() => optionalEnum(CATEGORY_LIST, this.categoryParam()))
-  protected readonly filtered = computed(() => Boolean(this.q() || this.status() || this.category()))
-  protected readonly draftQ = linkedSignal(() => this.q() ?? '')
+  readonly q = input<string>()
+  readonly status = input<string>()
+  readonly category = input<string>()
+  protected readonly search = computed(() => optionalString(this.q(), 100)?.trim() || undefined)
+  protected readonly statusFilter = computed(() => optionalEnum(STATUS_LIST, this.status()))
+  protected readonly categoryFilter = computed(() => optionalEnum(CATEGORY_LIST, this.category()))
+  protected readonly filtered = computed(() => Boolean(this.search() || this.statusFilter() || this.categoryFilter()))
+  protected readonly draftQ = linkedSignal(() => this.search() ?? '')
   protected readonly pageSize = signal(25)
   protected readonly statusList = STATUS_LIST
   protected readonly categoryList = CATEGORY_LIST
@@ -182,14 +188,14 @@ export class ProductsAdminPage {
   protected readonly price = formatPrice
 
   protected readonly products = injectInfiniteQuery(() => {
-    const status = this.status()
-    const category = this.category()
+    const status = this.statusFilter()
+    const category = this.categoryFilter()
     return {
       method: ProductService.method.listProducts,
       input: {
         pageSize: this.pageSize(),
         pageToken: '',
-        search: this.q() ?? '',
+        search: this.search() ?? '',
         status: status ? STATUS_CODES[status] : ProductStatus.UNSPECIFIED,
         category: category ? CATEGORY_CODES[category] : ProductCategory.UNSPECIFIED,
       },
@@ -197,12 +203,17 @@ export class ProductsAdminPage {
       getNextPageParam: (last) => last.nextPageToken || undefined,
     }
   })
-  protected readonly pages = cursorPagesFor(this.products, () => [this.q(), this.status(), this.category(), this.pageSize()])
+  protected readonly pages = cursorPagesFor(this.products, () => [
+    this.search(),
+    this.statusFilter(),
+    this.categoryFilter(),
+    this.pageSize(),
+  ])
   protected readonly rows = computed(() => this.pages.page()?.products ?? [])
 
   protected apply(change: { status?: string; category?: string } = {}): void {
-    const status = 'status' in change ? optionalEnum(STATUS_LIST, change.status) : this.status()
-    const category = 'category' in change ? optionalEnum(CATEGORY_LIST, change.category) : this.category()
+    const status = 'status' in change ? optionalEnum(STATUS_LIST, change.status) : this.statusFilter()
+    const category = 'category' in change ? optionalEnum(CATEGORY_LIST, change.category) : this.categoryFilter()
     void this.router.navigate(['/admin/products'], { queryParams: definedOnly({ q: this.draftQ().trim() || undefined, status, category }) })
   }
 }

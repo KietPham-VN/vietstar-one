@@ -1,5 +1,16 @@
 import { Dialog, type DialogRef } from '@angular/cdk/dialog'
-import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  type TemplateRef,
+  untracked,
+  viewChild,
+} from '@angular/core'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { ErrorAlert } from './alerts'
 
@@ -23,7 +34,7 @@ let nextId = 0
           <h2 [id]="titleId" class="text-headline-sm text-foreground">{{ title() }}</h2>
           <p [id]="descriptionId" class="text-body-md text-muted">{{ description() }}</p>
           <ng-content />
-          @if (error() != null) {
+          @if (error() !== undefined && error() !== null) {
             <vs-error-alert class="mt-3" [error]="error()" />
           }
         </div>
@@ -48,7 +59,7 @@ let nextId = 0
 export class ConfirmDialog {
   private readonly dialog = inject(Dialog)
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel')
-  private ref: DialogRef<unknown, unknown> | undefined
+  private ref: DialogRef | undefined
 
   readonly open = input.required<boolean>()
   readonly title = input.required<string>()
@@ -66,7 +77,10 @@ export class ConfirmDialog {
   constructor() {
     effect(() => {
       const open = this.open()
-      untracked(() => (open ? this.show() : this.hide()))
+      untracked(() => {
+        if (open) this.show()
+        else this.hide()
+      })
     })
   }
 
@@ -94,7 +108,9 @@ export class ConfirmDialog {
         this.dismiss()
       }
     })
-    ref.backdropClick.subscribe(() => this.dismiss())
+    ref.backdropClick.subscribe(() => {
+      this.dismiss()
+    })
     this.ref = ref
   }
 
@@ -110,6 +126,10 @@ export class ConfirmTarget<T> {
   private readonly state = signal<T | null>(null)
   readonly target = this.state.asReadonly()
   readonly isOpen = () => this.state() !== null
-  open = (next: T) => this.state.set(next)
-  close = () => this.state.set(null)
+  open = (next: T) => {
+    this.state.set(next)
+  }
+  close = () => {
+    this.state.set(null)
+  }
 }

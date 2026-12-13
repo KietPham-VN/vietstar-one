@@ -13,7 +13,7 @@ import { createAppInterceptors, publicOnlyInterceptor } from './transport'
 
 function setup(onUnauthenticated = vi.fn()) {
   const csrf = new CsrfToken()
-  const seen: Array<{ method: string; csrf: string | null }> = []
+  const seen: { method: string; csrf: string | null }[] = []
   let signedIn = false
   const transport = createRouterTransport(
     (router) => {
@@ -46,6 +46,16 @@ function setup(onUnauthenticated = vi.fn()) {
   }
 }
 
+/** Every key and value held in `storage`, as one string. */
+function storedText(storage: Storage): string {
+  let text = ''
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index) ?? ''
+    text += `${key}=${storage.getItem(key) ?? ''};`
+  }
+  return text
+}
+
 describe('CSRF interceptor', () => {
   it('sends no CSRF header before the session is known and the returned token on every call after it', async () => {
     const { seen, auth, system, signIn } = setup()
@@ -74,8 +84,8 @@ describe('CSRF interceptor', () => {
     const { auth, signIn } = setup()
     signIn()
     await auth.getCurrentUser({})
-    expect(JSON.stringify({ ...localStorage })).not.toContain('csrf-1')
-    expect(JSON.stringify({ ...sessionStorage })).not.toContain('csrf-1')
+    expect(storedText(localStorage)).not.toContain('csrf-1')
+    expect(storedText(sessionStorage)).not.toContain('csrf-1')
   })
 })
 
@@ -107,7 +117,9 @@ describe('session expiry interceptor', () => {
 })
 
 describe('session activity interceptor', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+  })
 
   it('records activity only for calls answered while the tab holds a session', async () => {
     const { auth, system, signIn } = setup()

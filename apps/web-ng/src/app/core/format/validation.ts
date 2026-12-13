@@ -53,7 +53,7 @@ export function isContactEmail(raw: string): boolean {
   return (
     at > 0 &&
     value.slice(at + 1).includes('.') &&
-    [...value].length <= 254 &&
+    Array.from(value).length <= 254 &&
     !WHITESPACE.test(value) &&
     !CONTROL.test(value) &&
     !NOT_PRINTABLE_ASCII.test(value)
@@ -82,7 +82,7 @@ export function isContactPhone(raw: string): boolean {
 export function isMapUrl(raw: string): boolean {
   const value = raw.trim()
   if (!value) return true
-  return value.startsWith('https://') && [...value].length <= 500 && !WHITESPACE.test(value) && !CONTROL.test(value)
+  return value.startsWith('https://') && Array.from(value).length <= 500 && !WHITESPACE.test(value) && !CONTROL.test(value)
 }
 
 export function emailError(value: string): string | undefined {

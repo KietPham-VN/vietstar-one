@@ -20,7 +20,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, LucidePlus, LucideTrash, NzButtonModule, NzInputModule, ChangedElsewhereAlert, FormFieldFrame, Panel],
   template: `
-    <form novalidate class="block space-y-4" (submit)="$event.preventDefault(); save()">
+    <form novalidate class="block space-y-4" (submit)="$event.preventDefault(); submitForm()">
       <ng-content select="[vsError]" />
       <vs-changed-elsewhere-alert [baseline]="baseline" />
       <vs-panel title="Thông tin">
@@ -182,7 +182,7 @@ export class ProductForm {
   readonly submitLabel = input.required<string>()
   readonly submittingLabel = input.required<string>()
   /** Receives the version the edits are based on (see EditBaseline). */
-  readonly save$ = input.required<(values: ProductFormValues, expectedVersion: bigint) => Promise<void>>({ alias: 'save' })
+  readonly save = input.required<(values: ProductFormValues, expectedVersion: bigint) => Promise<void>>()
 
   protected readonly limits = PRODUCT_LIMITS
   protected readonly categories = CATEGORY_LIST
@@ -199,7 +199,7 @@ export class ProductForm {
 
   protected readonly values = signal<ProductFormValues>(EMPTY_PRODUCT)
   protected readonly model = form(this.values, (path) => {
-    disabled(path, () => this.disabled())
+    disabled(path, { when: () => this.disabled() })
     // maxLength also sets the controls' maxlength attribute; the server counts characters again.
     maxLength(path.name, PRODUCT_LIMITS.name)
     maxLength(path.slug, PRODUCT_LIMITS.slug)
@@ -261,10 +261,10 @@ export class ProductForm {
     this.model.specifications().markAsDirty()
   }
 
-  protected save(): void {
+  protected submitForm(): void {
     const expectedVersion = this.baseline.version()
     void submit(this.model, async () => {
-      await this.save$()(this.values(), expectedVersion)
+      await this.save()(this.values(), expectedVersion)
       return undefined
     })
   }

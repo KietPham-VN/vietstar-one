@@ -39,7 +39,7 @@ export function priceLabel(price: bigint | undefined): string {
   let grouped = ''
   for (let index = 0; index < digits.length; index++) {
     if (index > 0 && (digits.length - index) % 3 === 0) grouped += '.'
-    grouped += digits[index]
+    grouped += digits.charAt(index)
   }
   return `${price < 0n ? '-' : ''}${grouped} ₫`
 }

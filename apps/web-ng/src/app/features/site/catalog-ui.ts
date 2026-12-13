@@ -24,12 +24,12 @@ import { categoryLabel, conditionLabel, formatPrice, imageSrcSet, paragraphs, te
 })
 export class NoPhoto {}
 
-/** Catalog grid item; the whole card links to the product page. Render inside a `<ul>`. */
+/** Catalog grid item; the whole card links to the product page. Render inside an `<li>`. */
 @Component({
-  selector: 'li[vsProductCard]',
+  selector: 'vs-product-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, NoPhoto],
-  host: { class: 'min-w-0' },
+  host: { class: 'block h-full min-w-0' },
   template: `
     @let item = product();
     <a
@@ -63,7 +63,7 @@ export class NoPhoto {}
   `,
 })
 export class ProductCard {
-  readonly product = input.required<ProductSummary>({ alias: 'vsProductCard' })
+  readonly product = input.required<ProductSummary>()
   protected readonly brandModel = computed(() => [this.product().brand, this.product().model].filter(Boolean).join(' · '))
   protected readonly category = computed(() => categoryLabel(this.product().category))
   protected readonly condition = computed(() => conditionLabel(this.product().condition))

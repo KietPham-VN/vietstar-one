@@ -37,7 +37,9 @@ export function listenForSessionEvent(event: SessionEvent, handler: () => void):
     if (isSessionMessage(message.data) && message.data.type === event) handler()
   }
   current.addEventListener('message', listener)
-  return () => current.removeEventListener('message', listener)
+  return () => {
+    current.removeEventListener('message', listener)
+  }
 }
 
 /** Announces `event` from this tab to the others. */

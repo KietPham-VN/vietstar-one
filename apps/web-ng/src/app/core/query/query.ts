@@ -211,7 +211,9 @@ export function injectInfiniteQuery<I extends DescMessage, O extends DescMessage
   effect(
     () => {
       entry()
-      untracked(() => nextError.set(undefined))
+      untracked(() => {
+        nextError.set(undefined)
+      })
     },
     { injector: resolved },
   )

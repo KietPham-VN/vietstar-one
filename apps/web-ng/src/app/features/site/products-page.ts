@@ -3,14 +3,7 @@ import { Router, RouterLink } from '@angular/router'
 import { LucideSearch, LucideX } from '@lucide/angular'
 import { ProductCategory, ProductCondition } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import {
-  CATEGORY_KEYS,
-  CATEGORY_LABELS,
-  type CategoryCode,
-  CONDITION_KEYS,
-  CONDITION_LABELS,
-  type ConditionCode,
-} from '../../core/catalog/catalog-codes'
+import { CATEGORY_KEYS, CATEGORY_LABELS, CONDITION_KEYS, CONDITION_LABELS } from '../../core/catalog/catalog-codes'
 import { CATEGORY_CODES, CONDITION_CODES } from '../../core/catalog/catalog'
 import { injectInfiniteQuery } from '../../core/query/query'
 import { definedOnly, optionalEnum, optionalString } from '../../core/routing/search-params'
@@ -51,12 +44,12 @@ const SEARCH_MAX = 100
           <select
             id="catalog-category"
             class="vs-native-select w-52"
-            [value]="category() ?? ''"
+            [value]="categoryFilter() ?? ''"
             (change)="apply({ category: $any($event.target).value })"
           >
             <option value="">Tất cả nhóm</option>
             @for (code of categoryKeys; track code) {
-              <option [value]="code" [selected]="code === category()">{{ categoryLabels[code] }}</option>
+              <option [value]="code" [selected]="code === categoryFilter()">{{ categoryLabels[code] }}</option>
             }
           </select>
         </div>
@@ -65,12 +58,12 @@ const SEARCH_MAX = 100
           <select
             id="catalog-condition"
             class="vs-native-select w-44"
-            [value]="condition() ?? ''"
+            [value]="conditionFilter() ?? ''"
             (change)="apply({ condition: $any($event.target).value })"
           >
             <option value="">Mọi tình trạng</option>
             @for (code of conditionKeys; track code) {
-              <option [value]="code" [selected]="code === condition()">{{ conditionLabels[code] }}</option>
+              <option [value]="code" [selected]="code === conditionFilter()">{{ conditionLabels[code] }}</option>
             }
           </select>
         </div>
@@ -101,7 +94,7 @@ const SEARCH_MAX = 100
       <div class="space-y-6">
         <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           @for (product of items(); track product.id) {
-            <li [vsProductCard]="product"></li>
+            <li class="min-w-0"><vs-product-card [product]="product" /></li>
           }
         </ul>
         @if (products.fetchNextPageError() !== undefined) {
@@ -133,13 +126,13 @@ export class ProductsPage {
   private readonly router = inject(Router)
   /** Query parameters, bound by the router. */
   readonly q = input<string>()
-  readonly categoryParam = input<string>(undefined, { alias: 'category' })
-  readonly conditionParam = input<string>(undefined, { alias: 'condition' })
+  readonly category = input<string>()
+  readonly condition = input<string>()
 
   protected readonly search = computed(() => optionalString(this.q(), SEARCH_MAX)?.trim() || undefined)
-  protected readonly category = computed(() => optionalEnum(CATEGORY_KEYS, this.categoryParam()))
-  protected readonly condition = computed(() => optionalEnum(CONDITION_KEYS, this.conditionParam()))
-  protected readonly filtered = computed(() => Boolean(this.search() || this.category() || this.condition()))
+  protected readonly categoryFilter = computed(() => optionalEnum(CATEGORY_KEYS, this.category()))
+  protected readonly conditionFilter = computed(() => optionalEnum(CONDITION_KEYS, this.condition()))
+  protected readonly filtered = computed(() => Boolean(this.search() || this.categoryFilter() || this.conditionFilter()))
   /** The search box's text until submitted; follows the address bar. */
   protected readonly draftQ = linkedSignal(() => this.search() ?? '')
 
@@ -150,8 +143,8 @@ export class ProductsPage {
   protected readonly searchMax = SEARCH_MAX
 
   protected readonly products = injectInfiniteQuery(() => {
-    const category = this.category()
-    const condition = this.condition()
+    const category = this.categoryFilter()
+    const condition = this.conditionFilter()
     return {
       method: PublicCatalogService.method.listPublishedProducts,
       input: {
@@ -175,18 +168,18 @@ export class ProductsPage {
     effect(() => {
       if (this.products.isError() || this.siteContact.isError()) setStatus(503)
       // Searches are not indexed; a category is its own page.
-      meta.apply(productsMeta(this.siteContact.data()?.contact, this.category(), Boolean(this.search() || this.condition())))
+      meta.apply(productsMeta(this.siteContact.data()?.contact, this.categoryFilter(), Boolean(this.search() || this.conditionFilter())))
     })
   }
 
   protected apply(change: { category?: string; condition?: string } = {}): void {
-    const category = 'category' in change ? optionalEnum(CATEGORY_KEYS, change.category) : this.category()
-    const condition = 'condition' in change ? optionalEnum(CONDITION_KEYS, change.condition) : this.condition()
+    const category = 'category' in change ? optionalEnum(CATEGORY_KEYS, change.category) : this.categoryFilter()
+    const condition = 'condition' in change ? optionalEnum(CONDITION_KEYS, change.condition) : this.conditionFilter()
     void this.router.navigate(['/products'], {
       queryParams: definedOnly({
         q: this.draftQ().trim() || undefined,
-        category: category as CategoryCode | undefined,
-        condition: condition as ConditionCode | undefined,
+        category: category,
+        condition: condition,
       }),
     })
   }

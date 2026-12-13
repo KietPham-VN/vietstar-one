@@ -3,7 +3,7 @@ import {
   Component,
   computed,
   effect,
-  ElementRef,
+  type ElementRef,
   inject,
   input,
   signal,
@@ -132,7 +132,7 @@ export class PhotoUploadForm {
     this.busy.set(true)
     const product = this.product()
     const altText = this.altText().trim()
-    const fingerprint = `${product.id}|${product.version}|${file.name}|${file.size}|${file.lastModified}|${altText}`
+    const fingerprint = `${product.id}|${product.version.toString()}|${file.name}|${file.size}|${file.lastModified}|${altText}`
     try {
       const response = await this.idempotency.run(fingerprint, async (idempotencyKey) =>
         this.upload.mutate(
@@ -197,7 +197,9 @@ export class AltTextForm {
     // A new saved caption (or another image) replaces the edit, as the legacy form's key did.
     effect(() => {
       const altText = this.image().altText
-      untracked(() => this.value.set(altText))
+      untracked(() => {
+        this.value.set(altText)
+      })
     })
   }
 

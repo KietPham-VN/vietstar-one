@@ -52,7 +52,7 @@ const PAGE_SIZE = 50
           (ngModelChange)="draft.set($event)"
         />
         <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
-        @if (resourceId()) {
+        @if (resource()) {
           <a nz-button nzType="text" routerLink="/admin/audit"><svg lucideX class="size-4" aria-hidden="true"></svg>Xóa bộ lọc</a>
         }
         @if (records.data()) {
@@ -116,17 +116,17 @@ const PAGE_SIZE = 50
 })
 export class AuditPage {
   private readonly router = inject(Router)
-  readonly resourceIdParam = input<string>(undefined, { alias: 'resourceId' })
-  protected readonly resourceId = computed(() => optionalString(this.resourceIdParam(), 200)?.trim() || undefined)
-  protected readonly draft = linkedSignal(() => this.resourceId() ?? '')
+  readonly resourceId = input<string>()
+  protected readonly resource = computed(() => optionalString(this.resourceId(), 200)?.trim() || undefined)
+  protected readonly draft = linkedSignal(() => this.resource() ?? '')
   protected readonly pageSize = PAGE_SIZE
   protected readonly records = injectInfiniteQuery(() => ({
     method: AuditService.method.listAuditRecords,
-    input: { pageSize: PAGE_SIZE, pageToken: '', resourceId: this.resourceId() ?? '' },
+    input: { pageSize: PAGE_SIZE, pageToken: '', resourceId: this.resource() ?? '' },
     pageParamKey: 'pageToken',
     getNextPageParam: (last) => last.nextPageToken || undefined,
   }))
-  protected readonly pages = cursorPagesFor(this.records, () => this.resourceId())
+  protected readonly pages = cursorPagesFor(this.records, () => this.resource())
   protected readonly rows = computed(() => this.pages.page()?.records ?? [])
 
   protected apply(): void {

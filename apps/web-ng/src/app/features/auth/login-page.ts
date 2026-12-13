@@ -25,7 +25,7 @@ import { SessionExpiredBanner } from '../../shared/ui/states'
         >
         <span class="text-headline-sm text-foreground">Vietstar One</span>
       </div>
-      @if (expired()) {
+      @if (isExpired()) {
         <vs-session-expired-banner />
       }
       <h1 class="text-headline-md text-foreground">Đăng nhập</h1>
@@ -41,15 +41,17 @@ import { SessionExpiredBanner } from '../../shared/ui/states'
 })
 export class LoginPage {
   readonly redirect = input<string>()
-  readonly expiredParam = input<string>(undefined, { alias: 'expired' })
-  protected readonly expired = computed(() => optionalBoolean(this.expiredParam()) === true)
+  readonly expired = input<string>()
+  protected readonly isExpired = computed(() => optionalBoolean(this.expired()) === true)
   protected readonly target = computed(() => signInUrl(optionalString(this.redirect())))
 
   constructor() {
     const auth = inject(AuthFlow)
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
       // Inputs are bound before the first change detection; read them then.
-      queueMicrotask(() => auth.signIn(optionalString(this.redirect())))
+      queueMicrotask(() => {
+        auth.signIn(optionalString(this.redirect()))
+      })
     }
   }
 }

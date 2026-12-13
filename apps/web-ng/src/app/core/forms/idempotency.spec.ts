@@ -9,10 +9,9 @@ function keys() {
   const attempt = new IdempotencyKey()
   const send = (fingerprint: string, outcome: 'ok' | Code) =>
     attempt
-      .run(fingerprint, async (key) => {
+      .run(fingerprint, (key) => {
         sent.push(key)
-        if (outcome !== 'ok') throw new ConnectError('failed', outcome)
-        return key
+        return outcome === 'ok' ? Promise.resolve(key) : Promise.reject(new ConnectError('failed', outcome))
       })
       .catch(() => undefined)
   return { sent, send }
@@ -43,11 +42,7 @@ describe('IdempotencyKey', () => {
 
   it('passes the result and the error through', async () => {
     const attempt = new IdempotencyKey()
-    await expect(attempt.run('a', async () => 7)).resolves.toBe(7)
-    await expect(
-      attempt.run('a', async () => {
-        throw new ConnectError('denied', Code.PermissionDenied)
-      }),
-    ).rejects.toThrow('denied')
+    await expect(attempt.run('a', () => Promise.resolve(7))).resolves.toBe(7)
+    await expect(attempt.run('a', () => Promise.reject(new ConnectError('denied', Code.PermissionDenied)))).rejects.toThrow('denied')
   })
 })

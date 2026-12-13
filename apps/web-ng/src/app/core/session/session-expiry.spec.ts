@@ -24,7 +24,11 @@ const waitFor = async (check: () => void, timeout = 2_000) => {
 
 function handlersAt(href: string, csrfToken?: string, overrides: { navigateToLogin?: Mock<NavigateToLogin> } = {}) {
   const cache = new Map([['secret', 'cached']])
-  const queryClient = { clear: () => cache.clear() }
+  const queryClient = {
+    clear: () => {
+      cache.clear()
+    },
+  }
   const csrf = new CsrfToken()
   if (csrfToken) csrf.set(csrfToken)
   const navigateToLogin = overrides.navigateToLogin ?? vi.fn<NavigateToLogin>()
@@ -105,10 +109,14 @@ describe('session events between tabs', () => {
     const otherTab = new BroadcastChannel('vietstar.session')
     otherTab.postMessage({ type: 'signed-out' })
     otherTab.postMessage({ type: 'something-else' })
-    await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1))
+    await waitFor(() => {
+      expect(onSignedOut).toHaveBeenCalledTimes(1)
+    })
     expect(onExpired).not.toHaveBeenCalled()
     otherTab.postMessage({ type: 'expired' })
-    await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1))
+    await waitFor(() => {
+      expect(onExpired).toHaveBeenCalledTimes(1)
+    })
     expect(onSignedOut).toHaveBeenCalledTimes(1)
     otherTab.close()
     stopSignedOut()
@@ -119,7 +127,9 @@ describe('session events between tabs', () => {
     const onSignedOut = vi.fn()
     const stop = listenForSessionEvent('signed-out', onSignedOut)
     const otherTab = new BroadcastChannel('vietstar.session')
-    const received = new Promise<MessageEvent>((resolve) => otherTab.addEventListener('message', resolve, { once: true }))
+    const received = new Promise<MessageEvent>((resolve) => {
+      otherTab.addEventListener('message', resolve, { once: true })
+    })
     announceSessionEvent('signed-out')
     expect((await received).data).toEqual({ type: 'signed-out' })
     expect(onSignedOut).not.toHaveBeenCalled()

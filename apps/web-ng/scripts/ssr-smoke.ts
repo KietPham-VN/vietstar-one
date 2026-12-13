@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import type { StubBackend } from './ssr-stub-backend.ts'
 
 const root = join(import.meta.dirname, '..')
 const outDir = join(root, 'out-tsc', 'smoke')
@@ -22,7 +23,7 @@ await build({
   outfile: stubFile,
   logLevel: 'error',
 })
-const { startStubBackend } = (await import(pathToFileURL(stubFile).href)) as typeof import('./ssr-stub-backend.ts')
+const { startStubBackend } = (await import(pathToFileURL(stubFile).href)) as { startStubBackend: () => Promise<StubBackend> }
 
 const PUBLIC_URL = 'https://vietstar.example'
 const failures: string[] = []
@@ -85,11 +86,11 @@ try {
   check('/ status', home.status === 200, String(home.status))
   check('/ title', home.title === 'Vietstar Test – Thiết bị pha chế cà phê', home.title)
   check('/ canonical', home.canonical === `${PUBLIC_URL}/`, home.canonical)
-  check('/ og:image', home.meta('property', 'og:image') === `${PUBLIC_URL}${'/media/catalog/0190a000-0000-7000-8000-000000000001/display'}`)
+  check('/ og:image', home.meta('property', 'og:image') === `${PUBLIC_URL}/media/catalog/0190a000-0000-7000-8000-000000000001/display`)
   check('/ og:site_name', home.meta('property', 'og:site_name') === 'Vietstar Test')
   check(
     '/ Organization JSON-LD',
-    home.jsonLd.some((data) => data['@type'] === 'Organization' && data['address'] === '12 Nguyễn Huệ, Quận 1, TP.HCM'),
+    home.jsonLd.some((data) => data['@type'] === 'Organization' && data.address === '12 Nguyễn Huệ, Quận 1, TP.HCM'),
   )
   check('/ body', home.body.includes('Thiết bị pha chế cà phê cho quán và doanh nghiệp') && home.body.includes('Máy xay Mahlkönig EK43'))
   check('/ hydration state', home.body.includes('id="ng-state"'))
@@ -118,12 +119,10 @@ try {
     description,
   )
   const ld = product.jsonLd.find((data) => data['@type'] === 'Product')
-  const offers = ld?.['offers'] as Record<string, unknown> | undefined
+  const offers = ld?.offers as Record<string, unknown> | undefined
   check(
     '/products/:slug Product JSON-LD',
-    offers?.['priceCurrency'] === 'VND' &&
-      offers['price'] === 45000000 &&
-      offers['itemCondition'] === 'https://schema.org/RefurbishedCondition',
+    offers?.priceCurrency === 'VND' && offers.price === 45000000 && offers.itemCondition === 'https://schema.org/RefurbishedCondition',
   )
   check(
     '/products/:slug BreadcrumbList',

@@ -97,7 +97,7 @@ export class UserProfile {
 
   private readonly values = signal({ email: '', displayName: '' })
   protected readonly model = form(this.values, (path) => {
-    readonly(path, () => this.readOnly())
+    readonly(path, { when: () => this.readOnly() })
     validate(path.displayName, ({ value }) => message(requiredError(value())))
     validate(path.email, ({ value }) => message(emailError(value())))
   })
@@ -110,7 +110,9 @@ export class UserProfile {
   constructor() {
     effect(() => {
       const user = this.user()
-      untracked(() => this.baseline.sync({ email: user.email, displayName: user.displayName }, user.version))
+      untracked(() => {
+        this.baseline.sync({ email: user.email, displayName: user.displayName }, user.version)
+      })
     })
   }
 

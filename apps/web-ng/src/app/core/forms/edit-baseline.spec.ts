@@ -8,20 +8,31 @@ import { EditBaseline } from './edit-baseline'
 function editor(name: string, version: bigint) {
   const values = signal({ name })
   const submitting = signal(false)
-  const submitted: Array<{ name: string; expectedVersion: bigint }> = []
+  const submitted: { name: string; expectedVersion: bigint }[] = []
   const baseline = new EditBaseline<{ name: string }>({
     values,
     submitting,
-    reset: (next) => values.set(next),
+    reset: (next) => {
+      values.set(next)
+    },
   })
   baseline.sync({ name }, version)
-  const save = async (onSave?: () => void) => {
+  const save = (onSave?: () => void): Promise<void> => {
     submitting.set(true)
     submitted.push({ name: values().name, expectedVersion: baseline.version() })
     onSave?.()
     submitting.set(false)
+    return Promise.resolve()
   }
-  return { values, baseline, submitted, save, type: (text: string) => values.set({ name: text }) }
+  return {
+    values,
+    baseline,
+    submitted,
+    save,
+    type: (text: string) => {
+      values.set({ name: text })
+    },
+  }
 }
 
 describe('EditBaseline (D6)', () => {
@@ -62,7 +73,9 @@ describe('EditBaseline (D6)', () => {
     const view = editor('Original', 1n)
     view.type('  Trimmed  ')
     // The save stores the trimmed value while the submit is still running.
-    await view.save(() => view.baseline.sync({ name: 'Trimmed' }, 2n))
+    await view.save(() => {
+      view.baseline.sync({ name: 'Trimmed' }, 2n)
+    })
     expect(view.baseline.changedElsewhere()).toBe(false)
     expect(view.baseline.version()).toBe(2n)
     expect(view.values().name).toBe('Trimmed')

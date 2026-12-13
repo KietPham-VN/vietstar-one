@@ -14,7 +14,7 @@ import { connectCode, errorMessage } from '../../core/errors'
   imports: [NzAlertModule, NzButtonModule],
   host: { class: 'block' },
   template: `
-    @if (error() != null) {
+    @if (error() !== undefined && error() !== null) {
       <nz-alert nzType="error" [nzMessage]="message()" [nzAction]="aborted() ? reload : null" role="alert" />
       <ng-template #reload>
         <button nz-button nzType="link" nzSize="small" type="button" (click)="reloadPage()">Tải lại trang</button>

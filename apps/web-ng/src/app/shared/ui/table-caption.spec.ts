@@ -46,6 +46,6 @@ describe('nz-table caption', () => {
     const fixture = TestBed.createComponent(Captioned)
     await fixture.whenStable()
     const tables = [...(fixture.nativeElement as HTMLElement).querySelectorAll('table')]
-    expect(tables.map((table) => table.querySelector(':scope > caption')?.textContent?.trim())).toEqual(['Người dùng', 'Ma trận'])
+    expect(tables.map((table) => table.querySelector(':scope > caption')?.textContent.trim())).toEqual(['Người dùng', 'Ma trận'])
   })
 })

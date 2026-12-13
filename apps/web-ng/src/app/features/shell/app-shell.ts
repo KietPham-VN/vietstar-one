@@ -12,11 +12,11 @@ import {
   inject,
   Injector,
   signal,
-  TemplateRef,
+  type TemplateRef,
   viewChild,
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { type ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import {
   LucideChevronDown,
@@ -102,7 +102,7 @@ export class AppShell {
   private readonly currentUser = inject(CurrentUser)
   private readonly auth = inject(AuthFlow)
   private readonly drawerTemplate = viewChild.required<TemplateRef<unknown>>('drawer')
-  private drawer: DialogRef<unknown, unknown> | undefined
+  private drawer: DialogRef | undefined
 
   protected readonly me = injectQuery(() => ({ method: AuthService.method.getCurrentUser, input: {}, staleTime: 30_000 }))
   /** Unauthenticated is handled globally (redirect to /login); keep a neutral state meanwhile. */

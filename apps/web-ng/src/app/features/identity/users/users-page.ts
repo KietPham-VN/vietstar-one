@@ -63,14 +63,20 @@ import { EmptyState } from '../../../shared/ui/states'
           name="q"
         />
         <label for="users-status" class="sr-only">Lọc theo trạng thái</label>
-        <nz-select nzId="users-status" class="w-48" [ngModel]="status() ?? ''" (ngModelChange)="apply({ status: $event })" name="status">
+        <nz-select
+          nzId="users-status"
+          class="w-48"
+          [ngModel]="statusFilter() ?? ''"
+          (ngModelChange)="apply({ status: $event })"
+          name="status"
+        >
           <nz-option nzValue="" nzLabel="Trạng thái: Tất cả" />
           @for (key of statusKeys; track key) {
             <nz-option [nzValue]="key" [nzLabel]="statusLabel(statusFilters[key])" />
           }
         </nz-select>
         <button nz-button type="submit"><svg lucideSearch class="size-4"></svg>Tìm kiếm</button>
-        @if (q() || status()) {
+        @if (search() || statusFilter()) {
           <a nz-button nzType="text" routerLink="/admin/users"><svg lucideX class="size-4"></svg>Xóa bộ lọc</a>
         }
         @if (users.data()) {
@@ -133,11 +139,11 @@ import { EmptyState } from '../../../shared/ui/states'
 export class UsersPage {
   private readonly router = inject(Router)
   protected readonly P = P
-  readonly qParam = input<string>(undefined, { alias: 'q' })
-  readonly statusParam = input<string>(undefined, { alias: 'status' })
-  protected readonly q = computed(() => optionalString(this.qParam(), 100)?.trim() || undefined)
-  protected readonly status = computed(() => optionalEnum(USER_STATUS_FILTER_KEYS, this.statusParam()))
-  protected readonly draftQ = linkedSignal(() => this.q() ?? '')
+  readonly q = input<string>()
+  readonly status = input<string>()
+  protected readonly search = computed(() => optionalString(this.q(), 100)?.trim() || undefined)
+  protected readonly statusFilter = computed(() => optionalEnum(USER_STATUS_FILTER_KEYS, this.status()))
+  protected readonly draftQ = linkedSignal(() => this.search() ?? '')
   protected readonly pageSize = signal(25)
   protected readonly statusKeys = USER_STATUS_FILTER_KEYS
   protected readonly statusFilters = USER_STATUS_FILTERS
@@ -145,20 +151,20 @@ export class UsersPage {
   protected readonly statusColor = userStatusColor
 
   protected readonly users = injectInfiniteQuery(() => {
-    const status = this.status()
+    const status = this.statusFilter()
     return {
       method: UserService.method.listUsers,
       input: {
         pageSize: this.pageSize(),
         pageToken: '',
-        search: this.q() ?? '',
+        search: this.search() ?? '',
         status: status ? USER_STATUS_FILTERS[status] : UserStatus.UNSPECIFIED,
       },
       pageParamKey: 'pageToken',
       getNextPageParam: (last) => last.nextPageToken || undefined,
     }
   })
-  protected readonly pages = cursorPagesFor(this.users, () => [this.q(), this.status(), this.pageSize()])
+  protected readonly pages = cursorPagesFor(this.users, () => [this.search(), this.statusFilter(), this.pageSize()])
   protected readonly rows = computed(() => this.pages.page()?.users ?? [])
 
   protected initials(name: string): string {
@@ -173,7 +179,7 @@ export class UsersPage {
   }
 
   protected apply(change: { status?: string } = {}): void {
-    const status = 'status' in change ? optionalEnum(USER_STATUS_FILTER_KEYS, change.status) : this.status()
+    const status = 'status' in change ? optionalEnum(USER_STATUS_FILTER_KEYS, change.status) : this.statusFilter()
     void this.router.navigate(['/admin/users'], { queryParams: definedOnly({ q: this.draftQ().trim() || undefined, status }) })
   }
 }

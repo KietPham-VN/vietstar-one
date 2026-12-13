@@ -72,7 +72,7 @@ const LATEST_COUNT = 8
       } @else {
         <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           @for (product of products(); track product.id) {
-            <li [vsProductCard]="product"></li>
+            <li class="min-w-0"><vs-product-card [product]="product" /></li>
           }
         </ul>
       }

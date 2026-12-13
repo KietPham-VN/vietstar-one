@@ -17,7 +17,9 @@ export function provideBrowserTransport(): Provider {
         defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
         fetch: sameOriginFetch,
         // Read lazily: the session-expiry handling needs the router and the query cache, which need the transport.
-        interceptors: createAppInterceptors(inject(CsrfToken), () => injector.get(SessionExpiry).expired()),
+        interceptors: createAppInterceptors(inject(CsrfToken), () => {
+          injector.get(SessionExpiry).expired()
+        }),
       })
     },
   }

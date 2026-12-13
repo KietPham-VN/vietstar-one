@@ -71,7 +71,9 @@ export function cursorPagesFor<Page>(query: InfinitePagesQuery<Page>, resetKey: 
   effect(
     () => {
       resetKey()
-      untracked(() => pages.reset())
+      untracked(() => {
+        pages.reset()
+      })
     },
     injector ? { injector } : undefined,
   )
