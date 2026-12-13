@@ -235,9 +235,18 @@ public sealed class IdentityHost : IAsyncDisposable
         }
         foreach (var claimed in events.OrderBy(static e => e.CreatedAt).ThenBy(static e => e.AggregateVersion).ThenBy(static e => e.EventId))
         {
-            foreach (var consumer in consumers.Where(c => c.Subscription.EventType == claimed.EventType))
+            try
             {
-                await DeliverAsync(consumer, claimed, cancellationToken);
+                foreach (var consumer in consumers.Where(c => c.Subscription.EventType == claimed.EventType))
+                {
+                    await DeliverAsync(consumer, claimed, cancellationToken);
+                }
+            }
+            catch (PermanentConsumerException)
+            {
+                // The worker dead-letters a permanent failure; it is not retried.
+                _delivered.Add(claimed.EventId);
+                throw;
             }
             _delivered.Add(claimed.EventId);
         }

@@ -14,6 +14,8 @@ public sealed partial class Browser : IDisposable
 
     public string? Cookie(Uri site, string name) => Jar(site).GetValueOrDefault(name);
 
+    public IReadOnlyList<string> CookieNames(Uri site) => [.. Jar(site).Keys];
+
     public void SetCookie(Uri site, string name, string? value)
     {
         if (value is null)
@@ -118,7 +120,7 @@ public sealed partial class Browser : IDisposable
             cancellationToken);
         if (response.StatusCode != HttpStatusCode.Found)
         {
-            throw new LoginRejectedException((int)response.StatusCode);
+            throw new LoginRejectedException((int)response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
         }
         return new Uri(pageUrl, response.Headers.Location!);
     }
@@ -143,4 +145,7 @@ public sealed partial class Browser : IDisposable
 }
 
 /// <summary>Keycloak answered the login form without redirecting (wrong password, locked account...).</summary>
-public sealed class LoginRejectedException(int status) : Exception($"Keycloak rejected the login form ({status})");
+public sealed class LoginRejectedException(int status, string html) : Exception($"Keycloak rejected the login form ({status})")
+{
+    public string Html { get; } = html;
+}
