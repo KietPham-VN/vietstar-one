@@ -508,8 +508,9 @@ function Invoke-Up([string] $Reference) {
     Assert-Image $Reference
     Get-Image $Reference
 
-    # Storage first, so the schema exists before the server starts (it syncs
-    # the permission catalogue on start and refuses an unmigrated database).
+    # Storage first, so the schema exists before the server starts. The server
+    # does not check migration versions itself; it only fails at start when
+    # the permission tables it synchronizes are missing.
     Write-Host 'Provisioning network, PostgreSQL and Garage ...'
     Invoke-Plan -Apply -ImageOverride $Reference -Targets @('module.network', 'module.postgres', 'module.garage')
     $state = Get-State

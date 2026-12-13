@@ -4,7 +4,7 @@
 # CLI, with the production web build served by the server. One image per
 # commit keeps the three binaries and the schema they expect in step.
 #
-# Build (the release workflow and `task image:build` pass these):
+# Build (the release workflow and `task demo:image:build` pass these):
 #   docker buildx build --build-arg VERSION=<sha> --build-arg REVISION=<sha> \
 #     --build-arg CREATED=<rfc3339> -t vietstar-one:<sha> .
 #

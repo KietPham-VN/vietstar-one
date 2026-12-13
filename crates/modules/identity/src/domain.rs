@@ -148,31 +148,6 @@ impl LoginIdentifier {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UserStatus {
-    PendingActivation,
-    Active,
-    Disabled,
-}
-
-impl UserStatus {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::PendingActivation => "pending_activation",
-            Self::Active => "active",
-            Self::Disabled => "disabled",
-        }
-    }
-
-    pub fn from_db(value: &str) -> Self {
-        match value {
-            "active" => Self::Active,
-            "disabled" => Self::Disabled,
-            _ => Self::PendingActivation,
-        }
-    }
-}
-
 macro_rules! catalog {
     ($($variant:ident => $code:literal, $description:literal;)+) => {
         /// The permission catalog. Only these codes can authorize anything; codes

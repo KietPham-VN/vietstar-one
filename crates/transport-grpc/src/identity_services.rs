@@ -48,10 +48,13 @@ fn from_timestamp(value: Option<Timestamp>) -> Result<Option<DateTime<Utc>>, Sta
 }
 
 fn user(view: UserView) -> pb::User {
+    // The database allows only these three values; anything else is reported
+    // as unspecified rather than passed off as a pending account.
     let status = match view.status.as_str() {
+        "pending_activation" => pb::UserStatus::PendingActivation,
         "active" => pb::UserStatus::Active,
         "disabled" => pb::UserStatus::Disabled,
-        _ => pb::UserStatus::PendingActivation,
+        _ => pb::UserStatus::Unspecified,
     };
     pb::User {
         id: view.id.to_string(),

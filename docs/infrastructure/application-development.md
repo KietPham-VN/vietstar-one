@@ -28,9 +28,9 @@ The worker can claim at most the lower of the batch size and concurrency. Its po
 
 ## Using the foundation from a module
 
-1. Define a typed `Command` and explicit `CommandHandler` policy. Wrap the operation in `vietstar_database::transaction`. Pass the same transaction through authorization, optional idempotency, and persistence.
+1. Define a typed `Command` and explicit `CommandHandler` policy. Run the operation in one transaction that the composition root owns: `vietstar_database::transaction` does this for you, and the Identity and Catalog modules open one with `pool.begin()` and commit it themselves. Pass the same transaction through authorization, optional idempotency, and persistence.
 2. If accepting an idempotency key, check the receipt after authorization with `authorize_command` and `vietstar_idempotency::acquire`. Use caller identity supplied by the host, a stable command name, and a fingerprint of the canonical request. Return a verified replay or run `execute_authorized`. Complete the receipt in the same transaction.
-3. Persist business state with an expected aggregate version. Append required audit metadata and enqueue collected events through the same transaction. Return from the transaction wrapper to commit.
+3. Persist business state with an expected aggregate version: either `UPDATE ... WHERE id = $id AND version = $expected`, or, as the existing modules do, `SELECT ... FOR UPDATE`, compare the version, then update with `version = version + 1` and `require_updated` (see ADR 0002). Append required audit metadata and enqueue collected events through the same transaction. Return from the transaction wrapper to commit.
 4. Register each transactional `Consumer` under a stable name, event type, and schema version. Use only the supplied connection for database side effects. Access the projection through a `QueryHandler` with an explicit resource scope.
 5. At the gRPC boundary, convert failures to `ApplicationError` (`IdempotencyError` already converts) and return `vietstar_transport_grpc::application_status(error)`. Log SQLSTATE or other diagnostics server-side only.
 

@@ -12,7 +12,9 @@ Keep identifiers, versions, clocks, money, and event metadata in the shared kern
 
 The application composition root opens and owns one SQLx transaction. The aggregate repository, required audit records, idempotency receipt, and outbox appends use its connection. Only the outer owner commits or rolls back. A handler collects events in memory and the composition root persists them in the same transaction. PostgreSQL business tables are authoritative. The outbox only supplies asynchronous work after commit.
 
-Write versioned aggregates with `UPDATE ... WHERE id = $id AND version = $expected` and set the next version in that statement. Zero updated rows is a concurrency conflict for a known aggregate. More than one match is an internal invariant violation. Use unique and check constraints for invariants PostgreSQL can express. Cross-row rules may need a shared lock target or serializable transactions with an explicit retry policy.
+Write versioned aggregates with `UPDATE ... WHERE id = $id AND version = $expected` and set the next version in that statement. Zero updated rows is a concurrency conflict for a known aggregate. More than one match is an internal invariant violation.
+
+*Amended in Phase 05.4 (audit defect D18):* the Identity and Catalog modules instead lock the aggregate row with `SELECT ... FOR UPDATE` in the owning transaction, compare the stored version with the expected one (`ConcurrencyConflict` when they differ), and then write `version = version + 1`, checking that exactly one row changed (`require_updated`). Under the row lock the two forms are equivalent; the lock also lets a handler read the current state before deciding. Both are accepted. These modules open the owning transaction with `pool.begin()` and commit it themselves rather than through `vietstar_database::transaction`; the ownership rule above (one transaction for state, audit, receipt and outbox, committed only by its owner) holds either way. Use unique and check constraints for invariants PostgreSQL can express. Cross-row rules may need a shared lock target or serializable transactions with an explicit retry policy.
 
 ## Command idempotency
 
