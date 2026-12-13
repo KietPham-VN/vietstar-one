@@ -1,6 +1,6 @@
 import { ProductCategory, ProductCondition, ProductStatus } from '@vietstar/api-client/catalog'
 import { UserStatus } from '@vietstar/api-client/identity'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { USER_STATUS_FILTERS } from './features/identity/users/user-status-filters'
 import { CATEGORY_CODES, CONDITION_CODES, STATUS_CODES } from './lib/catalog'
 

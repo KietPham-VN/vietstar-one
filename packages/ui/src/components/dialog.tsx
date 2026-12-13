@@ -31,16 +31,11 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={overlayClasses} />
-        <DialogPrimitive.Content
-          className={cn(panelClasses, sizes[size])}
-          {...(description ? {} : { 'aria-describedby': undefined })}
-        >
+        <DialogPrimitive.Content className={cn(panelClasses, sizes[size])} {...(description ? {} : { 'aria-describedby': undefined })}>
           <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
             <div className="space-y-1">
               <DialogPrimitive.Title className="text-headline-sm text-foreground">{title}</DialogPrimitive.Title>
-              {description && (
-                <DialogPrimitive.Description className="text-body-md text-muted">{description}</DialogPrimitive.Description>
-              )}
+              {description && <DialogPrimitive.Description className="text-body-md text-muted">{description}</DialogPrimitive.Description>}
             </div>
             <DialogPrimitive.Close asChild>
               <Button variant="ghost" size="icon" aria-label={closeLabel} className="-mr-2 -mt-1">
@@ -149,9 +144,7 @@ export function Drawer({ open, onClose, title, description, children, footer, cl
           <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
             <div className="space-y-1">
               <DialogPrimitive.Title className="text-headline-sm text-foreground">{title}</DialogPrimitive.Title>
-              {description && (
-                <DialogPrimitive.Description className="text-body-md text-muted">{description}</DialogPrimitive.Description>
-              )}
+              {description && <DialogPrimitive.Description className="text-body-md text-muted">{description}</DialogPrimitive.Description>}
             </div>
             <DialogPrimitive.Close asChild>
               <Button variant="ghost" size="icon" aria-label={closeLabel} className="-mr-2 -mt-1">

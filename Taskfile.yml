@@ -53,7 +53,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/backup-crypt.ps1 open {{.CLI_ARGS}}
 
   dev:web:
-    desc: Start frontend development server
+    desc: Start the frontend development server (vp dev, Vite+)
     dir: apps/web
     cmds:
       - bun run --bun dev
@@ -160,12 +160,10 @@ tasks:
       - test -z "$(git status --porcelain -- packages/api-client/src/gen)"
 
   verify:web:
-    desc: Frontend type checks, lint, unit tests and production build
+    desc: Frontend formatting, lint and type checks, unit tests and production build (Vite+)
     cmds:
       - bun install --frozen-lockfile
-      - bun run --filter @vietstar/ui typecheck
-      - bun run --filter @vietstar/ui lint
-      - bun run --filter @vietstar/web lint
+      - task: lint:web
       - bun run --filter @vietstar/web test
       - bun run build:web
       - bun run --filter @vietstar/web check:bundle
@@ -202,8 +200,9 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
   test:scripts:
-    desc: Test the operator scripts that need no running stack (owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, developer setup checks, Doppler secrets sync against a fake CLI; needs age and terraform)
+    desc: Test the operator scripts that need no running stack (every script parses, owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, developer setup checks, Doppler secrets sync against a fake CLI; needs age and terraform)
     cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/parse.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/private-files.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/common.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-operations.tests.ps1
@@ -234,12 +233,29 @@ tasks:
       - bun scripts/fitness/duplicates.ts
       - bun scripts/fitness/images.ts
 
-  lint:web:
-    desc: Lint and type-check the frontend and the shared UI library
+  ci:plan:
+    desc: Preview which CI jobs this branch's changes run, and why (task ci:plan -- --base origin/main --head HEAD)
     cmds:
+      - bun scripts/ci/changes.ts {{.CLI_ARGS}}
+
+  test:ci:
+    desc: Lint the workflows (actionlint) and the CI step scripts (ShellCheck), and test the CI change detection and status decisions
+    cmds:
+      - actionlint
+      - shellcheck scripts/ci/*.sh
+      - bun test scripts/ci
+
+  lint:web:
+    desc: Format check (Oxfmt), lint (Oxlint) and type checks for the frontend and the shared UI library
+    cmds:
+      # vp check = vp fmt --check + vp lint per package; fmt:check also covers
+      # the root config and the API client manifest. tsc stays the type gate:
+      # the type checks of vp check use tsrs, still a release candidate.
+      - bun run fmt:check
+      - bun run --filter @vietstar/ui check
+      - bun run --filter @vietstar/web check
       - bun run --filter @vietstar/ui typecheck
-      - bun run --filter @vietstar/ui lint
-      - bun run --filter @vietstar/web lint
+      - bun run --filter @vietstar/web typecheck
 
   rpc:smoke:
     desc: Verify HTTP health and gRPC-Web through the running frontend proxy

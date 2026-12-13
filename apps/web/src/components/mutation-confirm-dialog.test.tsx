@@ -1,6 +1,6 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { MutationConfirmDialog } from './mutation-confirm-dialog'
 import { useConfirmTarget } from './use-confirm-target'
 

@@ -4,10 +4,12 @@ import { useQuery } from '@connectrpc/connect-query'
 import { Link, Outlet } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { AppShell as UiAppShell, SidebarLink, SidebarSection } from '@vietstar/ui'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { type CurrentUser, CurrentUserContext } from '../../auth/current-user-context'
+import { useSessionExpiryWatch } from '../../auth/use-session-expiry-watch'
 import { hasCode } from '../../lib/errors'
 import { hasGlobalPermission, type PermissionCode } from '../../lib/permissions'
+import { sessionDeadlines } from '../../lib/session-lifetime'
 import { BrandMark } from '../../components/brand-mark'
 import { ErrorState, LoadingState } from '../../components/states'
 import { type Destination, NAV_SECTIONS, visible } from './navigation'
@@ -18,12 +20,21 @@ import { UserMenu } from './user-menu'
 /**
  * Authenticated layout. It loads the current user (which also yields the CSRF
  * token after a reload) and only renders child routes once that succeeds, so
- * no other call is made without a known session.
+ * no other call is made without a known session. It also watches the
+ * session's lifetime, so an expired session leads to the sign-in page even
+ * when the user does nothing.
  */
 export function AppShell(): JSX.Element {
   const me = useQuery(AuthService.method.getCurrentUser, {}, { staleTime: 30_000 })
 
-  const current = useMemo<CurrentUser | null>(() => (me.data?.user ? { user: me.data.user, permissions: me.data.permissions } : null), [me.data])
+  const current = useMemo<CurrentUser | null>(
+    () => (me.data?.user ? { user: me.data.user, permissions: me.data.permissions } : null),
+    [me.data],
+  )
+  const deadlines = useMemo(() => sessionDeadlines(me.data?.session, me.dataUpdatedAt), [me.data, me.dataUpdatedAt])
+  const { refetch } = me
+  const recheck = useCallback(() => void refetch(), [refetch])
+  useSessionExpiryWatch(deadlines, me.dataUpdatedAt, recheck)
 
   if (me.isPending || (me.isError && hasCode(me.error, Code.Unauthenticated))) {
     // Unauthenticated is handled globally (redirect to /login); keep a neutral state meanwhile.
@@ -88,7 +99,12 @@ function NavSection({ title, items }: { title: string; items: readonly Destinati
   return (
     <SidebarSection title={title}>
       {items.map(({ to, label, icon }) => (
-        <SidebarLink key={to} icon={icon} label={label} render={(props) => <Link to={to} activeOptions={{ exact: to === '/' }} {...props} />} />
+        <SidebarLink
+          key={to}
+          icon={icon}
+          label={label}
+          render={(props) => <Link to={to} activeOptions={{ exact: to === '/' }} {...props} />}
+        />
       ))}
     </SidebarSection>
   )

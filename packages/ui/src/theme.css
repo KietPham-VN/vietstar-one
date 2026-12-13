@@ -24,6 +24,8 @@
   --surface-subtle: #eef1f5;
   --muted: #5b5f62;
   --faint: #71777d;
+  /* NativeSelect's chevron, stroked in --faint (an SVG image cannot read a variable). */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371777d' stroke-width='1.75'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --border: #e2e5e7;
   --border-strong: #b0b7bd;
   --primary: #183d32;
@@ -173,6 +175,18 @@
       opacity: 0;
     }
   }
+}
+
+/*
+ * The chevron of a native select (NativeSelect), 16 px, 8 px from the right
+ * edge. One utility rather than arbitrary bg-[...] classes, which
+ * tailwind-merge would treat as conflicting with the background color.
+ */
+@utility select-chevron {
+  background-image: var(--select-chevron);
+  background-position: right 8px center;
+  background-size: 16px;
+  background-repeat: no-repeat;
 }
 
 @layer base {

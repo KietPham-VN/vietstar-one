@@ -5,9 +5,7 @@ import { BrandMark } from '../../components/brand-mark'
 export function PublicFrame({ children, header = <BrandMark /> }: { children: ReactNode; header?: ReactNode }) {
   return (
     <div className="flex min-h-svh flex-col bg-background">
-      <header className="flex h-12 items-center justify-between gap-3 border-b border-border bg-surface px-4">
-        {header}
-      </header>
+      <header className="flex h-12 items-center justify-between gap-3 border-b border-border bg-surface px-4">{header}</header>
       <main id="main" className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center">
         {children}
       </main>

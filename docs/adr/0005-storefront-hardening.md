@@ -106,7 +106,8 @@ Node.js server or Next.js.
 
 - The server-rendered content is Vietnamese only. The English UI exists only
   client-side.
-- The React app replaces the content on start (no hydration).
+- The React app replaces the content on start (no hydration). See **First
+  paint** below for how that replacement stays invisible.
 - The crawlable catalog page lists the first 48 products without pagination
   links. Every product is still reachable through the sitemap.
 - Hydration was evaluated and rejected. The server document would have to
@@ -116,6 +117,53 @@ Node.js server or Next.js.
 - No production Caddy/hosting configuration exists in this repository yet,
   so the `VIETSTAR_WEB_DIST` mode is covered by unit tests and documentation,
   not by a deployed environment.
+
+### First paint (issue #4)
+
+A reload showed the server content unstyled or in a different layout before
+the application appeared. Measured frame by frame (normal and hard reloads,
+cold cache, Slow 4G with 4× CPU throttling, development and production), it
+had three causes, none of them the theme:
+
+1. **Development FOUC.** `main.tsx` imported `index.css`, which Vite serves
+   as a module that injects a `<style>` once the module graph has run. Module
+   scripts are deferred, so the server content in `#root` painted with
+   browser defaults first. A production build linked the stylesheet in
+   `<head>` and was not affected.
+2. **A different layout.** The server content was a bare navigation line and
+   headings in a narrow column, unlike the site frame (top bar with brand,
+   theme control, staff link and navigation). Visitors saw it as unstyled
+   and saw the page jump when the application replaced it.
+3. **An empty frame.** The application rendered at once. Website pages load
+   lazily, so React's first commit replaced the server content with an empty
+   root while the page chunk downloaded (about 0.7 s on Slow 4G).
+
+Resolution:
+
+- `index.html` links `src/index.css` after the inline theme script, so the
+  stylesheet is render-blocking in development as in production. Vite builds
+  it into the hashed `<link>` as before.
+- The server renders the site frame's structure: a header with the brand,
+  the theme control, the staff portal link, the menu button and the
+  navigation with `aria-current="page"`, then the main column. The theme
+  control and the menu button are disabled until the application runs
+  (which shows the saved theme and its icon); as in the application with its
+  menu closed, the navigation shows from 768 px. `index.css` gives the frame
+  the geometry and colors of `SiteLayout` and `SiteHeader`, class for class.
+  This couples the frame, not the page content, to the React tree; the page
+  content stays plain crawlable markup.
+- `main.tsx` resolves the first route (`router.load()`) before the first
+  render, so React replaces the server content with the complete page in one
+  commit. The server content stays visible meanwhile, so nothing is delayed.
+- `apps/web/e2e/website-first-paint.spec.ts` blocks the entry module to see
+  the server document as first painted, and checks that the stylesheet is
+  linked rather than injected, that its frame matches the application's in
+  both themes at desktop and mobile widths, and that `#root` goes from server
+  content to the application without an empty state.
+
+Not changed: the web fonts use `font-display: swap`, so text first paints in
+the system fallback and reflows slightly when Be Vietnam Pro arrives (FOUT,
+not FOUC). The application behaves the same way on every screen.
 
 ## Product photographs
 

@@ -5,6 +5,10 @@ min_version = "2026.12.0"
 [tools]
 buf = "1.76.0"
 bun = "1.4.5"
+# Bun installs packages and runs the Vite+ dev server and build. Vitest (jsdom
+# needs Node's undici) and Playwright run on Node; vite-plus 1.10.0 supports
+# ^22.18 || ^24.11 || >=26.
+node = "26.15.0"
 grpcurl = "1.9.4"
 "github:fullstorydev/grpcui" = "1.5.4"
 protoc = "37.0"
@@ -14,6 +18,9 @@ powershell = "7.7.1"
 # Syntax-tree rules for the architecture fitness checks (sgconfig.yml).
 ast-grep = "0.51.3"
 terraform = "1.17.3"
+# GitHub Actions workflow lint and the shell linter it and task test:ci use (CI job workflows).
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
 # Supply-chain policy check (deny.toml); prebuilt release binary.
 cargo-deny = "0.22.3"
 # SQLx CLI for db:migrate, built from crates.io with the lockfile and only the

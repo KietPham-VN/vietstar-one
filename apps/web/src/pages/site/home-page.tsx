@@ -37,8 +37,8 @@ export function HomePage(): JSX.Element {
           Thiết bị pha chế cà phê cho quán và doanh nghiệp
         </h1>
         <p className="text-body-md text-muted">
-          Vietstar cung cấp máy pha espresso, máy xay, thiết bị pha thủ công, hệ thống lọc nước, phụ kiện và linh kiện thay thế. Danh mục dưới đây do nhân viên
-          Vietstar cập nhật.
+          Vietstar cung cấp máy pha espresso, máy xay, thiết bị pha thủ công, hệ thống lọc nước, phụ kiện và linh kiện thay thế. Danh mục
+          dưới đây do nhân viên Vietstar cập nhật.
         </p>
         <div className="flex flex-wrap gap-2 pt-1">
           <Link to="/products" className={buttonClasses('primary')}>

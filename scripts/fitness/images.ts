@@ -1,6 +1,6 @@
 // I3 — container image pins. infra/config/images.json is the one place to
 // change a version: Terraform and the operator scripts read it. Files that
-// cannot read it (the CI workflow's service images, the Dockerfile's ARG
+// cannot read it (the CI workflow's service images and step scripts, the Dockerfile's ARG
 // default, a Terraform variable default) must repeat it exactly; this check
 // finds every reference to a pinned repository in tracked files and fails on
 // any other tag or digest.
@@ -10,7 +10,7 @@ import { fail, read, report, trackedFiles } from './common'
 
 const PINS_PATH = 'infra/config/images.json'
 const pins: Record<string, string> = JSON.parse(read(PINS_PATH))
-const SCANNED = /\.(tf|ps1|ya?ml|ts|json)$|(^|\/)Dockerfile$/
+const SCANNED = /\.(tf|ps1|sh|ya?ml|ts|json)$|(^|\/)Dockerfile$/
 
 // "postgres:17.12-alpine3.24" -> repository "postgres"; a digest pin keeps its tag.
 const repository = (reference: string) => reference.replace(/@sha256:[0-9a-f]+$/, '').replace(/:[^:/]+$/, '')

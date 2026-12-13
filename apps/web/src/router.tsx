@@ -55,14 +55,21 @@ export interface RouterContext {
   transport: Transport
 }
 
-/** Wraps a page so it shows the permission-denied state without the permission (UX only). */
+/**
+ * Route options for a page that needs a permission: the page shows the
+ * permission-denied state without it (UX only), and `staticData.permission`
+ * lets the sign-in flow avoid returning a user to a page they cannot use.
+ */
 function gated(code: PermissionCode, Page: ComponentType) {
-  return function GatedPage() {
-    return (
-      <RequirePermission code={code}>
-        <Page />
-      </RequirePermission>
-    )
+  return {
+    staticData: { permission: code },
+    component: function GatedPage() {
+      return (
+        <RequirePermission code={code}>
+          <Page />
+        </RequirePermission>
+      )
+    },
   }
 }
 
@@ -127,40 +134,40 @@ const usersRoute = createRoute({
   path: 'admin/users',
   validateSearch: (search: Record<string, unknown>) =>
     definedOnly({ q: optionalString(search.q), status: optionalEnum(USER_STATUS_FILTER_KEYS, search.status) }),
-  component: gated(P.usersRead, UsersListPage),
+  ...gated(P.usersRead, UsersListPage),
 })
 const userCreateRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/users/new',
-  component: gated(P.usersCreate, UserCreatePage),
+  ...gated(P.usersCreate, UserCreatePage),
 })
 const userDetailRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/users/$userId',
   validateSearch: (search: Record<string, unknown>) =>
     definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(USER_DETAIL_TABS, search.tab) }),
-  component: gated(P.usersRead, UserDetailPage),
+  ...gated(P.usersRead, UserDetailPage),
 })
 const rolesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/roles',
-  component: gated(P.rolesRead, RolesListPage),
+  ...gated(P.rolesRead, RolesListPage),
 })
 const roleCreateRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/roles/new',
-  component: gated(P.rolesCreate, RoleCreatePage),
+  ...gated(P.rolesCreate, RoleCreatePage),
 })
 const roleEditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/roles/$roleId',
-  component: gated(P.rolesRead, RoleEditPage),
+  ...gated(P.rolesRead, RoleEditPage),
 })
 const auditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/audit',
   validateSearch: (search: Record<string, unknown>) => definedOnly({ resourceId: optionalString(search.resourceId) }),
-  component: gated(P.auditRead, AuditPage),
+  ...gated(P.auditRead, AuditPage),
 })
 
 const productsAdminRoute = createRoute({
@@ -172,24 +179,24 @@ const productsAdminRoute = createRoute({
       status: optionalEnum(STATUS_KEYS, search.status),
       category: optionalEnum(CATEGORY_KEYS, search.category),
     }),
-  component: gated(P.productsRead, ProductsListPage),
+  ...gated(P.productsRead, ProductsListPage),
 })
 const productCreateRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/products/new',
-  component: gated(P.productsCreate, ProductCreatePage),
+  ...gated(P.productsCreate, ProductCreatePage),
 })
 const productEditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/products/$productId',
   validateSearch: (search: Record<string, unknown>) =>
     definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(PRODUCT_EDITOR_TABS, search.tab) }),
-  component: gated(P.productsRead, ProductEditPage),
+  ...gated(P.productsRead, ProductEditPage),
 })
 const siteContactRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/site',
-  component: gated(P.siteUpdate, SiteContactPage),
+  ...gated(P.siteUpdate, SiteContactPage),
 })
 
 export const routeTree = rootRoute.addChildren([
@@ -233,5 +240,9 @@ export function createAppRouter({ history, ...context }: RouterContext & { histo
 declare module '@tanstack/react-router' {
   interface Register {
     router: AppRouter
+  }
+  interface StaticDataRouteOption {
+    /** The permission a page needs; see `gated`. */
+    permission?: PermissionCode
   }
 }

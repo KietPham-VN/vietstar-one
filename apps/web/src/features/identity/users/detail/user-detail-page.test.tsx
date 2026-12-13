@@ -7,7 +7,7 @@ import { RoleService } from '@vietstar/api-client/identity/roles'
 import { SessionService } from '@vietstar/api-client/identity/sessions'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { clearCsrfToken } from '../../../../lib/csrf'
 import { P } from '../../../../lib/permissions'
 import { createTestApp, currentUser, renderApp } from '../../../../test/render-app'
@@ -97,7 +97,9 @@ describe('user detail page (characterization)', () => {
     fireEvent.change(screen.getByLabelText(new RegExp('Tên hiển thị')), { target: { value: ' Thủ kho chính ' } })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lưu' })))
     expect(await screen.findByText('Đã lưu thay đổi.')).toBeInTheDocument()
-    expect(sent.update).toEqual([expect.objectContaining({ userId: 'u-2', expectedVersion: 4n, email: 'thu.kho@example.test', displayName: 'Thủ kho chính' })])
+    expect(sent.update).toEqual([
+      expect.objectContaining({ userId: 'u-2', expectedVersion: 4n, email: 'thu.kho@example.test', displayName: 'Thủ kho chính' }),
+    ])
   })
 
   it('disables and re-enables the account after confirmation, each with the current version', async () => {

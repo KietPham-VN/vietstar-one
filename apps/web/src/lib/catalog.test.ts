@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { imageSrcSet, paragraphs, parsePrice, SLUG_PATTERN, slugify, telHref, zaloHref } from './catalog'
 import { isPublicPath, safeRedirectTarget } from './public-paths'
 
@@ -38,7 +38,14 @@ describe('public paths', () => {
     expect(safeRedirectTarget('//evil.example')).toBe('/dashboard')
     expect(safeRedirectTarget('/admin/products?q=x')).toBe('/admin/products?q=x')
     // D16: what the URL parser would turn into another origin or a public page.
-    for (const crafted of ['/\t/evil.example', '/\n/evil.example', '/\r\n/evil.example', '/\\evil.example', '/admin/../products', '/\u0000x']) {
+    for (const crafted of [
+      '/\t/evil.example',
+      '/\n/evil.example',
+      '/\r\n/evil.example',
+      '/\\evil.example',
+      '/admin/../products',
+      '/\u0000x',
+    ]) {
       expect(safeRedirectTarget(crafted), JSON.stringify(crafted)).toBe('/dashboard')
     }
     expect(safeRedirectTarget('/admin/users#roles')).toBe('/admin/users#roles')

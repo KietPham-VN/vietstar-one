@@ -42,7 +42,9 @@ export function ForgotPasswordPage(): JSX.Element {
     >
       {done ? (
         <div className="space-y-4">
-          <Alert tone="success">Nếu thông tin trùng khớp với một tài khoản, email hướng dẫn đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư.</Alert>
+          <Alert tone="success">
+            Nếu thông tin trùng khớp với một tài khoản, email hướng dẫn đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư.
+          </Alert>
           <Link to="/login" className={buttonClasses('secondary', 'md', 'w-full')}>
             Quay lại đăng nhập
           </Link>

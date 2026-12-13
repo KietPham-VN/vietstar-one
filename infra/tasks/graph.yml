@@ -51,7 +51,7 @@ tasks:
       - '"{{.GRAPHIFY}}" query {{.CLI_ARGS}}'
 
   impact:
-    desc: Show what depends on a symbol or file before changing it (task graph:impact -- Identity)
+    desc: Show what depends on a file or symbol before changing it (task graph:impact -- crates/application/src/error.rs::ApplicationError)
     dir: "{{.ROOT_DIR}}"
     deps: [check]
     cmds:

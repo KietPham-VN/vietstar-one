@@ -141,7 +141,12 @@ function Gallery({ images, name }: { images: ProductImage[]; name: string }) {
 
 export function NoPhoto({ className }: { className?: string }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-surface-subtle text-muted', className)}>
+    <div
+      className={cn(
+        'flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-surface-subtle text-muted',
+        className,
+      )}
+    >
       <ImageOff aria-hidden className="size-6" strokeWidth={1.75} />
       <span className="text-body-sm">Chưa có ảnh</span>
     </div>

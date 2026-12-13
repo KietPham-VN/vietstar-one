@@ -25,7 +25,9 @@ export function ScopeFields({ idPrefix, value, onChange }: { idPrefix: string; v
       </div>
       {value.kind !== ScopeKind.GLOBAL && (
         <>
-          <p className="text-body-sm text-on-warning-container">Hiện máy chủ chỉ chấp nhận phạm vi toàn hệ thống; các phạm vi khác sẽ bị từ chối.</p>
+          <p className="text-body-sm text-on-warning-container">
+            Hiện máy chủ chỉ chấp nhận phạm vi toàn hệ thống; các phạm vi khác sẽ bị từ chối.
+          </p>
           {value.kind === ScopeKind.RESOURCE && (
             <div className="space-y-1.5">
               <Label htmlFor={`${idPrefix}-scope-type`}>Loại tài nguyên</Label>

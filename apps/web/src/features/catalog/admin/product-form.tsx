@@ -128,7 +128,11 @@ export function ProductForm({
             <form.Field name="category" validators={{ onSubmit: ({ value }) => choiceError(value) }}>
               {(field) => (
                 <FormField id="product-category" label="Nhóm sản phẩm" required errors={field.state.meta.errors}>
-                  <NativeSelect id="product-category" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as CategoryCode | '')}>
+                  <NativeSelect
+                    id="product-category"
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value as CategoryCode | '')}
+                  >
                     <option value="">Chọn…</option>
                     {CATEGORY_LIST.map((code) => (
                       <option key={code} value={code}>
@@ -142,7 +146,11 @@ export function ProductForm({
             <form.Field name="condition" validators={{ onSubmit: ({ value }) => choiceError(value) }}>
               {(field) => (
                 <FormField id="product-condition" label="Tình trạng" required errors={field.state.meta.errors}>
-                  <NativeSelect id="product-condition" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as ConditionCode | '')}>
+                  <NativeSelect
+                    id="product-condition"
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value as ConditionCode | '')}
+                  >
                     <option value="">Chọn…</option>
                     {CONDITION_LIST.map((code) => (
                       <option key={code} value={code}>
@@ -155,7 +163,12 @@ export function ProductForm({
             </form.Field>
             <form.Field name="price" validators={{ onBlur: ({ value }) => priceError(value) }}>
               {(field) => (
-                <FormField id="product-price" label="Giá tham khảo (VND)" hint="Để trống để hiển thị “Liên hệ báo giá”." errors={field.state.meta.errors}>
+                <FormField
+                  id="product-price"
+                  label="Giá tham khảo (VND)"
+                  hint="Để trống để hiển thị “Liên hệ báo giá”."
+                  errors={field.state.meta.errors}
+                >
                   <Input
                     id="product-price"
                     inputMode="numeric"
@@ -246,7 +259,13 @@ export function ProductForm({
                         </FormField>
                       )}
                     </form.Field>
-                    <Button type="button" variant="ghost" size="icon-md" aria-label={`Xóa thông số ${index + 1}`} onClick={() => field.removeValue(index)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-md"
+                      aria-label={`Xóa thông số ${index + 1}`}
+                      onClick={() => field.removeValue(index)}
+                    >
                       <Trash2 aria-hidden />
                     </Button>
                   </div>

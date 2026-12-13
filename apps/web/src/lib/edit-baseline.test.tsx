@@ -1,7 +1,7 @@
 import { useForm } from '@tanstack/react-form'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { type EditBaseline, useEditBaseline } from './edit-baseline'
 
 let latest: EditBaseline | undefined

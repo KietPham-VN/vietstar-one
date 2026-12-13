@@ -1,9 +1,16 @@
 name: CI
 
+# Change-aware: the changes job classifies the changed files (scripts/ci/rules.ts)
+# and every other job runs only when a change affects it. Pushes to main, manual
+# runs and the weekly schedule run the full pipeline. The CI status job is the
+# one check branch protection requires (docs/infrastructure/ci-pipeline.md).
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 19 * * 0" # Monday 02:23 in Vietnam
 
 permissions:
   contents: read
@@ -25,7 +32,86 @@ env:
   TARGET_CACHE_VERSION: v1
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the merge base of a pull request and its base branch
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bun scripts/ci/changes.ts --github
+
+  architecture:
+    # File sizes, crate layers, domain purity, imports, public surface,
+    # dependencies, duplicates and image pins (task check:architecture).
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'architecture')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun ast-grep task
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: task check:architecture
+
+  docs:
+    # Relative links in Markdown point at tracked files.
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'docs')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun scripts/ci/docs.ts
+
+  workflows:
+    # Workflow syntax and expressions (actionlint), and the tests of the change
+    # detection and status decisions.
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'workflows')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun actionlint shellcheck task
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: task test:ci
+
   rust:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'rust')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -69,32 +155,10 @@ jobs:
         run: cargo check --locked --workspace --all-targets
       - name: Unit tests and PostgreSQL integration tests (foundation, identity, catalog, authorization, transport security)
         env:
-          DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
         run: cargo test --locked --workspace --all-features
       - name: Verify gRPC-Web, native diagnostics and HTTP
-        shell: bash
-        run: |
-          bun install --frozen-lockfile
-          cargo build --locked --workspace --all-features --bins
-          VIETSTAR_GRPC_REFLECTION=1 target/debug/vietstar-server &
-          server_pid=$!
-          (
-            cd apps/web
-            exec bun ./node_modules/vite/bin/vite.js --host 127.0.0.1 --strictPort
-          ) &
-          vite_pid=$!
-          trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 15 --retry-all-errors --max-time 3 http://127.0.0.1:5173/api/healthz
-          bun run --filter @vietstar/web smoke:rpc http://127.0.0.1:5173
-          task grpc:list | grep -Fx 'vietstar.system.v1.SystemService'
-          task grpc:describe SYMBOL=vietstar.system.v1.PingResponse | grep -F 'string version = 2;'
-          task grpc:health | grep -F '"status": "SERVING"'
-          task grpc:ping | grep -F '"message": "pong"'
-          grpcui -open-browser=false -bind 127.0.0.1 -port 18080 -plaintext 127.0.0.1:50051 &
-          ui_pid=$!
-          trap 'kill "$server_pid" "$vite_pid" "$ui_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/ > "${RUNNER_TEMP}/grpcui.html"
-          grep -Fq 'vietstar.system.v1.SystemService' "${RUNNER_TEMP}/grpcui.html"
+        run: bash scripts/ci/grpc-smoke.sh
       - name: Save build artifacts
         if: github.ref == 'refs/heads/main' && steps.target-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -104,6 +168,8 @@ jobs:
 
   supply-chain:
     # RustSec advisories, licence allow-list, bans and sources (deny.toml).
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'supply-chain')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -119,6 +185,8 @@ jobs:
       - run: cargo deny --locked check
 
   contracts-and-web:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'contracts-and-web')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -128,31 +196,29 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: bun buf ast-grep
+          # node: Vitest runs on Node (jsdom needs undici); Bun installs and builds.
+          install_args: bun node buf
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
-      - name: Architecture fitness (file sizes, crate layers, domain purity, imports, public surface, dependencies)
-        run: |
-          bun scripts/fitness/size.ts
-          bun scripts/fitness/crates.ts
-          ast-grep scan
-          bun scripts/fitness/imports.ts
-          bun scripts/fitness/surface.ts
-          bun scripts/fitness/duplicates.ts
       - run: buf lint
       - run: buf build
       - run: buf generate
       - run: git diff --exit-code -- packages/api-client/src/gen
+      - name: Format and lint (Vite+ vp check, Oxfmt and Oxlint)
+        run: |
+          bun run fmt:check
+          bun run --filter @vietstar/ui check
+          bun run --filter @vietstar/web check
       - run: bun run --filter @vietstar/ui typecheck
-      - run: bun run --filter @vietstar/ui lint
-      - run: bun run --filter @vietstar/web lint
-      - run: bun run --filter @vietstar/web test
-      - run: bun run build:web # tsc -b followed by Vite
+      - run: bun run --filter @vietstar/web test # vp test (Vitest)
+      - run: bun run build:web # tsc -b, then vp build (Rolldown)
       - run: bun run --filter @vietstar/web check:bundle # initial JavaScript budget, no staff code on the public entry
 
   web-e2e:
     # Browser flows, WCAG 2.1 AA (axe) and design-system checks against the
     # real server, a disposable PostgreSQL database, Garage and Mailpit.
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'web-e2e')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -180,7 +246,8 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: protoc bun
+          # node: Playwright runs on the Node version mise pins.
+          install_args: protoc bun node
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
         with:
@@ -218,66 +285,23 @@ jobs:
         # migrate-status must accept the result.
         shell: bash
         env:
-          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
         run: |
           target/debug/vietstar-admin migrate
           target/debug/vietstar-admin migrate | tee "$RUNNER_TEMP/migrate-again.log"
           grep -q '^migrations: 0 applied now' "$RUNNER_TEMP/migrate-again.log"
           target/debug/vietstar-admin migrate-status
       - name: Start a disposable Garage bucket for product photographs
-        shell: bash
-        run: |
-          garage_api() { docker exec -i garage /garage json-api "$@" 2>/dev/null; }
-          docker run --detach --name garage --publish 127.0.0.1:3900:3900 \
-            --env "GARAGE_RPC_SECRET=$(openssl rand -hex 32)" --env "GARAGE_ADMIN_TOKEN=$(openssl rand -hex 32)" \
-            --volume "$PWD/infra/config/garage/garage.toml:/etc/garage.toml:ro" \
-            dxflrs/garage:v2.6.0 /garage server --single-node
-          for _ in $(seq 1 30); do
-            if garage_api GetClusterHealth | jq -e '.status == "healthy"' >/dev/null; then break; fi
-            sleep 1
-          done
-          garage_api GetClusterHealth | jq -e '.status == "healthy"' >/dev/null
-          access_key="GK$(openssl rand -hex 16)"
-          secret_key="$(openssl rand -hex 32)"
-          echo "::add-mask::$secret_key"
-          jq -n --arg id "$access_key" --arg secret "$secret_key" \
-            '{accessKeyId: $id, secretAccessKey: $secret, name: "vietstar-e2e"}' | garage_api ImportKey - >/dev/null
-          bucket_id="$(echo '{"globalAlias":"vietstar-assets"}' | garage_api CreateBucket - | jq -r .id)"
-          jq -n --arg bucket "$bucket_id" --arg key "$access_key" \
-            '{bucketId: $bucket, accessKeyId: $key, permissions: {read: true, write: true}}' | garage_api AllowBucketKey - >/dev/null
-          {
-            echo "VIETSTAR_S3_ENDPOINT=http://127.0.0.1:3900"
-            echo "VIETSTAR_S3_REGION=garage"
-            echo "VIETSTAR_S3_BUCKET=vietstar-assets"
-            echo "VIETSTAR_S3_ACCESS_KEY_ID=$access_key"
-            echo "VIETSTAR_S3_SECRET_ACCESS_KEY=$secret_key"
-          } >> "$GITHUB_ENV"
+        run: bash scripts/ci/garage-bucket.sh
       - name: Bootstrap the E2E administrator and run the browser suite
-        shell: bash
         env:
-          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-          MAILPIT_URL: http://127.0.0.1:${{ job.services.mailpit.ports[8025] }}
-          VIETSTAR_SMTP_URL: smtp://127.0.0.1:${{ job.services.mailpit.ports[1025] }}
+          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+          MAILPIT_URL: http://127.0.0.1:${{ job.services.mailpit.ports['8025'] }}
+          VIETSTAR_SMTP_URL: smtp://127.0.0.1:${{ job.services.mailpit.ports['1025'] }}
           VIETSTAR_MAIL_FROM: Vietstar One <no-reply@vietstar.test>
           VIETSTAR_APP_BASE_URL: http://localhost:5173
           E2E_ADMIN_IDENTIFIER: e2e.admin
-        run: |
-          E2E_ADMIN_PASSWORD="e2e-$(openssl rand -hex 16)"
-          echo "::add-mask::$E2E_ADMIN_PASSWORD"
-          export E2E_ADMIN_PASSWORD
-          # The password reaches the CLI on stdin only, never as an argument.
-          printf '%s\n' "$E2E_ADMIN_PASSWORD" | target/debug/vietstar-admin bootstrap-admin \
-            --username e2e.admin --email e2e.admin@example.test --display-name 'E2E Admin' --password-stdin
-          target/debug/vietstar-server &
-          server_pid=$!
-          (
-            cd apps/web
-            exec bun ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort
-          ) &
-          vite_pid=$!
-          trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 20 --retry-all-errors --max-time 3 http://127.0.0.1:5173/api/healthz
-          E2E_BASE_URL=http://localhost:5173 bun run --filter @vietstar/web test:e2e
+        run: bash scripts/ci/e2e.sh
       - name: Keep failure screenshots
         # Screenshots and page snapshots only: traces would contain the
         # run's administrator password and session cookie.
@@ -292,6 +316,8 @@ jobs:
           if-no-files-found: ignore
 
   infrastructure:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'infrastructure')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -325,15 +351,7 @@ jobs:
             terraform -chdir="$dir" providers lock -platform=windows_amd64 -platform=linux_amd64
             git diff --exit-code -- "$dir/.terraform.lock.hcl"
           done
-      - name: Parse the operator scripts
-        shell: pwsh
-        run: |
-          foreach ($script in Get-ChildItem infra/scripts -Filter *.ps1 -Recurse) {
-            $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref] $null, [ref] $errors) | Out-Null
-            if ($errors) { $errors | ForEach-Object { Write-Error "$($script.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
-          }
-      - name: Test owner-only files and backup encryption (round trips and failure handling)
+      - name: Parse every operator script; test owner-only files and backup encryption
         run: task test:scripts
       - name: Test the DEMO proxy chain (client address trust and header stripping)
         run: task test:proxy
@@ -344,57 +362,13 @@ jobs:
           VIETSTAR_DEMO_STATE_DIR: ${{ runner.temp }}/demo-state
         # The checkout's Terraform data must stay untouched: the backend lives
         # with the state directory (audit defect D20).
-        run: |
-          shared=infra/terraform/environments/demo/.terraform/terraform.tfstate
-          before=$(sha256sum "$shared" 2>/dev/null || echo absent)
-          pwsh -NoProfile -File infra/scripts/demo.ps1 init -Instance ci -PublicUrl https://ci.example.ts.net:8443 -Image vietstar-one:local-ci -HttpPort 18099 -Subnet 172.31.252.0/24
-          pwsh -NoProfile -File infra/scripts/demo.ps1 plan -Instance ci -Image vietstar-one:local-ci
-          test "$before" = "$(sha256sum "$shared" 2>/dev/null || echo absent)"
-          test -f "$VIETSTAR_DEMO_STATE_DIR/terraform-data/terraform.tfstate"
-          for module in application postgres garage; do
-            terraform -chdir=infra/terraform/modules/$module init -backend=false -input=false >/dev/null
-            terraform -chdir=infra/terraform/modules/$module test
-          done
+        run: bash scripts/ci/demo-plan.sh
       - name: Provision and smoke test on the disposable runner
         run: |
           task infra:up
           task infra:smoke
       - name: Back up and verify restores into disposable resources
-        shell: bash
-        run: |
-          tf() { terraform -chdir=infra/terraform/environments/local output -json "$1"; }
-          container="$(tf containers | jq -r .postgres)"
-          user="$(tf postgres | jq -r .user)"
-          database="$(tf postgres | jq -r .database)"
-          # Give the fresh database the real schema (through the container's local
-          # socket). This job builds no Rust, so it uses psql; web-e2e applies the
-          # same migrations with vietstar-admin migrate, the production path.
-          for file in crates/database/migrations/*.sql; do
-            docker exec -i "$container" psql -U "$user" -d "$database" -v ON_ERROR_STOP=1 --single-transaction --quiet -f - < "$file"
-          done
-          # A few objects so the Garage recovery check compares real content.
-          # Credentials live in the owner-only secrets.json that infra:up writes,
-          # not in Terraform outputs.
-          credentials=infra/terraform/environments/local/secrets.json
-          VIETSTAR_GARAGE_ACCESS_KEY="$(jq -r .garage_access_key "$credentials")"
-          VIETSTAR_GARAGE_SECRET_KEY="$(jq -r .garage_secret_key "$credentials")"
-          echo "::add-mask::$VIETSTAR_GARAGE_SECRET_KEY"
-          export VIETSTAR_GARAGE_ACCESS_KEY VIETSTAR_GARAGE_SECRET_KEY
-          bun --no-env-file -e '
-            const client = new Bun.S3Client({ endpoint: "http://127.0.0.1:13900", region: "garage", bucket: "vietstar-assets",
-              accessKeyId: Bun.env.VIETSTAR_GARAGE_ACCESS_KEY, secretAccessKey: Bun.env.VIETSTAR_GARAGE_SECRET_KEY, virtualHostedStyle: false });
-            for (const size of [1, 4096, 300000]) await client.file(`ci-restore/${size}.bin`).write(crypto.getRandomValues(new Uint8Array(size)));'
-          unset VIETSTAR_GARAGE_ACCESS_KEY VIETSTAR_GARAGE_SECRET_KEY credentials
-          backups="$RUNNER_TEMP/backups"
-          task db:backup -- -Path "$backups/ci.dump"
-          test "$(stat -c %a "$backups/ci.dump")" = 600
-          task db:restore:verify -- -Path "$backups/ci.dump"
-          task infra:garage:backup -- -Path "$backups/garage"
-          test "$(stat -c %a "$backups/garage/meta.tar")" = 600
-          task infra:garage:restore:verify -- -Path "$backups/garage"
-          test -z "$(docker ps --all --quiet --filter name=vietstar-restore)"
-          test -z "$(docker volume ls --quiet --filter name=vietstar-restore)"
-          rm -rf "$backups"
+        run: bash scripts/ci/backup-restore.sh
       - name: Verify no Terraform drift
         env:
           TF_VAR_docker_host: unix:///var/run/docker.sock
@@ -408,3 +382,53 @@ jobs:
           task infra:up
           task infra:restart
           task infra:smoke
+
+  windows-scripts:
+    # The owner runs DEV and the DEMO on Windows, where owner-only files are
+    # ACLs, not Unix modes, and PowerShell, tar and age behave differently.
+    # Windows minutes cost twice as much: a push to main does not force this
+    # job (scripts/ci/rules.ts), the manual and weekly full runs do.
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-scripts')
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install unzip (mise-action extracts mise with it)
+        shell: pwsh
+        run: choco install unzip --yes --no-progress --limit-output
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: terraform task age
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - name: Parse every script; owner-only ACLs, DEMO log redaction and lock, backup encryption
+        shell: pwsh
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          (Get-Command tar).Source
+          task test:scripts
+
+  status:
+    # The one check to require in branch protection. It runs even when jobs
+    # fail or are cancelled (a skipped required check would count as passed)
+    # and fails unless every planned job passed and every other job was skipped.
+    name: CI status
+    if: always()
+    needs: [changes, architecture, docs, workflows, rust, supply-chain, contracts-and-web, web-e2e, infrastructure, windows-scripts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: bun scripts/ci/status.ts

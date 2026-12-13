@@ -43,7 +43,10 @@ export function UserCreatePage(): JSX.Element {
 
   return (
     <>
-      <PageHeader title="Thêm người dùng" description="Tài khoản mới ở trạng thái chờ kích hoạt. Người dùng sẽ nhận email để tự đặt mật khẩu." />
+      <PageHeader
+        title="Thêm người dùng"
+        description="Tài khoản mới ở trạng thái chờ kích hoạt. Người dùng sẽ nhận email để tự đặt mật khẩu."
+      />
       <Panel className="max-w-3xl">
         <PanelHeader title="Thông tin tài khoản" />
         <form
@@ -79,7 +82,10 @@ export function UserCreatePage(): JSX.Element {
                   </FormField>
                 )}
               </form.Field>
-              <form.Field name="displayName" validators={{ onBlur: ({ value }) => (value.trim() ? undefined : 'Vui lòng nhập trường này.') }}>
+              <form.Field
+                name="displayName"
+                validators={{ onBlur: ({ value }) => (value.trim() ? undefined : 'Vui lòng nhập trường này.') }}
+              >
                 {(field) => (
                   <FormField id="new-display-name" label="Tên hiển thị" required errors={field.state.meta.errors}>
                     <Input
@@ -108,7 +114,8 @@ export function UserCreatePage(): JSX.Element {
               </form.Field>
             </div>
             <Alert tone="info">
-              Sau khi tạo, hệ thống gửi email kích hoạt để người dùng tự đặt mật khẩu. Vai trò và quyền được gán tại trang chi tiết người dùng.
+              Sau khi tạo, hệ thống gửi email kích hoạt để người dùng tự đặt mật khẩu. Vai trò và quyền được gán tại trang chi tiết người
+              dùng.
             </Alert>
           </PanelBody>
           <div className="flex justify-end gap-2 border-t border-border bg-surface-subtle/50 px-4 py-3">

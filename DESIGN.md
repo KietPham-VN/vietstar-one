@@ -128,7 +128,9 @@ same tokens, type scale and components as the application, in a simpler
 frame (`apps/web/src/pages/site/site-layout.tsx`): a 56 px top bar with the
 brand, three navigation links (active link underlined in `primary`)
 and a sign-in link; content capped at 1152 px; a footer with
-the contact details staff entered.
+the contact details staff entered. The links stay on one row and never wrap or
+scroll; below 768 px they move into a panel under the bar, opened by a menu
+button (`aria-expanded`, closed by `Escape` or choosing a link).
 
 - The home page states what Vietstar sells in one `headline-lg` heading and a
   short paragraph, then links to categories and shows the latest published
@@ -153,6 +155,11 @@ the contact details staff entered.
 - The server renders each website page's title, description, canonical link,
   Open Graph tags and plain content (ADR 0005). Keep client-side titles
   (`useDocumentMeta`) in the same form: `{page} | {company}`.
+- That server content is the first paint, so it uses the same top bar as
+  the application, with the menu closed (`apps/server/src/website/render`,
+  styled in `apps/web/src/index.css`, mirroring `site-header.tsx`). Change
+  the site frame in both places;
+  `e2e/website-first-paint.spec.ts` fails when they differ.
 
 ## Content and data
 

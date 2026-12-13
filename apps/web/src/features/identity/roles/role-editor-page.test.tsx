@@ -4,7 +4,7 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { RoleSchema, RoleService } from '@vietstar/api-client/identity/roles'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { clearCsrfToken } from '../../../lib/csrf'
 import { P } from '../../../lib/permissions'
 import { createTestApp, currentUser, renderApp } from '../../../test/render-app'
@@ -41,7 +41,13 @@ function backend(path: string, roles: Record<string, ReturnType<typeof role>> = 
         sent.update.push(req)
         const current = roles[req.roleId]
         if (!current) throw new Error('unknown role')
-        roles[req.roleId] = { ...current, name: req.name, description: req.description, permissionCodes: req.permissionCodes, version: current.version + 1n }
+        roles[req.roleId] = {
+          ...current,
+          name: req.name,
+          description: req.description,
+          permissionCodes: req.permissionCodes,
+          version: current.version + 1n,
+        }
         return { role: roles[req.roleId] }
       },
       deleteRole: (req) => {

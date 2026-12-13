@@ -49,7 +49,12 @@ export function isAccountEmail(raw: string): boolean {
   const local = value.slice(0, at)
   const domain = value.slice(at + 1)
   const labels = domain.split('.')
-  return EMAIL_LOCAL_PATTERN.test(local) && domain.length <= 253 && labels.length >= 2 && labels.every((label) => EMAIL_LABEL_PATTERN.test(label))
+  return (
+    EMAIL_LOCAL_PATTERN.test(local) &&
+    domain.length <= 253 &&
+    labels.length >= 2 &&
+    labels.every((label) => EMAIL_LABEL_PATTERN.test(label))
+  )
 }
 
 /**
@@ -104,5 +109,7 @@ export function emailError(value: string): string | undefined {
 
 export function usernameError(value: string): string | undefined {
   if (!value.trim()) return 'Vui lòng nhập trường này.'
-  return USERNAME_PATTERN.test(value.trim()) ? undefined : 'Tên đăng nhập gồm 3–64 ký tự: chữ thường, chữ số, dấu chấm, gạch dưới hoặc gạch ngang.'
+  return USERNAME_PATTERN.test(value.trim())
+    ? undefined
+    : 'Tên đăng nhập gồm 3–64 ký tự: chữ thường, chữ số, dấu chấm, gạch dưới hoặc gạch ngang.'
 }

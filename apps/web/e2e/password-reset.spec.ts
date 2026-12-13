@@ -16,7 +16,9 @@ test('forgot-password email resets the password and invalidates old sessions', a
   await resetPage.getByLabel('Tên đăng nhập hoặc email', { exact: true }).fill(user.email)
   await resetPage.getByRole('button', { name: 'Gửi hướng dẫn' }).click()
   await expect(
-    resetPage.getByText('Nếu thông tin trùng khớp với một tài khoản, email hướng dẫn đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư.'),
+    resetPage.getByText(
+      'Nếu thông tin trùng khớp với một tài khoản, email hướng dẫn đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư.',
+    ),
   ).toBeVisible()
 
   const link = await waitForTokenLink(user.email, '/reset-password')

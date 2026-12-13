@@ -1,12 +1,9 @@
 import { isMessage } from '@bufbuild/protobuf'
 import { Code, ConnectError, type Interceptor, type Transport } from '@connectrpc/connect'
 import { createGrpcWebTransport } from '@connectrpc/connect-web'
-import {
-  ChangePasswordResponseSchema,
-  GetCurrentUserResponseSchema,
-  LoginResponseSchema,
-} from '@vietstar/api-client/identity/auth'
+import { ChangePasswordResponseSchema, GetCurrentUserResponseSchema, LoginResponseSchema } from '@vietstar/api-client/identity/auth'
 import { CSRF_HEADER, getCsrfToken, setCsrfToken } from './csrf'
+import { recordSessionActivity } from './session-activity'
 
 const AUTH_SERVICE = 'vietstar.identity.v1.AuthService'
 
@@ -15,13 +12,7 @@ const AUTH_SERVICE = 'vietstar.identity.v1.AuthService'
  * token rather than an expired session. They never trigger the global
  * session-expiry handling.
  */
-const CREDENTIAL_METHODS = new Set([
-  'Login',
-  'ChangePassword',
-  'RequestPasswordReset',
-  'CompletePasswordReset',
-  'ActivateAccount',
-])
+const CREDENTIAL_METHODS = new Set(['Login', 'ChangePassword', 'RequestPasswordReset', 'CompletePasswordReset', 'ActivateAccount'])
 
 /**
  * Sends the in-memory CSRF token as `x-vietstar-csrf` on every call once it is
@@ -64,14 +55,36 @@ function createSessionExpiryInterceptor(onUnauthenticated: () => void): Intercep
   }
 }
 
+/**
+ * Errors that may never have reached the server, or that the server returned
+ * without a valid session; such a call did not restart the session's idle timer.
+ */
+const SESSION_UNTOUCHED = new Set([Code.Unauthenticated, Code.Unavailable, Code.DeadlineExceeded, Code.Canceled, Code.Unknown])
+
+/**
+ * Records session activity after every call the server answered while this
+ * tab holds a session (the CSRF token, captured by the inner interceptor, says
+ * so), so the expiry watch knows when the idle timeout can run out. Counting a
+ * call that did not touch the session only delays that check.
+ */
+const sessionActivityInterceptor: Interceptor = (next) => async (req) => {
+  try {
+    const res = await next(req)
+    if (getCsrfToken()) recordSessionActivity()
+    return res
+  } catch (error) {
+    if (getCsrfToken() && !SESSION_UNTOUCHED.has(ConnectError.from(error).code)) recordSessionActivity()
+    throw error
+  }
+}
+
 export function createAppInterceptors(onUnauthenticated: () => void): Interceptor[] {
-  return [createSessionExpiryInterceptor(onUnauthenticated), csrfInterceptor]
+  return [createSessionExpiryInterceptor(onUnauthenticated), sessionActivityInterceptor, csrfInterceptor]
 }
 
 // Same-origin only: the HttpOnly session cookie is sent by the browser and is
 // never readable by this code.
-const sameOriginFetch: typeof globalThis.fetch = (input, init) =>
-  globalThis.fetch(input, { ...init, credentials: 'same-origin' })
+const sameOriginFetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, { ...init, credentials: 'same-origin' })
 
 /** Deadline of an ordinary call. */
 const DEFAULT_TIMEOUT_MS = 15_000

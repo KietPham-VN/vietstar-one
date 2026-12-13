@@ -5,7 +5,8 @@ import { testPng } from './images'
 import { createActivatedUser, expect, expectDashboard, interpolate, login, test, uniqueUsername } from './support'
 
 /** The price as the website formats it (vi-VN, whole đồng). */
-const formatVnd = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value)
+const formatVnd = (value: number) =>
+  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value)
 
 /** The document a crawler receives: no JavaScript runs. */
 async function crawl(page: Page, path: string) {
@@ -162,7 +163,10 @@ test('staff publish a product with a photograph and visitors can browse it', asy
     await expect(visitorPage.getByText(formatVnd(12_500_000), { exact: true })).toBeVisible()
     await expect(visitorPage.getByRole('img', { name: 'Ảnh kiểm thử máy xay' })).toBeVisible()
     await expect(visitorPage).toHaveTitle(new RegExp(`^${name} – `))
-    await expect(visitorPage.getByRole('link', { name: new RegExp('Nhắn Zalo') }).first()).toHaveAttribute('href', 'https://zalo.me/0901234568')
+    await expect(visitorPage.getByRole('link', { name: new RegExp('Nhắn Zalo') }).first()).toHaveAttribute(
+      'href',
+      'https://zalo.me/0901234568',
+    )
     await expect(visitorPage.getByRole('link', { name: new RegExp('Gọi') }).first()).toHaveAttribute('href', 'tel:0901234567')
     const publicImage = await visitor.request.get(thumbnail)
     expect(publicImage.status()).toBe(200)
@@ -266,7 +270,9 @@ test('changing a live product needs the permission to publish', async ({ browser
   await login(writer, user.username, user.password)
   await expectDashboard(writer)
   await writer.goto(productPath)
-  await expect(writer.getByText('Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.')).toBeVisible()
+  await expect(
+    writer.getByText('Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.'),
+  ).toBeVisible()
   await expect(writer.getByLabel('Tên sản phẩm', { exact: true })).toBeDisabled()
   await writer.getByRole('tab', { name: photosTab }).click()
   await expect(writer.getByLabel('Tệp ảnh', { exact: true })).toHaveCount(0)
@@ -279,7 +285,9 @@ test('changing a live product needs the permission to publish', async ({ browser
   await expect(page.getByText('Bản nháp', { exact: true })).toBeVisible()
   await writer.goto(productPath)
   await expect(writer.getByLabel('Tên sản phẩm', { exact: true })).toBeEnabled()
-  await expect(writer.getByText('Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.')).toHaveCount(0)
+  await expect(
+    writer.getByText('Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm.'),
+  ).toHaveCount(0)
   await writer.getByRole('tab', { name: photosTab }).click()
   await expect(writer.getByLabel('Tệp ảnh', { exact: true })).toHaveCount(0)
   await context.close()

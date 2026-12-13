@@ -49,7 +49,17 @@ export function LoadingState({ label, className }: { label: ReactNode; className
   )
 }
 
-export function EmptyState({ title, description, action, className }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {
+export function EmptyState({
+  title,
+  description,
+  action,
+  className,
+}: {
+  title: ReactNode
+  description?: ReactNode
+  action?: ReactNode
+  className?: string
+}) {
   return <StateFrame icon={<Inbox aria-hidden />} title={title} description={description} action={action} className={className} />
 }
 

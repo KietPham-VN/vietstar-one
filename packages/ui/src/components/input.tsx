@@ -2,14 +2,16 @@ import { Search } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { cn } from '../lib/cn'
 
-export const controlClasses = cn(
+const fieldClasses = cn(
   'h-9 w-full min-w-0 rounded-sm border border-border-strong bg-surface px-3 text-body-md text-foreground',
   'transition-colors duration-100 ease-out',
   'focus-visible:border-primary focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-primary',
   'disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-70',
-  'read-only:bg-surface-subtle',
   'aria-invalid:border-error aria-invalid:focus-visible:outline-error',
 )
+
+/** Text fields: a read-only field looks like a disabled one. */
+export const controlClasses = cn(fieldClasses, 'read-only:bg-surface-subtle')
 
 export function Input({ className, type = 'text', ...props }: ComponentProps<'input'>) {
   return <input type={type} className={cn(controlClasses, className)} {...props} />
@@ -19,19 +21,14 @@ export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
   return <textarea className={cn(controlClasses, 'h-auto min-h-20 py-2', className)} {...props} />
 }
 
-/** Native select, styled like the other controls (keyboard and screen-reader behavior stay native). */
+/**
+ * Native select, styled like the other controls (keyboard and screen-reader
+ * behavior stay native). Without the text fields' read-only style: a select
+ * always matches :read-only. The chevron is the `select-chevron` utility in
+ * theme.css.
+ */
 export function NativeSelect({ className, ...props }: ComponentProps<'select'>) {
-  return (
-    <select
-      className={cn(
-        controlClasses,
-        'appearance-none bg-[length:16px] bg-[right_8px_center] bg-no-repeat pr-8',
-        "bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371777d' stroke-width='1.75'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")]",
-        className,
-      )}
-      {...props}
-    />
-  )
+  return <select className={cn(fieldClasses, 'select-chevron appearance-none pr-8', className)} {...props} />
 }
 
 export function Label({ className, ...props }: ComponentProps<'label'>) {

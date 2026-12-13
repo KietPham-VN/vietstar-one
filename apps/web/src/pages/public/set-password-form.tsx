@@ -30,7 +30,13 @@ export function SetPasswordForm({ idPrefix, submitLabel, onSubmit }: SetPassword
     >
       <form.Field name="newPassword" validators={{ onBlur: ({ value }) => newPasswordError(value) }}>
         {(field) => (
-          <FormField id={newId} label="Mật khẩu mới" required hint="Từ 12 đến 128 ký tự. Nên dùng một cụm từ dài, dễ nhớ." errors={field.state.meta.errors}>
+          <FormField
+            id={newId}
+            label="Mật khẩu mới"
+            required
+            hint="Từ 12 đến 128 ký tự. Nên dùng một cụm từ dài, dễ nhớ."
+            errors={field.state.meta.errors}
+          >
             <PasswordInput
               id={newId}
               labels={labels}

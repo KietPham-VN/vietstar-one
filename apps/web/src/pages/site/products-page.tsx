@@ -25,11 +25,16 @@ export function ProductsPage(): JSX.Element {
     // Searches are not indexed; a category is its own page.
     canonicalPath: q || condition ? null : category ? `/products?category=${category}` : '/products',
   })
+  // Remount the filters and the grid on every filter change so the form and
+  // the "load more" pages start over. Sibling keys must differ: with equal
+  // keys React keeps only one old element per key, never removes the other,
+  // and stale filter bars pile up (issue #1).
+  const filterKey = `${q ?? ''}|${category ?? ''}|${condition ?? ''}`
   return (
     <>
       <PageHeader title="Danh mục sản phẩm" description="Thiết bị và phụ kiện pha chế cà phê đang được Vietstar phân phối." />
-      <CatalogFilters key={`${q ?? ''}|${category ?? ''}|${condition ?? ''}`} q={q ?? ''} category={category} condition={condition} />
-      <ProductGrid key={`${q ?? ''}|${category ?? ''}|${condition ?? ''}`} q={q} category={category} condition={condition} />
+      <CatalogFilters key={`filters:${filterKey}`} q={q ?? ''} category={category} condition={condition} />
+      <ProductGrid key={`grid:${filterKey}`} q={q} category={category} condition={condition} />
     </>
   )
 }

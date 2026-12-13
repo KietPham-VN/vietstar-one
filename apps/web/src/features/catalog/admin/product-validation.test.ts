@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { choiceError, lengthError, priceError, slugError, specificationsError } from './product-validation'
 
 describe('product validation', () => {

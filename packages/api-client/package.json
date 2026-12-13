@@ -1,23 +1,23 @@
 {
-    "private": true,
-    "name": "@vietstar/api-client",
-    "version": "0.1.0",
-    "type": "module",
-    "dependencies": {
-        "@bufbuild/protobuf": "^2.17.0"
-    },
-    "exports": {
-        "./system": "./src/gen/vietstar/system/v1/system_pb.ts",
-        "./identity": "./src/gen/vietstar/identity/v1/identity_pb.ts",
-        "./identity/auth": "./src/gen/vietstar/identity/v1/auth_pb.ts",
-        "./identity/sessions": "./src/gen/vietstar/identity/v1/sessions_pb.ts",
-        "./identity/users": "./src/gen/vietstar/identity/v1/users_pb.ts",
-        "./identity/roles": "./src/gen/vietstar/identity/v1/roles_pb.ts",
-        "./identity/permissions": "./src/gen/vietstar/identity/v1/permissions_pb.ts",
-        "./identity/audit": "./src/gen/vietstar/identity/v1/audit_pb.ts",
-        "./catalog": "./src/gen/vietstar/catalog/v1/catalog_pb.ts",
-        "./catalog/public": "./src/gen/vietstar/catalog/v1/public_pb.ts",
-        "./catalog/products": "./src/gen/vietstar/catalog/v1/products_pb.ts",
-        "./catalog/site": "./src/gen/vietstar/catalog/v1/site_pb.ts"
-    }
+  "private": true,
+  "name": "@vietstar/api-client",
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0"
+  },
+  "exports": {
+    "./system": "./src/gen/vietstar/system/v1/system_pb.ts",
+    "./identity": "./src/gen/vietstar/identity/v1/identity_pb.ts",
+    "./identity/auth": "./src/gen/vietstar/identity/v1/auth_pb.ts",
+    "./identity/sessions": "./src/gen/vietstar/identity/v1/sessions_pb.ts",
+    "./identity/users": "./src/gen/vietstar/identity/v1/users_pb.ts",
+    "./identity/roles": "./src/gen/vietstar/identity/v1/roles_pb.ts",
+    "./identity/permissions": "./src/gen/vietstar/identity/v1/permissions_pb.ts",
+    "./identity/audit": "./src/gen/vietstar/identity/v1/audit_pb.ts",
+    "./catalog": "./src/gen/vietstar/catalog/v1/catalog_pb.ts",
+    "./catalog/public": "./src/gen/vietstar/catalog/v1/public_pb.ts",
+    "./catalog/products": "./src/gen/vietstar/catalog/v1/products_pb.ts",
+    "./catalog/site": "./src/gen/vietstar/catalog/v1/site_pb.ts"
+  }
 }

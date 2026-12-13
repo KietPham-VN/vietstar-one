@@ -1,8 +1,9 @@
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { CSRF_HEADER, clearCsrfToken, getCsrfToken } from './csrf'
+import { lastSessionActivity } from './session-activity'
 import { createAppInterceptors } from './transport'
 
 function setup(onUnauthenticated = vi.fn()) {
@@ -86,5 +87,32 @@ describe('session expiry interceptor', () => {
 
     await expect(auth.logout({})).rejects.toMatchObject({ code: Code.Unauthenticated })
     expect(onUnauthenticated).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('session activity interceptor', () => {
+  beforeEach(() => clearCsrfToken())
+
+  it('records activity only for calls answered while the tab holds a session', async () => {
+    const { auth, system } = setup()
+
+    // A website visitor without a session leaves no record.
+    await system.ping({})
+    await expect(auth.login({ identifier: 'admin', password: 'wrong' })).rejects.toThrow()
+    expect(lastSessionActivity()).toBeUndefined()
+
+    const before = Date.now()
+    await auth.login({ identifier: 'admin', password: 'correct horse battery' })
+    expect(lastSessionActivity()).toBeGreaterThanOrEqual(before)
+  })
+
+  it('does not count a call the server rejected for the missing session', async () => {
+    const { auth } = setup()
+    await auth.login({ identifier: 'admin', password: 'correct horse battery' })
+    const recorded = lastSessionActivity()
+
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await expect(auth.logout({})).rejects.toMatchObject({ code: Code.Unauthenticated })
+    expect(lastSessionActivity()).toBe(recorded)
   })
 })

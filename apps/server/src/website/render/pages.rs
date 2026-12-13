@@ -44,7 +44,7 @@ pub fn home(site: &Site, contact: &SiteContactView, latest: &[ProductSummary]) -
     Page {
         status: 200,
         head: head(site, contact, &meta),
-        body: wrap(body),
+        body: wrap(Section::Home, body),
     }
 }
 
@@ -89,7 +89,7 @@ pub fn products(
     Page {
         status: 200,
         head: head(site, contact, &meta),
-        body: wrap(body),
+        body: wrap(Section::Products, body),
     }
 }
 
@@ -123,7 +123,7 @@ pub fn contact(site: &Site, contact: &SiteContactView) -> Page {
     Page {
         status: 200,
         head: head(site, contact, &meta),
-        body: wrap(body),
+        body: wrap(Section::Contact, body),
     }
 }
 
@@ -139,7 +139,7 @@ pub fn product_not_found(site: &Site, contact: &SiteContactView) -> Page {
     Page {
         status: 404,
         head: head(site, contact, &meta),
-        body: wrap(
+        body: wrap(Section::Products,
             r#"<main><h1>Không tìm thấy sản phẩm</h1><p><a href="/products">Xem danh mục sản phẩm</a></p></main>
 "#
             .to_owned(),

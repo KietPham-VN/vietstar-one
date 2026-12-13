@@ -24,7 +24,9 @@ export async function settle(page: Page) {
   await page.evaluate(async () => {
     const images = [...document.images].filter((image) => image.loading !== 'lazy' && !image.complete)
     await Promise.all(images.map((image) => image.decode().catch(() => undefined)))
-    const finite = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
+    const finite = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
     await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)))
   })
 }
@@ -41,7 +43,9 @@ export async function capture(page: Page, name: string) {
 export async function expectAccessible(page: Page, name: string) {
   await settle(page)
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-  const violations = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')}`)
+  const violations = results.violations.map(
+    (v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')}`,
+  )
   expect(violations, `${name} has accessibility violations`).toEqual([])
 }
 

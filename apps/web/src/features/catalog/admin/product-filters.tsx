@@ -5,7 +5,17 @@ import { Button, buttonClasses, FilterSelect, FilterToolbar, SearchInput } from 
 import { Search, X } from 'lucide-react'
 import { CATEGORY_LIST, type CategoryCode, STATUS_LIST, type StatusCode } from '../../../lib/catalog'
 
-export function ProductFilters({ q, status, category, summary }: { q: string; status?: StatusCode; category?: CategoryCode; summary?: string }) {
+export function ProductFilters({
+  q,
+  status,
+  category,
+  summary,
+}: {
+  q: string
+  status?: StatusCode
+  category?: CategoryCode
+  summary?: string
+}) {
   const navigate = useNavigate()
   const form = useForm({
     defaultValues: { q, status: status ?? '', category: category ?? '' },

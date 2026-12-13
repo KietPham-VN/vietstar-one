@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { buildMatrix, groupRows, parseCode, toggleCodes } from './permission-catalog'
 
 const CODES = ['identity.users.read', 'identity.users.create', 'identity.roles.read', 'catalog.products.publish', 'standalone']
