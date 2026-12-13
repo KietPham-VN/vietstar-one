@@ -13,6 +13,11 @@ import "vietstar/identity/v1/identity.proto";
 // /api/auth/ (login, callback, logout, change-password). The browser receives
 // an HttpOnly session cookie and never a token. The credential RPCs below are
 // kept for wire compatibility, are deprecated and answer UNIMPLEMENTED.
+//
+// Native clients: there is no provider sign-in flow for native gRPC clients,
+// so no new bearer session can be obtained (NativeLogin is UNIMPLEMENTED).
+// The server still accepts the bearer form of an existing application session
+// on native gRPC, never together with a cookie and never over gRPC-Web.
 service AuthService {
   rpc Login(LoginRequest) returns (LoginResponse) {
     option deprecated = true;
