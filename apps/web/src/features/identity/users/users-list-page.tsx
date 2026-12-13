@@ -21,14 +21,14 @@ import {
 import { Plus, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CursorFooter } from '../../components/cursor-footer'
-import { useCan } from '../../auth/current-user-context'
-import { DateTime } from '../../components/date-time'
-import { StatusBadge } from '../../components/identity-labels'
-import { QueryState } from '../../components/states'
-import { statusKey } from '../../lib/labels'
-import { useCursorPages } from '../../lib/cursor-pages'
-import { P } from '../../lib/permissions'
+import { CursorFooter } from '../../../components/cursor-footer'
+import { useCan } from '../../../auth/current-user-context'
+import { DateTime } from '../../../components/date-time'
+import { StatusBadge } from '../../../components/identity-labels'
+import { QueryState } from '../../../components/states'
+import { statusKey } from '../../../lib/labels'
+import { useCursorPages } from '../../../lib/cursor-pages'
+import { P } from '../../../lib/permissions'
 
 const USER_STATUS_FILTERS = {
   pending: UserStatus.PENDING_ACTIVATION,

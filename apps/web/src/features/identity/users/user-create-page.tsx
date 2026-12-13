@@ -6,11 +6,11 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { Alert, Button, buttonClasses, Input, PageHeader, Panel, PanelBody, PanelHeader } from '@vietstar/ui'
 import { useTranslation } from 'react-i18next'
-import { ErrorAlert } from '../../components/error-alert'
-import { FormField } from '../../components/form-field'
-import { useIdempotencyKey } from '../../lib/idempotency'
-import { invalidateServices } from '../../lib/invalidate'
-import { emailError, usernameError } from '../../lib/validation'
+import { ErrorAlert } from '../../../components/error-alert'
+import { FormField } from '../../../components/form-field'
+import { useIdempotencyKey } from '../../../lib/idempotency'
+import { invalidateServices } from '../../../lib/invalidate'
+import { emailError, usernameError } from '../../../lib/validation'
 
 export function UserCreatePage(): JSX.Element {
   const { t } = useTranslation()
