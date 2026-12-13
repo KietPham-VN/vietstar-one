@@ -18,8 +18,15 @@ const NAV = [
   host: { class: 'block border-b border-border bg-surface', '(keydown.escape)': 'closeMenu(true)' },
   template: `
     <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 md:h-14 md:flex-nowrap">
-      <a routerLink="/" class="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <span aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary">V</span>
+      <a
+        routerLink="/"
+        class="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <span
+          aria-hidden="true"
+          class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary"
+          >V</span
+        >
         <span class="leading-tight whitespace-nowrap">
           <span class="block text-headline-sm text-foreground">Vietstar</span>
           <span class="block text-label-sm text-muted uppercase">Thiết bị cà phê</span>
@@ -47,7 +54,11 @@ const NAV = [
           }
         </button>
       </div>
-      <div id="site-navigation-panel" class="w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0" [class.hidden]="!open()">
+      <div
+        id="site-navigation-panel"
+        class="w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0"
+        [class.hidden]="!open()"
+      >
         <nav aria-label="Điều hướng website">
           <ul class="flex flex-col md:flex-row md:gap-1">
             @for (item of nav; track item.to) {

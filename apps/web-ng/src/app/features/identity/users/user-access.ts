@@ -71,7 +71,9 @@ abstract class GrantForm {
       }
       <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
         <div class="space-y-1.5">
-          <label for="assign-role" class="block text-label-lg text-foreground">Vai trò <span class="text-error" aria-hidden="true">*</span></label>
+          <label for="assign-role" class="block text-label-lg text-foreground"
+            >Vai trò <span class="text-error" aria-hidden="true">*</span></label
+          >
           <select
             id="assign-role"
             name="roleId"
@@ -134,7 +136,9 @@ export class AssignRoleForm extends GrantForm {
       }
       <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
         <div class="space-y-1.5">
-          <label for="grant-code" class="block text-label-lg text-foreground">Quyền <span class="text-error" aria-hidden="true">*</span></label>
+          <label for="grant-code" class="block text-label-lg text-foreground"
+            >Quyền <span class="text-error" aria-hidden="true">*</span></label
+          >
           <select
             id="grant-code"
             name="code"
@@ -206,8 +210,17 @@ export class GrantPermissionForm extends GrantForm {
       <vs-query-state [query]="assignments" [compact]="true" [skeleton]="{ columns: 4, rows: 2 }">
         <ng-template>
           <div>
-            <nz-table #roles [nzData]="assignments.data()?.assignments ?? []" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noRoles" nzSize="middle">
-              <caption class="sr-only">Vai trò được gán</caption>
+            <nz-table
+              #roles
+              [nzData]="assignments.data()?.assignments ?? []"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="noRoles"
+              nzSize="middle"
+            >
+              <caption class="sr-only">
+                Vai trò được gán
+              </caption>
               <thead>
                 <tr>
                   <th>Vai trò</th>
@@ -223,15 +236,19 @@ export class GrantPermissionForm extends GrantForm {
                 @for (assignment of roles.data; track assignment.id) {
                   <tr>
                     <td>
-                      <a [routerLink]="['/admin/roles', assignment.roleId]" class="text-label-lg text-foreground hover:text-primary hover:underline">{{
-                        assignment.roleName || assignment.roleId
-                      }}</a>
+                      <a
+                        [routerLink]="['/admin/roles', assignment.roleId]"
+                        class="text-label-lg text-foreground hover:text-primary hover:underline"
+                        >{{ assignment.roleName || assignment.roleId }}</a
+                      >
                     </td>
                     <td><vs-scope-label [scope]="assignment.scope" /></td>
                     <td><vs-date-time [value]="assignment.grantedAt" /></td>
                     <td><vs-expiry [value]="assignment.expiresAt" /></td>
                     @if (canAssign()) {
-                      <td class="text-right"><button nz-button nzDanger nzSize="small" type="button" (click)="removing.open(assignment)">Gỡ</button></td>
+                      <td class="text-right">
+                        <button nz-button nzDanger nzSize="small" type="button" (click)="removing.open(assignment)">Gỡ</button>
+                      </td>
                     }
                   </tr>
                 }
@@ -250,8 +267,17 @@ export class GrantPermissionForm extends GrantForm {
       <vs-query-state [query]="grants" [compact]="true" [skeleton]="{ columns: 4, rows: 2 }">
         <ng-template>
           <div>
-            <nz-table #direct [nzData]="grants.data()?.grants ?? []" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noGrants" nzSize="middle">
-              <caption class="sr-only">Quyền cấp trực tiếp</caption>
+            <nz-table
+              #direct
+              [nzData]="grants.data()?.grants ?? []"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="noGrants"
+              nzSize="middle"
+            >
+              <caption class="sr-only">
+                Quyền cấp trực tiếp
+              </caption>
               <thead>
                 <tr>
                   <th>Quyền</th>
@@ -271,7 +297,9 @@ export class GrantPermissionForm extends GrantForm {
                     <td><vs-date-time [value]="grant.grantedAt" /></td>
                     <td><vs-expiry [value]="grant.expiresAt" /></td>
                     @if (canRevoke()) {
-                      <td class="text-right"><button nz-button nzDanger nzSize="small" type="button" (click)="revoking.open(grant)">Thu hồi</button></td>
+                      <td class="text-right">
+                        <button nz-button nzDanger nzSize="small" type="button" (click)="revoking.open(grant)">Thu hồi</button>
+                      </td>
                     }
                   </tr>
                 }
@@ -318,7 +346,10 @@ export class UserAccess {
   protected readonly canRevoke = computed(() => this.current.can(P.permissionsRevoke))
   protected readonly canGrant = computed(() => this.current.can(P.permissionsGrant))
   protected readonly assignments = injectQuery(() => ({ method: RoleService.method.listRoleAssignments, input: { userId: this.userId() } }))
-  protected readonly grants = injectQuery(() => ({ method: PermissionService.method.listPermissionGrants, input: { userId: this.userId() } }))
+  protected readonly grants = injectQuery(() => ({
+    method: PermissionService.method.listPermissionGrants,
+    input: { userId: this.userId() },
+  }))
   protected readonly remove = injectMutation(RoleService.method.removeRoleAssignment)
   protected readonly revoke = injectMutation(PermissionService.method.revokePermission)
   protected readonly removing = new ConfirmTarget<RoleAssignment>()

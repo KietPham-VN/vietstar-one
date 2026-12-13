@@ -56,7 +56,9 @@ function deviceLabel(session: Session): string {
         <vs-query-state [query]="sessions" [skeleton]="{ columns: 5, rows: 3 }">
           <ng-template>
             <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-              <caption class="sr-only">Phiên đăng nhập</caption>
+              <caption class="sr-only">
+                Phiên đăng nhập
+              </caption>
               <thead>
                 <tr>
                   <th>Thiết bị</th>
@@ -81,7 +83,9 @@ function deviceLabel(session: Session): string {
                         </span>
                         <div class="min-w-0">
                           <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-label-lg text-foreground" [attr.title]="session.userAgent || null">{{ device(session) }}</span>
+                            <span class="text-label-lg text-foreground" [attr.title]="session.userAgent || null">{{
+                              device(session)
+                            }}</span>
                             @if (session.current) {
                               <nz-tag nzColor="green">Phiên hiện tại</nz-tag>
                             }
@@ -94,7 +98,9 @@ function deviceLabel(session: Session): string {
                     <td><vs-date-time [value]="session.lastSeenAt" /></td>
                     <td><vs-date-time [value]="session.idleExpiresAt" /></td>
                     <td><vs-date-time [value]="session.absoluteExpiresAt" /></td>
-                    <td class="text-right"><button nz-button nzDanger nzSize="small" type="button" (click)="revoking.open(session)">Thu hồi</button></td>
+                    <td class="text-right">
+                      <button nz-button nzDanger nzSize="small" type="button" (click)="revoking.open(session)">Thu hồi</button>
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -119,7 +125,11 @@ function deviceLabel(session: Session): string {
     <vs-confirm-dialog
       [open]="revoking.isOpen()"
       title="Thu hồi phiên đăng nhập?"
-      [description]="revoking.target()?.current ? 'Đây là phiên hiện tại. Bạn sẽ bị đăng xuất khỏi trình duyệt này.' : 'Thiết bị dùng phiên này sẽ bị đăng xuất ngay lập tức.'"
+      [description]="
+        revoking.target()?.current
+          ? 'Đây là phiên hiện tại. Bạn sẽ bị đăng xuất khỏi trình duyệt này.'
+          : 'Thiết bị dùng phiên này sẽ bị đăng xuất ngay lập tức.'
+      "
       confirmLabel="Thu hồi"
       [destructive]="true"
       [pending]="revoke.isPending()"

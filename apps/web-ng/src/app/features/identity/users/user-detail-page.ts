@@ -27,7 +27,18 @@ export const USER_DETAIL_TABS = ['profile', 'access', 'effective'] as const
 @Component({
   selector: 'vs-user-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideArrowLeft, LucideLogOut, LucideUserRound, LucideUserX, NzButtonModule, NzTagModule, Can, ConfirmDialog, PageHeader],
+  imports: [
+    RouterLink,
+    LucideArrowLeft,
+    LucideLogOut,
+    LucideUserRound,
+    LucideUserX,
+    NzButtonModule,
+    NzTagModule,
+    Can,
+    ConfirmDialog,
+    PageHeader,
+  ],
   template: `
     <div class="mb-3">
       <a routerLink="/admin/users" class="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
@@ -36,7 +47,12 @@ export const USER_DETAIL_TABS = ['profile', 'access', 'effective'] as const
       </a>
     </div>
     <vs-page-header [title]="name()" [description]="user().email">
-      <span vsLeading aria-hidden="true" class="inline-flex size-11 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary">{{ initials() }}</span>
+      <span
+        vsLeading
+        aria-hidden="true"
+        class="inline-flex size-11 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary"
+        >{{ initials() }}</span
+      >
       <ng-container vsMeta>
         <nz-tag class="font-mono">{{ user().username }}</nz-tag>
         <nz-tag [nzColor]="statusColor(user().status)">{{ statusLabel(user().status) }}</nz-tag>
@@ -131,14 +147,30 @@ export class UserHeader {
 @Component({
   selector: 'vs-user-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideKeyRound, LucideShieldCheck, LucideUserRound, NzAlertModule, NzTabsModule, QueryState, UserHeader, UserProfile, UserAccess, UserEffective],
+  imports: [
+    LucideKeyRound,
+    LucideShieldCheck,
+    LucideUserRound,
+    NzAlertModule,
+    NzTabsModule,
+    QueryState,
+    UserHeader,
+    UserProfile,
+    UserAccess,
+    UserEffective,
+  ],
   template: `
     <vs-query-state [query]="userQuery">
       <ng-template>
         @if (user(); as user) {
           <vs-user-header [user]="user" />
           @if (created()) {
-            <nz-alert class="mb-4 block" nzType="success" nzShowIcon [nzMessage]="'Đã tạo người dùng ' + user.username + ' và gửi email kích hoạt.'" />
+            <nz-alert
+              class="mb-4 block"
+              nzType="success"
+              nzShowIcon
+              [nzMessage]="'Đã tạo người dùng ' + user.username + ' và gửi email kích hoạt.'"
+            />
           }
           <nz-tabs [nzSelectedIndex]="tabIndex()" (nzSelectedIndexChange)="selectTab($event)">
             <!-- Rendered eagerly and kept, so unsaved profile edits survive switching tabs. -->
@@ -153,8 +185,12 @@ export class UserHeader {
             </nz-tab>
           </nz-tabs>
           <ng-template #profileTitle><svg lucideUserRound class="mr-1.5 inline size-4" aria-hidden="true"></svg>Hồ sơ</ng-template>
-          <ng-template #accessTitle><svg lucideKeyRound class="mr-1.5 inline size-4" aria-hidden="true"></svg>Vai trò &amp; quyền trực tiếp</ng-template>
-          <ng-template #effectiveTitle><svg lucideShieldCheck class="mr-1.5 inline size-4" aria-hidden="true"></svg>Kiểm tra quyền hiệu lực (PBAC)</ng-template>
+          <ng-template #accessTitle
+            ><svg lucideKeyRound class="mr-1.5 inline size-4" aria-hidden="true"></svg>Vai trò &amp; quyền trực tiếp</ng-template
+          >
+          <ng-template #effectiveTitle
+            ><svg lucideShieldCheck class="mr-1.5 inline size-4" aria-hidden="true"></svg>Kiểm tra quyền hiệu lực (PBAC)</ng-template
+          >
         }
       </ng-template>
     </vs-query-state>
@@ -166,7 +202,9 @@ export class UserDetailPage {
   readonly createdParam = input<string>(undefined, { alias: 'created' })
   readonly tabParam = input<string>(undefined, { alias: 'tab' })
   protected readonly created = computed(() => optionalBoolean(this.createdParam()) === true)
-  protected readonly tabIndex = computed(() => Math.max(0, USER_DETAIL_TABS.indexOf(optionalEnum(USER_DETAIL_TABS, this.tabParam()) ?? 'profile')))
+  protected readonly tabIndex = computed(() =>
+    Math.max(0, USER_DETAIL_TABS.indexOf(optionalEnum(USER_DETAIL_TABS, this.tabParam()) ?? 'profile')),
+  )
   protected readonly userQuery = injectQuery(() => ({ method: UserService.method.getUser, input: { userId: this.userId() } }))
   protected readonly user = computed(() => this.userQuery.data()?.user)
 

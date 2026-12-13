@@ -7,7 +7,15 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { create } from '@bufbuild/protobuf'
 import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect'
 import { connectNodeAdapter } from '@connectrpc/connect-node'
-import { ProductCategory, ProductCondition, ProductSchema, ProductStatus, type ProductSummary, ProductSummarySchema, SiteContactSchema } from '@vietstar/api-client/catalog'
+import {
+  ProductCategory,
+  ProductCondition,
+  ProductSchema,
+  ProductStatus,
+  type ProductSummary,
+  ProductSummarySchema,
+  SiteContactSchema,
+} from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 
 export interface StubBackend {

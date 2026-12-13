@@ -27,8 +27,12 @@ describe('DocumentMeta', () => {
     expect(document.title).toBe('Máy xay | Vietstar')
     expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('Mô tả')
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://vietstar.example/products/may-xay')
-    expect(document.head.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe('https://vietstar.example/media/catalog/a/display')
-    expect(document.head.querySelector('meta[property="og:image:secure_url"]')?.getAttribute('content')).toBe('https://vietstar.example/media/catalog/a/display')
+    expect(document.head.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(
+      'https://vietstar.example/media/catalog/a/display',
+    )
+    expect(document.head.querySelector('meta[property="og:image:secure_url"]')?.getAttribute('content')).toBe(
+      'https://vietstar.example/media/catalog/a/display',
+    )
     expect(document.head.querySelector('meta[name="twitter:card"]')?.getAttribute('content')).toBe('summary_large_image')
     expect(document.head.querySelector('meta[name="robots"]')).toBeNull()
   })

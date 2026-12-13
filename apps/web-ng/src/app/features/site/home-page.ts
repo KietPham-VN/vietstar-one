@@ -24,8 +24,8 @@ const LATEST_COUNT = 8
     <section aria-labelledby="home-title" class="max-w-3xl space-y-3">
       <h1 id="home-title" class="text-headline-lg text-foreground">Thiết bị pha chế cà phê cho quán và doanh nghiệp</h1>
       <p class="text-body-md text-muted">
-        Vietstar cung cấp máy pha espresso, máy xay, thiết bị pha thủ công, hệ thống lọc nước, phụ kiện và linh kiện thay thế. Danh mục dưới đây do nhân viên
-        Vietstar cập nhật.
+        Vietstar cung cấp máy pha espresso, máy xay, thiết bị pha thủ công, hệ thống lọc nước, phụ kiện và linh kiện thay thế. Danh mục dưới
+        đây do nhân viên Vietstar cập nhật.
       </p>
       <div class="flex flex-wrap gap-2 pt-1">
         <a routerLink="/products" class="vs-button vs-button-primary">Xem danh mục sản phẩm <svg lucideArrowRight></svg></a>
@@ -88,7 +88,10 @@ const LATEST_COUNT = 8
 })
 export class HomePage {
   protected readonly siteContact = injectSiteContact()
-  protected readonly latest = injectQuery(() => ({ method: PublicCatalogService.method.listPublishedProducts, input: { pageSize: LATEST_COUNT } }))
+  protected readonly latest = injectQuery(() => ({
+    method: PublicCatalogService.method.listPublishedProducts,
+    input: { pageSize: LATEST_COUNT },
+  }))
   protected readonly products = computed(() => this.latest.data()?.products ?? [])
   protected readonly categories = CATEGORY_KEYS
   protected readonly labels = CATEGORY_LABELS
@@ -102,7 +105,13 @@ export class HomePage {
       if (this.latest.isPending() || this.siteContact.isPending()) return
       if (this.latest.isError() || this.siteContact.isError()) setStatus(503)
       const cover = this.products().find((product) => product.cover)?.cover
-      meta.apply(homeMeta(this.siteContact.data()?.contact, cover && { url: cover.displayUrl, alt: '', width: cover.width, height: cover.height }, origin))
+      meta.apply(
+        homeMeta(
+          this.siteContact.data()?.contact,
+          cover && { url: cover.displayUrl, alt: '', width: cover.width, height: cover.height },
+          origin,
+        ),
+      )
     })
   }
 }

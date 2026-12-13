@@ -24,7 +24,11 @@ import { EffectivePermissionsTable } from '../shared/access'
         <vs-panel title="Thông tin tài khoản">
           <div class="space-y-5 p-4">
             <div class="flex items-center gap-3">
-              <span aria-hidden="true" class="inline-flex size-10 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary">{{ initials() }}</span>
+              <span
+                aria-hidden="true"
+                class="inline-flex size-10 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary"
+                >{{ initials() }}</span
+              >
               <div class="min-w-0">
                 <p class="truncate text-headline-sm text-foreground">{{ name() }}</p>
                 <p class="truncate text-body-md text-muted">{{ user.email }}</p>
@@ -52,13 +56,22 @@ import { EffectivePermissionsTable } from '../shared/access'
         </vs-panel>
         <vs-panel title="Đổi mật khẩu" description="Sau khi đổi mật khẩu, các phiên đăng nhập khác có thể bị đăng xuất.">
           <div class="space-y-4 p-4">
-            <p class="text-body-md text-muted">Mật khẩu được quản lý bởi hệ thống đăng nhập tập trung. Bạn sẽ được chuyển đến trang đổi mật khẩu và quay lại đây sau khi hoàn tất.</p>
+            <p class="text-body-md text-muted">
+              Mật khẩu được quản lý bởi hệ thống đăng nhập tập trung. Bạn sẽ được chuyển đến trang đổi mật khẩu và quay lại đây sau khi hoàn
+              tất.
+            </p>
             <div class="flex justify-end">
-              <button nz-button nzType="primary" type="button" (click)="auth.changePassword()"><svg lucideKeyRound class="size-4" aria-hidden="true"></svg>Đổi mật khẩu</button>
+              <button nz-button nzType="primary" type="button" (click)="auth.changePassword()">
+                <svg lucideKeyRound class="size-4" aria-hidden="true"></svg>Đổi mật khẩu
+              </button>
             </div>
           </div>
         </vs-panel>
-        <vs-panel class="lg:col-span-2" title="Quyền hiệu lực" description="Tổng hợp quyền từ các vai trò và quyền cấp trực tiếp còn hiệu lực.">
+        <vs-panel
+          class="lg:col-span-2"
+          title="Quyền hiệu lực"
+          description="Tổng hợp quyền từ các vai trò và quyền cấp trực tiếp còn hiệu lực."
+        >
           <vs-effective-permissions-table [permissions]="current.permissions()" emptyText="Người dùng chưa có quyền nào." />
         </vs-panel>
       </div>

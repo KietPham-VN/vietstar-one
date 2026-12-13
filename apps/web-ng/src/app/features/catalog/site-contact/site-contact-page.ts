@@ -47,10 +47,25 @@ type ContactValues = Pick<SiteContact, 'companyName' | 'phone' | 'email' | 'addr
           }
           <div class="grid gap-4 sm:grid-cols-2">
             <vs-form-field class="sm:col-span-2" label="Tên đơn vị" for="site-company" [error]="err.companyName()">
-              <input nz-input id="site-company" [formField]="model.companyName" [attr.aria-invalid]="!!err.companyName()" [attr.aria-describedby]="describedBy('site-company', err.companyName())" />
+              <input
+                nz-input
+                id="site-company"
+                [formField]="model.companyName"
+                [attr.aria-invalid]="!!err.companyName()"
+                [attr.aria-describedby]="describedBy('site-company', err.companyName())"
+              />
             </vs-form-field>
             <vs-form-field label="Điện thoại" for="site-phone" [error]="err.phone()">
-              <input nz-input id="site-phone" type="tel" autocomplete="off" class="tabular-nums" [formField]="model.phone" [attr.aria-invalid]="!!err.phone()" [attr.aria-describedby]="describedBy('site-phone', err.phone())" />
+              <input
+                nz-input
+                id="site-phone"
+                type="tel"
+                autocomplete="off"
+                class="tabular-nums"
+                [formField]="model.phone"
+                [attr.aria-invalid]="!!err.phone()"
+                [attr.aria-describedby]="describedBy('site-phone', err.phone())"
+              />
             </vs-form-field>
             <vs-form-field label="Số Zalo" for="site-zalo" [error]="err.zaloPhone()" [hint]="zaloHint">
               <input
@@ -65,19 +80,50 @@ type ContactValues = Pick<SiteContact, 'companyName' | 'phone' | 'email' | 'addr
               />
             </vs-form-field>
             <vs-form-field label="Email" for="site-email" [error]="err.email()">
-              <input nz-input id="site-email" type="email" autocomplete="off" [formField]="model.email" [attr.aria-invalid]="!!err.email()" [attr.aria-describedby]="describedBy('site-email', err.email())" />
+              <input
+                nz-input
+                id="site-email"
+                type="email"
+                autocomplete="off"
+                [formField]="model.email"
+                [attr.aria-invalid]="!!err.email()"
+                [attr.aria-describedby]="describedBy('site-email', err.email())"
+              />
             </vs-form-field>
             <vs-form-field class="sm:col-span-2" label="Địa chỉ" for="site-address" [error]="err.address()">
-              <textarea nz-input id="site-address" rows="3" [formField]="model.address" [attr.aria-invalid]="!!err.address()" [attr.aria-describedby]="describedBy('site-address', err.address())"></textarea>
+              <textarea
+                nz-input
+                id="site-address"
+                rows="3"
+                [formField]="model.address"
+                [attr.aria-invalid]="!!err.address()"
+                [attr.aria-describedby]="describedBy('site-address', err.address())"
+              ></textarea>
             </vs-form-field>
             <vs-form-field class="sm:col-span-2" label="Giờ làm việc" for="site-hours" [error]="err.businessHours()">
-              <textarea nz-input id="site-hours" rows="2" [formField]="model.businessHours" [attr.aria-invalid]="!!err.businessHours()" [attr.aria-describedby]="describedBy('site-hours', err.businessHours())"></textarea>
+              <textarea
+                nz-input
+                id="site-hours"
+                rows="2"
+                [formField]="model.businessHours"
+                [attr.aria-invalid]="!!err.businessHours()"
+                [attr.aria-describedby]="describedBy('site-hours', err.businessHours())"
+              ></textarea>
             </vs-form-field>
             <vs-form-field class="sm:col-span-2" label="Liên kết bản đồ" for="site-map" [error]="err.mapUrl()" [hint]="mapHint">
-              <input nz-input id="site-map" type="url" [formField]="model.mapUrl" [attr.aria-invalid]="!!err.mapUrl()" [attr.aria-describedby]="describedBy('site-map', err.mapUrl(), mapHint)" />
+              <input
+                nz-input
+                id="site-map"
+                type="url"
+                [formField]="model.mapUrl"
+                [attr.aria-invalid]="!!err.mapUrl()"
+                [attr.aria-describedby]="describedBy('site-map', err.mapUrl(), mapHint)"
+              />
             </vs-form-field>
           </div>
-          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">{{ model().submitting() ? 'Đang lưu…' : 'Lưu' }}</button>
+          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">
+            {{ model().submitting() ? 'Đang lưu…' : 'Lưu' }}
+          </button>
         </div>
       </form>
     </vs-panel>
@@ -93,7 +139,15 @@ export class SiteContactForm {
   protected readonly mapHint = 'Đường dẫn https:// tới bản đồ, ví dụ Google Maps.'
   protected readonly updatedAt = computed(() => formatTimestamp(this.contact().updatedAt))
 
-  private readonly values = signal<ContactValues>({ companyName: '', phone: '', email: '', address: '', businessHours: '', mapUrl: '', zaloPhone: '' })
+  private readonly values = signal<ContactValues>({
+    companyName: '',
+    phone: '',
+    email: '',
+    address: '',
+    businessHours: '',
+    mapUrl: '',
+    zaloPhone: '',
+  })
   protected readonly model = form(this.values, (path) => {
     maxLength(path.companyName, 200)
     maxLength(path.phone, 40)
@@ -168,7 +222,10 @@ export class SiteContactForm {
   imports: [PageHeader, QueryState, SiteContactForm],
   host: { class: 'block max-w-3xl' },
   template: `
-    <vs-page-header title="Thông tin liên hệ" description="Thông tin hiển thị ở trang Liên hệ và chân trang của website công khai. Trường để trống sẽ không hiển thị." />
+    <vs-page-header
+      title="Thông tin liên hệ"
+      description="Thông tin hiển thị ở trang Liên hệ và chân trang của website công khai. Trường để trống sẽ không hiển thị."
+    />
     <vs-query-state [query]="query">
       <ng-template>
         @if (query.data()?.contact; as contact) {

@@ -9,13 +9,31 @@ import { describe, expect, it } from 'vitest'
   imports: [NzTableModule],
   template: `
     <nz-table #t [nzData]="rows" [nzFrontPagination]="false" [nzShowPagination]="false">
-      <caption class="sr-only">Người dùng</caption>
-      <thead><tr><th>Tên</th></tr></thead>
-      <tbody>@for (row of t.data; track row) {<tr><td>{{ row }}</td></tr>}</tbody>
+      <caption class="sr-only">
+        Người dùng
+      </caption>
+      <thead>
+        <tr>
+          <th>Tên</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of t.data; track row) {
+          <tr>
+            <td>{{ row }}</td>
+          </tr>
+        }
+      </tbody>
     </nz-table>
     <nz-table nzTemplateMode>
-      <caption class="sr-only">Ma trận</caption>
-      <thead><tr><th>Nhóm</th></tr></thead>
+      <caption class="sr-only">
+        Ma trận
+      </caption>
+      <thead>
+        <tr>
+          <th>Nhóm</th>
+        </tr>
+      </thead>
     </nz-table>
   `,
 })

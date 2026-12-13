@@ -3,11 +3,30 @@ import { NgTemplateOutlet } from '@angular/common'
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu'
 import { BreakpointObserver } from '@angular/cdk/layout'
 import { createGlobalPositionStrategy } from '@angular/cdk/overlay'
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, signal, TemplateRef, viewChild } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injector,
+  signal,
+  TemplateRef,
+  viewChild,
+} from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { Code } from '@connectrpc/connect'
-import { LucideChevronDown, LucideDynamicIcon, LucideLogOut, LucideMonitorSmartphone, LucidePanelLeft, LucideUserRound, LucideX } from '@lucide/angular'
+import {
+  LucideChevronDown,
+  LucideDynamicIcon,
+  LucideLogOut,
+  LucideMonitorSmartphone,
+  LucidePanelLeft,
+  LucideUserRound,
+  LucideX,
+} from '@lucide/angular'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { filter, map } from 'rxjs'
 import { hasCode } from '../../core/errors'
@@ -122,9 +141,14 @@ export class AppShell {
     return typeof permission === 'string' && !this.can(permission as PermissionCode) ? permission : undefined
   })
 
-  protected readonly desktop = toSignal(inject(BreakpointObserver).observe('(min-width: 1024px)').pipe(map((state) => state.matches)), {
-    initialValue: true,
-  })
+  protected readonly desktop = toSignal(
+    inject(BreakpointObserver)
+      .observe('(min-width: 1024px)')
+      .pipe(map((state) => state.matches)),
+    {
+      initialValue: true,
+    },
+  )
   protected readonly collapsed = signal(typeof localStorage !== 'undefined' && localStorage.getItem(COLLAPSE_KEY) === '1')
   protected readonly railCollapsed = computed(() => this.desktop() && this.collapsed())
   protected readonly toggleLabel = computed(() =>

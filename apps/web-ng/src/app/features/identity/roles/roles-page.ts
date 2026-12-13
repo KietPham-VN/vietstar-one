@@ -17,14 +17,38 @@ import { EmptyState } from '../../../shared/ui/states'
 @Component({
   selector: 'vs-roles-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, LucideChevronRight, LucideLock, LucidePlus, NzButtonModule, NzInputModule, NzTableModule, NzTagModule, Can, PageHeader, QueryState, EmptyState],
+  imports: [
+    FormsModule,
+    RouterLink,
+    LucideChevronRight,
+    LucideLock,
+    LucidePlus,
+    NzButtonModule,
+    NzInputModule,
+    NzTableModule,
+    NzTagModule,
+    Can,
+    PageHeader,
+    QueryState,
+    EmptyState,
+  ],
   template: `
     <vs-page-header title="Vai trò" description="Nhóm các quyền để gán cho người dùng.">
-      <a vsActions *vsCan="P.rolesCreate" nz-button nzType="primary" routerLink="/admin/roles/new"><svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm vai trò</a>
+      <a vsActions *vsCan="P.rolesCreate" nz-button nzType="primary" routerLink="/admin/roles/new"
+        ><svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm vai trò</a
+      >
     </vs-page-header>
     <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2" role="search">
       <label for="roles-filter" class="sr-only">Tìm kiếm</label>
-      <input nz-input id="roles-filter" type="search" class="max-w-sm" placeholder="Tìm kiếm" [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
+      <input
+        nz-input
+        id="roles-filter"
+        type="search"
+        class="max-w-sm"
+        placeholder="Tìm kiếm"
+        [ngModel]="filter()"
+        (ngModelChange)="filter.set($event)"
+      />
       @if (roles.data()) {
         <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }}/{{ all().length }}</span>
       }
@@ -33,7 +57,9 @@ import { EmptyState } from '../../../shared/ui/states'
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">Vai trò</caption>
+            <caption class="sr-only">
+              Vai trò
+            </caption>
             <thead>
               <tr>
                 <th>Tên</th>
@@ -47,7 +73,11 @@ import { EmptyState } from '../../../shared/ui/states'
                 <tr>
                   <td>
                     <div class="min-w-0">
-                      <a [routerLink]="['/admin/roles', role.id]" class="text-label-lg text-foreground hover:text-primary hover:underline">{{ role.name }}</a>
+                      <a
+                        [routerLink]="['/admin/roles', role.id]"
+                        class="text-label-lg text-foreground hover:text-primary hover:underline"
+                        >{{ role.name }}</a
+                      >
                       @if (role.description) {
                         <p class="max-w-xl truncate text-body-sm text-muted">{{ role.description }}</p>
                       }

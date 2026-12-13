@@ -8,7 +8,10 @@ import { CSRF_HEADER, type CsrfToken } from './csrf'
  * session-expiry handling, and they are the only services the server-side
  * renderer may call.
  */
-export const PUBLIC_SERVICES: ReadonlySet<string> = new Set(['vietstar.catalog.v1.PublicCatalogService', 'vietstar.system.v1.SystemService'])
+export const PUBLIC_SERVICES: ReadonlySet<string> = new Set([
+  'vietstar.catalog.v1.PublicCatalogService',
+  'vietstar.system.v1.SystemService',
+])
 
 const AUTH_SERVICE = 'vietstar.identity.v1.AuthService'
 

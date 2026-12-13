@@ -49,10 +49,22 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
             />
           </vs-form-field>
           <vs-form-field label="Thương hiệu" for="product-brand" [error]="err.brand()">
-            <input nz-input id="product-brand" [formField]="model.brand" [attr.aria-invalid]="!!err.brand()" [attr.aria-describedby]="describedBy('product-brand', err.brand())" />
+            <input
+              nz-input
+              id="product-brand"
+              [formField]="model.brand"
+              [attr.aria-invalid]="!!err.brand()"
+              [attr.aria-describedby]="describedBy('product-brand', err.brand())"
+            />
           </vs-form-field>
           <vs-form-field label="Model" for="product-model" [error]="err.model()">
-            <input nz-input id="product-model" [formField]="model.model" [attr.aria-invalid]="!!err.model()" [attr.aria-describedby]="describedBy('product-model', err.model())" />
+            <input
+              nz-input
+              id="product-model"
+              [formField]="model.model"
+              [attr.aria-invalid]="!!err.model()"
+              [attr.aria-describedby]="describedBy('product-model', err.model())"
+            />
           </vs-form-field>
           <vs-form-field label="Nhóm sản phẩm" for="product-category" [required]="true" [error]="err.category()">
             <select
@@ -103,7 +115,13 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
               [attr.aria-describedby]="describedBy('product-summary', err.summary(), summaryHint)"
             ></textarea>
           </vs-form-field>
-          <vs-form-field class="sm:col-span-2" label="Mô tả chi tiết" for="product-description" [error]="err.description()" [hint]="descriptionHint">
+          <vs-form-field
+            class="sm:col-span-2"
+            label="Mô tả chi tiết"
+            for="product-description"
+            [error]="err.description()"
+            [hint]="descriptionHint"
+          >
             <textarea
               nz-input
               id="product-description"
@@ -137,13 +155,17 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
             <p role="alert" class="text-body-sm text-error">{{ err.specifications() }}</p>
           }
           @if (values().specifications.length < maxSpecifications) {
-            <button nz-button nzSize="small" type="button" (click)="addSpec()"><svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm thông số</button>
+            <button nz-button nzSize="small" type="button" (click)="addSpec()">
+              <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm thông số
+            </button>
           }
         </fieldset>
       </vs-panel>
       @if (!disabled()) {
         <div class="flex flex-wrap items-center gap-2">
-          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">{{ model().submitting() ? submittingLabel() : submitLabel() }}</button>
+          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">
+            {{ model().submitting() ? submittingLabel() : submitLabel() }}
+          </button>
           <ng-content select="[vsFooter]" />
         </div>
       }

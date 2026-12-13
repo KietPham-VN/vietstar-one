@@ -21,13 +21,36 @@ const PAGE_SIZE = 50
 @Component({
   selector: 'vs-audit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, FormsModule, RouterLink, LucideSearch, LucideX, NzButtonModule, NzInputModule, NzTableModule, CursorFooter, DateTime, PageHeader, QueryState, EmptyState],
+  imports: [
+    NgTemplateOutlet,
+    FormsModule,
+    RouterLink,
+    LucideSearch,
+    LucideX,
+    NzButtonModule,
+    NzInputModule,
+    NzTableModule,
+    CursorFooter,
+    DateTime,
+    PageHeader,
+    QueryState,
+    EmptyState,
+  ],
   template: `
     <vs-page-header title="Nhật ký kiểm tra" description="Các sự kiện bảo mật được ghi lại bởi hệ thống." />
     <form role="search" (submit)="$event.preventDefault(); apply()">
       <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2">
         <label for="audit-resource" class="sr-only">Lọc theo mã đối tượng</label>
-        <input nz-input id="audit-resource" name="resourceId" type="search" class="min-w-56 flex-1 font-mono" placeholder="Lọc theo mã đối tượng" [ngModel]="draft()" (ngModelChange)="draft.set($event)" />
+        <input
+          nz-input
+          id="audit-resource"
+          name="resourceId"
+          type="search"
+          class="min-w-56 flex-1 font-mono"
+          placeholder="Lọc theo mã đối tượng"
+          [ngModel]="draft()"
+          (ngModelChange)="draft.set($event)"
+        />
         <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
         @if (resourceId()) {
           <a nz-button nzType="text" routerLink="/admin/audit"><svg lucideX class="size-4" aria-hidden="true"></svg>Xóa bộ lọc</a>
@@ -41,7 +64,9 @@ const PAGE_SIZE = 50
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">Nhật ký kiểm tra</caption>
+            <caption class="sr-only">
+              Nhật ký kiểm tra
+            </caption>
             <thead>
               <tr>
                 <th>Thời điểm</th>

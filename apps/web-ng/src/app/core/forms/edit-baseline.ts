@@ -87,7 +87,10 @@ export interface SignalFormLike<Values> {
 }
 
 /** An EditBaseline over a Signal Forms model and its writable values. */
-export function signalFormBaseline<Values>(values: { (): Values; set: (value: Values) => void }, model: SignalFormLike<Values>): EditBaseline<Values> {
+export function signalFormBaseline<Values>(
+  values: { (): Values; set: (value: Values) => void },
+  model: SignalFormLike<Values>,
+): EditBaseline<Values> {
   return new EditBaseline<Values>({
     values: () => values(),
     submitting: () => model().submitting(),

@@ -20,7 +20,10 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, RouterLink, NzAlertModule, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, PageHeader, Panel],
   template: `
-    <vs-page-header title="Thêm người dùng" description="Tài khoản mới ở trạng thái chờ kích hoạt. Người dùng sẽ nhận email để tự đặt mật khẩu." />
+    <vs-page-header
+      title="Thêm người dùng"
+      description="Tài khoản mới ở trạng thái chờ kích hoạt. Người dùng sẽ nhận email để tự đặt mật khẩu."
+    />
     <vs-panel title="Thông tin tài khoản" class="max-w-3xl">
       <form novalidate (submit)="$event.preventDefault(); save()">
         <div class="space-y-4 p-4">
@@ -110,7 +113,9 @@ export class UserCreatePage {
         return undefined
       }
       await invalidateServices(this.queryClient, UserService)
-      await (userId ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } }) : this.router.navigate(['/admin/users']))
+      await (userId
+        ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } })
+        : this.router.navigate(['/admin/users']))
       return undefined
     })
   }

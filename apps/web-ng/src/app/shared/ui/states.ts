@@ -55,7 +55,9 @@ export class TableSkeleton {
   imports: [LucideInbox],
   host: { class: 'flex flex-col items-center justify-center gap-3 px-6 py-12 text-center' },
   template: `
-    <span class="flex size-10 items-center justify-center rounded-md bg-surface-subtle text-muted"><svg lucideInbox class="size-5"></svg></span>
+    <span class="flex size-10 items-center justify-center rounded-md bg-surface-subtle text-muted"
+      ><svg lucideInbox class="size-5"></svg
+    ></span>
     <div class="max-w-md space-y-1">
       <p class="text-headline-sm text-foreground">{{ title() }}</p>
       @if (description()) {
@@ -77,7 +79,9 @@ export class EmptyState {
   imports: [LucideShieldX, RouterLink],
   host: { 'data-testid': 'permission-denied', class: 'flex flex-col items-center justify-center gap-3 px-6 py-12 text-center' },
   template: `
-    <span class="flex size-10 items-center justify-center rounded-md bg-error-container text-on-error-container"><svg lucideShieldX class="size-5"></svg></span>
+    <span class="flex size-10 items-center justify-center rounded-md bg-error-container text-on-error-container"
+      ><svg lucideShieldX class="size-5"></svg
+    ></span>
     <div class="max-w-md space-y-1">
       <p class="inline-flex flex-wrap items-center justify-center gap-2 text-headline-sm text-foreground">
         Không có quyền truy cập
@@ -85,7 +89,9 @@ export class EmptyState {
           <code class="rounded-xs bg-surface-subtle px-1.5 py-0.5 font-mono text-mono-sm text-muted">{{ code() }}</code>
         }
       </p>
-      <p class="text-body-md text-muted">Tài khoản của bạn không được cấp quyền xem nội dung này. Hãy liên hệ quản trị viên nếu bạn cần quyền truy cập.</p>
+      <p class="text-body-md text-muted">
+        Tài khoản của bạn không được cấp quyền xem nội dung này. Hãy liên hệ quản trị viên nếu bạn cần quyền truy cập.
+      </p>
     </div>
     @if (!compact()) {
       <a class="vs-button vs-button-sm vs-button-secondary" routerLink="/dashboard">Về trang tổng quan</a>
@@ -145,7 +151,8 @@ export class ErrorState {
   host: {
     role: 'alert',
     'data-testid': 'session-expired',
-    class: 'flex flex-wrap items-center gap-3 rounded-sm border border-warning/30 bg-warning-container px-3 py-2.5 text-on-warning-container',
+    class:
+      'flex flex-wrap items-center gap-3 rounded-sm border border-warning/30 bg-warning-container px-3 py-2.5 text-on-warning-container',
   },
   template: `
     <svg lucideClock class="size-4 shrink-0"></svg>

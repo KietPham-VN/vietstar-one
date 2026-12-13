@@ -80,7 +80,15 @@ export class PermissionInspector {
     <vs-panel title="Quyền hiệu lực" description="Tổng hợp quyền từ các vai trò và quyền cấp trực tiếp còn hiệu lực.">
       <div vsActions class="w-64">
         <label for="effective-filter" class="sr-only">Lọc theo mã quyền</label>
-        <input nz-input id="effective-filter" type="search" class="font-mono" placeholder="Lọc theo mã quyền" [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
+        <input
+          nz-input
+          id="effective-filter"
+          type="search"
+          class="font-mono"
+          placeholder="Lọc theo mã quyền"
+          [ngModel]="filter()"
+          (ngModelChange)="filter.set($event)"
+        />
       </div>
       <vs-query-state [query]="effective" [compact]="true" [skeleton]="{ columns: 4 }">
         <ng-template>
@@ -98,7 +106,10 @@ export class PermissionInspector {
 })
 export class UserEffective {
   readonly userId = input.required<string>()
-  protected readonly effective = injectQuery(() => ({ method: PermissionService.method.getEffectivePermissions, input: { userId: this.userId() } }))
+  protected readonly effective = injectQuery(() => ({
+    method: PermissionService.method.getEffectivePermissions,
+    input: { userId: this.userId() },
+  }))
   protected readonly filter = signal('')
   protected readonly needle = computed(() => this.filter().trim().toLowerCase())
   protected readonly permissions = computed(() => this.effective.data()?.permissions ?? [])

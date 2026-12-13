@@ -14,7 +14,14 @@ const root = join(import.meta.dirname, '..')
 const outDir = join(root, 'out-tsc', 'smoke')
 mkdirSync(outDir, { recursive: true })
 const stubFile = join(outDir, 'ssr-stub-backend.mjs')
-await build({ entryPoints: [join(import.meta.dirname, 'ssr-stub-backend.ts')], bundle: true, platform: 'node', format: 'esm', outfile: stubFile, logLevel: 'error' })
+await build({
+  entryPoints: [join(import.meta.dirname, 'ssr-stub-backend.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: stubFile,
+  logLevel: 'error',
+})
 const { startStubBackend } = (await import(pathToFileURL(stubFile).href)) as typeof import('./ssr-stub-backend.ts')
 
 const PUBLIC_URL = 'https://vietstar.example'
@@ -49,12 +56,17 @@ const server = spawn(process.execPath, [join(root, 'dist', 'web-ng', 'server', '
 const base = `http://127.0.0.1:${port}`
 
 async function page(path: string) {
-  const response = await fetch(`${base}${path}`, { headers: { cookie: '__Host-vietstar_session=visitor-secret', accept: 'text/html' }, redirect: 'manual' })
+  const response = await fetch(`${base}${path}`, {
+    headers: { cookie: '__Host-vietstar_session=visitor-secret', accept: 'text/html' },
+    redirect: 'manual',
+  })
   const html = await response.text()
   const head = html.slice(0, html.indexOf('</head>'))
   const body = html.slice(html.indexOf('<body'))
   const meta = (attribute: string, key: string) => new RegExp(`<meta ${attribute}="${key}" content="([^"]*)"`).exec(head)?.[1]
-  const jsonLd = [...head.matchAll(/<script type="application\/ld\+json"[^>]*>([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1] ?? 'null') as Record<string, unknown>)
+  const jsonLd = [...head.matchAll(/<script type="application\/ld\+json"[^>]*>([^<]*)<\/script>/g)].map(
+    (m) => JSON.parse(m[1] ?? 'null') as Record<string, unknown>,
+  )
   return {
     status: response.status,
     headers: response.headers,
@@ -75,7 +87,10 @@ try {
   check('/ canonical', home.canonical === `${PUBLIC_URL}/`, home.canonical)
   check('/ og:image', home.meta('property', 'og:image') === `${PUBLIC_URL}${'/media/catalog/0190a000-0000-7000-8000-000000000001/display'}`)
   check('/ og:site_name', home.meta('property', 'og:site_name') === 'Vietstar Test')
-  check('/ Organization JSON-LD', home.jsonLd.some((data) => data['@type'] === 'Organization' && data['address'] === '12 Nguyễn Huệ, Quận 1, TP.HCM'))
+  check(
+    '/ Organization JSON-LD',
+    home.jsonLd.some((data) => data['@type'] === 'Organization' && data['address'] === '12 Nguyễn Huệ, Quận 1, TP.HCM'),
+  )
   check('/ body', home.body.includes('Thiết bị pha chế cà phê cho quán và doanh nghiệp') && home.body.includes('Máy xay Mahlkönig EK43'))
   check('/ hydration state', home.body.includes('id="ng-state"'))
 
@@ -97,12 +112,28 @@ try {
   check('/products/:slug status', product.status === 200)
   check('/products/:slug title', product.title === 'Máy xay Mahlkönig EK43 | Vietstar Test', product.title)
   const description = product.meta('name', 'description') ?? ''
-  check('/products/:slug description', description.startsWith('Máy xay cà phê thương mại') && description.includes('Giá: 45.000.000 ₫.'), description)
+  check(
+    '/products/:slug description',
+    description.startsWith('Máy xay cà phê thương mại') && description.includes('Giá: 45.000.000 ₫.'),
+    description,
+  )
   const ld = product.jsonLd.find((data) => data['@type'] === 'Product')
   const offers = ld?.['offers'] as Record<string, unknown> | undefined
-  check('/products/:slug Product JSON-LD', offers?.['priceCurrency'] === 'VND' && offers['price'] === 45000000 && offers['itemCondition'] === 'https://schema.org/RefurbishedCondition')
-  check('/products/:slug BreadcrumbList', product.jsonLd.some((data) => data['@type'] === 'BreadcrumbList'))
-  check('/products/:slug og:image:alt', product.meta('property', 'og:image:alt') === 'Mặt trước &quot;EK43&quot;', product.meta('property', 'og:image:alt'))
+  check(
+    '/products/:slug Product JSON-LD',
+    offers?.['priceCurrency'] === 'VND' &&
+      offers['price'] === 45000000 &&
+      offers['itemCondition'] === 'https://schema.org/RefurbishedCondition',
+  )
+  check(
+    '/products/:slug BreadcrumbList',
+    product.jsonLd.some((data) => data['@type'] === 'BreadcrumbList'),
+  )
+  check(
+    '/products/:slug og:image:alt',
+    product.meta('property', 'og:image:alt') === 'Mặt trước &quot;EK43&quot;',
+    product.meta('property', 'og:image:alt'),
+  )
   check('/products/:slug body', product.body.includes('<h1') && product.body.includes('Thông số kỹ thuật'))
 
   const missing = await page('/products/khong-ton-tai')

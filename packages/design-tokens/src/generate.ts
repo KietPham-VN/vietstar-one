@@ -194,7 +194,10 @@ export function renderNgZorroLess(tokens: Tokens): string {
     ['skeleton-color', c('surface-subtle')],
     ['skeleton-to-color', c('border')],
   ]
-  const lines = [HEADER.replace('/*', '//').replace(' */', ''), '// Set after the NG-ZORRO style imports: Less resolves variables lazily, so the last definition wins.']
+  const lines = [
+    HEADER.replace('/*', '//').replace(' */', ''),
+    '// Set after the NG-ZORRO style imports: Less resolves variables lazily, so the last definition wins.',
+  ]
   for (const [name, value] of variables) lines.push(`@${name}: ${value};`)
   lines.push('')
   return lines.join('\n')

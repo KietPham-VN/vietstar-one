@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { LucideArrowDown, LucideArrowUp, LucideTrash, LucideUpload } from '@lucide/angular'
 import type { Product, ProductImage } from '@vietstar/api-client/catalog'
@@ -56,7 +67,15 @@ export function fileProblem(file: { type: string; size: number }): string | null
               />
             </vs-form-field>
             <vs-form-field label="Mô tả ảnh (alt)" for="photo-alt" hint="Mô tả ngắn nội dung ảnh cho người dùng trình đọc màn hình.">
-              <input nz-input id="photo-alt" name="altText" maxlength="200" aria-describedby="photo-alt-hint" [ngModel]="altText()" (ngModelChange)="altText.set($event)" />
+              <input
+                nz-input
+                id="photo-alt"
+                name="altText"
+                maxlength="200"
+                aria-describedby="photo-alt-hint"
+                [ngModel]="altText()"
+                (ngModelChange)="altText.set($event)"
+              />
             </vs-form-field>
           </fieldset>
           <div class="flex flex-wrap items-center gap-3">
@@ -117,7 +136,13 @@ export class PhotoUploadForm {
     try {
       const response = await this.idempotency.run(fingerprint, async (idempotencyKey) =>
         this.upload.mutate(
-          { productId: product.id, expectedVersion: product.version, content: new Uint8Array(await file.arrayBuffer()), altText, idempotencyKey },
+          {
+            productId: product.id,
+            expectedVersion: product.version,
+            content: new Uint8Array(await file.arrayBuffer()),
+            altText,
+            idempotencyKey,
+          },
           { timeoutMs: UPLOAD_TIMEOUT_MS },
         ),
       )
@@ -179,7 +204,12 @@ export class AltTextForm {
   protected async save(): Promise<void> {
     const product = this.product()
     try {
-      const response = await this.update.mutate({ productId: product.id, expectedVersion: product.version, imageId: this.image().id, altText: this.value().trim() })
+      const response = await this.update.mutate({
+        productId: product.id,
+        expectedVersion: product.version,
+        imageId: this.image().id,
+        altText: this.value().trim(),
+      })
       await this.store(response.product)
     } catch {
       // Shown by the error alert.
@@ -191,23 +221,45 @@ export class AltTextForm {
 @Component({
   selector: 'vs-product-photos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideArrowDown, LucideArrowUp, LucideTrash, NzButtonModule, NzTagModule, ErrorAlert, ConfirmDialog, Panel, EmptyState, PhotoUploadForm, AltTextForm],
+  imports: [
+    LucideArrowDown,
+    LucideArrowUp,
+    LucideTrash,
+    NzButtonModule,
+    NzTagModule,
+    ErrorAlert,
+    ConfirmDialog,
+    Panel,
+    EmptyState,
+    PhotoUploadForm,
+    AltTextForm,
+  ],
   host: { class: 'block space-y-4' },
   template: `
     @if (editable()) {
       <vs-photo-upload-form [product]="product()" />
     }
-    <vs-panel title="Ảnh sản phẩm" description="Ảnh đầu tiên là ảnh đại diện. Tối đa 12 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 10 MB và tối thiểu 200 × 200 px.">
+    <vs-panel
+      title="Ảnh sản phẩm"
+      description="Ảnh đầu tiên là ảnh đại diện. Tối đa 12 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 10 MB và tối thiểu 200 × 200 px."
+    >
       @if (reorder.error()) {
         <div class="px-4 pt-3"><vs-error-alert [error]="reorder.error()" /></div>
       }
       @if (product().images.length === 0) {
-        <vs-empty-state title="Chưa có ảnh nào" [description]="editable() ? 'Tải ảnh lên để có thể hiển thị sản phẩm trên website.' : undefined" />
+        <vs-empty-state
+          title="Chưa có ảnh nào"
+          [description]="editable() ? 'Tải ảnh lên để có thể hiển thị sản phẩm trên website.' : undefined"
+        />
       } @else {
         <ol class="divide-y divide-border">
           @for (image of product().images; track image.id; let i = $index, last = $last) {
             <li class="flex flex-wrap items-start gap-4 px-4 py-3 sm:flex-nowrap">
-              <img [src]="image.thumbnailUrl" [alt]="image.altText" class="aspect-4/3 w-32 shrink-0 rounded-sm border border-border bg-surface-subtle object-cover" />
+              <img
+                [src]="image.thumbnailUrl"
+                [alt]="image.altText"
+                class="aspect-4/3 w-32 shrink-0 rounded-sm border border-border bg-surface-subtle object-cover"
+              />
               <div class="min-w-0 flex-1 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-label-lg text-foreground">Ảnh {{ i + 1 }}</span>
@@ -220,10 +272,24 @@ export class AltTextForm {
               </div>
               @if (editable()) {
                 <div class="flex shrink-0 gap-1">
-                  <button nz-button nzType="text" type="button" [attr.aria-label]="'Chuyển ảnh ' + (i + 1) + ' lên trước'" [disabled]="i === 0 || reorder.isPending()" (click)="move(i, -1)">
+                  <button
+                    nz-button
+                    nzType="text"
+                    type="button"
+                    [attr.aria-label]="'Chuyển ảnh ' + (i + 1) + ' lên trước'"
+                    [disabled]="i === 0 || reorder.isPending()"
+                    (click)="move(i, -1)"
+                  >
                     <svg lucideArrowUp class="size-4" aria-hidden="true"></svg>
                   </button>
-                  <button nz-button nzType="text" type="button" [attr.aria-label]="'Chuyển ảnh ' + (i + 1) + ' ra sau'" [disabled]="last || reorder.isPending()" (click)="move(i, 1)">
+                  <button
+                    nz-button
+                    nzType="text"
+                    type="button"
+                    [attr.aria-label]="'Chuyển ảnh ' + (i + 1) + ' ra sau'"
+                    [disabled]="last || reorder.isPending()"
+                    (click)="move(i, 1)"
+                  >
                     <svg lucideArrowDown class="size-4" aria-hidden="true"></svg>
                   </button>
                   <button nz-button nzType="text" type="button" [attr.aria-label]="'Xóa ảnh ' + (i + 1)" (click)="removing.open(image)">

@@ -100,8 +100,22 @@ export class QuickSearch {
   protected readonly term = signal('')
   protected readonly active = signal(0)
   private readonly commands = computed<Command[]>(() => [
-    ...this.destinations().map((d) => ({ id: d.to.replace(/\W+/g, '-') || 'home', label: d.label, group: 'Trang' as const, to: d.to, keywords: d.to, icon: d.icon })),
-    ...this.actions().map((a) => ({ id: a.id, label: a.label, group: 'Thao tác' as const, to: a.to, keywords: a.to, icon: 'plus' as const })),
+    ...this.destinations().map((d) => ({
+      id: d.to.replace(/\W+/g, '-') || 'home',
+      label: d.label,
+      group: 'Trang' as const,
+      to: d.to,
+      keywords: d.to,
+      icon: d.icon,
+    })),
+    ...this.actions().map((a) => ({
+      id: a.id,
+      label: a.label,
+      group: 'Thao tác' as const,
+      to: a.to,
+      keywords: a.to,
+      icon: 'plus' as const,
+    })),
   ])
   protected readonly results = computed(() => {
     const term = normalize(this.term().trim())

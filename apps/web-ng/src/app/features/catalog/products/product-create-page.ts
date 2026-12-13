@@ -17,7 +17,10 @@ import { injectStoreProduct } from './store-product'
   imports: [RouterLink, NzButtonModule, ErrorAlert, PageHeader, ProductForm],
   host: { class: 'block max-w-4xl' },
   template: `
-    <vs-page-header title="Thêm sản phẩm" description="Sản phẩm mới được lưu ở dạng bản nháp. Thêm ảnh rồi hiển thị lên website khi sẵn sàng." />
+    <vs-page-header
+      title="Thêm sản phẩm"
+      description="Sản phẩm mới được lưu ở dạng bản nháp. Thêm ảnh rồi hiển thị lên website khi sẵn sàng."
+    />
     <vs-product-form [autoSlug]="true" submitLabel="Tạo bản nháp" submittingLabel="Đang tạo…" [save]="save">
       @if (create.error()) {
         <vs-error-alert vsError [error]="create.error()" [overrides]="overrides" />
@@ -36,7 +39,9 @@ export class ProductCreatePage {
   protected readonly save = async (values: ProductFormValues): Promise<void> => {
     const fields = productFields(values)
     try {
-      const { product } = await this.idempotency.run(fingerprintOf(fields), (idempotencyKey) => this.create.mutate({ fields, idempotencyKey }))
+      const { product } = await this.idempotency.run(fingerprintOf(fields), (idempotencyKey) =>
+        this.create.mutate({ fields, idempotencyKey }),
+      )
       await this.store(product)
       if (product) await this.router.navigate(['/admin/products', product.id], { queryParams: { created: true, tab: 'photos' } })
     } catch {

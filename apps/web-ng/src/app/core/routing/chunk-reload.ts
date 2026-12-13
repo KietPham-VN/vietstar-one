@@ -5,7 +5,9 @@ const RELOAD_KEY = 'vietstar.chunk-reload'
 /** A lazy route's script that no longer exists, typically after a deployment replaced the build. */
 function isStaleChunkError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
-  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(message)
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(
+    message,
+  )
 }
 
 /**

@@ -40,7 +40,13 @@ export interface SessionExpiryHandlers {
  * public pages (including /login itself) they only clear state, so they can
  * never loop.
  */
-export function createSessionExpiryHandlers({ queryClient, csrf, getLocation, navigateToLogin, announceExpired }: SessionExpiryDeps): SessionExpiryHandlers {
+export function createSessionExpiryHandlers({
+  queryClient,
+  csrf,
+  getLocation,
+  navigateToLogin,
+  announceExpired,
+}: SessionExpiryDeps): SessionExpiryHandlers {
   let redirecting = false
 
   function leave(keepPlace: boolean): void {

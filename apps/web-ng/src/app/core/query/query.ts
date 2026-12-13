@@ -1,4 +1,13 @@
-import { type DescMessage, type DescMethodUnary, type DescService, fromJson, type JsonValue, type MessageInitShape, type MessageShape, toJson } from '@bufbuild/protobuf'
+import {
+  type DescMessage,
+  type DescMethodUnary,
+  type DescService,
+  fromJson,
+  type JsonValue,
+  type MessageInitShape,
+  type MessageShape,
+  toJson,
+} from '@bufbuild/protobuf'
 import { computed, DestroyRef, effect, inject, Injector, runInInjectionContext, signal, type Signal, untracked } from '@angular/core'
 import { messageCodec, QueryClient, type QueryEntry, queryKey, type TransferCodec } from './query-client'
 
@@ -155,7 +164,10 @@ export function injectInfiniteQuery<I extends DescMessage, O extends DescMessage
   const current = computed(options)
   const nextFetching = signal(false)
   const nextError = signal<unknown>(undefined)
-  const pageInput = (opts: InfiniteQueryOptions<I, O>, token: string): MessageInitShape<I> => ({ ...opts.input, [opts.pageParamKey]: token })
+  const pageInput = (opts: InfiniteQueryOptions<I, O>, token: string): MessageInitShape<I> => ({
+    ...opts.input,
+    [opts.pageParamKey]: token,
+  })
 
   const entry = trackEntry(
     client,
@@ -249,7 +261,10 @@ export interface MutationRef<I extends DescMessage, O extends DescMessage> {
 }
 
 /** A command RPC: not cached, with its progress and error as signals. */
-export function injectMutation<I extends DescMessage, O extends DescMessage>(method: DescMethodUnary<I, O>, injector?: Injector): MutationRef<I, O> {
+export function injectMutation<I extends DescMessage, O extends DescMessage>(
+  method: DescMethodUnary<I, O>,
+  injector?: Injector,
+): MutationRef<I, O> {
   const client = injectorOf(injector).get(QueryClient)
   const pending = signal(false)
   const error = signal<unknown>(undefined)

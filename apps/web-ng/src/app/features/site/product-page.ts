@@ -40,7 +40,9 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
           <!-- On phones the same actions sit in the bar at the bottom. -->
           <vs-contact-actions class="hidden! sm:flex!" [contact]="contact" />
           @if (contact?.phone || contact?.zaloPhone) {
-            <a routerLink="/contact" class="inline-block text-label-lg text-primary underline-offset-2 hover:underline">Liên hệ về sản phẩm này</a>
+            <a routerLink="/contact" class="inline-block text-label-lg text-primary underline-offset-2 hover:underline"
+              >Liên hệ về sản phẩm này</a
+            >
           }
         </div>
       </vs-product-detail>

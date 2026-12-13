@@ -121,7 +121,12 @@ export class UserProfile {
       try {
         // Optimistic concurrency: the server rejects the update with Aborted if
         // the user changed since these edits began (see EditBaseline).
-        await this.update.mutate({ userId: this.user().id, expectedVersion, email: value.email.trim().toLowerCase(), displayName: value.displayName.trim() })
+        await this.update.mutate({
+          userId: this.user().id,
+          expectedVersion,
+          email: value.email.trim().toLowerCase(),
+          displayName: value.displayName.trim(),
+        })
       } catch {
         return undefined
       }

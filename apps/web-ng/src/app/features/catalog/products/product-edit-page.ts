@@ -51,7 +51,10 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
     ProductPhotos,
   ],
   template: `
-    <a routerLink="/admin/products" class="mb-3 inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline">
+    <a
+      routerLink="/admin/products"
+      class="mb-3 inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline"
+    >
       <svg lucideArrowLeft class="size-4" aria-hidden="true"></svg>
       Sản phẩm
     </a>
@@ -62,7 +65,9 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
       </ng-container>
       <ng-container vsActions>
         @if (live()) {
-          <a nz-button [href]="'/products/' + product().slug" target="_blank" rel="noopener"><svg lucideExternalLink class="size-4" aria-hidden="true"></svg>Xem trên website</a>
+          <a nz-button [href]="'/products/' + product().slug" target="_blank" rel="noopener"
+            ><svg lucideExternalLink class="size-4" aria-hidden="true"></svg>Xem trên website</a
+          >
         }
         @for (transition of capabilities().transitions; track transition) {
           <button
@@ -102,7 +107,11 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
         <nz-alert nzType="info" nzShowIcon nzMessage="Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa." />
       }
       @if (!capabilities().archived && !capabilities().mayChangeLive) {
-        <nz-alert nzType="info" nzShowIcon nzMessage="Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm." />
+        <nz-alert
+          nzType="info"
+          nzShowIcon
+          nzMessage="Sản phẩm đang hiển thị trên website. Thay đổi sẽ xuất hiện ngay, nên cần thêm quyền hiển thị sản phẩm."
+        />
       }
     </div>
     <nz-tabs [nzSelectedIndex]="tabIndex()" (nzSelectedIndexChange)="selectTab($event)">
@@ -131,8 +140,15 @@ export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
       <nz-tab nzTitle="Xem trước">
         <ng-template nz-tab>
           <div class="pt-4">
-            <nz-alert class="mb-4 block" nzType="info" nzShowIcon nzMessage="Bản xem trước dùng dữ liệu hiện tại, kể cả khi sản phẩm chưa hiển thị." />
-            <div class="rounded-md border border-border bg-background p-4 sm:p-6"><vs-product-detail [product]="product()" [headingLevel]="2" /></div>
+            <nz-alert
+              class="mb-4 block"
+              nzType="info"
+              nzShowIcon
+              nzMessage="Bản xem trước dùng dữ liệu hiện tại, kể cả khi sản phẩm chưa hiển thị."
+            />
+            <div class="rounded-md border border-border bg-background p-4 sm:p-6">
+              <vs-product-detail [product]="product()" [headingLevel]="2" />
+            </div>
           </div>
         </ng-template>
       </nz-tab>

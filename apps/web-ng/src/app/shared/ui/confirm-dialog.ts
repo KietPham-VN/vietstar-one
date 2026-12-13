@@ -29,7 +29,15 @@ let nextId = 0
         </div>
         <div class="flex justify-end gap-2 border-t border-border px-5 py-3">
           <button nz-button nzSize="small" type="button" (click)="dismiss()">Hủy</button>
-          <button nz-button nzType="primary" nzSize="small" type="button" [nzDanger]="destructive()" [nzLoading]="pending()" (click)="confirm.emit()">
+          <button
+            nz-button
+            nzType="primary"
+            nzSize="small"
+            type="button"
+            [nzDanger]="destructive()"
+            [nzLoading]="pending()"
+            (click)="confirm.emit()"
+          >
             {{ confirmLabel() }}
           </button>
         </div>

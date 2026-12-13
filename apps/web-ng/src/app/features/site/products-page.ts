@@ -48,7 +48,12 @@ const SEARCH_MAX = 100
         </div>
         <div>
           <label for="catalog-category" class="sr-only">Nhóm sản phẩm</label>
-          <select id="catalog-category" class="vs-native-select w-52" [value]="category() ?? ''" (change)="apply({ category: $any($event.target).value })">
+          <select
+            id="catalog-category"
+            class="vs-native-select w-52"
+            [value]="category() ?? ''"
+            (change)="apply({ category: $any($event.target).value })"
+          >
             <option value="">Tất cả nhóm</option>
             @for (code of categoryKeys; track code) {
               <option [value]="code" [selected]="code === category()">{{ categoryLabels[code] }}</option>
@@ -57,7 +62,12 @@ const SEARCH_MAX = 100
         </div>
         <div>
           <label for="catalog-condition" class="sr-only">Tình trạng</label>
-          <select id="catalog-condition" class="vs-native-select w-44" [value]="condition() ?? ''" (change)="apply({ condition: $any($event.target).value })">
+          <select
+            id="catalog-condition"
+            class="vs-native-select w-44"
+            [value]="condition() ?? ''"
+            (change)="apply({ condition: $any($event.target).value })"
+          >
             <option value="">Mọi tình trạng</option>
             @for (code of conditionKeys; track code) {
               <option [value]="code" [selected]="code === condition()">{{ conditionLabels[code] }}</option>
@@ -99,7 +109,13 @@ const SEARCH_MAX = 100
         }
         @if (products.hasNextPage()) {
           <div class="flex justify-center">
-            <button type="button" class="vs-button vs-button-secondary" [disabled]="products.isFetchingNextPage()" [attr.aria-busy]="products.isFetchingNextPage()" (click)="products.fetchNextPage()">
+            <button
+              type="button"
+              class="vs-button vs-button-secondary"
+              [disabled]="products.isFetchingNextPage()"
+              [attr.aria-busy]="products.isFetchingNextPage()"
+              (click)="products.fetchNextPage()"
+            >
               @if (products.isFetchingNextPage()) {
                 <span class="vs-spinner" aria-hidden="true"></span>
               }
@@ -167,7 +183,11 @@ export class ProductsPage {
     const category = 'category' in change ? optionalEnum(CATEGORY_KEYS, change.category) : this.category()
     const condition = 'condition' in change ? optionalEnum(CONDITION_KEYS, change.condition) : this.condition()
     void this.router.navigate(['/products'], {
-      queryParams: definedOnly({ q: this.draftQ().trim() || undefined, category: category as CategoryCode | undefined, condition: condition as ConditionCode | undefined }),
+      queryParams: definedOnly({
+        q: this.draftQ().trim() || undefined,
+        category: category as CategoryCode | undefined,
+        condition: condition as ConditionCode | undefined,
+      }),
     })
   }
 }

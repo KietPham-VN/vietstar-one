@@ -9,7 +9,15 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
-import { CATEGORY_CODES, CATEGORY_LIST, categoryLabel, formatPrice, STATUS_CODES, STATUS_LIST, statusLabel } from '../../../core/catalog/catalog'
+import {
+  CATEGORY_CODES,
+  CATEGORY_LIST,
+  categoryLabel,
+  formatPrice,
+  STATUS_CODES,
+  STATUS_LIST,
+  statusLabel,
+} from '../../../core/catalog/catalog'
 import { cursorPagesFor } from '../../../core/forms/cursor-pages'
 import { P } from '../../../core/identity/permissions'
 import { injectInfiniteQuery } from '../../../core/query/query'
@@ -46,7 +54,9 @@ import { productStatusColor } from './store-product'
   ],
   template: `
     <vs-page-header title="Sản phẩm" description="Quản lý sản phẩm hiển thị trên website công khai.">
-      <a vsActions *vsCan="P.productsCreate" nz-button nzType="primary" routerLink="/admin/products/new"><svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm sản phẩm</a>
+      <a vsActions *vsCan="P.productsCreate" nz-button nzType="primary" routerLink="/admin/products/new"
+        ><svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm sản phẩm</a
+      >
     </vs-page-header>
     <form role="search" (submit)="$event.preventDefault(); apply()">
       <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2">
@@ -70,7 +80,13 @@ import { productStatusColor } from './store-product'
           }
         </nz-select>
         <label for="products-category" class="sr-only">Lọc theo nhóm</label>
-        <nz-select nzId="products-category" name="category" class="w-52" [ngModel]="category() ?? ''" (ngModelChange)="apply({ category: $event })">
+        <nz-select
+          nzId="products-category"
+          name="category"
+          class="w-52"
+          [ngModel]="category() ?? ''"
+          (ngModelChange)="apply({ category: $event })"
+        >
           <nz-option nzValue="" nzLabel="Nhóm sản phẩm: Tất cả" />
           @for (code of categoryList; track code) {
             <nz-option [nzValue]="code" [nzLabel]="categoryText(categoryCodes[code])" />
@@ -89,7 +105,9 @@ import { productStatusColor } from './store-product'
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">Sản phẩm</caption>
+            <caption class="sr-only">
+              Sản phẩm
+            </caption>
             <thead>
               <tr>
                 <th>Sản phẩm</th>
@@ -108,14 +126,18 @@ import { productStatusColor } from './store-product'
                       @if (product.cover; as cover) {
                         <img [src]="cover.thumbnailUrl" alt="" class="size-9 shrink-0 rounded-xs border border-border object-cover" />
                       } @else {
-                        <span class="flex size-9 shrink-0 items-center justify-center rounded-xs border border-border bg-surface-subtle text-faint">
+                        <span
+                          class="flex size-9 shrink-0 items-center justify-center rounded-xs border border-border bg-surface-subtle text-faint"
+                        >
                           <svg lucideImageOff class="size-4" [strokeWidth]="1.75" aria-hidden="true"></svg>
                         </span>
                       }
                       <div class="min-w-0">
-                        <a [routerLink]="['/admin/products', product.id]" class="block truncate text-label-lg text-foreground hover:text-primary hover:underline">{{
-                          product.name
-                        }}</a>
+                        <a
+                          [routerLink]="['/admin/products', product.id]"
+                          class="block truncate text-label-lg text-foreground hover:text-primary hover:underline"
+                          >{{ product.name }}</a
+                        >
                         <code class="font-mono text-mono-sm text-muted">{{ product.slug }}</code>
                       </div>
                     </div>
@@ -129,7 +151,9 @@ import { productStatusColor } from './store-product'
               }
             </tbody>
           </nz-table>
-          <ng-template #empty><vs-empty-state [title]="filtered() ? 'Không có sản phẩm phù hợp với bộ lọc' : 'Chưa có sản phẩm nào'" /></ng-template>
+          <ng-template #empty
+            ><vs-empty-state [title]="filtered() ? 'Không có sản phẩm phù hợp với bộ lọc' : 'Chưa có sản phẩm nào'"
+          /></ng-template>
           <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
         </div>
       </ng-template>

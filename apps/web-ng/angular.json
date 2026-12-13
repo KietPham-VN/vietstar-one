@@ -37,15 +37,9 @@
                 "input": "public"
               }
             ],
-            "styles": [
-              "src/styles/zorro.less",
-              "src/styles/app.css"
-            ],
+            "styles": ["src/styles/zorro.less", "src/styles/app.css"],
             "stylePreprocessorOptions": {
-              "includePaths": [
-                "node_modules",
-                "../../node_modules"
-              ]
+              "includePaths": ["node_modules", "../../node_modules"]
             },
             "security": {
               "autoCsp": false
@@ -96,9 +90,7 @@
             "tsConfig": "tsconfig.spec.json",
             "runner": "vitest",
             "buildTarget": "::development",
-            "setupFiles": [
-              "src/testing/setup.ts"
-            ]
+            "setupFiles": ["src/testing/setup.ts"]
           }
         }
       }

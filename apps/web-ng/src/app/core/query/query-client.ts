@@ -1,4 +1,15 @@
-import { type DescMessage, type DescMethodUnary, type DescService, fromJson, type JsonValue, type MessageInitShape, type MessageShape, toJson, toJsonString, create } from '@bufbuild/protobuf'
+import {
+  type DescMessage,
+  type DescMethodUnary,
+  type DescService,
+  fromJson,
+  type JsonValue,
+  type MessageInitShape,
+  type MessageShape,
+  toJson,
+  toJsonString,
+  create,
+} from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { inject, Injectable, makeStateKey, PendingTasks, PLATFORM_ID, signal, TransferState, type WritableSignal } from '@angular/core'
 import { isPlatformServer } from '@angular/common'
@@ -51,7 +62,11 @@ export interface TransferCodec<T> {
 }
 
 /** Cache key of a unary call: service, method and the canonical JSON of the input. */
-export function queryKey<I extends DescMessage, O extends DescMessage>(method: DescMethodUnary<I, O>, input: MessageInitShape<I>, kind = 'unary'): string {
+export function queryKey<I extends DescMessage, O extends DescMessage>(
+  method: DescMethodUnary<I, O>,
+  input: MessageInitShape<I>,
+  kind = 'unary',
+): string {
   return `${kind}:${method.parent.typeName}/${method.name}:${toJsonString(method.input, create(method.input, input))}`
 }
 

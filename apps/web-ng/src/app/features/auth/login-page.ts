@@ -18,7 +18,11 @@ import { SessionExpiredBanner } from '../../shared/ui/states'
   template: `
     <main id="main" class="w-full max-w-sm space-y-4">
       <div class="flex items-center gap-2.5">
-        <span aria-hidden="true" class="flex size-8 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary">V</span>
+        <span
+          aria-hidden="true"
+          class="flex size-8 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary"
+          >V</span
+        >
         <span class="text-headline-sm text-foreground">Vietstar One</span>
       </div>
       @if (expired()) {

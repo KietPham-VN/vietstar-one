@@ -70,11 +70,18 @@ interface RoleValues {
             }
           </ng-container>
           @if (canDelete()) {
-            <button vsActions nz-button nzDanger type="button" (click)="deleting.open(true)"><svg lucideTrash class="size-4" aria-hidden="true"></svg>Xóa</button>
+            <button vsActions nz-button nzDanger type="button" (click)="deleting.open(true)">
+              <svg lucideTrash class="size-4" aria-hidden="true"></svg>Xóa
+            </button>
           }
         </vs-page-header>
         @if (role.system) {
-          <nz-alert nzType="info" nzShowIcon nzMessage="Vai trò hệ thống" nzDescription="Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa." />
+          <nz-alert
+            nzType="info"
+            nzShowIcon
+            nzMessage="Vai trò hệ thống"
+            nzDescription="Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa."
+          />
         }
       }
       <vs-changed-elsewhere-alert [baseline]="baseline" />
@@ -102,7 +109,9 @@ interface RoleValues {
         description="Mỗi ô là một mã quyền trong danh mục do máy chủ quản lý. Ô trống nghĩa là thao tác không tồn tại cho nhóm đó."
       >
         @if (catalog.data(); as data) {
-          <nz-tag vsActions nzColor="green" class="tabular-nums">Đã chọn {{ values().permissionCodes.length }}/{{ data.permissions.length + extra().length }} quyền</nz-tag>
+          <nz-tag vsActions nzColor="green" class="tabular-nums"
+            >Đã chọn {{ values().permissionCodes.length }}/{{ data.permissions.length + extra().length }} quyền</nz-tag
+          >
         }
         @if (catalog.isPending()) {
           <vs-loading-state />
@@ -197,7 +206,12 @@ export class RoleForm {
   constructor() {
     effect(() => {
       const role = this.role()
-      untracked(() => this.baseline.sync({ name: role?.name ?? '', description: role?.description ?? '', permissionCodes: role ? [...role.permissionCodes] : [] }, role?.version ?? 0n))
+      untracked(() =>
+        this.baseline.sync(
+          { name: role?.name ?? '', description: role?.description ?? '', permissionCodes: role ? [...role.permissionCodes] : [] },
+          role?.version ?? 0n,
+        ),
+      )
     })
   }
 
@@ -219,7 +233,9 @@ export class RoleForm {
       if (!role) {
         let roleId: string | undefined
         try {
-          const created = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
+          const created = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) =>
+            this.create.mutate({ ...input, idempotencyKey }),
+          )
           roleId = created.role?.id
         } catch {
           return undefined

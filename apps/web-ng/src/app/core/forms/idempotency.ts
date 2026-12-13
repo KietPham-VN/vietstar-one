@@ -4,7 +4,9 @@ import { connectCode } from '../errors'
 /** Failures where the request may or may not have reached the server. */
 function isTransient(error: unknown): boolean {
   const code = connectCode(error)
-  return code === Code.Unavailable || code === Code.DeadlineExceeded || code === Code.Unknown || code === Code.Canceled || code === Code.Internal
+  return (
+    code === Code.Unavailable || code === Code.DeadlineExceeded || code === Code.Unknown || code === Code.Canceled || code === Code.Internal
+  )
 }
 
 /**

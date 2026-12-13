@@ -30,7 +30,13 @@ function handlersAt(href: string, csrfToken?: string, overrides: { navigateToLog
   const navigateToLogin = overrides.navigateToLogin ?? vi.fn<NavigateToLogin>()
   const announceExpired = vi.fn()
   const pathname = href.split(/[?#]/, 1)[0] ?? '/'
-  const handlers = createSessionExpiryHandlers({ queryClient, csrf, getLocation: () => ({ pathname, href }), navigateToLogin, announceExpired })
+  const handlers = createSessionExpiryHandlers({
+    queryClient,
+    csrf,
+    getLocation: () => ({ pathname, href }),
+    navigateToLogin,
+    announceExpired,
+  })
   return { cache, csrf, navigateToLogin, announceExpired, handlers }
 }
 

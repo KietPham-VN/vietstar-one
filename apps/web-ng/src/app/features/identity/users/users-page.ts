@@ -44,7 +44,9 @@ import { EmptyState } from '../../../shared/ui/states'
   ],
   template: `
     <vs-page-header title="Người dùng" description="Quản lý tài khoản nhân viên. Hệ thống không cho phép tự đăng ký.">
-      <a vsActions *vsCan="P.usersCreate" nz-button nzType="primary" routerLink="/admin/users/new"><svg lucidePlus class="size-4"></svg>Thêm người dùng</a>
+      <a vsActions *vsCan="P.usersCreate" nz-button nzType="primary" routerLink="/admin/users/new"
+        ><svg lucidePlus class="size-4"></svg>Thêm người dùng</a
+      >
     </vs-page-header>
 
     <form role="search" (submit)="$event.preventDefault(); apply()">
@@ -81,7 +83,9 @@ import { EmptyState } from '../../../shared/ui/states'
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">Người dùng</caption>
+            <caption class="sr-only">
+              Người dùng
+            </caption>
             <thead>
               <tr>
                 <th>Người dùng</th>
@@ -96,13 +100,17 @@ import { EmptyState } from '../../../shared/ui/states'
                 <tr>
                   <td>
                     <div class="flex items-center gap-3">
-                      <span aria-hidden="true" class="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary text-label-md text-on-primary">{{
-                        initials(user.displayName || user.username)
-                      }}</span>
+                      <span
+                        aria-hidden="true"
+                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary text-label-md text-on-primary"
+                        >{{ initials(user.displayName || user.username) }}</span
+                      >
                       <div class="min-w-0">
-                        <a [routerLink]="['/admin/users', user.id]" class="block truncate text-label-lg text-foreground hover:text-primary hover:underline">{{
-                          user.displayName || user.username
-                        }}</a>
+                        <a
+                          [routerLink]="['/admin/users', user.id]"
+                          class="block truncate text-label-lg text-foreground hover:text-primary hover:underline"
+                          >{{ user.displayName || user.username }}</a
+                        >
                         <code class="font-mono text-mono-sm text-muted">{{ user.username }}</code>
                       </div>
                     </div>
@@ -140,7 +148,12 @@ export class UsersPage {
     const status = this.status()
     return {
       method: UserService.method.listUsers,
-      input: { pageSize: this.pageSize(), pageToken: '', search: this.q() ?? '', status: status ? USER_STATUS_FILTERS[status] : UserStatus.UNSPECIFIED },
+      input: {
+        pageSize: this.pageSize(),
+        pageToken: '',
+        search: this.q() ?? '',
+        status: status ? USER_STATUS_FILTERS[status] : UserStatus.UNSPECIFIED,
+      },
       pageParamKey: 'pageToken',
       getNextPageParam: (last) => last.nextPageToken || undefined,
     }

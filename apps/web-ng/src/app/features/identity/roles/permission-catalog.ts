@@ -57,30 +57,34 @@ export function toggleCodes(value: readonly string[], codes: readonly string[], 
   return [...next]
 }
 
-const GROUP_LABELS: ReadonlyMap<string, string> = new Map(Object.entries({
-  'identity.users': 'Người dùng',
-  'identity.roles': 'Vai trò',
-  'identity.permissions': 'Quyền',
-  'identity.sessions': 'Phiên đăng nhập',
-  'identity.audit': 'Nhật ký kiểm tra',
-  'catalog.products': 'Sản phẩm (website)',
-  'catalog.photos': 'Ảnh sản phẩm',
-  'catalog.site': 'Thông tin website',
-}))
+const GROUP_LABELS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    'identity.users': 'Người dùng',
+    'identity.roles': 'Vai trò',
+    'identity.permissions': 'Quyền',
+    'identity.sessions': 'Phiên đăng nhập',
+    'identity.audit': 'Nhật ký kiểm tra',
+    'catalog.products': 'Sản phẩm (website)',
+    'catalog.photos': 'Ảnh sản phẩm',
+    'catalog.site': 'Thông tin website',
+  }),
+)
 
-const ACTION_LABELS: ReadonlyMap<string, string> = new Map(Object.entries({
-  read: 'Xem',
-  create: 'Tạo',
-  update: 'Sửa',
-  delete: 'Xóa',
-  disable: 'Khóa / mở khóa',
-  assign: 'Gán',
-  grant: 'Cấp',
-  revoke: 'Thu hồi',
-  publish: 'Hiển thị / ngừng hiển thị',
-  archive: 'Lưu trữ / khôi phục',
-  manage: 'Quản lý',
-}))
+const ACTION_LABELS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    read: 'Xem',
+    create: 'Tạo',
+    update: 'Sửa',
+    delete: 'Xóa',
+    disable: 'Khóa / mở khóa',
+    assign: 'Gán',
+    grant: 'Cấp',
+    revoke: 'Thu hồi',
+    publish: 'Hiển thị / ngừng hiển thị',
+    archive: 'Lưu trữ / khôi phục',
+    manage: 'Quản lý',
+  }),
+)
 
 /** Vietnamese group label; codes outside the known catalog show their raw group. */
 export function groupLabel(group: string): string {

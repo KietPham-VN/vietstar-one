@@ -10,12 +10,13 @@
     "test": "ng test --watch=false",
     "lint": "eslint --max-warnings=0 .",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
-    "fmt": "prettier --write .",
-    "fmt:check": "prettier --check .",
+    "fmt": "vp fmt .",
+    "fmt:check": "vp fmt --check .",
     "check:bundle": "node scripts/check-bundle.ts",
     "serve:ssr": "node dist/web-ng/server/server.mjs",
     "smoke:ssr": "node scripts/ssr-smoke.ts",
-    "test:e2e": "playwright test -c e2e/playwright.config.ts"
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "build:stats": "ng build --stats-json"
   },
   "dependencies": {
     "@angular/cdk": "22.3.3",
@@ -58,10 +59,10 @@
     "jsdom": "31.3.0",
     "less": "4.9.1",
     "postcss": "8.5.35",
-    "prettier": "3.10.2",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
+    "vite-plus": "catalog:",
     "vitest": "5.1.2"
   }
 }

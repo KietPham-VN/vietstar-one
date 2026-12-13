@@ -24,13 +24,22 @@ export const PAGE_SIZES = [10, 25, 50] as const
     @if (visible()) {
       @if (pages().nextError() !== undefined) {
         <div class="border-t border-border px-4 py-3">
-          <nz-alert nzType="error" nzMessage="Không tải được trang tiếp theo" [nzDescription]="nextErrorMessage()" [nzAction]="retry" role="alert" />
+          <nz-alert
+            nzType="error"
+            nzMessage="Không tải được trang tiếp theo"
+            [nzDescription]="nextErrorMessage()"
+            [nzAction]="retry"
+            role="alert"
+          />
           <ng-template #retry>
             <button nz-button nzSize="small" type="button" [nzLoading]="pages().busy()" (click)="pages().next()">Thử lại</button>
           </ng-template>
         </div>
       }
-      <nav aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2 text-body-sm text-muted">
+      <nav
+        aria-label="Phân trang"
+        class="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2 text-body-sm text-muted"
+      >
         <div class="flex items-center gap-2">
           @if (sizable()) {
             <label [for]="sizeId" class="whitespace-nowrap">Số dòng mỗi trang</label>
@@ -50,7 +59,14 @@ export const PAGE_SIZES = [10, 25, 50] as const
             <svg lucideChevronLeft class="size-4"></svg>
             Trước
           </button>
-          <button nz-button nzSize="small" type="button" [disabled]="!pages().hasNext()" [nzLoading]="pages().busy()" (click)="pages().next()">
+          <button
+            nz-button
+            nzSize="small"
+            type="button"
+            [disabled]="!pages().hasNext()"
+            [nzLoading]="pages().busy()"
+            (click)="pages().next()"
+          >
             Sau
             <svg lucideChevronRight class="size-4"></svg>
           </button>
@@ -71,5 +87,7 @@ export class CursorFooter {
   protected readonly sizeId = `vs-page-size-${Math.random().toString(36).slice(2, 8)}`
   protected readonly sizeOptions = computed(() => this.pageSizeOptions().map((size) => ({ label: String(size), value: size })))
   protected readonly nextErrorMessage = computed(() => errorMessage(this.pages().nextError()))
-  protected readonly visible = computed(() => this.pages().hasPrevious() || this.pages().hasNext() || (this.sizable() && this.rowCount() > 0))
+  protected readonly visible = computed(
+    () => this.pages().hasPrevious() || this.pages().hasNext() || (this.sizable() && this.rowCount() > 0),
+  )
 }

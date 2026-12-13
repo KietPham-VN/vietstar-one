@@ -37,7 +37,15 @@ describe('postLoginTarget', () => {
   })
 
   it('never leaves the site or returns to a public page', () => {
-    for (const redirect of [undefined, '', 'https://evil.example', '//evil.example', '/\\evil.example', '/login?redirect=%2F', '/products']) {
+    for (const redirect of [
+      undefined,
+      '',
+      'https://evil.example',
+      '//evil.example',
+      '/\\evil.example',
+      '/login?redirect=%2F',
+      '/products',
+    ]) {
       expect(postLoginTarget(redirect, grants(P.usersRead))).toBe('/dashboard')
     }
   })

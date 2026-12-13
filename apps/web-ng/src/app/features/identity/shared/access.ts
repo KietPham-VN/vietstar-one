@@ -46,20 +46,28 @@ const SCOPE_KINDS = [ScopeKind.GLOBAL, ScopeKind.BRANCH, ScopeKind.WAREHOUSE, Sc
   template: `
     <div class="space-y-1.5">
       <label [for]="idPrefix() + '-scope-kind'" class="block text-label-lg text-foreground">Phạm vi</label>
-      <select [id]="idPrefix() + '-scope-kind'" class="vs-native-select w-full" [ngModel]="value().kind" (ngModelChange)="patch({ kind: +$event })">
+      <select
+        [id]="idPrefix() + '-scope-kind'"
+        class="vs-native-select w-full"
+        [ngModel]="value().kind"
+        (ngModelChange)="patch({ kind: +$event })"
+      >
         @for (kind of kinds; track kind) {
           <option [ngValue]="kind">{{ label(kind) }}</option>
         }
       </select>
     </div>
     @if (value().kind !== global) {
-      <p class="text-body-sm text-on-warning-container">Hiện máy chủ chỉ chấp nhận phạm vi toàn hệ thống; các phạm vi khác sẽ bị từ chối.</p>
+      <p class="text-body-sm text-on-warning-container">
+        Hiện máy chủ chỉ chấp nhận phạm vi toàn hệ thống; các phạm vi khác sẽ bị từ chối.
+      </p>
       @if (value().kind === resource) {
         <div class="space-y-1.5">
           <label [for]="idPrefix() + '-scope-type'" class="block text-label-lg text-foreground">Loại tài nguyên</label>
           <input
             [id]="idPrefix() + '-scope-type'"
-            nz-input class="font-mono"
+            nz-input
+            class="font-mono"
             placeholder="repair.work_order"
             [ngModel]="value().resourceType"
             (ngModelChange)="patch({ resourceType: $event })"
@@ -68,7 +76,13 @@ const SCOPE_KINDS = [ScopeKind.GLOBAL, ScopeKind.BRANCH, ScopeKind.WAREHOUSE, Sc
       }
       <div class="space-y-1.5">
         <label [for]="idPrefix() + '-scope-id'" class="block text-label-lg text-foreground">Mã đối tượng</label>
-        <input [id]="idPrefix() + '-scope-id'" nz-input class="font-mono" [ngModel]="value().resourceId" (ngModelChange)="patch({ resourceId: $event })" />
+        <input
+          [id]="idPrefix() + '-scope-id'"
+          nz-input
+          class="font-mono"
+          [ngModel]="value().resourceId"
+          (ngModelChange)="patch({ resourceId: $event })"
+        />
       </div>
     }
   `,
@@ -131,7 +145,9 @@ export class SourceBadge {
   template: `
     <div>
       <nz-table #table [nzData]="permissions()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-        <caption class="sr-only">{{ label() }}</caption>
+        <caption class="sr-only">
+          {{ label() }}
+        </caption>
         <thead>
           <tr>
             <th>Quyền</th>

@@ -28,7 +28,12 @@ export interface Destination {
 
 const dashboard: Destination = { to: '/dashboard', label: 'Tổng quan', icon: LucideLayoutDashboard }
 const profile = { to: '/profile', label: 'Hồ sơ của tôi', icon: LucideUserRound, hint: 'Thông tin cá nhân và đổi mật khẩu.' }
-const sessions = { to: '/sessions', label: 'Phiên đăng nhập', icon: LucideMonitorSmartphone, hint: 'Thiết bị đang đăng nhập bằng tài khoản của bạn.' }
+const sessions = {
+  to: '/sessions',
+  label: 'Phiên đăng nhập',
+  icon: LucideMonitorSmartphone,
+  hint: 'Thiết bị đang đăng nhập bằng tài khoản của bạn.',
+}
 const products = {
   to: '/admin/products',
   label: 'Sản phẩm',
@@ -38,9 +43,27 @@ const products = {
 }
 const site: Destination = { to: '/admin/site', label: 'Thông tin liên hệ', icon: LucideContact, permission: P.siteUpdate }
 const website: Destination = { to: '/', label: 'Xem website', icon: LucideGlobe }
-const users = { to: '/admin/users', label: 'Người dùng', icon: LucideUsers, permission: P.usersRead, hint: 'Tạo, khóa và quản lý tài khoản nhân sự.' }
-const roles = { to: '/admin/roles', label: 'Vai trò & phân quyền', icon: LucideShieldCheck, permission: P.rolesRead, hint: 'Nhóm quyền và ma trận phân quyền.' }
-const audit = { to: '/admin/audit', label: 'Nhật ký kiểm tra', icon: LucideRotateCcwClock, permission: P.auditRead, hint: 'Sự kiện bảo mật đã ghi nhận.' }
+const users = {
+  to: '/admin/users',
+  label: 'Người dùng',
+  icon: LucideUsers,
+  permission: P.usersRead,
+  hint: 'Tạo, khóa và quản lý tài khoản nhân sự.',
+}
+const roles = {
+  to: '/admin/roles',
+  label: 'Vai trò & phân quyền',
+  icon: LucideShieldCheck,
+  permission: P.rolesRead,
+  hint: 'Nhóm quyền và ma trận phân quyền.',
+}
+const audit = {
+  to: '/admin/audit',
+  label: 'Nhật ký kiểm tra',
+  icon: LucideRotateCcwClock,
+  permission: P.auditRead,
+  hint: 'Sự kiện bảo mật đã ghi nhận.',
+}
 
 /** Sidebar sections in order; a section whose items are all hidden is left out. */
 export const NAV_SECTIONS: readonly { title: string; items: readonly Destination[] }[] = [

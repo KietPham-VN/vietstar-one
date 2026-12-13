@@ -16,7 +16,9 @@ import { actionLabel, buildMatrix, groupLabel, groupRows, toggleCodes } from './
   template: `
     <div class="overflow-x-auto">
       <nz-table nzTemplateMode nzSize="middle">
-        <caption class="sr-only">Ma trận phân quyền</caption>
+        <caption class="sr-only">
+          Ma trận phân quyền
+        </caption>
         <thead>
           <tr>
             <th class="min-w-56">Nhóm quyền</th>

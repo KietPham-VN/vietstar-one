@@ -22,7 +22,10 @@ import { DASHBOARD_LINKS, visible } from './navigation'
         <ul class="divide-y divide-border">
           @for (link of links(); track link.to) {
             <li>
-              <a [routerLink]="link.to" class="flex items-center gap-3 px-4 py-3 transition-colors duration-100 ease-out hover:bg-surface-subtle focus-visible:-outline-offset-2">
+              <a
+                [routerLink]="link.to"
+                class="flex items-center gap-3 px-4 py-3 transition-colors duration-100 ease-out hover:bg-surface-subtle focus-visible:-outline-offset-2"
+              >
                 <span class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-surface-subtle text-muted">
                   <svg [lucideIcon]="link.icon" class="size-4" [strokeWidth]="1.75"></svg>
                 </span>
@@ -41,7 +44,11 @@ import { DASHBOARD_LINKS, visible } from './navigation'
           @if (user(); as u) {
             <div class="space-y-3 px-4 py-4">
               <div class="flex items-center gap-3">
-                <span aria-hidden="true" class="inline-flex size-10 shrink-0 items-center justify-center rounded-sm bg-primary text-label-md text-on-primary">{{ initials() }}</span>
+                <span
+                  aria-hidden="true"
+                  class="inline-flex size-10 shrink-0 items-center justify-center rounded-sm bg-primary text-label-md text-on-primary"
+                  >{{ initials() }}</span
+                >
                 <div class="min-w-0">
                   <p class="truncate text-label-lg text-foreground">{{ name() }}</p>
                   <code class="font-mono text-mono-sm text-muted">{{ u.username }}</code>

@@ -159,15 +159,25 @@ export class ContactActions {
     <dl class="space-y-3">
       @if (c.phone) {
         <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase"><svg lucidePhone class="size-4" [strokeWidth]="1.75"></svg>Điện thoại</dt>
-          <dd class="col-start-2 text-body-md text-foreground"><a [href]="telHref(c.phone)" class="text-primary underline-offset-2 hover:underline tabular-nums">{{ c.phone }}</a></dd>
+          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
+            <svg lucidePhone class="size-4" [strokeWidth]="1.75"></svg>Điện thoại
+          </dt>
+          <dd class="col-start-2 text-body-md text-foreground">
+            <a [href]="telHref(c.phone)" class="text-primary underline-offset-2 hover:underline tabular-nums">{{ c.phone }}</a>
+          </dd>
         </div>
       }
       @if (c.zaloPhone) {
         <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase"><svg lucideMessageCircle class="size-4" [strokeWidth]="1.75"></svg>Zalo</dt>
+          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
+            <svg lucideMessageCircle class="size-4" [strokeWidth]="1.75"></svg>Zalo
+          </dt>
           <dd class="col-start-2 text-body-md text-foreground">
-            <a [href]="zaloHref(c.zaloPhone)" target="_blank" rel="noopener noreferrer" class="text-primary underline-offset-2 hover:underline tabular-nums"
+            <a
+              [href]="zaloHref(c.zaloPhone)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-primary underline-offset-2 hover:underline tabular-nums"
               >{{ c.zaloPhone }}<span class="sr-only"> (mở trong thẻ mới)</span></a
             >
           </dd>
@@ -175,25 +185,35 @@ export class ContactActions {
       }
       @if (c.email) {
         <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase"><svg lucideMail class="size-4" [strokeWidth]="1.75"></svg>Email</dt>
-          <dd class="col-start-2 text-body-md text-foreground"><a [href]="'mailto:' + c.email" class="break-all text-primary underline-offset-2 hover:underline">{{ c.email }}</a></dd>
+          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
+            <svg lucideMail class="size-4" [strokeWidth]="1.75"></svg>Email
+          </dt>
+          <dd class="col-start-2 text-body-md text-foreground">
+            <a [href]="'mailto:' + c.email" class="break-all text-primary underline-offset-2 hover:underline">{{ c.email }}</a>
+          </dd>
         </div>
       }
       @if (c.address) {
         <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase"><svg lucideMapPin class="size-4" [strokeWidth]="1.75"></svg>Địa chỉ</dt>
+          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
+            <svg lucideMapPin class="size-4" [strokeWidth]="1.75"></svg>Địa chỉ
+          </dt>
           <dd class="col-start-2 text-body-md whitespace-pre-line text-foreground">{{ c.address }}</dd>
         </div>
       }
       @if (c.businessHours) {
         <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase"><svg lucideClock class="size-4" [strokeWidth]="1.75"></svg>Giờ làm việc</dt>
+          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
+            <svg lucideClock class="size-4" [strokeWidth]="1.75"></svg>Giờ làm việc
+          </dt>
           <dd class="col-start-2 text-body-md whitespace-pre-line text-foreground">{{ c.businessHours }}</dd>
         </div>
       }
     </dl>
     @if (c.mapUrl) {
-      <a [href]="c.mapUrl" target="_blank" rel="noopener noreferrer" class="vs-button vs-button-secondary vs-button-sm"><svg lucideMapPin></svg>Xem bản đồ</a>
+      <a [href]="c.mapUrl" target="_blank" rel="noopener noreferrer" class="vs-button vs-button-secondary vs-button-sm"
+        ><svg lucideMapPin></svg>Xem bản đồ</a
+      >
     }
   `,
 })
@@ -276,8 +296,12 @@ export class ContactDetails {
         }
         <div class="space-y-4">
           <div class="flex flex-wrap gap-2">
-            <span class="inline-flex items-center rounded-xs bg-primary-container px-2 py-0.5 text-label-md text-on-primary-container">{{ category() }}</span>
-            <span class="inline-flex items-center rounded-xs border border-border px-2 py-0.5 text-label-md text-foreground">{{ condition() }}</span>
+            <span class="inline-flex items-center rounded-xs bg-primary-container px-2 py-0.5 text-label-md text-on-primary-container">{{
+              category()
+            }}</span>
+            <span class="inline-flex items-center rounded-xs border border-border px-2 py-0.5 text-label-md text-foreground">{{
+              condition()
+            }}</span>
           </div>
           <div class="space-y-1">
             @if (headingLevel() === 1) {
