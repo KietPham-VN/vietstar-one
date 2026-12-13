@@ -2,7 +2,6 @@ import { Code } from '@connectrpc/connect'
 import { Link } from '@tanstack/react-router'
 import {
   buttonClasses,
-  EmptyState as UiEmptyState,
   ErrorState as UiErrorState,
   LoadingState as UiLoadingState,
   PermissionDeniedState as UiPermissionDeniedState,
@@ -15,10 +14,6 @@ import { errorMessageKey, hasCode } from '../lib/errors'
 export function LoadingState({ label }: { label?: string }) {
   const { t } = useTranslation()
   return <UiLoadingState label={label ?? t('common.loading')} />
-}
-
-export function EmptyState({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
-  return <UiEmptyState title={title} description={description} action={action} />
 }
 
 /** 403 state. `compact` hides the navigation action when shown inside a panel. */

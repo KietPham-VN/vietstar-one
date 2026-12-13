@@ -1,10 +1,9 @@
-import type { Timestamp } from '@bufbuild/protobuf/wkt'
 import { type EffectivePermission, GrantSource, type Scope, ScopeKind, UserStatus } from '@vietstar/api-client/identity'
 import { type AppColumns, Badge, type BadgeTone, Code, createAppColumnHelper, DataTable, EmptyState } from '@vietstar/ui'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { formatTimestamp } from '../lib/format'
 import { scopeKindKey, sourceKey, statusKey } from '../lib/labels'
+import { Expiry } from './date-time'
 
 const statusTone: Record<UserStatus, BadgeTone> = {
   [UserStatus.UNSPECIFIED]: 'neutral',
@@ -42,16 +41,6 @@ export function SourceBadge({ source, name }: { source: GrantSource; name?: stri
       {name && <span className="text-body-sm text-muted">{name}</span>}
     </span>
   )
-}
-
-export function DateTime({ value }: { value: Timestamp | undefined }) {
-  const { i18n } = useTranslation()
-  return <span className="whitespace-nowrap tabular-nums">{formatTimestamp(value, i18n.language)}</span>
-}
-
-export function Expiry({ value }: { value: Timestamp | undefined }) {
-  const { t } = useTranslation()
-  return value ? <DateTime value={value} /> : <span className="text-muted">{t('common.never')}</span>
 }
 
 const permissionHelper = createAppColumnHelper<EffectivePermission>()

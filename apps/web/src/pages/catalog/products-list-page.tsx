@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { CursorFooter } from '../../components/cursor-footer'
 import { useCan } from '../../auth/current-user-context'
 import { ProductStatusBadge } from '../../components/catalog/product-status'
-import { DateTime } from '../../components/identity-labels'
+import { DateTime } from '../../components/date-time'
 import { QueryState } from '../../components/states'
 import {
   CATEGORY_CODES,

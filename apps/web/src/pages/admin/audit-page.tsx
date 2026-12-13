@@ -19,7 +19,7 @@ import { Search, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CursorFooter } from '../../components/cursor-footer'
-import { DateTime } from '../../components/identity-labels'
+import { DateTime } from '../../components/date-time'
 import { QueryState } from '../../components/states'
 import { useCursorPages } from '../../lib/cursor-pages'
 

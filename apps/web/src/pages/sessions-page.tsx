@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { useSignOutLocally } from '../auth/use-sign-out-locally'
 import { MutationConfirmDialog } from '../components/mutation-confirm-dialog'
 import { useConfirmTarget } from '../components/use-confirm-target'
-import { DateTime } from '../components/identity-labels'
+import { DateTime } from '../components/date-time'
 import { QueryState } from '../components/states'
 import { describeUserAgent } from '../lib/user-agent'
 
