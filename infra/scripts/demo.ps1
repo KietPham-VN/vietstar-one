@@ -1383,7 +1383,7 @@ if ($Action -in $exclusive) {
 
 if ($Action -notin @('tailscale-status')) { Select-DockerEndpoint }
 if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
-    (Test-Path -LiteralPath (Join-Path $stateBase 'default'))) {
+    (Test-Path -LiteralPath $privateDir)) {
     Connect-StateBackend
 }
 switch ($Action) {
