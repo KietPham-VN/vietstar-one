@@ -233,6 +233,46 @@ Vite 8 (Rolldown), Oxlint and Vitest 5; `vp` adds a few hundred milliseconds of
 start-up per command. The gains are one pinned toolchain version, a formatter,
 an integrated `vp check`, and a pinned Node for the test runner.
 
+### CI, release and DEMO deployment (2026-12-13)
+
+- Pull request #7 CI ([run 49105793886](https://github.com/KietPham-VN/vietstar-one/actions/runs/49105793886)):
+  every job green; 110/110 unit tests, 34/34 Playwright flows with the dev
+  server started as Vite+ 1.10.0, 156 Rust tests including the PostgreSQL
+  suites. Merged as `d4c1251`.
+- CI on `main` for `d4c1251` ([run 49106411832](https://github.com/KietPham-VN/vietstar-one/actions/runs/49106411832)):
+  green. Against the push run for `b73d9c6`
+  ([run 49105566178](https://github.com/KietPham-VN/vietstar-one/actions/runs/49105566178)):
+
+  | | Before (`b73d9c6`) | After (`d4c1251`) |
+  |---|---|---|
+  | Wall time (critical path `web-e2e`) | 291 s | 312 s |
+  | Runner minutes | 13.1 | 14.6 |
+  | `contracts-and-web` | 67 s | 58 s |
+  | Frontend format and lint | under 1 s (`oxlint`) | 2 s (`vp check` with Oxfmt) |
+  | Unit tests | 46 s | 25 s |
+  | `build:web` | 4 s | 3 s |
+  | `mise-action` per job | 4–5 s | 12–15 s (first run with Node in the tool cache) |
+  | Browser suite | 177 s | 177 s |
+
+  The extra wall time and runner minutes come from the one-time mise cache
+  rebuild and from the Rust steps (cache restore 68 → 81 s, PostgreSQL tests
+  63 → 102 s), which this change does not touch; single-run CI times vary by
+  that much.
+- Release image ([run 49106887853](https://github.com/KietPham-VN/vietstar-one/actions/runs/49106887853)):
+  `ghcr.io/kietpham-vn/vietstar-one@sha256:45762a428dfd0a69c32c24b2bdbff6ae673531e42679313cf498c460dabb322d`
+  (tag `sha-d4c12510fd9b919a5fbb1347118b03dd8ff56d63`), 85.3 MB, UID 65532,
+  Grype scan passed. Build and publish job 211 s (image build 74 s, scan 81 s).
+- DEMO `default`: sealed pre-deployment backup
+  `20261213T115650Z-manual.tar.age` (644 KiB) checked with `demo:restore-verify`;
+  `demo:migrate-status` for the new image showed 11 applied, nothing pending or
+  unknown; `task demo:deploy` with the digest took 21 s and its smoke test
+  passed 30/30. Afterwards: `demo:plan` reports no changes, Tailscale Serve maps
+  the tailnet URL to the loopback origin with Funnel disabled
+  (`demo:tailscale:doctor` all ok), the persistent volumes are the same, users,
+  roles, permissions, migrations and the stored credential hashes are unchanged,
+  and the CSP script hash served through Tailscale is the same as before the
+  migration. The DEV containers kept their start times and images.
+
 ### Findings outside this phase
 
 - The production CSS inlines four small font subsets as `data:` URIs (Vite's
