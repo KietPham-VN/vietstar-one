@@ -14,6 +14,9 @@ import { RequirePermission } from './auth/require-permission'
 import { RouteError } from './components/route-error'
 import { LoadingState } from './components/states'
 import { P, type PermissionCode } from './lib/permissions'
+import { PRODUCT_EDITOR_TABS } from './features/catalog/admin/search'
+import { USER_DETAIL_TABS, USER_STATUS_FILTER_KEYS } from './features/identity/users/search'
+import { CATEGORY_KEYS, CONDITION_KEYS, STATUS_KEYS } from './lib/catalog-codes'
 import { definedOnly, optionalBoolean, optionalEnum, optionalString } from './lib/search-params'
 import { NotFoundPage } from './pages/not-found-page'
 import { SiteLayout } from './pages/site/site-layout'
@@ -98,15 +101,14 @@ const activateRoute = createRoute({
 // The public website: no session needed, published products only.
 const siteRoute = createRoute({ getParentRoute: () => rootRoute, id: '_site', component: SiteLayout })
 const homeRoute = createRoute({ getParentRoute: () => siteRoute, path: '/', component: HomePage })
-const CATEGORIES = ['espresso_machine', 'grinder', 'brewer', 'water_treatment', 'accessory', 'spare_part'] as const
 const catalogRoute = createRoute({
   getParentRoute: () => siteRoute,
   path: 'products',
   validateSearch: (search: Record<string, unknown>) =>
     definedOnly({
       q: optionalString(search.q, 100),
-      category: optionalEnum(CATEGORIES, search.category),
-      condition: optionalEnum(['new', 'refurbished', 'used'], search.condition),
+      category: optionalEnum(CATEGORY_KEYS, search.category),
+      condition: optionalEnum(CONDITION_KEYS, search.condition),
     }),
   component: ProductsPage,
 })
@@ -124,7 +126,7 @@ const usersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/users',
   validateSearch: (search: Record<string, unknown>) =>
-    definedOnly({ q: optionalString(search.q), status: optionalEnum(['pending', 'active', 'disabled'], search.status) }),
+    definedOnly({ q: optionalString(search.q), status: optionalEnum(USER_STATUS_FILTER_KEYS, search.status) }),
   component: gated(P.usersRead, UsersListPage),
 })
 const userCreateRoute = createRoute({
@@ -136,7 +138,7 @@ const userDetailRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/users/$userId',
   validateSearch: (search: Record<string, unknown>) =>
-    definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(['profile', 'access', 'effective'], search.tab) }),
+    definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(USER_DETAIL_TABS, search.tab) }),
   component: gated(P.usersRead, UserDetailPage),
 })
 const rolesRoute = createRoute({
@@ -167,8 +169,8 @@ const productsAdminRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) =>
     definedOnly({
       q: optionalString(search.q, 100),
-      status: optionalEnum(['draft', 'published', 'archived'], search.status),
-      category: optionalEnum(CATEGORIES, search.category),
+      status: optionalEnum(STATUS_KEYS, search.status),
+      category: optionalEnum(CATEGORY_KEYS, search.category),
     }),
   component: gated(P.productsRead, ProductsListPage),
 })
@@ -181,7 +183,7 @@ const productEditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'admin/products/$productId',
   validateSearch: (search: Record<string, unknown>) =>
-    definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(['details', 'photos', 'preview'], search.tab) }),
+    definedOnly({ created: optionalBoolean(search.created), tab: optionalEnum(PRODUCT_EDITOR_TABS, search.tab) }),
   component: gated(P.productsRead, ProductEditPage),
 })
 const siteContactRoute = createRoute({

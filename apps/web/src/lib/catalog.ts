@@ -1,6 +1,9 @@
 import { ProductCategory, ProductCondition, ProductStatus, type SiteContact } from '@vietstar/api-client/catalog'
 import type { TFunction } from 'i18next'
+import { CATEGORY_KEYS, type CategoryCode, CONDITION_KEYS, type ConditionCode, STATUS_KEYS, type StatusCode } from './catalog-codes'
 import { localeFor } from './format'
+
+export type { CategoryCode, ConditionCode, StatusCode }
 
 /** URL and translation codes for the protobuf enums (matching the server's codes). */
 export const CATEGORY_CODES = {
@@ -10,25 +13,22 @@ export const CATEGORY_CODES = {
   water_treatment: ProductCategory.WATER_TREATMENT,
   accessory: ProductCategory.ACCESSORY,
   spare_part: ProductCategory.SPARE_PART,
-} as const
-export type CategoryCode = keyof typeof CATEGORY_CODES
-export const CATEGORY_LIST = Object.keys(CATEGORY_CODES) as CategoryCode[]
+} as const satisfies Record<CategoryCode, ProductCategory>
+export const CATEGORY_LIST: readonly CategoryCode[] = CATEGORY_KEYS
 
 export const CONDITION_CODES = {
   new: ProductCondition.NEW,
   refurbished: ProductCondition.REFURBISHED,
   used: ProductCondition.USED,
-} as const
-export type ConditionCode = keyof typeof CONDITION_CODES
-export const CONDITION_LIST = Object.keys(CONDITION_CODES) as ConditionCode[]
+} as const satisfies Record<ConditionCode, ProductCondition>
+export const CONDITION_LIST: readonly ConditionCode[] = CONDITION_KEYS
 
 export const STATUS_CODES = {
   draft: ProductStatus.DRAFT,
   published: ProductStatus.PUBLISHED,
   archived: ProductStatus.ARCHIVED,
-} as const
-export type StatusCode = keyof typeof STATUS_CODES
-export const STATUS_LIST = Object.keys(STATUS_CODES) as StatusCode[]
+} as const satisfies Record<StatusCode, ProductStatus>
+export const STATUS_LIST: readonly StatusCode[] = STATUS_KEYS
 
 function codeOf<T extends Record<string, number>>(codes: T, value: number): keyof T | undefined {
   return (Object.keys(codes) as (keyof T)[]).find((key) => codes[key] === value)

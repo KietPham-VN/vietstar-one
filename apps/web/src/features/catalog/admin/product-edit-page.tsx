@@ -20,9 +20,8 @@ import { useStoreProduct } from './use-store-product'
 import { P } from '../../../lib/permissions'
 import { ProductPhotos } from './photos/product-photos'
 import { productCapabilities, type Transition } from './product-capabilities'
+import type { ProductEditorTab } from './search'
 import { ProductStatusActions } from './product-status-actions'
-
-export type ProductEditorTab = 'details' | 'photos' | 'preview'
 
 export function ProductEditPage(): JSX.Element {
   const { productId } = useParams({ from: '/_app/admin/products/$productId' })

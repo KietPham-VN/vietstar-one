@@ -11,8 +11,7 @@ import { ProfileTab } from './profile-tab'
 import { RoleAssignmentsPanel } from './role-assignments-panel'
 import { DirectGrantsPanel } from './direct-grants-panel'
 import { EffectiveTab } from './effective-tab'
-
-export type UserDetailTab = 'profile' | 'access' | 'effective'
+import type { UserDetailTab } from '../search'
 
 export function UserDetailPage(): JSX.Element {
   const { t } = useTranslation()

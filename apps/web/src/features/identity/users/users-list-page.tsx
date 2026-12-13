@@ -29,13 +29,9 @@ import { QueryState } from '../../../components/states'
 import { statusKey } from '../../../lib/labels'
 import { useCursorPages } from '../../../lib/cursor-pages'
 import { P } from '../../../lib/permissions'
+import { USER_STATUS_FILTER_KEYS, type UserStatusFilter } from './search'
+import { USER_STATUS_FILTERS } from './user-status-filters'
 
-const USER_STATUS_FILTERS = {
-  pending: UserStatus.PENDING_ACTIVATION,
-  active: UserStatus.ACTIVE,
-  disabled: UserStatus.DISABLED,
-} as const
-type UserStatusFilter = keyof typeof USER_STATUS_FILTERS
 
 const helper = createAppColumnHelper<User>()
 const PAGE_SIZES = [10, 25, 50] as const
@@ -186,7 +182,7 @@ function UserFilters({ q, status, summary }: { q: string; status: UserStatusFilt
               id="users-status"
               label={t('users.statusFilter')}
               allLabel={`${t('fields.status')}: ${t('common.all')}`}
-              options={(Object.keys(USER_STATUS_FILTERS) as UserStatusFilter[]).map((key) => ({ value: key, label: t(statusKey(USER_STATUS_FILTERS[key])) }))}
+              options={USER_STATUS_FILTER_KEYS.map((key) => ({ value: key, label: t(statusKey(USER_STATUS_FILTERS[key])) }))}
               className="w-48"
               value={field.state.value}
               onChange={(value) => {
