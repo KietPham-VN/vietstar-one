@@ -172,7 +172,7 @@
         "dependencies": {
           "FluentValidation": "[12.2.0, )",
           "Mediator.Abstractions": "[3.0.2, )",
-          "Vietstar.SharedKernel": "[1.0.0, )"
+          "Vietstar.SharedKernel": "[0.1.0, )"
         }
       },
       "vietstar.database": {
@@ -185,7 +185,7 @@
           "Microsoft.Extensions.Hosting": "[11.0.1, )",
           "Npgsql": "[11.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
-          "Vietstar.Application": "[1.0.0, )"
+          "Vietstar.Application": "[0.1.0, )"
         }
       },
       "vietstar.sharedkernel": {

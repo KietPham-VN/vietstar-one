@@ -40,6 +40,8 @@ public sealed class ServerCompositionTests
         // Not vacuous: every integrated module contributes its commands and queries.
         Assert.Contains(messages, m => m.Namespace?.StartsWith("Vietstar.Catalog.", StringComparison.Ordinal) == true && IsCommand(m));
         Assert.Contains(messages, m => m.Namespace?.StartsWith("Vietstar.Catalog.", StringComparison.Ordinal) == true && !IsCommand(m));
+        Assert.Contains(messages, m => m.Namespace?.StartsWith("Vietstar.Identity.", StringComparison.Ordinal) == true && IsCommand(m));
+        Assert.Contains(messages, m => m.Namespace?.StartsWith("Vietstar.Identity.", StringComparison.Ordinal) == true && !IsCommand(m));
         foreach (var message in messages)
         {
             var expected = IsCommand(message) ? canonical.Where(t => t.Name != "QueryBehavior`2") : canonical.Where(t => t.Name != "CommandTransactionBehavior`2");

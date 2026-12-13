@@ -1,10 +1,12 @@
+using Vietstar.Hosting;
+using Vietstar.Server.Identity;
+using Vietstar.Transport.Grpc.Identity;
 using Vietstar.Server.Catalog;
 
 namespace Vietstar.Server.Composition;
 
 /// <summary>
-/// Where modules plug into the server: services (DbContexts, validators, authorizers, module services) and
-/// endpoints (gRPC services, HTTP endpoints). Each module adds one line to each method.
+/// Registers and maps the business modules. Runs only when a database is configured. One line per module.
 /// </summary>
 internal static class ModuleComposition
 {
@@ -12,6 +14,7 @@ internal static class ModuleComposition
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(settings);
+        builder.Services.AddIdentityServer(settings.Environment == HostEnvironment.Production);
         CatalogComposition.AddCatalog(builder, settings);
     }
 
@@ -19,6 +22,8 @@ internal static class ModuleComposition
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(settings);
+        app.MapIdentityGrpc();
+        app.MapIdentityEndpoints();
         CatalogComposition.MapCatalog(app);
     }
 }

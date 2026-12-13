@@ -55,6 +55,9 @@ public sealed class RequestRulesTests
         // Not vacuous: the catalog module's 8 legacy commands are among the checked requests.
         Assert.True(requests.Count(r => r.Namespace?.StartsWith("Vietstar.Catalog.", StringComparison.Ordinal) == true
             && Production.ClosedInterfaces(r, typeof(IAppCommand<>)).Any()) >= 8, "catalog commands are not discovered");
+        // ... and so are the identity module's commands (users, roles, grants, sessions, maintenance).
+        Assert.True(requests.Count(r => r.Namespace?.StartsWith("Vietstar.Identity.", StringComparison.Ordinal) == true
+            && Production.ClosedInterfaces(r, typeof(IAppCommand<>)).Any()) >= 15, "identity commands are not discovered");
         foreach (var request in requests)
         {
             if (authorizers[request].Count() != 1)

@@ -137,8 +137,14 @@ public sealed class CatalogHost : IAsyncDisposable
     }
 
     /// <summary>Points the server's data source at a closed port: every database operation of the server fails.</summary>
-    public static void WithoutDatabase(IServiceCollection services) =>
+    public static void WithoutDatabase(IServiceCollection services)
+    {
         services.Replace(ServiceDescriptor.Singleton(_ => NpgsqlDataSource.Create("Host=127.0.0.1;Port=9;Username=nobody;Password=none;Timeout=2")));
+        // The server refuses to start when the permission catalog cannot be synchronized (as the legacy server did);
+        // these tests are about a database that fails after start-up.
+        var sync = services.Single(d => d.ImplementationType == typeof(Vietstar.Server.Identity.PermissionCatalogSync));
+        services.Remove(sync);
+    }
 
     /// <summary>An active principal holding exactly <paramref name="permissions"/> (an identity user row exists).</summary>
     public async Task<Actor> StaffAsync(string username, params string[] permissions)
