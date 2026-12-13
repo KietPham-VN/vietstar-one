@@ -7,7 +7,7 @@
 //! trusted Origin and, except for reading the current user, carry the CSRF
 //! token bound to the session.
 
-use crate::application_status;
+use crate::convert::status;
 use ipnet::IpNet;
 use std::{
     fmt,
@@ -344,10 +344,6 @@ pub(crate) struct Anonymous {
 pub struct Authenticator {
     identity: Arc<Identity>,
     web: Arc<WebSecurity>,
-}
-
-fn status(error: ApplicationError) -> Status {
-    application_status(error)
 }
 
 impl Authenticator {

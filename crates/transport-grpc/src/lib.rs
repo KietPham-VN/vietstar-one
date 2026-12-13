@@ -7,6 +7,7 @@ use tonic_web::GrpcWebLayer;
 mod admission;
 mod application_status;
 mod catalog_services;
+mod convert;
 mod detach;
 mod identity_services;
 mod web_security;

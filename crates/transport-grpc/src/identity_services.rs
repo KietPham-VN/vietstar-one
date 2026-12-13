@@ -3,7 +3,7 @@
 //! module's commands and queries.
 
 use crate::{
-    application_status,
+    convert::{Reply, from_timestamp, invalid, non_empty, page_size, status, timestamp},
     identity::v1::{
         self as pb, audit_service_server::AuditService, auth_service_server::AuthService,
         permission_service_server::PermissionService, role_service_server::RoleService,
@@ -11,8 +11,7 @@ use crate::{
     },
     web_security::{Authenticator, Csrf, Transport, no_store, set_cookie},
 };
-use chrono::{DateTime, Utc};
-use prost_types::Timestamp;
+use chrono::Utc;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 use vietstar_application::ApplicationError;
@@ -23,30 +22,6 @@ use vietstar_identity::{
     policy::{EffectiveGrant, GrantSource},
     session::{NewSession, SessionKind},
 };
-
-type Reply<T> = Result<Response<T>, Status>;
-
-fn status(error: ApplicationError) -> Status {
-    application_status(error)
-}
-
-fn timestamp(value: DateTime<Utc>) -> Timestamp {
-    Timestamp {
-        seconds: value.timestamp(),
-        nanos: i32::try_from(value.timestamp_subsec_nanos()).unwrap_or(0),
-    }
-}
-
-fn from_timestamp(value: Option<Timestamp>) -> Result<Option<DateTime<Utc>>, Status> {
-    value
-        .map(|value| {
-            u32::try_from(value.nanos)
-                .ok()
-                .and_then(|nanos| DateTime::from_timestamp(value.seconds, nanos))
-                .ok_or_else(|| status(ApplicationError::InvalidInput))
-        })
-        .transpose()
-}
 
 fn user(view: UserView) -> pb::User {
     let status = match view.status {
@@ -83,7 +58,6 @@ fn scope(value: &Scope) -> pb::Scope {
 }
 
 fn parse_scope(value: Option<pb::Scope>) -> Result<Scope, Status> {
-    let invalid = || status(ApplicationError::InvalidInput);
     let value = value.ok_or_else(invalid)?;
     let id = || Uuid::try_parse(&value.resource_id).map_err(|_| invalid());
     match pb::ScopeKind::try_from(value.kind).map_err(|_| invalid())? {
@@ -159,14 +133,6 @@ fn audit_record(view: AuditView) -> pb::AuditRecord {
         correlation_id: view.correlation_id.to_string(),
         occurred_at: Some(timestamp(view.occurred_at)),
     }
-}
-
-fn page_size(value: i32) -> Result<u32, Status> {
-    u32::try_from(value).map_err(|_| status(ApplicationError::InvalidInput))
-}
-
-fn idempotency_key(value: &str) -> Option<&str> {
-    (!value.is_empty()).then_some(value)
 }
 
 impl Authenticator {
@@ -498,7 +464,7 @@ impl UserService for Authenticator {
                     email: &body.email,
                     display_name: &body.display_name,
                 },
-                idempotency_key(&body.idempotency_key),
+                non_empty(&body.idempotency_key),
             )
             .await
             .map_err(status)?;
@@ -604,7 +570,7 @@ impl RoleService for Authenticator {
                 &body.name,
                 &body.description,
                 &body.permission_codes,
-                idempotency_key(&body.idempotency_key),
+                non_empty(&body.idempotency_key),
             )
             .await
             .map_err(status)?;

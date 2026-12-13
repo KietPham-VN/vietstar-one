@@ -3,28 +3,23 @@
 //! staff call itself.
 
 use crate::{
-    application_status,
     catalog::v1::{
         self as pb, product_service_server::ProductService,
         public_catalog_service_server::PublicCatalogService,
         site_settings_service_server::SiteSettingsService,
     },
+    convert::{Reply, invalid, non_empty, page_size, status, timestamp},
     web_security::{Authenticator, Csrf, no_store},
 };
 use bytes::Bytes;
-use chrono::{DateTime, Utc};
-use prost_types::Timestamp;
 use std::sync::Arc;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
-use vietstar_application::ApplicationError;
 use vietstar_catalog::{
     Catalog, ImageView, ProductFilter, ProductPage, ProductSummary, ProductView, SiteContactView,
     Transition,
     domain::{Category, Condition, ProductInput, ProductStatus, SiteContact},
 };
-
-type Reply<T> = Result<Response<T>, Status>;
 
 /// Largest accepted request: a 10 MiB photograph plus its envelope.
 pub(crate) const MAX_UPLOAD_MESSAGE_BYTES: usize = 11 * 1024 * 1024;
@@ -46,34 +41,12 @@ impl CatalogServices {
     }
 }
 
-fn status(error: ApplicationError) -> Status {
-    application_status(error)
-}
-
-fn invalid() -> Status {
-    status(ApplicationError::InvalidInput)
-}
-
-fn timestamp(value: DateTime<Utc>) -> Timestamp {
-    Timestamp {
-        seconds: value.timestamp(),
-        nanos: i32::try_from(value.timestamp_subsec_nanos()).unwrap_or(0),
-    }
-}
-
-fn page_size(value: i32, default: u32) -> Result<u32, Status> {
+/// A page size where zero asks for the listing's default.
+fn page_size_or(value: i32, default: u32) -> Result<u32, Status> {
     match value {
         0 => Ok(default),
-        value => u32::try_from(value).map_err(|_| invalid()),
+        value => page_size(value),
     }
-}
-
-fn token(value: &str) -> Option<&str> {
-    (!value.is_empty()).then_some(value)
-}
-
-fn idempotency_key(value: &str) -> Option<&str> {
-    (!value.is_empty()).then_some(value)
 }
 
 fn category_code(value: i32) -> Result<Option<&'static str>, Status> {
@@ -260,8 +233,8 @@ impl PublicCatalogService for CatalogServices {
             self.catalog
                 .list_published(
                     &filter,
-                    page_size(body.page_size, 12)?,
-                    token(&body.page_token),
+                    page_size_or(body.page_size, 12)?,
+                    non_empty(&body.page_token),
                 )
                 .await
                 .map_err(status)?,
@@ -336,8 +309,8 @@ impl ProductService for CatalogServices {
                 .list_products(
                     &caller.context,
                     &filter,
-                    page_size(body.page_size, 25)?,
-                    token(&body.page_token),
+                    page_size_or(body.page_size, 25)?,
+                    non_empty(&body.page_token),
                 )
                 .await
                 .map_err(status)?,
@@ -379,7 +352,7 @@ impl ProductService for CatalogServices {
             .create_product(
                 &caller.context,
                 &product_input(&fields)?,
-                idempotency_key(&body.idempotency_key),
+                non_empty(&body.idempotency_key),
             )
             .await
             .map_err(status)?;
@@ -480,7 +453,7 @@ impl ProductService for CatalogServices {
                 body.expected_version,
                 Bytes::from(body.content),
                 &body.alt_text,
-                idempotency_key(&body.idempotency_key),
+                non_empty(&body.idempotency_key),
             )
             .await
             .map_err(status)?;
