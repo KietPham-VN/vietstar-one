@@ -12,21 +12,9 @@
   },
   "growthAllowance": 0.05,
   "files": {
-    "crates/foundation-tests/tests/foundation.rs": {
-      "lines": 1149,
-      "reason": "Pre-05.4 baseline (1069) plus the D9 read-snapshot and B1 shared-pipeline tests; decomposed in B12 (test layout)"
-    },
-    "crates/modules/catalog/tests/postgres.rs": {
-      "lines": 1256,
-      "reason": "Pre-05.4 baseline (1156) plus the D8, D10 and B1 pipeline regression tests; decomposed in B12 (test layout)"
-    },
     "crates/modules/identity/src/queries.rs": {
       "lines": 610,
       "reason": "Pre-05.4 baseline; decomposed in B2 (identity queries)"
-    },
-    "crates/modules/identity/tests/postgres.rs": {
-      "lines": 1854,
-      "reason": "Pre-05.4 baseline; decomposed in B12 (test layout)"
     },
     "infra/scripts/demo.ps1": {
       "lines": 739,

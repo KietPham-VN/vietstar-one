@@ -37,7 +37,7 @@ The worker can claim at most the lower of the batch size and concurrency. Its po
 6. Register each transactional `Consumer` under a stable name, event type, and schema version. Use only the supplied connection for database side effects. Access the projection through a `QueryHandler` with an explicit resource scope.
 7. At the gRPC boundary, return `vietstar_transport_grpc::application_status(error)`. Log SQLSTATE or other diagnostics server-side only.
 
-A module's command entry points, condensed from Catalog (`crates/modules/catalog/src/lib.rs`) and the fixture in `crates/foundation-tests/tests/support/mod.rs`:
+A module's command entry points, condensed from Catalog (`crates/modules/catalog/src/lib.rs`) and the fixture in `crates/foundation-tests/tests/foundation/support.rs`:
 
 ```rust
 impl CommandModule for Handlers {
