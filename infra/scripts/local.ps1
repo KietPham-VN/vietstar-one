@@ -35,11 +35,11 @@ $instance = 'vietstar-one-local'
 $protectedDatabases = @('vietstar_one', 'vietstar_e2e', 'postgres', 'template0', 'template1')
 # Containers the replace action may recreate: their data lives in separate volumes.
 $replaceableContainers = '^module\.(garage|caddy|mailpit|postgres)\.docker_container\.[a-z_]+$'
-$garageImage = 'dxflrs/garage:v2.6.0'
+$garageImage = $pinnedImages.garage
 # Cached by the postgres module; provides tar and a shell for volume copies. The
 # tmpfs mount replaces the image's declared data volume, so helpers never leave
 # anonymous volumes behind.
-$helperImage = 'postgres:17.12-alpine3.24'
+$helperImage = $pinnedImages.postgres
 $helperArgs = @('--network', 'none', '--mount', 'type=tmpfs,destination=/var/lib/postgresql/data', '--entrypoint', 'sh')
 
 function Invoke-Terraform {

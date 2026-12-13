@@ -1,5 +1,11 @@
+locals {
+  # Pinned in one place: infra/config/images.json (task check:architecture
+  # verifies the copies that cannot read it).
+  images = jsondecode(file("${path.module}/../../../config/images.json"))
+}
+
 resource "docker_image" "mailpit" {
-  name         = "axllent/mailpit:v1.34.1"
+  name         = local.images.mailpit
   keep_locally = true
 }
 

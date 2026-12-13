@@ -73,10 +73,10 @@ $prefix = if ($Instance -eq 'default') { 'vietstar-one-demo' } else { "vietstar-
 $purpose = if ($Instance -eq 'default') { 'demo' } else { 'verify' }
 $imagePattern = '^[a-z0-9][a-z0-9./_-]*(@sha256:[0-9a-f]{64}|:sha-[0-9a-f]{7,40}|:local-[a-z0-9.-]+)$'
 $tailscale = if ($IsWindows) { Join-Path $env:ProgramFiles 'Tailscale/tailscale.exe' } else { 'tailscale' }
-$helperImage = 'postgres:17.12-alpine3.24'
+$helperImage = $pinnedImages.postgres
 $helperArgs = @('--network', 'none', '--mount', 'type=tmpfs,destination=/var/lib/postgresql/data', '--entrypoint', 'sh')
-$bunImage = 'oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643'
-$garageImage = 'dxflrs/garage:v2.6.0'
+$bunImage = $pinnedImages.bun
+$garageImage = $pinnedImages.garage
 $dockerArgs = @()
 $dockerHost = $null
 # Containers in start order; stop runs in reverse.

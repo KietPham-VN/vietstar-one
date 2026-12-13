@@ -19,8 +19,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$caddyImage = 'caddy:2.11.9-alpine'
-$bunImage = 'oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643'
+$images = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../config/images.json') -Raw | ConvertFrom-Json -AsHashtable
+$caddyImage = $images.caddy
+$bunImage = $images.bun
 $tag = "vietstar-proxy-test-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
 $label = "io.vietstar-one.disposable=$tag"
 $subnet = '172.31.248'

@@ -13,6 +13,9 @@ resource "docker_image" "release" {
 }
 
 locals {
+  # Pinned in one place: infra/config/images.json.
+  images = jsondecode(file("${path.module}/../../../config/images.json"))
+
   # Secrets are files in /run/secrets (var.secret_directories), named by the
   # <NAME>_FILE form of each setting.
   # Settings both processes read.
@@ -163,7 +166,7 @@ resource "docker_container" "worker" {
 # pod on loopback. Never used by the real demo.
 resource "docker_image" "mailpit" {
   count        = var.test_mailbox ? 1 : 0
-  name         = "axllent/mailpit:v1.34.1"
+  name         = local.images.mailpit
   keep_locally = true
 }
 

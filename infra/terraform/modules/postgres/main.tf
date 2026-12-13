@@ -1,5 +1,11 @@
+locals {
+  # Pinned in one place: infra/config/images.json (task check:architecture
+  # verifies the copies that cannot read it).
+  images = jsondecode(file("${path.module}/../../../config/images.json"))
+}
+
 resource "docker_image" "postgres" {
-  name         = "postgres:17.12-alpine3.24"
+  name         = local.images.postgres
   keep_locally = true
 }
 

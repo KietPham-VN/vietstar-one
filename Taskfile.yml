@@ -202,7 +202,7 @@ tasks:
       - bun run --filter @vietstar/web test:e2e
 
   check:architecture:
-    desc: Architecture fitness checks (file-size ratchet, crate layers, domain purity, frontend imports, public surface, unused dependencies, duplicates)
+    desc: Architecture fitness checks (file-size ratchet, crate layers, domain purity, frontend imports, public surface, unused dependencies, duplicates, image pins)
     cmds:
       - bun scripts/fitness/size.ts
       - bun scripts/fitness/crates.ts
@@ -210,6 +210,7 @@ tasks:
       - bun scripts/fitness/imports.ts
       - bun scripts/fitness/surface.ts
       - bun scripts/fitness/duplicates.ts
+      - bun scripts/fitness/images.ts
 
   lint:web:
     desc: Lint and type-check the frontend and the shared UI library

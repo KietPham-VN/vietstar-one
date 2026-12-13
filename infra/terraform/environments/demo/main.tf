@@ -58,7 +58,7 @@ module "garage" {
 # without relaxing the server's loopback-only rule for plain HTTP and SMTP.
 # Docker starts it before the containers that join it, also after a restart.
 resource "docker_image" "pause" {
-  name         = "registry.k8s.io/pause:3.10.1@sha256:278fb9dbcca9518083ad1e11276933a2e96f23de604a3a08cc3c80002767d24c"
+  name         = jsondecode(file("${path.module}/../../../config/images.json")).pause
   keep_locally = true
 }
 

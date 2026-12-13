@@ -1,5 +1,11 @@
+locals {
+  # Pinned in one place: infra/config/images.json (task check:architecture
+  # verifies the copies that cannot read it).
+  images = jsondecode(file("${path.module}/../../../config/images.json"))
+}
+
 resource "docker_image" "garage" {
-  name         = "dxflrs/garage:v2.6.0"
+  name         = local.images.garage
   keep_locally = true
 }
 

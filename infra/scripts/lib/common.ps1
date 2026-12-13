@@ -1,6 +1,9 @@
 # Small helpers shared by the operator scripts. Dot-source it; Invoke-Docker
 # reads the calling script's $dockerArgs (the selected endpoint).
 
+# Image pins shared with Terraform (infra/config/images.json).
+$pinnedImages = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../config/images.json') -Raw | ConvertFrom-Json -AsHashtable
+
 # Runs a native command and throws when it exits non-zero. Standard output is
 # returned to the caller; standard error goes straight to the console, so a
 # caller that captures the output never mixes diagnostics into it.
