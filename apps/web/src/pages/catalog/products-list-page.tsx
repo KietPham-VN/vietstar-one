@@ -13,9 +13,8 @@ import {
   createAppColumnHelper,
   DataTable,
   EmptyState,
+  FilterSelect,
   FilterToolbar,
-  Label,
-  NativeSelect,
   PageHeader,
   SearchInput,
 } from '@vietstar/ui'
@@ -215,56 +214,34 @@ function ProductFilters({ q, status, category, summary }: { q: string; status?: 
         </form.Field>
         <form.Field name="status">
           {(field) => (
-            <div>
-              <Label htmlFor="products-status" className="sr-only">
-                {t('catalog.list.statusFilter')}
-              </Label>
-              <NativeSelect
-                id="products-status"
-                className="w-44"
-                value={field.state.value}
-                onChange={(e) => {
-                  field.handleChange(e.target.value)
-                  void form.handleSubmit()
-                }}
-              >
-                <option value="">
-                  {t('catalog.fields.status')}: {t('common.all')}
-                </option>
-                {STATUS_LIST.map((code) => (
-                  <option key={code} value={code}>
-                    {t(`catalog.status.${code}`)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              id="products-status"
+              label={t('catalog.list.statusFilter')}
+              allLabel={`${t('catalog.fields.status')}: ${t('common.all')}`}
+              options={STATUS_LIST.map((code) => ({ value: code, label: t(`catalog.status.${code}`) }))}
+              className="w-44"
+              value={field.state.value}
+              onChange={(value) => {
+                field.handleChange(value)
+                void form.handleSubmit()
+              }}
+            />
           )}
         </form.Field>
         <form.Field name="category">
           {(field) => (
-            <div>
-              <Label htmlFor="products-category" className="sr-only">
-                {t('catalog.list.categoryFilter')}
-              </Label>
-              <NativeSelect
-                id="products-category"
-                className="w-52"
-                value={field.state.value}
-                onChange={(e) => {
-                  field.handleChange(e.target.value)
-                  void form.handleSubmit()
-                }}
-              >
-                <option value="">
-                  {t('catalog.fields.category')}: {t('common.all')}
-                </option>
-                {CATEGORY_LIST.map((code) => (
-                  <option key={code} value={code}>
-                    {t(`catalog.category.${code}`)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              id="products-category"
+              label={t('catalog.list.categoryFilter')}
+              allLabel={`${t('catalog.fields.category')}: ${t('common.all')}`}
+              options={CATEGORY_LIST.map((code) => ({ value: code, label: t(`catalog.category.${code}`) }))}
+              className="w-52"
+              value={field.state.value}
+              onChange={(value) => {
+                field.handleChange(value)
+                void form.handleSubmit()
+              }}
+            />
           )}
         </form.Field>
         <Button type="submit" variant="secondary">

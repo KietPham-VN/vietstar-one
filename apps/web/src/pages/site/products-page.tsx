@@ -4,7 +4,7 @@ import { useForm } from '@tanstack/react-form'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ProductCategory, ProductCondition } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { Button, buttonClasses, FilterToolbar, Label, NativeSelect, PageHeader, Panel, SearchInput } from '@vietstar/ui'
+import { Button, buttonClasses, FilterSelect, FilterToolbar, PageHeader, Panel, SearchInput } from '@vietstar/ui'
 import { Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ProductCard, ProductGridSkeleton } from '../../components/catalog/product-card'
@@ -145,52 +145,34 @@ function CatalogFilters({ q, category, condition }: { q: string; category?: Cate
         </form.Field>
         <form.Field name="category">
           {(field) => (
-            <div>
-              <Label htmlFor="catalog-category" className="sr-only">
-                {t('site.products.categoryFilter')}
-              </Label>
-              <NativeSelect
-                id="catalog-category"
-                className="w-52"
-                value={field.state.value}
-                onChange={(e) => {
-                  field.handleChange(e.target.value)
-                  void form.handleSubmit()
-                }}
-              >
-                <option value="">{t('site.products.allCategories')}</option>
-                {CATEGORY_LIST.map((code) => (
-                  <option key={code} value={code}>
-                    {t(`catalog.category.${code}`)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              id="catalog-category"
+              label={t('site.products.categoryFilter')}
+              allLabel={t('site.products.allCategories')}
+              options={CATEGORY_LIST.map((code) => ({ value: code, label: t(`catalog.category.${code}`) }))}
+              className="w-52"
+              value={field.state.value}
+              onChange={(value) => {
+                field.handleChange(value)
+                void form.handleSubmit()
+              }}
+            />
           )}
         </form.Field>
         <form.Field name="condition">
           {(field) => (
-            <div>
-              <Label htmlFor="catalog-condition" className="sr-only">
-                {t('site.products.conditionFilter')}
-              </Label>
-              <NativeSelect
-                id="catalog-condition"
-                className="w-44"
-                value={field.state.value}
-                onChange={(e) => {
-                  field.handleChange(e.target.value)
-                  void form.handleSubmit()
-                }}
-              >
-                <option value="">{t('site.products.allConditions')}</option>
-                {CONDITION_LIST.map((code) => (
-                  <option key={code} value={code}>
-                    {t(`catalog.condition.${code}`)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              id="catalog-condition"
+              label={t('site.products.conditionFilter')}
+              allLabel={t('site.products.allConditions')}
+              options={CONDITION_LIST.map((code) => ({ value: code, label: t(`catalog.condition.${code}`) }))}
+              className="w-44"
+              value={field.state.value}
+              onChange={(value) => {
+                field.handleChange(value)
+                void form.handleSubmit()
+              }}
+            />
           )}
         </form.Field>
         <Button type="submit" variant="secondary">

@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '../lib/cn'
+import { Label, NativeSelect } from './input'
 
 /** Flat surface section with a 1px border; use sparingly instead of nesting cards. */
 export function Panel({ className, ...props }: ComponentProps<'section'>) {
@@ -81,6 +82,37 @@ export function FilterToolbar({
     >
       {children}
       {summary && <div className="ml-auto px-2 text-body-sm text-muted tabular-nums">{summary}</div>}
+    </div>
+  )
+}
+
+export interface FilterSelectProps {
+  id: string
+  /** Accessible name; the first option already shows what is filtered. */
+  label: string
+  /** The first option, which clears the filter. */
+  allLabel: ReactNode
+  options: readonly { value: string; label: ReactNode }[]
+  value: string
+  onChange: (value: string) => void
+  className?: string
+}
+
+/** A select for a `FilterToolbar`: an "all" option, then one per value. */
+export function FilterSelect({ id, label, allLabel, options, value, onChange, className }: FilterSelectProps) {
+  return (
+    <div>
+      <Label htmlFor={id} className="sr-only">
+        {label}
+      </Label>
+      <NativeSelect id={id} className={className} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{allLabel}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </NativeSelect>
     </div>
   )
 }

@@ -13,9 +13,8 @@ import {
   createAppColumnHelper,
   DataTable,
   EmptyState,
+  FilterSelect,
   FilterToolbar,
-  Label,
-  NativeSelect,
   PageHeader,
   SearchInput,
 } from '@vietstar/ui'
@@ -182,29 +181,18 @@ function UserFilters({ q, status, summary }: { q: string; status: UserStatusFilt
         </form.Field>
         <form.Field name="status">
           {(field) => (
-            <div>
-              <Label htmlFor="users-status" className="sr-only">
-                {t('users.statusFilter')}
-              </Label>
-              <NativeSelect
-                id="users-status"
-                className="w-48"
-                value={field.state.value}
-                onChange={(e) => {
-                  field.handleChange(e.target.value)
-                  void form.handleSubmit()
-                }}
-              >
-                <option value="">
-                  {t('fields.status')}: {t('common.all')}
-                </option>
-                {(Object.keys(USER_STATUS_FILTERS) as UserStatusFilter[]).map((key) => (
-                  <option key={key} value={key}>
-                    {t(statusKey(USER_STATUS_FILTERS[key]))}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              id="users-status"
+              label={t('users.statusFilter')}
+              allLabel={`${t('fields.status')}: ${t('common.all')}`}
+              options={(Object.keys(USER_STATUS_FILTERS) as UserStatusFilter[]).map((key) => ({ value: key, label: t(statusKey(USER_STATUS_FILTERS[key])) }))}
+              className="w-48"
+              value={field.state.value}
+              onChange={(value) => {
+                field.handleChange(value)
+                void form.handleSubmit()
+              }}
+            />
           )}
         </form.Field>
         <Button type="submit" variant="secondary">

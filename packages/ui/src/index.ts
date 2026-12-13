@@ -18,7 +18,19 @@ export { ConfirmDialog, type ConfirmDialogProps, Dialog, type DialogProps, Drawe
 export { Alert, type AlertProps, Skeleton, Spinner, TableSkeleton } from './components/feedback'
 export { FormField, type FormFieldProps } from './components/form-field'
 export { controlClasses, Input, Label, NativeSelect, SearchInput, Textarea } from './components/input'
-export { Avatar, Code, DescriptionList, FilterToolbar, Kbd, PageHeader, Panel, PanelBody, PanelHeader } from './components/layout'
+export {
+  Avatar,
+  Code,
+  DescriptionList,
+  FilterSelect,
+  type FilterSelectProps,
+  FilterToolbar,
+  Kbd,
+  PageHeader,
+  Panel,
+  PanelBody,
+  PanelHeader,
+} from './components/layout'
 export {
   DropdownMenu,
   DropdownMenuContent,

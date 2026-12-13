@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 import { CursorFooter } from '../../components/cursor-footer'
 import { DateTime } from '../../components/identity-labels'
 import { QueryState } from '../../components/states'
+import { useCursorPages } from '../../lib/cursor-pages'
 
 const helper = createAppColumnHelper<AuditRecord>()
 const PAGE_SIZE = 50
@@ -145,4 +146,3 @@ function AuditFilter({ resourceId, summary }: { resourceId: string; summary?: st
     </form>
   )
 }
-import { useCursorPages } from '../../lib/cursor-pages'
