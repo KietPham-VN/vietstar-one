@@ -14,6 +14,8 @@ ARG RUST_IMAGE=rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e053
 ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 
 # --- Web: Bun with the frozen lockfile, output in apps/web/dist -------------
+# The build is `tsc -b && vp build` (Vite+, Rolldown); with no Node in this
+# image, Bun runs vp. Nothing from this stage but dist reaches the runtime.
 FROM ${BUN_IMAGE} AS web
 WORKDIR /src
 # Manifests first, so dependency installation is cached across source edits.

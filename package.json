@@ -9,6 +9,7 @@
   "scripts": {
     "dev:web": "bun run --filter @vietstar/web dev",
     "build:web": "bun run --filter @vietstar/web build",
+    "fmt:check": "vp fmt --check",
     "proto:generate": "buf generate",
     "proto:lint": "buf lint"
   },

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vp dev",
     "build": "tsc -b && vp build",
+    "check": "vp check",
+    "typecheck": "tsc -b",
     "lint": "vp lint",
     "preview": "vp preview",
     "test": "vp test run",

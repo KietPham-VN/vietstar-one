@@ -12,7 +12,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "vp lint src"
+    "lint": "vp lint src",
+    "check": "vp check"
   },
   "peerDependencies": {
     "react": "^19.0.0",

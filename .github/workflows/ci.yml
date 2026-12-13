@@ -80,7 +80,7 @@ jobs:
           server_pid=$!
           (
             cd apps/web
-            exec bun ./node_modules/vite/bin/vite.js --host 127.0.0.1 --strictPort
+            exec bun --bun ./node_modules/.bin/vp dev --host 127.0.0.1 --strictPort
           ) &
           vite_pid=$!
           trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
@@ -128,7 +128,8 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: bun buf ast-grep
+          # node: Vitest runs on Node (jsdom needs undici); Bun installs and builds.
+          install_args: bun node buf ast-grep
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
       - name: Architecture fitness (file sizes, crate layers, domain purity, imports, public surface, dependencies)
@@ -143,11 +144,14 @@ jobs:
       - run: buf build
       - run: buf generate
       - run: git diff --exit-code -- packages/api-client/src/gen
+      - name: Format and lint (Vite+ vp check, Oxfmt and Oxlint)
+        run: |
+          bun run fmt:check
+          bun run --filter @vietstar/ui check
+          bun run --filter @vietstar/web check
       - run: bun run --filter @vietstar/ui typecheck
-      - run: bun run --filter @vietstar/ui lint
-      - run: bun run --filter @vietstar/web lint
-      - run: bun run --filter @vietstar/web test
-      - run: bun run build:web # tsc -b followed by Vite
+      - run: bun run --filter @vietstar/web test # vp test (Vitest)
+      - run: bun run build:web # tsc -b, then vp build (Rolldown)
       - run: bun run --filter @vietstar/web check:bundle # initial JavaScript budget, no staff code on the public entry
 
   web-e2e:
@@ -180,7 +184,8 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: protoc bun
+          # node: Playwright runs on the Node version mise pins.
+          install_args: protoc bun node
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
         with:
@@ -272,7 +277,7 @@ jobs:
           server_pid=$!
           (
             cd apps/web
-            exec bun ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort
+            exec bun --bun ./node_modules/.bin/vp dev --host 127.0.0.1 --port 5173 --strictPort
           ) &
           vite_pid=$!
           trap 'kill "$server_pid" "$vite_pid" 2>/dev/null || true' EXIT
