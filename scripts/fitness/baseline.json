@@ -12,10 +12,6 @@
   },
   "growthAllowance": 0.05,
   "files": {
-    "apps/web/src/pages/admin/role-editor-page.tsx": {
-      "lines": 417,
-      "reason": "Pre-05.4 baseline; decomposed in B9 (roles feature)"
-    },
     "crates/foundation-tests/tests/foundation.rs": {
       "lines": 1149,
       "reason": "Pre-05.4 baseline (1069) plus the D9 read-snapshot and B1 shared-pipeline tests; decomposed in B12 (test layout)"

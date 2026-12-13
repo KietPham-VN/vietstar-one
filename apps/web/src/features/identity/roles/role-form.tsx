@@ -1,90 +1,31 @@
-import type { JSX } from 'react'
 import { Code as RpcCode } from '@connectrpc/connect'
 import { useMutation, useQuery } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import type { Permission } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
-import {
-  Alert,
-  Badge,
-  Button,
-  buttonClasses,
-  Checkbox,
-  Code,
-  Input,
-  notify,
-  PageHeader,
-  Panel,
-  PanelBody,
-  PanelHeader,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Textarea,
-} from '@vietstar/ui'
-import { ArrowLeft, Lock, Trash2 } from 'lucide-react'
+import { Alert, Badge, Button, buttonClasses, Input, notify, PageHeader, Panel, PanelBody, PanelHeader, Textarea } from '@vietstar/ui'
+import { Lock, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { ChangedElsewhereAlert } from '../../components/changed-elsewhere'
-import { useEditBaseline } from '../../lib/edit-baseline'
-import { useCan } from '../../auth/current-user-context'
-import { ErrorAlert } from '../../components/error-alert'
-import { MutationConfirmDialog } from '../../components/mutation-confirm-dialog'
-import { useConfirmTarget } from '../../components/use-confirm-target'
-import { FormField } from '../../components/form-field'
-import { LoadingState, QueryState } from '../../components/states'
-import { hasCode } from '../../lib/errors'
-import { useIdempotencyKey } from '../../lib/idempotency'
-import { invalidateServices } from '../../lib/invalidate'
-import { actionLabel, buildMatrix, groupLabel } from '../../lib/permission-catalog'
-import { P } from '../../lib/permissions'
-import { requiredError } from '../../lib/validation'
+import { ChangedElsewhereAlert } from '../../../components/changed-elsewhere'
+import { useEditBaseline } from '../../../lib/edit-baseline'
+import { useCan } from '../../../auth/current-user-context'
+import { ErrorAlert } from '../../../components/error-alert'
+import { MutationConfirmDialog } from '../../../components/mutation-confirm-dialog'
+import { useConfirmTarget } from '../../../components/use-confirm-target'
+import { FormField } from '../../../components/form-field'
+import { LoadingState } from '../../../components/states'
+import { hasCode } from '../../../lib/errors'
+import { useIdempotencyKey } from '../../../lib/idempotency'
+import { invalidateServices } from '../../../lib/invalidate'
+import { P } from '../../../lib/permissions'
+import { requiredError } from '../../../lib/validation'
+import { PermissionMatrix } from './permission-matrix'
 
-function BackToRoles() {
-  const { t } = useTranslation()
-  return (
-    <div className="mb-3">
-      <Link to="/admin/roles" className="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
-        <ArrowLeft aria-hidden className="size-3.5" />
-        {t('roles.editor.backToList')}
-      </Link>
-    </div>
-  )
-}
-
-export function RoleCreatePage(): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <>
-      <BackToRoles />
-      <PageHeader title={t('roles.editor.createTitle')} description={t('roles.description')} />
-      <RoleForm />
-    </>
-  )
-}
-
-export function RoleEditPage(): JSX.Element {
-  const { t } = useTranslation()
-  const { roleId } = useParams({ from: '/_app/admin/roles/$roleId' })
-  const roleQuery = useQuery(RoleService.method.getRole, { roleId })
-  const role = roleQuery.data?.role
-  return (
-    <>
-      <BackToRoles />
-      <QueryState query={roleQuery}>{role && <RoleForm key={role.id} role={role} />}</QueryState>
-      {!role && roleQuery.isPending && <PageHeader title={t('roles.title')} />}
-    </>
-  )
-}
-
-/** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */
-function RoleForm({ role }: { role?: Role }) {
+export function RoleForm({ role }: { role?: Role }) {
   const { t } = useTranslation()
   const can = useCan()
   const navigate = useNavigate()
@@ -327,114 +268,3 @@ function RoleForm({ role }: { role?: Role }) {
  * row "identity.users", column "read"). Each checkbox is labelled with its
  * permission code; a cell without a code is not applicable.
  */
-function PermissionMatrix({
-  permissions,
-  extra,
-  value,
-  readOnly,
-  onChange,
-}: {
-  permissions: readonly Permission[]
-  extra: readonly Permission[]
-  value: readonly string[]
-  readOnly: boolean
-  onChange: (codes: string[]) => void
-}) {
-  const { t } = useTranslation()
-  const matrix = buildMatrix(permissions.map((p) => p.code))
-  const descriptions = new Map(permissions.map((p) => [p.code, p.description]))
-  const selected = new Set(value)
-
-  function toggle(codes: string[], on: boolean) {
-    const next = new Set(value)
-    for (const code of codes) {
-      if (on) next.add(code)
-      else next.delete(code)
-    }
-    onChange([...next])
-  }
-
-  return (
-    <>
-      <div className="overflow-x-auto">
-        <Table aria-label={t('ui.roles.matrix')}>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="min-w-56">{t('ui.roles.group')}</TableHead>
-              {matrix.actions.map((action) => (
-                <TableHead key={action} className="text-center">
-                  {actionLabel(action, t)}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {matrix.groups.map((group) => {
-              const codes = matrix.actions.map((a) => matrix.cells.get(`${group}|${a}`)).filter((c): c is string => Boolean(c))
-              const held = codes.filter((c) => selected.has(c)).length
-              const label = groupLabel(group, t)
-              return (
-                <TableRow key={group}>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        aria-label={t('ui.roles.toggleGroup', { group: label })}
-                        checked={held === 0 ? false : held === codes.length ? true : 'indeterminate'}
-                        disabled={readOnly}
-                        onCheckedChange={() => toggle(codes, held !== codes.length)}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-label-lg text-foreground">{label}</p>
-                        <Code className="text-muted">{group}</Code>
-                      </div>
-                    </div>
-                  </TableCell>
-                  {matrix.actions.map((action) => {
-                    const code = matrix.cells.get(`${group}|${action}`)
-                    return (
-                      <TableCell key={action} className="text-center">
-                        {code ? (
-                          <Checkbox
-                            aria-label={code}
-                            title={descriptions.get(code) ? `${code} — ${descriptions.get(code)}` : code}
-                            checked={selected.has(code)}
-                            disabled={readOnly}
-                            onCheckedChange={(checked) => toggle([code], checked === true)}
-                          />
-                        ) : (
-                          <span aria-hidden className="text-faint">
-                            —
-                          </span>
-                        )}
-                      </TableCell>
-                    )
-                  })}
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
-      </div>
-      {extra.length > 0 && (
-        <div className="space-y-2 border-t border-border px-4 py-3">
-          <p className="text-label-sm text-muted uppercase">{t('ui.roles.otherCodes')}</p>
-          <ul className="flex flex-wrap gap-4">
-            {extra.map((permission) => (
-              <li key={permission.code} className="flex items-center gap-2">
-                <Checkbox
-                  id={`perm-${permission.code}`}
-                  checked={selected.has(permission.code)}
-                  disabled={readOnly}
-                  onCheckedChange={(checked) => toggle([permission.code], checked === true)}
-                />
-                <label htmlFor={`perm-${permission.code}`}>
-                  <Code>{permission.code}</Code>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </>
-  )
-}

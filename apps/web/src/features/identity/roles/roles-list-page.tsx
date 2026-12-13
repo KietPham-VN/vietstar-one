@@ -16,9 +16,9 @@ import {
 import { ChevronRight, Lock, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCan } from '../../auth/current-user-context'
-import { QueryState } from '../../components/states'
-import { P } from '../../lib/permissions'
+import { useCan } from '../../../auth/current-user-context'
+import { QueryState } from '../../../components/states'
+import { P } from '../../../lib/permissions'
 
 const helper = createAppColumnHelper<Role>()
 const NO_ROLES: Role[] = []
