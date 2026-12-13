@@ -1,11 +1,20 @@
-// Tells the other tabs of this browser that the user signed out here, so they
-// drop their cached data and show the sign-in page instead of failing on the
-// next call. The cookie is shared, so their session is gone as well.
+// Keeps the tabs of this browser in step about the session they share through
+// the cookie: a sign-out or an expired session in one tab ends it for all of
+// them, and a sign-in lets a tab waiting on the sign-in page continue.
+// Messages carry no data beyond their type: never a token or a user.
 
 const CHANNEL_NAME = 'vietstar.session'
 
+/**
+ * - `signed-out`: the user signed out on purpose; the others leave without
+ *   offering to come back to their page.
+ * - `expired`: a call found the session gone; the others check their own.
+ * - `signed-in`: a new session exists; a tab on the sign-in page continues.
+ */
+export type SessionEvent = 'signed-in' | 'signed-out' | 'expired'
+
 interface SessionMessage {
-  type: 'signed-out'
+  type: SessionEvent
 }
 
 /** One channel per tab: a BroadcastChannel never receives its own messages. */
@@ -16,21 +25,21 @@ function openChannel(): BroadcastChannel | undefined {
   return channel
 }
 
-/** Runs `onSignedOut` when another tab signs out. Returns a function that stops listening. */
-export function listenForSignOut(onSignedOut: () => void): () => void {
+/** Runs `handler` when another tab announces `event`. Returns a function that stops listening. */
+export function listenForSessionEvent(event: SessionEvent, handler: () => void): () => void {
   const current = openChannel()
   if (!current) return () => {}
-  const listener = (event: MessageEvent<SessionMessage>) => {
-    if (event.data?.type === 'signed-out') onSignedOut()
+  const listener = (message: MessageEvent<SessionMessage>) => {
+    if (message.data?.type === event) handler()
   }
   current.addEventListener('message', listener)
   return () => current.removeEventListener('message', listener)
 }
 
-/** Announces a sign-out from this tab to the others (once `listenForSignOut` opened the channel). */
-export function announceSignOut(): void {
+/** Announces `event` from this tab to the others. */
+export function announceSessionEvent(event: SessionEvent): void {
   try {
-    channel?.postMessage({ type: 'signed-out' } satisfies SessionMessage)
+    openChannel()?.postMessage({ type: event } satisfies SessionMessage)
   } catch {
     // Closed or unavailable: the other tabs find out on their next call.
   }

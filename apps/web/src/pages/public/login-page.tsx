@@ -1,23 +1,25 @@
-import type { JSX } from 'react'
+import { type JSX, useEffect } from 'react'
 import { Code } from '@connectrpc/connect'
 import { useMutation } from '@connectrpc/connect-query'
 import { useForm } from '@tanstack/react-form'
-import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { Button, Input, PasswordInput, SessionExpiredBanner } from '@vietstar/ui'
 import { KeyRound, LockKeyhole, ShieldCheck, Timer } from 'lucide-react'
+import { useCompleteSignIn } from '../../auth/use-complete-sign-in'
 import { ErrorAlert } from '../../components/error-alert'
 import { FormField } from '../../components/form-field'
-import { safeRedirectTarget } from '../../lib/public-paths'
+import { announceSessionEvent, listenForSessionEvent } from '../../lib/session-broadcast'
 import { requiredError } from '../../lib/validation'
 import { PublicFrame } from './public-layout'
 
 export function LoginPage(): JSX.Element {
   const { redirect, expired } = useSearch({ from: '/login' })
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const login = useMutation(AuthService.method.login)
+  const completeSignIn = useCompleteSignIn(redirect)
+
+  // Signing in from another tab signs this one in too (the cookie is shared).
+  useEffect(() => listenForSessionEvent('signed-in', () => void completeSignIn()), [completeSignIn])
 
   const form = useForm({
     defaultValues: { identifier: '', password: '' },
@@ -26,12 +28,12 @@ export function LoginPage(): JSX.Element {
         await login.mutateAsync({ identifier: value.identifier.trim(), password: value.password })
       } catch {
         // Rendered from login.error below; never keep a rejected password around.
+        // The redirect stays in the URL for the next attempt.
         formApi.setFieldValue('password', '')
         return
       }
-      // A different user may be signing in: drop everything cached for the previous one.
-      queryClient.clear()
-      await navigate({ href: safeRedirectTarget(redirect), replace: true })
+      announceSessionEvent('signed-in')
+      await completeSignIn()
     },
   })
 

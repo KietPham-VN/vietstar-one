@@ -3,7 +3,7 @@ import { type ConnectRouter, createRouterTransport } from '@connectrpc/connect'
 import { createMemoryHistory } from '@tanstack/react-router'
 import { render } from '@testing-library/react'
 import { ScopeKind, UserStatus } from '@vietstar/api-client/identity'
-import type { GetCurrentUserResponseSchema } from '@vietstar/api-client/identity/auth'
+import type { GetCurrentUserResponseSchema, SessionLifetimeSchema } from '@vietstar/api-client/identity/auth'
 import { AppRoot } from '../app-root'
 import { type AppInstance, createApp } from '../create-app'
 import { createAppInterceptors } from '../lib/transport'
@@ -24,10 +24,12 @@ export function renderApp(app: AppInstance) {
 export function currentUser(
   permissionCodes: string[],
   scopeKind: ScopeKind = ScopeKind.GLOBAL,
+  session?: MessageInitShape<typeof SessionLifetimeSchema>,
 ): MessageInitShape<typeof GetCurrentUserResponseSchema> {
   return {
     user: { id: 'u-1', username: 'admin', email: 'admin@example.test', displayName: 'Admin', status: UserStatus.ACTIVE, version: 1n },
     permissions: permissionCodes.map((code) => ({ code, scope: { kind: scopeKind } })),
     csrfToken: 'csrf-from-me',
+    session,
   }
 }

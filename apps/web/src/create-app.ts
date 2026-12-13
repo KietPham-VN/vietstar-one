@@ -2,7 +2,8 @@ import type { Transport } from '@connectrpc/connect'
 import { QueryClient } from '@tanstack/react-query'
 import type { RouterHistory } from '@tanstack/react-router'
 import { shouldRetry } from './lib/errors'
-import { createSessionExpiryHandler } from './lib/session-expiry'
+import { announceSessionEvent } from './lib/session-broadcast'
+import { createSessionExpiryHandlers } from './lib/session-expiry'
 import { createAppTransport } from './lib/transport'
 import { type AppRouter, createAppRouter } from './router'
 
@@ -19,8 +20,10 @@ export interface AppInstance {
   router: AppRouter
   queryClient: QueryClient
   transport: Transport
-  /** The session-expiry handling, also run when another tab signs out. */
+  /** The session-expiry handling, run on every Code.Unauthenticated. */
   handleSessionExpired: () => void
+  /** Leaves to the sign-in page, without coming back, when another tab signs out. */
+  handleSignedOutElsewhere: () => void
 }
 
 export interface CreateAppOptions {
@@ -37,7 +40,7 @@ export interface CreateAppOptions {
 export function createApp({ history, makeTransport = createAppTransport }: CreateAppOptions = {}): AppInstance {
   const queryClient = createQueryClient()
   let router: AppRouter | undefined
-  const onUnauthenticated = createSessionExpiryHandler({
+  const handlers = createSessionExpiryHandlers({
     queryClient,
     getLocation: () => ({
       pathname: router?.state.location.pathname ?? '/',
@@ -45,8 +48,15 @@ export function createApp({ history, makeTransport = createAppTransport }: Creat
     }),
     navigateToLogin: (redirect, expired) =>
       router?.navigate({ to: '/login', search: { redirect, expired: expired || undefined }, replace: true }),
+    announceExpired: () => announceSessionEvent('expired'),
   })
-  const transport = makeTransport(onUnauthenticated)
+  const transport = makeTransport(handlers.expired)
   router = createAppRouter({ queryClient, transport, history })
-  return { router, queryClient, transport, handleSessionExpired: onUnauthenticated }
+  return {
+    router,
+    queryClient,
+    transport,
+    handleSessionExpired: handlers.expired,
+    handleSignedOutElsewhere: handlers.signedOutElsewhere,
+  }
 }

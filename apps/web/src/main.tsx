@@ -4,11 +4,11 @@ import { createRoot } from 'react-dom/client'
 import { AppRoot } from './app-root'
 import { createApp } from './create-app'
 import { installPreloadErrorHandler } from './lib/chunk-reload'
-import { listenForSignOut } from './lib/session-broadcast'
+import { listenForSessionEvent } from './lib/session-broadcast'
 
 installPreloadErrorHandler()
 const app = createApp()
-listenForSignOut(app.handleSessionExpired)
+listenForSessionEvent('signed-out', app.handleSignedOutElsewhere)
 
 function render() {
   createRoot(document.getElementById('root')!).render(
