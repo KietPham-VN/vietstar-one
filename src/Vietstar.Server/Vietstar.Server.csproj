@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Description>vietstar-server: gRPC (native) and HTTP (gRPC-Web, auth endpoints, media, robots, sitemaps, health).</Description>
+    <AssemblyName>vietstar-server</AssemblyName>
+    <RootNamespace>Vietstar.Server</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.Hosting/Vietstar.Hosting.csproj" />
+    <ProjectReference Include="../Vietstar.Transport.Grpc/Vietstar.Transport.Grpc.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" OutputItemType="Analyzer" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vietstar.Server.Tests" />
+  </ItemGroup>
+</Project>
