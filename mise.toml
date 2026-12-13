@@ -21,3 +21,12 @@ cargo-deny = "0.22.3"
 "cargo:sqlx-cli" = { version = "0.9.1", default-features = false, features = "postgres", locked = true }
 # Backup encryption (task backup:seal / backup:open); keys never live in the repository.
 age = "1.4.0"
+
+[settings]
+# Never install tools implicitly. Otherwise the mise shim for task (or mise
+# exec) first compiles every missing tool, sqlx-cli included, before
+# task setup can install and load the MSVC linker; task setup and
+# task install run mise install explicitly.
+auto_install = false
+exec_auto_install = false
+not_found_auto_install = false
