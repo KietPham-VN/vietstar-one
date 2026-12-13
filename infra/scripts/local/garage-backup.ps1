@@ -27,8 +27,9 @@ function Backup-Garage($State, $Containers) {
     New-PrivateDirectory $directory
     $garageId = $Containers.garage.Id
     $metaVolume, $dataVolume = "$instance-garage-meta", "$instance-garage-data"
-    if (-not @($Containers.garage.Mounts | Where-Object Name -EQ $metaVolume).Count -or
-        -not @($Containers.garage.Mounts | Where-Object Name -EQ $dataVolume).Count) {
+    # Only volume mounts have a name; the credential files are bind mounts.
+    $volumes = @($Containers.garage.Mounts | Where-Object { $_.Type -eq 'volume' } | ForEach-Object { $_.Name })
+    if ($volumes -notcontains $metaVolume -or $volumes -notcontains $dataVolume) {
         throw 'The Garage container does not mount the expected volumes.'
     }
     Write-Host "Backing up Garage container $($State.containers.value.garage) (volumes $metaVolume, $dataVolume) to $directory."
