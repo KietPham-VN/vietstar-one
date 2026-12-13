@@ -9,6 +9,7 @@ param(
     [string[]] $Arguments = @()
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
@@ -105,15 +106,16 @@ switch ($Action) {
     }
     default {
         Use-ApplicationDatabase
-        $workerArguments = switch ($Action) {
-            'status' { @('--status') }
-            'dead-letters' { @('--dead-letters') }
-            # The worker refuses to change the queue unless the operator also passes --confirm.
-            'replay' { @('--replay') + $Arguments }
-            'skip' { @('--skip') + $Arguments }
-            'adopt-registry' { @('--adopt-registry') + $Arguments }
-            default { @() }
-        }
+        # @() keeps a one-element result an array: a bare string would be
+        # splatted one character per argument ("- - s t a t u s").
+        $workerArguments = @(switch ($Action) {
+                'status' { '--status' }
+                'dead-letters' { '--dead-letters' }
+                # The worker refuses to change the queue unless the operator also passes --confirm.
+                'replay' { @('--replay') + $Arguments }
+                'skip' { @('--skip') + $Arguments }
+                'adopt-registry' { @('--adopt-registry') + $Arguments }
+            })
         & cargo run --locked -p vietstar-worker -- @workerArguments
     }
 }
