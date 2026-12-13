@@ -33,3 +33,10 @@ function Resolve-UserPath([string] $Value) {
     if (-not $Value) { throw 'Pass a path using -Path.' }
     $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Value)
 }
+
+# postgresql://user:password@host:5432/database with the user-info
+# percent-encoded (RFC 3986 unreserved characters only), so spaces and URL
+# delimiters in a password or user name survive (audit defect D13).
+function New-PostgresUrl([string] $User, [string] $Password, [string] $DatabaseHost, [string] $Database) {
+    "postgresql://$([uri]::EscapeDataString($User)):$([uri]::EscapeDataString($Password))@${DatabaseHost}:5432/$Database"
+}

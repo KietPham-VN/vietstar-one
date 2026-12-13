@@ -225,7 +225,7 @@ function Get-State {
         postgres = @{ value = @{ database = $database; user = $user } }
         garage = @{ value = @{ bucket = 'vietstar-assets' } }
         credentials = @{ value = @{
-                database_url = "postgresql://${user}:$([uri]::EscapeDataString($secrets.postgres_password))@${prefix}-postgres:5432/$database"
+                database_url = New-PostgresUrl $user $secrets.postgres_password "$prefix-postgres" $database
                 postgres_password = $secrets.postgres_password
                 garage_access_key = $secrets.garage_access_key
                 garage_secret_key = $secrets.garage_secret_key

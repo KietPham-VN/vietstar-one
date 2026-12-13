@@ -187,6 +187,7 @@ tasks:
     desc: Test the operator scripts that need no running stack (owner-only files, DEMO log redaction and operation lock, outbox worker arguments, backup encryption round trips and failure handling; needs age and terraform)
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/private-files.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/common.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-operations.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/app-database.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/backup-crypt.tests.ps1
