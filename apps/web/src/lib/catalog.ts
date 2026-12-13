@@ -61,7 +61,7 @@ export function formatPrice(price: bigint | undefined, language: string, t: TFun
 }
 
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
-export const MAX_PRICE_VND = 1_000_000_000_000n
+const MAX_PRICE_VND = 1_000_000_000_000n
 export const MAX_PHOTOS = 12
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const

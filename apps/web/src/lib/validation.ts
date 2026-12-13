@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 
-export const PASSWORD_MIN_LENGTH = 12
+const PASSWORD_MIN_LENGTH = 12
 export const PASSWORD_MAX_LENGTH = 128
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,64}$/
 /** Printable ASCII except the characters the server refuses in a local part. */

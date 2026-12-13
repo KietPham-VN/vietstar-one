@@ -28,7 +28,7 @@ const CREDENTIAL_METHODS = new Set([
  * known, and captures the token returned by Login, GetCurrentUser and
  * ChangePassword.
  */
-export const csrfInterceptor: Interceptor = (next) => async (req) => {
+const csrfInterceptor: Interceptor = (next) => async (req) => {
   const token = getCsrfToken()
   if (token) {
     req.header.set(CSRF_HEADER, token)
@@ -50,7 +50,7 @@ export const csrfInterceptor: Interceptor = (next) => async (req) => {
 }
 
 /** Invokes `onUnauthenticated` when a call fails because the session is missing or expired. */
-export function createSessionExpiryInterceptor(onUnauthenticated: () => void): Interceptor {
+function createSessionExpiryInterceptor(onUnauthenticated: () => void): Interceptor {
   return (next) => async (req) => {
     try {
       return await next(req)
@@ -74,7 +74,7 @@ const sameOriginFetch: typeof globalThis.fetch = (input, init) =>
   globalThis.fetch(input, { ...init, credentials: 'same-origin' })
 
 /** Deadline of an ordinary call. */
-export const DEFAULT_TIMEOUT_MS = 15_000
+const DEFAULT_TIMEOUT_MS = 15_000
 
 /**
  * Deadline of a photograph upload: up to 10 MB over a slow connection, plus up
