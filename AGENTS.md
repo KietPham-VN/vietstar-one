@@ -18,3 +18,18 @@
 - Every screen supports light and dark themes, Vietnamese and English (keys kept in sync in `apps/web/src/i18n`), keyboard operation, and the loading, empty, error, permission-denied and session-expired states.
 - Keep the stack: React, Vite, Bun workspaces, Tailwind CSS, shadcn/ui-style Radix components, Lucide React, TanStack Router/Query/Form/Table, Connect-Query and the generated protobuf clients. Do not introduce Next.js, Firebase, Supabase, external authentication, or a replacement backend.
 - Frontend changes must pass `task lint:web`, the web unit tests and build, and `task test:e2e` (Playwright flows plus axe WCAG 2.1 AA checks in both themes). Review UI changes with real browser screenshots (`E2E_SCREENSHOTS=1`) against the approved references before committing.
+
+## Maintainability and architecture fitness
+
+- `task check:architecture` runs in CI and must pass: file-size ratchet, crate layers, domain purity, frontend import rules, public surface, unused dependencies, duplicates and image pins (`scripts/fitness/`). Size thresholds (Rust file 500 / function 60, React file 400 / component 150, TS hook 250, PowerShell 400, test file 800, workflow 400) are review signals, not quotas.
+- `scripts/fitness/baseline.json` records the remaining exceptions with a reason. Lower an entry when a file shrinks and delete it when the file is back under the threshold; never raise one to make a change pass.
+- Commands go through the shared pipeline in `vietstar_database::command` (authorization before and on replay, one transaction, fingerprint and receipt, optimistic concurrency, audit and outbox in the same transaction). Do not add a parallel path or a generic repository framework.
+- Extract shared code only for shared behaviour: helpers that merely share a name stay separate. Operator scripts dot-source `infra/scripts/lib/`; container images are pinned once in `infra/config/images.json`.
+- Integration tests keep one binary per crate and feature (`tests/<name>/main.rs` plus modules); keep test function names stable, since documents cite them.
+
+## Graphify (optional local code graph)
+
+- Graphify is an optional developer aid for navigating the code: `task graph:build`, `task graph:update`, `task graph:status`, `task graph:query -- "<question>"`, `task graph:impact -- <symbol>`. It extracts from source locally (AST only, `--code-only`); nothing is sent to an LLM or any external service.
+- Never upload source code, `graphify-out/` or graph data to external services, and never commit `graphify-out/` (it is git-ignored). Keep `.graphifyignore` excluding secrets, state, backups, generated clients and build output.
+- Graphify is not a CI, build or production dependency, and no task may require it. Do not install Git hooks for it in the repository; a developer may opt into Graphify's own hooks on their machine.
+- Treat graph output as a hint: confirm findings in the code before acting, and refresh the graph (`task graph:update`) after large refactors.
