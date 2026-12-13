@@ -297,7 +297,7 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: terraform task bun
+          install_args: terraform task bun age
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - name: Check formatting
         run: terraform fmt -check -recursive infra/terraform
@@ -324,11 +324,13 @@ jobs:
       - name: Parse the operator scripts
         shell: pwsh
         run: |
-          foreach ($script in Get-ChildItem infra/scripts -Filter *.ps1) {
+          foreach ($script in Get-ChildItem infra/scripts -Filter *.ps1 -Recurse) {
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref] $null, [ref] $errors) | Out-Null
             if ($errors) { $errors | ForEach-Object { Write-Error "$($script.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
           }
+      - name: Test backup encryption round trips and failure handling
+        run: task test:scripts
       - name: Plan a throwaway DEMO instance through the operator script (never applied)
         # Exercises demo.ps1 init and plan against the real DEMO root; generated
         # secrets stay in the runner's temporary directory.
