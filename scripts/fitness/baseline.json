@@ -14,15 +14,15 @@
   "files": {
     "crates/modules/identity/src/queries.rs": {
       "lines": 610,
-      "reason": "Pre-05.4 baseline; decomposed in B2 (identity queries)"
+      "reason": "Decomposed in B2 (views moved to views.rs). Reviewed at the Final Closure: eleven read handlers of one shape (query struct, QueryHandler impl, facade method) share Reader and ReadScope; splitting them by resource would separate each facade method from its handler or add a re-exporting module without isolating any behaviour"
     },
     "infra/scripts/demo.ps1": {
       "lines": 732,
       "reason": "Decomposed in B11 (1195 to 739, 732 after the state directory moved to lib/common.ps1): shared helpers in lib/, backup and restore in demo/backup.ps1, Tailscale in demo/tailscale.ps1. What remains is parameters, instance state, plan safety, lifecycle actions, smoke test and dispatch, which share the script state"
     },
     "infra/scripts/local.ps1": {
-      "lines": 516,
-      "reason": "Decomposed in B11 (952 to 516): shared helpers in lib/, PostgreSQL in local/postgres.ps1, Garage backup in local/garage-backup.ps1. What remains is parameters, plan safety, stack lifecycle and dispatch"
+      "lines": 403,
+      "reason": "Decomposed in B11 (952 to 516) and at the Final Closure (to 403): shared helpers in lib/, PostgreSQL in local/postgres.ps1, Garage backup in local/garage-backup.ps1, plan safety in local/plan-safety.ps1. What remains is parameters, credentials, stack lifecycle, smoke test and dispatch"
     }
   },
   "publicSurface": {

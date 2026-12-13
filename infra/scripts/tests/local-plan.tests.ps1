@@ -1,7 +1,6 @@
 #Requires -Version 7.4
-# Tests the DEV replacement guard in infra/scripts/local.ps1 without Docker or
-# Terraform: the function is taken from the script's syntax tree, so nothing in
-# the script runs. infra:replace once refused the Caddy replacement it
+# Tests the DEV replacement guard in infra/scripts/local/plan-safety.ps1
+# without Docker or Terraform. infra:replace once refused the Caddy replacement it
 # recommended, because Caddy has no volume and keeps the provider's default
 # remove_volumes = true. Run: task test:scripts
 [CmdletBinding()]
@@ -9,16 +8,8 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script = Join-Path $PSScriptRoot '../local.ps1'
-$ast = [Management.Automation.Language.Parser]::ParseFile($script, [ref] $null, [ref] $null)
-foreach ($name in 'Test-ContainerKeepsVolumes', 'Test-SameVolumeMounts') {
-    $definition = $ast.Find({
-        param($node)
-        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
-    }, $true)
-    if (-not $definition) { throw "$name not found in local.ps1" }
-    . ([scriptblock]::Create($definition.Extent.Text))
-}
+. (Join-Path $PSScriptRoot '../lib/common.ps1')
+. (Join-Path $PSScriptRoot '../local/plan-safety.ps1')
 
 $failures = [Collections.Generic.List[string]]::new()
 $passed = 0
