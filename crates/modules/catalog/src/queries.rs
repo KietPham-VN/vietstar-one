@@ -56,6 +56,16 @@ pub struct MediaObject {
     pub public: bool,
 }
 
+/// Where a rendition is stored and whether it may be served publicly,
+/// decided from the database alone; the bytes are read separately so a
+/// cache revalidation never downloads the object.
+#[derive(Debug, Clone)]
+pub struct MediaAccess {
+    key: String,
+    /// The product is published, so the rendition may be cached publicly.
+    pub public: bool,
+}
+
 struct Parsed {
     status: Option<&'static str>,
     category: Option<&'static str>,
@@ -236,6 +246,32 @@ impl Catalog {
         image_id: &str,
         variant: Variant,
     ) -> Result<Option<MediaObject>, ApplicationError> {
+        let Some(access) = self.media_access(context, image_id, variant).await? else {
+            return Ok(None);
+        };
+        Ok(self.media_bytes(&access).await?.map(|bytes| MediaObject {
+            bytes,
+            public: access.public,
+        }))
+    }
+
+    /// The bytes of a rendition that [`Catalog::media_access`] allowed.
+    pub async fn media_bytes(
+        &self,
+        access: &MediaAccess,
+    ) -> Result<Option<Bytes>, ApplicationError> {
+        self.media.get(&access.key).await
+    }
+
+    /// Whether `context` may see a rendition and where it is stored, with the
+    /// same visibility rules as [`Catalog::media_object`] and without reading
+    /// the object.
+    pub async fn media_access(
+        &self,
+        context: Option<&ExecutionContext>,
+        image_id: &str,
+        variant: Variant,
+    ) -> Result<Option<MediaAccess>, ApplicationError> {
         let Ok(image) = parse_id(image_id) else {
             return Ok(None);
         };
@@ -272,16 +308,11 @@ impl Catalog {
                 Err(error) => return Err(error),
             }
         }
-        drop(connection);
         let key = match variant {
             Variant::Display => display,
             Variant::Thumbnail => thumbnail,
         };
-        Ok(self
-            .media
-            .get(&key)
-            .await?
-            .map(|bytes| MediaObject { bytes, public }))
+        Ok(Some(MediaAccess { key, public }))
     }
 
     async fn list(

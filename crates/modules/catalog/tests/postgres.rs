@@ -510,6 +510,21 @@ async fn staff_operations_require_catalog_permissions(pool: PgPool) -> TestResul
         .expect("published photographs are public");
     assert!(public.public);
     assert_eq!(&public.bytes[..2], &[0xFF, 0xD8], "served as JPEG");
+    // Audit defect D8: access comes from the database alone, so a cache
+    // revalidation is answered without reading the object.
+    let key: String =
+        sqlx::query_scalar("SELECT display_key FROM catalog_product_images WHERE id = $1")
+            .bind(uploaded.image_id)
+            .fetch_one(&h.pool)
+            .await?;
+    h.media.delete_quietly(std::slice::from_ref(&key)).await;
+    let access = h
+        .catalog
+        .media_access(None, &image, Variant::Display)
+        .await?
+        .expect("access does not read the object");
+    assert!(access.public);
+    assert!(h.catalog.media_bytes(&access).await?.is_none());
     assert!(
         h.catalog
             .media_object(None, "not-a-uuid", Variant::Display)

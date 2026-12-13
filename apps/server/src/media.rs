@@ -16,7 +16,8 @@ use axum::{
     routing::get,
 };
 use std::sync::Arc;
-use vietstar_catalog::{Catalog, media::Variant};
+use vietstar_application::ApplicationError;
+use vietstar_catalog::{Catalog, MediaAccess, media::Variant};
 use vietstar_transport_grpc::Authenticator;
 
 #[derive(Clone)]
@@ -39,47 +40,70 @@ async fn serve(
     let Some(variant) = Variant::parse(&variant) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let context = state.auth.browser_context(&headers).await;
-    match state
-        .catalog
-        .media_object(context.as_ref(), &image, variant)
-        .await
-    {
-        Ok(Some(object)) => {
-            let mut response = HeaderMap::new();
-            response.insert(
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            );
-            response.insert(
-                header::CONTENT_SECURITY_POLICY,
-                HeaderValue::from_static("default-src 'none'; sandbox"),
-            );
-            if !object.public {
-                response.insert(
-                    header::CACHE_CONTROL,
-                    HeaderValue::from_static("private, no-store"),
-                );
-                response.insert(header::VARY, HeaderValue::from_static("Cookie"));
-                response.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
-                return (response, object.bytes).into_response();
-            }
-            let tag = etag(&image, variant);
-            response.insert(
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("public, no-cache"),
-            );
-            if let Ok(value) = HeaderValue::from_str(&tag) {
-                response.insert(header::ETAG, value);
-            }
-            if matches_etag(&headers, &tag) {
-                return (StatusCode::NOT_MODIFIED, response).into_response();
-            }
+    let access = match access(&state, &image, variant, &headers).await {
+        Ok(Some(access)) => access,
+        Ok(None) => return not_stored(StatusCode::NOT_FOUND),
+        Err(_) => return not_stored(StatusCode::SERVICE_UNAVAILABLE),
+    };
+    let mut response = HeaderMap::new();
+    response.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    response.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; sandbox"),
+    );
+    if access.public {
+        let tag = etag(&image, variant);
+        response.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, no-cache"),
+        );
+        if let Ok(value) = HeaderValue::from_str(&tag) {
+            response.insert(header::ETAG, value);
+        }
+        // Revalidation is answered from the database check alone (audit
+        // defect D8): the rendition is never downloaded for a 304.
+        if matches_etag(&headers, &tag) {
+            return (StatusCode::NOT_MODIFIED, response).into_response();
+        }
+    } else {
+        response.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
+        );
+        response.insert(header::VARY, HeaderValue::from_static("Cookie"));
+    }
+    match state.catalog.media_bytes(&access).await {
+        Ok(Some(bytes)) => {
             response.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
-            (response, object.bytes).into_response()
+            (response, bytes).into_response()
         }
         Ok(None) => not_stored(StatusCode::NOT_FOUND),
         Err(_) => not_stored(StatusCode::SERVICE_UNAVAILABLE),
+    }
+}
+
+/// Published renditions need no session. Only when a rendition is not public
+/// is the browser session looked up and the check repeated with it.
+async fn access(
+    state: &MediaState,
+    image: &str,
+    variant: Variant,
+    headers: &HeaderMap,
+) -> Result<Option<MediaAccess>, ApplicationError> {
+    if let Some(public) = state.catalog.media_access(None, image, variant).await? {
+        return Ok(Some(public));
+    }
+    match state.auth.browser_context(headers).await {
+        Some(context) => {
+            state
+                .catalog
+                .media_access(Some(&context), image, variant)
+                .await
+        }
+        None => Ok(None),
     }
 }
 
