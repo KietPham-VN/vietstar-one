@@ -162,11 +162,31 @@ task demo:restore -- -Path <backup> -ConfirmRestore
 - `restore-verify` decrypts into a temporary owner-only directory and
   restores into disposable PostgreSQL and Garage containers on an internal
   network. It compares migrations and every object's SHA-256 with the
-  manifest, then removes everything it created. Use it to test every backup
-  you rely on.
-- `restore` replaces the instance's database and objects. It takes a
-  pre-restore backup first and requires `-ConfirmRestore`. It is an owner
-  decision for the real demo.
+  manifest and checks that the deployed release (or `-Image`) can run on the
+  restored schema: `vietstar-admin migrate-status` must find every applied
+  migration with its checksum, and `migrate` must apply the pending ones.
+  It then removes everything it created. Use it to test every backup you
+  rely on.
+- `restore` replaces the instance's database and objects. It requires
+  `-ConfirmRestore` and is an owner decision for the real demo. In order:
+  1. The backup must be a DEMO backup (its manifest names a DEMO instance;
+     development backups are refused) with matching checksums.
+  2. It is staged exactly like `restore-verify`. An incompatible backup, for
+     example one from a newer release, is refused before anything stops.
+  3. A pre-restore backup is taken and staged too.
+  4. Caddy, the worker and the server stop; the database is restored in one
+     transaction; the deployed release applies its pending migrations; the
+     Garage volumes are replaced; everything starts and the smoke test runs.
+- When `restore` fails:
+  - before the database is replaced, it restarts the previous service, but
+    only after the database fingerprint (latest migration and every table's
+    row count) and the object inventory match what they were;
+  - after the database is replaced, or when that proof fails, the
+    application stays stopped (fail closed). The message names the verified
+    pre-restore backup and the command that restores it. Nothing is rolled
+    back automatically.
+  - Verification instances accept `VIETSTAR_DEMO_RESTORE_FAULT=after-stop` or
+    `after-database` to rehearse both paths; the real demo ignores it.
 - Measured on the verification instance:
   - a 0.65 MiB backup took 3–7 s;
   - verification took 6 s;

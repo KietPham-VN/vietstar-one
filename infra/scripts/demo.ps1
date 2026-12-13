@@ -358,12 +358,14 @@ function Clear-DatabaseUrl { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyC
 
 # Runs the operator CLI from a release image on the instance network. The
 # database URL travels as an environment variable name, never as an argument.
-function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Interactive, $InputText) {
-    $network = $State.network.value
+# -Network and -DatabaseUrl point it at a disposable staging database instead.
+function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Interactive, $InputText,
+    [string] $Network, [string] $DatabaseUrl) {
+    $network = if ($Network) { $Network } else { $State.network.value }
     $runArgs = @('run', '--rm', '--network', $network, '--read-only', '--cap-drop', 'ALL',
         '--security-opt', 'no-new-privileges:true', '--user', '65532:65532', '-e', 'DATABASE_URL', '-e', 'RUST_LOG=warn',
         '--label', "io.vietstar-one.instance=$prefix", '--label', 'io.vietstar-one.role=admin-task')
-    Set-DatabaseUrl $State
+    if ($DatabaseUrl) { $env:DATABASE_URL = $DatabaseUrl } else { Set-DatabaseUrl $State }
     try {
         if ($Interactive) {
             # Not captured: the password prompt needs the terminal.
@@ -897,24 +899,52 @@ function Assert-BackupFiles([string] $Directory) {
     $manifest
 }
 
+# A fingerprint of the database contents: the latest migration plus the row
+# count of every table. Used to prove that a failed restore left the data as
+# it was before the service is restarted.
+$fingerprintSql = @'
+select coalesce((select max(version)::text from _sqlx_migrations), 'none') || ':' || coalesce(md5(string_agg(
+  format('%I.%I=%s', table_schema, table_name,
+    (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text),
+  ',' order by table_schema, table_name)), 'empty')
+from information_schema.tables
+where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'
+'@ -replace "`r", ''
+
+function Get-DatabaseFingerprint($State, [string] $Container) {
+    "$(@(Invoke-Pg $State $Container @('psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', $fingerprintSql))[0])".Trim()
+}
+
+function Get-ObjectLines($Manifest) { , @($Manifest.objects | ForEach-Object { "$($_.key)|$($_.size)|$($_.sha256)" }) }
+
+# DEMO backups name the instance they came from. Development backups (local.ps1)
+# have another format and never restore into a DEMO instance, nor the reverse.
+function Assert-DemoBackup($Manifest, [string] $Source) {
+    foreach ($field in 'instance', 'latestMigration', 'files', 'objects', 'bucket') {
+        if (-not $Manifest.Contains($field)) { throw "$Source is not a complete DEMO backup (manifest has no $field)." }
+    }
+    if ($Manifest.instance -cnotmatch '^vietstar-one-demo(-[a-z0-9]{1,16})?$') { throw "$Source comes from $($Manifest.instance), not a DEMO instance; refusing." }
+    foreach ($file in 'database.dump', 'garage-meta.tar', 'garage-data.tar') {
+        if (-not $Manifest.files.Contains($file)) { throw "$Source has no $file." }
+    }
+}
+
 # Restores a backup into disposable PostgreSQL and Garage containers on an
-# isolated network and compares them with the manifest. Touches no instance.
-function Invoke-RestoreVerify {
-    $source = Resolve-UserPath $Path
-    $tag = "vietstar-restore-demo-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))"
+# internal network and compares them with the manifest. With -CompatibleImage
+# it also proves that release can run on the restored schema: every applied
+# migration is one it knows, with the same checksum, and its pending
+# migrations apply. Touches no instance.
+function Test-BackupStaged([string] $Directory, $Manifest, [string] $Work, [string] $CompatibleImage) {
+    $tag = "vietstar-restore-demo-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))-$([Guid]::NewGuid().ToString('N').Substring(0, 6))"
     $label = "io.vietstar-one.disposable=$tag"
-    $work = Join-Path ([IO.Path]::GetTempPath()) $tag
-    $timer = [Diagnostics.Stopwatch]::StartNew()
     $created = @{ containers = @(); volumes = @(); networks = @() }
     try {
-        $directory = Open-Backup $source $work
-        $manifest = Assert-BackupFiles $directory
-        Write-Host "Verifying $source in disposable resources $tag ..."
         Invoke-Docker network create --internal --label $label $tag | Out-Null; $created.networks += $tag
 
         # PostgreSQL
         $pg = "$tag-postgres"
-        $env:POSTGRES_PASSWORD = New-HexSecret
+        $password = New-HexSecret
+        $env:POSTGRES_PASSWORD = $password
         try {
             Invoke-Docker run --detach --name $pg --label $label --network $tag --memory 384m -e POSTGRES_PASSWORD `
                 --mount 'type=tmpfs,destination=/var/lib/postgresql/data' $helperImage | Out-Null
@@ -927,13 +957,23 @@ function Invoke-RestoreVerify {
             & docker @dockerArgs exec $pg pg_isready -U postgres -h 127.0.0.1 2>$null | Out-Null
             if ([DateTime]::UtcNow -gt $deadline) { throw 'Disposable PostgreSQL did not start.' }
         } until ($LASTEXITCODE -eq 0)
-        Invoke-Docker cp (Join-Path $directory 'database.dump') "${pg}:/tmp/database.dump" 2>$null | Out-Null
+        Invoke-Docker cp (Join-Path $Directory 'database.dump') "${pg}:/tmp/database.dump" 2>$null | Out-Null
         Invoke-Docker exec $pg createdb -U postgres restored | Out-Null
         Invoke-Docker exec $pg pg_restore -U postgres --no-owner --no-acl --exit-on-error --single-transaction -d restored /tmp/database.dump | Out-Null
         $latest = @(Invoke-Docker exec $pg psql -U postgres -d restored -X -A -t -c 'select max(version) from _sqlx_migrations')[0]
         $tables = @(Invoke-Docker exec $pg psql -U postgres -d restored -X -A -t -c "select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema')")[0]
-        if ("$latest" -cne "$($manifest.latestMigration)") { throw "Restored migration $latest differs from the manifest ($($manifest.latestMigration))." }
+        if ("$latest" -cne "$($Manifest.latestMigration)") { throw "Restored migration $latest differs from the manifest ($($Manifest.latestMigration))." }
         Write-Host "  PostgreSQL restored: latest migration $latest, $tables tables."
+        if ($CompatibleImage) {
+            $url = "postgresql://postgres:${password}@${pg}:5432/restored"
+            Invoke-Admin $null $CompatibleImage @('migrate-status') -Network $tag -DatabaseUrl $url
+            if ($script:adminExit -ne 0) {
+                throw "Incompatible backup: $CompatibleImage does not recognise its migrations (the backup is newer than the release, or a migration changed). Deploy a release that knows them first."
+            }
+            Invoke-Admin $null $CompatibleImage @('migrate') -Network $tag -DatabaseUrl $url
+            if ($script:adminExit -ne 0) { throw "Incompatible backup: $CompatibleImage could not migrate the restored schema." }
+            Write-Host "  Schema compatible with ${CompatibleImage}: migration checksums match and pending migrations apply."
+        }
 
         # Garage
         $volumes = @("$tag-meta", "$tag-data")
@@ -942,8 +982,8 @@ function Invoke-RestoreVerify {
         Invoke-Docker create --name $loader @helperArgs --label $label -v "$($volumes[0]):/meta" -v "$($volumes[1]):/data" `
             $helperImage -c 'set -eu; tar -xf /tmp/meta.tar -C /meta; tar -xf /tmp/data.tar -C /data' | Out-Null
         $created.containers += $loader
-        Invoke-Docker cp (Join-Path $directory 'garage-meta.tar') "${loader}:/tmp/meta.tar" 2>$null | Out-Null
-        Invoke-Docker cp (Join-Path $directory 'garage-data.tar') "${loader}:/tmp/data.tar" 2>$null | Out-Null
+        Invoke-Docker cp (Join-Path $Directory 'garage-meta.tar') "${loader}:/tmp/meta.tar" 2>$null | Out-Null
+        Invoke-Docker cp (Join-Path $Directory 'garage-data.tar') "${loader}:/tmp/data.tar" 2>$null | Out-Null
         Invoke-Docker start --attach $loader | Out-Null
         $garage = "$tag-garage"
         $env:GARAGE_RPC_SECRET = New-HexSecret
@@ -953,7 +993,7 @@ function Invoke-RestoreVerify {
                 -v "$($volumes[0]):/var/lib/garage/meta" -v "$($volumes[1]):/var/lib/garage/data" $garageImage /garage server --single-node | Out-Null
         } finally { Remove-Item Env:GARAGE_RPC_SECRET, Env:GARAGE_ADMIN_TOKEN -ErrorAction SilentlyContinue }
         $created.containers += $garage
-        $config = Join-Path $work 'garage.toml'
+        $config = Join-Path $Work "garage-$tag.toml"
         [IO.File]::WriteAllText($config, ((Get-Content -LiteralPath (Join-Path $root 'infra/config/garage/garage.toml') -Raw) -replace "`r`n", "`n"))
         Invoke-Docker cp $config "${garage}:/etc/garage.toml" 2>$null | Out-Null
         Invoke-Docker start $garage | Out-Null
@@ -964,13 +1004,9 @@ function Invoke-RestoreVerify {
             $healthy = $LASTEXITCODE -eq 0 -and (($health | Out-String | ConvertFrom-Json).status -eq 'healthy')
             if (-not $healthy -and [DateTime]::UtcNow -gt $deadline) { throw 'Disposable Garage did not become healthy.' }
         } until ($healthy)
-        $state = Get-State
-        $restored = Get-GarageInventory $state $garage
-        $expected = @($manifest.objects | ForEach-Object { "$($_.key)|$($_.size)|$($_.sha256)" })
-        if (($expected -join "`n") -cne ($restored -join "`n")) { throw 'Restored Garage objects differ from the manifest.' }
-        $timer.Stop()
+        $restored = Get-GarageInventory (Get-State) $garage
+        if (((Get-ObjectLines $Manifest) -join "`n") -cne ($restored -join "`n")) { throw 'Restored Garage objects differ from the manifest.' }
         Write-Host "  Garage restored: $($restored.Count) objects downloaded; keys, sizes and SHA-256 match."
-        Write-Host "Restore verified in $(Format-Duration $timer.Elapsed). No instance was modified."
     } finally {
         if ($Keep) { Write-Host "Kept disposable resources labelled $label." }
         else {
@@ -978,33 +1014,90 @@ function Invoke-RestoreVerify {
             foreach ($name in $created.volumes) { & docker @dockerArgs volume rm $name 2>$null | Out-Null }
             foreach ($name in $created.networks) { & docker @dockerArgs network rm $name 2>$null | Out-Null }
         }
+    }
+}
+
+# Fault injection for the restore failure paths, honoured by verification
+# instances only (VIETSTAR_DEMO_RESTORE_FAULT=after-stop|after-database).
+function Test-RestoreFault([string] $At) {
+    if ($purpose -eq 'verify' -and $env:VIETSTAR_DEMO_RESTORE_FAULT -ceq $At) { throw "Injected restore fault at $At (verification instance)." }
+}
+
+function New-RestoreWork { Join-Path ([IO.Path]::GetTempPath()) "vietstar-demo-restore-$([Guid]::NewGuid().ToString('N'))" }
+
+function Invoke-RestoreVerify {
+    Assert-Initialized
+    $source = Resolve-UserPath $Path
+    $work = New-RestoreWork
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        $directory = Open-Backup $source $work
+        $manifest = Assert-BackupFiles $directory
+        Assert-DemoBackup $manifest $source
+        $null = New-Item -ItemType Directory -Force -Path $work
+        $image = if ($Image) { Assert-Image $Image; Get-Image $Image; $Image } else { (Get-Settings)['image'] }
+        Write-Host "Verifying $source in disposable resources (compatibility with $image) ..."
+        Test-BackupStaged $directory $manifest $work $image
+        Write-Host "Restore verified in $(Format-Duration $timer.Elapsed). No instance was modified."
+    } finally {
         if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
     }
 }
 
 # Replaces an instance's database and objects with a backup. Owner decision:
-# requires -ConfirmRestore and takes a pre-restore backup first.
+# requires -ConfirmRestore. Before anything stops, the backup is staged in
+# disposable resources (integrity, migration checksums, compatibility with
+# the deployed release) and a pre-restore backup is taken and verified the
+# same way. A failure before the database is replaced restarts the previous
+# service once its data is proven unchanged; any later failure leaves the
+# application stopped (fail closed) with recovery instructions. Database
+# rollbacks are never automatic.
 function Invoke-Restore {
-    if (-not $ConfirmRestore) { throw "Restoring replaces all data of '$Instance'. Repeat with -ConfirmRestore (a pre-restore backup is taken first)." }
+    if (-not $ConfirmRestore) { throw "Restoring replaces all data of '$Instance'. Repeat with -ConfirmRestore (the backup is verified and a pre-restore backup is taken first)." }
     Assert-Initialized
     $source = Resolve-UserPath $Path
     $state = Get-State
     $containers = Get-InstanceContainers
-    $work = Join-Path ([IO.Path]::GetTempPath()) "vietstar-demo-restore-$([Guid]::NewGuid().ToString('N'))"
+    $image = (Get-Settings)['image']
+    $work = New-RestoreWork
+    $phase = 'checking'
+    $preRestore = $null
+    $before = $null
     try {
         $directory = Open-Backup $source $work
         $manifest = Assert-BackupFiles $directory
+        Assert-DemoBackup $manifest $source
         if ($manifest.instance -cne $prefix) { Write-Warning "The backup comes from $($manifest.instance); restoring into $prefix." }
+        $null = New-Item -ItemType Directory -Force -Path $work
+        Write-Host "Staging $source in disposable resources ..."
+        Test-BackupStaged $directory $manifest $work $image
+
         $preRestore = Invoke-Backup -Label 'pre-restore'
-        Write-Host "Pre-restore backup: $preRestore"
-        foreach ($service in 'caddy', 'worker', 'server') { Invoke-Docker stop $containers[$service] | Out-Null }
+        Write-Host "Verifying the pre-restore backup $preRestore ..."
+        $preWork = New-RestoreWork
+        try {
+            $preDirectory = Open-Backup $preRestore $preWork
+            $preManifest = Assert-BackupFiles $preDirectory
+            $null = New-Item -ItemType Directory -Force -Path $preWork
+            Test-BackupStaged $preDirectory $preManifest $preWork $null
+        } finally { if (Test-Path -LiteralPath $preWork) { Remove-Item -LiteralPath $preWork -Recurse -Force } }
 
         $postgres = $containers.postgres
         Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
+        $before = @{ database = Get-DatabaseFingerprint $state $postgres; objects = Get-GarageInventory $state $containers.pod }
+        $phase = 'stopped'
+        foreach ($service in 'caddy', 'worker', 'server') { Invoke-Docker stop $containers[$service] | Out-Null }
+        Test-RestoreFault 'after-stop'
         try {
+            # One transaction: on any error PostgreSQL keeps the previous data.
             Invoke-Pg $state $postgres @('pg_restore', '--clean', '--if-exists', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
-        } finally { Invoke-Docker exec $postgres rm -f /tmp/vietstar-restore.dump | Out-Null }
+        } finally { & docker @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump 2>$null | Out-Null }
+        $phase = 'database'
+        Write-Host "Applying migrations with $image ..."
+        if (-not (Test-Admin $state $image @('migrate'))) { throw "Migrations failed on the restored database." }
+        Test-RestoreFault 'after-database'
 
+        $phase = 'objects'
         $garage = $containers.garage
         Invoke-Docker stop $garage | Out-Null
         $loader = "$prefix-restore-loader"
@@ -1019,15 +1112,49 @@ function Invoke-Restore {
         Invoke-Docker start $garage | Out-Null
         Wait-Healthy @($garage)
         Initialize-Garage $state $garage
+        $restored = Get-GarageInventory $state $containers.pod
+        if (((Get-ObjectLines $manifest) -join "`n") -cne ($restored -join "`n")) { throw 'Restored objects differ from the manifest.' }
+
+        $phase = 'starting'
         foreach ($service in 'server', 'worker', 'caddy') { Invoke-Docker start $containers[$service] | Out-Null }
         Wait-Healthy @($containers.Values)
-        $restored = Get-GarageInventory $state $containers.pod
-        $expected = @($manifest.objects | ForEach-Object { "$($_.key)|$($_.size)|$($_.sha256)" })
-        if (($expected -join "`n") -cne ($restored -join "`n")) { throw "Restored objects differ from the manifest. The pre-restore backup is $preRestore." }
-        Write-Host "Restored $source into ${prefix}: migration $($manifest.latestMigration), $($restored.Count) objects."
+        $phase = 'done'
+        Write-Host "Restored $source into ${prefix}: migration $($manifest.latestMigration) (migrated with $image), $($restored.Count) objects."
         Invoke-Smoke
+    } catch {
+        $failure = $_
+        if ($phase -eq 'stopped') { Restore-PreviousService $state $containers $before $preRestore }
+        elseif ($phase -in 'database', 'objects', 'starting') {
+            Write-Warning @"
+Restore failed after the database was replaced ($phase). The application stays stopped (fail closed).
+  Pre-restore backup (verified): $preRestore
+  Inspect:  task demo:logs -- -Instance $Instance -Service postgres
+  Recover:  task demo:restore -- -Instance $Instance -Path "$preRestore" -ConfirmRestore
+  Or retry this restore once the cause is fixed. Nothing is rolled back automatically.
+"@
+        }
+        throw $failure
     } finally {
         if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+    }
+}
+
+# After a failure before the database was replaced: restart the previous
+# service only when its database and objects are proven unchanged.
+function Restore-PreviousService($State, $Containers, $Before, [string] $PreRestore) {
+    try {
+        $database = Get-DatabaseFingerprint $State $Containers.postgres
+        $objects = Get-GarageInventory $State $Containers.pod
+        if ($database -cne $Before.database -or ($objects -join "`n") -cne ($Before.objects -join "`n")) { throw 'the data changed' }
+        foreach ($service in 'server', 'worker', 'caddy') { Invoke-Docker start $Containers[$service] | Out-Null }
+        Wait-Healthy @($Containers.Values)
+        Write-Warning "Restore failed before the database was replaced. The data was verified unchanged and the previous service restarted."
+    } catch {
+        Write-Warning @"
+Restore failed and the previous data could not be verified unchanged ($($_.Exception.Message)). The application stays stopped (fail closed).
+  Pre-restore backup (verified): $PreRestore
+  Recover:  task demo:restore -- -Instance $Instance -Path "$PreRestore" -ConfirmRestore
+"@
     }
 }
 
