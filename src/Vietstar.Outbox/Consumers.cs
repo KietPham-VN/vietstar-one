@@ -68,24 +68,88 @@ public sealed class DeliveryTransaction
     /// <summary>A command enlisted in the delivery transaction. Add parameters positionally (<c>$1</c>, <c>$2</c>).</summary>
     public NpgsqlCommand Sql(string sql)
     {
-        ArgumentNullException.ThrowIfNull(sql);
-        var keyword = FirstKeyword(sql);
-        if (sql.Contains(';', StringComparison.Ordinal) || Refused.Contains(keyword, StringComparer.OrdinalIgnoreCase))
+        if (!Allowed(sql))
         {
             Misused = true;
-            throw new InvalidOperationException("statement refused inside an outbox delivery");
+            throw new InvalidOperationException("transaction and session control are not allowed in an outbox consumer");
         }
         return new NpgsqlCommand(sql, _connection, _transaction);
     }
 
-    private static string FirstKeyword(string sql)
+    /// <summary>
+    /// True when the statement's leading keyword (after whitespace, parentheses, semicolons and comments) is
+    /// not transaction or session control. Stricter than the legacy guard in one respect: any further
+    /// <c>;</c> is refused too, because Npgsql may split unparameterized text into a batch.
+    /// </summary>
+    internal static bool Allowed(string? sql)
     {
-        var span = sql.AsSpan().TrimStart();
+        if (sql is null || LeadingKeyword(sql, out var offset) is not { } keyword)
+        {
+            return false;
+        }
+        return !Refused.Contains(keyword, StringComparer.OrdinalIgnoreCase) && !sql.AsSpan(offset).Contains(';');
+    }
+
+    private static string? LeadingKeyword(string sql, out int offset)
+    {
+        offset = 0;
+        var rest = sql.AsSpan();
+        while (true)
+        {
+            rest = rest.TrimStart(" \t\r\n\f\v(;");
+            if (rest.StartsWith("--", StringComparison.Ordinal))
+            {
+                var newline = rest.IndexOf('\n');
+                rest = newline < 0 ? [] : rest[(newline + 1)..];
+            }
+            else if (rest.StartsWith("/*", StringComparison.Ordinal))
+            {
+                if (SkipBlockComment(rest) is not { } after)
+                {
+                    return null;
+                }
+                rest = rest[after..];
+            }
+            else
+            {
+                break;
+            }
+        }
         var end = 0;
-        while (end < span.Length && char.IsAsciiLetter(span[end]))
+        while (end < rest.Length && char.IsAsciiLetter(rest[end]))
         {
             end++;
         }
-        return span[..end].ToString();
+        offset = sql.Length - rest.Length;
+        return end > 0 ? rest[..end].ToString() : null;
+    }
+
+    /// <summary>PostgreSQL block comments nest. Returns the index after the outermost comment, or null when unterminated.</summary>
+    private static int? SkipBlockComment(ReadOnlySpan<char> sql)
+    {
+        var depth = 0;
+        var index = 0;
+        while (index + 1 < sql.Length)
+        {
+            if (sql[index] == '/' && sql[index + 1] == '*')
+            {
+                depth++;
+                index += 2;
+            }
+            else if (sql[index] == '*' && sql[index + 1] == '/')
+            {
+                depth--;
+                index += 2;
+                if (depth == 0)
+                {
+                    return index;
+                }
+            }
+            else
+            {
+                index++;
+            }
+        }
+        return null;
     }
 }
