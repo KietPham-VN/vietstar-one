@@ -306,6 +306,13 @@ public sealed partial class OutboxWorker
             // An aborted transaction is still ours; it can only roll back.
             return true;
         }
+        catch (InvalidOperationException)
+        {
+            // The consumer ended the transaction (or closed the connection) through the NpgsqlTransaction or
+            // NpgsqlConnection its command exposes, which the legacy DeliveryTx never did. Effects may have
+            // committed outside the fence: dead-letter, never retry as if they had rolled back.
+            return false;
+        }
     }
 
     private static async Task SafeRollbackAsync(NpgsqlTransaction transaction)
