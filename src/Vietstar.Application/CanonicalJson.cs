@@ -13,6 +13,9 @@ public sealed class CanonicalJson
 {
     private readonly StringBuilder _text = new();
     private readonly Stack<int> _counts = new();
+    // Last key written in each open object (null for arrays): serde_json::Value objects are BTreeMaps, so
+    // legacy fingerprints always list object keys in ascending order.
+    private readonly Stack<string?> _lastKeys = new();
     private bool _afterKey;
 
     public static CanonicalJson Array() => new CanonicalJson().BeginArray();
@@ -22,12 +25,14 @@ public sealed class CanonicalJson
         BeforeValue();
         _text.Append('[');
         _counts.Push(0);
+        _lastKeys.Push(null);
         return this;
     }
 
     public CanonicalJson EndArray()
     {
         _counts.Pop();
+        _lastKeys.Pop();
         _text.Append(']');
         return this;
     }
@@ -37,12 +42,14 @@ public sealed class CanonicalJson
         BeforeValue();
         _text.Append('{');
         _counts.Push(0);
+        _lastKeys.Push(string.Empty);
         return this;
     }
 
     public CanonicalJson EndObject()
     {
         _counts.Pop();
+        _lastKeys.Pop();
         _text.Append('}');
         return this;
     }
@@ -50,6 +57,17 @@ public sealed class CanonicalJson
     /// <summary>Writes an object key; the next value call writes its value.</summary>
     public CanonicalJson Key(string name)
     {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!_lastKeys.TryPeek(out var previous) || previous is null)
+        {
+            throw new InvalidOperationException("A key can only be written inside an object.");
+        }
+        if (previous.Length > 0 && string.CompareOrdinal(previous, name) >= 0)
+        {
+            throw new InvalidOperationException("Object keys must be written in ascending order, as serde_json sorts them.");
+        }
+        _lastKeys.Pop();
+        _lastKeys.Push(name);
         BeforeValue();
         WriteString(name);
         _text.Append(':');
