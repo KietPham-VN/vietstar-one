@@ -26,7 +26,10 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M7 | Chiseled backend image (204 MB, idle 36 MiB): admin migrate, worker status, server healthz/readyz/healthcheck and gRPC-Web Ping smoke-tested from the image; start-up validation exits 2 without a stack trace; HTTP listener HTTP/1.1 only | 6dc77ba |
 | 2026-12-14 | M7 | `dotnet` CI job (reusable `.github/workflows/dotnet.yml`), rules and plan tests; fitness checks pass. Branch pushed, draft PR KietPham-VN/vietstar-one#16 | 4a8ef4b |
 | 2026-12-14 | M8 | ADRs 0007-0010 proposed | 7eaa7cb |
-| 2026-12-14 | M7 | Runtime base switched to `aspnet:11.0.1-azurelinux3.0-distroless` (Grype: the resolute chiseled image had a fixable high libc6 CVE, no rebuilt tag yet); Grype + SPDX SBOM in the dotnet job. Adoption end to end: real Rust `vietstar-admin migrate` (11) → image `vietstar-admin migrate` adopts (`Legacy` → `Managed`, no SQL replayed) → server readyz/healthcheck and worker status pass; the Rust admin still sees 11 applied, none pending (rollback-compatible) | (this commit) |
+| 2026-12-14 | M7 | Runtime base switched to `aspnet:11.0.1-azurelinux3.0-distroless` (Grype: the resolute chiseled image had a fixable high libc6 CVE, no rebuilt tag yet); Grype + SPDX SBOM in the dotnet job. Adoption end to end: real Rust `vietstar-admin migrate` (11) → image `vietstar-admin migrate` adopts (`Legacy` → `Managed`, no SQL replayed) → server readyz/healthcheck and worker status pass; the Rust admin still sees 11 applied, none pending (rollback-compatible) | 56cf6cf |
+| 2026-12-14 | M4 | Catalog merged (8 commands, queries, photograph pipeline on Magick.NET, sweep, gRPC, media/robots/sitemaps; 60 catalog tests on PostgreSQL + Garage). Integration: outbox tests scope Mediator to their assembly; composition and request-rule tests assert catalog messages exist (no longer vacuous). Backend image keeps only the target platform's ImageMagick (587 → 290 MB); ELF dependencies present in the distroless base | 706e58d, f577407 |
+| 2026-12-14 | M3 | CI found a test bug: making a pending event due wrote a lease (`LEAST` ignores NULL) | d22059b |
+| 2026-12-14 | M5 | Keycloak theme merged (Keycloakify Angular, 47 unit + 17 contrast tests, real-Keycloak smoke, Vietnamese emails); Keycloak image (theme JAR, `kc.sh build`, `--config-file` credentials, local cache: ready 27 s, 640 MiB under 768 MiB); `keycloak-theme` CI job | 5ede98a, b50c61d, b662418 |
 
 ## Decisions
 
@@ -54,6 +57,12 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 - PostgreSQL 19 is dropped from the target: Keycloak 26.8.2 supports PostgreSQL 14-18 and one instance hosts
   both databases. Parity stays on 17.12; 18.x is evaluated in M7.
 - Logs: single-line UTC console, framework categories at Warning (`Vietstar.Hosting.HostLogging`).
+
+## Open findings
+
+- Upstream Keycloak 26.8.2 image: fixable high findings (guava GHSA-xxph-c9ww-hj94, glibc CVE-2026-136270 in UBI 9). The keycloak-theme job gates on critical until Keycloak publishes a rebuilt image; then raise the gate to high.
+- Ubuntu resolute chiseled ASP.NET image: same glibc CVE; the backend uses Azure Linux 3.0 distroless instead.
+- Image processing is about 2.3x slower than the legacy figures on an 8000x6000 source (1.75 s against 764 ms; rough comparison, see the catalog report); within the 120 s upload deadline.
 
 ## Environment notes
 
