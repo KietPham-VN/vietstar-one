@@ -413,6 +413,21 @@ async fn versions_slugs_and_idempotency_are_enforced(pool: PgPool) -> TestResult
         .update_product(&h.admin, &first.id.to_string(), 2, &input("Not A Slug"))
         .await;
     assert_eq!(invalid.unwrap_err(), ApplicationError::InvalidInput);
+    // Renaming onto another product's slug is the caller's conflict too.
+    let other = h
+        .catalog
+        .create_product(&h.admin, &input("la-marzocco-linea"), None)
+        .await?;
+    let taken = h
+        .catalog
+        .update_product(
+            &h.admin,
+            &other.id.to_string(),
+            1,
+            &input("rancilio-classe-9"),
+        )
+        .await;
+    assert_eq!(taken.unwrap_err(), ApplicationError::Conflict);
     Ok(())
 }
 

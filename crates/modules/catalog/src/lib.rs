@@ -245,16 +245,29 @@ struct Receipt<O> {
 /// Command handlers; their state lives in the transaction and context.
 pub(crate) struct Handlers;
 
+/// Maps database failures without exposing them. Deadlocks and
+/// serialization failures are retryable concurrency conflicts.
 pub(crate) fn database(error: sqlx::Error) -> ApplicationError {
-    let sqlstate = error
-        .as_database_error()
+    let source = error.as_database_error();
+    let sqlstate = source
         .and_then(|source| source.code())
         .map(|code| code.into_owned());
-    match sqlstate.as_deref() {
-        Some("40001" | "40P01") => ApplicationError::ConcurrencyConflict,
-        Some("23505") => ApplicationError::Conflict,
+    classify(
+        sqlstate.as_deref(),
+        source.and_then(|source| source.constraint()),
+    )
+}
+
+/// Only a duplicate slug is the caller's conflict. Any other unique
+/// violation (image keys and positions, audit or outbox rows) is a defect
+/// and must not be reported as a duplicate the caller can fix (audit
+/// defect D10).
+fn classify(sqlstate: Option<&str>, constraint: Option<&str>) -> ApplicationError {
+    match (sqlstate, constraint) {
+        (Some("40001" | "40P01"), _) => ApplicationError::ConcurrencyConflict,
+        (Some("23505"), Some("catalog_products_slug_key")) => ApplicationError::Conflict,
         _ => {
-            tracing::warn!(?sqlstate, "catalog database operation failed");
+            tracing::warn!(?sqlstate, ?constraint, "catalog database operation failed");
             ApplicationError::Infrastructure
         }
     }
@@ -341,4 +354,39 @@ pub(crate) fn record(
         )?,
         &serde_json::json!({ "product_id": product, "version": version }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_duplicate_slugs_are_conflicts() {
+        assert_eq!(
+            classify(Some("23505"), Some("catalog_products_slug_key")),
+            ApplicationError::Conflict
+        );
+        for constraint in [
+            Some("catalog_product_images_display_key_key"),
+            Some("catalog_product_images_position_key"),
+            Some("audit_log_pkey"),
+            Some("outbox_events_pkey"),
+            None,
+        ] {
+            assert_eq!(
+                classify(Some("23505"), constraint),
+                ApplicationError::Infrastructure,
+                "{constraint:?}"
+            );
+        }
+        assert_eq!(
+            classify(Some("40001"), None),
+            ApplicationError::ConcurrencyConflict
+        );
+        assert_eq!(
+            classify(Some("40P01"), None),
+            ApplicationError::ConcurrencyConflict
+        );
+        assert_eq!(classify(None, None), ApplicationError::Infrastructure);
+    }
 }
