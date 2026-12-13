@@ -16,5 +16,6 @@
     <Project Path="tests/Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
     <Project Path="tests/Vietstar.Migrations.Tests/Vietstar.Migrations.Tests.csproj" />
     <Project Path="tests/Vietstar.Foundation.Tests/Vietstar.Foundation.Tests.csproj" />
+    <Project Path="tests/Vietstar.Catalog.Tests/Vietstar.Catalog.Tests.csproj" />
   </Folder>
 </Solution>
