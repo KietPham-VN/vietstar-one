@@ -2,7 +2,7 @@
 
 Status of the defects found by the Phase 05.4 audit
 ([phase-05.4-codebase-refactoring.md](phase-05.4-codebase-refactoring.md), table D1–D18) and of
-those found while fixing them (D19, D20). Each fix has its own commit and a regression test that
+those found while fixing them (D19–D21). Each fix has its own commit and a regression test that
 fails without it, unless the row says otherwise. Commits are on `main`.
 
 | ID | Status | Root cause | Regression test or check | Commits |
@@ -27,6 +27,7 @@ fails without it, unless the row says otherwise. Commits are on `main`.
 | D18 | Fixed (documentation and dead code) | Docs predated the modules' `SELECT … FOR UPDATE` pattern; `UserStatus` was unused | ADR 0002 amendment; transport maps unknown statuses to `Unspecified` | 8dc2885 |
 | D19 | Fixed (found during D2) | `demo status` passed several container names as one argument and failed on stopped containers | Verified on the real and verify instances | 54cfaf7 |
 | D20 | Fixed (found during D13) | `demo.ps1 init -reconfigure` recorded the backend in the shared checkout, so one run with another `VIETSTAR_DEMO_STATE_DIR` pointed later runs at that state. The plan safety check refused to create existing containers and the real state was never touched | CI plan step checks the checkout's backend data is unchanged and the state directory has its own; local reproduction of the CI sequence; real DEMO re-planned against its own state | 8132f5f, a5d14fb |
+| D21 | Fixed (found during B0 strict mode) | `app-database.ps1` splatted a bare string, so `db:outbox:status` and `db:outbox:dead-letters` passed one character per argument and never worked | `infra/scripts/tests/app-database.tests.ps1` (stand-in cargo; fails on the old script) | 5b565a7 |
 
 ## Open items
 
