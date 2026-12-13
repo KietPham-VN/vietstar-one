@@ -14,6 +14,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
 if (-not $Endpoint.IsAbsoluteUri -or -not $Endpoint.IsLoopback) {
     throw 'A loopback Mailpit Web API endpoint URL is required.'
 }

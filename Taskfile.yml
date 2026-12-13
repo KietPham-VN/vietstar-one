@@ -166,7 +166,7 @@ tasks:
   test:
     desc: Run Rust tests
     cmds:
-      - cargo test --workspace
+      - cargo test --locked --workspace
 
   test:web:
     desc: Run frontend tests
@@ -227,5 +227,5 @@ tasks:
   build:
     desc: Build production artifacts
     cmds:
-      - cargo build --workspace --release
+      - cargo build --locked --workspace --release
       - bun run build:web
