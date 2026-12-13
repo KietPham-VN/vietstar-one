@@ -30,6 +30,10 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M4 | Catalog merged (8 commands, queries, photograph pipeline on Magick.NET, sweep, gRPC, media/robots/sitemaps; 60 catalog tests on PostgreSQL + Garage). Integration: outbox tests scope Mediator to their assembly; composition and request-rule tests assert catalog messages exist (no longer vacuous). Backend image keeps only the target platform's ImageMagick (587 → 290 MB); ELF dependencies present in the distroless base | 706e58d, f577407 |
 | 2026-12-14 | M3 | CI found a test bug: making a pending event due wrote a lease (`LEAST` ignores NULL) | d22059b |
 | 2026-12-14 | M5 | Keycloak theme merged (Keycloakify Angular, 47 unit + 17 contrast tests, real-Keycloak smoke, Vietnamese emails); Keycloak image (theme JAR, `kc.sh build`, `--config-file` credentials, local cache: ready 27 s, 640 MiB under 768 MiB); `keycloak-theme` CI job | 5ede98a, b50c61d, b662418 |
+| 2026-12-14 | M7 | Terraform modules `keycloak`, `web`, `backend` (validated); PostgreSQL module creates the isolated `keycloak` role and database on request (tested on 17.12); candidate Caddyfile (Keycloak admin, master realm, health and metrics answer 404) with a 9-case routing test | e7c8562, da9bfeb, e9903ec, 2400d0e |
+| 2026-12-14 | M2 | Identity merged (PBAC, sessions, Keycloak BFF, back-channel logout, refresh fail-closed, provisioning, realm as code; 66 identity tests on PostgreSQL + real Keycloak 26.8.2, which the tests now start themselves). Argon2id import proven without rehash (parameters must match in production); NFKC passwords need a reset. Stack overflow in the OIDC handler fixed with a regression test | ef52f9e |
+| 2026-12-14 | M3 | Worker: identity provisioning consumers and housekeeping (as the Rust worker); production refuses to start without the issuer and provisioner secret file. Admin: sync-permissions, bootstrap-admin, recover-admin, reconcile-keycloak through the pipeline (smoke on a scratch database; permission codes identical to Rust). `VIETSTAR_KEYCLOAK_INTERNAL_URL` + Keycloak `hostname-backchannel-dynamic` (verified on 26.8.2) keep `/auth/admin` blocked at the edge | bb2e175 |
+| 2026-12-14 | M5/M6 | Angular candidate merged (`apps/web-ng`: lint, types, 123 unit tests, SSR smoke 39, bundle 148,609 B gzip of 212,000); web image (distroless Node 26, 257 MB, 30 MiB idle, host allow-list) and `web-angular` CI job; theme uses the shared design tokens | 61534ed, 8491525, 9d80259 |
 
 ## Decisions
 
@@ -62,6 +66,7 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 
 - Upstream Keycloak 26.8.2 image: fixable high findings (guava GHSA-xxph-c9ww-hj94, glibc CVE-2026-136270 in UBI 9). The keycloak-theme job gates on critical until Keycloak publishes a rebuilt image; then raise the gate to high.
 - Ubuntu resolute chiseled ASP.NET image: same glibc CVE; the backend uses Azure Linux 3.0 distroless instead.
+- `ProvisioningTests.Recovery_with_a_temporary_password_from_stdin_requires_a_new_password_at_keycloak` failed once in about five full local runs (30.7 s, likely a timeout under parallel load); not reproduced in isolation. Watch CI.
 - Image processing is about 2.3x slower than the legacy figures on an 8000x6000 source (1.75 s against 764 ms; rough comparison, see the catalog report); within the 120 s upload deadline.
 
 ## Environment notes
@@ -91,9 +96,9 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 
 ## Pending / next action
 
-- Integrate the four branches (merge into `migration/dotnet-angular`), wire identity commands into
-  `vietstar-admin`, identity consumer and housekeeping into `WorkerComposition`, then add
-  `Assert.NotEmpty(ApplicationMessages())` / request-count assertions so the architecture and composition
-  tests stop being vacuous for modules.
-- M7: web SSR and Keycloak images, Terraform `keycloak`/`web` modules, candidate Caddyfile, secrets schema,
-  isolated candidate stack, SBOM/Grype for the new images, backup/restore. M8 verification.
+- M7: candidate environment (`infra/terraform/environments/candidate`: isolated names, ports, state, network,
+  volumes; PostgreSQL with the `keycloak` database, Garage, Mailpit, Keycloak, backend, web, Caddy),
+  synthetic secrets in an owner-only git-ignored directory, image pins, secrets schema, realm import;
+  end-to-end checks through Caddy (OIDC login, upload to Garage, back-channel logout, disable), staff
+  Playwright specs and axe; backup/restore of both databases, the realm and Garage; PostgreSQL 18 evaluation.
+- M8: security and parity verification, benchmarks, legacy removal after parity, runbooks.
