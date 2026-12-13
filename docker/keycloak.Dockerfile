@@ -44,9 +44,7 @@ RUN --mount=type=cache,id=maven,target=/root/.m2 \
 # Build-time options are fixed here; `start --optimized` refuses a mismatch.
 FROM ${KEYCLOAK_IMAGE} AS build
 COPY --from=theme --chown=1000:0 /src/apps/keycloak-theme/dist_keycloak/vietstar-keycloak-theme-*.jar /opt/keycloak/providers/
-# One node: a local cache, no JGroups cluster.
 ENV KC_DB=postgres \
-    KC_CACHE=local \
     KC_HTTP_RELATIVE_PATH=/auth \
     KC_HEALTH_ENABLED=true \
     KC_METRICS_ENABLED=false
@@ -63,6 +61,8 @@ LABEL org.opencontainers.image.title="Vietstar One Keycloak" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${CREATED}"
 COPY --from=build /opt/keycloak/ /opt/keycloak/
+# One node: a local cache (a run-time option), no JGroups cluster.
+ENV KC_CACHE=local
 # The management interface (health) listens on 9000 and is never published.
 # Start with the credentials in a mounted, owner-only file (a documented option):
 #   kc.sh --config-file=/run/secrets/keycloak.conf start --optimized
