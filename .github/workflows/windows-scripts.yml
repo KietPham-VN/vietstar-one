@@ -39,9 +39,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Put Git for Windows' unzip on PATH (mise-action extracts with it)
+      - name: Install unzip (mise-action extracts mise with it)
         shell: pwsh
-        run: Add-Content -LiteralPath $env:GITHUB_PATH -Value 'C:\Program Files\Git\usr\bin'
+        run: choco install unzip --yes --no-progress --limit-output
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
@@ -60,9 +60,6 @@ jobs:
       - name: Owner-only ACLs, DEMO log redaction and lock, backup encryption
         shell: pwsh
         run: |
-          # Use Windows' own tar like the owner's machine, not the MSYS tar that
-          # the unzip step put on PATH.
-          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notlike '*\Git\usr\bin' }) -join ';'
           $PSVersionTable.PSVersion.ToString()
           (Get-Command tar).Source
           task test:scripts
