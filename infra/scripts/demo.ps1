@@ -52,6 +52,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $demoDir = Join-Path $root 'infra/terraform/environments/demo'
+. (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/redaction.ps1')
 $stateBase = if ($env:VIETSTAR_DEMO_STATE_DIR) { $env:VIETSTAR_DEMO_STATE_DIR } else {
@@ -84,16 +85,6 @@ $services = @('postgres', 'pod', 'garage', 'server', 'worker', 'caddy')
 
 # --- Small helpers -----------------------------------------------------------------
 
-function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
-    # Standard output is returned; diagnostics on standard error go to the console.
-    & $Executable @Arguments 2>&1 | ForEach-Object {
-        if ($_ -is [Management.Automation.ErrorRecord]) { [Console]::Error.WriteLine($_.ToString()) } else { $_ }
-    }
-    if ($LASTEXITCODE -ne 0) { throw "$Executable $($Arguments[0]) failed (exit $LASTEXITCODE)." }
-}
-
-function Invoke-Docker { Invoke-Checked docker ($dockerArgs + $args) }
-
 # Points Terraform at this state directory's backend, initializing the data
 # directory on first use and whenever its recorded backend is not this one.
 function Connect-StateBackend([switch] $Force) {
@@ -114,17 +105,6 @@ function Invoke-Terraform {
     finally { Remove-Item Env:TF_WORKSPACE -ErrorAction SilentlyContinue }
 }
 
-function Format-Duration([TimeSpan] $Elapsed) { '{0:N1} s' -f $Elapsed.TotalSeconds }
-
-function Format-Size([long] $Bytes) {
-    if ($Bytes -ge 1MB) { return '{0:N1} MiB' -f ($Bytes / 1MB) }
-    '{0:N1} KiB' -f ($Bytes / 1KB)
-}
-
-function New-HexSecret([int] $Bytes = 32) {
-    [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes($Bytes)).ToLowerInvariant()
-}
-
 function Write-PrivateJson([string] $File, $Value) {
     $json = $Value | ConvertTo-Json -Depth 10
     $temp = "$File.$([Guid]::NewGuid().ToString('N')).tmp"
@@ -135,11 +115,6 @@ function Write-PrivateJson([string] $File, $Value) {
 
 function Read-Json([string] $File) {
     Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable
-}
-
-function Resolve-UserPath([string] $Value) {
-    if (-not $Value) { throw 'Pass a path using -Path.' }
-    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Value)
 }
 
 function Assert-Image([string] $Reference) {
@@ -755,8 +730,6 @@ function Get-RecipientsFile {
     if ($env:VIETSTAR_BACKUP_RECIPIENTS) { return $env:VIETSTAR_BACKUP_RECIPIENTS }
     Join-Path $HOME '.config/vietstar-one/backup-recipients.txt'
 }
-
-function Get-FileSha256([string] $File) { (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant() }
 
 function Get-GarageInventory($State, [string] $Container) {
     $env:VIETSTAR_GARAGE_ACCESS_KEY = $State.credentials.value.garage_access_key

@@ -1,0 +1,32 @@
+# Small helpers shared by the operator scripts. Dot-source it; Invoke-Docker
+# reads the calling script's $dockerArgs (the selected endpoint).
+
+# Runs a native command and throws when it exits non-zero. Standard output is
+# returned to the caller; standard error goes straight to the console, so a
+# caller that captures the output never mixes diagnostics into it.
+function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
+    & $Executable @Arguments 2>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { [Console]::Error.WriteLine($_.ToString()) } else { $_ }
+    }
+    if ($LASTEXITCODE -ne 0) { throw "$Executable $($Arguments[0]) failed (exit $LASTEXITCODE)." }
+}
+
+function Invoke-Docker { Invoke-Checked docker ($dockerArgs + $args) }
+
+function Format-Duration([TimeSpan] $Elapsed) { '{0:N1} s' -f $Elapsed.TotalSeconds }
+
+function Format-Size([long] $Bytes) {
+    if ($Bytes -ge 1MB) { return '{0:N1} MiB' -f ($Bytes / 1MB) }
+    '{0:N1} KiB' -f ($Bytes / 1KB)
+}
+
+function New-HexSecret([int] $Bytes = 32) {
+    [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes($Bytes)).ToLowerInvariant()
+}
+
+function Get-FileSha256([string] $File) { (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant() }
+
+function Resolve-UserPath([string] $Value) {
+    if (-not $Value) { throw 'Pass a path using -Path.' }
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Value)
+}

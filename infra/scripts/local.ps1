@@ -26,6 +26,7 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $infra = Join-Path $root 'infra/terraform'
 $local = Join-Path $infra 'environments/local'
 $migrations = Join-Path $root 'crates/database/migrations'
+. (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 $dockerArgs = @()
 $endpoint = $null
@@ -41,29 +42,8 @@ $garageImage = 'dxflrs/garage:v2.6.0'
 $helperImage = 'postgres:17.12-alpine3.24'
 $helperArgs = @('--network', 'none', '--mount', 'type=tmpfs,destination=/var/lib/postgresql/data', '--entrypoint', 'sh')
 
-function Invoke-Checked {
-    param([string] $Executable, [string[]] $Arguments)
-    & $Executable @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "$Executable failed (exit $LASTEXITCODE)."
-    }
-}
-
 function Invoke-Terraform {
     Invoke-Checked terraform (@("-chdir=$local") + $args)
-}
-
-function Invoke-Docker {
-    Invoke-Checked docker ($dockerArgs + $args)
-}
-
-function Format-Duration([TimeSpan] $Elapsed) {
-    '{0:N1} s' -f $Elapsed.TotalSeconds
-}
-
-function Format-Size([long] $Bytes) {
-    if ($Bytes -ge 1MB) { return '{0:N1} MiB' -f ($Bytes / 1MB) }
-    '{0:N1} KiB' -f ($Bytes / 1KB)
 }
 
 function Read-Outputs {
@@ -112,10 +92,6 @@ function Select-DockerEndpoint {
     }
 }
 
-function New-HexSecret([int] $Bytes = 32) {
-    [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes($Bytes)).ToLowerInvariant()
-}
-
 function Initialize-Secrets {
     $file = Join-Path $local 'secrets.auto.tfvars.json'
     if (Test-Path -LiteralPath $file) { return }
@@ -156,11 +132,6 @@ function Protect-LocalSecrets {
 
 # Get-CurrentUserSid, New-PrivateDirectory, New-PrivateFile, Protect-PrivateFile,
 # Get-PermissionSummary and Assert-GitIgnoredPath come from lib/private-files.ps1.
-
-function Resolve-UserPath([string] $Value) {
-    if (-not $Value) { throw 'Pass a path using -Path.' }
-    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Value)
-}
 
 # Backups inside the repository must be Git-ignored so they never reach a commit.
 function Assert-IgnoredPath([string] $Target) {
@@ -729,10 +700,6 @@ function Get-GarageInventory($State, [string] $Endpoint) {
 
 function Get-GarageSnapshots([string] $MetaVolume) {
     @(Invoke-Docker run --rm @helperArgs -v "${MetaVolume}:/meta:ro" $helperImage -c 'ls -1 /meta/snapshots 2>/dev/null || true')
-}
-
-function Get-FileSha256([string] $File) {
-    (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
 function Backup-Garage($State, $Containers) {
