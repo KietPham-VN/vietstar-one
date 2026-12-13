@@ -373,9 +373,11 @@ jobs:
             docker exec -i "$container" psql -U "$user" -d "$database" -v ON_ERROR_STOP=1 --single-transaction --quiet -f - < "$file"
           done
           # A few objects so the Garage recovery check compares real content.
-          credentials="$(tf credentials)"
-          VIETSTAR_GARAGE_ACCESS_KEY="$(jq -r .garage_access_key <<<"$credentials")"
-          VIETSTAR_GARAGE_SECRET_KEY="$(jq -r .garage_secret_key <<<"$credentials")"
+          # Credentials live in the owner-only secrets.json that infra:up writes,
+          # not in Terraform outputs.
+          credentials=infra/terraform/environments/local/secrets.json
+          VIETSTAR_GARAGE_ACCESS_KEY="$(jq -r .garage_access_key "$credentials")"
+          VIETSTAR_GARAGE_SECRET_KEY="$(jq -r .garage_secret_key "$credentials")"
           echo "::add-mask::$VIETSTAR_GARAGE_SECRET_KEY"
           export VIETSTAR_GARAGE_ACCESS_KEY VIETSTAR_GARAGE_SECRET_KEY
           bun --no-env-file -e '
