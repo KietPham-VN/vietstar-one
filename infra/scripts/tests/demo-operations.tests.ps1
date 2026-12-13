@@ -56,6 +56,15 @@ try {
 
     New-PrivateDirectory $scratch
 
+    Test-Case 'every value of an instance secrets file is masked' {
+        $file = Join-Path $scratch 'secrets.tfvars.json'
+        [ordered] @{ postgres_password = 'aaaaaaaabbbbbbbb'; garage_access_key = 'GKcccccccccccccccc'; garage_rpc_secret = 'dddddddd/eeee' } |
+            ConvertTo-Json | Set-Content -LiteralPath $file
+        $redact = New-SecretFileRedactor $file
+        $line = & $redact 'pg aaaaaaaabbbbbbbb key GKcccccccccccccccc rpc dddddddd%2Feeee'
+        Assert-True ($line -ceq 'pg [redacted] key [redacted] rpc [redacted]') $line
+    }
+
     Test-Case 'a changing action refuses to run while another holds the instance lock' {
         $lock = [IO.File]::Open((Join-Path $scratch 'locktest.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
         try {

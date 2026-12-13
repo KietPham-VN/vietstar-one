@@ -30,3 +30,10 @@ function New-LogRedactor([string[]] $Secrets) {
         $Line
     }.GetNewClosure()
 }
+
+# A redactor for every string value of a flat JSON secrets file, such as an
+# instance's secrets.tfvars.json.
+function New-SecretFileRedactor([string] $File) {
+    $secrets = Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable
+    New-LogRedactor @($secrets.Values | Where-Object { $_ -is [string] })
+}

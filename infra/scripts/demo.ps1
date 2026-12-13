@@ -596,10 +596,7 @@ function Invoke-Status {
 
 # `demo logs` masks the instance's generated secrets and common credential
 # shapes (audit defect D12); see lib/redaction.ps1.
-function Get-LogRedactor {
-    $secrets = Read-Json $secretsFile
-    New-LogRedactor @($secrets.PSObject.Properties | ForEach-Object { "$($_.Value)" })
-}
+function Get-LogRedactor { New-SecretFileRedactor $secretsFile }
 
 function Invoke-Logs {
     Assert-Initialized
