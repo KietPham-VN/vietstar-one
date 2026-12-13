@@ -21,5 +21,6 @@
     <Project Path="tests/Vietstar.Outbox.Tests/Vietstar.Outbox.Tests.csproj" />
     <Project Path="tests/Vietstar.Architecture.Tests/Vietstar.Architecture.Tests.csproj" />
     <Project Path="tests/Vietstar.Hosts.Tests/Vietstar.Hosts.Tests.csproj" />
+    <Project Path="tests/Vietstar.Catalog.Tests/Vietstar.Catalog.Tests.csproj" />
   </Folder>
 </Solution>

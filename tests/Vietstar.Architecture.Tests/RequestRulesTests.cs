@@ -51,7 +51,11 @@ public sealed class RequestRulesTests
             .SelectMany(t => Production.ClosedInterfaces(t, typeof(IValidator<>)).Select(i => (Request: i.GetGenericArguments()[0], Type: t)))
             .ToLookup(x => x.Request, x => x.Type);
         var problems = new List<string>();
-        foreach (var request in Requests())
+        var requests = Requests().ToArray();
+        // Not vacuous: the catalog module's 8 legacy commands are among the checked requests.
+        Assert.True(requests.Count(r => r.Namespace?.StartsWith("Vietstar.Catalog.", StringComparison.Ordinal) == true
+            && Production.ClosedInterfaces(r, typeof(IAppCommand<>)).Any()) >= 8, "catalog commands are not discovered");
+        foreach (var request in requests)
         {
             if (authorizers[request].Count() != 1)
             {

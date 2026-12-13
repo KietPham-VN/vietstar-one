@@ -73,6 +73,8 @@ public sealed class OutboxHost : IAsyncDisposable
         services.AddMediator(options =>
         {
             options.ServiceLifetime = ServiceLifetime.Scoped;
+            // Only the fixture's messages: the referenced modules' handlers are internal to their hosts.
+            options.Assemblies = [typeof(OutboxHost)];
             // Must be a literal array: the Mediator source generator reads it from the syntax.
             options.PipelineBehaviors =
             [

@@ -21,6 +21,11 @@ public sealed class ServerCompositionTests
             ["DATABASE_URL"] = "postgres://nobody:unused@127.0.0.1:1/none",
             ["VIETSTAR_GRPC_ADDR"] = "127.0.0.1:59001",
             ["VIETSTAR_HTTP_ADDR"] = "127.0.0.1:59002",
+            // Synthetic object storage: composition only, nothing is contacted.
+            ["VIETSTAR_S3_ENDPOINT"] = "http://127.0.0.1:1",
+            ["VIETSTAR_S3_BUCKET"] = "unused",
+            ["VIETSTAR_S3_ACCESS_KEY_ID"] = "unused",
+            ["VIETSTAR_S3_SECRET_ACCESS_KEY"] = "unused",
         }, () =>
         {
             using var app = ServerApplication.Build([], builder => services = builder.Services);
@@ -31,7 +36,11 @@ public sealed class ServerCompositionTests
             .GroupBy(d => d.ServiceType.GetGenericArguments()[0])
             .ToDictionary(g => g.Key, g => g.Select(d => Definition(d.ImplementationType!)).ToArray());
         var canonical = DatabaseServiceCollectionExtensions.PipelineBehaviors;
-        foreach (var message in ApplicationMessages())
+        var messages = ApplicationMessages().ToArray();
+        // Not vacuous: every integrated module contributes its commands and queries.
+        Assert.Contains(messages, m => m.Namespace?.StartsWith("Vietstar.Catalog.", StringComparison.Ordinal) == true && IsCommand(m));
+        Assert.Contains(messages, m => m.Namespace?.StartsWith("Vietstar.Catalog.", StringComparison.Ordinal) == true && !IsCommand(m));
+        foreach (var message in messages)
         {
             var expected = IsCommand(message) ? canonical.Where(t => t.Name != "QueryBehavior`2") : canonical.Where(t => t.Name != "CommandTransactionBehavior`2");
             Assert.True(registered.TryGetValue(message, out var actual), $"{message.FullName} has no pipeline");
