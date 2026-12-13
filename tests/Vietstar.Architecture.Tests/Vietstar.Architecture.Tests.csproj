@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Vietstar.Server/Vietstar.Server.csproj" />
+    <ProjectReference Include="../../src/Vietstar.Worker/Vietstar.Worker.csproj" />
+    <ProjectReference Include="../../src/Vietstar.Admin/Vietstar.Admin.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+</Project>

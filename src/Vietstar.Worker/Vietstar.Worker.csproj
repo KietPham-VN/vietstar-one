@@ -16,6 +16,6 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Vietstar.Worker.Tests" />
+    <InternalsVisibleTo Include="Vietstar.Hosts.Tests" />
   </ItemGroup>
 </Project>
