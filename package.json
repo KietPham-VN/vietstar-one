@@ -4,6 +4,7 @@
   "private": true,
   "workspaces": [
     "apps/web",
+    "apps/web-ng",
     "packages/*"
   ],
   "scripts": {
@@ -11,7 +12,9 @@
     "build:web": "bun run --filter @vietstar/web build",
     "fmt:check": "vp fmt --check",
     "proto:generate": "buf generate",
-    "proto:lint": "buf lint"
+    "proto:lint": "buf lint",
+    "dev:web-ng": "bun run --filter @vietstar/web-ng dev",
+    "build:web-ng": "bun run --filter @vietstar/web-ng build"
   },
   "devDependencies": {
     "@bufbuild/protoc-gen-es": "^2.17.0",

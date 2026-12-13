@@ -1,0 +1,123 @@
+// A stand-in for the API's public catalog over gRPC-Web, for the
+// server-rendering smoke test (scripts/ssr-smoke.ts). It records the request
+// headers it receives, so the test can check that no visitor cookie is
+// forwarded. Bundled with esbuild before use: the generated clients contain
+// TypeScript enums, which Node cannot run directly.
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
+import { create } from '@bufbuild/protobuf'
+import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect'
+import { connectNodeAdapter } from '@connectrpc/connect-node'
+import {
+  ProductCategory,
+  ProductCondition,
+  ProductSchema,
+  ProductStatus,
+  type ProductSummary,
+  ProductSummarySchema,
+  SiteContactSchema,
+} from '@vietstar/api-client/catalog'
+import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
+
+export interface StubBackend {
+  url: string
+  headers: IncomingHttpHeaders[]
+  /** Makes every call fail with Unavailable, as when the database is down. */
+  fail: (failing: boolean) => void
+  close: () => Promise<void>
+}
+
+const image = {
+  id: '0190a000-0000-7000-8000-000000000001',
+  position: 0,
+  altText: 'Mặt trước "EK43"',
+  width: 1600,
+  height: 1200,
+  displayUrl: '/media/catalog/0190a000-0000-7000-8000-000000000001/display',
+  thumbnailUrl: '/media/catalog/0190a000-0000-7000-8000-000000000001/thumbnail',
+}
+
+const product = create(ProductSchema, {
+  id: '0190a000-0000-7000-8000-0000000000aa',
+  slug: 'may-xay-mahlkonig-ek43',
+  name: 'Máy xay Mahlkönig EK43',
+  brand: 'Mahlkönig',
+  model: 'EK43',
+  category: ProductCategory.GRINDER,
+  condition: ProductCondition.REFURBISHED,
+  summary: 'Máy xay cà phê thương mại <đã kiểm tra> & bảo hành 6 tháng.',
+  description: 'Lưỡi xay 98 mm.\n\nPhù hợp quán cà phê đặc sản.',
+  specifications: [{ label: 'Công suất', value: '1.300 W' }],
+  priceVnd: 45_000_000n,
+  status: ProductStatus.PUBLISHED,
+  images: [image],
+})
+
+const summary: ProductSummary = create(ProductSummarySchema, {
+  id: product.id,
+  slug: product.slug,
+  name: product.name,
+  brand: product.brand,
+  model: product.model,
+  category: product.category,
+  condition: product.condition,
+  summary: product.summary,
+  priceVnd: product.priceVnd,
+  status: product.status,
+  cover: image,
+  imageCount: 1,
+})
+
+const contact = create(SiteContactSchema, {
+  companyName: 'Vietstar Test',
+  phone: '0901 234 567',
+  email: 'sales@example.test',
+  address: '12  Nguyễn Huệ,\nQuận 1, TP.HCM',
+  businessHours: '8:00 – 17:30',
+  zaloPhone: '0901234567',
+})
+
+export async function startStubBackend(): Promise<StubBackend> {
+  const headers: IncomingHttpHeaders[] = []
+  let failing = false
+  const guard = () => {
+    if (failing) throw new ConnectError('database unavailable', Code.Unavailable)
+  }
+  const routes = (router: ConnectRouter) =>
+    router.service(PublicCatalogService, {
+      getSiteContact: () => {
+        guard()
+        return { contact }
+      },
+      listPublishedProducts: (request) => {
+        guard()
+        const matches = request.search && !product.name.toLowerCase().includes(request.search.toLowerCase()) ? [] : [summary]
+        return { products: matches, nextPageToken: '' }
+      },
+      getPublishedProduct: (request) => {
+        guard()
+        if (request.slug !== product.slug) throw new ConnectError('product not found', Code.NotFound)
+        return { product }
+      },
+    })
+  const handler = connectNodeAdapter({ routes, grpcWeb: true, connect: false, grpc: false })
+  const server: Server = createServer((req, res) => {
+    headers.push(req.headers)
+    handler(req, res)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('stub backend has no port')
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    headers,
+    fail: (value) => {
+      failing = value
+    },
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => {
+          resolve()
+        })
+      }),
+  }
+}
