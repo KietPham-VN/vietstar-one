@@ -58,22 +58,31 @@ function Get-MiseMinimumVersion([string] $MiseToml) {
     $null
 }
 
-# Compiles an empty Rust program with the toolchain of the current directory.
-# Returns $null when it links, otherwise rustc's output. Catches a missing or
-# wrong-architecture MSVC linker before a long cargo build fails on it.
-# Unlike the parsers above it runs rustc; it also runs in Windows PowerShell 5.1.
-function Invoke-RustLinkProbe {
+# Builds an empty crate with a build script in a temporary directory, the way
+# cargo install (and so mise, for cargo: tools) builds, with the given
+# toolchain. Returns $null when it links, otherwise cargo's output. Catches a
+# missing, wrong-architecture or undiscoverable MSVC linker before a long
+# build fails on it. Unlike the parsers above it runs cargo; it also runs in
+# Windows PowerShell 5.1.
+function Invoke-RustLinkProbe([string] $Toolchain) {
+    if (-not (Get-Command cargo -CommandType Application -ErrorAction SilentlyContinue)) { return 'cargo is not on PATH.' }
     $dir = Join-Path ([IO.Path]::GetTempPath()) ('vietstar-link-' + [guid]::NewGuid().ToString('n'))
-    New-Item -ItemType Directory -Path $dir | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $dir 'src') | Out-Null
+    $previous = $env:RUSTUP_TOOLCHAIN
     try {
-        $source = Join-Path $dir 'probe.rs'
-        Set-Content -LiteralPath $source -Value 'fn main() {}' -Encoding Ascii
+        Set-Content -LiteralPath (Join-Path $dir 'Cargo.toml') -Encoding Ascii -Value @(
+            '[package]', 'name = "vietstar-link-probe"', 'version = "0.0.0"', 'edition = "2021"', '', '[workspace]')
+        Set-Content -LiteralPath (Join-Path $dir 'build.rs') -Encoding Ascii -Value 'fn main() {}'
+        Set-Content -LiteralPath (Join-Path $dir 'src/main.rs') -Encoding Ascii -Value 'fn main() {}'
+        if ($Toolchain) { $env:RUSTUP_TOOLCHAIN = $Toolchain }
         $ErrorActionPreference = 'Continue'
-        $output = @(& rustc $source --out-dir $dir 2>&1 | ForEach-Object { "$_" })
+        $output = @(& cargo build --quiet --offline --manifest-path (Join-Path $dir 'Cargo.toml') 2>&1 | ForEach-Object { "$_" })
         if ($LASTEXITCODE -eq 0) { return $null }
-        ($output | Where-Object { $_.Trim() }) -join [Environment]::NewLine
+        $text = ($output | Where-Object { $_.Trim() }) -join [Environment]::NewLine
+        if ($text) { $text } else { "cargo build exited with $LASTEXITCODE." }
     }
     finally {
+        $env:RUSTUP_TOOLCHAIN = $previous
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

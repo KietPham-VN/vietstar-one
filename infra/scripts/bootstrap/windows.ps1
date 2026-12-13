@@ -161,16 +161,28 @@ try {
     if (-not $checkOnly) {
         Update-Mise
         Invoke-Native 'Install the Rust toolchain pinned in rust-toolchain.toml' rustup @('toolchain', 'install')
+        # Every cargo below, including the cargo install that mise runs for
+        # cargo: tools outside this directory, uses the pinned toolchain rather
+        # than rustup's default, which may be too old to find a newer Visual Studio.
+        $env:RUSTUP_TOOLCHAIN = Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $root 'rust-toolchain.toml') -Raw)
         Write-Host ''
-        Write-Host '==> Check that Rust can link a program' -ForegroundColor Cyan
-        $linkError = Invoke-RustLinkProbe
+        Write-Host "==> Check that cargo can build and link with Rust $env:RUSTUP_TOOLCHAIN" -ForegroundColor Cyan
+        $linkError = Invoke-RustLinkProbe $env:RUSTUP_TOOLCHAIN
         if ($linkError) {
             Write-Host $linkError
+            Write-Host ''
+            Write-Host "Diagnostics (machine architecture $msvcArch):"
+            & rustc -vV 2>&1 | Where-Object { "$_" -match '^(release|host):' } | ForEach-Object { "  rustc $_" } | Out-Host
+            foreach ($installation in Get-VsInstallations) {
+                $found = Test-Path (Join-Path $installation "VC\Tools\MSVC\*\bin\Host$msvcArch\$msvcArch\link.exe")
+                Write-Host "  $installation : link.exe ($msvcArch) $(if ($found) { 'present' } else { 'missing' })"
+            }
             throw ("Rust cannot link on this machine, so the cargo builds would fail. Open the Visual Studio Installer, choose Modify on your " +
                 "Visual Studio or Build Tools and add 'Desktop development with C++'" +
-                $(if ($msvcArch -eq 'arm64') { " and 'MSVC ARM64 build tools'" } else { '' }) + ', then run task setup again.')
+                $(if ($msvcArch -eq 'arm64') { " and 'MSVC ARM64 build tools'" } else { '' }) +
+                ', then run task setup again. If it is already there, send the diagnostics above to the maintainers.')
         }
-        Write-Host 'Rust links.'
+        Write-Host 'cargo builds and links.'
         Invoke-Native 'Trust the repository mise.toml' mise @('trust', (Join-Path $root 'mise.toml'))
         Invoke-Native 'Install the tools pinned in mise.toml' mise @('install')
         Invoke-Native 'Refresh the mise shims' mise @('reshim')

@@ -59,14 +59,20 @@ Test-Case 'the minimum mise version is read from mise.toml' {
     Assert-Equal $false (Test-MinimumVersion '2025.6.1 linux-x64 (2025-06-01)' $pinned)
 }
 
-Test-Case 'the link probe compiles an empty program with the pinned toolchain' {
+Test-Case 'the link probe builds a crate with a build script using the pinned toolchain' {
     # Only where the pinned toolchain is installed: the probe must not download one.
     if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { return }
     $channel = Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../rust-toolchain.toml') -Raw)
     if (-not (Test-RustToolchainListed @(rustup toolchain list) $channel)) { return }
     Push-Location (Join-Path $PSScriptRoot '../../..')
-    try { Assert-Equal $null (Invoke-RustLinkProbe) }
-    finally { Pop-Location }
+    try {
+        Assert-Equal $null (Invoke-RustLinkProbe $channel)
+        # A linker that cannot be found must be reported, not pass.
+        $env:RUSTFLAGS = '-C linker=vietstar-missing-linker'
+        $failure = Invoke-RustLinkProbe $channel
+        if ($failure -notmatch 'linker') { throw "missing linker not reported: '$failure'" }
+    }
+    finally { Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue; Pop-Location }
 }
 
 Test-Case 'the Windows bootstrap and its helpers load in Windows PowerShell 5.1' {

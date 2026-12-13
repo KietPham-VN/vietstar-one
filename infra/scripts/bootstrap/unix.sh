@@ -75,6 +75,10 @@ fi
 
 step "Install the Rust toolchain pinned in rust-toolchain.toml"
 rustup toolchain install
+# Every cargo below, including the cargo install that mise runs for cargo:
+# tools outside this directory, uses the pinned toolchain, not rustup's default.
+RUSTUP_TOOLCHAIN=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+export RUSTUP_TOOLCHAIN
 step "Trust the repository mise.toml"
 mise trust "$root/mise.toml"
 step "Install the tools pinned in mise.toml"

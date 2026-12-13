@@ -64,8 +64,8 @@ function Get-RustCheck {
 }
 
 function Get-RustLinkCheck {
-    $failure = Invoke-RustLinkProbe
-    if (-not $failure) { return New-SetupCheck 'Rust linker' $true 'an empty program compiles and links' }
+    $failure = Invoke-RustLinkProbe (Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $root 'rust-toolchain.toml') -Raw))
+    if (-not $failure) { return New-SetupCheck 'Rust linker' $true 'cargo builds and links a crate with a build script' }
     $hint = if ($IsWindows) { "Visual Studio Installer: add 'Desktop development with C++' (on ARM64 also 'MSVC ARM64 build tools')" }
     elseif ($IsMacOS) { 'xcode-select --install' } else { 'install a C compiler, e.g. sudo apt install build-essential' }
     $lines = @($failure -split "\r?\n")
