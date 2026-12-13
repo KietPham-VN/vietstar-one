@@ -7,7 +7,7 @@ fails without it, unless the row says otherwise. Commits are on `main`.
 
 | ID | Status | Root cause | Regression test or check | Commits |
 |---|---|---|---|---|
-| D1 | Fixed; post-fix memory measurement pending (verify instance needs an image with the fix) | Tonic decoded whole messages before authentication, with an 11 MiB limit on every catalog method and no proxy body limit. Measured before the fix: 40 stalled anonymous 10 MiB uploads took the verify server from 10 MiB to 437 MiB | `transport-grpc` admission unit tests (4); `tests/catalog.rs` `oversized_and_unauthenticated_bodies_are_refused_before_decoding`; Caddy `request_body` limits validated | 1c0bcb8 |
+| D1 | Fixed and measured | Tonic decoded whole messages before authentication, with an 11 MiB limit on every catalog method and no proxy body limit. Measured before the fix: 40 stalled anonymous 10 MiB uploads took the verify server from 10 MiB to 437 MiB. After the fix (image from 79121df on the verify instance): all 40 were refused at once with `Unauthenticated` and memory stayed at 19–21 MiB | `transport-grpc` admission unit tests (4); `tests/catalog.rs` `oversized_and_unauthenticated_bodies_are_refused_before_decoding`; Caddy `request_body` limits validated | 1c0bcb8 |
 | D2 | Fixed | Restore had no schema compatibility check and no recovery when it failed midway | Verify instance: compatible restore-verify, future-migration backup refused with nothing stopped, fault after stop restarts the previous service, fault after the database step fails closed, recovery from the pre-restore backup, foreign-instance manifest refused | 44ff0b2 |
 | D3 | Fixed | `tar \| age` pipes relied on PowerShell 7.4 byte-exact pipes without requiring 7.4 | `infra/scripts/tests/backup-crypt.tests.ps1` (9 cases, `task test:scripts`, CI) | b9567d4 |
 | D4 | Fixed | The server trusted `X-Forwarded-For` from the Docker gateway and read the leftmost hop | `web_security.rs` `forwarded_addresses_are_read_only_from_trusted_proxies`; `infra/scripts/tests/proxy-chain.tests.ps1` (6 cases, `task test:proxy`, CI) | 58b2dd7 |
@@ -31,8 +31,6 @@ fails without it, unless the row says otherwise. Commits are on `main`.
 
 ## Open items
 
-- D1: measure server memory under 40 stalled anonymous 10 MiB uploads on the verify instance
-  once it runs an image containing the fix (planned with the verified GHCR image).
 - DEV Caddy runs the Caddyfile from before D1, without the proxy body limits. Applying it
   replaces the stateless Caddy container, which the DEV wrapper blocks without owner approval
   (`task infra:replace -- -Replace module.caddy.docker_container.this -ConfirmReplace`). The
