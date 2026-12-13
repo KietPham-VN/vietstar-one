@@ -884,7 +884,8 @@ async fn password_reset_links_are_single_use_expire_and_revoke_sessions(
         ),
         ApplicationError::ResourceExhausted
     );
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // Every reset task has finished, so no mail can still arrive (D14).
+    h.identity.background_idle().await;
     assert_eq!(h.mail.count(&address), before);
     assert!(h.audit_count("identity.password_reset.completed").await == 1);
     Ok(())
@@ -1836,7 +1837,7 @@ async fn earlier_reset_links_stay_valid_until_one_is_redeemed(pool: PgPool) -> T
     );
     // Activation plus ten reset links; nothing more is sent.
     h.mail.wait_for(&address, seen + 10).await;
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    h.identity.background_idle().await;
     assert_eq!(h.mail.count(&address), seen + 10);
     Ok(())
 }

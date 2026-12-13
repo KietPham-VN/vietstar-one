@@ -98,7 +98,7 @@ impl Default for IdentityConfig {
 }
 
 /// Detached identity tasks (failure audits, reset links) that may run at once.
-const MAX_BACKGROUND_TASKS: usize = 64;
+const MAX_BACKGROUND_TASKS: u32 = 64;
 
 /// Runs work off the response path with a fixed bound. Anonymous requests
 /// start this work, so when the bound is reached new work is dropped with a
@@ -107,12 +107,14 @@ const MAX_BACKGROUND_TASKS: usize = 64;
 #[derive(Clone)]
 pub(crate) struct Background {
     permits: Arc<Semaphore>,
+    limit: u32,
 }
 
 impl Background {
-    fn new(limit: usize) -> Self {
+    fn new(limit: u32) -> Self {
         Self {
-            permits: Arc::new(Semaphore::new(limit)),
+            permits: Arc::new(Semaphore::new(limit as usize)),
+            limit,
         }
     }
 
@@ -136,6 +138,14 @@ impl Background {
             }
         }
     }
+
+    /// Waits until every task started so far has finished: each holds a
+    /// permit until it ends, so holding all of them means none is running.
+    async fn idle(&self) {
+        if let Ok(permits) = self.permits.acquire_many(self.limit).await {
+            drop(permits);
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -149,6 +159,13 @@ pub struct Identity {
 }
 
 impl Identity {
+    /// Waits until detached work already started (failure audits, reset and
+    /// activation links) has finished. Lets tests assert that nothing more
+    /// was sent without sleeping, and lets shutdown let that work complete.
+    pub async fn background_idle(&self) {
+        self.background.idle().await;
+    }
+
     pub fn new(
         pool: PgPool,
         hasher: Arc<PasswordHasher>,
@@ -393,6 +410,29 @@ pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
 mod tests {
     use super::Background;
     use tokio::sync::oneshot;
+
+    #[tokio::test]
+    async fn idle_waits_for_work_already_started() {
+        let background = Background::new(2);
+        let (release, wait) = oneshot::channel::<()>();
+        let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = finished.clone();
+        assert!(background.spawn("slow", async move {
+            let _ = wait.await;
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        }));
+        let idle = tokio::spawn({
+            let background = background.clone();
+            async move { background.idle().await }
+        });
+        tokio::task::yield_now().await;
+        assert!(!idle.is_finished(), "idle returned while work was running");
+        release.send(()).unwrap();
+        idle.await.unwrap();
+        assert!(finished.load(std::sync::atomic::Ordering::SeqCst));
+        // Idle releases its permits again.
+        assert!(background.spawn("next", async {}));
+    }
 
     #[tokio::test]
     async fn background_work_is_dropped_rather_than_queued_when_full() {
