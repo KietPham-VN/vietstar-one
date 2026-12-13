@@ -1,0 +1,22 @@
+status: 200
+--- head
+<title>Vietstar – Thiết bị pha chế cà phê</title>
+<meta name="description" content="Vietstar: máy pha espresso, máy xay, thiết bị pha thủ công, lọc nước, phụ kiện và linh kiện cho quán cà phê và doanh nghiệp." data-seo />
+<link rel="canonical" href="https://vietstar.example/" data-seo />
+<meta property="og:url" content="https://vietstar.example/" data-seo />
+<meta property="og:type" content="website" data-seo />
+<meta property="og:site_name" content="Vietstar" data-seo />
+<meta property="og:locale" content="vi_VN" data-seo />
+<meta property="og:title" content="Vietstar – Thiết bị pha chế cà phê" data-seo />
+<meta property="og:description" content="Vietstar: máy pha espresso, máy xay, thiết bị pha thủ công, lọc nước, phụ kiện và linh kiện cho quán cà phê và doanh nghiệp." data-seo />
+<meta name="twitter:card" content="summary" data-seo />
+
+--- body
+<div data-prerendered>
+<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
+<main>
+<h1>Vietstar</h1>
+<h2>Sản phẩm mới cập nhật</h2>
+<p><a href="/products">Xem tất cả sản phẩm</a></p>
+</main>
+</div>

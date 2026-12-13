@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /sessions
+Disallow: /login
+Disallow: /activate
+Disallow: /reset-password
+Disallow: /forgot-password
+Disallow: /api/
+Disallow: /vietstar.
+
+Sitemap: https://vietstar.example/sitemap.xml

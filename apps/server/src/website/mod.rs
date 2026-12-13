@@ -14,6 +14,8 @@
 //!   address without it. HTML responses carry a content security policy.
 
 pub mod render;
+#[cfg(test)]
+mod snapshot_tests;
 
 use axum::{
     Json, Router,

@@ -1,0 +1,23 @@
+status: 200
+--- head
+<title>Máy xay cà phê | Vietstar &amp; Co</title>
+<meta name="description" content="Máy xay cà phê tại Vietstar &amp; Co: hình ảnh, thông số, tình trạng và giá." data-seo />
+<link rel="canonical" href="https://vietstar.example/products?category=grinder" data-seo />
+<meta property="og:url" content="https://vietstar.example/products?category=grinder" data-seo />
+<meta property="og:type" content="website" data-seo />
+<meta property="og:site_name" content="Vietstar &amp; Co" data-seo />
+<meta property="og:locale" content="vi_VN" data-seo />
+<meta property="og:title" content="Máy xay cà phê | Vietstar &amp; Co" data-seo />
+<meta property="og:description" content="Máy xay cà phê tại Vietstar &amp; Co: hình ảnh, thông số, tình trạng và giá." data-seo />
+<meta name="twitter:card" content="summary" data-seo />
+
+--- body
+<div data-prerendered>
+<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
+<main>
+<h1>Máy xay cà phê</h1>
+<ul>
+<li><a href="/products/san-pham-3">Máy pha &lt;3&gt; &amp; &quot;Espresso&quot;</a> – Máy xay cà phê – Mới – Liên hệ báo giá</li>
+</ul>
+</main>
+</div>

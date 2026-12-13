@@ -1,0 +1,34 @@
+status: 200
+--- head
+<title>Máy xay &lt;EK43&gt; &amp; &quot;Turkish&quot; – Mahlkönig EK43 | Vietstar</title>
+<meta name="description" content="Máy xay đã qua sử dụng, bảo dưỡng 2026. Tình trạng: Mới. Giá: Liên hệ báo giá." data-seo />
+<link rel="canonical" href="https://vietstar.example/products/mahlkonig-ek43" data-seo />
+<meta property="og:url" content="https://vietstar.example/products/mahlkonig-ek43" data-seo />
+<meta property="og:type" content="website" data-seo />
+<meta property="og:site_name" content="Vietstar" data-seo />
+<meta property="og:locale" content="vi_VN" data-seo />
+<meta property="og:title" content="Máy xay &lt;EK43&gt; &amp; &quot;Turkish&quot; – Mahlkönig EK43 | Vietstar" data-seo />
+<meta property="og:description" content="Máy xay đã qua sử dụng, bảo dưỡng 2026. Tình trạng: Mới. Giá: Liên hệ báo giá." data-seo />
+<meta name="twitter:card" content="summary" data-seo />
+<script type="application/ld+json" data-seo>{"@context":"https://schema.org","@type":"Product","brand":{"@type":"Brand","name":"Mahlkönig"},"category":"Máy xay cà phê","description":"Máy xay đã qua sử dụng, bảo dưỡng 2026.","model":"EK43","name":"Máy xay \u003cEK43\u003e \u0026 \"Turkish\"","url":"https://vietstar.example/products/mahlkonig-ek43"}</script>
+<script type="application/ld+json" data-seo>{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","item":"https://vietstar.example/products","name":"Sản phẩm","position":1},{"@type":"ListItem","item":"https://vietstar.example/products/mahlkonig-ek43","name":"Máy xay \u003cEK43\u003e \u0026 \"Turkish\"","position":2}]}</script>
+
+--- body
+<div data-prerendered>
+<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
+<main>
+<article>
+<h1>Máy xay &lt;EK43&gt; &amp; &quot;Turkish&quot;</h1>
+<dl>
+<dt>Nhóm sản phẩm</dt><dd>Máy xay cà phê</dd>
+<dt>Tình trạng</dt><dd>Mới</dd>
+<dt>Giá</dt><dd>Liên hệ báo giá</dd>
+<dt>Thương hiệu</dt><dd>Mahlkönig</dd>
+<dt>Model</dt><dd>EK43</dd>
+</dl>
+<p>Máy xay đã qua sử dụng, bảo dưỡng 2026.</p>
+<p>Đoạn một.</p>
+<p>Đoạn &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; hai.</p>
+</article>
+</main>
+</div>

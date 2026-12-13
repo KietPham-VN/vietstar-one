@@ -1,0 +1,17 @@
+status: 404
+--- head
+<title>Không tìm thấy sản phẩm | Vietstar &amp; Co</title>
+<meta name="description" content="Sản phẩm này không tồn tại hoặc không còn hiển thị." data-seo />
+<meta name="robots" content="noindex, follow" data-seo />
+<meta property="og:type" content="website" data-seo />
+<meta property="og:site_name" content="Vietstar &amp; Co" data-seo />
+<meta property="og:locale" content="vi_VN" data-seo />
+<meta property="og:title" content="Không tìm thấy sản phẩm | Vietstar &amp; Co" data-seo />
+<meta property="og:description" content="Sản phẩm này không tồn tại hoặc không còn hiển thị." data-seo />
+<meta name="twitter:card" content="summary" data-seo />
+
+--- body
+<div data-prerendered>
+<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
+<main><h1>Không tìm thấy sản phẩm</h1><p><a href="/products">Xem danh mục sản phẩm</a></p></main>
+</div>

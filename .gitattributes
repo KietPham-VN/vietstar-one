@@ -5,3 +5,4 @@ infra/** text eol=lf
 *.sh text eol=lf
 *.sql text eol=lf
 *.proto text eol=lf
+*.snap text eol=lf

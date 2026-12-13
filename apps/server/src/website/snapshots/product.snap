@@ -1,0 +1,55 @@
+status: 200
+--- head
+<title>Máy xay &lt;EK43&gt; &amp; &quot;Turkish&quot; – Mahlkönig EK43 | Vietstar &amp; Co</title>
+<meta name="description" content="Máy xay đã qua sử dụng, bảo dưỡng 2026. Tình trạng: Đã qua sử dụng. Giá: 45.000.000 ₫." data-seo />
+<link rel="canonical" href="https://vietstar.example/products/mahlkonig-ek43" data-seo />
+<meta property="og:url" content="https://vietstar.example/products/mahlkonig-ek43" data-seo />
+<meta property="og:type" content="website" data-seo />
+<meta property="og:site_name" content="Vietstar &amp; Co" data-seo />
+<meta property="og:locale" content="vi_VN" data-seo />
+<meta property="og:title" content="Máy xay &lt;EK43&gt; &amp; &quot;Turkish&quot; – Mahlkönig EK43 | Vietstar &amp; Co" data-seo />
+<meta property="og:description" content="Máy xay đã qua sử dụng, bảo dưỡng 2026. Tình trạng: Đã qua sử dụng. Giá: 45.000.000 ₫." data-seo />
+<meta property="og:image" content="https://vietstar.example/media/catalog/01900000-0000-7000-8000-00000000000b/display" data-seo />
+<meta property="og:image:secure_url" content="https://vietstar.example/media/catalog/01900000-0000-7000-8000-00000000000b/display" data-seo />
+<meta property="og:image:type" content="image/jpeg" data-seo />
+<meta property="og:image:width" content="1600" data-seo />
+<meta property="og:image:height" content="1200" data-seo />
+<meta property="og:image:alt" content="Ảnh &lt;11&gt; &quot;mặt trước&quot;" data-seo />
+<meta name="twitter:card" content="summary_large_image" data-seo />
+<script type="application/ld+json" data-seo>{"@context":"https://schema.org","@type":"Product","brand":{"@type":"Brand","name":"Mahlkönig"},"category":"Máy xay cà phê","description":"Máy xay đã qua sử dụng, bảo dưỡng 2026.","image":["https://vietstar.example/media/catalog/01900000-0000-7000-8000-00000000000b/display","https://vietstar.example/media/catalog/01900000-0000-7000-8000-00000000000c/display"],"model":"EK43","name":"Máy xay \u003cEK43\u003e \u0026 \"Turkish\"","offers":{"@type":"Offer","itemCondition":"https://schema.org/UsedCondition","price":45000000,"priceCurrency":"VND","url":"https://vietstar.example/products/mahlkonig-ek43"},"url":"https://vietstar.example/products/mahlkonig-ek43"}</script>
+<script type="application/ld+json" data-seo>{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","item":"https://vietstar.example/products","name":"Sản phẩm","position":1},{"@type":"ListItem","item":"https://vietstar.example/products/mahlkonig-ek43","name":"Máy xay \u003cEK43\u003e \u0026 \"Turkish\"","position":2}]}</script>
+
+--- body
+<div data-prerendered>
+<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
+<main>
+<article>
+<h1>Máy xay &lt;EK43&gt; &amp; &quot;Turkish&quot;</h1>
+<dl>
+<dt>Nhóm sản phẩm</dt><dd>Máy xay cà phê</dd>
+<dt>Tình trạng</dt><dd>Đã qua sử dụng</dd>
+<dt>Giá</dt><dd>45.000.000 ₫</dd>
+<dt>Thương hiệu</dt><dd>Mahlkönig</dd>
+<dt>Model</dt><dd>EK43</dd>
+</dl>
+<p>Máy xay đã qua sử dụng, bảo dưỡng 2026.</p>
+<p>Đoạn một.</p>
+<p>Đoạn &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; hai.</p>
+<h2>Thông số kỹ thuật</h2>
+<table>
+<tr><th scope="row">Công suất</th><td>1300 W</td></tr>
+<tr><th scope="row">Điện áp</th><td>220 V</td></tr>
+</table>
+<img src="/media/catalog/01900000-0000-7000-8000-00000000000b/display" alt="Ảnh &lt;11&gt; &quot;mặt trước&quot;" width="1600" height="1200" loading="lazy" />
+<img src="/media/catalog/01900000-0000-7000-8000-00000000000c/display" alt="Ảnh &lt;12&gt; &quot;mặt trước&quot;" width="1600" height="1200" loading="lazy" />
+</article>
+<dl>
+<dt>Điện thoại</dt><dd>0901 234 567</dd>
+<dt>Zalo</dt><dd>0901234567</dd>
+<dt>Email</dt><dd>sales@vietstar.example</dd>
+<dt>Địa chỉ</dt><dd>12 Lê Lợi, Quận 1
+TP. Hồ Chí Minh</dd>
+<dt>Giờ làm việc</dt><dd>Thứ Hai – Thứ Bảy, 8:00–17:30</dd>
+</dl>
+</main>
+</div>

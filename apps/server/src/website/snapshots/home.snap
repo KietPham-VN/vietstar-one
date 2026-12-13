@@ -1,0 +1,32 @@
+status: 200
+--- head
+<title>Vietstar &amp; Co – Thiết bị pha chế cà phê</title>
+<meta name="description" content="Vietstar &amp; Co: máy pha espresso, máy xay, thiết bị pha thủ công, lọc nước, phụ kiện và linh kiện cho quán cà phê và doanh nghiệp." data-seo />
+<link rel="canonical" href="https://vietstar.example/" data-seo />
+<meta property="og:url" content="https://vietstar.example/" data-seo />
+<meta property="og:type" content="website" data-seo />
+<meta property="og:site_name" content="Vietstar &amp; Co" data-seo />
+<meta property="og:locale" content="vi_VN" data-seo />
+<meta property="og:title" content="Vietstar &amp; Co – Thiết bị pha chế cà phê" data-seo />
+<meta property="og:description" content="Vietstar &amp; Co: máy pha espresso, máy xay, thiết bị pha thủ công, lọc nước, phụ kiện và linh kiện cho quán cà phê và doanh nghiệp." data-seo />
+<meta property="og:image" content="https://vietstar.example/media/catalog/01900000-0000-7000-8000-000000000066/display" data-seo />
+<meta property="og:image:secure_url" content="https://vietstar.example/media/catalog/01900000-0000-7000-8000-000000000066/display" data-seo />
+<meta property="og:image:type" content="image/jpeg" data-seo />
+<meta property="og:image:width" content="1600" data-seo />
+<meta property="og:image:height" content="1200" data-seo />
+<meta name="twitter:card" content="summary_large_image" data-seo />
+<script type="application/ld+json" data-seo>{"@context":"https://schema.org","@type":"Organization","address":"12 Lê Lợi, Quận 1 TP. Hồ Chí Minh","email":"sales@vietstar.example","name":"Vietstar \u0026 Co","telephone":"0901 234 567","url":"https://vietstar.example/"}</script>
+
+--- body
+<div data-prerendered>
+<nav aria-label="Điều hướng website"><a href="/">Trang chủ</a> · <a href="/products">Sản phẩm</a> · <a href="/contact">Liên hệ</a></nav>
+<main>
+<h1>Vietstar &amp; Co</h1>
+<h2>Sản phẩm mới cập nhật</h2>
+<ul>
+<li><a href="/products/san-pham-2">Máy pha &lt;2&gt; &amp; &quot;Espresso&quot;</a> –  – Tân trang – 120.000.000 ₫</li>
+<li><a href="/products/san-pham-3">Máy pha &lt;3&gt; &amp; &quot;Espresso&quot;</a> – Máy xay cà phê – Mới – Liên hệ báo giá</li>
+</ul>
+<p><a href="/products">Xem tất cả sản phẩm</a></p>
+</main>
+</div>
