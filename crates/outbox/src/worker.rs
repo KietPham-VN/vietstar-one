@@ -26,6 +26,34 @@ pub struct WorkerConfig {
     pub retry_cap: Duration,
 }
 
+impl WorkerConfig {
+    /// Positive limits, concurrency in 1..=64, and intervals in
+    /// 1 ms..=31 days with the retry base not above the cap.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if self.batch_size == 0
+            || !(1..=64).contains(&self.max_concurrency)
+            || self.max_attempts < 1
+        {
+            return Err(ConfigError::Limits);
+        }
+        const MAX_INTERVAL: Duration = Duration::from_secs(31 * 24 * 60 * 60);
+        let intervals = [
+            self.poll_interval,
+            self.lease_duration,
+            self.retry_base,
+            self.retry_cap,
+        ];
+        if intervals
+            .iter()
+            .any(|interval| !(Duration::from_millis(1)..=MAX_INTERVAL).contains(interval))
+            || self.retry_base > self.retry_cap
+        {
+            return Err(ConfigError::Intervals);
+        }
+        Ok(())
+    }
+}
+
 impl Default for WorkerConfig {
     fn default() -> Self {
         Self {
@@ -115,50 +143,8 @@ pub struct Worker<C> {
 
 impl<C: Consumer> Worker<C> {
     pub fn new(pool: PgPool, consumers: Vec<C>, config: WorkerConfig) -> Result<Self, ConfigError> {
-        if config.batch_size == 0
-            || !(1..=64).contains(&config.max_concurrency)
-            || config.max_attempts < 1
-        {
-            return Err(ConfigError::Limits);
-        }
-        const MAX_INTERVAL: Duration = Duration::from_secs(31 * 24 * 60 * 60);
-        for interval in [
-            config.poll_interval,
-            config.lease_duration,
-            config.retry_base,
-            config.retry_cap,
-        ] {
-            if !(Duration::from_millis(1)..=MAX_INTERVAL).contains(&interval) {
-                return Err(ConfigError::Intervals);
-            }
-        }
-        if config.retry_base > config.retry_cap {
-            return Err(ConfigError::Intervals);
-        }
-
-        let mut identities = HashSet::new();
-        let mut routes = Routes::default();
-        for consumer in &consumers {
-            let subscription = consumer.subscription();
-            if !(1..=65535).contains(&subscription.schema_version)
-                || [subscription.consumer, subscription.event_type]
-                    .into_iter()
-                    .any(|label| {
-                        label.is_empty() || label.trim() != label || label.chars().count() > 200
-                    })
-            {
-                return Err(ConfigError::InvalidSubscription);
-            }
-            let event = (subscription.event_type, subscription.schema_version);
-            if !identities.insert((subscription.consumer, event)) {
-                return Err(ConfigError::DuplicateSubscription);
-            }
-            routes.event_types.push(event.0.to_owned());
-            routes.schema_versions.push(event.1);
-            routes.consumers.push(subscription.consumer.to_owned());
-        }
-        routes.seal();
-
+        config.validate()?;
+        let routes = Routes::from_subscriptions(consumers.iter().map(Consumer::subscription))?;
         Ok(Self {
             pool,
             consumers,
@@ -341,20 +327,8 @@ impl<C: Consumer> Worker<C> {
             }
         }
 
-        let (state, outcome, delay) = match failure {
-            None => ("completed", Outcome::Completed, 0),
-            Some(code)
-                if code == "handler_permanent"
-                    || event.attempt_count >= self.config.max_attempts =>
-            {
-                ("dead", Outcome::Dead, 0)
-            }
-            Some(_) => {
-                let entropy = (event.lease_token.as_u128() ^ event.event_id.as_u128()) as u64;
-                let retry_delay = retry_ms(&self.config, event.attempt_count, entropy);
-                ("pending", Outcome::Retried, retry_delay)
-            }
-        };
+        let entropy = (event.lease_token.as_u128() ^ event.event_id.as_u128()) as u64;
+        let (state, outcome, delay) = decide(failure, event.attempt_count, &self.config, entropy);
         if !store::finish(&self.pool, &event, &self.routes, state, failure, delay).await? {
             tracing::debug!("event lease lost before acknowledgement");
             return Ok(Outcome::LeaseLost);
@@ -420,6 +394,36 @@ impl<C: Consumer> Worker<C> {
     }
 }
 
+impl Routes {
+    /// Validates subscriptions, in delivery order, and seals their routes.
+    fn from_subscriptions<'a>(
+        subscriptions: impl Iterator<Item = Subscription<'a>>,
+    ) -> Result<Self, ConfigError> {
+        let mut identities = HashSet::new();
+        let mut routes = Routes::default();
+        for subscription in subscriptions {
+            if !(1..=65535).contains(&subscription.schema_version)
+                || [subscription.consumer, subscription.event_type]
+                    .into_iter()
+                    .any(|label| {
+                        label.is_empty() || label.trim() != label || label.chars().count() > 200
+                    })
+            {
+                return Err(ConfigError::InvalidSubscription);
+            }
+            let event = (subscription.event_type, subscription.schema_version);
+            if !identities.insert((subscription.consumer, event)) {
+                return Err(ConfigError::DuplicateSubscription);
+            }
+            routes.event_types.push(event.0.to_owned());
+            routes.schema_versions.push(event.1);
+            routes.consumers.push(subscription.consumer.to_owned());
+        }
+        routes.seal();
+        Ok(routes)
+    }
+}
+
 impl HandlerError {
     fn failure(&self) -> &'static str {
         match self {
@@ -430,6 +434,7 @@ impl HandlerError {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 enum Outcome {
     Completed,
     Retried,
@@ -439,6 +444,28 @@ enum Outcome {
 
 /// How long a worker with a mismatched registry waits before checking again.
 const REGISTRY_RETRY: Duration = Duration::from_secs(30);
+
+/// The state an attempt leaves its event in: completed without failure,
+/// dead after a permanent failure or the last attempt, otherwise pending
+/// again after a jittered, capped exponential delay in milliseconds.
+fn decide(
+    failure: Option<&'static str>,
+    attempt: i32,
+    config: &WorkerConfig,
+    entropy: u64,
+) -> (&'static str, Outcome, i64) {
+    match failure {
+        None => ("completed", Outcome::Completed, 0),
+        Some(code) if code == "handler_permanent" || attempt >= config.max_attempts => {
+            ("dead", Outcome::Dead, 0)
+        }
+        Some(_) => (
+            "pending",
+            Outcome::Retried,
+            retry_ms(config, attempt, entropy),
+        ),
+    }
+}
 
 fn retry_ms(config: &WorkerConfig, attempt: i32, entropy: u64) -> i64 {
     let exponent = (attempt.saturating_sub(1)).clamp(0, 62);
@@ -464,5 +491,103 @@ mod tests {
         assert_eq!(retry_ms(&config, 1, 10), 20);
         assert_eq!(retry_ms(&config, 3, 40), 80);
         assert_eq!(retry_ms(&config, i32::MAX, 60), 120);
+    }
+
+    #[test]
+    fn attempts_complete_retry_or_die() {
+        let config = WorkerConfig {
+            max_attempts: 3,
+            retry_base: Duration::from_millis(20),
+            retry_cap: Duration::from_millis(120),
+            ..WorkerConfig::default()
+        };
+        assert_eq!(
+            decide(None, 3, &config, 0),
+            ("completed", Outcome::Completed, 0)
+        );
+        assert_eq!(
+            decide(Some("handler_retryable"), 1, &config, 10),
+            ("pending", Outcome::Retried, 20)
+        );
+        assert_eq!(
+            decide(Some("database_error"), 2, &config, 0),
+            ("pending", Outcome::Retried, 20)
+        );
+        assert_eq!(
+            decide(Some("handler_retryable"), 3, &config, 0),
+            ("dead", Outcome::Dead, 0)
+        );
+        assert_eq!(
+            decide(Some("handler_permanent"), 1, &config, 0),
+            ("dead", Outcome::Dead, 0)
+        );
+    }
+
+    #[test]
+    fn configurations_and_subscriptions_are_validated() {
+        assert!(WorkerConfig::default().validate().is_ok());
+        for broken in [
+            WorkerConfig {
+                batch_size: 0,
+                ..WorkerConfig::default()
+            },
+            WorkerConfig {
+                max_concurrency: 65,
+                ..WorkerConfig::default()
+            },
+            WorkerConfig {
+                max_attempts: 0,
+                ..WorkerConfig::default()
+            },
+        ] {
+            assert!(matches!(broken.validate(), Err(ConfigError::Limits)));
+        }
+        for broken in [
+            WorkerConfig {
+                poll_interval: Duration::ZERO,
+                ..WorkerConfig::default()
+            },
+            WorkerConfig {
+                lease_duration: Duration::from_secs(32 * 24 * 60 * 60),
+                ..WorkerConfig::default()
+            },
+            WorkerConfig {
+                retry_base: Duration::from_secs(10),
+                retry_cap: Duration::from_secs(1),
+                ..WorkerConfig::default()
+            },
+        ] {
+            assert!(matches!(broken.validate(), Err(ConfigError::Intervals)));
+        }
+        let at = |consumer, event_type, schema_version| Subscription {
+            consumer,
+            event_type,
+            schema_version,
+        };
+        let routes = Routes::from_subscriptions(
+            [
+                at("b", "catalog.product.published", 1),
+                at("a", "catalog.product.published", 1),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert_eq!(routes.consumers, ["b", "a"]);
+        assert_eq!(routes.registry.consumers, ["a", "b"]);
+        for invalid in [
+            at("", "x", 1),
+            at(" a", "x", 1),
+            at("a", "x", 0),
+            at("a", "x", 65536),
+        ] {
+            assert!(matches!(
+                Routes::from_subscriptions([invalid].into_iter()),
+                Err(ConfigError::InvalidSubscription)
+            ));
+        }
+        assert!(matches!(
+            Routes::from_subscriptions([at("a", "x", 1), at("a", "x", 1)].into_iter()),
+            Err(ConfigError::DuplicateSubscription)
+        ));
     }
 }
