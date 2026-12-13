@@ -29,6 +29,22 @@
 - Extract shared code only for shared behaviour: helpers that merely share a name stay separate. Operator scripts dot-source `infra/scripts/lib/`; container images are pinned once in `infra/config/images.json`.
 - Integration tests keep one binary per crate and feature (`tests/<name>/main.rs` plus modules); keep test function names stable, since documents cite them.
 
+## .NET and Angular migration candidate (Phase 05.6)
+
+These rules apply to `src/`, `tests/`, `apps/web-ng`, `apps/keycloak-theme` and `docker/` until the cutover replaces the Rust and React stack (ADRs 0007-0010, `docs/plans/phase-05.6-migration-progress.md`). The Rust/React rules above still govern the legacy code.
+
+- .NET: SDK and packages pinned in `global.json` and `Directory.Packages.props` (central management, `packages.lock.json`, NuGet audit). Builds treat warnings as errors and run the analyzers and code style. No preview or RC packages, MediatR, AutoMapper, MassTransit, Dapper, ASP.NET Identity or a home-made token issuer.
+- CQRS: every use case is a Mediator (martinothamar/Mediator) `IAppCommand<T>` or `IAppQuery<T>` with an `internal sealed` handler, exactly one `IRequestAuthorizer<T>` (public requests derive from `AllowAnonymous<T>`), and at most one FluentValidation validator for input rules only. Domain invariants stay in the domain types; database constraints stay in the schema.
+- `AddMediator` takes the pipeline behaviors as a literal array in each composition root, in the order of `DatabaseServiceCollectionExtensions.PipelineBehaviors` (validation, then the command transaction or the query snapshot). Never add a parallel dispatcher or call a handler directly; a missing handler is a build error.
+- Persistence: handlers use `DatabaseSession` (`Db<TContext>()`, `Sql()`) only. Only the pipeline, the outbox engine and the schema migrator begin, commit or roll back transactions (enforced by `tests/Vietstar.Architecture.Tests`). Schema changes are EF migrations applied by `vietstar-admin migrate`, never at start-up; byte-compatible fingerprints, cursors, event payloads and object keys keep their legacy format.
+- Modules (`Vietstar.Identity`, `Vietstar.Catalog`) never reference each other, the transport or the contracts; the transport sends Mediator messages and never touches EF Core or Npgsql. Integration events go through the PostgreSQL outbox, not Mediator notifications.
+- Tests run on real PostgreSQL (and Garage or Keycloak where the behaviour needs them), never EF InMemory or SQLite. One test project per module or host; keep test names stable.
+- Identity: Keycloak authenticates; Vietstar One authorizes (PBAC recomputed from the database on every request). Users map by `(issuer, subject)` only, never by email. Tokens stay server-side; the browser holds the `__Host-` session cookie only. Keycloak credentials reach containers only through mounted files (`kc.sh --config-file`), never environment variables or arguments.
+- Angular (`apps/web-ng`): NG-ZORRO 22 is the component library, imported per component (no whole-library modules); CDK only where NG-ZORRO has no component. No PrimeNG, Angular Material, Spartan, Taiga, TanStack Table or AG Grid. Tables use `nz-table` with `nzFrontPagination` off and the keyset cursor footer; sorting and filtering happen on the server.
+- Styling comes from `packages/design-tokens` (CSS custom properties feeding Tailwind, the NG-ZORRO theme and the Keycloak theme). The `DESIGN.md` rules above apply: fixed light appearance, Vietnamese copy, radius at most 8 px, no gradients, glassmorphism or decorative illustrations, no `!important` or deep selectors to restyle NG-ZORRO.
+- The Keycloak theme (`apps/keycloak-theme`) changes presentation only: never change Keycloak's flows, form actions, field names, hidden inputs or CSP.
+- Images: `docker/*.Dockerfile`, base images pinned by digest, non-root, no shell in the runtime where the base allows it. CI scans each image with Grype.
+
 ## Graphify (optional local code graph)
 
 - Graphify is an optional developer aid for navigating the code: `task graph:build`, `task graph:update`, `task graph:status`, `task graph:query -- "<question>"`, `task graph:impact -- <symbol>`. It extracts from source locally (AST only, `--code-only`); nothing is sent to an LLM or any external service.
