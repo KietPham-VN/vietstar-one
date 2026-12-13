@@ -11,12 +11,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script = Join-Path $PSScriptRoot '../local.ps1'
 $ast = [Management.Automation.Language.Parser]::ParseFile($script, [ref] $null, [ref] $null)
-$definition = $ast.Find({
-    param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-ContainerKeepsVolumes'
-}, $true)
-if (-not $definition) { throw 'Test-ContainerKeepsVolumes not found in local.ps1' }
-. ([scriptblock]::Create($definition.Extent.Text))
+foreach ($name in 'Test-ContainerKeepsVolumes', 'Test-SameVolumeMounts') {
+    $definition = $ast.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    }, $true)
+    if (-not $definition) { throw "$name not found in local.ps1" }
+    . ([scriptblock]::Create($definition.Extent.Text))
+}
 
 $failures = [Collections.Generic.List[string]]::new()
 $passed = 0
@@ -48,6 +50,18 @@ Test-Case 'remove_volumes = false only before the change is refused when mounts 
     $before = @{ remove_volumes = $false; mounts = @($volume); volumes = @() }
     $after = @{ remove_volumes = $true; mounts = @($volume); volumes = @() }
     Assert-True (-not (Test-ContainerKeepsVolumes $before $after 1)) 'accepted a change to remove_volumes = true'
+}
+
+$secrets = @{ source = 'D:/State/vietstar-one/dev/mounted-secrets/postgres'; target = '/run/secrets'; type = 'bind'; read_only = $true }
+Test-Case 'adding the read-only credential mount keeps the data volumes' {
+    Assert-True (Test-SameVolumeMounts @{ mounts = @($volume) } @{ mounts = @($volume, $secrets) }) 'refused an added bind mount'
+}
+Test-Case 'a different data volume is refused' {
+    $other = @{ source = 'vietstar-one-local-postgres-copy'; target = '/var/lib/postgresql/data'; type = 'volume' }
+    Assert-True (-not (Test-SameVolumeMounts @{ mounts = @($volume) } @{ mounts = @($other, $secrets) })) 'accepted a changed volume'
+}
+Test-Case 'a removed data volume is refused' {
+    Assert-True (-not (Test-SameVolumeMounts @{ mounts = @($volume) } @{ mounts = @($secrets) })) 'accepted a removed volume'
 }
 
 Write-Host "$passed passed, $($failures.Count) failed"

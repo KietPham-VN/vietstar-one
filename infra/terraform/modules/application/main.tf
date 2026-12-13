@@ -43,6 +43,13 @@ locals {
   ])
 }
 
+# Docker cannot change the mounts of an existing container, yet the provider
+# plans a changed bind source as an in-place update that leaves the old mount
+# in place. A new credential directory therefore recreates the containers.
+resource "terraform_data" "secret_mounts" {
+  input = var.secret_directories
+}
+
 resource "docker_container" "server" {
   name     = "${var.name_prefix}-server"
   image    = docker_image.release.image_id
@@ -76,6 +83,10 @@ resource "docker_container" "server" {
     source    = var.secret_directories.server
     target    = "/run/secrets"
     read_only = true
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.secret_mounts]
   }
 
   healthcheck {
@@ -136,6 +147,10 @@ resource "docker_container" "worker" {
 
   # The worker has no listener; a crash exits non-zero and the restart
   # policy brings it back. Image-level checks do not apply to it.
+  lifecycle {
+    replace_triggered_by = [terraform_data.secret_mounts]
+  }
+
   healthcheck {
     test = ["NONE"]
   }

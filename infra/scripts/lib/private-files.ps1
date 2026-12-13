@@ -102,3 +102,53 @@ function Assert-GitIgnoredPath([string] $Root, [string] $Target, [string] $Messa
     & git -C $Root check-ignore --quiet --no-index -- ($relative -replace '\\', '/')
     if ($LASTEXITCODE -ne 0) { throw ($Message -f $relative) }
 }
+
+# Writes the files containers mount read-only at /run/secrets: one owner-only
+# directory per role under $Base, one file per value (newline-terminated; every
+# reader trims it). A file is replaced atomically and only when its value
+# changes, so a running container keeps what it started with until it is
+# recreated; the file of an empty value is removed. Returns the directories
+# by role as bind-mount sources (ConvertTo-DockerSourcePath).
+# Linux keeps file modes in bind mounts, and PostgreSQL (uid 70) and the
+# application (uid 65532) are not the host user: there the base directory
+# stays 0700, so no other host account can reach the files, and the role
+# directories and files inside it are readable (0755, 0644). Docker Desktop on
+# Windows presents the files with mode 0777; the owner-only ACL protects them.
+function Write-MountedSecretFiles([string] $Base, $Values) {
+    New-PrivateDirectory $Base -AllowExisting
+    Assert-PrivateDirectory $Base
+    $directories = [ordered] @{}
+    foreach ($role in $Values.Keys) {
+        $directory = Join-Path $Base $role
+        New-PrivateDirectory $directory -AllowExisting
+        Assert-PrivateDirectory $directory
+        foreach ($name in $Values[$role].Keys) {
+            $file = Join-Path $directory $name
+            $value = $Values[$role][$name]
+            if (-not $value) {
+                if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+            } elseif (-not (Test-Path -LiteralPath $file) -or (Get-Content -LiteralPath $file -Raw) -cne "$value`n") {
+                $temp = "$file.$([Guid]::NewGuid().ToString('N')).tmp"
+                New-PrivateFile $temp "$value`n"
+                if (-not $IsWindows) { [IO.File]::SetUnixFileMode($temp, [IO.UnixFileMode] 'UserRead, UserWrite, GroupRead, OtherRead') }
+                Move-Item -LiteralPath $temp -Destination $file -Force
+            }
+        }
+        if (-not $IsWindows) {
+            [IO.File]::SetUnixFileMode($directory, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute, GroupRead, GroupExecute, OtherRead, OtherExecute')
+        }
+        $directories[$role] = ConvertTo-DockerSourcePath $directory
+    }
+    $directories
+}
+
+# Docker Desktop on Windows records a bind source as /host_mnt/<drive>/... as
+# soon as a container has another mount (a volume), so a D:/... source would
+# differ from what Terraform reads back and never converge. The /host_mnt form
+# is what Docker Desktop's VM mounts, and it is stored as given. Docker Desktop
+# is the only engine supported on Windows (docs/infrastructure).
+function ConvertTo-DockerSourcePath([string] $Path) {
+    $path = $Path -replace '\\', '/'
+    if ($IsWindows -and $path -match '^([A-Za-z]):/(.*)$') { return "/host_mnt/$($Matches[1].ToLowerInvariant())/$($Matches[2])" }
+    $path
+}

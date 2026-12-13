@@ -49,7 +49,7 @@ resource "docker_container" "postgres" {
   env = [
     "POSTGRES_DB=${var.database}",
     "POSTGRES_USER=${var.user}",
-    "POSTGRES_PASSWORD=${var.password}",
+    "POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password",
     "POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C.UTF-8 --auth-host=scram-sha-256",
     "POSTGRES_HOST_AUTH_METHOD=scram-sha-256",
   ]
@@ -66,6 +66,13 @@ resource "docker_container" "postgres" {
     type   = "volume"
     source = docker_volume.data.name
     target = "/var/lib/postgresql/data"
+  }
+
+  mounts {
+    type      = "bind"
+    source    = var.secret_directory
+    target    = "/run/secrets"
+    read_only = true
   }
 
   networks_advanced {
@@ -85,7 +92,9 @@ resource "docker_container" "postgres" {
   healthcheck {
     test = [
       "CMD-SHELL",
-      "PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -v ON_ERROR_STOP=1 -qAtc 'SELECT 1' >/dev/null",
+      # Reads the mounted file inside the container: docker inspect shows the
+      # command, never the password.
+      "PGPASSWORD=\"$(cat \"$POSTGRES_PASSWORD_FILE\")\" psql -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -v ON_ERROR_STOP=1 -qAtc 'SELECT 1' >/dev/null",
     ]
     interval     = "5s"
     timeout      = "3s"

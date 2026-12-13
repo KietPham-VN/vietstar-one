@@ -33,20 +33,20 @@ module "postgres" {
   host_port    = null # reachable only on the demo network
   database     = var.postgres_database
   user         = var.postgres_user
-  password     = var.postgres_password
-  memory       = var.postgres_memory
+  # demo.ps1 writes the credential files of every container before each plan.
+  secret_directory = var.secret_directories.postgres
+  memory           = var.postgres_memory
 }
 
 module "garage" {
-  source       = "../../modules/garage"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.labels
-  host_ip      = "127.0.0.1"
-  host_port    = null # S3 only on the demo network; operators use docker exec
-  rpc_secret   = var.garage_rpc_secret
-  admin_token  = var.garage_admin_token
-  memory       = var.garage_memory
+  source           = "../../modules/garage"
+  name_prefix      = var.name_prefix
+  network_name     = module.network.name
+  labels           = local.labels
+  host_ip          = "127.0.0.1"
+  host_port        = null # S3 only on the demo network; operators use docker exec
+  secret_directory = var.secret_directories.garage
+  memory           = var.garage_memory
   # In the pod: the server reaches S3 on 127.0.0.1:3900.
   network_container = docker_container.pod.id
 }
@@ -124,7 +124,7 @@ module "application" {
   # demo.ps1 writes the credential files from the instance's secrets before
   # every plan; the database URL names the postgres container, which
   # Docker's DNS on the instance network resolves.
-  secret_directories = var.secret_directories
+  secret_directories = { server = var.secret_directories.server, worker = var.secret_directories.worker }
   mail_from          = var.smtp == null ? null : var.smtp.from
   test_mailbox       = var.test_mailbox_port != null
   media_sweep        = var.media_sweep

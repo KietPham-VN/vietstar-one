@@ -12,6 +12,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+. (Join-Path $PSScriptRoot 'lib/common.ps1')
+. (Join-Path $PSScriptRoot 'lib/private-files.ps1')
+. (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
+. (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
 
 # Application tasks use DATABASE_URL when the shell supplies one and otherwise
 # the local Terraform stack. The chosen target (never the credentials) is
@@ -34,11 +38,15 @@ function Use-ApplicationDatabase {
     }
 }
 
+# Non-secret connection settings from the local Terraform stack.
+function Get-LocalOutput([string] $Name) {
+    $raw = & terraform "-chdir=$localEnvironmentDir" output -json $Name
+    if ($LASTEXITCODE -ne 0) { throw 'Start the local Terraform stack or supply the settings in the environment.' }
+    $raw | Out-String | ConvertFrom-Json -AsHashtable
+}
+
 function Get-LocalDatabaseUrl {
-    $environment = Join-Path $PSScriptRoot '../terraform/environments/local'
-    $raw = & terraform "-chdir=$environment" output -json credentials
-    if ($LASTEXITCODE -ne 0) { throw 'Start the local Terraform stack or supply a database URL.' }
-    $connection = ($raw | Out-String | ConvertFrom-Json).database_url
+    $connection = (Get-LocalCredentials (Get-LocalOutput postgres)).database_url
     if (-not $connection) { throw 'Publish PostgreSQL on loopback or supply a database URL.' }
     return $connection
 }
@@ -47,13 +55,8 @@ function Get-LocalDatabaseUrl {
 # Credentials stay in the process environment and never reach the command line.
 function Set-LocalGarageEnvironment {
     if ($env:VIETSTAR_S3_ENDPOINT) { return }
-    $environment = Join-Path $PSScriptRoot '../terraform/environments/local'
-    $garage = & terraform "-chdir=$environment" output -json garage
-    if ($LASTEXITCODE -ne 0) { throw 'Start the local Terraform stack or supply VIETSTAR_S3_* settings.' }
-    $credentials = & terraform "-chdir=$environment" output -json credentials
-    if ($LASTEXITCODE -ne 0) { throw 'Start the local Terraform stack or supply VIETSTAR_S3_* settings.' }
-    $garage = $garage | Out-String | ConvertFrom-Json
-    $credentials = $credentials | Out-String | ConvertFrom-Json
+    $garage = Get-LocalOutput garage
+    $credentials = Read-LocalSecrets
     $env:VIETSTAR_S3_ENDPOINT = $garage.endpoint
     $env:VIETSTAR_S3_BUCKET = $garage.bucket
     $env:VIETSTAR_S3_REGION = $garage.region

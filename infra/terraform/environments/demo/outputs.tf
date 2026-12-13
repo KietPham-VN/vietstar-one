@@ -50,13 +50,3 @@ output "garage" {
     region = module.garage.region
   }
 }
-
-output "credentials" {
-  description = "Demo credentials. Terraform state holds them; keep it owner-only."
-  sensitive   = true
-  value = {
-    database_url      = "postgresql://${replace(urlencode(var.postgres_user), "+", "%20")}:${replace(urlencode(var.postgres_password), "+", "%20")}@${module.postgres.container_name}:5432/${var.postgres_database}"
-    garage_access_key = var.garage_access_key
-    garage_secret_key = var.garage_secret_key
-  }
-}

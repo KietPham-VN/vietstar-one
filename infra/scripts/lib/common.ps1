@@ -37,6 +37,6 @@ function Resolve-UserPath([string] $Value) {
 # postgresql://user:password@host:5432/database with the user-info
 # percent-encoded (RFC 3986 unreserved characters only), so spaces and URL
 # delimiters in a password or user name survive (audit defect D13).
-function New-PostgresUrl([string] $User, [string] $Password, [string] $DatabaseHost, [string] $Database) {
-    "postgresql://$([uri]::EscapeDataString($User)):$([uri]::EscapeDataString($Password))@${DatabaseHost}:5432/$Database"
+function New-PostgresUrl([string] $User, [string] $Password, [string] $DatabaseHost, [string] $Database, [int] $Port = 5432) {
+    "postgresql://$([uri]::EscapeDataString($User)):$([uri]::EscapeDataString($Password))@${DatabaseHost}:$Port/$Database"
 }

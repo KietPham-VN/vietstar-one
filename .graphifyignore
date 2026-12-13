@@ -12,6 +12,13 @@ secrets/
 *.tfvars.json
 *.tfvars.local
 **/secrets.auto.tfvars.json
+# Materialized credentials (docs/security/secrets-management.md): the DEV
+# secrets file, per-container credential files and the copies kept by
+# task secrets:sync. infra/config/secrets.json is the schema and is tracked.
+infra/terraform/environments/local/secrets.json
+**/mounted-secrets/
+*.last-known-good
+secrets-sync.json
 
 # Backups and local data
 backups/

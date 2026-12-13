@@ -31,6 +31,8 @@ $local = Join-Path $infra 'environments/local'
 $migrations = Join-Path $root 'crates/database/migrations'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
+. (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
+. (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
 $dockerArgs = @()
 $endpoint = $null
 $instance = 'vietstar-one-local'
@@ -54,6 +56,8 @@ function Read-Outputs {
     if (-not $output -or -not $output.Contains('containers')) {
         throw 'No provisioned Vietstar One stack in the selected Terraform state. Run task infra:up.'
     }
+    # Credentials come from secrets.json, never from Terraform.
+    $output['credentials'] = @{ value = Get-LocalCredentials $output.postgres.value }
     return $output
 }
 
@@ -96,7 +100,8 @@ function Select-DockerEndpoint {
 }
 
 function Initialize-Secrets {
-    $file = Join-Path $local 'secrets.auto.tfvars.json'
+    Move-LegacyLocalSecrets
+    $file = $localSecretsFile
     if (Test-Path -LiteralPath $file) { return }
 
     $existingStorage = @(Invoke-Docker volume ls --filter "label=io.vietstar-one.instance=$instance" --quiet)
@@ -114,7 +119,7 @@ function Initialize-Secrets {
         garage_secret_key = New-HexSecret
     } | ConvertTo-Json
     New-PrivateFile $file ($secret + "`n")
-    Write-Host 'Created local Terraform credentials.'
+    Write-Host 'Created local credentials in secrets.json (owner-only).'
 }
 
 # Terraform writes state and plans with the directory's inherited ACL (or the
@@ -123,7 +128,7 @@ function Initialize-Secrets {
 # before every operation and after Terraform writes them.
 function Protect-LocalSecrets {
     $files = @(Get-ChildItem -LiteralPath $local -File | Where-Object {
-            $_.Name -in @('secrets.auto.tfvars.json', 'terraform.tfstate', 'terraform.tfstate.backup') -or
+            $_.Name -in @('secrets.json', 'secrets.auto.tfvars.json', 'terraform.tfstate', 'terraform.tfstate.backup') -or
             $_.Name -like 'terraform.tfstate.*.backup' -or $_.Extension -eq '.tfplan'
         })
     foreach ($file in $files) {
@@ -251,6 +256,14 @@ function Test-ContainerKeepsVolumes($Before, $After, [int] $LiveMounts) {
     return $planned.Count -eq 0 -and $LiveMounts -eq 0
 }
 
+# The data volumes a container mounts must survive its replacement unchanged;
+# bind mounts (the read-only credential directory) may be added or changed.
+function Test-SameVolumeMounts($Before, $After) {
+    $volumes = { param($Side) @($Side['mounts'] | Where-Object { $_ -and $_.type -eq 'volume' } |
+            ForEach-Object { "$($_.source)=$($_.target)" }) | Sort-Object }
+    ((& $volumes $Before) -join ';') -ceq ((& $volumes $After) -join ';')
+}
+
 # Refuses any plan that deletes or replaces a volume or the network, and returns
 # the other deleting changes (container replacements) for the caller to judge.
 function Assert-PlanSafety($Plan, [string] $AllowedReplacement) {
@@ -279,9 +292,7 @@ function Assert-PlanSafety($Plan, [string] $AllowedReplacement) {
     if (-not (Test-ContainerKeepsVolumes $before $after $liveMounts)) {
         throw "$AllowedReplacement must be a container that keeps its volumes (remove_volumes = false) or has none."
     }
-    $mountsBefore = @($before['mounts'] | ForEach-Object { "$($_.source)=$($_.target)" }) | Sort-Object
-    $mountsAfter = @($after['mounts'] | ForEach-Object { "$($_.source)=$($_.target)" }) | Sort-Object
-    if (($mountsBefore -join ';') -cne ($mountsAfter -join ';')) {
+    if (-not (Test-SameVolumeMounts $before $after)) {
         throw "Replacing $AllowedReplacement would change its volume mounts."
     }
     return , @()
@@ -346,13 +357,16 @@ function Invoke-Plan([switch] $Apply, [switch] $Destroy, [string] $ReplaceAddres
     Assert-TrackedStorage
     $file = Join-Path $local "local-$([Guid]::NewGuid().ToString('N')).tfplan"
     # Terraform truncates and rewrites the empty plan file, which keeps its
-    # owner-only ACL or mode: the plan holds the credentials.
+    # owner-only ACL or mode: plans hold no credentials since Phase 05.4, but
+    # they describe the stack.
     New-PrivateFile $file ''
     try {
         $options = @('plan', '-input=false', '-lock-timeout=30s', "-out=$file",
             '-var=docker_context=', "-var=docker_host=$endpoint")
         if ($Destroy) { $options += '-destroy' }
-        if ($ReplaceAddress) { $options += "-replace=$ReplaceAddress" }
+        # One container per run: the target keeps other pending changes (another
+        # container's new configuration) out of this plan.
+        if ($ReplaceAddress) { $options += @("-replace=$ReplaceAddress", "-target=$ReplaceAddress") }
         Invoke-Terraform @options
         $plan = Invoke-Terraform show -json $file | Out-String | ConvertFrom-Json -AsHashtable -Depth 100
         if (-not $Destroy) {
@@ -446,7 +460,7 @@ function Test-Stack($State, $Containers) {
         Out-String | ConvertFrom-Json -AsHashtable
     foreach ($volume in $volumes) {
         Assert-Labels $volume.Labels $State.labels.value $volume.Name
-        if (-not @(($Containers.Values | ForEach-Object { $_.Mounts }) | Where-Object { $_.Name -eq $volume.Name }).Count) {
+        if (-not @(($Containers.Values | ForEach-Object { $_.Mounts }) | Where-Object { $_['Type'] -eq 'volume' -and $_['Name'] -eq $volume.Name }).Count) {
             throw "Expected volume $($volume.Name) is not attached."
         }
     }
@@ -493,6 +507,7 @@ try {
     if ($Action -in @('plan', 'apply', 'up', 'replace')) {
         Invoke-Terraform init -input=false -lockfile=readonly
         Initialize-Secrets
+        Sync-LocalSecretFiles
     }
     Protect-LocalSecrets
     if ($Action -eq 'plan') { Invoke-Plan; exit 0 }
@@ -538,12 +553,7 @@ try {
             }
         }
         logs {
-            $secretValues = @($state.credentials.value.Values)
-            $secretFile = Join-Path $local 'secrets.auto.tfvars.json'
-            if (Test-Path -LiteralPath $secretFile) {
-                $settings = Get-Content -LiteralPath $secretFile -Raw | ConvertFrom-Json -AsHashtable
-                $secretValues += $settings.Values
-            }
+            $secretValues = @($state.credentials.value.Values) + @((Read-LocalSecrets).Values)
             $redactions = @($secretValues | Where-Object { $_ } |
                 Sort-Object -Property Length -Descending)
             foreach ($service in ($containers.Keys | Sort-Object)) {

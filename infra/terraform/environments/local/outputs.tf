@@ -63,15 +63,3 @@ output "garage" {
     region   = module.garage.region
   }
 }
-
-output "credentials" {
-  description = "Local development credentials. Terraform stores these values in state."
-  sensitive   = true
-  value = {
-    postgres_password  = var.postgres_password
-    database_url       = var.publish_postgres ? "postgresql://${var.postgres_user}:${replace(urlencode(var.postgres_password), "+", "%20")}@${local.host_ip}:${var.postgres_port}/${var.postgres_database}" : null
-    garage_access_key  = var.garage_access_key
-    garage_secret_key  = var.garage_secret_key
-    garage_admin_token = var.garage_admin_token
-  }
-}

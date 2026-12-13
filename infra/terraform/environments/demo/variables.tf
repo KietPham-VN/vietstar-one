@@ -77,20 +77,21 @@ variable "postgres_user" {
 }
 
 variable "smtp" {
-  description = "Real SMTP relay settings, or null (activation and reset email disabled)."
+  description = "Sender of activation and reset email, or null (email disabled). The relay URL reaches the server as a mounted file, not through Terraform; a url attribute in the settings file is ignored."
   type = object({
-    url  = string
+    url  = optional(string)
     from = string
   })
-  default   = null
-  sensitive = true
+  default = null
 }
 
 variable "secret_directories" {
-  description = "Owner-only host directories holding the server's and the worker's credential files; demo.ps1 writes them and passes this variable."
+  description = "Owner-only host directories holding each container's credential files; demo.ps1 writes them from the instance's secrets file and passes this variable. Terraform never receives a credential."
   type = object({
-    server = string
-    worker = string
+    postgres = string
+    garage   = string
+    server   = string
+    worker   = string
   })
 }
 
@@ -138,56 +139,4 @@ variable "server_memory" {
 variable "worker_memory" {
   type    = number
   default = 128
-}
-
-# --- Secrets (secrets.<workspace>.tfvars.json) --------------------------------
-
-variable "postgres_password" {
-  type      = string
-  sensitive = true
-
-  validation {
-    condition     = length(var.postgres_password) >= 16 && !can(regex("[\r\n\u0000]", var.postgres_password))
-    error_message = "The PostgreSQL password must contain at least 16 characters and no line breaks or NUL bytes."
-  }
-}
-
-variable "garage_rpc_secret" {
-  type      = string
-  sensitive = true
-
-  validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.garage_rpc_secret))
-    error_message = "The Garage RPC secret must be 64 lowercase hexadecimal characters."
-  }
-}
-
-variable "garage_admin_token" {
-  type      = string
-  sensitive = true
-
-  validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.garage_admin_token))
-    error_message = "The Garage admin token must be 64 lowercase hexadecimal characters."
-  }
-}
-
-variable "garage_access_key" {
-  type      = string
-  sensitive = true
-
-  validation {
-    condition     = can(regex("^GK[0-9a-f]{32}$", var.garage_access_key))
-    error_message = "The Garage access key must start with GK followed by 32 lowercase hexadecimal characters."
-  }
-}
-
-variable "garage_secret_key" {
-  type      = string
-  sensitive = true
-
-  validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.garage_secret_key))
-    error_message = "The Garage S3 secret must be 64 lowercase hexadecimal characters."
-  }
 }

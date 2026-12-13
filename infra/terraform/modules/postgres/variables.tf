@@ -27,9 +27,9 @@ variable "user" {
   type = string
 }
 
-variable "password" {
-  type      = string
-  sensitive = true
+variable "secret_directory" {
+  description = "Owner-only host directory holding postgres_password; mounted read-only at /run/secrets and read through POSTGRES_PASSWORD_FILE. The password initializes a new data directory only: an existing role keeps its password."
+  type        = string
 }
 
 variable "memory" {

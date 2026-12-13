@@ -118,6 +118,34 @@ try {
         Assert-True ((Get-Item -LiteralPath $plan).Length -gt 0) 'plan not written'
         Assert-True (Test-PrivateFile $plan) 'terraform replaced the private plan file permissions'
     }
+
+    Test-Case 'mounted credential files are written once, kept private and removed when empty' {
+        $base = Join-Path $scratch 'mounted-secrets'
+        $values = [ordered] @{ postgres = [ordered] @{ postgres_password = 'p' * 20 }; server = [ordered] @{ smtp_url = 'smtp://relay:587' } }
+        $directories = Write-MountedSecretFiles $base $values
+        $file = Join-Path $base 'postgres/postgres_password'
+        Assert-True ((Get-Content -LiteralPath $file -Raw) -ceq "$('p' * 20)`n") 'unexpected content'
+        if ($IsWindows) {
+            Assert-True (Test-PrivateFile $file) 'credential file is not owner-only'
+            Assert-PrivateDirectory (Join-Path $base 'postgres')
+            Assert-True ($directories.postgres -ceq (ConvertTo-DockerSourcePath (Join-Path $base 'postgres'))) "source $($directories.postgres)"
+        } else {
+            Assert-True ([IO.File]::GetUnixFileMode($base) -eq [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') 'base directory must stay 0700'
+        }
+        $written = (Get-Item -LiteralPath $file).LastWriteTimeUtc
+        Start-Sleep -Milliseconds 20
+        $values.server.smtp_url = $null
+        $null = Write-MountedSecretFiles $base $values
+        Assert-True ((Get-Item -LiteralPath $file).LastWriteTimeUtc -eq $written) 'an unchanged value was rewritten'
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $base 'server/smtp_url'))) 'the file of an empty value was kept'
+        Assert-True (-not @(Get-ChildItem -LiteralPath $base -Recurse -Filter '*.tmp').Count) 'temporary files left behind'
+    }
+
+    Test-Case 'Windows drive paths become Docker Desktop bind sources' {
+        $expected = if ($IsWindows) { '/host_mnt/d/State/vietstar-one/demo/default/mounted-secrets/garage' } else { 'D:/State/vietstar-one/demo/default/mounted-secrets/garage' }
+        Assert-True ((ConvertTo-DockerSourcePath 'D:\State\vietstar-one\demo\default\mounted-secrets\garage') -ceq $expected) 'drive path not converted'
+        Assert-True ((ConvertTo-DockerSourcePath '/home/runner/state/garage') -ceq '/home/runner/state/garage') 'POSIX path changed'
+    }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }

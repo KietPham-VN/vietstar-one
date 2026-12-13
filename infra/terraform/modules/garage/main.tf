@@ -49,8 +49,12 @@ resource "docker_container" "garage" {
   remove_volumes = false
 
   env = [
-    "GARAGE_RPC_SECRET=${var.rpc_secret}",
-    "GARAGE_ADMIN_TOKEN=${var.admin_token}",
+    "GARAGE_RPC_SECRET_FILE=/run/secrets/rpc_secret",
+    "GARAGE_ADMIN_TOKEN_FILE=/run/secrets/admin_token",
+    # Docker Desktop shows bind-mounted Windows files with mode 0777, which
+    # Garage refuses by default. Access is enforced on the host (owner-only
+    # ACL) and Garage is the only process in the container.
+    "GARAGE_ALLOW_WORLD_READABLE_SECRETS=true",
     "NO_COLOR=1",
   ]
 
@@ -59,6 +63,13 @@ resource "docker_container" "garage" {
   upload {
     file    = "/etc/garage.toml"
     content = replace(file("${path.module}/../../../config/garage/garage.toml"), "\r\n", "\n")
+  }
+
+  mounts {
+    type      = "bind"
+    source    = var.secret_directory
+    target    = "/run/secrets"
+    read_only = true
   }
 
   dynamic "mounts" {

@@ -25,14 +25,9 @@ variable "memory" {
   default     = 192
 }
 
-variable "rpc_secret" {
-  type      = string
-  sensitive = true
-}
-
-variable "admin_token" {
-  type      = string
-  sensitive = true
+variable "secret_directory" {
+  description = "Owner-only host directory holding rpc_secret and admin_token; mounted read-only at /run/secrets and read through GARAGE_RPC_SECRET_FILE and GARAGE_ADMIN_TOKEN_FILE."
+  type        = string
 }
 
 variable "network_container" {

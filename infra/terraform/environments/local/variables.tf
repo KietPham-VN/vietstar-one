@@ -106,62 +106,11 @@ variable "postgres_user" {
   }
 }
 
-variable "postgres_password" {
-  description = "Local database password. Supply through ignored local inputs."
-  type        = string
-  sensitive   = true
-  nullable    = false
-
-  validation {
-    condition     = length(var.postgres_password) >= 16 && !can(regex("[\r\n\u0000]", var.postgres_password))
-    error_message = "The PostgreSQL password must contain at least 16 characters and no line breaks or NUL bytes."
-  }
-}
-
-variable "garage_rpc_secret" {
-  description = "Garage RPC secret as 32 random bytes encoded in lowercase hex."
-  type        = string
-  sensitive   = true
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.garage_rpc_secret))
-    error_message = "The Garage RPC secret must be 64 lowercase hexadecimal characters."
-  }
-}
-
-variable "garage_admin_token" {
-  description = "Garage local admin token as 32 random bytes encoded in lowercase hex."
-  type        = string
-  sensitive   = true
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.garage_admin_token))
-    error_message = "The Garage admin token must be 64 lowercase hexadecimal characters."
-  }
-}
-
-variable "garage_access_key" {
-  description = "Application-specific S3 access key to import during local initialization."
-  type        = string
-  sensitive   = true
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^GK[0-9a-f]{32}$", var.garage_access_key))
-    error_message = "The Garage access key must start with GK followed by 32 lowercase hexadecimal characters."
-  }
-}
-
-variable "garage_secret_key" {
-  description = "Garage application S3 secret as 32 random bytes encoded in lowercase hex."
-  type        = string
-  sensitive   = true
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.garage_secret_key))
-    error_message = "The Garage S3 secret must be 64 lowercase hexadecimal characters."
-  }
+variable "secret_directories" {
+  description = "Owner-only host directories with the PostgreSQL and Garage credential files, mounted read-only at /run/secrets. local.ps1 writes them from secrets.json and the generated secret-directories.auto.tfvars.json; Terraform never receives a credential."
+  type = object({
+    postgres = string
+    garage   = string
+  })
+  nullable = false
 }

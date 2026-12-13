@@ -23,26 +23,25 @@ module "network" {
 }
 
 module "postgres" {
-  source       = "../../modules/postgres"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.labels
-  host_ip      = local.host_ip
-  host_port    = local.ports.postgres
-  database     = var.postgres_database
-  user         = var.postgres_user
-  password     = var.postgres_password
+  source           = "../../modules/postgres"
+  name_prefix      = var.name_prefix
+  network_name     = module.network.name
+  labels           = local.labels
+  host_ip          = local.host_ip
+  host_port        = local.ports.postgres
+  database         = var.postgres_database
+  user             = var.postgres_user
+  secret_directory = var.secret_directories.postgres
 }
 
 module "garage" {
-  source       = "../../modules/garage"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.labels
-  host_ip      = local.host_ip
-  host_port    = local.ports.garage
-  rpc_secret   = var.garage_rpc_secret
-  admin_token  = var.garage_admin_token
+  source           = "../../modules/garage"
+  name_prefix      = var.name_prefix
+  network_name     = module.network.name
+  labels           = local.labels
+  host_ip          = local.host_ip
+  host_port        = local.ports.garage
+  secret_directory = var.secret_directories.garage
 }
 
 module "mailpit" {
