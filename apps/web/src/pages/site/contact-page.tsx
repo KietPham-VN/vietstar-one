@@ -1,6 +1,4 @@
 import type { JSX } from 'react'
-import { useQuery } from '@connectrpc/connect-query'
-import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { PageHeader, Panel, PanelBody } from '@vietstar/ui'
 import { useTranslation } from 'react-i18next'
 import { ContactActions } from '../../components/catalog/contact-actions'
@@ -8,12 +6,12 @@ import { ContactDetails } from '../../components/catalog/contact-details'
 import { EmptyState, QueryState } from '../../components/states'
 import { hasContact } from '../../lib/catalog'
 import { useDocumentMeta } from '../../lib/document-meta'
-import { SITE_CONTACT_STALE_MS } from './site-layout'
+import { useSiteContact } from './use-site-contact'
 import { useSiteName } from './site-meta'
 
 export function ContactPage(): JSX.Element {
   const { t } = useTranslation()
-  const query = useQuery(PublicCatalogService.method.getSiteContact, {}, { staleTime: SITE_CONTACT_STALE_MS })
+  const query = useSiteContact()
   const contact = query.data?.contact
   const site = useSiteName()
   useDocumentMeta({

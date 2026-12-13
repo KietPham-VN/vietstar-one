@@ -11,7 +11,7 @@ import { ProductDetail } from '../../components/catalog/product-detail'
 import { EmptyState, ErrorState, LoadingState } from '../../components/states'
 import { hasCode } from '../../lib/errors'
 import { useDocumentMeta } from '../../lib/document-meta'
-import { SITE_CONTACT_STALE_MS } from './site-layout'
+import { useSiteContact } from './use-site-contact'
 import { useSiteName } from './site-meta'
 
 export function ProductPage(): JSX.Element {
@@ -34,7 +34,7 @@ export function ProductPage(): JSX.Element {
         ? { title: `${t('site.product.notFoundTitle')} | ${site}`, description: t('site.product.notFoundBody'), canonicalPath: null }
         : null,
   )
-  const contact = useQuery(PublicCatalogService.method.getSiteContact, {}, { staleTime: SITE_CONTACT_STALE_MS }).data?.contact
+  const contact = useSiteContact().data?.contact
 
   const back = (
     <Link to="/products" className="inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline">

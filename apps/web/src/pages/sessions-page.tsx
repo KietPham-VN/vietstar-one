@@ -1,7 +1,5 @@
 import type { JSX } from 'react'
 import { useMutation, useQuery } from '@connectrpc/connect-query'
-import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { type Session, SessionKind, SessionService } from '@vietstar/api-client/identity/sessions'
 import {
@@ -21,12 +19,11 @@ import {
 import { Globe, LogOut, MonitorSmartphone, TerminalSquare } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSignOutLocally } from '../auth/use-sign-out-locally'
 import { MutationConfirmDialog } from '../components/mutation-confirm-dialog'
 import { useConfirmTarget } from '../components/use-confirm-target'
 import { DateTime } from '../components/identity-labels'
 import { QueryState } from '../components/states'
-import { clearCsrfToken } from '../lib/csrf'
-import { announceSignOut } from '../lib/session-broadcast'
 import { describeUserAgent } from '../lib/user-agent'
 
 const helper = createAppColumnHelper<Session>()
@@ -67,8 +64,7 @@ function DeviceCell({ session }: { session: Session }) {
 
 export function SessionsPage(): JSX.Element {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const signOutLocally = useSignOutLocally()
   const sessions = useQuery(SessionService.method.listSessions, {})
   const revoke = useMutation(SessionService.method.revokeSession)
   const logoutAll = useMutation(AuthService.method.logoutAll)
@@ -76,13 +72,6 @@ export function SessionsPage(): JSX.Element {
   const loggingOutAll = useConfirmTarget<true>()
   const rows = sessions.data?.sessions ?? NO_SESSIONS
   const openRevoke = revoking.open
-
-  async function signOutLocally() {
-    clearCsrfToken()
-    queryClient.clear()
-    announceSignOut()
-    await navigate({ to: '/login', replace: true })
-  }
 
   async function confirmRevoke() {
     const session = revoking.target

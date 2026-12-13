@@ -11,7 +11,7 @@ import { ProductCard, ProductGridSkeleton } from '../../components/catalog/produ
 import { EmptyState, QueryState } from '../../components/states'
 import { CATEGORY_LIST, hasContact } from '../../lib/catalog'
 import { useDocumentMeta } from '../../lib/document-meta'
-import { SITE_CONTACT_STALE_MS } from './site-layout'
+import { useSiteContact } from './use-site-contact'
 import { useSiteName } from './site-meta'
 
 const LATEST_COUNT = 8
@@ -20,7 +20,7 @@ const LATEST_COUNT = 8
 export function HomePage(): JSX.Element {
   const { t } = useTranslation()
   const latest = useQuery(PublicCatalogService.method.listPublishedProducts, { pageSize: LATEST_COUNT })
-  const contact = useQuery(PublicCatalogService.method.getSiteContact, {}, { staleTime: SITE_CONTACT_STALE_MS }).data?.contact
+  const contact = useSiteContact().data?.contact
   const products = latest.data?.products ?? []
   const site = useSiteName()
   const cover = products.find((product) => product.cover)?.cover

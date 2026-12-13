@@ -1,7 +1,6 @@
 import type { JSX } from 'react'
 import { Code } from '@connectrpc/connect'
 import { useMutation, useQuery } from '@connectrpc/connect-query'
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import {
@@ -39,10 +38,9 @@ import {
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CurrentUser, CurrentUserContext } from '../auth/current-user-context'
-import { clearCsrfToken } from '../lib/csrf'
+import { useSignOutLocally } from '../auth/use-sign-out-locally'
 import { hasCode } from '../lib/errors'
 import { hasGlobalPermission, P, type PermissionCode } from '../lib/permissions'
-import { announceSignOut } from '../lib/session-broadcast'
 import { BrandMark } from './brand-mark'
 import { LanguageSwitcher } from './language-switcher'
 import { ErrorState, LoadingState } from './states'
@@ -270,8 +268,7 @@ function RouteBreadcrumbs() {
 
 function UserMenu({ name, username }: { name: string; username: string }) {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const signOutLocally = useSignOutLocally()
   const logout = useMutation(AuthService.method.logout)
 
   async function signOut() {
@@ -280,10 +277,7 @@ function UserMenu({ name, username }: { name: string; username: string }) {
     } catch {
       // Local state is dropped regardless; the server session may already be gone.
     }
-    clearCsrfToken()
-    queryClient.clear()
-    announceSignOut()
-    await navigate({ to: '/login', replace: true })
+    await signOutLocally()
   }
 
   return (

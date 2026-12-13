@@ -1,6 +1,4 @@
-import { useQuery } from '@connectrpc/connect-query'
 import { Link, Outlet } from '@tanstack/react-router'
-import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { buttonClasses } from '@vietstar/ui'
 import { LogIn } from 'lucide-react'
 import { useState } from 'react'
@@ -8,15 +6,13 @@ import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../../components/language-switcher'
 import { STAFF_HOME } from '../../lib/public-paths'
 import { ThemeSwitcher } from '../../components/theme-switcher'
+import { useSiteContact } from './use-site-contact'
 
 const NAV = [
   { to: '/', label: 'site.nav.home', exact: true },
   { to: '/products', label: 'site.nav.products', exact: false },
   { to: '/contact', label: 'site.nav.contact', exact: false },
 ] as const
-
-/** Five minutes: contact details change rarely. */
-export const SITE_CONTACT_STALE_MS = 5 * 60_000
 
 /** Public website frame: brand, navigation, language and theme, and a footer with the contact details. */
 export function SiteLayout() {
@@ -88,7 +84,7 @@ function SiteMark() {
 
 function SiteFooter() {
   const { t } = useTranslation()
-  const contact = useQuery(PublicCatalogService.method.getSiteContact, {}, { staleTime: SITE_CONTACT_STALE_MS }).data?.contact
+  const contact = useSiteContact().data?.contact
   const [year] = useState(() => new Date().getFullYear())
   const lines = [contact?.companyName, contact?.phone, contact?.email].filter(Boolean)
   return (
