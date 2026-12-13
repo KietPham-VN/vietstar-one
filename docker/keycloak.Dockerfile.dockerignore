@@ -1,0 +1,14 @@
+# Allow-list: the Keycloak image is built from the theme project and the
+# shared design tokens only.
+*
+!apps/keycloak-theme/
+!packages/design-tokens/
+
+**/node_modules
+**/dist
+**/dist_keycloak
+**/.angular
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
