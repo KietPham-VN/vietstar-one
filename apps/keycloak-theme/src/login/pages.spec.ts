@@ -131,6 +131,8 @@ describe('Keycloak form contract (presentation only)', () => {
     expect(page.root.querySelector<HTMLInputElement>('#password-new')?.autocomplete).toBe('new-password')
     expect(page.root.querySelector<HTMLInputElement>('#password-confirm')?.name).toBe('password-confirm')
     expect(page.root.querySelector<HTMLInputElement>('#logout-sessions')?.name).toBe('logout-sessions')
+    // Ticked by default, as in Keycloak's own theme: a new password (a recovery, say) ends the other sessions.
+    expect(page.root.querySelector<HTMLInputElement>('#logout-sessions')?.checked).toBe(true)
     expect(page.root.querySelector('button[name=cancel-aia]')).toBeNull()
     expect(page.root.querySelector('#kc-page-title')?.textContent?.trim()).toBe('Đặt mật khẩu mới')
   })

@@ -150,12 +150,25 @@ function findActionLink(message: MailpitMessage): string | undefined {
   return undefined
 }
 
-/** Polls Mailpit for the newest Keycloak action email to `recipient` and returns its link. */
-export async function waitForActionLink(recipient: string): Promise<string> {
+function addressedTo(recipient: string) {
+  return (m: MailpitSummary) => (m.To ?? []).some((to) => to.Address.toLowerCase() === recipient.toLowerCase())
+}
+
+/** The ids of the messages Mailpit holds for `recipient` now, so a later wait can skip them. */
+export async function mailIds(recipient: string): Promise<Set<string>> {
+  const list = await mailpit<MailpitList>('/api/v1/messages')
+  return new Set(list.messages.filter(addressedTo(recipient)).map((m) => m.ID))
+}
+
+/**
+ * Polls Mailpit for the newest Keycloak action email to `recipient` and returns its link; messages in `seen`
+ * (an earlier activation email, say) are skipped.
+ */
+export async function waitForActionLink(recipient: string, seen: ReadonlySet<string> = new Set()): Promise<string> {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     const list = await mailpit<MailpitList>('/api/v1/messages')
-    const candidates = list.messages.filter((m) => (m.To ?? []).some((to) => to.Address.toLowerCase() === recipient.toLowerCase()))
+    const candidates = list.messages.filter((m) => addressedTo(recipient)(m) && !seen.has(m.ID))
     for (const summary of candidates) {
       const link = findActionLink(await mailpit<MailpitMessage>(`/api/v1/message/${summary.ID}`))
       if (link) return link
