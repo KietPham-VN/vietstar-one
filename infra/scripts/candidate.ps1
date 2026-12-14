@@ -14,7 +14,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('build', 'up', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'remove')]
+    [ValidateSet('build', 'up', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'backup', 'restore-verify', 'remove')]
     [string] $Action,
     # logs: one service (server, worker, keycloak, web, caddy, tls, postgres, garage, mailpit).
     [string] $Service,
@@ -22,6 +22,8 @@ param(
     # Both read the temporary Keycloak password from standard input.
     [string] $Username,
     [string] $Email,
+    # restore-verify: a sealed candidate backup (.tar.age) from backup.
+    [string] $Path,
     # remove: required; deletes the candidate's containers, volumes, network and state.
     [switch] $Confirm
 )
@@ -33,6 +35,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/lib/private-files.ps1"
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$scriptsDir = $PSScriptRoot
 $environmentDir = Join-Path $root 'infra/terraform/environments/candidate'
 $prefix = 'vietstar-candidate'
 $realm = 'vietstar'
@@ -171,10 +174,12 @@ function Wait-Healthy([string[]] $Names, [int] $Seconds = 180) {
 
 # Runs vietstar-admin in a throwaway container on the candidate network with
 # the worker's credential files; standard input is passed through.
-function Invoke-Admin([string[]] $Arguments, $InputText) {
+# -Network and -SecretsDirectory point it at a disposable restored database instead.
+function Invoke-Admin([string[]] $Arguments, $InputText, [string] $Network = "$prefix-network",
+    [string] $SecretsDirectory = (Join-Path $stateBase 'mounted-secrets/worker'), [switch] $PassThru) {
     $images = Read-Json $imagesFile
-    $secrets = (Join-Path $stateBase 'mounted-secrets/worker') -replace '\\', '/'
-    $runArgs = @('run', '--rm', '-i', '--network', "$prefix-network", '--read-only', '--cap-drop', 'ALL',
+    $secrets = $SecretsDirectory -replace '\\', '/'
+    $runArgs = @('run', '--rm', '-i', '--network', $Network, '--read-only', '--cap-drop', 'ALL',
         '--security-opt', 'no-new-privileges:true', '--user', '1654:1654',
         '--mount', "type=bind,source=$secrets,target=/run/secrets,readonly",
         '-e', 'VIETSTAR_ENVIRONMENT=production', '-e', 'DATABASE_URL_FILE=/run/secrets/database_url',
@@ -183,8 +188,11 @@ function Invoke-Admin([string[]] $Arguments, $InputText) {
         '-e', 'VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE=/run/secrets/keycloak_provisioner_secret',
         '--label', "io.vietstar-one.instance=$prefix", '--label', 'io.vietstar-one.role=admin-task',
         $images.images.backend, '/app/vietstar-admin') + $Arguments
-    if ($null -ne $InputText) { $InputText | & docker @runArgs 2>&1 | Out-Host } else { & docker @runArgs 2>&1 | Out-Host }
-    if ($LASTEXITCODE -ne 0) { throw "vietstar-admin $($Arguments[0]) failed (exit $LASTEXITCODE)." }
+    $output = @(if ($null -ne $InputText) { $InputText | & docker @runArgs 2>&1 } else { & docker @runArgs 2>&1 }) | ForEach-Object { "$_" }
+    $exit = $LASTEXITCODE
+    $output | Out-Host
+    if ($exit -ne 0) { throw "vietstar-admin $($Arguments[0]) failed (exit $exit)." }
+    if ($PassThru) { , @($output) }
 }
 
 function Initialize-Garage {
@@ -242,6 +250,9 @@ function Invoke-Remove {
     Write-Host "Removed the candidate's containers, volumes, network and state; the synthetic secrets and image list stay in $stateBase."
 }
 
+# --- Backup and restore verification: candidate/backup.ps1 -------------------------
+. (Join-Path $PSScriptRoot 'candidate/backup.ps1')
+
 switch ($Action) {
     'build' { Invoke-Build }
     'up' { Invoke-Up }
@@ -269,5 +280,7 @@ switch ($Action) {
         if (-not $password) { throw 'Pipe the temporary password on standard input.' }
         Invoke-Admin @('recover-admin', '--username', $Username, '--confirm', '--password-stdin') $password
     }
+    'backup' { $null = Invoke-Backup }
+    'restore-verify' { Invoke-RestoreVerify }
     'remove' { Invoke-Remove }
 }

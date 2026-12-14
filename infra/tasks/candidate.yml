@@ -41,6 +41,16 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/candidate.ps1 bootstrap-admin {{.CLI_ARGS}}
 
+  backup:
+    desc: Back up both databases and the Garage bucket, sealed with the candidate's own synthetic age identity
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 backup
+
+  restore-verify:
+    desc: "Restore a candidate backup into disposable containers and check it (task candidate:restore-verify -- -Path <backup.tar.age>)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 restore-verify {{.CLI_ARGS}}
+
   remove:
     desc: "Delete the candidate's containers, volumes, network and state (task candidate:remove -- -Confirm)"
     cmds:

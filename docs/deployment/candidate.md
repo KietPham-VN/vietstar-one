@@ -38,8 +38,38 @@ task candidate:up        # network, PostgreSQL, Garage, migrations, then everyth
 task candidate:status
 task candidate:logs -- -Service server
 task candidate:stop      # task candidate:start brings it back
+task candidate:backup    # both databases and the bucket, sealed with age
+task candidate:restore-verify -- -Path <backup>.tar.age
 task candidate:remove -- -Confirm
 ```
+
+To run the Playwright suite against it:
+
+```powershell
+$env:E2E_BASE_URL = 'https://candidate.vietstar.test:18443'
+$env:E2E_IGNORE_HTTPS_ERRORS = '1'
+$env:E2E_HOST_RESOLVER_RULES = 'MAP candidate.vietstar.test 127.0.0.1'
+$env:MAILPIT_URL = 'http://127.0.0.1:18026'
+bun run --filter @vietstar/web-ng test:e2e   # with E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD set
+```
+
+## Backup and restore verification
+
+`backup` writes, into a new owner-only directory under `backups/` in the state directory, the application database
+(including the Data Protection keys and the external-identity links) and Keycloak's database (realm, users,
+credentials) as `pg_dump` archives, plus a consistent Garage snapshot (metadata snapshot and data blocks), with a
+manifest of checksums, the latest migration, the realm-as-code checksum and the bucket inventory. It refuses to finish
+when objects change during the run. The directory is sealed with age for the candidate's own synthetic identity
+(`backup-identity.txt` in the state directory, created on first use) and the plaintext copy is removed. The owner's
+backup identity is never read or used.
+
+`restore-verify` opens a backup into the state directory, restores both databases into a disposable PostgreSQL and the
+snapshot into a disposable Garage on an internal network, and checks: the latest migration and the Data Protection
+keys; that the realm exists and is enabled; that every external-identity link names a Keycloak account of the realm
+with the same `vietstar_user_id`; that the candidate's backend image recognises every migration with none pending
+(`vietstar-admin migrate-status`); and that every object's key, size and SHA-256 match. The disposable resources and the
+opened copy are removed afterwards; the candidate is never modified. Restoring into the running candidate is not
+provided: it holds synthetic data only, and DEMO keeps its own restore procedure.
 
 The public host is `candidate.vietstar.test` (a reserved test domain), not `localhost`: in production the server refuses
 loopback origins, `*.localhost` included, and the candidate keeps that rule. No host setting changes: only clients map
