@@ -34,15 +34,29 @@ tasks:
     cmds:
       - bun run build-keycloak-theme
 
-  test:
-    desc: Lint, format check, type check, unit tests (pages, Vietnamese text, form contract, axe) and token contrast
+  lint:
+    desc: Lint (ESLint), format check (Prettier) and type check of the theme
     dir: "{{.THEME_DIR}}"
     deps: [install]
     cmds:
       - bun run lint
       - bun run format:check
       - bun run typecheck
+
+  test:
+    desc: Lint, format check, type check, unit tests (pages, Vietnamese text, form contract, axe) and token contrast
+    dir: "{{.THEME_DIR}}"
+    deps: [install]
+    cmds:
+      - task: lint
       - bun run test
+
+  build:app:
+    desc: Build the theme's Angular application only (ng build; no Java or Maven, unlike theme:build)
+    dir: "{{.THEME_DIR}}"
+    deps: [install]
+    cmds:
+      - bun run build
 
   preview:
     desc: "Start a disposable Keycloak 26.8.2 on 127.0.0.1:28180 with the built JAR and a synthetic realm (task theme:preview -- --optimized for kc.sh build). Stop: task theme:preview:stop"

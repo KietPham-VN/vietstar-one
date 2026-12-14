@@ -1,7 +1,7 @@
 # Helpers for infra/scripts/setup.ps1 (task setup and task doctor) and the
-# Windows bootstrap, so they must also run in Windows PowerShell 5.1. Apart
-# from Invoke-RustLinkProbe they only parse tool output and compare versions,
-# so infra/scripts/tests/setup.tests.ps1 tests them without the tools.
+# Windows bootstrap, so they must also run in Windows PowerShell 5.1. They only
+# parse tool output and compare versions, so
+# infra/scripts/tests/setup.tests.ps1 tests them without the tools.
 
 # One line of the doctor report. Fix is the command that repairs a failed check.
 function New-SetupCheck([string] $Name, [bool] $Ok, [string] $Detail, [string] $Fix = '') {
@@ -40,49 +40,30 @@ function ConvertFrom-MiseMissing([string[]] $Lines) {
     @($Lines | ForEach-Object { "$_".Trim() } | Where-Object { $_ } | ForEach-Object { ($_ -split '\s+')[0] })
 }
 
-# The channel pinned in rust-toolchain.toml.
-function Get-PinnedRustChannel([string] $ToolchainToml) {
-    if ($ToolchainToml -match '(?m)^\s*channel\s*=\s*"([^"]+)"') { return $Matches[1] }
-    throw 'rust-toolchain.toml pins no channel.'
+# The .NET SDK version pinned in global.json (sdk.version).
+function Get-PinnedDotnetSdk([string] $GlobalJson) {
+    if ($GlobalJson -match '"version"\s*:\s*"(\d+\.\d+\.\d+)"') { return $Matches[1] }
+    throw 'global.json pins no SDK version.'
 }
 
-# True when rustup toolchain list names the pinned channel ("1.100.1-x86_64-pc-windows-msvc (active)").
-function Test-RustToolchainListed([string[]] $ToolchainList, [string] $Channel) {
-    $pattern = "^$([regex]::Escape($Channel))(-|\s|$)"
-    @($ToolchainList | Where-Object { "$_".Trim() -match $pattern }).Count -gt 0
+# Judges the output of dotnet --version run in the repository, where global.json
+# selects the SDK (rollForward latestPatch: the pinned feature band, same or a
+# newer patch, e.g. 11.0.101 accepts 11.0.105 but not 11.0.200).
+function Test-DotnetSdk([string] $VersionOutput, [string] $Pinned) {
+    $actual = "$VersionOutput".Trim()
+    if ($actual -notmatch '^(\d+)\.(\d+)\.(\d+)$') {
+        return New-SetupCheck '.NET SDK' $false "SDK $Pinned (global.json) not found" 'task setup (mise installs the pinned SDK)'
+    }
+    $want = $Pinned.Split('.')
+    $sameBand = $Matches[1] -eq $want[0] -and $Matches[2] -eq $want[1] -and [Math]::Floor([int] $Matches[3] / 100) -eq [Math]::Floor([int] $want[2] / 100)
+    if (-not $sameBand -or [int] $Matches[3] -lt [int] $want[2]) {
+        return New-SetupCheck '.NET SDK' $false "$actual does not satisfy $Pinned (global.json)" 'task setup (mise installs the pinned SDK)'
+    }
+    New-SetupCheck '.NET SDK' $true "$actual (global.json pins $Pinned)"
 }
 
 # The oldest mise that understands mise.toml (its min_version), or $null.
 function Get-MiseMinimumVersion([string] $MiseToml) {
     if ($MiseToml -match '(?m)^\s*min_version\s*=\s*"([^"]+)"') { return $Matches[1] }
     $null
-}
-
-# Builds an empty crate with a build script in a temporary directory, the way
-# cargo install (and so mise, for cargo: tools) builds, with the given
-# toolchain. Returns $null when it links, otherwise cargo's output. Catches a
-# missing, wrong-architecture or undiscoverable MSVC linker before a long
-# build fails on it. Unlike the parsers above it runs cargo; it also runs in
-# Windows PowerShell 5.1.
-function Invoke-RustLinkProbe([string] $Toolchain) {
-    if (-not (Get-Command cargo -CommandType Application -ErrorAction SilentlyContinue)) { return 'cargo is not on PATH.' }
-    $dir = Join-Path ([IO.Path]::GetTempPath()) ('vietstar-link-' + [guid]::NewGuid().ToString('n'))
-    New-Item -ItemType Directory -Path (Join-Path $dir 'src') | Out-Null
-    $previous = $env:RUSTUP_TOOLCHAIN
-    try {
-        Set-Content -LiteralPath (Join-Path $dir 'Cargo.toml') -Encoding Ascii -Value @(
-            '[package]', 'name = "vietstar-link-probe"', 'version = "0.0.0"', 'edition = "2021"', '', '[workspace]')
-        Set-Content -LiteralPath (Join-Path $dir 'build.rs') -Encoding Ascii -Value 'fn main() {}'
-        Set-Content -LiteralPath (Join-Path $dir 'src/main.rs') -Encoding Ascii -Value 'fn main() {}'
-        if ($Toolchain) { $env:RUSTUP_TOOLCHAIN = $Toolchain }
-        $ErrorActionPreference = 'Continue'
-        $output = @(& cargo build --quiet --offline --manifest-path (Join-Path $dir 'Cargo.toml') 2>&1 | ForEach-Object { "$_" })
-        if ($LASTEXITCODE -eq 0) { return $null }
-        $text = ($output | Where-Object { $_.Trim() }) -join [Environment]::NewLine
-        if ($text) { $text } else { "cargo build exited with $LASTEXITCODE." }
-    }
-    finally {
-        $env:RUSTUP_TOOLCHAIN = $previous
-        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-    }
 }

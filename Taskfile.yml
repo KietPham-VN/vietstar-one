@@ -33,11 +33,11 @@ tasks:
         platforms: [linux, darwin]
 
   install:
-    desc: Install pinned tools and the locked Bun and Cargo dependencies
+    desc: Install the pinned tools and the locked Bun and NuGet dependencies
     cmds:
       - mise install
       - bun install --frozen-lockfile
-      - cargo fetch --locked
+      - dotnet restore --locked-mode Vietstar.slnx
 
   backup:keygen:
     desc: Create the age identity for backup encryption outside the repository (once; keep an offline copy)
@@ -55,37 +55,41 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/backup-crypt.ps1 open {{.CLI_ARGS}}
 
   dev:web:
-    desc: Start the frontend development server (vp dev, Vite+)
-    dir: apps/web
+    desc: Start the Angular development server (ng serve on http://localhost:4200; proxies the API to the server on :8000)
     cmds:
-      - bun run --bun dev
+      - bun run --filter @vietstar/web dev
 
   dev:server:
-    desc: Start the Rust server with identity on DATABASE_URL or the local database, and Mailpit
+    desc: "Start the .NET server (src/Vietstar.Server) on DATABASE_URL or the local database with Garage; serves the public RPCs. Staff sign-in needs Keycloak: use the candidate stack (task candidate:*) or set VIETSTAR_OIDC_*"
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 server
 
+  dev:worker:
+    desc: Start the PostgreSQL-backed outbox worker (src/Vietstar.Worker)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 worker
+
   iam:bootstrap-admin:
-    desc: Create the first administrator (task iam:bootstrap-admin -- --username <name> --email <address>)
+    desc: "Create the first administrator (task iam:bootstrap-admin -- --username <name> --email <address> [--password-stdin]; a temporary password goes only to Keycloak and needs VIETSTAR_OIDC_AUTHORITY and VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE)"
     interactive: true
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin bootstrap-admin {{.CLI_ARGS}}
 
   iam:recover-admin:
-    desc: Break-glass reset of an administrator (task iam:recover-admin -- --username <name> --confirm)
+    desc: Break-glass reset of an administrator (task iam:recover-admin -- --username <name> --confirm [--password-stdin])
     interactive: true
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin recover-admin {{.CLI_ARGS}}
 
   iam:sync-permissions:
-    desc: Synchronize the permission catalog into the local database
+    desc: Synchronize the permission catalog into the database
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin sync-permissions
 
-  dev:worker:
-    desc: Start the PostgreSQL-backed outbox worker
+  iam:reconcile-keycloak:
+    desc: "Provision every business account at Keycloak and report orphans (needs VIETSTAR_OIDC_AUTHORITY and VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE; --import-legacy-passwords only at an approved cutover)"
     cmds:
-      - pwsh -NoProfile -File infra/scripts/app-database.ps1 worker
+      - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin reconcile-keycloak {{.CLI_ARGS}}
 
   outbox:status:
     desc: Show outbox counts by processing state
@@ -121,36 +125,34 @@ tasks:
   check:
     desc: Quick workspace check (task verify runs every CI gate)
     cmds:
-      - cargo fmt --all -- --check
-      - cargo check --locked --workspace
-      - cargo clippy --locked --workspace --all-targets -- -D warnings
+      - dotnet build Vietstar.slnx -v q
       - buf lint
       - buf build
       - bun run build:web
 
   verify:
-    desc: Run the CI gates locally (Rust, dependency policy, contracts, web, Terraform). PostgreSQL, E2E and infrastructure suites are separate tasks
+    desc: Run the CI gates locally (.NET, dependency advisories, contracts, web, Keycloak theme, Terraform). PostgreSQL, Keycloak, E2E and infrastructure suites are separate tasks
     cmds:
-      - task: verify:rust
+      - task: verify:dotnet
       - task: verify:deps
       - task: verify:contracts
       - task: verify:web
+      - task: verify:theme
       - task: verify:infra
 
-  verify:rust:
-    desc: CI Rust gates, including the postgres-tests feature builds (the tests that need PostgreSQL run in task test:integration and test:security)
+  verify:dotnet:
+    desc: .NET gates without PostgreSQL or Keycloak - whitespace format, build with analyzers and code style as errors (locked restore, NuGet audit), architecture and host tests (task test:integration and test:security need the databases)
+    env:
+      CI: "true" # locked restore, as in CI
     cmds:
-      - cargo fmt --all -- --check
-      - cargo check --locked --workspace
-      - cargo clippy --locked --workspace --all-targets -- -D warnings
-      - cargo test --locked --workspace
-      - cargo clippy --locked -p vietstar-foundation-tests --features postgres-tests --all-targets -- -D warnings
-      - cargo clippy --locked -p vietstar-identity -p vietstar-catalog -p vietstar-transport-grpc --features vietstar-identity/postgres-tests,vietstar-catalog/postgres-tests,vietstar-transport-grpc/postgres-tests --all-targets -- -D warnings
+      - dotnet format whitespace Vietstar.slnx --verify-no-changes
+      - dotnet build Vietstar.slnx -c Release -warnaserror
+      - task: test
 
   verify:deps:
-    desc: Advisory, licence, ban and source policy (deny.toml)
+    desc: Known vulnerabilities in the NuGet packages, direct and transitive (the build also fails on them through NuGet audit). Container images are scanned with Grype in CI
     cmds:
-      - cargo deny --locked check
+      - bun scripts/ci/nuget-audit.ts
 
   verify:contracts:
     desc: Buf lint and build, then check that generated clients are current
@@ -162,13 +164,20 @@ tasks:
       - test -z "$(git status --porcelain -- packages/api-client/src/gen)"
 
   verify:web:
-    desc: Frontend formatting, lint and type checks, unit tests and production build (Vite+)
+    desc: Frontend format, lint and type checks, unit tests, production SSR build with the bundle budget, and the SSR smoke test
     cmds:
       - bun install --frozen-lockfile
       - task: lint:web
-      - bun run --filter @vietstar/web test
+      - task: test:web
       - bun run build:web
       - bun run --filter @vietstar/web check:bundle
+      - bun run --filter @vietstar/web smoke:ssr
+
+  verify:theme:
+    desc: Keycloak theme lint, format and type checks, unit tests and Angular build (task theme:build packages the JAR; it needs Java and Maven)
+    cmds:
+      - task: theme:test
+      - task: theme:build:app
 
   verify:infra:
     desc: Terraform formatting and validation
@@ -182,22 +191,23 @@ tasks:
         cmd: terraform -chdir=infra/terraform/environments/{{.ITEM}} validate
 
   test:
-    desc: Run Rust tests
+    desc: .NET tests that need no database or Keycloak (architecture rules, host composition and settings)
     cmds:
-      - cargo test --locked --workspace
+      - dotnet test --project tests/Vietstar.Architecture.Tests
+      - dotnet test --project tests/Vietstar.Hosts.Tests
 
   test:web:
-    desc: Run frontend tests
+    desc: Frontend unit and component tests (ng test, Vitest)
     cmds:
       - bun run --filter @vietstar/web test
 
   test:integration:
-    desc: Test the application foundation with isolated PostgreSQL test databases
+    desc: Pipeline, migrations, outbox and catalog tests against PostgreSQL (VIETSTAR_TEST_DATABASE_URL, otherwise the local stack's server); each test uses its own disposable database
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 integration
 
   test:security:
-    desc: Run identity, authorization and transport security tests against isolated PostgreSQL databases
+    desc: Identity, authorization, session and transport security tests against PostgreSQL (as test:integration) and a disposable Keycloak container the tests start (Docker)
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
@@ -226,16 +236,14 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/candidate-routing.tests.ps1
 
   test:e2e:
-    desc: Run Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack (Vite, API, Mailpit). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots
+    desc: "Run the Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack, normally the candidate (docs/deployment/candidate.md: E2E_BASE_URL, E2E_IGNORE_HTTPS_ERRORS, E2E_HOST_RESOLVER_RULES, MAILPIT_URL). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots"
     cmds:
       - bun run --filter @vietstar/web test:e2e
 
   check:architecture:
-    desc: Architecture fitness checks (file-size ratchet, crate layers, domain purity, frontend imports, public surface, unused dependencies, duplicates, image pins)
+    desc: Architecture fitness checks (file-size ratchet, frontend imports, public surface, unused .NET dependencies, duplicates, image pins); .NET layering and domain purity are tests/Vietstar.Architecture.Tests
     cmds:
       - bun scripts/fitness/size.ts
-      - bun scripts/fitness/crates.ts
-      - ast-grep scan
       - bun scripts/fitness/imports.ts
       - bun scripts/fitness/surface.ts
       - bun scripts/fitness/duplicates.ts
@@ -254,24 +262,18 @@ tasks:
       - bun test scripts/ci
 
   lint:web:
-    desc: Format check (Oxfmt), lint (Oxlint) and type checks for the frontend and the shared UI library
+    desc: Format check (Oxfmt), lint (ESLint) and type checks for the frontend, and the Keycloak theme's lint, format and type checks
     cmds:
-      # vp check = vp fmt --check + vp lint per package; fmt:check also covers
-      # the root config and the API client manifest. tsc stays the type gate:
-      # the type checks of vp check use tsrs, still a release candidate.
+      # fmt:check (vp fmt) covers the Angular app, the shared packages and the
+      # root configuration; the Keycloak theme keeps its own Prettier setup.
       - bun run fmt:check
-      - bun run --filter @vietstar/ui check
-      - bun run --filter @vietstar/web check
-      - bun run --filter @vietstar/ui typecheck
+      - bun run --filter @vietstar/web lint
       - bun run --filter @vietstar/web typecheck
-
-  rpc:smoke:
-    desc: Verify HTTP health and gRPC-Web through the running frontend proxy
-    cmds:
-      - bun run --filter @vietstar/web smoke:rpc {{.CLI_ARGS}}
+      - task: theme:lint
 
   build:
-    desc: Build production artifacts
+    desc: "Build the production artifacts: the .NET hosts (dotnet publish into artifacts/dotnet/publish) and the Angular SSR build (images: task candidate:build)"
     cmds:
-      - cargo build --locked --workspace --release
+      - for: [Vietstar.Server, Vietstar.Worker, Vietstar.Admin]
+        cmd: dotnet publish src/{{.ITEM}} -c Release
       - bun run build:web

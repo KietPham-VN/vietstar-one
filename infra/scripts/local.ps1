@@ -28,7 +28,9 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $scriptsDir = $PSScriptRoot
 $infra = Join-Path $root 'infra/terraform'
 $local = Join-Path $infra 'environments/local'
-$migrations = Join-Path $root 'crates/database/migrations'
+# The legacy SQLx migrations, byte for byte; the .NET baseline keeps their _sqlx_migrations rows.
+$migrations = Join-Path $root 'src/Vietstar.Migrations/Legacy'
+$efMigrations = Join-Path $root 'src/Vietstar.Migrations/Migrations'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
@@ -436,17 +438,14 @@ try {
         }
         smoke { Test-Stack $state $containers }
         { $_ -in @('migrate', 'migrate-info') } {
-            if (-not $state.ports.value['postgres']) { throw 'SQLx CLI requires a published loopback PostgreSQL port.' }
-            $sqlx = Get-Command sqlx -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $sqlx) {
-                throw 'SQLx CLI (sqlx) is not on PATH. Run mise install (mise.toml pins cargo:sqlx-cli 0.9.1, PostgreSQL only) in a shell with mise activated, or run the task through mise exec -- task ...'
-            }
+            if (-not $state.ports.value['postgres']) { throw 'Migrations need a published loopback PostgreSQL port.' }
             Write-AmbientDatabaseNotice
-            $mode = if ($Action -eq 'migrate') { 'run' } else { 'info' }
-            Write-DatabaseTarget $state $(if ($mode -eq 'run') { 'Migrating' } else { 'Inspecting migrations of' }) $state.postgres.value.database
+            $command = if ($Action -eq 'migrate') { 'migrate' } else { 'migrate-status' }
+            Write-DatabaseTarget $state $(if ($command -eq 'migrate') { 'Migrating' } else { 'Inspecting migrations of' }) $state.postgres.value.database
             $env:DATABASE_URL = $state.credentials.value.database_url
             try {
-                Invoke-Checked $sqlx.Source @('migrate', $mode, '--source', $migrations)
+                # The release migration command (vietstar-admin), built from this checkout.
+                Invoke-Checked dotnet @('run', '--project', (Join-Path $root 'src/Vietstar.Admin'), '--', $command)
             } finally { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue }
         }
         backup {

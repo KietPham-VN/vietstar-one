@@ -1,9 +1,9 @@
 # Windows bootstrap for task setup and task doctor. It runs in Windows
 # PowerShell 5.1, which every Windows 10 and 11 machine has, so a new developer
 # needs only Task (and Git to clone the repository). It installs the missing
-# machine prerequisites with winget, the Rust toolchain pinned in
-# rust-toolchain.toml and the tools pinned in mise.toml (PowerShell 7
-# included), puts the mise shims on the user PATH, then hands over to
+# machine prerequisites with winget and the tools pinned in mise.toml
+# (PowerShell 7 and the .NET SDK included), puts the mise shims on the user
+# PATH, then hands over to
 # infra/scripts/setup.ps1. With -CheckOnly (task doctor) it installs nothing.
 # Arguments are forwarded to setup.ps1: -CheckOnly, -SkipInfra, -SkipBrowsers.
 
@@ -34,66 +34,6 @@ function Update-SessionPath {
     $env:Path = (@($entries | Where-Object { $_ } | Select-Object -Unique) -join ';')
 }
 
-# Rust on Windows links with link.exe from Visual Studio or its Build Tools,
-# built for the machine's own architecture (rustup installs the native host).
-$msvcArch = if (@($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) -contains 'ARM64') { 'arm64' } else { 'x64' }
-$msvcAdd = @('--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended')
-if ($msvcArch -eq 'arm64') { $msvcAdd += @('--add', 'Microsoft.VisualStudio.Component.VC.Tools.ARM64') }
-$vsInstallerDir = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
-
-function Get-VsInstallations([string] $Product = '*') {
-    $vswhere = Join-Path $vsInstallerDir 'vswhere.exe'
-    if (-not (Test-Path -LiteralPath $vswhere)) { return @() }
-    @(& $vswhere -products $Product -property installationPath | Where-Object { $_ })
-}
-
-# Looks for the linker itself: a Visual Studio without the C++ workload, or
-# with x64 tools only on an ARM64 machine, does not count.
-function Test-MsvcTools {
-    foreach ($installation in Get-VsInstallations) {
-        if (Test-Path (Join-Path $installation "VC\Tools\MSVC\*\bin\Host$msvcArch\$msvcArch\link.exe")) { return $true }
-    }
-    $false
-}
-
-# Adds the C++ workload to installed Build Tools, otherwise installs the Build
-# Tools (next to any Visual Studio edition, whose C++ workload has another
-# name). Returns the installer's exit code.
-function Install-MsvcTools {
-    $existing = @(Get-VsInstallations 'Microsoft.VisualStudio.Product.BuildTools') | Select-Object -First 1
-    if ($existing) {
-        Write-Host "Adding the C++ workload ($msvcArch) to the Build Tools in $existing ..."
-        $arguments = @('modify', '--installPath', "`"$existing`"") + $msvcAdd + @('--passive', '--norestart')
-        return (Start-Process -FilePath (Join-Path $vsInstallerDir 'setup.exe') -ArgumentList $arguments -Verb RunAs -Wait -PassThru).ExitCode
-    }
-    & winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --override "--wait --passive --norestart $($msvcAdd -join ' ')" | Out-Host
-    $LASTEXITCODE
-}
-
-# Loads the MSVC developer environment (vcvarsall.bat) of the first
-# installation with a linker into this process. rustc then takes link.exe from
-# PATH (it trusts PATH once VCINSTALLDIR is set) in every child process,
-# including the cargo builds of mise install, where its own Visual Studio
-# discovery failed on a new machine. Returns the installation, or $null.
-function Import-MsvcEnvironment {
-    foreach ($installation in Get-VsInstallations) {
-        $vcvars = Join-Path $installation 'VC\Auxiliary\Build\vcvarsall.bat'
-        $linker = Join-Path $installation "VC\Tools\MSVC\*\bin\Host$msvcArch\$msvcArch\link.exe"
-        if (-not (Test-Path -LiteralPath $vcvars) -or -not (Test-Path $linker)) { continue }
-        # A script file avoids Windows PowerShell's quoting of cmd /c arguments.
-        $script = Join-Path ([IO.Path]::GetTempPath()) ('vietstar-vcvars-' + [guid]::NewGuid().ToString('n') + '.cmd')
-        Set-Content -LiteralPath $script -Encoding Ascii -Value @('@echo off', "call `"$vcvars`" $msvcArch >nul 2>&1 || exit /b 1", 'set')
-        try { $lines = @(& cmd.exe /d /c $script) }
-        finally { Remove-Item -LiteralPath $script -Force -ErrorAction SilentlyContinue }
-        if ($LASTEXITCODE -ne 0 -or -not ($lines -match '^VCINSTALLDIR=')) { continue }
-        foreach ($line in $lines) {
-            if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
-        }
-        return $installation
-    }
-    $null
-}
-
 function Test-MiseVersion {
     if (-not $miseMinimum) { return $true }
     $ErrorActionPreference = 'Continue'
@@ -101,7 +41,7 @@ function Test-MiseVersion {
 }
 
 # mise reads the repository's tool registry entries only from $miseMinimum on;
-# an older one cannot resolve tools such as cargo-deny.
+# an older one cannot resolve every tool pinned there.
 function Update-Mise {
     if (Test-MiseVersion) { return }
     $mise = (Get-Command mise -CommandType Application).Source
@@ -126,11 +66,8 @@ function Invoke-Native([string] $Title, [string] $Executable, [string[]] $Argume
     if ($LASTEXITCODE -ne 0) { throw "$Title failed (exit $LASTEXITCODE). Fix the error above and run task setup again." }
 }
 
-# Order matters: rustup's installer looks for the MSVC tools.
 $prerequisites = @(
     @{ Name = 'Git'; Test = { Test-Command git }; Id = 'Git.Git' },
-    @{ Name = "MSVC C++ build tools ($msvcArch linker)"; Test = { Test-MsvcTools }; Install = { Install-MsvcTools } },
-    @{ Name = 'rustup'; Test = { Test-Command rustup }; Id = 'Rustlang.Rustup' },
     @{ Name = 'mise'; Test = { Test-Command mise }; Id = 'jdx.mise' },
     @{ Name = 'Docker Desktop'; Test = { Test-Command docker }; Id = 'Docker.DockerDesktop' }
 )
@@ -162,11 +99,8 @@ if ($missing.Count) {
     foreach ($item in $missing) {
         Write-Host ''
         Write-Host "==> Install $($item.Name)" -ForegroundColor Cyan
-        if ($item.ContainsKey('Install')) { $code = & $item.Install }
-        else {
-            & winget install --id $item.Id --exact --source winget | Out-Host
-            $code = $LASTEXITCODE
-        }
+        & winget install --id $item.Id --exact --source winget | Out-Host
+        $code = $LASTEXITCODE
         if ($wingetRebootRequired -contains $code) { $rebootNeeded = $true }
         elseif ($wingetAlreadyInstalled -notcontains $code) {
             throw "Installing $($item.Name) failed (exit $code). Install it yourself and run task setup again."
@@ -186,34 +120,6 @@ Push-Location $root
 try {
     if (-not $checkOnly) {
         Update-Mise
-        Write-Host ''
-        Write-Host "==> Load the MSVC build environment ($msvcArch)" -ForegroundColor Cyan
-        $msvcInstallation = Import-MsvcEnvironment
-        if ($msvcInstallation) { Write-Host "Loaded vcvarsall.bat from $msvcInstallation." }
-        else { Write-Host 'No Visual Studio installation could load vcvarsall.bat; rustc has to find the linker itself.' -ForegroundColor Yellow }
-        Invoke-Native 'Install the Rust toolchain pinned in rust-toolchain.toml' rustup @('toolchain', 'install')
-        # Every cargo below, including the cargo install that mise runs for
-        # cargo: tools outside this directory, uses the pinned toolchain rather
-        # than rustup's default, which may be too old to find a newer Visual Studio.
-        $env:RUSTUP_TOOLCHAIN = Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $root 'rust-toolchain.toml') -Raw)
-        Write-Host ''
-        Write-Host "==> Check that cargo can build and link with Rust $env:RUSTUP_TOOLCHAIN" -ForegroundColor Cyan
-        $linkError = Invoke-RustLinkProbe $env:RUSTUP_TOOLCHAIN
-        if ($linkError) {
-            Write-Host $linkError
-            Write-Host ''
-            Write-Host "Diagnostics (machine architecture $msvcArch, VCINSTALLDIR $(if ($env:VCINSTALLDIR) { $env:VCINSTALLDIR } else { 'not set' })):"
-            & rustc -vV 2>&1 | Where-Object { "$_" -match '^(release|host):' } | ForEach-Object { "  rustc $_" } | Out-Host
-            foreach ($installation in Get-VsInstallations) {
-                $found = Test-Path (Join-Path $installation "VC\Tools\MSVC\*\bin\Host$msvcArch\$msvcArch\link.exe")
-                Write-Host "  $installation : link.exe ($msvcArch) $(if ($found) { 'present' } else { 'missing' })"
-            }
-            throw ("Rust cannot link on this machine, so the cargo builds would fail. Open the Visual Studio Installer, choose Modify on your " +
-                "Visual Studio or Build Tools and add 'Desktop development with C++'" +
-                $(if ($msvcArch -eq 'arm64') { " and 'MSVC ARM64 build tools'" } else { '' }) +
-                ', then run task setup again. If it is already there, send the diagnostics above to the maintainers.')
-        }
-        Write-Host 'cargo builds and links.'
         Invoke-Native 'Trust the repository mise.toml' mise @('trust', (Join-Path $root 'mise.toml'))
         Invoke-Native 'Install the tools pinned in mise.toml' mise @('install')
         Invoke-Native 'Refresh the mise shims' mise @('reshim')
