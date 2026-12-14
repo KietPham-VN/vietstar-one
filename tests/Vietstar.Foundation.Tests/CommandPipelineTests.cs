@@ -1,3 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
+using Vietstar.Database;
+using Vietstar.Database.Pipeline;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Foundation.Tests;
@@ -190,5 +193,41 @@ public sealed class CommandPipelineTests : IAsyncLifetime
         Assert.Equal(1, await _host.CountAsync("command_idempotency",
             $"caller_id = '{_alice.Value}' AND key_hash = sha256('key-shape'::bytea) AND fingerprint = sha256(convert_to('[\"{id}\",\"shape\"]', 'UTF8'))"
             + $" AND response = '{{\"id\": \"{id}\", \"name\": \"shape\", \"version\": 1}}'::jsonb AND expires_at - completed_at = interval '24 hours'"));
+    }
+
+    [Fact]
+    public async Task Expired_receipts_can_be_reused_and_cleaned_without_removing_active_receipts()
+    {
+        const string Expire = "UPDATE command_idempotency SET completed_at = clock_timestamp() - interval '2 hours', expires_at = clock_timestamp() - interval '1 hour'";
+        await Create(new CreateItem(Guid.CreateVersion7(), "first", "reusable"));
+        await _host.ExecuteAsync(Expire);
+        // Once its receipt expired the key is free again: different inputs run instead of conflicting.
+        var reused = await Create(new CreateItem(Guid.CreateVersion7(), "second", "reusable"));
+        Assert.Equal("second", reused.Name);
+        var live = await Create(new CreateItem(Guid.CreateVersion7(), "live", "live"));
+        await _host.ExecuteAsync(Expire + " WHERE key_hash = sha256('reusable'::bytea)");
+
+        Assert.Equal(1, await CleanupAsync(1));
+        Assert.Equal(0, await CleanupAsync(1));
+        Assert.Equal(1, await _host.CountAsync("command_idempotency", "key_hash = sha256('live'::bytea)"));
+        Assert.Equal(1, await _host.CountAsync("command_idempotency"));
+        // The live receipt still replays.
+        Assert.Equal(live, await Create(new CreateItem(live.Id, "live", "live")));
+        Assert.Equal(3, _host.Probe.HandlerRuns);
+        foreach (var limit in new[] { 0, ReceiptStore.MaxCleanupBatch + 1 })
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => CleanupAsync(limit));
+        }
+    }
+
+    /// <summary>One cleanup batch in its own transaction, as housekeeping would run it.</summary>
+    private async Task<long> CleanupAsync(int limit)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var session = scope.ServiceProvider.GetRequiredService<DatabaseSession>();
+        await session.BeginAsync(SessionMode.Command, Ct);
+        var removed = await ReceiptStore.CleanupExpiredAsync(session, limit, Ct);
+        await session.CommitAsync();
+        return removed;
     }
 }

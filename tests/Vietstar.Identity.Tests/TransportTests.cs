@@ -1,9 +1,12 @@
 using Grpc.Core;
+using Npgsql;
+using Vietstar.Application;
 using Vietstar.Identity.Domain;
 using SessionKind = Vietstar.Identity.Sessions.SessionKind;
 using UserStatus = Vietstar.Identity.Domain.UserStatus;
 using Vietstar.Identity.Tests.Harness;
 using Vietstar.Identity.V1;
+using Vietstar.Transport.Grpc.Identity;
 using static Vietstar.Identity.Tests.Harness.GrpcClients;
 
 namespace Vietstar.Identity.Tests;
@@ -140,5 +143,132 @@ public sealed class TransportTests
         var auth = new AuthService.AuthServiceClient(grpc.Web);
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(carol), cancellationToken: Ct)));
         Assert.Equal(UserStatus.Disabled, (await h.ViewAsync(carol.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Logout_all_revokes_every_session_of_the_caller_and_only_theirs()
+    {
+        await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
+        using var grpc = new GrpcClients(h);
+        var dana = await h.UserAsync("dana.tran", cancellationToken: Ct);
+        var danaPhone = await h.SignInAsync(dana.Id, dana.Username, SessionKind.Native, Ct);
+        var danaLaptop = await h.SignInAsync(dana.Id, dana.Username, SessionKind.Browser, Ct);
+        var evan = await h.UserAsync("evan.le", cancellationToken: Ct);
+
+        var call = new AuthService.AuthServiceClient(grpc.Web).LogoutAllAsync(new LogoutAllRequest(), grpc.Browser(dana), cancellationToken: Ct);
+        Assert.Equal(3, (await call).RevokedSessions);
+        Assert.Contains("Max-Age=0", (await call.ResponseHeadersAsync).GetValue("set-cookie"), StringComparison.Ordinal);
+        Assert.Equal(3, await h.ScalarAsync<long>(
+            "SELECT count(*) FROM identity_sessions WHERE user_id = $1 AND revoked_at IS NOT NULL AND revoked_reason = 'logout_all'", Ct, dana.Id));
+        var auth = new AuthService.AuthServiceClient(grpc.Web);
+        foreach (var ended in new[] { dana, danaLaptop })
+        {
+            Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(ended), cancellationToken: Ct)));
+        }
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Native).GetCurrentUserAsync(
+            new GetCurrentUserRequest(), Bearer(danaPhone), cancellationToken: Ct)));
+        // Other people's sessions are untouched.
+        Assert.Equal("evan.le", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(evan), cancellationToken: Ct)).User.Username);
+        Assert.Equal("root.admin", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(h.Admin), cancellationToken: Ct)).User.Username);
+        // Over native gRPC there is no cookie to clear; the call still needs a live session.
+        var native = await h.SignInAsync(evan.Id, evan.Username, SessionKind.Native, Ct);
+        var nativeCall = new AuthService.AuthServiceClient(grpc.Native).LogoutAllAsync(new LogoutAllRequest(), Bearer(native), cancellationToken: Ct);
+        Assert.Equal(2, (await nativeCall).RevokedSessions);
+        Assert.Null((await nativeCall.ResponseHeadersAsync).GetValue("set-cookie"));
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Native).LogoutAllAsync(new LogoutAllRequest(), Bearer(native), cancellationToken: Ct)));
+        Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(auth.LogoutAllAsync(new LogoutAllRequest(),
+            Headers(("origin", h.Origin), ("cookie", $"__Host-vietstar_session={h.Admin.Token.Value}")), cancellationToken: Ct)));
+    }
+
+    [Fact]
+    public async Task Permission_catalog_and_grants_are_listed_over_grpc_web()
+    {
+        await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
+        using var grpc = new GrpcClients(h);
+        var permissions = new PermissionService.PermissionServiceClient(grpc.Web);
+        var catalog = await permissions.ListPermissionsAsync(new ListPermissionsRequest(), grpc.Browser(h.Admin), cancellationToken: Ct);
+        Assert.Equal(Permissions.All.Select(static p => p.Code).Order(StringComparer.Ordinal), catalog.Permissions.Select(static p => p.Code));
+        Assert.Equal(Permissions.AuditRead.Description, catalog.Permissions.Single(static p => p.Code == "identity.audit.read").Description);
+
+        var fay = await h.UserAsync("fay.do", cancellationToken: Ct);
+        var expires = DateTimeOffset.UtcNow.AddDays(2);
+        var granted = await h.GrantAsync(fay, Permissions.UsersRead, expires);
+        await h.GrantAsync(fay, Permissions.AuditRead);
+        var request = new ListPermissionGrantsRequest { UserId = fay.Id.ToString() };
+        var grants = (await permissions.ListPermissionGrantsAsync(request, grpc.Browser(h.Admin), cancellationToken: Ct)).Grants;
+        Assert.Equal(["identity.audit.read", "identity.users.read"], grants.Select(static g => g.Code).Order(StringComparer.Ordinal));
+        var usersRead = grants.Single(static g => g.Code == "identity.users.read");
+        Assert.Equal((granted.ToString(), fay.Id.ToString(), ScopeKind.Global), (usersRead.Id, usersRead.UserId, usersRead.Scope.Kind));
+        Assert.Equal(expires.ToUnixTimeSeconds(), usersRead.ExpiresAt.ToDateTimeOffset().ToUnixTimeSeconds());
+        Assert.Null(grants.Single(static g => g.Code == "identity.audit.read").ExpiresAt);
+        // Revoked grants are no longer listed.
+        await permissions.RevokePermissionAsync(new RevokePermissionRequest { GrantId = granted.ToString() }, grpc.Browser(h.Admin), cancellationToken: Ct);
+        Assert.Equal(["identity.audit.read"], (await permissions.ListPermissionGrantsAsync(request, grpc.Browser(h.Admin), cancellationToken: Ct)).Grants.Select(static g => g.Code));
+
+        // Both lists need identity.permissions.read, and a malformed user id is invalid.
+        Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(permissions.ListPermissionsAsync(new ListPermissionsRequest(), grpc.Browser(fay), cancellationToken: Ct)));
+        Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(permissions.ListPermissionGrantsAsync(request, grpc.Browser(fay), cancellationToken: Ct)));
+        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(permissions.ListPermissionGrantsAsync(
+            new ListPermissionGrantsRequest { UserId = "not-a-uuid" }, grpc.Browser(h.Admin), cancellationToken: Ct)));
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(permissions.ListPermissionsAsync(new ListPermissionsRequest(), Headers(("origin", h.Origin)), cancellationToken: Ct)));
+    }
+
+    /// <summary>
+    /// Port of crates/transport-grpc/src/detach.rs: a caller that goes away mid-command does not stop the unit of
+    /// work, because handlers run on the server's lifetime token (<c>Execution</c>), not the call's.
+    /// </summary>
+    [Fact]
+    public async Task A_dropped_request_still_finishes_its_handler()
+    {
+        await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
+        using var grpc = new GrpcClients(h);
+        await using var blocker = new NpgsqlConnection(h.Database.ConnectionString);
+        await blocker.OpenAsync(Ct);
+        await using var hold = await blocker.BeginTransactionAsync(Ct);
+        await using (var exclusive = new NpgsqlCommand("LOCK TABLE identity_roles IN EXCLUSIVE MODE", blocker, hold))
+        {
+            await exclusive.ExecuteNonQueryAsync(Ct);
+        }
+        using var leave = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var call = new RoleService.RoleServiceClient(grpc.Web).CreateRoleAsync(
+            new CreateRoleRequest { Name = "Detached", PermissionCodes = { Permissions.UsersRead.Code } }, grpc.Browser(h.Admin), cancellationToken: leave.Token);
+        // The command is inside its transaction, waiting for the lock, when the browser navigates away.
+        while (await h.ScalarAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", Ct) == 0)
+        {
+            await Task.Delay(20, Ct);
+        }
+        await leave.CancelAsync();
+        Assert.Equal(StatusCode.Cancelled, await CodeAsync(call));
+        await hold.CommitAsync(Ct);
+
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Detached'", Ct) == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, Ct);
+        }
+        Assert.Equal(1, await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Detached' AND deleted_at IS NULL", Ct));
+        Assert.Equal(1, await h.ScalarAsync<long>("SELECT count(*) FROM audit_records WHERE action = 'identity.role.created'", Ct));
+    }
+
+    [Fact]
+    public void Scopes_round_trip_and_reject_malformed_input()
+    {
+        var id = Guid.CreateVersion7();
+        foreach (var value in new[] { AccessScope.Global, AccessScope.Branch(id), AccessScope.Warehouse(id), Scopes.Resource("repair.work_order", id) })
+        {
+            Assert.Equal(value, IdentityProto.ParseScope(IdentityProto.Scope(value)));
+        }
+        foreach (var invalid in new Scope?[]
+        {
+            null,
+            new Scope(),
+            new Scope { Kind = ScopeKind.Global, ResourceId = id.ToString() },
+            new Scope { Kind = ScopeKind.Branch, ResourceId = "not-a-uuid" },
+            new Scope { Kind = (ScopeKind)99 },
+            new Scope { Kind = ScopeKind.Resource, ResourceId = id.ToString(), ResourceType = "Repair" },
+        })
+        {
+            Assert.Equal(StatusCode.InvalidArgument, Assert.Throws<RpcException>(() => IdentityProto.ParseScope(invalid)).StatusCode);
+        }
     }
 }

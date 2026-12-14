@@ -1,16 +1,23 @@
+using System.Text.Json.Serialization;
 using Npgsql;
 using NpgsqlTypes;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Views;
 
-/// <summary>A user account as returned by the API and stored in idempotency receipts (snake_case JSON).</summary>
+/// <summary>
+/// A user account as returned by the API and stored in idempotency receipts (snake_case JSON, timestamps in
+/// chrono's RFC 3339 form, so receipts written by either implementation replay in the other).
+/// </summary>
 public sealed record UserView(
-    Guid Id, string Username, string Email, string DisplayName, UserStatus Status, long Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    Guid Id, string Username, string Email, string DisplayName, UserStatus Status, long Version,
+    [property: JsonConverter(typeof(Rfc3339Converter))] DateTimeOffset CreatedAt,
+    [property: JsonConverter(typeof(Rfc3339Converter))] DateTimeOffset UpdatedAt);
 
 /// <summary>A role; <see cref="PermissionCodes"/> are sorted by code. Stored in receipts.</summary>
 public sealed record RoleView(Guid Id, string Name, string Description, bool System, long Version, IReadOnlyList<string> PermissionCodes);
