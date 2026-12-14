@@ -174,6 +174,19 @@ function Wait-Healthy([string[]] $Names, [int] $Seconds = 180) {
     }
 }
 
+# Keycloak reports healthy once it listens, then creates its schema and imports
+# the realm while answering 503: wait until the realm serves its discovery document.
+function Wait-Realm([int] $Seconds = 180) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    $probe = "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /auth/realms/$realm/.well-known/openid-configuration HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && head -1 <&3"
+    while ($true) {
+        $line = & docker @dockerArgs container exec "$prefix-keycloak" bash -c $probe 2>$null
+        if ("$line" -match '^HTTP/\S+ 200') { return }
+        if ([DateTime]::UtcNow -gt $deadline) { throw "Keycloak did not serve the $realm realm ($line). See task candidate:logs -- -Service keycloak." }
+        Start-Sleep -Seconds 2
+    }
+}
+
 # Runs vietstar-admin in a throwaway container on the candidate network with
 # the worker's credential files; standard input is passed through.
 # -Network and -SecretsDirectory point it at a disposable restored database instead.
@@ -233,6 +246,7 @@ function Invoke-Up {
     Write-Host 'Applying the full configuration ...'
     Invoke-Apply
     Wait-Healthy @($services | ForEach-Object { "$prefix-$_" }) 300
+    Wait-Realm
     Write-Host "Candidate ready at $publicUrl (map $publicHost to 127.0.0.1 in the client; internal CA). Test mailbox: http://127.0.0.1:18026."
 }
 
@@ -265,10 +279,12 @@ switch ($Action) {
         if ($Service -notin $services) { throw "Pass -Service, one of: $($services -join ', ')." }
         Invoke-Docker logs --tail 200 "$prefix-$Service" | Out-Host
     }
-    'stop' { Invoke-Docker stop @($services | ForEach-Object { "$prefix-$_" }) "$prefix-app" | Out-Null }
+    # Splatted: a nested array would reach docker as one space-joined argument.
+    'stop' { $names = @('stop') + @($services | ForEach-Object { "$prefix-$_" }) + "$prefix-app"; Invoke-Docker @names | Out-Null }
     'start' {
-        Invoke-Docker start "$prefix-app" @($services | ForEach-Object { "$prefix-$_" }) | Out-Null
+        $names = @('start', "$prefix-app") + @($services | ForEach-Object { "$prefix-$_" }); Invoke-Docker @names | Out-Null
         Wait-Healthy @($services | ForEach-Object { "$prefix-$_" }) 300
+        Wait-Realm
     }
     'bootstrap-admin' {
         if (-not $Username -or -not $Email) { throw 'Pass -Username and -Email; the temporary password is read from standard input.' }
