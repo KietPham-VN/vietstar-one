@@ -38,6 +38,9 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M7 | Defects found on the candidate and fixed with regression tests: OIDC redirect URI built from the internal host (PAR rejected); concurrent provisioning of one user (409, then a link race); SSR API calls without Origin (public pages 503); sign-out form posts with `Origin: null` (no-referrer) | ea44124, 9440af9, 28556ba, 86c952b |
 | 2026-12-14 | M7 | Playwright suite on the candidate: 32/32 with axe WCAG 2.1 AA (OIDC sign-in, sign-out, multi-tab expiry, activation mail through Mailpit, photo upload to Garage, PBAC revocation). Defects fixed: tag contrast, accessible names, skip links leaving the page, slug lagging the name, sign-out re-signing other tabs in (security), concurrent tab sign-ins crossing, `/login?error` loop | fd45f75, a76a454, 1fdabad, faddea1, f1761a4, 784f66c |
 | 2026-12-14 | M7 | Candidate backup (both databases, Garage snapshot, age with a candidate-only identity) and restore verification in disposable containers (migration, Data Protection keys, realm, 27/27 identity links ↔ Keycloak accounts, schema compatibility, 20 objects by SHA-256): 5.8 s and 7.6 s | a9a7131 |
+| 2026-12-14 | M7 | Outage drills on the candidate. Keycloak stopped: storefront, readiness and robots/sitemap stay 200; open staff sessions keep working until the access token is due (300 s), then fail closed with UNAVAILABLE and no data; recovery without restarts. Defect fixed: a sign-in started during the outage answered 500, now `/login?error=provider_unavailable` with an explanation and no automatic retry. PostgreSQL stopped: public pages 503 (as legacy), staff fail closed, worker retries every ~3 s, recovery without restarts | da97fdd |
+| 2026-12-14 | M7 | PostgreSQL 18.7 evaluation on a separate disposable instance: all 289 .NET tests pass; the candidate backup restores identically on 17.12 and 18.7 (migration, 27/27 links, schema, 20 objects) and Keycloak 26.8.2 starts on the restored database and serves the realm. No real database upgraded | 4fd2018 |
+| 2026-12-14 | M7 | Revocation timing (Playwright, 5 runs on the candidate): disabling a signed-in user, request refused 209-484 ms after the click (median 344, includes the admin's UI round trip; server-side it is the same transaction); signing out at Keycloak, back-channel logout ends the application session in 234-1093 ms (median 563). Full suite 34/34 | 1a16981 |
 
 ## Decisions
 
@@ -111,9 +114,6 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 
 ## Pending / next action
 
-- M7 (remaining): failure drills on the candidate (Keycloak and PostgreSQL stopped: public storefront keeps serving,
-  staff access fails closed), PostgreSQL 18 evaluation on a separate instance, back-channel logout and disable timing
-  measured end to end (the E2E run recorded `idp_logout` revocations; no latency figure yet).
 - M8: security and parity verification, benchmarks, legacy removal after parity, runbooks.
-- Owner decisions: production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
+- Owner decisions: moving the pinned PostgreSQL from 17.12 to 18.7 (evaluated, not applied); production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
   supplied in production; the candidate needs client-side host mapping.
