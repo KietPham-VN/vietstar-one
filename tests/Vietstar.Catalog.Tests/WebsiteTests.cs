@@ -1,6 +1,7 @@
 using System.Net;
 using Vietstar.Catalog.Domain;
 using Vietstar.Catalog.Features.CreateProduct;
+using Vietstar.Catalog.Features.UpdateSiteContact;
 using Vietstar.Catalog.Tests.Support;
 using Vietstar.Catalog.Views;
 using Vietstar.Hosting;
@@ -141,6 +142,42 @@ public sealed class WebsiteTests
     }
 
     [Fact]
+    public async Task the_catalog_revision_changes_with_every_public_change_and_is_internal()
+    {
+        await using var host = await CatalogHost.StartAsync(listen: true, publicUrl: "https://vietstar.example/");
+        using var http = new HttpClient { BaseAddress = host.HttpAddress };
+        var seen = new List<string>();
+        async Task<string> Revision()
+        {
+            using var response = await http.GetAsync(new Uri(WebsiteEndpoints.RevisionRoute, UriKind.Relative), TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("no-store", string.Join(", ", response.Headers.NonValidated["Cache-Control"]));
+            var value = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            Assert.DoesNotContain(value, seen);
+            seen.Add(value);
+            return value;
+        }
+
+        var empty = await Revision();
+        Assert.Equal(empty, await http.GetStringAsync(new Uri(WebsiteEndpoints.RevisionRoute, UriKind.Relative), TestContext.Current.CancellationToken));
+        var product = await host.CreateAsync("revision-grinder");
+        await Revision();
+        product = await host.UploadAsync(product, "");
+        await Revision();
+        product = await host.TransitionAsync(product, Transition.Publish);
+        await Revision();
+        await host.TransitionAsync(product, Transition.Archive);
+        await Revision();
+        await host.SendAsync<SiteContactView>(new UpdateSiteContact(0, new SiteContact { CompanyName = "Vietstar" }), host.Admin);
+        await Revision();
+
+        // Caddy forwards every request with X-Forwarded-For: through the edge the revision does not exist.
+        using var forwarded = new HttpRequestMessage(HttpMethod.Get, new Uri(WebsiteEndpoints.RevisionRoute, UriKind.Relative));
+        forwarded.Headers.Add("X-Forwarded-For", "203.0.113.7");
+        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(forwarded, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task sitemaps_are_unavailable_without_the_database()
     {
         await using var host = await CatalogHost.StartAsync(listen: true, services: CatalogHost.WithoutDatabase);
@@ -148,6 +185,7 @@ public sealed class WebsiteTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.GetAsync(new Uri("/sitemap.xml", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.GetAsync(new Uri("/sitemaps/pages.xml", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.GetAsync(new Uri("/sitemaps/products-1.xml", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.GetAsync(new Uri(WebsiteEndpoints.RevisionRoute, UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
         // robots.txt needs no database.
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(new Uri("/robots.txt", UriKind.Relative), TestContext.Current.CancellationToken)).StatusCode);
     }

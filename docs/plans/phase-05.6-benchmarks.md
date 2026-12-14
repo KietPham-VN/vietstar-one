@@ -38,8 +38,9 @@ Not like for like:
 - **The front is a ceiling.** Both Caddy containers peaked at their 0.25 CPU limit; the p95 of about 80–100 ms in
   every fast phase, in both stacks, is the front, so the fastest legacy numbers understate legacy.
 
-Regressions to weigh before cutover: API calls that check the session are 1.6–5 times slower at the median
-(GetCurrentUser 12 → 19–58 ms) with 23–37 % less throughput; public pages are an order of magnitude slower; a
+Regressions found by this first run (both fixed since: see "After the performance work" below): API calls that
+check the session were 1.6–5 times slower at the median (GetCurrentUser 12 → 19–58 ms) with 23–37 % less
+throughput; public pages were an order of magnitude slower. Not fixed, inherent to the OIDC flow: a
 sign-in takes 100–700 ms instead of 25–100 ms. The DEMO load (a few staff users and visitors) is far below every
 measured throughput; none of these phases produced an error on the candidate.
 
@@ -50,6 +51,38 @@ Other latencies on the candidate:
 - Logout propagation: an account disabled in the application is refused on the next request, 209–484 ms after the
   click (median 344); a sign-out at Keycloak reaches the application by back-channel logout in 234–1093 ms (median
   563), 5 runs each.
+
+## After the performance work (2026-12-15)
+
+The owner asked for the public pages and the session-checked calls to be improved before the cutover. Two changes:
+
+- **Page cache in the web renderer** (`apps/web/src/page-cache.ts`). Rendering a page costs about 20 ms of CPU; the
+  API calls behind it about 3 ms. The renderer now keeps rendered pages per address and catalog revision. The
+  revision (`GetPublicRevision`: product count, the sum of product versions and the site settings' version) is read
+  from the backend's internal `/internal/catalog-revision` after each request arrives, one read shared by the
+  requests waiting for it, so a page is never older than the last committed catalog change: an archived product is
+  gone on the next load, as with the Rust server. Caddy never routes that path to the backend, and the backend
+  refuses it when it carries X-Forwarded-For.
+- **Prepared statements** (`DatabaseOptions.MaxAutoPrepare`, 128 per connection, after two uses). sqlx prepared
+  every statement for the Rust server; Npgsql parsed and planned the session check and the PBAC queries again on
+  every request. PostgreSQL's peak CPU under GetCurrentUser fell from 211 % to 93 %.
+
+Same machine and front, candidate only (`bench-perf-2.json`, `bench-perf-listusers.json`); the legacy column is the
+run above. p50 / p95 / p99 in milliseconds, then requests per second.
+
+| Phase | Legacy | Candidate before | Candidate after |
+| --- | --- | --- | --- |
+| Page `/`, c8 | 5 / 73 / 79, 550/s | 237 / 378 / 736, 31.6/s | 7.3 / 57 / 66, 567/s |
+| Page `/products`, c8 | 5 / 74 / 80, 553/s | 200 / 287 / 317, 39.5/s | 7.5 / 59 / 69, 551/s |
+| Page `/contact`, c8 | — | — | 7.2 / 57 / 66, 585/s |
+| GetCurrentUser, c16 | 12 / 85 / 96, 482/s | 58 / 97 / 119, 305/s | 9.8 / 84 / 95, 520/s |
+| ListUsers, c16 | 14 / 86 / 97, 453/s | 70 / 98 / 114, 287/s | 11.8 / 85 / 95, 468/s |
+| ListPublishedProducts, c16 | 8 / 83 / 93, 605/s | 14 / 91 / 99, 406/s | 7.2 / 82 / 91, 659/s |
+| `/healthz` at the edge, c8 | — | — | 1.6 / 62 / 75, 1449/s |
+
+The pages and calls are now bound by the front (both Caddy containers at their 0.25 CPU limit, as `/healthz`
+shows), as the legacy ones were. The web renderer peaked at 62 % of one CPU and 99 MiB during the page phases (178
+MiB before). Sign-in is unchanged.
 
 ## Memory and CPU
 
@@ -71,9 +104,9 @@ Totals leave out the test mailbox and the TLS front, which DEMO does not run (Ta
 Keycloak is most of the difference: a JVM at about 500 MiB idle. Its 768 MiB limit is the tested configuration
 (peak 588 MiB under concurrent sign-ins); it is not lowered.
 
-**Resource budget: owner decision.** DEMO's approved limits total 1808 MiB. The candidate's tested limits total
-2896 MiB (+1088 MiB: Keycloak 768, web 256, worker +64), and the measured peak is 1152 MiB. The DEMO budget is not
-changed by this branch: cutover needs the owner's approval of the new limits (`docs/deployment/cutover.md`).
+**Resource budget: approved on 2026-12-15.** DEMO's limits totalled 1808 MiB. The candidate's tested limits total
+2896 MiB (+1088 MiB: Keycloak 768, web 256, worker +64), and the measured peak is 1152 MiB. The owner approved
+2896 MiB for the cutover, after the performance work above (`docs/deployment/cutover.md`).
 
 ## Startup, stop and images
 

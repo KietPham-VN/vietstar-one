@@ -61,8 +61,8 @@ Angular Material, PrimeNG, Taiga, Spartan, TanStack Table, AG Grid, NgRx, and pr
   and used, the Rust release's `migrate-status` was clean, its server and worker started and the administrator
   signed in with the pre-cutover password. Accounts created after cutover have no local password hash, so they
   cannot sign in to a rolled-back Rust release, and passwords changed at Keycloak are not copied back.
-- The application is correct under load but slower and heavier than the Rust release
-  (`docs/plans/phase-05.6-benchmarks.md`): about 818 MiB idle against 216 MiB, mostly Keycloak; session-checked
-  calls 1.6-5 times slower at the median; public pages rendered by Angular SSR at under a tenth of the Rust
-  server's throughput. The DEMO budget (1808 MiB of limits, 2896 MiB tested for this stack) is an owner decision,
-  never raised silently.
+- The application is heavier than the Rust release (`docs/plans/phase-05.6-benchmarks.md`): about 818 MiB idle
+  against 216 MiB, mostly Keycloak, and a sign-in is the whole OIDC flow (100-700 ms instead of 25-100 ms). The
+  first measurement also found it slower; since then the web renderer keeps rendered public pages per catalog
+  revision and Npgsql prepares repeated statements, and public pages and session-checked calls match or exceed the
+  Rust release's throughput. The owner approved the 2896 MiB DEMO budget on 2026-12-15 (it was 1808 MiB).

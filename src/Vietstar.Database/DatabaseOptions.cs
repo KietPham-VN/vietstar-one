@@ -20,6 +20,9 @@ public sealed record DatabaseOptions
 
     public string ApplicationName { get; init; } = "vietstar";
 
+    /// <summary>Prepared statements kept per connection (0 turns automatic preparation off).</summary>
+    public int MaxAutoPrepare { get; init; } = 128;
+
     /// <summary>Builds the Npgsql connection string with the legacy session limits applied to every connection.</summary>
     public string ConnectionString()
     {
@@ -27,6 +30,10 @@ public sealed record DatabaseOptions
         builder.MaxPoolSize = MaxPoolSize;
         builder.Timeout = (int)Math.Ceiling(AcquireTimeout.TotalSeconds);
         builder.ApplicationName ??= ApplicationName;
+        // Statements run more than once are prepared once per connection, as sqlx did for the Rust server: the
+        // session check and the PBAC queries of every request are parsed and planned once, not on every call.
+        builder.MaxAutoPrepare = MaxAutoPrepare;
+        builder.AutoPrepareMinUsages = 2;
         builder.Options = string.Join(' ',
             $"-c statement_timeout={(long)StatementTimeout.TotalMilliseconds}",
             $"-c lock_timeout={(long)LockTimeout.TotalMilliseconds}",

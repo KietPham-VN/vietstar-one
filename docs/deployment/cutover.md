@@ -18,6 +18,18 @@ cutover, DEMO keeps running the published Rust release images by digest (`enviro
 | PostgreSQL | Stay on 17.12 (the tested default), or move to 18.7 as a separate change | restore-verify and the full test suite on 18.7 |
 | Keycloak administration | No master-realm administrator (default), or one for the admin console | — |
 
+### Decided on 2026-12-15
+
+- **Accounts: reset.** `reconcile-keycloak` runs without `--import-legacy-passwords`; every active account gets a
+  set-password email.
+- **Resource budget: 2896 MiB approved, performance first.** The public pages and the session-checked calls are
+  improved and measured again before the cutover.
+- **Credentials and images: approved.** The four Keycloak/BFF credential names go into `infra/config/secrets.json`;
+  the owner enters their values in Doppler. The release workflow publishes the three images to GHCR.
+- **PostgreSQL: 18.7 first**, as its own change, before the cutover.
+- **Keycloak administration:** no master-realm administrator (the default).
+- **Go ahead:** after the performance work and the PostgreSQL change, through the cutover pull request below.
+
 ## Prepared change, not yet written
 
 `environments/demo` still describes the Rust stack (`modules/application`). The cutover change switches it to the
@@ -36,9 +48,9 @@ Terraform operator for DEMO's state. `environments/candidate` is the tested temp
 4. **Migrate.** `vietstar-admin migrate` from the new backend image: it adopts the 11 SQLx migrations (versions and
    SHA-384 checksums must match) and applies the two EF migrations. `vietstar-admin migrate-status` must show nothing
    pending or unknown. Then `vietstar-admin sync-permissions`.
-5. **Accounts.** `vietstar-admin reconcile-keycloak --import-legacy-passwords`, or without the flag for a reset, as
-   decided. It prints how many accounts were provisioned and how many kept their password; it must report 0 failed.
-   Run it again until it does; it is idempotent.
+5. **Accounts.** `vietstar-admin reconcile-keycloak` (a reset, as decided; `--import-legacy-passwords` would keep
+   them). It prints how many accounts were provisioned; it must report 0 failed. Run it again until it does; it is
+   idempotent.
 6. **Verify.** `task demo:smoke`; sign in as an administrator through Tailscale; open the storefront pages; upload a
    photograph; disable a test account and see its open session refused; sign out and back in.
 7. **Announce** that users sign in again; with the reset option, that a set-password email is on its way.
