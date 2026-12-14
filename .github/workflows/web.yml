@@ -1,9 +1,9 @@
-# The Angular 22 and NG-ZORRO web candidate (apps/web-ng): lint (type-aware,
-# template accessibility, import boundaries), type checks, unit and component
-# tests, the production SSR build with the bundle budget, the SSR smoke test,
-# then the web image with a vulnerability scan and an SBOM. Called by ci.yml
-# when the change detection plans the web-angular job.
-name: web-angular
+# The Angular 22 and NG-ZORRO frontend (apps/web): format check, lint
+# (type-aware, template accessibility, import boundaries), type checks, unit
+# and component tests, the production SSR build with the bundle budget, the
+# SSR smoke test, then the web image with a vulnerability scan and an SBOM.
+# Called by ci.yml when the change detection plans the web job.
+name: web
 
 on:
   workflow_call:
@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  web-angular:
+  web:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: apps/web-ng
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -28,6 +28,9 @@ jobs:
           install_args: bun node
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
+        working-directory: .
+      - name: Format check (Oxfmt through vp fmt; the app, the shared packages and the root configuration)
+        run: bun run fmt:check
         working-directory: .
       - run: bun run lint
       - run: bun run typecheck

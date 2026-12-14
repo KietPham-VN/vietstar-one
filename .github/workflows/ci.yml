@@ -22,15 +22,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  CARGO_INCREMENTAL: "0"
-  # Cache keys for target/: Cargo 1.100 stores artifacts as
-  # target/debug/build/<crate>/<hash>/, which Swatinem/rust-cache 2.9 does not
-  # recognise (it pruned them and every run rebuilt ~180 crates). rust-cache
-  # now keeps only ~/.cargo; target/ is cached whole and saved from main when
-  # the dependency set changes. Cargo's fingerprints decide what is reused.
-  TARGET_CACHE_VERSION: v1
-
 jobs:
   changes:
     name: Detect changes
@@ -57,8 +48,9 @@ jobs:
         run: bun scripts/ci/changes.ts --github
 
   architecture:
-    # File sizes, crate layers, domain purity, imports, public surface,
-    # dependencies, duplicates and image pins (task check:architecture).
+    # File sizes, frontend imports, public surface, unused .NET dependencies,
+    # duplicates and image pins (task check:architecture). .NET layering and
+    # domain purity are architecture tests in the dotnet job.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'architecture')
     runs-on: ubuntu-24.04
@@ -70,7 +62,7 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: bun ast-grep task
+          install_args: bun task
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: task check:architecture
 
@@ -109,67 +101,10 @@ jobs:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: task test:ci
 
-  rust:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'rust')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:17.12-alpine3.24
-        env:
-          POSTGRES_PASSWORD: foundation-ci-${{ github.run_id }}
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 3s
-          --health-timeout 3s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install # the version pinned in rust-toolchain.toml
-      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
-        with:
-          version: 2026.12.0
-          install_args: protoc bun task grpcurl github:fullstorydev/grpcui
-          cache_save: ${{ github.ref == 'refs/heads/main' }}
-      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
-        with:
-          cache-targets: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Restore build artifacts
-        id: target-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: target-${{ env.TARGET_CACHE_VERSION }}-rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: target-${{ env.TARGET_CACHE_VERSION }}-rust-${{ runner.os }}-
-      - run: cargo fmt --all -- --check
-      # One feature set for every step, so dependencies compile once per mode.
-      # The postgres-tests features only enable test targets.
-      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - name: Check the default feature set as well
-        run: cargo check --locked --workspace --all-targets
-      - name: Unit tests and PostgreSQL integration tests (foundation, identity, catalog, authorization, transport security)
-        env:
-          DATABASE_URL: postgres://postgres:foundation-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
-        run: cargo test --locked --workspace --all-features
-      - name: Verify gRPC-Web, native diagnostics and HTTP
-        run: bash scripts/ci/grpc-smoke.sh
-      - name: Save build artifacts
-        if: github.ref == 'refs/heads/main' && steps.target-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: ${{ steps.target-cache.outputs.cache-primary-key }}
-
   dotnet:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'dotnet')
-    # The .NET migration candidate's build, tests and image (reusable workflow).
+    # The .NET backend's build, tests and image (reusable workflow).
     uses: ./.github/workflows/dotnet.yml
 
   keycloak-theme:
@@ -178,160 +113,66 @@ jobs:
     # The Keycloak theme's checks and the Keycloak image (reusable workflow).
     uses: ./.github/workflows/keycloak-theme.yml
 
-  web-angular:
+  web:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'web-angular')
-    # The Angular web candidate's checks and the web image (reusable workflow).
-    uses: ./.github/workflows/web-angular.yml
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'web')
+    # The Angular frontend's checks and the web image (reusable workflow).
+    uses: ./.github/workflows/web.yml
 
   supply-chain:
-    # RustSec advisories, licence allow-list, bans and sources (deny.toml).
+    # Known vulnerabilities in the NuGet packages, direct and transitive
+    # (task verify:deps). The build fails on them too (NuGet audit); this job
+    # also runs on the weekly schedule, so a new advisory surfaces without a
+    # code change. Images are scanned with Grype in their own jobs.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'supply-chain')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: dotnet bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: dotnet restore Vietstar.slnx # locked (CI=true)
+      - run: bun scripts/ci/nuget-audit.ts
+
+  contracts:
+    # Buf lint and build, and the generated TypeScript client must be current.
+    # The C# services are generated in the dotnet job's build.
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'contracts')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - run: rustup toolchain install # the version pinned in rust-toolchain.toml
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: cargo-deny # exact version pinned in mise.toml
+          install_args: bun buf
           cache_save: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo deny --locked check
-
-  contracts-and-web:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'contracts-and-web')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
-        with:
-          version: 2026.12.0
-          # node: Vitest runs on Node (jsdom needs undici); Bun installs and builds.
-          install_args: bun node buf
-          cache_save: ${{ github.ref == 'refs/heads/main' }}
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile # protoc-gen-es
       - run: buf lint
       - run: buf build
       - run: buf generate
       - run: git diff --exit-code -- packages/api-client/src/gen
-      - name: Format and lint (Vite+ vp check, Oxfmt and Oxlint)
-        run: |
-          bun run fmt:check
-          bun run --filter @vietstar/ui check
-          bun run --filter @vietstar/web check
-      - run: bun run --filter @vietstar/ui typecheck
-      - run: bun run --filter @vietstar/web test # vp test (Vitest)
-      - run: bun run build:web # tsc -b, then vp build (Rolldown)
-      - run: bun run --filter @vietstar/web check:bundle # initial JavaScript budget, no staff code on the public entry
+      - name: No new generated files
+        run: test -z "$(git status --porcelain -- packages/api-client/src/gen)"
 
   web-e2e:
-    # Browser flows, WCAG 2.1 AA (axe) and design-system checks against the
-    # real server, a disposable PostgreSQL database, Garage and Mailpit.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'web-e2e')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:17.12-alpine3.24
-        env:
-          POSTGRES_PASSWORD: e2e-ci-${{ github.run_id }}
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 3s
-          --health-timeout 3s
-          --health-retries 10
-      mailpit:
-        image: axllent/mailpit:v1.34.1
-        ports:
-          - 1025/tcp
-          - 8025/tcp
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install # the version pinned in rust-toolchain.toml
-      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
-        with:
-          version: 2026.12.0
-          # node: Playwright runs on the Node version mise pins.
-          install_args: protoc bun node
-          cache_save: ${{ github.ref == 'refs/heads/main' }}
-      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
-        with:
-          cache-targets: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Restore build artifacts
-        id: target-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: target-${{ env.TARGET_CACHE_VERSION }}-e2e-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: target-${{ env.TARGET_CACHE_VERSION }}-e2e-${{ runner.os }}-
-      - run: bun install --frozen-lockfile
-      - name: Build the server and admin tool while Chromium installs
-        shell: bash
-        run: |
-          # The browser install is mostly apt and downloads; the build is CPU.
-          bun x playwright install --with-deps chromium > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
-          install_pid=$!
-          cargo build --locked -p vietstar-server -p vietstar-admin
-          if ! wait "$install_pid"; then
-            cat "$RUNNER_TEMP/playwright-install.log"
-            exit 1
-          fi
-          tail -n 3 "$RUNNER_TEMP/playwright-install.log"
-      - name: Save build artifacts
-        if: github.ref == 'refs/heads/main' && steps.target-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: ${{ steps.target-cache.outputs.cache-primary-key }}
-      - name: Apply migrations with the release migration command
-        # The production path (audit defect D17): vietstar-admin migrate records
-        # every migration in _sqlx_migrations; a second run applies nothing and
-        # migrate-status must accept the result.
-        shell: bash
-        env:
-          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
-        run: |
-          target/debug/vietstar-admin migrate
-          target/debug/vietstar-admin migrate | tee "$RUNNER_TEMP/migrate-again.log"
-          grep -q '^migrations: 0 applied now' "$RUNNER_TEMP/migrate-again.log"
-          target/debug/vietstar-admin migrate-status
-      - name: Start a disposable Garage bucket for product photographs
-        run: bash scripts/ci/garage-bucket.sh
-      - name: Bootstrap the E2E administrator and run the browser suite
-        env:
-          DATABASE_URL: postgres://postgres:e2e-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
-          MAILPIT_URL: http://127.0.0.1:${{ job.services.mailpit.ports['8025'] }}
-          VIETSTAR_SMTP_URL: smtp://127.0.0.1:${{ job.services.mailpit.ports['1025'] }}
-          VIETSTAR_MAIL_FROM: Vietstar One <no-reply@vietstar.test>
-          VIETSTAR_APP_BASE_URL: http://localhost:5173
-          E2E_ADMIN_IDENTIFIER: e2e.admin
-        run: bash scripts/ci/e2e.sh
-      - name: Keep failure screenshots
-        # Screenshots and page snapshots only: traces would contain the
-        # run's administrator password and session cookie.
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-failures-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            apps/web/e2e/test-results/**/*.png
-            apps/web/e2e/test-results/**/error-context.md
-          retention-days: 14
-          if-no-files-found: ignore
+    # Playwright, axe and design-system checks against the backend, web and
+    # Keycloak images of this commit on the candidate stack (reusable workflow).
+    uses: ./.github/workflows/web-e2e.yml
 
   infrastructure:
     needs: changes
@@ -345,7 +186,9 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: terraform task bun age
+          # dotnet: the backup check migrates the local database with
+          # task db:migrate (vietstar-admin, built from this commit).
+          install_args: terraform task bun age dotnet
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - name: Check formatting
         run: terraform fmt -check -recursive infra/terraform
@@ -385,7 +228,7 @@ jobs:
         run: |
           task infra:up
           task infra:smoke
-      - name: Back up and verify restores into disposable resources
+      - name: Migrate with the release command, back up and verify restores into disposable resources
         run: bash scripts/ci/backup-restore.sh
       - name: Verify no Terraform drift
         env:
@@ -435,7 +278,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, rust, dotnet, keycloak-theme, web-angular, supply-chain, contracts-and-web, web-e2e, infrastructure, windows-scripts]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, contracts, web-e2e, infrastructure, windows-scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

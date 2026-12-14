@@ -1,7 +1,8 @@
-# The .NET migration candidate (Phase 05.6): build with analyzers as errors and
-# locked restore, whitespace format check, unit, architecture and PostgreSQL
-# integration tests, and the backend image. Called by ci.yml when the change
-# detection plans the dotnet job; it never needs Doppler or real credentials.
+# The .NET backend (src/, tests/): build with analyzers as errors and locked
+# restore, whitespace format check, unit, architecture, PostgreSQL integration
+# and Keycloak security tests, and the backend image. Called by ci.yml when the
+# change detection plans the dotnet job; it never needs Doppler or real
+# credentials.
 name: dotnet
 
 on:

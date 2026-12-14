@@ -14,7 +14,7 @@ describe('CI status', () => {
   test('passes when planned jobs succeed and the rest are skipped', () => {
     const v = evaluate(needs(['docs']))
     expect(v.ok).toBe(true)
-    expect(v.rows.find((r) => r.job === 'rust')?.verdict).toBe('skipped: not affected')
+    expect(v.rows.find((r) => r.job === 'dotnet')?.verdict).toBe('skipped: not affected')
   })
 
   test('passes a documentation-only run with nothing else planned', () => {
@@ -22,15 +22,15 @@ describe('CI status', () => {
   })
 
   test.each(['failure', 'cancelled'])('fails when a planned job ends %s', (result) => {
-    const v = evaluate(needs(['rust', 'web-e2e'], { rust: result }))
+    const v = evaluate(needs(['dotnet', 'web-e2e'], { dotnet: result }))
     expect(v.ok).toBe(false)
-    expect(v.problems).toEqual([`rust: ${result}`])
+    expect(v.problems).toEqual([`dotnet: ${result}`])
   })
 
   test('fails when a planned job was unexpectedly skipped', () => {
-    const v = evaluate(needs(['rust'], { rust: 'skipped' }))
+    const v = evaluate(needs(['dotnet'], { dotnet: 'skipped' }))
     expect(v.ok).toBe(false)
-    expect(v.problems).toEqual(['rust: unexpectedly skipped'])
+    expect(v.problems).toEqual(['dotnet: unexpectedly skipped'])
   })
 
   test('fails when change detection fails, even though every job was skipped', () => {
