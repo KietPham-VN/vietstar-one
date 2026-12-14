@@ -32,10 +32,25 @@ public sealed record ServerSettings(
 
         var cookie = HostSettings.Switch("VIETSTAR_INSECURE_DEV_COOKIES") ? CookieMode.InsecureLoopbackDevelopment : CookieMode.Secure;
         var origins = HostSettings.List("VIETSTAR_TRUSTED_ORIGINS");
+        if (origins.Count == 0 && environment == HostEnvironment.Production)
+        {
+            throw new InvalidOperationException("VIETSTAR_TRUSTED_ORIGINS is required when VIETSTAR_ENVIRONMENT=production");
+        }
+        if (origins.Count == 0 && !IPAddress.IsLoopback(grpc.Address))
+        {
+            throw new InvalidOperationException("VIETSTAR_TRUSTED_ORIGINS is required when gRPC listens beyond loopback");
+        }
+        // Production must declare its reverse proxies (or `none`), or every client would share one throttle source.
+        var proxies = Settings.Read("VIETSTAR_TRUSTED_PROXIES");
+        if (proxies is null && environment == HostEnvironment.Production)
+        {
+            throw new InvalidOperationException(
+                "VIETSTAR_TRUSTED_PROXIES is required when VIETSTAR_ENVIRONMENT=production; list the reverse proxy CIDRs, or `none` when clients connect directly");
+        }
         var web = new WebSecurity(
             origins.Count > 0 ? origins : ["http://localhost:5173", "http://127.0.0.1:5173"],
             cookie,
-            TrustedProxies.Parse(HostSettings.List("VIETSTAR_TRUSTED_PROXIES")));
+            proxies == "none" ? [] : TrustedProxies.Parse(HostSettings.List("VIETSTAR_TRUSTED_PROXIES")));
         if (environment == HostEnvironment.Production)
         {
             web.RequireProduction();

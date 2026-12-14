@@ -74,8 +74,8 @@ readable.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | unset | If unset, the server runs with identity disabled and logs a warning. |
-| `VIETSTAR_TRUSTED_ORIGINS` | loopback dev origins, but only when the gRPC listener is loopback | Comma-separated exact origins, such as `https://app.example.vn`. Required when not on loopback. |
-| `VIETSTAR_TRUSTED_PROXIES` | none | CIDRs whose `X-Forwarded-For` is honoured. |
+| `VIETSTAR_TRUSTED_ORIGINS` | loopback dev origins, but only in development with a loopback gRPC listener | Comma-separated exact origins, such as `https://app.example.vn`. Required in production and when gRPC listens beyond loopback. |
+| `VIETSTAR_TRUSTED_PROXIES` | none in development; required in production | CIDRs whose `X-Forwarded-For` is honoured, or the literal `none` when clients connect directly. Production refuses to start without it, so a proxy is never forgotten. |
 | `VIETSTAR_SESSION_IDLE_MINUTES` / `VIETSTAR_SESSION_ABSOLUTE_HOURS` | 30 / 12 | |
 | `VIETSTAR_ARGON2_MEMORY_KIB` / `_ITERATIONS` / `_PARALLELISM` | 19456 / 2 / 1 | Bounded to 19456–262144 / 2–10 / 1–4. Logins rehash to new values. |
 | `VIETSTAR_PASSWORD_HASH_CONCURRENCY` | CPUs, clamped to 1–4 | Each slot uses the configured memory. |
