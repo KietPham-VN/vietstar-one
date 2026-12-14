@@ -13,8 +13,8 @@ public sealed class RealmTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // Synthetic password "Cà phê sữa đá 2026!" (NFKC-stable).
-    private const string StablePassword = "Cà phê sữa đá 2026!";
-    private const string StableHash = "$argon2id$v=19$m=19456,t=2,p=1$IveHhGq3T+m71XPeJ8p1xg$a0KY3tdYXldKrdb8JJYcP35Q84Ee6LjYJoJ2zOfxxD4";
+    internal const string StablePassword = "Cà phê sữa đá 2026!";
+    internal const string StableHash = "$argon2id$v=19$m=19456,t=2,p=1$IveHhGq3T+m71XPeJ8p1xg$a0KY3tdYXldKrdb8JJYcP35Q84Ee6LjYJoJ2zOfxxD4";
     // Synthetic password typed with full-width letters; the legacy server hashed its NFKC form "Vietstar-mật khẩu 12".
     private const string FullWidthPassword = "Ｖietstar－mật khẩu 12";
     private const string FullWidthHash = "$argon2id$v=19$m=19456,t=2,p=1$dBXzbl5CgtpQLQbfy8CKPQ$XD9esHPM7sUwNYOFjgvUS7585Tk+a7bX462QIborWg8";

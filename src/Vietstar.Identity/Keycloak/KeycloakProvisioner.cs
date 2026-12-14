@@ -122,13 +122,23 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
 
     public KeycloakAdminClient Client => keycloak;
 
-    /// <summary>Creates or updates the Keycloak account of <paramref name="userId"/>; returns its Keycloak id (null if the user no longer exists).</summary>
-    public async Task<string?> SyncAsync(Guid userId, IProvisioningStore store, CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates or updates the Keycloak account of <paramref name="userId"/>; returns its Keycloak id (null if the user no
+    /// longer exists). A new account normally gets the set-password email. With <paramref name="legacyPassword"/> (the
+    /// cutover import of an active account's legacy hash) it is created with that password and a verified email
+    /// instead, and no email is sent. Accounts that already exist in Keycloak are never given a password.
+    /// </summary>
+    public async Task<string?> SyncAsync(Guid userId, IProvisioningStore store, CancellationToken cancellationToken, KeycloakCredential? legacyPassword = null) =>
+        (await SyncWithOutcomeAsync(userId, store, cancellationToken, legacyPassword).ConfigureAwait(false)).Id;
+
+    /// <summary><see cref="SyncAsync"/>, also telling whether the account was created with the legacy password.</summary>
+    public async Task<(string? Id, bool ImportedPassword)> SyncWithOutcomeAsync(
+        Guid userId, IProvisioningStore store, CancellationToken cancellationToken, KeycloakCredential? legacyPassword = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         if (await store.LoadAsync(userId, issuer, cancellationToken).ConfigureAwait(false) is not { } user)
         {
-            return null;
+            return (null, false);
         }
         var enabled = user.Status != "disabled";
         if (user.Subject is { } subject)
@@ -136,10 +146,11 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
             var current = await keycloak.GetAsync(subject, cancellationToken).ConfigureAwait(false)
                 ?? throw new KeycloakException("the linked Keycloak account no longer exists; run reconcile-keycloak", null, retryable: false);
             await UpdateIfChangedAsync(subject, current, user, enabled, cancellationToken).ConfigureAwait(false);
-            return subject;
+            return (subject, false);
         }
         var existing = await keycloak.FindByUserIdAsync(user.Id, cancellationToken).ConfigureAwait(false);
         string id;
+        var importedPassword = false;
         if (existing?.Id is { } found)
         {
             id = found;
@@ -148,20 +159,33 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
         }
         else
         {
+            // Only an active account brings its password: a pending one never had a usable password, and a disabled
+            // one keeps the reset path for when it is enabled again.
+            var imported = legacyPassword is not null && user.Status == "active";
+            List<string> actions = imported ? [] : [.. NewAccountActions];
             try
             {
                 id = await keycloak.CreateAsync(new KeycloakUser
                 {
                     Username = user.Username,
                     Email = user.Email,
-                    EmailVerified = false,
+                    EmailVerified = imported,
                     FirstName = user.DisplayName,
                     Enabled = enabled,
                     Attributes = new() { [KeycloakAdminClient.UserIdAttribute] = [user.Id.ToString()] },
-                    RequiredActions = [.. NewAccountActions],
+                    RequiredActions = actions,
+                    Credentials = imported ? [legacyPassword!] : null,
                 }, cancellationToken).ConfigureAwait(false);
-                LogCreated(logger, user.Id);
-                existing = new KeycloakUser { Id = id, RequiredActions = [.. NewAccountActions] };
+                importedPassword = imported;
+                if (imported)
+                {
+                    LogImported(logger, user.Id);
+                }
+                else
+                {
+                    LogCreated(logger, user.Id);
+                }
+                existing = new KeycloakUser { Id = id, RequiredActions = actions };
             }
             catch (KeycloakException conflict) when (conflict.Status == HttpStatusCode.Conflict)
             {
@@ -182,7 +206,7 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
             await keycloak.ExecuteActionsEmailAsync(id, NewAccountActions, actionsLifespan, cancellationToken).ConfigureAwait(false);
         }
         await store.LinkAsync(user.Id, issuer, id, cancellationToken).ConfigureAwait(false);
-        return id;
+        return (id, importedPassword);
     }
 
     private async Task UpdateIfChangedAsync(string id, KeycloakUser current, ProvisionedUser user, bool enabled, CancellationToken cancellationToken)
@@ -208,6 +232,9 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
 
     [LoggerMessage(Level = LogLevel.Information, Message = "provisioned Keycloak account for user {UserId}")]
     private static partial void LogCreated(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "provisioned Keycloak account for user {UserId} with its legacy password")]
+    private static partial void LogImported(ILogger logger, Guid userId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "linked existing Keycloak account for user {UserId}")]
     private static partial void LogAdopted(ILogger logger, Guid userId);

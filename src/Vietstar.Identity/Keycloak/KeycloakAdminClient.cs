@@ -25,6 +25,7 @@ public sealed record KeycloakUser
     [JsonPropertyName("enabled")] public bool? Enabled { get; init; }
     [JsonPropertyName("attributes")] public Dictionary<string, List<string>>? Attributes { get; init; }
     [JsonPropertyName("requiredActions")] public List<string>? RequiredActions { get; init; }
+    [JsonPropertyName("credentials")] public List<KeycloakCredential>? Credentials { get; init; }
 }
 
 /// <summary>Where and as whom the provisioner calls Keycloak. The secret never appears in logs or messages.</summary>

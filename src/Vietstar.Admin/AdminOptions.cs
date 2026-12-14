@@ -1,7 +1,7 @@
 namespace Vietstar.Admin;
 
 /// <summary>The admin command line, parsed like the legacy binary. Passwords are never accepted as arguments.</summary>
-internal sealed record AdminOptions(string Command, string? Username, string? Email, string? DisplayName, bool PasswordStdin, bool Confirm)
+internal sealed record AdminOptions(string Command, string? Username, string? Email, string? DisplayName, bool PasswordStdin, bool Confirm, bool ImportLegacyPasswords = false)
 {
     public const string Usage = """
         usage:
@@ -10,7 +10,7 @@ internal sealed record AdminOptions(string Command, string? Username, string? Em
           vietstar-admin sync-permissions
           vietstar-admin bootstrap-admin --username <name> --email <address> [--display-name <name>] [--password-stdin]
           vietstar-admin recover-admin --username <name> --confirm [--password-stdin]
-          vietstar-admin reconcile-keycloak
+          vietstar-admin reconcile-keycloak [--import-legacy-passwords]
         DATABASE_URL must point at the application database.
         """;
 
@@ -21,7 +21,7 @@ internal sealed record AdminOptions(string Command, string? Username, string? Em
             throw new ArgumentException(Usage);
         }
         string? username = null, email = null, displayName = null;
-        bool passwordStdin = false, confirm = false;
+        bool passwordStdin = false, confirm = false, importLegacyPasswords = false;
         for (var i = 1; i < args.Count; i++)
         {
             var flag = args[i];
@@ -33,13 +33,18 @@ internal sealed record AdminOptions(string Command, string? Username, string? Em
                 case "--display-name": displayName = Value(); break;
                 case "--password-stdin": passwordStdin = true; break;
                 case "--confirm": confirm = true; break;
+                case "--import-legacy-passwords": importLegacyPasswords = true; break;
                 case "--password":
                     throw new ArgumentException("passwords are not accepted as arguments; use the prompt or --password-stdin");
                 default:
                     throw new ArgumentException($"unknown argument {flag}\n{Usage}");
             }
         }
-        return new AdminOptions(args[0], username, email, displayName, passwordStdin, confirm);
+        if (importLegacyPasswords && args[0] != "reconcile-keycloak")
+        {
+            throw new ArgumentException("--import-legacy-passwords applies to reconcile-keycloak only");
+        }
+        return new AdminOptions(args[0], username, email, displayName, passwordStdin, confirm, importLegacyPasswords);
     }
 }
 

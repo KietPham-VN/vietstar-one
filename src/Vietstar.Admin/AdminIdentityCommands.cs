@@ -62,7 +62,7 @@ internal static class AdminIdentityCommands
                 Console.WriteLine($"administrator {account} recovered ({id}){NextStep(options)}");
                 return 0;
             default:
-                return await ReconcileAsync(services, cancellation).ConfigureAwait(false);
+                return await ReconcileAsync(services, options.ImportLegacyPasswords, cancellation).ConfigureAwait(false);
         }
     }
 
@@ -98,18 +98,23 @@ internal static class AdminIdentityCommands
         ? "; sign in with the temporary password and choose a new one at Keycloak"
         : "; the set-password email is sent once the worker provisions the account";
 
-    /// <summary>Walks every business account in pages; reports failures and Keycloak accounts no business account has.</summary>
-    private static async Task<int> ReconcileAsync(IServiceProvider services, CancellationToken cancellationToken)
+    /// <summary>
+    /// Walks every business account in pages; reports failures and Keycloak accounts no business account has. With
+    /// <paramref name="importLegacyPasswords"/> (cutover only, with the owner's approval) new Keycloak accounts of active
+    /// users keep their legacy password instead of receiving the set-password email.
+    /// </summary>
+    private static async Task<int> ReconcileAsync(IServiceProvider services, bool importLegacyPasswords, CancellationToken cancellationToken)
     {
-        int checkedCount = 0, provisioned = 0, failed = 0;
+        int checkedCount = 0, provisioned = 0, failed = 0, legacyPasswords = 0;
         Guid? after = null;
         IReadOnlyList<string> orphans = [];
         do
         {
-            var report = await IdentityMaintenance.ReconcileKeycloakAsync(services, 200, after, cancellationToken).ConfigureAwait(false);
+            var report = await IdentityMaintenance.ReconcileKeycloakAsync(services, 200, after, cancellationToken, importLegacyPasswords).ConfigureAwait(false);
             checkedCount += report.Checked;
             provisioned += report.Provisioned;
             failed += report.Failed;
+            legacyPasswords += report.LegacyPasswords;
             orphans = report.OrphanKeycloakUsers;
             after = report.NextAfter;
         }
@@ -118,7 +123,7 @@ internal static class AdminIdentityCommands
         {
             Console.WriteLine($"keycloak account without a business account (left unchanged): {orphan}");
         }
-        Console.WriteLine($"keycloak reconciled: {checkedCount} checked, {provisioned} provisioned or updated, {failed} failed, {orphans.Count} unlinked");
+        Console.WriteLine($"keycloak reconciled: {checkedCount} checked, {provisioned} provisioned or updated ({legacyPasswords} with their legacy password), {failed} failed, {orphans.Count} unlinked");
         return failed == 0 ? 0 : 1;
     }
 }
