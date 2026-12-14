@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Grpc.Core;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using Vietstar.Application;
 using Vietstar.Identity.Sessions;
 using Vietstar.Server;
@@ -278,9 +280,39 @@ public sealed class TransportLayerTests
         }
     }
 
-    private sealed class RunningServer(WebApplication app, int grpcPort) : IAsyncDisposable
+    [Fact]
+    public async Task Readiness_needs_a_reachable_database_and_is_never_cached()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        await using (var server = await StartServerAsync(reflection: false))
+        {
+            using var live = await http.GetAsync(new Uri($"http://127.0.0.1:{server.HttpPort}/api/healthz"), Ct);
+            Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+            using var ready = await http.GetAsync(new Uri($"http://127.0.0.1:{server.HttpPort}/api/readyz"), Ct);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+            Assert.Equal("database not configured", await ready.Content.ReadAsStringAsync(Ct));
+            Assert.True(ready.Headers.CacheControl?.NoStore);
+        }
+        // A database that does not answer: not ready within the two-second budget, and alive all the same.
+        await using var unreachable = NpgsqlDataSource.Create("Host=127.0.0.1;Port=9;Username=none;Password=none;Timeout=1");
+        await using (var server = await StartServerAsync(reflection: false, builder => builder.Services.AddSingleton(unreachable)))
+        {
+            var started = Stopwatch.StartNew();
+            using var ready = await http.GetAsync(new Uri($"http://127.0.0.1:{server.HttpPort}/api/readyz"), Ct);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+            Assert.Equal("database unavailable", await ready.Content.ReadAsStringAsync(Ct));
+            Assert.True(ready.Headers.CacheControl?.NoStore);
+            Assert.True(started.Elapsed < TimeSpan.FromSeconds(5), started.Elapsed.ToString());
+            using var live = await http.GetAsync(new Uri($"http://127.0.0.1:{server.HttpPort}/api/healthz"), Ct);
+            Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        }
+    }
+
+    private sealed class RunningServer(WebApplication app, int grpcPort, int httpPort) : IAsyncDisposable
     {
         public int GrpcPort { get; } = grpcPort;
+
+        public int HttpPort { get; } = httpPort;
 
         public async ValueTask DisposeAsync()
         {
@@ -290,7 +322,7 @@ public sealed class TransportLayerTests
     }
 
     /// <summary>The server without a database: the system, health and (optionally) reflection services only.</summary>
-    private static async Task<RunningServer> StartServerAsync(bool reflection)
+    private static async Task<RunningServer> StartServerAsync(bool reflection, Action<WebApplicationBuilder>? configure = null)
     {
         var (grpc, http) = (FreePort(), FreePort());
         WebApplication? app = null;
@@ -301,9 +333,13 @@ public sealed class TransportLayerTests
             ["VIETSTAR_TRUSTED_ORIGINS"] = null,
             ["VIETSTAR_TRUSTED_PROXIES"] = null,
             ["VIETSTAR_GRPC_REFLECTION"] = reflection ? "1" : null,
-        }, () => app = ServerApplication.Build([], builder => builder.Logging.SetMinimumLevel(LogLevel.Warning)));
+        }, () => app = ServerApplication.Build([], builder =>
+        {
+            builder.Logging.SetMinimumLevel(LogLevel.Warning);
+            configure?.Invoke(builder);
+        }));
         await app!.StartAsync(Ct);
-        return new RunningServer(app, grpc);
+        return new RunningServer(app, grpc, http);
     }
 
     private static int FreePort()

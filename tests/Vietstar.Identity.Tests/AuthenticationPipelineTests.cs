@@ -38,6 +38,9 @@ public sealed class AuthenticationPipelineTests
         // Plain HTTP, the session-only auth endpoints and gRPC all complete instead of recursing.
         using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(new Uri(h.PublicUrl, "/api/healthz"), Ct)).StatusCode);
+        using var ready = await http.GetAsync(new Uri(h.PublicUrl, "/api/readyz"), Ct);
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        Assert.Equal("ready", await ready.Content.ReadAsStringAsync(Ct));
         using var change = await http.GetAsync(new Uri(h.PublicUrl, "/api/auth/change-password"), Ct);
         Assert.Equal("/login", change.Headers.Location!.OriginalString);
         using var grpc = new GrpcClients(h);

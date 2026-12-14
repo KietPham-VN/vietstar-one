@@ -74,7 +74,14 @@ public sealed class AuthorizationTests
         Assert.Equal([Permissions.RolesRead, Permissions.UsersRead], current.Grants.Select(static g => g.Permission));
 
         var direct = await h.GrantAsync(carol, Permissions.AuditRead);
-        await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10), carol, Ct);
+        var audit = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10), carol, Ct);
+        // Newest first: the grant that let carol read the audit is its latest identity record, by the administrator.
+        var granted = audit.Rows[0];
+        Assert.Equal(("identity.permission.granted", "identity.permission_grant", direct, h.Admin.Id), (granted.Action, granted.ResourceType, granted.ResourceId, granted.ActorId));
+        Assert.True(audit.Rows.Zip(audit.Rows.Skip(1)).All(static p => p.First.OccurredAt >= p.Second.OccurredAt));
+        Assert.All(audit.Rows, static r => Assert.StartsWith("identity.", r.ResourceType, StringComparison.Ordinal));
+        var forGrant = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10, ResourceId: direct), carol, Ct);
+        Assert.Equal([direct], forGrant.Rows.Select(static r => r.ResourceId));
         await h.SendAsync<Mediator.Unit>(new RevokePermissionGrant(direct), h.Admin, Ct);
         // Revocation applies to the next request.
         Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(10), carol, Ct));
