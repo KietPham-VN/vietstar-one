@@ -67,7 +67,10 @@ backup identity is never read or used.
 snapshot into a disposable Garage on an internal network, and checks: the latest migration and the Data Protection
 keys; that the realm exists and is enabled; that every external-identity link names a Keycloak account of the realm
 with the same `vietstar_user_id`; that the candidate's backend image recognises every migration with none pending
-(`vietstar-admin migrate-status`); and that every object's key, size and SHA-256 match. The disposable resources and the
+(`vietstar-admin migrate-status`); that the candidate's Keycloak image starts on the restored Keycloak database and
+serves the realm's OpenID configuration with the backed-up issuer; and that every object's key, size and SHA-256 match.
+`-PostgresImage <image>` restores into another local PostgreSQL image instead of the pinned one, to evaluate an
+upgrade (for example `postgres:18`). The disposable resources and the
 opened copy are removed afterwards; the candidate is never modified. Restoring into the running candidate is not
 provided: it holds synthetic data only, and DEMO keeps its own restore procedure.
 

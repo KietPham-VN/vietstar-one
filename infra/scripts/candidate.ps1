@@ -24,6 +24,8 @@ param(
     [string] $Email,
     # restore-verify: a sealed candidate backup (.tar.age) from backup.
     [string] $Path,
+    # restore-verify: restore into another local PostgreSQL image (an upgrade candidate) instead of the pinned one.
+    [string] $PostgresImage,
     # remove: required; deletes the candidate's containers, volumes, network and state.
     [switch] $Confirm
 )

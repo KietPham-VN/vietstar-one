@@ -170,14 +170,20 @@ function Invoke-RestoreVerify {
         Invoke-Docker network create --internal --label $label $tag | Out-Null
 
         $pg, $password = "$tag-postgres", (New-HexSecret)
+        $image = if ($PostgresImage) { $PostgresImage } else { $helperImage }
+        # The data directory is the image's declared volume (17: /var/lib/postgresql/data, 18: /var/lib/postgresql),
+        # held in memory so no anonymous volume is left behind.
+        $dataPath = "$(Invoke-Docker image inspect --format '{{range $k, $v := .Config.Volumes}}{{$k}} {{end}}' $image)".Trim().Split(' ')[0]
+        if (-not $dataPath) { throw "$image declares no data volume." }
         $env:POSTGRES_PASSWORD = $password
         try {
             Invoke-Docker run --detach --name $pg --label $label --network $tag --memory 512m -e POSTGRES_PASSWORD `
-                --mount 'type=tmpfs,destination=/var/lib/postgresql/data' $helperImage | Out-Null
+                --mount "type=tmpfs,destination=$dataPath" $image | Out-Null
         } finally { Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue }
         # TCP readiness: the image's first-start initialisation listens on the socket only.
         Wait-Until { & docker @dockerArgs exec $pg pg_isready -U postgres -h 127.0.0.1 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Disposable PostgreSQL'
         $restored = @{ User = 'postgres'; Password = $password }
+        Write-Host "  PostgreSQL $((Invoke-Psql $pg @restored -Database postgres 'show server_version')[0]) ($image)."
         foreach ($database in 'application', 'keycloak') {
             Invoke-Docker cp (Join-Path $work "$database.dump") "${pg}:/tmp/$database.dump" 2>$null | Out-Null
             Invoke-Docker exec $pg createdb -U postgres $database | Out-Null
@@ -200,6 +206,7 @@ function Invoke-RestoreVerify {
         Write-Host "  Keycloak database: realm $($manifest.realm) enabled, $($accounts.Count) linked accounts; all $($links.Count) identity links match (subject and vietstar_user_id)."
 
         Test-RestoredSchema $tag $pg $password $work
+        Test-RestoredKeycloak $tag $label $pg $password $work $manifest.issuer
 
         $volumes = @("$tag-meta", "$tag-data")
         foreach ($volume in $volumes) { Invoke-Docker volume create --label $label $volume | Out-Null }
@@ -252,4 +259,35 @@ function Test-RestoredSchema([string] $Network, [string] $Postgres, [string] $Pa
     # Invoke-Admin already failed on an incompatible schema (unknown or changed migrations).
     if (($output -join "`n") -cnotmatch 'pending \[\],') { throw 'The candidate backend reports pending or unknown migrations on the restored database.' }
     Write-Host '  Schema: the candidate backend recognises every migration, none pending.'
+}
+
+# Starts the candidate's Keycloak image on the restored database (internal network, nothing published) and checks
+# that the realm serves its OpenID configuration with the backed-up issuer. The database password reaches Keycloak
+# through its documented --config-file, as in the candidate.
+function Test-RestoredKeycloak([string] $Network, [string] $Label, [string] $Postgres, [string] $Password, [string] $Work, [string] $Issuer) {
+    $images = Read-Json $imagesFile
+    $secrets = Join-Path $Work 'keycloak-secrets'
+    Write-MountedSecretFiles $secrets @{ keycloak = [ordered] @{ 'keycloak.conf' = "db-password=$Password`n" } } | Out-Null
+    $kc = "$Network-keycloak"
+    $public = $Issuer.Substring(0, $Issuer.IndexOf('/realms/'))
+    Invoke-Docker run --detach --name $kc --label $Label --network $Network --memory 1g `
+        -v "$(Join-Path $secrets 'keycloak'):/run/secrets:ro" `
+        -e "KC_HOSTNAME=$public" -e 'KC_HTTP_ENABLED=true' -e "KC_DB_URL=jdbc:postgresql://${Postgres}:5432/keycloak" `
+        -e 'KC_DB_USERNAME=postgres' -e 'KC_DB_POOL_MAX_SIZE=4' `
+        $images.images.keycloak --config-file=/run/secrets/keycloak.conf start --optimized | Out-Null
+    $probe = "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '`"UP`"' <&3"
+    try {
+        Wait-Until { & docker @dockerArgs exec $kc bash -c $probe 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Keycloak on the restored database' 180
+    } catch {
+        & docker @dockerArgs logs --tail 20 $kc 2>&1 | ForEach-Object { Write-Host "    $_" }
+        throw
+    }
+    $realm = $Issuer.Substring($Issuer.IndexOf('/realms/'))
+    # Ready reports UP before Keycloak's own bootstrap ends (503 "Bootstrap in progress"): ask again for up to 2 minutes.
+    $realmProbe = "let r; for (let i = 0; i < 120; i++) { r = await fetch(process.env.URL); if (r.status !== 503) break; " +
+        "await Bun.sleep(1000) } console.log(r.status + ' ' + (r.ok ? (await r.json()).issuer : (await r.text()).slice(0, 300)))"
+    $answer = "$(Invoke-Docker run --rm --label $Label --network $Network -e "URL=http://${kc}:8080/auth$realm/.well-known/openid-configuration" `
+        $pinnedImages.bun bun -e $realmProbe)".Trim()
+    if ($answer -cne "200 $Issuer") { throw "Keycloak on the restored database answered '$answer' for the realm, not 200 $Issuer." }
+    Write-Host "  Keycloak: $($images.images.keycloak) started on the restored database and serves the realm (issuer $Issuer)."
 }
