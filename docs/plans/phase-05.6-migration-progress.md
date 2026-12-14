@@ -41,6 +41,8 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M7 | Outage drills on the candidate. Keycloak stopped: storefront, readiness and robots/sitemap stay 200; open staff sessions keep working until the access token is due (300 s), then fail closed with UNAVAILABLE and no data; recovery without restarts. Defect fixed: a sign-in started during the outage answered 500, now `/login?error=provider_unavailable` with an explanation and no automatic retry. PostgreSQL stopped: public pages 503 (as legacy), staff fail closed, worker retries every ~3 s, recovery without restarts | da97fdd |
 | 2026-12-14 | M7 | PostgreSQL 18.7 evaluation on a separate disposable instance: all 289 .NET tests pass; the candidate backup restores identically on 17.12 and 18.7 (migration, 27/27 links, schema, 20 objects) and Keycloak 26.8.2 starts on the restored database and serves the realm. No real database upgraded | 4fd2018 |
 | 2026-12-14 | M7 | Revocation timing (Playwright, 5 runs on the candidate): disabling a signed-in user, request refused 209-484 ms after the click (median 344, includes the admin's UI round trip; server-side it is the same transaction); signing out at Keycloak, back-channel logout ends the application session in 234-1093 ms (median 563). Full suite 34/34 | 1a16981 |
+| 2026-12-14 | M8 | Security and parity gaps closed: OIDC hardening tests on real Keycloak (wrong password, password change ending other sessions, foreign nonce, logout tokens for another issuer, audience or lifetime, same subject under another issuer); password reset by email E2E; CSP with hashed inline scripts, canonical trailing-slash redirects and build-file caching on the Angular server; the 28 legacy assertions without an equivalent ported; readiness and audit-record tests. Fixed: production again requires trusted origins and proxies; identity receipts replay byte for byte; the renderer stops on SIGTERM. Parity matrix written | 1431119..e45982d |
+| 2026-12-15 | M8 | `reconcile-keycloak --import-legacy-passwords` (cutover keeps active passwords); legacy baseline and candidate benchmark back to back (`phase-05.6-benchmarks.md`); rollback drill: the Rust release signs in on a database the .NET release migrated and used; cutover runbook (`docs/deployment/cutover.md`) | 6d0756b.. |
 
 ## Decisions
 
@@ -114,6 +116,6 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 
 ## Pending / next action
 
-- M8: security and parity verification, benchmarks, legacy removal after parity, runbooks.
-- Owner decisions: moving the pinned PostgreSQL from 17.12 to 18.7 (evaluated, not applied); production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
+- M8: legacy removal and rename, AGENTS.md, Angular E2E in CI, push.
+- Owner decisions (listed in `docs/deployment/cutover.md`): go-ahead; accounts (import or reset); DEMO resource budget 1808 → 2896 MiB; the measured performance regressions; Keycloak credentials in Doppler; publishing the new images; moving the pinned PostgreSQL from 17.12 to 18.7 (evaluated, not applied); production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
   supplied in production; the candidate needs client-side host mapping.
