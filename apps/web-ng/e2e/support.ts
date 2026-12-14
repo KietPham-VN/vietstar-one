@@ -168,10 +168,13 @@ export async function waitForActionLink(recipient: string): Promise<string> {
 /** Opens a Keycloak action link and sets the password on Keycloak's update-password form. */
 export async function setPasswordInKeycloak(page: Page, link: string, password: string): Promise<void> {
   await page.goto(link)
-  // Keycloak may first ask to confirm the action ("Click here to proceed").
+  // Keycloak may first list the required actions with a link to proceed. The theme renders in the
+  // browser, so wait for whichever page arrives instead of checking once right after navigation.
   const proceed = page.getByRole('link', { name: /proceed|tiếp tục/i })
-  if (await proceed.isVisible().catch(() => false)) await proceed.click()
-  await expect(page.locator('#password-new')).toBeVisible()
+  const passwordNew = page.locator('#password-new')
+  await expect(passwordNew.or(proceed)).toBeVisible()
+  if (await proceed.isVisible()) await proceed.click()
+  await expect(passwordNew).toBeVisible()
   await page.locator('#password-new').fill(password)
   await page.locator('#password-confirm').fill(password)
   await page.locator('input[type="submit"], button[type="submit"]').first().click()

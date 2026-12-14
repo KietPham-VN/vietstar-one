@@ -1,6 +1,15 @@
 import { defineConfig, devices } from '@playwright/test'
+import { applyHostRules } from './host-rules'
 
-const browserUse = { ...devices['Desktop Chrome'], channel: process.env.E2E_BROWSER_CHANNEL || undefined }
+// E2E_HOST_RESOLVER_RULES maps a test host name, e.g. "MAP candidate.vietstar.test 127.0.0.1" for
+// the candidate stack, in the browser and in the test process (API requests); no host settings change.
+const hostRules = process.env.E2E_HOST_RESOLVER_RULES
+applyHostRules(hostRules)
+const browserUse = {
+  ...devices['Desktop Chrome'],
+  channel: process.env.E2E_BROWSER_CHANNEL || undefined,
+  launchOptions: { args: hostRules ? [`--host-resolver-rules=${hostRules}`] : [] },
+}
 
 // Runs against an already running stack: the BFF (Keycloak sign-in, /api/auth)
 // in front of the API and this application's server, plus Mailpit for the
@@ -18,6 +27,9 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { outputFolder: './playwright-report', open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:4000',
+    // The candidate stack (docs/deployment/candidate.md) serves a certificate
+    // from its own internal CA; set E2E_IGNORE_HTTPS_ERRORS=1 there only.
+    ignoreHTTPSErrors: process.env.E2E_IGNORE_HTTPS_ERRORS === '1',
     locale: 'vi-VN',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

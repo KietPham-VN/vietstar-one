@@ -146,8 +146,10 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   expect(document.html).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/media\/catalog\/[0-9a-f-]+\/display"/)
   expect(document.html).toContain('"@type":"Product"')
   expect(document.html).toContain('"price":12500000,"priceCurrency":"VND"')
-  expect(document.html).toContain(`<h1>${name}</h1>`)
-  expect(document.html).toContain('<td>800 W</td>')
+  // Angular's server output carries attributes on these elements; the text is what crawlers read.
+  // Specifications are a definition list (name, value) instead of the React page's table.
+  expect(document.html).toMatch(new RegExp(`<h1(?: [^>]*)?>\\s*${name}\\s*</h1>`))
+  expect(document.html).toMatch(/<dt(?: [^>]*)?>\s*Công suất\s*<\/dt>\s*<dd(?: [^>]*)?>\s*800 W\s*<\/dd>/)
   expect(await sitemap(visitorPage)).toContain(`/products/${slug}</loc>`)
 
   // Phone and Zalo actions come from the contact details staff entered; the
