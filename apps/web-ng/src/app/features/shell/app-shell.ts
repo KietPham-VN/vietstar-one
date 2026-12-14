@@ -36,6 +36,7 @@ import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { watchSessionExpiry } from '../../core/session/session-expiry-watch'
 import { sessionDeadlines } from '../../core/session/session-lifetime'
+import { SkipLink } from '../../shared/ui/skip-link'
 import { ErrorState, LoadingState, PermissionDeniedState } from '../../shared/ui/states'
 import { breadcrumbTrail, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
 import { QuickSearch } from './quick-search'
@@ -88,6 +89,7 @@ function initials(name: string): string {
     LucideMonitorSmartphone,
     LucideLogOut,
     LucideX,
+    SkipLink,
     ErrorState,
     LoadingState,
     PermissionDeniedState,

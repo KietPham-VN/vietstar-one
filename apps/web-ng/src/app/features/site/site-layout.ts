@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, type ElementRef, signal, 
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { LucideLogIn, LucideMenu, LucideX } from '@lucide/angular'
 import { STAFF_HOME } from '../../core/routing/public-paths'
+import { SkipLink } from '../../shared/ui/skip-link'
 import { injectSiteContact } from './site-data'
 
 const NAV = [
@@ -99,11 +100,12 @@ export class SiteHeader {
 @Component({
   selector: 'vs-site-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, SiteHeader],
+  imports: [RouterOutlet, RouterLink, SiteHeader, SkipLink],
   host: { class: 'flex min-h-svh flex-col bg-background' },
   template: `
     <a
       href="#main"
+      vsSkipLink
       class="sr-only z-50 rounded-sm bg-surface px-3 py-2 text-label-lg text-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:outline-2 focus:outline-ring"
       >Chuyển đến nội dung chính</a
     >
