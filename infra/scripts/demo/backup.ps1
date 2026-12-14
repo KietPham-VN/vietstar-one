@@ -184,7 +184,7 @@ function Test-BackupStaged([string] $Directory, $Manifest, [string] $Work, [stri
         $env:POSTGRES_PASSWORD = $password
         try {
             Invoke-Docker run --detach --name $pg --label $label --network $tag --memory 384m -e POSTGRES_PASSWORD `
-                --mount 'type=tmpfs,destination=/var/lib/postgresql/data' $helperImage | Out-Null
+                --mount "type=tmpfs,destination=$(Get-PostgresDataPath $helperImage)" $helperImage | Out-Null
         } finally { Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue }
         $created.containers += $pg
         $deadline = [DateTime]::UtcNow.AddSeconds(60)

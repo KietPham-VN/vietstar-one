@@ -2,10 +2,23 @@ locals {
   # Pinned in one place: infra/config/images.json (task check:architecture
   # verifies the copies that cannot read it).
   images = jsondecode(file("${path.module}/../../../config/images.json"))
+  image  = coalesce(var.image, local.images.postgres)
+  # postgres:<major>.<minor>-<variant>, optionally @sha256:<digest>.
+  major = tonumber(regex("^postgres:([0-9]+)[.-]", local.image)[0])
+
+  # Each major version keeps its cluster on its own volume: PostgreSQL 17 at the
+  # root of <prefix>-postgres-data (PGDATA /var/lib/postgresql/data), 18 in
+  # /var/lib/postgresql/18/docker on <prefix>-postgres-18-data, the image's own
+  # layout. A new major version therefore starts on an empty volume, and the
+  # previous one stays as it was: the copy to return to, removed only with the
+  # owner's approval (docs/deployment/postgres-upgrade.md). The operator scripts
+  # refuse a plan that changes the major version outside that procedure.
+  volume = local.major >= 18 ? docker_volume.data_18 : docker_volume.data
+  target = local.major >= 18 ? "/var/lib/postgresql" : "/var/lib/postgresql/data"
 }
 
 resource "docker_image" "postgres" {
-  name         = local.images.postgres
+  name         = local.image
   keep_locally = true
 }
 
@@ -15,6 +28,24 @@ resource "docker_volume" "data" {
   # Holds the only copy of local data: Terraform refuses any plan that would
   # destroy or replace it. Removal is an owner-only procedure, see
   # docs/infrastructure/backup-and-recovery.md.
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  dynamic "labels" {
+    for_each = var.labels
+    content {
+      label = labels.key
+      value = labels.value
+    }
+  }
+}
+
+# PostgreSQL 18's cluster. Created with every stack, so that returning to 17
+# (var.image) and moving to 18 again never remove a volume.
+resource "docker_volume" "data_18" {
+  name = "${var.name_prefix}-postgres-18-data"
+
   lifecycle {
     prevent_destroy = true
   }
@@ -64,8 +95,8 @@ resource "docker_container" "postgres" {
 
   mounts {
     type   = "volume"
-    source = docker_volume.data.name
-    target = "/var/lib/postgresql/data"
+    source = local.volume.name
+    target = local.target
   }
 
   mounts {
@@ -121,12 +152,24 @@ resource "docker_container" "postgres" {
       value = labels.value
     }
   }
+
+  lifecycle {
+    precondition {
+      condition     = contains([17, 18], local.major)
+      error_message = "PostgreSQL ${local.major} has no data volume in this module: add one (as for 18) and an upgrade procedure first."
+    }
+  }
 }
 
 output "container_name" {
   value = docker_container.postgres.name
 }
 
+# The volume of the running major version.
 output "volume_name" {
-  value = docker_volume.data.name
+  value = local.volume.name
+}
+
+output "major_version" {
+  value = local.major
 }

@@ -72,7 +72,7 @@ Garage keeps running. The task:
 
 1. Lists every object in `vietstar-assets` with the application key and records the key, size and SHA-256 of each.
 2. Runs `garage meta snapshot`, Garage 2.x's own online snapshot facility. It writes a consistent copy of the metadata database to `snapshots/<timestamp>/db.sqlite` in the metadata volume.
-3. In a throwaway helper container with both volumes mounted read-only (the cached `postgres:17.12-alpine3.24` image, no network), it archives the metadata directory with the snapshot in place of the live `db.sqlite` (`meta.tar`) and the data directory (`data.tar`).
+3. In a throwaway helper container with both volumes mounted read-only (the cached pinned `postgres` image, no network), it archives the metadata directory with the snapshot in place of the live `db.sqlite` (`meta.tar`) and the data directory (`data.tar`).
 4. Lists the objects again and fails if anything changed during the backup.
 5. Writes `manifest.json` with the snapshot name, archive SHA-256 checksums and the object inventory, then removes the helper container.
 

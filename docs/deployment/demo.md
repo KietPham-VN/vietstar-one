@@ -221,6 +221,9 @@ task demo:restore-verify -- -Path backups/demo/vietstar-one-demo/<stamp>.tar.age
 task demo:restore -- -Path <backup> -ConfirmRestore
 ```
 
+A PostgreSQL major-version upgrade (`task demo:postgres-upgrade`) and its rollback build on the same backup and
+restore: see `docs/deployment/postgres-upgrade.md`.
+
 - `backup` writes `database.dump`, the Garage metadata snapshot and data, and
   `manifest.json` (checksums, latest migration, object inventory). It seals
   everything into `backups/demo/<prefix>/<stamp>-<label>.tar.age` with a

@@ -1,8 +1,9 @@
 #Requires -Version 7.4
 # Tests infra/scripts/lib/common.ps1: the database URL builder keeps
 # passwords and user names with URL delimiters intact (audit defect D13; the
-# DEMO server and worker get this URL as a mounted file), and the image pins
-# load. Run: task test:scripts
+# DEMO server and worker get this URL as a mounted file), the image pins
+# load, and plans that move PostgreSQL to another major version are refused
+# outside the upgrade procedure. Run: task test:scripts
 [CmdletBinding()]
 param()
 
@@ -39,6 +40,54 @@ Test-Case 'dot-sourced action files locate scripts through $scriptsDir' {
     $offenders = @(Get-ChildItem (Join-Path $PSScriptRoot '..') -Directory | Where-Object Name -in 'demo', 'local' |
         Get-ChildItem -Filter *.ps1 | Select-String -SimpleMatch 'PSScriptRoot' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
     if ($offenders) { throw "uses `$PSScriptRoot: $($offenders -join ', ')" }
+}
+
+# Built at run time: task check:architecture treats a literal reference as a copy of the pin.
+$pg = 'postgres'
+
+function New-ImagePlan([string] $Before, [string] $After) {
+    @{ resource_changes = @(
+            @{ address = 'module.postgres.docker_image.postgres'; type = 'docker_image'
+                change = @{ actions = @('delete', 'create'); before = @{ name = $Before }; after = @{ name = $After } }
+            }) }
+}
+
+function Assert-Throws([scriptblock] $Body, [string] $Pattern) {
+    try { & $Body } catch { if ($_.Exception.Message -notmatch $Pattern) { throw "unexpected error: $($_.Exception.Message)" }; return }
+    throw 'expected an error'
+}
+
+Test-Case 'PostgreSQL major versions are read from image references' {
+    Assert-Equal 18 (Get-PostgresMajor "${pg}:18.7-alpine3.24")
+    Assert-Equal 17 (Get-PostgresMajor "${pg}:17.12-alpine3.24@sha256:0123")
+    Assert-Equal 18 (Get-PostgresMajor 'docker.io/library/postgres:18-alpine')
+    Assert-Equal $null (Get-PostgresMajor 'ghcr.io/example/server:sha-1')
+}
+
+Test-Case 'a plan moving PostgreSQL to another major version is refused' {
+    Assert-Throws { Assert-PostgresMajorPlan (New-ImagePlan "${pg}:17.12-alpine3.24" "${pg}:18.7-alpine3.24") } "from ${pg}:17.12-alpine3.24 to ${pg}:18.7"
+}
+
+Test-Case 'the upgrade procedure may change the major version' {
+    Assert-PostgresMajorPlan (New-ImagePlan "${pg}:17.12-alpine3.24" "${pg}:18.7-alpine3.24") -Allow
+}
+
+Test-Case 'minor versions, new stacks and other images pass the PostgreSQL guard' {
+    Assert-PostgresMajorPlan (New-ImagePlan "${pg}:18.7-alpine3.24" "${pg}:18.8-alpine3.24")
+    $created = New-ImagePlan $null "${pg}:18.7-alpine3.24"
+    $created.resource_changes[0].change.before = $null
+    Assert-PostgresMajorPlan $created
+    $other = New-ImagePlan "${pg}:17.12-alpine3.24" "${pg}:18.7-alpine3.24"
+    $other.resource_changes[0].address = 'module.garage.docker_image.garage'
+    Assert-PostgresMajorPlan $other
+}
+
+Test-Case 'a stack whose previous cluster is gone may start on the new major version' {
+    $plan = New-ImagePlan "${pg}:17.12-alpine3.24" "${pg}:18.7-alpine3.24"
+    $plan.resource_changes += @{ address = 'module.postgres.docker_volume.data'; type = 'docker_volume'; change = @{ actions = @('create'); before = $null; after = @{ name = 'x-postgres-data' } } }
+    Assert-PostgresMajorPlan $plan 3>$null
+    $plan.resource_changes[1].address = 'module.postgres.docker_volume.data_18'
+    Assert-Throws { Assert-PostgresMajorPlan $plan } "from ${pg}:17.12"
 }
 
 Write-Host "$passed passed, $($failures.Count) failed"

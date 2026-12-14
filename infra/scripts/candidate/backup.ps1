@@ -10,8 +10,6 @@
 # manifest records the template's checksum.
 
 $pinnedImages = Read-Json (Join-Path $root 'infra/config/images.json')
-$helperImage = $pinnedImages.postgres
-$helperArgs = @('--network', 'none', '--mount', 'type=tmpfs,destination=/var/lib/postgresql/data', '--entrypoint', 'sh')
 $backupsDir = Join-Path $stateBase 'backups'
 $backupIdentity = Join-Path $stateBase 'backup-identity.txt'
 $backupRecipients = Join-Path $stateBase 'backup-recipients.txt'
@@ -171,10 +169,8 @@ function Invoke-RestoreVerify {
 
         $pg, $password = "$tag-postgres", (New-HexSecret)
         $image = if ($PostgresImage) { $PostgresImage } else { $helperImage }
-        # The data directory is the image's declared volume (17: /var/lib/postgresql/data, 18: /var/lib/postgresql),
-        # held in memory so no anonymous volume is left behind.
-        $dataPath = "$(Invoke-Docker image inspect --format '{{range $k, $v := .Config.Volumes}}{{$k}} {{end}}' $image)".Trim().Split(' ')[0]
-        if (-not $dataPath) { throw "$image declares no data volume." }
+        # The data directory is the image's declared volume, held in memory so no anonymous volume is left behind.
+        $dataPath = Get-PostgresDataPath $image
         $env:POSTGRES_PASSWORD = $password
         try {
             Invoke-Docker run --detach --name $pg --label $label --network $tag --memory 512m -e POSTGRES_PASSWORD `

@@ -1,5 +1,5 @@
 {
-  "postgres": "postgres:17.12-alpine3.24",
+  "postgres": "postgres:18.7-alpine3.24",
   "garage": "dxflrs/garage:v2.6.0",
   "mailpit": "axllent/mailpit:v1.34.1",
   "caddy": "caddy:2.11.9-alpine",

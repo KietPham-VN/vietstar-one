@@ -58,3 +58,5 @@ function Resolve-DemoStateBase {
 function New-PostgresUrl([string] $User, [string] $Password, [string] $DatabaseHost, [string] $Database, [int] $Port = 5432) {
     "postgresql://$([uri]::EscapeDataString($User)):$([uri]::EscapeDataString($Password))@${DatabaseHost}:$Port/$Database"
 }
+
+. (Join-Path $PSScriptRoot 'postgres-version.ps1')

@@ -16,7 +16,8 @@ param(
     [switch] $Keep,
     [switch] $ConfirmDestroy,
     [switch] $ConfirmRestore,
-    [switch] $ConfirmReplace
+    [switch] $ConfirmReplace,
+    [switch] $ConfirmPostgresUpgrade # apply: docs/deployment/postgres-upgrade.md
 )
 
 Set-StrictMode -Version Latest
@@ -43,11 +44,6 @@ $protectedDatabases = @('vietstar_one', 'vietstar_e2e', 'postgres', 'template0',
 # Containers the replace action may recreate: their data lives in separate volumes.
 $replaceableContainers = '^module\.(garage|caddy|mailpit|postgres)\.docker_container\.[a-z_]+$'
 $garageImage = $pinnedImages.garage
-# Cached by the postgres module; provides tar and a shell for volume copies. The
-# tmpfs mount replaces the image's declared data volume, so helpers never leave
-# anonymous volumes behind.
-$helperImage = $pinnedImages.postgres
-$helperArgs = @('--network', 'none', '--mount', 'type=tmpfs,destination=/var/lib/postgresql/data', '--entrypoint', 'sh')
 
 function Invoke-Terraform {
     Invoke-Checked terraform (@("-chdir=$local") + $args)
@@ -233,6 +229,7 @@ function Invoke-Plan([switch] $Apply, [switch] $Destroy, [string] $ReplaceAddres
         if (-not $Destroy) {
             Write-PlanReport $plan
             $deleting = Assert-PlanSafety $plan $ReplaceAddress
+            Assert-PostgresMajorPlan $plan -Allow:$ConfirmPostgresUpgrade
             Assert-PlannedResources $plan
             if ($deleting.Count) {
                 $addresses = @($deleting | ForEach-Object address)

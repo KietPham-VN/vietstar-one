@@ -36,6 +36,7 @@ module "postgres" {
   # demo.ps1 writes the credential files of every container before each plan.
   secret_directory = var.secret_directories.postgres
   memory           = var.postgres_memory
+  image            = var.postgres_image
 }
 
 module "garage" {

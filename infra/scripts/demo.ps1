@@ -16,7 +16,7 @@ param(
     [Parameter(Mandatory, Position = 0)]
     [ValidateSet('init', 'validate', 'plan', 'up', 'status', 'outputs', 'logs', 'stop', 'start', 'restart',
         'bootstrap-admin', 'migrate-status', 'deploy', 'rollback', 'history', 'backup', 'restore',
-        'restore-verify', 'smoke', 'remove-instance', 'image-build',
+        'restore-verify', 'smoke', 'remove-instance', 'image-build', 'postgres-upgrade', 'postgres-rollback',
         'tailscale-status', 'tailscale-serve', 'tailscale-stop', 'tailscale-doctor', 'tailscale-funnel')]
     [string] $Action,
     [ValidatePattern('^(default|[a-z0-9]{1,16})$')]
@@ -44,6 +44,7 @@ param(
     [switch] $Off,
     [switch] $Keep,
     [switch] $ConfirmRestore,
+    [switch] $ConfirmUpgrade,
     [switch] $ConfirmRemove,
     [switch] $ConfirmPublicExposure
 )
@@ -76,8 +77,6 @@ $prefix = if ($Instance -eq 'default') { 'vietstar-one-demo' } else { "vietstar-
 $purpose = if ($Instance -eq 'default') { 'demo' } else { 'verify' }
 $imagePattern = '^[a-z0-9][a-z0-9./_-]*(@sha256:[0-9a-f]{64}|:sha-[0-9a-f]{7,40}|:local-[a-z0-9.-]+)$'
 $tailscale = if ($IsWindows) { Join-Path $env:ProgramFiles 'Tailscale/tailscale.exe' } else { 'tailscale' }
-$helperImage = $pinnedImages.postgres
-$helperArgs = @('--network', 'none', '--mount', 'type=tmpfs,destination=/var/lib/postgresql/data', '--entrypoint', 'sh')
 $bunImage = $pinnedImages.bun
 $garageImage = $pinnedImages.garage
 $dockerArgs = @()
@@ -308,6 +307,7 @@ function Invoke-Plan([switch] $Apply, [string] $ImageOverride, [string[]] $Targe
         Invoke-Terraform @options | Out-Null
         $plan = Invoke-Terraform show -json $file | Out-String | ConvertFrom-Json -AsHashtable -Depth 100
         Assert-PlanSafety $plan
+        Assert-PostgresMajorPlan $plan -Allow:$script:allowPostgresMajorChange
         if ($Apply) {
             Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file
             # A new pod means a new network namespace behind the same name and
@@ -408,10 +408,11 @@ function Get-Image([string] $Reference) {
     }
 }
 
-function Add-History([string] $Reference, [string] $Kind, [string] $Backup) {
+function Add-History([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra = @{}) {
     $id = Invoke-Docker image inspect --format '{{.Id}}' $Reference
     $revision = Invoke-Docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' $Reference
     $entry = [ordered] @{ at = [DateTime]::UtcNow.ToString('o'); action = $Kind; image = $Reference; imageId = $id; revision = $revision; backup = $Backup }
+    foreach ($key in $Extra.Keys) { $entry[$key] = $Extra[$key] }
     if (-not (Test-Path -LiteralPath $historyFile)) { [IO.File]::WriteAllText($historyFile, ''); Protect-PrivateFile $historyFile }
     Add-Content -LiteralPath $historyFile -Value ($entry | ConvertTo-Json -Compress) -Encoding utf8NoBOM
 }
@@ -819,6 +820,11 @@ function Invoke-ImageBuild {
 
 . (Join-Path $PSScriptRoot 'demo/tailscale.ps1')
 
+# --- PostgreSQL major versions: demo/postgres-upgrade.ps1 ------------------------------
+
+$script:allowPostgresMajorChange = $false
+. (Join-Path $PSScriptRoot 'demo/postgres-upgrade.ps1')
+
 # --- Dispatch ---------------------------------------------------------------------------
 
 # Actions that change the instance hold an exclusive per-instance lock for
@@ -826,7 +832,7 @@ function Invoke-ImageBuild {
 # with another one (audit defect D12). Read-only actions do not take it. The
 # operating system releases the lock when the process ends, also on a crash.
 $exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'deploy', 'rollback', 'backup',
-    'restore', 'restore-verify', 'smoke', 'remove-instance', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
+    'restore', 'restore-verify', 'smoke', 'remove-instance', 'postgres-upgrade', 'postgres-rollback', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
 $operationLock = $null
 if ($Action -in $exclusive) {
     if ($Action -eq 'init') { New-PrivateDirectory $stateBase -AllowExisting }
@@ -870,6 +876,8 @@ switch ($Action) {
     'restore-verify' { Invoke-RestoreVerify }
     'smoke' { Invoke-Smoke }
     'remove-instance' { Invoke-RemoveInstance }
+    'postgres-upgrade' { Invoke-PostgresUpgrade }
+    'postgres-rollback' { Invoke-PostgresRollback }
     'image-build' { if (-not (Test-Path -LiteralPath (Join-Path $root 'Dockerfile'))) { throw 'Build the Rust release image from a checkout of 213da57 (git worktree add <path> 213da57). DEMO deploys published digests until the cutover (docs/deployment/cutover.md).' }; Invoke-ImageBuild }
     'tailscale-status' { Invoke-TailscaleStatus }
     'tailscale-serve' { Invoke-TailscaleServe }
