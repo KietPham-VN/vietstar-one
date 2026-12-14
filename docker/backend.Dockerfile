@@ -6,7 +6,7 @@
 # no package manager, non-root. The Angular web app and Keycloak have their own
 # images (docker/web.Dockerfile, docker/keycloak.Dockerfile).
 #
-#   docker buildx build -f docker/backend.Dockerfile --build-arg VERSION=<semver> \
+#   docker buildx build -f docker/backend.Dockerfile --build-arg VERSION=<label, e.g. sha-<commit>> \
 #     --build-arg REVISION=<sha> --build-arg CREATED=<rfc3339> -t vietstar-backend:<sha> .
 #
 # Base images are pinned by digest; bump them deliberately.
@@ -45,7 +45,7 @@ ARG TARGETARCH=amd64
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
     for project in Server Worker Admin; do \
       dotnet publish "src/Vietstar.$project/Vietstar.$project.csproj" -c Release --no-restore \
-        -p:Version="$VERSION" -p:DebugType=none -o /out || exit 1; \
+        -p:InformationalVersion="$VERSION" -p:DebugType=none -o /out || exit 1; \
     done \
     && rm -f /out/*.xml \
     # Native libraries (ImageMagick) for the image's platform only: about 200 MB of other platforms' builds.
