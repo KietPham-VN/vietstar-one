@@ -6,12 +6,12 @@ version: "3"
 
 tasks:
   migrate:
-    desc: Run pending SQLx migrations against the local database (needs sqlx from mise)
+    desc: Apply pending migrations to the local database with the release migration command (vietstar-admin migrate, built from this checkout)
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 migrate
 
   migrate:info:
-    desc: Show SQLx migration status of the local database
+    desc: Show the migration status of the local database (vietstar-admin migrate-status)
     cmds:
       - pwsh -NoProfile -File infra/scripts/local.ps1 migrate-info
 

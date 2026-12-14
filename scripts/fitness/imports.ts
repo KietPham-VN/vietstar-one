@@ -1,22 +1,25 @@
-// F7 — frontend import layering and cycles. Imports come from Bun's
-// TypeScript parser (Transpiler.scanImports), not from regular expressions.
+// F7 — frontend import layering and cycles in the Angular application
+// (apps/web) and the shared packages. Imports come from Bun's TypeScript
+// parser (Transpiler.scanImports), not from regular expressions. The same
+// boundaries are ESLint rules in apps/web/eslint.config.js; this check needs no
+// installed packages and also finds cycles.
 //   bun scripts/fitness/imports.ts [--advisory]
 
 import { dirname, posix } from 'node:path'
 import { fail, read, report, trackedFiles } from './common'
 
 const advisory = process.argv.includes('--advisory')
-const scanner = { ts: new Bun.Transpiler({ loader: 'ts' }), tsx: new Bun.Transpiler({ loader: 'tsx' }) }
+const scanner = new Bun.Transpiler({ loader: 'ts' })
 
 const sources = trackedFiles().filter(
-  (f) => /^(apps\/web\/src|packages\/ui\/src|packages\/api-client\/src)\//.test(f) && /\.tsx?$/.test(f) && !f.includes('/gen/'),
+  (f) => /^(apps\/web\/src|packages\/api-client\/src|packages\/design-tokens\/src)\//.test(f) && f.endsWith('.ts') && !f.includes('/gen/'),
 )
 const known = new Set(sources)
 
 function resolve(from: string, spec: string): string | null {
   if (!spec.startsWith('.')) return null
   const base = posix.normalize(posix.join(dirname(from), spec))
-  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]) {
+  for (const candidate of [base, `${base}.ts`, `${base}/index.ts`]) {
     if (known.has(candidate)) return candidate
   }
   return null
@@ -29,15 +32,21 @@ const graph = new Map<string, string[]>()
 // static imports only]. A dynamic import() becomes its own chunk, so it keeps
 // the target out of the importer's chunk.
 const RULES: [RegExp, RegExp, string, boolean?][] = [
-  [/^packages\/ui\//, /^(@vietstar\/api-client|@connectrpc\/|@tanstack\/react-query|react-i18next|i18next)/, 'packages/ui stays free of API clients, server state and translations'],
-  [/^packages\/ui\//, /apps\/web/, 'packages/ui never imports the app'],
-  [/^apps\/web\/src\/lib\//, /\/(components|pages|features|auth)\//, 'lib/ is infrastructure and never imports UI'],
-  [/^apps\/web\/src\/router\.tsx$/, /features\/shell\//, 'the authenticated shell stays out of the public entry chunk (load it with import())', true],
+  [/^apps\/web\/src\/app\/core\//, /\/features\//, 'core/ is infrastructure and never imports features/'],
+  [/^apps\/web\/src\/app\/shared\//, /\/features\//, 'shared/ is presentation only and never imports features/'],
+  [/^apps\/web\/src\/app\/shared\//, /^@vietstar\/api-client/, 'shared UI gets its data through inputs, never from the API client'],
+  [/^packages\//, /^@vietstar\/web\b|apps\/web\//, 'the shared packages never import the application'],
+  [
+    /^apps\/web\/src\/app\/(app\.routes|app\.config|app)\.ts$/,
+    /(^|\/)(staff\.routes|features\/(shell|identity|catalog\/(?!index)))/,
+    'staff code stays out of the public entry chunk (load it with import())',
+    true,
+  ],
 ]
 
 for (const file of sources) {
   const code = read(file)
-  const imports = scanner[file.endsWith('.tsx') ? 'tsx' : 'ts'].scanImports(code)
+  const imports = scanner.scanImports(code)
   const edges: string[] = []
   for (const { path: spec, kind } of imports) {
     const target = resolve(file, spec)
@@ -54,9 +63,9 @@ for (const file of sources) {
 
 // Feature folders talk to each other only through their index.ts.
 for (const [file, edges] of graph) {
-  const own = file.match(/^apps\/web\/src\/features\/([^/]+)\//)?.[1]
+  const own = file.match(/^apps\/web\/src\/app\/features\/([^/]+)\//)?.[1]
   for (const target of edges) {
-    const other = target.match(/^apps\/web\/src\/features\/([^/]+)\/(.+)$/)
+    const other = target.match(/^apps\/web\/src\/app\/features\/([^/]+)\/(.+)$/)
     if (own && other && other[1] !== own && other[2] !== 'index.ts') {
       problems.push(`${file} imports ${target}: use features/${other[1]}/index.ts`)
     }

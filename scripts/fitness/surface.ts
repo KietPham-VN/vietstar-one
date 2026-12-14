@@ -1,11 +1,13 @@
-// F8 — public surface (advisory) and F9 — unused Rust dependencies.
+// F8 — public surface (advisory) and F9 — unused .NET dependencies.
 //   bun scripts/fitness/surface.ts [--advisory]
-// Public items are counted from the syntax tree (ast-grep `visibility_modifier`
-// nodes that are exactly `pub`) and from Bun's parser for packages/ui exports.
-// Growth is reported, never failed: a new public item is often legitimate.
+// Public types are counted per production project (src/*): top-level and
+// nested `public` class, record, struct, interface, enum and delegate
+// declarations. Growth is reported, never failed: a new public type is often
+// legitimate. Layering and domain purity are checked by
+// tests/Vietstar.Architecture.Tests on the compiled assemblies.
 // An unused dependency fails unless --advisory.
 
-import { fail, loadBaseline, read, report, trackedFiles, workspaceCrates } from './common'
+import { fail, loadBaseline, read, report, trackedFiles } from './common'
 
 const advisory = process.argv.includes('--advisory')
 const baseline = loadBaseline() as ReturnType<typeof loadBaseline> & { publicSurface?: Record<string, number> }
@@ -13,47 +15,71 @@ const recorded = baseline.publicSurface ?? {}
 const lines: string[] = []
 const problems: string[] = []
 
-// Rust `pub` items per crate.
-const rule = 'id: pub\nlanguage: rust\nrule:\n  kind: visibility_modifier\n  regex: ^pub$\n'
-const scan = Bun.spawnSync(['ast-grep', 'scan', '--inline-rules', rule, '--json=compact', 'apps', 'crates'], { stdout: 'pipe' })
-if (scan.exitCode !== 0 && scan.stdout.length === 0) {
-  console.error('ast-grep is required (mise install ast-grep)')
-  process.exit(2)
-}
-const matches = JSON.parse(scan.stdout.toString() || '[]') as { file: string }[]
-const crates = workspaceCrates()
-const counts: Record<string, number> = {}
-for (const m of matches) {
-  const file = m.file.replaceAll('\\', '/')
-  if (/\/(tests|examples)\//.test(file)) continue
-  const crate = crates.find((c) => file.startsWith(`${c.dir}/`))
-  if (crate) counts[crate.name] = (counts[crate.name] ?? 0) + 1
-}
+const tracked = trackedFiles()
+const projects = tracked
+  .map((f) => f.match(/^src\/([^/]+)\/\1\.csproj$/)?.[1])
+  .filter((name): name is string => !!name)
+  .sort()
+// Hand-written sources of a project; EF Core migrations are generated and the
+// Contracts project generates its code from contracts/proto at build time.
+const sources = (project: string) =>
+  tracked.filter((f) => f.startsWith(`src/${project}/`) && f.endsWith('.cs') && !/\/Migrations\//.test(f.slice(project.length + 5)))
 
-// packages/ui exports.
-const uiExports = new Bun.Transpiler({ loader: 'ts' }).scan(read('packages/ui/src/index.ts')).exports
-counts['@vietstar/ui'] = uiExports.length
-
-lines.push('| Package | Public items | Recorded | Change |', '|---|---|---|---|')
-for (const [name, count] of Object.entries(counts).sort()) {
-  const before = recorded[name]
+const PUBLIC_TYPE = /^\s*public\s+(?:(?:sealed|static|abstract|partial|readonly|ref|unsafe|required|new)\s+)*(?:class|record(?:\s+(?:class|struct))?|struct|interface|enum|delegate)\b/gm
+lines.push('| Project | Public types | Recorded | Change |', '|---|---|---|---|')
+for (const project of projects) {
+  const count = sources(project).reduce((n, f) => n + (read(f).match(PUBLIC_TYPE)?.length ?? 0), 0)
+  const before = recorded[project]
   const change = before === undefined ? 'new' : count - before
-  lines.push(`| ${name} | ${count} | ${before ?? '—'} | ${change === 0 ? '' : change} |`)
+  lines.push(`| ${project} | ${count} | ${before ?? '—'} | ${change === 0 ? '' : change} |`)
 }
 
-// Unused dependencies: every [dependencies] entry must be named in the crate's Rust sources.
-// Generated code and derive-only dependencies are listed with their reason.
-const IMPLICIT: Record<string, string> = {
-  prost: 'used by generated protobuf code',
-  'tonic-prost': 'used by generated protobuf code',
+// Unused dependencies. A project reference is used when the referenced
+// project's namespace appears in the project's sources. A package reference is
+// used when its evidence (a namespace or an API only that package provides)
+// appears; analyzers and build-only packages need none. A package that is not
+// listed here fails, so a new dependency is added together with its evidence.
+const BUILD_ONLY = new Set(['Mediator.SourceGenerator', 'Grpc.Tools', 'Microsoft.EntityFrameworkCore.Design'])
+const EVIDENCE: Record<string, RegExp> = {
+  'Mediator.Abstractions': /\busing Mediator;/,
+  FluentValidation: /\busing FluentValidation;/,
+  'FluentValidation.DependencyInjectionExtensions': /\bAddValidatorsFromAssembl/,
+  'AWSSDK.S3': /\bAmazon\.S3\b/,
+  'Magick.NET-Q8-AnyCPU': /\bImageMagick\b/,
+  Npgsql: /\busing Npgsql;/,
+  'Npgsql.EntityFrameworkCore.PostgreSQL': /\bUseNpgsql\b/,
+  'Microsoft.EntityFrameworkCore.Relational': /\bMicrosoft\.EntityFrameworkCore\b/,
+  'Microsoft.Extensions.Hosting': /\b(Microsoft\.Extensions\.Hosting|BackgroundService|IHostedService|Host\.CreateApplicationBuilder)\b/,
+  'Microsoft.AspNetCore.DataProtection.EntityFrameworkCore': /\bIDataProtectionKeyContext\b/,
+  'Microsoft.Extensions.Http': /\b(AddHttpClient|IHttpClientFactory)\b/,
+  'Microsoft.AspNetCore.Authentication.OpenIdConnect': /\bOpenIdConnect\b/,
+  'Grpc.AspNetCore': /\bAddGrpc\(/,
+  'Grpc.AspNetCore.Web': /\b(UseGrpcWeb|GrpcWebOptions)\b/,
+  'Grpc.AspNetCore.Server.Reflection': /\b(AddGrpcReflection|MapGrpcReflectionService)\b/,
+  'Grpc.AspNetCore.HealthChecks': /\b(AddGrpcHealthChecks|MapGrpcHealthChecksService)\b/,
 }
-const files = trackedFiles().filter((f) => f.endsWith('.rs'))
-for (const { name, dir, manifest } of crates) {
-  const code = files.filter((f) => f.startsWith(`${dir}/`)).map(read).join('\n')
-  for (const dep of Object.keys(manifest.dependencies ?? {})) {
-    if (IMPLICIT[dep]) continue
-    const ident = dep.replaceAll('-', '_')
-    if (!new RegExp(`\\b${ident}\\b`).test(code)) problems.push(`${name}: dependency \`${dep}\` is not referenced in ${dir}`)
+// Projects whose namespace differs from their name: the generated services use the Protobuf packages.
+const PROJECT_EVIDENCE: Record<string, RegExp> = {
+  'Vietstar.Contracts': /\bVietstar\.(System|Identity|Catalog)\.V1\b/,
+}
+// Generated from contracts/proto at build time: the packages serve the generated code.
+const GENERATED = new Set(['Vietstar.Contracts'])
+
+for (const project of projects) {
+  if (GENERATED.has(project)) continue
+  const manifest = read(`src/${project}/${project}.csproj`)
+  const code = sources(project).map(read).join('\n')
+  for (const [, path] of manifest.matchAll(/<ProjectReference Include="([^"]+)"/g)) {
+    const name = path.replaceAll('\\', '/').match(/([^/]+)\.csproj$/)?.[1]
+    if (name && !(PROJECT_EVIDENCE[name] ?? new RegExp(`\\b${name.replaceAll('.', '\\.')}\\b`)).test(code)) {
+      problems.push(`${project}: project reference \`${name}\` is not used in src/${project}`)
+    }
+  }
+  for (const [, name] of manifest.matchAll(/<PackageReference Include="([^"]+)"/g)) {
+    if (BUILD_ONLY.has(name)) continue
+    const evidence = EVIDENCE[name]
+    if (!evidence) problems.push(`${project}: package \`${name}\` has no usage evidence in scripts/fitness/surface.ts; add it`)
+    else if (!evidence.test(code)) problems.push(`${project}: package \`${name}\` is not used in src/${project}`)
   }
 }
 

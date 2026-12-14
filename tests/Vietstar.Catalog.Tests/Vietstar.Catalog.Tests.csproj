@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Catalog module, transport and HTTP tests against PostgreSQL and a disposable Garage container.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
+    <ProjectReference Include="../../src/Vietstar.Server/Vietstar.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Grpc.Net.Client" />
+  </ItemGroup>
+</Project>

@@ -11,17 +11,22 @@ the application.
 
 | Concern | Where |
 | --- | --- |
-| Tokens, typography, radii, motion | `packages/ui/src/theme.css` |
-| Shared components | `packages/ui/src/components/*` (exported from `@vietstar/ui`) |
-| Application shell, navigation, breadcrumbs | `apps/web/src/components/app-shell.tsx` on `AppShell` from `@vietstar/ui` |
-| Public website frame, product card and page | `apps/web/src/pages/site/*`, `apps/web/src/components/catalog/*` |
+| Tokens, typography, radii, motion | `packages/design-tokens/tokens.json`, generated into CSS variables, Tailwind utilities and NG-ZORRO Less variables (`packages/design-tokens/generated/`) |
+| NG-ZORRO theme | `apps/web/src/styles/zorro.less` on the generated variables |
+| Shared components | `apps/web/src/app/shared/ui/*` (page header, panel, form field, states, alerts, confirm dialog, cursor footer) |
+| Application shell, navigation, breadcrumbs | `apps/web/src/app/features/shell/*` |
+| Public website frame, product card and page | `apps/web/src/app/features/site/*` |
+| Staff sign-in page | `apps/keycloak-theme` (Keycloakify), on the same tokens |
 | Compliance tests (axe WCAG 2.1 AA, keyboard, responsive) | `apps/web/e2e/design-system.spec.ts` |
 
-Stack: React, Vite, Tailwind CSS v4, shadcn/ui-style components on Radix
-primitives with `class-variance-authority` and `tailwind-merge`, Lucide React
-icons, TanStack Router/Query/Form/Table, Connect-Query over the generated
-protobuf clients. Fonts are self-hosted with `@fontsource` (no third-party
-font or image requests).
+Stack: Angular 22 (standalone components, signals, zoneless, server-side
+rendering for the website), NG-ZORRO for complex widgets (tables, tags,
+buttons, messages) themed from the tokens, Tailwind CSS v4 utilities
+generated from the same tokens, Lucide icons (`@lucide/angular`), and
+Connect-ES clients generated from the protobuf contracts. Fonts are
+self-hosted with `@fontsource` (no third-party font or image requests). The
+React implementation this contract was first written for is in history at
+`213da57`.
 
 ## Visual rules
 
@@ -44,8 +49,8 @@ font or image requests).
 
 Feature code uses semantic utilities only (`bg-surface`, `text-muted`,
 `border-border`, `bg-primary`, `bg-error-container`, ...). Raw palette
-classes (`slate-*`, `red-*`, ...) and hex values outside `theme.css` are not
-allowed.
+classes (`slate-*`, `red-*`, ...) and hex values outside the design tokens are
+not allowed.
 
 | Token | Value |
 | --- | --- |
@@ -68,8 +73,8 @@ inactive items `#B0B7BD`, active item `#183D32` with white text; it stays graphi
 
 **The frontend has one fixed light appearance.** It does not follow the operating
 system or legacy saved preferences. There is no theme menu, provider, or
-pre-paint theme script. The semantic tokens in `packages/ui/src/theme.css`
-and the light color-scheme metadata in `index.html` define the appearance.
+pre-paint theme script. The semantic tokens in `packages/design-tokens/tokens.json`
+and the light color-scheme metadata in `apps/web/src/index.html` define the appearance.
 
 ## Typography
 
@@ -99,11 +104,11 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
   notification indicator is not shown until a notification service exists.
 - **Page header** (`PageHeader`): `headline-lg` title, optional mono code or
   status badges, short description, right-aligned actions.
-- **Tables** (`DataTable` on TanStack Table): 40 px sticky header on
+- **Tables** (`nz-table`): 40 px sticky header on
   `surface-subtle`, 44 px rows, 1 px row dividers, horizontal scroll on narrow
-  screens, server-side cursor pagination (`CursorPagination`, 10/25/50 rows).
-  A `FilterToolbar` with `SearchInput` and selects sits above.
-- **Forms** (TanStack Form + `FormField`): labels on top in `label-md`,
+  screens, server-side cursor pagination (`CursorFooter`, 10/25/50 rows).
+  A filter toolbar with a search input and selects sits above.
+- **Forms** (Angular forms + `FormFieldFrame`): labels on top in `label-md`,
   required `*`, 36 px controls with a 1 px `border-strong` border, inline
   errors with `role="alert"`, two columns from 640 px, verb-based submit
   beside `Hủy`.
@@ -111,21 +116,22 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
   `destructive-outline`, `link`; sizes 32 px (`sm`) and 36 px (`md`); icon
   buttons 32/36 px. Disabled is 45 % opacity; `loading` shows a spinner and
   sets `aria-busy`.
-- **Feedback**: `Badge` (with `dot` for status), `Alert`, toasts bottom-right
-  (`notify`; success/info auto-dismiss, errors persist), `ConfirmDialog`
-  (`alertdialog`) for destructive actions, `Drawer` 480–560 px, `Skeleton` /
-  `TableSkeleton` matching row height.
+- **Feedback**: tags (`nz-tag`) for status, `ErrorAlert` and
+  `ChangedElsewhereAlert`, messages (`NzMessageService`; success/info
+  auto-dismiss, errors persist), `ConfirmDialog` (`alertdialog`) for
+  destructive actions, drawers 480–560 px, `TableSkeleton` matching row
+  height.
 - **States**: every data view has loading, empty, error-with-retry,
   permission-denied (403, `PermissionDeniedState`) and session-expired
   (`SessionExpiredBanner` on the sign-in page) states.
-- **Icons**: `lucide-react`, `strokeWidth` 1.75, 16–18 px, always
+- **Icons**: `@lucide/angular`, `strokeWidth` 1.75, 16–18 px, always
   `aria-hidden` next to a text label or inside a labelled button.
 
 ## Public website
 
 The public website (`/`, `/products`, `/products/:slug`, `/contact`) uses the
 same tokens, type scale and components as the application, in a simpler
-frame (`apps/web/src/pages/site/site-layout.tsx`): a 56 px top bar with the
+frame (`apps/web/src/app/features/site/site-layout.ts`): a 56 px top bar with the
 brand, three navigation links (active link underlined in `primary`)
 and a sign-in link; content capped at 1152 px; a footer with
 the contact details staff entered. The links stay on one row and never wrap or
@@ -142,24 +148,24 @@ button (`aria-expanded`, closed by `Escape` or choosing a link).
   specification table. The staff preview renders the same component.
 - Contact details appear only when entered under **Thông tin liên hệ**; an
   empty field is hidden rather than filled with a placeholder.
-- Call and Zalo actions (`components/catalog/contact-actions.tsx`) appear
+- Call and Zalo actions (`features/site/catalog-ui.ts`) appear
   only for numbers staff entered. Otherwise a link to the contact page stands
   in. On phones, product pages keep them in a bordered `surface` bar fixed to
   the bottom edge.
-- Photographs use `srcSet` over the stored 480 px and 1600 px renditions. The
+- Photographs use `srcset` over the stored 480 px and 1600 px renditions. The
   gallery offers previous and next buttons, a position counter, and the large
   rendition in a new tab.
 - While a product list loads it shows card-shaped `Skeleton` placeholders. A
   filtered search with no result offers to clear the filters; an empty
   catalog offers the contact page.
 - The server renders each website page's title, description, canonical link,
-  Open Graph tags and plain content (ADR 0005). Keep client-side titles
-  (`useDocumentMeta`) in the same form: `{page} | {company}`.
-- That server content is the first paint, so it uses the same top bar as
-  the application, with the menu closed (`apps/server/src/website/render`,
-  styled in `apps/web/src/index.css`, mirroring `site-header.tsx`). Change
-  the site frame in both places;
-  `e2e/website-first-paint.spec.ts` fails when they differ.
+  Open Graph tags and content (ADR 0005), with Angular server-side
+  rendering (`apps/web/src/server.ts`); titles and meta tags come from
+  `features/site/seo.ts` in the form `{page} | {company}`.
+- The server-rendered document is the first paint and the browser hydrates
+  it rather than replacing it, so the site frame exists once
+  (`site-layout.ts`, menu closed). `e2e/website-first-paint.spec.ts` fails
+  when the unstyled or pre-hydration document differs from the application.
 
 ## Content and data
 
@@ -187,8 +193,9 @@ button (`aria-expanded`, closed by `Escape` or choosing a link).
 
 ## Verification
 
-Run the stack (API, Vite, Mailpit) and `task test:e2e` with
-`E2E_ADMIN_IDENTIFIER` and `E2E_ADMIN_PASSWORD`. Set `E2E_SCREENSHOTS=1` to
+Run the [candidate stack](docs/deployment/candidate.md) (server, web,
+Keycloak, Mailpit) and `task test:e2e` against it, with `E2E_ADMIN_IDENTIFIER`
+and `E2E_ADMIN_PASSWORD` from the environment. Set `E2E_SCREENSHOTS=1` to
 write full-page screenshots of every screen in the fixed light appearance and at tablet and
 mobile widths to `apps/web/e2e/screenshots/` for side-by-side comparison
 with the approved references.

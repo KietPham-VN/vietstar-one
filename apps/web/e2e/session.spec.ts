@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { adminCredentials, expectDashboard, login, logout, sessionCookie } from './support'
+import { adminCredentials, expectDashboard, expectKeycloakSignIn, logout, sessionCookie, signIn } from './support'
 
+// Adapted from 213da57:apps/web: sign-in happens on Keycloak behind the BFF, so the
+// form is Keycloak's (#username, #password, #kc-login) and /login only forwards.
 test('admin signs in with an HttpOnly session cookie and signs out cleanly', async ({ page, context }) => {
   const admin = adminCredentials()
 
-  await login(page, admin.identifier, admin.password)
+  await signIn(page, admin.identifier, admin.password)
   await expectDashboard(page)
 
   const cookie = await sessionCookie(context)
@@ -17,10 +19,16 @@ test('admin signs in with an HttpOnly session cookie and signs out cleanly', asy
   expect(cookie?.sameSite).not.toBe('None')
 
   // Scripts can neither read the cookie nor find credentials in web storage.
-  const exposed = await page.evaluate(() => ({
-    cookies: document.cookie,
-    storage: JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }),
-  }))
+  const exposed = await page.evaluate(() => {
+    let storage = ''
+    for (const store of [localStorage, sessionStorage]) {
+      for (let index = 0; index < store.length; index++) {
+        const key = store.key(index) ?? ''
+        storage += `${key}=${store.getItem(key) ?? ''};`
+      }
+    }
+    return { cookies: document.cookie, storage }
+  })
   expect(exposed.cookies).not.toContain(cookie?.name ?? 'vietstar_session')
   expect(exposed.storage).not.toContain(admin.password)
   expect(exposed.storage).not.toContain(cookie?.value ?? '<none>')
@@ -32,15 +40,14 @@ test('admin signs in with an HttpOnly session cookie and signs out cleanly', asy
 
   await logout(page)
   expect(await sessionCookie(context)).toBeUndefined()
-  expect(new URL(page.url()).searchParams.has('redirect')).toBe(false)
 
-  // Signing out on purpose ends the other tab too, without offering to return
-  // to its page or calling the session expired.
-  await expect(other).toHaveURL(/\/login$/)
-  await expect(other.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible()
-  await expect(other.getByTestId('session-expired')).toHaveCount(0)
+  // Signing out on purpose ends the other tab too (BroadcastChannel
+  // vietstar.session), without offering to return to its page or calling the
+  // session expired: it goes to sign in afresh.
+  await expectKeycloakSignIn(other)
+  expect(other.url()).not.toContain('expired')
+  expect(other.url()).not.toContain(encodeURIComponent('/sessions'))
 
   await page.goto('/admin/users')
-  await expect(page).toHaveURL(/\/login\?redirect=/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible()
+  await expectKeycloakSignIn(page)
 })

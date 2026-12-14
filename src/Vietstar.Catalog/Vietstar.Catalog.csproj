@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The Catalog module: domain, use cases (Mediator commands and queries), persistence, photograph processing, object storage and the orphan sweep.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.Database/Vietstar.Database.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="Magick.NET-Q8-AnyCPU" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vietstar.Catalog.Tests" />
+    <InternalsVisibleTo Include="Vietstar.Migrations" />
+    <!-- The Mediator source generator of each host instantiates the module's internal handlers. -->
+    <InternalsVisibleTo Include="vietstar-server" />
+    <InternalsVisibleTo Include="Vietstar.Foundation.Tests" />
+  </ItemGroup>
+</Project>

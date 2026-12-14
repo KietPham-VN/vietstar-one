@@ -1,0 +1,87 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{cs,csx}]
+indent_size = 4
+max_line_length = 140
+
+# Namespaces and usings
+csharp_style_namespace_declarations = file_scoped:error
+dotnet_sort_system_directives_first = true
+csharp_using_directive_placement = outside_namespace:error
+dotnet_style_qualification_for_field = false:error
+dotnet_style_qualification_for_property = false:error
+dotnet_style_qualification_for_method = false:error
+
+# Types and expressions
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_prefer_braces = true:error
+csharp_style_prefer_primary_constructors = true:suggestion
+dotnet_style_readonly_field = true:error
+csharp_prefer_static_local_function = true:warning
+dotnet_style_prefer_conditional_expression_over_return = false
+dotnet_code_quality_unused_parameters = all:warning
+csharp_style_unused_value_discard_variable_preference = _:suggestion
+
+# Naming: private fields are _camelCase, constants PascalCase.
+dotnet_naming_rule.private_fields.severity = error
+dotnet_naming_rule.private_fields.symbols = private_fields
+dotnet_naming_rule.private_fields.style = underscore_camel
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private, private_protected
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+dotnet_naming_style.underscore_camel.required_prefix = _
+dotnet_naming_rule.constants.severity = error
+dotnet_naming_rule.constants.symbols = constants
+dotnet_naming_rule.constants.style = pascal
+dotnet_naming_symbols.constants.applicable_kinds = field, local
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_style.pascal.capitalization = pascal_case
+dotnet_naming_rule.constants.priority = 1
+dotnet_naming_rule.private_fields.priority = 2
+
+# Mediator source generator: a message without a handler, or with several, is a build error.
+dotnet_diagnostic.MSG0001.severity = error
+dotnet_diagnostic.MSG0005.severity = error
+
+# Analyzer policy (see docs/adr/0007-dotnet-and-angular-stack.md).
+dotnet_diagnostic.IDE0005.severity = error
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1848.severity = suggestion
+# Logging calls that need a computed value are guarded with IsEnabled explicitly.
+dotnet_diagnostic.CA1873.severity = suggestion
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1724.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA2000.severity = warning
+dotnet_diagnostic.CA2016.severity = error
+dotnet_diagnostic.CA1305.severity = error
+dotnet_diagnostic.CA1307.severity = error
+dotnet_diagnostic.CA1309.severity = error
+dotnet_diagnostic.CA1031.severity = suggestion
+
+[**/Migrations/**.cs]
+generated_code = true
+
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA1861.severity = none
+
+[*.{json,yml,yaml,props,targets,csproj,slnx,xml}]
+indent_size = 2
+
+[*.{ps1,psm1}]
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false

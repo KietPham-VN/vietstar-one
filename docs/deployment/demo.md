@@ -5,6 +5,14 @@ owner's Windows laptop. It is reachable only inside the tailnet, at
 `https://<device>.<tailnet>.ts.net`. Design and rationale are in
 [ADR 0006](../adr/0006-self-hosted-demo-deployment.md).
 
+DEMO runs the published Rust and React release image
+(`ghcr.io/kietpham-vn/vietstar-one`, built at `213da57` and earlier) by digest.
+The repository no longer contains that code or builds that image, and the
+release workflow now publishes the .NET, Angular and Keycloak images, which
+DEMO does not run until the owner approves the [cutover](cutover.md). Every
+`demo:*` task in this runbook keeps working with the published Rust digests;
+never pass a local tag or a new release image to it before the cutover.
+
 ```
 tailnet device ──HTTPS──▶ Tailscale Serve (Windows client, :443)
                             │ http://127.0.0.1:18090
@@ -56,10 +64,11 @@ Revoke the token on GitHub when it is no longer needed.
 
 ## First deployment
 
-1. **Choose the release.** Open the latest successful **Release image** workflow
-   run on GitHub. Its summary shows the deploy reference
-   `ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>`, and its `release-<sha>`
-   artifact contains `release.json` and the SBOM.
+1. **Choose the release.** Use a published Rust image digest: the one
+   `task demo:history` records, or the summary of a **Release image** workflow
+   run for a commit up to `213da57`, which shows the deploy reference
+   `ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>` (its `release-<sha>`
+   artifact, kept 90 days, contains `release.json` and the SBOM).
 2. **Initialize** (creates the private state directory, generates new
    credentials and detects the MagicDNS name):
 
@@ -303,8 +312,11 @@ The address must therefore come from a hop that can be trusted:
 
 Tailscale identity headers are never forwarded and never used to sign
 anyone in. `task test:proxy` runs this chain with the pinned Caddy image and
-the real Caddyfile; `forwarded_addresses_are_read_only_from_trusted_proxies`
-covers the server.
+the real Caddyfile. In the Rust server that DEMO runs, the test
+`forwarded_addresses_are_read_only_from_trusted_proxies` covered it (history at
+`213da57`); the .NET server's equivalent is
+`Forwarded_addresses_are_read_only_from_trusted_proxies` in
+`tests/Vietstar.Hosts.Tests`.
 
 Who can claim which address:
 

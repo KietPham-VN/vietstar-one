@@ -1,0 +1,51 @@
+import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core'
+import { hasContact } from '../../core/catalog/catalog'
+import { DocumentMeta, PUBLIC_ORIGIN } from '../../core/seo/document-meta'
+import { PageHeader } from '../../shared/ui/page-header'
+import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states'
+import { ContactActions, ContactDetails } from './catalog-ui'
+import { contactMeta } from './seo'
+import { injectResponseStatus, injectSiteContact } from './site-data'
+
+@Component({
+  selector: 'vs-contact-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PageHeader, EmptyState, ErrorState, LoadingState, ContactActions, ContactDetails],
+  template: `
+    <vs-page-header title="Liên hệ" description="Liên hệ Vietstar để được tư vấn, báo giá và hỗ trợ kỹ thuật." />
+    @let contact = query.data()?.contact;
+    @if (query.isPending()) {
+      <vs-loading-state />
+    } @else if (query.isError()) {
+      <vs-error-state [error]="query.error()" (retry)="query.refetch()" />
+    } @else {
+      <section class="max-w-2xl overflow-hidden rounded-md border border-border bg-surface">
+        @if (hasContact(contact)) {
+          <div class="space-y-5 px-4 py-4">
+            @if (contact.phone || contact.zaloPhone) {
+              <vs-contact-actions [contact]="contact" />
+            }
+            <vs-contact-details [contact]="contact" />
+          </div>
+        } @else {
+          <vs-empty-state title="Thông tin liên hệ đang được cập nhật." />
+        }
+      </section>
+    }
+  `,
+})
+export class ContactPage {
+  protected readonly query = injectSiteContact()
+  protected readonly hasContact = hasContact
+
+  constructor() {
+    const meta = inject(DocumentMeta)
+    const origin = inject(PUBLIC_ORIGIN)
+    const setStatus = injectResponseStatus()
+    effect(() => {
+      if (this.query.isPending()) return
+      if (this.query.isError()) setStatus(503)
+      meta.apply(contactMeta(this.query.data()?.contact, origin))
+    })
+  }
+}

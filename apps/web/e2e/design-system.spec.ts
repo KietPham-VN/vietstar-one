@@ -1,6 +1,6 @@
 import { type Browser, expect, test } from '@playwright/test'
 import { applyTheme, capture, check, THEMES, type Theme } from './a11y'
-import { adminContext, adminCredentials, createActivatedUser, expectDashboard, login } from './support'
+import { adminContext, adminCredentials, createActivatedUser, expectDashboard, holdSignInRedirect, signIn } from './support'
 
 // Design-system compliance: every screen passes WCAG 2.1 AA checks
 // (including color contrast) in the fixed light appearance, and keyboard navigation works.
@@ -13,28 +13,24 @@ async function adminPage(browser: Browser, theme: Theme, viewport = { width: 144
 
 for (const theme of THEMES) {
   test.describe(`${theme} theme`, () => {
-    test('public screens', async ({ page }) => {
+    // Adapted: the credential form, its error and the forgot-password,
+    // reset-password and activation pages are Keycloak's now. The application
+    // keeps /login (forwarding, with the expired-session notice).
+    test('public screens', { tag: '@website' }, async ({ page }) => {
       await applyTheme(page, theme)
+      await holdSignInRedirect(page)
       await page.goto('/login')
       await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'mở trang đăng nhập' })).toHaveAttribute('href', /^\/api\/auth\/login\?returnUrl=/)
       await check(page, `${theme}-login`)
 
       await page.goto('/login?expired=true&redirect=%2Fprofile')
       await expect(page.getByTestId('session-expired')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'mở trang đăng nhập' })).toHaveAttribute(
+        'href',
+        `/api/auth/login?returnUrl=${encodeURIComponent('/profile')}`,
+      )
       await check(page, `${theme}-session-expired`)
-
-      await page.getByLabel('Tên đăng nhập hoặc email', { exact: true }).fill(`unknown.${theme}.${Date.now()}`)
-      await page.getByLabel('Mật khẩu', { exact: true }).fill('wrong password value')
-      await page.getByRole('button', { name: 'Đăng nhập' }).click()
-      await expect(page.getByText('Thông tin đăng nhập không đúng.')).toBeVisible()
-      await check(page, `${theme}-login-error`)
-
-      await page.goto('/forgot-password')
-      await check(page, `${theme}-forgot-password`)
-      await page.goto('/reset-password')
-      await check(page, `${theme}-reset-missing-token`)
-      await page.goto('/activate')
-      await check(page, `${theme}-activate-missing-token`)
     })
 
     // Tagged: runs in the `website` project, before specs that change products or contact details.
@@ -154,7 +150,7 @@ test('permission-denied state for a user without administration permissions', as
     const userContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const userPage = await userContext.newPage()
     await applyTheme(userPage, theme)
-    await login(userPage, user.username, user.password)
+    await signIn(userPage, user.username, user.password)
     await expectDashboard(userPage)
     await userPage.goto('/admin/roles')
     await expect(userPage.getByTestId('permission-denied')).toBeVisible()

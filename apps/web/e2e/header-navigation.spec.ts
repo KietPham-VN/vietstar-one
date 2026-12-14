@@ -7,7 +7,7 @@ for (const theme of THEMES) {
       await page.setViewportSize({ width, height: 900 })
       await applyTheme(page, theme)
       await page.goto('/')
-      await expect(page.locator('#root > [data-prerendered]')).toHaveCount(0)
+      await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
       if (width < 768) await page.getByRole('button', { name: 'Menu điều hướng' }).click()
       const navigation = page.getByRole('navigation', { name: 'Điều hướng website' })
       const contact = navigation.getByRole('link', { name: 'Liên hệ', exact: true })

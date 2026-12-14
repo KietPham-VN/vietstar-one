@@ -43,3 +43,9 @@ variable "max_connections" {
   type        = number
   default     = 30
 }
+
+variable "keycloak_database" {
+  description = "Create Keycloak's own role and database (keycloak) when the data directory is initialized; needs keycloak_db_password in secret_directory. Existing data directories are never changed."
+  type        = bool
+  default     = false
+}

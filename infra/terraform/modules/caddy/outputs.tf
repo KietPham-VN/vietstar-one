@@ -3,9 +3,9 @@ output "container_name" {
 }
 
 output "url" {
-  value = "http://${var.host_ip}:${var.host_port}"
+  value = var.host_port == null ? null : "http://${var.host_ip}:${var.host_port}"
 }
 
 output "health_url" {
-  value = "http://${var.host_ip}:${var.host_port}/healthz"
+  value = var.host_port == null ? null : "http://${var.host_ip}:${var.host_port}/healthz"
 }

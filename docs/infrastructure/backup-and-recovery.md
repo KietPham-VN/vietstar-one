@@ -31,12 +31,12 @@ The task creates a fresh database named `vietstar_restore_<UTC timestamp>` in th
 
 | Check | How |
 | --- | --- |
-| Migration history | `_sqlx_migrations` version, SHA-384 checksum and success flag, row by row. |
+| Migration history | The legacy `_sqlx_migrations` rows (version, SHA-384 checksum, success flag) and the EF Core `__EFMigrationsHistory` rows (migration id, product version), row by row. |
 | Schema | `pg_dump --schema-only` of both databases, without comments, blank lines and the random `\restrict` keys. pg_dump output does not survive a round trip exactly: PostgreSQL re-parses CHECK and predicate expressions and drops redundant parentheses around nested `AND` groups. Lines that differ only in parentheses are listed by constraint name and accepted; any other difference fails. |
 | Data | Exact `count(*)` and an MD5 digest of the sorted row text, for every user table. |
 | Sequences | `last_value` of every sequence. |
 | Connectivity | An authenticated TCP query as the application role inside the container, and the host smoke query through the published loopback port. |
-| Application compatibility | Every applied migration must exist in `crates/database/migrations` with the same SHA-384 checksum that SQLx records. Repository migrations that the dump lacks are reported as pending. |
+| Application compatibility | Every applied migration must be one this checkout knows: a legacy SQL file in `src/Vietstar.Migrations/Legacy` with the same SHA-384 checksum, or an EF Core migration in `src/Vietstar.Migrations/Migrations`. Repository migrations that the dump lacks are reported as pending. |
 
 Then it drops the disposable database. Pass `-Keep` to keep it for inspection, and drop it yourself afterwards. Verify promptly after the backup: the comparison is with the live database and fails if someone wrote to it in between. Never point the server or worker at a restored database while they use the live Garage bucket. The media sweep would treat the live bucket's objects as unreferenced (Phase 05.2 E-1).
 
@@ -48,7 +48,7 @@ task db:restore -- -Path backups/vietstar_one-2026-12-12.dump -ConfirmRestore
 
 This restores with `--clean --if-exists --single-transaction` over `vietstar_one`. The task protects the restore in three ways:
 
-1. It reads the `_sqlx_migrations` rows from the dump (`pg_restore --data-only --table=_sqlx_migrations`). It refuses to run when the database has a newer migration than the dump. Restoring an older dump over a newer schema would leave tables of the newer migrations in place while the migration history claims otherwise, and SQLx would not reapply them. Restore an older dump into a disposable database instead, or recreate the database deliberately.
+1. It reads the migration history from the dump (`_sqlx_migrations` and `__EFMigrationsHistory`). It refuses to run when the database has a newer legacy migration than the dump, or an EF Core migration the dump lacks. Restoring an older dump over a newer schema would leave tables of the newer migrations in place while the migration history claims otherwise, and `vietstar-admin migrate` would not reapply them. Restore an older dump into a disposable database instead, or recreate the database deliberately.
 2. Before it changes anything, it writes an automatic owner-only dump of the current database to `backups/pre-restore/<database>-<UTC timestamp>.dump` and prints the path.
 3. It prints the target before it acts.
 

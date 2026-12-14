@@ -2,10 +2,10 @@
 
 The versioned `vietstar.system.v1.SystemService/Ping` unary call returns
 `pong` and the server version. The contract lives in
-`contracts/proto/vietstar/system/v1/system.proto`. Cargo generates the Tonic and
-Prost bindings in its build output using the mise-pinned `protoc`. Buf
-generates the committed Protobuf-ES bindings consumed through
-`@vietstar/api-client/system`.
+`contracts/proto/vietstar/system/v1/system.proto`. `Grpc.Tools` generates the C#
+service bases and messages at build time in `src/Vietstar.Contracts` (nothing is
+committed). Buf generates the committed Protobuf-ES bindings consumed through
+`@vietstar/api-client/system`; `task verify:contracts` fails when they are stale.
 
 ```powershell
 mise install
@@ -14,22 +14,22 @@ task proto:generate
 task dev:server
 ```
 
-In another terminal, run `task dev:web` and open `http://localhost:5173`.
-The React connection check uses Connect-ES gRPC-Web and Connect-Query. The
-browser uses its own origin. During local development Vite forwards system RPC
-requests to Tonic and `/api` to Axum.
+In another terminal, run `task dev:web` and open `http://localhost:4200`.
+The Angular application calls the server with Connect-ES over gRPC-Web from
+its own origin: during development `ng serve` forwards every
+`/vietstar.*` service path, `/api`, `/media` and the crawler files to the
+server's HTTP listener (`apps/web/proxy.conf.mjs`).
 
 | Listener | Default | Purpose |
 | --- | --- | --- |
-| Tonic | `127.0.0.1:50051` | Native HTTP/2 gRPC and HTTP/1.1 gRPC-Web |
-| Axum | `127.0.0.1:8000` | `GET /api/healthz` process liveness |
-| Vite | `localhost:5173` | Browser same-origin development proxy |
+| Kestrel gRPC | `127.0.0.1:50051` | Native gRPC, HTTP/2 only (cleartext Kestrel cannot share it with HTTP/1.1) |
+| Kestrel HTTP | `127.0.0.1:8000` | gRPC-Web, `/api` (`GET /api/healthz` liveness), `/media`, robots and sitemaps over HTTP/1.1 |
+| `ng serve` | `localhost:4200` | Browser same-origin development proxy |
 
 Set `VIETSTAR_GRPC_ADDR` or `VIETSTAR_HTTP_ADDR` on the server to change its
-bind addresses. Set `VIETSTAR_GRPC_PROXY_TARGET` or
-`VIETSTAR_HTTP_PROXY_TARGET` in the Vite process environment when using
-alternate local ports. Use loopback addresses for direct development. The
-liveness and ping checks do not require storage.
+bind addresses, and `VIETSTAR_HTTP_PROXY_TARGET` in the `ng serve` environment
+when the server's HTTP listener uses another port. Use loopback addresses for
+direct development. The liveness and ping checks do not require storage.
 
 ## Interactive native gRPC testing
 
@@ -66,31 +66,32 @@ off public interfaces and use only disposable development credentials when a
 test requires authenticated metadata.
 
 Direct server startup leaves reflection disabled. `task dev:server` enables
-it through `VIETSTAR_GRPC_REFLECTION=1`, and reflection requires a loopback
-gRPC listener. Set `VIETSTAR_GRPC_REFLECTION=0` when testing a configuration
+it through `VIETSTAR_GRPC_REFLECTION=1`; reflection requires a loopback gRPC
+listener and is refused when `VIETSTAR_ENVIRONMENT=production`. Set `VIETSTAR_GRPC_REFLECTION=0` when testing a configuration
 that binds a non-loopback address. Standard gRPC health remains available when
 reflection is disabled.
 
 grpcurl and gRPCui call native HTTP/2 gRPC. gRPCui happens to render a browser
-interface, with its local process making the native calls server-side.
-`task rpc:smoke` exercises the separate browser gRPC-Web path through Vite or
-Caddy and does not rely on reflection.
+interface, with its local process making the native calls server-side. The
+browser gRPC-Web path is covered by the web unit tests and the end-to-end suite
+and does not rely on reflection.
 
 ## Proxy and verification
 
-The optional Docker-hosted Caddy routes also support the same-origin browser
-flow. See the [local infrastructure guide](local-development.md#caddy-and-native-processes)
-for host reachability and firewall guidance. If enabled, run
-`task rpc:smoke -- http://127.0.0.1:8080` to check the Caddy route.
+The optional Caddy routes of the local stack predate the .NET server; see the
+[local infrastructure guide](local-development.md#caddy-and-native-processes).
+The [candidate stack](../deployment/candidate.md) serves the production shape:
+Caddy routes gRPC-Web and the API to the server's HTTP listener and everything
+else to the Angular SSR server.
 
 ```powershell
-cargo test --locked -p vietstar-transport-grpc --test system
+task test
 task test:web
-task rpc:smoke
+task test:e2e
 ```
 
-The first command exercises a native Tonic client over a real socket. The
-frontend test checks the generated method and query integration. The smoke
-command calls Axum and sends a gRPC-Web request through the running frontend
-proxy. Browser sessions, authorization, domain RPCs, and production TLS are
-outside this foundation.
+`task test` runs the host tests, which exercise the gRPC transport (content
+types, browser headers, admission limits and error mapping) without a database.
+The frontend tests check the generated clients and the transport
+(`apps/web/src/app/core/api/transport.ts`). `task test:e2e` drives the running
+candidate through the browser, gRPC-Web included.

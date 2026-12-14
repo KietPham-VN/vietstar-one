@@ -37,17 +37,22 @@ Test-Case 'Docker needs a reachable Linux engine of version 28 or newer' {
 }
 
 Test-Case 'missing mise tools are read from mise ls --missing' {
-    $lines = @('bun          1.4.5 (missing)  ~/vietstar-one/mise.toml  1.4.5', '', 'cargo:sqlx-cli  0.9.1 (missing)  ~/vietstar-one/mise.toml  0.9.1')
-    Assert-Equal 'bun,cargo:sqlx-cli' ((ConvertFrom-MiseMissing $lines) -join ',')
+    $lines = @('bun          1.4.5 (missing)  ~/vietstar-one/mise.toml  1.4.5', '', 'dotnet  11.0.101 (missing)  ~/vietstar-one/mise.toml  11.0.101')
+    Assert-Equal 'bun,dotnet' ((ConvertFrom-MiseMissing $lines) -join ',')
     Assert-Equal 0 @(ConvertFrom-MiseMissing @()).Count
 }
 
-Test-Case 'the pinned Rust channel is read and matched exactly' {
-    $channel = Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../rust-toolchain.toml') -Raw)
-    if ($channel -notmatch '^\d+\.\d+\.\d+$') { throw "channel is '$channel'" }
-    Assert-Equal $true (Test-RustToolchainListed @('stable-x86_64-pc-windows-msvc', '1.100.1-x86_64-pc-windows-msvc (active)') '1.100.1')
-    Assert-Equal $false (Test-RustToolchainListed @('1.100.10-x86_64-unknown-linux-gnu') '1.100.1')
-    Assert-Equal $true (Test-RustToolchainListed @('1.100.1') '1.100.1')
+Test-Case 'the .NET SDK pinned in global.json is read and matched by feature band' {
+    $pinned = Get-PinnedDotnetSdk (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../global.json') -Raw)
+    if ($pinned -notmatch '^\d+\.\d+\.\d+$') { throw "global.json pins '$pinned'" }
+    $mise = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../mise.toml') -Raw
+    if ($mise -notmatch "(?m)^dotnet = `"$([regex]::Escape($pinned))`"") { throw "mise.toml does not pin dotnet $pinned" }
+    Assert-Equal $true (Test-DotnetSdk '11.0.101' '11.0.101').Ok
+    Assert-Equal $true (Test-DotnetSdk "11.0.150`n" '11.0.101').Ok
+    Assert-Equal $false (Test-DotnetSdk '11.0.100' '11.0.101').Ok
+    Assert-Equal $false (Test-DotnetSdk '11.0.200' '11.0.101').Ok
+    Assert-Equal $false (Test-DotnetSdk '10.0.101' '11.0.101').Ok
+    Assert-Equal 'SDK 11.0.101 (global.json) not found' (Test-DotnetSdk '' '11.0.101').Detail
 }
 
 Test-Case 'the minimum mise version is read from mise.toml' {
@@ -57,22 +62,6 @@ Test-Case 'the minimum mise version is read from mise.toml' {
     if ($pinned -notmatch '^\d{4}\.\d+\.\d+$') { throw "mise.toml min_version is '$pinned'" }
     Assert-Equal $true (Test-MinimumVersion '2026.12.0 windows-x64 (2026-12-01)' $pinned)
     Assert-Equal $false (Test-MinimumVersion '2025.6.1 linux-x64 (2025-06-01)' $pinned)
-}
-
-Test-Case 'the link probe builds a crate with a build script using the pinned toolchain' {
-    # Only where the pinned toolchain is installed: the probe must not download one.
-    if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { return }
-    $channel = Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../rust-toolchain.toml') -Raw)
-    if (-not (Test-RustToolchainListed @(rustup toolchain list) $channel)) { return }
-    Push-Location (Join-Path $PSScriptRoot '../../..')
-    try {
-        Assert-Equal $null (Invoke-RustLinkProbe $channel)
-        # A linker that cannot be found must be reported, not pass.
-        $env:RUSTFLAGS = '-C linker=vietstar-missing-linker'
-        $failure = Invoke-RustLinkProbe $channel
-        if ($failure -notmatch 'linker') { throw "missing linker not reported: '$failure'" }
-    }
-    finally { Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue; Pop-Location }
 }
 
 Test-Case 'the Windows bootstrap and its helpers load in Windows PowerShell 5.1' {

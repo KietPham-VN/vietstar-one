@@ -1,6 +1,9 @@
 # Windows host lifecycle
 
-The DEMO runs on the owner's laptop, so its availability is the laptop's.
+The DEMO runs on the owner's laptop, so its availability is the laptop's. It
+runs the published Rust release image until the owner-approved
+[cutover](cutover.md); the host settings below apply unchanged to the .NET,
+Angular and Keycloak services after it.
 The settings below were inspected read-only in Phase 05.3. Nothing was
 changed: each change is an owner decision.
 

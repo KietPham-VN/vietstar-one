@@ -1,101 +1,123 @@
 # Identity administration
 
 This guide covers operating the identity module locally and in deployed
-environments. [ADR 0003](../adr/0003-identity-and-access-management.md)
-explains the design.
+environments. Keycloak is the identity provider and the ASP.NET Core server is
+its backend-for-frontend ([ADR 0009](../adr/0009-keycloak-identity-provider-bff.md));
+the application keeps users, roles, permissions, grants and audit
+([ADR 0003](../adr/0003-identity-and-access-management.md)).
 
-## Local development
+## Where sign-in works
+
+The local stack (`task infra:up`) runs no Keycloak. `task dev:server` without
+`VIETSTAR_OIDC_*` serves the public RPCs and nobody can sign in. Staff sign-in,
+account provisioning and the end-to-end suite run on the
+[candidate stack](../deployment/candidate.md), which adds Keycloak with the
+Vietstar realm and sign-in theme:
 
 ```powershell
-task infra:up          # PostgreSQL, Mailpit, Caddy
-task db:migrate        # applies 20261213000000_identity.sql (forward-only)
-task dev:server        # server with identity, local database and Mailpit
-task iam:bootstrap-admin -- --username admin --email admin@example.vn
+task candidate:build
+task candidate:up
+task candidate:bootstrap-admin -- -Username <name> -Email <address>
 ```
 
-`dev:server` runs `infra/scripts/app-database.ps1 server`. That script reads
-the database URL from the local Terraform output and sends mail to Mailpit at
-`smtp://127.0.0.1:11025`. Links point to `http://localhost:5173`, and you can
-read the mail at <http://127.0.0.1:18025>. If you need to, set any
-`VIETSTAR_*` variable before running the task to override the default.
-
-Browsers treat `http://localhost` as a secure context, so the production cookie
-`__Host-vietstar_session` works locally through Vite (5173) or Caddy (8080).
-Set `VIETSTAR_INSECURE_DEV_COOKIES=1` only when a browser refuses that cookie.
-It is accepted only on loopback.
+`task test:security` starts its own disposable Keycloak container (Docker) and
+never touches DEV or DEMO.
 
 ## Bootstrap the first administrator
 
 ```powershell
-task iam:bootstrap-admin -- --username <name> --email <address> [--display-name "<name>"]
+task iam:bootstrap-admin -- --username <name> --email <address> [--display-name "<name>"] [--password-stdin]
 ```
 
-The task works like this:
+The task runs `vietstar-admin bootstrap-admin` and needs
+`VIETSTAR_OIDC_AUTHORITY` and `VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE`:
 
-- **Password input.** It prompts twice, with input hidden. For automation, pipe
-  the password to `--password-stdin` from a secret store. `--password` is
-  rejected, so the password never appears in shell history or process lists.
-- **Policy.** The password must satisfy the password policy.
+- **Password.** Keycloak owns passwords. With `--password-stdin` a temporary
+  password is read from standard input, sent only to Keycloak, and must be
+  changed at the first sign-in. Without it the account receives Keycloak's
+  set-password email once the worker provisions it. `--password` is rejected,
+  so a password never appears in shell history or process lists.
 - **Idempotent.** If an active administrator already exists, the task reports
-  that and changes nothing. Running it from two terminals at once creates one
-  account.
+  that and changes nothing.
 - **Setup.** It also synchronizes the permission catalog and creates the
   protected **Administrator** role.
 
-There is no HTTP or gRPC endpoint for bootstrapping, and no default account.
+There is no HTTP or gRPC endpoint for bootstrapping, no self-registration and
+no default account.
 
 ## Recover access (break-glass)
 
 ```powershell
-task iam:recover-admin -- --username <name> --confirm
+task iam:recover-admin -- --username <name> --confirm [--password-stdin]
 ```
 
-Recovery does the following:
+Recovery re-enables the user, restores the global Administrator assignment,
+revokes the user's sessions, sets a temporary password at Keycloak (or sends
+the set-password email) and records `identity.admin.recovered` in the audit
+log. It needs direct database access (`DATABASE_URL`) and the provisioner
+secret. Treat both as break-glass credentials and rotate them after use.
 
-- re-enables the user;
-- sets a new password (prompted the same way as for bootstrap);
-- revokes all of the user's sessions and outstanding links;
-- restores the user's global Administrator assignment;
-- records `identity.admin.recovered` in the audit log.
+## Keycloak provisioning and reconciliation
 
-It needs direct database access (`DATABASE_URL`). Treat that credential as the
-break-glass secret and rotate it after use.
+Account changes record outbox events in the same transaction; the worker's
+provisioning consumer applies them through the Keycloak Admin REST API with
+the narrowly scoped `vietstar-provisioner` service account, keyed by the
+`vietstar_user_id` attribute. Failures retry and then dead-letter
+(`task outbox:dead`).
+
+```powershell
+task iam:reconcile-keycloak
+```
+
+provisions every business account that has no Keycloak account and reports
+Keycloak accounts that no business account owns. `--import-legacy-passwords`
+keeps the Rust release's password hashes for active accounts and runs only at
+an owner-approved [cutover](../deployment/cutover.md).
 
 ## Permission catalog
 
-The catalog is code (`crates/modules/identity/src/domain/permissions.rs`, one section per module). The server
-synchronizes it at startup, and `task iam:sync-permissions` synchronizes it
-without starting the server. Removed codes are marked deprecated and stop
-authorizing immediately, but they are never deleted, so audit history stays
-readable.
+The catalog is code: each module declares its permissions beside its domain
+(for example `CatalogPermissions` in `src/Vietstar.Catalog/Domain/Lifecycle.cs`).
+The server synchronizes it at startup, and `task iam:sync-permissions`
+synchronizes it without starting the server. Removed codes are marked
+deprecated and stop authorizing immediately, but they are never deleted, so
+audit history stays readable.
 
 ## Configuration
 
+Secrets are read from `NAME_FILE` (an owner-only file or a `/run/secrets`
+mount); production refuses them as plain environment variables. See
+[secrets management](../security/secrets-management.md).
+
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | unset | If unset, the server runs with identity disabled and logs a warning. |
-| `VIETSTAR_TRUSTED_ORIGINS` | loopback dev origins, but only when the gRPC listener is loopback | Comma-separated exact origins, such as `https://app.example.vn`. Required when not on loopback. |
-| `VIETSTAR_TRUSTED_PROXIES` | none | CIDRs whose `X-Forwarded-For` is honoured. |
-| `VIETSTAR_SESSION_IDLE_MINUTES` / `VIETSTAR_SESSION_ABSOLUTE_HOURS` | 30 / 12 | |
-| `VIETSTAR_ARGON2_MEMORY_KIB` / `_ITERATIONS` / `_PARALLELISM` | 19456 / 2 / 1 | Bounded to 19456–262144 / 2–10 / 1–4. Logins rehash to new values. |
-| `VIETSTAR_PASSWORD_HASH_CONCURRENCY` | CPUs, clamped to 1–4 | Each slot uses the configured memory. |
-| `VIETSTAR_SMTP_URL` | unset (mail disabled) | Use `smtps://…` or `smtp://…?tls=required`. Plain SMTP is accepted only on loopback. |
-| `VIETSTAR_APP_BASE_URL` | unset | Base for reset and activation links. https, or http on loopback only. |
-| `VIETSTAR_MAIL_FROM` | unset | Sender address. |
+| `DATABASE_URL` | unset | Required for identity. |
+| `VIETSTAR_ENVIRONMENT` | development | `production` enforces HTTPS, trusted origins and proxies, and secret files. |
+| `VIETSTAR_OIDC_AUTHORITY` | unset (sign-in disabled) | The realm URL as browsers see it, `https://<host>/auth/realms/<realm>`. Required in production. |
+| `VIETSTAR_OIDC_CLIENT_ID` / `VIETSTAR_OIDC_CLIENT_SECRET_FILE` | required with the authority | The server's confidential client. |
+| `VIETSTAR_OIDC_METADATA_URL` | derived | Discovery document URL when it differs from the authority. |
+| `VIETSTAR_KEYCLOAK_INTERNAL_URL` | unset | Keycloak on the container network, e.g. `http://keycloak:8080/auth/`, for discovery, tokens, keys and the Admin REST API. Plain HTTP only to a single-label container alias. |
+| `VIETSTAR_KEYCLOAK_PROVISIONER_CLIENT_ID` / `VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE` | `vietstar-provisioner` / unset | Held by the worker and `vietstar-admin` only, never the server. |
+| `VIETSTAR_PUBLIC_URL` | unset | Public origin (no path) for OIDC redirects, canonical links, Open Graph, `sitemap.xml` and `robots.txt`. Set it in every deployment. |
+| `VIETSTAR_DATA_PROTECTION_KEY_FILE` | unset | 32 bytes, base64: encrypts the Data Protection key ring that protects the stored Keycloak tokens. |
+| `VIETSTAR_TRUSTED_ORIGINS` | loopback dev origins, but only in development with a loopback gRPC listener | Comma-separated exact origins. Required in production and when gRPC listens beyond loopback. |
+| `VIETSTAR_TRUSTED_PROXIES` | none in development; required in production | CIDRs whose `X-Forwarded-For` is honoured, or the literal `none`. |
+| `VIETSTAR_SESSION_IDLE_MINUTES` / `VIETSTAR_SESSION_ABSOLUTE_HOURS` | 30 / 12 | Application session lifetimes, at most 30 days. |
 | `VIETSTAR_INSECURE_DEV_COOKIES` | 0 | 1 enables non-Secure loopback-only cookies for development. |
 | `VIETSTAR_DATABASE_POOL_SIZE` | 16 | |
-| `VIETSTAR_S3_ENDPOINT` | required with `DATABASE_URL` | S3-compatible endpoint for catalog photographs. https, or http on loopback only. `task dev:server` reads the local Garage endpoint from Terraform. |
-| `VIETSTAR_S3_BUCKET` / `VIETSTAR_S3_REGION` | required / `garage` | |
-| `VIETSTAR_S3_ACCESS_KEY_ID` / `VIETSTAR_S3_SECRET_ACCESS_KEY` | required with `DATABASE_URL` | Read from the environment only; never pass them as arguments. |
-| `VIETSTAR_PUBLIC_URL` | `http://localhost:5173` (warning) | Public website origin for canonical links, Open Graph, `sitemap.xml` and `robots.txt`, e.g. `https://vietstar.vn`. Set it in every deployment. |
-| `VIETSTAR_WEB_DIST` | unset | Built `apps/web/dist`. When set, the HTTP listener serves the web application with server-rendered website documents (ADR 0005); without it only `/robots.txt`, `/sitemap.xml` and `/api/site/page` are served. |
+| `VIETSTAR_S3_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | required with `DATABASE_URL` / region `garage` | S3-compatible storage for catalog photographs. `task dev:server` reads the local Garage endpoint and credentials from the local stack. |
 
+Mail (account activation and password reset) is sent by Keycloak with the
+realm's SMTP settings (`infra/keycloak/realm/vietstar.json`; the candidate
+stack delivers to its Mailpit), not by the application. [E-mail](../deployment/smtp.md)
+describes the published Rust release that DEMO runs until the cutover.
 Never configure Mailpit as a production mail provider.
 
 ## Maintenance
 
-- **Worker cleanup.** The worker purges sessions and link tokens that ended
-  more than seven days ago, and throttle rows idle for more than a day.
+- **Worker cleanup.** The worker purges application sessions and link tokens
+  that ended more than seven days ago and expired back-channel logout tokens.
 - **Audit retention.** Audit records are retained without limit.
-- **Security tests.** `task test:security` runs the identity and transport
-  security suites, each test in its own throwaway database.
+- **Security tests.** `task test:security` runs the identity, authorization,
+  session and transport security suites against PostgreSQL and a disposable
+  Keycloak, each test in its own throwaway database.

@@ -11,29 +11,47 @@ describe('classification', () => {
   test.each([
     ['README.md', 'docs'],
     ['docs/adr/0001-terraform-local-infrastructure.md', 'docs'],
-    ['crates/database/migrations/README.md', 'docs'],
-    ['crates/database/migrations/0007_catalog.sql', 'database'],
-    ['crates/modules/identity/Cargo.toml', 'rust-dependencies'],
-    ['Cargo.lock', 'rust-dependencies'],
+    ['src/Vietstar.Migrations/Legacy/README.md', 'docs'],
+    ['src/Vietstar.Migrations/Migrations/20261213180643_ExternalIdentity.cs', 'database'],
+    ['src/Vietstar.Migrations/Legacy/20261214000000_catalog.sql', 'database'],
+    ['Directory.Packages.props', 'dotnet-dependencies'],
+    ['src/Vietstar.Server/packages.lock.json', 'dotnet-dependencies'],
+    ['tests/Vietstar.Identity.Tests/packages.lock.json', 'dotnet-dependencies'],
+    ['global.json', 'dotnet-dependencies'],
     ['bun.lock', 'web-dependencies'],
     ['apps/web/package.json', 'web-dependencies'],
-    ['apps/web/vite.config.ts', 'web-gateway'],
+    ['apps/keycloak-theme/package.json', 'keycloak-theme'],
+    ['packages/design-tokens/package.json', 'design-tokens'],
     ['contracts/proto/vietstar/system/v1/system.proto', 'contracts'],
     ['packages/api-client/src/gen/vietstar/system/v1/system_pb.ts', 'contracts'],
-    ['apps/web/src/routes/index.tsx', 'frontend'],
-    ['packages/ui/src/button.tsx', 'frontend'],
-    ['crates/modules/catalog/src/lib.rs', 'backend'],
-    ['apps/server/src/main.rs', 'backend'],
+    ['apps/web/src/app/app.routes.ts', 'frontend'],
+    ['apps/web/e2e/session.spec.ts', 'frontend'],
+    ['docker/web.Dockerfile', 'frontend'],
+    ['packages/design-tokens/tokens.json', 'design-tokens'],
+    ['src/Vietstar.Outbox/OutboxWorker.cs', 'backend'],
+    ['docker/backend.Dockerfile', 'backend'],
+    ['Vietstar.slnx', 'backend'],
+    ['tests/Vietstar.Foundation.Tests/PipelineFixture.cs', 'dotnet-tests'],
+    ['apps/keycloak-theme/src/login/pages/login/login.component.ts', 'keycloak-theme'],
+    ['docker/keycloak.Dockerfile', 'keycloak-theme'],
     ['infra/tasks/grpc.yml', 'toolchain'],
     ['infra/config/garage/garage.toml', 'test-services'],
+    ['infra/keycloak/realm/vietstar.json', 'identity-realm'],
+    ['infra/scripts/candidate.ps1', 'candidate'],
+    ['infra/scripts/lib/common.ps1', 'candidate'],
+    ['infra/terraform/modules/postgres/main.tf', 'candidate'],
+    ['infra/terraform/environments/candidate/main.tf', 'candidate'],
+    ['infra/config/caddy/Caddyfile.candidate.tftpl', 'candidate'],
     ['infra/scripts/demo.ps1', 'operator-scripts'],
-    ['infra/terraform/modules/postgres/main.tf', 'operator-scripts'],
+    ['infra/terraform/environments/demo/main.tf', 'operator-scripts'],
     ['infra/config/caddy/Caddyfile.demo.tftpl', 'infrastructure'],
     ['.github/workflows/ci.yml', 'ci'],
+    ['.github/workflows/web.yml', 'ci'],
+    ['.github/workflows/web-e2e.yml', 'ci'],
     ['scripts/ci/rules.ts', 'ci'],
     ['.github/workflows/release.yml', 'workflows'],
     ['scripts/fitness/size.ts', 'architecture'],
-    ['Dockerfile', 'container'],
+    ['.dockerignore', 'container'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
   })
@@ -55,42 +73,55 @@ describe('pull request decisions', () => {
   })
 
   test('frontend only does not run the backend checks', () => {
-    const jobs = pr(modified('apps/web/src/routes/index.tsx'))
-    expect(jobs).toEqual(['architecture', 'contracts-and-web', 'web-e2e'])
-    expect(jobs).not.toContain('rust')
+    const jobs = pr(modified('apps/web/src/app/app.routes.ts'))
+    expect(jobs).toEqual(['architecture', 'web', 'web-e2e'])
+    expect(jobs).not.toContain('dotnet')
     expect(jobs).not.toContain('supply-chain')
   })
 
   test('backend only does not run the frontend checks', () => {
-    const jobs = pr(modified('crates/modules/catalog/src/lib.rs'))
-    expect(jobs).toEqual(['architecture', 'rust', 'web-e2e'])
-    expect(jobs).not.toContain('contracts-and-web')
+    const jobs = pr(modified('src/Vietstar.Catalog/CatalogModule.cs'))
+    expect(jobs).toEqual(['architecture', 'dotnet', 'web-e2e'])
+    expect(jobs).not.toContain('web')
+  })
+
+  test('.NET tests run the dotnet job only, not the browser suite', () => {
+    expect(pr(modified('tests/Vietstar.Outbox.Tests/OutboxTestBase.cs'))).toEqual(['architecture', 'dotnet'])
   })
 
   test('shared dependencies run every affected component', () => {
-    expect(pr(modified('Cargo.lock'))).toEqual(['architecture', 'rust', 'supply-chain', 'web-e2e'])
-    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'rust', 'contracts-and-web', 'web-e2e'])
+    expect(pr(modified('Directory.Packages.props'))).toEqual(['architecture', 'dotnet', 'supply-chain', 'web-e2e'])
+    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'web', 'contracts', 'web-e2e'])
     expect(pr(modified('mise.toml'))).toEqual([...JOB_IDS])
   })
 
-  test('contracts run both the Rust and the TypeScript side', () => {
-    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'rust', 'contracts-and-web', 'web-e2e'])
+  test('contracts run the C# and TypeScript sides', () => {
+    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'dotnet', 'web', 'contracts', 'web-e2e'])
   })
 
-  test('migrations run the database, integration and restore checks', () => {
-    expect(pr(modified('crates/database/migrations/0009_x.sql'))).toEqual(['architecture', 'rust', 'web-e2e', 'infrastructure'])
+  test('migrations run the database, integration, browser and restore checks', () => {
+    expect(pr(modified('src/Vietstar.Migrations/SchemaMigrator.cs'))).toEqual(['architecture', 'dotnet', 'web-e2e', 'infrastructure'])
+  })
+
+  test('the Keycloak theme and the realm reach the browser suite', () => {
+    expect(pr(modified('apps/keycloak-theme/src/login/KcPage.ts'))).toEqual(['architecture', 'keycloak-theme', 'web-e2e'])
+    expect(pr(modified('infra/keycloak/realm/vietstar.json'))).toEqual(['architecture', 'dotnet', 'web-e2e', 'infrastructure'])
   })
 
   test('operator scripts run the Linux and Windows infrastructure checks', () => {
     expect(pr(modified('infra/scripts/local.ps1'))).toEqual(['architecture', 'infrastructure', 'windows-scripts'])
   })
 
+  test('the candidate stack scripts also run the browser suite', () => {
+    expect(pr(modified('infra/scripts/candidate.ps1'))).toEqual(['architecture', 'web-e2e', 'infrastructure', 'windows-scripts'])
+  })
+
   test('cross-component changes run the union of their checks', () => {
-    expect(pr(modified('apps/web/src/main.tsx', 'crates/outbox/src/lib.rs', 'docs/plans/x.md'))).toEqual([
+    expect(pr(modified('apps/web/src/main.ts', 'src/Vietstar.Outbox/OutboxWorker.cs', 'docs/plans/x.md'))).toEqual([
       'architecture',
       'docs',
-      'rust',
-      'contracts-and-web',
+      'dotnet',
+      'web',
       'web-e2e',
     ])
   })
@@ -114,12 +145,12 @@ describe('pull request decisions', () => {
   })
 
   test('a deleted file is classified by its path', () => {
-    expect(pr([{ status: 'D', path: 'crates/outbox/src/store/retention.rs' }])).toEqual(['architecture', 'rust', 'web-e2e'])
+    expect(pr([{ status: 'D', path: 'src/Vietstar.Outbox/Retention.cs' }])).toEqual(['architecture', 'dotnet', 'web-e2e'])
   })
 
   test('a renamed file counts for both its old and its new component', () => {
     const jobs = pr([{ status: 'R', from: 'docs/notes.md', path: 'apps/web/src/notes.ts' }])
-    expect(jobs).toEqual(['architecture', 'docs', 'contracts-and-web', 'web-e2e'])
+    expect(jobs).toEqual(['architecture', 'docs', 'web', 'web-e2e'])
   })
 
   test('no changed files run no jobs', () => {
@@ -169,6 +200,6 @@ describe('git output and reporting', () => {
     const text = summary(plan({ event: 'pull_request', ref: '', changes: modified('docs/x.md') }))
     for (const job of JOB_IDS) expect(text).toContain(`\`${job}\``)
     expect(text).toContain('| `docs` | yes | docs changed (1 file) |')
-    expect(text).toContain('| `rust` | skipped | no affecting change |')
+    expect(text).toContain('| `dotnet` | skipped | no affecting change |')
   })
 })

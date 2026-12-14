@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The Identity module: domain, use cases (Mediator commands and queries), persistence, application sessions, Keycloak provisioning and maintenance.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.Outbox/Vietstar.Outbox.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vietstar.Identity.Tests" />
+    <InternalsVisibleTo Include="Vietstar.Migrations" />
+    <!-- The Mediator source generator in each composition root (and test host) registers the internal handlers. -->
+    <InternalsVisibleTo Include="vietstar-server" />
+    <InternalsVisibleTo Include="vietstar-worker" />
+    <InternalsVisibleTo Include="vietstar-admin" />
+    <InternalsVisibleTo Include="Vietstar.Server.Tests" />
+    <InternalsVisibleTo Include="Vietstar.Foundation.Tests" />
+  </ItemGroup>
+</Project>

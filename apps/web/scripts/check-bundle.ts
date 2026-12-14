@@ -1,72 +1,77 @@
-// Post-build check of what every visitor downloads first: the entry script in
-// dist/index.html plus the chunks it preloads. It fails when that JavaScript
-// grows past the budget, or when code that only staff screens need (the
-// authenticated shell, forms, tables, toasts) slips back into it.
-//
-// Usage: bun run build && bun run check:bundle
-
-import { readdirSync, readFileSync } from 'node:fs'
+// Bundle budget for the public website (run after `bun run build`: the
+// production configuration writes dist/web/browser-stats.json):
+// - the initial JavaScript (main plus its static imports) must stay within
+//   INITIAL_JS_GZIP_BUDGET bytes gzipped (level 9);
+// - the JavaScript a public page loads (the initial chunks plus each site route
+//   and their static imports) must not contain NG-ZORRO (its table, form and
+//   dropdown included) nor any staff feature code.
+// Never raise the budget to make a change pass: report and shrink instead.
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-/**
- * Initial JavaScript, gzip -9, in bytes. Set from the measured 192.8 kB
- * (December 2026) plus about 10 %; raise it deliberately, never silently.
- */
-const INITIAL_GZIP_BUDGET = 212_000
+const INITIAL_JS_GZIP_BUDGET = 212_000
 
-/** Strings that exist only in code the public website must not load. */
-const STAFF_ONLY_MARKERS: Record<string, string> = {
-  'vietstar.sidebar-collapsed': 'the authenticated application shell',
-  DropdownMenu: 'Radix dropdown menus (user menu)',
-  asyncDebounceMs: 'TanStack Form (sign-in and staff forms)',
-  getCoreRowModel: 'TanStack Table (staff tables)',
-  'data-sonner-toaster': 'toast notifications',
+interface Output {
+  entryPoint?: string
+  imports?: { path: string; kind: string }[]
+  inputs?: Record<string, unknown>
 }
 
-const dist = join(import.meta.dirname, '..', 'dist')
-const html = readFileSync(join(dist, 'index.html'), 'utf8')
-const initial = [
-  ...html.matchAll(/<script[^>]+type="module"[^>]+src="\/(assets\/[^"]+\.js)"/g),
-  ...html.matchAll(/<link[^>]+rel="modulepreload"[^>]+href="\/(assets\/[^"]+\.js)"/g),
-].map((match) => match[1])
+const root = join(import.meta.dirname, '..')
+const browser = join(root, 'dist', 'web', 'browser')
+const statsFile = join(root, 'dist', 'web', 'browser-stats.json')
+const stats = JSON.parse(readFileSync(statsFile, 'utf8')) as { outputs: Record<string, Output> }
+const outputs = new Map(Object.entries(stats.outputs).filter(([file]) => file.endsWith('.js')))
 
-const failures: string[] = []
-if (!initial.some((file) => /\/index-[\w-]+\.js$/.test(file))) failures.push('dist/index.html has no entry script')
-
-let raw = 0
-let gzip = 0
-const initialSource: string[] = []
-for (const file of new Set(initial)) {
-  const content = readFileSync(join(dist, file))
-  const size = gzipSync(content, { level: 9 }).length
-  raw += content.length
-  gzip += size
-  initialSource.push(content.toString('utf8'))
-  console.log(`${file.padEnd(44)} ${String(content.length).padStart(9)} B  ${String(size).padStart(8)} B gzip`)
-}
-console.log(
-  `${'initial JavaScript'.padEnd(44)} ${String(raw).padStart(9)} B  ${String(gzip).padStart(8)} B gzip (budget ${INITIAL_GZIP_BUDGET})`,
-)
-
-if (gzip > INITIAL_GZIP_BUDGET) {
-  failures.push(`initial JavaScript is ${gzip} B gzip, over the ${INITIAL_GZIP_BUDGET} B budget`)
+/** `files` and every chunk they import statically. */
+function closure(files: Iterable<string>): Set<string> {
+  const seen = new Set<string>()
+  const queue = [...files]
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const dependency of outputs.get(file)?.imports ?? []) {
+      if (dependency.kind === 'import-statement') queue.push(dependency.path)
+    }
+  }
+  return seen
 }
 
-const lazySource = readdirSync(join(dist, 'assets'))
-  .filter((file) => file.endsWith('.js') && !initial.includes(`assets/${file}`))
-  .map((file) => readFileSync(join(dist, 'assets', file), 'utf8'))
-for (const [marker, what] of Object.entries(STAFF_ONLY_MARKERS)) {
-  if (initialSource.some((source) => source.includes(marker))) {
-    failures.push(`${what} is in the initial JavaScript (found "${marker}")`)
-  } else if (!lazySource.some((source) => source.includes(marker))) {
-    // A marker that no longer exists anywhere would make this check pass vacuously.
-    failures.push(`marker "${marker}" for ${what} was not found in any chunk; update STAFF_ONLY_MARKERS`)
+const main = [...outputs].find(([, output]) => output.entryPoint === 'src/main.ts')?.[0]
+if (!main) throw new Error(`no main entry in ${statsFile}`)
+const initial = closure([main])
+const siteRoutes = [...outputs].filter(([, output]) => output.entryPoint?.startsWith('src/app/features/site/')).map(([file]) => file)
+const publicFiles = closure([...initial, ...siteRoutes])
+
+const gzipped = (file: string) => gzipSync(readFileSync(join(browser, file)), { level: 9 }).length
+const initialBytes = [...initial].reduce((sum, file) => sum + gzipped(file), 0)
+const publicBytes = [...publicFiles].reduce((sum, file) => sum + gzipped(file), 0)
+
+const FORBIDDEN = [
+  /node_modules\/(.*\/)?(ng-zorro-antd|@ant-design)\//,
+  /^src\/app\/features\/(shell|identity|catalog|auth)\//,
+  /^src\/app\/staff\.routes\.ts$/,
+]
+const violations: string[] = []
+for (const file of publicFiles) {
+  for (const input of Object.keys(outputs.get(file)?.inputs ?? {})) {
+    const path = input.replaceAll('\\', '/')
+    if (FORBIDDEN.some((pattern) => pattern.test(path))) violations.push(`${file}: ${path}`)
   }
 }
 
-if (failures.length > 0) {
-  for (const failure of failures) console.error(`check:bundle: ${failure}`)
-  process.exit(1)
+console.log(`Initial JS (${initial.size} files): ${initialBytes} B gzip; budget ${INITIAL_JS_GZIP_BUDGET} B`)
+console.log(`Public page JS (${publicFiles.size} files, all site routes): ${publicBytes} B gzip`)
+let failed = false
+if (initialBytes > INITIAL_JS_GZIP_BUDGET) {
+  console.error(`FAIL initial JS exceeds the budget by ${initialBytes - INITIAL_JS_GZIP_BUDGET} B`)
+  failed = true
 }
-console.log('check:bundle: ok')
+if (violations.length > 0) {
+  console.error('FAIL staff or NG-ZORRO code reaches the public website:')
+  for (const violation of violations) console.error(`  ${violation}`)
+  failed = true
+}
+if (!failed) console.log('Bundle check passed.')
+process.exit(failed ? 1 : 0)

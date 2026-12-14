@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 # Developer setup, run by task setup after the bootstrap in
-# infra/scripts/bootstrap/ has installed the machine prerequisites, the pinned
-# Rust toolchain and the mise tools. It installs the locked dependencies and
+# infra/scripts/bootstrap/ has installed the machine prerequisites and the mise
+# tools (the .NET SDK included). It installs the locked dependencies and
 # Playwright's Chromium, starts the local Terraform stack, migrates its
 # database and prints a report. Every step is safe to run again.
 # task doctor runs it with -CheckOnly, which only reports and changes nothing.
@@ -82,25 +82,12 @@ function Get-MiseCheck {
     New-SetupCheck 'mise tools' $true 'every tool pinned in mise.toml is installed'
 }
 
-function Get-RustCheck {
-    $channel = Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $root 'rust-toolchain.toml') -Raw)
-    if (-not (Get-Command rustup -CommandType Application -ErrorAction SilentlyContinue)) {
-        return New-SetupCheck 'Rust toolchain' $false 'rustup is not installed' 'task setup'
+function Get-DotnetCheck {
+    $pinned = Get-PinnedDotnetSdk (Get-Content -LiteralPath (Join-Path $root 'global.json') -Raw)
+    if (-not (Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue)) {
+        return New-SetupCheck '.NET SDK' $false 'dotnet is not on PATH' 'task setup (mise installs the SDK pinned in mise.toml and global.json)'
     }
-    if (-not (Test-RustToolchainListed @(rustup toolchain list) $channel)) {
-        return New-SetupCheck 'Rust toolchain' $false "$channel is not installed" 'task setup'
-    }
-    New-SetupCheck 'Rust toolchain' $true "$channel (rust-toolchain.toml)"
-}
-
-function Get-RustLinkCheck {
-    $failure = Invoke-RustLinkProbe (Get-PinnedRustChannel (Get-Content -LiteralPath (Join-Path $root 'rust-toolchain.toml') -Raw))
-    if (-not $failure) { return New-SetupCheck 'Rust linker' $true 'cargo builds and links a crate with a build script' }
-    $hint = if ($IsWindows) { "Visual Studio Installer: add 'Desktop development with C++' (on ARM64 also 'MSVC ARM64 build tools')" }
-    elseif ($IsMacOS) { 'xcode-select --install' } else { 'install a C compiler, e.g. sudo apt install build-essential' }
-    $lines = @($failure -split "\r?\n")
-    $detail = @($lines | Where-Object { $_ -match 'error' }) + $lines | Select-Object -First 1
-    New-SetupCheck 'Rust linker' $false $detail $hint
+    Test-DotnetSdk "$(dotnet --version 2>$null)" $pinned
 }
 
 function Get-PlaywrightBrowsersDir {
@@ -115,9 +102,7 @@ function Get-SetupChecks {
     New-SetupCheck 'Git' $git $(if ($git) { (git --version) } else { 'not installed' }) 'task setup'
     New-SetupCheck 'PowerShell' $true "$($PSVersionTable.PSVersion)"
     Get-MiseCheck
-    $rust = Get-RustCheck
-    $rust
-    if ($rust.Ok) { Get-RustLinkCheck }
+    Get-DotnetCheck
     $packages = Test-Path -LiteralPath (Join-Path $root 'node_modules')
     New-SetupCheck 'Bun packages' $packages $(if ($packages) { 'node_modules present' } else { 'not installed' }) 'task install'
     if (-not $SkipBrowsers) {
@@ -146,7 +131,7 @@ try {
         exit $(if (@($checks | Where-Object { -not $_.Ok }).Count) { 1 } else { 0 })
     }
 
-    Invoke-Step 'Install the locked Bun and Cargo dependencies (task install)' task @('install')
+    Invoke-Step 'Install the pinned tools and the locked Bun and NuGet dependencies (task install)' task @('install')
     if (-not $SkipBrowsers) {
         Invoke-Step 'Install Playwright Chromium for task test:e2e' bun @('x', 'playwright', 'install', 'chromium')
         if ($IsLinux) { Write-Host 'If Chromium cannot start on Linux, install its system libraries once: sudo bunx playwright install-deps chromium' }
@@ -169,9 +154,9 @@ try {
     if (@($checks | Where-Object { -not $_.Ok }).Count) { exit 1 }
     Write-Host ''
     Write-Host 'Setup complete. Open a new terminal so it picks up the new PATH, then:' -ForegroundColor Green
-    Write-Host '  task iam:bootstrap-admin -- --username <name> --email <address>   # first administrator, once'
-    Write-Host '  task dev:server                                                   # terminal 1'
-    Write-Host '  task dev:web                                                      # terminal 2, then open http://localhost:5173'
+    Write-Host '  task dev:server     # terminal 1: the .NET server on the local stack (public RPCs; no Keycloak locally)'
+    Write-Host '  task dev:web        # terminal 2, then open http://localhost:4200'
+    Write-Host 'Staff sign-in runs on the candidate stack: task candidate:build, task candidate:up (docs/deployment/candidate.md).'
 }
 finally {
     Pop-Location

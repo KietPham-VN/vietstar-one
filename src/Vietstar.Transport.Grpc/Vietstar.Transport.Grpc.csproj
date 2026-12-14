@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The gRPC and gRPC-Web transport: transport marking, admission, authentication of callers, error mapping and the service implementations, which only send Mediator messages.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Vietstar.Contracts/Vietstar.Contracts.csproj" />
+    <ProjectReference Include="../Vietstar.Identity/Vietstar.Identity.csproj" />
+    <ProjectReference Include="../Vietstar.Catalog/Vietstar.Catalog.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore.Web" />
+    <PackageReference Include="Grpc.AspNetCore.Server.Reflection" />
+    <PackageReference Include="Grpc.AspNetCore.HealthChecks" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vietstar.Transport.Grpc.Tests" />
+    <InternalsVisibleTo Include="Vietstar.Identity.Tests" />
+  </ItemGroup>
+</Project>

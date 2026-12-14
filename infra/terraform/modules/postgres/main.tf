@@ -75,6 +75,18 @@ resource "docker_container" "postgres" {
     read_only = true
   }
 
+  # Keycloak's own role and database, created with a new data directory only
+  # (initdb scripts never run against existing data). The password is read
+  # inside psql from the mounted file: never an argument or variable.
+  dynamic "upload" {
+    for_each = var.keycloak_database ? [1] : []
+    content {
+      file       = "/docker-entrypoint-initdb.d/20-keycloak.sh"
+      executable = true
+      content    = replace(file("${path.module}/keycloak-database.sh"), "\r\n", "\n")
+    }
+  }
+
   networks_advanced {
     name    = var.network_name
     aliases = ["postgres"]

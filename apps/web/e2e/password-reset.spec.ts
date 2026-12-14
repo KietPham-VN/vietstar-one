@@ -1,52 +1,75 @@
-import { createActivatedUser, expect, expectDashboard, login, newPassword, setPasswordFromLink, test, waitForTokenLink } from './support'
+import type { Page } from '@playwright/test'
+import {
+  createActivatedUser,
+  expect,
+  expectDashboard,
+  expectKeycloakSignIn,
+  mailIds,
+  newPassword,
+  setPasswordInKeycloak,
+  signIn,
+  test,
+  waitForActionLink,
+} from './support'
 
-test('forgot-password email resets the password and invalidates old sessions', async ({ adminPage: page, browser }) => {
-  const user = await createActivatedUser(page, browser, 'e2e-reset')
+// Ported from 213da57:apps/web e2e/password-reset.spec.ts: the reset now runs on Keycloak's pages and email, and keeps both
+// legacy assertions: a reset by email ends the sessions signed in with the old password, and an unknown account gets
+// the same confirmation as a real one.
 
-  // The user has an existing session in one browser.
-  const oldContext = await browser.newContext()
-  const oldPage = await oldContext.newPage()
-  await login(oldPage, user.username, user.password)
-  await expectDashboard(oldPage)
+/** Keycloak's "forgot password" page, reached from the sign-in page. */
+async function requestReset(page: Page, identifier: string): Promise<string> {
+  await page.goto('/login')
+  await expectKeycloakSignIn(page)
+  await page.getByRole('link', { name: 'Quên mật khẩu?' }).click()
+  await page.locator('#username').fill(identifier)
+  await page.locator('input[type="submit"], button[type="submit"]').first().click()
+  const notice = page.getByText('Bạn sẽ sớm nhận được email hướng dẫn tiếp theo.')
+  await expect(notice).toBeVisible()
+  return (await notice.textContent())?.trim() ?? ''
+}
 
-  // ...and requests a reset from another.
-  const resetContext = await browser.newContext()
-  const resetPage = await resetContext.newPage()
-  await resetPage.goto('/forgot-password')
-  await resetPage.getByLabel('Tên đăng nhập hoặc email', { exact: true }).fill(user.email)
-  await resetPage.getByRole('button', { name: 'Gửi hướng dẫn' }).click()
-  await expect(
-    resetPage.getByText(
-      'Nếu thông tin trùng khớp với một tài khoản, email hướng dẫn đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư.',
-    ),
-  ).toBeVisible()
-
-  const link = await waitForTokenLink(user.email, '/reset-password')
-  const password = newPassword()
-  await setPasswordFromLink(resetPage, link, password, {
-    submit: 'Đặt lại mật khẩu',
-    success: 'Mật khẩu đã được đặt lại. Mọi phiên đăng nhập cũ đã bị đăng xuất.',
+async function sessionRefused(page: Page): Promise<boolean> {
+  const response = await page.request.post('/vietstar.identity.v1.AuthService/GetCurrentUser', {
+    headers: { 'content-type': 'application/grpc-web+proto', 'x-grpc-web': '1', origin: new URL(page.url()).origin },
+    data: Buffer.from([0, 0, 0, 0, 0]),
   })
+  const status = response.headers()['grpc-status'] ?? /grpc-status:\s*(\d+)/.exec((await response.body()).toString('latin1'))?.[1]
+  return status === '16'
+}
 
-  // The old session no longer works.
-  await oldPage.goto('/profile')
-  await expect(oldPage).toHaveURL(/\/login\?redirect=%2Fprofile/)
+test('a password reset by email ends the old sessions and the old password', async ({ adminPage, browser }) => {
+  const user = await createActivatedUser(adminPage, browser, 'e2e-reset')
+  const signedIn = await browser.newContext()
+  const oldPage = await signedIn.newPage()
+  await signIn(oldPage, user.username, user.password)
+  await expectDashboard(oldPage)
+  expect(await sessionRefused(oldPage)).toBe(false)
 
-  // The old password is rejected with the generic message; the new one works.
-  await login(resetPage, user.username, user.password)
-  await expect(resetPage.getByText('Thông tin đăng nhập không đúng.')).toBeVisible()
-  await login(resetPage, user.username, password)
-  await expectDashboard(resetPage)
+  const recovery = await browser.newContext()
+  const page = await recovery.newPage()
+  const seen = await mailIds(user.email)
+  await requestReset(page, user.email)
+  const password = newPassword()
+  await setPasswordInKeycloak(page, await waitForActionLink(user.email, seen), password)
 
-  await oldContext.close()
-  await resetContext.close()
+  // "Sign out other devices" is ticked by default: the old session ends through back-channel logout.
+  await expect.poll(() => sessionRefused(oldPage), { timeout: 10_000 }).toBe(true)
+
+  const fresh = await browser.newContext()
+  const check = await fresh.newPage()
+  await signIn(check, user.username, user.password)
+  await expect(check.locator('#input-error')).toContainText('Thông tin đăng nhập không đúng.')
+  await signIn(check, user.username, password)
+  await expectDashboard(check)
+  await Promise.all([signedIn.close(), recovery.close(), fresh.close()])
 })
 
-test('forgot-password shows the same confirmation for unknown accounts', async ({ page }) => {
-  await page.goto('/forgot-password')
-  await page.getByLabel('Tên đăng nhập hoặc email', { exact: true }).fill(`nobody-${Date.now()}@example.test`)
-  await page.getByRole('button', { name: 'Gửi hướng dẫn' }).click()
-  await expect(
-    page.getByText('Nếu thông tin trùng khớp với một tài khoản, email hướng dẫn đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư.'),
-  ).toBeVisible()
+test('an unknown account gets the same confirmation as a real one', async ({ adminPage, browser }) => {
+  const user = await createActivatedUser(adminPage, browser, 'e2e-reset-known')
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const known = await requestReset(page, user.email)
+  const unknown = await requestReset(page, `khong-ton-tai-${Date.now()}@example.test`)
+  expect(unknown).toBe(known)
+  await context.close()
 })

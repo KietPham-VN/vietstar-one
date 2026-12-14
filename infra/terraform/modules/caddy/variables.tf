@@ -15,7 +15,9 @@ variable "host_ip" {
 }
 
 variable "host_port" {
-  type = number
+  description = "Loopback port published for the edge; null publishes none (the candidate reaches it through its TLS front only)."
+  type        = number
+  default     = null
 }
 
 variable "native_routes" {

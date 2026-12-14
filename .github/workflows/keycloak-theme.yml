@@ -1,0 +1,49 @@
+# The Keycloak login and email theme (apps/keycloak-theme, Keycloakify Angular):
+# lint, format, type check, unit tests (pages, Vietnamese text, form contract,
+# axe) and token contrast, then the Keycloak image, which builds the theme JAR
+# with the pinned JDK and Maven and runs `kc.sh build`. Called by ci.yml when
+# the change detection plans the keycloak-theme job.
+name: keycloak-theme
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  keycloak-theme:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun node task
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - run: task theme:test
+      # The image stage builds the JAR (Node, Temurin 21 and Maven 3.9.16, pinned by digest).
+      - name: Build the Keycloak image with the theme
+        run: docker build -f docker/keycloak.Dockerfile -t vietstar-keycloak:ci .
+      # Critical only: the upstream Keycloak 26.8.2 image carries fixable high
+      # findings (guava, glibc) until Keycloak rebuilds it; tracked in the
+      # Phase 05.6 progress document.
+      - name: Scan the Keycloak image for fixable critical vulnerabilities
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: vietstar-keycloak:ci
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+      - name: Software bill of materials (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: vietstar-keycloak:ci
+          format: spdx-json
+          output-file: keycloak-sbom.spdx.json
+          upload-artifact: true
+          artifact-name: keycloak-sbom.spdx.json

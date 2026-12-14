@@ -12,6 +12,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
@@ -69,8 +70,8 @@ function Get-TestDatabaseUrl {
     $source = 'VIETSTAR_TEST_DATABASE_URL; tests create their own databases'
     if (-not $database) {
         $source = 'local Terraform stack maintenance database; tests create their own databases'
-        # The SQLx test harness creates separate databases. Use the local maintenance database
-        # for its bookkeeping so the application's database stays untouched.
+        # The test harness (tests/Vietstar.TestSupport) creates and drops separate databases. Use the
+        # local maintenance database for that so the application's database stays untouched.
         $url = [UriBuilder]::new((Get-LocalDatabaseUrl))
         $url.Path = '/postgres'
         $database = $url.Uri.AbsoluteUri
@@ -79,33 +80,47 @@ function Get-TestDatabaseUrl {
     return $database
 }
 
+# The .NET hosts run from source (dotnet run builds them first). Arguments after
+# -- reach the program unchanged; passwords never appear among them.
+function Invoke-Project([string] $Project, [string[]] $ProgramArguments = @()) {
+    & dotnet run --project (Join-Path $root "src/$Project") -- @ProgramArguments
+}
+
+# Every test project of a suite runs, even after a failure; the exit code reports any failure.
+function Invoke-TestProjects([string[]] $Projects) {
+    $failed = @()
+    foreach ($project in $Projects) {
+        & dotnet test --project (Join-Path $root "tests/$project")
+        if ($LASTEXITCODE -ne 0) { $failed += $project }
+    }
+    if ($failed) { [Console]::Error.WriteLine("Failed: $($failed -join ', ')"); exit 1 }
+    exit 0
+}
+
 switch ($Action) {
     'integration' {
-        $env:DATABASE_URL = Get-TestDatabaseUrl
-        & cargo test --locked -p vietstar-foundation-tests --features postgres-tests --test foundation
+        # Pipeline, migrations, outbox engine and catalog against PostgreSQL, each test in its own database.
+        $env:VIETSTAR_TEST_DATABASE_URL = Get-TestDatabaseUrl
+        Invoke-TestProjects @('Vietstar.Foundation.Tests', 'Vietstar.Migrations.Tests', 'Vietstar.Outbox.Tests', 'Vietstar.Catalog.Tests')
     }
     'security' {
-        # Identity, catalog and transport security suites, each test in its own database.
-        $env:DATABASE_URL = Get-TestDatabaseUrl
-        foreach ($package in 'vietstar-identity', 'vietstar-catalog', 'vietstar-transport-grpc') {
-            & cargo test --locked -p $package --features postgres-tests
-            if ($LASTEXITCODE -ne 0) { break }
-        }
+        # Identity, authorization, sessions and transport security against PostgreSQL and a disposable
+        # Keycloak container the tests start themselves (or VIETSTAR_TEST_KEYCLOAK_URL; never DEV or DEMO).
+        $env:VIETSTAR_TEST_DATABASE_URL = Get-TestDatabaseUrl
+        Invoke-TestProjects @('Vietstar.Identity.Tests')
     }
     'server' {
         Use-ApplicationDatabase
-        # Local Mailpit only accepts loopback SMTP; it is never a production mail provider.
-        if (-not $env:VIETSTAR_SMTP_URL) { $env:VIETSTAR_SMTP_URL = 'smtp://127.0.0.1:11025' }
-        if (-not $env:VIETSTAR_MAIL_FROM) { $env:VIETSTAR_MAIL_FROM = 'Vietstar One <no-reply@vietstar.test>' }
-        if (-not $env:VIETSTAR_APP_BASE_URL) { $env:VIETSTAR_APP_BASE_URL = 'http://localhost:5173' }
+        # Without VIETSTAR_OIDC_* the server serves the public RPCs and nobody can sign in: the local
+        # stack runs no Keycloak. Staff sign-in is exercised on the candidate stack (task candidate:*).
         if (-not $env:VIETSTAR_GRPC_REFLECTION) { $env:VIETSTAR_GRPC_REFLECTION = '1' }
         Set-LocalGarageEnvironment
-        & cargo run --locked -p vietstar-server
+        Invoke-Project 'Vietstar.Server'
     }
     'admin' {
         Use-ApplicationDatabase
-        # Passwords are prompted for or read from stdin, never passed as arguments.
-        & cargo run --locked --quiet -p vietstar-admin -- @Arguments
+        # Passwords are read from stdin (--password-stdin) and sent only to Keycloak, never passed as arguments.
+        Invoke-Project 'Vietstar.Admin' $Arguments
     }
     default {
         Use-ApplicationDatabase
@@ -119,7 +134,7 @@ switch ($Action) {
                 'skip' { @('--skip') + $Arguments }
                 'adopt-registry' { @('--adopt-registry') + $Arguments }
             })
-        & cargo run --locked -p vietstar-worker -- @workerArguments
+        Invoke-Project 'Vietstar.Worker' $workerArguments
     }
 }
 exit $LASTEXITCODE

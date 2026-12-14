@@ -20,20 +20,20 @@ Unified business management platform for Vietstar.
 
 ### Backend
 
-- Rust
-- Tokio
-- Tonic and Axum
-- gRPC and Protocol Buffers
-- PostgreSQL and SQLx
+- C# on .NET 11, ASP.NET Core
+- gRPC, gRPC-Web and Protocol Buffers
+- Mediator (source generated) and FluentValidation
+- PostgreSQL with EF Core and Npgsql
+- Keycloak 26.8 (OpenID Connect, backend-for-frontend)
 - Garage S3
 
 ### Frontend
 
-- React and TypeScript
-- Bun and Vite+ (Vite, Rolldown, Vitest, Oxlint, Oxfmt)
-- TanStack Ecosystem
-- Connect-ES and Connect-Query
-- Tailwind CSS and shadcn/ui
+- Angular 22 and TypeScript (server-side rendering for the public website)
+- NG-ZORRO and Tailwind CSS, with shared design tokens
+- Connect-ES over gRPC-Web
+- Keycloakify for the Keycloak sign-in theme
+- Bun workspaces; Oxfmt (`vp fmt`), ESLint, Vitest and Playwright
 
 ### Architecture
 
@@ -50,12 +50,11 @@ Unified business management platform for Vietstar.
 
 ## Monorepo
 
-- Cargo Workspace
-- Bun Workspace
+- .NET solution (`Vietstar.slnx`: `src/`, `tests/`)
+- Bun workspace (`apps/web`, `packages/*`)
 - Buf
 - mise
 - Task
-- Vite+ (`vp`) for the frontend: dev server, build, tests, lint and formatting
 
 ## Getting Started
 
@@ -63,26 +62,27 @@ Install [Task](https://taskfile.dev/installation/) (for example `winget install 
 
     task setup
 
-`task setup` installs everything else and is safe to run again. On Windows it installs the missing prerequisites with winget (Git, the MSVC C++ build tools, rustup, mise, Docker Desktop); on Linux and macOS it installs rustup and mise and names the package-manager command for Docker and a C compiler. It then installs the pinned Rust toolchain and mise tools (PowerShell 7 included), the locked Bun and Cargo dependencies and Playwright's Chromium, starts the local stack and applies the migrations. `task doctor` reports what is missing without changing anything. Then:
+`task setup` installs everything else and is safe to run again. On Windows it installs the missing prerequisites with winget (Git, mise, Docker Desktop); on Linux and macOS it installs mise and names the package-manager command for Docker. It then installs the mise tools (PowerShell 7 and the .NET SDK pinned in `global.json` included), the locked Bun and NuGet dependencies and Playwright's Chromium, starts the local stack and applies the migrations. `task doctor` reports what is missing without changing anything. Then:
 
-    task iam:bootstrap-admin -- --username <name> --email <address>
     task dev:server
     task dev:web
+
+The local stack runs no Keycloak, so `task dev:server` serves the public website's RPCs and nobody can sign in. Staff sign-in runs on the [candidate stack](docs/deployment/candidate.md) (`task candidate:build`, `task candidate:up`).
 
 On Windows it starts Docker Desktop when it is installed but not running. Pass `task setup -- -SkipInfra` to skip Docker and the local stack, or `-SkipBrowsers` to skip Chromium. See [local development](docs/infrastructure/local-development.md#prerequisites-and-setup) for the details.
 
 ## Local Infrastructure
 
-Terraform manages local PostgreSQL, Garage, Mailpit and Caddy. Run `task infra:up` to start the dependencies and `task infra:smoke` to verify them. Run the Rust and React applications on the host.
+Terraform manages local PostgreSQL, Garage, Mailpit and Caddy. Run `task infra:up` to start the dependencies and `task infra:smoke` to verify them. Run the .NET server and the Angular development server on the host.
 
 - [Local infrastructure setup and operations](docs/infrastructure/local-development.md)
 - [ADR 0001 — Terraform owns local infrastructure](docs/adr/0001-terraform-local-infrastructure.md)
 
 ## gRPC and gRPC-Web
 
-Run `task dev:server` and `task dev:web` in separate terminals. Open
-`http://localhost:5173` to check the server connection, or run `task rpc:smoke`.
-See the [gRPC development guide](docs/infrastructure/grpc-development.md) for
+Run `task dev:server` and `task dev:web` in separate terminals and open
+`http://localhost:4200`; the Angular development server proxies gRPC-Web and
+`/api` to the server. See the [gRPC development guide](docs/infrastructure/grpc-development.md) for
 contract generation, native clients, and proxy configuration.
 
 With `task dev:server` running, start `task grpc:ui` and open
@@ -92,19 +92,21 @@ With `task dev:server` running, start `task grpc:ui` and open
 
 ## Application Foundation
 
-Run `task db:migrate` after starting the infrastructure, `task outbox:status`
-to inspect the queue, and `task test:integration` to verify the foundation against
-isolated PostgreSQL test databases.
+Run `task db:migrate` after starting the infrastructure (it runs the release
+migration command, `vietstar-admin migrate`), `task outbox:status` to inspect the
+queue, and `task test:integration` to verify the pipeline, migrations, outbox and
+catalog against isolated PostgreSQL test databases.
 See the [application development guide](docs/infrastructure/application-development.md)
 and [ADR 0002](docs/adr/0002-postgresql-application-foundation.md).
 
 ## Identity and Access Management
 
-Vietstar One authenticates its own users with Argon2id password hashes and stateful PostgreSQL sessions. Browsers use an HttpOnly `__Host-` cookie with Origin and CSRF checks. Native gRPC clients use bearer tokens. Permissions are defined in code and assigned through roles and direct grants, scoped and denied by default.
-After `task db:migrate`, create the first administrator with `task iam:bootstrap-admin -- --username <name> --email <address>`, which prompts for the password. Run `task test:security` to verify authentication and authorization against isolated databases.
+Keycloak owns credentials and sign-in. The ASP.NET Core server is its confidential OpenID Connect client (backend-for-frontend): browsers hold only an HttpOnly `__Host-` application session cookie, with Origin and CSRF checks, and never see a token. Permissions stay in the application: defined in code and assigned through roles and direct grants, scoped and denied by default.
+Create the first administrator with `task iam:bootstrap-admin -- --username <name> --email <address>` (on the candidate stack: `task candidate:bootstrap-admin`). Run `task test:security` to verify authentication and authorization against isolated databases and a disposable Keycloak.
 
 - [Identity administration](docs/infrastructure/identity-administration.md)
 - [ADR 0003 — Identity and access management](docs/adr/0003-identity-and-access-management.md)
+- [ADR 0009 — Keycloak as the identity provider behind a BFF](docs/adr/0009-keycloak-identity-provider-bff.md)
 - [Identity threat model](docs/security/identity-threat-model.md)
 
 ## Self-Hosted DEMO
@@ -112,9 +114,13 @@ After `task db:migrate`, create the first administrator with `task iam:bootstrap
 A production-configured instance runs on the owner's laptop, separate from the
 development stack. It is published privately to the tailnet with Tailscale
 Serve. Images are built and scanned by GitHub Actions, published to GHCR, and
-deployed by digest with `task demo:deploy`.
+deployed by digest with `task demo:deploy`. DEMO keeps running the published
+release image of the Rust and React application (`213da57` and earlier) until
+the owner approves the [cutover](docs/deployment/cutover.md) to the .NET,
+Angular and Keycloak images.
 
 - [DEMO runbook](docs/deployment/demo.md)
+- [Candidate stack (.NET, Angular, Keycloak)](docs/deployment/candidate.md)
 - [Release images](docs/deployment/release-images.md)
 - [CI pipeline and change detection](docs/infrastructure/ci-pipeline.md)
 - [Tailscale access](docs/deployment/tailscale.md)

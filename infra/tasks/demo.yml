@@ -2,6 +2,9 @@ version: "3"
 
 # Self-hosted DEMO deployment. See docs/deployment/demo.md.
 # Pass options after --, e.g. task demo:status -- -Instance verify
+# DEMO runs the published release images by digest (the legacy single image)
+# until the owner-approved cutover (docs/deployment/cutover.md); this checkout
+# no longer builds that image.
 
 tasks:
   init:
@@ -99,11 +102,6 @@ tasks:
     desc: "Delete a verification instance and its data (task demo:remove-instance -- -Instance verify -ConfirmRemove); refuses the real demo"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 remove-instance {{.CLI_ARGS}}
-
-  image:build:
-    desc: "Build the release image locally as vietstar-one:local-<commit>"
-    cmds:
-      - pwsh -NoProfile -File infra/scripts/demo.ps1 image-build {{.CLI_ARGS}}
 
   tailscale:status:
     desc: "Show Tailscale state and Serve/Funnel mappings (peer names omitted)"

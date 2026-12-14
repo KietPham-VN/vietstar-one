@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/identity/v1/auth.proto.
  */
 export const file_vietstar_identity_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSI0CgxMb2dpblJlcXVlc3QSEgoKaWRlbnRpZmllchgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSJNCg1Mb2dpblJlc3BvbnNlEigKBHVzZXIYASABKAsyGi52aWV0c3Rhci5pZGVudGl0eS52MS5Vc2VyEhIKCmNzcmZfdG9rZW4YAiABKAkiOgoSTmF0aXZlTG9naW5SZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkSEAoIcGFzc3dvcmQYAiABKAkijwEKE05hdGl2ZUxvZ2luUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISFQoNc2Vzc2lvbl90b2tlbhgCIAEoCRI3ChNhYnNvbHV0ZV9leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QizgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkSNgoHc2Vzc2lvbhgEIAEoCzIlLnZpZXRzdGFyLmlkZW50aXR5LnYxLlNlc3Npb25MaWZldGltZSJ5Cg9TZXNzaW9uTGlmZXRpbWUSLwoMaWRsZV90aW1lb3V0GAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjUKEmFic29sdXRlX3JlbWFpbmluZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJHChVDaGFuZ2VQYXNzd29yZFJlcXVlc3QSGAoQY3VycmVudF9wYXNzd29yZBgBIAEoCRIUCgxuZXdfcGFzc3dvcmQYAiABKAkiQwoWQ2hhbmdlUGFzc3dvcmRSZXNwb25zZRISCgpjc3JmX3Rva2VuGAEgASgJEhUKDXNlc3Npb25fdG9rZW4YAiABKAkiMQobUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJDChxDb21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIfCh1Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXNwb25zZSI9ChZBY3RpdmF0ZUFjY291bnRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIZChdBY3RpdmF0ZUFjY291bnRSZXNwb25zZTLCBwoLQXV0aFNlcnZpY2USUAoFTG9naW4SIi52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlcXVlc3QaIy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlc3BvbnNlEmIKC05hdGl2ZUxvZ2luEigudmlldHN0YXIuaWRlbnRpdHkudjEuTmF0aXZlTG9naW5SZXF1ZXN0GikudmlldHN0YXIuaWRlbnRpdHkudjEuTmF0aXZlTG9naW5SZXNwb25zZRJTCgZMb2dvdXQSIy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRSZXF1ZXN0GiQudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVzcG9uc2USXAoJTG9nb3V0QWxsEiYudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0QWxsUmVxdWVzdBonLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlc3BvbnNlEmsKDkdldEN1cnJlbnRVc2VyEisudmlldHN0YXIuaWRlbnRpdHkudjEuR2V0Q3VycmVudFVzZXJSZXF1ZXN0GiwudmlldHN0YXIuaWRlbnRpdHkudjEuR2V0Q3VycmVudFVzZXJSZXNwb25zZRJrCg5DaGFuZ2VQYXNzd29yZBIrLnZpZXRzdGFyLmlkZW50aXR5LnYxLkNoYW5nZVBhc3N3b3JkUmVxdWVzdBosLnZpZXRzdGFyLmlkZW50aXR5LnYxLkNoYW5nZVBhc3N3b3JkUmVzcG9uc2USfQoUUmVxdWVzdFBhc3N3b3JkUmVzZXQSMS52aWV0c3Rhci5pZGVudGl0eS52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlcXVlc3QaMi52aWV0c3Rhci5pZGVudGl0eS52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlEoABChVDb21wbGV0ZVBhc3N3b3JkUmVzZXQSMi52aWV0c3Rhci5pZGVudGl0eS52MS5Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0GjMudmlldHN0YXIuaWRlbnRpdHkudjEuQ29tcGxldGVQYXNzd29yZFJlc2V0UmVzcG9uc2USbgoPQWN0aXZhdGVBY2NvdW50EiwudmlldHN0YXIuaWRlbnRpdHkudjEuQWN0aXZhdGVBY2NvdW50UmVxdWVzdBotLnZpZXRzdGFyLmlkZW50aXR5LnYxLkFjdGl2YXRlQWNjb3VudFJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_vietstar_identity_v1_identity]);
+  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSI0CgxMb2dpblJlcXVlc3QSEgoKaWRlbnRpZmllchgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSJNCg1Mb2dpblJlc3BvbnNlEigKBHVzZXIYASABKAsyGi52aWV0c3Rhci5pZGVudGl0eS52MS5Vc2VyEhIKCmNzcmZfdG9rZW4YAiABKAkiOgoSTmF0aXZlTG9naW5SZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkSEAoIcGFzc3dvcmQYAiABKAkijwEKE05hdGl2ZUxvZ2luUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISFQoNc2Vzc2lvbl90b2tlbhgCIAEoCRI3ChNhYnNvbHV0ZV9leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QizgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkSNgoHc2Vzc2lvbhgEIAEoCzIlLnZpZXRzdGFyLmlkZW50aXR5LnYxLlNlc3Npb25MaWZldGltZSJ5Cg9TZXNzaW9uTGlmZXRpbWUSLwoMaWRsZV90aW1lb3V0GAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjUKEmFic29sdXRlX3JlbWFpbmluZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJHChVDaGFuZ2VQYXNzd29yZFJlcXVlc3QSGAoQY3VycmVudF9wYXNzd29yZBgBIAEoCRIUCgxuZXdfcGFzc3dvcmQYAiABKAkiQwoWQ2hhbmdlUGFzc3dvcmRSZXNwb25zZRISCgpjc3JmX3Rva2VuGAEgASgJEhUKDXNlc3Npb25fdG9rZW4YAiABKAkiMQobUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJDChxDb21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIfCh1Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXNwb25zZSI9ChZBY3RpdmF0ZUFjY291bnRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIZChdBY3RpdmF0ZUFjY291bnRSZXNwb25zZTLhBwoLQXV0aFNlcnZpY2USVQoFTG9naW4SIi52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlcXVlc3QaIy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlc3BvbnNlIgOIAgESZwoLTmF0aXZlTG9naW4SKC52aWV0c3Rhci5pZGVudGl0eS52MS5OYXRpdmVMb2dpblJlcXVlc3QaKS52aWV0c3Rhci5pZGVudGl0eS52MS5OYXRpdmVMb2dpblJlc3BvbnNlIgOIAgESUwoGTG9nb3V0EiMudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVxdWVzdBokLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dFJlc3BvbnNlElwKCUxvZ291dEFsbBImLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlcXVlc3QaJy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRBbGxSZXNwb25zZRJrCg5HZXRDdXJyZW50VXNlchIrLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVxdWVzdBosLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVzcG9uc2UScAoOQ2hhbmdlUGFzc3dvcmQSKy52aWV0c3Rhci5pZGVudGl0eS52MS5DaGFuZ2VQYXNzd29yZFJlcXVlc3QaLC52aWV0c3Rhci5pZGVudGl0eS52MS5DaGFuZ2VQYXNzd29yZFJlc3BvbnNlIgOIAgESggEKFFJlcXVlc3RQYXNzd29yZFJlc2V0EjEudmlldHN0YXIuaWRlbnRpdHkudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0GjIudmlldHN0YXIuaWRlbnRpdHkudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSIDiAIBEoUBChVDb21wbGV0ZVBhc3N3b3JkUmVzZXQSMi52aWV0c3Rhci5pZGVudGl0eS52MS5Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0GjMudmlldHN0YXIuaWRlbnRpdHkudjEuQ29tcGxldGVQYXNzd29yZFJlc2V0UmVzcG9uc2UiA4gCARJzCg9BY3RpdmF0ZUFjY291bnQSLC52aWV0c3Rhci5pZGVudGl0eS52MS5BY3RpdmF0ZUFjY291bnRSZXF1ZXN0Gi0udmlldHN0YXIuaWRlbnRpdHkudjEuQWN0aXZhdGVBY2NvdW50UmVzcG9uc2UiA4gCAWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_vietstar_identity_v1_identity]);
 
 /**
  * @generated from message vietstar.identity.v1.LoginRequest
@@ -400,19 +400,25 @@ export const ActivateAccountResponseSchema: GenMessage<ActivateAccountResponse> 
   messageDesc(file_vietstar_identity_v1_auth, 18);
 
 /**
- * Authentication for browsers and native gRPC clients.
+ * Session-level authentication for browsers and native gRPC clients.
  *
- * Browsers call Login over gRPC-Web. The server sets an HttpOnly session
- * cookie and never returns the session secret in a response body. Native
- * clients such as grpcurl call NativeLogin and send the returned token as
- * "authorization: Bearer <token>" metadata. Each flow rejects the other's
- * transport.
+ * Sign-in, passwords, activation and resets are handled by the identity
+ * provider (Keycloak) through the backend-for-frontend endpoints under
+ * /api/auth/ (login, callback, logout, change-password). The browser receives
+ * an HttpOnly session cookie and never a token. The credential RPCs below are
+ * kept for wire compatibility, are deprecated and answer UNIMPLEMENTED.
+ *
+ * Native clients: there is no provider sign-in flow for native gRPC clients,
+ * so no new bearer session can be obtained (NativeLogin is UNIMPLEMENTED).
+ * The server still accepts the bearer form of an existing application session
+ * on native gRPC, never together with a cookie and never over gRPC-Web.
  *
  * @generated from service vietstar.identity.v1.AuthService
  */
 export const AuthService: GenService<{
   /**
    * @generated from rpc vietstar.identity.v1.AuthService.Login
+   * @deprecated
    */
   login: {
     methodKind: "unary";
@@ -421,6 +427,7 @@ export const AuthService: GenService<{
   },
   /**
    * @generated from rpc vietstar.identity.v1.AuthService.NativeLogin
+   * @deprecated
    */
   nativeLogin: {
     methodKind: "unary";
@@ -453,6 +460,7 @@ export const AuthService: GenService<{
   },
   /**
    * @generated from rpc vietstar.identity.v1.AuthService.ChangePassword
+   * @deprecated
    */
   changePassword: {
     methodKind: "unary";
@@ -460,9 +468,10 @@ export const AuthService: GenService<{
     output: typeof ChangePasswordResponseSchema;
   },
   /**
-   * Always succeeds with the same response whether or not the account exists.
+   * Deprecated: always answers UNIMPLEMENTED; resets go through the identity provider.
    *
    * @generated from rpc vietstar.identity.v1.AuthService.RequestPasswordReset
+   * @deprecated
    */
   requestPasswordReset: {
     methodKind: "unary";
@@ -471,6 +480,7 @@ export const AuthService: GenService<{
   },
   /**
    * @generated from rpc vietstar.identity.v1.AuthService.CompletePasswordReset
+   * @deprecated
    */
   completePasswordReset: {
     methodKind: "unary";
@@ -479,6 +489,7 @@ export const AuthService: GenService<{
   },
   /**
    * @generated from rpc vietstar.identity.v1.AuthService.ActivateAccount
+   * @deprecated
    */
   activateAccount: {
     methodKind: "unary";

@@ -1,0 +1,75 @@
+@let auth = kcContext.auth;
+@let url = kcContext.url;
+@let alert = message;
+
+<div class="vs-page">
+  <header class="vs-topbar">
+    <vs-brand-mark />
+  </header>
+
+  <main id="main" class="vs-main">
+    <section class="vs-card" [class.vs-card--split]="split" aria-labelledby="kc-page-title">
+      @if (split) {
+        <div class="vs-card__media" aria-hidden="true"></div>
+      }
+      <div class="vs-card__body">
+        <div class="vs-card__header">
+          <span class="vs-icon-tile"><vs-icon [name]="icon" /></span>
+          <div class="vs-card__heading">
+            <h1 id="kc-page-title" class="vs-title">
+              @let header = headerNode && headerNode();
+              @if (header) {
+                <ng-container [ngTemplateOutlet]="header" />
+              }
+            </h1>
+            @if (description) {
+              <p class="vs-description">{{ description }}</p>
+            }
+          </div>
+        </div>
+
+        @if (showUsername) {
+          <div id="kc-username" class="vs-identity">
+            <span class="vs-identity__label">{{ i18n.msgStr('vsSignedInAs') }}</span>
+            <span id="kc-attempted-username" class="vs-identity__value">{{ auth?.attemptedUsername }}</span>
+            <a id="reset-login" class="vs-link" [href]="url.loginRestartFlowUrl">{{ i18n.msgStr('restartLoginTooltip') }}</a>
+          </div>
+        }
+
+        @if (alert) {
+          <div id="kc-message" [class]="'vs-alert vs-alert--' + alert.type" [attr.role]="alert.type === 'error' ? 'alert' : 'status'">
+            <vs-icon [name]="alertIcons[alert.type]" />
+            <span class="vs-alert__text" [innerHTML]="alert.summary | kcSanitize: 'html'"></span>
+          </div>
+        }
+
+        <div id="kc-content" class="vs-content">
+          <ng-template #pageRef></ng-template>
+        </div>
+
+        @if (auth?.showTryAnotherWayLink) {
+          <form id="kc-select-try-another-way-form" class="vs-try-another" method="post" [action]="url.loginAction">
+            <input type="hidden" name="tryAnotherWay" value="on" />
+            <button id="try-another-way" type="submit" class="vs-btn vs-btn--link" (click)="tryAnotherWay($event)">
+              {{ i18n.msgStr('doTryAnotherWay') }}
+            </button>
+          </form>
+        }
+
+        @let socialProviders = socialProvidersNode && socialProvidersNode();
+        @if (socialProviders) {
+          <ng-container [ngTemplateOutlet]="socialProviders" />
+        }
+
+        @if (displayInfo) {
+          @let info = infoNode && infoNode();
+          @if (info) {
+            <div id="kc-info" class="vs-info">
+              <ng-container [ngTemplateOutlet]="info" />
+            </div>
+          }
+        }
+      </div>
+    </section>
+  </main>
+</div>

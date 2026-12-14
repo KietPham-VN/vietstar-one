@@ -32,10 +32,13 @@ resource "docker_container" "this" {
     ipv4_address = var.ipv4_address
   }
 
-  ports {
-    internal = 8080
-    external = var.host_port
-    ip       = var.host_ip
+  dynamic "ports" {
+    for_each = var.host_port == null ? [] : [var.host_port]
+    content {
+      internal = 8080
+      external = ports.value
+      ip       = var.host_ip
+    }
   }
 
   upload {

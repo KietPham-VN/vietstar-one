@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { check, type Theme, THEMES } from './a11y'
 import { testPng } from './images'
-import { createActivatedUser, expect, expectDashboard, interpolate, login, test, uniqueUsername } from './support'
+import { createActivatedUser, expect, expectDashboard, interpolate, signIn, test, uniqueUsername } from './support'
 
 /** The price as the website formats it (vi-VN, whole đồng). */
 const formatVnd = (value: number) =>
@@ -30,7 +30,7 @@ async function sitemap(page: Page): Promise<string> {
   const index = await fetchXml(page, '/sitemap.xml')
   expect(index, 'sitemap.xml is a sitemap index').toContain('<sitemapindex')
   const paths = [...index.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => {
-    const url = new URL(match[1].trim())
+    const url = new URL((match[1] ?? '').trim())
     return `${url.pathname}${url.search}`
   })
   expect(paths, 'the index lists the pages sitemap').toContain('/sitemaps/pages.xml')
@@ -82,7 +82,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await page.getByLabel('Tóm tắt', { exact: true }).fill('Máy xay dùng cho kiểm thử tự động.')
   await page.getByLabel('Mô tả chi tiết', { exact: true }).fill('Đoạn một.\n\nĐoạn hai.')
   await page.getByRole('button', { name: 'Thêm thông số' }).click()
-  await page.getByLabel(`${'Thông số'} 1`, { exact: true }).fill('Công suất')
+  await page.getByLabel('Thông số 1', { exact: true }).fill('Công suất')
   await page.getByLabel('Giá trị', { exact: true }).fill('800 W')
   await page.getByRole('button', { name: 'Tạo bản nháp' }).click()
 
@@ -146,8 +146,10 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   expect(document.html).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/media\/catalog\/[0-9a-f-]+\/display"/)
   expect(document.html).toContain('"@type":"Product"')
   expect(document.html).toContain('"price":12500000,"priceCurrency":"VND"')
-  expect(document.html).toContain(`<h1>${name}</h1>`)
-  expect(document.html).toContain('<td>800 W</td>')
+  // Angular's server output carries attributes on these elements; the text is what crawlers read.
+  // Specifications are a definition list (name, value) instead of the React page's table.
+  expect(document.html).toMatch(new RegExp(`<h1(?: [^>]*)?>\\s*${name}\\s*</h1>`))
+  expect(document.html).toMatch(/<dt(?: [^>]*)?>\s*Công suất\s*<\/dt>\s*<dd(?: [^>]*)?>\s*800 W\s*<\/dd>/)
   expect(await sitemap(visitorPage)).toContain(`/products/${slug}</loc>`)
 
   // Phone and Zalo actions come from the contact details staff entered; the
@@ -216,7 +218,7 @@ test('staff without catalog permissions cannot manage products', async ({ browse
 
   const context = await browser.newContext()
   const userPage = await context.newPage()
-  await login(userPage, user.username, user.password)
+  await signIn(userPage, user.username, user.password)
   await expectDashboard(userPage)
   await expect(userPage.getByRole('link', { name: 'Sản phẩm' })).toHaveCount(0)
   await userPage.goto('/admin/products')
@@ -267,7 +269,7 @@ test('changing a live product needs the permission to publish', async ({ browser
   // The writer may look, but the live product is read-only for them.
   const context = await browser.newContext()
   const writer = await context.newPage()
-  await login(writer, user.username, user.password)
+  await signIn(writer, user.username, user.password)
   await expectDashboard(writer)
   await writer.goto(productPath)
   await expect(

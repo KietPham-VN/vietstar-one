@@ -10,17 +10,17 @@ export default defineConfig({
     printWidth: 140,
     sortPackageJson: false,
     // The formatter covers the frontend workspace only: generated Protobuf
-    // clients are Buf's output, and Rust, infrastructure, docs and tooling
+    // clients are Buf's output, and .NET, infrastructure, docs and tooling
     // keep their own conventions.
     ignorePatterns: [
       'packages/api-client/src/gen/**',
-      // The server consumes the HTML entry as its render-blocking document template.
-      'apps/web/index.html',
-      'apps/admin/**',
-      'apps/server/**',
-      'apps/worker/**',
+      // The Keycloak theme is an Angular project formatted with its own Prettier config.
+      'apps/keycloak-theme/**',
       'contracts/**',
-      'crates/**',
+      // The .NET solution follows .editorconfig and dotnet format; NuGet owns its lock files.
+      'src/**',
+      'artifacts/**',
+      'docker/**',
       'deploy/**',
       'docs/**',
       'infra/**',

@@ -5,16 +5,13 @@
 # Run by .github/workflows/ci.yml; not meant for a developer machine.
 set -eo pipefail
 
-tf() { terraform -chdir=infra/terraform/environments/local output -json "$1"; }
-container="$(tf containers | jq -r .postgres)"
-user="$(tf postgres | jq -r .user)"
-database="$(tf postgres | jq -r .database)"
-# Give the fresh database the real schema (through the container's local
-# socket). This job builds no Rust, so it uses psql; web-e2e applies the
-# same migrations with vietstar-admin migrate, the production path.
-for file in crates/database/migrations/*.sql; do
-  docker exec -i "$container" psql -U "$user" -d "$database" -v ON_ERROR_STOP=1 --single-transaction --quiet -f - < "$file"
-done
+# Give the fresh database the real schema with the release migration command
+# (vietstar-admin migrate, built from this checkout); a second run applies
+# nothing and migrate-status accepts the result.
+task db:migrate
+task db:migrate | tee "$RUNNER_TEMP/migrate-again.log"
+grep -q '^migrations: 0 applied now' "$RUNNER_TEMP/migrate-again.log"
+task db:migrate:info
 # A few objects so the Garage recovery check compares real content.
 # Credentials live in the owner-only secrets.json that infra:up writes,
 # not in Terraform outputs.

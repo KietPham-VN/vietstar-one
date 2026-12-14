@@ -2,14 +2,14 @@ import { expect, type Page, test } from '@playwright/test'
 import { applyTheme, THEMES } from './a11y'
 
 // The first paint of a website page (issue #4: flash of unstyled content on
-// reload). The server renders each page into #root (apps/server/src/website)
-// and the application replaces that content when it starts. What a visitor
-// sees first is the server document, so:
-// - it is styled before any script runs: the stylesheet is linked from the
-//   document's <head>, render-blocking, never injected by a module script;
+// reload). Adapted from 213da57:apps/web: Angular renders each page on the server and
+// hydrates it in the browser instead of replacing prerendered markup, so:
+// - the server document is styled before any script runs (stylesheet or
+//   inlined critical CSS in <head>, never injected by a module script);
 // - it has the application's site frame, so nothing moves when the
 //   application takes over;
-// - the application replaces it in one commit, never with an empty root.
+// - hydration keeps the server's DOM: the application never empties or
+//   re-creates the page.
 // These hold on a cold cache and a slow network alike: none depends on timing.
 
 const PAGES = [
@@ -22,29 +22,33 @@ const VIEWPORTS = {
   mobile: { width: 375, height: 812 },
 }
 
-/** The application's entry module: Vite's source module, or the built entry chunk. */
-const ENTRY = /\/src\/main\.tsx(?:\?.*)?$|\/assets\/index-[\w-]+\.js$/
+/** The application's scripts: the built entry and its chunks. */
+const SCRIPTS = /\/(main|polyfills|chunk)-[\w-]+\.js$/
 
 /** Opens `path` as the server sent it: the application never starts. */
 async function openServerDocument(page: Page, path: string) {
-  await page.route(ENTRY, (route) => route.abort())
+  await page.route(SCRIPTS, (route) => route.abort())
   await page.goto(path)
-  await expect(page.locator('#root > [data-prerendered]'), 'the server renders the page into #root').toHaveCount(1)
+  await expect(page.locator('vs-root main'), 'the server renders the page').toHaveCount(1)
+  // Hydration removes the server's `ngh` markers: still there, nothing ran.
+  await expect(page.locator('vs-root[ngh]'), 'the application has not started').toHaveCount(1)
   await page.evaluate(() => document.fonts.ready)
 }
 
 async function openApplication(page: Page, path: string) {
-  await page.unroute(ENTRY)
+  await page.unroute(SCRIPTS)
   await page.goto(path)
-  await expect(page.locator('#root > [data-prerendered]')).toHaveCount(0)
-  await expect(page.locator('#root main')).toBeVisible()
+  await expect(page.locator('vs-root[ngh]'), 'the application has hydrated the page').toHaveCount(0)
+  await expect(page.locator('vs-root main')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
 }
 
 /** Position, size and colors of the site frame: header, brand, navigation and main column. */
 function measureFrame(page: Page) {
   return page.evaluate(() => {
-    const root = document.getElementById('root')!
+    const root = document.querySelector('vs-root')
+    if (!root?.firstElementChild) throw new Error('nothing rendered')
+    const frame = root.firstElementChild
     const box = (element: Element | null) => {
       if (!element) return null
       const { x, y, width, height } = element.getBoundingClientRect()
@@ -58,20 +62,20 @@ function measureFrame(page: Page) {
     const staff = header?.querySelector('a[href="/dashboard"]') ?? null
     const menu = header?.querySelector('button[aria-label="Menu điều hướng"]') ?? null
     return {
-      pageBackground: getComputedStyle(root.firstElementChild!).backgroundColor,
+      pageBackground: getComputedStyle(frame).backgroundColor,
       header: box(header),
       headerBackground: header && getComputedStyle(header).backgroundColor,
       brand: box(header?.querySelector('a[href="/"]') ?? null),
       theme: theme && {
         box: box(theme),
-        label: theme.labels?.[0]?.textContent,
+        label: theme.labels[0]?.textContent,
         colors: `${getComputedStyle(theme).color} on ${getComputedStyle(theme).backgroundColor}, border ${getComputedStyle(theme).borderColor}`,
         chevron: `${getComputedStyle(theme).backgroundImage} at ${getComputedStyle(theme).backgroundPosition}, ${getComputedStyle(theme).backgroundSize}`,
       },
       staff: staff && { box: box(staff), text: (staff as HTMLElement).innerText.trim(), color: getComputedStyle(staff).color },
       menu: menu && { box: box(menu), color: getComputedStyle(menu).color },
       links: [...(nav?.querySelectorAll('a') ?? [])].map((link) => ({
-        text: link.textContent?.trim(),
+        text: link.textContent.trim(),
         box: box(link),
         current: link.getAttribute('aria-current'),
         color: getComputedStyle(link).color,
@@ -90,15 +94,17 @@ test.describe('website first paint', { tag: '@website' }, () => {
   test('the stylesheet is render-blocking, not injected by a script', async ({ page }) => {
     await openServerDocument(page, '/')
     const styles = await page.evaluate(() => ({
-      linked: [...document.querySelectorAll('head link[rel="stylesheet"]')].filter((link) => (link as HTMLLinkElement).sheet).length,
-      injected: document.querySelectorAll('style[data-vite-dev-id]').length,
+      head: [...document.querySelectorAll('head link[rel="stylesheet"], head style')].filter(
+        (element) => (element as HTMLLinkElement | HTMLStyleElement).sheet,
+      ).length,
+      body: document.querySelectorAll('body link[rel="stylesheet"], body style').length,
       font: getComputedStyle(document.body).fontFamily,
-      frame: getComputedStyle(document.querySelector('[data-prerendered]')!).display,
+      header: Math.round(document.querySelector('vs-root header')?.getBoundingClientRect().height ?? 0),
     }))
-    expect(styles.linked, 'a loaded <link rel="stylesheet"> in <head>').toBeGreaterThan(0)
-    expect(styles.injected, 'no stylesheet injected by a module script').toBe(0)
+    expect(styles.head, 'a loaded stylesheet (or inlined critical CSS) in <head>').toBeGreaterThan(0)
+    expect(styles.body, 'no stylesheet outside <head>').toBe(0)
     expect(styles.font).toContain('Be Vietnam Pro')
-    expect(styles.frame).toBe('flex')
+    expect(styles.header, 'the header is laid out before any script').toBeGreaterThanOrEqual(56)
   })
 
   for (const theme of THEMES) {
@@ -122,25 +128,29 @@ test.describe('website first paint', { tag: '@website' }, () => {
     }
   }
 
-  test('the application replaces the server content in one step, never with an empty root', async ({ page }) => {
-    // Records what #root holds after every DOM change, from the first byte.
+  test('hydration keeps the server content: the page is never emptied or re-created', async ({ page }) => {
+    // Remembers the first <main> the parser creates and whether the root was
+    // ever emptied, from the first byte.
     await page.addInitScript(() => {
-      const states: string[] = []
-      ;(window as unknown as { rootStates: string[] }).rootStates = states
+      const record = { emptied: false, first: null as Element | null }
+      ;(window as unknown as { firstPaint: typeof record }).firstPaint = record
       new MutationObserver(() => {
-        const root = document.getElementById('root')
+        const root = document.querySelector('vs-root')
         if (!root) return
-        const state = root.querySelector(':scope > [data-prerendered]') ? 'server' : root.childElementCount ? 'application' : 'empty'
-        if (states.at(-1) !== state) states.push(state)
+        const main = root.querySelector('main')
+        if (main && !record.first) record.first = main
+        if (record.first && root.childElementCount === 0) record.emptied = true
       }).observe(document, { childList: true, subtree: true })
     })
     for (const { path } of PAGES) {
       await page.goto(path)
-      await expect(page.locator('#root main')).toBeVisible()
-      await expect(page.locator('#root > [data-prerendered]')).toHaveCount(0)
-      const states = await page.evaluate(() => (window as unknown as { rootStates: string[] }).rootStates)
-      // The parser may report the root before its content arrives.
-      expect(states.slice(states.indexOf('server')), path).toEqual(['server', 'application'])
+      await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
+      await expect(page.locator('vs-root main')).toBeVisible()
+      const result = await page.evaluate(() => {
+        const record = (window as unknown as { firstPaint: { emptied: boolean; first: Element | null } }).firstPaint
+        return { emptied: record.emptied, same: record.first !== null && record.first === document.querySelector('vs-root main') }
+      })
+      expect(result, path).toEqual({ emptied: false, same: true })
     }
   })
 })

@@ -34,11 +34,42 @@ export function newPassword(): string {
   return `E2e pass ${randomUUID()}`
 }
 
-export async function login(page: Page, identifier: string, password: string): Promise<void> {
-  await page.goto('/login')
-  await page.getByLabel('Tên đăng nhập hoặc email', { exact: true }).fill(identifier)
-  await page.getByLabel('Mật khẩu', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+/**
+ * Fills Keycloak's sign-in form, which the BFF shows after /login redirects to
+ * /api/auth/login. Starts from /login unless the page is already there (a spec
+ * that was sent to sign in by the application passes `{ from: 'current' }`).
+ */
+export async function signIn(
+  page: Page,
+  identifier: string,
+  password: string,
+  options: { from?: 'login' | 'current' } = {},
+): Promise<void> {
+  if (options.from !== 'current') await page.goto('/login')
+  await fillKeycloakSignIn(page, identifier, password)
+}
+
+/**
+ * Keeps the application's /login page on screen: it normally leaves at once for
+ * /api/auth/login (Keycloak). A 204 answer to that navigation leaves the current
+ * document in place, so its own states (expired banner, fallback link) can be checked.
+ */
+export async function holdSignInRedirect(page: Page): Promise<void> {
+  await page.route('**/api/auth/login**', (route) => route.fulfill({ status: 204 }))
+}
+
+/** Keycloak's sign-in form is on screen (the application sent the browser to sign in). */
+export async function expectKeycloakSignIn(page: Page): Promise<void> {
+  await expect(page.locator('#username')).toBeVisible()
+  await expect(page.locator('#kc-login')).toBeVisible()
+}
+
+/** Keycloak's own form (ids from its login theme): username, password, submit. */
+export async function fillKeycloakSignIn(page: Page, identifier: string, password: string): Promise<void> {
+  await expect(page.locator('#username')).toBeVisible()
+  await page.locator('#username').fill(identifier)
+  await page.locator('#password').fill(password)
+  await page.locator('#kc-login').click()
 }
 
 export async function expectDashboard(page: Page): Promise<void> {
@@ -49,7 +80,7 @@ export async function expectDashboard(page: Page): Promise<void> {
  * A new browser context signed in as the administrator, reusing the session
  * from auth.setup.ts instead of signing in again (the server throttles
  * sign-ins per account and address). Opens the dashboard. Specs about signing
- * in and out themselves must keep using `login`.
+ * in and out themselves must keep using `signIn`.
  */
 export async function adminContext(
   browser: Browser,
@@ -73,10 +104,14 @@ export const test = base.extend<{ adminPage: Page }>({
   },
 })
 
+/**
+ * Signs out from the user menu: the application posts the logout form to the
+ * BFF, which ends the Keycloak session and returns to the website.
+ */
 export async function logout(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Tài khoản' }).click()
   await page.getByRole('menuitem', { name: 'Đăng xuất' }).click()
-  await expect(page).toHaveURL(/\/login(\?|$)/)
+  await page.waitForURL((url) => !url.pathname.startsWith('/api/auth/'))
 }
 
 export async function sessionCookie(context: BrowserContext) {
@@ -105,46 +140,57 @@ async function mailpit<T>(path: string): Promise<T> {
   return (await response.json()) as T
 }
 
-function findTokenLink(message: MailpitMessage, pathname: string): string | undefined {
+/** Keycloak's action-token link (execute-actions email: set the first password). */
+function findActionLink(message: MailpitMessage): string | undefined {
   const body = `${message.Text}\n${message.HTML}`.replaceAll('&amp;', '&')
   for (const match of body.matchAll(/https?:\/\/[^\s"'<>]+/g)) {
     const url = new URL(match[0])
-    if (url.pathname === pathname && url.searchParams.get('token')) return `${url.pathname}${url.search}`
+    if (url.pathname.endsWith('/login-actions/action-token') && url.searchParams.get('key')) return url.href
   }
   return undefined
 }
 
+function addressedTo(recipient: string) {
+  return (m: MailpitSummary) => (m.To ?? []).some((to) => to.Address.toLowerCase() === recipient.toLowerCase())
+}
+
+/** The ids of the messages Mailpit holds for `recipient` now, so a later wait can skip them. */
+export async function mailIds(recipient: string): Promise<Set<string>> {
+  const list = await mailpit<MailpitList>('/api/v1/messages')
+  return new Set(list.messages.filter(addressedTo(recipient)).map((m) => m.ID))
+}
+
 /**
- * Polls Mailpit for the newest email to `recipient` that contains a link to
- * `pathname` with a token, and returns that link as a path for page.goto.
+ * Polls Mailpit for the newest Keycloak action email to `recipient` and returns its link; messages in `seen`
+ * (an earlier activation email, say) are skipped.
  */
-export async function waitForTokenLink(recipient: string, pathname: '/activate' | '/reset-password'): Promise<string> {
+export async function waitForActionLink(recipient: string, seen: ReadonlySet<string> = new Set()): Promise<string> {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     const list = await mailpit<MailpitList>('/api/v1/messages')
-    const candidates = list.messages.filter((m) => (m.To ?? []).some((to) => to.Address.toLowerCase() === recipient.toLowerCase()))
+    const candidates = list.messages.filter((m) => addressedTo(recipient)(m) && !seen.has(m.ID))
     for (const summary of candidates) {
-      const link = findTokenLink(await mailpit<MailpitMessage>(`/api/v1/message/${summary.ID}`), pathname)
+      const link = findActionLink(await mailpit<MailpitMessage>(`/api/v1/message/${summary.ID}`))
       if (link) return link
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  throw new Error(`No ${pathname} email for ${recipient} arrived in Mailpit`)
+  throw new Error(`No Keycloak action email for ${recipient} arrived in Mailpit`)
 }
 
-export async function setPasswordFromLink(
-  page: Page,
-  link: string,
-  password: string,
-  labels: { submit: string; success: string },
-): Promise<void> {
+/** Opens a Keycloak action link and sets the password on Keycloak's update-password form. */
+export async function setPasswordInKeycloak(page: Page, link: string, password: string): Promise<void> {
   await page.goto(link)
-  // The token is removed from the address bar as soon as it has been read.
-  await expect(page).not.toHaveURL(/token=/)
-  await page.getByLabel('Mật khẩu mới', { exact: true }).fill(password)
-  await page.getByLabel('Nhập lại mật khẩu mới', { exact: true }).fill(password)
-  await page.getByRole('button', { name: labels.submit }).click()
-  await expect(page.getByText(labels.success)).toBeVisible()
+  // Keycloak may first list the required actions with a link to proceed. The theme renders in the
+  // browser, so wait for whichever page arrives instead of checking once right after navigation.
+  const proceed = page.getByRole('link', { name: /proceed|tiếp tục/i })
+  const passwordNew = page.locator('#password-new')
+  await expect(passwordNew.or(proceed)).toBeVisible()
+  if (await proceed.isVisible()) await proceed.click()
+  await expect(passwordNew).toBeVisible()
+  await page.locator('#password-new').fill(password)
+  await page.locator('#password-confirm').fill(password)
+  await page.locator('input[type="submit"], button[type="submit"]').first().click()
 }
 
 export interface CreatedUser {
@@ -154,7 +200,10 @@ export interface CreatedUser {
   password: string
 }
 
-/** Admin creates a user in the UI; the user activates via the Mailpit link in a separate context. */
+/**
+ * Admin creates a user in the UI; the user sets a password through Keycloak's
+ * action email (via Mailpit) in a separate context.
+ */
 export async function createActivatedUser(adminPage: Page, browser: Browser, prefix: string): Promise<CreatedUser> {
   const username = uniqueUsername(prefix)
   const email = `${username}@example.test`
@@ -169,13 +218,10 @@ export async function createActivatedUser(adminPage: Page, browser: Browser, pre
   await expect(adminPage.getByText('Chờ kích hoạt')).toBeVisible()
   const id = new URL(adminPage.url()).pathname.split('/').at(-1) ?? ''
 
-  const link = await waitForTokenLink(email, '/activate')
+  const link = await waitForActionLink(email)
   const context = await browser.newContext()
   try {
-    await setPasswordFromLink(await context.newPage(), link, password, {
-      submit: 'Kích hoạt',
-      success: 'Tài khoản đã được kích hoạt. Bạn có thể đăng nhập ngay bây giờ.',
-    })
+    await setPasswordInKeycloak(await context.newPage(), link, password)
   } finally {
     await context.close()
   }

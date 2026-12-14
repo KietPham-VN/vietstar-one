@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { buildMatrix, groupRows, parseCode, toggleCodes } from './permission-catalog'
+
+const CODES = ['identity.users.read', 'identity.users.create', 'identity.roles.read', 'catalog.products.publish', 'standalone']
+
+describe('permission catalog', () => {
+  it('splits codes at the last dot', () => {
+    expect(parseCode('identity.users.read')).toEqual({ code: 'identity.users.read', group: 'identity.users', action: 'read' })
+    expect(parseCode('standalone')).toEqual({ code: 'standalone', group: 'standalone', action: 'standalone' })
+  })
+
+  it('builds rows and columns in catalog order', () => {
+    const matrix = buildMatrix(CODES)
+    expect(matrix.groups).toEqual(['identity.users', 'identity.roles', 'catalog.products', 'standalone'])
+    expect(matrix.actions).toEqual(['read', 'create', 'publish', 'standalone'])
+    expect(matrix.cells.get('identity.roles|read')).toBe('identity.roles.read')
+    expect(matrix.cells.has('identity.roles|create')).toBe(false)
+  })
+
+  it('reports each group as all, none or some of its codes', () => {
+    const rows = groupRows(buildMatrix(CODES), new Set(['identity.users.read', 'identity.roles.read']))
+    expect(rows.map((r) => [r.group, r.codes, r.state])).toEqual([
+      ['identity.users', ['identity.users.read', 'identity.users.create'], 'indeterminate'],
+      ['identity.roles', ['identity.roles.read'], true],
+      ['catalog.products', ['catalog.products.publish'], false],
+      ['standalone', ['standalone'], false],
+    ])
+  })
+
+  it('toggles codes without duplicates and keeps unrelated ones', () => {
+    expect(toggleCodes(['a', 'b'], ['b', 'c'], true)).toEqual(['a', 'b', 'c'])
+    expect(toggleCodes(['a', 'b', 'c'], ['a', 'c'], false)).toEqual(['b'])
+  })
+})

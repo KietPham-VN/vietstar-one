@@ -1,4 +1,4 @@
-import { createActivatedUser, expect, expectDashboard, login, test, uniqueUsername } from './support'
+import { createActivatedUser, expect, expectDashboard, signIn, test, uniqueUsername } from './support'
 
 test('assigning a role grants access and removing it revokes access on the next request', async ({ adminPage: page, browser }) => {
   // Admin creates a role that can read users.
@@ -25,7 +25,7 @@ test('assigning a role grants access and removing it revokes access on the next 
   // The user now sees the user administration.
   const userContext = await browser.newContext()
   const userPage = await userContext.newPage()
-  await login(userPage, user.username, user.password)
+  await signIn(userPage, user.username, user.password)
   await expectDashboard(userPage)
   await expect(userPage.getByRole('link', { name: 'Người dùng' }).first()).toBeVisible()
   await userPage.goto('/admin/users')

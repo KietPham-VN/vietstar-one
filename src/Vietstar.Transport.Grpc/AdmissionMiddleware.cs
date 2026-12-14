@@ -1,0 +1,127 @@
+using Grpc.Core;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Vietstar.SharedKernel;
+
+namespace Vietstar.Transport.Grpc;
+
+/// <summary>
+/// Request admission before any message is buffered (legacy audit defect D1):
+/// every gRPC method gets a body limit sized to its largest real message (256 KiB, the image upload 11 MiB;
+/// gRPC-Web text bodies are base64 so the limit grows by 4/3); a declared Content-Length over the limit is
+/// refused unread; an upload is authenticated (Origin, CSRF, session) before its body is read, and at most
+/// four uploads run at once. At most 512 handlers run at once, abandoned ones included; more are refused with
+/// RESOURCE_EXHAUSTED rather than queued.
+/// </summary>
+public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<AdmissionMiddleware> logger)
+{
+    public const string UploadMethod = "/vietstar.catalog.v1.ProductService/UploadProductImage";
+    public const int UploadMessageBytes = 11 * 1024 * 1024;
+    public const int MaxConcurrentUploads = 4;
+    public const int MaxRunningHandlers = 512;
+    private const int FrameHeader = 5;
+    internal const int DefaultBodyLimit = (256 * 1024) + FrameHeader;
+
+    private static readonly SemaphoreSlim Uploads = new(MaxConcurrentUploads, MaxConcurrentUploads);
+    private static readonly SemaphoreSlim Handlers = new(MaxRunningHandlers, MaxRunningHandlers);
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!GrpcPaths.IsGrpc(context.Request.Path))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+        var path = context.Request.Path.Value!;
+        var upload = string.Equals(path, UploadMethod, StringComparison.Ordinal);
+        var limit = BodyLimit(upload, context.Request.ContentType);
+        if (context.Request.ContentLength > limit)
+        {
+            await RefuseAsync(context, StatusCode.ResourceExhausted, "request message too large", "too_large").ConfigureAwait(false);
+            return;
+        }
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
+        {
+            bodySize.MaxRequestBodySize = limit;
+        }
+
+        if (!Handlers.Wait(0))
+        {
+            await RefuseAsync(context, StatusCode.ResourceExhausted, "server busy; try again shortly", "busy").ConfigureAwait(false);
+            return;
+        }
+        try
+        {
+            if (!upload)
+            {
+                await next(context).ConfigureAwait(false);
+                return;
+            }
+            if (!HasCredential(context.Request.Headers))
+            {
+                await RefuseAsync(context, StatusCode.Unauthenticated, "sign in to upload", "no_credential").ConfigureAwait(false);
+                return;
+            }
+            try
+            {
+                await context.RequestServices.GetRequiredService<CallerAuthenticator>()
+                    .ResolveAsync(context, Csrf.Required, context.RequestAborted).ConfigureAwait(false);
+            }
+            catch (RpcException refused)
+            {
+                await RefuseAsync(context, refused.StatusCode, refused.Status.Detail, refused.Trailers.GetValue(GrpcErrors.ErrorCodeTrailer) ?? "refused").ConfigureAwait(false);
+                return;
+            }
+            if (!Uploads.Wait(0))
+            {
+                await RefuseAsync(context, StatusCode.ResourceExhausted, "too many uploads in progress; try again shortly", "uploads_busy").ConfigureAwait(false);
+                return;
+            }
+            try
+            {
+                await next(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                Uploads.Release();
+            }
+        }
+        finally
+        {
+            Handlers.Release();
+        }
+    }
+
+    internal static long BodyLimit(bool upload, string? contentType)
+    {
+        long frame = upload ? UploadMessageBytes + FrameHeader : DefaultBodyLimit;
+        return contentType is not null && contentType.StartsWith("application/grpc-web-text", StringComparison.Ordinal)
+            ? (frame + 2) / 3 * 4
+            : frame;
+    }
+
+    /// <summary>A session cookie or bearer token is present: a cheap filter before the session lookup.</summary>
+    internal static bool HasCredential(IHeaderDictionary headers) =>
+        CallerAuthenticator.CookieValues(headers, WebSecurity.SecureCookie).Any(static v => v.Length > 0)
+        || CallerAuthenticator.CookieValues(headers, WebSecurity.DevelopmentCookie).Any(static v => v.Length > 0)
+        || headers.Authorization.Any(static v => v is not null && v.StartsWith("Bearer ", StringComparison.Ordinal) && v["Bearer ".Length..].Trim().Length > 0);
+
+    private Task RefuseAsync(HttpContext context, StatusCode code, string message, string reason)
+    {
+        LogRefused(logger, context.Request.Path.Value ?? string.Empty, reason);
+        var errorCode = code switch
+        {
+            StatusCode.ResourceExhausted => ErrorCode.ResourceExhausted.Wire(),
+            StatusCode.Unauthenticated => ErrorCode.Unauthenticated.Wire(),
+            StatusCode.PermissionDenied => ErrorCode.PermissionDenied.Wire(),
+            _ => null,
+        };
+        return GrpcReplies.WriteTrailersOnlyAsync(context, code, message, errorCode);
+    }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "request to {Method} refused before decoding: {Reason}")]
+    private static partial void LogRefused(ILogger logger, string method, string reason);
+}

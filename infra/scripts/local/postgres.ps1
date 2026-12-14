@@ -46,12 +46,28 @@ function Assert-DisposableDatabase($State, [string] $Name) {
     }
 }
 
+# Migration history, one row per migration: the legacy SQLx rows (kept by the
+# .NET baseline) as sqlx|version|checksum|success, then the EF Core rows as
+# ef|migration id|product version.
 $migrationsSql = @'
 select to_regclass('public._sqlx_migrations') is not null as has_migrations \gset
 \if :has_migrations
-select version, encode(checksum, 'hex'), success from public._sqlx_migrations order by version;
+select 'sqlx', version, encode(checksum, 'hex'), success from public._sqlx_migrations order by version;
+\endif
+select to_regclass('public."__EFMigrationsHistory"') is not null as has_ef_migrations \gset
+\if :has_ef_migrations
+select 'ef', "MigrationId", "ProductVersion" from public."__EFMigrationsHistory" order by "MigrationId";
 \endif
 '@
+
+# The latest legacy version and the EF Core migration ids in the output of $migrationsSql.
+function Split-MigrationRows([string[]] $Rows) {
+    $legacy = @($Rows | Where-Object { $_ -like 'sqlx|*' } | ForEach-Object { [long] ($_ -split '\|')[1] })
+    [pscustomobject] @{
+        LegacyLatest = ($legacy | Measure-Object -Maximum).Maximum ?? 0
+        Ef = @($Rows | Where-Object { $_ -like 'ef|*' } | ForEach-Object { ($_ -split '\|')[1] })
+    }
+}
 
 # Exact row counts and an order-independent content digest for every user table.
 $tableSql = @'
@@ -116,23 +132,28 @@ function Compare-Schema([string[]] $Expected, [string[]] $Actual) {
     return $false
 }
 
+# The migrations this checkout knows: the legacy SQL files with the SHA-384
+# checksum SQLx records, and the EF Core migration ids.
 function Get-RepositoryMigrations {
     @(Get-ChildItem -LiteralPath $migrations -Filter '*.sql' -File | Sort-Object Name | ForEach-Object {
         $version = ($_.Name -split '_', 2)[0]
-        "$version|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA384).Hash.ToLowerInvariant())"
+        "sqlx|$version|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA384).Hash.ToLowerInvariant())"
     })
+    @(Get-ChildItem -LiteralPath $efMigrations -Filter '*.cs' -File | Where-Object { $_.Name -match '^\d{14}_\w+\.cs$' } |
+        Sort-Object Name | ForEach-Object { "ef|$($_.BaseName)" })
 }
 
-function Get-ArchiveMigrationVersions([string] $ContainerId, [string] $ContainerArchive) {
-    $script = Invoke-Docker exec $ContainerId pg_restore --data-only --table=_sqlx_migrations --file=- $ContainerArchive
-    $versions = @()
+# The first column of a table's rows in a custom-format archive.
+function Get-ArchiveTableKeys([string] $ContainerId, [string] $ContainerArchive, [string] $Table) {
+    $script = Invoke-Docker exec $ContainerId pg_restore --data-only "--table=$Table" --file=- $ContainerArchive
+    $keys = @()
     $inCopy = $false
     foreach ($line in $script) {
-        if ($line -match '^COPY \S*_sqlx_migrations ') { $inCopy = $true; continue }
+        if ($line -match "^COPY \S*\b$([regex]::Escape($Table))`"? ") { $inCopy = $true; continue }
         if ($inCopy -and $line -eq '\.') { break }
-        if ($inCopy) { $versions += [long] ($line -split "`t", 2)[0] }
+        if ($inCopy) { $keys += ($line -split "`t", 2)[0] }
     }
-    return , $versions
+    return , $keys
 }
 
 function Save-DatabaseArchive($State, $Containers, [string] $Archive, [string] $Database) {
@@ -184,13 +205,15 @@ function Restore-DatabaseArchive($State, $Containers) {
     $tempArchive = Copy-ArchiveToContainer $postgresId $archive
     try {
         # Restoring an older dump over a newer schema would silently roll the
-        # schema back while _sqlx_migrations claims otherwise.
-        $dumpVersions = Get-ArchiveMigrationVersions $postgresId $tempArchive
-        $dumpLatest = ($dumpVersions | Measure-Object -Maximum).Maximum ?? 0
-        $targetLatest = (@(Invoke-PgQuery $State $postgresId $database $migrationsSql | ForEach-Object { [long] ($_ -split '\|')[0] }) |
-            Measure-Object -Maximum).Maximum ?? 0
-        if ($targetLatest -gt $dumpLatest) {
-            throw "Refusing to restore: '$database' has migration $targetLatest, newer than the dump's latest ($dumpLatest). Restore into a disposable database with task db:restore:verify, or recreate the database deliberately."
+        # schema back while the migration history claims otherwise.
+        $dumpLegacy = @(Get-ArchiveTableKeys $postgresId $tempArchive '_sqlx_migrations' | ForEach-Object { [long] $_ })
+        $dumpLatest = ($dumpLegacy | Measure-Object -Maximum).Maximum ?? 0
+        $dumpEf = Get-ArchiveTableKeys $postgresId $tempArchive '__EFMigrationsHistory'
+        $target = Split-MigrationRows @(Invoke-PgQuery $State $postgresId $database $migrationsSql)
+        $newer = @($target.Ef | Where-Object { $_ -cnotin $dumpEf })
+        if ($target.LegacyLatest -gt $dumpLatest -or $newer.Count) {
+            $what = if ($newer.Count) { "EF Core migrations the dump lacks ($($newer -join ', '))" } else { "legacy migration $($target.LegacyLatest), newer than the dump's latest ($dumpLatest)" }
+            throw "Refusing to restore: '$database' has $what. Restore into a disposable database with task db:restore:verify, or recreate the database deliberately."
         }
 
         $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
@@ -234,7 +257,7 @@ function Test-RestoredDatabase($State, $Containers) {
         $sourceMigrations = @(Invoke-PgQuery $State $postgresId $source $migrationsSql)
         $restoredMigrations = @(Invoke-PgQuery $State $postgresId $name $migrationsSql)
         if (Compare-Lines 'Migration history' $sourceMigrations $restoredMigrations) {
-            Write-Host "Migration history identical: $($restoredMigrations.Count) entries (version, checksum, success)."
+            Write-Host "Migration history identical: $($restoredMigrations.Count) entries (legacy version, checksum, success; EF Core migration id, product version)."
         } else { $failures += 'migration history' }
 
         $sourceSchema = Get-SchemaDump $State $postgresId $source
@@ -268,17 +291,20 @@ function Test-RestoredDatabase($State, $Containers) {
             } finally { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue }
         }
 
-        # Application compatibility: every applied migration is a repository
-        # migration with the same SHA-384 checksum SQLx records.
+        # Application compatibility: every applied migration is one this checkout
+        # knows (legacy ones with the same SHA-384 checksum SQLx records).
         $repository = Get-RepositoryMigrations
-        $applied = @($restoredMigrations | ForEach-Object { $parts = $_ -split '\|'; "$($parts[0])|$($parts[1])" })
+        $applied = @($restoredMigrations | ForEach-Object {
+                $parts = $_ -split '\|'
+                ($parts | Select-Object -First $(if ($parts[0] -eq 'sqlx') { 3 } else { 2 })) -join '|'
+            })
         $unknown = @($applied | Where-Object { $_ -notin $repository })
         $pending = @($repository | Where-Object { $_ -notin $applied })
         if ($unknown.Count) {
-            Write-Host "Restored migrations missing from or changed in the repository: $(@($unknown | ForEach-Object { ($_ -split '\|')[0] }) -join ', ')"
+            Write-Host "Restored migrations missing from or changed in the repository: $(@($unknown | ForEach-Object { ($_ -split '\|')[1] }) -join ', ')"
             $failures += 'application compatibility'
         } else {
-            Write-Host "Application compatibility: $($applied.Count) applied migrations match crates/database/migrations; $($pending.Count) pending."
+            Write-Host "Application compatibility: $($applied.Count) applied migrations match src/Vietstar.Migrations; $($pending.Count) pending."
         }
     } finally {
         Invoke-Docker exec $postgresId rm -f -- $tempArchive

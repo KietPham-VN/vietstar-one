@@ -1,0 +1,59 @@
+{
+  "name": "@vietstar/keycloak-theme",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vietstar One Keycloak login and email theme (Keycloakify Angular).",
+  "scripts": {
+    "kc-gen": "node scripts/update-kc-gen.mjs",
+    "prebuild": "node scripts/update-kc-gen.mjs",
+    "build": "ng build",
+    "start": "node scripts/update-kc-gen.mjs && ng serve",
+    "build-keycloak-theme": "node scripts/build-theme.mjs",
+    "test": "ng test --watch=false && node --test scripts/contrast.test.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "keycloakify": {
+    "themeName": "vietstar",
+    "accountThemeImplementation": "none",
+    "projectBuildDirPath": "dist",
+    "keycloakVersionTargets": {
+      "22-to-25": false,
+      "all-other-versions": "vietstar-keycloak-theme.jar"
+    },
+    "keycloakifyBuildDirPath": "dist_keycloak",
+    "extraThemeProperties": [
+      "darkMode=false"
+    ]
+  },
+  "dependencies": {
+    "@angular/common": "22.3.3",
+    "@angular/compiler": "22.3.3",
+    "@angular/core": "22.3.3",
+    "@angular/platform-browser": "22.3.3",
+    "@fontsource/be-vietnam-pro": "5.3.1",
+    "@fontsource/source-code-pro": "5.3.2",
+    "@keycloakify/angular": "22.1.2",
+    "keycloakify": "11.16.4",
+    "rxjs": "7.8.2",
+    "tslib": "2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.1",
+    "@angular/cli": "22.3.1",
+    "@angular/compiler-cli": "22.3.3",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
+    "angular-eslint": "22.8.0",
+    "axe-core": "4.14.1",
+    "eslint": "10.17.0",
+    "jsdom": "31.3.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

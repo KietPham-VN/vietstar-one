@@ -38,7 +38,7 @@ const menuButton = (page: Page) => page.getByRole('button', { name: 'Menu điề
 /** Opens `path` once the application has replaced the server-rendered header (which looks the same). */
 async function openPage(page: Page, path: string) {
   await page.goto(path)
-  await expect(page.locator('#root > [data-prerendered]')).toHaveCount(0)
+  await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
 }
 
 for (const width of [1440, 1024, 768]) {

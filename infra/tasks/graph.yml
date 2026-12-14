@@ -18,12 +18,12 @@ tasks:
         msg: "Graphify is not installed. Run: uv tool install graphifyy==0.9.129 (or set GRAPHIFY to the executable)."
 
   build:
-    desc: Build the code graph from scratch (local AST extraction, crate dependencies included)
+    desc: Build the code graph from scratch (local AST extraction)
     dir: "{{.ROOT_DIR}}"
     deps: [check]
     cmds:
       # A rebuild after files move merges nodes legitimately; accept the smaller graph.
-      - '"{{.GRAPHIFY}}" extract . --code-only --cargo --force --allow-dedup-shrink'
+      - '"{{.GRAPHIFY}}" extract . --code-only --force --allow-dedup-shrink'
       # Report and communities without LLM naming (placeholders stay "Community N").
       - '"{{.GRAPHIFY}}" cluster-only . --no-label'
 
@@ -51,7 +51,7 @@ tasks:
       - '"{{.GRAPHIFY}}" query {{.CLI_ARGS}}'
 
   impact:
-    desc: Show what depends on a file or symbol before changing it (task graph:impact -- crates/application/src/error.rs::ApplicationError)
+    desc: Show what depends on a file or symbol before changing it (task graph:impact -- src/Vietstar.SharedKernel/Errors.cs::VietstarException)
     dir: "{{.ROOT_DIR}}"
     deps: [check]
     cmds:

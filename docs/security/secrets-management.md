@@ -91,7 +91,7 @@ Outside Doppler, on purpose:
 | CI `GITHUB_TOKEN` | Issued by GitHub per run | No stored secret |
 | Tailscale device key | Tailscale client | Managed by Tailscale |
 | DEMO first administrator password | Prompted by `bootstrap-admin`, never stored | One-time human credential |
-| Sessions, reset and activation tokens | PostgreSQL, hashed | Data, covered by backups |
+| Sessions, reset and activation tokens | PostgreSQL, hashed (after cutover: application sessions hashed, Keycloak tokens encrypted in tickets; reset and activation are Keycloak action tokens) | Data, covered by backups |
 | `verify` `e2e-admin.json`, CI and restore-check credentials | Owner-only state, or generated per job or per check | Ephemeral |
 
 Ephemeral exceptions: disposable restore containers (`demo/backup.ps1`
@@ -101,6 +101,29 @@ environment variable name, and one-off operator commands (`migrate`,
 Ordinary configuration (ports, URLs, images, mail sender, trusted proxies)
 stays in `settings.tfvars.json`, `local.auto.tfvars.json` and
 `infra/config/*.json`.
+
+### Keycloak and the BFF (Phase 05.6, not yet in Doppler)
+
+The .NET/Keycloak stack needs four more credentials. Today only the isolated candidate stack uses them: it generates
+synthetic values on this machine into its own owner-only state directory (`docs/deployment/candidate.md`), and none
+comes from or goes to Doppler. Adding them to Doppler (`dev`, `stg`) and to `infra/config/secrets.json` is part of the
+cutover and needs the owner's approval (`docs/deployment/cutover.md`); no Doppler config, token or value is created
+before then.
+
+| Credential (candidate key) | Consumers | Delivery | Shape |
+|---|---|---|---|
+| `keycloak_db_password` | `keycloak` PostgreSQL role; Keycloak | `db-password` in a Keycloak config file read with `--config-file=/run/secrets/keycloak.conf` (Keycloak has no `*_FILE` variables) | ≥ 16 characters |
+| `oidc_client_secret` | realm client `vietstar-web`; server | realm import placeholder; `VIETSTAR_OIDC_CLIENT_SECRET_FILE` | random, ≥ 32 bytes |
+| `keycloak_provisioner_secret` | realm client `vietstar-provisioner`; worker and `vietstar-admin` only (never the server) | realm import placeholder; `VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE` | random, ≥ 32 bytes |
+| `data_protection_key` | server: encrypts authentication tickets (Keycloak tokens) and the Data Protection key ring stored in PostgreSQL | `VIETSTAR_DATA_PROTECTION_KEY_FILE` | 32 random bytes, base64 |
+
+The realm is imported on Keycloak's first start (`--import-realm`) from `infra/keycloak/realm/vietstar.json` with its
+`VIETSTAR_*` placeholders filled into an owner-only file in the secret mount, so that file is a secret too. No
+Keycloak master administrator is created; enabling one for the admin console is an owner decision.
+
+Rotating `oidc_client_secret` or `keycloak_provisioner_secret` changes the realm client and the consumer together.
+Rotating `data_protection_key` makes existing tickets unreadable, which signs everyone out: schedule it. Keycloak's own
+signing keys live in its database and rotate inside Keycloak.
 
 ## 4. Installation and authentication
 

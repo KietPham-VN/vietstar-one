@@ -8,7 +8,7 @@ const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
 
 function crc32(bytes: Buffer): number {
   let crc = 0xffffffff
-  for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  for (const byte of bytes) crc = (CRC_TABLE[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8)
   return (crc ^ 0xffffffff) >>> 0
 }
 
@@ -36,7 +36,7 @@ export function testPng(width = 640, height = 480): Buffer {
       [229, 244, 236],
       [176, 183, 189],
       [36, 40, 43],
-    ][band]
+    ][band] ?? [0, 0, 0]
     for (let x = 0; x < width; x++) row.set(color, 1 + x * 3)
     rows.push(row)
   }

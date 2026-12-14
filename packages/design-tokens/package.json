@@ -1,0 +1,20 @@
+{
+  "private": true,
+  "name": "@vietstar/design-tokens",
+  "version": "0.1.0",
+  "type": "module",
+  "sideEffects": [
+    "*.css",
+    "*.less"
+  ],
+  "exports": {
+    "./tokens.json": "./tokens.json",
+    "./tokens.css": "./generated/tokens.css",
+    "./tailwind.css": "./generated/tailwind.css",
+    "./ng-zorro.less": "./generated/ng-zorro.less"
+  },
+  "scripts": {
+    "generate": "node src/generate.ts",
+    "test": "node --test src/"
+  }
+}

@@ -1,0 +1,27 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Vietstar.SharedKernel/Vietstar.SharedKernel.csproj" />
+    <Project Path="src/Vietstar.Application/Vietstar.Application.csproj" />
+    <Project Path="src/Vietstar.Database/Vietstar.Database.csproj" />
+    <Project Path="src/Vietstar.Contracts/Vietstar.Contracts.csproj" />
+    <Project Path="src/Vietstar.Identity/Vietstar.Identity.csproj" />
+    <Project Path="src/Vietstar.Catalog/Vietstar.Catalog.csproj" />
+    <Project Path="src/Vietstar.Outbox/Vietstar.Outbox.csproj" />
+    <Project Path="src/Vietstar.Migrations/Vietstar.Migrations.csproj" />
+    <Project Path="src/Vietstar.Hosting/Vietstar.Hosting.csproj" />
+    <Project Path="src/Vietstar.Transport.Grpc/Vietstar.Transport.Grpc.csproj" />
+    <Project Path="src/Vietstar.Server/Vietstar.Server.csproj" />
+    <Project Path="src/Vietstar.Worker/Vietstar.Worker.csproj" />
+    <Project Path="src/Vietstar.Admin/Vietstar.Admin.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
+    <Project Path="tests/Vietstar.Migrations.Tests/Vietstar.Migrations.Tests.csproj" />
+    <Project Path="tests/Vietstar.Foundation.Tests/Vietstar.Foundation.Tests.csproj" />
+    <Project Path="tests/Vietstar.Outbox.Tests/Vietstar.Outbox.Tests.csproj" />
+    <Project Path="tests/Vietstar.Architecture.Tests/Vietstar.Architecture.Tests.csproj" />
+    <Project Path="tests/Vietstar.Hosts.Tests/Vietstar.Hosts.Tests.csproj" />
+    <Project Path="tests/Vietstar.Catalog.Tests/Vietstar.Catalog.Tests.csproj" />
+    <Project Path="tests/Vietstar.Identity.Tests/Vietstar.Identity.Tests.csproj" />
+  </Folder>
+</Solution>
