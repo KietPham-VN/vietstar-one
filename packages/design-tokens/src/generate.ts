@@ -199,9 +199,33 @@ export function renderNgZorroLess(tokens: Tokens): string {
     '// Set after the NG-ZORRO style imports: Less resolves variables lazily, so the last definition wins.',
   ]
   for (const [name, value] of variables) lines.push(`@${name}: ${value};`)
+  lines.push(
+    '',
+    // NG-ZORRO derives status and preset tag colours from its own palettes, which miss WCAG AA against these
+    // tokens; every tag colour the application uses takes an AA container pair instead (see generate.test.ts).
+    '// Tags: the container pairs of the tokens (WCAG AA), not palettes derived by NG-ZORRO.',
+  )
+  // Written in the formatter's layout, so `vp fmt` leaves the generated file unchanged.
+  for (const [role, classes] of TAG_ROLES) {
+    lines.push(
+      `${classes.map((name) => `.ant-tag-${name}`).join(',\n')} {`,
+      `  color: ${c(`on-${role}-container`)};`,
+      `  background: ${c(`${role}-container`)};`,
+      `  border-color: ${c(role)};`,
+      '}',
+    )
+  }
   lines.push('')
   return lines.join('\n')
 }
+
+/** Tag colours (`nzColor`) by token role: the status colours and the presets the application uses. */
+export const TAG_ROLES: readonly (readonly [string, readonly string[]])[] = [
+  ['success', ['success', 'green']],
+  ['info', ['processing', 'blue']],
+  ['warning', ['warning', 'orange', 'gold']],
+  ['error', ['error', 'red']],
+]
 
 export function renderAll(tokens: Tokens): Record<string, string> {
   return {
