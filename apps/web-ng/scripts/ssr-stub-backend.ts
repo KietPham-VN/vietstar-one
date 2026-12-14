@@ -5,7 +5,7 @@
 // TypeScript enums, which Node cannot run directly.
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { create } from '@bufbuild/protobuf'
-import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect'
+import { Code, ConnectError, type ConnectRouter, type HandlerContext } from '@connectrpc/connect'
 import { connectNodeAdapter } from '@connectrpc/connect-node'
 import {
   ProductCategory,
@@ -76,25 +76,30 @@ const contact = create(SiteContactSchema, {
   zaloPhone: '0901234567',
 })
 
-export async function startStubBackend(): Promise<StubBackend> {
+/**
+ * `trustedOrigin`: like the API, public calls without that Origin are refused
+ * (PERMISSION_DENIED), so a renderer that does not name it fails the smoke test.
+ */
+export async function startStubBackend(trustedOrigin: string): Promise<StubBackend> {
   const headers: IncomingHttpHeaders[] = []
   let failing = false
-  const guard = () => {
+  const guard = (context: HandlerContext) => {
+    if (context.requestHeader.get('origin') !== trustedOrigin) throw new ConnectError('permission denied', Code.PermissionDenied)
     if (failing) throw new ConnectError('database unavailable', Code.Unavailable)
   }
   const routes = (router: ConnectRouter) =>
     router.service(PublicCatalogService, {
-      getSiteContact: () => {
-        guard()
+      getSiteContact: (_request, context) => {
+        guard(context)
         return { contact }
       },
-      listPublishedProducts: (request) => {
-        guard()
+      listPublishedProducts: (request, context) => {
+        guard(context)
         const matches = request.search && !product.name.toLowerCase().includes(request.search.toLowerCase()) ? [] : [summary]
         return { products: matches, nextPageToken: '' }
       },
-      getPublishedProduct: (request) => {
-        guard()
+      getPublishedProduct: (request, context) => {
+        guard(context)
         if (request.slug !== product.slug) throw new ConnectError('product not found', Code.NotFound)
         return { product }
       },

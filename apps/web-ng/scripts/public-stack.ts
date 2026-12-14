@@ -22,7 +22,7 @@ export interface PublicStack {
  * Node cannot load the API client's TypeScript enums directly, so the stub is
  * bundled first.
  */
-async function loadStubBackend(): Promise<() => Promise<StubBackend>> {
+async function loadStubBackend(): Promise<(trustedOrigin: string) => Promise<StubBackend>> {
   const outDir = join(root, 'out-tsc', 'smoke')
   mkdirSync(outDir, { recursive: true })
   const stubFile = join(outDir, 'ssr-stub-backend.mjs')
@@ -34,7 +34,7 @@ async function loadStubBackend(): Promise<() => Promise<StubBackend>> {
     outfile: stubFile,
     logLevel: 'error',
   })
-  const loaded = (await import(pathToFileURL(stubFile).href)) as { startStubBackend: () => Promise<StubBackend> }
+  const loaded = (await import(pathToFileURL(stubFile).href)) as { startStubBackend: (trustedOrigin: string) => Promise<StubBackend> }
   return loaded.startStubBackend
 }
 
@@ -54,7 +54,7 @@ async function waitForServer(url: string, child: ChildProcess): Promise<void> {
 
 export async function startPublicStack(options: { port: number; publicUrl: string }): Promise<PublicStack> {
   const startStubBackend = await loadStubBackend()
-  const backend = await startStubBackend()
+  const backend = await startStubBackend(new URL(options.publicUrl).origin)
   const server = spawn(process.execPath, [join(root, 'dist', 'web-ng', 'server', 'server.mjs')], {
     env: { ...process.env, PORT: String(options.port), VIETSTAR_API_INTERNAL_URL: backend.url, VIETSTAR_PUBLIC_URL: options.publicUrl },
     stdio: ['ignore', 'inherit', 'inherit'],

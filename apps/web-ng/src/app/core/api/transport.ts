@@ -98,6 +98,18 @@ export const publicOnlyInterceptor: Interceptor = (next) => async (req) => {
 }
 
 /**
+ * Names the public origin the renderer serves. The API accepts public gRPC-Web
+ * calls only from a trusted Origin (its CSRF rule for browsers); server-side
+ * rendering is a first-party client of that origin and carries no cookie.
+ */
+export function originInterceptor(origin: string): Interceptor {
+  return (next) => async (req) => {
+    req.header.set('origin', origin)
+    return next(req)
+  }
+}
+
+/**
  * The same transport (and interceptors) with a different deadline for every
  * unary call that does not set its own.
  */

@@ -4,7 +4,7 @@ import { SystemService } from '@vietstar/api-client/system'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { lastSessionActivity } from '../session/session-activity'
 import { CSRF_HEADER, CsrfToken } from './csrf'
-import { createAppInterceptors, publicOnlyInterceptor } from './transport'
+import { createAppInterceptors, originInterceptor, publicOnlyInterceptor } from './transport'
 
 // Ported from apps/web/src/lib/transport.test.ts. Sign-in moved to Keycloak:
 // GetCurrentUser is now the only RPC that hands out the CSRF token, so it
@@ -160,5 +160,22 @@ describe('server-side rendering transport', () => {
     await expect(createClient(SystemService, transport).ping({})).resolves.toMatchObject({ message: 'pong' })
     await expect(createClient(AuthService, transport).getCurrentUser({})).rejects.toMatchObject({ code: Code.PermissionDenied })
     expect(getCurrentUser).not.toHaveBeenCalled()
+  })
+
+  it('names the configured public origin, which the API requires for public calls', async () => {
+    const seen: (string | null)[] = []
+    const transport = createRouterTransport(
+      (router) => {
+        router.service(SystemService, {
+          ping: (_request, context) => {
+            seen.push(context.requestHeader.get('origin'))
+            return { message: 'pong', version: '0.1.0' }
+          },
+        })
+      },
+      { transport: { interceptors: [publicOnlyInterceptor, originInterceptor('https://vietstar.example')] } },
+    )
+    await createClient(SystemService, transport).ping({})
+    expect(seen).toEqual(['https://vietstar.example'])
   })
 })
