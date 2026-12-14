@@ -13,7 +13,7 @@ using Vietstar.SharedKernel;
 namespace Vietstar.Identity.Tests;
 
 /// <summary>
-/// Port of crates/modules/identity/tests/postgres/scoped_grants.rs. The legacy <c>push_scope_filter</c> SQL
+/// Port of 213da57:crates/modules/identity/tests/postgres/scoped_grants.rs. The legacy <c>push_scope_filter</c> SQL
 /// builder has no .NET counterpart (no module lists branch- or warehouse-scoped rows yet), so the rows are
 /// filtered with <see cref="AllowedScopes"/>, built from the grants the identity module reports.
 /// </summary>

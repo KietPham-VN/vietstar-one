@@ -4,7 +4,7 @@ using Vietstar.Transport.Grpc;
 
 namespace Vietstar.Hosts.Tests;
 
-/// <summary>Ports of the legacy apps/server/src/config.rs and identity_config.rs unit tests.</summary>
+/// <summary>Ports of the legacy 213da57:apps/server/src/config.rs and identity_config.rs unit tests.</summary>
 [Collection("environment")]
 public sealed class ServerSettingsTests
 {

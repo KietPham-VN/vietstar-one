@@ -18,7 +18,7 @@ using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Tests;
 
-/// <summary>Ports of crates/modules/identity/tests/postgres/delegation.rs (including last-admin protection).</summary>
+/// <summary>Ports of 213da57:crates/modules/identity/tests/postgres/delegation.rs (including last-admin protection).</summary>
 public sealed class DelegationTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

@@ -12,7 +12,7 @@ using static Vietstar.Identity.Tests.Harness.GrpcClients;
 namespace Vietstar.Identity.Tests;
 
 /// <summary>
-/// Ports of crates/transport-grpc/tests/postgres/identity.rs. Sign-in now happens at Keycloak, so sessions are
+/// Ports of 213da57:crates/transport-grpc/tests/postgres/identity.rs. Sign-in now happens at Keycloak, so sessions are
 /// created directly; the password RPCs are deprecated and answer UNIMPLEMENTED.
 /// </summary>
 public sealed class TransportTests
@@ -214,7 +214,7 @@ public sealed class TransportTests
     }
 
     /// <summary>
-    /// Port of crates/transport-grpc/src/detach.rs: a caller that goes away mid-command does not stop the unit of
+    /// Port of 213da57:crates/transport-grpc/src/detach.rs: a caller that goes away mid-command does not stop the unit of
     /// work, because handlers run on the server's lifetime token (<c>Execution</c>), not the call's.
     /// </summary>
     [Fact]

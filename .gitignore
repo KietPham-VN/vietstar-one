@@ -1,8 +1,4 @@
-﻿# Rust
-/target/
-**/*.rs.bk
-
-# JavaScript / TypeScript
+﻿# JavaScript / TypeScript
 node_modules/
 dist/
 .vite/

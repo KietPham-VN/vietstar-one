@@ -17,7 +17,7 @@ using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Tests;
 
-/// <summary>Ports of crates/modules/identity/tests/postgres/authorization.rs.</summary>
+/// <summary>Ports of 213da57:crates/modules/identity/tests/postgres/authorization.rs.</summary>
 public sealed class AuthorizationTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

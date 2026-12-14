@@ -14,7 +14,7 @@ using Vietstar.Application;
 
 namespace Vietstar.Identity.Tests;
 
-/// <summary>Ports of crates/modules/identity/tests/postgres/bootstrap.rs plus cleanup and the maintenance actor.</summary>
+/// <summary>Ports of 213da57:crates/modules/identity/tests/postgres/bootstrap.rs plus cleanup and the maintenance actor.</summary>
 public sealed class MaintenanceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Vietstar.Catalog.Persistence;
 
-// Mirrors crates/database/migrations/*catalog*. The search_text generation expression, trigram index, CHECK
+// Mirrors 213da57:crates/database/migrations/*catalog*. The search_text generation expression, trigram index, CHECK
 // constraints, the deferrable (product_id, position) key and the keys to identity_users live in the baseline SQL.
 
 internal sealed class ProductConfiguration : IEntityTypeConfiguration<ProductRow>

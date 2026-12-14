@@ -5,8 +5,7 @@
 !bun.lock
 !tsconfig*.json
 !vite.config.ts
-!apps/web/package.json
-!apps/web-ng/
+!apps/web/
 !packages/
 
 **/node_modules

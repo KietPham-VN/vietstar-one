@@ -1,0 +1,203 @@
+// Server-rendering smoke test: builds nothing, starts the built server
+// (dist/web/server/server.mjs) against a stub public-catalog backend and
+// checks status codes, the SEO head and the rendered body of the public
+// pages, the client-only staff pages and the 503 on a catalog failure.
+//
+//   bun run build && bun run smoke:ssr
+import { createHash } from 'node:crypto'
+import { startPublicStack } from './public-stack.ts'
+
+const PUBLIC_URL = 'https://vietstar.example'
+const failures: string[] = []
+let passed = 0
+
+function check(name: string, condition: boolean, detail = ''): void {
+  if (condition) passed++
+  else failures.push(`${name}${detail ? `: ${detail}` : ''}`)
+}
+
+const stack = await startPublicStack({ port: 4300 + Math.floor(Math.random() * 500), publicUrl: PUBLIC_URL })
+const { backend, base } = stack
+
+async function page(path: string) {
+  const response = await fetch(`${base}${path}`, {
+    headers: { cookie: '__Host-vietstar_session=visitor-secret', accept: 'text/html' },
+    redirect: 'manual',
+  })
+  const html = await response.text()
+  const head = html.slice(0, html.indexOf('</head>'))
+  const body = html.slice(html.indexOf('<body'))
+  const meta = (attribute: string, key: string) => new RegExp(`<meta ${attribute}="${key}" content="([^"]*)"`).exec(head)?.[1]
+  const jsonLd = [...head.matchAll(/<script type="application\/ld\+json"[^>]*>([^<]*)<\/script>/g)].map(
+    (m) => JSON.parse(m[1] ?? 'null') as Record<string, unknown>,
+  )
+  return {
+    html,
+    status: response.status,
+    headers: response.headers,
+    title: /<title>([^<]*)<\/title>/.exec(head)?.[1],
+    canonical: /<link rel="canonical" href="([^"]*)"/.exec(head)?.[1],
+    meta,
+    jsonLd,
+    body,
+  }
+}
+
+try {
+  const health = await fetch(`${base}/healthz`)
+  const before = backend.headers.length
+  check(
+    '/healthz answers ok without the backend',
+    health.status === 200 && (await health.text()) === 'ok' && backend.headers.length === before,
+  )
+  check('/healthz is not cached', health.headers.get('cache-control') === 'no-store')
+
+  const home = await page('/')
+  check('/ status', home.status === 200, String(home.status))
+  check('/ title', home.title === 'Vietstar Test – Thiết bị pha chế cà phê', home.title)
+  check('/ canonical', home.canonical === `${PUBLIC_URL}/`, home.canonical)
+  check('/ og:image', home.meta('property', 'og:image') === `${PUBLIC_URL}/media/catalog/0190a000-0000-7000-8000-000000000001/display`)
+  // /media/* belongs to the API (catalog photos) behind the reverse proxy.
+  check('/ build assets stay out of /media/', !/(href|src)="\/?media\/(?!catalog\/)/.test(home.html))
+  check('/ og:site_name', home.meta('property', 'og:site_name') === 'Vietstar Test')
+  check(
+    '/ Organization JSON-LD',
+    home.jsonLd.some((data) => data['@type'] === 'Organization' && data.address === '12 Nguyễn Huệ, Quận 1, TP.HCM'),
+  )
+  check('/ body', home.body.includes('Thiết bị pha chế cà phê cho quán và doanh nghiệp') && home.body.includes('Máy xay Mahlkönig EK43'))
+  check('/ hydration state', home.body.includes('id="ng-state"'))
+
+  const products = await page('/products')
+  check('/products status', products.status === 200)
+  check('/products title', products.title === 'Danh mục sản phẩm | Vietstar Test', products.title)
+  check('/products canonical', products.canonical === `${PUBLIC_URL}/products`, products.canonical)
+  check('/products body', products.body.includes('Máy xay Mahlkönig EK43') && products.body.includes('1 sản phẩm'))
+
+  const category = await page('/products?category=grinder')
+  check('/products?category title', category.title === 'Máy xay cà phê | Vietstar Test', category.title)
+  check('/products?category canonical', category.canonical === `${PUBLIC_URL}/products?category=grinder`, category.canonical)
+
+  const search = await page('/products?q=xyz')
+  check('/products?q noindex', search.meta('name', 'robots') === 'noindex, follow' && search.canonical === undefined)
+  check('/products?q empty state', search.body.includes('Không có sản phẩm phù hợp'))
+
+  const product = await page('/products/may-xay-mahlkonig-ek43')
+  check('/products/:slug status', product.status === 200)
+  check('/products/:slug title', product.title === 'Máy xay Mahlkönig EK43 | Vietstar Test', product.title)
+  const description = product.meta('name', 'description') ?? ''
+  check(
+    '/products/:slug description',
+    description.startsWith('Máy xay cà phê thương mại') && description.includes('Giá: 45.000.000 ₫.'),
+    description,
+  )
+  const ld = product.jsonLd.find((data) => data['@type'] === 'Product')
+  const offers = ld?.offers as Record<string, unknown> | undefined
+  check(
+    '/products/:slug Product JSON-LD',
+    offers?.priceCurrency === 'VND' && offers.price === 45000000 && offers.itemCondition === 'https://schema.org/RefurbishedCondition',
+  )
+  check(
+    '/products/:slug BreadcrumbList',
+    product.jsonLd.some((data) => data['@type'] === 'BreadcrumbList'),
+  )
+  check(
+    '/products/:slug og:image:alt',
+    product.meta('property', 'og:image:alt') === 'Mặt trước &quot;EK43&quot;',
+    product.meta('property', 'og:image:alt'),
+  )
+  check('/products/:slug body', product.body.includes('<h1') && product.body.includes('Thông số kỹ thuật'))
+
+  const missing = await page('/products/khong-ton-tai')
+  check('/products/<unknown> status 404', missing.status === 404, String(missing.status))
+  check('/products/<unknown> title', missing.title === 'Không tìm thấy sản phẩm | Vietstar Test', missing.title)
+  check('/products/<unknown> noindex', missing.meta('name', 'robots') === 'noindex, follow')
+  check('/products/<unknown> body', missing.body.includes('Không tìm thấy sản phẩm'))
+
+  const contactPage = await page('/contact')
+  check('/contact status', contactPage.status === 200)
+  check('/contact title', contactPage.title === 'Liên hệ | Vietstar Test', contactPage.title)
+  check('/contact body', contactPage.body.includes('sales@example.test'))
+
+  const dashboard = await page('/dashboard')
+  check('/dashboard client-rendered', dashboard.status === 200 && !dashboard.body.includes('Tổng quan'))
+  check('/dashboard X-Robots-Tag', dashboard.headers.get('x-robots-tag') === 'noindex, nofollow')
+  // Same-origin form posts (sign-out) must carry Origin; no-referrer would make browsers send `Origin: null`.
+  check(
+    '/dashboard Referrer-Policy',
+    dashboard.headers.get('referrer-policy') === 'same-origin',
+    dashboard.headers.get('referrer-policy') ?? '',
+  )
+  check('/dashboard referrer meta', dashboard.html.includes('<meta name="referrer" content="same-origin">'))
+  // Content-Security-Policy on server-rendered and client-rendered documents: inline scripts only by hash, and every
+  // inline script of the document named.
+  for (const [path, doc] of [
+    ['/', home],
+    ['/dashboard', dashboard],
+  ] as const) {
+    const policy = doc.headers.get('content-security-policy') ?? ''
+    const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? ''
+    check(
+      `${path} CSP frame-ancestors and object-src`,
+      policy.includes("frame-ancestors 'none'") && policy.includes("object-src 'none'"),
+      policy,
+    )
+    check(`${path} CSP has no unsafe script source`, scriptSrc.startsWith("'self'") && !/unsafe-(inline|eval)/.test(scriptSrc), scriptSrc)
+    const inline = [...doc.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(
+      ([, attributes = '', body = '']) => !/\bsrc\s*=|application\/(ld\+)?json/i.test(attributes) && body.trim() !== '',
+    )
+    const hashed = inline.every(([, , body = '']) =>
+      scriptSrc.includes(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`),
+    )
+    check(`${path} CSP names its ${inline.length} inline script(s)`, inline.length > 0 && hashed, scriptSrc)
+    check(`${path} X-Frame-Options`, doc.headers.get('x-frame-options') === 'DENY')
+  }
+  // Canonical addresses (legacy trailing_slashes_redirect_to_the_canonical_address) and no off-site redirect.
+  for (const [from, to] of [
+    ['/products/abc/?ref=x', '/products/abc?ref=x'],
+    ['/contact//', '/contact'],
+    ['//evil.example/', '/evil.example'],
+    ['/%5Cevil.example/', '/%5Cevil.example'],
+  ] as const) {
+    const moved = await fetch(`${base}${from}`, { redirect: 'manual' })
+    check(
+      `${from} moves to ${to}`,
+      moved.status === 301 && moved.headers.get('location') === to,
+      `${moved.status} ${moved.headers.get('location')}`,
+    )
+  }
+  // Build files cached by kind (legacy build_files_are_cached_by_kind).
+  const script = /<script src="(main-[^"]+\.js)"/.exec(home.html)?.[1] ?? ''
+  const asset = await fetch(`${base}/${script}`)
+  check(
+    'hashed build file cached for a year',
+    asset.status === 200 && asset.headers.get('cache-control') === 'public, max-age=31536000, immutable',
+    `${script} ${asset.headers.get('cache-control')}`,
+  )
+  const icon = await fetch(`${base}/favicon.svg`)
+  check('favicon cached for an hour', icon.headers.get('cache-control') === 'public, max-age=3600', icon.headers.get('cache-control') ?? '')
+  const gone = await fetch(`${base}/chunk-GONE1234.js`)
+  check('a missing build file is a plain 404', gone.status === 404 && !(await gone.text()).includes('<html'), String(gone.status))
+  const unknown = await page('/khong-co-trang-nay')
+  check('unknown path 404', unknown.status === 404, String(unknown.status))
+
+  check('no visitor cookie reaches the API', backend.headers.length > 0 && backend.headers.every((h) => h.cookie === undefined))
+
+  backend.fail(true)
+  const down = await page('/products')
+  check('/products 503 on catalog failure', down.status === 503, String(down.status))
+  check('/products error body', down.body.includes('Không thể tải dữ liệu'))
+} finally {
+  const stopped = await stack.stop()
+  // A container stop sends SIGTERM to the renderer as PID 1: it must exit cleanly, not wait to be killed.
+  if (process.platform !== 'win32') {
+    check(
+      'SIGTERM stops the renderer cleanly',
+      stopped.code === 0 && stopped.milliseconds < 5_000,
+      `exit ${String(stopped.code)} after ${String(stopped.milliseconds)} ms`,
+    )
+  }
+}
+
+console.log(`SSR smoke: ${passed} passed, ${failures.length} failed`)
+for (const failure of failures) console.error(`  FAIL ${failure}`)
+process.exit(failures.length === 0 ? 0 : 1)

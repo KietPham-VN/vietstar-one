@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Vietstar.Identity.Persistence;
 
-// Mirrors crates/database/migrations/*identity*. Expression indexes (lower(name), COALESCE keys), CHECK
+// Mirrors 213da57:crates/database/migrations/*identity*. Expression indexes (lower(name), COALESCE keys), CHECK
 // constraints and cross-module keys live in the baseline SQL; the model maps tables, keys and plain indexes.
 
 internal sealed class UserConfiguration : IEntityTypeConfiguration<UserRow>

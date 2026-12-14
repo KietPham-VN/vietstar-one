@@ -20,7 +20,7 @@ using Vietstar.Transport.Grpc;
 namespace Vietstar.Hosts.Tests;
 
 /// <summary>
-/// Ports of the legacy transport unit tests in crates/transport-grpc: marker.rs, admission.rs, detach.rs,
+/// Ports of the legacy transport unit tests in 213da57:crates/transport-grpc: marker.rs, admission.rs, detach.rs,
 /// web_security/mod.rs and tests/system.rs. Admission keeps process-wide handler and upload slots, so these run
 /// in the serial "environment" collection.
 /// </summary>

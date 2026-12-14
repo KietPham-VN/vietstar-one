@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.12
 #
-# Vietstar One web image: the Angular 22 server-side renderer (apps/web-ng)
+# Vietstar One web image: the Angular 22 server-side renderer (apps/web)
 # on distroless Node.js 26, no shell or package manager, non-root (65532).
 # The renderer serves the hashed browser build and renders pages; robots,
 # sitemaps, /media, /api and gRPC-Web are served by the backend behind Caddy.
@@ -23,19 +23,17 @@ WORKDIR /src
 # Workspace manifests first: the install is cached until a dependency changes.
 COPY package.json bun.lock ./
 COPY apps/web/package.json apps/web/
-COPY apps/web-ng/package.json apps/web-ng/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/design-tokens/package.json packages/design-tokens/
-COPY packages/ui/package.json packages/ui/
 RUN --mount=type=cache,id=bun,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --ignore-scripts
 COPY tsconfig*.json vite.config.ts ./
 COPY packages packages
-COPY apps/web-ng apps/web-ng
+COPY apps/web apps/web
 # The production build enforces the bundle budgets in angular.json.
-RUN cd apps/web-ng && bun run build --configuration production \
+RUN cd apps/web && bun run build --configuration production \
     && bun run check:bundle \
-    && chmod -R a=rX,u+w dist/web-ng
+    && chmod -R a=rX,u+w dist/web
 
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=0.1.0
@@ -51,7 +49,7 @@ LABEL org.opencontainers.image.title="Vietstar One web" \
 WORKDIR /app
 # Root-owned and read-only for the application user. The server bundle
 # includes its dependencies; no node_modules are needed at run time.
-COPY --from=build --chown=0:0 /src/apps/web-ng/dist/web-ng/ /app/
+COPY --from=build --chown=0:0 /src/apps/web/dist/web/ /app/
 ENV NODE_ENV=production \
     PORT=4000 \
     VIETSTAR_API_INTERNAL_URL=http://server:8000

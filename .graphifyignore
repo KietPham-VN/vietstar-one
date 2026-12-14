@@ -34,9 +34,12 @@ data/
 
 # Generated clients and build artifacts
 packages/api-client/src/gen/
-target/
+artifacts/
 node_modules/
 dist/
+.angular/
+out-tsc/
+apps/keycloak-theme/dist_keycloak/
 coverage/
 *.tsbuildinfo
 

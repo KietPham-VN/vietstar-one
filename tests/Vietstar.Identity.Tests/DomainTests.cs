@@ -9,7 +9,7 @@ using Vietstar.SharedKernel;
 namespace Vietstar.Identity.Tests;
 
 /// <summary>
-/// Ports of the legacy unit tests in crates/modules/identity/src/domain/mod.rs, policy.rs and views.rs.
+/// Ports of the legacy unit tests in 213da57:crates/modules/identity/src/domain/mod.rs, policy.rs and views.rs.
 /// <c>LoginIdentifier</c> has no counterpart: sign-in happens at Keycloak.
 /// </summary>
 public sealed class DomainTests

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Vietstar.Database.Persistence;
 
-// Mappings mirror crates/database/migrations exactly. CHECK constraints are declared with their database
+// Mappings mirror 213da57:crates/database/migrations exactly. CHECK constraints are declared with their database
 // names so the model documents them; the legacy baseline migration creates them.
 
 internal sealed class AuditRecordConfiguration : IEntityTypeConfiguration<AuditRecordRow>

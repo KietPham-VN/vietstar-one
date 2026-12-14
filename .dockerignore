@@ -1,23 +1,5 @@
-# Allow-list: the image is built only from tracked sources. Secrets, state,
-# backups, build output and local tooling never enter the build context.
+# Every image has its own allow-list next to its Dockerfile
+# (docker/<image>.Dockerfile.dockerignore), which BuildKit reads instead of
+# this file. This fallback admits nothing, so a build without one never sends
+# secrets, state, backups or build output to the builder.
 *
-!Cargo.toml
-!Cargo.lock
-!package.json
-!bun.lock
-!apps/
-!crates/
-!contracts/
-!packages/
-
-**/node_modules
-**/target
-**/dist
-**/.vite
-**/.vitest
-**/*.tsbuildinfo
-**/test-results
-**/playwright-report
-**/.env
-**/.env.*
-apps/web/e2e/.auth
