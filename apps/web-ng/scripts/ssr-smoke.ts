@@ -159,12 +159,20 @@ try {
     ['/%5Cevil.example/', '/%5Cevil.example'],
   ] as const) {
     const moved = await fetch(`${base}${from}`, { redirect: 'manual' })
-    check(`${from} moves to ${to}`, moved.status === 301 && moved.headers.get('location') === to, `${moved.status} ${moved.headers.get('location')}`)
+    check(
+      `${from} moves to ${to}`,
+      moved.status === 301 && moved.headers.get('location') === to,
+      `${moved.status} ${moved.headers.get('location')}`,
+    )
   }
   // Build files cached by kind (legacy build_files_are_cached_by_kind).
   const script = /<script src="(main-[^"]+\.js)"/.exec(home.html)?.[1] ?? ''
   const asset = await fetch(`${base}/${script}`)
-  check('hashed build file cached for a year', asset.status === 200 && asset.headers.get('cache-control') === 'public, max-age=31536000, immutable', `${script} ${asset.headers.get('cache-control')}`)
+  check(
+    'hashed build file cached for a year',
+    asset.status === 200 && asset.headers.get('cache-control') === 'public, max-age=31536000, immutable',
+    `${script} ${asset.headers.get('cache-control')}`,
+  )
   const icon = await fetch(`${base}/favicon.svg`)
   check('favicon cached for an hour', icon.headers.get('cache-control') === 'public, max-age=3600', icon.headers.get('cache-control') ?? '')
   const gone = await fetch(`${base}/chunk-GONE1234.js`)
@@ -179,7 +187,15 @@ try {
   check('/products 503 on catalog failure', down.status === 503, String(down.status))
   check('/products error body', down.body.includes('Không thể tải dữ liệu'))
 } finally {
-  await stack.stop()
+  const stopped = await stack.stop()
+  // A container stop sends SIGTERM to the renderer as PID 1: it must exit cleanly, not wait to be killed.
+  if (process.platform !== 'win32') {
+    check(
+      'SIGTERM stops the renderer cleanly',
+      stopped.code === 0 && stopped.milliseconds < 5_000,
+      `exit ${String(stopped.code)} after ${String(stopped.milliseconds)} ms`,
+    )
+  }
 }
 
 console.log(`SSR smoke: ${passed} passed, ${failures.length} failed`)

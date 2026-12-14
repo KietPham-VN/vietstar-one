@@ -15,7 +15,8 @@ export interface PublicStack {
   /** The rendering server, e.g. http://127.0.0.1:4321. */
   base: string
   backend: StubBackend
-  stop: () => Promise<void>
+  /** Sends SIGTERM and waits for the renderer to exit; on Windows the signal always kills the process. */
+  stop: () => Promise<{ code: number | null; milliseconds: number }>
 }
 
 /**
@@ -71,8 +72,16 @@ export async function startPublicStack(options: { port: number; publicUrl: strin
     base,
     backend,
     stop: async () => {
-      server.kill()
+      const exited = new Promise<number | null>((resolve) =>
+        server.once('exit', (code) => {
+          resolve(code)
+        }),
+      )
+      const started = Date.now()
+      server.kill('SIGTERM')
+      const code = await exited
       await backend.close()
+      return { code, milliseconds: Date.now() - started }
     },
   }
 }

@@ -98,9 +98,18 @@ app.use((req, res, next) => {
 
 if (isMainModule(import.meta.url)) {
   const port = process.env['PORT'] || 4000
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     console.log(`Vietstar web renderer listening on http://localhost:${port}`)
   })
+  // Node as PID 1 ignores SIGTERM unless the process handles it: without this Docker waits out the stop timeout
+  // and kills the renderer mid-request. Stop accepting connections, let open requests finish, then exit.
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => {
+      server.close(() => process.exit(0))
+      server.closeIdleConnections()
+      setTimeout(() => process.exit(0), 10_000).unref()
+    })
+  }
 }
 
 export const reqHandler = createNodeRequestHandler(app)
