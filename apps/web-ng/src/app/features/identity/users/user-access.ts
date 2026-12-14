@@ -71,12 +71,14 @@ abstract class GrantForm {
       }
       <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
         <div class="space-y-1.5">
-          <label for="assign-role" class="block text-label-lg text-foreground"
-            >Vai trò <span class="text-error" aria-hidden="true">*</span></label
-          >
+          <span class="block">
+            <label for="assign-role" class="text-label-lg text-foreground">Vai trò</label>
+            <span class="ml-0.5 text-label-lg text-error" aria-hidden="true">*</span>
+          </span>
           <select
             id="assign-role"
             name="roleId"
+            aria-required="true"
             class="vs-native-select w-full"
             [disabled]="roles.isPending()"
             [ngModel]="choice()"
@@ -136,12 +138,14 @@ export class AssignRoleForm extends GrantForm {
       }
       <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
         <div class="space-y-1.5">
-          <label for="grant-code" class="block text-label-lg text-foreground"
-            >Quyền <span class="text-error" aria-hidden="true">*</span></label
-          >
+          <span class="block">
+            <label for="grant-code" class="text-label-lg text-foreground">Quyền</label>
+            <span class="ml-0.5 text-label-lg text-error" aria-hidden="true">*</span>
+          </span>
           <select
             id="grant-code"
             name="code"
+            aria-required="true"
             class="vs-native-select w-full font-mono"
             [disabled]="catalog.isPending()"
             [ngModel]="choice()"

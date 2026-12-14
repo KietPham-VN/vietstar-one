@@ -30,13 +30,18 @@ function normalize(text: string): string {
     <button
       type="button"
       class="flex h-control-sm items-center gap-2 rounded-sm border border-border bg-surface px-2.5 text-body-sm text-muted hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-      aria-label="Mở tìm kiếm nhanh"
       aria-keyshortcuts="Control+K"
       (click)="open()"
     >
-      <svg lucideSearch class="size-4"></svg>
-      <span class="hidden md:inline">Tìm kiếm…</span>
-      <kbd class="hidden rounded-xs border border-border bg-surface-subtle px-1 font-mono text-label-sm text-muted md:inline">Ctrl K</kbd>
+      <!-- The visible text is the accessible name (WCAG 2.5.3); on narrow screens it stays for assistive technology
+           only, and the shortcut is announced through aria-keyshortcuts. -->
+      <svg lucideSearch class="size-4" aria-hidden="true"></svg>
+      <span class="sr-only md:not-sr-only">Tìm kiếm…</span>
+      <kbd
+        aria-hidden="true"
+        class="hidden rounded-xs border border-border bg-surface-subtle px-1 font-mono text-label-sm text-muted md:inline"
+        >Ctrl K</kbd
+      >
     </button>
     <ng-template #panel>
       <div class="w-[min(36rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-border bg-surface shadow-overlay">

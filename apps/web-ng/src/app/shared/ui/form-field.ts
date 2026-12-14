@@ -1,23 +1,26 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { afterRenderEffect, ChangeDetectionStrategy, Component, ElementRef, inject, input } from '@angular/core'
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
 import { formatTimestamp } from '../../core/format/format'
 
 /**
  * Label, control, hint and inline Vietnamese error of one form field. The
  * control is projected and must carry `[id]="for"` and, while an error
- * shows, `aria-invalid` and `aria-describedby` = `errorId(for)`.
+ * shows, `aria-invalid` and `aria-describedby` = `errorId(for)`. A required
+ * field's asterisk stays outside the label, so the label (the control's
+ * accessible name) is exactly `label`; the control gets `aria-required`
+ * (as apps/web's FormField).
  */
 @Component({
   selector: 'vs-form-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block space-y-1.5' },
   template: `
-    <label [for]="for()" class="block text-label-lg text-foreground">
-      {{ label() }}
+    <span class="block">
+      <label [for]="for()" class="text-label-lg text-foreground">{{ label() }}</label>
       @if (required()) {
-        <span class="text-error" aria-hidden="true">*</span>
+        <span class="ml-0.5 text-label-lg text-error" aria-hidden="true">*</span>
       }
-    </label>
+    </span>
     <ng-content />
     @if (error()) {
       <p [id]="for() + '-error'" role="alert" class="text-body-sm text-error">{{ error() }}</p>
@@ -32,6 +35,17 @@ export class FormFieldFrame {
   readonly error = input<string>()
   readonly hint = input<string>()
   readonly required = input(false)
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+
+  constructor() {
+    // Browser only (after rendering): the projected control is not this component's own template.
+    afterRenderEffect(() => {
+      const control = this.host.nativeElement.querySelector(`#${CSS.escape(this.for())}`)
+      if (this.required()) control?.setAttribute('aria-required', 'true')
+      else control?.removeAttribute('aria-required')
+    })
+  }
 }
 
 /** `aria-describedby` of a control inside a `vs-form-field`. */
