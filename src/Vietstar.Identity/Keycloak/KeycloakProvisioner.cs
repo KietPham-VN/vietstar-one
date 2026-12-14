@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -10,7 +11,10 @@ public interface IProvisioningStore
 {
     Task<ProvisionedUser?> LoadAsync(Guid userId, string issuer, CancellationToken cancellationToken);
 
-    /// <summary>Stores the (issuer, subject) link; an existing identical link is kept.</summary>
+    /// <summary>
+    /// Stores the (issuer, subject) link; an existing identical link (also one stored concurrently) is kept, and a
+    /// different link for the user or the subject fails.
+    /// </summary>
     Task LinkAsync(Guid userId, string issuer, string subject, CancellationToken cancellationToken);
 }
 
@@ -26,8 +30,13 @@ internal sealed class DeliveryProvisioningStore(DeliveryTransaction transaction)
         return rows.Count == 0 ? null : rows[0];
     }
 
-    public Task LinkAsync(Guid userId, string issuer, string subject, CancellationToken cancellationToken) =>
-        transaction.ExecuteAsync(ProvisioningSql.Link, cancellationToken, issuer, subject, userId);
+    public async Task LinkAsync(Guid userId, string issuer, string subject, CancellationToken cancellationToken)
+    {
+        await transaction.ExecuteAsync(ProvisioningSql.Link, cancellationToken, issuer, subject, userId).ConfigureAwait(false);
+        var rows = await transaction.QueryAsync(ProvisioningSql.Verify, ProvisioningSql.ReadVerdict, cancellationToken, issuer, subject, userId)
+            .ConfigureAwait(false);
+        ProvisioningSql.RequireLinked(rows[0]);
+    }
 }
 
 /// <summary>The provisioning store on a plain connection (operator reconciliation, one statement per call).</summary>
@@ -44,11 +53,20 @@ internal sealed class ConnectionProvisioningStore(NpgsqlDataSource dataSource) :
 
     public async Task LinkAsync(Guid userId, string issuer, string subject, CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand(ProvisioningSql.Link);
-        command.Parameters.AddWithValue(issuer);
-        command.Parameters.AddWithValue(subject);
-        command.Parameters.AddWithValue(userId);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using (var command = dataSource.CreateCommand(ProvisioningSql.Link))
+        {
+            command.Parameters.AddWithValue(issuer);
+            command.Parameters.AddWithValue(subject);
+            command.Parameters.AddWithValue(userId);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        await using var verify = dataSource.CreateCommand(ProvisioningSql.Verify);
+        verify.Parameters.AddWithValue(issuer);
+        verify.Parameters.AddWithValue(subject);
+        verify.Parameters.AddWithValue(userId);
+        await using var reader = await verify.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        ProvisioningSql.RequireLinked(ProvisioningSql.ReadVerdict(reader));
     }
 }
 
@@ -61,12 +79,30 @@ internal static class ProvisioningSql
         WHERE u.id = $1
         """;
 
-    // A different subject already linked for this user (or this subject for another user) violates a key and
-    // fails the delivery instead of silently re-linking.
+    // Conflicts on either key, (issuer, subject) or (user_id, issuer), do nothing: two provisioners storing the same link
+    // at once must not fail on whichever key PostgreSQL checks first. Verify (a separate statement, so it sees the
+    // concurrent row) then requires exactly this link: a different subject for the user, or this subject for another
+    // user, fails instead of silently re-linking.
     public const string Link = """
         INSERT INTO identity_external_identities (issuer, subject, user_id, linked_at) VALUES ($1, $2, $3, clock_timestamp())
-        ON CONFLICT (issuer, subject) DO NOTHING
+        ON CONFLICT DO NOTHING
         """;
+
+    public const string Verify = """
+        SELECT count(*) FILTER (WHERE subject = $2 AND user_id = $3), count(*)
+        FROM identity_external_identities
+        WHERE issuer = $1 AND (subject = $2 OR user_id = $3)
+        """;
+
+    public static (long Same, long Total) ReadVerdict(System.Data.Common.DbDataReader reader) => (reader.GetInt64(0), reader.GetInt64(1));
+
+    public static void RequireLinked((long Same, long Total) verdict)
+    {
+        if (verdict is not (1, 1))
+        {
+            throw new KeycloakException("the user or the Keycloak account is already linked differently; run reconcile-keycloak", null, retryable: false);
+        }
+    }
 
     public static ProvisionedUser Read(System.Data.Common.DbDataReader reader) => new(
         reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
@@ -112,18 +148,34 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
         }
         else
         {
-            id = await keycloak.CreateAsync(new KeycloakUser
+            try
             {
-                Username = user.Username,
-                Email = user.Email,
-                EmailVerified = false,
-                FirstName = user.DisplayName,
-                Enabled = enabled,
-                Attributes = new() { [KeycloakAdminClient.UserIdAttribute] = [user.Id.ToString()] },
-                RequiredActions = [.. NewAccountActions],
-            }, cancellationToken).ConfigureAwait(false);
-            LogCreated(logger, user.Id);
-            existing = new KeycloakUser { Id = id, RequiredActions = [.. NewAccountActions] };
+                id = await keycloak.CreateAsync(new KeycloakUser
+                {
+                    Username = user.Username,
+                    Email = user.Email,
+                    EmailVerified = false,
+                    FirstName = user.DisplayName,
+                    Enabled = enabled,
+                    Attributes = new() { [KeycloakAdminClient.UserIdAttribute] = [user.Id.ToString()] },
+                    RequiredActions = [.. NewAccountActions],
+                }, cancellationToken).ConfigureAwait(false);
+                LogCreated(logger, user.Id);
+                existing = new KeycloakUser { Id = id, RequiredActions = [.. NewAccountActions] };
+            }
+            catch (KeycloakException conflict) when (conflict.Status == HttpStatusCode.Conflict)
+            {
+                // Another provisioner (the worker, an operator command) created this account between the lookup and the
+                // create: adopt it by the vietstar_user_id attribute. Anything else holding the username or email is a
+                // real conflict and stays one.
+                existing = await keycloak.FindByUserIdAsync(user.Id, cancellationToken).ConfigureAwait(false);
+                if (existing?.Id is not { } concurrent)
+                {
+                    throw;
+                }
+                id = concurrent;
+                LogAdopted(logger, user.Id);
+            }
         }
         if (enabled && existing.RequiredActions?.Contains("UPDATE_PASSWORD") == true)
         {

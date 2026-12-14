@@ -7,6 +7,7 @@ using Vietstar.Identity.Features.CreateUser;
 using Vietstar.Identity.Features.RevokeUserSessions;
 using Vietstar.Identity.Features.SetUserEnabled;
 using Vietstar.Identity.Features.UpdateUser;
+using Vietstar.Identity.Keycloak;
 using Vietstar.Identity.Maintenance;
 using Vietstar.Identity.Tests.Harness;
 using Vietstar.Identity.Views;
@@ -56,6 +57,21 @@ public sealed class ProvisioningTests
         var matches = (await s.Realm.AdminJsonAsync($"users?q=vietstar_user_id:{user.Id}&exact=true", Ct))!.AsArray();
         Assert.Single(matches);
         Assert.Single((await s.Realm.AdminJsonAsync("users?username=oanh.ly&exact=true", Ct))!.AsArray());
+    }
+
+    [Fact]
+    public async Task Concurrent_provisioning_of_one_user_converges_on_one_account()
+    {
+        // The worker's delivery and an operator command (bootstrap-admin, recover-admin) may provision the same new user
+        // at once: both miss the lookup and create; the loser of Keycloak's 409 adopts the winner's account.
+        await using var s = await OidcScenario.StartAsync(Ct);
+        var user = await s.Host.SendAsync<UserView>(new CreateUser("phuong.vo", "phuong.vo@example.vn", "Phương Võ"), s.Host.Admin, Ct);
+        var provisioner = s.Host.Services.GetRequiredService<KeycloakProvisioner>();
+        var store = new ConnectionProvisioningStore(s.Host.Services.GetRequiredService<Npgsql.NpgsqlDataSource>());
+        var subjects = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => provisioner.SyncAsync(user.Id, store, Ct), Ct)));
+        Assert.Single(subjects.Distinct());
+        Assert.Equal(subjects[0], await s.SubjectAsync(user.Id, Ct));
+        Assert.Single((await s.Realm.AdminJsonAsync($"users?q=vietstar_user_id:{user.Id}&exact=true", Ct))!.AsArray());
     }
 
     [Fact]
