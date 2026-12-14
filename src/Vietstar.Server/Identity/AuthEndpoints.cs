@@ -20,6 +20,14 @@ internal static class AuthEndpoints
 {
     public const string KeycloakActionItem = "vietstar.kc_action";
 
+    /// <summary>
+    /// Marks the sign-in page a sign-out lands on. The web application announces the sign-out to its other tabs
+    /// only there: earlier, a tab sent to sign in would still find Keycloak's SSO session and be signed in again.
+    /// </summary>
+    public const string SignedOutState = "signed-out";
+
+    public const string SignedOutPage = "/login?state=" + SignedOutState;
+
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/auth/login", Login);
@@ -71,7 +79,7 @@ internal static class AuthEndpoints
         var session = token is null ? null : await SessionOfAsync(http, web, sessions).ConfigureAwait(false);
         if (session is null)
         {
-            return Results.Redirect("/login");
+            return Results.Redirect(SignedOutPage);
         }
         ProviderSession? provider;
         await using (var scope = http.RequestServices.CreateAsyncScope())
@@ -86,12 +94,14 @@ internal static class AuthEndpoints
         var endSession = await EndSessionEndpointAsync(handler, http.RequestAborted).ConfigureAwait(false);
         if (provider is null || endSession is null)
         {
-            return Results.Redirect("/login");
+            return Results.Redirect(SignedOutPage);
         }
         var query = new Dictionary<string, string?>
         {
             ["client_id"] = oidc.ClientId,
             ["post_logout_redirect_uri"] = oidc.PostLogoutRedirectUri.AbsoluteUri,
+            // Keycloak returns it on the redirect: the landing tab then tells the others, once the SSO session is over.
+            ["state"] = SignedOutState,
         };
         if (idToken is not null)
         {

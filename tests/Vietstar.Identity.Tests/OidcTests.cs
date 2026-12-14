@@ -350,12 +350,13 @@ public sealed class OidcTests
         var query = HttpUtility.ParseQueryString(endSession.Query);
         Assert.False(string.IsNullOrEmpty(query["id_token_hint"]));
         Assert.Equal(s.Host.PublicUrl.AbsoluteUri + "login", query["post_logout_redirect_uri"]);
+        Assert.Equal("signed-out", query["state"]);
 
-        // The browser follows to Keycloak, which ends the SSO session and returns to the login page.
+        // The browser follows to Keycloak, which ends the SSO session and returns to the login page with the state.
         var (landing, url) = await browser.FollowAsync(endSession, Ct, next => next.Authority == s.Host.PublicUrl.Authority);
         using (landing)
         {
-            Assert.Equal(s.Host.PublicUrl.AbsoluteUri + "login", new Uri(url, landing.Headers.Location!).AbsoluteUri);
+            Assert.Equal(s.Host.PublicUrl.AbsoluteUri + "login?state=signed-out", new Uri(url, landing.Headers.Location!).AbsoluteUri);
         }
         Assert.Empty(await s.Realm.SessionsAsync(subject, Ct));
         // Signing in again needs the password: no SSO session is left.

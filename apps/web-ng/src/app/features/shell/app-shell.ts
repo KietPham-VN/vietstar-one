@@ -13,6 +13,7 @@ import {
   Injector,
   signal,
   type TemplateRef,
+  untracked,
   viewChild,
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
@@ -161,6 +162,15 @@ export class AppShell {
     effect(() => {
       const data = this.me.data()
       this.currentUser.set(data?.user ? { user: data.user, permissions: data.permissions } : null)
+    })
+    // A tab that signed in at the same moment as another can land on that tab's page: return to its own.
+    effect(() => {
+      const data = this.me.data()
+      if (!data?.user) return
+      untracked(() => {
+        const target = this.auth.landedAt(this.router.url, data.permissions)
+        if (target) void this.router.navigateByUrl(target, { replaceUrl: true })
+      })
     })
     // Watch the session's lifetime; a check is GetCurrentUser, whose Unauthenticated sends the user to sign-in.
     effect((onCleanup) => {

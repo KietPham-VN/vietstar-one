@@ -1,9 +1,10 @@
 import { DOCUMENT, inject, Injectable } from '@angular/core'
+import type { EffectivePermission } from '@vietstar/api-client/identity'
 import { CsrfToken } from '../api/csrf'
 import { QueryClient } from '../query/query-client'
 import { postLoginTarget } from '../routing/staff-routes'
 import { CurrentUser } from './current-user'
-import { announceSessionEvent } from './session-broadcast'
+import { forgetSignIn, pendingSignIn, rememberSignIn } from './pending-sign-in'
 
 /** Leaves the application for a server endpoint; a seam for tests. */
 @Injectable({ providedIn: 'root' })
@@ -41,7 +42,42 @@ export class AuthFlow {
   private readonly currentUser = inject(CurrentUser)
 
   signIn(redirect: string | undefined): void {
-    this.navigation.assign(signInUrl(redirect))
+    const target = postLoginTarget(redirect)
+    rememberSignIn(this.storage(), target, Date.now())
+    this.navigation.assign(signInUrl(target))
+  }
+
+  /**
+   * After a refused callback: signs in once more for this tab's own target and
+   * returns true, or returns false when that was already tried (no loop).
+   */
+  retrySignIn(): boolean {
+    const pending = pendingSignIn(this.storage(), Date.now())
+    if (!pending || pending.retried) return false
+    rememberSignIn(this.storage(), pending.target, Date.now(), true)
+    this.navigation.assign(signInUrl(pending.target))
+    return true
+  }
+
+  /**
+   * Called once this tab is signed in at `url`: forgets the tab's pending
+   * sign-in and returns the tab's own target when it landed elsewhere (another
+   * tab's page, after concurrent sign-ins), checked against the permissions.
+   */
+  landedAt(url: string, permissions: readonly EffectivePermission[]): string | undefined {
+    const pending = pendingSignIn(this.storage(), Date.now())
+    forgetSignIn(this.storage())
+    if (!pending) return undefined
+    const target = postLoginTarget(pending.target, permissions)
+    return target === url ? undefined : target
+  }
+
+  private storage(): Storage | undefined {
+    try {
+      return this.document.defaultView?.sessionStorage
+    } catch {
+      return undefined
+    }
   }
 
   changePassword(): void {
@@ -50,8 +86,10 @@ export class AuthFlow {
 
   /**
    * Signs out with a normal form POST (the server revokes the session, then
-   * redirects through Keycloak's end-session to `/`). This tab drops its
-   * state first and tells the other tabs, which leave without a return address.
+   * redirects through Keycloak's end-session to `/login?state=signed-out`).
+   * This tab drops its state first. The other tabs are told on that landing
+   * page, once Keycloak's session is over: told now, a tab sent to sign in
+   * would still find the SSO session and be signed in again.
    */
   signOut(returnUrl?: string): void {
     const token = this.csrf.get() ?? ''
@@ -72,7 +110,6 @@ export class AuthFlow {
     this.csrf.clear()
     this.queries.clear()
     this.currentUser.set(null)
-    announceSessionEvent('signed-out')
     this.navigation.submit(form)
   }
 }

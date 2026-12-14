@@ -47,9 +47,10 @@ test('an expired session leads every tab to sign-in on its own and back to the s
   await expect(page).toHaveURL(/\/admin\/users\?q=admin#results$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Người dùng' })).toBeVisible()
 
-  // The other tab signs in with the same browser session.
-  await fillKeycloakSignIn(other, admin.identifier, admin.password)
-  await expect(other).toHaveURL(/\/profile$/)
+  // The other tab needs no second sign-in: its Keycloak login page notices the new single sign-on session
+  // (Keycloak's multi-tab login) and completes that tab's own authorization, back to its page. Filling the
+  // form there would race that redirect and replay a used state.
+  await expect(other).toHaveURL(/\/profile$/, { timeout: 20_000 })
   await expect(other.getByRole('heading', { level: 1, name: 'Hồ sơ của tôi' })).toBeVisible()
 
   await context.close()
