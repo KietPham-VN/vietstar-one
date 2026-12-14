@@ -87,10 +87,14 @@ internal static class IdentityServer
         // __Host- requires Secure, Path=/ and no Domain; plain-HTTP development uses unprefixed names.
         options.CorrelationCookie.Name = secure ? "__Host-vietstar_oidc_state." : "vietstar_oidc_state.";
         options.NonceCookie.Name = secure ? "__Host-vietstar_oidc_nonce." : "vietstar_oidc_nonce.";
+        // The configured public origin, never the request's scheme or Host: behind the edge the server sees plain HTTP,
+        // and a client-supplied Host must not shape the redirect URI. The handler keeps this value for the code redemption.
+        var callback = new Uri(oidc.PublicUrl, options.CallbackPath.Value).AbsoluteUri;
         options.Events = new OpenIdConnectEvents
         {
-            OnRedirectToIdentityProvider = static context =>
+            OnRedirectToIdentityProvider = context =>
             {
+                context.ProtocolMessage.RedirectUri = callback;
                 if (context.Properties.Items.TryGetValue(AuthEndpoints.KeycloakActionItem, out var action) && action is not null)
                 {
                     context.ProtocolMessage.SetParameter("kc_action", action);

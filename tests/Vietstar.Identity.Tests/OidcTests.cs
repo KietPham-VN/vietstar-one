@@ -101,6 +101,24 @@ public sealed class OidcTests
     }
 
     [Fact]
+    public async Task The_redirect_uri_is_the_public_callback_whatever_host_the_request_names()
+    {
+        // Behind the edge the server sees plain HTTP and the client's Host; the redirect URI Keycloak receives must still be
+        // the registered public callback (Keycloak refuses any other), never one derived from the request.
+        await using var s = await OidcScenario.StartAsync(Ct);
+        await s.ProvisionAsync("hoa.le", Password, Ct);
+        using var browser = new Browser();
+        var otherHost = new UriBuilder(s.Host.PublicUrl) { Host = "localhost" }.Uri;
+        var (page, pageUrl) = await browser.FollowAsync(new Uri(otherHost, "/api/auth/login"), Ct);
+        using (page)
+        {
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            var callback = await browser.SubmitLoginFormAsync(page, pageUrl, "hoa.le", Password, Ct);
+            Assert.StartsWith(s.Host.PublicUrl.AbsoluteUri + "api/auth/callback?", callback.AbsoluteUri, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task Invalid_state_nonce_or_replayed_callbacks_are_rejected()
     {
         await using var s = await OidcScenario.StartAsync(Ct);
