@@ -73,6 +73,7 @@ public sealed class DatabaseUnitTests
         Assert.Equal(5433, builder.Port);
         Assert.Equal("p@ss", builder.Password);
         Assert.Equal(16, builder.MaxPoolSize);
+        Assert.Equal((128, 2), (builder.MaxAutoPrepare, builder.AutoPrepareMinUsages));
         Assert.Contains("statement_timeout=30000", builder.Options, StringComparison.Ordinal);
         Assert.Contains("lock_timeout=10000", builder.Options, StringComparison.Ordinal);
         Assert.Contains("idle_in_transaction_session_timeout=60000", builder.Options, StringComparison.Ordinal);
