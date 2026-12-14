@@ -34,6 +34,10 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M2 | Identity merged (PBAC, sessions, Keycloak BFF, back-channel logout, refresh fail-closed, provisioning, realm as code; 66 identity tests on PostgreSQL + real Keycloak 26.8.2, which the tests now start themselves). Argon2id import proven without rehash (parameters must match in production); NFKC passwords need a reset. Stack overflow in the OIDC handler fixed with a regression test | ef52f9e |
 | 2026-12-14 | M3 | Worker: identity provisioning consumers and housekeeping (as the Rust worker); production refuses to start without the issuer and provisioner secret file. Admin: sync-permissions, bootstrap-admin, recover-admin, reconcile-keycloak through the pipeline (smoke on a scratch database; permission codes identical to Rust). `VIETSTAR_KEYCLOAK_INTERNAL_URL` + Keycloak `hostname-backchannel-dynamic` (verified on 26.8.2) keep `/auth/admin` blocked at the edge | bb2e175 |
 | 2026-12-14 | M5/M6 | Angular candidate merged (`apps/web-ng`: lint, types, 123 unit tests, SSR smoke 39, bundle 148,609 B gzip of 212,000); web image (distroless Node 26, 257 MB, 30 MiB idle, host allow-list) and `web-angular` CI job; theme uses the shared design tokens | 61534ed, 8491525, 9d80259 |
+| 2026-12-14 | M7 | Isolated candidate stack (`environments/candidate`, `task candidate:*`): own prefix, network 172.31.252.0/24, volumes, state and synthetic secrets in an owner-only state directory next to the DEMO one; TLS front with an internal CA on `https://candidate.vietstar.test:18443` (clients map the name; no host setting changes). Up from scratch: migrations, realm import, Keycloak provisioning through the outbox, bootstrap-admin and first Keycloak sign-in | dcdb45c |
+| 2026-12-14 | M7 | Defects found on the candidate and fixed with regression tests: OIDC redirect URI built from the internal host (PAR rejected); concurrent provisioning of one user (409, then a link race); SSR API calls without Origin (public pages 503); sign-out form posts with `Origin: null` (no-referrer) | ea44124, 9440af9, 28556ba, 86c952b |
+| 2026-12-14 | M7 | Playwright suite on the candidate: 32/32 with axe WCAG 2.1 AA (OIDC sign-in, sign-out, multi-tab expiry, activation mail through Mailpit, photo upload to Garage, PBAC revocation). Defects fixed: tag contrast, accessible names, skip links leaving the page, slug lagging the name, sign-out re-signing other tabs in (security), concurrent tab sign-ins crossing, `/login?error` loop | fd45f75, a76a454, 1fdabad, faddea1, f1761a4, 784f66c |
+| 2026-12-14 | M7 | Candidate backup (both databases, Garage snapshot, age with a candidate-only identity) and restore verification in disposable containers (migration, Data Protection keys, realm, 27/27 identity links ↔ Keycloak accounts, schema compatibility, 20 objects by SHA-256): 5.8 s and 7.6 s | a9a7131 |
 
 ## Decisions
 
@@ -61,6 +65,12 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 - PostgreSQL 19 is dropped from the target: Keycloak 26.8.2 supports PostgreSQL 14-18 and one instance hosts
   both databases. Parity stays on 17.12; 18.x is evaluated in M7.
 - Logs: single-line UTC console, framework categories at Warning (`Vietstar.Hosting.HostLogging`).
+- Candidate host: `candidate.vietstar.test`, not a `localhost` name: production refuses loopback origins and the rule
+  stays. The Playwright run maps it in the browser and in the test process (`E2E_HOST_RESOLVER_RULES`).
+- Sign-out reaches the other tabs from the landing page (`/login?state=signed-out`, Keycloak passes the RP-initiated
+  logout `state` back), after the SSO session ended; each tab keeps its own sign-in target in session storage.
+- kreuzwerker/docker 4.7.0 drops `networks_advanced` aliases when `network_mode` names the network: Keycloak and web
+  use `network_mode = "bridge"`; the server shares the Garage pod's namespace (S3 on 127.0.0.1:3900).
 
 ## Open findings
 
@@ -68,6 +78,11 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 - Ubuntu resolute chiseled ASP.NET image: same glibc CVE; the backend uses Azure Linux 3.0 distroless instead.
 - `ProvisioningTests.Recovery_with_a_temporary_password_from_stdin_requires_a_new_password_at_keycloak` failed once in about five full local runs (30.7 s, likely a timeout under parallel load); not reproduced in isolation. Watch CI.
 - Image processing is about 2.3x slower than the legacy figures on an 8000x6000 source (1.75 s against 764 ms; rough comparison, see the catalog report); within the 120 s upload deadline.
+
+- Parity deviation (intentional): product specifications render as a definition list (`dt`/`dd`) instead of the
+  React page's table; the server-rendered text is the same.
+- Keycloak multi-tab sign-in: with two tabs starting sign-in within milliseconds and no auth-session cookie, Keycloak
+  can complete one tab with the other's request; the application recovers (see Decisions), Keycloak itself does not.
 
 ## Environment notes
 
@@ -96,9 +111,9 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 
 ## Pending / next action
 
-- M7: candidate environment (`infra/terraform/environments/candidate`: isolated names, ports, state, network,
-  volumes; PostgreSQL with the `keycloak` database, Garage, Mailpit, Keycloak, backend, web, Caddy),
-  synthetic secrets in an owner-only git-ignored directory, image pins, secrets schema, realm import;
-  end-to-end checks through Caddy (OIDC login, upload to Garage, back-channel logout, disable), staff
-  Playwright specs and axe; backup/restore of both databases, the realm and Garage; PostgreSQL 18 evaluation.
+- M7 (remaining): failure drills on the candidate (Keycloak and PostgreSQL stopped: public storefront keeps serving,
+  staff access fails closed), PostgreSQL 18 evaluation on a separate instance, back-channel logout and disable timing
+  measured end to end (the E2E run recorded `idp_logout` revocations; no latency figure yet).
 - M8: security and parity verification, benchmarks, legacy removal after parity, runbooks.
+- Owner decisions: production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
+  supplied in production; the candidate needs client-side host mapping.
