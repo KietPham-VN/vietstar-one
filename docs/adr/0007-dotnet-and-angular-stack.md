@@ -56,7 +56,13 @@ Angular Material, PrimeNG, Taiga, Spartan, TanStack Table, AG Grid, NgRx, and pr
 
 ## Consequences
 
-- Rolling back to the Rust image stays possible because the schema changes are additive. Accounts created
-  after cutover have no local password hash, so they cannot sign in to a rolled-back Rust release.
-- The image and the JVM-based Keycloak raise the memory budget. The DEMO budget is measured and reported,
+- Rolling back to the Rust image stays possible because the schema changes are additive. A drill on disposable
+  containers (2026-12-14, `docs/deployment/cutover.md`) confirmed it: on a database the .NET release had migrated
+  and used, the Rust release's `migrate-status` was clean, its server and worker started and the administrator
+  signed in with the pre-cutover password. Accounts created after cutover have no local password hash, so they
+  cannot sign in to a rolled-back Rust release, and passwords changed at Keycloak are not copied back.
+- The application is correct under load but slower and heavier than the Rust release
+  (`docs/plans/phase-05.6-benchmarks.md`): about 818 MiB idle against 216 MiB, mostly Keycloak; session-checked
+  calls 1.6-5 times slower at the median; public pages rendered by Angular SSR at under a tenth of the Rust
+  server's throughput. The DEMO budget (1808 MiB of limits, 2896 MiB tested for this stack) is an owner decision,
   never raised silently.
