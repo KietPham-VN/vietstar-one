@@ -1,6 +1,7 @@
 import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node'
 import express from 'express'
 import { join } from 'node:path'
+import { contentSecurityPolicy } from './csp'
 
 /**
  * Hosts the renderer answers for (Angular refuses others, against
@@ -35,8 +36,40 @@ app.get('/healthz', (_req, res) => {
   res.type('text/plain').send('ok')
 })
 
-// Hashed build output; robots, sitemaps, /media and /api are served by the backend behind Caddy.
-app.use(express.static(browserDistFolder, { maxAge: '1y', immutable: true, index: false, redirect: false }))
+// One address per page, as the Rust server had: `/products/abc/?ref=x` moves to `/products/abc?ref=x`. Leading
+// slashes and backslashes collapse to one, so a path such as `//evil.example/` never becomes an off-site redirect.
+app.use((req, res, next) => {
+  if (req.path.length <= 1 || !req.path.endsWith('/')) {
+    next()
+    return
+  }
+  const path = (req.path.replace(/\/+$/, '') || '/').replace(/^[/\\]+/, '/')
+  const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''
+  res.setHeader('Cache-Control', 'no-cache')
+  res.redirect(301, path + query)
+})
+
+// Build output; robots, sitemaps, /media and /api are served by the backend behind Caddy. Content-hashed files
+// (`chunk-BT_7bJSX.js`) never change and are cached for a year; the rest (favicon) for an hour.
+const HASHED = /-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/
+app.use(
+  express.static(browserDistFolder, {
+    index: false,
+    redirect: false,
+    setHeaders: (res, file) => {
+      res.setHeader('Cache-Control', HASHED.test(file) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600')
+    },
+  }),
+)
+// A build file that does not exist (a chunk of an older release) is a plain 404, not a rendered page.
+app.use((req, res, next) => {
+  if (!/\.[A-Za-z0-9]+$/.test(req.path)) {
+    next()
+    return
+  }
+  res.setHeader('Cache-Control', 'no-cache')
+  res.status(404).type('text/plain').send('Not found')
+})
 app.use((req, res, next) => {
   angularApp
     .handle(req)
@@ -47,11 +80,18 @@ app.use((req, res, next) => {
       }
       // Rendered pages carry live catalog data: never cache them in shared caches.
       res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('X-Frame-Options', 'DENY')
       res.setHeader('X-Content-Type-Options', 'nosniff')
       // same-origin, not no-referrer: nothing leaves for other sites, and same-origin form posts (sign-out) keep the
       // Origin header the API checks; with no-referrer browsers send `Origin: null` and the post is refused.
       res.setHeader('Referrer-Policy', 'same-origin')
-      return writeResponseToNodeResponse(response, res)
+      if (!response.headers.get('content-type')?.startsWith('text/html')) return writeResponseToNodeResponse(response, res)
+      // The policy names this document's own inline scripts, so the page is read whole before it is sent.
+      return response.text().then((html) => {
+        const headers = new Headers(response.headers)
+        headers.set('Content-Security-Policy', contentSecurityPolicy(html))
+        return writeResponseToNodeResponse(new Response(html, { status: response.status, statusText: response.statusText, headers }), res)
+      })
     })
     .catch(next)
 })

@@ -29,7 +29,8 @@ Angular CLI, the SSR server and the scripts.
 - **Zoneless.** `provideZonelessChangeDetection()`, signals everywhere,
   `OnPush`, signal inputs, the built-in control flow, lazy routes. No zone.js.
 - **Signal Forms** (`@angular/forms/signals`, public API since 22.0) for every
-  form: schema rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly`
+  form that is submitted (list filters and page-size pickers are single
+  `[ngModel]` bindings, not forms): schema rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly`
   with `{ when }`), `submit()` and `[formField]`. Evidence that they drive
   NG-ZORRO controls both ways, including the disabled state:
   `src/app/shared/ui/signal-forms-zorro.spec.ts`.
@@ -132,18 +133,20 @@ Of the 135 legacy unit tests, 117 are ported where the behaviour still exists
 (component tests run through the real routes in `src/testing/render-app.ts`),
 and 6 tests are new (Signal Forms with NG-ZORRO, table captions, JSON-LD
 escaping, the public-only transport guard, TransferState hydration, the root
-component). Dropped, because the behaviour no longer exists here:
+component). The native-select styling test is ported as a browser check
+(`e2e/native-select.spec.ts`), since the styling is a CSS utility. Dropped,
+because the behaviour no longer exists here:
 
 | Legacy test | Tests | Reason |
 | --- | --- | --- |
 | `pages/public/login-page.test.tsx` | 9 | credential form: sign-in is on Keycloak |
-| `components/native-select.test.tsx` | 4 | the shared native select is replaced by `nz-select` |
 | `lib/transport.test.ts` ChangePassword token rotation | 1 | ChangePassword is never called (Keycloak) |
 | `components/route-error.test.tsx` route error component, root error boundary, reload button | 4 | Angular has no render error boundaries; pages show their own error states and a stale lazy chunk reloads once automatically (`core/routing/chunk-reload.spec.ts` ports the two chunk tests) |
 
 Playwright: the `apps/web/e2e` specs are copied and adapted to Keycloak
 (`signIn(page, user, password)` fills `#username`, `#password`, `#kc-login`;
 first passwords are set through Keycloak's action email from Mailpit).
-`password-reset.spec.ts` is dropped (Keycloak owns password reset). The
+`password-reset.spec.ts` is kept in spirit as `password-reset.spec.ts`: the
+reset runs through Keycloak's form and email, and the old sessions still end. The
 `@website` specs run with `test:e2e:public`; the staff specs need the full
 stack and are type-checked by `bun run typecheck`.

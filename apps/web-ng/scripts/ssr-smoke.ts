@@ -4,6 +4,7 @@
 // pages, the client-only staff pages and the 503 on a catalog failure.
 //
 //   bun run build && bun run smoke:ssr
+import { createHash } from 'node:crypto'
 import { startPublicStack } from './public-stack.ts'
 
 const PUBLIC_URL = 'https://vietstar.example'
@@ -127,6 +128,47 @@ try {
     dashboard.headers.get('referrer-policy') ?? '',
   )
   check('/dashboard referrer meta', dashboard.html.includes('<meta name="referrer" content="same-origin">'))
+  // Content-Security-Policy on server-rendered and client-rendered documents: inline scripts only by hash, and every
+  // inline script of the document named.
+  for (const [path, doc] of [
+    ['/', home],
+    ['/dashboard', dashboard],
+  ] as const) {
+    const policy = doc.headers.get('content-security-policy') ?? ''
+    const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? ''
+    check(
+      `${path} CSP frame-ancestors and object-src`,
+      policy.includes("frame-ancestors 'none'") && policy.includes("object-src 'none'"),
+      policy,
+    )
+    check(`${path} CSP has no unsafe script source`, scriptSrc.startsWith("'self'") && !/unsafe-(inline|eval)/.test(scriptSrc), scriptSrc)
+    const inline = [...doc.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(
+      ([, attributes = '', body = '']) => !/\bsrc\s*=|application\/(ld\+)?json/i.test(attributes) && body.trim() !== '',
+    )
+    const hashed = inline.every(([, , body = '']) =>
+      scriptSrc.includes(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`),
+    )
+    check(`${path} CSP names its ${inline.length} inline script(s)`, inline.length > 0 && hashed, scriptSrc)
+    check(`${path} X-Frame-Options`, doc.headers.get('x-frame-options') === 'DENY')
+  }
+  // Canonical addresses (legacy trailing_slashes_redirect_to_the_canonical_address) and no off-site redirect.
+  for (const [from, to] of [
+    ['/products/abc/?ref=x', '/products/abc?ref=x'],
+    ['/contact//', '/contact'],
+    ['//evil.example/', '/evil.example'],
+    ['/%5Cevil.example/', '/%5Cevil.example'],
+  ] as const) {
+    const moved = await fetch(`${base}${from}`, { redirect: 'manual' })
+    check(`${from} moves to ${to}`, moved.status === 301 && moved.headers.get('location') === to, `${moved.status} ${moved.headers.get('location')}`)
+  }
+  // Build files cached by kind (legacy build_files_are_cached_by_kind).
+  const script = /<script src="(main-[^"]+\.js)"/.exec(home.html)?.[1] ?? ''
+  const asset = await fetch(`${base}/${script}`)
+  check('hashed build file cached for a year', asset.status === 200 && asset.headers.get('cache-control') === 'public, max-age=31536000, immutable', `${script} ${asset.headers.get('cache-control')}`)
+  const icon = await fetch(`${base}/favicon.svg`)
+  check('favicon cached for an hour', icon.headers.get('cache-control') === 'public, max-age=3600', icon.headers.get('cache-control') ?? '')
+  const gone = await fetch(`${base}/chunk-GONE1234.js`)
+  check('a missing build file is a plain 404', gone.status === 404 && !(await gone.text()).includes('<html'), String(gone.status))
   const unknown = await page('/khong-co-trang-nay')
   check('unknown path 404', unknown.status === 404, String(unknown.status))
 
