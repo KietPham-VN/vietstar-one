@@ -398,7 +398,7 @@ function Get-ImagePresent([string] $Reference) {
 
 function Get-Image([string] $Reference) {
     if ($Reference -match ':local-') {
-        if (-not (Get-ImagePresent $Reference)) { throw "Local image $Reference is not built. Run task demo:image:build." }
+        if (-not (Get-ImagePresent $Reference)) { throw "Local image $Reference is not present. DEMO runs the published Rust release images until the cutover (docs/deployment/cutover.md)." }
         return
     }
     Write-Host "Pulling $Reference ..."
@@ -870,7 +870,7 @@ switch ($Action) {
     'restore-verify' { Invoke-RestoreVerify }
     'smoke' { Invoke-Smoke }
     'remove-instance' { Invoke-RemoveInstance }
-    'image-build' { Invoke-ImageBuild }
+    'image-build' { if (-not (Test-Path -LiteralPath (Join-Path $root 'Dockerfile'))) { throw 'Build the Rust release image from a checkout of 213da57 (git worktree add <path> 213da57). DEMO deploys published digests until the cutover (docs/deployment/cutover.md).' }; Invoke-ImageBuild }
     'tailscale-status' { Invoke-TailscaleStatus }
     'tailscale-serve' { Invoke-TailscaleServe }
     'tailscale-stop' { Invoke-TailscaleStop }
