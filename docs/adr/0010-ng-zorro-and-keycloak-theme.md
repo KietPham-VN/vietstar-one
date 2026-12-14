@@ -8,7 +8,9 @@
   per component so the public bundle does not pull in the whole library. CDK is used only where NG-ZORRO
   has no component. PrimeNG, Angular Material, Spartan, Taiga, TanStack Table and AG Grid are not used.
 - **Tables** use `nz-table` with `nzFrontPagination=false` and a cursor footer. Keyset pagination is kept,
-  with no offset paging. Sorting and filtering happen on the server.
+  with no offset paging. List filters are sent to the server; the order is the server's fixed keyset order, as in
+  the legacy app (the contracts have no sort field). Only the short role and effective-permission lists, which
+  arrive whole, are filtered in the browser.
 - **One design-token source** (`packages/design-tokens`, CSS custom properties) feeds three consumers:
   - the Tailwind `@theme`;
   - the NG-ZORRO theme variables, generated and checked for sync;
@@ -28,5 +30,7 @@
 
 ## Consequences
 
-The NG-ZORRO coding rules join `AGENTS.md`. The bundle budget is measured again, and any change to it is
-reported rather than adjusted silently.
+The NG-ZORRO coding rules join `AGENTS.md`. The bundle budget is unchanged (212,000 B gzip for the initial public
+JavaScript, 184,596 B measured for all public routes); `scripts/check-bundle.ts` also fails if staff or NG-ZORRO code
+reaches public JavaScript. NG-ZORRO's component styles are in the one global stylesheet (389 KB, 50 KB gzip), so
+public pages download them too; the CSS has no budget yet. Splitting the staff styles out is open work.

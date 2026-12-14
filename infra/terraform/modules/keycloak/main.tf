@@ -1,6 +1,6 @@
 # Keycloak with the Vietstar theme (docker/keycloak.Dockerfile), pre-built for
-# PostgreSQL under /auth. Credentials (database password, temporary bootstrap
-# administrator) are only in keycloak.conf in the read-only secret mount, read
+# PostgreSQL under /auth. Credentials (the database password) are only in
+# keycloak.conf in the read-only secret mount, read
 # with the documented --config-file option: never in the environment, the
 # command line or Terraform state. The management port (health) is never
 # published; Caddy blocks the admin console and the master realm.

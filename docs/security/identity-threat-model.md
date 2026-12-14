@@ -1,18 +1,21 @@
 # Identity threat model
 
-This threat model covers Phase 04 identity and access management. For the
-design, see [ADR 0003](../adr/0003-identity-and-access-management.md). It uses
-STRIDE per asset. Each threat links to its mitigation and to the test that
-checks it.
+This threat model covers identity and access management with Keycloak as the identity provider and the ASP.NET
+Core server as a backend-for-frontend (BFF). The design is in [ADR 0009](../adr/0009-keycloak-identity-provider-bff.md);
+authorization (PBAC) is unchanged from [ADR 0003](../adr/0003-identity-and-access-management.md). It uses STRIDE per
+asset. Each threat names its mitigation and the test that checks it: `I/` is `tests/Vietstar.Identity.Tests`,
+`H/` is `tests/Vietstar.Hosts.Tests`, `E2E/` is the Playwright suite against the candidate stack.
 
 ## Assets and trust boundaries
 
 | Asset | Where it lives |
 | --- | --- |
-| Passwords | Argon2id PHC strings in `identity_users.password_hash` |
-| Session tokens | Browser cookie or native client memory. The server keeps only SHA-256 digests. |
-| Reset and activation tokens | Email links. The server keeps only digests. |
-| Authorization data | Roles, assignments and grants, plus the permission catalog |
+| Passwords, MFA and passkey credentials | Keycloak's `keycloak` database only (Argon2id, memory 19456 KiB, 2 iterations, parallelism 1) |
+| Keycloak tokens (ID, access, refresh) | Server side only: the authentication ticket of the application session, encrypted with Data Protection |
+| Application session key | `__Host-vietstar_session` cookie (HttpOnly, Secure, SameSite=Lax); the server keeps a SHA-256 digest |
+| Identity links | `identity_external_identities (issuer, subject) → user_id` |
+| Authorization data | Roles, assignments, grants and the permission catalog in the application database |
+| OIDC client and provisioner secrets, Data Protection key | Owner-only files mounted read-only at `/run/secrets` |
 | Audit trail | `audit_records`, actions prefixed `identity.` |
 
 ```mermaid
@@ -23,101 +26,92 @@ flowchart LR
         AT[Attacker site]
     end
     subgraph Edge
-        CA[Caddy / reverse proxy]
+        CA[Caddy]
     end
-    subgraph Server
-        GW[gRPC + gRPC-Web listener]
-        ID[Identity module]
+    subgraph Containers
+        WEB[Angular SSR]
+        SRV[Server: BFF, gRPC, gRPC-Web]
+        WRK[Worker: provisioning]
+        KC[Keycloak]
     end
-    DB[(PostgreSQL)]
+    DB[(PostgreSQL: app + keycloak)]
     MAIL[SMTP relay]
     OP[Operator shell: vietstar-admin]
-    BR -- cookie + Origin + CSRF --> CA --> GW
-    NC -- Bearer over HTTP/2 --> GW
+    BR -- cookie + Origin + CSRF --> CA --> SRV
+    BR -- /auth/realms, /auth/resources only --> CA --> KC
+    CA --> WEB
+    NC -- Bearer over HTTP/2 --> SRV
     AT -. cross-site requests .-> CA
-    GW --> ID --> DB
-    ID -- links built from configured base URL --> MAIL
-    OP -- DATABASE_URL, password via prompt or stdin --> DB
+    SRV -- discovery, tokens, JWKS, PAR on the internal network --> KC
+    KC -- back-channel logout --> SRV
+    WRK -- Admin REST, user management only --> KC
+    SRV --> DB
+    KC --> DB
+    KC --> MAIL
+    OP -- password via stdin --> DB
 ```
 
 The trust boundaries are:
 
-1. The browser and native networks. All headers are untrusted, including
-   `Origin`, `Cookie`, `Authorization` and `X-Forwarded-For`.
-2. The reverse proxy. It is trusted only when its address is listed in
-   `VIETSTAR_TRUSTED_PROXIES`.
-3. The database. It is trusted, but leaked contents must not yield usable
-   credentials.
-4. The operator shell. It is trusted. It is the only way to bootstrap or
-   recover administrators.
+1. The browser and native networks. All headers are untrusted, including `Origin`, `Cookie`, `Authorization` and
+   `X-Forwarded-For`.
+2. The edge proxy. Only it is trusted to set `X-Forwarded-For` (`VIETSTAR_TRUSTED_PROXIES`, required in production);
+   it answers 404 for Keycloak's admin console, the master realm, health and metrics.
+3. Keycloak. Trusted to authenticate; never trusted to authorize. Its tokens are checked for issuer, audience,
+   signature and lifetime, and permissions always come from the application database.
+4. The databases. Trusted, but leaked contents must not yield usable credentials: the application stores session
+   digests and encrypted tickets, Keycloak stores Argon2id hashes.
+5. The operator shell. Trusted, and the only way to bootstrap or recover administrators.
 
 ## Threats and mitigations
 
 | # | Threat | Mitigation | Verified by |
 | --- | --- | --- | --- |
-| S1 | Credential stuffing, online guessing, concurrent bursts | Atomic reservation before verification; per-(account, source), account and source throttles with expiring, doubling blocks; generic `UNAUTHENTICATED`; common-password and low-variety rejection | `login_is_generic_throttled_and_never_locks_out_permanently`, `concurrent_guesses_cannot_overrun_the_throttle`, password unit tests |
-| S2 | Account enumeration through login, reset or timing | Dummy Argon2 verify for unknown accounts; identical errors for unknown, wrong-password, pending and disabled accounts; failure audits and reset work run after the response; reset always succeeds; throttled reset sends no mail | same tests, `password_reset_links_are_single_use_expire_and_revoke_sessions` |
-| S3 | Session token theft from the database | Only SHA-256 digests are stored; tokens carry 256 bits of entropy | `sessions_expire_rotate_and_revoke` (digest check) |
-| S4 | Session token theft through XSS | HttpOnly cookie; the token never appears in response bodies; the CSRF token is kept in memory only, with no local or session storage | `browser_sessions_require_cookie_origin_and_csrf`; frontend review |
-| S5 | Replaying a browser cookie as a bearer token, or the reverse | Session kind must match the transport; cookies are accepted only on gRPC-Web and bearer tokens only on native. Outside a browser every header is attacker-controlled, so a *stolen* cookie can still be replayed over gRPC-Web with a forged `Origin` and the CSRF token derived from it; Origin and CSRF checks defend browsers, not against theft. HttpOnly, `__Host-`, idle and absolute expiry and revocation bound that risk | both transport tests |
-| S6 | Session fixation | Login revokes any presented cookie session and always issues a new token | `browser_sessions_require_cookie_origin_and_csrf` |
-| S7 | Stale sessions after a credential change | Change, reset, disable and admin revocation all revoke sessions in the same transaction | `sessions_expire_rotate_and_revoke`, reset test |
-| T1 | CSRF, including login CSRF | Trusted-Origin check on every gRPC-Web call; session-bound CSRF header; SameSite=Lax; no CORS | `browser_sessions_require_cookie_origin_and_csrf` |
-| T2 | Ambiguous credentials confusing the server | Cookie plus `Authorization` is rejected, as are duplicate cookies, duplicate `Authorization` headers and non-Bearer schemes | transport tests, `web_security` unit tests |
-| T3 | Spoofed client IP evading throttles | `X-Forwarded-For` is honoured only from configured proxy CIDRs, using the rightmost untrusted hop | `web_security` unit tests |
-| T4 | Reset link poisoning through the Host header | Links are built only from `VIETSTAR_APP_BASE_URL` (https, or http on loopback) | `mail` unit tests |
-| T5 | SQL injection | Static SQL and bound parameters only (SQLx refuses dynamic strings); scope filters use `QueryBuilder` binds | code review, clippy |
-| R1 | Repudiation of administrative changes | Every identity mutation, bootstrap, recovery and login result writes an audit record in its transaction | audit assertions in the PostgreSQL tests |
-| I1 | Leaking secrets in logs, audit or receipts | Tokens have a redacted `Debug`. Passwords and tokens are never logged, never put in audit payloads, and never stored in idempotency receipts, which hold only user and role views | code review |
-| I2 | Cross-scope data exposure | Scope filters are applied in SQL to rows, pages and counts; an empty scope denies; cursors cannot widen the filter | `scoped_grants_filter_rows_and_counts_in_sql` |
-| D1 | Argon2 CPU or memory exhaustion | Bounded parameters, a hashing semaphore with a queue timeout, throttles in front of hashing, 64 KiB message limit, 30 s request timeout, input length caps | password unit tests |
-| D2 | Lockout as a denial of service | Blocks expire and never change account status; the account-wide block needs 20 failures per 15 minutes, while guessing from one source is stopped after 5 | `concurrent_guesses_cannot_overrun_the_throttle` |
-| E1 | Privilege escalation through delegation, including making temporary access permanent or conferring it on oneself | `may_delegate` (covering scope, lasting at least as long), no self-conferral, `dominates` (cover the target's grants for as long as it holds them, target row locked first), permanent global hold required for role edits | `delegation_never_exceeds_the_actors_own_authority`, `temporary_authority_cannot_be_made_permanent_or_self_conferred` |
-| E2 | Removing the last administrator, including concurrently | Administrator role row locked `FOR UPDATE`, then an active-administrator count inside the lock | `the_last_administrator_survives_concurrent_removal` |
-| E3 | Unknown or legacy permission codes, wildcards | Only catalog codes that are present and not deprecated authorize; client codes are validated | `catalog_sync_is_idempotent_and_unknown_codes_never_authorize` |
-| E4 | Revoked permission still honoured (TOCTOU or cache) | No caching; authorization in the handler transaction with `FOR SHARE` locks; replays authorize again | `authorization_defaults_to_deny_and_unions_live_grants`, `idempotent_replay_revalidates_authorization` |
-| E5 | Public or default administrator | No bootstrap endpoint and no default credentials; CLI only; password never in argv; bootstrap is idempotent and concurrency-safe | `bootstrap_is_idempotent_concurrency_safe_and_recoverable` |
-| E6 | Development weakening in production | `VIETSTAR_ENVIRONMENT=production` requires explicit public https origins, declared trusted proxies and a public URL, and refuses insecure cookies and reflection, whatever the listener address; SMTP must use TLS off loopback | `web_security` and `identity_config` unit tests |
+| S1 | Online guessing, credential stuffing | Keycloak brute-force detection: temporary lockout after 5 failures, growing wait, never permanent; generic error | `I/RealmTests::Brute_force_protection_locks_after_five_failures`, `I/OidcHardeningTests::A_wrong_password_never_reaches_the_callback_or_creates_a_session` |
+| S2 | Account enumeration | Keycloak shows the same error for unknown and wrong credentials, and the same confirmation for a reset of an unknown account; self-registration is off | `E2E/password-reset.spec.ts` (same confirmation), `I/RealmTests::Realm_as_code_applies_the_security_settings` |
+| S3 | Session theft from the database | Only SHA-256 digests of session keys are stored; Keycloak tokens are inside a Data Protection–encrypted ticket | `I/SessionTests::Sessions_expire_touch_and_revoke_immediately`, `I/OidcTests::Oidc_login_creates_a_session_and_tokens_never_reach_the_browser` |
+| S4 | Token or session theft through XSS | Tokens never reach the browser; HttpOnly `__Host-` cookie; CSRF token in memory only; a per-document CSP allows only hashed inline scripts | `I/OidcTests::Oidc_login_creates_a_session_and_tokens_never_reach_the_browser`, `E2E/content-security-policy.spec.ts`, `apps/web-ng/scripts/ssr-smoke.ts` |
+| S5 | Cookie replayed as a bearer token, or the reverse | Session kind must match the transport | `I/TransportTests::Browser_sessions_require_cookie_origin_and_csrf`, `::Native_sessions_accept_bearer_tokens_only` |
+| S6 | Forged or replayed sign-in responses | Authorization Code with PKCE (S256), state and nonce bound to correlation cookies, exact redirect URI, single-use callback | `I/OidcTests::Invalid_state_nonce_or_replayed_callbacks_are_rejected`, `I/OidcHardeningTests::A_nonce_from_another_sign_in_is_refused`, `I/OidcTests::The_redirect_uri_is_the_public_callback_whatever_host_the_request_names` |
+| S7 | Accounts linked by a matching email, or across issuers | The callback maps only `(issuer, subject)`; unknown subjects, disabled users and email matches get no session | `I/OidcTests::Unknown_subject_disabled_user_and_email_matches_are_refused`, `I/OidcHardeningTests::The_same_subject_under_another_issuer_is_a_different_person` |
+| S8 | Stale sessions after a credential or account change | Local disable, permission change, revocation, logout and logout-all apply on the next request; Keycloak-side sign-out, admin logout and password change with "sign out other devices" (ticked by default) arrive by back-channel logout; an expired access token is refreshed and a failed refresh revokes | `I/TransportTests::Local_disable_or_permission_change_takes_effect_on_the_next_request`, `I/OidcTests::Backchannel_logout_revokes_and_a_replayed_logout_token_is_rejected`, `::Admin_logout_at_keycloak_ends_every_bound_session`, `::Refresh_extends_a_session_and_its_failure_revokes`, `I/OidcHardeningTests::Changing_the_password_and_signing_out_elsewhere_ends_the_other_sessions`, `E2E/account-revocation.spec.ts`, `E2E/password-reset.spec.ts` |
+| S9 | Forged logout tokens (denial of service by sign-out) | Signature from the realm's keys, issuer, audience, `iat` window, `events`, `sid` or `sub`, `jti` replay protection | `I/OidcHardeningTests::Logout_tokens_for_another_issuer_or_audience_or_outside_their_lifetime_are_refused`, `I/OidcTests::Backchannel_logout_revokes_and_a_replayed_logout_token_is_rejected` |
+| T1 | CSRF, including login and logout CSRF | Trusted-Origin check on every gRPC-Web call; session-bound `x-vietstar-csrf`; SameSite=Lax; logout is a POST with the CSRF token; no CORS | `I/TransportTests::Browser_sessions_require_cookie_origin_and_csrf`, `I/OidcTests::Logout_clears_the_cookie_and_ends_the_sso_session` |
+| T2 | Open redirect after sign-in | `returnUrl` accepts only same-origin, non-public application paths; anything else lands on the dashboard | `I/OidcTests::Returning_to_an_open_redirect_target_lands_on_the_dashboard`, `I/ReturnUrlTests`; trailing-slash redirects never leave the site (`ssr-smoke.ts`) |
+| T3 | Spoofed client address | `X-Forwarded-For` is read only from trusted proxies, rightmost untrusted hop | `H/TransportLayerTests::Forwarded_addresses_are_read_only_from_trusted_proxies` |
+| T4 | Host header poisoning of links | Keycloak's hostname is the configured public URL; the redirect URI is fixed | `I/OidcTests::The_redirect_uri_is_the_public_callback_whatever_host_the_request_names` |
+| T5 | SQL injection | Bound parameters only, EF Core LINQ or parameterized raw SQL | code review, analyzers |
+| R1 | Repudiation of administrative changes | Every identity mutation, bootstrap, recovery and OIDC sign-in writes an audit record in its transaction | `I/AuthorizationTests::Authorization_defaults_to_deny_and_unions_live_grants` (audit query), PostgreSQL tests |
+| I1 | Secrets in logs, audit or receipts | Tokens and secrets are never logged or stored in audit payloads or receipts; credential RPCs are gone | `I/TransportTests::Credential_rpcs_are_deprecated_and_unimplemented`, code review |
+| I2 | Keycloak administration exposed | The edge serves only `/auth/realms/*` and `/auth/resources/*`; the admin console, master realm, health and metrics answer 404; the management port is not published; the provisioner can manage users only | candidate routing checks, `I/ProvisioningTests::Provisioner_gets_403_on_realm_admin_endpoints` |
+| D1 | Keycloak or database outage | Fail closed: an authenticated request whose token is due for refresh is denied while Keycloak is down; public pages and RPCs keep working; sign-in shows "temporarily unavailable" instead of an error | `I/OidcTests::Keycloak_down_denies_due_sessions_but_public_calls_still_work`, `I/AuthenticationPipelineTests::Sign_in_while_keycloak_is_unreachable_is_explained_not_a_server_error`, candidate outage drills |
+| D2 | Lockout as denial of service | Keycloak lockouts are temporary (at most 15 minutes) and never change the account's status | `I/RealmTests::Brute_force_protection_locks_after_five_failures` |
+| D3 | Request floods | 64 KiB message limit, bounded uploads and handler concurrency, deadlines | `H/TransportLayerTests::Concurrent_uploads_are_bounded_and_slots_are_released`, `::Abandoned_handlers_count_against_the_limit` |
+| E1 | Privilege escalation through delegation | Unchanged PBAC rules: covering scope, no self-conferral, dominance, permanent hold for role edits | `I/DelegationTests`, `I/AuthorizationTests::Temporary_authority_cannot_be_made_permanent_or_self_conferred`, `I/DomainTests::Delegation_requires_the_same_permission_at_a_covering_scope` |
+| E2 | Removing the last administrator | Administrator role locked, active-administrator count inside the lock | `I/DelegationTests::The_last_administrator_survives_concurrent_removal` |
+| E3 | Authorization from token claims | No token claim authorizes: permissions are recomputed from the database on every request, also on idempotent replay | `I/AuthorizationTests::Idempotent_replay_revalidates_authorization` |
+| E4 | Unprovisioned Keycloak users | A Keycloak account without a Vietstar user and link gets no session; self-registration is off | `I/OidcTests::Unknown_subject_disabled_user_and_email_matches_are_refused` |
+| E5 | Public or default administrator | No bootstrap endpoint or default credentials; CLI only, password from stdin; recovery forces a new password at Keycloak | `I/MaintenanceTests::Bootstrap_is_idempotent_concurrency_safe_and_recoverable`, `I/ProvisioningTests::Recovery_with_a_temporary_password_from_stdin_requires_a_new_password_at_keycloak` |
+| E6 | Development weakening in production | Production requires https origins, declared proxies, secure cookies, https issuer; reflection only on loopback | `H/ServerSettingsTests::Production_requires_explicit_public_https_origins_proxies_and_secure_cookies`, `H/TransportLayerTests::Production_requires_secure_cookies_and_public_https_origins` |
 
 ## Residual risks and accepted trade-offs
 
-- **XSS** can still make authenticated calls from the page, including reading
-  the in-memory CSRF token. An HttpOnly cookie only stops the session token
-  itself being stolen. A strict CSP and dependency hygiene in the frontend
-  remain necessary.
-- **Mail delivery** is best effort after commit and is not durable. A lost mail
-  means the user must request a new link. An outbox-backed mailer is future
-  work.
-- **Distributed guessing** from many IPs against many accounts is bounded per
-  account (5 per 15 minutes), but it is not detected globally. No CAPTCHA or
-  breached-password API is integrated; both would add external dependencies.
-- **A compromised database** writer can grant itself access. The database is
-  inside the trust boundary.
-- **The common-password list** is a curated subset, not a full breach corpus.
-- **Audit gaps.** Denied administrative attempts, failed password changes and
-  throttle blocks are not audited, because the transaction that would record
-  them rolls back. Logs record them instead. Failed logins for unknown
-  identifiers are not audited either, since there is no account to attach
-  them to.
-- **Correlation IDs** are accepted from clients, if they are valid UUIDv7, to
-  link requests across systems. They are hints for tracing, not evidence, and
-  can be spoofed.
-- **Detached work** (failure audits, reset links) runs after the response. If
-  the process stops at that moment, the record or the link is lost; the user
-  can request another link.
-- **Lock-order conflicts** between two administrators acting on each other at
-  once are possible. PostgreSQL detects the deadlock, and the request fails
-  with a retryable `ABORTED`, never with a wrong result.
-- **No MFA** in this phase, by scope.
-- **Native bearer tokens** are as strong as the client's storage of them.
-  Native clients must keep tokens in the platform keystore.
+- **Revocation from Keycloak is not transactional.** Back-channel logout arrives in well under a second on the
+  candidate (median 563 ms after a Keycloak sign-out, 5 runs); if it is lost, the session still ends at the next
+  token refresh, within the 5-minute access-token lifetime.
+- **Two consistency boundaries.** Provisioning to Keycloak happens after the application commit, through the outbox:
+  retried, dead-lettered and reconciled, but not atomic with the account change.
+- **Keycloak availability.** While Keycloak is down nobody can sign in, and sessions whose token needs a refresh are
+  denied. Public pages are unaffected.
+- **XSS** can still make authenticated calls from the page. Tokens cannot be stolen, and the CSP blocks injected
+  scripts; styles allow `'unsafe-inline'` because NG-ZORRO sets inline styles.
+- **Native bearer tokens** are only as safe as the client's storage of them; the realm has no native client enabled.
+- **A compromised database writer** can grant itself access; the databases are inside the trust boundary.
+- **No MFA is required** yet; Keycloak offers OTP and passkeys when the owner enables them.
 
 ## Review checklist for changes
 
-- New RPCs call `Authenticator::caller` with `Csrf::Required`, unless the call
-  is read-only and must be exempt like `GetCurrentUser`, and authorize inside
-  the handler.
-- New list queries call `policy::allowed_scopes` and `push_scope_filter` on
-  the rows and on the count.
-- New permissions are added to the catalog in code, never as strings in SQL.
-- No secrets in `tracing` fields, audit rows, receipts or events.
+- New RPCs authorize through the request's authorizer in the pipeline; public ones declare it explicitly.
+- No permission is read from a token; no account is linked by email.
+- New Keycloak calls go to the internal URL; nothing writes to Keycloak's tables.
+- No secrets in logs, audit rows, receipts or events.

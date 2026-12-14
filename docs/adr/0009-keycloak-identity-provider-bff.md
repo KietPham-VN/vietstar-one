@@ -62,4 +62,16 @@ Each needs owner sign-off and is in the cutover runbook:
 - Accounts created after cutover cannot sign in to a rolled-back Rust release.
 
 Argon2id hash import is proven with synthetic golden vectors before any real account is considered. The
-fallback is a controlled password reset.
+fallback is a controlled password reset. Both paths are `vietstar-admin reconcile-keycloak`: with
+`--import-legacy-passwords`, active accounts keep their legacy hash; without it, every account gets the set-password
+email. Which one runs is the owner's decision ([cutover runbook](../deployment/cutover.md)).
+
+## Evidence
+
+Every row of the 29 security and integration scenarios is in
+[the parity matrix](../plans/phase-05.6-parity-matrix.md) with its test, against the pinned Keycloak and PostgreSQL,
+and the threats are in [the identity threat model](../security/identity-threat-model.md). Measured on the candidate
+stack: account disable refused the open session after 209–484 ms (median 344), a Keycloak sign-out after 234–1093 ms
+(median 563); a request that has to refresh an expired access token took 28–50 ms (269 ms on the first, cold one)
+against 8–11 ms otherwise. With Keycloak stopped, public pages stayed up and open sessions were refused once their
+token was due, then recovered without restarts.
