@@ -7,6 +7,5 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />
-    <PackageReference Include="FluentValidation" />
   </ItemGroup>
 </Project>

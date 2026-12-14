@@ -17,7 +17,7 @@ const seen = new Map<string, { file: string; line: number }[]>()
 let scanned = 0
 for (const file of trackedFiles()) {
   const category = categorize(file)
-  if (!category || category === 'rust-test' || category === 'web-test') continue
+  if (!category || category === 'csharp-test' || category === 'web-test') continue
   scanned++
   const kept = read(file)
     .split(/\r?\n/)

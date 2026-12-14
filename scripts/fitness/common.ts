@@ -15,18 +15,15 @@ export function read(path: string): string {
 }
 
 /** Category of a tracked file; `null` means "not authored source, never measured". */
-export type Category = 'rust' | 'rust-test' | 'react' | 'typescript' | 'web-test' | 'powershell' | 'workflow' | 'terraform'
+export type Category = 'csharp' | 'csharp-test' | 'typescript' | 'web-test' | 'powershell' | 'workflow' | 'terraform'
 
 export function categorize(path: string): Category | null {
   if (path.includes('/gen/')) return null // generated protobuf clients
-  if (/\/migrations\//.test(path) || path.endsWith('.sql')) return null // applied migrations are immutable
+  // Applied migrations are immutable; EF Core migrations, their designer files and the model snapshot are generated.
+  if (/\/migrations\//i.test(path) || path.endsWith('.sql')) return null
   if (path.startsWith('docs/')) return null
-  if (path.endsWith('.rs')) {
-    if (/(^|\/)tests\//.test(path) || path.startsWith('crates/foundation-tests/') || path.includes('/examples/')) return 'rust-test'
-    return 'rust'
-  }
-  if (/\.(test|spec)\.tsx?$/.test(path) || path.startsWith('apps/web/e2e/') || path.includes('/src/test/')) return 'web-test'
-  if (path.endsWith('.tsx')) return 'react'
+  if (path.endsWith('.cs')) return path.startsWith('tests/') ? 'csharp-test' : 'csharp'
+  if (/\.(test|spec)\.ts$/.test(path) || /^apps\/[^/]+\/e2e\//.test(path) || path.includes('/src/testing/')) return 'web-test'
   if (path.endsWith('.ts')) return 'typescript'
   if (path.endsWith('.ps1') || path.endsWith('.psm1')) return 'powershell'
   if (path.startsWith('.github/workflows/')) return 'workflow'
@@ -34,10 +31,9 @@ export function categorize(path: string): Category | null {
   return null
 }
 
-const LINE_COMMENT: Record<string, RegExp> = {
-  rust: /^\s*\/\//,
-  'rust-test': /^\s*\/\//,
-  react: /^\s*\/\//,
+const LINE_COMMENT: Record<Category, RegExp> = {
+  csharp: /^\s*\/\//,
+  'csharp-test': /^\s*\/\//,
   typescript: /^\s*\/\//,
   'web-test': /^\s*\/\//,
   powershell: /^\s*#/,
@@ -45,17 +41,9 @@ const LINE_COMMENT: Record<string, RegExp> = {
   terraform: /^\s*(#|\/\/)/,
 }
 
-/**
- * Code lines: not blank, not a whole-line comment, not inside a block comment.
- * For Rust source files the trailing `#[cfg(test)]` module is not counted:
- * unit tests next to the code must not push a module over its threshold.
- */
+/** Code lines: not blank, not a whole-line comment (XML documentation included), not inside a block comment. */
 export function codeLines(path: string, category: Category): number {
-  let lines = read(path).split(/\r?\n/)
-  if (category === 'rust') {
-    const tests = lines.findIndex((l) => /^#\[cfg\(test\)\]/.test(l))
-    if (tests >= 0) lines = lines.slice(0, tests)
-  }
+  const lines = read(path).split(/\r?\n/)
   const [open, close] = category === 'powershell' ? ['<#', '#>'] : ['/*', '*/']
   let inBlock = false
   let count = 0
@@ -95,24 +83,6 @@ export function report(title: string, lines: string[]): void {
   console.log(text)
   const summary = process.env.GITHUB_STEP_SUMMARY
   if (summary) appendFileSync(summary, `${text}\n`)
-}
-
-export function workspaceCrates(): { name: string; dir: string; manifest: Record<string, any> }[] {
-  const root = Bun.TOML.parse(read('Cargo.toml')) as any
-  const dirs: string[] = []
-  for (const member of root.workspace.members as string[]) {
-    if (member.endsWith('/*')) {
-      const base = member.slice(0, -2)
-      for (const f of trackedFiles()) {
-        const m = f.match(new RegExp(`^${base}/([^/]+)/Cargo\\.toml$`))
-        if (m) dirs.push(`${base}/${m[1]}`)
-      }
-    } else dirs.push(member)
-  }
-  return [...new Set(dirs)].map((dir) => {
-    const manifest = Bun.TOML.parse(read(`${dir}/Cargo.toml`).replace(/^﻿/, '')) as any
-    return { name: manifest.package.name as string, dir, manifest }
-  })
 }
 
 export function fail(advisory: boolean, problems: string[]): never {

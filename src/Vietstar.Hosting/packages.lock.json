@@ -15,7 +15,6 @@
       "vietstar.application": {
         "type": "Project",
         "dependencies": {
-          "FluentValidation": "[12.2.0, )",
           "Mediator.Abstractions": "[3.0.2, )",
           "Vietstar.SharedKernel": "[0.1.0, )"
         }
