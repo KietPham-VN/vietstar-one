@@ -3,6 +3,7 @@ using System.Text;
 using Mediator;
 using Vietstar.Application;
 using Vietstar.Catalog.Domain;
+using Vietstar.Catalog.Features.PublicRevision;
 using Vietstar.Catalog.Features.Sitemap;
 using Vietstar.Catalog.Views;
 using Vietstar.Hosting;
@@ -178,6 +179,27 @@ internal static class WebsiteEndpoints
             Text("text/plain; charset=utf-8", WebsiteDocuments.Robots(site)));
         endpoints.MapGet("/sitemap.xml", SitemapIndexAsync);
         endpoints.MapGet("/sitemaps/{file}", SitemapFileAsync);
+        endpoints.MapGet(RevisionRoute, (Delegate)RevisionAsync);
+    }
+
+    /// <summary>
+    /// The web renderer's page-cache key (<see cref="GetPublicRevision"/>). Internal: Caddy routes no path outside
+    /// <c>/api</c>, media, robots and sitemaps here except gRPC-Web, and every request Caddy forwards carries
+    /// X-Forwarded-For, which is refused.
+    /// </summary>
+    internal const string RevisionRoute = "/internal/catalog-revision";
+
+    private static async Task<IResult> RevisionAsync(HttpContext http)
+    {
+        if (http.Request.Headers.ContainsKey("X-Forwarded-For"))
+        {
+            return Results.NotFound();
+        }
+        http.Response.Headers.CacheControl = "no-store";
+        var revision = await AnonymousAsync(http, new GetPublicRevision()).ConfigureAwait(false);
+        return revision is null
+            ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+            : Results.Text(revision, "text/plain; charset=utf-8");
     }
 
     private static async Task<IResult> SitemapIndexAsync(HttpContext http, PublicSite site)

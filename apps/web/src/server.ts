@@ -1,7 +1,9 @@
 import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node'
 import express from 'express'
 import { join } from 'node:path'
+import { apiInternalUrl } from './app/core/api/server-transport'
 import { contentSecurityPolicy } from './csp'
+import { PageCache, type RenderedPage } from './page-cache'
 
 /**
  * Hosts the renderer answers for (Angular refuses others, against
@@ -70,28 +72,53 @@ app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-cache')
   res.status(404).type('text/plain').send('Not found')
 })
+// Pages are rendered once per address and catalog revision (page-cache.ts): a render costs about 20 ms of CPU, the
+// revision read about 1 ms. Only GET is cached; the rendered page never depends on cookies or other request headers
+// (server rendering calls the API anonymously), only on the address and the host.
+const pageCache = new PageCache({ revision: readRevision })
+const NULL_BODY = new Set([101, 103, 204, 205, 304])
+
+async function readRevision(): Promise<string | undefined> {
+  const response = await fetch(`${apiInternalUrl()}/internal/catalog-revision`, { signal: AbortSignal.timeout(2_000) })
+  return response.ok ? await response.text() : undefined
+}
+
+async function render(req: express.Request): Promise<RenderedPage | undefined> {
+  const response = await angularApp.handle(req)
+  if (!response) return undefined
+  const headers = new Headers(response.headers)
+  // Rendered pages carry live catalog data: never cache them in shared caches.
+  headers.set('Cache-Control', 'no-cache')
+  headers.set('X-Frame-Options', 'DENY')
+  headers.set('X-Content-Type-Options', 'nosniff')
+  // same-origin, not no-referrer: nothing leaves for other sites, and same-origin form posts (sign-out) keep the
+  // Origin header the API checks; with no-referrer browsers send `Origin: null` and the post is refused.
+  headers.set('Referrer-Policy', 'same-origin')
+  const body = new Uint8Array(await response.arrayBuffer())
+  // The policy names this document's own inline scripts, so the page is read whole before it is sent.
+  if (headers.get('content-type')?.startsWith('text/html')) {
+    headers.set('Content-Security-Policy', contentSecurityPolicy(new TextDecoder().decode(body)))
+  }
+  return { status: response.status, headers: [...headers], body }
+}
+
 app.use((req, res, next) => {
-  angularApp
-    .handle(req)
-    .then((response) => {
-      if (!response) {
+  const arrivedAt = performance.now()
+  const page =
+    req.method === 'GET' ? pageCache.page(`${req.headers.host ?? ''} ${req.originalUrl}`, arrivedAt, () => render(req)) : render(req)
+  page
+    .then((rendered) => {
+      if (!rendered) {
         next()
         return
       }
-      // Rendered pages carry live catalog data: never cache them in shared caches.
-      res.setHeader('Cache-Control', 'no-cache')
-      res.setHeader('X-Frame-Options', 'DENY')
-      res.setHeader('X-Content-Type-Options', 'nosniff')
-      // same-origin, not no-referrer: nothing leaves for other sites, and same-origin form posts (sign-out) keep the
-      // Origin header the API checks; with no-referrer browsers send `Origin: null` and the post is refused.
-      res.setHeader('Referrer-Policy', 'same-origin')
-      if (!response.headers.get('content-type')?.startsWith('text/html')) return writeResponseToNodeResponse(response, res)
-      // The policy names this document's own inline scripts, so the page is read whole before it is sent.
-      return response.text().then((html) => {
-        const headers = new Headers(response.headers)
-        headers.set('Content-Security-Policy', contentSecurityPolicy(html))
-        return writeResponseToNodeResponse(new Response(html, { status: response.status, statusText: response.statusText, headers }), res)
-      })
+      return writeResponseToNodeResponse(
+        new Response(NULL_BODY.has(rendered.status) ? null : rendered.body, {
+          status: rendered.status,
+          headers: rendered.headers as [string, string][],
+        }),
+        res,
+      )
     })
     .catch(next)
 })
