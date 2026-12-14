@@ -48,7 +48,9 @@ app.use((req, res, next) => {
       // Rendered pages carry live catalog data: never cache them in shared caches.
       res.setHeader('Cache-Control', 'no-cache')
       res.setHeader('X-Content-Type-Options', 'nosniff')
-      res.setHeader('Referrer-Policy', 'no-referrer')
+      // same-origin, not no-referrer: nothing leaves for other sites, and same-origin form posts (sign-out) keep the
+      // Origin header the API checks; with no-referrer browsers send `Origin: null` and the post is refused.
+      res.setHeader('Referrer-Policy', 'same-origin')
       return writeResponseToNodeResponse(response, res)
     })
     .catch(next)

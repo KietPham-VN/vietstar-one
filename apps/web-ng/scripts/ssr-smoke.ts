@@ -120,6 +120,13 @@ try {
   const dashboard = await page('/dashboard')
   check('/dashboard client-rendered', dashboard.status === 200 && !dashboard.body.includes('Tổng quan'))
   check('/dashboard X-Robots-Tag', dashboard.headers.get('x-robots-tag') === 'noindex, nofollow')
+  // Same-origin form posts (sign-out) must carry Origin; no-referrer would make browsers send `Origin: null`.
+  check(
+    '/dashboard Referrer-Policy',
+    dashboard.headers.get('referrer-policy') === 'same-origin',
+    dashboard.headers.get('referrer-policy') ?? '',
+  )
+  check('/dashboard referrer meta', dashboard.html.includes('<meta name="referrer" content="same-origin">'))
   const unknown = await page('/khong-co-trang-nay')
   check('unknown path 404', unknown.status === 404, String(unknown.status))
 
