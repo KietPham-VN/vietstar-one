@@ -39,3 +39,11 @@ jobs:
           severity-cutoff: critical
           only-fixed: true
           output-format: table
+      - name: Software bill of materials (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: vietstar-keycloak:ci
+          format: spdx-json
+          output-file: keycloak-sbom.spdx.json
+          upload-artifact: true
+          artifact-name: keycloak-sbom.spdx.json
