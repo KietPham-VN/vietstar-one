@@ -43,6 +43,8 @@ record was created, and no Quick Tunnel is used.
      connector a fixed address on the DEMO network, and extend the Caddyfile
      template's `trusted_proxies` and `client_ip_headers`.
    - `noindex` stays on until the site is meant to be indexed.
+   - After the [cutover](cutover.md), Keycloak's `hostname` must also be the
+     public hostname, so the OIDC issuer and redirects match the tunnel.
    - A real SMTP relay ([e-mail](smtp.md)) and removal of test data.
 4. Plan and apply the tunnel root:
 

@@ -1,8 +1,10 @@
 # Login security image
 
-Asset: `apps/web/public/images/login-security.jpg`.
+Asset: `apps/keycloak-theme/src/login/assets/login-security.jpg` (sign-in moved to Keycloak's
+sign-in page; the React application kept it at `apps/web/public/images/login-security.jpg` up to
+`213da57`).
 
-Generated with the built-in ImageGen tool for the login page's left panel. The
+Generated with the built-in ImageGen tool for the sign-in page's left panel. The
 original PNG is retained in the local ImageGen output directory; the web asset
 uses JPEG quality 85. It is decorative and has empty alt text; it does not
 describe an available authentication method.

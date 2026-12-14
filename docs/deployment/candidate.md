@@ -50,7 +50,7 @@ $env:E2E_BASE_URL = 'https://candidate.vietstar.test:18443'
 $env:E2E_IGNORE_HTTPS_ERRORS = '1'
 $env:E2E_HOST_RESOLVER_RULES = 'MAP candidate.vietstar.test 127.0.0.1'
 $env:MAILPIT_URL = 'http://127.0.0.1:18026'
-bun run --filter @vietstar/web-ng test:e2e   # with E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD set
+bun run --filter @vietstar/web test:e2e   # with E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD set
 ```
 
 ## Backup and restore verification

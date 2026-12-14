@@ -36,8 +36,9 @@ no English are added by the migration.
 
 ## 2. Target architecture
 
-See `docs/architecture/technology-stack.md` for versions and `docs/architecture/dotnet-solution.md` for the
-solution layout, the Mediator pipeline and the persistence rules.
+See `docs/architecture/technology-stack.md` for versions, and ADR 0008 with
+`docs/infrastructure/application-development.md` for the solution layout, the Mediator pipeline and the
+persistence rules.
 
 - **Solution** (`Vietstar.slnx`): SharedKernel, Application, Database (pipeline behaviors, receipts, audit,
   outbox writer, EF migrations host), Outbox (worker engine), Identity, Catalog, Contracts (generated gRPC),

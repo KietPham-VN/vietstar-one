@@ -1,4 +1,8 @@
-# Technology stack (Phase 05.6 target)
+# Technology stack
+
+The application runs on .NET, Angular and Keycloak (ADR 0007 to 0010); the Rust backend and the React
+frontend were removed from the tree and remain in history at `213da57`. Only the published Rust release
+image still runs on DEMO until the owner-approved [cutover](../deployment/cutover.md).
 
 Verified against the official release pages and package registries on **2026-12-13**. Versions are pinned
 exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` catalog, image digests in
@@ -48,7 +52,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | @connectrpc/connect, connect-web, connect-node | 2.4.1 | Apache-2.0 | `createGrpcWebTransport` | https://connectrpc.com/docs/ |
 | @bufbuild/protobuf / protoc-gen-es | 2.17.0 | Apache-2.0 AND BSD-3-Clause | generated clients stay in `packages/api-client` | |
 | keycloakify / @keycloakify/angular | 11.16.4 / 22.1.2 | MIT | peer Angular ^22.3.0; fallback: official FreeMarker theme | https://github.com/keycloakify/keycloakify-angular |
-| Formatter | Oxfmt if verified on Angular templates and control flow, otherwise Prettier (decided in M5) | MIT | | https://oxc.rs/docs/guide/usage/formatter/language-support |
+| Formatter | Oxfmt through Vite+ (`vite-plus`, `vp fmt`) | MIT | `bun run fmt:check`; lint is ESLint with angular-eslint | https://oxc.rs/docs/guide/usage/formatter/language-support |
 
 ## Infrastructure
 

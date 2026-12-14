@@ -1,24 +1,41 @@
 # Release images
 
-One image per verified commit: `ghcr.io/kietpham-vn/vietstar-one`. It contains:
+Each verified commit on `main` publishes three images to GHCR, built from
+`docker/*.Dockerfile`: `ghcr.io/kietpham-vn/vietstar-one-backend`,
+`ghcr.io/kietpham-vn/vietstar-one-web` and
+`ghcr.io/kietpham-vn/vietstar-one-keycloak`, each tagged `sha-<full commit>`.
 
-- `vietstar-server`, `vietstar-worker` and `vietstar-admin` in `/usr/local/bin`;
-- the web build in `/app/web`.
+| Image | Dockerfile | Contents |
+|---|---|---|
+| backend | `docker/backend.Dockerfile` | `/app/vietstar-server` (default command), `/app/vietstar-worker` and `/app/vietstar-admin` on the ASP.NET Core distroless runtime |
+| web | `docker/web.Dockerfile` | The Angular SSR server bundle on distroless Node.js, without `node_modules` |
+| keycloak | `docker/keycloak.Dockerfile` | Keycloak 26.8.2, optimized (`kc.sh build`), with the Vietstar sign-in theme JAR |
 
-The design is in [ADR 0006](../adr/0006-self-hosted-demo-deployment.md#one-release-image).
+DEMO does not run these images yet: it keeps running the published Rust
+release image (`ghcr.io/kietpham-vn/vietstar-one`, built from the root
+`Dockerfile` at `213da57` and earlier) by digest until the owner-approved
+[cutover](cutover.md). `task demo:deploy`, `demo:rollback` and the other
+`demo:*` tasks keep working for that published digest; nothing in this
+repository builds the Rust image any more.
 
 ## How an image is published
 
 1. A push to `main` runs **CI**.
-2. When CI succeeds, **Release image** (`.github/workflows/release.yml`)
+2. When CI succeeds, **Release images** (`.github/workflows/release.yml`)
    starts. It first confirms two things:
    - the commit is on `main`;
    - a successful CI push run exists for that SHA.
-3. It builds the image. Grype scans it, and a fixable high or critical
-   vulnerability fails the run with nothing pushed. An SPDX SBOM is produced.
+3. It builds each image in its own matrix job. Grype scans it before
+   anything is pushed: a fixable high or critical vulnerability fails the
+   backend and web images, a fixable critical one the Keycloak image (its
+   upstream base carries fixable high findings until Keycloak rebuilds it; see
+   [dependency advisories](../security/dependency-advisories.md)). A failing
+   scan publishes nothing for that image and cancels the images still
+   building. An SPDX SBOM is produced.
 4. It pushes `sha-<full commit>` with BuildKit provenance and an SBOM
-   attestation, records the digest, and uploads `release.json` and
-   `sbom.spdx.json` as the run artifact `release-<sha>` (kept 90 days).
+   attestation, records the digest in the step summary, and uploads the
+   release record and the SBOM as the run artifact `release-<sha>-<image>`
+   (kept 90 days).
 
 To republish a verified commit, run the workflow manually (**Run workflow**)
 with its full SHA.
@@ -29,43 +46,36 @@ convention: a tag is never pushed twice for different content.
 ## Building locally
 
 ```powershell
-task demo:image:build
+task candidate:build
 ```
 
-This produces `vietstar-one:local-<commit>[-dirtyMMDDHHMM]`. The `demo:*`
-tasks accept local tags for verification instances; local tags are never
-pulled. Measured on the owner's laptop:
-
-| | Value |
-|---|---|
-| Uncompressed size | 85 MB (distroless runtime, three binaries, web build) |
-| Cold build | 160 s (Rust release build 127 s) |
-| Cached rebuild | 7 s |
-| Container start to healthy | about 2 s for the server; 14 s for the whole stack from stopped |
-| Graceful stop | 2.7 s for the whole stack |
+This builds `vietstar-candidate-{backend,web,keycloak}:local-<commit>[-dirty]`
+for the [candidate stack](candidate.md); local tags are never pulled or pushed.
 
 ## Runtime properties
 
-- Runs as UID 65532, with no shell or package manager. Nothing in the image
-  is writable, and containers run with a read-only root filesystem, every
-  capability dropped and `no-new-privileges`.
-- `HEALTHCHECK` in Docker or Terraform runs
-  `/usr/local/bin/vietstar-server healthcheck`, which checks `/api/readyz`.
+- Non-root users (backend 1654, web 65532, Keycloak 1000), no shell or
+  package manager in the backend and web images. Nothing in the application
+  directories is writable, and the candidate runs containers with a read-only
+  root filesystem, every capability dropped and `no-new-privileges`.
+- The backend's health check runs `/app/vietstar-server healthcheck`, which
+  checks `/api/readyz` (PostgreSQL reachable within two seconds); liveness
+  is `/api/healthz`.
 - OCI labels: `org.opencontainers.image.{title,description,source,licenses,version,revision,created}`.
-- `VIETSTAR_ENVIRONMENT=production`, `VIETSTAR_WEB_DIST=/app/web`. The
-  listeners bind `0.0.0.0` inside the container, and are published only
-  through Caddy.
-- No secrets in the image. Everything sensitive comes from the environment at
-  run time.
+- The backend sets `VIETSTAR_ENVIRONMENT=production` and binds
+  `0.0.0.0:8000` (HTTP/1.1: gRPC-Web, API, media) and `0.0.0.0:50051` (native
+  gRPC) inside the container; only the edge proxy is published.
+- No secrets in the images. Credentials come from read-only `/run/secrets`
+  files at run time ([secrets management](../security/secrets-management.md)).
 
 ## Inspecting a published image
 
 ```powershell
-docker buildx imagetools inspect ghcr.io/kietpham-vn/vietstar-one@sha256:<digest> --format '{{json .Provenance}}'
+docker buildx imagetools inspect <image>@sha256:<digest> --format '{{json .Provenance}}'
 ```
 
 ```powershell
-docker buildx imagetools inspect ghcr.io/kietpham-vn/vietstar-one@sha256:<digest> --format '{{json .SBOM}}'
+docker buildx imagetools inspect <image>@sha256:<digest> --format '{{json .SBOM}}'
 ```
 
 Pulling needs GHCR access; see [the DEMO runbook](demo.md#pull-access-to-ghcr-owner-once).

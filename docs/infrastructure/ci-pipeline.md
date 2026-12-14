@@ -16,12 +16,13 @@ a required check would stay pending forever.
 | `pull_request` | selective | Compares the whole pull request, from the merge base of the base and head commits (`git diff base...head`), not only the latest push |
 | `push` to `main` | full, but Windows follows the diff | The release workflow publishes every commit on `main` whose CI push run succeeded, so `main` gets full validation. Windows minutes cost twice as much, so that job runs on `main` only when its inputs changed (as before) |
 | `workflow_dispatch` | full | Manual full run: Actions → CI → Run workflow, on any branch |
-| `schedule` (Monday 02:23 Vietnam time) | full | Weekly regression, Windows included. It also catches new RustSec advisories when no dependency changed |
+| `schedule` (Monday 02:23 Vietnam time) | full | Weekly regression, Windows included. It also catches new NuGet advisories and image vulnerabilities when no dependency changed |
 | Unclassified file, or the diff cannot be computed (missing history, failed `git`) | full | Unknown changes are treated conservatively |
 
-Release image publication (`release.yml`) is unchanged. It still requires a
-successful CI **push** run on `main` for the exact commit, and that run is
-always full.
+Release image publication (`release.yml`) requires a successful CI **push**
+run on `main` for the exact commit, and that run is always full. It builds,
+scans and publishes the backend, web and Keycloak images
+([release images](../deployment/release-images.md)).
 
 ## Categories and the jobs they run
 
@@ -31,42 +32,54 @@ Deleted files are classified by their old path.
 
 | Category | Paths | Jobs |
 |---|---|---|
-| ci | `.github/workflows/ci.yml`, `scripts/ci/**` | all |
+| ci | `.github/workflows/ci.yml` and the workflows it calls, `scripts/ci/**` | all |
 | workflows | other `.github/workflows/**` (release) | workflows, architecture |
 | docs | `docs/**`, any `*.md` | docs |
-| database | `crates/database/migrations/**` | architecture, rust, web-e2e, infrastructure |
-| rust-dependencies | `Cargo.lock`, `**/Cargo.toml`, `rust-toolchain.toml`, `deny.toml` | architecture, rust, supply-chain, web-e2e |
-| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `vite.config.ts`, root `tsconfig*.json` | architecture, contracts-and-web, rust, web-e2e |
-| web-gateway | `apps/web/vite.config.ts`, `apps/web/scripts/rpc-smoke.ts` | architecture, contracts-and-web, rust, web-e2e |
-| contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `packages/api-client/**` | architecture, contracts-and-web, rust, web-e2e |
-| frontend | `apps/web/**`, `packages/**` | architecture, contracts-and-web, web-e2e |
-| backend | `apps/server/**`, `apps/admin/**`, `apps/worker/**`, `crates/**` | architecture, rust, web-e2e |
+| database | `src/Vietstar.Migrations/**` | architecture, dotnet, web-e2e, infrastructure |
+| dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, web-e2e |
+| keycloak-theme | `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, web-e2e |
+| design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, web-e2e |
+| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `vite.config.ts`, root `tsconfig*.json` | architecture, contracts, web, web-e2e |
+| contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, web-e2e |
+| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, web-e2e |
+| dotnet-tests | `tests/**` | architecture, dotnet |
+| backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, web-e2e |
 | toolchain | `mise.toml`, `Taskfile.yml`, `infra/tasks/**`, `.gitattributes` | all |
 | test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, web-e2e |
-| operator-scripts | `infra/scripts/**`, `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts |
+| identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, web-e2e |
+| candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, web-e2e |
+| operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts |
 | infrastructure | other `infra/**` (Caddy) | architecture, infrastructure |
-| container | `Dockerfile`, `.dockerignore` | architecture (image pins). The release workflow builds and scans the image |
-| architecture | `scripts/fitness/**`, `sgconfig.yml` | architecture |
+| container | `.dockerignore` (deny-all fallback) | architecture |
+| architecture | `scripts/fitness/**` | architecture |
 | repository | `.gitignore`, `.graphifyignore`, `.claude/**`, `.codex/**` | architecture |
 | *(no rule)* | anything else | all |
+
+`scripts/ci/rules.ts` is authoritative; `task ci:plan` shows what a branch
+runs. The table summarizes it.
 
 ### Dependency mapping
 
 The job lists encode these indirect dependencies. They are the reason a change
 runs checks outside its own directory:
 
-- **Contracts → both sides.** The Protobuf files generate the Rust services
-  (`transport-grpc`) and the TypeScript client (`packages/api-client`).
-- **Backend → browser suite.** `web-e2e` drives the real server, so a Rust
-  change runs it. The frontend build and unit tests (`contracts-and-web`) do
-  not run.
-- **Frontend → browser suite, not Rust.** The exception is the Vite proxy and
-  the gRPC-Web smoke script, which also run in the `rust` job (`web-gateway`).
-- **Bun workspace → rust.** The `rust` job installs the workspace for its
-  gRPC-Web smoke test.
-- **Migrations → three places.** The PostgreSQL integration tests (`rust`),
-  `vietstar-admin migrate` (`web-e2e`) and the backup restore check
-  (`infrastructure`, through `psql`).
+- **Contracts → both sides.** The Protobuf files generate the C# services
+  (`src/Vietstar.Contracts`, at build time) and the TypeScript client
+  (`packages/api-client`, committed).
+- **Backend, web and theme → browser suite.** `web-e2e` builds the three
+  images and drives the real stack, so a change to any of them runs it.
+- **Design tokens → both frontends.** The Angular application and the
+  Keycloak theme both consume `packages/design-tokens`.
+- **Migrations → three places.** The EF Core migrations live in
+  `src/Vietstar.Migrations` and run in the PostgreSQL integration tests
+  (`dotnet`) and through `vietstar-admin migrate` (`web-e2e`). The backup
+  restore check (`infrastructure`) applies them with `task db:migrate`.
+- **Realm → identity tests and browser suite.** `infra/keycloak/realm` is
+  imported by the Keycloak used in the identity tests and by the candidate.
+- **Candidate stack → browser suite.** `web-e2e` provisions the stack with
+  `candidate.ps1`, the shared script library and Terraform modules.
+- **.NET tests stay in `dotnet`.** They are not part of any image, so a
+  test-only change does not run the browser suite.
 - **Garage configuration and image pins → browser suite.** `web-e2e` starts
   Garage from `infra/config/garage/garage.toml`.
 - **Operator scripts → Windows.** The DEV and DEMO hosts run Windows.
@@ -75,23 +88,25 @@ runs checks outside its own directory:
 
 ## Jobs
 
-| Job | Checks | Mean duration (8 runs, 2026-12-13) |
-|---|---|---|
-| `changes` | Classifies the changed files, writes the plan to the job summary | new |
-| `architecture` | `task check:architecture`: the six fitness checks that used to run in `contracts-and-web`, plus the image-pin check, which CI had not run before | new |
-| `docs` | Relative Markdown links resolve to tracked files (`scripts/ci/docs.ts`) | new |
-| `workflows` | `task test:ci`: actionlint, plus tests of the change detection, the status decision and the workflow wiring | new |
-| `rust` | fmt, Clippy, check, unit and PostgreSQL tests, gRPC-Web smoke | 4.1 min |
-| `supply-chain` | `cargo deny` (advisories, licences, bans, sources) | 0.4 min |
-| `contracts-and-web` | Buf lint, build and generation drift, Oxfmt, Oxlint, tsc, Vitest, build, bundle budget | 1.0 min |
-| `web-e2e` | Release migration command, Playwright and axe in both themes | 5.0 min |
-| `infrastructure` | Terraform, script tests, proxy chain, provisioning, backup and restore, drift | 3.1 min |
-| `windows-scripts` | Script parsing and tests on Windows (folded in from the former `windows-scripts.yml`) | 2.0 min (billed at 2×) |
-| `CI status` | Aggregate verdict | new |
+| Job | Checks |
+|---|---|
+| `changes` | Classifies the changed files, writes the plan to the job summary |
+| `architecture` | `task check:architecture`: file-size ratchet, frontend imports, public surface and unused .NET dependencies, duplicates, image pins |
+| `docs` | Relative Markdown links resolve to tracked files (`scripts/ci/docs.ts`) |
+| `workflows` | `task test:ci`: actionlint, plus tests of the change detection, the status decision and the workflow wiring |
+| `dotnet` | Locked restore with NuGet audit, Release build with warnings as errors, `dotnet format`, architecture, host and PostgreSQL integration and security tests; builds, scans (Grype) and inventories (SPDX) the backend image |
+| `web` | Oxfmt, ESLint, `tsc`, unit tests, production SSR build, bundle budget, SSR smoke test; builds, scans and inventories the web image (`web.yml`) |
+| `contracts` | Buf lint and build, `buf generate`, and no drift in `packages/api-client/src/gen` |
+| `supply-chain` | NuGet packages with known vulnerabilities, direct and transitive (`bun scripts/ci/nuget-audit.ts`, `task verify:deps`); also weekly |
+| `keycloak-theme` | Theme lint and tests, the theme JAR inside the Keycloak image, image scan and SBOM |
+| `web-e2e` | `web-e2e.yml`: builds the backend, web and Keycloak images with `candidate.ps1 build`, starts the candidate stack (server, worker, web, Keycloak, PostgreSQL, Garage, Mailpit, Caddy) with state and synthetic secrets under `$RUNNER_TEMP`, applies the migrations with the release migration command, bootstraps `e2e.admin` with a random password (masked, passed on standard input), and runs Playwright with axe (WCAG 2.1 AA) in the fixed light appearance (`scripts/ci/e2e.sh`). Keycloak requires a password update at first sign-in; `auth.setup.ts` sets the same password. On failure it prints the service logs and keeps screenshots and `error-context.md` only, never traces |
+| `infrastructure` | Terraform, script tests, proxy chain, provisioning, backup and restore, drift |
+| `windows-scripts` | Script parsing and tests on Windows (billed at 2×) |
+| `CI status` | Aggregate verdict |
 
-The long shell steps moved from the workflow into `scripts/ci/*.sh` unchanged,
-which keeps `ci.yml` under the workflow size threshold. Because they live
-under `scripts/ci/`, changing one of them runs the full pipeline.
+The long shell steps live in `scripts/ci/*.sh`, which keeps `ci.yml` under the
+workflow size threshold. Because they live under `scripts/ci/`, changing one
+of them runs the full pipeline.
 
 ## Branch protection
 
@@ -123,29 +138,9 @@ rule is separate and unchanged.
   `contains(fromJSON(needs.changes.outputs.jobs), '<id>')`, and add it to the
   `status` job's `needs`. `workflow.test.ts` checks all three.
 
-## Cost before and after
+## Cost
 
-Measured job durations are the means of the 8 most recent successful CI runs
-before this change (2026-12-13, warm caches; runs 49105108919 to 49111046100).
-"Billed" rounds each job up to a whole minute, as GitHub does for private
-repositories. Windows minutes count double. The small Bun-only jobs (changes,
-architecture, docs, workflows, status) are estimated at 0.3 min each, which
-bills as 1 minute. Replace these estimates with measured values once the
-first selective runs exist.
-
-| Pull request changes | Before: jobs | Before: runner min / billed | After: jobs | After: runner min / billed | Wall clock before → after |
-|---|---|---|---|---|---|
-| Documentation only | 5 | 13.6 / 17 | changes, docs, status | ~0.9 / 3 | 5.0 → ~0.9 min |
-| Frontend only | 5 | 13.6 / 17 | + architecture, contracts-and-web, web-e2e | ~6.9 / 10 | 5.0 → ~5.6 min |
-| Backend only | 5 | 13.6 / 17 | + architecture, rust, web-e2e | ~10.0 / 14 | 5.0 → ~5.6 min |
-| Operator scripts | 5 + Windows | 15.6 / 21 | + architecture, infrastructure, windows-scripts | ~6.0 / 11 | 5.0 → ~3.7 min |
-| Release workflow only | 5 | 13.6 / 17 | + architecture, workflows | ~1.2 / 4 | 5.0 → ~0.9 min |
-| Push to `main` (full) | 5 | 13.6 / 17 | all except Windows | ~15.1 / 22 | 5.0 → ~5.6 min |
-
-Selective runs save 26–93 % of runner minutes on pull requests: backend
-changes save the least, because `web-e2e` still runs. Full runs cost about
-1.5 runner minutes (5 billed) more than before. That pays for the change
-detection, the aggregate status and the new checks: image pins, Markdown
-links and actionlint. The wall clock of a run that reaches the browser suite
-grows by about 0.6 min, because change detection runs before it and the
-status job after it.
+The duration and billing figures measured when change detection was
+introduced (2026-12-13) describe the Rust pipeline; they are in history at
+`213da57:docs/infrastructure/ci-pipeline.md`. Re-measure from the first
+successful runs of the .NET and Angular pipeline before quoting costs.

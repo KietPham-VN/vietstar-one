@@ -4,8 +4,8 @@ Status of every legacy behaviour in the .NET 11 / Keycloak / Angular 22 candidat
 Statuses: **covered** (a test proves it), **partial** (part of the assertion is proven; the rest is named),
 **replaced** (an intentional difference, recorded in the migration plan), **open** (no evidence yet).
 Paths: `I` = `tests/Vietstar.Identity.Tests`, `C` = `tests/Vietstar.Catalog.Tests`, `F` = `tests/Vietstar.Foundation.Tests`,
-`O` = `tests/Vietstar.Outbox.Tests`, `K` = `tests/Vietstar.Foundation.Tests/Kernel`, `E2E` = `apps/web-ng/e2e`,
-`W` = `apps/web-ng/src/app`. Real Keycloak means the pinned Keycloak 26.8.2 container (`I/Harness/KeycloakServer.cs`) or
+`O` = `tests/Vietstar.Outbox.Tests`, `K` = `tests/Vietstar.Foundation.Tests/Kernel`, `E2E` = `apps/web/e2e`,
+`W` = `apps/web/src/app`. Real Keycloak means the pinned Keycloak 26.8.2 container (`I/Harness/KeycloakServer.cs`) or
 the candidate stack (E2E).
 
 ## 1. Identity and Keycloak: mandatory security and integration tests
@@ -76,9 +76,9 @@ of the rest through the UI.
 | 404 + noindex for unknown pages and products | Angular SSR | `ssr-smoke.ts` | covered |
 | Staff pages noindex | `X-Robots-Tag` (`app.routes.server.ts`) | `ssr-smoke.ts` | covered |
 | `/api/site/page` (the Rust server's page data for its own renderer) | not needed: Angular SSR calls the public RPCs | — | replaced |
-| Document Content-Security-Policy | `apps/web-ng/src/csp.ts` (per-document SHA-256 of inline scripts, as the Rust server did; `X-Frame-Options: DENY`) | `ssr-smoke.ts`; `E2E/content-security-policy.spec.ts` (no violation on public and staff pages) | covered |
-| Trailing-slash 301 | `apps/web-ng/src/server.ts` (query kept; leading slashes collapse, never off-site) | `ssr-smoke.ts` | covered |
-| Build-file caching | `apps/web-ng/src/server.ts` (hashed files a year, immutable; others an hour; a missing build file is a plain 404) | `ssr-smoke.ts` | covered |
+| Document Content-Security-Policy | `apps/web/src/csp.ts` (per-document SHA-256 of inline scripts, as the Rust server did; `X-Frame-Options: DENY`) | `ssr-smoke.ts`; `E2E/content-security-policy.spec.ts` (no violation on public and staff pages) | covered |
+| Trailing-slash 301 | `apps/web/src/server.ts` (query kept; leading slashes collapse, never off-site) | `ssr-smoke.ts` | covered |
+| Build-file caching | `apps/web/src/server.ts` (hashed files a year, immutable; others an hour; a missing build file is a plain 404) | `ssr-smoke.ts` | covered |
 
 ## 4. Legacy Rust tests (156)
 
@@ -100,11 +100,11 @@ tests keep the Rust names (PascalCase in identity) and assertions; the outbox an
 Every React route has an Angular route (`W/app.routes.ts`, `W/features/site/site.routes.ts`, `W/staff.routes.ts`);
 the credential pages (`/login` form, `/forgot-password`, `/reset-password`, `/activate`) are Keycloak theme pages
 (`apps/keycloak-theme/src/login/pages`). 117 of 135 React unit tests are ported, 18 dropped with a reason
-(`apps/web-ng/README.md`); the Playwright specs are ported to Keycloak sign-in and extended.
+(`apps/web/README.md`); the Playwright specs are ported to Keycloak sign-in and extended.
 
 | Check | Evidence | Status |
 | --- | --- | --- |
-| Strict templates, zoneless, AOT | `apps/web-ng/tsconfig.json`; `W/app.config.ts` (`provideZonelessChangeDetection`) | covered |
+| Strict templates, zoneless, AOT | `apps/web/tsconfig.json`; `W/app.config.ts` (`provideZonelessChangeDetection`) | covered |
 | Forms | Signal Forms for submitted forms (`W/shared/ui/signal-forms-zorro.spec.ts`); filters use `[ngModel]` | covered |
 | SSR and hydration | `ssr-smoke.ts`, `W/core/query.spec.ts`, `E2E/website-first-paint.spec.ts` | covered |
 | CSP compatibility | `E2E/content-security-policy.spec.ts` | covered |
@@ -115,7 +115,7 @@ the credential pages (`/login` form, `/forgot-password`, `/reset-password`, `/ac
 | Keyset pagination, server-side filtering | `W/list-pagination.spec.ts`, `W/core/forms/cursor-pages.ts` | covered (no list had server-side sorting in the legacy app either) |
 | Design tokens | `packages/design-tokens/src/generate.test.ts` (sync, radius, flat colours, AA contrast) | covered |
 | No FOUC | `E2E/website-first-paint.spec.ts`, `fixed-appearance.spec.ts` | covered |
-| Bundle budget, code splitting | `apps/web-ng/scripts/check-bundle.ts` (212,000 B gzip initial; no staff or NG-ZORRO code in public JS) | covered |
+| Bundle budget, code splitting | `apps/web/scripts/check-bundle.ts` (212,000 B gzip initial; no staff or NG-ZORRO code in public JS) | covered |
 | Native select styling | `E2E/native-select.spec.ts` | covered |
 
 ## 6. Open items

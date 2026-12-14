@@ -1,5 +1,5 @@
 <Project>
-  <!-- Shared settings for every .NET project. See docs/architecture/dotnet-solution.md. -->
+  <!-- Shared settings for every .NET project. See docs/adr/0007-dotnet-and-angular-stack.md and docs/architecture/technology-stack.md. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
