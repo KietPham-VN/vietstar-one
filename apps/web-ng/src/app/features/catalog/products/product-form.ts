@@ -28,9 +28,10 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
           <vs-form-field label="Tên sản phẩm" for="product-name" [required]="true" [error]="err.name()">
             <input
               nz-input
+              #nameInput
               id="product-name"
               [formField]="model.name"
-              (input)="nameChanged()"
+              (input)="nameChanged(nameInput.value)"
               [attr.aria-invalid]="!!err.name()"
               [attr.aria-describedby]="describedBy('product-name', err.name())"
             />
@@ -248,8 +249,12 @@ export class ProductForm {
     })
   }
 
-  protected nameChanged(): void {
-    if (!this.slugEdited) this.values.update((value) => ({ ...value, slug: slugify(value.name) }))
+  /**
+   * Suggests the slug from the name the field shows now: this listener can run before the form field
+   * writes the model, so the model may still hold the previous name.
+   */
+  protected nameChanged(name: string): void {
+    if (!this.slugEdited) this.values.update((value) => ({ ...value, slug: slugify(name) }))
   }
 
   protected addSpec(): void {
