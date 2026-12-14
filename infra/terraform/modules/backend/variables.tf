@@ -10,6 +10,11 @@ variable "labels" {
   type = map(string)
 }
 
+variable "pod_container" {
+  description = "ID of the pause container whose network namespace the server joins (it holds the server's fixed address)."
+  type        = string
+}
+
 variable "image" {
   description = "Backend image reference: a digest (repo@sha256:...), an immutable commit tag or a local build tag. Never `latest`."
   type        = string
@@ -68,7 +73,9 @@ variable "provisioner_client_id" {
 }
 
 variable "s3_endpoint" {
-  type = string
+  description = "Garage S3 in the pod, e.g. http://127.0.0.1:3900 (plain HTTP is accepted on loopback only)."
+  type        = string
+  default     = "http://127.0.0.1:3900"
 }
 
 variable "s3_bucket" {

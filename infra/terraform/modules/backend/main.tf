@@ -67,7 +67,10 @@ resource "docker_container" "server" {
   stop_timeout = 35
   wait         = true
   wait_timeout = 90
-  network_mode = var.network_name
+  # The pod's network namespace (as in DEMO): the pod holds the server's fixed
+  # address, and Garage in the same pod answers S3 on loopback, the only place
+  # the server accepts plain HTTP for object storage.
+  network_mode = "container:${var.pod_container}"
 
   user      = local.hardening.user
   read_only = true
@@ -86,11 +89,6 @@ resource "docker_container" "server" {
 
   lifecycle {
     replace_triggered_by = [terraform_data.secret_mounts]
-  }
-
-  networks_advanced {
-    name    = var.network_name
-    aliases = ["server"]
   }
 
   healthcheck {

@@ -8,8 +8,8 @@ param(
     [string] $Container,
     [string] $DockerContext,
     [uri] $Endpoint,
-    # Ownership label the container must carry: local (development) or demo.
-    [ValidateSet('local', 'demo')]
+    # Ownership label the container must carry: local (development), demo or candidate.
+    [ValidateSet('local', 'demo', 'candidate')]
     [string] $Environment = 'local'
 )
 

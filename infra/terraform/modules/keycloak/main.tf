@@ -11,7 +11,7 @@ resource "docker_image" "keycloak" {
 
 # Docker cannot change the mounts of an existing container.
 resource "terraform_data" "secret_mount" {
-  input = var.secret_directory
+  input = [var.secret_directory, var.realm_directory]
 }
 
 resource "docker_container" "keycloak" {
@@ -24,13 +24,27 @@ resource "docker_container" "keycloak" {
   memory_swap  = var.memory
   cpus         = var.cpus
   stop_timeout = 30
-  network_mode = var.network_name
+  # "bridge" with the network in networks_advanced: with the network itself as
+  # network_mode the provider silently drops the alias the edge and the backend use.
+  network_mode = "bridge"
 
   user = "1000:0"
   capabilities { drop = ["ALL"] }
   security_opts = ["no-new-privileges:true"]
 
-  command = ["--config-file=/run/secrets/keycloak.conf", "start", "--optimized"]
+  command = concat(
+    ["--config-file=/run/secrets/keycloak.conf", "start", "--optimized"],
+    # Imported legacy Argon2id hashes keep their parameters: with Keycloak's
+    # defaults every imported account would be rehashed at its next sign-in.
+    [
+      "--spi-password-hashing--argon2--memory=19456",
+      "--spi-password-hashing--argon2--iterations=2",
+      "--spi-password-hashing--argon2--parallelism=1",
+    ],
+    # Creates the realm from the rendered realm-as-code file when it does not
+    # exist yet; an existing realm is never overwritten.
+    var.realm_directory == null ? [] : ["--import-realm"],
+  )
 
   env = [
     "KC_HOSTNAME=${var.public_url}/auth",
@@ -53,6 +67,17 @@ resource "docker_container" "keycloak" {
     source    = var.secret_directory
     target    = "/run/secrets"
     read_only = true
+  }
+
+  # The rendered realm holds client secrets: an owner-only directory, read-only.
+  dynamic "mounts" {
+    for_each = var.realm_directory == null ? [] : [var.realm_directory]
+    content {
+      type      = "bind"
+      source    = mounts.value
+      target    = "/opt/keycloak/data/import"
+      read_only = true
+    }
   }
 
   lifecycle {

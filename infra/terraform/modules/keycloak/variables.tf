@@ -76,3 +76,10 @@ variable "cpus" {
   type    = string
   default = "1.5"
 }
+
+variable "realm_directory" {
+  description = "Owner-only host directory with the rendered realm file (client secrets inside), imported when the realm does not exist. Null: no import."
+  type        = string
+  default     = null
+}
+

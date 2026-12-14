@@ -8,6 +8,7 @@ includes:
   graph: ./infra/tasks/graph.yml
   secrets: ./infra/tasks/secrets.yml
   theme: ./infra/tasks/theme.yml
+  candidate: ./infra/tasks/candidate.yml
 
 tasks:
   default:

@@ -1,0 +1,47 @@
+version: "3"
+
+# The Phase 05.6 migration candidate (infra/terraform/environments/candidate):
+# .NET backend, Angular renderer and Keycloak on an isolated stack with
+# synthetic credentials, at https://localhost:18443. It shares nothing with
+# DEV or DEMO. See docs/deployment/candidate.md.
+
+tasks:
+  build:
+    desc: Build the backend, web and Keycloak images of the candidate from this checkout
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 build
+
+  up:
+    desc: Create or converge the candidate stack (migrations included)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 up
+
+  status:
+    desc: List the candidate's containers
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 status
+
+  logs:
+    desc: "Show one service's recent log (task candidate:logs -- -Service server)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 logs {{.CLI_ARGS}}
+
+  stop:
+    desc: Stop the candidate's containers (volumes stay)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 stop
+
+  start:
+    desc: Start the stopped candidate and wait until it is healthy
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 start
+
+  bootstrap-admin:
+    desc: "Create the first administrator; pipe the temporary password (task candidate:bootstrap-admin -- -Username a -Email a@example.test)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 bootstrap-admin {{.CLI_ARGS}}
+
+  remove:
+    desc: "Delete the candidate's containers, volumes, network and state (task candidate:remove -- -Confirm)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 remove {{.CLI_ARGS}}

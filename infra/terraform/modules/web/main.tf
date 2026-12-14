@@ -16,7 +16,9 @@ resource "docker_container" "web" {
   memory_swap  = var.memory
   cpus         = var.cpus
   stop_timeout = 15
-  network_mode = var.network_name
+  # "bridge" with the network in networks_advanced: with the network itself as
+  # network_mode the provider silently drops the alias the edge and the backend use.
+  network_mode = "bridge"
 
   # Hardening: nothing in the image is writable, no Linux capabilities.
   user      = "65532:65532"
