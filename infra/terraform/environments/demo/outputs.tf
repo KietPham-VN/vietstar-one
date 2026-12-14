@@ -4,8 +4,10 @@ output "containers" {
     postgres = module.postgres.container_name
     pod      = docker_container.pod.name
     garage   = module.garage.container_name
-    server   = module.application.server_container
-    worker   = module.application.worker_container
+    keycloak = module.keycloak.container_name
+    server   = module.backend.server_container_name
+    worker   = module.backend.worker_container_name
+    web      = module.web.container_name
     caddy    = module.caddy.container_name
   }
 }
@@ -31,8 +33,8 @@ output "public_url" {
   value = var.public_url
 }
 
-output "image" {
-  value = module.application.image
+output "images" {
+  value = var.images
 }
 
 output "postgres" {
@@ -49,4 +51,8 @@ output "garage" {
     bucket = module.garage.bucket
     region = module.garage.region
   }
+}
+
+output "release" {
+  value = var.release
 }

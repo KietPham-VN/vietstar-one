@@ -11,12 +11,12 @@ Each verified commit on `main` publishes three images to GHCR, built from
 | web | `docker/web.Dockerfile` | The Angular SSR server bundle on distroless Node.js, without `node_modules` |
 | keycloak | `docker/keycloak.Dockerfile` | Keycloak 26.8.2, optimized (`kc.sh build`), with the Vietstar sign-in theme JAR |
 
-DEMO does not run these images yet: it keeps running the published Rust
-release image (`ghcr.io/kietpham-vn/vietstar-one`, built from the root
-`Dockerfile` at `213da57` and earlier) by digest until the owner-approved
-[cutover](cutover.md). `task demo:deploy`, `demo:rollback` and the other
-`demo:*` tasks keep working for that published digest; nothing in this
-repository builds the Rust image any more.
+DEMO runs these images as one release: `task demo:deploy -- -Image
+ghcr.io/kietpham-vn/vietstar-one:sha-<commit>` pulls
+`ghcr.io/kietpham-vn/vietstar-one-{backend,web,keycloak}:sha-<commit>` and
+pins each by its digest ([DEMO runbook](demo.md), [cutover](cutover.md)). The
+Rust release image (`ghcr.io/kietpham-vn/vietstar-one`, `213da57` and
+earlier) is no longer deployed or built.
 
 ## How an image is published
 
@@ -40,8 +40,8 @@ repository builds the Rust image any more.
 To republish a verified commit, run the workflow manually (**Run workflow**)
 with its full SHA.
 
-There is no `latest` tag. Deploy by digest. Tags are immutable by
-convention: a tag is never pushed twice for different content.
+There is no `latest` tag. DEMO records and deploys the digests. Tags are
+immutable by convention: a tag is never pushed twice for different content.
 
 ## Building locally
 
@@ -50,7 +50,10 @@ task candidate:build
 ```
 
 This builds `vietstar-candidate-{backend,web,keycloak}:local-<commit>[-dirty]`
-for the [candidate stack](candidate.md); local tags are never pulled or pushed.
+for the [candidate stack](candidate.md). `task demo:image-build` builds the
+same images as `vietstar-one-{backend,web,keycloak}:local-<commit>` for a
+DEMO instance (`-Image vietstar-one:local-<commit>`). Local tags are never
+pulled or pushed.
 
 ## Runtime properties
 

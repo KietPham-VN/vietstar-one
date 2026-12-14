@@ -132,6 +132,15 @@ function Get-ChangedSecretNames($Left, $Right, [string] $Environment) {
     }
 }
 
+# Names whose value the file already holds and Doppler changes: a rotation.
+# A setting the file does not hold yet (a newly managed name) is an addition.
+function Get-RotatedSecretNames($Current, $Values, [string] $Environment) {
+    foreach ($definition in Get-SecretDefinitions $Environment) {
+        $held = [string] (Get-SecretValue $Current $definition.key)
+        if ($held -and $held -cne [string] (Get-SecretValue $Values $definition.key)) { $definition.name }
+    }
+}
+
 # Strings stay strings: a value shaped like a date is not converted.
 function Read-SecretFile([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable -DateKind String }
 
@@ -182,8 +191,9 @@ function Sync-SecretTarget($Target, [switch] $AcceptChanges) {
         Write-Host "$($Target.Name): $($Target.File) matches Doppler config '$($Target.Config)'; nothing to write."
         return
     }
-    if ($current -and -not $AcceptChanges) {
-        throw "Doppler config '$($Target.Config)' differs from $($Target.File) for $($changed -join ', '). Nothing was written. A changed value is a rotation (docs/security/secrets-management.md, Rotation); rerun with -AcceptChanges only as part of one."
+    $rotated = @(if ($current) { Get-RotatedSecretNames $current $values $Target.Environment })
+    if ($rotated.Count -and -not $AcceptChanges) {
+        throw "Doppler config '$($Target.Config)' differs from $($Target.File) for $($rotated -join ', '). Nothing was written. A changed value is a rotation (docs/security/secrets-management.md, Rotation); rerun with -AcceptChanges only as part of one."
     }
     $merged = if ($current) { $current } else { [ordered] @{} }
     foreach ($definition in Get-SecretDefinitions $Target.Environment) {

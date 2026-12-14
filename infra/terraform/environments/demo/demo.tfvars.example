@@ -7,6 +7,11 @@
   "http_port": 18090,
   "public_url": "https://<device>.<tailnet>.ts.net",
   "noindex": true,
-  "image": "ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>",
+  "release": "ghcr.io/kietpham-vn/vietstar-one:sha-<commit>",
+  "images": {
+    "backend": "ghcr.io/kietpham-vn/vietstar-one-backend@sha256:<digest>",
+    "web": "ghcr.io/kietpham-vn/vietstar-one-web@sha256:<digest>",
+    "keycloak": "ghcr.io/kietpham-vn/vietstar-one-keycloak@sha256:<digest>"
+  },
   "smtp": null
 }

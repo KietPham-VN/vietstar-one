@@ -1,9 +1,9 @@
 # Cutover runbook: DEMO from Rust/React to .NET/Angular/Keycloak
 
-Nothing here has been run on DEMO. Every step that changes DEMO, its accounts or its credentials needs the owner's
-explicit approval, given for the cutover itself; merging the migration branch does not change DEMO. Until the
-cutover, DEMO keeps running the published Rust release images by digest (`environments/demo`, `task demo:*`), and
-`task demo:rollback` keeps working for them.
+Every step that changes DEMO, its accounts or its credentials needs the owner's explicit approval, given for the
+cutover itself; merging the migration branch does not change DEMO. `environments/demo` and `task demo:*` now describe
+the new stack (three release images, Keycloak, its database on the same PostgreSQL); the Rust stack they replaced is
+in the history before the cutover pull request.
 
 ## Decisions the owner makes first
 
@@ -32,15 +32,37 @@ cutover, DEMO keeps running the published Rust release images by digest (`enviro
 - **Keycloak administration:** no master-realm administrator (the default).
 - **Go ahead:** after the performance work and the PostgreSQL change, through the cutover pull request below.
 
-## Prepared change, not yet written
+### Decided on 2026-12-15, later: a fresh DEMO
 
-`environments/demo` still describes the Rust stack (`modules/application`). The cutover change switches it to the
-modules the candidate uses (`modules/backend`, `modules/web`, `modules/keycloak`, the `keycloak` database and role on
-the same PostgreSQL, and the candidate's Caddy routes), with DEMO's names, network, volumes and Tailscale Serve front
-kept. It is written and reviewed as its own pull request once the decisions above are made, then applied by the one
-Terraform operator for DEMO's state. `environments/candidate` is the tested template.
+DEMO `default` was found without containers or volumes (the last deploy was 2026-12-13 15:44 UTC; the latest backup
+is that deploy's `pre-deploy` backup). The owner decided not to restore it: the new stack starts on an **empty**
+DEMO. That makes the data steps below moot (no adoption of the SQLx migrations, no `reconcile-keycloak`, no
+PostgreSQL upgrade: the new DEMO starts on 18.7), and the old backups stay where they are.
 
-## Procedure
+## The change
+
+`environments/demo` uses the modules the candidate uses (`modules/backend`, `modules/web`, `modules/keycloak`, the
+`keycloak` database and role on the same PostgreSQL, the candidate's Caddy routes) with DEMO's names, network,
+volumes and Tailscale Serve front kept. `demo.ps1` deploys a release of three images (`-Image <repo>:sha-<commit>`,
+pinned by digest, or `<repo>:local-<commit>` from `task demo:image-build`), writes the Keycloak configuration, the
+rendered realm and every container's credential files, runs the .NET `vietstar-admin`, and backs up Keycloak's
+database with the application's. Tested end to end on the verification instance (deploy, smoke, bootstrap-admin,
+backup, restore-verify, restore, restart, a converged plan).
+
+## Procedure on an empty DEMO
+
+1. **Credentials.** The owner adds `KEYCLOAK_DB_PASSWORD`, `OIDC_CLIENT_SECRET`, `KEYCLOAK_PROVISIONER_SECRET` and
+   `DATA_PROTECTION_KEY` to Doppler `stg`; then `task secrets:sync -- -Environment demo` (names only; nothing is
+   written while one is missing).
+2. **Settings.** `task demo:init` (keeps the public URL, port and subnet; drops the Rust image setting).
+3. **Deploy.** `task demo:deploy -- -Image <release>`: provisions everything, migrates the empty database, starts
+   Keycloak with the realm import and runs the smoke test.
+4. **Administrator.** `task demo:bootstrap-admin -- -Username <name> -Email <address>` (a set-password email, or
+   `-PasswordStdin` with a temporary password).
+5. **Verify.** Sign in through Tailscale (`https://<device>.<tailnet>.ts.net`, the existing Serve mapping); open the
+   storefront; create a product and upload a photograph; sign out and back in.
+
+## Procedure with data (not used on 2026-12-15)
 
 1. **Backup.** `task demo:backup`, then `task demo:restore-verify -- -Path <backup>`. Keep the backup until the new
    stack has run for a week.

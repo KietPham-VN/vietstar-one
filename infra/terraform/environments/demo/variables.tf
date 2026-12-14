@@ -61,9 +61,13 @@ variable "noindex" {
   default     = true
 }
 
-variable "image" {
-  description = "Release image: repo@sha256:<digest> (preferred), repo:sha-<commit>, or a local build repo:local-<name>."
-  type        = string
+variable "images" {
+  description = "The release's three images (demo.ps1 resolves them to digests): repo-<name>@sha256:<digest>, or local builds repo-<name>:local-<tag>."
+  type = object({
+    backend  = string
+    web      = string
+    keycloak = string
+  })
 }
 
 variable "postgres_database" {
@@ -77,7 +81,7 @@ variable "postgres_user" {
 }
 
 variable "smtp" {
-  description = "Sender of activation and reset email, or null (email disabled). The relay URL reaches the server as a mounted file, not through Terraform; a url attribute in the settings file is ignored."
+  description = "Sender of Keycloak's email (activation, password reset), or null (email disabled). demo.ps1 writes it with the relay URL into the realm file; Terraform does not use it."
   type = object({
     url  = optional(string)
     from = string
@@ -92,11 +96,13 @@ variable "secret_directories" {
     garage   = string
     server   = string
     worker   = string
+    keycloak = string
+    realm    = string
   })
 }
 
 variable "test_mailbox_port" {
-  description = "Verification instances only: loopback port of a private test mailbox."
+  description = "Verification instances only: loopback port of a private test mailbox's web UI (its SMTP port is the next one). Keycloak sends its email there."
   type        = number
   default     = null
 }
@@ -138,7 +144,18 @@ variable "server_memory" {
 
 variable "worker_memory" {
   type    = number
-  default = 128
+  default = 192
+}
+
+variable "keycloak_memory" {
+  description = "MiB. The tested configuration (peak 588 MiB under concurrent sign-ins); not lowered (docs/plans/phase-05.6-benchmarks.md)."
+  type        = number
+  default     = 768
+}
+
+variable "web_memory" {
+  type    = number
+  default = 256
 }
 
 variable "postgres_image" {
@@ -146,4 +163,10 @@ variable "postgres_image" {
   type        = string
   default     = null
   nullable    = true
+}
+
+variable "release" {
+  description = "The release the images come from, as deployed (repo:sha-<commit> or repo:local-<tag>); recorded by demo.ps1 for status and history."
+  type        = string
+  default     = null
 }
