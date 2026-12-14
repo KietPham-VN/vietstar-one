@@ -16,7 +16,7 @@ namespace Vietstar.Server.Identity;
 /// <c>GET /api/auth/change-password</c> and <c>POST /api/auth/backchannel-logout</c> (the callback belongs to the
 /// OpenID Connect handler). Every response is <c>no-store</c>.
 /// </summary>
-internal static class AuthEndpoints
+internal static partial class AuthEndpoints
 {
     public const string KeycloakActionItem = "vietstar.kc_action";
 
@@ -36,13 +36,49 @@ internal static class AuthEndpoints
         app.MapPost("/api/auth/backchannel-logout", (HttpContext http, BackchannelLogout logout) => logout.HandleAsync(http)).DisableAntiforgery();
     }
 
-    private static IResult Login(HttpContext http, string? returnUrl)
+    /// <summary>Where a sign-in goes when Keycloak cannot be reached: the page explains it instead of a 500.</summary>
+    public const string ProviderUnavailablePage = "/login?error=provider_unavailable";
+
+    private static Task Login(HttpContext http, string? returnUrl, ILoggerFactory loggers) =>
+        ChallengeAsync(http, new AuthenticationProperties { RedirectUri = ReturnUrl.Safe(returnUrl) }, loggers);
+
+    /// <summary>
+    /// Starts the OIDC challenge here rather than through a result, so that a Keycloak that cannot be reached (its
+    /// discovery document or the pushed authorization request) sends the browser to an explanation. Staff access
+    /// stays closed; nothing falls back to another way in.
+    /// </summary>
+    private static async Task ChallengeAsync(HttpContext http, AuthenticationProperties properties, ILoggerFactory loggers)
     {
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Challenge(new AuthenticationProperties { RedirectUri = ReturnUrl.Safe(returnUrl) }, [IdentityServer.Scheme]);
+        try
+        {
+            await http.ChallengeAsync(IdentityServer.Scheme, properties).ConfigureAwait(false);
+        }
+        catch (Exception error) when (!http.Response.HasStarted && ProviderUnreachable(error))
+        {
+            LogProviderUnreachable(loggers.CreateLogger(typeof(AuthEndpoints).FullName!), error.GetType().Name);
+            http.Response.Clear();
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Redirect(ProviderUnavailablePage);
+        }
     }
 
-    private static async Task<IResult> ChangePasswordAsync(HttpContext http, string? returnUrl, WebSecurity web, ISessionAuthenticator sessions)
+    private static bool ProviderUnreachable(Exception error)
+    {
+        for (Exception? e = error; e is not null; e = e.InnerException)
+        {
+            if (e is HttpRequestException or IOException or TimeoutException or TaskCanceledException)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "sign-in not started: identity provider unreachable ({Error})")]
+    private static partial void LogProviderUnreachable(ILogger logger, string error);
+
+    private static async Task<IResult> ChangePasswordAsync(HttpContext http, string? returnUrl, WebSecurity web, ISessionAuthenticator sessions, ILoggerFactory loggers)
     {
         http.Response.Headers.CacheControl = "no-store";
         if (await SessionOfAsync(http, web, sessions).ConfigureAwait(false) is null)
@@ -51,7 +87,12 @@ internal static class AuthEndpoints
         }
         var properties = new AuthenticationProperties { RedirectUri = ReturnUrl.Safe(returnUrl) };
         properties.Items[KeycloakActionItem] = "UPDATE_PASSWORD";
-        return Results.Challenge(properties, [IdentityServer.Scheme]);
+        return new ChallengeResult(properties, loggers);
+    }
+
+    private sealed class ChallengeResult(AuthenticationProperties properties, ILoggerFactory loggers) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext) => ChallengeAsync(httpContext, properties, loggers);
     }
 
     /// <summary>

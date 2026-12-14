@@ -102,6 +102,15 @@ describe('sign-out landing and refused accounts', () => {
     })
     expect(app.assigned).toEqual([])
   })
+
+  it('explains an unreachable sign-in service without retrying, even with a pending sign-in', async () => {
+    sessionStorage.setItem('vietstar.pending-sign-in', JSON.stringify({ target: '/profile', startedAt: Date.now(), retried: false }))
+    const app = await renderApp('/login?error=provider_unavailable', signedOut)
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Dịch vụ đăng nhập tạm thời gián đoạn')).toBe(true)
+    })
+    expect(app.assigned).toEqual([])
+  })
 })
 
 describe('landing after a concurrent sign-in', () => {

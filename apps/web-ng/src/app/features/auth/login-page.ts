@@ -18,11 +18,17 @@ import { SessionExpiredBanner } from '../../shared/ui/states'
  * `/login?error=sign_in_failed` is where the server sends a refused callback:
  * the tab signs in once more for its own target (see pending-sign-in.ts), and
  * after a second refusal it stops and offers a link instead of looping.
+ * `/login?error=provider_unavailable` means Keycloak could not be reached:
+ * retrying at once would fail the same way, so the page explains and waits.
  */
 const SIGNED_OUT_STATE = 'signed-out'
 const SIGN_IN_FAILED = {
   title: 'Không thể hoàn tất đăng nhập',
   text: 'Yêu cầu đăng nhập đã hết hạn hoặc đã được dùng. Vui lòng đăng nhập lại.',
+}
+const PROVIDER_UNAVAILABLE = {
+  title: 'Dịch vụ đăng nhập tạm thời gián đoạn',
+  text: 'Không thể kết nối tới dịch vụ đăng nhập. Vui lòng thử lại sau ít phút.',
 }
 const ACCOUNT_UNAVAILABLE = {
   title: 'Tài khoản không thể đăng nhập',
@@ -96,6 +102,7 @@ export class LoginPage {
       queueMicrotask(() => {
         const error = optionalString(this.error())
         if (error === 'account_unavailable') this.failure.set(ACCOUNT_UNAVAILABLE)
+        else if (error === 'provider_unavailable') this.failure.set(PROVIDER_UNAVAILABLE)
         else if (error !== undefined) {
           if (!auth.retrySignIn()) this.failure.set(SIGN_IN_FAILED)
         } else if (optionalString(this.state()) === SIGNED_OUT_STATE) {

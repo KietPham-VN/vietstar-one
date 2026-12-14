@@ -46,4 +46,15 @@ public sealed class AuthenticationPipelineTests
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Web)
             .GetCurrentUserAsync(new GetCurrentUserRequest(), Headers(("origin", h.Origin)), cancellationToken: Ct)));
     }
+
+    [Fact]
+    public async Task Sign_in_while_keycloak_is_unreachable_is_explained_not_a_server_error()
+    {
+        await using var h = await IdentityHost.StartAsync(null, UnreachableKeycloak, Ct, listen: true);
+        using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
+        using var login = await http.GetAsync(new Uri(h.PublicUrl, "/api/auth/login?returnUrl=%2Fprofile"), Ct);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal("/login?error=provider_unavailable", login.Headers.Location!.OriginalString);
+        Assert.Equal("no-store", login.Headers.CacheControl?.ToString());
+    }
 }
