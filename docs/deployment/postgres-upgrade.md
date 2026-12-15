@@ -26,7 +26,8 @@ backup afterwards). The candidate refuses `task candidate:up` while it runs anot
 ## DEMO
 
 The owner decides when; nothing here runs on its own. On 2026-12-15 the owner approved 18.7 as its own change,
-before the cutover (`docs/deployment/cutover.md`).
+before the cutover (`docs/deployment/cutover.md`). DEMO then started empty on 18.7 at the cutover, so this upgrade
+was not needed there; the procedure stays for a DEMO that holds data on an older major version.
 
 ```powershell
 task demo:postgres-upgrade -- -ConfirmUpgrade

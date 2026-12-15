@@ -71,8 +71,10 @@ task iam:reconcile-keycloak
 
 provisions every business account that has no Keycloak account and reports
 Keycloak accounts that no business account owns. `--import-legacy-passwords`
-keeps the Rust release's password hashes for active accounts and runs only at
-an owner-approved [cutover](../deployment/cutover.md).
+keeps the Rust release's password hashes for active accounts. It was not used:
+the [cutover](../deployment/cutover.md) reset accounts and started DEMO empty.
+It stays, with the legacy credential tables, until the owner closes the Rust
+rollback window.
 
 ## Permission catalog
 
@@ -110,7 +112,7 @@ mount); production refuses them as plain environment variables. See
 Mail (account activation and password reset) is sent by Keycloak with the
 realm's SMTP settings (`infra/keycloak/realm/vietstar.json`; the candidate
 stack delivers to its Mailpit), not by the application. [E-mail](../deployment/smtp.md)
-describes the published Rust release that DEMO runs until the cutover.
+describes DEMO's relay settings.
 Never configure Mailpit as a production mail provider.
 
 ## Maintenance

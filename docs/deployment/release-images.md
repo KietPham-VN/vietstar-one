@@ -16,7 +16,9 @@ ghcr.io/kietpham-vn/vietstar-one:sha-<commit>` pulls
 `ghcr.io/kietpham-vn/vietstar-one-{backend,web,keycloak}:sha-<commit>` and
 pins each by its digest ([DEMO runbook](demo.md), [cutover](cutover.md)). The
 Rust release image (`ghcr.io/kietpham-vn/vietstar-one`, `213da57` and
-earlier) is no longer deployed or built.
+earlier) is no longer deployed or built. DEMO currently runs images built
+locally with `task demo:image-build` (`<repo>:local-<commit>`); moving it to
+the published digests needs the owner's approval.
 
 ## How an image is published
 

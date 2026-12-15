@@ -1,8 +1,8 @@
 # Technology stack
 
 The application runs on .NET, Angular and Keycloak (ADR 0007 to 0010); the Rust backend and the React
-frontend were removed from the tree and remain in history at `213da57`. Only the published Rust release
-image still runs on DEMO until the owner-approved [cutover](../deployment/cutover.md).
+frontend were removed from the tree and remain in history at `213da57`. DEMO runs this stack since the
+owner-approved [cutover](../deployment/cutover.md) of 2026-12-15.
 
 Verified against the official release pages and package registries on **2026-12-13**. Versions are pinned
 exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` catalog, image digests in

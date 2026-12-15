@@ -348,12 +348,14 @@ The address must therefore come from a hop that can be trusted:
    network, such as the worker, is itself the client.
 
 Tailscale identity headers are never forwarded and never used to sign
-anyone in. `task test:proxy` runs this chain with the pinned Caddy image and
-the real Caddyfile. In the Rust server that DEMO runs, the test
-`forwarded_addresses_are_read_only_from_trusted_proxies` covered it (history at
-`213da57`); the .NET server's equivalent is
+anyone in. DEMO renders `infra/config/caddy/Caddyfile.candidate.tftpl`
+(`environments/demo/main.tf`). `task test:proxy:candidate` tests that template's
+routes, private Keycloak paths and forwarding headers. `task test:proxy` still
+renders the older `Caddyfile.demo.tftpl`, which DEMO no longer deploys (audit
+finding INF-02). The server side is
 `Forwarded_addresses_are_read_only_from_trusted_proxies` in
-`tests/Vietstar.Hosts.Tests`.
+`tests/Vietstar.Hosts.Tests` (the Rust test it replaces is in history at
+`213da57`).
 
 Who can claim which address:
 
