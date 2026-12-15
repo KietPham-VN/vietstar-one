@@ -27,6 +27,7 @@ import {
   LucideUserRound,
   LucideX,
 } from '@lucide/angular'
+import { NzButtonModule } from 'ng-zorro-antd/button'
 import { filter, map } from 'rxjs'
 import { initials } from '../../core/format/format'
 import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
@@ -66,6 +67,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     CdkMenu,
     CdkMenuItem,
     CdkMenuTrigger,
+    NzButtonModule,
     LucideDynamicIcon,
     LucidePanelLeft,
     LucideChevronDown,

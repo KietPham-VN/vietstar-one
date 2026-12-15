@@ -43,13 +43,21 @@ Angular CLI, the SSR server and the scripts.
   (Audit finding WEB-04.)
 - **NG-ZORRO is the only component library**, themed through Less only
   (`@vietstar/design-tokens` generates `ng-zorro.less`; no deep selectors). The
-  Angular CDK is used for the confirmation dialog (`role="alertdialog"`;
-  NG-ZORRO's modal is always `dialog`), the user menu (CdkMenu), the navigation
-  drawer and the quick search overlay. NG-ZORRO does have a dropdown and a
-  drawer; the staff screens also use native selects and the `vs-*` CSS
-  primitives of `src/styles/app.css` (buttons, spinner, skeleton) beside
-  NG-ZORRO's. The public pages need those primitives because they load no
-  NG-ZORRO; in staff screens they are a second look for the same control.
+  Angular CDK and native controls are used only where NG-ZORRO 22.2.1's
+  component would lose accessibility (checked in its `fesm2022` templates):
+  - the confirmation dialog (`role="alertdialog"`; NG-ZORRO's modal is always
+    `dialog`) and the quick search overlay;
+  - the user menu (CdkMenu): `nz-menu`/`nz-dropdown` render no `menu` or
+    `menuitem` roles and no arrow-key movement (DESIGN.md requires both);
+  - the navigation drawer (CDK Dialog): `nz-drawer` renders no `dialog` role,
+    `aria-modal` or name, and traps focus before its lazy content exists;
+  - the selects of the staff forms (native `select.vs-native-select`):
+    `nz-select` renders no `combobox`/`listbox`/`option` semantics. The
+    cursor footer's page-size picker is an `nz-select`.
+  Buttons in staff screens are `nz-button`. The `vs-*` CSS primitives of
+  `src/styles/app.css` (buttons, spinner, skeleton) serve the public pages,
+  which load no NG-ZORRO, and the shared states that render there; the
+  sidebar drawer's close button keeps them for the dark sidebar colours.
   (Audit finding WEB-02.)
 - **The public website does not load NG-ZORRO or staff code.** `provideZorro()`
   is a route provider of `staff.routes.ts`; `check:bundle` fails the build if a
