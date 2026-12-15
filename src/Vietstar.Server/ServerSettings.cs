@@ -48,7 +48,8 @@ public sealed record ServerSettings(
                 "VIETSTAR_TRUSTED_PROXIES is required when VIETSTAR_ENVIRONMENT=production; list the reverse proxy CIDRs, or `none` when clients connect directly");
         }
         var web = new WebSecurity(
-            origins.Count > 0 ? origins : ["http://localhost:5173", "http://127.0.0.1:5173"],
+            // The Angular development server (`task dev:web`), which proxies the API with the browser's Origin.
+            origins.Count > 0 ? origins : ["http://localhost:4200", "http://127.0.0.1:4200"],
             cookie,
             proxies == "none" ? [] : TrustedProxies.Parse(HostSettings.List("VIETSTAR_TRUSTED_PROXIES")));
         if (environment == HostEnvironment.Production)

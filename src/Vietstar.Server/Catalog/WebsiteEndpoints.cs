@@ -13,12 +13,12 @@ namespace Vietstar.Server.Catalog;
 
 /// <summary>
 /// The website's public origin (<c>VIETSTAR_PUBLIC_URL</c>), used for the sitemap and robots.txt. In development it
-/// defaults to the Vite address; production refuses to start without it, since every canonical link would
+/// defaults to the Angular development server (`task dev:web`); production refuses to start without it, since every canonical link would
 /// otherwise point at localhost.
 /// </summary>
 public sealed record PublicSite(string Origin)
 {
-    public const string DevelopmentOrigin = "http://localhost:5173";
+    public const string DevelopmentOrigin = "http://localhost:4200";
 
     private static readonly global::System.Buffers.SearchValues<char> Forbidden = global::System.Buffers.SearchValues.Create("/?#@ \"<>'");
 
