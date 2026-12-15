@@ -9,7 +9,6 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { grantSourceLabel, scopeKindLabel } from '../../../core/identity/labels'
-import { invalidateServices } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { Expiry } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
@@ -17,7 +16,7 @@ import { EmptyState } from '../../../shared/ui/states'
 /** Refreshes everything that a change to a user's access can affect. */
 export function injectRefreshAccess(): () => Promise<void> {
   const client = inject(QueryClient)
-  return () => invalidateServices(client, UserService, RoleService, PermissionService, AuthService)
+  return () => client.invalidateServices(UserService, RoleService, PermissionService, AuthService)
 }
 
 export interface ScopeValue {

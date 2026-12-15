@@ -31,6 +31,7 @@ import {
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { filter, map } from 'rxjs'
 import { hasCode } from '../../core/errors'
+import { initials } from '../../core/format/format'
 import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
 import { injectQuery } from '../../core/query/query'
 import { AuthFlow } from '../../core/session/auth-flow'
@@ -48,17 +49,6 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
   let current = route
   while (current.firstChild) current = current.firstChild
   return current
-}
-
-function initials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(-2)
-      .map((part) => part[0]?.toUpperCase())
-      .join('') || '?'
-  )
 }
 
 /**

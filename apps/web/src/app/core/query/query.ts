@@ -1,7 +1,6 @@
 import {
   type DescMessage,
   type DescMethodUnary,
-  type DescService,
   fromJson,
   type JsonValue,
   type MessageInitShape,
@@ -294,9 +293,4 @@ export function injectMutation<I extends DescMessage, O extends DescMessage>(
       data.set(undefined)
     },
   }
-}
-
-/** Marks every cached response of the given services as stale and refetches the ones on screen. */
-export function invalidateServices(client: QueryClient, ...services: DescService[]): Promise<void> {
-  return client.invalidateServices(...services)
 }

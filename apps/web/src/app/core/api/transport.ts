@@ -1,4 +1,4 @@
-import { Code, ConnectError, type Interceptor, type Transport } from '@connectrpc/connect'
+import { Code, ConnectError, type Interceptor } from '@connectrpc/connect'
 import { recordSessionActivity } from '../session/session-activity'
 import { CSRF_HEADER, type CsrfToken } from './csrf'
 
@@ -106,19 +106,6 @@ export function originInterceptor(origin: string): Interceptor {
   return (next) => async (req) => {
     req.header.set('origin', origin)
     return next(req)
-  }
-}
-
-/**
- * The same transport (and interceptors) with a different deadline for every
- * unary call that does not set its own.
- */
-export function withDeadline(transport: Transport, timeoutMs: number): Transport {
-  return {
-    unary: (method, signal, callTimeoutMs, header, input, contextValues) =>
-      transport.unary(method, signal, callTimeoutMs ?? timeoutMs, header, input, contextValues),
-    stream: (method, signal, callTimeoutMs, header, input, contextValues) =>
-      transport.stream(method, signal, callTimeoutMs ?? timeoutMs, header, input, contextValues),
   }
 }
 

@@ -30,3 +30,15 @@ export function formatFileSize(bytes: number): string {
   const [value, unit] = megabytes >= 1 ? [megabytes, 'megabyte'] : [Math.max(bytes / 1024, 0.1), 'kilobyte']
   return new Intl.NumberFormat('vi-VN', { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 1 }).format(value)
 }
+
+/** Avatar letters: the first letters of the last two words (`Nguyễn Văn An` → `VA`), or `?`. */
+export function initials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(-2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || '?'
+  )
+}

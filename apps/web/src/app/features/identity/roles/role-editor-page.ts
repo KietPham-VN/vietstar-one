@@ -16,7 +16,7 @@ import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
 import { P } from '../../../core/identity/permissions'
-import { injectMutation, injectQuery, invalidateServices } from '../../../core/query/query'
+import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
@@ -221,7 +221,7 @@ export class RoleForm {
   }
 
   private refresh(): Promise<void> {
-    return invalidateServices(this.queryClient, RoleService, PermissionService, AuthService)
+    return this.queryClient.invalidateServices(RoleService, PermissionService, AuthService)
   }
 
   protected save(): void {

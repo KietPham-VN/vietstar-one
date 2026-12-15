@@ -3,7 +3,7 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { ProductCategory, ProductCondition, ProductStatus, ProductSummarySchema } from '@vietstar/api-client/catalog'
 import { describe, expect, it } from 'vitest'
 import { categoryLabel, conditionLabel, formatPrice, statusLabel } from '../catalog/catalog'
-import { formatFileSize, formatTimestamp } from './format'
+import { formatFileSize, formatTimestamp, initials } from './format'
 
 describe('Vietnamese formatting', () => {
   it('formats whole VND, including zero, and distinguishes an absent price', () => {
@@ -35,5 +35,11 @@ describe('Vietnamese formatting', () => {
     expect(categoryLabel(future.category)).toBe('Chưa phân loại')
     expect(conditionLabel(future.condition)).toBe('Chưa xác định')
     expect(statusLabel(future.status)).toBe('Không xác định')
+  })
+
+  it('takes avatar initials from the last two words of a name', () => {
+    expect(initials('Nguyễn Văn An')).toBe('VA')
+    expect(initials('  admin ')).toBe('A')
+    expect(initials('')).toBe('?')
   })
 })

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router'
 import { LucideChevronRight, LucideDynamicIcon, LucideRefreshCw } from '@lucide/angular'
 import { SystemService } from '@vietstar/api-client/system'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { initials } from '../../core/format/format'
 import { userStatusColor, userStatusLabel } from '../../core/identity/labels'
 import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
 import { injectQuery } from '../../core/query/query'
@@ -93,15 +94,7 @@ export class DashboardPage {
   private readonly currentUser = inject(CurrentUser)
   protected readonly user = this.currentUser.user
   protected readonly name = computed(() => this.user()?.displayName || this.user()?.username || '')
-  protected readonly initials = computed(
-    () =>
-      this.name()
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(-2)
-        .map((part) => part[0]?.toUpperCase())
-        .join('') || '?',
-  )
+  protected readonly initials = computed(() => initials(this.name()))
   protected readonly permissionCount = computed(() => this.currentUser.permissions().length)
   protected readonly links = computed(() => {
     const permissions = this.currentUser.permissions()
