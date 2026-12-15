@@ -17,7 +17,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucideChevronRight, LucideDynamicIcon, LucideRefreshCw, NzTagModule, PageHeader, Panel],
   template: `
-    <vs-page-header title="Tổng quan" [description]="'Xin chào, ' + name() + '!'" />
+    <vs-page-header title="Tổng quan" [description]="'Xin chào, ' + name()" />
     <div class="grid gap-4 lg:grid-cols-[1fr_360px]">
       <vs-panel title="Truy cập nhanh">
         <ul class="divide-y divide-border">
