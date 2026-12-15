@@ -16,25 +16,23 @@ import { DateTime, Expiry } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { ExpiresField, GLOBAL_SCOPE, injectRefreshAccess, ScopeFields, ScopeLabel, type ScopeValue, toScopeInit } from '../shared/access'
+import { ExpiresField, GLOBAL_SCOPE, injectRefreshAccess, ScopeLabel } from '../shared/access'
 
 const REQUIRED = 'Vui lòng nhập trường này.'
 
-/** One assign-role or grant-permission form: a choice, a scope and an optional expiry. */
+/** One assign-role or grant-permission form: a choice and an optional expiry, in the system-wide scope. */
 abstract class GrantForm {
   readonly choice = signal('')
-  readonly scope = signal<ScopeValue>(GLOBAL_SCOPE)
   readonly expiresAt = signal('')
   readonly choiceError = signal<string | undefined>(undefined)
   readonly submitting = signal(false)
 
   protected values() {
-    return { scope: toScopeInit(this.scope()), expiresAt: timestampFromLocalInput(this.expiresAt()) }
+    return { scope: GLOBAL_SCOPE, expiresAt: timestampFromLocalInput(this.expiresAt()) }
   }
 
   protected resetForm(): void {
     this.choice.set('')
-    this.scope.set(GLOBAL_SCOPE)
     this.expiresAt.set('')
     this.choiceError.set(undefined)
   }
@@ -59,7 +57,7 @@ abstract class GrantForm {
 @Component({
   selector: 'vs-assign-role-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzButtonModule, ErrorAlert, ExpiresField, ScopeFields],
+  imports: [FormsModule, NzButtonModule, ErrorAlert, ExpiresField],
   template: `
     <form novalidate class="space-y-3 p-4" (submit)="$event.preventDefault(); save()">
       <h3 class="text-headline-sm text-foreground">Gán vai trò</h3>
@@ -69,7 +67,7 @@ abstract class GrantForm {
       @if (roles.error()) {
         <vs-error-alert [error]="roles.error()" />
       }
-      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
+      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
         <div class="space-y-1.5">
           <span class="block">
             <label for="assign-role" class="text-label-lg text-foreground">Vai trò</label>
@@ -95,7 +93,6 @@ abstract class GrantForm {
             <p id="assign-role-error" role="alert" class="text-body-sm text-error">{{ choiceError() }}</p>
           }
         </div>
-        <vs-scope-fields idPrefix="assign" [(value)]="scope" />
         <vs-expires-field id="assign-expires" [(value)]="expiresAt" />
         <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="submitting()">Gán vai trò</button>
       </div>
@@ -126,7 +123,7 @@ export class AssignRoleForm extends GrantForm {
 @Component({
   selector: 'vs-grant-permission-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzButtonModule, ErrorAlert, ExpiresField, ScopeFields],
+  imports: [FormsModule, NzButtonModule, ErrorAlert, ExpiresField],
   template: `
     <form novalidate class="space-y-3 p-4" (submit)="$event.preventDefault(); save()">
       <h3 class="text-headline-sm text-foreground">Cấp quyền</h3>
@@ -136,7 +133,7 @@ export class AssignRoleForm extends GrantForm {
       @if (catalog.error()) {
         <vs-error-alert [error]="catalog.error()" />
       }
-      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
+      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
         <div class="space-y-1.5">
           <span class="block">
             <label for="grant-code" class="text-label-lg text-foreground">Quyền</label>
@@ -162,7 +159,6 @@ export class AssignRoleForm extends GrantForm {
             <p id="grant-code-error" role="alert" class="text-body-sm text-error">{{ choiceError() }}</p>
           }
         </div>
-        <vs-scope-fields idPrefix="grant" [(value)]="scope" />
         <vs-expires-field id="grant-expires" [(value)]="expiresAt" />
         <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="submitting()">Cấp quyền</button>
       </div>
