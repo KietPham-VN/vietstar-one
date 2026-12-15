@@ -1,0 +1,1839 @@
+{
+  "schema": "vietstar-one/post-migration-source-metrics/v1",
+  "generated": "2026-12-15",
+  "method": {
+    "tool": "git ls-tree + git cat-file over each revision (scratch script, not committed); physical lines (wc -l semantics) and non-blank lines",
+    "excluded_from_authored": [
+      "binary files (png, jpg, svg, fonts, ...)",
+      "lockfiles (bun.lock, packages.lock.json, Cargo.lock, .terraform.lock.hcl)",
+      "generated: packages/api-client/src/gen/**, packages/design-tokens/generated/**, EF *.Designer.cs and *ModelSnapshot.cs, apps/keycloak-theme/src/kc.gen.ts, insta *.snap snapshots, docs/plans/phase-05.4-tests-before.txt"
+    ],
+    "test_classification": "tests/**, *.spec.ts, *.test.ts, e2e/**, **/testing/**, crates/foundation-tests/**, Rust */tests/**. Rust inline #[cfg(test)] modules cannot be separated by path; they are estimated separately below",
+    "group_notes": {
+      "frontend_web": "baseline includes packages/ui (the React component library); HEAD has no packages/ui",
+      "backend_rust": "baseline only: crates/**, apps/server, apps/worker, apps/admin, Cargo.toml, rust-toolchain.toml, deny.toml, sgconfig.yml",
+      "build_scripts": "infra/scripts/**, infra/tasks/**, scripts/**, Taskfile.yml",
+      "infrastructure": "infra/terraform/**, docker/**, infra/config/**, Dockerfile"
+    },
+    "complexity": "No cyclomatic or cognitive complexity tool is installed in the repository (no Roslyn metrics, no SonarAnalyzer, no ESLint complexity rule); none was installed for this audit. Complexity figures are therefore not reported; see the audit for manual assessments."
+  },
+  "revisions": {
+    "baseline": {
+      "commit": "213da579a3fe25c9cb88824a7a93951ed3ef2323",
+      "description": "213da57, last Rust/React main (PR #15), parent of the first .NET commit ef967b1"
+    },
+    "current": {
+      "commit": "e2d9353e750c0078d25f3c0c5dda58c651d4b376",
+      "description": "e2d9353, main after PR #20"
+    }
+  },
+  "baseline": {
+    "groups": {
+      "backend_rust": {
+        "files": 160,
+        "lines": 27229,
+        "nonblank": 25434,
+        "production_lines": 20644,
+        "test_lines": 6585,
+        "generated_lines": 419,
+        "generated_files": 14,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 33,
+        "largest": [
+          {
+            "path": "crates/modules/identity/src/queries.rs",
+            "lines": 695
+          },
+          {
+            "path": "apps/server/src/website/mod.rs",
+            "lines": 612
+          },
+          {
+            "path": "crates/outbox/src/worker.rs",
+            "lines": 593
+          },
+          {
+            "path": "crates/foundation-tests/tests/foundation/support.rs",
+            "lines": 592
+          },
+          {
+            "path": "crates/transport-grpc/tests/postgres/catalog.rs",
+            "lines": 527
+          },
+          {
+            "path": "crates/modules/identity/src/password.rs",
+            "lines": 497
+          },
+          {
+            "path": "crates/modules/identity/src/policy.rs",
+            "lines": 470
+          },
+          {
+            "path": "crates/transport-grpc/tests/postgres/identity.rs",
+            "lines": 457
+          }
+        ],
+        "average_file_lines": 170.2
+      },
+      "build_scripts": {
+        "files": 66,
+        "lines": 7773,
+        "nonblank": 7053,
+        "production_lines": 6329,
+        "test_lines": 1444,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 15,
+        "largest": [
+          {
+            "path": "infra/scripts/demo.ps1",
+            "lines": 879
+          },
+          {
+            "path": "infra/scripts/local.ps1",
+            "lines": 469
+          },
+          {
+            "path": "infra/scripts/demo/backup.ps1",
+            "lines": 396
+          },
+          {
+            "path": "infra/scripts/local/postgres.ps1",
+            "lines": 297
+          },
+          {
+            "path": "infra/scripts/lib/secret-sync.ps1",
+            "lines": 272
+          },
+          {
+            "path": "Taskfile.yml",
+            "lines": 269
+          },
+          {
+            "path": "infra/scripts/bootstrap/windows.ps1",
+            "lines": 258
+          },
+          {
+            "path": "infra/scripts/tests/secrets.tests.ps1",
+            "lines": 239
+          }
+        ],
+        "average_file_lines": 117.8
+      },
+      "ci": {
+        "files": 2,
+        "lines": 623,
+        "nonblank": 594,
+        "production_lines": 623,
+        "test_lines": 0,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": ".github/workflows/ci.yml",
+            "lines": 434
+          },
+          {
+            "path": ".github/workflows/release.yml",
+            "lines": 189
+          }
+        ],
+        "average_file_lines": 311.5
+      },
+      "configuration": {
+        "files": 9,
+        "lines": 307,
+        "nonblank": 286,
+        "production_lines": 307,
+        "test_lines": 0,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 4762,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": ".gitignore",
+            "lines": 62
+          },
+          {
+            "path": ".graphifyignore",
+            "lines": 54
+          },
+          {
+            "path": "vite.config.ts",
+            "lines": 39
+          },
+          {
+            "path": "mise.toml",
+            "lines": 39
+          },
+          {
+            "path": ".claude/settings.json",
+            "lines": 38
+          },
+          {
+            "path": "package.json",
+            "lines": 29
+          },
+          {
+            "path": ".dockerignore",
+            "lines": 23
+          },
+          {
+            "path": ".codex/hooks.json",
+            "lines": 15
+          }
+        ],
+        "average_file_lines": 34.1
+      },
+      "documentation": {
+        "files": 35,
+        "lines": 7102,
+        "nonblank": 5794,
+        "production_lines": 7102,
+        "test_lines": 0,
+        "generated_lines": 131,
+        "generated_files": 1,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": "docs/plans/phase-05.4-codebase-refactoring.md",
+            "lines": 1080
+          },
+          {
+            "path": "docs/plans/phase-05.3-demo-deployment.md",
+            "lines": 726
+          },
+          {
+            "path": "docs/plans/phase-05.2-system-stabilization.md",
+            "lines": 700
+          },
+          {
+            "path": "docs/adr/0003-identity-and-access-management.md",
+            "lines": 492
+          },
+          {
+            "path": "docs/deployment/demo.md",
+            "lines": 448
+          },
+          {
+            "path": "docs/adr/0005-storefront-hardening.md",
+            "lines": 380
+          },
+          {
+            "path": "docs/plans/phase-05.5-vite-plus-migration.md",
+            "lines": 283
+          },
+          {
+            "path": "docs/adr/0006-self-hosted-demo-deployment.md",
+            "lines": 259
+          }
+        ],
+        "average_file_lines": 202.9
+      },
+      "frontend_packages": {
+        "files": 1,
+        "lines": 23,
+        "nonblank": 23,
+        "production_lines": 23,
+        "test_lines": 0,
+        "generated_lines": 3812,
+        "generated_files": 12,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": "packages/api-client/package.json",
+            "lines": 23
+          }
+        ],
+        "average_file_lines": 23.0
+      },
+      "frontend_web": {
+        "files": 206,
+        "lines": 14555,
+        "nonblank": 13479,
+        "production_lines": 10856,
+        "test_lines": 3699,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 2,
+        "test_files": 49,
+        "largest": [
+          {
+            "path": "apps/web/src/features/catalog/admin/product-form.tsx",
+            "lines": 304
+          },
+          {
+            "path": "apps/web/e2e/catalog.spec.ts",
+            "lines": 299
+          },
+          {
+            "path": "apps/web/src/router.tsx",
+            "lines": 248
+          },
+          {
+            "path": "apps/web/src/features/catalog/admin/site-contact-page.tsx",
+            "lines": 242
+          },
+          {
+            "path": "packages/ui/src/theme.css",
+            "lines": 236
+          },
+          {
+            "path": "packages/ui/src/components/app-shell.tsx",
+            "lines": 225
+          },
+          {
+            "path": "apps/web/e2e/design-system.spec.ts",
+            "lines": 221
+          },
+          {
+            "path": "apps/web/src/features/identity/users/users-list-page.tsx",
+            "lines": 214
+          }
+        ],
+        "average_file_lines": 70.7
+      },
+      "infrastructure": {
+        "files": 43,
+        "lines": 2415,
+        "nonblank": 2114,
+        "production_lines": 2236,
+        "test_lines": 179,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 90,
+        "binary_files": 0,
+        "test_files": 3,
+        "largest": [
+          {
+            "path": "infra/terraform/modules/application/main.tf",
+            "lines": 206
+          },
+          {
+            "path": "infra/terraform/environments/demo/main.tf",
+            "lines": 163
+          },
+          {
+            "path": "infra/terraform/environments/demo/variables.tf",
+            "lines": 142
+          },
+          {
+            "path": "infra/terraform/modules/garage/main.tf",
+            "lines": 134
+          },
+          {
+            "path": "infra/terraform/modules/application/variables.tf",
+            "lines": 130
+          },
+          {
+            "path": "infra/terraform/environments/cloudflare-tunnel/main.tf",
+            "lines": 124
+          },
+          {
+            "path": "infra/terraform/modules/postgres/main.tf",
+            "lines": 120
+          },
+          {
+            "path": "infra/terraform/environments/local/variables.tf",
+            "lines": 116
+          }
+        ],
+        "average_file_lines": 56.2
+      },
+      "protobuf": {
+        "files": 14,
+        "lines": 899,
+        "nonblank": 745,
+        "production_lines": 899,
+        "test_lines": 0,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": "contracts/proto/vietstar/catalog/v1/products.proto",
+            "lines": 167
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/auth.proto",
+            "lines": 115
+          },
+          {
+            "path": "contracts/proto/vietstar/catalog/v1/catalog.proto",
+            "lines": 111
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/roles.proto",
+            "lines": 109
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/users.proto",
+            "lines": 79
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/identity.proto",
+            "lines": 70
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/permissions.proto",
+            "lines": 65
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/sessions.proto",
+            "lines": 51
+          }
+        ],
+        "average_file_lines": 64.2
+      }
+    },
+    "totals": {
+      "files": 536,
+      "lines": 60926,
+      "nonblank": 55522,
+      "production_lines": 49019,
+      "test_lines": 11907,
+      "generated_lines": 4362,
+      "lockfile_lines": 4852,
+      "code_lines_excl_docs_config": 42706
+    },
+    "top_files": [
+      {
+        "path": "docs/plans/phase-05.4-codebase-refactoring.md",
+        "lines": 1080,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/demo.ps1",
+        "lines": 879,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "docs/plans/phase-05.3-demo-deployment.md",
+        "lines": 726,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "docs/plans/phase-05.2-system-stabilization.md",
+        "lines": 700,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "crates/modules/identity/src/queries.rs",
+        "lines": 695,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "apps/server/src/website/mod.rs",
+        "lines": 612,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "crates/outbox/src/worker.rs",
+        "lines": 593,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "crates/foundation-tests/tests/foundation/support.rs",
+        "lines": 592,
+        "group": "backend_rust",
+        "test": true
+      },
+      {
+        "path": "crates/transport-grpc/tests/postgres/catalog.rs",
+        "lines": 527,
+        "group": "backend_rust",
+        "test": true
+      },
+      {
+        "path": "crates/modules/identity/src/password.rs",
+        "lines": 497,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "docs/adr/0003-identity-and-access-management.md",
+        "lines": 492,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "crates/modules/identity/src/policy.rs",
+        "lines": 470,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/local.ps1",
+        "lines": 469,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "crates/transport-grpc/tests/postgres/identity.rs",
+        "lines": 457,
+        "group": "backend_rust",
+        "test": true
+      },
+      {
+        "path": "crates/modules/identity/src/maintenance.rs",
+        "lines": 456,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "crates/transport-grpc/src/admission.rs",
+        "lines": 454,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "docs/deployment/demo.md",
+        "lines": 448,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "crates/modules/catalog/src/domain.rs",
+        "lines": 441,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "lines": 434,
+        "group": "ci",
+        "test": false
+      },
+      {
+        "path": "crates/modules/identity/tests/postgres/delegation.rs",
+        "lines": 410,
+        "group": "backend_rust",
+        "test": true
+      },
+      {
+        "path": "crates/transport-grpc/src/web_security/mod.rs",
+        "lines": 404,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "crates/modules/identity/src/lib.rs",
+        "lines": 400,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/demo/backup.ps1",
+        "lines": 396,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "crates/modules/catalog/src/queries.rs",
+        "lines": 394,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "crates/modules/catalog/src/media.rs",
+        "lines": 392,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "docs/adr/0005-storefront-hardening.md",
+        "lines": 380,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "crates/modules/identity/tests/postgres/authorization.rs",
+        "lines": 378,
+        "group": "backend_rust",
+        "test": true
+      },
+      {
+        "path": "crates/modules/identity/src/admin/users.rs",
+        "lines": 375,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "crates/modules/identity/src/domain/mod.rs",
+        "lines": 373,
+        "group": "backend_rust",
+        "test": false
+      },
+      {
+        "path": "crates/modules/identity/src/auth/credentials.rs",
+        "lines": 369,
+        "group": "backend_rust",
+        "test": false
+      }
+    ]
+  },
+  "current": {
+    "groups": {
+      "backend_csharp": {
+        "files": 281,
+        "lines": 26443,
+        "nonblank": 24044,
+        "production_lines": 16636,
+        "test_lines": 9807,
+        "generated_lines": 3694,
+        "generated_files": 3,
+        "lockfile_lines": 6868,
+        "binary_files": 0,
+        "test_files": 78,
+        "largest": [
+          {
+            "path": "tests/Vietstar.Identity.Tests/OidcTests.cs",
+            "lines": 398
+          },
+          {
+            "path": "src/Vietstar.Outbox/OutboxWorker.cs",
+            "lines": 394
+          },
+          {
+            "path": "src/Vietstar.Identity/Access/IdentityAccess.cs",
+            "lines": 360
+          },
+          {
+            "path": "tests/Vietstar.Hosts.Tests/TransportLayerTests.cs",
+            "lines": 351
+          },
+          {
+            "path": "tests/Vietstar.Catalog.Tests/Support/CatalogHost.cs",
+            "lines": 302
+          },
+          {
+            "path": "tests/Vietstar.Identity.Tests/Harness/IdentityHost.cs",
+            "lines": 300
+          },
+          {
+            "path": "src/Vietstar.Identity/Keycloak/KeycloakProvisioner.cs",
+            "lines": 297
+          },
+          {
+            "path": "src/Vietstar.Server/Catalog/WebsiteEndpoints.cs",
+            "lines": 277
+          }
+        ],
+        "average_file_lines": 94.1
+      },
+      "build_scripts": {
+        "files": 72,
+        "lines": 9044,
+        "nonblank": 8220,
+        "production_lines": 7371,
+        "test_lines": 1673,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 17,
+        "largest": [
+          {
+            "path": "infra/scripts/demo.ps1",
+            "lines": 894
+          },
+          {
+            "path": "infra/scripts/local.ps1",
+            "lines": 465
+          },
+          {
+            "path": "infra/scripts/demo/backup.ps1",
+            "lines": 433
+          },
+          {
+            "path": "infra/scripts/local/postgres.ps1",
+            "lines": 323
+          },
+          {
+            "path": "infra/scripts/candidate.ps1",
+            "lines": 318
+          },
+          {
+            "path": "infra/scripts/candidate/backup.ps1",
+            "lines": 289
+          },
+          {
+            "path": "infra/scripts/lib/secret-sync.ps1",
+            "lines": 282
+          },
+          {
+            "path": "Taskfile.yml",
+            "lines": 279
+          }
+        ],
+        "average_file_lines": 125.6
+      },
+      "ci": {
+        "files": 6,
+        "lines": 770,
+        "nonblank": 728,
+        "production_lines": 770,
+        "test_lines": 0,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": ".github/workflows/ci.yml",
+            "lines": 295
+          },
+          {
+            "path": ".github/workflows/release.yml",
+            "lines": 211
+          },
+          {
+            "path": ".github/workflows/dotnet.yml",
+            "lines": 80
+          },
+          {
+            "path": ".github/workflows/web-e2e.yml",
+            "lines": 76
+          },
+          {
+            "path": ".github/workflows/web.yml",
+            "lines": 59
+          },
+          {
+            "path": ".github/workflows/keycloak-theme.yml",
+            "lines": 49
+          }
+        ],
+        "average_file_lines": 128.3
+      },
+      "configuration": {
+        "files": 17,
+        "lines": 690,
+        "nonblank": 658,
+        "production_lines": 690,
+        "test_lines": 0,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 1611,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": "infra/keycloak/realm/vietstar.json",
+            "lines": 161
+          },
+          {
+            "path": ".editorconfig",
+            "lines": 87
+          },
+          {
+            "path": ".gitignore",
+            "lines": 64
+          },
+          {
+            "path": ".graphifyignore",
+            "lines": 57
+          },
+          {
+            "path": "Directory.Packages.props",
+            "lines": 55
+          },
+          {
+            "path": "vite.config.ts",
+            "lines": 39
+          },
+          {
+            "path": ".claude/settings.json",
+            "lines": 38
+          },
+          {
+            "path": "mise.toml",
+            "lines": 36
+          }
+        ],
+        "average_file_lines": 40.6
+      },
+      "documentation": {
+        "files": 47,
+        "lines": 8304,
+        "nonblank": 6806,
+        "production_lines": 8304,
+        "test_lines": 0,
+        "generated_lines": 131,
+        "generated_files": 1,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": "docs/plans/phase-05.4-codebase-refactoring.md",
+            "lines": 1080
+          },
+          {
+            "path": "docs/plans/phase-05.3-demo-deployment.md",
+            "lines": 726
+          },
+          {
+            "path": "docs/plans/phase-05.2-system-stabilization.md",
+            "lines": 700
+          },
+          {
+            "path": "docs/deployment/demo.md",
+            "lines": 503
+          },
+          {
+            "path": "docs/adr/0003-identity-and-access-management.md",
+            "lines": 492
+          },
+          {
+            "path": "docs/adr/0005-storefront-hardening.md",
+            "lines": 380
+          },
+          {
+            "path": "docs/plans/phase-05.5-vite-plus-migration.md",
+            "lines": 283
+          },
+          {
+            "path": "docs/adr/0006-self-hosted-demo-deployment.md",
+            "lines": 259
+          }
+        ],
+        "average_file_lines": 176.7
+      },
+      "frontend_packages": {
+        "files": 5,
+        "lines": 436,
+        "nonblank": 414,
+        "production_lines": 374,
+        "test_lines": 62,
+        "generated_lines": 4137,
+        "generated_files": 15,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 1,
+        "largest": [
+          {
+            "path": "packages/design-tokens/src/generate.ts",
+            "lines": 243
+          },
+          {
+            "path": "packages/design-tokens/tokens.json",
+            "lines": 88
+          },
+          {
+            "path": "packages/design-tokens/src/generate.test.ts",
+            "lines": 62
+          },
+          {
+            "path": "packages/api-client/package.json",
+            "lines": 23
+          },
+          {
+            "path": "packages/design-tokens/package.json",
+            "lines": 20
+          }
+        ],
+        "average_file_lines": 87.2
+      },
+      "frontend_web": {
+        "files": 186,
+        "lines": 16013,
+        "nonblank": 14880,
+        "production_lines": 11168,
+        "test_lines": 4845,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 1,
+        "test_files": 64,
+        "largest": [
+          {
+            "path": "apps/web/src/app/features/identity/users/user-access.ts",
+            "lines": 385
+          },
+          {
+            "path": "apps/web/src/app/features/site/catalog-ui.ts",
+            "lines": 373
+          },
+          {
+            "path": "apps/web/src/app/features/catalog/products/product-photos.ts",
+            "lines": 360
+          },
+          {
+            "path": "apps/web/src/app/features/identity/roles/role-editor-page.ts",
+            "lines": 305
+          },
+          {
+            "path": "apps/web/src/app/core/query/query.ts",
+            "lines": 302
+          },
+          {
+            "path": "apps/web/e2e/catalog.spec.ts",
+            "lines": 301
+          },
+          {
+            "path": "apps/web/src/app/core/query/query-client.ts",
+            "lines": 288
+          },
+          {
+            "path": "apps/web/src/app/features/catalog/products/product-form.ts",
+            "lines": 276
+          }
+        ],
+        "average_file_lines": 86.1
+      },
+      "infrastructure": {
+        "files": 64,
+        "lines": 3983,
+        "nonblank": 3498,
+        "production_lines": 3728,
+        "test_lines": 255,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 113,
+        "binary_files": 0,
+        "test_files": 4,
+        "largest": [
+          {
+            "path": "infra/terraform/environments/candidate/main.tf",
+            "lines": 238
+          },
+          {
+            "path": "infra/terraform/modules/application/main.tf",
+            "lines": 206
+          },
+          {
+            "path": "infra/terraform/environments/demo/main.tf",
+            "lines": 201
+          },
+          {
+            "path": "infra/terraform/modules/postgres/main.tf",
+            "lines": 175
+          },
+          {
+            "path": "infra/terraform/modules/backend/main.tf",
+            "lines": 173
+          },
+          {
+            "path": "infra/terraform/environments/demo/variables.tf",
+            "lines": 172
+          },
+          {
+            "path": "infra/terraform/modules/backend/variables.tf",
+            "lines": 137
+          },
+          {
+            "path": "infra/terraform/modules/garage/main.tf",
+            "lines": 134
+          }
+        ],
+        "average_file_lines": 62.2
+      },
+      "keycloak_theme": {
+        "files": 68,
+        "lines": 4786,
+        "nonblank": 4431,
+        "production_lines": 4448,
+        "test_lines": 338,
+        "generated_lines": 93,
+        "generated_files": 1,
+        "lockfile_lines": 1123,
+        "binary_files": 12,
+        "test_files": 3,
+        "largest": [
+          {
+            "path": "apps/keycloak-theme/src/styles.css",
+            "lines": 836
+          },
+          {
+            "path": "apps/keycloak-theme/src/login/i18n/messages_vi.ts",
+            "lines": 499
+          },
+          {
+            "path": "apps/keycloak-theme/src/login/mocks.ts",
+            "lines": 272
+          },
+          {
+            "path": "apps/keycloak-theme/scripts/preview.mjs",
+            "lines": 253
+          },
+          {
+            "path": "apps/keycloak-theme/src/login/pages.spec.ts",
+            "lines": 233
+          },
+          {
+            "path": "apps/keycloak-theme/scripts/keycloak-smoke.mjs",
+            "lines": 193
+          },
+          {
+            "path": "apps/keycloak-theme/src/login/template/template.component.ts",
+            "lines": 163
+          },
+          {
+            "path": "apps/keycloak-theme/src/login/pages/login-config-totp/login-config-totp.component.html",
+            "lines": 153
+          }
+        ],
+        "average_file_lines": 70.4
+      },
+      "protobuf": {
+        "files": 14,
+        "lines": 916,
+        "nonblank": 762,
+        "production_lines": 916,
+        "test_lines": 0,
+        "generated_lines": 0,
+        "generated_files": 0,
+        "lockfile_lines": 0,
+        "binary_files": 0,
+        "test_files": 0,
+        "largest": [
+          {
+            "path": "contracts/proto/vietstar/catalog/v1/products.proto",
+            "lines": 167
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/auth.proto",
+            "lines": 132
+          },
+          {
+            "path": "contracts/proto/vietstar/catalog/v1/catalog.proto",
+            "lines": 111
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/roles.proto",
+            "lines": 109
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/users.proto",
+            "lines": 79
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/identity.proto",
+            "lines": 70
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/permissions.proto",
+            "lines": 65
+          },
+          {
+            "path": "contracts/proto/vietstar/identity/v1/sessions.proto",
+            "lines": 51
+          }
+        ],
+        "average_file_lines": 65.4
+      }
+    },
+    "totals": {
+      "files": 760,
+      "lines": 71385,
+      "nonblank": 64441,
+      "production_lines": 54405,
+      "test_lines": 16980,
+      "generated_lines": 8055,
+      "lockfile_lines": 9715,
+      "code_lines_excl_docs_config": 48594
+    },
+    "top_files": [
+      {
+        "path": "docs/plans/phase-05.4-codebase-refactoring.md",
+        "lines": 1080,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/demo.ps1",
+        "lines": 894,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "apps/keycloak-theme/src/styles.css",
+        "lines": 836,
+        "group": "keycloak_theme",
+        "test": false
+      },
+      {
+        "path": "docs/plans/phase-05.3-demo-deployment.md",
+        "lines": 726,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "docs/plans/phase-05.2-system-stabilization.md",
+        "lines": 700,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "docs/deployment/demo.md",
+        "lines": 503,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "apps/keycloak-theme/src/login/i18n/messages_vi.ts",
+        "lines": 499,
+        "group": "keycloak_theme",
+        "test": false
+      },
+      {
+        "path": "docs/adr/0003-identity-and-access-management.md",
+        "lines": 492,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/local.ps1",
+        "lines": 465,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/demo/backup.ps1",
+        "lines": 433,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "tests/Vietstar.Identity.Tests/OidcTests.cs",
+        "lines": 398,
+        "group": "backend_csharp",
+        "test": true
+      },
+      {
+        "path": "src/Vietstar.Outbox/OutboxWorker.cs",
+        "lines": 394,
+        "group": "backend_csharp",
+        "test": false
+      },
+      {
+        "path": "apps/web/src/app/features/identity/users/user-access.ts",
+        "lines": 385,
+        "group": "frontend_web",
+        "test": false
+      },
+      {
+        "path": "docs/adr/0005-storefront-hardening.md",
+        "lines": 380,
+        "group": "documentation",
+        "test": false
+      },
+      {
+        "path": "apps/web/src/app/features/site/catalog-ui.ts",
+        "lines": 373,
+        "group": "frontend_web",
+        "test": false
+      },
+      {
+        "path": "apps/web/src/app/features/catalog/products/product-photos.ts",
+        "lines": 360,
+        "group": "frontend_web",
+        "test": false
+      },
+      {
+        "path": "src/Vietstar.Identity/Access/IdentityAccess.cs",
+        "lines": 360,
+        "group": "backend_csharp",
+        "test": false
+      },
+      {
+        "path": "tests/Vietstar.Hosts.Tests/TransportLayerTests.cs",
+        "lines": 351,
+        "group": "backend_csharp",
+        "test": true
+      },
+      {
+        "path": "infra/scripts/local/postgres.ps1",
+        "lines": 323,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/candidate.ps1",
+        "lines": 318,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "apps/web/src/app/features/identity/roles/role-editor-page.ts",
+        "lines": 305,
+        "group": "frontend_web",
+        "test": false
+      },
+      {
+        "path": "apps/web/src/app/core/query/query.ts",
+        "lines": 302,
+        "group": "frontend_web",
+        "test": false
+      },
+      {
+        "path": "tests/Vietstar.Catalog.Tests/Support/CatalogHost.cs",
+        "lines": 302,
+        "group": "backend_csharp",
+        "test": true
+      },
+      {
+        "path": "apps/web/e2e/catalog.spec.ts",
+        "lines": 301,
+        "group": "frontend_web",
+        "test": true
+      },
+      {
+        "path": "tests/Vietstar.Identity.Tests/Harness/IdentityHost.cs",
+        "lines": 300,
+        "group": "backend_csharp",
+        "test": true
+      },
+      {
+        "path": "src/Vietstar.Identity/Keycloak/KeycloakProvisioner.cs",
+        "lines": 297,
+        "group": "backend_csharp",
+        "test": false
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "lines": 295,
+        "group": "ci",
+        "test": false
+      },
+      {
+        "path": "infra/scripts/candidate/backup.ps1",
+        "lines": 289,
+        "group": "build_scripts",
+        "test": false
+      },
+      {
+        "path": "apps/web/src/app/core/query/query-client.ts",
+        "lines": 288,
+        "group": "frontend_web",
+        "test": false
+      },
+      {
+        "path": "docs/plans/phase-05.5-vite-plus-migration.md",
+        "lines": 283,
+        "group": "documentation",
+        "test": false
+      }
+    ],
+    "by_extension": {
+      "cs": {
+        "files": 249,
+        "lines": 25655
+      },
+      "ts": {
+        "files": 228,
+        "lines": 19039
+      },
+      "md": {
+        "files": 49,
+        "lines": 8612
+      },
+      "ps1": {
+        "files": 38,
+        "lines": 6583
+      },
+      "tf": {
+        "files": 45,
+        "lines": 3025
+      },
+      "yml": {
+        "files": 15,
+        "lines": 1567
+      },
+      "css": {
+        "files": 2,
+        "lines": 1026
+      },
+      "json": {
+        "files": 25,
+        "lines": 993
+      },
+      "proto": {
+        "files": 12,
+        "lines": 900
+      },
+      "html": {
+        "files": 17,
+        "lines": 847
+      },
+      "mjs": {
+        "files": 6,
+        "lines": 574
+      },
+      "sql": {
+        "files": 11,
+        "lines": 472
+      },
+      "csproj": {
+        "files": 21,
+        "lines": 316
+      },
+      "tftpl": {
+        "files": 3,
+        "lines": 275
+      },
+      "hcl": {
+        "files": 4,
+        "lines": 255
+      },
+      "Dockerfile": {
+        "files": 3,
+        "lines": 216
+      },
+      "sh": {
+        "files": 5,
+        "lines": 175
+      },
+      "js": {
+        "files": 2,
+        "lines": 132
+      },
+      "properties": {
+        "files": 2,
+        "lines": 100
+      },
+      "editorconfig": {
+        "files": 1,
+        "lines": 87
+      },
+      "props": {
+        "files": 2,
+        "lines": 86
+      },
+      "gitignore": {
+        "files": 3,
+        "lines": 80
+      },
+      "graphifyignore": {
+        "files": 1,
+        "lines": 57
+      },
+      "dockerignore": {
+        "files": 4,
+        "lines": 55
+      },
+      "toml": {
+        "files": 2,
+        "lines": 55
+      },
+      "ftl": {
+        "files": 1,
+        "lines": 53
+      },
+      "less": {
+        "files": 1,
+        "lines": 42
+      },
+      "example": {
+        "files": 2,
+        "lines": 28
+      },
+      "slnx": {
+        "files": 1,
+        "lines": 27
+      },
+      "yaml": {
+        "files": 2,
+        "lines": 16
+      },
+      "gitattributes": {
+        "files": 1,
+        "lines": 14
+      },
+      "prettierignore": {
+        "files": 1,
+        "lines": 12
+      },
+      "targets": {
+        "files": 1,
+        "lines": 11
+      }
+    }
+  },
+  "rust_inline_test_estimate": {
+    "inline_test_lines": 2779,
+    "rust_files": 130,
+    "method": "lines from the first #[cfg(test)] to end of file in each .rs file at 213da57",
+    "backend_rust_production_lines_adjusted": 17865,
+    "backend_rust_test_lines_adjusted": 9364,
+    "rust_public_website_lines": 1826,
+    "rust_public_website_note": "apps/server/src/website (server-rendered storefront) moved to Angular SSR; the .NET backend has no equivalent beyond robots/sitemap (src/Vietstar.Server/Catalog/WebsiteEndpoints.cs, 277 lines)"
+  },
+  "comparison": {
+    "backend_csharp": {
+      "files": [
+        0,
+        281
+      ],
+      "lines": [
+        0,
+        26443
+      ],
+      "production_lines": [
+        0,
+        16636
+      ],
+      "test_lines": [
+        0,
+        9807
+      ],
+      "generated_lines": [
+        0,
+        3694
+      ]
+    },
+    "backend_rust": {
+      "files": [
+        160,
+        0
+      ],
+      "lines": [
+        27229,
+        0
+      ],
+      "production_lines": [
+        20644,
+        0
+      ],
+      "test_lines": [
+        6585,
+        0
+      ],
+      "generated_lines": [
+        419,
+        0
+      ]
+    },
+    "build_scripts": {
+      "files": [
+        66,
+        72
+      ],
+      "lines": [
+        7773,
+        9044
+      ],
+      "production_lines": [
+        6329,
+        7371
+      ],
+      "test_lines": [
+        1444,
+        1673
+      ],
+      "generated_lines": [
+        0,
+        0
+      ]
+    },
+    "ci": {
+      "files": [
+        2,
+        6
+      ],
+      "lines": [
+        623,
+        770
+      ],
+      "production_lines": [
+        623,
+        770
+      ],
+      "test_lines": [
+        0,
+        0
+      ],
+      "generated_lines": [
+        0,
+        0
+      ]
+    },
+    "configuration": {
+      "files": [
+        9,
+        17
+      ],
+      "lines": [
+        307,
+        690
+      ],
+      "production_lines": [
+        307,
+        690
+      ],
+      "test_lines": [
+        0,
+        0
+      ],
+      "generated_lines": [
+        0,
+        0
+      ]
+    },
+    "documentation": {
+      "files": [
+        35,
+        47
+      ],
+      "lines": [
+        7102,
+        8304
+      ],
+      "production_lines": [
+        7102,
+        8304
+      ],
+      "test_lines": [
+        0,
+        0
+      ],
+      "generated_lines": [
+        131,
+        131
+      ]
+    },
+    "frontend_packages": {
+      "files": [
+        1,
+        5
+      ],
+      "lines": [
+        23,
+        436
+      ],
+      "production_lines": [
+        23,
+        374
+      ],
+      "test_lines": [
+        0,
+        62
+      ],
+      "generated_lines": [
+        3812,
+        4137
+      ]
+    },
+    "frontend_web": {
+      "files": [
+        206,
+        186
+      ],
+      "lines": [
+        14555,
+        16013
+      ],
+      "production_lines": [
+        10856,
+        11168
+      ],
+      "test_lines": [
+        3699,
+        4845
+      ],
+      "generated_lines": [
+        0,
+        0
+      ]
+    },
+    "infrastructure": {
+      "files": [
+        43,
+        64
+      ],
+      "lines": [
+        2415,
+        3983
+      ],
+      "production_lines": [
+        2236,
+        3728
+      ],
+      "test_lines": [
+        179,
+        255
+      ],
+      "generated_lines": [
+        0,
+        0
+      ]
+    },
+    "keycloak_theme": {
+      "files": [
+        0,
+        68
+      ],
+      "lines": [
+        0,
+        4786
+      ],
+      "production_lines": [
+        0,
+        4448
+      ],
+      "test_lines": [
+        0,
+        338
+      ],
+      "generated_lines": [
+        0,
+        93
+      ]
+    },
+    "protobuf": {
+      "files": [
+        14,
+        14
+      ],
+      "lines": [
+        899,
+        916
+      ],
+      "production_lines": [
+        899,
+        916
+      ],
+      "test_lines": [
+        0,
+        0
+      ],
+      "generated_lines": [
+        0,
+        0
+      ]
+    },
+    "_format": "[baseline 213da57, current e2d9353]"
+  },
+  "projects": {
+    "baseline_rust_crates_and_apps": 14,
+    "current_dotnet_production_projects": 13,
+    "current_dotnet_test_projects": 8,
+    "current_frontend_workspaces": [
+      "apps/web",
+      "apps/keycloak-theme",
+      "packages/api-client",
+      "packages/design-tokens"
+    ],
+    "baseline_frontend_workspaces": [
+      "apps/web",
+      "packages/ui",
+      "packages/api-client"
+    ],
+    "dotnet_project_graph": {
+      "Vietstar.SharedKernel": [],
+      "Vietstar.Application": [
+        "Vietstar.SharedKernel"
+      ],
+      "Vietstar.Database": [
+        "Vietstar.Application"
+      ],
+      "Vietstar.Outbox": [
+        "Vietstar.Database"
+      ],
+      "Vietstar.Catalog": [
+        "Vietstar.Database"
+      ],
+      "Vietstar.Identity": [
+        "Vietstar.Outbox"
+      ],
+      "Vietstar.Hosting": [
+        "Vietstar.Database"
+      ],
+      "Vietstar.Contracts": [],
+      "Vietstar.Migrations": [
+        "Vietstar.Identity",
+        "Vietstar.Catalog"
+      ],
+      "Vietstar.Transport.Grpc": [
+        "Vietstar.Contracts",
+        "Vietstar.Identity",
+        "Vietstar.Catalog"
+      ],
+      "Vietstar.Server": [
+        "Vietstar.Hosting",
+        "Vietstar.Transport.Grpc"
+      ],
+      "Vietstar.Worker": [
+        "Vietstar.Hosting",
+        "Vietstar.Identity",
+        "Vietstar.Outbox"
+      ],
+      "Vietstar.Admin": [
+        "Vietstar.Hosting",
+        "Vietstar.Identity",
+        "Vietstar.Migrations"
+      ]
+    }
+  },
+  "dependencies": {
+    "nuget_central_versions": 33,
+    "nuget_central_versions_unreferenced": [
+      "Microsoft.AspNetCore.Authentication.JwtBearer",
+      "Microsoft.AspNetCore.Mvc.Testing",
+      "Microsoft.Bcl.Cryptography",
+      "Microsoft.Extensions.Options.DataAnnotations",
+      "OpenTelemetry.Extensions.Hosting",
+      "OpenTelemetry.Instrumentation.AspNetCore",
+      "Microsoft.EntityFrameworkCore (transitive only; no direct PackageReference)"
+    ],
+    "nuget_referenced_but_unused_in_code": [
+      "FsCheck.Xunit.v3 (tests/Vietstar.Foundation.Tests: no FsCheck usage in any .cs file)"
+    ],
+    "npm": {
+      "root": {
+        "dependencies": 0,
+        "devDependencies": 4
+      },
+      "apps/web": {
+        "dependencies": 23,
+        "devDependencies": 20
+      },
+      "apps/keycloak-theme": {
+        "dependencies": 10,
+        "devDependencies": 13,
+        "own_lockfile": true
+      },
+      "packages/api-client": {
+        "dependencies": 1,
+        "devDependencies": 0
+      },
+      "packages/design-tokens": {
+        "dependencies": 0,
+        "devDependencies": 0
+      }
+    },
+    "npm_baseline": {
+      "root": {
+        "dependencies": 0,
+        "devDependencies": 4
+      },
+      "apps/web": {
+        "dependencies": 12,
+        "devDependencies": 14
+      },
+      "packages/ui": {
+        "dependencies": 9,
+        "devDependencies": 6
+      }
+    },
+    "rust_baseline_workspace_dependencies": 22
+  },
+  "tests": {
+    "dotnet_test_methods_by_project": {
+      "Vietstar.Architecture.Tests": 11,
+      "Vietstar.Catalog.Tests": 60,
+      "Vietstar.Foundation.Tests": 45,
+      "Vietstar.Hosts.Tests": 30,
+      "Vietstar.Identity.Tests": 60,
+      "Vietstar.Migrations.Tests": 9,
+      "Vietstar.Outbox.Tests": 29
+    },
+    "dotnet_test_methods_note": "count of [Fact]/[Theory] attributes; theories expand to more cases at run time (Hosts.Tests ran 32)",
+    "web_unit_tests": 141,
+    "web_e2e_tests": 29,
+    "keycloak_theme_tests": 23,
+    "skip_markers": 0
+  },
+  "executed_checks_2026_12_15": {
+    "check_architecture": {
+      "result": "pass",
+      "seconds": 5
+    },
+    "verify_dotnet": {
+      "result": "pass",
+      "seconds": 121,
+      "build_seconds": 35,
+      "tests": {
+        "Architecture": 11,
+        "Hosts": 32
+      }
+    },
+    "test_integration": {
+      "result": "pass",
+      "seconds": 75,
+      "database": "disposable PostgreSQL 18.7 test container, database per test",
+      "tests": {
+        "Foundation": 62,
+        "Migrations": 9,
+        "Outbox": 62,
+        "Catalog": 61
+      }
+    },
+    "test_security": {
+      "result": "pass",
+      "seconds": 68,
+      "keycloak": "disposable container started by the tests",
+      "tests": {
+        "Identity": 86
+      }
+    },
+    "dotnet_total": {
+      "passed": 323,
+      "failed": 0,
+      "skipped": 0
+    },
+    "not_executed": [
+      "verify:web",
+      "test:web",
+      "verify:theme (no node_modules; installing was out of scope)",
+      "test:e2e (needs candidate stack restart)",
+      "verify:infra (terraform init writes)",
+      "test:scripts",
+      "verify:deps"
+    ],
+    "ci_history": {
+      "median_successful_ci_minutes_before": 5.1,
+      "runs_before": 60,
+      "median_successful_ci_minutes_after": 9.0,
+      "runs_after": 5,
+      "last_main_ci": "all 13 jobs passed",
+      "last_main_release": "failed (NETSDK1064), 3 of last 4 failed; PR #21 open"
+    }
+  },
+  "runtime_demo_2026_12_15": {
+    "source": "docker stats --no-stream on the owner's host, DEMO default stack, idle",
+    "containers_mib": {
+      "server": 116.6,
+      "worker": 54.4,
+      "web": 61.1,
+      "keycloak": 532.5,
+      "caddy": 17.5,
+      "garage": 15.3,
+      "postgres": 51.1,
+      "pause": 0.5
+    },
+    "total_mib": 848.5,
+    "limits_mib_total": 2896,
+    "baseline_recorded_idle_total_mib": 216,
+    "image_sizes_local_mb": {
+      "backend": 292,
+      "web": 257,
+      "keycloak": "not measured locally (recorded 270 MB compressed)"
+    },
+    "baseline_image_recorded": "one image, 24 MB compressed (docs/plans/phase-05.6-benchmarks.md)"
+  }
+}

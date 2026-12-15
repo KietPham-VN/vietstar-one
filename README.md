@@ -113,11 +113,12 @@ Create the first administrator with `task iam:bootstrap-admin -- --username <nam
 
 A production-configured instance runs on the owner's laptop, separate from the
 development stack. It is published privately to the tailnet with Tailscale
-Serve. Images are built and scanned by GitHub Actions, published to GHCR, and
-deployed by digest with `task demo:deploy`. DEMO keeps running the published
-release image of the Rust and React application (`213da57` and earlier) until
-the owner approves the [cutover](docs/deployment/cutover.md) to the .NET,
-Angular and Keycloak images.
+Serve. It runs the .NET, Angular and Keycloak stack since the owner-approved
+[cutover](docs/deployment/cutover.md) of 2026-12-15, which started DEMO empty.
+GitHub Actions builds, scans and publishes the three release images to GHCR,
+and `task demo:deploy` can deploy them by digest; DEMO currently runs images
+built locally with `task demo:image-build`. The Rust and React application is
+in history at `213da57`.
 
 - [DEMO runbook](docs/deployment/demo.md)
 - [Candidate stack (.NET, Angular, Keycloak)](docs/deployment/candidate.md)
