@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.AspNetCore.Http;
+using Vietstar.Identity.Sessions;
 
 namespace Vietstar.Transport.Grpc;
 
@@ -89,6 +91,26 @@ public sealed class WebSecurity
         }
     }
 
+    /// <summary>The client recorded with a session: its address (see <see cref="ClientAddress"/>) and a sanitized user agent.</summary>
+    public ClientInfo Client(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        var address = ClientAddress(http.Connection.RemoteIpAddress, http.Request.Headers["x-forwarded-for"].OfType<string>());
+        var agent = new string(http.Request.Headers.UserAgent.ToString().Where(static c => !char.IsControl(c)).Take(256).ToArray());
+        return new ClientInfo(agent, address);
+    }
+
+    /// <summary>The values of every cookie named <paramref name="name"/> in the request.</summary>
+    public static IEnumerable<string> CookieValues(IHeaderDictionary headers, string name)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+        return headers.Cookie.OfType<string>()
+            .SelectMany(static header => header.Split(';'))
+            .Select(static pair => pair.Trim())
+            .Where(pair => pair.Length > name.Length && pair[name.Length] == '=' && pair.StartsWith(name, StringComparison.Ordinal))
+            .Select(pair => pair[(name.Length + 1)..]);
+    }
+
     /// <summary>
     /// The peer, or the client named by a trusted proxy: X-Forwarded-For is read only when the peer is a trusted
     /// proxy, taking the rightmost address that is not itself trusted; an unparseable hop ends the walk.
@@ -129,6 +151,9 @@ public sealed class WebSecurity
 
     private string Attributes(long maxAge) =>
         $"Max-Age={maxAge}; Path=/; HttpOnly; SameSite=Lax{(Cookie == CookieMode.Secure ? "; Secure" : string.Empty)}";
+
+    /// <summary>True when the direct peer is a configured trusted proxy.</summary>
+    public bool IsFromTrustedProxy(IPAddress? peer) => peer is not null && IsTrustedProxy(peer);
 
     private bool IsTrustedProxy(IPAddress address) => _trustedProxies.Any(network => network.Contains(address));
 

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
-using Vietstar.Database;
-using Vietstar.Database.Pipeline;
+using Npgsql;
+using Vietstar.Outbox;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Foundation.Tests;
@@ -214,20 +214,13 @@ public sealed class CommandPipelineTests : IAsyncLifetime
         // The live receipt still replays.
         Assert.Equal(live, await Create(new CreateItem(live.Id, "live", "live")));
         Assert.Equal(3, _host.Probe.HandlerRuns);
-        foreach (var limit in new[] { 0, ReceiptStore.MaxCleanupBatch + 1 })
+        foreach (var limit in new[] { 0, OutboxOperations.MaxReceiptCleanupBatch + 1 })
         {
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => CleanupAsync(limit));
         }
     }
 
-    /// <summary>One cleanup batch in its own transaction, as housekeeping would run it.</summary>
-    private async Task<long> CleanupAsync(int limit)
-    {
-        await using var scope = _host.Services.CreateAsyncScope();
-        var session = scope.ServiceProvider.GetRequiredService<DatabaseSession>();
-        await session.BeginAsync(SessionMode.Command, Ct);
-        var removed = await ReceiptStore.CleanupExpiredAsync(session, limit, Ct);
-        await session.CommitAsync();
-        return removed;
-    }
+    /// <summary>One cleanup batch, as the worker's housekeeping runs it.</summary>
+    private Task<long> CleanupAsync(int limit) =>
+        OutboxOperations.CleanupExpiredReceiptsAsync(_host.Services.GetRequiredService<NpgsqlDataSource>(), limit, Ct);
 }
