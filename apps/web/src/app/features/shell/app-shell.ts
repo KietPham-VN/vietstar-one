@@ -27,6 +27,7 @@ import {
   LucideUserRound,
   LucideX,
 } from '@lucide/angular'
+import type { EffectivePermission } from '@vietstar/api-client/identity'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { filter, map } from 'rxjs'
 import { initials } from '../../core/format/format'
@@ -135,13 +136,16 @@ export class AppShell {
   )
 
   constructor() {
-    // New permissions (an access change, a successful retry after an error): match the address again, so the
-    // page's guard decides anew. Without a user (the session ended) the expiry handling leads to sign-in instead.
-    let known = untracked(() => this.currentUser.value()?.permissions)
+    // Different permissions (an access change, a successful retry after an error): match the address again, so
+    // the page's guard decides anew. A reload that returns the same permissions (after creating a role, say) must
+    // not, or it would cancel the navigation the page has just started. Without a user (the session ended) the
+    // expiry handling leads to sign-in instead.
+    let known = untracked(() => permissionKey(this.currentUser.value()?.permissions))
     effect(() => {
       const state = this.currentUser.value()
-      if (!state || state.permissions === known) return
-      known = state.permissions
+      const key = permissionKey(state?.permissions)
+      if (!state || key === known) return
+      known = key
       untracked(() => void this.router.navigateByUrl(this.router.url, { onSameUrlNavigation: 'reload', replaceUrl: true }))
     })
     effect(() => {
@@ -188,4 +192,12 @@ export class AppShell {
   protected signOut(): void {
     this.auth.signOut()
   }
+}
+
+/** The permissions as a comparable value: code and scope, in a stable order. */
+function permissionKey(permissions: readonly EffectivePermission[] | undefined): string | undefined {
+  return permissions
+    ?.map((p) => `${p.code} ${p.scope?.kind ?? ''} ${p.scope?.resourceType ?? ''} ${p.scope?.resourceId ?? ''}`)
+    .sort()
+    .join('\n')
 }

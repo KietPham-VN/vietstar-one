@@ -5,7 +5,7 @@ import { ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   allByText,
   byText,
@@ -112,6 +112,31 @@ describe('staff route guards', () => {
     await app.stable()
     expect(app.root.querySelector('vs-error-state')).toBeNull()
     expect(app.root.querySelector('vs-loading-state')).not.toBeNull()
+  })
+
+  it('does not navigate again when a reload of the user returns the same permissions', async () => {
+    // Creating a role invalidates AuthService and then opens the new role. Navigating again to the current address
+    // at that moment cancelled the page's own navigation (the role editor stayed on /admin/roles/new).
+    let loads = 0
+    const app = await renderApp('/admin/users', (router) => {
+      router.service(AuthService, {
+        getCurrentUser: () => {
+          loads++
+          return currentUser([P.usersRead])
+        },
+      })
+      router.service(UserService, { listUsers: () => ({ users: [], nextPageToken: '' }) })
+    })
+    await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    const router = TestBed.inject(Router)
+    const navigations = vi.spyOn(router, 'navigateByUrl')
+    const before = loads
+    TestBed.inject(QueryClient).invalidate(AuthService)
+    await findBy(app, () => {
+      expect(loads).toBe(before + 1)
+    })
+    await app.stable()
+    expect(navigations).not.toHaveBeenCalled()
   })
 
   it('asks for no session on an address that is no staff page', async () => {
