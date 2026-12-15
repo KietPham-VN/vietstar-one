@@ -205,7 +205,7 @@ export function renderNgZorroLess(tokens: Tokens): string {
     // tokens; every tag colour the application uses takes an AA container pair instead (see generate.test.ts).
     '// Tags: the container pairs of the tokens (WCAG AA), not palettes derived by NG-ZORRO.',
   )
-  // Written in the formatter's layout, so `vp fmt` leaves the generated file unchanged.
+  // Written in the formatter's layout, so `oxfmt` leaves the generated file unchanged.
   for (const [role, classes] of TAG_ROLES) {
     lines.push(
       `${classes.map((name) => `.ant-tag-${name}`).join(',\n')} {`,

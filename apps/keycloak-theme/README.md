@@ -17,7 +17,7 @@ the end-to-end tests. The theme makes no API calls and holds no ERP logic.
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `task theme:install`       | Installs the locked dependencies (`bun.lock` in this directory)                                                                                                                     |
 | `task theme:dev`           | Serves mock pages on <http://127.0.0.1:4210>. Example: `?page=login.ftl&variant=invalid` (variants are listed in `src/login/mocks.ts`)                                              |
-| `task theme:test`          | Runs ESLint (Angular template accessibility rules), the Prettier check, `tsc`, the unit tests and the token contrast test                                                           |
+| `task theme:test`          | Runs ESLint (Angular template accessibility rules), the Oxfmt check, `tsc`, the unit tests and the token contrast test                                                           |
 | `task theme:build`         | Builds `dist_keycloak/vietstar-keycloak-theme-<package.json version>.jar`. Needs Java and Maven: `mise install`                                                                     |
 | `task theme:preview`       | Starts a disposable Keycloak 26.8.2 on `127.0.0.1:28180` with the JAR and a synthetic realm. Add `-- --optimized` to run `kc.sh build` in a throwaway image and `start --optimized` |
 | `task theme:preview:smoke` | Checks the running preview in headless Chromium and refreshes `docs/screenshots/`                                                                                                   |
@@ -137,11 +137,14 @@ directory.
 - **CSP left as Keycloak sets it.** There are no inline event handlers. Critical
   CSS inlining is off because it adds `onload` handlers.
 - **Standalone package, outside the Bun workspace.**
-  - The root `overrides` replace `vite` with `vite-plus-core`, which conflicts
-    with `@angular/build`.
   - A separate `bun.lock` keeps the Angular toolchain out of the root lockfile.
-  - The root Oxfmt ignores this directory, which uses its own Prettier and
-    ESLint.
+    (It was first needed because the root replaced `vite` with
+    `vite-plus-core`; that override is gone, so joining the workspace is
+    possible.)
+  - Oxfmt formats it with the same style as the app: its own
+    `.oxfmtrc.json` (same options, theme-specific ignores) is picked up by the
+    root `bun run fmt:check` and by `bun run format:check` here. ESLint is its
+    own.
 - **`scripts/update-kc-gen.mjs`.** On Windows, Keycloakify looks for its Angular
   generator as an extension-less `.cmd` file. Bun's `.exe` shims hide it, and
   Keycloakify then falls back to the React generator. The script adds the

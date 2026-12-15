@@ -33,7 +33,7 @@ Unified business management platform for Vietstar.
 - NG-ZORRO and Tailwind CSS, with shared design tokens
 - Connect-ES over gRPC-Web
 - Keycloakify for the Keycloak sign-in theme
-- Bun workspaces; Oxfmt (`vp fmt`), ESLint, Vitest and Playwright
+- Bun workspaces; Oxfmt (`oxfmt`), ESLint, Vitest and Playwright
 
 ### Architecture
 

@@ -269,10 +269,10 @@ tasks:
       - bun test scripts/ci
 
   lint:web:
-    desc: Format check (Oxfmt), lint (ESLint) and type checks for the frontend, and the Keycloak theme's lint, format and type checks
+    desc: Format check (Oxfmt, theme included), lint (ESLint) and type checks for the frontend, and the Keycloak theme's lint, format and type checks
     cmds:
-      # fmt:check (vp fmt) covers the Angular app, the shared packages and the
-      # root configuration; the Keycloak theme keeps its own Prettier setup.
+      # fmt:check (Oxfmt) covers the Angular app, the shared packages, the root
+      # configuration and the Keycloak theme (through its nested .oxfmtrc.json).
       - bun run fmt:check
       - bun run --filter @vietstar/web lint
       - bun run --filter @vietstar/web typecheck
