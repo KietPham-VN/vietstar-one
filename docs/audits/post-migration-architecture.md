@@ -5,6 +5,23 @@ roots, the Angular routes and imports, the Terraform roots that DEMO applies, an
 Architecture documents were not used as input; where they differ from the code, that is listed in the last section.
 The Graphify graph was not used for any conclusion here. Finding IDs refer to `post-migration-findings.md`.
 
+**After the remediation (2026-12-16; open pull requests).** The diagrams stay at `e2d9353`. Once the open pull
+requests merge, these parts differ:
+
+- **Command execution (§6):** handlers receive the gRPC call's `CancellationToken`; `Execution` is gone (#26). COMMIT
+  still takes no token.
+- **Authentication (§5):** only the browser session cookie authenticates; native gRPC serves anonymous calls,
+  reflection and health, and refuses any `Authorization` header (#33, draft, needs D1). IdP-ended sessions are
+  revoked by the audited `EndRefusedSession` command (#26).
+- **.NET graph (§2):** `Vietstar.Hosting` no longer carries the ASP.NET Core framework, so Worker and Admin run on
+  `Microsoft.NETCore.App` alone (#34).
+- **Persistence (§8):** ordinary reads and writes go through EF Core; the remaining raw SQL is listed in
+  `docs/architecture/persistence.md` (#29).
+- **Frontend (§3, §11):** `core/api` no longer imports `core/session`; staff routes are gated by `canMatch` guards;
+  pages load through `resource()` (#31).
+- **Runtime (§4):** unchanged. DEMO still runs `local-<commit>` images; the Rust `modules/application` and its
+  Caddyfile are deleted by #33.
+
 ## 1. Repository structure (tracked)
 
 ```text
