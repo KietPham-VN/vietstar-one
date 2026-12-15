@@ -5,7 +5,8 @@
 // declarations. Growth is reported, never failed: a new public type is often
 // legitimate. Layering and domain purity are checked by
 // tests/Vietstar.Architecture.Tests on the compiled assemblies.
-// An unused dependency fails unless --advisory.
+// An unused dependency fails unless --advisory, and so does a central version
+// (Directory.Packages.props) that no project references and no lock file pins.
 
 import { fail, loadBaseline, read, report, trackedFiles } from './common'
 
@@ -81,6 +82,19 @@ for (const project of projects) {
     if (!evidence) problems.push(`${project}: package \`${name}\` has no usage evidence in scripts/fitness/surface.ts; add it`)
     else if (!evidence.test(code)) problems.push(`${project}: package \`${name}\` is not used in src/${project}`)
   }
+}
+
+// Central versions. With transitive pinning, a version no project references
+// may still pin a transitive package: the lock files record it as CentralTransitive.
+const manifests = tracked.filter((f) => /^(src|tests)\/[^/]+\/[^/]+\.csproj$/.test(f)).map(read).join('\n')
+const locks = tracked.filter((f) => /^(src|tests)\/[^/]+\/packages\.lock\.json$/.test(f)).map(read)
+for (const [, name] of read('Directory.Packages.props').matchAll(/<PackageVersion Include="([^"]+)"/g)) {
+  const referenced = manifests.includes(`<PackageReference Include="${name}"`)
+  const pinned = locks.some((lock) => {
+    const resolved = Object.values(JSON.parse(lock).dependencies as Record<string, Record<string, { type?: string }>>)
+    return resolved.some((packages) => packages[name]?.type === 'CentralTransitive')
+  })
+  if (!referenced && !pinned) problems.push(`Directory.Packages.props: \`${name}\` is neither referenced nor a transitive pin`)
 }
 
 report('Public surface (F8) and dependencies (F9)', [
