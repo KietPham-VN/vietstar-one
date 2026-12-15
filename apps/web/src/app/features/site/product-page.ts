@@ -38,7 +38,7 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
         <div class="space-y-2">
           <p class="text-label-lg text-foreground">Liên hệ để được tư vấn và báo giá</p>
           <!-- On phones the same actions sit in the bar at the bottom. -->
-          <vs-contact-actions class="hidden! sm:flex!" [contact]="contact" />
+          <div class="hidden sm:block"><vs-contact-actions [contact]="contact" /></div>
           @if (contact?.phone || contact?.zaloPhone) {
             <a routerLink="/contact" class="inline-block text-label-lg text-primary underline-offset-2 hover:underline"
               >Liên hệ về sản phẩm này</a

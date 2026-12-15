@@ -28,7 +28,7 @@
     <header class="sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-3 border-b border-border bg-surface px-3 lg:px-4">
       <button
         type="button"
-        class="vs-button vs-button-ghost vs-button-sm w-control-sm px-0!"
+        class="vs-button vs-button-ghost vs-button-sm w-control-sm px-0"
         [attr.aria-label]="toggleLabel()"
         [title]="toggleLabel()"
         [attr.aria-expanded]="desktop() ? !collapsed() : false"
@@ -125,13 +125,13 @@
       <li>
         <a
           [routerLink]="item.to"
-          routerLinkActive="bg-sidebar-active! text-sidebar-on-active!"
+          routerLinkActive
           ariaCurrentWhenActive="page"
           [routerLinkActiveOptions]="{ exact: item.to === '/' }"
           [attr.aria-label]="compact ? item.label : null"
           [title]="compact ? item.label : ''"
           (click)="closeDrawer()"
-          class="flex h-9 items-center gap-3 rounded-sm px-2 text-label-lg text-sidebar-foreground transition-colors duration-100 ease-out hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          class="flex h-9 items-center gap-3 rounded-sm px-2 text-label-lg text-sidebar-foreground transition-colors duration-100 ease-out hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-sidebar-active aria-[current=page]:text-sidebar-on-active"
           [class.justify-center]="compact"
         >
           <svg [lucideIcon]="item.icon" class="size-4 shrink-0" [strokeWidth]="1.75"></svg>
@@ -152,7 +152,7 @@
       <ng-container [ngTemplateOutlet]="brand" [ngTemplateOutletContext]="{ compact: false }" />
       <button
         type="button"
-        class="vs-button vs-button-sm px-2! text-sidebar-foreground hover:bg-sidebar-hover"
+        class="vs-button vs-button-sm px-2 text-sidebar-foreground hover:bg-sidebar-hover"
         aria-label="Đóng menu điều hướng"
         (click)="closeDrawer()"
       >

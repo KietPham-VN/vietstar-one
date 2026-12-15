@@ -66,7 +66,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
           <button
             vsActions
             type="button"
-            class="vs-button vs-button-ghost vs-button-sm px-2!"
+            class="vs-button vs-button-ghost vs-button-sm px-2"
             aria-label="Kiểm tra kết nối"
             title="Kiểm tra kết nối"
             [disabled]="ping.isFetching()"
