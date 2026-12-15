@@ -51,6 +51,7 @@ const EVIDENCE: Record<string, RegExp> = {
   'Npgsql.EntityFrameworkCore.PostgreSQL': /\bUseNpgsql\b/,
   'Microsoft.EntityFrameworkCore.Relational': /\bMicrosoft\.EntityFrameworkCore\b/,
   'Microsoft.Extensions.Hosting': /\b(Microsoft\.Extensions\.Hosting|BackgroundService|IHostedService|Host\.CreateApplicationBuilder)\b/,
+  'Microsoft.Extensions.Logging.Console': /\bAddSimpleConsole\b/,
   'Microsoft.AspNetCore.DataProtection.EntityFrameworkCore': /\bIDataProtectionKeyContext\b/,
   'Microsoft.Extensions.Http': /\b(AddHttpClient|IHttpClientFactory)\b/,
   'Microsoft.AspNetCore.Authentication.OpenIdConnect': /\bOpenIdConnect\b/,
