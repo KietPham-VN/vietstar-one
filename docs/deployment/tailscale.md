@@ -4,8 +4,8 @@ The DEMO uses the **existing** Tailscale Windows client on the laptop. Nothing
 is installed in Docker. No subnet route, exit node, SSH or tag is added, and
 the device name, account and other preferences stay as they are. The laptop
 already advertises one subnet route of the owner's; it is left untouched.
-The DEMO behind Serve runs the published Rust release image until the
-[cutover](cutover.md); Serve's mapping to Caddy does not change with it.
+The DEMO behind Serve runs the .NET, Angular and Keycloak stack since the
+[cutover](cutover.md); Serve's mapping to Caddy did not change with it.
 
 ## Private HTTPS with Serve (the supported path)
 

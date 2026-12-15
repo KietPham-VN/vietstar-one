@@ -1,25 +1,30 @@
 # E-mail for the DEMO
 
-The server sends activation and password-reset mail through SMTP
-(`VIETSTAR_SMTP_URL`, `VIETSTAR_MAIL_FROM`). In production it requires one of:
+Keycloak sends every account mail (set-password, e-mail verification and
+password reset); the application sends none. `task demo:up` renders the realm's
+`smtpServer` from the instance's settings and secrets (`Get-RealmSmtp` in
+`infra/scripts/demo/stack.ps1`):
 
-- `smtps://` (implicit TLS);
-- `smtp://…?tls=required` (STARTTLS);
-- plain SMTP to a loopback host.
+- a verification instance with a test mailbox uses its private Mailpit;
+- otherwise `smtp.url` (secrets) and `smtp.from` (secrets or settings) give the
+  relay. Keycloak connects with **STARTTLS**: the URL must be
+  `smtp://user:password@host:port` (port 587 when omitted). `smtps://` passes
+  the secrets schema (`infra/config/secrets.json`) but is refused when the
+  realm is rendered;
+- with neither, the realm keeps its placeholders (`smtp.invalid`) and no mail
+  is delivered.
 
-Certificates are checked against the public web PKI (`webpki-roots`), so a
-private CA cannot be used.
+## Status
 
-## Status in Phase 05.3
-
-- **Real demo: e-mail is disabled.** No relay credentials were provided. The
-  server logs `VIETSTAR_SMTP_URL is not set`. Administrators create users and
-  set their passwords. Self-service password reset does not send mail.
-- **Verification instances** use a private Mailpit inside the pod
-  (`smtp://127.0.0.1:1025`). Its inbox is published on loopback only. The
-  Playwright activation and reset flows passed through it. This proves the
-  application's mail flow end to end, but not delivery to the internet.
-  **External delivery has not been tested.**
+- **DEMO: e-mail is disabled.** No relay credentials have been provided
+  (`SMTP_URL` is optional and not set; see
+  [Secrets management](../security/secrets-management.md)). Administrators set
+  temporary passwords (`task demo:bootstrap-admin -- -PasswordStdin`, or the
+  user screens); self-service password reset sends nothing.
+- **Verification instances and the candidate stack** deliver to a private
+  Mailpit published on loopback only. The Playwright activation and reset flows
+  pass through it. This proves Keycloak's mail flow end to end, but not
+  delivery to the internet. **External delivery has not been tested.**
 
 ## Configuring a relay (Brevo or similar)
 
@@ -48,7 +53,7 @@ private CA cannot be used.
 
    ```json
    "smtp": {
-     "url": "smtp://<login>:<url-encoded key>@smtp-relay.brevo.com:587?tls=required",
+     "url": "smtp://<login>:<url-encoded key>@smtp-relay.brevo.com:587",
      "from": "Vietstar One <no-reply@<your domain>>"
    }
    ```
@@ -59,8 +64,9 @@ private CA cannot be used.
 
 ## Limitations
 
-- Activation and reset links use `VIETSTAR_PUBLIC_URL`, the tailnet address.
-  They work only for recipients who are in the tailnet.
+- Set-password and reset links point at Keycloak under the DEMO public URL
+  (`/auth/realms/vietstar/...`), the tailnet address. They work only for
+  recipients who are in the tailnet.
 - The token in a link is single-use and expires. Caddy removes it from access
   logs.
 - Free relay tiers have daily limits. The demo sends mail only for account

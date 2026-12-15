@@ -29,17 +29,26 @@ Angular CLI, the SSR server and the scripts.
 
 - **Zoneless.** `provideZonelessChangeDetection()`, signals everywhere,
   `OnPush`, signal inputs, the built-in control flow, lazy routes. No zone.js.
-- **Signal Forms** (`@angular/forms/signals`, public API since 22.0) for every
-  form that is submitted (list filters and page-size pickers are single
-  `[ngModel]` bindings, not forms): schema rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly`
-  with `{ when }`), `submit()` and `[formField]`. Evidence that they drive
-  NG-ZORRO controls both ways, including the disabled state:
-  `src/app/shared/ui/signal-forms-zorro.spec.ts`.
+- **Signal Forms** (`@angular/forms/signals`, public API since 22.0) drive the
+  product, site-contact, role-editor, user-creation and user-profile forms:
+  schema rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly`
+  with `{ when }`), `submit()` and `[formField]`. Evidence that they drive NG-ZORRO controls both ways,
+  including the disabled state: `src/app/shared/ui/signal-forms-zorro.spec.ts`.
+  Not every submitted form uses them yet: the role and grant forms
+  (`features/identity/users/user-access.ts`, `features/identity/shared/access.ts`)
+  and the photo upload (`features/catalog/products/product-photos.ts`) use
+  `[ngModel]` with hand-written validation. List filters and page-size pickers
+  are single `[ngModel]` bindings, not forms. (Audit finding WEB-04.)
 - **NG-ZORRO is the only component library**, themed through Less only
   (`@vietstar/design-tokens` generates `ng-zorro.less`; no deep selectors). The
-  Angular CDK is used where NG-ZORRO has no equivalent: the confirmation dialog
-  (`role="alertdialog"`, NG-ZORRO's modal is always `dialog`), the user menu
-  (CdkMenu), the navigation drawer and the quick search overlay.
+  Angular CDK is used for the confirmation dialog (`role="alertdialog"`;
+  NG-ZORRO's modal is always `dialog`), the user menu (CdkMenu), the navigation
+  drawer and the quick search overlay. NG-ZORRO does have a dropdown and a
+  drawer; the staff screens also use native selects and the `vs-*` CSS
+  primitives of `src/styles/app.css` (buttons, spinner, skeleton) beside
+  NG-ZORRO's. The public pages need those primitives because they load no
+  NG-ZORRO; in staff screens they are a second look for the same control.
+  (Audit finding WEB-02.)
 - **The public website does not load NG-ZORRO or staff code.** `provideZorro()`
   is a route provider of `staff.routes.ts`; `check:bundle` fails the build if a
   public page's closure contains `ng-zorro-antd`, `@ant-design` or staff
