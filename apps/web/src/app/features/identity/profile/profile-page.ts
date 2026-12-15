@@ -8,6 +8,7 @@ import { CurrentUser } from '../../../core/session/current-user'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { EffectivePermissionsTable } from '../shared/access'
+import { initials } from '../../../core/format/format'
 
 /**
  * The signed-in user's account. Passwords live in Keycloak: "Đổi mật khẩu"
@@ -87,13 +88,5 @@ export class ProfilePage {
     const user = this.current.user()
     return user ? user.displayName || user.username : ''
   })
-  protected readonly initials = computed(
-    () =>
-      this.name()
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(-2)
-        .map((part) => part[0]?.toUpperCase())
-        .join('') || '?',
-  )
+  protected readonly initials = computed(() => initials(this.name()))
 }
