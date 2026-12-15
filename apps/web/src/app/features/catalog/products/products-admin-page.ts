@@ -18,9 +18,8 @@ import {
   STATUS_LIST,
   statusLabel,
 } from '../../../core/catalog/catalog'
-import { cursorPagesFor } from '../../../core/forms/cursor-pages'
 import { P } from '../../../core/identity/permissions'
-import { injectInfiniteQuery } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/query'
 import { definedOnly, optionalEnum, optionalString } from '../../../core/routing/search-params'
 import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
@@ -102,12 +101,12 @@ import { productStatusColor } from './store-product'
         @if (filtered()) {
           <a nz-button nzType="text" routerLink="/admin/products"><svg lucideX class="size-4" aria-hidden="true"></svg>Xóa bộ lọc</a>
         }
-        @if (products.data()) {
+        @if (pages.page()) {
           <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }} sản phẩm trên trang này</span>
         }
       </div>
     </form>
-    <vs-query-state [query]="products" [skeleton]="{ columns: 6 }">
+    <vs-query-state [query]="pages" [skeleton]="{ columns: 6 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -187,28 +186,21 @@ export class ProductsAdminPage {
   protected readonly statusColor = productStatusColor
   protected readonly price = formatPrice
 
-  protected readonly products = injectInfiniteQuery(() => {
-    const status = this.statusFilter()
-    const category = this.categoryFilter()
-    return {
-      method: ProductService.method.listProducts,
-      input: {
+  protected readonly pages = injectCursorPages(() => ({
+    method: ProductService.method.listProducts,
+    input: (pageToken) => {
+      const status = this.statusFilter()
+      const category = this.categoryFilter()
+      return {
         pageSize: this.pageSize(),
-        pageToken: '',
+        pageToken,
         search: this.search() ?? '',
         status: status ? STATUS_CODES[status] : ProductStatus.UNSPECIFIED,
         category: category ? CATEGORY_CODES[category] : ProductCategory.UNSPECIFIED,
-      },
-      pageParamKey: 'pageToken',
-      getNextPageParam: (last) => last.nextPageToken || undefined,
-    }
-  })
-  protected readonly pages = cursorPagesFor(this.products, () => [
-    this.search(),
-    this.statusFilter(),
-    this.categoryFilter(),
-    this.pageSize(),
-  ])
+      }
+    },
+    nextPageToken: (page) => page.nextPageToken,
+  }))
   protected readonly rows = computed(() => this.pages.page()?.products ?? [])
 
   protected apply(change: { status?: string; category?: string } = {}): void {

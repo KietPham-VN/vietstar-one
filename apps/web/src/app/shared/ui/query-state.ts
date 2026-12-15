@@ -7,9 +7,7 @@ export interface QueryLike {
   isPending: Signal<boolean>
   isError: Signal<boolean>
   error: Signal<unknown>
-  refetch: () => Promise<void>
-  /** Infinite queries: only a further page failed; the loaded pages stay. */
-  fetchNextPageError?: Signal<unknown>
+  refetch: () => void
 }
 
 /**

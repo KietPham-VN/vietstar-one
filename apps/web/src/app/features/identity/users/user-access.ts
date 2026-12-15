@@ -117,7 +117,7 @@ export class AssignRoleForm extends GrantForm {
         return false
       }
       this.notify.success('Đã gán vai trò.')
-      await this.refresh()
+      this.refresh()
       return true
     })
   }
@@ -184,7 +184,7 @@ export class GrantPermissionForm extends GrantForm {
         return false
       }
       this.notify.success('Đã cấp quyền.')
-      await this.refresh()
+      this.refresh()
       return true
     })
   }
@@ -368,7 +368,7 @@ export class UserAccess {
       return
     }
     this.removing.close()
-    await this.refresh()
+    this.refresh()
   }
 
   protected async confirmRevoke(): Promise<void> {
@@ -380,6 +380,6 @@ export class UserAccess {
       return
     }
     this.revoking.close()
-    await this.refresh()
+    this.refresh()
   }
 }

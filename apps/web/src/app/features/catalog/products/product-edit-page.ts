@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, forwardRef, inject, input } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import { LucideArchive, LucideArrowLeft, LucideExternalLink, LucideEye, LucideEyeOff, LucideRotateCcw } from '@lucide/angular'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
-import { ProductService } from '@vietstar/api-client/catalog/products'
+import { create } from '@bufbuild/protobuf'
+import { GetProductResponseSchema, ProductService } from '@vietstar/api-client/catalog/products'
 import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzMessageService } from 'ng-zorro-antd/message'
@@ -24,7 +25,7 @@ import { ProductForm } from './product-form'
 import { productFields, type ProductFormValues, productValues } from './product-form-values'
 import { ProductPhotos } from './product-photos'
 import { PRODUCT_TRANSITIONS } from './product-transition-copy'
-import { injectStoreProduct, productStatusColor } from './store-product'
+import { EDITED_PRODUCT, injectStoreProduct, productStatusColor } from './store-product'
 
 export const PRODUCT_EDITOR_TABS = ['details', 'photos', 'preview'] as const
 
@@ -207,7 +208,7 @@ export class ProductEditor {
   protected readonly save = async (values: ProductFormValues, expectedVersion: bigint): Promise<void> => {
     try {
       const response = await this.update.mutate({ productId: this.product().id, expectedVersion, fields: productFields(values) })
-      await this.store(response.product)
+      this.store(response.product)
       this.notify.success('Đã lưu thay đổi.')
     } catch {
       // Shown by the error alert (Aborted offers a reload).
@@ -218,7 +219,7 @@ export class ProductEditor {
     const product = this.product()
     try {
       const response = await this.transitions[transition].mutate({ productId: product.id, expectedVersion: product.version })
-      await this.store(response.product)
+      this.store(response.product)
       this.notify.success('Đã cập nhật trạng thái sản phẩm.')
       this.confirming.close()
     } catch {
@@ -231,6 +232,7 @@ export class ProductEditor {
   selector: 'vs-product-edit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [QueryState, ProductEditor],
+  providers: [{ provide: EDITED_PRODUCT, useExisting: forwardRef(() => ProductEditPage) }],
   template: `
     <vs-query-state [query]="query">
       <ng-template>
@@ -248,4 +250,9 @@ export class ProductEditPage {
   protected readonly isCreated = computed(() => optionalBoolean(this.created()) === true)
   protected readonly activeTab = computed(() => optionalEnum(PRODUCT_EDITOR_TABS, this.tab()) ?? 'details')
   protected readonly query = injectQuery(() => ({ method: ProductService.method.getProduct, input: { productId: this.productId() } }))
+
+  /** A mutation's response: the next change carries its version at once. */
+  set(product: Product): void {
+    this.query.set(create(GetProductResponseSchema, { product }))
+  }
 }

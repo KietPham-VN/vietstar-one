@@ -1,17 +1,23 @@
-import { computed, inject, type Signal } from '@angular/core'
-import { RESPONSE_INIT } from '@angular/core'
+import { computed, inject, Injectable, RESPONSE_INIT } from '@angular/core'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { injectQuery, type QueryRef } from '../../core/query/query'
+import { injectQuery } from '../../core/query/query'
 import { siteNameOf } from './seo'
-import type { GetSiteContactResponse } from '@vietstar/api-client/catalog/public'
 
-/** Contact details change rarely; every website page shares one copy. */
-const SITE_CONTACT_STALE_MS = 5 * 60_000
+/**
+ * The contact details staff entered, loaded once for the website frame and
+ * the page inside it (SiteLayout provides it): one request, and during
+ * hydration one use of the response the server rendered with.
+ */
+@Injectable()
+export class SiteContact {
+  readonly query = injectQuery(() => ({ method: PublicCatalogService.method.getSiteContact, input: {} }))
+  readonly siteName = computed(() => siteNameOf(this.query.data()?.contact))
+}
 
-/** The contact details staff entered, as every website page reads them. */
-export function injectSiteContact(): QueryRef<GetSiteContactResponse> & { siteName: Signal<string> } {
-  const query = injectQuery(() => ({ method: PublicCatalogService.method.getSiteContact, input: {}, staleTime: SITE_CONTACT_STALE_MS }))
-  return { ...query, siteName: computed(() => siteNameOf(query.data()?.contact)) }
+/** The contact details as every website page reads them. */
+export function injectSiteContact() {
+  const { query, siteName } = inject(SiteContact)
+  return { ...query, siteName }
 }
 
 /**

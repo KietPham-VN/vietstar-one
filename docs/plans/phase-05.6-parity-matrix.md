@@ -112,7 +112,7 @@ the credential pages (`/login` form, `/forgot-password`, `/reset-password`, `/ac
 | Accessibility | axe WCAG 2.1 A/AA on every `check()` (`E2E/a11y.ts`) | covered |
 | Mobile | `E2E/design-system.spec.ts`, `site-header.spec.ts`, `catalog.spec.ts` | covered |
 | Vietnamese only | `E2E/vietnamese-only.spec.ts`; Keycloak theme `i18n.spec.ts` | covered (public pages and theme) |
-| Keyset pagination, server-side filtering | `W/list-pagination.spec.ts`, `W/core/forms/cursor-pages.ts` | covered (no list had server-side sorting in the legacy app either) |
+| Keyset pagination, server-side filtering | `W/list-pagination.spec.ts`, `W/core/query/query.ts` (`injectCursorPages`) | covered (no list had server-side sorting in the legacy app either) |
 | Design tokens | `packages/design-tokens/src/generate.test.ts` (sync, radius, flat colours, AA contrast) | covered |
 | No FOUC | `E2E/website-first-paint.spec.ts`, `fixed-appearance.spec.ts` | covered |
 | Bundle budget, code splitting | `apps/web/scripts/check-bundle.ts` (212,000 B gzip initial; no staff or NG-ZORRO code in public JS) | covered |

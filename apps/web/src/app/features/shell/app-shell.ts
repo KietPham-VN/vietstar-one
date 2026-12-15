@@ -97,7 +97,12 @@ export class AppShell {
   private readonly drawerTemplate = viewChild.required<TemplateRef<unknown>>('drawer')
   private drawer: DialogRef | undefined
 
-  protected readonly me = injectQuery(() => ({ method: AuthService.method.getCurrentUser, input: {}, staleTime: 30_000 }))
+  protected readonly me = injectQuery(() => ({ method: AuthService.method.getCurrentUser, input: {} }))
+  /** When the current user last arrived. */
+  private readonly receivedAt = computed(() => {
+    this.me.data()
+    return Date.now()
+  })
   /** Unauthenticated is handled globally (redirect to /login); keep a neutral state meanwhile. */
   protected readonly loading = computed(() => this.me.isPending() || (this.me.isError() && hasCode(this.me.error(), Code.Unauthenticated)))
   protected readonly user = computed(() => this.me.data()?.user)
@@ -165,10 +170,14 @@ export class AppShell {
     // Watch the session's lifetime; a check is GetCurrentUser, whose Unauthenticated sends the user to sign-in.
     effect((onCleanup) => {
       const data = this.me.data()
-      const receivedAt = this.me.updatedAt()
+      const receivedAt = this.receivedAt()
       const deadlines = sessionDeadlines(data?.session, receivedAt)
       if (!deadlines) return
-      onCleanup(watchSessionExpiry(deadlines, receivedAt, () => void this.me.refetch()))
+      onCleanup(
+        watchSessionExpiry(deadlines, receivedAt, () => {
+          this.me.refetch()
+        }),
+      )
     })
     effect(() => {
       if (this.desktop()) this.closeDrawer()

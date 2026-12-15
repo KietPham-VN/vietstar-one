@@ -146,7 +146,7 @@ export class PhotoUploadForm {
           { timeoutMs: UPLOAD_TIMEOUT_MS },
         ),
       )
-      await this.store(response.product)
+      this.store(response.product)
       this.notify.success('Đã tải ảnh lên.')
       this.file.set(null)
       this.altText.set('')
@@ -212,7 +212,7 @@ export class AltTextForm {
         imageId: this.image().id,
         altText: this.value().trim(),
       })
-      await this.store(response.product)
+      this.store(response.product)
     } catch {
       // Shown by the error alert.
     }
@@ -338,7 +338,7 @@ export class ProductPhotos {
     order.splice(index + offset, 0, moved)
     try {
       const response = await this.reorder.mutate({ productId: product.id, expectedVersion: product.version, imageIds: order })
-      await this.store(response.product)
+      this.store(response.product)
     } catch {
       // Shown by the error alert.
     }
@@ -350,7 +350,7 @@ export class ProductPhotos {
     const product = this.product()
     try {
       const response = await this.remove.mutate({ productId: product.id, expectedVersion: product.version, imageId: image.id })
-      await this.store(response.product)
+      this.store(response.product)
       this.notify.success('Đã xóa ảnh.')
       this.removing.close()
     } catch {

@@ -1,255 +1,264 @@
+import { type DescMessage, type DescMethodUnary, type MessageInitShape, type MessageShape, toJson } from '@bufbuild/protobuf'
 import {
-  type DescMessage,
-  type DescMethodUnary,
-  fromJson,
-  type JsonValue,
-  type MessageInitShape,
-  type MessageShape,
-  toJson,
-} from '@bufbuild/protobuf'
-import { computed, DestroyRef, effect, inject, Injector, runInInjectionContext, signal, type Signal, untracked } from '@angular/core'
-import { messageCodec, QueryClient, type QueryEntry, queryKey, type TransferCodec } from './query-client'
-
-/** Default freshness of cached data, as the legacy QueryClient (15 s). */
-export const DEFAULT_STALE_TIME = 15_000
+  computed,
+  DestroyRef,
+  inject,
+  Injector,
+  linkedSignal,
+  resource,
+  signal,
+  type Signal,
+  untracked,
+  type WritableSignal,
+} from '@angular/core'
+import { API_TRANSPORT } from '../api/api-transport'
+import { PUBLIC_SERVICES } from '../api/transport'
+import { QueryClient, queryKey } from './query-client'
 
 export interface QueryOptions<I extends DescMessage, O extends DescMessage> {
   method: DescMethodUnary<I, O>
   input: MessageInitShape<I>
-  /** Data younger than this is not fetched again when another reader appears. */
-  staleTime?: number
 }
 
 export interface QueryRef<T> {
   readonly data: Signal<T | undefined>
   readonly error: Signal<unknown>
+  /** Nothing to show yet: the first load (or the load after the input changed) is running. */
   readonly isPending: Signal<boolean>
   readonly isError: Signal<boolean>
-  readonly isSuccess: Signal<boolean>
+  /** A request is running, also while the data of an earlier one is shown. */
   readonly isFetching: Signal<boolean>
-  /** When the data last arrived (epoch ms). */
-  readonly updatedAt: Signal<number>
-  refetch(): Promise<void>
+  /** Loads again; the data shown stays until the response replaces it. */
+  readonly refetch: () => void
+  /** Shows `data` (e.g. a mutation's response) until the next load. */
+  readonly set: (data: T) => void
 }
 
-function injectorOf(injector: Injector | undefined): Injector {
-  return injector ?? inject(Injector)
+/** What one load depends on: its key, plus everything that makes it load again. */
+interface Request<I extends DescMessage, O extends DescMessage> extends QueryOptions<I, O> {
+  readonly key: string
+  readonly versions: readonly number[]
 }
 
-/**
- * Subscribes the calling component to the entry chosen by `entryFor`: the
- * entry follows the signals `entryFor` reads, a new entry loads when needed,
- * and the subscription ends with the component (cancelling a request nobody
- * else waits for).
- */
-function trackEntry<T>(
-  client: QueryClient,
-  entryFor: () => QueryEntry<T> | null,
-  staleTime: () => number,
-  injector: Injector,
-): Signal<QueryEntry<T> | null> {
-  const entry = computed(() => {
-    client.generation()
-    return entryFor()
-  })
-  runInInjectionContext(injector, () => {
-    let subscribed: QueryEntry<T> | null = null
-    effect(() => {
-      const next = entry()
-      untracked(() => {
-        if (next === subscribed) return
-        if (subscribed) client.unsubscribe(subscribed as QueryEntry<unknown>)
-        subscribed = next
-        if (!next) return
-        client.subscribe(next as QueryEntry<unknown>)
-        if (client.needsFetch(next as QueryEntry<unknown>, staleTime())) void client.fetch(next)
-      })
-    })
-    inject(DestroyRef).onDestroy(() => {
-      if (subscribed) client.unsubscribe(subscribed as QueryEntry<unknown>)
-      subscribed = null
-    })
-  })
-  return entry
-}
-
-function refOf<T>(client: QueryClient, entry: Signal<QueryEntry<T> | null>): QueryRef<T> {
-  return {
-    data: computed(() => entry()?.data()),
-    error: computed(() => entry()?.error()),
-    isPending: computed(() => entry()?.status() === 'pending'),
-    isError: computed(() => entry()?.status() === 'error'),
-    isSuccess: computed(() => entry()?.status() === 'success'),
-    isFetching: computed(() => entry()?.fetching() ?? false),
-    updatedAt: computed(() => entry()?.updatedAt() ?? 0),
-    refetch: () => {
-      const current = untracked(entry)
-      if (!current) return Promise.resolve()
-      current.stale = true
-      return client.fetch(current)
-    },
-  }
+function sameRequest<I extends DescMessage, O extends DescMessage>(a: Request<I, O> | undefined, b: Request<I, O> | undefined): boolean {
+  if (!a || !b) return a === b
+  return a.key === b.key && a.versions.every((version, index) => version === b.versions[index])
 }
 
 /**
- * A cached unary call whose input follows signals. `options` returning `null`
- * disables the query (nothing loads, `isPending` stays false).
+ * A unary call whose input follows signals, as an Angular `resource()` owned
+ * by the calling component: a new input cancels the running request and
+ * loads; `invalidate` and `refetch` load again while the previous data stays
+ * shown; the session's end (`QueryClient.clear`) drops the data. Transient
+ * failures are retried in the browser. A public response the server rendered
+ * with is shown at once during hydration and not loaded again. `options`
+ * returning `null` disables the query (nothing loads, `isPending` stays false).
  */
 export function injectQuery<I extends DescMessage, O extends DescMessage>(
   options: () => QueryOptions<I, O> | null,
-  injector?: Injector,
+  injector: Injector = inject(Injector),
 ): QueryRef<MessageShape<O>> {
-  const resolved = injectorOf(injector)
-  const client = resolved.get(QueryClient)
-  const current = computed(options)
-  const entry = trackEntry(
-    client,
+  const client = injector.get(QueryClient)
+  const transport = injector.get(API_TRANSPORT)
+  const refetches = signal(0)
+
+  const request = computed<Request<I, O> | undefined>(
     () => {
-      const opts = current()
-      if (!opts) return null
-      const { method, input } = opts
-      return client.ensure<MessageShape<O>>(
-        queryKey(method, input),
-        method.parent.typeName,
-        async (abort) => (await client.transport.unary(method, abort, undefined, undefined, input)).message,
-        messageCodec(method.output),
-      )
+      const current = options()
+      if (!current) return undefined
+      const { method } = current
+      return {
+        ...current,
+        key: queryKey(method, current.input),
+        versions: [client.generation(), client.revision(method.parent), client.revision(method), refetches()],
+      }
     },
-    () => untracked(current)?.staleTime ?? DEFAULT_STALE_TIME,
-    resolved,
+    { equal: sameRequest },
   )
-  return refOf(client, entry)
-}
+  const isPublic = (call: Request<I, O>) => PUBLIC_SERVICES.has(call.method.parent.typeName)
+  // The response the server rendered with; only the first request can find one.
+  const transferred = computed(() => {
+    const call = request()
+    return call && isPublic(call) ? client.takeTransferred(call.key, call.method.output) : undefined
+  })
 
-export interface InfiniteQueryOptions<I extends DescMessage, O extends DescMessage> extends QueryOptions<I, O> {
-  /** The input field that carries the page token. */
-  pageParamKey: keyof MessageInitShape<I> & string
-  /** The token of the page after `last`; `undefined` when there is none. */
-  getNextPageParam: (last: MessageShape<O>) => string | undefined
-}
+  const loaded = resource({
+    params: () => (transferred() ? undefined : request()),
+    loader: async ({ params: call, abortSignal }) => {
+      const data = await client.load(
+        async (signal) => (await transport.unary(call.method, signal, undefined, undefined, call.input)).message,
+        abortSignal,
+      )
+      if (isPublic(call)) client.transfer(call.key, toJson(call.method.output, data))
+      return data
+    },
+    injector,
+  })
 
-export interface InfiniteData<T> {
-  pages: T[]
-}
+  // Kept while the same input loads again, so invalidation does not blank the screen.
+  const data = linkedSignal<{ key?: string; generation: number; loading: boolean; value?: MessageShape<O> }, MessageShape<O> | undefined>({
+    source: () => ({
+      key: request()?.key,
+      generation: client.generation(),
+      loading: loaded.isLoading(),
+      value: (loaded.hasValue() ? loaded.value() : undefined) ?? transferred(),
+    }),
+    computation: (next, previous) => {
+      if (next.value !== undefined || !next.loading || !previous) return next.value
+      const same = previous.source.key === next.key && previous.source.generation === next.generation
+      return same ? previous.value : undefined
+    },
+  })
 
-/** TransferState codec of the loaded pages of a public list. */
-function infiniteCodec<O extends DescMessage>(schema: O): TransferCodec<InfiniteData<MessageShape<O>>> {
   return {
-    encode: (data) => data.pages.map((page) => toJson(schema, page)),
-    decode: (json) => ({ pages: (Array.isArray(json) ? json : []).map((page: JsonValue) => fromJson(schema, page)) }),
+    data,
+    error: computed(() => loaded.error()),
+    isPending: computed(() => request() !== undefined && data() === undefined && !(loaded.status() === 'error')),
+    isError: computed(() => loaded.status() === 'error'),
+    isFetching: computed(() => loaded.isLoading()),
+    refetch: () => {
+      refetches.update((count) => count + 1)
+    },
+    set: (value) => {
+      loaded.set(value)
+    },
   }
 }
 
-export interface InfiniteQueryRef<T> extends QueryRef<InfiniteData<T>> {
-  readonly hasNextPage: Signal<boolean>
-  readonly isFetchingNextPage: Signal<boolean>
-  /** Why loading a further page failed (the loaded pages stay), until the next attempt. */
-  readonly fetchNextPageError: Signal<unknown>
-  /** Loads the next page; resolves with its error, if any. */
-  fetchNextPage(): Promise<{ error?: unknown; pages: number }>
+export interface CursorPagesOptions<I extends DescMessage, O extends DescMessage> {
+  method: DescMethodUnary<I, O>
+  /** The input of the page at `pageToken` ('' for the first). */
+  input: (pageToken: string) => MessageInitShape<I>
+  /** The cursor of the page after `page`; empty on the last page. */
+  nextPageToken: (page: MessageShape<O>) => string
+}
+
+/** What the cursor footer reads of a paginated list. */
+export interface Pager {
+  readonly pageIndex: Signal<number>
+  readonly hasPrevious: Signal<boolean>
+  readonly hasNext: Signal<boolean>
+  readonly busy: Signal<boolean>
+  readonly nextError: Signal<unknown>
+  next(): Promise<void>
+  previous(): void
 }
 
 /**
- * A cursor-paginated list: pages accumulate as `fetchNextPage` loads them.
- * Refetching (or invalidation) loads the same number of pages again from the
- * first, so an index into the pages stays valid.
+ * A cursor-paginated list (keyset only: the server knows no offsets). The
+ * first page is a query (loading, error, invalidation as `injectQuery`); each
+ * further page is loaded once with the cursor of the page before it and kept,
+ * so going back makes no request. The page index advances only after the next
+ * page has loaded: a failed load keeps the current page, its records and the
+ * cursor, and reports the error so the user can retry. New options (filters,
+ * search, page size) or a reloaded first page start again from page one.
  */
-export function injectInfiniteQuery<I extends DescMessage, O extends DescMessage>(
-  options: () => InfiniteQueryOptions<I, O> | null,
-  injector?: Injector,
-): InfiniteQueryRef<MessageShape<O>> {
-  const resolved = injectorOf(injector)
-  const client = resolved.get(QueryClient)
-  const current = computed(options)
-  const nextFetching = signal(false)
-  const nextError = signal<unknown>(undefined)
-  const pageInput = (opts: InfiniteQueryOptions<I, O>, token: string): MessageInitShape<I> => ({
-    ...opts.input,
-    [opts.pageParamKey]: token,
-  })
+export class CursorPages<Page> implements Pager {
+  /** Every page loaded so far, from the first. */
+  readonly pages: WritableSignal<Page[]>
+  /** 0-based index of the page shown. */
+  readonly pageIndex: WritableSignal<number>
+  /** Why the last attempt to load the next page failed, until the next attempt. */
+  readonly nextError: WritableSignal<unknown>
+  readonly busy = signal(false)
+  readonly page: Signal<Page | undefined>
+  readonly hasPrevious: Signal<boolean>
+  readonly hasNext: Signal<boolean>
+  readonly isPending: Signal<boolean>
+  readonly isError: Signal<boolean>
+  readonly error: Signal<unknown>
+  readonly refetch: () => void
 
-  const entry = trackEntry(
-    client,
-    () => {
-      const opts = current()
-      if (!opts) return null
-      const { method } = opts
-      return client.ensure<InfiniteData<MessageShape<O>>>(
-        queryKey(method, opts.input, 'infinite'),
-        method.parent.typeName,
-        async (abort, previous) => {
-          // Reload as many pages as were loaded, from the first.
-          const count = Math.max(1, previous?.pages.length ?? 1)
-          const pages: MessageShape<O>[] = []
-          let token = ''
-          for (let index = 0; index < count; index++) {
-            const page = (await client.transport.unary(method, abort, undefined, undefined, pageInput(opts, token))).message
-            pages.push(page)
-            const next = opts.getNextPageParam(page)
-            if (!next) break
-            token = next
-          }
-          return { pages }
-        },
-        infiniteCodec(method.output),
-      )
-    },
-    () => untracked(current)?.staleTime ?? DEFAULT_STALE_TIME,
-    resolved,
-  )
-  const base = refOf(client, entry)
+  constructor(
+    first: QueryRef<Page>,
+    private readonly tokenAfter: (page: Page) => string,
+    private readonly load: (pageToken: string, signal: AbortSignal) => Promise<Page>,
+    private readonly abort: AbortSignal,
+  ) {
+    this.pages = linkedSignal(() => {
+      const page = first.data()
+      return page === undefined ? [] : [page]
+    })
+    this.pageIndex = linkedSignal(() => {
+      first.data()
+      return 0
+    })
+    this.nextError = linkedSignal<unknown>(() => {
+      first.data()
+      return undefined
+    })
+    this.page = computed(() => this.pages()[this.pageIndex()])
+    this.hasPrevious = computed(() => this.pageIndex() > 0)
+    this.hasNext = computed(() => {
+      const pages = this.pages()
+      const last = pages.at(-1)
+      return this.pageIndex() < pages.length - 1 || (last !== undefined && this.tokenAfter(last) !== '')
+    })
+    this.isPending = first.isPending
+    this.isError = first.isError
+    this.error = first.error
+    this.refetch = first.refetch
+  }
 
-  const hasNextPage = computed(() => {
-    const opts = current()
-    const pages = base.data()?.pages
-    const last = pages?.[pages.length - 1]
-    return Boolean(opts && last && opts.getNextPageParam(last))
-  })
-
-  // A new list (other filters) starts without the previous list's page error.
-  effect(
-    () => {
-      entry()
-      untracked(() => {
-        nextError.set(undefined)
-      })
-    },
-    { injector: resolved },
-  )
-
-  async function fetchNextPage(): Promise<{ error?: unknown; pages: number }> {
-    const opts = untracked(current)
-    const target = untracked(entry)
-    const loaded = untracked(base.data)
-    const last = loaded?.pages[loaded.pages.length - 1]
-    if (!opts || !target || !loaded || !last) return { pages: loaded?.pages.length ?? 0 }
-    const token = opts.getNextPageParam(last)
-    if (!token) return { pages: loaded.pages.length }
-    nextFetching.set(true)
-    nextError.set(undefined)
+  async next(): Promise<void> {
+    const from = this.pageIndex()
+    const pages = this.pages()
+    this.nextError.set(undefined)
+    if (from < pages.length - 1) {
+      this.pageIndex.set(from + 1)
+      return
+    }
+    const last = pages.at(-1)
+    const token = last === undefined ? '' : this.tokenAfter(last)
+    if (!token || this.busy()) return
+    this.busy.set(true)
     try {
-      const page = (await client.transport.unary(opts.method, undefined, undefined, undefined, pageInput(opts, token))).message
-      const now = target.data()
+      const page = await this.load(token, this.abort)
       // The list was reloaded or replaced meanwhile: keep what it shows.
-      if (now !== loaded) return { pages: now?.pages.length ?? 0 }
-      const next = { pages: [...loaded.pages, page] }
-      target.data.set(next)
-      return { pages: next.pages.length }
+      if (untracked(this.pages) !== pages) return
+      this.pages.set([...pages, page])
+      this.pageIndex.set(from + 1)
     } catch (error) {
-      nextError.set(error)
-      return { error, pages: loaded.pages.length }
+      if (!this.abort.aborted && untracked(this.pages) === pages) this.nextError.set(error)
     } finally {
-      nextFetching.set(false)
+      this.busy.set(false)
     }
   }
 
-  return {
-    ...base,
-    hasNextPage,
-    isFetchingNextPage: nextFetching.asReadonly(),
-    fetchNextPageError: nextError.asReadonly(),
-    fetchNextPage,
+  previous(): void {
+    this.nextError.set(undefined)
+    this.pageIndex.update((index) => Math.max(0, index - 1))
   }
+}
+
+/** A cursor-paginated list whose options follow signals (see CursorPages); the input's `pageToken` carries the cursor. */
+export function injectCursorPages<I extends DescMessage, O extends DescMessage>(
+  options: () => CursorPagesOptions<I, O>,
+  injector: Injector = inject(Injector),
+): CursorPages<MessageShape<O>> {
+  const client = injector.get(QueryClient)
+  const transport = injector.get(API_TRANSPORT)
+  const current = computed(options)
+  const first = injectQuery(() => {
+    const { method, input } = current()
+    return { method, input: input('') }
+  }, injector)
+  const abort = new AbortController()
+  injector.get(DestroyRef).onDestroy(() => {
+    abort.abort()
+  })
+  return new CursorPages(
+    first,
+    (page) => untracked(current).nextPageToken(page),
+    (pageToken, signal) => {
+      const { method, input } = untracked(current)
+      return client.load(
+        async (abortSignal) => (await transport.unary(method, abortSignal, undefined, undefined, input(pageToken))).message,
+        signal,
+      )
+    },
+    abort.signal,
+  )
 }
 
 export interface MutationRef<I extends DescMessage, O extends DescMessage> {
@@ -261,12 +270,12 @@ export interface MutationRef<I extends DescMessage, O extends DescMessage> {
   reset(): void
 }
 
-/** A command RPC: not cached, with its progress and error as signals. */
+/** A command RPC: never retried, with its progress and error as signals. */
 export function injectMutation<I extends DescMessage, O extends DescMessage>(
   method: DescMethodUnary<I, O>,
-  injector?: Injector,
+  injector: Injector = inject(Injector),
 ): MutationRef<I, O> {
-  const client = injectorOf(injector).get(QueryClient)
+  const transport = injector.get(API_TRANSPORT)
   const pending = signal(false)
   const error = signal<unknown>(undefined)
   const data = signal<MessageShape<O> | undefined>(undefined)
@@ -278,7 +287,7 @@ export function injectMutation<I extends DescMessage, O extends DescMessage>(
       pending.set(true)
       error.set(undefined)
       try {
-        const response = await client.transport.unary(method, undefined, options?.timeoutMs, undefined, input)
+        const response = await transport.unary(method, undefined, options?.timeoutMs, undefined, input)
         data.set(response.message)
         return response.message
       } catch (failure) {

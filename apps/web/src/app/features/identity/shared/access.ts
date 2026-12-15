@@ -14,9 +14,11 @@ import { Expiry } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
 
 /** Refreshes everything that a change to a user's access can affect. */
-export function injectRefreshAccess(): () => Promise<void> {
+export function injectRefreshAccess(): () => void {
   const client = inject(QueryClient)
-  return () => client.invalidateServices(UserService, RoleService, PermissionService, AuthService)
+  return () => {
+    client.invalidate(UserService, RoleService, PermissionService, AuthService)
+  }
 }
 
 export interface ScopeValue {

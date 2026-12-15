@@ -57,10 +57,15 @@ Angular CLI, the SSR server and the scripts.
   pieces (page header, the five states, cursor footer, confirm dialog, form
   field frame, permission-aware rendering). NG-ZORRO components are used
   directly, never wrapped one by one.
-- **Query layer** (`core/query`): a small signal cache replacing TanStack Query /
-  Connect-Query: deduplication, cancellation, staleness, per-service and
-  per-method invalidation, transient-failure retries, SSR pending tasks and
-  TransferState for public responses.
+- **Data loading** (`core/query`): each page loads through Angular `resource()`
+  (`injectQuery`), which cancels a superseded or abandoned request, discards
+  stale responses and keeps server rendering waiting (pending tasks). Around it:
+  per-service and per-method invalidation that keeps the shown data until the
+  new response arrives, `clear()` at the end of a session, retries of transient
+  failures, TransferState for public responses (used once during hydration), and
+  keyset pagination over a stack of loaded pages (`injectCursorPages`). There is
+  no response cache; data shared on one screen comes from one provider (the
+  website's contact details, `SiteContact`). (Audit finding WEB-01.)
 - **Formatter: Oxfmt** through the workspace `vp fmt` (root `vite.config.ts`).
   Evaluated against Prettier 3.10.2 on all 136 files of this application: both
   flagged the same 55 files, both are idempotent, and they produce identical

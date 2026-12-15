@@ -129,7 +129,7 @@ export class UserHeader {
       return
     }
     this.confirm.close()
-    await this.refresh()
+    this.refresh()
   }
 
   protected async confirmRevokeSessions(): Promise<void> {

@@ -220,8 +220,8 @@ export class RoleForm {
     this.model.permissionCodes().markAsDirty()
   }
 
-  private refresh(): Promise<void> {
-    return this.queryClient.invalidateServices(RoleService, PermissionService, AuthService)
+  private refresh(): void {
+    this.queryClient.invalidate(RoleService, PermissionService, AuthService)
   }
 
   protected save(): void {
@@ -241,7 +241,7 @@ export class RoleForm {
           return undefined
         }
         this.notify.success('Đã tạo vai trò.')
-        await this.refresh()
+        this.refresh()
         await (roleId ? this.router.navigate(['/admin/roles', roleId]) : this.router.navigate(['/admin/roles']))
         return undefined
       }
@@ -251,7 +251,7 @@ export class RoleForm {
         return undefined
       }
       this.notify.success('Đã lưu vai trò.')
-      await this.refresh()
+      this.refresh()
       return undefined
     })
   }
@@ -265,7 +265,7 @@ export class RoleForm {
       return
     }
     this.deleting.close()
-    await this.refresh()
+    this.refresh()
     await this.router.navigate(['/admin/roles'])
   }
 }
