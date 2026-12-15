@@ -21,13 +21,11 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | Google.Protobuf | 3.37.0 | BSD-3-Clause | 3.38.0-rc1 not adopted | https://www.nuget.org/packages/Google.Protobuf |
 | Mediator.Abstractions / Mediator.SourceGenerator | 3.0.2 | MIT | targets netstandard2.0/net8.0; verified on net11.0 by spike; 3.1.0-rc.1 not adopted | https://github.com/martinothamar/Mediator |
 | FluentValidation (+ DependencyInjectionExtensions) | 12.2.0 | Apache-2.0 | | https://www.nuget.org/packages/FluentValidation |
-| Microsoft.AspNetCore.Authentication.OpenIdConnect / JwtBearer | 11.0.1 | MIT | | https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.OpenIdConnect |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect | 11.0.1 | MIT | | https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.OpenIdConnect |
 | Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 11.0.1 | MIT | Data Protection key ring in PostgreSQL | https://www.nuget.org/packages/Microsoft.AspNetCore.DataProtection.EntityFrameworkCore |
-| OpenTelemetry.Extensions.Hosting / Instrumentation.AspNetCore | 1.21.0 | Apache-2.0 | 1.22.0-rc.1 not adopted | https://www.nuget.org/packages/OpenTelemetry.Extensions.Hosting |
 | AWSSDK.S3 | 4.1.4.3 | Apache-2.0 | Garage, path-style | https://www.nuget.org/packages/AWSSDK.S3 |
 | Magick.NET-Q8-AnyCPU | 15.1.2 | Apache-2.0 | image decoding and JPEG renditions | https://www.nuget.org/packages/Magick.NET-Q8-AnyCPU |
 | xunit.v3 | 4.0.4 | Apache-2.0 | Microsoft Testing Platform runner | https://www.nuget.org/packages/xunit.v3 |
-| FsCheck.Xunit.v3 | 3.6.0 | BSD-3-Clause | property-based tests | https://www.nuget.org/packages/FsCheck.Xunit.v3 |
 
 ## Identity
 
