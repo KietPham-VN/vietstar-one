@@ -112,13 +112,14 @@ Ordinary configuration (ports, URLs, images, mail sender, trusted proxies)
 stays in `settings.tfvars.json`, `local.auto.tfvars.json` and
 `infra/config/*.json`.
 
-### Keycloak and the BFF (Phase 05.6, not yet in Doppler)
+### Keycloak and the BFF
 
-The .NET/Keycloak stack needs four more credentials. Today only the isolated candidate stack uses them: it generates
-synthetic values on this machine into its own owner-only state directory (`docs/deployment/candidate.md`), and none
-comes from or goes to Doppler. Adding them to Doppler (`dev`, `stg`) and to `infra/config/secrets.json` is part of the
-cutover and needs the owner's approval (`docs/deployment/cutover.md`); no Doppler config, token or value is created
-before then.
+The .NET/Keycloak stack's four credentials are the `(DEMO)` rows of the inventory above. The owner approved them with
+the cutover on 2026-12-15 (`docs/deployment/cutover.md`): their names are in `infra/config/secrets.json` for DEMO only,
+and their values come from Doppler `stg` like the others. DEV does not use them (it runs no Keycloak stack, so `dev`
+does not hold them). The isolated candidate stack and DEMO verification instances generate synthetic values on this
+machine into their own owner-only state directories (`docs/deployment/candidate.md`); none of those comes from or
+goes to Doppler.
 
 | Credential (candidate key) | Consumers | Delivery | Shape |
 |---|---|---|---|

@@ -1,6 +1,11 @@
 # Phase 05.6 migration progress
 
-Resume here: read this file and `git log` on `migration/dotnet-angular` first. Never restart completed work.
+**Phase 05.6 is complete and merged; this file is a historical record.** DEMO runs the new stack since the cutover
+of 2026-12-15 (`docs/deployment/cutover.md`). What remains is tracked in `docs/audits/post-migration-findings.md` and
+`docs/audits/post-migration-simplification-plan.md`; the notes below describe how the migration branch was worked.
+
+Resume here (during the migration): read this file and `git log` on `migration/dotnet-angular` first. Never restart
+completed work.
 
 - Worktree: `D:\Projects\vietstar-one-worktrees\migration-dotnet-angular`
 - Branch: `migration/dotnet-angular` (from `origin/main` @ `213da57`, no upstream; push only this branch)
@@ -116,8 +121,17 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | `migration/outbox-tests` | `migration-outbox-tests` | Port of the outbox integration tests (merged in bdf376b) |
 | `migration/keycloak-theme` | `migration-keycloak-theme` | Keycloakify Angular theme (`apps/keycloak-theme`), JAR, `theme:*` tasks |
 
-## Pending / next action
+## Status after the cutover (2026-12-15)
 
-- M8: legacy removal and rename, AGENTS.md, Angular E2E in CI, push.
-- Owner decisions (listed in `docs/deployment/cutover.md`): go-ahead; accounts (import or reset); DEMO resource budget 1808 → 2896 MiB; the measured performance regressions; Keycloak credentials in Doppler; publishing the new images; running `task demo:postgres-upgrade` on DEMO (the pin is 18.7 since 2026-12-15); production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
-  supplied in production; the candidate needs client-side host mapping.
+Done: the legacy removal and rename, AGENTS.md, the Angular E2E suite in CI (`web-e2e` against the candidate stack),
+the PostgreSQL 18.7 pin, and the cutover itself. The owner decided to reset accounts, approved the 2896 MiB budget,
+the four Keycloak/BFF credentials and image publishing, and chose an empty DEMO, which made the password import, the
+SQLx adoption and the DEMO PostgreSQL upgrade unnecessary.
+
+Still open (owner decisions; see the audit's simplification plan for the rest):
+
+- DEMO runs locally built `local-<commit>` images; moving it to published GHCR digests.
+- Closing the Rust rollback window (legacy credential tables, password import, deprecated RPCs).
+- Production Argon2 parameters (Keycloak runs at the legacy ones), and how realm-import secrets are supplied in
+  production.
+- The candidate stack needs client-side host mapping (`candidate.vietstar.test`).
