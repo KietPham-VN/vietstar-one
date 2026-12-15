@@ -94,7 +94,7 @@ export class CurrentUser {
       if (generation !== this.queries.generation()) return 'signed-out'
       const { user, permissions, session } = response
       if (!user) {
-        this.failure.set(undefined)
+        this.failure.set(new Error('GetCurrentUser answered without a user'))
         return 'unavailable'
       }
       this.loaded.set({ generation, state: { user, permissions, session, receivedAt: Date.now() } })

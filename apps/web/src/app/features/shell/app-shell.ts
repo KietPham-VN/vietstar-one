@@ -34,7 +34,7 @@ import { hasGlobalPermission, type PermissionCode } from '../../core/identity/pe
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { SkipLink } from '../../shared/ui/skip-link'
-import { ErrorState } from '../../shared/ui/states'
+import { ErrorState, LoadingState } from '../../shared/ui/states'
 import { breadcrumbTrail, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
 import { QuickSearch } from './quick-search'
 
@@ -77,6 +77,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     LucideX,
     SkipLink,
     ErrorState,
+    LoadingState,
     QuickSearch,
   ],
   templateUrl: './app-shell.html',
@@ -134,14 +135,14 @@ export class AppShell {
   )
 
   constructor() {
-    // New permissions (an access change, a retry after an error): match the address again, so the page's guard decides anew.
-    let known: readonly unknown[] | undefined
+    // New permissions (an access change, a successful retry after an error): match the address again, so the
+    // page's guard decides anew. Without a user (the session ended) the expiry handling leads to sign-in instead.
+    let known = untracked(() => this.currentUser.value()?.permissions)
     effect(() => {
-      const permissions = this.currentUser.permissions()
-      if (known !== undefined && permissions !== known) {
-        untracked(() => void this.router.navigateByUrl(this.router.url, { onSameUrlNavigation: 'reload', replaceUrl: true }))
-      }
-      known = permissions
+      const state = this.currentUser.value()
+      if (!state || state.permissions === known) return
+      known = state.permissions
+      untracked(() => void this.router.navigateByUrl(this.router.url, { onSameUrlNavigation: 'reload', replaceUrl: true }))
     })
     effect(() => {
       if (this.desktop()) this.closeDrawer()

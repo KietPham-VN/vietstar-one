@@ -84,22 +84,34 @@ describe('staff route guards', () => {
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
   })
 
-  it('shows the error with a retry when the user cannot be loaded, and checks the page after the retry', async () => {
+  it('shows the error with a retry when the user cannot be loaded, and opens the page after the retry', async () => {
     let fail = true
     const app = await renderApp('/admin/users', (router) => {
       router.service(AuthService, {
         getCurrentUser: () => {
           if (fail) throw new ConnectError('broken', Code.Internal)
-          return currentUser([])
+          return currentUser([P.usersRead])
         },
       })
+      router.service(UserService, { listUsers: () => ({ users: [], nextPageToken: '' }) })
     })
     const retry = await findBy(app, () => byText(app.root, 'button', 'Thử lại'))
     fail = false
     await click(app, retry)
-    await findBy(app, () => {
-      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
+  })
+
+  it('shows no error state, only the loading state, once the session has ended', async () => {
+    const app = await renderApp('/admin/users', (router) => {
+      router.service(AuthService, { getCurrentUser: () => currentUser([P.usersRead]) })
+      router.service(UserService, { listUsers: () => ({ users: [], nextPageToken: '' }) })
     })
+    await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    TestBed.inject(QueryClient).clear()
+    await app.stable()
+    expect(app.root.querySelector('vs-error-state')).toBeNull()
+    expect(app.root.querySelector('vs-loading-state')).not.toBeNull()
   })
 
   it('asks for no session on an address that is no staff page', async () => {

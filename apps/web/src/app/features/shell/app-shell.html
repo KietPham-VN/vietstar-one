@@ -1,6 +1,10 @@
 @if (!user()) {
+<!-- No user: it could not be loaded (error with a retry), or the session just ended and sign-in follows. -->
+@if (error()) {
 <main id="main" class="mx-auto max-w-lg p-8"><vs-error-state [error]="error()" (retry)="retry()" /></main>
 } @else {
+<div class="flex min-h-svh items-center justify-center bg-background"><vs-loading-state /></div>
+} } @else {
 <div class="flex min-h-svh bg-background">
   <a
     href="#main"
