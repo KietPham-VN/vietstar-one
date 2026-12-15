@@ -858,7 +858,10 @@ if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.Starts
 switch ($Action) {
     'init' { Invoke-Init }
     'validate' { Invoke-Checked terraform @("-chdir=$demoDir", 'validate') }
-    'plan' { Assert-Initialized; Invoke-Plan }
+    'plan' {
+        Assert-Initialized
+        Invoke-Plan -ImageOverride $(if ($Image) { Get-ImageTags $Image } elseif (-not (Get-Settings)['images']) { throw 'Nothing is deployed yet: pass -Image <repo>:sha-<commit> to preview that release.' })
+    }
     'up' { Invoke-Up $Image }
     'status' { Invoke-Status }
     'outputs' {

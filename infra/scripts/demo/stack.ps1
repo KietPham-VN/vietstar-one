@@ -14,14 +14,23 @@ function Assert-Image([string] $Reference) {
     }
 }
 
+# The three image tags of a release, unresolved (a plan preview needs no pull).
+function Get-ImageTags([string] $Reference) {
+    Assert-Image $Reference
+    $repository, $tag = $Reference -split ':', 2
+    $tags = [ordered] @{}
+    foreach ($name in $releaseImages) { $tags[$name] = "${repository}-${name}:$tag" }
+    $tags
+}
+
 # The images of a release, as immutable references: published images by
 # digest (pulled first), local builds by their local tag.
 function Get-Image([string] $Reference) {
-    Assert-Image $Reference
+    $tags = Get-ImageTags $Reference
     $repository, $tag = $Reference -split ':', 2
     $images = [ordered] @{}
     foreach ($name in $releaseImages) {
-        $image = "${repository}-${name}:$tag"
+        $image = $tags[$name]
         if ($tag.StartsWith('local-')) {
             & docker @dockerArgs image inspect --format '{{.Id}}' $image 2>$null | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Local image $image is not present." }
