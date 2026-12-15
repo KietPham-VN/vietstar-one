@@ -1,7 +1,5 @@
-@if (loading()) {
-<div class="flex min-h-svh items-center justify-center bg-background"><vs-loading-state /></div>
-} @else if (me.isError() || !user()) {
-<main id="main" class="mx-auto max-w-lg p-8"><vs-error-state [error]="me.error()" (retry)="me.refetch()" /></main>
+@if (!user()) {
+<main id="main" class="mx-auto max-w-lg p-8"><vs-error-state [error]="error()" (retry)="retry()" /></main>
 } @else {
 <div class="flex min-h-svh bg-background">
   <a
@@ -68,11 +66,7 @@
       </div>
     </header>
     <main id="main" tabindex="-1" class="mx-auto w-full max-w-content-max flex-1 px-4 py-5 focus:outline-none lg:px-6">
-      @if (deniedPermission(); as code) {
-      <vs-permission-denied-state [code]="code" />
-      } @else {
       <router-outlet />
-      }
     </main>
   </div>
 </div>

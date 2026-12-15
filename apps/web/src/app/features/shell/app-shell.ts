@@ -18,7 +18,6 @@ import {
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { type ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
-import { Code } from '@connectrpc/connect'
 import {
   LucideChevronDown,
   LucideDynamicIcon,
@@ -28,18 +27,13 @@ import {
   LucideUserRound,
   LucideX,
 } from '@lucide/angular'
-import { AuthService } from '@vietstar/api-client/identity/auth'
 import { filter, map } from 'rxjs'
-import { hasCode } from '../../core/errors'
 import { initials } from '../../core/format/format'
 import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
-import { injectQuery } from '../../core/query/query'
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
-import { watchSessionExpiry } from '../../core/session/session-expiry-watch'
-import { sessionDeadlines } from '../../core/session/session-lifetime'
 import { SkipLink } from '../../shared/ui/skip-link'
-import { ErrorState, LoadingState, PermissionDeniedState } from '../../shared/ui/states'
+import { ErrorState } from '../../shared/ui/states'
 import { breadcrumbTrail, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
 import { QuickSearch } from './quick-search'
 
@@ -52,12 +46,11 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
 }
 
 /**
- * Authenticated layout. It loads the current user (which also yields the
- * CSRF token after a reload) and renders the staff pages only once that
- * succeeds, so no other call is made without a known session. It watches the
- * session's lifetime, so an expired session leads to the sign-in page even
- * when the user does nothing, and shows the permission-denied state for a
- * route whose permission (route data `permission`) the user lacks.
+ * Authenticated layout. The staff routes' guards confirmed the session and
+ * the page's permission before it renders (see core/session/session-guards);
+ * when the current user could not be loaded, it shows the error with a retry.
+ * Navigation and quick actions follow the user's permissions, and a change of
+ * those permissions sends the current address through the guards again.
  *
  * Solid graphite sidebar (240 px, collapsible to 64 px), a 48 px top bar;
  * below 1024 px the sidebar becomes a drawer.
@@ -82,8 +75,6 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     LucideX,
     SkipLink,
     ErrorState,
-    LoadingState,
-    PermissionDeniedState,
     QuickSearch,
   ],
   templateUrl: './app-shell.html',
@@ -97,26 +88,20 @@ export class AppShell {
   private readonly drawerTemplate = viewChild.required<TemplateRef<unknown>>('drawer')
   private drawer: DialogRef | undefined
 
-  protected readonly me = injectQuery(() => ({ method: AuthService.method.getCurrentUser, input: {} }))
-  /** When the current user last arrived. */
-  private readonly receivedAt = computed(() => {
-    this.me.data()
-    return Date.now()
-  })
-  /** Unauthenticated is handled globally (redirect to /login); keep a neutral state meanwhile. */
-  protected readonly loading = computed(() => this.me.isPending() || (this.me.isError() && hasCode(this.me.error(), Code.Unauthenticated)))
-  protected readonly user = computed(() => this.me.data()?.user)
+  protected readonly user = this.currentUser.user
+  /** Why the current user could not be loaded (the guard lets the shell show it with a retry). */
+  protected readonly error = this.currentUser.error
   protected readonly name = computed(() => this.user()?.displayName || this.user()?.username || '')
   protected readonly initials = computed(() => initials(this.name()))
 
-  private readonly can = (code: PermissionCode) => hasGlobalPermission(this.me.data()?.permissions ?? [], code)
+  private readonly can = (code: PermissionCode) => hasGlobalPermission(this.currentUser.permissions(), code)
   protected readonly sections = computed(() => {
-    this.me.data()
+    this.currentUser.permissions()
     return NAV_SECTIONS.map((section) => ({ ...section, items: visible(section.items, this.can) })).filter((s) => s.items.length > 0)
   })
   protected readonly destinations = computed(() => this.sections().flatMap((section) => section.items))
   protected readonly actions = computed(() => {
-    this.me.data()
+    this.currentUser.permissions()
     return visible(QUICK_ACTIONS, this.can)
   })
 
@@ -132,13 +117,6 @@ export class AppShell {
     return this.router.url.split(/[?#]/, 1)[0] ?? '/'
   })
   protected readonly crumbs = computed(() => breadcrumbTrail(this.pathname()))
-  /** The permission the current route needs and the user lacks, if any. */
-  protected readonly deniedPermission = computed(() => {
-    this.me.data()
-    const permission: unknown = this.navigation().data['permission']
-    return typeof permission === 'string' && !this.can(permission as PermissionCode) ? permission : undefined
-  })
-
   protected readonly desktop = toSignal(
     inject(BreakpointObserver)
       .observe('(min-width: 1024px)')
@@ -154,37 +132,20 @@ export class AppShell {
   )
 
   constructor() {
+    // New permissions (an access change, a retry after an error): match the address again, so the page's guard decides anew.
+    let known: readonly unknown[] | undefined
     effect(() => {
-      const data = this.me.data()
-      this.currentUser.set(data?.user ? { user: data.user, permissions: data.permissions } : null)
-    })
-    // A tab that signed in at the same moment as another can land on that tab's page: return to its own.
-    effect(() => {
-      const data = this.me.data()
-      if (!data?.user) return
-      untracked(() => {
-        const target = this.auth.landedAt(this.router.url, data.permissions)
-        if (target) void this.router.navigateByUrl(target, { replaceUrl: true })
-      })
-    })
-    // Watch the session's lifetime; a check is GetCurrentUser, whose Unauthenticated sends the user to sign-in.
-    effect((onCleanup) => {
-      const data = this.me.data()
-      const receivedAt = this.receivedAt()
-      const deadlines = sessionDeadlines(data?.session, receivedAt)
-      if (!deadlines) return
-      onCleanup(
-        watchSessionExpiry(deadlines, receivedAt, () => {
-          this.me.refetch()
-        }),
-      )
+      const permissions = this.currentUser.permissions()
+      if (known !== undefined && permissions !== known) {
+        untracked(() => void this.router.navigateByUrl(this.router.url, { onSameUrlNavigation: 'reload', replaceUrl: true }))
+      }
+      known = permissions
     })
     effect(() => {
       if (this.desktop()) this.closeDrawer()
     })
     inject(DestroyRef).onDestroy(() => {
       this.closeDrawer()
-      this.currentUser.set(null)
     })
   }
 
@@ -215,6 +176,10 @@ export class AppShell {
 
   protected closeDrawer(): void {
     this.drawer?.close()
+  }
+
+  protected retry(): void {
+    void this.currentUser.load()
   }
 
   protected signOut(): void {

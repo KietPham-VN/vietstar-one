@@ -1,4 +1,4 @@
-import { inject, Injectable, Injector, type Provider } from '@angular/core'
+import { inject, Injectable, type Provider } from '@angular/core'
 import { Router } from '@angular/router'
 import { SESSION_HOOKS, type SessionHooks } from '../api/api-transport'
 import { CsrfToken } from '../api/csrf'
@@ -36,6 +36,17 @@ export interface SessionExpiryHandlers {
 }
 
 /**
+ * Drops this tab's session state: the CSRF token and every loaded response
+ * (the current user goes with them). Returns whether the tab held a session.
+ */
+export function endLocalSession(csrf: CsrfToken, queryClient: Pick<QueryClient, 'clear'>): boolean {
+  const hadSession = csrf.get() !== undefined
+  csrf.clear()
+  queryClient.clear()
+  return hadSession
+}
+
+/**
  * Builds the session-ending handlers. Each drops every cached server response
  * and the CSRF token, so no protected data stays on screen or in memory, then
  * sends the user to /login exactly once however many calls fail together. On
@@ -52,9 +63,7 @@ export function createSessionExpiryHandlers({
   let redirecting = false
 
   function leave(keepPlace: boolean): void {
-    const hadSession = csrf.get() !== undefined
-    csrf.clear()
-    queryClient.clear()
+    const hadSession = endLocalSession(csrf, queryClient)
     if (keepPlace && hadSession) announceExpired?.()
 
     const { pathname, href } = getLocation()
@@ -107,11 +116,10 @@ export function provideSessionHooks(): Provider {
   return {
     provide: SESSION_HOOKS,
     useFactory: (): SessionHooks => {
-      const injector = inject(Injector)
+      const expiry = inject(SessionExpiry)
       return {
-        // Read lazily: the expiry handling needs the query cache, which needs the transport.
         unauthenticated: () => {
-          injector.get(SessionExpiry).expired()
+          expiry.expired()
         },
         used: () => {
           recordSessionActivity()
