@@ -58,7 +58,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 
 | Component | Version | Notes |
 |---|---|---|
-| PostgreSQL | 17.12 (parity), 18.x evaluated | **exception:** 19.0 not adopted; Keycloak supports 14 to 18 (https://www.keycloak.org/server/db) |
+| PostgreSQL | 18.7 (from 17.12 on 2026-12-15, `docs/deployment/postgres-upgrade.md`) | **exception:** 19.0 not adopted; Keycloak supports 14 to 18 (https://www.keycloak.org/server/db) |
 | Terraform / kreuzwerker/docker | 1.17.3 / 4.7.0 | unchanged |
 | Caddy, Garage, Mailpit | unchanged pins in `infra/config/images.json` | |
 | Backend image | `mcr.microsoft.com/dotnet/sdk:11.0.101` build, `mcr.microsoft.com/dotnet/aspnet:11.0.1-azurelinux3.0-distroless` runtime, by digest | `docker/backend.Dockerfile`; the Ubuntu resolute chiseled image carried a fixable high glibc CVE; ImageMagick kept for the target platform only (290 MB) |

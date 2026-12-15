@@ -93,6 +93,16 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 restore-verify {{.CLI_ARGS}}
 
+  postgres-upgrade:
+    desc: "Move DEMO PostgreSQL to the pinned major version: backup, staged check, restore on its own volume, fingerprint, smoke (owner decision; -ConfirmUpgrade)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 postgres-upgrade {{.CLI_ARGS}}
+
+  postgres-rollback:
+    desc: "Return DEMO PostgreSQL to the version before the last upgrade, on its untouched volume (owner decision; -ConfirmUpgrade)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 postgres-rollback {{.CLI_ARGS}}
+
   smoke:
     desc: "Check routing, security headers, exposure and health of the DEMO through its loopback origin"
     cmds:

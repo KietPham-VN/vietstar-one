@@ -1,0 +1,141 @@
+# PostgreSQL major-version upgrade of a DEMO instance, and the way back
+# (docs/deployment/postgres-upgrade.md). Dot-sourced by demo.ps1; uses its
+# instance state and helpers.
+#
+# Each major version keeps its cluster on its own volume (modules/postgres):
+# the upgrade starts the pinned version on its empty volume and restores a
+# verified backup into it, so the previous volume is never written and stays
+# the copy to return to.
+
+# Records or clears the image to run instead of the pin (settings.tfvars.json,
+# variable postgres_image): set by a rollback so that later plans keep the
+# previous version, cleared by the next upgrade.
+function Set-PostgresImageSetting([string] $Reference) {
+    $settings = Get-Settings
+    if ($Reference) { $settings['postgres_image'] = $Reference } else { $settings.Remove('postgres_image') }
+    Write-PrivateJson $settingsFile $settings
+}
+
+# The upgrade copies what a DEMO backup holds: the application database. It
+# refuses a cluster with any other database (Keycloak's after the cutover)
+# until the backup covers it too.
+function Assert-OnlyApplicationDatabase($State, [string] $Container) {
+    $databases = @(Invoke-Pg $State $Container @('psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c',
+            'select datname from pg_database where not datistemplate order by 1') | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    $others = @($databases | Where-Object { $_ -cnotin @('postgres', $State.postgres.value.database) })
+    if ($others.Count) { throw "PostgreSQL also holds $($others -join ', '), which a DEMO backup does not copy. The upgrade covers the application database only." }
+}
+
+# The new version's volume must be empty: an earlier upgrade that was rolled
+# back leaves its cluster there, and the image never initialises over one.
+function Assert-EmptyVolume([string] $Volume) {
+    & docker @dockerArgs volume inspect $Volume 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { return }
+    $entries = @(Invoke-Docker run --rm @helperArgs -v "${Volume}:/volume:ro" $helperImage -c 'ls -A /volume')
+    if ($entries.Count) {
+        throw "$Volume already holds a cluster (an earlier upgrade that was rolled back). Its data is not the current one; removing the volume deletes it and needs the owner's approval (docs/deployment/postgres-upgrade.md, ""Upgrading again"")."
+    }
+}
+
+function Switch-PostgresImage([string] $Image) {
+    $script:allowPostgresMajorChange = $true
+    try {
+        Invoke-Plan -Apply -ImageOverride $Image -Targets @('module.postgres')
+    } finally { $script:allowPostgresMajorChange = $false }
+}
+
+function Invoke-PostgresUpgrade {
+    if (-not $ConfirmUpgrade) {
+        throw "The upgrade stops the application, starts PostgreSQL $(Get-PostgresMajor $helperImage) on its own volume and restores a backup taken now. Repeat with -ConfirmUpgrade."
+    }
+    Assert-Initialized
+    $state = Get-State
+    $containers = Get-InstanceContainers
+    $image = (Get-Settings)['image']
+    $current = Get-ContainerPostgres $containers.postgres
+    $running = $current.Image
+    $from, $to = $current.Major, (Get-PostgresMajor $helperImage)
+    if (-not $running -or $null -eq $to) { throw "Cannot name the running PostgreSQL image ($($current.Major)) or read the pin's major version ($helperImage)." }
+    if ($from -eq $to) { Set-PostgresImageSetting $null; Write-Host "PostgreSQL already runs major version $to ($running). Nothing to upgrade."; return }
+    if ($from -gt $to) { throw "PostgreSQL runs $running, newer than the pin $helperImage. Downgrades go through demo:postgres-rollback." }
+
+    Assert-OnlyApplicationDatabase $state $containers.postgres
+    Assert-EmptyVolume "$prefix-postgres-$to-data"
+    Write-Host "Upgrading PostgreSQL of $prefix from $running to $helperImage."
+    $backup = Invoke-Backup -Label 'pre-postgres-upgrade'
+    $work = New-RestoreWork
+    $phase = 'checking'
+    try {
+        $directory = Open-Backup $backup $work
+        $manifest = Assert-BackupFiles $directory
+        $null = New-Item -ItemType Directory -Force -Path $work
+        Write-Host "Verifying $backup on $helperImage with $image ..."
+        Test-BackupStaged $directory $manifest $work $image
+        $before = Get-DatabaseFingerprint $state $containers.postgres
+
+        $phase = 'stopped'
+        foreach ($service in 'caddy', 'worker', 'server') { Invoke-Docker stop $containers[$service] | Out-Null }
+        $phase = 'switched'
+        Set-PostgresImageSetting $null
+        Switch-PostgresImage $image
+        $postgres = $containers.postgres
+        Wait-Healthy @($postgres)
+        Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
+        try {
+            Invoke-Pg $state $postgres @('pg_restore', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
+        } finally { & docker @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump 2>$null | Out-Null }
+        $after = Get-DatabaseFingerprint $state $postgres
+        if ($after -cne $before) { throw 'The database on the new version differs from the one before the upgrade (fingerprint).' }
+        if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the upgraded database." }
+
+        $phase = 'starting'
+        foreach ($service in 'server', 'worker', 'caddy') { Invoke-Docker start $containers[$service] | Out-Null }
+        Wait-Healthy @($containers.Values)
+        $phase = 'done'
+        Add-History $image 'postgres-upgrade' $backup @{ postgres_from = $running; postgres_to = $helperImage }
+        Write-Host "PostgreSQL $to runs $prefix with the data of $backup. The PostgreSQL $from data stays untouched in $prefix-postgres-data."
+        Invoke-Smoke
+    } catch {
+        $failure = $_
+        if ($phase -eq 'stopped') {
+            foreach ($service in 'server', 'worker', 'caddy') { & docker @dockerArgs start $containers[$service] 2>$null | Out-Null }
+            Write-Warning 'The upgrade stopped before PostgreSQL changed; the application was started again.'
+        } elseif ($phase -ne 'checking' -and $phase -ne 'done') {
+            Write-Warning @"
+The upgrade failed after PostgreSQL $to started ($phase). The application stays stopped (fail closed).
+  The PostgreSQL $from data is untouched in $prefix-postgres-data; the backup is $backup.
+  Return to it:  task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade
+  Or fix the cause and run the upgrade again.
+"@
+        }
+        throw $failure
+    } finally {
+        if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+    }
+}
+
+# Returns to the major version before the last upgrade, on its untouched
+# volume. Writes made on the new version since the upgrade stay on its volume
+# and are not carried back.
+function Invoke-PostgresRollback {
+    Assert-Initialized
+    $upgrade = @(Get-History | Where-Object { $_['action'] -in @('postgres-upgrade', 'postgres-rollback') }) | Select-Object -Last 1
+    $previous = if ($upgrade -and $upgrade['action'] -eq 'postgres-upgrade') { $upgrade['postgres_from'] } else { $null }
+    if (-not $previous) { throw 'The last PostgreSQL change of this instance is not an upgrade: there is nothing to return to.' }
+    if (-not $ConfirmUpgrade) {
+        throw "Returning to $previous restarts the application on the data from before the upgrade; changes made since stay on the new volume only. Repeat with -ConfirmUpgrade."
+    }
+    $state = Get-State
+    $containers = Get-InstanceContainers
+    $image = (Get-Settings)['image']
+    foreach ($service in 'caddy', 'worker', 'server') { & docker @dockerArgs stop $containers[$service] 2>$null | Out-Null }
+    Set-PostgresImageSetting $previous
+    Switch-PostgresImage $image
+    Wait-Healthy @($containers.postgres)
+    if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the previous database; the application stays stopped." }
+    foreach ($service in 'server', 'worker', 'caddy') { Invoke-Docker start $containers[$service] | Out-Null }
+    Wait-Healthy @($containers.Values)
+    Add-History $image 'postgres-rollback' $null @{ postgres_from = $upgrade['postgres_to']; postgres_to = $previous }
+    Write-Host "PostgreSQL $previous runs $prefix again. Deploys keep it until task demo:postgres-upgrade succeeds."
+    Invoke-Smoke
+}

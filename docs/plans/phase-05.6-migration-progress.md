@@ -43,6 +43,7 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 | 2026-12-14 | M7 | Revocation timing (Playwright, 5 runs on the candidate): disabling a signed-in user, request refused 209-484 ms after the click (median 344, includes the admin's UI round trip; server-side it is the same transaction); signing out at Keycloak, back-channel logout ends the application session in 234-1093 ms (median 563). Full suite 34/34 | 1a16981 |
 | 2026-12-14 | M8 | Security and parity gaps closed: OIDC hardening tests on real Keycloak (wrong password, password change ending other sessions, foreign nonce, logout tokens for another issuer, audience or lifetime, same subject under another issuer); password reset by email E2E; CSP with hashed inline scripts, canonical trailing-slash redirects and build-file caching on the Angular server; the 28 legacy assertions without an equivalent ported; readiness and audit-record tests. Fixed: production again requires trusted origins and proxies; identity receipts replay byte for byte; the renderer stops on SIGTERM. Parity matrix written | 1431119..e45982d |
 | 2026-12-15 | M8 | `reconcile-keycloak --import-legacy-passwords` (cutover keeps active passwords); legacy baseline and candidate benchmark back to back (`phase-05.6-benchmarks.md`); rollback drill: the Rust release signs in on a database the .NET release migrated and used; cutover runbook (`docs/deployment/cutover.md`) | 6d0756b.. |
+| 2026-12-15 | — | PostgreSQL pinned to 18.7: one data volume per major version, plans that change the major version refused, `demo:postgres-upgrade` and `demo:postgres-rollback` (verified on the disposable `verify` instance), candidate recreated on 18.7 (E2E 39/39), .NET 322/322 on 18.7 (`docs/deployment/postgres-upgrade.md`). DEMO not upgraded | chore/postgres-18 |
 
 ## Decisions
 
@@ -117,5 +118,5 @@ Resume here: read this file and `git log` on `migration/dotnet-angular` first. N
 ## Pending / next action
 
 - M8: legacy removal and rename, AGENTS.md, Angular E2E in CI, push.
-- Owner decisions (listed in `docs/deployment/cutover.md`): go-ahead; accounts (import or reset); DEMO resource budget 1808 → 2896 MiB; the measured performance regressions; Keycloak credentials in Doppler; publishing the new images; moving the pinned PostgreSQL from 17.12 to 18.7 (evaluated, not applied); production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
+- Owner decisions (listed in `docs/deployment/cutover.md`): go-ahead; accounts (import or reset); DEMO resource budget 1808 → 2896 MiB; the measured performance regressions; Keycloak credentials in Doppler; publishing the new images; running `task demo:postgres-upgrade` on DEMO (the pin is 18.7 since 2026-12-15); production Argon2 parameters; passwords needing NFKC must be reset; how realm-import secrets are
   supplied in production; the candidate needs client-side host mapping.

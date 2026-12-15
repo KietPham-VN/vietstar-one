@@ -140,3 +140,10 @@ variable "worker_memory" {
   type    = number
   default = 128
 }
+
+variable "postgres_image" {
+  description = "Set by task demo:postgres-rollback only: the previous PostgreSQL image, to return to its data volume after an upgrade. Null uses the pin in infra/config/images.json."
+  type        = string
+  default     = null
+  nullable    = true
+}

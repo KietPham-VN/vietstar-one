@@ -234,9 +234,23 @@ function Invoke-Build {
     Write-PrivateJson $imagesFile ([ordered] @{ images = $images })
 }
 
+# Each PostgreSQL major version has its own volume: moving the candidate to
+# another one would start it on an empty database beside the old. The data is
+# synthetic, so the candidate is recreated instead (restore-verify
+# -PostgresImage tests a backup on another version).
+function Assert-CandidatePostgresMajor {
+    $running = Get-ContainerPostgres "$prefix-postgres"
+    if (-not $running) { return }
+    $from, $to = $running.Major, (Get-PostgresMajor $pinnedImages.postgres)
+    if ($from -ne $to) {
+        throw "The candidate runs PostgreSQL $from and the pin is $to. Its data is synthetic: back it up if needed (task candidate:backup), then task candidate:remove -- -Confirm and task candidate:up."
+    }
+}
+
 function Invoke-Up {
     Initialize-State
     if (-not (Test-Path -LiteralPath $imagesFile)) { throw 'Build the candidate images first: task candidate:build.' }
+    Assert-CandidatePostgresMajor
     Write-Host 'Provisioning the network, PostgreSQL and Garage ...'
     Invoke-Apply @('module.network', 'module.postgres', 'docker_container.pod', 'module.garage')
     Wait-Healthy @("$prefix-postgres", "$prefix-garage")

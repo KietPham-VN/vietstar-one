@@ -26,7 +26,9 @@ cutover, DEMO keeps running the published Rust release images by digest (`enviro
   improved and measured again before the cutover.
 - **Credentials and images: approved.** The four Keycloak/BFF credential names go into `infra/config/secrets.json`;
   the owner enters their values in Doppler. The release workflow publishes the three images to GHCR.
-- **PostgreSQL: 18.7 first**, as its own change, before the cutover.
+- **PostgreSQL: 18.7 first**, as its own change, before the cutover: the pin moves to 18.7 and DEMO moves with
+  `task demo:postgres-upgrade -- -ConfirmUpgrade` (`docs/deployment/postgres-upgrade.md`). Deploys to DEMO are
+  refused until it has run.
 - **Keycloak administration:** no master-realm administrator (the default).
 - **Go ahead:** after the performance work and the PostgreSQL change, through the cutover pull request below.
 

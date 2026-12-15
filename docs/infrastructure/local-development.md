@@ -46,7 +46,7 @@ Each service joins one dedicated bridge network. Containers, network and persist
 
 | Terraform module | Image | Host endpoint | Container endpoint | RAM limit |
 | --- | --- | --- | --- | ---: |
-| `postgres` | `postgres:17.12-alpine3.24` | `postgresql://127.0.0.1:15432/vietstar_one` | `postgres:5432` | 384 MiB |
+| `postgres` | `postgres:18.7-alpine3.24` (upgrading from 17: `docs/deployment/postgres-upgrade.md`) | `postgresql://127.0.0.1:15432/vietstar_one` | `postgres:5432` | 384 MiB |
 | `garage` | `dxflrs/garage:v2.6.0` | `http://127.0.0.1:13900` | `garage:3900` | 192 MiB |
 | `mailpit` | `axllent/mailpit:v1.34.1` | `smtp://127.0.0.1:11025`, `http://127.0.0.1:18025` | `mailpit:1025`, `mailpit:8025` | 128 MiB |
 | `caddy` | `caddy:2.11.9-alpine` | `http://127.0.0.1:8080/healthz` | `<prefix>-caddy:8080` | 64 MiB |

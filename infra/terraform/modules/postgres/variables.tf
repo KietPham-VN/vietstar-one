@@ -49,3 +49,10 @@ variable "keycloak_database" {
   type        = bool
   default     = false
 }
+
+variable "image" {
+  description = "PostgreSQL image; null uses the pin in infra/config/images.json. The DEMO wrapper sets it only to return to the previous major version after an upgrade (docs/deployment/postgres-upgrade.md)."
+  type        = string
+  default     = null
+  nullable    = true
+}
