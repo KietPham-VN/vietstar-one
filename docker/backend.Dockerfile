@@ -17,9 +17,13 @@ FROM ${SDK_IMAGE} AS build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1 \
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 \
-    CI=true
+    CI=true \
+    NUGET_PACKAGES=/nuget/packages
 WORKDIR /src
 # Manifests and lock files first: restore is cached until a dependency changes.
+# The packages live in the restore layer, not a cache mount: publish reads them
+# in place, and a cached restore layer with an empty mount (a fresh CI runner)
+# fails with NETSDK1064.
 COPY global.json Directory.Build.props Directory.Build.targets Directory.Packages.props Vietstar.slnx .editorconfig ./
 COPY src/Vietstar.SharedKernel/*.csproj src/Vietstar.SharedKernel/packages.lock.json src/Vietstar.SharedKernel/
 COPY src/Vietstar.Application/*.csproj src/Vietstar.Application/packages.lock.json src/Vietstar.Application/
@@ -34,16 +38,14 @@ COPY src/Vietstar.Transport.Grpc/*.csproj src/Vietstar.Transport.Grpc/packages.l
 COPY src/Vietstar.Server/*.csproj src/Vietstar.Server/packages.lock.json src/Vietstar.Server/
 COPY src/Vietstar.Worker/*.csproj src/Vietstar.Worker/packages.lock.json src/Vietstar.Worker/
 COPY src/Vietstar.Admin/*.csproj src/Vietstar.Admin/packages.lock.json src/Vietstar.Admin/
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
-    for project in Server Worker Admin; do \
+RUN for project in Server Worker Admin; do \
       dotnet restore "src/Vietstar.$project/Vietstar.$project.csproj" --locked-mode || exit 1; \
     done
 COPY contracts/proto contracts/proto
 COPY src src
 ARG VERSION=0.1.0
 ARG TARGETARCH=amd64
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
-    for project in Server Worker Admin; do \
+RUN for project in Server Worker Admin; do \
       dotnet publish "src/Vietstar.$project/Vietstar.$project.csproj" -c Release --no-restore \
         -p:InformationalVersion="$VERSION" -p:DebugType=none -o /out || exit 1; \
     done \
