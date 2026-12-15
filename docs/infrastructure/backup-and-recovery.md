@@ -31,12 +31,12 @@ The task creates a fresh database named `vietstar_restore_<UTC timestamp>` in th
 
 | Check | How |
 | --- | --- |
-| Migration history | The legacy `_sqlx_migrations` rows (version, SHA-384 checksum, success flag) and the EF Core `__EFMigrationsHistory` rows (migration id, product version), row by row. |
+| Migration history | The EF Core `__EFMigrationsHistory` rows (migration id, product version) and, in dumps from before `RetireRustCompatibility`, the legacy `_sqlx_migrations` rows (version, SHA-384 checksum, success flag), row by row. |
 | Schema | `pg_dump --schema-only` of both databases, without comments, blank lines and the random `\restrict` keys. pg_dump output does not survive a round trip exactly: PostgreSQL re-parses CHECK and predicate expressions and drops redundant parentheses around nested `AND` groups. Lines that differ only in parentheses are listed by constraint name and accepted; any other difference fails. |
 | Data | Exact `count(*)` and an MD5 digest of the sorted row text, for every user table. |
 | Sequences | `last_value` of every sequence. |
 | Connectivity | An authenticated TCP query as the application role inside the container, and the host smoke query through the published loopback port. |
-| Application compatibility | Every applied migration must be one this checkout knows: a legacy SQL file in `src/Vietstar.Migrations/Legacy` with the same SHA-384 checksum, or an EF Core migration in `src/Vietstar.Migrations/Migrations`. Repository migrations that the dump lacks are reported as pending. |
+| Application compatibility | Every applied EF Core migration must be one in `src/Vietstar.Migrations/Migrations`. Legacy `_sqlx_migrations` rows are ignored (`RetireRustCompatibility` drops the table), but a dump with only SQLx history is the Rust release's and fails: this release refuses it. Repository migrations that the dump lacks are reported as pending. |
 
 Then it drops the disposable database. Pass `-Keep` to keep it for inspection, and drop it yourself afterwards. Verify promptly after the backup: the comparison is with the live database and fails if someone wrote to it in between. Never point the server or worker at a restored database while they use the live Garage bucket. The media sweep would treat the live bucket's objects as unreferenced (Phase 05.2 E-1).
 

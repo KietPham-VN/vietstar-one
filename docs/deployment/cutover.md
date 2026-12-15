@@ -10,7 +10,7 @@ in the history before the cutover pull request.
 | Decision | Options | Evidence |
 | --- | --- | --- |
 | Go ahead | Cutover window, announced to users: everyone signs in again | Parity matrix (`docs/plans/phase-05.6-parity-matrix.md`) |
-| Accounts | **Keep passwords:** `reconcile-keycloak --import-legacy-passwords` (active accounts keep their legacy hash; passwords that NFKC normalization changes must be reset) or **Reset:** `reconcile-keycloak` (everyone gets a set-password email) | `LegacyPasswordImportTests`, `RealmTests::Legacy_argon2id_hashes_import_and_the_original_password_signs_in` |
+| Accounts | **Keep passwords:** `reconcile-keycloak --import-legacy-passwords` (active accounts keep their legacy hash; passwords that NFKC normalization changes must be reset) or **Reset:** `reconcile-keycloak` (everyone gets a set-password email) | `LegacyPasswordImportTests`, `RealmTests::Legacy_argon2id_hashes_import_and_the_original_password_signs_in` (removed with the Rust compatibility layer; see the last section) |
 | Resource budget | DEMO limits from 1808 MiB to 2896 MiB (measured peak 1152 MiB) | `docs/plans/phase-05.6-benchmarks.md` |
 | Performance | Accept the measured regressions (public pages, session-checked calls, sign-in) or improve first | same |
 | Credentials | Add the four Keycloak/BFF credentials to Doppler `stg` (and `dev`) and to `infra/config/secrets.json` | `docs/security/secrets-management.md` |
@@ -64,42 +64,98 @@ backup, restore-verify, restore, restart, a converged plan).
 
 ## Procedure with data (not used on 2026-12-15)
 
-1. **Backup.** `task demo:backup`, then `task demo:restore-verify -- -Path <backup>`. Keep the backup until the new
-   stack has run for a week.
-2. **Stop the Rust services.** `task demo:stop` (volumes are kept).
-3. **Apply the prepared Terraform change** (`task demo:plan` first: it must not delete a volume or the network). This
-   creates the Keycloak database and role, starts Keycloak with the realm import, and the new server, worker and web.
-4. **Migrate.** `vietstar-admin migrate` from the new backend image: it adopts the 11 SQLx migrations (versions and
-   SHA-384 checksums must match) and applies the two EF migrations. `vietstar-admin migrate-status` must show nothing
-   pending or unknown. Then `vietstar-admin sync-permissions`.
-5. **Accounts.** `vietstar-admin reconcile-keycloak` (a reset, as decided; `--import-legacy-passwords` would keep
-   them). It prints how many accounts were provisioned; it must report 0 failed. Run it again until it does; it is
-   idempotent.
-6. **Verify.** `task demo:smoke`; sign in as an administrator through Tailscale; open the storefront pages; upload a
-   photograph; disable a test account and see its open session refused; sign out and back in.
-7. **Announce** that users sign in again; with the reset option, that a set-password email is on its way.
+This procedure adopted a database migrated by the Rust release (its 11 SQLx migrations) and could import the legacy
+password hashes into Keycloak. Both were removed when the Rust compatibility layer was retired (see the last
+section): a release from this point refuses a database that only the Rust release migrated. To move such a database,
+migrate it first with a .NET release from before the retirement (for example the `main` commit before it merged),
+then deploy the current release. The procedure as it was is in the history of this file.
 
 ## Rollback
 
-Verified on 2026-12-14 with disposable containers (`vietstar-rollback-drill-*`): a database migrated by the Rust
-release, then migrated by the .NET release and used by its worker, was accepted by the Rust release's
-`migrate-status`; the Rust server and worker started on it, the administrator signed in with the pre-cutover password,
-ListUsers and the public catalog worked and a wrong password was refused. The .NET schema changes are additive (new
-tables and columns, a relaxed check), and the Rust worker leaves the .NET provisioning events alone.
+There is no rollback to the Rust release any more: the retirement migration drops the tables and columns it used
+(below), and its server, worker and images are no longer supported. The Rust source stays in history at `213da57` and
+its last image on GHCR (`ghcr.io/kietpham-vn/vietstar-one:sha-213da579a3fe25c9cb88824a7a93951ed3ef2323`, digest
+`sha256:a279e6631d4fa86230c9b570c52af83d80c5f3eba1a5932eab5b46e98f117024`) as a reference only.
 
-To roll back: stop the new services, re-apply the previous `environments/demo` revision with the last Rust image
-digest, and run `task demo:smoke`. What users see:
+A .NET release is rolled back with `task demo:rollback` as long as the older release knows every applied migration
+(`docs/deployment/demo.md`, Rolling back). Migrations are forward-only, so a release whose migration has run is rolled
+back by restoring the backup taken before it together with the release that made that backup:
 
-- Everyone signs in again, with the password they had **before** the cutover: passwords set or changed at Keycloak
-  after the cutover are not copied back.
-- Accounts created after the cutover have no local password and cannot sign in to the Rust release.
-- Data written after the cutover (products, roles, grants) stays; Keycloak's database is left as it is, so rolling
-  forward again needs no new import.
+1. `task demo:history` names the previous release and its three image references (pinned by digest) and the
+   `pre-deploy` backup that the deploy of the newer release took.
+2. `task demo:restore-verify -- -Path <that backup> -Image <previous release>` proves that the previous release runs
+   on the restored schema.
+3. Restore that backup and run the previous release on it (owner decision; everything written since the backup is
+   lost), then `task demo:smoke`.
 
-Restoring the pre-cutover backup (`task demo:restore`) instead loses everything written since; it is the owner's call.
+The DEMO tooling has no single command for step 3 yet: `task demo:restore` migrates the restored database with the
+**deployed** release (which would apply the newer migration again), and `task demo:rollback` refuses while the
+database holds a migration the older release does not know. Giving `demo:restore` an `-Image` (restore, then run the
+named release) closes that gap; until then, step 3 is a manual owner operation rehearsed on a verification instance
+first.
 
-## After the cutover
+## Retiring the Rust compatibility layer
 
-The legacy credential columns and tables (`identity_users.password_hash`, `identity_password_tokens`,
-`identity_auth_throttle`) stay as the rollback reference. Dropping them, and retiring the Rust images, needs the
-owner's approval once rolling back is no longer wanted.
+The pull request `chore/b5-retire-rust-compat` (simplification plan batch B5, owner decisions D1 and D2) removes:
+
+- the SQLx history: `vietstar-admin migrate` no longer adopts a database migrated by the Rust release, and the
+  legacy baseline no longer writes `_sqlx_migrations` (the 11 SQLx files stay embedded: the baseline replays them on
+  an empty database until they are squashed);
+- the legacy credentials: `reconcile-keycloak --import-legacy-passwords`, the password tokens, the sign-in throttle
+  and their maintenance in `cleanup-sessions`;
+- the native bearer-session path: every authenticated call is gRPC-Web with the session cookie; native gRPC answers
+  anonymous calls only and refuses any `Authorization` header;
+- the six deprecated `AuthService` RPCs and their messages, and `SESSION_KIND_NATIVE` (reserved);
+- `infra/terraform/modules/application` and `infra/config/caddy/Caddyfile.demo.tftpl`, used only by the pre-cutover
+  `environments/demo` revision;
+- in one EF migration, `RetireRustCompatibility`: the tables `identity_password_tokens` and `identity_auth_throttle`,
+  the columns `identity_users.password_hash` and `identity_users.password_changed_at` (with their checks) and the
+  table `_sqlx_migrations`. Its `Down` throws: the way back is the backup taken before it.
+
+Before merging, the owner verifies:
+
+1. **The Rust source is in `main`'s history:** `git merge-base --is-ancestor 213da57 origin/main` exits 0.
+2. **The Rust image is retained on GHCR:** `docker buildx imagetools inspect
+   ghcr.io/kietpham-vn/vietstar-one:sha-213da579a3fe25c9cb88824a7a93951ed3ef2323` shows digest
+   `sha256:a279e6631d4fa86230c9b570c52af83d80c5f3eba1a5932eab5b46e98f117024`, and no GHCR retention rule deletes it.
+3. **DEV (decision D2):** DEV's database was migrated by a .NET release (`task db:migrate:info` shows the EF
+   migrations, not a refusal). A DEV database only the Rust release migrated is refused after this change: migrate it
+   once with the release before it, or recreate it.
+4. **Nothing uses the legacy data on DEMO.** Read-only, inside a read-only transaction (the default instance's
+   container is `vietstar-one-demo-postgres`; credentials stay in the container):
+
+   ```powershell
+   Get-Content retire-check.sql | docker exec -i vietstar-one-demo-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -v ON_ERROR_STOP=1'
+   ```
+
+   with `retire-check.sql`:
+
+   ```sql
+   BEGIN TRANSACTION READ ONLY;
+   SELECT migration_id FROM "__EFMigrationsHistory" ORDER BY migration_id;
+   SELECT count(*) FILTER (WHERE password_hash IS NOT NULL) AS password_hashes,
+          count(*) FILTER (WHERE password_changed_at IS NOT NULL) AS password_changes
+     FROM identity_users;
+   SELECT count(*) AS password_tokens FROM identity_password_tokens;
+   SELECT count(*) AS throttle_rows FROM identity_auth_throttle;
+   SELECT count(*) AS native_sessions,
+          count(*) FILTER (WHERE revoked_at IS NULL AND idle_expires_at > now() AND absolute_expires_at > now())
+            AS live_native_sessions
+     FROM identity_sessions WHERE kind = 'native';
+   SELECT to_regclass('public._sqlx_migrations') AS sqlx_history;
+   ROLLBACK;
+   ```
+
+   Expected: the last applied migration is `20261213180643_ExternalIdentity` (or later, but not
+   `RetireRustCompatibility`), and every count is 0. `sqlx_history` may name the table: releases before this one
+   wrote it, and the migration drops it. Any other result stops the merge until it is understood.
+5. **A fresh encrypted DEMO backup restores:** `task demo:backup`, then `task demo:restore-verify -- -Path <backup>`
+   and `task demo:restore-verify -- -Path <backup> -Image <this release>` (the second applies
+   `RetireRustCompatibility` to the restored copy). Keep that backup, sealed and copied off the laptop, as the
+   rollback point.
+6. **The .NET rollback is written down before deploying:** the current release and its three image digests from
+   `task demo:history`, the backup from step 5, and the Rollback steps above, rehearsed on a verification instance.
+
+Still open after this change (decision D2): squashing `LegacyBaseline`, its embedded SQL files and the later
+migrations into one initial migration, which also drops `identity_sessions.kind` and its check (every session is a
+browser session now).

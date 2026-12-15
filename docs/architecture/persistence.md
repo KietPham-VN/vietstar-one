@@ -52,10 +52,12 @@ Counted per call site (a loop over several statements counts once) in `src/`, ex
 |---|---|---|---|---|---|---|---|
 | Before B7 (`e740039`) | 23 | 22 | 38 | 38 | 2 | 11 | 134 |
 | After B7 | 8 | 11 | 38 | 38 | 2 | 7 | 104 |
+| After B5 | 7 | 11 | 38 | 37 | 2 | 0 | 95 |
 
 The class 1 and 2 statements that stay are outside the pipeline (no `Db<T>()` there by design), in files another
-change owns (PR #26), on the B5 legacy columns, or single statements EF would split in two (`RETURNING`). The
-class 6 statements that stay are the legacy rollback pieces that B5 removes with the owner's approval.
+change owns (PR #26), or single statements EF would split in two (`RETURNING`). B5 (retiring the Rust compatibility
+layer) removed the seven class 6 statements, the SQLx adoption script and moved the re-enable update to EF Core (see
+the last section).
 
 ## Statements that stay SQL
 
@@ -87,10 +89,8 @@ class 6 statements that stay are the legacy rollback pieces that B5 removes with
 | `Vietstar.Outbox/OutboxOperations.cs` | 213 | Operator replay or dead-letter | 4 | same transaction as its audit row |
 | `Vietstar.Outbox/OutboxOperations.cs` | 232 | Operator audit row | 4 | same transaction as the operator change |
 | `Vietstar.Outbox/Consumers.cs` | 107 | Consumer SQL in a delivery transaction | 4 | under the lease fence, outside the pipeline |
-| `Vietstar.Migrations/SchemaMigrator.cs` | 105 | Read the SQLx history | 6 | legacy rollback table or column; goes with B5 (owner approval) (`LegacyBaseline`) |
-| `Vietstar.Migrations/SchemaMigrator.cs` | 132 | Apply a migration script | 4 | the migrator owns its transaction |
-| `Vietstar.Migrations/SchemaMigrator.cs` | 145 | Migrator statement helper | 3 | advisory locks, DDL |
-| `Vietstar.Migrations/SchemaMigrator.cs` | 152 | Migrator scalar helper | 3 | catalog checks |
+| `Vietstar.Migrations/SchemaMigrator.cs` | 93 | Migrator statement helper | 3 | advisory locks, DDL |
+| `Vietstar.Migrations/SchemaMigrator.cs` | 99 | Migrator scalar helper | 3 | catalog checks |
 | `Vietstar.Server/ServerApplication.cs` | 86 | Readiness probe | 3 | connection probe, no table |
 | `Vietstar.Server/Identity/OidcSessionRefresher.cs` | 75 | Claim a token refresh | 4 | atomic conditional claim; file changes in PR #26 (B6) |
 | `Vietstar.Server/Identity/OidcSessionRefresher.cs` | 91 | Session and token state | 2 | outside the pipeline: `Db<T>()` exists only inside a pipeline transaction; file changes in PR #26 (B6) |
@@ -126,11 +126,8 @@ class 6 statements that stay are the legacy rollback pieces that B5 removes with
 | `Vietstar.Identity/Features/BootstrapAdministrator/BootstrapAdministrator.cs` | 54 | Bootstrap lock | 3 | `pg_advisory_xact_lock` |
 | `Vietstar.Identity/Features/BootstrapAdministrator/BootstrapAdministrator.cs` | 68 | Insert the first administrator | 3 | `clock_timestamp()` on insert: `SaveChanges` would send the application clock, and the column has no default |
 | `Vietstar.Identity/Features/BootstrapAdministrator/BootstrapAdministrator.cs` | 86 | Assign the administrator role | 3 | `ON CONFLICT DO NOTHING`; `clock_timestamp()` on insert: `SaveChanges` would send the application clock, and the column has no default |
-| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 42 | Revoke legacy (non-OIDC) sessions | 6 | cutover step; legacy rollback table or column; goes with B5 (owner approval) |
-| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 46 | Delete ended sessions | 1 | `COALESCE`/`LEAST`/interval predicate with a batch `LIMIT`; LINQ reads worse |
-| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 52 | Delete legacy password tokens | 6 | legacy rollback table or column; goes with B5 (owner approval) |
-| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 56 | Delete legacy throttle rows | 6 | legacy rollback table or column; goes with B5 (owner approval) |
-| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 62 | Delete expired logout tokens | 1 | kept with the other batched deletes of this command |
+| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 35 | Delete ended sessions | 1 | `COALESCE`/`LEAST`/interval predicate with a batch `LIMIT`; LINQ reads worse |
+| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 41 | Delete expired logout tokens | 1 | kept with the other batched deletes of this command |
 | `Vietstar.Identity/Features/CompleteOidcLogin/CompleteOidcLogin.cs` | 77 | Find and lock the linked account | 3 | explicit row locks (`FOR UPDATE OF`) |
 | `Vietstar.Identity/Features/CompleteOidcLogin/CompleteOidcLogin.cs` | 100 | Bind the provider session | 3 | `clock_timestamp()` on insert: `SaveChanges` would send the application clock, and the column has no default |
 | `Vietstar.Identity/Features/CreatePermissionGrant/CreatePermissionGrant.cs` | 58 | Insert a grant | 3 | `clock_timestamp()` on insert: `SaveChanges` would send the application clock, and the column has no default |
@@ -142,9 +139,6 @@ class 6 statements that stay are the legacy rollback pieces that B5 removes with
 | `Vietstar.Identity/Features/ListAuditRecords/ListAuditRecords.cs` | 92 | Audit list | 3 | row-value keyset; RFC 3339 cursor |
 | `Vietstar.Identity/Features/ListUsers/ListUsers.cs` | 87 | User list | 3 | row-value keyset over `"C"` collation, `lower()` search |
 | `Vietstar.Identity/Features/RecoverAdministrator/RecoverAdministrator.cs` | 46 | Find and lock the account | 3 | explicit row lock |
-| `Vietstar.Identity/Features/RecoverAdministrator/RecoverAdministrator.cs` | 53 | Consume legacy tokens | 6 | legacy rollback table or column; goes with B5 (owner approval) |
-| `Vietstar.Identity/Features/SetUserEnabled/SetUserEnabled.cs` | 54 | Re-enable (`CASE` on `password_hash`) | 1 | legacy rollback table or column; goes with B5 (owner approval); move to EF when the column goes |
-| `Vietstar.Identity/Features/SetUserEnabled/SetUserEnabled.cs` | 68 | Consume legacy tokens | 6 | legacy rollback table or column; goes with B5 (owner approval) |
 | `Vietstar.Identity/Features/Shared.cs` | 60 | Lock an account, check its version | 3 | explicit row lock; one helper replacing the copies in `UpdateUser` and `SetUserEnabled` |
 | `Vietstar.Identity/Features/SyncPermissionCatalog/SyncPermissionCatalog.cs` | 43 | Catalog sync lock | 3 | `pg_advisory_xact_lock` |
 | `Vietstar.Identity/Features/SyncPermissionCatalog/SyncPermissionCatalog.cs` | 48 | Lock returning codes | 3 | explicit row locks |
@@ -153,12 +147,11 @@ class 6 statements that stay are the legacy rollback pieces that B5 removes with
 | `Vietstar.Identity/Features/SyncPermissionCatalog/SyncPermissionCatalog.cs` | 73 | Upsert the permission catalog | 3 | `unnest` + `ON CONFLICT … DO UPDATE … WHERE` |
 | `Vietstar.Identity/Features/SyncPermissionCatalog/SyncPermissionCatalog.cs` | 96 | Ensure the administrator role | 3 | `ON CONFLICT DO NOTHING` |
 | `Vietstar.Identity/Features/UpdateRole/UpdateRole.cs` | 90 | Lock a role, check its version | 3 | explicit row lock |
-| `Vietstar.Identity/Features/UpdateUser/UpdateUser.cs` | 60 | Consume legacy tokens | 6 | legacy rollback table or column; goes with B5 (owner approval) |
 | `Vietstar.Identity/Keycloak/KeycloakProvisioner.cs` | 47 | Load account and link | 2 | outside the pipeline: `Db<T>()` exists only inside a pipeline transaction (also run in outbox delivery) |
 | `Vietstar.Identity/Keycloak/KeycloakProvisioner.cs` | 56 | Store the link | 3 | `ON CONFLICT DO NOTHING` on either key |
 | `Vietstar.Identity/Keycloak/KeycloakProvisioner.cs` | 63 | Verify the link | 4 | separate statement must see a concurrent link |
-| `Vietstar.Identity/Maintenance/IdentityMaintenance.cs` | 32 | Count active administrators (CLI) | 2 | outside the pipeline: `Db<T>()` exists only inside a pipeline transaction |
-| `Vietstar.Identity/Maintenance/IdentityMaintenance.cs` | 90 | Reconciliation page | 2 | outside the pipeline: `Db<T>()` exists only inside a pipeline transaction; legacy hashes (`--import-legacy-passwords`, B5) |
+| `Vietstar.Identity/Maintenance/IdentityMaintenance.cs` | 31 | Count active administrators (CLI) | 2 | outside the pipeline: `Db<T>()` exists only inside a pipeline transaction |
+| `Vietstar.Identity/Maintenance/IdentityMaintenance.cs` | 85 | Reconciliation page | 2 | outside the pipeline: `Db<T>()` exists only inside a pipeline transaction |
 | `Vietstar.Identity/Sessions/SessionAuthenticator.cs` | 70 | Authenticate and touch a session (CTE) | 5 | every session-checked call; measured (phase 05.6, GetCurrentUser) |
 | `Vietstar.Identity/Sessions/SessionAuthenticator.cs` | 109 | Find the session for sign-out | 2 | outside the pipeline: `Db<T>()` exists only inside a pipeline transaction |
 | `Vietstar.Identity/Sessions/SessionStore.cs` | 32 | Create a session | 3 | database-clock deadlines (interval arithmetic), `RETURNING` |
@@ -200,3 +193,19 @@ class 6 statements that stay are the legacy rollback pieces that B5 removes with
 | `Vietstar.Identity/Views/IdentityViews.cs` | 70 | User view | 2 | LINQ projection |
 | `Vietstar.Identity/Views/IdentityViews.cs` | 50 | Assignment views | 2 | LINQ join |
 | `Vietstar.Identity/Views/IdentityViews.cs` | 57 | Grant views | 2 | LINQ, `EF.Functions.Collate(code, "C")` |
+
+## Removed or moved in B5
+
+The legacy tables and columns these statements used were dropped by the `RetireRustCompatibility` migration.
+
+| File (before B5) | Line | Statement | Class | Now |
+|---|---|---|---|---|
+| `Vietstar.Migrations/SchemaMigrator.cs` | 105 | Read the SQLx history | 6 | removed: no SQLx adoption |
+| `Vietstar.Migrations/SchemaMigrator.cs` | 132 | Apply the adoption script | 4 | removed: no SQLx adoption |
+| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 42 | Revoke legacy (non-OIDC) sessions | 6 | removed (cutover step) |
+| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 52 | Delete legacy password tokens | 6 | removed with the table |
+| `Vietstar.Identity/Features/CleanupSessions/CleanupSessions.cs` | 56 | Delete legacy throttle rows | 6 | removed with the table |
+| `Vietstar.Identity/Features/RecoverAdministrator/RecoverAdministrator.cs` | 53 | Consume legacy tokens | 6 | removed with the table |
+| `Vietstar.Identity/Features/SetUserEnabled/SetUserEnabled.cs` | 54 | Re-enable (`CASE` on `password_hash`) | 1 | `ExecuteUpdate`: active when the account has signed in through the provider, else pending activation |
+| `Vietstar.Identity/Features/SetUserEnabled/SetUserEnabled.cs` | 68 | Consume legacy tokens | 6 | removed with the table |
+| `Vietstar.Identity/Features/UpdateUser/UpdateUser.cs` | 60 | Consume legacy tokens | 6 | removed with the table |
