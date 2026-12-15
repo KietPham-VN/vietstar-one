@@ -72,7 +72,17 @@ Values are never listed. Shapes are enforced by `infra/config/secrets.json`.
 | `GARAGE_ADMIN_TOKEN` | Garage admin API (health check, operator scripts) | `GARAGE_ADMIN_TOKEN_FILE` | 64 hex |
 | `GARAGE_ACCESS_KEY_ID` | Application key imported into Garage; server S3 client; backups | `VIETSTAR_S3_ACCESS_KEY_ID_FILE` (server) | `GK` + 32 hex |
 | `GARAGE_SECRET_ACCESS_KEY` | as above | `VIETSTAR_S3_SECRET_ACCESS_KEY_FILE` (server) | 64 hex |
-| `SMTP_URL` (DEMO, optional, not set) | server | `VIETSTAR_SMTP_URL_FILE` | `smtp://` or `smtps://` URL |
+| `KEYCLOAK_DB_PASSWORD` (DEMO) | Keycloak's PostgreSQL role (created by the PostgreSQL init script) | `keycloak_db_password` file (postgres); `db-password` in Keycloak's `--config-file` | 64 hex |
+| `OIDC_CLIENT_SECRET` (DEMO) | The BFF's confidential client: server and the rendered realm | `VIETSTAR_OIDC_CLIENT_SECRET_FILE` (server); realm import file | 64 hex |
+| `KEYCLOAK_PROVISIONER_SECRET` (DEMO) | The `vietstar-provisioner` service account: worker, `vietstar-admin`, the rendered realm | `VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE` (worker, admin); realm import file | 64 hex |
+| `DATA_PROTECTION_KEY` (DEMO) | ASP.NET Core Data Protection key ring encryption (session tickets, OIDC state) | `VIETSTAR_DATA_PROTECTION_KEY_FILE` (server) | 32 bytes, base64 (44 characters) |
+| `SMTP_URL` (DEMO, optional, not set) | Keycloak's mail (rendered into the realm): set-password, verification and reset mail | realm import file | `smtp://user:password@host:port` (STARTTLS) |
+
+The realm import file and Keycloak's configuration file are rendered by
+`demo.ps1` into the same owner-only mounted-secrets directories. The realm
+is imported once, when Keycloak first starts on an empty database; a changed
+client or provisioner secret afterwards is a rotation (Keycloak keeps the
+imported value), done through the owner-approved rotation procedure.
 
 Garage runs with `GARAGE_ALLOW_WORLD_READABLE_SECRETS=true`: Docker Desktop
 shows every bind-mounted Windows file as mode 0777, which Garage would refuse.

@@ -6,12 +6,11 @@ locals {
     "io.vietstar-one.purpose"     = var.instance_purpose
   }
 
-  # Fixed addresses: the server trusts X-Forwarded-For only from these.
+  # Fixed addresses: the server and Keycloak trust X-Forwarded-For only from Caddy.
   address = {
     gateway = cidrhost(var.subnet, 1)
     caddy   = cidrhost(var.subnet, 10)
     server  = cidrhost(var.subnet, 20)
-    worker  = cidrhost(var.subnet, 21)
   }
 
   public_host = regex("^https://([^/:]+)", var.public_url)[0]
@@ -37,6 +36,10 @@ module "postgres" {
   secret_directory = var.secret_directories.postgres
   memory           = var.postgres_memory
   image            = var.postgres_image
+  # Keycloak's own role and database, created with a new data directory.
+  keycloak_database = true
+  # The application pool, Keycloak's pool, the worker and operator margin.
+  max_connections = 50
 }
 
 module "garage" {
@@ -53,9 +56,8 @@ module "garage" {
 }
 
 # The pod: a pause container that only holds a network namespace and the
-# application's fixed address. The server, Garage and (on verification
-# instances) the test mailbox join it, so S3 and test SMTP stay on loopback
-# without relaxing the server's loopback-only rule for plain HTTP and SMTP.
+# application's fixed address (alias "server"). The server and Garage join it,
+# so S3 stays on the server's loopback.
 # Docker starts it before the containers that join it, also after a restart.
 resource "docker_image" "pause" {
   name         = jsondecode(file("${path.module}/../../../config/images.json")).pause
@@ -83,16 +85,7 @@ resource "docker_container" "pod" {
   networks_advanced {
     name         = module.network.name
     ipv4_address = local.address.server
-  }
-
-  # Verification instances: the test mailbox's web UI, loopback only.
-  dynamic "ports" {
-    for_each = var.test_mailbox_port == null ? [] : [var.test_mailbox_port]
-    content {
-      internal = 8025
-      external = ports.value
-      ip       = "127.0.0.1"
-    }
+    aliases      = ["server"]
   }
 
   log_driver = "local"
@@ -107,34 +100,75 @@ resource "docker_container" "pod" {
   }
 }
 
-module "application" {
-  source       = "../../modules/application"
+# The test mailbox of verification instances: Keycloak sends its email there
+# (the realm's SMTP server, demo.ps1); its web UI and SMTP are loopback only.
+module "mailpit" {
+  count        = var.test_mailbox_port == null ? 0 : 1
+  source       = "../../modules/mailpit"
   name_prefix  = var.name_prefix
   network_name = module.network.name
   labels       = local.labels
-  image        = var.image
+  host_ip      = "127.0.0.1"
+  smtp_port    = var.test_mailbox_port + 1
+  web_port     = var.test_mailbox_port
+}
+
+module "keycloak" {
+  source       = "../../modules/keycloak"
+  name_prefix  = var.name_prefix
+  network_name = module.network.name
+  labels       = local.labels
+  image        = var.images.keycloak
   public_url   = var.public_url
+  # Only the edge Caddy, as for the server.
+  trusted_proxies  = ["${local.address.caddy}/32"]
+  database_host    = module.postgres.container_name
+  secret_directory = var.secret_directories.keycloak
+  realm_directory  = var.secret_directories.realm
+  memory           = var.keycloak_memory
+
+  depends_on = [module.postgres]
+}
+
+module "backend" {
+  source        = "../../modules/backend"
+  name_prefix   = var.name_prefix
+  network_name  = module.network.name
+  labels        = local.labels
+  image         = var.images.backend
+  pod_container = docker_container.pod.id
+  public_url    = var.public_url
   # Only the edge Caddy: it resolves the client behind the Docker port
-  # forwarder and sends that single address (Caddyfile.demo.tftpl).
-  trusted_proxies = ["${local.address.caddy}/32"]
-  pod_container   = docker_container.pod.id
-  worker_ipv4     = local.address.worker
-  s3_endpoint     = "http://127.0.0.1:3900"
-  s3_bucket       = module.garage.bucket
-  s3_region       = module.garage.region
+  # forwarder and sends that single address (Caddyfile.candidate.tftpl).
+  trusted_proxies       = ["${local.address.caddy}/32"]
+  keycloak_internal_url = "http://keycloak:8080"
+  s3_bucket             = module.garage.bucket
+  s3_region             = module.garage.region
   # demo.ps1 writes the credential files from the instance's secrets before
-  # every plan; the database URL names the postgres container, which
-  # Docker's DNS on the instance network resolves.
+  # every plan; Terraform receives only their directories.
   secret_directories = { server = var.secret_directories.server, worker = var.secret_directories.worker }
-  mail_from          = var.smtp == null ? null : var.smtp.from
-  test_mailbox       = var.test_mailbox_port != null
   media_sweep        = var.media_sweep
   server_memory      = var.server_memory
   worker_memory      = var.worker_memory
 
-  depends_on = [module.postgres, module.garage]
+  depends_on = [module.postgres, module.garage, module.keycloak]
 }
 
+module "web" {
+  source           = "../../modules/web"
+  name_prefix      = var.name_prefix
+  network_name     = module.network.name
+  labels           = local.labels
+  image            = var.images.web
+  public_url       = var.public_url
+  api_internal_url = "http://server:8000"
+  memory           = var.web_memory
+}
+
+# One origin, three upstreams: gRPC-Web, /api, /media, robots and sitemaps
+# to the server; the public Keycloak endpoints; everything else to the
+# Angular renderer. The template is the candidate's, tested by
+# infra/scripts/tests/candidate-routing.tests.ps1.
 module "caddy" {
   source       = "../../modules/caddy"
   name_prefix  = var.name_prefix
@@ -143,14 +177,17 @@ module "caddy" {
   host_ip      = "127.0.0.1"
   host_port    = var.http_port
   ipv4_address = local.address.caddy
-  caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.demo.tftpl", {
-    hosts     = join(" ", [local.public_host, "127.0.0.1", "localhost"])
+  caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.candidate.tftpl", {
+    hosts = join(" ", [local.public_host, "127.0.0.1", "localhost"])
+    # Tailscale Serve reaches Caddy through the Docker port forwarder.
     forwarder = "${local.address.gateway}/32"
-    server    = docker_container.pod.name
+    server    = "server"
+    keycloak  = "keycloak"
+    web       = "web"
     noindex   = var.noindex
   })
 
-  depends_on = [module.application]
+  depends_on = [module.backend, module.web, module.keycloak]
 }
 
 module "cloudflared" {

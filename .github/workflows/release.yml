@@ -2,9 +2,10 @@ name: Release images
 
 # Publishes the three release images (backend, web, Keycloak) to GHCR for a
 # commit on main only after the CI workflow passed for that exact commit.
-# Nothing is deployed. DEMO keeps running the previously published Rust image
-# (ghcr.io/<owner>/vietstar-one) by digest until the owner-approved cutover
-# (docs/deployment/cutover.md, docs/deployment/release-images.md).
+# Nothing is deployed here: DEMO deploys a release with
+# task demo:deploy -- -Image ghcr.io/<owner>/vietstar-one:sha-<commit>, which
+# pins the three images by digest (docs/deployment/demo.md,
+# docs/deployment/release-images.md).
 on:
   workflow_run:
     workflows: [CI]

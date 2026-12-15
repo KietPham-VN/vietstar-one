@@ -2,6 +2,9 @@
 # the functions read the script's parameters and state ($Instance, $prefix,
 # $privateDir, ...) and are not meant to be loaded on their own.
 
+# The services that use the data, in stop order (start runs in reverse).
+$applicationServices = @('caddy', 'web', 'worker', 'server', 'keycloak')
+
 function Get-RecipientsFile {
     if ($env:VIETSTAR_BACKUP_RECIPIENTS) { return $env:VIETSTAR_BACKUP_RECIPIENTS }
     Join-Path $HOME '.config/vietstar-one/backup-recipients.txt'
@@ -24,14 +27,15 @@ function Get-GarageInventory($State, [string] $Container) {
     }
 }
 
-function Invoke-Pg($State, [string] $Container, [string[]] $Arguments) {
+function Invoke-Pg($State, [string] $Container, [string[]] $Arguments, [string] $Database = $State.postgres.value.database) {
     $env:PGPASSWORD = $State.credentials.value.postgres_password
     try {
-        Invoke-Docker exec -e PGPASSWORD $Container @Arguments --no-password --host 127.0.0.1 --username $State.postgres.value.user --dbname $State.postgres.value.database
+        Invoke-Docker exec -e PGPASSWORD $Container @Arguments --no-password --host 127.0.0.1 --username $State.postgres.value.user --dbname $Database
     } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
 }
 
-# Writes database.dump, garage-meta.tar, garage-data.tar and manifest.json into
+# Writes database.dump, keycloak.dump (once Keycloak's database exists),
+# garage-meta.tar, garage-data.tar and manifest.json into
 # a new owner-only directory, then seals it with age when a recipient exists.
 # Returns the path of the sealed file (or the plaintext directory).
 function Invoke-Backup([string] $Label = 'manual') {
@@ -48,14 +52,21 @@ function Invoke-Backup([string] $Label = 'manual') {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "Backing up $prefix to $directory ..."
 
-    # PostgreSQL: a consistent online dump.
+    # PostgreSQL: a consistent online dump of each database. Accounts and
+    # their identity links span both, so they are dumped one right after the
+    # other; restore-verify checks that the links still match.
     $postgres = $containers.postgres
-    $temp = Invoke-Docker exec $postgres mktemp /tmp/vietstar-demo.XXXXXXXX
-    try {
-        Invoke-Pg $state $postgres @('pg_dump', '--format=custom', "--file=$temp")
-        Invoke-Docker cp "${postgres}:$temp" (Join-Path $directory 'database.dump') 2>$null | Out-Null
-    } finally { Invoke-Docker exec $postgres rm -f -- $temp }
-    $migrations = @(Invoke-Pg $state $postgres @('psql', '-X', '-A', '-t', '-c', 'select max(version) from _sqlx_migrations'))[0]
+    $dumps = [ordered] @{ 'database.dump' = $state.postgres.value.database }
+    $keycloak = @(Invoke-Pg $state $postgres @('psql', '-X', '-A', '-t', '-c', "select 1 from pg_database where datname = 'keycloak'"))[0]
+    if ("$keycloak".Trim() -eq '1') { $dumps['keycloak.dump'] = 'keycloak' }
+    foreach ($file in $dumps.Keys) {
+        $temp = Invoke-Docker exec $postgres mktemp /tmp/vietstar-demo.XXXXXXXX
+        try {
+            Invoke-Pg $state $postgres @('pg_dump', '--format=custom', "--file=$temp") -Database $dumps[$file]
+            Invoke-Docker cp "${postgres}:$temp" (Join-Path $directory $file) 2>$null | Out-Null
+        } finally { Invoke-Docker exec $postgres rm -f -- $temp }
+    }
+    $migrations = "$(@(Invoke-Pg $state $postgres @('psql', '-X', '-A', '-t', '-c', $latestMigrationSql))[0])".Trim()
 
     # Garage: an online metadata snapshot plus the content-addressed blocks.
     $garage = $containers.garage
@@ -87,13 +98,13 @@ tar -C /data -cf /out/data.tar .
     if (($before -join "`n") -cne ($after -join "`n")) { throw 'Bucket objects changed during the backup; retry when uploads are idle.' }
 
     $files = [ordered] @{}
-    foreach ($file in 'database.dump', 'garage-meta.tar', 'garage-data.tar') {
+    foreach ($file in @($dumps.Keys) + @('garage-meta.tar', 'garage-data.tar')) {
         Protect-PrivateFile (Join-Path $directory $file)
         $files[$file] = Get-FileSha256 (Join-Path $directory $file)
     }
     $manifest = [ordered] @{
         created = [DateTime]::UtcNow.ToString('o'); instance = $prefix; label = $Label
-        image = (Get-Settings)['image']; latestMigration = $migrations; garageImage = $garageImage
+        release = (Get-Settings)['release']; images = (Get-Settings)['images']; latestMigration = $migrations; garageImage = $garageImage
         garageSnapshot = $snapshot; bucket = $state.garage.value.bucket; files = $files
         objects = @($after | ForEach-Object { $key, $size, $hash = $_ -split '\|'; [ordered] @{ key = $key; size = [long] $size; sha256 = $hash } })
     }
@@ -101,7 +112,7 @@ tar -C /data -cf /out/data.tar .
     Protect-PrivateFile (Join-Path $directory 'manifest.json')
     $timer.Stop()
     $bytes = (Get-ChildItem -LiteralPath $directory -File | Measure-Object Length -Sum).Sum
-    Write-Host "Backup: database (migration $migrations), $($after.Count) objects, $(Format-Size $bytes), in $(Format-Duration $timer.Elapsed)."
+    Write-Host "Backup: $(@($dumps.Values) -join ' and ') (migration $migrations), $($after.Count) objects, $(Format-Size $bytes), in $(Format-Duration $timer.Elapsed)."
 
     if (Test-Path -LiteralPath (Get-RecipientsFile)) {
         & "$scriptsDir/backup-crypt.ps1" seal -Path $directory | Out-Host
@@ -136,17 +147,29 @@ function Assert-BackupFiles([string] $Directory) {
     $manifest
 }
 
+# The latest applied migration: EF Core's history, or SQLx's in a database
+# from before the cutover. query_to_xml reads a table only when it exists.
+$latestMigrationExpression = @'
+coalesce(
+  case when to_regclass('public."__EFMigrationsHistory"') is not null then
+    (xpath('/row/m/text()', query_to_xml('select max("MigrationId") as m from "__EFMigrationsHistory"', false, true, '')))[1]::text end,
+  case when to_regclass('public._sqlx_migrations') is not null then
+    (xpath('/row/m/text()', query_to_xml('select max(version) as m from _sqlx_migrations', false, true, '')))[1]::text end,
+  'none')
+'@ -replace "`r", ''
+$latestMigrationSql = "select $latestMigrationExpression"
+
 # A fingerprint of the database contents: the latest migration plus the row
 # count of every table. Used to prove that a failed restore left the data as
 # it was before the service is restarted.
 $fingerprintSql = @'
-select coalesce((select max(version)::text from _sqlx_migrations), 'none') || ':' || coalesce(md5(string_agg(
+select (LATEST_MIGRATION) || ':' || coalesce(md5(string_agg(
   format('%I.%I=%s', table_schema, table_name,
     (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text),
   ',' order by table_schema, table_name)), 'empty')
 from information_schema.tables
 where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'
-'@ -replace "`r", ''
+'@ -replace "`r", '' -creplace 'LATEST_MIGRATION', $latestMigrationExpression
 
 function Get-DatabaseFingerprint($State, [string] $Container) {
     "$(@(Invoke-Pg $State $Container @('psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', $fingerprintSql))[0])".Trim()
@@ -197,10 +220,17 @@ function Test-BackupStaged([string] $Directory, $Manifest, [string] $Work, [stri
         Invoke-Docker cp (Join-Path $Directory 'database.dump') "${pg}:/tmp/database.dump" 2>$null | Out-Null
         Invoke-Docker exec $pg createdb -U postgres restored | Out-Null
         Invoke-Docker exec $pg pg_restore -U postgres --no-owner --no-acl --exit-on-error --single-transaction -d restored /tmp/database.dump | Out-Null
-        $latest = @(Invoke-Docker exec $pg psql -U postgres -d restored -X -A -t -c 'select max(version) from _sqlx_migrations')[0]
+        $latest = "$(@(Invoke-Docker exec $pg psql -U postgres -d restored -X -A -t -c $latestMigrationSql)[0])".Trim()
         $tables = @(Invoke-Docker exec $pg psql -U postgres -d restored -X -A -t -c "select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema')")[0]
         if ("$latest" -cne "$($Manifest.latestMigration)") { throw "Restored migration $latest differs from the manifest ($($Manifest.latestMigration))." }
         Write-Host "  PostgreSQL restored: latest migration $latest, $tables tables."
+        if ($Manifest.files.Contains('keycloak.dump')) {
+            Invoke-Docker cp (Join-Path $Directory 'keycloak.dump') "${pg}:/tmp/keycloak.dump" 2>$null | Out-Null
+            Invoke-Docker exec $pg createdb -U postgres keycloak | Out-Null
+            Invoke-Docker exec $pg pg_restore -U postgres --no-owner --no-acl --exit-on-error --single-transaction -d keycloak /tmp/keycloak.dump | Out-Null
+            $realms = "$(@(Invoke-Docker exec $pg psql -U postgres -d keycloak -X -A -t -c 'select count(*) from realm')[0])".Trim()
+            Write-Host "  Keycloak database restored: $realms realms."
+        }
         if ($CompatibleImage) {
             $url = "postgresql://postgres:${password}@${pg}:5432/restored"
             Invoke-Admin $null $CompatibleImage @('migrate-status') -Network $tag -DatabaseUrl $url
@@ -272,7 +302,7 @@ function Invoke-RestoreVerify {
         $manifest = Assert-BackupFiles $directory
         Assert-DemoBackup $manifest $source
         $null = New-Item -ItemType Directory -Force -Path $work
-        $image = if ($Image) { Assert-Image $Image; Get-Image $Image; $Image } else { (Get-Settings)['image'] }
+        $image = if ($Image) { (Get-Image $Image).backend } else { (Get-Settings).images.backend }
         Write-Host "Verifying $source in disposable resources (compatibility with $image) ..."
         Test-BackupStaged $directory $manifest $work $image
         Write-Host "Restore verified in $(Format-Duration $timer.Elapsed). No instance was modified."
@@ -295,7 +325,7 @@ function Invoke-Restore {
     $source = Resolve-UserPath $Path
     $state = Get-State
     $containers = Get-InstanceContainers
-    $image = (Get-Settings)['image']
+    $image = (Get-Settings).images.backend
     $work = New-RestoreWork
     $phase = 'checking'
     $preRestore = $null
@@ -321,14 +351,21 @@ function Invoke-Restore {
 
         $postgres = $containers.postgres
         Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
+        $withKeycloak = $manifest.files.Contains('keycloak.dump')
+        if ($withKeycloak) { Invoke-Docker cp (Join-Path $directory 'keycloak.dump') "${postgres}:/tmp/vietstar-keycloak.dump" 2>$null | Out-Null }
         $before = @{ database = Get-DatabaseFingerprint $state $postgres; objects = Get-GarageInventory $state $containers.pod }
         $phase = 'stopped'
-        foreach ($service in 'caddy', 'worker', 'server') { Invoke-Docker stop $containers[$service] | Out-Null }
+        foreach ($service in $applicationServices) { Invoke-Docker stop $containers[$service] | Out-Null }
         Test-RestoreFault 'after-stop'
         try {
-            # One transaction: on any error PostgreSQL keeps the previous data.
+            # One transaction per database: on any error PostgreSQL keeps the previous data.
             Invoke-Pg $state $postgres @('pg_restore', '--clean', '--if-exists', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
-        } finally { & docker @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump 2>$null | Out-Null }
+            # Keycloak's objects stay owned by its own role.
+            if ($withKeycloak) {
+                $phase = 'database'
+                Invoke-Pg $state $postgres @('pg_restore', '--clean', '--if-exists', '--no-owner', '--role=keycloak', '--single-transaction', '--exit-on-error', '/tmp/vietstar-keycloak.dump') -Database keycloak
+            }
+        } finally { & docker @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump /tmp/vietstar-keycloak.dump 2>$null | Out-Null }
         $phase = 'database'
         Write-Host "Applying migrations with $image ..."
         if (-not (Test-Admin $state $image @('migrate'))) { throw "Migrations failed on the restored database." }
@@ -353,8 +390,8 @@ function Invoke-Restore {
         if (((Get-ObjectLines $manifest) -join "`n") -cne ($restored -join "`n")) { throw 'Restored objects differ from the manifest.' }
 
         $phase = 'starting'
-        foreach ($service in 'server', 'worker', 'caddy') { Invoke-Docker start $containers[$service] | Out-Null }
-        Wait-Healthy @($containers.Values)
+        foreach ($service in @($applicationServices[($applicationServices.Count - 1)..0])) { Invoke-Docker start $containers[$service] | Out-Null }
+        Wait-Healthy @($containers.Values) 300
         $phase = 'done'
         Write-Host "Restored $source into ${prefix}: migration $($manifest.latestMigration) (migrated with $image), $($restored.Count) objects."
         Invoke-Smoke
@@ -383,8 +420,8 @@ function Restore-PreviousService($State, $Containers, $Before, [string] $PreRest
         $database = Get-DatabaseFingerprint $State $Containers.postgres
         $objects = Get-GarageInventory $State $Containers.pod
         if ($database -cne $Before.database -or ($objects -join "`n") -cne ($Before.objects -join "`n")) { throw 'the data changed' }
-        foreach ($service in 'server', 'worker', 'caddy') { Invoke-Docker start $Containers[$service] | Out-Null }
-        Wait-Healthy @($Containers.Values)
+        foreach ($service in @($applicationServices[($applicationServices.Count - 1)..0])) { Invoke-Docker start $Containers[$service] | Out-Null }
+        Wait-Healthy @($Containers.Values) 300
         Write-Warning "Restore failed before the database was replaced. The data was verified unchanged and the previous service restarted."
     } catch {
         Write-Warning @"

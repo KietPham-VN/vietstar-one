@@ -15,13 +15,14 @@
 param(
     [Parameter(Mandatory, Position = 0)]
     [ValidateSet('init', 'validate', 'plan', 'up', 'status', 'outputs', 'logs', 'stop', 'start', 'restart',
-        'bootstrap-admin', 'migrate-status', 'deploy', 'rollback', 'history', 'backup', 'restore',
+        'bootstrap-admin', 'recover-admin', 'migrate-status', 'deploy', 'rollback', 'history', 'backup', 'restore',
         'restore-verify', 'smoke', 'remove-instance', 'image-build', 'postgres-upgrade', 'postgres-rollback',
         'tailscale-status', 'tailscale-serve', 'tailscale-stop', 'tailscale-doctor', 'tailscale-funnel')]
     [string] $Action,
     [ValidatePattern('^(default|[a-z0-9]{1,16})$')]
     [string] $Instance = $(if ($env:VIETSTAR_DEMO_INSTANCE) { $env:VIETSTAR_DEMO_INSTANCE } else { 'default' }),
-    # Release image: repo@sha256:<digest>, repo:sha-<commit> or a local build repo:local-<name>.
+    # Release: <repo>:sha-<commit> (the three published images <repo>-backend, -web
+    # and -keycloak, deployed by digest) or <repo>:local-<tag> (local builds).
     [string] $Image,
     # init: the https origin users reach; default https://<this device's MagicDNS name>[:port].
     [string] $PublicUrl,
@@ -34,7 +35,7 @@ param(
     # Tailscale Serve/Funnel HTTPS port: 443 for the real demo, 8443 for verification.
     [ValidateRange(0, 65535)] [int] $HttpsPort,
     [string] $Path,
-    [ValidateSet('', 'postgres', 'pod', 'garage', 'server', 'worker', 'caddy', 'test-mailbox')]
+    [ValidateSet('', 'postgres', 'pod', 'garage', 'keycloak', 'server', 'worker', 'web', 'caddy', 'test-mailbox')]
     [string] $Service = '',
     [ValidateRange(1, 10000)] [int] $Tail = 100,
     [string] $Username,
@@ -44,6 +45,7 @@ param(
     [switch] $Off,
     [switch] $Keep,
     [switch] $ConfirmRestore,
+    [switch] $ConfirmRecover,
     [switch] $ConfirmUpgrade,
     [switch] $ConfirmRemove,
     [switch] $ConfirmPublicExposure
@@ -75,16 +77,16 @@ $secretDirectoriesFile = Join-Path $privateDir 'secret-directories.tfvars.json'
 $historyFile = Join-Path $privateDir 'deployments.jsonl'
 $prefix = if ($Instance -eq 'default') { 'vietstar-one-demo' } else { "vietstar-one-demo-$Instance" }
 $purpose = if ($Instance -eq 'default') { 'demo' } else { 'verify' }
-$imagePattern = '^[a-z0-9][a-z0-9./_-]*(@sha256:[0-9a-f]{64}|:sha-[0-9a-f]{7,40}|:local-[a-z0-9.-]+)$'
 $tailscale = if ($IsWindows) { Join-Path $env:ProgramFiles 'Tailscale/tailscale.exe' } else { 'tailscale' }
 $bunImage = $pinnedImages.bun
 $garageImage = $pinnedImages.garage
 $dockerArgs = @()
 $dockerHost = $null
 # Containers in start order; stop runs in reverse.
-# The pod holds the network namespace that Garage, the server and the test
-# mailbox join, so it starts before them and stops after them.
-$services = @('postgres', 'pod', 'garage', 'server', 'worker', 'caddy')
+# The pod holds the network namespace that Garage and the server join, so it
+# starts before them and stops after them.
+$services = @('postgres', 'pod', 'garage', 'keycloak', 'server', 'worker', 'web', 'caddy')
+$releaseFile = Join-Path $privateDir 'release.tfvars.json'
 
 # --- Small helpers -----------------------------------------------------------------
 
@@ -120,13 +122,6 @@ function Read-Json([string] $File) {
     Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable
 }
 
-function Assert-Image([string] $Reference) {
-    if (-not $Reference) { throw 'Pass the release image with -Image (repo@sha256:<digest> preferred).' }
-    if ($Reference -cnotmatch $imagePattern) {
-        throw "Refusing image '$Reference': use repo@sha256:<digest>, repo:sha-<commit> or a local build repo:local-<name>. Mutable tags such as latest are never deployed."
-    }
-}
-
 function Assert-FreePort([int] $Number) {
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Number)
     try { $listener.Server.ExclusiveAddressUse = $true; $listener.Start() }
@@ -159,46 +154,24 @@ function Assert-Initialized {
 
 function Get-Settings { Read-Json $settingsFile }
 
-# Credentials reach PostgreSQL, Garage, the server and the worker as files in
-# owner-only directories that Terraform mounts read-only at /run/secrets, so
-# they are neither in the containers' environment (docker inspect) nor in
-# Terraform's state and plans; anyone who administers Docker can still read
-# them. Written from the instance's secrets file before every plan
-# (Write-MountedSecretFiles); a running container keeps the value it started
-# with until it is recreated. The secrets file itself is the local copy that
-# task secrets:sync materializes from Doppler for the default instance.
-function Sync-SecretFiles {
-    $secrets = Read-Json $secretsFile
-    Assert-SecretValues $secrets 'demo' $secretsFile
-    $stale = Get-SecretSyncWarning $secretsFile
-    if ($stale) { Write-Warning $stale }
-    $state = Get-State
-    $credentials = $state.credentials.value
-    $smtp = $secrets['smtp'] ?? (Get-Settings)['smtp']
-    $values = [ordered] @{
-        postgres = [ordered] @{ postgres_password = $secrets.postgres_password }
-        garage = [ordered] @{ rpc_secret = $secrets.garage_rpc_secret; admin_token = $secrets.garage_admin_token }
-        server = [ordered] @{
-            database_url = $credentials.database_url
-            s3_access_key_id = $credentials.garage_access_key
-            s3_secret_access_key = $credentials.garage_secret_key
-            smtp_url = if ($smtp) { $smtp['url'] }
-        }
-        worker = [ordered] @{ database_url = $credentials.database_url }
-    }
-    $directories = Write-MountedSecretFiles (Join-Path $privateDir 'mounted-secrets') $values
-    foreach ($role in 'postgres', 'garage') { $directories[$role] = ConvertTo-DockerSourcePath $directories[$role] }
-    # Terraform gets paths and the sender address, never a credential.
-    $generated = [ordered] @{ secret_directories = $directories }
-    if ($secrets['smtp']) { $generated['smtp'] = @{ from = $secrets.smtp['from'] } }
-    Write-PrivateJson $secretDirectoriesFile $generated
-}
-
-function Get-TerraformVarArgs([string] $ImageOverride) {
+# Credentials reach every container as files in owner-only directories that
+# Terraform mounts read-only at /run/secrets, so they are neither in the
+# containers' environment (docker inspect) nor in Terraform's state and plans;
+# anyone who administers Docker can still read them. Written from the
+# instance's secrets file before every plan (Sync-SecretFiles, demo/stack.ps1);
+# a running container keeps the value it started with until it is recreated.
+# The secrets file is the local copy that task secrets:sync materializes from
+# Doppler for the default instance.
+# -Images (the three references of a release) overrides the deployed ones
+# for this plan only; the settings change once it has been applied.
+function Get-TerraformVarArgs($Images) {
     Sync-SecretFiles
     $varArgs = @("-var-file=$settingsFile", "-var-file=$secretDirectoriesFile",
         '-var=docker_context=', "-var=docker_host=$dockerHost")
-    if ($ImageOverride) { $varArgs += "-var=image=$ImageOverride" }
+    if ($Images) {
+        Write-PrivateJson $releaseFile ([ordered] @{ images = $Images })
+        $varArgs += "-var-file=$releaseFile"
+    }
     $varArgs
 }
 
@@ -212,8 +185,8 @@ function Get-State {
     @{
         network = @{ value = "$prefix-network" }
         containers = @{ value = @{
-                postgres = "$prefix-postgres"; pod = "$prefix-app"; garage = "$prefix-garage"; server = "$prefix-server"
-                worker = "$prefix-worker"; caddy = "$prefix-caddy"
+                postgres = "$prefix-postgres"; pod = "$prefix-app"; garage = "$prefix-garage"; keycloak = "$prefix-keycloak"
+                server = "$prefix-server"; worker = "$prefix-worker"; web = "$prefix-web"; caddy = "$prefix-caddy"
             } }
         postgres = @{ value = @{ database = $database; user = $user } }
         garage = @{ value = @{ bucket = 'vietstar-assets' } }
@@ -298,7 +271,7 @@ function Get-PodId {
     if ($LASTEXITCODE -eq 0) { $id } else { $null }
 }
 
-function Invoke-Plan([switch] $Apply, [string] $ImageOverride, [string[]] $Targets = @()) {
+function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @()) {
     $podBefore = Get-PodId
     $file = Join-Path $privateDir "plan-$([Guid]::NewGuid().ToString('N')).tfplan"
     try {
@@ -356,24 +329,29 @@ function Wait-Healthy([string[]] $Names, [int] $Seconds = 120) {
 function Set-DatabaseUrl($State) { $env:DATABASE_URL = $State.credentials.value.database_url }
 function Clear-DatabaseUrl { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue }
 
-# Runs the operator CLI from a release image on the instance network. The
-# database URL travels as an environment variable name, never as an argument.
-# -Network and -DatabaseUrl point it at a disposable staging database instead.
-function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Interactive, $InputText,
-    [string] $Network, [string] $DatabaseUrl) {
-    $network = if ($Network) { $Network } else { $State.network.value }
-    $runArgs = @('run', '--rm', '--network', $network, '--read-only', '--cap-drop', 'ALL',
-        '--security-opt', 'no-new-privileges:true', '--user', '65532:65532', '-e', 'DATABASE_URL', '-e', 'RUST_LOG=warn',
+# Runs the operator CLI (vietstar-admin) from the release's backend image on
+# the instance network. The database URL travels as an environment variable
+# name, never as an argument; Keycloak commands read the provisioner secret
+# from the worker's credential files. -Network and -DatabaseUrl point it at a
+# disposable staging database instead (no Keycloak there).
+function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, $InputText, [string] $Network, [string] $DatabaseUrl) {
+    $adminNetwork = if ($Network) { $Network } else { $State.network.value }
+    $runArgs = @('run', '--rm', '-i', '--network', $adminNetwork, '--read-only', '--cap-drop', 'ALL',
+        '--security-opt', 'no-new-privileges:true', '--user', '1654:1654', '-e', 'DATABASE_URL', '-e', 'VIETSTAR_ENVIRONMENT=production',
         '--label', "io.vietstar-one.instance=$prefix", '--label', 'io.vietstar-one.role=admin-task')
+    if (-not $Network) {
+        $secrets = (Join-Path $privateDir 'mounted-secrets/worker') -replace '\\', '/'
+        $runArgs += @('--mount', "type=bind,source=$secrets,target=/run/secrets,readonly",
+            '-e', "VIETSTAR_OIDC_AUTHORITY=$((Get-Settings).public_url)/auth/realms/$realm",
+            '-e', 'VIETSTAR_KEYCLOAK_INTERNAL_URL=http://keycloak:8080/auth/',
+            '-e', 'VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE=/run/secrets/keycloak_provisioner_secret')
+    }
     if ($DatabaseUrl) { $env:DATABASE_URL = $DatabaseUrl } else { Set-DatabaseUrl $State }
     try {
-        if ($Interactive) {
-            # Not captured: the password prompt needs the terminal.
-            & docker @dockerArgs @runArgs -it $Reference /usr/local/bin/vietstar-admin @Arguments
-        } elseif ($null -ne $InputText) {
-            $InputText | & docker @dockerArgs @runArgs -i $Reference /usr/local/bin/vietstar-admin @Arguments 2>&1 | Out-Host
+        if ($null -ne $InputText) {
+            $InputText | & docker @dockerArgs @runArgs $Reference /app/vietstar-admin @Arguments 2>&1 | Out-Host
         } else {
-            & docker @dockerArgs @runArgs $Reference /usr/local/bin/vietstar-admin @Arguments 2>&1 | Out-Host
+            & docker @dockerArgs @runArgs $Reference /app/vietstar-admin @Arguments 2>&1 | Out-Host
         }
         $script:adminExit = $LASTEXITCODE
     } finally { Clear-DatabaseUrl }
@@ -389,23 +367,6 @@ function Initialize-Garage($State, [string] $Container) {
     $env:VIETSTAR_GARAGE_SECRET_KEY = $State.credentials.value.garage_secret_key
     try { & "$PSScriptRoot/garage.ps1" -Action init -Container $Container -Environment demo }
     finally { Remove-Item Env:VIETSTAR_GARAGE_ACCESS_KEY, Env:VIETSTAR_GARAGE_SECRET_KEY -ErrorAction SilentlyContinue }
-}
-
-function Get-ImagePresent([string] $Reference) {
-    & docker @dockerArgs image inspect --format '{{.Id}}' $Reference 2>$null | Out-Null
-    $LASTEXITCODE -eq 0
-}
-
-function Get-Image([string] $Reference) {
-    if ($Reference -match ':local-') {
-        if (-not (Get-ImagePresent $Reference)) { throw "Local image $Reference is not present. DEMO runs the published Rust release images until the cutover (docs/deployment/cutover.md)." }
-        return
-    }
-    Write-Host "Pulling $Reference ..."
-    & docker @dockerArgs pull --quiet $Reference | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Could not pull $Reference. For private GHCR images run 'docker login ghcr.io' once with a read:packages token (see docs/deployment/demo.md)."
-    }
 }
 
 function Add-History([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra = @{}) {
@@ -446,6 +407,7 @@ function Invoke-Init {
             garage_access_key = "GK$(New-HexSecret 16)"
             garage_secret_key = New-HexSecret
         }
+        if ($purpose -eq 'verify') { $generated = New-StackSecrets; foreach ($key in $generated.Keys) { $secrets[$key] = $generated[$key] } }
         # Never reuse development credentials, even by accident.
         foreach ($name in 'secrets.json', 'secrets.auto.tfvars.json') {
             $devSecrets = Join-Path $root "infra/terraform/environments/local/$name"
@@ -455,6 +417,13 @@ function Invoke-Init {
         }
         Write-PrivateJson $secretsFile $secrets
         Write-Host "Generated new DEMO credentials in $secretsFile (owner-only)."
+    } elseif ($purpose -eq 'verify') {
+        # Verification instances made before the cutover gain the Keycloak and BFF credentials.
+        $secrets = Read-Json $secretsFile
+        $generated = New-StackSecrets
+        $missing = @($generated.Keys | Where-Object { -not $secrets[$_] })
+        foreach ($key in $missing) { $secrets[$key] = $generated[$key] }
+        if ($missing.Count) { Write-PrivateJson $secretsFile $secrets; Write-Host "Generated $($missing -join ', ') in $secretsFile." }
     }
 
     $settings = if (Test-Path -LiteralPath $settingsFile) { Get-Settings } else { [ordered] @{} }
@@ -470,104 +439,107 @@ function Invoke-Init {
         $settings['public_url'] = "https://$(Get-DeviceHost)$(if ($port -ne 443) { ":$port" })"
     }
     if (-not $settings.Contains('noindex')) { $settings['noindex'] = $true }
-    if ($Image) { Assert-Image $Image; $settings['image'] = $Image }
+    if ($Image) { Assert-Image $Image }
+    # The single image of the Rust release; a release now names three (Save-Release).
+    $settings.Remove('image')
     if ($TestMailboxPort) {
         if ($purpose -ne 'verify') { throw 'The test mailbox is for verification instances only; the real demo uses a real SMTP relay or none.' }
         $settings['test_mailbox_port'] = $TestMailboxPort
-        # The mailbox shares the pod, so plain SMTP stays on loopback.
-        $settings['smtp'] = [ordered] @{ url = 'smtp://127.0.0.1:1025'; from = 'Vietstar One Verify <no-reply@vietstar.test>' }
+        # Keycloak sends to it (Get-RealmSmtp); nothing leaves the instance network.
+        $settings.Remove('smtp')
     }
     Write-PrivateJson $settingsFile $settings
     Write-Host "Instance '$Instance' ($prefix): $($settings.public_url) -> http://127.0.0.1:$($settings.http_port), subnet $($settings.subnet)."
     Write-Host "Private state directory: $privateDir"
-    if (-not $settings['image']) { Write-Host 'Next: task demo:deploy -- -Image <repo@sha256:digest>' }
+    if (-not $settings['images']) { Write-Host 'Next: task demo:deploy -- -Image <repo>:sha-<commit>' }
 }
 
-function Invoke-Up([string] $Reference) {
+# Records a release as deployed: its name and its three image references.
+function Save-Release([string] $Release, $Images) {
+    $settings = Get-Settings
+    $settings.Remove('image')
+    $settings['release'] = $Release
+    $settings['images'] = $Images
+    Write-PrivateJson $settingsFile $settings
+}
+
+function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string] $Backup) {
+    Add-History $Images.backend $Kind $Backup @{ release = $Release; images = $Images }
+}
+
+# A new instance (or one without a running stack): storage first, so the
+# schema exists before the server starts, then everything else.
+function Invoke-Up([string] $Release) {
     Assert-Initialized
     $settings = Get-Settings
-    if (-not $Reference) { $Reference = $settings['image'] }
-    Assert-Image $Reference
-    Get-Image $Reference
-
-    # Storage first, so the schema exists before the server starts. The server
-    # does not check migration versions itself; it only fails at start when
-    # the permission tables it synchronizes are missing.
+    if (-not $Release) { $Release = $settings['release'] }
+    if (-not $Release) { throw 'Pass the release with -Image <repo>:sha-<commit>.' }
+    $images = Get-Image $Release
     Write-Host 'Provisioning network, PostgreSQL and Garage ...'
-    Invoke-Plan -Apply -ImageOverride $Reference -Targets @('module.network', 'module.postgres', 'module.garage')
+    Invoke-Plan -Apply -ImageOverride $images -Targets @('module.network', 'module.postgres', 'module.garage')
     $state = Get-State
     Wait-Healthy @($state.containers.value.postgres, $state.containers.value.garage)
     Initialize-Garage $state $state.containers.value.garage
-    Write-Host "Applying migrations with $Reference ..."
-    if (-not (Test-Admin $state $Reference @('migrate'))) { throw 'Migrations failed; the application was not started.' }
-
+    Write-Host "Applying migrations with $($images.backend) ..."
+    if (-not (Test-Admin $state $images.backend @('migrate'))) { throw 'Migrations failed; the application was not started.' }
     Write-Host 'Applying the full configuration ...'
-    Invoke-Plan -Apply -ImageOverride $Reference
-    $settings['image'] = $Reference
-    Write-PrivateJson $settingsFile $settings
+    Invoke-Plan -Apply -ImageOverride $images
+    Save-Release $Release $images
     $containers = Get-InstanceContainers
-    Wait-Healthy @($containers.Values)
+    Wait-Healthy @($containers.Values) 300
     Invoke-Smoke
 }
 
 function Invoke-Deploy {
     Assert-Initialized
     Assert-Image $Image
-    $settings = Get-Settings
     $state = Get-State
     if (-not (Test-Provisioned)) {
         Invoke-Up $Image
-        Add-History $Image 'deploy' $null
+        Add-ReleaseHistory 'deploy' $Image (Get-Settings).images $null
         return
     }
-    Get-Image $Image
-    if ($Image -ceq $settings['image']) { Write-Host "$Image is already deployed; reconciling."; }
-
+    $images = Get-Image $Image
     # The new release must recognise every migration the database has applied.
     Write-Host 'Checking schema compatibility ...'
-    if (-not (Test-Admin $state $Image @('migrate-status'))) {
-        throw "$Image does not recognise this database's schema (it is older than the deployed release). Deploy a newer image instead."
+    if (-not (Test-Admin $state $images.backend @('migrate-status'))) {
+        throw "$Image does not recognise this database's schema (it is older than the deployed release). Deploy a newer release instead."
     }
     Write-Host 'Taking a pre-deploy backup ...'
     $backup = Invoke-Backup -Label 'pre-deploy'
-    Write-Host "Applying migrations with $Image ..."
-    if (-not (Test-Admin $state $Image @('migrate'))) { throw "Migrations failed. Nothing was redeployed; the backup is $backup." }
-    Invoke-Plan -Apply -ImageOverride $Image
-    $settings['image'] = $Image
-    Write-PrivateJson $settingsFile $settings
+    Write-Host "Applying migrations with $($images.backend) ..."
+    if (-not (Test-Admin $state $images.backend @('migrate'))) { throw "Migrations failed. Nothing was redeployed; the backup is $backup." }
+    Invoke-Plan -Apply -ImageOverride $images
+    Save-Release $Image $images
     $containers = Get-InstanceContainers
-    Wait-Healthy @($containers.Values)
-    Add-History $Image 'deploy' $backup
+    Wait-Healthy @($containers.Values) 300
+    Add-ReleaseHistory 'deploy' $Image $images $backup
     Invoke-Smoke
     Write-Host "Deployed $Image to $prefix."
 }
 
 function Invoke-Rollback {
     Assert-Initialized
-    $settings = Get-Settings
-    $current = $settings['image']
-    $target = $Image
-    if (-not $target) {
-        $previous = @(@(Get-History) | Where-Object { $_.image -cne $current } | Select-Object -Last 1)
-        if (-not $previous.Count) { throw 'No earlier deployment in the history. Pass -Image <reference>.' }
-        $target = $previous[0].image
+    $current = (Get-Settings)['release']
+    $entry = if ($Image) { $null } else {
+        @(@(Get-History) | Where-Object { $_['images'] -and $_['release'] -cne $current }) | Select-Object -Last 1
     }
-    Assert-Image $target
-    Get-Image $target
+    if (-not $Image -and -not $entry) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
+    $release = if ($Image) { $Image } else { $entry['release'] }
+    $images = if ($Image) { Get-Image $Image } else { $entry['images'] }
     $state = Get-State
     # Code-only rollback: the database is never rolled back automatically.
-    Write-Host "Checking that $target understands the current schema ..."
-    if (-not (Test-Admin $state $target @('migrate-status'))) {
-        throw "Rollback refused: the database has migrations that $target does not know. Roll forward with a fix, or restore a pre-deploy backup deliberately (task demo:restore, owner decision)."
+    Write-Host "Checking that $release understands the current schema ..."
+    if (-not (Test-Admin $state $images.backend @('migrate-status'))) {
+        throw "Rollback refused: the database has migrations that $release does not know. Roll forward with a fix, or restore a pre-deploy backup deliberately (task demo:restore, owner decision)."
     }
-    Invoke-Plan -Apply -ImageOverride $target
-    $settings['image'] = $target
-    Write-PrivateJson $settingsFile $settings
+    Invoke-Plan -Apply -ImageOverride $images
+    Save-Release $release $images
     $containers = Get-InstanceContainers
-    Wait-Healthy @($containers.Values)
-    Add-History $target 'rollback' $null
+    Wait-Healthy @($containers.Values) 300
+    Add-ReleaseHistory 'rollback' $release $images $null
     Invoke-Smoke
-    Write-Host "Rolled $prefix back to $target (schema unchanged)."
+    Write-Host "Rolled $prefix back to $release (schema unchanged)."
 }
 
 function Invoke-Status {
@@ -576,7 +548,7 @@ function Invoke-Status {
     Write-Host "Instance '$Instance' ($prefix, purpose $purpose)"
     Write-Host "  Public URL : $($settings.public_url)"
     Write-Host "  Origin     : http://127.0.0.1:$($settings.http_port)"
-    Write-Host "  Image      : $($settings['image'])"
+    Write-Host "  Release    : $($settings['release'] ?? $settings['image'])"
     $rows = @(Invoke-Docker ps --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}|{{.Status}}|{{.Ports}}')
     if (-not $rows.Count) { Write-Host '  No containers.'; return }
     $stats = @{}
@@ -603,7 +575,7 @@ function Invoke-Logs {
     $state = Get-State
     $redact = Get-LogRedactor
     $targets = if ($Service) {
-        if ($Service -eq 'test-mailbox') { @("$prefix-test-mailbox") } else { @($state.containers.value[$Service]) }
+        if ($Service -eq 'test-mailbox') { @("$prefix-mailpit") } else { @($state.containers.value[$Service]) }
     } else { @($services | ForEach-Object { $state.containers.value[$_] }) }
     foreach ($name in $targets) {
         Write-Host "==> $name"
@@ -613,9 +585,6 @@ function Invoke-Logs {
 
 function Invoke-Stop {
     $containers = Get-InstanceContainers
-    # The verification mailbox lives in the server's network namespace.
-    $mailbox = @(Invoke-Docker ps --quiet --filter "name=^$prefix-test-mailbox$")
-    foreach ($id in $mailbox) { Invoke-Docker stop $id | Out-Null }
     foreach ($service in @($services[($services.Count - 1)..0])) {
         Invoke-Docker stop $containers[$service] | Out-Null
         Write-Host "Stopped $($containers[$service])."
@@ -629,39 +598,48 @@ function Invoke-Start {
         Invoke-Docker start $containers[$service] | Out-Null
         if ($service -eq 'garage') { Wait-Healthy @($containers.postgres, $containers.garage) }
     }
-    Wait-Healthy @($containers.Values)
-    $mailbox = "$prefix-test-mailbox"
-    if (@(Invoke-Docker ps --all --quiet --filter "name=^$mailbox$").Count) { Invoke-Docker restart $mailbox | Out-Null }
+    Wait-Healthy @($containers.Values) 300
     Initialize-Garage $state $containers.garage
     Write-Host "Instance '$Instance' is running."
 }
 
-function Invoke-BootstrapAdmin {
+# The first administrator (bootstrap-admin: the account and its Keycloak user),
+# or break-glass for an existing one (recover-admin: signed out everywhere and a
+# global administrator again). With -PasswordStdin the line read is a temporary
+# password that Keycloak replaces at the first sign-in, and no email is sent;
+# without it bootstrap-admin has Keycloak send a set-password email.
+function Invoke-AdminAccount([string] $Command) {
     Assert-Initialized
     $state = Get-State
-    if (-not $Username -or -not $Email) { throw 'Pass -Username and -Email; the password is prompted for (or read with -PasswordStdin).' }
-    $arguments = @('bootstrap-admin', '--username', $Username, '--email', $Email)
-    if ($DisplayName) { $arguments += @('--display-name', $DisplayName) }
-    $reference = (Get-Settings)['image']
+    $arguments = if ($Command -eq 'bootstrap-admin') {
+        if (-not $Username -or -not $Email) { throw 'Pass -Username and -Email (and -PasswordStdin with a temporary password on standard input).' }
+        @('bootstrap-admin', '--username', $Username, '--email', $Email) + @(if ($DisplayName) { '--display-name', $DisplayName })
+    } else {
+        if (-not $Username) { throw 'Pass -Username (and -PasswordStdin with a temporary password on standard input).' }
+        if (-not $ConfirmRecover) { throw "recover-admin signs $Username out everywhere and makes it a global administrator; repeat with -ConfirmRecover." }
+        @('recover-admin', '--username', $Username, '--confirm')
+    }
+    $reference = (Get-Settings).images.backend
     if ($PasswordStdin) {
         $line = [Console]::In.ReadLine()
+        if (-not $line) { throw 'Pipe the temporary password on standard input.' }
         Invoke-Admin $state $reference ($arguments + '--password-stdin') -InputText $line
     } else {
-        Invoke-Admin $state $reference $arguments -Interactive
+        Invoke-Admin $state $reference $arguments
     }
-    if ($script:adminExit -ne 0) { throw 'bootstrap-admin failed.' }
+    if ($script:adminExit -ne 0) { throw "$Command failed." }
 }
 
 function Invoke-MigrateStatus {
     Assert-Initialized
     $state = Get-State
-    $reference = if ($Image) { Assert-Image $Image; $Image } else { (Get-Settings)['image'] }
+    $reference = if ($Image) { (Get-Image $Image).backend } else { (Get-Settings).images.backend }
     if (-not (Test-Admin $state $reference @('migrate-status'))) { throw "The database does not match $reference's migrations." }
 }
 
 function Invoke-History {
     foreach ($entry in @(Get-History)) {
-        Write-Host ('{0}  {1,-8} {2}  revision {3}' -f $entry.at, $entry.action, $entry.image, $entry.revision)
+        Write-Host ('{0}  {1,-17} {2}  revision {3}' -f $entry.at, $entry.action, ($entry['release'] ?? $entry.image), $entry.revision)
     }
 }
 
@@ -703,6 +681,7 @@ function Invoke-Smoke {
         Write-Host ('  [{0}] {1}{2}' -f ($Ok ? 'ok' : 'FAIL'), $Name, ($Detail ? " ($Detail)" : ''))
         if (-not $Ok) { $failures.Add($Name) }
     }
+    Wait-Realm
     Write-Host "Smoke test of '$Instance' through $origin as ${publicHost}:"
 
     $edge = Invoke-Http GET "$origin/healthz" $publicHost
@@ -710,19 +689,21 @@ function Invoke-Smoke {
     $ready = Invoke-Http GET "$origin/api/readyz" $publicHost
     Check 'Server ready (database reachable)' ($ready.Status -eq 200 -and $ready.Body -eq 'ready')
     $page = Invoke-Http GET "$origin/" $publicHost
-    Check 'Website served from the release build' ($page.Status -eq 200 -and $page.Headers['content-type'] -like 'text/html*') "HTTP $($page.Status)"
+    Check 'Storefront rendered by the web container' ($page.Status -eq 200 -and $page.Headers['content-type'] -like 'text/html*') "HTTP $($page.Status)"
     $canonical = [regex]::Match($page.Body, '<link rel="canonical" href="([^"]+)"').Groups[1].Value
     Check 'Canonical links use the public URL' ($canonical -eq '' -or $canonical.StartsWith($settings.public_url)) $canonical
     if ($settings.noindex) { Check 'Private demo is noindex' ($page.Headers['x-robots-tag'] -match 'noindex') }
     Check 'HSTS on the public host' ($page.Headers['strict-transport-security'] -match 'max-age=')
     Check 'No Server header' (-not $page.Headers.ContainsKey('server'))
-    Check 'Frame and content-type protection' ($page.Headers['x-frame-options'] -and $page.Headers['x-content-type-options'] -eq 'nosniff')
-    $asset = [regex]::Match($page.Body, '(/assets/[A-Za-z0-9_.-]+\.js)').Groups[1].Value
+    Check 'Frame and content-type protection' ($page.Headers['x-frame-options'] -eq 'DENY' -and $page.Headers['x-content-type-options'] -eq 'nosniff')
+    Check 'Content-Security-Policy on pages' ($page.Headers['content-security-policy'] -match "frame-ancestors 'none'")
+    $asset = [regex]::Match($page.Body, 'src="/?((?:main|chunk|polyfills)-[A-Za-z0-9_-]{8}\.js)"').Groups[1].Value
+    Check 'Page loads a content-hashed bundle' ([bool] $asset) $asset
     if ($asset) {
-        $script = Invoke-Http GET "$origin$asset" $publicHost
-        Check 'Hashed assets are cacheable' ($script.Status -eq 200 -and $script.Headers['cache-control'] -match 'immutable|max-age') $script.Headers['cache-control']
+        $script = Invoke-Http GET "$origin/$asset" $publicHost
+        Check 'Hashed assets are cacheable' ($script.Status -eq 200 -and $script.Headers['cache-control'] -match 'immutable') $script.Headers['cache-control']
     }
-    # gRPC-Web reaches Tonic: an empty ListPublishedProducts request.
+    # gRPC-Web reaches the server: an empty ListPublishedProducts request.
     $frame = [byte[]] @(0, 0, 0, 0, 0)
     $method = "$origin/vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts"
     $rpc = Invoke-Http POST $method $publicHost 'application/grpc-web+proto' $frame $settings.public_url
@@ -731,7 +712,7 @@ function Invoke-Smoke {
     $forged = Invoke-Http POST $method $publicHost 'application/grpc-web+proto' $frame 'https://attacker.example'
     $forgedStatus = $forged.Headers['grpc-status'] ?? ([regex]::Match($forged.Body, 'grpc-status:\s*(\d+)').Groups[1].Value)
     Check 'Untrusted Origin refused' ($forgedStatus -eq '7') "grpc-status $forgedStatus"
-    $native = Invoke-Http POST "$origin/vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts" $publicHost 'application/grpc' $frame
+    $native = Invoke-Http POST $method $publicHost 'application/grpc' $frame
     Check 'Native gRPC is not exposed' ($native.Status -eq 415)
     $reflection = Invoke-Http POST "$origin/grpc.reflection.v1.ServerReflection/ServerReflectionInfo" $publicHost 'application/grpc-web+proto' $frame
     $reflectionStatus = $reflection.Headers['grpc-status'] ?? ([regex]::Match($reflection.Body, 'grpc-status:\s*(\d+)').Groups[1].Value)
@@ -739,39 +720,52 @@ function Invoke-Smoke {
     $foreign = Invoke-Http GET "$origin/" 'attacker.example'
     Check 'Unknown hosts refused' ($foreign.Status -eq 421)
     Check 'Documents revalidate (no shared caching)' ($page.Headers['cache-control'] -match 'no-cache|no-store') $page.Headers['cache-control']
-    $staff = Invoke-Http GET "$origin/admin" $publicHost
-    Check 'Staff pages are not indexable or publicly cached' ($staff.Headers['cache-control'] -notmatch 'public' -and $staff.Headers['x-robots-tag'] -match 'noindex') $staff.Headers['cache-control']
-    $pageJson = Invoke-Http GET "$origin/api/site/page?path=/" $publicHost
-    Check 'Page data is no-store' ($pageJson.Headers['cache-control'] -match 'no-store') $pageJson.Headers['cache-control']
+    $staff = Invoke-Http GET "$origin/dashboard" $publicHost
+    Check 'Staff pages are not publicly cached' ($staff.Headers['cache-control'] -notmatch 'public') $staff.Headers['cache-control']
+    $internal = Invoke-Http GET "$origin/internal/catalog-revision" $publicHost
+    Check 'Internal endpoints are not routed' ($internal.Status -eq 404) "HTTP $($internal.Status)"
     if ($settings.noindex) {
         $robots = Invoke-Http GET "$origin/robots.txt" $publicHost
         Check 'robots.txt disallows crawling' ($robots.Status -eq 200 -and $robots.Body -match '(?m)^Disallow: /\s*$')
     }
 
+    # Keycloak: the realm's public endpoints under /auth, nothing else.
+    $issuer = "$($settings.public_url)/auth/realms/$realm"
+    $discovery = Invoke-Http GET "$origin/auth/realms/$realm/.well-known/openid-configuration" $publicHost
+    $discovered = if ($discovery.Status -eq 200) { ($discovery.Body | ConvertFrom-Json).issuer }
+    Check 'Keycloak realm published at the public URL' ($discovered -ceq $issuer) "HTTP $($discovery.Status), issuer $discovered"
+    foreach ($path in '/auth/admin/', '/auth/realms/master/.well-known/openid-configuration', '/auth/metrics', '/auth/health') {
+        $private = Invoke-Http GET "$origin$path" $publicHost
+        Check "Keycloak $path not exposed" ($private.Status -eq 404) "HTTP $($private.Status)"
+    }
+    $login = Invoke-Http GET "$origin/api/auth/login" $publicHost
+    Check 'Sign-in redirects to the realm' ($login.Status -eq 302 -and "$($login.Headers['location'])".StartsWith("$issuer/protocol/openid-connect/auth?")) "HTTP $($login.Status)"
+
     # Only Caddy (and a verification mailbox) publish ports, on loopback only.
     # Published bindings look like 127.0.0.1:18090->8080/tcp; bare 8000/tcp is only EXPOSEd.
     $bindings = @(Invoke-Docker ps --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}={{.Ports}}' | Where-Object { $_ -match '->' })
-    $allowed = @("$prefix-caddy", "$prefix-app")
+    $allowed = @("$prefix-caddy") + @(if ($purpose -eq 'verify') { "$prefix-mailpit" })
     $unexpected = @($bindings | Where-Object { ($_ -split '=')[0] -notin $allowed -or ($_ -split '=', 2)[1] -match '(^|, )(0\.0\.0\.0|\[::\]):' })
     Check 'Only loopback ports published' (-not $unexpected.Count) (($bindings -join '; '))
-    foreach ($service in 'postgres', 'garage', 'server', 'worker') {
+    foreach ($service in 'postgres', 'pod', 'garage', 'keycloak', 'server', 'worker', 'web') {
         $ports = Invoke-Docker ps --filter "name=^$($state.containers.value[$service])$" --format '{{.Ports}}'
         Check "$service not published on the host" ($ports -notmatch '->') $ports
     }
-    $podPorts = Invoke-Docker ps --filter "name=^$prefix-app$" --format '{{.Ports}}'
-    Check 'Pod publishes nothing but a verification mailbox UI' (-not $podPorts -or ($purpose -eq 'verify' -and $podPorts -match '^127\.0\.0\.1:\d+->8025/tcp$')) $podPorts
     $serverEnv = Invoke-Docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $state.containers.value.server
     Check 'Server runs with VIETSTAR_ENVIRONMENT=production' ([bool] ($serverEnv | Where-Object { $_ -ceq 'VIETSTAR_ENVIRONMENT=production' }))
     Check 'Reflection and insecure cookies not configured' (-not ($serverEnv | Where-Object { $_ -match '^VIETSTAR_(GRPC_REFLECTION=1|INSECURE_DEV_COOKIES=1)' }))
-    # Credentials are mounted files (Sync-SecretFiles), never environment values.
+    # Credentials are mounted files (Sync-SecretFiles), never environment values
+    # or command-line arguments.
     $secrets = Read-Json $secretsFile
     $secretValues = @(@($secrets.Values) + @(Get-SecretValue $secrets 'smtp.url') |
         Where-Object { $_ -is [string] -and $_.Length -ge 8 })
-    $fileSetting = [ordered] @{ postgres = 'POSTGRES_PASSWORD_FILE'; garage = 'GARAGE_RPC_SECRET_FILE'; server = 'DATABASE_URL_FILE'; worker = 'DATABASE_URL_FILE' }
+    $fileSetting = [ordered] @{ postgres = 'POSTGRES_PASSWORD_FILE'; garage = 'GARAGE_RPC_SECRET_FILE'; keycloak = $null
+        server = 'DATABASE_URL_FILE'; worker = 'DATABASE_URL_FILE'; web = $null }
     foreach ($service in $fileSetting.Keys) {
-        $environment = Invoke-Docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $state.containers.value[$service]
-        $leaked = @($environment | Where-Object { $line = $_; $secretValues | Where-Object { $line.Contains($_) } })
-        Check "No credential in the $service environment" (-not $leaked.Count -and ($environment -match "^$($fileSetting[$service])=/run/secrets/")) "$($leaked.Count) leaked"
+        $exposed = Invoke-Docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}{{range .Config.Cmd}}{{println .}}{{end}}{{range .Config.Entrypoint}}{{println .}}{{end}}' $state.containers.value[$service]
+        $leaked = @($exposed | Where-Object { $line = $_; $secretValues | Where-Object { $line.Contains($_) } })
+        $fileOk = -not $fileSetting[$service] -or ($exposed -match "^$($fileSetting[$service])=/run/secrets/")
+        Check "No credential in the $service environment or command" (-not $leaked.Count -and $fileOk) "$($leaked.Count) leaked"
     }
     if ($failures.Count) { throw "Smoke test failed: $($failures -join ', ')." }
     Write-Host 'Smoke test passed (from this machine through the loopback origin).'
@@ -794,27 +788,37 @@ function Invoke-RemoveInstance {
         }
         Write-Host "Removed $($names.Count) $kind(s) of $prefix."
     }
-    $mailbox = @(Invoke-Docker ps --all --quiet --filter "name=^$prefix-test-mailbox$")
-    foreach ($id in $mailbox) { Invoke-Docker rm --force $id | Out-Null }
     if (Test-Path -LiteralPath $privateDir) { Remove-Item -LiteralPath $privateDir -Recurse -Force }
     Invoke-Checked terraform @("-chdir=$demoDir", 'workspace', 'select', 'default') | Out-Null
     & terraform "-chdir=$demoDir" workspace delete -force $Instance 2>$null | Out-Null
     Write-Host "Verification instance $prefix removed."
 }
 
+# Builds the three release images locally as vietstar-one-<image>:local-<commit>;
+# deploy them with -Image vietstar-one:local-<commit>[-dirty<stamp>].
 function Invoke-ImageBuild {
     $revision = (Invoke-Checked git @('-C', $root, 'rev-parse', 'HEAD')).Trim()
     $dirty = [bool] (Invoke-Checked git @('-C', $root, 'status', '--porcelain', '--untracked-files=no'))
-    $name = "vietstar-one:local-$($revision.Substring(0, 12))$(if ($dirty) { "-dirty$([DateTime]::UtcNow.ToString('MMddHHmm'))" })"
+    $tag = "local-$($revision.Substring(0, 12))$(if ($dirty) { "-dirty$([DateTime]::UtcNow.ToString('MMddHHmm'))" })"
     $created = (Invoke-Checked git @('-C', $root, 'log', '-1', '--format=%cI', $revision)).Trim()
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-Docker buildx build --load --build-arg "VERSION=$($name.Split(':')[1])" --build-arg "REVISION=$revision$(if ($dirty) { '-dirty' })" `
-        --build-arg "CREATED=$created" -t $name $root
+    foreach ($name in $releaseImages) {
+        $reference = "vietstar-one-${name}:$tag"
+        Write-Host "Building $reference ..."
+        # A SemVer pre-release label, valid as an assembly version too.
+        Invoke-Docker buildx build --load -f (Join-Path $root "docker/$name.Dockerfile") --build-arg "VERSION=0.1.0-$tag" `
+            --build-arg "REVISION=$revision$(if ($dirty) { '-dirty' })" --build-arg "CREATED=$created" -t $reference $root | Out-Host
+        $size = Invoke-Docker image inspect --format '{{.Size}}' $reference
+        Write-Host "Built $reference ($(Format-Size ([long] $size)) uncompressed)."
+    }
     $timer.Stop()
-    $size = Invoke-Docker image inspect --format '{{.Size}}' $name
-    Write-Host "Built $name ($(Format-Size ([long] $size)) uncompressed) in $(Format-Duration $timer.Elapsed)."
-    if ($dirty) { Write-Warning 'The working tree has uncommitted changes; this image is for local verification only.' }
+    Write-Host "Release vietstar-one:$tag built in $(Format-Duration $timer.Elapsed). Deploy: task demo:deploy -- -Image vietstar-one:$tag"
+    if ($dirty) { Write-Warning 'The working tree has uncommitted changes; these images are for local verification only.' }
 }
+
+# --- Release stack: demo/stack.ps1 ----------------------------------------------------
+
+. (Join-Path $PSScriptRoot 'demo/stack.ps1')
 
 # --- Tailscale: demo/tailscale.ps1 ----------------------------------------------------
 
@@ -831,7 +835,7 @@ $script:allowPostgresMajorChange = $false
 # their whole run, so a deploy, backup, restore or stop cannot interleave
 # with another one (audit defect D12). Read-only actions do not take it. The
 # operating system releases the lock when the process ends, also on a crash.
-$exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'deploy', 'rollback', 'backup',
+$exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'recover-admin', 'deploy', 'rollback', 'backup',
     'restore', 'restore-verify', 'smoke', 'remove-instance', 'postgres-upgrade', 'postgres-rollback', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
 $operationLock = $null
 if ($Action -in $exclusive) {
@@ -854,7 +858,10 @@ if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.Starts
 switch ($Action) {
     'init' { Invoke-Init }
     'validate' { Invoke-Checked terraform @("-chdir=$demoDir", 'validate') }
-    'plan' { Assert-Initialized; Invoke-Plan -ImageOverride (Get-Settings)['image'] }
+    'plan' {
+        Assert-Initialized
+        Invoke-Plan -ImageOverride $(if ($Image) { Get-ImageTags $Image } elseif (-not (Get-Settings)['images']) { throw 'Nothing is deployed yet: pass -Image <repo>:sha-<commit> to preview that release.' })
+    }
     'up' { Invoke-Up $Image }
     'status' { Invoke-Status }
     'outputs' {
@@ -866,7 +873,7 @@ switch ($Action) {
     'stop' { Invoke-Stop }
     'start' { Invoke-Start }
     'restart' { Invoke-Stop; Invoke-Start }
-    'bootstrap-admin' { Invoke-BootstrapAdmin }
+    { $_ -in 'bootstrap-admin', 'recover-admin' } { Invoke-AdminAccount $Action }
     'migrate-status' { Invoke-MigrateStatus }
     'deploy' { Invoke-Deploy }
     'rollback' { Invoke-Rollback }
@@ -878,7 +885,7 @@ switch ($Action) {
     'remove-instance' { Invoke-RemoveInstance }
     'postgres-upgrade' { Invoke-PostgresUpgrade }
     'postgres-rollback' { Invoke-PostgresRollback }
-    'image-build' { if (-not (Test-Path -LiteralPath (Join-Path $root 'Dockerfile'))) { throw 'Build the Rust release image from a checkout of 213da57 (git worktree add <path> 213da57). DEMO deploys published digests until the cutover (docs/deployment/cutover.md).' }; Invoke-ImageBuild }
+    'image-build' { Invoke-ImageBuild }
     'tailscale-status' { Invoke-TailscaleStatus }
     'tailscale-serve' { Invoke-TailscaleServe }
     'tailscale-stop' { Invoke-TailscaleStop }

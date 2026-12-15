@@ -2,9 +2,8 @@ version: "3"
 
 # Self-hosted DEMO deployment. See docs/deployment/demo.md.
 # Pass options after --, e.g. task demo:status -- -Instance verify
-# DEMO runs the published release images by digest (the legacy single image)
-# until the owner-approved cutover (docs/deployment/cutover.md); this checkout
-# no longer builds that image.
+# DEMO runs a release: the three images backend, web and keycloak, published
+# by the release workflow (deployed by digest) or built locally.
 
 tasks:
   init:
@@ -17,8 +16,13 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 plan {{.CLI_ARGS}}
 
+  image-build:
+    desc: "Build the three release images locally as vietstar-one-<image>:local-<commit> (deploy with -Image vietstar-one:local-<commit>)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 image-build
+
   up:
-    desc: "Provision the DEMO instance with its configured image, migrate and smoke test"
+    desc: "Provision the DEMO instance with a release (-Image), migrate and smoke test"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 up {{.CLI_ARGS}}
 
@@ -58,18 +62,24 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 bootstrap-admin {{.CLI_ARGS}}
 
+  recover-admin:
+    desc: "Break-glass for an existing DEMO administrator: sign out everywhere, restore global administration and set a temporary password without email (task demo:recover-admin -- -Username <name> -PasswordStdin -ConfirmRecover)"
+    interactive: true
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 recover-admin {{.CLI_ARGS}}
+
   migrate-status:
     desc: "Compare the DEMO schema with an image's migrations (task demo:migrate-status -- [-Image ref])"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 migrate-status {{.CLI_ARGS}}
 
   deploy:
-    desc: "Deploy a release image by digest: compatibility check, pre-deploy backup, migrate, apply, smoke (task demo:deploy -- -Image ghcr.io/...@sha256:...)"
+    desc: "Deploy a release (its three images by digest): compatibility check, pre-deploy backup, migrate, apply, smoke (task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<commit>)"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 deploy {{.CLI_ARGS}}
 
   rollback:
-    desc: "Roll the code back to the previous image when the schema allows it; never rolls the database back"
+    desc: "Roll the code back to the previous release when the schema allows it; never rolls the database back"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 rollback {{.CLI_ARGS}}
 

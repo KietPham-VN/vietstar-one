@@ -5,26 +5,32 @@ owner's Windows laptop. It is reachable only inside the tailnet, at
 `https://<device>.<tailnet>.ts.net`. Design and rationale are in
 [ADR 0006](../adr/0006-self-hosted-demo-deployment.md).
 
-DEMO runs the published Rust and React release image
-(`ghcr.io/kietpham-vn/vietstar-one`, built at `213da57` and earlier) by digest.
-The repository no longer contains that code or builds that image, and the
-release workflow now publishes the .NET, Angular and Keycloak images, which
-DEMO does not run until the owner approves the [cutover](cutover.md). Every
-`demo:*` task in this runbook keeps working with the published Rust digests;
-never pass a local tag or a new release image to it before the cutover.
+DEMO runs a release of the .NET, Angular and Keycloak stack: three images,
+`<repo>-backend`, `<repo>-web` and `<repo>-keycloak`, named together as
+`<repo>:<tag>`. The release workflow publishes them as
+`ghcr.io/kietpham-vn/vietstar-one-{backend,web,keycloak}:sha-<commit>`;
+`task demo:image-build` builds them locally as
+`vietstar-one-{backend,web,keycloak}:local-<commit>`. Published images are
+deployed by digest. The Rust and React release that DEMO ran until
+2026-12-13 is history (`213da57`); the [cutover](cutover.md) records how
+DEMO moved, without its data, to the new stack.
 
 ```
 tailnet device ──HTTPS──▶ Tailscale Serve (Windows client, :443)
                             │ http://127.0.0.1:18090
                             ▼
-                         Caddy  vietstar-one-demo-caddy   172.31.250.10
-                            │  gRPC-Web → :50051, everything else → :8000
+                         Caddy  vietstar-one-demo-caddy
+                            │  gRPC-Web, /api, /media, robots → server:8000
+                            │  /auth/realms, /auth/resources  → keycloak:8080
+                            │  everything else                → web:4000
                             ▼
-      pod vietstar-one-demo-app 172.31.250.20 (shared network namespace)
-        ├─ vietstar-one-demo-server  (website, API, media; S3 on 127.0.0.1:3900)
+      pod vietstar-one-demo-app  (alias server; shared network namespace)
+        ├─ vietstar-one-demo-server  (API, media; S3 on 127.0.0.1:3900)
         └─ vietstar-one-demo-garage  (S3 photographs)
-      vietstar-one-demo-worker   172.31.250.21  (outbox)
-      vietstar-one-demo-postgres                (database)
+      vietstar-one-demo-web        (Angular server-side renderer)
+      vietstar-one-demo-keycloak   (sign-in, accounts; realm vietstar)
+      vietstar-one-demo-worker     (outbox, Keycloak provisioning)
+      vietstar-one-demo-postgres   (application and keycloak databases)
 ```
 
 All commands are Taskfile tasks. Options follow `--`, for example
@@ -58,19 +64,31 @@ command-line argument.
    ```
 
    Docker Desktop keeps the credential in the Windows Credential Manager.
-3. Check that it works: `docker pull ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>`.
+3. Check that it works: `docker pull ghcr.io/kietpham-vn/vietstar-one-backend:sha-<commit>`.
 
 Revoke the token on GitHub when it is no longer needed.
 
 ## First deployment
 
-1. **Choose the release.** Use a published Rust image digest: the one
-   `task demo:history` records, or the summary of a **Release image** workflow
-   run for a commit up to `213da57`, which shows the deploy reference
-   `ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>` (its `release-<sha>`
-   artifact, kept 90 days, contains `release.json` and the SBOM).
-2. **Initialize** (creates the private state directory, generates new
-   credentials and detects the MagicDNS name):
+1. **Choose the release.** A **Release images** workflow run on `main`
+   publishes `ghcr.io/kietpham-vn/vietstar-one-{backend,web,keycloak}:sha-<commit>`
+   (its `release-<sha>-<image>` artifacts, kept 90 days, hold `release.json`
+   and the SBOMs). Deploy it as `ghcr.io/kietpham-vn/vietstar-one:sha-<commit>`;
+   the script pulls the three images and records their digests. To deploy
+   the checked-out commit without the workflow, run `task demo:image-build`
+   and use the `vietstar-one:local-<commit>` it prints.
+2. **Materialize the credentials** from Doppler config `stg` (names only are
+   printed; see `docs/security/secrets-management.md`). Besides the
+   PostgreSQL and Garage credentials, the stack needs `KEYCLOAK_DB_PASSWORD`,
+   `OIDC_CLIENT_SECRET`, `KEYCLOAK_PROVISIONER_SECRET` (64 lowercase hex
+   characters each) and `DATA_PROTECTION_KEY` (32 random bytes, base64):
+
+   ```powershell
+   task secrets:sync -- -Environment demo
+   ```
+
+3. **Initialize** (creates the private state directory and detects the
+   MagicDNS name):
 
    ```powershell
    task demo:init
@@ -80,21 +98,33 @@ Revoke the token on GitHub when it is no longer needed.
    public URL `https://<this device>.<tailnet>.ts.net`. Override them with
    `-Subnet`, `-HttpPort` or `-PublicUrl` if they collide. `init` refuses to
    generate credentials while DEMO volumes exist without their secrets file.
-3. **Deploy.** This provisions everything, applies migrations, starts the
+4. **Deploy.** This provisions everything, applies migrations, starts the
    services and runs the smoke test:
 
    ```powershell
-   task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one@sha256:<digest>
+   task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<commit>
    ```
 
-4. **Create the first administrator.** The password is prompted for and never
-   passes through arguments:
+5. **Create the first administrator**: the application account and its
+   Keycloak user. Without a password, Keycloak emails a set-password link
+   (this needs the SMTP relay of the secrets file). With `-PasswordStdin`,
+   the line on standard input is a temporary password that Keycloak replaces
+   at the first sign-in; it never passes through arguments:
 
    ```powershell
-   task demo:bootstrap-admin -- -Username <name> -Email <address>
+   Read-Host -MaskInput 'Temporary password' | task demo:bootstrap-admin -- -Username <name> -Email <address> -PasswordStdin
    ```
 
-5. **Publish to the tailnet** (private HTTPS, persistent across reboots), then
+   `-PasswordStdin` sends no email, so it also works without a mail relay.
+   For an administrator that already exists (a lost password, or a bootstrap
+   whose email failed), `recover-admin` signs the account out everywhere,
+   makes it a global administrator again and sets a new temporary password:
+
+   ```powershell
+   Read-Host -MaskInput 'Temporary password' | task demo:recover-admin -- -Username <name> -PasswordStdin -ConfirmRecover
+   ```
+
+6. **Publish to the tailnet** (private HTTPS, persistent across reboots), then
    check it:
 
    ```powershell
@@ -105,7 +135,7 @@ Revoke the token on GitHub when it is no longer needed.
    task demo:tailscale:doctor
    ```
 
-6. Sign in at `https://<device>.<tailnet>.ts.net/login`. Check from a second
+7. Sign in at `https://<device>.<tailnet>.ts.net/login`. Check from a second
    device with the [Tailscale checklist](tailscale.md#second-device-checklist).
 
 ## Everyday operations
@@ -118,11 +148,12 @@ Revoke the token on GitHub when it is no longer needed.
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
 | `demo:outputs` | Names and endpoints without credentials |
-| `demo:history` | Deployments and rollbacks with image IDs and revisions |
-| `demo:migrate-status -- [-Image ref]` | Compare the schema with an image's migrations |
+| `demo:history` | Deployments and rollbacks with the release, its image references and revisions |
+| `demo:migrate-status -- [-Image release]` | Compare the schema with a release's migrations |
+| `demo:image-build` | Build the three release images of the checked-out commit locally |
 | `demo:tailscale:status` | Serve/Funnel mappings (peer names omitted) |
 
-Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
+Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `recover-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
 
 Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
 
@@ -184,10 +215,10 @@ To move it (no DEMO operation may run meanwhile):
 ### Upgrading
 
 ```powershell
-task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one@sha256:<new digest>
+task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<new commit>
 ```
 
-The deploy refuses mutable tags (`latest`) and images that do not recognise
+The deploy refuses mutable tags (`latest`) and releases that do not recognise
 the database's migrations. Before it migrates, it takes a sealed backup.
 Migrations are forward-only. The service is unavailable for about a second
 while the server is replaced.
@@ -199,10 +230,10 @@ task demo:rollback
 ```
 
 ```powershell
-task demo:rollback -- -Image <ref>
+task demo:rollback -- -Image <release>
 ```
 
-Rollback changes code only. It succeeds only if the older image knows every
+Rollback changes code only. It succeeds only if the older release knows every
 migration already applied. If a release added a migration, rollback refuses.
 In that case, deploy a fixed newer release, or (owner decision) restore the
 pre-deploy backup with `demo:restore`, losing changes made since.
@@ -224,8 +255,11 @@ task demo:restore -- -Path <backup> -ConfirmRestore
 A PostgreSQL major-version upgrade (`task demo:postgres-upgrade`) and its rollback build on the same backup and
 restore: see `docs/deployment/postgres-upgrade.md`.
 
-- `backup` writes `database.dump`, the Garage metadata snapshot and data, and
-  `manifest.json` (checksums, latest migration, object inventory). It seals
+- `backup` writes `database.dump`, `keycloak.dump` (Keycloak's database:
+  accounts, credentials, the realm), the Garage metadata snapshot and data,
+  and `manifest.json` (checksums, release, latest migration, object
+  inventory). Accounts span both databases, so they are dumped one right
+  after the other; restore both from the same backup. It seals
   everything into `backups/demo/<prefix>/<stamp>-<label>.tar.age` with a
   `.sha256`. The plaintext working copy that the same run created is then
   removed. Without age recipients the backup stays as plaintext, with a
@@ -388,11 +422,11 @@ volumes, state and credentials. Use one to try a release, a backup, a restore
 or an infrastructure change without touching the real demo.
 
 ```powershell
-task demo:init -- -Instance verify -Image <ref> -TestMailboxPort 18092
+task demo:init -- -Instance verify -TestMailboxPort 18092
 ```
 
 ```powershell
-task demo:up -- -Instance verify
+task demo:up -- -Instance verify -Image <release>
 ```
 
 ```powershell
@@ -408,9 +442,11 @@ task demo:remove-instance -- -Instance verify -ConfirmRemove
 `demo:remove-instance` deletes the instance's containers, volumes, network
 and private state; it refuses the real demo.
 
-`-TestMailboxPort` adds a private Mailpit in the pod. The server then sends
-activation and reset mail to `smtp://127.0.0.1:1025`, and the inbox is at
-`http://127.0.0.1:18092` (loopback only). The real demo never runs it.
+`-TestMailboxPort` adds a private Mailpit, `<prefix>-mailpit`. Keycloak then
+sends its set-password, verification and reset mail to it, and the inbox is
+at `http://127.0.0.1:18092` (loopback only). A verification instance
+generates its own Keycloak and BFF credentials at `init`; the real demo
+never runs a mailbox and takes its credentials from Doppler.
 
 Playwright against an instance:
 
@@ -425,30 +461,34 @@ process environment for the run.
 
 ## Resource budget
 
-The configured limits and the usage measured on the verification instance
-during the Playwright suite (which includes photograph uploads):
+The configured limits (owner decision of 2026-12-15: 2896 MiB) and the idle
+usage measured on the verification instance after a restart, 2026-12-15:
 
-| Container | Limit (MiB) | Idle | Peak measured |
-|---|---|---|---|
-| server | 1024 | ~2–20 MiB | 125 MiB |
-| postgres | 384 | 26 MiB | 45 MiB |
-| garage | 192 | 7 MiB | 13 MiB |
-| caddy | 64 | 17 MiB | 30 MiB |
-| worker | 128 | 1 MiB | 1 MiB |
-| pod (pause) | 16 | <1 MiB | <1 MiB |
-| **total** | **1808** | **~55 MiB** | **~215 MiB** |
+| Container | Limit (MiB) | Idle |
+|---|---|---|
+| server | 1024 | 56 MiB |
+| keycloak | 768 | 431 MiB |
+| postgres | 384 | 48 MiB |
+| web | 256 | 24 MiB |
+| worker | 192 | 33 MiB |
+| garage | 192 | 20 MiB |
+| caddy | 64 | 13 MiB |
+| pod (pause) | 16 | <1 MiB |
+| **total** | **2896** | **~625 MiB** |
 
-The limits fit the 2–3 GB budget. The server's limit leaves room for its two
-concurrent photograph jobs. Each decodes up to 50 MP, about 300 MiB with
-resize buffers; the test images in the suite are small, so this peak was not
-reached. Swap equals the
-limit for the server and worker, so memory pressure shows up as a restart
-rather than a stall. Docker Desktop's VM has about 7.9 GiB on this laptop.
+Keycloak's JVM takes most of the idle memory; its limit is the one tested
+for the candidate. The server's limit leaves room for its two concurrent
+photograph jobs. Each decodes up to 50 MP, about 300 MiB with resize
+buffers. Peak figures under load are in the Phase 05.6 benchmark
+(`docs/plans/phase-05.6-migration-progress.md`). Docker Desktop's VM has
+about 7.9 GiB on this laptop.
 
 ## Troubleshooting
 
 - **`demo:deploy` cannot pull.** Sign Docker in to GHCR (see above), and
-  check the digest.
+  check that the release workflow published all three images for the commit.
+- **Sign-in shows `provider_unavailable`.** Keycloak is not serving the realm
+  yet (first start imports it) or is down: `task demo:logs -- -Service keycloak`.
 - **The server restarts in a loop.** Run `task demo:logs -- -Service server`.
   Configuration errors are reported on start, for example a missing setting.
 - **The tailnet URL does not answer.**

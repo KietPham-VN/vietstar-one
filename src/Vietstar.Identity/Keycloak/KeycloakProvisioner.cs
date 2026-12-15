@@ -126,14 +126,17 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
     /// Creates or updates the Keycloak account of <paramref name="userId"/>; returns its Keycloak id (null if the user no
     /// longer exists). A new account normally gets the set-password email. With <paramref name="legacyPassword"/> (the
     /// cutover import of an active account's legacy hash) it is created with that password and a verified email
-    /// instead, and no email is sent. Accounts that already exist in Keycloak are never given a password.
+    /// instead, and no email is sent. Accounts that already exist in Keycloak are never given a password. With
+    /// <paramref name="sendActionsEmail"/> false (an operator sets a temporary password next) no email is sent either,
+    /// so break-glass works while mail is down.
     /// </summary>
-    public async Task<string?> SyncAsync(Guid userId, IProvisioningStore store, CancellationToken cancellationToken, KeycloakCredential? legacyPassword = null) =>
-        (await SyncWithOutcomeAsync(userId, store, cancellationToken, legacyPassword).ConfigureAwait(false)).Id;
+    public async Task<string?> SyncAsync(
+        Guid userId, IProvisioningStore store, CancellationToken cancellationToken, KeycloakCredential? legacyPassword = null, bool sendActionsEmail = true) =>
+        (await SyncWithOutcomeAsync(userId, store, cancellationToken, legacyPassword, sendActionsEmail).ConfigureAwait(false)).Id;
 
     /// <summary><see cref="SyncAsync"/>, also telling whether the account was created with the legacy password.</summary>
     public async Task<(string? Id, bool ImportedPassword)> SyncWithOutcomeAsync(
-        Guid userId, IProvisioningStore store, CancellationToken cancellationToken, KeycloakCredential? legacyPassword = null)
+        Guid userId, IProvisioningStore store, CancellationToken cancellationToken, KeycloakCredential? legacyPassword = null, bool sendActionsEmail = true)
     {
         ArgumentNullException.ThrowIfNull(store);
         if (await store.LoadAsync(userId, issuer, cancellationToken).ConfigureAwait(false) is not { } user)
@@ -201,7 +204,7 @@ public sealed partial class KeycloakProvisioner(KeycloakAdminClient keycloak, st
                 LogAdopted(logger, user.Id);
             }
         }
-        if (enabled && existing.RequiredActions?.Contains("UPDATE_PASSWORD") == true)
+        if (sendActionsEmail && enabled && existing.RequiredActions?.Contains("UPDATE_PASSWORD") == true)
         {
             await keycloak.ExecuteActionsEmailAsync(id, NewAccountActions, actionsLifespan, cancellationToken).ConfigureAwait(false);
         }

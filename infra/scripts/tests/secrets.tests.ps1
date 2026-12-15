@@ -36,11 +36,22 @@ function New-Secrets([string] $Seed) {
     }
 }
 
+# DEMO also manages the Keycloak and BFF credentials.
+function New-DemoSecrets([string] $Seed) {
+    $hex = { param($n) -join ((1..64) | ForEach-Object { '0123456789abcdef'[($n + $_ * 5) % 16] }) }
+    $values = New-Secrets $Seed
+    $values.KEYCLOAK_DB_PASSWORD = & $hex 6
+    $values.OIDC_CLIENT_SECRET = & $hex 7
+    $values.KEYCLOAK_PROVISIONER_SECRET = & $hex 8
+    $values.DATA_PROTECTION_KEY = [Convert]::ToBase64String([byte[]] (1..32))
+    $values
+}
+
 # A fresh world: dev and stg hold different values, the personal login works
 # everywhere, and the DEMO scope has its stg service token.
 function New-World([hashtable] $Changes = @{}) {
     $world = [ordered] @{
-        configs = [ordered] @{ dev = New-Secrets 'dev'; stg = New-Secrets 'stage'; prd = [ordered] @{} }
+        configs = [ordered] @{ dev = New-Secrets 'dev'; stg = New-DemoSecrets 'stage'; prd = [ordered] @{} }
         scopes = [ordered] @{ $demoScope = @{ type = 'service_token'; config = 'stg' } }
         login = 'cli'; network = $false; wrong_config = $null; fail_set = $null; created_tokens = 0; token_config = $null; calls = @()
     }
@@ -165,6 +176,18 @@ try {
         Assert-True ((Read-SecretFile $dev.File).garage_secret_key -ceq ('f' * 64)) 'the accepted value was not written'
         Assert-True ((Get-Content -LiteralPath "$($dev.File).last-known-good" -Raw) -ceq $before) 'the last known-good file is not the previous file'
         if ($IsWindows) { Assert-True (Test-PrivateFile "$($dev.File).last-known-good") 'the last known-good file is not owner-only' }
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'a newly managed name is added without -AcceptChanges; existing values stay' {
+        New-World
+        $null = Invoke-Captured { Sync-SecretTarget $demo -AcceptChanges }
+        $file = Read-SecretFile $demo.File
+        $file.Remove('data_protection_key')
+        Write-SecretFileAtomically $demo.File $file
+        $text = Invoke-Captured { Sync-SecretTarget $demo }
+        Assert-True ($text -match 'wrote DATA_PROTECTION_KEY') $text
+        Assert-True ((Read-SecretFile $demo.File).data_protection_key -ceq (Get-World).configs.stg.DATA_PROTECTION_KEY) 'the added value was not written'
         Assert-NoSecretLeak $text
     }
 
