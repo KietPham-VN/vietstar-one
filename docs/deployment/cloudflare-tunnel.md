@@ -19,11 +19,14 @@ record was created, and no Quick Tunnel is used.
 
   The API token comes only from `CLOUDFLARE_API_TOKEN`.
 - **`infra/terraform/modules/cloudflared`**, used by the DEMO root only when
-  `cloudflare_tunnel_token` is set. It runs the pinned `cloudflared`
-  connector:
+  the DEMO secrets file holds `cloudflare_tunnel_token`. It runs the pinned
+  `cloudflared` connector:
   - on the DEMO network, with a read-only root filesystem and no
     capabilities;
-  - with the token passed as `TUNNEL_TOKEN`, never on the command line;
+  - with the token in an owner-only file that `task demo:up` writes and
+    mounts read-only at `/run/secrets/tunnel_token` (`TUNNEL_TOKEN_FILE`).
+    The token never reaches the command line, the container's environment,
+    or the DEMO root's variables and state;
   - with no host ports, because the connector dials out to Cloudflare.
 
 ## Before enabling (owner)
@@ -53,4 +56,8 @@ record was created, and no Quick Tunnel is used.
    ```
 
    Then put the token into the DEMO secrets file as `cloudflare_tunnel_token`
-   and run `task demo:up`.
+   and run `task demo:up`; never pass the token on a command line. The tunnel
+   root's own state still holds the token, so keep that state
+   private like every other state. Whether the token also goes into Doppler is
+   decided when the tunnel is enabled; it is not in `infra/config/secrets.json`
+   today, so `task secrets:*` does not manage it.
