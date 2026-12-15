@@ -21,7 +21,7 @@ using V1 = Vietstar.Catalog.V1;
 namespace Vietstar.Transport.Grpc.Catalog;
 
 /// <summary>The public storefront catalog: published products and contact details. No session.</summary>
-public sealed class PublicCatalogGrpcService(CallerAuthenticator auth, ISender sender, Execution execution)
+public sealed class PublicCatalogGrpcService(CallerAuthenticator auth, ISender sender)
     : V1.PublicCatalogService.PublicCatalogServiceBase
 {
     public override async Task<V1.ListPublishedProductsResponse> ListPublishedProducts(V1.ListPublishedProductsRequest request, ServerCallContext context)
@@ -32,7 +32,7 @@ public sealed class PublicCatalogGrpcService(CallerAuthenticator auth, ISender s
             Conversions.NonEmpty(request.PageToken),
             CatalogMapping.Category(request.Category),
             CatalogMapping.Condition(request.Condition),
-            request.Search), execution.Token);
+            request.Search), context.CancellationToken);
         var response = new V1.ListPublishedProductsResponse { NextPageToken = page.NextCursor ?? string.Empty };
         response.Products.AddRange(page.Products.Select(CatalogMapping.Summary));
         return response;
@@ -41,20 +41,20 @@ public sealed class PublicCatalogGrpcService(CallerAuthenticator auth, ISender s
     public override async Task<V1.GetPublishedProductResponse> GetPublishedProduct(V1.GetPublishedProductRequest request, ServerCallContext context)
     {
         auth.Anonymous(context);
-        var product = await sender.Send(new GetPublishedProduct(request.Slug), execution.Token);
+        var product = await sender.Send(new GetPublishedProduct(request.Slug), context.CancellationToken);
         return new V1.GetPublishedProductResponse { Product = CatalogMapping.Product(product) };
     }
 
     public override async Task<V1.GetSiteContactResponse> GetSiteContact(V1.GetSiteContactRequest request, ServerCallContext context)
     {
         auth.Anonymous(context);
-        var contact = await sender.Send(new GetSiteContact(), execution.Token);
+        var contact = await sender.Send(new GetSiteContact(), context.CancellationToken);
         return new V1.GetSiteContactResponse { Contact = CatalogMapping.Contact(contact) };
     }
 }
 
 /// <summary>Staff product management and photographs. Every call needs a session; the module authorizes each.</summary>
-public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender, ProductImages images, Execution execution)
+public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender, ProductImages images)
     : V1.ProductService.ProductServiceBase
 {
     public const int StaffPageSize = 25;
@@ -68,7 +68,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
             CatalogMapping.Status(request.Status),
             CatalogMapping.Category(request.Category),
             Condition: null,
-            request.Search), execution.Token);
+            request.Search), context.CancellationToken);
         NoStore(context);
         var response = new V1.ListProductsResponse { NextPageToken = page.NextCursor ?? string.Empty };
         response.Products.AddRange(page.Products.Select(CatalogMapping.Summary));
@@ -78,7 +78,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
     public override async Task<V1.GetProductResponse> GetProduct(V1.GetProductRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required);
-        var product = await sender.Send(new GetProduct(CatalogMapping.Id(request.ProductId)), execution.Token);
+        var product = await sender.Send(new GetProduct(CatalogMapping.Id(request.ProductId)), context.CancellationToken);
         NoStore(context);
         return new V1.GetProductResponse { Product = CatalogMapping.Product(product) };
     }
@@ -87,7 +87,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
     {
         await auth.CallerAsync(context, Csrf.Required);
         var product = await sender.Send(
-            new CreateProduct(CatalogMapping.Input(request.Fields), Conversions.NonEmpty(request.IdempotencyKey)), execution.Token);
+            new CreateProduct(CatalogMapping.Input(request.Fields), Conversions.NonEmpty(request.IdempotencyKey)), context.CancellationToken);
         return new V1.CreateProductResponse { Product = CatalogMapping.Product(product) };
     }
 
@@ -96,7 +96,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
         await auth.CallerAsync(context, Csrf.Required);
         var product = await sender.Send(
             new UpdateProduct(CatalogMapping.Id(request.ProductId), request.ExpectedVersion, CatalogMapping.Input(request.Fields)),
-            execution.Token);
+            context.CancellationToken);
         return new V1.UpdateProductResponse { Product = CatalogMapping.Product(product) };
     }
 
@@ -121,7 +121,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
             request.Content.ToByteArray(),
             request.AltText,
             Conversions.NonEmpty(request.IdempotencyKey),
-            execution.Token);
+            context.CancellationToken);
         return new V1.UploadProductImageResponse { Product = CatalogMapping.Product(uploaded.Product), ImageId = uploaded.ImageId.ToString() };
     }
 
@@ -130,7 +130,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
         await auth.CallerAsync(context, Csrf.Required);
         var product = await sender.Send(
             new UpdateProductImage(CatalogMapping.Id(request.ProductId), request.ExpectedVersion, CatalogMapping.Id(request.ImageId), request.AltText),
-            execution.Token);
+            context.CancellationToken);
         return new V1.UpdateProductImageResponse { Product = CatalogMapping.Product(product) };
     }
 
@@ -139,7 +139,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
         await auth.CallerAsync(context, Csrf.Required);
         var order = request.ImageIds.Select(CatalogMapping.Id).ToList();
         var product = await sender.Send(
-            new ReorderProductImages(CatalogMapping.Id(request.ProductId), request.ExpectedVersion, order), execution.Token);
+            new ReorderProductImages(CatalogMapping.Id(request.ProductId), request.ExpectedVersion, order), context.CancellationToken);
         return new V1.ReorderProductImagesResponse { Product = CatalogMapping.Product(product) };
     }
 
@@ -147,14 +147,14 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
     {
         await auth.CallerAsync(context, Csrf.Required);
         var product = await images.DeleteAsync(
-            CatalogMapping.Id(request.ProductId), request.ExpectedVersion, CatalogMapping.Id(request.ImageId), execution.Token);
+            CatalogMapping.Id(request.ProductId), request.ExpectedVersion, CatalogMapping.Id(request.ImageId), context.CancellationToken);
         return new V1.DeleteProductImageResponse { Product = CatalogMapping.Product(product) };
     }
 
     private async Task<V1.Product> ChangeAsync(ServerCallContext context, string productId, long expectedVersion, Transition transition)
     {
         await auth.CallerAsync(context, Csrf.Required);
-        var product = await sender.Send(new ChangeProductStatus(CatalogMapping.Id(productId), expectedVersion, transition), execution.Token);
+        var product = await sender.Send(new ChangeProductStatus(CatalogMapping.Id(productId), expectedVersion, transition), context.CancellationToken);
         return CatalogMapping.Product(product);
     }
 
@@ -163,7 +163,7 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
 }
 
 /// <summary>Staff-edited site settings.</summary>
-public sealed class SiteSettingsGrpcService(CallerAuthenticator auth, ISender sender, Execution execution)
+public sealed class SiteSettingsGrpcService(CallerAuthenticator auth, ISender sender)
     : V1.SiteSettingsService.SiteSettingsServiceBase
 {
     public override async Task<V1.UpdateSiteContactResponse> UpdateSiteContact(V1.UpdateSiteContactRequest request, ServerCallContext context)
@@ -178,7 +178,7 @@ public sealed class SiteSettingsGrpcService(CallerAuthenticator auth, ISender se
             BusinessHours = request.BusinessHours,
             MapUrl = request.MapUrl,
             ZaloPhone = request.ZaloPhone,
-        }), execution.Token);
+        }), context.CancellationToken);
         return new V1.UpdateSiteContactResponse { Contact = CatalogMapping.Contact(contact) };
     }
 }
