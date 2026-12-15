@@ -15,7 +15,7 @@
 param(
     [Parameter(Mandatory, Position = 0)]
     [ValidateSet('init', 'validate', 'plan', 'up', 'status', 'outputs', 'logs', 'stop', 'start', 'restart',
-        'bootstrap-admin', 'migrate-status', 'deploy', 'rollback', 'history', 'backup', 'restore',
+        'bootstrap-admin', 'recover-admin', 'migrate-status', 'deploy', 'rollback', 'history', 'backup', 'restore',
         'restore-verify', 'smoke', 'remove-instance', 'image-build', 'postgres-upgrade', 'postgres-rollback',
         'tailscale-status', 'tailscale-serve', 'tailscale-stop', 'tailscale-doctor', 'tailscale-funnel')]
     [string] $Action,
@@ -45,6 +45,7 @@ param(
     [switch] $Off,
     [switch] $Keep,
     [switch] $ConfirmRestore,
+    [switch] $ConfirmRecover,
     [switch] $ConfirmUpgrade,
     [switch] $ConfirmRemove,
     [switch] $ConfirmPublicExposure
@@ -602,15 +603,22 @@ function Invoke-Start {
     Write-Host "Instance '$Instance' is running."
 }
 
-# The first administrator: the account and its Keycloak user. With
-# -PasswordStdin the line read is a temporary password that Keycloak replaces
-# at the first sign-in; without it Keycloak sends a set-password email.
-function Invoke-BootstrapAdmin {
+# The first administrator (bootstrap-admin: the account and its Keycloak user),
+# or break-glass for an existing one (recover-admin: signed out everywhere and a
+# global administrator again). With -PasswordStdin the line read is a temporary
+# password that Keycloak replaces at the first sign-in, and no email is sent;
+# without it bootstrap-admin has Keycloak send a set-password email.
+function Invoke-AdminAccount([string] $Command) {
     Assert-Initialized
     $state = Get-State
-    if (-not $Username -or -not $Email) { throw 'Pass -Username and -Email (and -PasswordStdin with a temporary password on standard input).' }
-    $arguments = @('bootstrap-admin', '--username', $Username, '--email', $Email)
-    if ($DisplayName) { $arguments += @('--display-name', $DisplayName) }
+    $arguments = if ($Command -eq 'bootstrap-admin') {
+        if (-not $Username -or -not $Email) { throw 'Pass -Username and -Email (and -PasswordStdin with a temporary password on standard input).' }
+        @('bootstrap-admin', '--username', $Username, '--email', $Email) + @(if ($DisplayName) { '--display-name', $DisplayName })
+    } else {
+        if (-not $Username) { throw 'Pass -Username (and -PasswordStdin with a temporary password on standard input).' }
+        if (-not $ConfirmRecover) { throw "recover-admin signs $Username out everywhere and makes it a global administrator; repeat with -ConfirmRecover." }
+        @('recover-admin', '--username', $Username, '--confirm')
+    }
     $reference = (Get-Settings).images.backend
     if ($PasswordStdin) {
         $line = [Console]::In.ReadLine()
@@ -619,7 +627,7 @@ function Invoke-BootstrapAdmin {
     } else {
         Invoke-Admin $state $reference $arguments
     }
-    if ($script:adminExit -ne 0) { throw 'bootstrap-admin failed.' }
+    if ($script:adminExit -ne 0) { throw "$Command failed." }
 }
 
 function Invoke-MigrateStatus {
@@ -827,7 +835,7 @@ $script:allowPostgresMajorChange = $false
 # their whole run, so a deploy, backup, restore or stop cannot interleave
 # with another one (audit defect D12). Read-only actions do not take it. The
 # operating system releases the lock when the process ends, also on a crash.
-$exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'deploy', 'rollback', 'backup',
+$exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'recover-admin', 'deploy', 'rollback', 'backup',
     'restore', 'restore-verify', 'smoke', 'remove-instance', 'postgres-upgrade', 'postgres-rollback', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
 $operationLock = $null
 if ($Action -in $exclusive) {
@@ -862,7 +870,7 @@ switch ($Action) {
     'stop' { Invoke-Stop }
     'start' { Invoke-Start }
     'restart' { Invoke-Stop; Invoke-Start }
-    'bootstrap-admin' { Invoke-BootstrapAdmin }
+    { $_ -in 'bootstrap-admin', 'recover-admin' } { Invoke-AdminAccount $Action }
     'migrate-status' { Invoke-MigrateStatus }
     'deploy' { Invoke-Deploy }
     'rollback' { Invoke-Rollback }

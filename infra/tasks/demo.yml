@@ -62,6 +62,12 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 bootstrap-admin {{.CLI_ARGS}}
 
+  recover-admin:
+    desc: "Break-glass for an existing DEMO administrator: sign out everywhere, restore global administration and set a temporary password without email (task demo:recover-admin -- -Username <name> -PasswordStdin -ConfirmRecover)"
+    interactive: true
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 recover-admin {{.CLI_ARGS}}
+
   migrate-status:
     desc: "Compare the DEMO schema with an image's migrations (task demo:migrate-status -- [-Image ref])"
     cmds:

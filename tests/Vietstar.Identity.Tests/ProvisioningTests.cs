@@ -75,6 +75,23 @@ public sealed class ProvisioningTests
     }
 
     [Fact]
+    public async Task Provisioning_before_a_temporary_password_sends_no_email()
+    {
+        // bootstrap-admin and recover-admin with --password-stdin must work while mail is down: the account is created
+        // (or adopted) without the set-password email, which the temporary password replaces.
+        await using var s = await OidcScenario.StartAsync(Ct);
+        var user = await s.Host.SendAsync<UserView>(new CreateUser("khoa.tran", "khoa.tran@example.vn", "Khoa Trần"), s.Host.Admin, Ct);
+        var provisioner = s.Host.Services.GetRequiredService<KeycloakProvisioner>();
+        var store = new ConnectionProvisioningStore(s.Host.Services.GetRequiredService<Npgsql.NpgsqlDataSource>());
+        var subject = await provisioner.SyncAsync(user.Id, store, Ct, sendActionsEmail: false);
+        Assert.Equal(subject, await s.SubjectAsync(user.Id, Ct));
+        var account = (await s.Realm.AdminJsonAsync($"users/{subject}", Ct))!;
+        Assert.Contains("UPDATE_PASSWORD", account["requiredActions"]!.AsArray().Select(static a => a!.GetValue<string>()));
+        await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+        Assert.DoesNotContain(s.Realm.Smtp.Messages, static m => m.Contains("khoa.tran@example.vn", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Updates_disable_enable_and_revocation_are_mirrored()
     {
         await using var s = await OidcScenario.StartAsync(Ct);

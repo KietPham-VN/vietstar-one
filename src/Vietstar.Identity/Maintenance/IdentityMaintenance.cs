@@ -148,7 +148,9 @@ public static class IdentityMaintenance
             throw new VietstarException(ErrorCode.InvalidInput, "no temporary password on standard input");
         }
         var provisioner = services.GetRequiredService<KeycloakProvisioner>();
-        var subject = await provisioner.SyncAsync(user, new ConnectionProvisioningStore(services.GetRequiredService<NpgsqlDataSource>()), cancellationToken)
+        // No set-password email: the temporary password below replaces it, and mail may be down.
+        var subject = await provisioner.SyncAsync(
+                user, new ConnectionProvisioningStore(services.GetRequiredService<NpgsqlDataSource>()), cancellationToken, sendActionsEmail: false)
             .ConfigureAwait(false) ?? throw new VietstarException(ErrorCode.NotFound);
         await provisioner.Client.SetTemporaryPasswordAsync(subject, password, cancellationToken).ConfigureAwait(false);
         // Break-glass: the operator on the host vouches for the account, and recovery must work while mail is down, so
