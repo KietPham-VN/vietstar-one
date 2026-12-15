@@ -1,7 +1,7 @@
 // The one place that decides which CI jobs a change needs (docs/infrastructure/ci-pipeline.md).
 // Every changed path is classified by the first rule that matches it; each
 // category names the jobs it affects. A path no rule matches runs everything.
-// Job ids must match the job ids in .github/workflows/ci.yml (rules.test.ts checks).
+// Job ids must match the job ids in .github/workflows/ci.yml (workflow.test.ts checks).
 
 export const JOB_IDS = [
   'architecture',

@@ -180,15 +180,22 @@ tasks:
       - task: theme:build:app
 
   verify:infra:
-    desc: Terraform formatting and validation
+    desc: Terraform formatting, validation of every root and the module tests (as the CI infrastructure job)
     cmds:
       - terraform fmt -check -recursive infra/terraform
       - pwsh -NoProfile -File infra/scripts/local.ps1 init
       - pwsh -NoProfile -File infra/scripts/local.ps1 validate
-      - for: [demo, tailnet, cloudflare-tunnel]
+      - for: [demo, candidate, tailnet, cloudflare-tunnel]
         cmd: terraform -chdir=infra/terraform/environments/{{.ITEM}} init -input=false -backend=false -lockfile=readonly
-      - for: [demo, tailnet, cloudflare-tunnel]
+      - for: [demo, candidate, tailnet, cloudflare-tunnel]
         cmd: terraform -chdir=infra/terraform/environments/{{.ITEM}} validate
+      - task: test:terraform
+
+  test:terraform:
+    desc: Terraform module tests with a mocked Docker provider (every infra/terraform/modules/*/tests)
+    cmds:
+      # Module lock files are not committed: the providers are pinned by the environments that use the modules.
+      - for tests in infra/terraform/modules/*/tests; do module=$(dirname "$tests"); terraform -chdir="$module" init -backend=false -input=false >/dev/null && terraform -chdir="$module" test || exit 1; rm -f "$module/.terraform.lock.hcl"; done
 
   test:
     desc: .NET tests that need no database or Keycloak (architecture rules, host composition and settings)
