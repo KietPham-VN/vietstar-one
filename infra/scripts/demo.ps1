@@ -78,7 +78,6 @@ $historyFile = Join-Path $privateDir 'deployments.jsonl'
 $prefix = if ($Instance -eq 'default') { 'vietstar-one-demo' } else { "vietstar-one-demo-$Instance" }
 $purpose = if ($Instance -eq 'default') { 'demo' } else { 'verify' }
 $tailscale = if ($IsWindows) { Join-Path $env:ProgramFiles 'Tailscale/tailscale.exe' } else { 'tailscale' }
-$bunImage = $pinnedImages.bun
 $garageImage = $pinnedImages.garage
 $dockerArgs = @()
 $dockerHost = $null
