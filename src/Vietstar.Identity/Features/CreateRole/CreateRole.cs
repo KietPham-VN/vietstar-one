@@ -1,9 +1,11 @@
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
@@ -80,11 +82,9 @@ internal static class RolePermissions
     public static async Task SetAsync(DatabaseSession session, Guid role, IReadOnlyList<PermissionEntry> permissions, CancellationToken cancellationToken)
     {
         var codes = permissions.Select(static p => p.Code).ToArray();
-        await using (var delete = session.Sql(
-            "DELETE FROM identity_role_permissions WHERE role_id = $1 AND NOT (permission_code = ANY($2::text[]))").With(role).With(codes))
-        {
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await session.Db<IdentityDbContext>().Set<RolePermissionRow>()
+            .Where(p => p.RoleId == role && !codes.Contains(p.PermissionCode))
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         await using var insert = session.Sql("""
             INSERT INTO identity_role_permissions (role_id, permission_code)
             SELECT $1, code FROM unnest($2::text[]) AS code

@@ -1,7 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Identity.Access;
-using Vietstar.Identity.Views;
+using Vietstar.Identity.Persistence;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Features.GetProviderSession;
@@ -26,11 +27,9 @@ internal sealed class GetProviderSessionHandler(DatabaseSession session, IReques
     public async ValueTask<ProviderSession?> Handle(GetProviderSession query, CancellationToken cancellationToken)
     {
         var principal = Principal.FromContext(requestContext.Current);
-        await using var command = session.Sql("SELECT issuer, idp_session_id, protected_tokens FROM identity_oidc_sessions WHERE session_id = $1")
-            .With(principal.SessionId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? new ProviderSession(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2))
-            : null;
+        return await session.Db<IdentityDbContext>().Set<OidcSessionRow>()
+            .Where(o => o.SessionId == principal.SessionId)
+            .Select(o => new ProviderSession(o.Issuer, o.IdpSessionId, o.ProtectedTokens))
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
     }
 }

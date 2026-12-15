@@ -1,9 +1,12 @@
 using Mediator;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
@@ -37,15 +40,16 @@ internal sealed class RemoveRoleAssignmentHandler(DatabaseSession session, Ident
 {
     public async ValueTask<Unit> Handle(RemoveRoleAssignment command, CancellationToken cancellationToken)
     {
-        await using (var remove = session.Sql("""
-            UPDATE identity_role_assignments SET revoked_at = clock_timestamp(), revoked_by = $2
-            WHERE id = $1 AND revoked_at IS NULL
-            """).With(command.AssignmentId).With(requestContext.Current.Actor.AuditActorId, NpgsqlTypes.NpgsqlDbType.Uuid))
+        var actor = requestContext.Current.Actor.AuditActorId;
+        var removed = await session.Db<IdentityDbContext>().Set<RoleAssignmentRow>()
+            .Where(a => a.Id == command.AssignmentId && a.RevokedAt == null)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(a => a.RevokedAt, _ => (DateTimeOffset?)PostgresFunctions.ClockTimestamp())
+                .SetProperty(a => a.RevokedBy, actor), cancellationToken)
+            .ConfigureAwait(false);
+        if (removed != 1)
         {
-            if (await remove.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
-            {
-                throw new VietstarException(ErrorCode.NotFound);
-            }
+            throw new VietstarException(ErrorCode.NotFound);
         }
         var administrator = await access.LockAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
         await access.EnsureAdministratorRemainsAsync(administrator, cancellationToken).ConfigureAwait(false);

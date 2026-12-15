@@ -47,11 +47,7 @@ internal sealed class RecoverAdministratorHandler(DatabaseSession session, Ident
         {
             id = await find.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as Guid? ?? throw new VietstarException(ErrorCode.NotFound);
         }
-        await using (var activate = session.Sql(
-            "UPDATE identity_users SET status = 'active', version = version + 1, updated_at = clock_timestamp() WHERE id = $1").With(id))
-        {
-            await activate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await Accounts.SetStatusAsync(session, id, "active", cancellationToken).ConfigureAwait(false);
         await SessionStore.RevokeAllAsync(session, id, null, RevocationReason.PasswordReset, cancellationToken).ConfigureAwait(false);
         await using (var consume = session.Sql(
             "UPDATE identity_password_tokens SET consumed_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NULL").With(id))
