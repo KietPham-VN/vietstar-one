@@ -41,6 +41,8 @@ export function fileProblem(file: { type: string; size: number }): string | null
 @Component({
   selector: 'vs-photo-upload-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // A block, so the photo list's spacing (space-y-4 on the parent) applies to it.
+  host: { class: 'block' },
   imports: [FormField, LucideUpload, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, Panel],
   template: `
     <vs-panel title="Tải ảnh lên">
