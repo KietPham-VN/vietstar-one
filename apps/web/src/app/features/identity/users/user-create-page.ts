@@ -7,7 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { emailError, requiredError, usernameError } from '../../../core/format/validation'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
-import { injectMutation, invalidateServices } from '../../../core/query/query'
+import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
@@ -112,7 +112,7 @@ export class UserCreatePage {
       } catch {
         return undefined
       }
-      await invalidateServices(this.queryClient, UserService)
+      await this.queryClient.invalidateServices(UserService)
       await (userId
         ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } })
         : this.router.navigate(['/admin/users']))

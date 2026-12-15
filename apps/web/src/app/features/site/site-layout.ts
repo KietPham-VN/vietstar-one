@@ -67,11 +67,11 @@ const NAV = [
                 <li>
                   <a
                     [routerLink]="item.to"
-                    routerLinkActive="border-primary! text-foreground!"
+                    routerLinkActive
                     ariaCurrentWhenActive="page"
                     [routerLinkActiveOptions]="{ exact: item.exact }"
                     (click)="closeMenu(false)"
-                    class="flex h-11 items-center border-l-2 border-transparent px-3 text-label-lg whitespace-nowrap text-muted transition-colors duration-100 ease-out hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:-mb-px md:h-14 md:border-b-2 md:border-l-0 md:px-2"
+                    class="flex h-11 items-center border-l-2 border-transparent px-3 text-label-lg whitespace-nowrap text-muted transition-colors duration-100 ease-out hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:-mb-px md:h-14 md:border-b-2 md:border-l-0 md:px-2 aria-[current=page]:border-primary aria-[current=page]:text-foreground"
                     >{{ item.label }}</a
                   >
                 </li>

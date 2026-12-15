@@ -85,9 +85,9 @@ public sealed class ServerSettingsTests
     public void Development_keeps_loopback_conveniences()
     {
         // Default origins on a loopback listener only.
-        Assert.Equal(["http://localhost:5173", "http://127.0.0.1:5173"], Check("development", Loopback, null, null, null).TrustedOrigins);
+        Assert.Equal(["http://localhost:4200", "http://127.0.0.1:4200"], Check("development", Loopback, null, null, null).TrustedOrigins);
         Assert.Throws<InvalidOperationException>(() => Check("development", Public, null, null, null));
-        Assert.Equal(CookieMode.InsecureLoopbackDevelopment, Check("development", Loopback, "http://localhost:5173", "1", null).Cookie);
+        Assert.Equal(CookieMode.InsecureLoopbackDevelopment, Check("development", Loopback, "http://localhost:4200", "1", null).Cookie);
         Assert.Throws<InvalidOperationException>(() => Check("development", Loopback, "https://erp.example.vn", "1", null));
         // Public origins without declared proxies still start.
         Assert.Equal(CookieMode.Secure, Check("development", Loopback, "https://erp.example.vn", null, null).Cookie);

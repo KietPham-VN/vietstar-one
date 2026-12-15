@@ -2,17 +2,6 @@
   "version": 2,
   "dependencies": {
     "net11.0": {
-      "FsCheck.Xunit.v3": {
-        "type": "Direct",
-        "requested": "[3.6.0, )",
-        "resolved": "3.6.0",
-        "contentHash": "rIR16Wi63jv4e5tOGkyyCZ9nMyhZc2CRuWLxIdFrBJ22zuvJ6zzAL/F1b2157J1lV6WGdBjOlGeMDryw4ECBSg==",
-        "dependencies": {
-          "FSharp.Core": "5.0.2",
-          "FsCheck": "[3.6.0]",
-          "xunit.v3.extensibility.core": "[4.0.0, 5.0.0)"
-        }
-      },
       "Mediator.SourceGenerator": {
         "type": "Direct",
         "requested": "[3.0.2, )",
@@ -41,19 +30,6 @@
         "type": "Transitive",
         "resolved": "4.1.0",
         "contentHash": "hhoiXT1aUyVgIiQbQoqG3L1EEneqXDh2GKyH5izUlO6Rzi9GAAi8S6mlLiVwow23+EGg77zHjdmUi+ia3RSUTg=="
-      },
-      "FsCheck": {
-        "type": "Transitive",
-        "resolved": "3.6.0",
-        "contentHash": "XjZ5sWf/QKLqB9aMKG7FvrT/8Ak2fPo0ygRstindBWZWU8P3EcmvYJ5UkX0daIL4+bZeaiD9ThkftGlIx3ZewQ==",
-        "dependencies": {
-          "FSharp.Core": "5.0.2"
-        }
-      },
-      "FSharp.Core": {
-        "type": "Transitive",
-        "resolved": "5.0.2",
-        "contentHash": "DpcajqENgb3VXaHw1FKfVS+TWwEzck1PCajqLwBAVrtd1lfxd7T8JISVZBdV1mX9+2g48+tIgpNaVJWObdMrBw=="
       },
       "Magick.NET.Core": {
         "type": "Transitive",

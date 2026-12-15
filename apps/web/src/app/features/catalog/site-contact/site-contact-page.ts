@@ -9,7 +9,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { formatTimestamp } from '../../../core/format/format'
 import { isContactEmail, isContactPhone, isMapUrl } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
-import { injectMutation, injectQuery, invalidateServices } from '../../../core/query/query'
+import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
@@ -209,7 +209,7 @@ export class SiteContactForm {
           zaloPhone: v.zaloPhone.trim(),
         })
         this.notify.success('Đã lưu thông tin liên hệ.')
-        await invalidateServices(this.queryClient, PublicCatalogService)
+        await this.queryClient.invalidateServices(PublicCatalogService)
       } catch {
         // Shown by the error alert.
       }

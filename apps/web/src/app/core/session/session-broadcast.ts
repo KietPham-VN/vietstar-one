@@ -1,6 +1,6 @@
 // Keeps the tabs of this browser in step about the session they share through
 // the cookie: a sign-out or an expired session in one tab ends it for all of
-// them, and a sign-in lets a tab waiting on the sign-in page continue.
+// them.
 // Messages carry no data beyond their type: never a token or a user.
 
 const CHANNEL_NAME = 'vietstar.session'
@@ -9,9 +9,8 @@ const CHANNEL_NAME = 'vietstar.session'
  * - `signed-out`: the user signed out on purpose; the others leave without
  *   offering to come back to their page.
  * - `expired`: a call found the session gone; the others check their own.
- * - `signed-in`: a new session exists; a tab on the sign-in page continues.
  */
-export type SessionEvent = 'signed-in' | 'signed-out' | 'expired'
+export type SessionEvent = 'signed-out' | 'expired'
 
 interface SessionMessage {
   type: SessionEvent

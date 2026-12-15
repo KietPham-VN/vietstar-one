@@ -6,9 +6,6 @@ public enum DomainErrorKind
     InvalidIdentifier,
     InvalidAggregateVersion,
     AggregateVersionExhausted,
-    InvalidCurrency,
-    CurrencyMismatch,
-    AmountOverflow,
     InvalidEventName,
     UncommittedAggregateVersion,
 }
@@ -21,10 +18,10 @@ public sealed class DomainException(DomainErrorKind kind)
 
     private static ErrorCode CodeOf(DomainErrorKind kind) => kind switch
     {
-        DomainErrorKind.InvalidIdentifier or DomainErrorKind.InvalidAggregateVersion or DomainErrorKind.InvalidCurrency
+        DomainErrorKind.InvalidIdentifier or DomainErrorKind.InvalidAggregateVersion
             => ErrorCode.InvalidInput,
-        DomainErrorKind.CurrencyMismatch or DomainErrorKind.UncommittedAggregateVersion => ErrorCode.FailedPrecondition,
-        DomainErrorKind.AggregateVersionExhausted or DomainErrorKind.AmountOverflow => ErrorCode.ResourceExhausted,
+        DomainErrorKind.UncommittedAggregateVersion => ErrorCode.FailedPrecondition,
+        DomainErrorKind.AggregateVersionExhausted => ErrorCode.ResourceExhausted,
         _ => ErrorCode.Internal,
     };
 }

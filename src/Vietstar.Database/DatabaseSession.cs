@@ -15,9 +15,6 @@ public enum SessionMode
 
     /// <summary>A query snapshot (REPEATABLE READ, READ ONLY).</summary>
     Query,
-
-    /// <summary>Infrastructure work outside the command pipeline (worker delivery, maintenance, migrations).</summary>
-    Maintenance,
 }
 
 /// <summary>

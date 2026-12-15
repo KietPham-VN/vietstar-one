@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router'
 import { LucideChevronRight, LucideDynamicIcon, LucideRefreshCw } from '@lucide/angular'
 import { SystemService } from '@vietstar/api-client/system'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { initials } from '../../core/format/format'
 import { userStatusColor, userStatusLabel } from '../../core/identity/labels'
 import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
 import { injectQuery } from '../../core/query/query'
@@ -16,7 +17,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucideChevronRight, LucideDynamicIcon, LucideRefreshCw, NzTagModule, PageHeader, Panel],
   template: `
-    <vs-page-header title="Tổng quan" [description]="'Xin chào, ' + name() + '!'" />
+    <vs-page-header title="Tổng quan" [description]="'Xin chào, ' + name()" />
     <div class="grid gap-4 lg:grid-cols-[1fr_360px]">
       <vs-panel title="Truy cập nhanh">
         <ul class="divide-y divide-border">
@@ -65,7 +66,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
           <button
             vsActions
             type="button"
-            class="vs-button vs-button-ghost vs-button-sm px-2!"
+            class="vs-button vs-button-ghost vs-button-sm px-2"
             aria-label="Kiểm tra kết nối"
             title="Kiểm tra kết nối"
             [disabled]="ping.isFetching()"
@@ -93,15 +94,7 @@ export class DashboardPage {
   private readonly currentUser = inject(CurrentUser)
   protected readonly user = this.currentUser.user
   protected readonly name = computed(() => this.user()?.displayName || this.user()?.username || '')
-  protected readonly initials = computed(
-    () =>
-      this.name()
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(-2)
-        .map((part) => part[0]?.toUpperCase())
-        .join('') || '?',
-  )
+  protected readonly initials = computed(() => initials(this.name()))
   protected readonly permissionCount = computed(() => this.currentUser.permissions().length)
   protected readonly links = computed(() => {
     const permissions = this.currentUser.permissions()

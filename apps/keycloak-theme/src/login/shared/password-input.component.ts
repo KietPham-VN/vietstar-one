@@ -23,7 +23,6 @@ import { IconComponent } from './icon.component'
       [attr.aria-describedby]="describedBy() || null"
       [attr.aria-required]="required() || null"
       [type]="visible() ? 'text' : 'password'"
-      maxlength="1024"
     />
     <button
       type="button"

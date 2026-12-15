@@ -9,6 +9,7 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { initials } from '../../../core/format/format'
 import { cursorPagesFor } from '../../../core/forms/cursor-pages'
 import { USER_STATUS_FILTER_KEYS, USER_STATUS_FILTERS, userStatusColor, userStatusLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
@@ -167,16 +168,7 @@ export class UsersPage {
   protected readonly pages = cursorPagesFor(this.users, () => [this.search(), this.statusFilter(), this.pageSize()])
   protected readonly rows = computed(() => this.pages.page()?.users ?? [])
 
-  protected initials(name: string): string {
-    return (
-      name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(-2)
-        .map((part) => part[0]?.toUpperCase())
-        .join('') || '?'
-    )
-  }
+  protected readonly initials = initials
 
   protected apply(change: { status?: string } = {}): void {
     const status = 'status' in change ? optionalEnum(USER_STATUS_FILTER_KEYS, change.status) : this.statusFilter()

@@ -260,6 +260,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** the audit list's OpenTelemetry and property-based testing are **not in use**: there is no tracing or metrics export, and no property tests. Unused pins still get advisories and upgrades.
 - **Recommendation:** remove the unused versions and FsCheck. Decide separately whether observability is required; if so, add OpenTelemetry deliberately with an exporter.
 - **Effort:** S. **Risk:** low.
+- **Status:** B4, PR #25 (open): five unreferenced central versions (JwtBearer, Mvc.Testing, Options.DataAnnotations and the two OpenTelemetry packages) and FsCheck are removed, and F9 now fails on a central version that no project references and no lock file pins. Correction: `Microsoft.EntityFrameworkCore` and `Microsoft.Bcl.Cryptography` are not unused; every lock file resolves them as transitive pins (`CentralPackageTransitivePinningEnabled`), the second for an advisory. Both stay.
 
 ### DEP-02: Vite+ override and two JavaScript formatters
 
@@ -317,6 +318,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** no environment references `modules/application`, yet CI runs `terraform test` on it. `backend` and `keycloak` have no `tests/secret_files.tftest.hcl`.
 - **Recommendation:** delete the module and its test, and port the secret-file test to `backend` and `keycloak`.
 - **Effort:** S. **Risk:** low.
+- **Status:** Partly done by B4, PR #25 (open): the backend and Keycloak modules have secret-file tests, and CI and `task test:terraform` run every module's tests. `modules/application` is **not** deleted: the rollback procedure (`docs/deployment/cutover.md`) re-applies the pre-cutover `environments/demo` revision, which uses it (for example `ac7d2a6`). Deleting it belongs with D1.
 
 ### INF-02: Proxy test covers a template DEMO does not deploy
 
@@ -324,7 +326,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the test renders `Caddyfile.demo.tftpl`; DEMO renders `Caddyfile.candidate.tftpl`.
 - **Recommendation:** point the test at the deployed template, delete the unused one, and fix the doc.
 - **Effort:** S. **Risk:** low.
-- **Status:** Documentation corrected by B2 (`demo.md` names the deployed template and its test). The test still targets the old template: B4.
+- **Status:** Documentation corrected by B2. `Caddyfile.demo.tftpl` and its proxy test stay for the same reason as INF-01: the pre-cutover DEMO revision renders it. Retire both with D1.
 
 ### INF-03: Backup and psql helpers in three copies
 
@@ -376,6 +378,8 @@ week or more). Regression risk is for the recommended change, not for leaving th
 
 Verified. **Recommendation:** delete. **Effort:** S.
 
+- **Status:** Fixed by B4, PR #25 (open): `Money`, `Currency` and their error kinds, `SessionMode.Maintenance` and the four stale `InternalsVisibleTo` entries are removed.
+
 ### ARC-11: Swallowed errors
 
 `WebsiteEndpoints.cs:256-259` and `MediaEndpoints.cs:38-41,73-78` turn any exception into a 503 with no log. `WorkerServices.cs:53-56` and `MediaSweep.cs:207-210` log only the exception type. A non-database exception in `OutboxWorker.RunAsync` (`:156-171`) ends the hosted service; the .NET default then stops the host and the container restarts. Verified. **Recommendation:** log with the exception, keep the response codes. **Effort:** S.
@@ -412,6 +416,8 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 `src/Vietstar.Server/Catalog/WebsiteEndpoints.cs:20-56` sets `DevelopmentOrigin = "http://localhost:5173"`, which is Vite; the Angular dev server is on 4200 (`Taskfile.yml` `dev:web`). It also parses the origin by hand instead of with `Uri`. Verified. **Effort:** S.
 
+- **Status:** B4, PR #25 (open): the development defaults name the Angular dev server (`http://localhost:4200`) for both the public origin and the trusted origins; the trusted-origin default was also stale, so `ng serve` requests were refused. The hand-written origin parser stays: `Uri` normalizes and accepts inputs the current tests refuse, for no gain.
+
 ### SEC-05: Client-chosen correlation ID in audit
 
 `src/Vietstar.Transport.Grpc/CallerAuthenticator.cs:186-189` takes `x-correlation-id` from the client and writes it into audit records. It is length- and format-checked, but an attacker can choose it. Verified. **Recommendation:** accept it only from trusted proxies, or store it separately from the server-generated ID. **Effort:** S.
@@ -432,6 +438,8 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 Verified. **Effort:** S.
 
+- **Status:** Fixed by B4, PR #25 (open): 14 unused NG-ZORRO stylesheets and the modal configuration are removed (global CSS 389 KB to 249 KB, no remaining rule changed). All nine `!` modifiers (the seven listed here and two on the product page) are replaced by `aria-[current=page]:` variants, utility order and a wrapper; the built CSS has no authored `!important` left.
+
 ### WEB-08: Dead code and small duplications
 
 - `withDeadline` has no callers (`core/api/transport.ts:116-123`).
@@ -442,6 +450,8 @@ Verified. **Effort:** S.
 - User state is held twice, by `AppShell` and `CurrentUser`.
 
 Verified. **Effort:** S.
+
+- **Status:** Partly fixed by B4, PR #25 (open): `withDeadline`, the `'signed-in'` event and the `invalidateServices` wrapper are removed, and `initials()` exists once in `core/format`. The signal-copying effects and the duplicated user state belong to the B8 proposals.
 
 ### WEB-09: Import cycle broken at runtime
 
@@ -477,6 +487,8 @@ Verified with `du`, `git worktree list` and `docker ps -a`:
 
 Verified. **Effort:** S.
 
+- **Status:** B4, PR #25 (open): `verify:infra` validates the `candidate` root and runs the module tests, and `rules.ts` cites the test that checks job ids (`workflow.test.ts`). `test:e2e:public` stays: it is the documented local entry point (`apps/web/README.md`). The contracts and web jobs still inline their commands.
+
 ### TST-02: Flaky test masked by retries
 
 `ProvisioningTests.Recovery_with_a_temporary_password_from_stdin_requires_a_new_password_at_keycloak` is recorded as flaky (`docs/plans/phase-05.6-migration-progress.md`, Open findings). Playwright `retries: process.env.CI ? 1 : 0` (`apps/web/e2e/playwright.config.ts:25`) can hide E2E flakes. The parity matrix cites `W/core/query.spec.ts` (the real path is `core/query/query.spec.ts`). Verified. **Effort:** S.
@@ -496,3 +508,6 @@ The "Pending / next action" section of `docs/plans/phase-05.6-migration-progress
 - `apps/keycloak-theme/src/login/shared/password-input.component.ts:26` adds `maxlength="1024"`. That is a behaviour change, however small, in a theme that should change presentation only.
 
 Verified. **Effort:** S.
+
+- **Status:** Partly fixed by B4, PR #25 (open): the dashboard greeting drops its exclamation mark and the theme's password field no longer sets `maxlength`. Filtering roles on the server is a backend change for B8.
+

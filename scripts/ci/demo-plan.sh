@@ -11,7 +11,9 @@ pwsh -NoProfile -File infra/scripts/demo.ps1 init -Instance ci -PublicUrl https:
 pwsh -NoProfile -File infra/scripts/demo.ps1 plan -Instance ci -Image vietstar-one:local-ci
 test "$before" = "$(sha256sum "$shared" 2>/dev/null || echo absent)"
 test -f "$VIETSTAR_DEMO_STATE_DIR/terraform-data/terraform.tfstate"
-for module in application postgres garage cloudflared; do
-  terraform -chdir=infra/terraform/modules/$module init -backend=false -input=false >/dev/null
-  terraform -chdir=infra/terraform/modules/$module test
+# Every module with tests, so a new test cannot be left out of CI.
+for tests in infra/terraform/modules/*/tests; do
+  module=$(dirname "$tests")
+  terraform -chdir="$module" init -backend=false -input=false >/dev/null
+  terraform -chdir="$module" test
 done

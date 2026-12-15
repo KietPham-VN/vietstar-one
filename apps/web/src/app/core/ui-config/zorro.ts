@@ -24,7 +24,7 @@ import { provideNzIcons } from 'ng-zorro-antd/icon'
 
 /**
  * NG-ZORRO in Vietnamese, with only the icons its own components draw
- * (select arrows, alert and modal icons, spinners), bundled statically so
+ * (select arrows, alert and message icons, spinners), bundled statically so
  * nothing is fetched from a CDN. The application's own icons are Lucide.
  */
 export function provideZorro(): EnvironmentProviders {
@@ -51,7 +51,6 @@ export function provideZorro(): EnvironmentProviders {
     // Motion stays short and mechanical (DESIGN.md): no click wave on buttons.
     provideNzWave({ disabled: true }),
     provideNzConfig({
-      modal: { nzMaskClosable: false },
       message: { nzDuration: 4000, nzMaxStack: 3 },
     }),
   ])

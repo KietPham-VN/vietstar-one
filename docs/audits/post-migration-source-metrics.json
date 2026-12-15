@@ -1835,5 +1835,216 @@
       "keycloak": "not measured locally (recorded 270 MB compressed)"
     },
     "baseline_image_recorded": "one image, 24 MB compressed (docs/plans/phase-05.6-benchmarks.md)"
+  },
+  "remediation_2026_12_15": {
+    "method": "Same tool and classification as above (metrics.py over each revision, and git diff --numstat for added/removed lines with the same exclusions and test patterns). Each batch is measured from the main it is based on to its head, so open batches are independent of each other and of merge order. The baseline and current sections above are the audit record and are not updated.",
+    "batches": {
+      "B1": {
+        "pull_request": "PR #22 (open)",
+        "from": "df2e428",
+        "to": "ac4e891",
+        "lines": {
+          "production": {
+            "added": 164,
+            "removed": 37,
+            "net": 127
+          },
+          "test": {
+            "added": 143,
+            "removed": 4,
+            "net": 139
+          },
+          "docs": {
+            "added": 30,
+            "removed": 5,
+            "net": 25
+          }
+        },
+        "groups": {
+          "backend_csharp": {
+            "production_lines": 54,
+            "test_lines": 40,
+            "files": 0
+          },
+          "build_scripts": {
+            "production_lines": 16,
+            "test_lines": 47,
+            "files": 0
+          },
+          "ci": {
+            "production_lines": 47,
+            "test_lines": 0,
+            "files": 0
+          },
+          "documentation": {
+            "production_lines": 25,
+            "test_lines": 0,
+            "files": 0
+          },
+          "infrastructure": {
+            "production_lines": 10,
+            "test_lines": 52,
+            "files": 1
+          }
+        },
+        "dependencies": {
+          "added": [],
+          "removed": [],
+          "note": "docker/setup-buildx-action and docker/build-push-action are now also used by the CI image jobs, at the pins release.yml already uses"
+        }
+      },
+      "B2": {
+        "pull_request": "PR #23 (merged as df2e428)",
+        "from": "7502ebb",
+        "to": "df2e428",
+        "lines": {
+          "production": {
+            "added": 18,
+            "removed": 9,
+            "net": 9
+          },
+          "test": {
+            "added": 0,
+            "removed": 0,
+            "net": 0
+          },
+          "docs": {
+            "added": 4442,
+            "removed": 61,
+            "net": 4381
+          }
+        },
+        "groups": {
+          "documentation": {
+            "production_lines": 4381,
+            "test_lines": 0,
+            "files": 6
+          },
+          "frontend_web": {
+            "production_lines": 9,
+            "test_lines": 0,
+            "files": 0
+          }
+        },
+        "dependencies": {
+          "added": [],
+          "removed": [],
+          "note": "documentation only; the frontend_web lines are apps/web/README.md"
+        }
+      },
+      "B3": {
+        "pull_request": "PR #24 (open)",
+        "from": "df2e428",
+        "to": "66c02bd",
+        "lines": {
+          "production": {
+            "added": 0,
+            "removed": 0,
+            "net": 0
+          },
+          "test": {
+            "added": 450,
+            "removed": 3,
+            "net": 447
+          },
+          "docs": {
+            "added": 5,
+            "removed": 2,
+            "net": 3
+          }
+        },
+        "groups": {
+          "backend_csharp": {
+            "production_lines": 0,
+            "test_lines": 71,
+            "files": 1
+          },
+          "documentation": {
+            "production_lines": 3,
+            "test_lines": 0,
+            "files": 0
+          },
+          "frontend_web": {
+            "production_lines": 0,
+            "test_lines": 376,
+            "files": 2
+          }
+        },
+        "dependencies": {
+          "added": [],
+          "removed": []
+        }
+      },
+      "B4": {
+        "pull_request": "PR #25 (open), code before this metrics update",
+        "from": "df2e428",
+        "to": "6363d24",
+        "lines": {
+          "production": {
+            "added": 79,
+            "removed": 156,
+            "net": -77
+          },
+          "test": {
+            "added": 142,
+            "removed": 15,
+            "net": 127
+          },
+          "docs": {
+            "added": 1,
+            "removed": 3,
+            "net": -2
+          }
+        },
+        "groups": {
+          "backend_csharp": {
+            "production_lines": -45,
+            "test_lines": -12,
+            "files": 0
+          },
+          "build_scripts": {
+            "production_lines": 23,
+            "test_lines": 0,
+            "files": 0
+          },
+          "configuration": {
+            "production_lines": -6,
+            "test_lines": 0,
+            "files": 0
+          },
+          "documentation": {
+            "production_lines": -2,
+            "test_lines": 0,
+            "files": 0
+          },
+          "frontend_web": {
+            "production_lines": -48,
+            "test_lines": 6,
+            "files": 0
+          },
+          "infrastructure": {
+            "production_lines": 0,
+            "test_lines": 133,
+            "files": 2
+          },
+          "keycloak_theme": {
+            "production_lines": -1,
+            "test_lines": 0,
+            "files": 0
+          }
+        },
+        "dependencies": {
+          "added": [],
+          "removed": [
+            "Microsoft.AspNetCore.Authentication.JwtBearer",
+            "Microsoft.AspNetCore.Mvc.Testing",
+            "Microsoft.Extensions.Options.DataAnnotations",
+            "OpenTelemetry.Extensions.Hosting",
+            "OpenTelemetry.Instrumentation.AspNetCore",
+            "FsCheck.Xunit.v3 (central version and its PackageReference)"
+          ]
+        }
+      }
+    }
   }
 }
