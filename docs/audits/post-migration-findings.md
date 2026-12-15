@@ -140,6 +140,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** 590 lines of the least-tested, most-shared custom infrastructure in the frontend. Every staff and public page depends on it.
 - **Recommendation:** first add direct tests for dedup, abort, retry, invalidation and TransferState. Then reduce it to what the app needs: keyed `resource()`/`linkedSignal` per page, a page-token stack instead of infinite queries, and invalidation on mutation. Keep the TransferState handling, which Angular's HttpClient cache cannot do for Connect.
 - **Effort:** M. **Risk:** medium. **Depends on:** none.
+- **Status:** Direct tests added by B3, PR #24 (open): 22 tests in `core/query/query-client.spec.ts` cover request sharing, abort on the last reader, the retry policy, invalidation, stale responses, TransferState and `clear()`. The cache itself is unchanged (B8 proposal).
 
 ### ARC-03: Rust rollback-compatibility layer still live
 
@@ -197,7 +198,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** atomicity holds, verified by the shared connection and transaction. Completeness depends on every future handler remembering it.
 - **Recommendation:** make the behavior assert that a command recorded an audit entry, or opt out explicitly with an attribute. An architecture test can check that every command handler references `AuditLog`. Correct the AGENTS.md wording.
 - **Effort:** M. **Risk:** medium.
-- **Status:** Wording fixed by B2 (AGENTS.md no longer claims the behavior writes audit rows). Enforcement is B3.
+- **Status:** Wording fixed by B2. Enforced by B3, PR #24 (open): `AuditRecordTests` fails for a command handler that never calls `AuditLog`, unless it is exempt with a reason. `CleanupSessions` is the one exemption; its legacy-session revocation is still unaudited and belongs to B5.
 
 ### ARC-05: Client cancellation and deadlines ignored on gRPC
 
@@ -290,6 +291,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** axe checks and screenshots can run on loading states unless each test waits for content. The migration silently weakened this assertion.
 - **Recommendation:** wait for `.vs-spinner, .vs-skeleton, [aria-busy="true"]`, or a test id, to disappear.
 - **Effort:** S. **Risk:** low.
+- **Status:** Fixed by B3, PR #24 (open): `settle()` waits for `.vs-skeleton` and `vs-loading-state`, and `shared/ui/states.spec.ts` keeps the selector and the markup in step.
 
 ### WEB-04: Three form patterns
 
@@ -362,6 +364,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
   - The test suites are otherwise strong: real PostgreSQL and Keycloak, a database per test, no skips, light mocking. Eighteen parity rows were sampled and every cited test exists and asserts the claimed behaviour.
 - **Recommendation:** add the three targeted tests with their fixes. Do not add property-based testing unless a domain rule benefits.
 - **Effort:** M. **Risk:** low.
+- **Status:** B3, PR #24 (open), with B1: the sign-out test (SEC-01, PR #22), the audit-record rule (ARC-04) and direct query-client tests (WEB-01) are added. Property-based tests are not added; B4 removes the unused FsCheck reference (DEP-01).
 
 ## P3
 
@@ -478,7 +481,7 @@ Verified. **Effort:** S.
 
 `ProvisioningTests.Recovery_with_a_temporary_password_from_stdin_requires_a_new_password_at_keycloak` is recorded as flaky (`docs/plans/phase-05.6-migration-progress.md`, Open findings). Playwright `retries: process.env.CI ? 1 : 0` (`apps/web/e2e/playwright.config.ts:25`) can hide E2E flakes. The parity matrix cites `W/core/query.spec.ts` (the real path is `core/query/query.spec.ts`). Verified. **Effort:** S.
 
-- **Status:** Parity-matrix path fixed by B2. The flakiness measurement is B3.
+- **Status:** Parity-matrix path fixed by B2. Measured in B3: the full Identity suite ran 15 times with no retries, 86 of 86 passing each time with the recovery test included, and the last 7 green CI `web-e2e` runs report no flaky test. The flake was not reproduced; the Playwright CI retry stays.
 
 ### DOC-02: Stale migration records
 
