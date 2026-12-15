@@ -4,6 +4,10 @@
 before work begins, and Phase 06 stays paused until the owner decides. Finding IDs refer to
 `post-migration-findings.md`.
 
+**Update, 2026-12-15:** the owner started B1 to B4; each finding's status line in the register records the
+progress. [Proposals for the later batches](post-migration-later-proposals.md) work out B6 to B10 in detail and are
+not approved either.
+
 ## Principles
 
 - **Order of value:** correctness, then security, consistency, maintainability, testability, developer productivity,
