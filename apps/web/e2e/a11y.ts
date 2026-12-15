@@ -7,6 +7,9 @@ export type Theme = 'light'
 export const THEMES: Theme[] = ['light']
 const SCREENSHOT_DIR = join(import.meta.dirname, 'screenshots')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+/** Data still loading: skeleton placeholders and the shared loading state. */
+// src/app/shared/ui/states.spec.ts checks that the loading components render this.
+export const LOADING = '.vs-skeleton, vs-loading-state'
 
 /** Sets the OS appearance used by the fixed-light design checks. */
 export async function applyTheme(page: Page, theme: Theme) {
@@ -15,12 +18,15 @@ export async function applyTheme(page: Page, theme: Theme) {
 
 /**
  * Waits until the screen shows its loaded content in its final colors: no
- * skeletons or loading indicators, eager images decoded, and every finite
+ * skeletons or loading states, eager images decoded, and every finite
  * animation or transition (entrances, 100 ms state changes) finished.
- * Infinite ones (a busy button's spinner) are left alone.
+ * Infinite ones (a busy button's spinner) are left alone, and so is the
+ * sign-in page's "redirecting" status, which is the page's content.
  */
 export async function settle(page: Page) {
-  await expect(page.locator('.animate-pulse, [role="status"] .animate-spin')).toHaveCount(0)
+  // The Angular app's loading markup (shared/ui/states.ts, the public catalog's
+  // placeholders); the React selectors it replaced matched nothing (audit WEB-03).
+  await expect(page.locator(LOADING)).toHaveCount(0)
   await page.evaluate(async () => {
     const images = [...document.images].filter((image) => image.loading !== 'lazy' && !image.complete)
     await Promise.all(images.map((image) => image.decode().catch(() => undefined)))
