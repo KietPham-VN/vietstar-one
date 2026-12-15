@@ -45,7 +45,12 @@ async function setup() {
               },
             })
           },
-          { transport: { interceptors: createAppInterceptors(new CsrfToken(), () => undefined), defaultTimeoutMs: 15_000 } },
+          {
+            transport: {
+              interceptors: createAppInterceptors(new CsrfToken(), { unauthenticated: () => undefined, used: () => undefined }),
+              defaultTimeoutMs: 15_000,
+            },
+          },
         ),
       },
     ],

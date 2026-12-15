@@ -9,3 +9,17 @@ import type { Transport } from '@connectrpc/connect'
  * (server-transport.ts).
  */
 export const API_TRANSPORT = new InjectionToken<Transport>('API_TRANSPORT')
+
+/**
+ * What the browser transport reports to the session handling. `core/session`
+ * provides it (`provideSessionHooks`), so `core/api` never imports the session
+ * code that itself calls the API.
+ */
+export interface SessionHooks {
+  /** A session-bound call failed with Code.Unauthenticated: the session expired or was revoked. */
+  unauthenticated(): void
+  /** A call reached the server with this tab's session and restarted its idle timer. */
+  used(): void
+}
+
+export const SESSION_HOOKS = new InjectionToken<SessionHooks>('SESSION_HOOKS')

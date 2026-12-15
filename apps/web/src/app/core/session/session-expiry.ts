@@ -1,8 +1,10 @@
-import { inject, Injectable } from '@angular/core'
+import { inject, Injectable, Injector, type Provider } from '@angular/core'
 import { Router } from '@angular/router'
+import { SESSION_HOOKS, type SessionHooks } from '../api/api-transport'
 import { CsrfToken } from '../api/csrf'
 import { QueryClient } from '../query/query-client'
 import { isPublicPath } from '../routing/public-paths'
+import { recordSessionActivity } from './session-activity'
 import { announceSessionEvent } from './session-broadcast'
 
 export interface SessionExpiryDeps {
@@ -98,4 +100,23 @@ export class SessionExpiry implements SessionExpiryHandlers {
 
   readonly expired = this.handlers.expired
   readonly signedOutElsewhere = this.handlers.signedOutElsewhere
+}
+
+/** The browser transport's session hooks: Unauthenticated starts the expiry handling, and every answered call is activity. */
+export function provideSessionHooks(): Provider {
+  return {
+    provide: SESSION_HOOKS,
+    useFactory: (): SessionHooks => {
+      const injector = inject(Injector)
+      return {
+        // Read lazily: the expiry handling needs the query cache, which needs the transport.
+        unauthenticated: () => {
+          injector.get(SessionExpiry).expired()
+        },
+        used: () => {
+          recordSessionActivity()
+        },
+      }
+    },
+  }
 }
