@@ -76,6 +76,18 @@ Angular CLI, the SSR server and the scripts.
   keyset pagination over a stack of loaded pages (`injectCursorPages`). There is
   no response cache; data shared on one screen comes from one provider (the
   website's contact details, `SiteContact`). (Audit finding WEB-01.)
+- **Session and route guards** (`core/session`): `requireSession` (`canMatch`
+  on the staff shell) loads the current user (`CurrentUser`, which also yields
+  the CSRF token after a reload) before any staff page or its code. Without a
+  session it sends the user to `/login` with a same-origin return address;
+  when the server cannot be reached the shell shows the error with a retry.
+  `requirePermission` on each page lets a page whose permission is missing
+  fall through to the permission-denied page at the same address, and a change
+  of permissions (an access change invalidates `AuthService`) runs the guards
+  again. The guards are UX only: the server authorizes every call. Sign-out and
+  expiry share `endLocalSession()`; other tabs learn of either through a
+  BroadcastChannel, activity is shared through the storage event, and the
+  session's idle and absolute deadlines are checked against the server. (Audit findings WEB-05, WEB-06.)
 - **Formatter: Oxfmt** through the workspace `vp fmt` (root `vite.config.ts`).
   Evaluated against Prettier 3.10.2 on all 136 files of this application: both
   flagged the same 55 files, both are idempotent, and they produce identical
@@ -93,7 +105,7 @@ Angular CLI, the SSR server and the scripts.
 
 ```
 src/app/
-  core/       transport, query cache, session, SEO, routing, forms helpers (no features)
+  core/       transport, data loading, session and guards, SEO, routing, forms helpers (no features)
   shared/ui/  application-specific UI (no features, no API client)
   features/   site, auth, shell, identity, catalog, errors (each exports index.ts)
   staff.routes.ts   staff routes and their NG-ZORRO providers
