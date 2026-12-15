@@ -1,9 +1,11 @@
 #Requires -Version 7.4
 # Tests DEMO operator safeguards that need no running instance (audit defect
-# D12): log redaction, and the per-instance lock that keeps changing
-# operations from interleaving. The lock cases run infra/scripts/demo.ps1
-# against a temporary state directory; they stop at the lock or before any
-# change because the instance is not initialized. Run: task test:scripts
+# D12): log redaction, the per-instance lock that keeps changing operations
+# from interleaving, and the optional Cloudflare Tunnel token file (audit
+# finding SEC-03: the token is a mounted file, never a Terraform value). The
+# lock cases run infra/scripts/demo.ps1 against a temporary state directory;
+# they stop at the lock or before any change because the instance is not
+# initialized. Run: task test:scripts
 [CmdletBinding()]
 param()
 
@@ -11,6 +13,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../lib/redaction.ps1')
 . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
+. (Join-Path $PSScriptRoot '../demo/stack.ps1')
 $demo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../demo.ps1'))
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar-demo-tests-$([Guid]::NewGuid().ToString('N'))"
 $failures = [Collections.Generic.List[string]]::new()
@@ -107,6 +110,50 @@ try {
                 Assert-True ($flat -match 'was moved to D:\\State\\vietstar-one\\demo') "$action`: $flat"
             }
         } finally { Remove-Item -LiteralPath $marker }
+    }
+
+    # A synthetic value shaped like a connector token (base64 JSON); never a real one.
+    $tunnelToken = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("{`"t`":`"$([Guid]::NewGuid().ToString('N'))`"}"))
+    function Get-StackValues { [ordered] @{ server = [ordered] @{ database_url = 'postgres://example/db' } } }
+
+    Test-Case 'without a tunnel token the connector gets no secret directory' {
+        $base = Join-Path $scratch 'tunnel-off'
+        $directories = Write-StackSecretFiles $base (Get-StackValues) @{} 'secrets.tfvars.json'
+        Assert-True ($null -eq $directories.cloudflared) 'cloudflared directory passed to Terraform'
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $base 'cloudflared/tunnel_token'))) 'token file written'
+        Assert-True (Test-Path -LiteralPath (Join-Path $base 'server/database_url')) 'other credential files missing'
+        $json = [ordered] @{ secret_directories = $directories } | ConvertTo-Json -Compress
+        Assert-True ($json -match '"cloudflared":null') $json
+    }
+
+    Test-Case 'a tunnel token is a mounted file, and Terraform gets only its directory' {
+        $base = Join-Path $scratch 'tunnel-on'
+        $directories = Write-StackSecretFiles $base (Get-StackValues) @{ cloudflare_tunnel_token = $tunnelToken } 'secrets.tfvars.json'
+        $file = Join-Path $base 'cloudflared/tunnel_token'
+        Assert-True ((Get-Content -LiteralPath $file -Raw) -ceq "$tunnelToken`n") 'token file content differs'
+        Assert-True ($directories.cloudflared -ceq ((Join-Path $base 'cloudflared') -replace '\\', '/')) "directory: $($directories.cloudflared)"
+        $json = [ordered] @{ secret_directories = $directories } | ConvertTo-Json -Compress
+        Assert-True (-not $json.Contains($tunnelToken)) 'the token reached the Terraform variables'
+    }
+
+    Test-Case 'removing the tunnel token deletes its file and turns the connector off' {
+        $base = Join-Path $scratch 'tunnel-removed'
+        $null = Write-StackSecretFiles $base (Get-StackValues) @{ cloudflare_tunnel_token = $tunnelToken } 'secrets.tfvars.json'
+        $directories = Write-StackSecretFiles $base (Get-StackValues) @{} 'secrets.tfvars.json'
+        Assert-True ($null -eq $directories.cloudflared) 'connector still on'
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $base 'cloudflared/tunnel_token'))) 'stale token file kept'
+    }
+
+    Test-Case 'a malformed tunnel token is refused without writing it or echoing it' {
+        $base = Join-Path $scratch 'tunnel-malformed'
+        foreach ($bad in "$tunnelToken extra", "$tunnelToken`nsecond-line") {
+            $message = $null
+            try { $null = Write-StackSecretFiles $base (Get-StackValues) @{ cloudflare_tunnel_token = $bad } 'secrets.tfvars.json' }
+            catch { $message = $_.Exception.Message }
+            Assert-True ($null -ne $message -and $message -match 'cloudflare_tunnel_token') 'not refused'
+            Assert-True (-not $message.Contains($tunnelToken)) 'the error message shows the token'
+            Assert-True (-not (Test-Path -LiteralPath (Join-Path $base 'cloudflared/tunnel_token'))) 'token file written'
+        }
     }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }

@@ -28,4 +28,11 @@ public sealed record AuthenticatedSession(
 public interface ISessionAuthenticator
 {
     Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, SessionKind kind, ClientInfo client, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The live session a presented secret names, for signing it out: no touch and no revalidation at the identity
+    /// provider, so a sign-out still revokes the session while the provider is unreachable. Never use it to admit a
+    /// request; <see cref="AuthenticateAsync"/> does that.
+    /// </summary>
+    Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, SessionKind kind, CancellationToken cancellationToken);
 }

@@ -58,8 +58,30 @@ jobs:
             dotnet test --project "$project" -c Release --no-build || exit 1
             echo "::endgroup::"
           done
+      # The tests' build output (several GB) and the images they started are not
+      # needed by the image build, which builds from source; BuildKit then keeps
+      # its own copy of the cached layers. Without this the runner's disk fills up
+      # before the vulnerability scan.
+      - name: Free the disk the tests used
+        run: |
+          rm -rf artifacts
+          docker image prune --all --force
+          df -h /
+      # The release's build: BuildKit reading the release's layer cache (never
+      # writing it). A cached layer that only works with a warm cache mount then
+      # fails here, as it would in the release, instead of after the merge.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the backend image
-        run: docker build -f docker/backend.Dockerfile -t vietstar-backend:ci .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/backend.Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: false
+          tags: vietstar-backend:ci
+          cache-from: type=gha,scope=release-backend
       # Operating-system packages and .NET assemblies in the image (NuGet
       # advisories are also checked by NuGet audit during restore).
       - name: Scan the backend image for fixable high and critical vulnerabilities

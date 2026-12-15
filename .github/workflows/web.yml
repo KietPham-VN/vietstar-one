@@ -38,9 +38,21 @@ jobs:
       - run: bun run build --configuration production
       - run: bun run check:bundle
       - run: bun run smoke:ssr
+      # The release's build: BuildKit reading the release's layer cache (never
+      # writing it). A cached layer that only works with a warm cache mount then
+      # fails here, as it would in the release, instead of after the merge.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the web image
-        working-directory: .
-        run: docker build -f docker/web.Dockerfile -t vietstar-web:ci .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/web.Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: false
+          tags: vietstar-web:ci
+          cache-from: type=gha,scope=release-web
       - name: Scan the web image for fixable high and critical vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:

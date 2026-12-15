@@ -41,6 +41,9 @@ public sealed class TransportLayerTests
     {
         public Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, SessionKind kind, ClientInfo client, CancellationToken cancellationToken) =>
             Task.FromResult<AuthenticatedSession?>(new(PrincipalId.Generate(), SessionId.Generate(), DateTimeOffset.UtcNow.AddMinutes(30), DateTimeOffset.UtcNow.AddHours(12)));
+
+        public Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, SessionKind kind, CancellationToken cancellationToken) =>
+            AuthenticateAsync(token, kind, new ClientInfo("", null), cancellationToken);
     }
 
     private static IServiceProvider Services { get; } = new ServiceCollection()
