@@ -10,8 +10,8 @@
 $helperImage = $pinnedImages.postgres
 $helperArgs = @('--network', 'none', '--mount', 'type=tmpfs,destination=/var/lib/postgresql', '--entrypoint', 'sh')
 
-# The major version of a postgres image reference: postgres:18.7-alpine3.24
-# (optionally @sha256:...) gives 18; anything else gives $null.
+# The major version of a postgres image reference: postgres:<major>.<minor>-<variant>
+# (optionally @sha256:<digest>) gives <major>; anything else gives $null.
 function Get-PostgresMajor([string] $Reference) {
     if ($Reference -match '(?:^|/)postgres:(\d+)[.-]') { return [int] $Matches[1] }
     $null
@@ -19,15 +19,22 @@ function Get-PostgresMajor([string] $Reference) {
 
 # The PostgreSQL a container runs, from its image's environment (Terraform
 # records only the image ID in the container): Major (PG_MAJOR) and Image,
-# the postgres:* tag of that image. $null when the container does not exist.
+# the postgres:* tag of that image. An image pulled by digest only (the pin)
+# may have no such tag; it is named postgres:<PG_VERSION>@<digest>, which
+# pulls the same image. $null when the container does not exist.
 function Get-ContainerPostgres([string] $Container) {
     $environment = & docker @dockerArgs container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $Container 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
     $major = @($environment | Where-Object { $_ -match '^PG_MAJOR=(\d+)$' } | ForEach-Object { [int] ($_ -replace '^PG_MAJOR=', '') })[0]
     if ($null -eq $major) { throw "$Container does not run a PostgreSQL image." }
     $id = "$(Invoke-Docker container inspect --format '{{.Image}}' $Container)".Trim()
-    $tags = @(Invoke-Docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}' $id | Where-Object { (Get-PostgresMajor $_) -eq $major })
-    @{ Major = $major; Image = $(if ($tags.Count) { "$($tags[0])".Trim() } else { $null }) }
+    $names = @(Invoke-Docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' $id |
+        ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    $image = $names | Where-Object { (Get-PostgresMajor $_) -eq $major } | Select-Object -First 1
+    $version = $environment | Where-Object { $_ -match '^PG_VERSION=\d' } | ForEach-Object { $_ -replace '^PG_VERSION=', '' } | Select-Object -First 1
+    $digest = $names | Where-Object { $_ -match '(?:^|/)postgres@sha256:[0-9a-f]{64}$' } | ForEach-Object { $_ -replace '^.*@', '' } | Select-Object -First 1
+    if (-not $image -and $version -and $digest) { $image = "postgres:$version@$digest" }
+    @{ Major = $major; Image = $image }
 }
 
 # The data volume an image declares (17: /var/lib/postgresql/data,
