@@ -28,7 +28,7 @@ param(
     [string] $PostgresImage,
     # remove: required; deletes the candidate's containers, volumes, network and state.
     [switch] $Confirm,
-    # build: use the images vietstar-{backend,web,keycloak}:ci that CI's images job built from this commit and
+    # build: use the images vietstar-{backend,web,keycloak}:local-ci that CI's images job built from this commit and
     # web-e2e loaded, instead of building them again.
     [switch] $Prebuilt
 )
@@ -229,7 +229,7 @@ function Invoke-Build {
     $images = [ordered] @{}
     foreach ($name in 'backend', 'web', 'keycloak') {
         if ($Prebuilt) {
-            $images[$name] = "vietstar-${name}:ci"
+            $images[$name] = "vietstar-${name}:local-ci"
             Invoke-Checked docker @('image', 'inspect', '--format', '{{.Id}}', $images[$name]) | Out-Null
             continue
         }

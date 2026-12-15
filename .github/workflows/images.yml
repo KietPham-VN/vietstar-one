@@ -37,7 +37,7 @@ jobs:
           platforms: linux/amd64
           push: false
           provenance: false
-          tags: vietstar-${{ matrix.image }}:ci
+          tags: vietstar-${{ matrix.image }}:local-ci
           outputs: type=docker,dest=${{ runner.temp }}/vietstar-${{ matrix.image }}.tar
           cache-from: type=gha,scope=release-${{ matrix.image }}
       # The layers are compressed already; a day is enough for one run.
