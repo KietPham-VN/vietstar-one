@@ -140,4 +140,7 @@ public sealed class TestSessions : ISessionAuthenticator
         return Task.FromResult<AuthenticatedSession?>(
             new AuthenticatedSession(session.Principal, SessionId.Generate(), now.AddHours(1), now.AddHours(8)));
     }
+
+    public Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, SessionKind kind, CancellationToken cancellationToken) =>
+        AuthenticateAsync(token, kind, new ClientInfo("", null), cancellationToken);
 }
