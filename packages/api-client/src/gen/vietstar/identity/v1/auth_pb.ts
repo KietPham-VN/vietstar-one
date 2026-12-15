@@ -4,8 +4,8 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Duration } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration } from "@bufbuild/protobuf/wkt";
 import type { EffectivePermission, User } from "./identity_pb";
 import { file_vietstar_identity_v1_identity } from "./identity_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -14,106 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/identity/v1/auth.proto.
  */
 export const file_vietstar_identity_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSI0CgxMb2dpblJlcXVlc3QSEgoKaWRlbnRpZmllchgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSJNCg1Mb2dpblJlc3BvbnNlEigKBHVzZXIYASABKAsyGi52aWV0c3Rhci5pZGVudGl0eS52MS5Vc2VyEhIKCmNzcmZfdG9rZW4YAiABKAkiOgoSTmF0aXZlTG9naW5SZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkSEAoIcGFzc3dvcmQYAiABKAkijwEKE05hdGl2ZUxvZ2luUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISFQoNc2Vzc2lvbl90b2tlbhgCIAEoCRI3ChNhYnNvbHV0ZV9leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QizgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkSNgoHc2Vzc2lvbhgEIAEoCzIlLnZpZXRzdGFyLmlkZW50aXR5LnYxLlNlc3Npb25MaWZldGltZSJ5Cg9TZXNzaW9uTGlmZXRpbWUSLwoMaWRsZV90aW1lb3V0GAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjUKEmFic29sdXRlX3JlbWFpbmluZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJHChVDaGFuZ2VQYXNzd29yZFJlcXVlc3QSGAoQY3VycmVudF9wYXNzd29yZBgBIAEoCRIUCgxuZXdfcGFzc3dvcmQYAiABKAkiQwoWQ2hhbmdlUGFzc3dvcmRSZXNwb25zZRISCgpjc3JmX3Rva2VuGAEgASgJEhUKDXNlc3Npb25fdG9rZW4YAiABKAkiMQobUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0EhIKCmlkZW50aWZpZXIYASABKAkiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJDChxDb21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIfCh1Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXNwb25zZSI9ChZBY3RpdmF0ZUFjY291bnRSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEhQKDG5ld19wYXNzd29yZBgCIAEoCSIZChdBY3RpdmF0ZUFjY291bnRSZXNwb25zZTLhBwoLQXV0aFNlcnZpY2USVQoFTG9naW4SIi52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlcXVlc3QaIy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dpblJlc3BvbnNlIgOIAgESZwoLTmF0aXZlTG9naW4SKC52aWV0c3Rhci5pZGVudGl0eS52MS5OYXRpdmVMb2dpblJlcXVlc3QaKS52aWV0c3Rhci5pZGVudGl0eS52MS5OYXRpdmVMb2dpblJlc3BvbnNlIgOIAgESUwoGTG9nb3V0EiMudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVxdWVzdBokLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dFJlc3BvbnNlElwKCUxvZ291dEFsbBImLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlcXVlc3QaJy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRBbGxSZXNwb25zZRJrCg5HZXRDdXJyZW50VXNlchIrLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVxdWVzdBosLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVzcG9uc2UScAoOQ2hhbmdlUGFzc3dvcmQSKy52aWV0c3Rhci5pZGVudGl0eS52MS5DaGFuZ2VQYXNzd29yZFJlcXVlc3QaLC52aWV0c3Rhci5pZGVudGl0eS52MS5DaGFuZ2VQYXNzd29yZFJlc3BvbnNlIgOIAgESggEKFFJlcXVlc3RQYXNzd29yZFJlc2V0EjEudmlldHN0YXIuaWRlbnRpdHkudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0GjIudmlldHN0YXIuaWRlbnRpdHkudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSIDiAIBEoUBChVDb21wbGV0ZVBhc3N3b3JkUmVzZXQSMi52aWV0c3Rhci5pZGVudGl0eS52MS5Db21wbGV0ZVBhc3N3b3JkUmVzZXRSZXF1ZXN0GjMudmlldHN0YXIuaWRlbnRpdHkudjEuQ29tcGxldGVQYXNzd29yZFJlc2V0UmVzcG9uc2UiA4gCARJzCg9BY3RpdmF0ZUFjY291bnQSLC52aWV0c3Rhci5pZGVudGl0eS52MS5BY3RpdmF0ZUFjY291bnRSZXF1ZXN0Gi0udmlldHN0YXIuaWRlbnRpdHkudjEuQWN0aXZhdGVBY2NvdW50UmVzcG9uc2UiA4gCAWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_vietstar_identity_v1_identity]);
-
-/**
- * @generated from message vietstar.identity.v1.LoginRequest
- */
-export type LoginRequest = Message<"vietstar.identity.v1.LoginRequest"> & {
-  /**
-   * Username or email address.
-   *
-   * @generated from field: string identifier = 1;
-   */
-  identifier: string;
-
-  /**
-   * @generated from field: string password = 2;
-   */
-  password: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.LoginRequest.
- * Use `create(LoginRequestSchema)` to create a new message.
- */
-export const LoginRequestSchema: GenMessage<LoginRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 0);
-
-/**
- * @generated from message vietstar.identity.v1.LoginResponse
- */
-export type LoginResponse = Message<"vietstar.identity.v1.LoginResponse"> & {
-  /**
-   * @generated from field: vietstar.identity.v1.User user = 1;
-   */
-  user?: User | undefined;
-
-  /**
-   * Send as "x-vietstar-csrf" metadata on cookie-authenticated calls.
-   *
-   * @generated from field: string csrf_token = 2;
-   */
-  csrfToken: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.LoginResponse.
- * Use `create(LoginResponseSchema)` to create a new message.
- */
-export const LoginResponseSchema: GenMessage<LoginResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 1);
-
-/**
- * @generated from message vietstar.identity.v1.NativeLoginRequest
- */
-export type NativeLoginRequest = Message<"vietstar.identity.v1.NativeLoginRequest"> & {
-  /**
-   * @generated from field: string identifier = 1;
-   */
-  identifier: string;
-
-  /**
-   * @generated from field: string password = 2;
-   */
-  password: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.NativeLoginRequest.
- * Use `create(NativeLoginRequestSchema)` to create a new message.
- */
-export const NativeLoginRequestSchema: GenMessage<NativeLoginRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 2);
-
-/**
- * @generated from message vietstar.identity.v1.NativeLoginResponse
- */
-export type NativeLoginResponse = Message<"vietstar.identity.v1.NativeLoginResponse"> & {
-  /**
-   * @generated from field: vietstar.identity.v1.User user = 1;
-   */
-  user?: User | undefined;
-
-  /**
-   * Opaque session secret for "authorization: Bearer" metadata.
-   *
-   * @generated from field: string session_token = 2;
-   */
-  sessionToken: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp absolute_expires_at = 3;
-   */
-  absoluteExpiresAt?: Timestamp | undefined;
-};
-
-/**
- * Describes the message vietstar.identity.v1.NativeLoginResponse.
- * Use `create(NativeLoginResponseSchema)` to create a new message.
- */
-export const NativeLoginResponseSchema: GenMessage<NativeLoginResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 3);
+  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QizgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkSNgoHc2Vzc2lvbhgEIAEoCzIlLnZpZXRzdGFyLmlkZW50aXR5LnYxLlNlc3Npb25MaWZldGltZSJ5Cg9TZXNzaW9uTGlmZXRpbWUSLwoMaWRsZV90aW1lb3V0GAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjUKEmFic29sdXRlX3JlbWFpbmluZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbjKtAgoLQXV0aFNlcnZpY2USUwoGTG9nb3V0EiMudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVxdWVzdBokLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dFJlc3BvbnNlElwKCUxvZ291dEFsbBImLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlcXVlc3QaJy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRBbGxSZXNwb25zZRJrCg5HZXRDdXJyZW50VXNlchIrLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVxdWVzdBosLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_vietstar_identity_v1_identity]);
 
 /**
  * @generated from message vietstar.identity.v1.LogoutRequest
@@ -126,7 +27,7 @@ export type LogoutRequest = Message<"vietstar.identity.v1.LogoutRequest"> & {
  * Use `create(LogoutRequestSchema)` to create a new message.
  */
 export const LogoutRequestSchema: GenMessage<LogoutRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 4);
+  messageDesc(file_vietstar_identity_v1_auth, 0);
 
 /**
  * @generated from message vietstar.identity.v1.LogoutResponse
@@ -139,7 +40,7 @@ export type LogoutResponse = Message<"vietstar.identity.v1.LogoutResponse"> & {
  * Use `create(LogoutResponseSchema)` to create a new message.
  */
 export const LogoutResponseSchema: GenMessage<LogoutResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 5);
+  messageDesc(file_vietstar_identity_v1_auth, 1);
 
 /**
  * @generated from message vietstar.identity.v1.LogoutAllRequest
@@ -152,7 +53,7 @@ export type LogoutAllRequest = Message<"vietstar.identity.v1.LogoutAllRequest"> 
  * Use `create(LogoutAllRequestSchema)` to create a new message.
  */
 export const LogoutAllRequestSchema: GenMessage<LogoutAllRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 6);
+  messageDesc(file_vietstar_identity_v1_auth, 2);
 
 /**
  * @generated from message vietstar.identity.v1.LogoutAllResponse
@@ -169,7 +70,7 @@ export type LogoutAllResponse = Message<"vietstar.identity.v1.LogoutAllResponse"
  * Use `create(LogoutAllResponseSchema)` to create a new message.
  */
 export const LogoutAllResponseSchema: GenMessage<LogoutAllResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 7);
+  messageDesc(file_vietstar_identity_v1_auth, 3);
 
 /**
  * @generated from message vietstar.identity.v1.GetCurrentUserRequest
@@ -182,7 +83,7 @@ export type GetCurrentUserRequest = Message<"vietstar.identity.v1.GetCurrentUser
  * Use `create(GetCurrentUserRequestSchema)` to create a new message.
  */
 export const GetCurrentUserRequestSchema: GenMessage<GetCurrentUserRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 8);
+  messageDesc(file_vietstar_identity_v1_auth, 4);
 
 /**
  * @generated from message vietstar.identity.v1.GetCurrentUserResponse
@@ -199,7 +100,7 @@ export type GetCurrentUserResponse = Message<"vietstar.identity.v1.GetCurrentUse
   permissions: EffectivePermission[];
 
   /**
-   * Empty for native sessions, which do not need CSRF protection.
+   * Send as "x-vietstar-csrf" metadata on cookie-authenticated calls.
    *
    * @generated from field: string csrf_token = 3;
    */
@@ -219,7 +120,7 @@ export type GetCurrentUserResponse = Message<"vietstar.identity.v1.GetCurrentUse
  * Use `create(GetCurrentUserResponseSchema)` to create a new message.
  */
 export const GetCurrentUserResponseSchema: GenMessage<GetCurrentUserResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 9);
+  messageDesc(file_vietstar_identity_v1_auth, 5);
 
 /**
  * The lifetime of the calling session, relative to the response, so client
@@ -249,191 +150,25 @@ export type SessionLifetime = Message<"vietstar.identity.v1.SessionLifetime"> & 
  * Use `create(SessionLifetimeSchema)` to create a new message.
  */
 export const SessionLifetimeSchema: GenMessage<SessionLifetime> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 10);
+  messageDesc(file_vietstar_identity_v1_auth, 6);
 
 /**
- * @generated from message vietstar.identity.v1.ChangePasswordRequest
- */
-export type ChangePasswordRequest = Message<"vietstar.identity.v1.ChangePasswordRequest"> & {
-  /**
-   * @generated from field: string current_password = 1;
-   */
-  currentPassword: string;
-
-  /**
-   * @generated from field: string new_password = 2;
-   */
-  newPassword: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.ChangePasswordRequest.
- * Use `create(ChangePasswordRequestSchema)` to create a new message.
- */
-export const ChangePasswordRequestSchema: GenMessage<ChangePasswordRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 11);
-
-/**
- * @generated from message vietstar.identity.v1.ChangePasswordResponse
- */
-export type ChangePasswordResponse = Message<"vietstar.identity.v1.ChangePasswordResponse"> & {
-  /**
-   * Browser sessions receive a rotated cookie and a new CSRF token.
-   *
-   * @generated from field: string csrf_token = 1;
-   */
-  csrfToken: string;
-
-  /**
-   * Native sessions receive their replacement bearer token here; empty for browsers.
-   *
-   * @generated from field: string session_token = 2;
-   */
-  sessionToken: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.ChangePasswordResponse.
- * Use `create(ChangePasswordResponseSchema)` to create a new message.
- */
-export const ChangePasswordResponseSchema: GenMessage<ChangePasswordResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 12);
-
-/**
- * @generated from message vietstar.identity.v1.RequestPasswordResetRequest
- */
-export type RequestPasswordResetRequest = Message<"vietstar.identity.v1.RequestPasswordResetRequest"> & {
-  /**
-   * @generated from field: string identifier = 1;
-   */
-  identifier: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.RequestPasswordResetRequest.
- * Use `create(RequestPasswordResetRequestSchema)` to create a new message.
- */
-export const RequestPasswordResetRequestSchema: GenMessage<RequestPasswordResetRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 13);
-
-/**
- * @generated from message vietstar.identity.v1.RequestPasswordResetResponse
- */
-export type RequestPasswordResetResponse = Message<"vietstar.identity.v1.RequestPasswordResetResponse"> & {
-};
-
-/**
- * Describes the message vietstar.identity.v1.RequestPasswordResetResponse.
- * Use `create(RequestPasswordResetResponseSchema)` to create a new message.
- */
-export const RequestPasswordResetResponseSchema: GenMessage<RequestPasswordResetResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 14);
-
-/**
- * @generated from message vietstar.identity.v1.CompletePasswordResetRequest
- */
-export type CompletePasswordResetRequest = Message<"vietstar.identity.v1.CompletePasswordResetRequest"> & {
-  /**
-   * @generated from field: string token = 1;
-   */
-  token: string;
-
-  /**
-   * @generated from field: string new_password = 2;
-   */
-  newPassword: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.CompletePasswordResetRequest.
- * Use `create(CompletePasswordResetRequestSchema)` to create a new message.
- */
-export const CompletePasswordResetRequestSchema: GenMessage<CompletePasswordResetRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 15);
-
-/**
- * @generated from message vietstar.identity.v1.CompletePasswordResetResponse
- */
-export type CompletePasswordResetResponse = Message<"vietstar.identity.v1.CompletePasswordResetResponse"> & {
-};
-
-/**
- * Describes the message vietstar.identity.v1.CompletePasswordResetResponse.
- * Use `create(CompletePasswordResetResponseSchema)` to create a new message.
- */
-export const CompletePasswordResetResponseSchema: GenMessage<CompletePasswordResetResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 16);
-
-/**
- * @generated from message vietstar.identity.v1.ActivateAccountRequest
- */
-export type ActivateAccountRequest = Message<"vietstar.identity.v1.ActivateAccountRequest"> & {
-  /**
-   * @generated from field: string token = 1;
-   */
-  token: string;
-
-  /**
-   * @generated from field: string new_password = 2;
-   */
-  newPassword: string;
-};
-
-/**
- * Describes the message vietstar.identity.v1.ActivateAccountRequest.
- * Use `create(ActivateAccountRequestSchema)` to create a new message.
- */
-export const ActivateAccountRequestSchema: GenMessage<ActivateAccountRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 17);
-
-/**
- * @generated from message vietstar.identity.v1.ActivateAccountResponse
- */
-export type ActivateAccountResponse = Message<"vietstar.identity.v1.ActivateAccountResponse"> & {
-};
-
-/**
- * Describes the message vietstar.identity.v1.ActivateAccountResponse.
- * Use `create(ActivateAccountResponseSchema)` to create a new message.
- */
-export const ActivateAccountResponseSchema: GenMessage<ActivateAccountResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_identity_v1_auth, 18);
-
-/**
- * Session-level authentication for browsers and native gRPC clients.
+ * Session-level RPCs for the browser session.
  *
  * Sign-in, passwords, activation and resets are handled by the identity
  * provider (Keycloak) through the backend-for-frontend endpoints under
  * /api/auth/ (login, callback, logout, change-password). The browser receives
- * an HttpOnly session cookie and never a token. The credential RPCs below are
- * kept for wire compatibility, are deprecated and answer UNIMPLEMENTED.
+ * an HttpOnly session cookie and never a token; every authenticated call is
+ * gRPC-Web with that cookie. Native gRPC serves anonymous calls only.
  *
- * Native clients: there is no provider sign-in flow for native gRPC clients,
- * so no new bearer session can be obtained (NativeLogin is UNIMPLEMENTED).
- * The server still accepts the bearer form of an existing application session
- * on native gRPC, never together with a cookie and never over gRPC-Web.
+ * Removed with the Rust compatibility layer (they answered UNIMPLEMENTED since
+ * the Keycloak cutover): Login, NativeLogin, ChangePassword,
+ * RequestPasswordReset, CompletePasswordReset, ActivateAccount and their
+ * request and response messages. Do not reuse these names.
  *
  * @generated from service vietstar.identity.v1.AuthService
  */
 export const AuthService: GenService<{
-  /**
-   * @generated from rpc vietstar.identity.v1.AuthService.Login
-   * @deprecated
-   */
-  login: {
-    methodKind: "unary";
-    input: typeof LoginRequestSchema;
-    output: typeof LoginResponseSchema;
-  },
-  /**
-   * @generated from rpc vietstar.identity.v1.AuthService.NativeLogin
-   * @deprecated
-   */
-  nativeLogin: {
-    methodKind: "unary";
-    input: typeof NativeLoginRequestSchema;
-    output: typeof NativeLoginResponseSchema;
-  },
   /**
    * @generated from rpc vietstar.identity.v1.AuthService.Logout
    */
@@ -457,44 +192,6 @@ export const AuthService: GenService<{
     methodKind: "unary";
     input: typeof GetCurrentUserRequestSchema;
     output: typeof GetCurrentUserResponseSchema;
-  },
-  /**
-   * @generated from rpc vietstar.identity.v1.AuthService.ChangePassword
-   * @deprecated
-   */
-  changePassword: {
-    methodKind: "unary";
-    input: typeof ChangePasswordRequestSchema;
-    output: typeof ChangePasswordResponseSchema;
-  },
-  /**
-   * Deprecated: always answers UNIMPLEMENTED; resets go through the identity provider.
-   *
-   * @generated from rpc vietstar.identity.v1.AuthService.RequestPasswordReset
-   * @deprecated
-   */
-  requestPasswordReset: {
-    methodKind: "unary";
-    input: typeof RequestPasswordResetRequestSchema;
-    output: typeof RequestPasswordResetResponseSchema;
-  },
-  /**
-   * @generated from rpc vietstar.identity.v1.AuthService.CompletePasswordReset
-   * @deprecated
-   */
-  completePasswordReset: {
-    methodKind: "unary";
-    input: typeof CompletePasswordResetRequestSchema;
-    output: typeof CompletePasswordResetResponseSchema;
-  },
-  /**
-   * @generated from rpc vietstar.identity.v1.AuthService.ActivateAccount
-   * @deprecated
-   */
-  activateAccount: {
-    methodKind: "unary";
-    input: typeof ActivateAccountRequestSchema;
-    output: typeof ActivateAccountResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_vietstar_identity_v1_auth, 0);

@@ -8,32 +8,12 @@ using Vietstar.Identity.V1;
 namespace Vietstar.Transport.Grpc.Identity;
 
 /// <summary>
-/// Session-level RPCs of the browser session. Credentials are handled by Keycloak through the <c>/api/auth/*</c>
-/// endpoints, so the password RPCs (deprecated in the contract) answer UNIMPLEMENTED.
+/// Session-level RPCs of the browser session. Sign-in and credentials are handled by Keycloak through the
+/// <c>/api/auth/*</c> endpoints.
 /// </summary>
 public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Execution execution, WebSecurity web, SessionOptions sessions)
     : AuthService.AuthServiceBase
 {
-    private static RpcException Unimplemented() => new(new Status(StatusCode.Unimplemented, "sign-in is handled by the identity provider"));
-
-    [global::System.Obsolete("Deprecated in the contract; sign-in is handled by Keycloak through /api/auth.")]
-    public override Task<LoginResponse> Login(LoginRequest request, ServerCallContext context) => throw Unimplemented();
-
-    [global::System.Obsolete("Deprecated in the contract; sign-in is handled by Keycloak through /api/auth.")]
-    public override Task<NativeLoginResponse> NativeLogin(NativeLoginRequest request, ServerCallContext context) => throw Unimplemented();
-
-    [global::System.Obsolete("Deprecated in the contract; sign-in is handled by Keycloak through /api/auth.")]
-    public override Task<ChangePasswordResponse> ChangePassword(ChangePasswordRequest request, ServerCallContext context) => throw Unimplemented();
-
-    [global::System.Obsolete("Deprecated in the contract; sign-in is handled by Keycloak through /api/auth.")]
-    public override Task<RequestPasswordResetResponse> RequestPasswordReset(RequestPasswordResetRequest request, ServerCallContext context) => throw Unimplemented();
-
-    [global::System.Obsolete("Deprecated in the contract; sign-in is handled by Keycloak through /api/auth.")]
-    public override Task<CompletePasswordResetResponse> CompletePasswordReset(CompletePasswordResetRequest request, ServerCallContext context) => throw Unimplemented();
-
-    [global::System.Obsolete("Deprecated in the contract; sign-in is handled by Keycloak through /api/auth.")]
-    public override Task<ActivateAccountResponse> ActivateAccount(ActivateAccountRequest request, ServerCallContext context) => throw Unimplemented();
-
     public override async Task<LogoutResponse> Logout(LogoutRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);

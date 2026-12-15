@@ -17,7 +17,7 @@ public sealed class SessionGrpcService(CallerAuthenticator auth, ISender sender,
         response.Sessions.AddRange(own.Sessions.Select(s => new Session
         {
             Id = s.Id.ToString(),
-            Kind = s.Kind == "native" ? SessionKind.Native : SessionKind.Browser,
+            Kind = s.Kind == "browser" ? SessionKind.Browser : SessionKind.Unspecified,
             CreatedAt = Conversions.ToTimestamp(s.CreatedAt),
             LastSeenAt = Conversions.ToTimestamp(s.LastSeenAt),
             IdleExpiresAt = Conversions.ToTimestamp(s.IdleExpiresAt),

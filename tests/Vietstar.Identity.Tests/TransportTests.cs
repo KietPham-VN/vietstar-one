@@ -1,3 +1,5 @@
+using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Npgsql;
 using Vietstar.Application;
@@ -12,7 +14,7 @@ namespace Vietstar.Identity.Tests;
 
 /// <summary>
 /// Ports of 213da57:crates/transport-grpc/tests/postgres/identity.rs. Sign-in now happens at Keycloak, so sessions are
-/// created directly; the password RPCs are deprecated and answer UNIMPLEMENTED.
+/// created directly; the password RPCs were removed from the contract.
 /// </summary>
 public sealed class TransportTests
 {
@@ -96,31 +98,27 @@ public sealed class TransportTests
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(web.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(h.Admin), cancellationToken: Ct)));
     }
 
-#pragma warning disable CS0612, CS0618 // the deprecated RPCs are exactly what is tested
     [Fact]
-    public async Task Credential_rpcs_are_deprecated_and_unimplemented()
+    public async Task Removed_credential_rpcs_are_unimplemented_and_native_sessions_are_not_in_the_contract()
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
+        Assert.Equal(["Logout", "LogoutAll", "GetCurrentUser"], AuthService.Descriptor.Methods.Select(static m => m.Name));
+        Assert.Equal([SessionKind.Unspecified, SessionKind.Browser], global::System.Enum.GetValues<SessionKind>());
+        // An old client calling a removed method gets UNIMPLEMENTED on either transport.
+        var marshaller = Marshallers.Create(static (Empty m) => m.ToByteArray(), Empty.Parser.ParseFrom);
         foreach (var channel in new[] { grpc.Web, grpc.Native })
         {
-            var auth = new AuthService.AuthServiceClient(channel);
             var headers = channel == grpc.Web ? Headers(("origin", h.Origin)) : Headers();
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.LoginAsync(new LoginRequest { Identifier = "root.admin", Password = "x" }, headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.NativeLoginAsync(new NativeLoginRequest { Identifier = "root.admin", Password = "x" }, headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.ChangePasswordAsync(new ChangePasswordRequest(), headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.RequestPasswordResetAsync(new RequestPasswordResetRequest(), headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.CompletePasswordResetAsync(new CompletePasswordResetRequest(), headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.ActivateAccountAsync(new ActivateAccountRequest(), headers, cancellationToken: Ct)));
+            foreach (var name in new[] { "Login", "NativeLogin", "ChangePassword", "RequestPasswordReset", "CompletePasswordReset", "ActivateAccount" })
+            {
+                var method = new Method<Empty, Empty>(
+                    MethodType.Unary, AuthService.Descriptor.FullName, name, marshaller, marshaller);
+                var call = channel.CreateCallInvoker().AsyncUnaryCall(method, null, new CallOptions(headers, cancellationToken: Ct), new Empty());
+                Assert.Equal(StatusCode.Unimplemented, await CodeAsync(call));
+            }
         }
-        var descriptor = AuthService.Descriptor;
-        foreach (var name in new[] { "Login", "NativeLogin", "ChangePassword", "RequestPasswordReset", "CompletePasswordReset", "ActivateAccount" })
-        {
-            Assert.True(descriptor.FindMethodByName(name).GetOptions().Deprecated, name);
-        }
-        Assert.False(descriptor.FindMethodByName("GetCurrentUser").GetOptions()?.Deprecated ?? false);
     }
-#pragma warning restore CS0612, CS0618
 
     [Fact]
     public async Task Local_disable_or_permission_change_takes_effect_on_the_next_request()
