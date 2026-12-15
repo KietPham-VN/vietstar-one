@@ -106,7 +106,7 @@ the credential pages (`/login` form, `/forgot-password`, `/reset-password`, `/ac
 | --- | --- | --- |
 | Strict templates, zoneless, AOT | `apps/web/tsconfig.json`; `W/app.config.ts` (`provideZonelessChangeDetection`) | covered |
 | Forms | Signal Forms for submitted forms (`W/shared/ui/signal-forms-zorro.spec.ts`); filters use `[ngModel]` | covered |
-| SSR and hydration | `ssr-smoke.ts`, `W/core/query.spec.ts`, `E2E/website-first-paint.spec.ts` | covered |
+| SSR and hydration | `ssr-smoke.ts`, `W/core/query/query.spec.ts`, `E2E/website-first-paint.spec.ts` | covered |
 | CSP compatibility | `E2E/content-security-policy.spec.ts` | covered |
 | Overlays, keyboard, focus | `W/shared/ui/confirm-dialog.spec.ts`, `skip-link.spec.ts`; `E2E/design-system.spec.ts`, `site-header.spec.ts` | covered |
 | Accessibility | axe WCAG 2.1 A/AA on every `check()` (`E2E/a11y.ts`) | covered |
@@ -121,4 +121,5 @@ the credential pages (`/login` form, `/forgot-password`, `/reset-password`, `/ac
 ## 6. Open items
 
 - Backup and restore (scenario 29) is an operator command with recorded runs, not a CI test.
-- The CI end-to-end job runs the React app against the Rust stack until the legacy removal, then the Angular suite.
+- The CI end-to-end job (`web-e2e`) runs the Angular Playwright suite, axe checks included, against a candidate stack
+  built from the commit under test.
