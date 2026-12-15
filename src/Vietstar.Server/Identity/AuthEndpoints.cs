@@ -125,7 +125,7 @@ internal static partial class AuthEndpoints
         AuthenticatedSession? session;
         try
         {
-            session = token is null ? null : await sessions.FindForSignOutAsync(token, SessionKind.Browser, http.RequestAborted).ConfigureAwait(false);
+            session = token is null ? null : await sessions.FindForSignOutAsync(token, http.RequestAborted).ConfigureAwait(false);
         }
         catch (VietstarException error) when (error.Code == ErrorCode.Infrastructure)
         {
@@ -189,7 +189,7 @@ internal static partial class AuthEndpoints
         }
         try
         {
-            return await sessions.AuthenticateAsync(token, SessionKind.Browser, ClientOf(http, web), http.RequestAborted).ConfigureAwait(false);
+            return await sessions.AuthenticateAsync(token, ClientOf(http, web), http.RequestAborted).ConfigureAwait(false);
         }
         catch (VietstarException)
         {

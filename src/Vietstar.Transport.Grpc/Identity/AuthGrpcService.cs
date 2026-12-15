@@ -8,7 +8,7 @@ using Vietstar.Identity.V1;
 namespace Vietstar.Transport.Grpc.Identity;
 
 /// <summary>
-/// Session-level authentication RPCs. Credentials are handled by Keycloak through the <c>/api/auth/*</c>
+/// Session-level RPCs of the browser session. Credentials are handled by Keycloak through the <c>/api/auth/*</c>
 /// endpoints, so the password RPCs (deprecated in the contract) answer UNIMPLEMENTED.
 /// </summary>
 public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Execution execution, WebSecurity web, SessionOptions sessions)
@@ -36,23 +36,17 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Ex
 
     public override async Task<LogoutResponse> Logout(LogoutRequest request, ServerCallContext context)
     {
-        var caller = await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
+        await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
         await sender.Send(new Logout(All: false), execution.Token).ConfigureAwait(false);
-        if (caller.Transport == TransportKind.Web)
-        {
-            IdentityProto.SetCookie(context, web.ClearCookie());
-        }
+        IdentityProto.SetCookie(context, web.ClearCookie());
         return new LogoutResponse();
     }
 
     public override async Task<LogoutAllResponse> LogoutAll(LogoutAllRequest request, ServerCallContext context)
     {
-        var caller = await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
+        await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
         var revoked = await sender.Send(new Logout(All: true), execution.Token).ConfigureAwait(false);
-        if (caller.Transport == TransportKind.Web)
-        {
-            IdentityProto.SetCookie(context, web.ClearCookie());
-        }
+        IdentityProto.SetCookie(context, web.ClearCookie());
         return new LogoutAllResponse { RevokedSessions = revoked };
     }
 
@@ -64,7 +58,7 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Ex
         var response = new GetCurrentUserResponse
         {
             User = IdentityProto.User(current.User),
-            CsrfToken = caller.Transport == TransportKind.Web ? caller.Token.CsrfToken() : string.Empty,
+            CsrfToken = caller.Token.CsrfToken(),
             Session = new SessionLifetime
             {
                 IdleTimeout = Conversions.ToDuration(sessions.IdleTimeout),

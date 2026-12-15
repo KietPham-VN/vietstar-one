@@ -17,8 +17,8 @@ public interface IIdentityProviderSessions
 }
 
 /// <summary>
-/// Resolves a presented session token (legacy <c>session::authenticate</c>): a live, unexpired session of this
-/// kind whose user is active. The idle deadline, last-seen time and client details are written at most once
+/// Resolves a presented session token (legacy <c>session::authenticate</c>): a live, unexpired browser session
+/// whose user is active. The idle deadline, last-seen time and client details are written at most once
 /// per touch interval. Runs on its own connection outside the request pipeline, so nothing it does depends on
 /// or changes the request's operation context.
 /// </summary>
@@ -30,17 +30,17 @@ internal sealed class SessionAuthenticator(NpgsqlDataSource dataSource, SessionO
             SELECT s.id, s.user_id, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at
             FROM identity_sessions s
             JOIN identity_users u ON u.id = s.user_id AND u.status = 'active'
-            WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL
+            WHERE s.token_hash = $1 AND s.kind = 'browser' AND s.revoked_at IS NULL
               AND s.idle_expires_at > clock_timestamp()
               AND s.absolute_expires_at > clock_timestamp()
         ), touched AS (
             UPDATE identity_sessions s
             SET last_seen_at = clock_timestamp(),
-                idle_expires_at = LEAST(clock_timestamp() + $3 * INTERVAL '1 millisecond', s.absolute_expires_at),
-                user_agent = $5,
-                client_ip = $6
+                idle_expires_at = LEAST(clock_timestamp() + $2 * INTERVAL '1 millisecond', s.absolute_expires_at),
+                user_agent = $4,
+                client_ip = $5
             FROM live
-            WHERE s.id = live.id AND live.last_seen_at < clock_timestamp() - $4 * INTERVAL '1 millisecond'
+            WHERE s.id = live.id AND live.last_seen_at < clock_timestamp() - $3 * INTERVAL '1 millisecond'
             RETURNING s.id, s.idle_expires_at
         )
         SELECT live.id, live.user_id, COALESCE(touched.idle_expires_at, live.idle_expires_at), live.absolute_expires_at,
@@ -54,12 +54,12 @@ internal sealed class SessionAuthenticator(NpgsqlDataSource dataSource, SessionO
         SELECT s.id, s.user_id, s.idle_expires_at, s.absolute_expires_at
         FROM identity_sessions s
         JOIN identity_users u ON u.id = s.user_id AND u.status = 'active'
-        WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL
+        WHERE s.token_hash = $1 AND s.kind = 'browser' AND s.revoked_at IS NULL
           AND s.idle_expires_at > clock_timestamp()
           AND s.absolute_expires_at > clock_timestamp()
         """;
 
-    public async Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, SessionKind kind, ClientInfo client, CancellationToken cancellationToken)
+    public async Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, ClientInfo client, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(client);
@@ -68,7 +68,7 @@ internal sealed class SessionAuthenticator(NpgsqlDataSource dataSource, SessionO
         try
         {
             await using var command = dataSource.CreateCommand(Sql);
-            command.With(token.Digest()).With(SessionStore.Code(kind))
+            command.With(token.Digest())
                 .With((long)options.IdleTimeout.TotalMilliseconds).With((long)options.TouchInterval.TotalMilliseconds)
                 .With(new string(client.UserAgent.EnumerateRunes().Take(256).SelectMany(static r => r.ToString()).ToArray()))
                 .With(client.Address, NpgsqlDbType.Inet);
@@ -101,13 +101,13 @@ internal sealed class SessionAuthenticator(NpgsqlDataSource dataSource, SessionO
         return session;
     }
 
-    public async Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, SessionKind kind, CancellationToken cancellationToken)
+    public async Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(token);
         try
         {
             await using var command = dataSource.CreateCommand(SignOutSql);
-            command.With(token.Digest()).With(SessionStore.Code(kind));
+            command.With(token.Digest());
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {

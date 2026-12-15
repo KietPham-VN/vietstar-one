@@ -1,7 +1,6 @@
 using System.Net;
 using Grpc.Core;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Primitives;
 using Vietstar.Application;
 using Vietstar.Identity.Sessions;
 using Vietstar.SharedKernel;
@@ -17,13 +16,14 @@ public enum Csrf
 }
 
 /// <summary>An authenticated caller. The token is needed by session RPCs (CSRF token, sign-out).</summary>
-public sealed record Caller(OperationContext Context, TransportKind Transport, SecretToken Token, ClientInfo Client, AuthenticatedSession Session);
+public sealed record Caller(OperationContext Context, SecretToken Token, ClientInfo Client, AuthenticatedSession Session);
 
 /// <summary>
-/// Authenticates every RPC and establishes the request's <see cref="OperationContext"/>: session cookies over
-/// gRPC-Web only, bearer tokens over native gRPC only, never both. Cookie calls must come from a trusted Origin
-/// and carry the session's CSRF token unless exempt. Every failure is UNAUTHENTICATED except an untrusted
-/// Origin or a missing CSRF token, which are PERMISSION_DENIED (legacy semantics).
+/// Authenticates every RPC and establishes the request's <see cref="OperationContext"/>. The only credential is the
+/// browser session cookie over gRPC-Web: native gRPC serves anonymous calls only, and an Authorization header is
+/// never accepted. Cookie calls must come from a trusted Origin and carry the session's CSRF token unless exempt.
+/// Every failure is UNAUTHENTICATED except an untrusted Origin or a missing CSRF token, which are PERMISSION_DENIED
+/// (legacy semantics).
 /// </summary>
 public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator sessions, RequestContext requestContext)
 {
@@ -42,37 +42,21 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
     public async Task<Caller> ResolveAsync(HttpContext http, Csrf csrf, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(http);
-        var transport = TransportOf(http);
-        var bearer = Bearer(http.Request.Headers);
-        var cookiePresent = HasAnySessionCookie(http.Request.Headers);
-        string? raw;
-        SessionKind kind;
-        switch (transport, bearer, cookiePresent)
+        if (TransportOf(http) != TransportKind.Web || HasAuthorization(http.Request.Headers) || !HasAnySessionCookie(http.Request.Headers))
         {
-            case (_, not null, true):
-                throw Fail(ErrorCode.Unauthenticated);
-            case (TransportKind.Web, null, true):
-                RequireTrustedOrigin(http);
-                raw = Cookie(http.Request.Headers);
-                kind = SessionKind.Browser;
-                break;
-            case (TransportKind.Native, not null, false):
-                raw = bearer;
-                kind = SessionKind.Native;
-                break;
-            default:
-                throw Fail(ErrorCode.Unauthenticated);
+            throw Fail(ErrorCode.Unauthenticated);
         }
-        var token = SecretToken.Parse(raw) ?? throw Fail(ErrorCode.Unauthenticated);
-        if (kind == SessionKind.Browser && csrf == Csrf.Required && !token.CsrfMatches(http.Request.Headers[WebSecurity.CsrfHeader].FirstOrDefault()))
+        RequireTrustedOrigin(http);
+        var token = SecretToken.Parse(Cookie(http.Request.Headers)) ?? throw Fail(ErrorCode.Unauthenticated);
+        if (csrf == Csrf.Required && !token.CsrfMatches(http.Request.Headers[WebSecurity.CsrfHeader].FirstOrDefault()))
         {
             throw Fail(ErrorCode.PermissionDenied);
         }
         var client = Client(http);
-        var session = await sessions.AuthenticateAsync(token, kind, client, cancellationToken).ConfigureAwait(false)
+        var session = await sessions.AuthenticateAsync(token, client, cancellationToken).ConfigureAwait(false)
             ?? throw Fail(ErrorCode.Unauthenticated);
         var context = NewContext(http, Actor.Principal(session.UserId)).WithSession(session.SessionId);
-        return new Caller(context, transport, token, client, session);
+        return new Caller(context, token, client, session);
     }
 
     /// <summary>For public calls. Browser calls must still come from a trusted Origin; native calls may not carry cookies.</summary>
@@ -83,7 +67,7 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
         var transport = TransportOf(http);
         if (transport == TransportKind.Web)
         {
-            if (Bearer(http.Request.Headers) is not null)
+            if (HasAuthorization(http.Request.Headers))
             {
                 throw Fail(ErrorCode.Unauthenticated);
             }
@@ -115,7 +99,7 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
         {
             return null;
         }
-        var session = await sessions.AuthenticateAsync(token, SessionKind.Browser, Client(http), http.RequestAborted).ConfigureAwait(false);
+        var session = await sessions.AuthenticateAsync(token, Client(http), http.RequestAborted).ConfigureAwait(false);
         if (session is null)
         {
             return null;
@@ -163,19 +147,8 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
             .Where(pair => pair.Length > name.Length && pair[name.Length] == '=' && pair.StartsWith(name, StringComparison.Ordinal))
             .Select(pair => pair[(name.Length + 1)..]);
 
-    internal static string? Bearer(IHeaderDictionary headers)
-    {
-        StringValues values = headers.Authorization;
-        if (values.Count == 0)
-        {
-            return null;
-        }
-        if (values.Count > 1 || values[0] is not { } value || !value.StartsWith("Bearer ", StringComparison.Ordinal))
-        {
-            throw Fail(ErrorCode.Unauthenticated);
-        }
-        return value["Bearer ".Length..].Trim();
-    }
+    /// <summary>Any Authorization header: no bearer or other header credential is accepted, so it is refused, never ignored.</summary>
+    private static bool HasAuthorization(IHeaderDictionary headers) => headers.Authorization.Count > 0;
 
     private static TransportKind TransportOf(HttpContext http) =>
         // Requests that bypassed the marker are treated as native.

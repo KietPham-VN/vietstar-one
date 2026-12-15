@@ -5,7 +5,6 @@ using Vietstar.Catalog.Domain;
 using Vietstar.Catalog.Features.GetMediaAccess;
 using Vietstar.Catalog.Media;
 using Vietstar.Catalog.Tests.Support;
-using Vietstar.Identity.Sessions;
 using Vietstar.SharedKernel;
 using Vietstar.Transport.Grpc;
 
@@ -93,7 +92,7 @@ public sealed class MediaEndpointTests
         var image = draft.Images[0].Id;
         var reader = await host.StaffAsync("catalog.reader", CatalogPermissions.ProductsRead);
         var nobody = await host.StaffAsync("no.access");
-        string Browser(Actor actor) => host.Sessions.Issue(actor.PrincipalIdOrNull!.Value, SessionKind.Browser).Value;
+        string Browser(Actor actor) => host.Sessions.Issue(actor.PrincipalIdOrNull!.Value).Value;
 
         // Unknown and hidden images look the same.
         foreach (var request in new[]
@@ -101,7 +100,6 @@ public sealed class MediaEndpointTests
             Get(image, "display"),
             Get(image, "display", cookie: Browser(nobody)),
             Get(image, "display", cookie: "not-a-session-token"),
-            Get(image, "display", cookie: host.Sessions.Issue(reader.PrincipalIdOrNull!.Value, SessionKind.Native).Value),
             Get(UuidV7.New(), "display", cookie: Browser(reader)),
         })
         {

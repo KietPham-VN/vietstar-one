@@ -2,7 +2,6 @@ using Grpc.Core;
 using Npgsql;
 using Vietstar.Application;
 using Vietstar.Identity.Domain;
-using SessionKind = Vietstar.Identity.Sessions.SessionKind;
 using UserStatus = Vietstar.Identity.Domain.UserStatus;
 using Vietstar.Identity.Tests.Harness;
 using Vietstar.Identity.V1;
@@ -58,7 +57,8 @@ public sealed class TransportTests
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(sessions.ListSessionsAsync(new ListSessionsRequest(), both, cancellationToken: Ct)));
         var native = new AuthService.AuthServiceClient(grpc.Native);
         // A browser session cannot be replayed as a bearer token.
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(native.GetCurrentUserAsync(new GetCurrentUserRequest(), Bearer(h.Admin), cancellationToken: Ct)));
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(native.GetCurrentUserAsync(
+            new GetCurrentUserRequest(), Headers(("authorization", $"Bearer {h.Admin.Token.Value}")), cancellationToken: Ct)));
 
         // Logout clears the cookie and ends the session.
         var logoutCall = auth.LogoutAsync(new LogoutRequest(), grpc.Browser(h.Admin), cancellationToken: Ct);
@@ -69,33 +69,31 @@ public sealed class TransportTests
     }
 
     [Fact]
-    public async Task Native_sessions_accept_bearer_tokens_only()
+    public async Task Native_grpc_accepts_no_session_credentials()
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
-        var native = await h.SignInAsync(h.Admin.Id, "root.admin", SessionKind.Native, Ct);
         var auth = new AuthService.AuthServiceClient(grpc.Native);
-        Assert.Equal(43, native.Token.Value.Length);
-        var current = await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), Bearer(native), cancellationToken: Ct);
-        Assert.Empty(current.CsrfToken);
-        Assert.NotEmpty(current.Permissions);
-        var users = await new UserService.UserServiceClient(grpc.Native).ListUsersAsync(new ListUsersRequest(), Bearer(native), cancellationToken: Ct);
-        Assert.Single(users.Users);
-        var cookie = $"__Host-vietstar_session={native.Token.Value}";
+        var cookie = $"__Host-vietstar_session={h.Admin.Token.Value}";
+        // Native gRPC serves anonymous calls only: no bearer token, cookie or other header authenticates there.
         foreach (var headers in new[]
         {
             Headers(),
             Headers(("cookie", cookie)),
-            Headers(("cookie", cookie), ("authorization", $"Bearer {native.Token.Value}")),
+            Headers(("authorization", $"Bearer {h.Admin.Token.Value}")),
+            Headers(("cookie", cookie), ("authorization", $"Bearer {h.Admin.Token.Value}")),
             Headers(("authorization", "Basic cm9vdDpwYXNzd29yZA==")),
-            Headers(("authorization", "Bearer not-a-token")),
         })
         {
             Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), headers, cancellationToken: Ct)));
         }
-        // Bearer tokens are refused on gRPC-Web.
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Web).GetCurrentUserAsync(
-            new GetCurrentUserRequest(), Headers(("origin", h.Origin), ("authorization", $"Bearer {native.Token.Value}")), cancellationToken: Ct)));
+        // Bearer tokens are refused on gRPC-Web too.
+        var web = new AuthService.AuthServiceClient(grpc.Web);
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(web.GetCurrentUserAsync(
+            new GetCurrentUserRequest(), Headers(("origin", h.Origin), ("authorization", $"Bearer {h.Admin.Token.Value}")), cancellationToken: Ct)));
+        // A native session left by the retired Rust release is not accepted as a cookie either.
+        await h.ExecuteAsync("UPDATE identity_sessions SET kind = 'native' WHERE id = $1", Ct, h.Admin.SessionId);
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(web.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(h.Admin), cancellationToken: Ct)));
     }
 
 #pragma warning disable CS0612, CS0618 // the deprecated RPCs are exactly what is tested
@@ -151,8 +149,8 @@ public sealed class TransportTests
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
         var dana = await h.UserAsync("dana.tran", cancellationToken: Ct);
-        var danaPhone = await h.SignInAsync(dana.Id, dana.Username, SessionKind.Native, Ct);
-        var danaLaptop = await h.SignInAsync(dana.Id, dana.Username, SessionKind.Browser, Ct);
+        var danaPhone = await h.SignInAsync(dana.Id, dana.Username, Ct);
+        var danaLaptop = await h.SignInAsync(dana.Id, dana.Username, Ct);
         var evan = await h.UserAsync("evan.le", cancellationToken: Ct);
 
         var call = new AuthService.AuthServiceClient(grpc.Web).LogoutAllAsync(new LogoutAllRequest(), grpc.Browser(dana), cancellationToken: Ct);
@@ -161,21 +159,13 @@ public sealed class TransportTests
         Assert.Equal(3, await h.ScalarAsync<long>(
             "SELECT count(*) FROM identity_sessions WHERE user_id = $1 AND revoked_at IS NOT NULL AND revoked_reason = 'logout_all'", Ct, dana.Id));
         var auth = new AuthService.AuthServiceClient(grpc.Web);
-        foreach (var ended in new[] { dana, danaLaptop })
+        foreach (var ended in new[] { dana, danaPhone, danaLaptop })
         {
             Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(ended), cancellationToken: Ct)));
         }
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Native).GetCurrentUserAsync(
-            new GetCurrentUserRequest(), Bearer(danaPhone), cancellationToken: Ct)));
         // Other people's sessions are untouched.
         Assert.Equal("evan.le", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(evan), cancellationToken: Ct)).User.Username);
         Assert.Equal("root.admin", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(h.Admin), cancellationToken: Ct)).User.Username);
-        // Over native gRPC there is no cookie to clear; the call still needs a live session.
-        var native = await h.SignInAsync(evan.Id, evan.Username, SessionKind.Native, Ct);
-        var nativeCall = new AuthService.AuthServiceClient(grpc.Native).LogoutAllAsync(new LogoutAllRequest(), Bearer(native), cancellationToken: Ct);
-        Assert.Equal(2, (await nativeCall).RevokedSessions);
-        Assert.Null((await nativeCall.ResponseHeadersAsync).GetValue("set-cookie"));
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Native).LogoutAllAsync(new LogoutAllRequest(), Bearer(native), cancellationToken: Ct)));
         Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(auth.LogoutAllAsync(new LogoutAllRequest(),
             Headers(("origin", h.Origin), ("cookie", $"__Host-vietstar_session={h.Admin.Token.Value}")), cancellationToken: Ct)));
     }
