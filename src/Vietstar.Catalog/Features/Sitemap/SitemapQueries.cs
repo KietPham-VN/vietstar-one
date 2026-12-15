@@ -38,14 +38,12 @@ internal sealed class GetPublishedSummaryHandler(DatabaseSession session) : IQue
 {
     public async ValueTask<PublishedSummary> Handle(GetPublishedSummary query, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql(
-            """
-            SELECT count(*), COALESCE(array_agg(DISTINCT category ORDER BY category), '{}')
-            FROM catalog_products WHERE status = 'published'
-            """);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        return new PublishedSummary(reader.GetInt64(0), reader.GetFieldValue<string[]>(1));
+        // Both reads run in the query's REPEATABLE READ snapshot, so they agree.
+        var published = session.Db<CatalogDbContext>().Set<ProductRow>().Where(p => p.Status == "published");
+        var count = await published.LongCountAsync(cancellationToken).ConfigureAwait(false);
+        var categories = await published.Select(p => p.Category).Distinct().OrderBy(c => c)
+            .ToArrayAsync(cancellationToken).ConfigureAwait(false);
+        return new PublishedSummary(count, categories);
     }
 }
 
