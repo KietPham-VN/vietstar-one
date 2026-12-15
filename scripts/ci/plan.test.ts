@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { jobsToRun, parseNameStatus, plan, summary, touchedPaths, type Change } from './plan'
-import { JOB_IDS, ruleFor } from './rules'
+import { JOB_IDS, NEEDS, RULES, ruleFor } from './rules'
 
 const modified = (...paths: string[]): Change[] => paths.map((path) => ({ status: 'M', path }))
 const pr = (changes: Change[] | null) => jobsToRun(plan({ event: 'pull_request', ref: 'refs/pull/1/merge', changes }))
@@ -48,6 +48,8 @@ describe('classification', () => {
     ['.github/workflows/ci.yml', 'ci'],
     ['.github/workflows/web.yml', 'ci'],
     ['.github/workflows/web-e2e.yml', 'ci'],
+    ['.github/workflows/images.yml', 'ci'],
+    ['.github/workflows/image-scan.yml', 'ci'],
     ['scripts/ci/rules.ts', 'ci'],
     ['.github/workflows/release.yml', 'workflows'],
     ['scripts/fitness/size.ts', 'architecture'],
@@ -74,14 +76,14 @@ describe('pull request decisions', () => {
 
   test('frontend only does not run the backend checks', () => {
     const jobs = pr(modified('apps/web/src/app/app.routes.ts'))
-    expect(jobs).toEqual(['architecture', 'web', 'web-e2e'])
+    expect(jobs).toEqual(['architecture', 'web', 'images', 'image-scan', 'web-e2e'])
     expect(jobs).not.toContain('dotnet')
     expect(jobs).not.toContain('supply-chain')
   })
 
   test('backend only does not run the frontend checks', () => {
     const jobs = pr(modified('src/Vietstar.Catalog/CatalogModule.cs'))
-    expect(jobs).toEqual(['architecture', 'dotnet', 'web-e2e'])
+    expect(jobs).toEqual(['architecture', 'dotnet', 'images', 'image-scan', 'web-e2e'])
     expect(jobs).not.toContain('web')
   })
 
@@ -90,22 +92,22 @@ describe('pull request decisions', () => {
   })
 
   test('shared dependencies run every affected component', () => {
-    expect(pr(modified('Directory.Packages.props'))).toEqual(['architecture', 'dotnet', 'supply-chain', 'web-e2e'])
-    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'web', 'contracts', 'web-e2e'])
+    expect(pr(modified('Directory.Packages.props'))).toEqual(['architecture', 'dotnet', 'supply-chain', 'images', 'image-scan', 'web-e2e'])
+    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'web', 'contracts', 'images', 'image-scan', 'web-e2e'])
     expect(pr(modified('mise.toml'))).toEqual([...JOB_IDS])
   })
 
   test('contracts run the C# and TypeScript sides', () => {
-    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'dotnet', 'web', 'contracts', 'web-e2e'])
+    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'dotnet', 'web', 'contracts', 'images', 'image-scan', 'web-e2e'])
   })
 
   test('migrations run the database, integration, browser and restore checks', () => {
-    expect(pr(modified('src/Vietstar.Migrations/SchemaMigrator.cs'))).toEqual(['architecture', 'dotnet', 'web-e2e', 'infrastructure'])
+    expect(pr(modified('src/Vietstar.Migrations/SchemaMigrator.cs'))).toEqual(['architecture', 'dotnet', 'images', 'image-scan', 'web-e2e', 'infrastructure'])
   })
 
   test('the Keycloak theme and the realm reach the browser suite', () => {
-    expect(pr(modified('apps/keycloak-theme/src/login/KcPage.ts'))).toEqual(['architecture', 'keycloak-theme', 'web-e2e'])
-    expect(pr(modified('infra/keycloak/realm/vietstar.json'))).toEqual(['architecture', 'dotnet', 'web-e2e', 'infrastructure'])
+    expect(pr(modified('apps/keycloak-theme/src/login/KcPage.ts'))).toEqual(['architecture', 'keycloak-theme', 'images', 'image-scan', 'web-e2e'])
+    expect(pr(modified('infra/keycloak/realm/vietstar.json'))).toEqual(['architecture', 'dotnet', 'images', 'image-scan', 'web-e2e', 'infrastructure'])
   })
 
   test('operator scripts run the Linux and Windows infrastructure checks', () => {
@@ -113,7 +115,7 @@ describe('pull request decisions', () => {
   })
 
   test('the candidate stack scripts also run the browser suite', () => {
-    expect(pr(modified('infra/scripts/candidate.ps1'))).toEqual(['architecture', 'web-e2e', 'infrastructure', 'windows-scripts'])
+    expect(pr(modified('infra/scripts/candidate.ps1'))).toEqual(['architecture', 'images', 'image-scan', 'web-e2e', 'infrastructure', 'windows-scripts'])
   })
 
   test('cross-component changes run the union of their checks', () => {
@@ -122,6 +124,8 @@ describe('pull request decisions', () => {
       'docs',
       'dotnet',
       'web',
+      'images',
+      'image-scan',
       'web-e2e',
     ])
   })
@@ -145,12 +149,19 @@ describe('pull request decisions', () => {
   })
 
   test('a deleted file is classified by its path', () => {
-    expect(pr([{ status: 'D', path: 'src/Vietstar.Outbox/Retention.cs' }])).toEqual(['architecture', 'dotnet', 'web-e2e'])
+    expect(pr([{ status: 'D', path: 'src/Vietstar.Outbox/Retention.cs' }])).toEqual(['architecture', 'dotnet', 'images', 'image-scan', 'web-e2e'])
   })
 
   test('a renamed file counts for both its old and its new component', () => {
     const jobs = pr([{ status: 'R', from: 'docs/notes.md', path: 'apps/web/src/notes.ts' }])
-    expect(jobs).toEqual(['architecture', 'docs', 'web', 'web-e2e'])
+    expect(jobs).toEqual(['architecture', 'docs', 'web', 'images', 'image-scan', 'web-e2e'])
+  })
+
+  test('every job that runs on built images comes with the images job, and every image built is scanned', () => {
+    for (const rule of RULES) {
+      for (const job of rule.jobs) for (const needed of NEEDS[job] ?? []) expect(rule.jobs).toContain(needed)
+      if (rule.jobs.includes('images')) expect(rule.jobs).toContain('image-scan')
+    }
   })
 
   test('no changed files run no jobs', () => {

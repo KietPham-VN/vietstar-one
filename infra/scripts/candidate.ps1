@@ -27,7 +27,10 @@ param(
     # restore-verify: restore into another local PostgreSQL image (an upgrade candidate) instead of the pinned one.
     [string] $PostgresImage,
     # remove: required; deletes the candidate's containers, volumes, network and state.
-    [switch] $Confirm
+    [switch] $Confirm,
+    # build: use the images vietstar-{backend,web,keycloak}:ci that CI's images job built from this commit and
+    # web-e2e loaded, instead of building them again.
+    [switch] $Prebuilt
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -225,6 +228,11 @@ function Invoke-Build {
     $tag = if ($dirty) { "local-$commit-dirty" } else { "local-$commit" }
     $images = [ordered] @{}
     foreach ($name in 'backend', 'web', 'keycloak') {
+        if ($Prebuilt) {
+            $images[$name] = "vietstar-${name}:ci"
+            Invoke-Checked docker @('image', 'inspect', '--format', '{{.Id}}', $images[$name]) | Out-Null
+            continue
+        }
         $reference = "vietstar-candidate-${name}:$tag"
         Write-Host "Building $reference ..."
         Invoke-Checked docker @('build', '-f', (Join-Path $root "docker/$name.Dockerfile"), '-t', $reference,

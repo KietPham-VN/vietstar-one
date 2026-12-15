@@ -12,6 +12,8 @@ export const JOB_IDS = [
   'web',
   'supply-chain',
   'contracts',
+  'images',
+  'image-scan',
   'web-e2e',
   'infrastructure',
   'windows-scripts',
@@ -26,6 +28,16 @@ export const ALL: readonly Job[] = JOB_IDS
  * manual and scheduled full runs still include it.
  */
 export const NOT_FORCED_ON_MAIN: readonly Job[] = ['windows-scripts']
+
+/**
+ * Jobs that use another job's output besides the change detection (ci.yml
+ * `needs`): web-e2e and image-scan take the images the images job built.
+ * Every rule that plans a job also plans what it needs (plan.test.ts checks).
+ */
+export const NEEDS: Partial<Record<Job, readonly Job[]>> = { 'web-e2e': ['images'], 'image-scan': ['images'] }
+
+/** The images of this commit: built once, scanned, and run by the browser suite. */
+const IMAGES: readonly Job[] = ['images', 'image-scan', 'web-e2e']
 
 export type Category =
   | 'ci'
@@ -68,6 +80,8 @@ export const RULES: Rule[] = [
       '.github/workflows/keycloak-theme.yml',
       '.github/workflows/web.yml',
       '.github/workflows/web-e2e.yml',
+      '.github/workflows/images.yml',
+      '.github/workflows/image-scan.yml',
       'scripts/ci/**',
     ],
     jobs: ALL,
@@ -88,43 +102,43 @@ export const RULES: Rule[] = [
   {
     category: 'database',
     patterns: ['src/Vietstar.Migrations/**'],
-    jobs: ['architecture', 'dotnet', 'web-e2e', 'infrastructure'],
+    jobs: ['architecture', 'dotnet', ...IMAGES, 'infrastructure'],
     why: 'migrations run in the PostgreSQL tests, on the candidate stack (web-e2e) and in the backup restore check (infrastructure)',
   },
   {
     category: 'dotnet-dependencies',
     patterns: ['Directory.Packages.props', '**/packages.lock.json', 'global.json', '.config/dotnet-tools.json'],
-    jobs: ['architecture', 'dotnet', 'supply-chain', 'web-e2e'],
+    jobs: ['architecture', 'dotnet', 'supply-chain', ...IMAGES],
     why: 'the NuGet dependency graph and the SDK change every .NET build, the advisory check and the backend image',
   },
   {
     category: 'keycloak-theme',
     patterns: ['apps/keycloak-theme/**', 'docker/keycloak.Dockerfile', 'docker/keycloak.Dockerfile.dockerignore'],
-    jobs: ['architecture', 'keycloak-theme', 'web-e2e'],
+    jobs: ['architecture', 'keycloak-theme', ...IMAGES],
     why: 'the Keycloak theme is a standalone Angular project packaged into the Keycloak image the browser suite signs in on',
   },
   {
     category: 'design-tokens',
     patterns: ['packages/design-tokens/**'],
-    jobs: ['architecture', 'web', 'keycloak-theme', 'web-e2e'],
+    jobs: ['architecture', 'web', 'keycloak-theme', ...IMAGES],
     why: 'the shared design tokens style the frontend and the Keycloak theme',
   },
   {
     category: 'web-dependencies',
     patterns: ['package.json', 'bun.lock', 'vite.config.ts', '**/package.json', 'tsconfig*.json'],
-    jobs: ['architecture', 'contracts', 'web', 'web-e2e'],
+    jobs: ['architecture', 'contracts', 'web', ...IMAGES],
     why: 'the Bun workspace is installed by the web, contracts and browser jobs and built into the web image',
   },
   {
     category: 'contracts',
     patterns: ['contracts/**', 'buf.yaml', 'buf.gen.yaml', 'buf.lock', 'packages/api-client/**'],
-    jobs: ['architecture', 'contracts', 'dotnet', 'web', 'web-e2e'],
+    jobs: ['architecture', 'contracts', 'dotnet', 'web', ...IMAGES],
     why: 'the Protobuf contracts generate the C# services and the TypeScript client',
   },
   {
     category: 'frontend',
     patterns: ['apps/web/**', 'docker/web.Dockerfile', 'docker/web.Dockerfile.dockerignore'],
-    jobs: ['architecture', 'web', 'web-e2e'],
+    jobs: ['architecture', 'web', ...IMAGES],
     why: 'the Angular frontend is linted, tested, built with its bundle budget, packaged into the web image and exercised in the browser suite',
   },
   {
@@ -144,7 +158,7 @@ export const RULES: Rule[] = [
       'docker/backend.Dockerfile',
       'docker/backend.Dockerfile.dockerignore',
     ],
-    jobs: ['architecture', 'dotnet', 'web-e2e'],
+    jobs: ['architecture', 'dotnet', ...IMAGES],
     why: 'the .NET server, worker and admin tool are built and tested directly and serve the browser suite',
   },
   {
@@ -156,13 +170,13 @@ export const RULES: Rule[] = [
   {
     category: 'test-services',
     patterns: ['infra/config/garage/**', 'infra/config/images.json'],
-    jobs: ['architecture', 'infrastructure', 'web-e2e'],
+    jobs: ['architecture', 'infrastructure', ...IMAGES],
     why: 'the local and candidate stacks start Garage from this configuration and pin the same images',
   },
   {
     category: 'identity-realm',
     patterns: ['infra/keycloak/**'],
-    jobs: ['architecture', 'dotnet', 'infrastructure', 'web-e2e'],
+    jobs: ['architecture', 'dotnet', 'infrastructure', ...IMAGES],
     why: 'the realm as code is imported by the identity tests and by the candidate stack',
   },
   {
@@ -176,7 +190,7 @@ export const RULES: Rule[] = [
       'infra/terraform/modules/**',
       'infra/config/caddy/Caddyfile.candidate*',
     ],
-    jobs: ['architecture', 'infrastructure', 'windows-scripts', 'web-e2e'],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', ...IMAGES],
     why: 'the browser suite runs on the candidate stack these scripts, modules and edge configuration provision',
   },
   {

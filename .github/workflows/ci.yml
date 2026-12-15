@@ -167,8 +167,21 @@ jobs:
       - name: No new generated files
         run: test -z "$(git status --porcelain -- packages/api-client/src/gen)"
 
-  web-e2e:
+  images:
     needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'images')
+    # The backend, web and Keycloak images of this commit, built once and
+    # passed on as artifacts (reusable workflow).
+    uses: ./.github/workflows/images.yml
+
+  image-scan:
+    needs: [changes, images]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'image-scan')
+    # Grype and SPDX for those images, beside the browser suite (reusable workflow).
+    uses: ./.github/workflows/image-scan.yml
+
+  web-e2e:
+    needs: [changes, images]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'web-e2e')
     # Playwright, axe and design-system checks against the backend, web and
     # Keycloak images of this commit on the candidate stack (reusable workflow).
@@ -278,7 +291,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, contracts, web-e2e, infrastructure, windows-scripts]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, contracts, images, image-scan, web-e2e, infrastructure, windows-scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
