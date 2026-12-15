@@ -1,7 +1,8 @@
 # Post-migration findings register
 
 Audit of `main` at `e2d9353` (2026-12-15) against the Rust/React baseline `213da57`. Read-only: nothing in this
-register has been fixed. Companion documents: `post-migration-codebase-audit.md` (the full audit),
+register had been fixed when it was written. Remediation is recorded afterwards as a **Status** line in each finding
+(batches of `post-migration-simplification-plan.md`); the evidence above each line is the audit's, unchanged. Companion documents: `post-migration-codebase-audit.md` (the full audit),
 `post-migration-architecture.md`, `post-migration-simplification-plan.md`, `post-migration-source-metrics.json`.
 
 Severity: **P0** security, data integrity or fundamental correctness failure; **P1** architectural violation, major
@@ -83,6 +84,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** an explicit sign-out can be silently ineffective. That matters on a shared or stolen device: anyone holding the cookie value keeps a working session after the owner signed out. It needs an IdP outage at sign-out time and access to the cookie, so it is not P0. The legacy Rust logout always revoked, so this is a **security regression** in a narrow case. The owner may raise it to P0.
 - **Recommendation:** for logout, look the session up by `SHA-256(token)` without refresh, CSRF and Origin still checked, and revoke it with the `Logout` command under the session's principal. Add a test with Keycloak stopped.
 - **Effort:** S. **Risk:** low. **Depends on:** none.
+- **Status:** B1, PR #22 (open). Sign-out finds the session by token hash without revalidating it at Keycloak and revokes it; a database outage keeps the cookie and explains instead of reporting a sign-out. Regression test `OidcTests.Signing_out_while_keycloak_is_unreachable_still_revokes_the_session` fails on the old endpoint and passes on the fix. Closed once PR #22 merges.
 
 ### REL-01: Release images fail on `main`; CI never exercises the release build; DEMO runs local images
 
@@ -96,6 +98,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** nothing reproducible is published from `main`. DEMO depends on images built on the owner's laptop, contrary to the cutover decision "the release workflow publishes the three images to GHCR".
 - **Recommendation:** merge #21 after review. Make CI build images exactly as the release does (same Dockerfile, buildx and `gha` cache). Deploy DEMO from published digests.
 - **Effort:** S. **Risk:** low. **Depends on:** CI-01.
+- **Status:** B1. The release failure (NETSDK1064) was fixed by PR #21 (merged, `7502ebb`). PR #22 (open) makes CI build the three images with BuildKit reading the release's GitHub Actions cache, so a cached layer that needs a warm cache mount fails in CI. Still open: DEMO runs local images, not published digests (owner decision).
 
 ### ARC-01: Rust infrastructure ported crate for crate
 
@@ -174,6 +177,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** a violation of the AGENTS.md secrets rules ("No credential in Terraform variables, tfvars, outputs, state or container environments"). It is latent: the connector is disabled by default (`demo/main.tf:194`).
 - **Recommendation:** mount a token file and use `--token-file` (cloudflared supports it), drop the output, and list the credential in the secrets document.
 - **Effort:** S. **Risk:** low.
+- **Status:** Partly closed by B1, PR #22 (open): the DEMO root and the connector receive the token only as a mounted file (`TUNNEL_TOKEN_FILE`), covered by a module Terraform test and the DEMO operations script tests. Not closed: the `cloudflare-tunnel` root still holds the token in its own plain-text state, which has no backend (never applied). Owner decision before the tunnel is enabled; see `docs/deployment/cloudflare-tunnel.md`.
 
 ### SEC-04: Native bearer-session path with no way to create a native session
 
@@ -193,6 +197,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** atomicity holds, verified by the shared connection and transaction. Completeness depends on every future handler remembering it.
 - **Recommendation:** make the behavior assert that a command recorded an audit entry, or opt out explicitly with an attribute. An architecture test can check that every command handler references `AuditLog`. Correct the AGENTS.md wording.
 - **Effort:** M. **Risk:** medium.
+- **Status:** Wording fixed by B2 (AGENTS.md no longer claims the behavior writes audit rows). Enforcement is B3.
 
 ### ARC-05: Client cancellation and deadlines ignored on gRPC
 
@@ -276,6 +281,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** two or three looks for one control, and a growing internal UI kit. AGENTS.md warns against exactly that.
 - **Recommendation:** in staff routes, use NG-ZORRO for selects, menus, drawers, spinners and skeletons. Keep `vs-*` primitives only in public pages and shared states that render there.
 - **Effort:** M. **Risk:** medium (visual; needs E2E screenshots).
+- **Status:** README claim corrected by B2. The code is unchanged (B8 proposal).
 
 ### WEB-03: E2E settle waits on selectors the app no longer renders
 
@@ -291,6 +297,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the README says Signal Forms are used "for every form that is submitted". `AssignRoleForm` re-writes the `vs-form-field` markup by hand.
 - **Recommendation:** move submitted forms to Signal Forms and keep `ngModel` for filter bars only.
 - **Effort:** M. **Risk:** medium.
+- **Status:** README claim corrected by B2 (five Signal Forms, three `ngModel` forms named). The code is unchanged (B8 proposal).
 
 ### WEB-05: Session subsystem size
 
@@ -315,6 +322,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the test renders `Caddyfile.demo.tftpl`; DEMO renders `Caddyfile.candidate.tftpl`.
 - **Recommendation:** point the test at the deployed template, delete the unused one, and fix the doc.
 - **Effort:** S. **Risk:** low.
+- **Status:** Documentation corrected by B2 (`demo.md` names the deployed template and its test). The test still targets the old template: B4.
 
 ### INF-03: Backup and psql helpers in three copies
 
@@ -342,6 +350,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** agents follow AGENTS.md literally. This rule now blocks legitimate DEMO work and misleads about what runs.
 - **Recommendation:** update AGENTS.md first, then the listed documents.
 - **Effort:** S. **Risk:** low.
+- **Status:** Fixed by B2: AGENTS.md states that DEMO runs the .NET stack, that DEMO changes need the owner's approval and that the Rust rollback layer stays until decision D1; the seven documents, `smtp.md` and the secrets document are corrected (also `release-images.md` and `postgres-upgrade.md`).
 
 ### TST-01: Test gaps against the owner's rules
 
@@ -469,9 +478,13 @@ Verified. **Effort:** S.
 
 `ProvisioningTests.Recovery_with_a_temporary_password_from_stdin_requires_a_new_password_at_keycloak` is recorded as flaky (`docs/plans/phase-05.6-migration-progress.md`, Open findings). Playwright `retries: process.env.CI ? 1 : 0` (`apps/web/e2e/playwright.config.ts:25`) can hide E2E flakes. The parity matrix cites `W/core/query.spec.ts` (the real path is `core/query/query.spec.ts`). Verified. **Effort:** S.
 
+- **Status:** Parity-matrix path fixed by B2. The flakiness measurement is B3.
+
 ### DOC-02: Stale migration records
 
 The "Pending / next action" section of `docs/plans/phase-05.6-migration-progress.md` lists legacy removal, AGENTS.md and Angular E2E in CI, all done. `docs/plans/phase-05.6-parity-matrix.md` §6 describes the React E2E job against Rust. Verified. **Effort:** S.
+
+- **Status:** Fixed by B2: the progress log is marked historical with its real status; the parity matrix's CI note is corrected.
 
 ### UX-01: Small design-contract breaks
 
