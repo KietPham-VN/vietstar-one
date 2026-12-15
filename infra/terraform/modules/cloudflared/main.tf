@@ -1,10 +1,17 @@
 # Optional Cloudflare Tunnel connector for a future public website. Disabled
-# unless a tunnel token is supplied; the tunnel, its ingress rules and DNS
-# live in Cloudflare (see infra/terraform/environments/cloudflare-tunnel).
+# unless the DEMO secrets hold a tunnel token; the tunnel, its ingress rules
+# and DNS live in Cloudflare (see infra/terraform/environments/cloudflare-tunnel).
 # The connector dials out to Cloudflare; nothing is published on the host.
+# The token is a file in the read-only /run/secrets mount: it never reaches
+# Terraform, its state or the container's environment.
 resource "docker_image" "cloudflared" {
   name         = var.image
   keep_locally = true
+}
+
+# Docker cannot change the mounts of an existing container.
+resource "terraform_data" "secret_mount" {
+  input = var.secret_directory
 }
 
 resource "docker_container" "cloudflared" {
@@ -22,8 +29,18 @@ resource "docker_container" "cloudflared" {
   capabilities { drop = ["ALL"] }
   security_opts = ["no-new-privileges:true"]
 
-  # TUNNEL_TOKEN keeps the token out of the command line.
-  env = ["TUNNEL_TOKEN=${var.tunnel_token}"]
+  env = ["TUNNEL_TOKEN_FILE=/run/secrets/tunnel_token"]
+
+  mounts {
+    type      = "bind"
+    source    = var.secret_directory
+    target    = "/run/secrets"
+    read_only = true
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.secret_mount]
+  }
 
   networks_advanced {
     name = var.network_name

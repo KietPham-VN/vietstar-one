@@ -90,14 +90,15 @@ variable "smtp" {
 }
 
 variable "secret_directories" {
-  description = "Owner-only host directories holding each container's credential files; demo.ps1 writes them from the instance's secrets file and passes this variable. Terraform never receives a credential."
+  description = "Owner-only host directories holding each container's credential files; demo.ps1 writes them from the instance's secrets file and passes this variable. Terraform never receives a credential. cloudflared is set only when the secrets hold cloudflare_tunnel_token, and runs the tunnel connector."
   type = object({
-    postgres = string
-    garage   = string
-    server   = string
-    worker   = string
-    keycloak = string
-    realm    = string
+    postgres    = string
+    garage      = string
+    server      = string
+    worker      = string
+    keycloak    = string
+    realm       = string
+    cloudflared = optional(string)
   })
 }
 
@@ -110,13 +111,6 @@ variable "test_mailbox_port" {
 variable "media_sweep" {
   type    = bool
   default = false
-}
-
-variable "cloudflare_tunnel_token" {
-  description = "Connector token of a remotely managed Cloudflare Tunnel; null keeps the connector off."
-  type        = string
-  default     = null
-  sensitive   = true
 }
 
 variable "cloudflared_image" {

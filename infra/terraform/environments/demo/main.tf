@@ -191,11 +191,11 @@ module "caddy" {
 }
 
 module "cloudflared" {
-  count        = var.cloudflare_tunnel_token == null ? 0 : 1
-  source       = "../../modules/cloudflared"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.labels
-  image        = var.cloudflared_image
-  tunnel_token = var.cloudflare_tunnel_token
+  count            = var.secret_directories.cloudflared == null ? 0 : 1
+  source           = "../../modules/cloudflared"
+  name_prefix      = var.name_prefix
+  network_name     = module.network.name
+  labels           = local.labels
+  image            = var.cloudflared_image
+  secret_directory = var.secret_directories.cloudflared
 }

@@ -15,8 +15,7 @@ variable "image" {
   type        = string
 }
 
-variable "tunnel_token" {
-  description = "Connector token of a remotely managed tunnel."
+variable "secret_directory" {
+  description = "Owner-only host directory mounted read-only at /run/secrets, holding tunnel_token (the connector token of a remotely managed tunnel). UID 65532 must be able to read it."
   type        = string
-  sensitive   = true
 }

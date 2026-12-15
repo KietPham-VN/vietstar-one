@@ -368,6 +368,40 @@ public sealed class OidcTests
     }
 
     [Fact]
+    public async Task Signing_out_while_keycloak_is_unreachable_still_revokes_the_session()
+    {
+        await using var s = await OidcScenario.StartAsync(Ct);
+        var (userId, _) = await s.ProvisionAsync("tuan.vo", Password, Ct);
+        using var browser = new Browser();
+        using (await browser.SignInAsync(s.Host, "tuan.vo", Password, Ct))
+        {
+        }
+        var user = await s.SessionOfAsync(browser, userId, Ct);
+        // Keycloak cannot be reached and the session is due for revalidation: requests fail closed...
+        s.Fault.Down = true;
+        await s.Host.ExecuteAsync("UPDATE identity_oidc_sessions SET access_expires_at = now() - interval '1 second' WHERE session_id = $1", Ct, user.SessionId);
+        using var grpc = new GrpcClients(s.Host);
+        var auth = new AuthService.AuthServiceClient(grpc.Web);
+        Assert.Equal(StatusCode.Unavailable, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(user), cancellationToken: Ct)));
+
+        // ...but signing out still ends the session here, not only the cookie.
+        using (var response = await browser.PostFormAsync(
+            new Uri(s.Host.PublicUrl, "/api/auth/logout"), new Dictionary<string, string> { ["csrf"] = user.Token.CsrfToken() }, s.Host.Origin, Ct))
+        {
+            Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        }
+        Assert.Null(browser.Cookie(s.Host.PublicUrl, "__Host-vietstar_session"));
+        Assert.Equal("logout", await s.Host.ScalarAsync<string>("SELECT revoked_reason FROM identity_sessions WHERE id = $1", Ct, user.SessionId));
+        Assert.Equal(1L, await s.Host.ScalarAsync<long>("SELECT count(*) FROM audit_records WHERE action = 'identity.session.logged_out' AND resource_id = $1", Ct, user.SessionId));
+        // Keycloak's SSO session is ended through the outbox once Keycloak answers again.
+        Assert.Equal(1L, await s.Host.ScalarAsync<long>("SELECT count(*) FROM outbox_events WHERE event_type = 'identity.session.ended' AND aggregate_id = $1", Ct, userId));
+
+        // When Keycloak is back, the old cookie value no longer opens a session.
+        s.Fault.Down = false;
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(user), cancellationToken: Ct)));
+    }
+
+    [Fact]
     public async Task Change_password_goes_to_keycloak_only_with_a_session()
     {
         await using var s = await OidcScenario.StartAsync(Ct);

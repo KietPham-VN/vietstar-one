@@ -78,6 +78,9 @@ internal static partial class AuthEndpoints
     [LoggerMessage(Level = LogLevel.Warning, Message = "sign-in not started: identity provider unreachable ({Error})")]
     private static partial void LogProviderUnreachable(ILogger logger, string error);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "sign-out refused: the session store is unavailable")]
+    private static partial void LogSignOutUnavailable(ILogger logger);
+
     private static async Task<IResult> ChangePasswordAsync(HttpContext http, string? returnUrl, WebSecurity web, ISessionAuthenticator sessions, ILoggerFactory loggers)
     {
         http.Response.Headers.CacheControl = "no-store";
@@ -99,10 +102,14 @@ internal static partial class AuthEndpoints
     /// Ends the browser session: checks the Origin and the form's CSRF token, revokes the session (which also asks
     /// Keycloak, through the outbox, to end the SSO session), clears the cookie and sends the browser to Keycloak's
     /// end-session endpoint with <c>id_token_hint</c> so the SSO cookie goes too.
+    /// The session is found without revalidating it at Keycloak, so signing out still revokes it while Keycloak is
+    /// unreachable; Keycloak's SSO session then ends through the outbox once it answers again. A sign-out that cannot
+    /// reach the database keeps the cookie and lands on the service-unavailable explanation: it never reports a
+    /// sign-out that did not happen.
     /// </summary>
     private static async Task<IResult> LogoutAsync(
         HttpContext http, WebSecurity web, ISessionAuthenticator sessions, OidcOptions oidc, ProviderTokenProtector protector,
-        IOptionsMonitor<OpenIdConnectOptions> handler)
+        IOptionsMonitor<OpenIdConnectOptions> handler, ILoggerFactory loggers)
     {
         http.Response.Headers.CacheControl = "no-store";
         if (!web.IsTrustedOrigin(http.Request.Headers.Origin.FirstOrDefault()) || !http.Request.HasFormContentType)
@@ -115,9 +122,18 @@ internal static partial class AuthEndpoints
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
+        AuthenticatedSession? session;
+        try
+        {
+            session = token is null ? null : await sessions.FindForSignOutAsync(token, SessionKind.Browser, http.RequestAborted).ConfigureAwait(false);
+        }
+        catch (VietstarException error) when (error.Code == ErrorCode.Infrastructure)
+        {
+            LogSignOutUnavailable(loggers.CreateLogger(typeof(AuthEndpoints).FullName!));
+            return Results.Redirect(ProviderUnavailablePage);
+        }
         http.Response.Headers.Append("set-cookie", web.ClearCookie());
-        // A session that cannot be authenticated (expired, revoked, or not revalidated while Keycloak is down) only loses its cookie.
-        var session = token is null ? null : await SessionOfAsync(http, web, sessions).ConfigureAwait(false);
+        // An expired, revoked or unknown session only loses its cookie.
         if (session is null)
         {
             return Results.Redirect(SignedOutPage);

@@ -25,9 +25,22 @@ jobs:
           install_args: bun node task
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: task theme:test
+      # The release's build: BuildKit reading the release's layer cache (never
+      # writing it). A cached layer that only works with a warm cache mount then
+      # fails here, as it would in the release, instead of after the merge.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # The image stage builds the JAR (Node, Temurin 21 and Maven 3.9.16, pinned by digest).
       - name: Build the Keycloak image with the theme
-        run: docker build -f docker/keycloak.Dockerfile -t vietstar-keycloak:ci .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/keycloak.Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: false
+          tags: vietstar-keycloak:ci
+          cache-from: type=gha,scope=release-keycloak
       # Critical only: the upstream Keycloak 26.8.2 image carries fixable high
       # findings (guava, glibc) until Keycloak rebuilds it; tracked in the
       # Phase 05.6 progress document.

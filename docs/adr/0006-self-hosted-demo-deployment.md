@@ -198,7 +198,7 @@ the server is plain HTTP.
     managed tunnel, its ingress, a proxied CNAME, an optional Access
     application, and output the connector token.
   - The DEMO's `cloudflared` module runs the connector only when that token is
-    supplied.
+    in the DEMO secrets file; the connector reads it from a mounted file.
   - No account, domain or DNS record was created.
 
 ## Deployment, migrations and rollback

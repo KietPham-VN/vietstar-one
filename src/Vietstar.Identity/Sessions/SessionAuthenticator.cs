@@ -50,6 +50,15 @@ internal sealed class SessionAuthenticator(NpgsqlDataSource dataSource, SessionO
         LEFT JOIN identity_oidc_sessions o ON o.session_id = live.id
         """;
 
+    private const string SignOutSql = """
+        SELECT s.id, s.user_id, s.idle_expires_at, s.absolute_expires_at
+        FROM identity_sessions s
+        JOIN identity_users u ON u.id = s.user_id AND u.status = 'active'
+        WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL
+          AND s.idle_expires_at > clock_timestamp()
+          AND s.absolute_expires_at > clock_timestamp()
+        """;
+
     public async Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, SessionKind kind, ClientInfo client, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(token);
@@ -90,5 +99,27 @@ internal sealed class SessionAuthenticator(NpgsqlDataSource dataSource, SessionO
             }
         }
         return session;
+    }
+
+    public async Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, SessionKind kind, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        try
+        {
+            await using var command = dataSource.CreateCommand(SignOutSql);
+            command.With(token.Digest()).With(SessionStore.Code(kind));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+            return new AuthenticatedSession(
+                PrincipalId.From(reader.GetGuid(1)), SessionId.From(reader.GetGuid(0)),
+                reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<DateTimeOffset>(3));
+        }
+        catch (NpgsqlException error)
+        {
+            throw new VietstarException(ErrorCode.Infrastructure, "session lookup failed", error);
+        }
     }
 }
