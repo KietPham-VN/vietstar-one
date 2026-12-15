@@ -7,6 +7,5 @@
     <ProjectReference Include="../Vietstar.Database/Vietstar.Database.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Vietstar.Hosting.Tests" />
   </ItemGroup>
 </Project>

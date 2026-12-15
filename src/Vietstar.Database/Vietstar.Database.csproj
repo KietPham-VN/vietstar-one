@@ -14,7 +14,6 @@
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Vietstar.Database.Tests" />
     <InternalsVisibleTo Include="Vietstar.Foundation.Tests" />
   </ItemGroup>
 </Project>

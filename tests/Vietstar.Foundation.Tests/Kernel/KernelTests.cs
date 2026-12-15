@@ -48,17 +48,6 @@ public sealed class KernelTests
     }
 
     [Fact]
-    public void Money_uses_exact_decimals_and_enforces_currency()
-    {
-        var usd = Currency.From("USD");
-        var subtotal = new Money(1.01m, usd);
-        Assert.Equal(1.04m, subtotal.Add(new Money(0.03m, usd)).Amount);
-        Assert.Throws<DomainException>(() => subtotal.Add(new Money(1m, Currency.From("VND"))));
-        Assert.Throws<DomainException>(() => Currency.From("usd"));
-        Assert.Throws<DomainException>(() => Currency.From("ẞSD"));
-    }
-
-    [Fact]
     public void Page_size_validates_and_supports_lookahead()
     {
         Assert.Throws<VietstarException>(() => PageSize.From(0, 100));

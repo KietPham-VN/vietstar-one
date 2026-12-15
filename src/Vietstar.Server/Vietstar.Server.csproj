@@ -16,7 +16,6 @@
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" OutputItemType="Analyzer" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Vietstar.Server.Tests" />
     <InternalsVisibleTo Include="Vietstar.Hosts.Tests" />
     <InternalsVisibleTo Include="Vietstar.Identity.Tests" />
     <InternalsVisibleTo Include="Vietstar.Catalog.Tests" />
