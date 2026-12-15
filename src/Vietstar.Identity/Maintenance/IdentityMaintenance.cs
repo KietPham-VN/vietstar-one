@@ -12,7 +12,7 @@ using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Maintenance;
 
-public sealed record ReconcileReport(int Checked, int Provisioned, int Failed, Guid? NextAfter, IReadOnlyList<string> OrphanKeycloakUsers, int LegacyPasswords = 0);
+public sealed record ReconcileReport(int Checked, int Provisioned, int Failed, Guid? NextAfter, IReadOnlyList<string> OrphanKeycloakUsers);
 
 /// <summary>
 /// Operator procedures for the admin CLI and start-up; none is reachable over the network. Each runs as the
@@ -65,19 +65,16 @@ public static class IdentityMaintenance
         return id;
     }
 
-    public static Task<CleanupReport> CleanupAsync(IServiceProvider services, int batch, bool revokeLegacySessions, CancellationToken cancellationToken) =>
-        SendAsync(services, new CleanupSessions(batch, revokeLegacySessions), cancellationToken);
+    public static Task<CleanupReport> CleanupAsync(IServiceProvider services, int batch, CancellationToken cancellationToken) =>
+        SendAsync(services, new CleanupSessions(batch), cancellationToken);
 
     /// <summary>
     /// Bounded reconciliation: provisions or updates at most <paramref name="batch"/> business accounts after
     /// <paramref name="after"/> (id order) and reports Keycloak accounts carrying a <c>vietstar_user_id</c> that no
     /// business account has. Nothing is deleted; run again with <see cref="ReconcileReport.NextAfter"/> to continue.
-    /// With <paramref name="importLegacyPasswords"/> (the cutover, owner-approved), an active account that Keycloak does
-    /// not have yet is created with its legacy Argon2id hash instead of a set-password email; an account whose hash is
-    /// missing or malformed falls back to the email. Hashes are read here and sent only to Keycloak, never logged.
     /// </summary>
     public static async Task<ReconcileReport> ReconcileKeycloakAsync(
-        IServiceProvider services, int batch, Guid? after, CancellationToken cancellationToken, bool importLegacyPasswords = false)
+        IServiceProvider services, int batch, Guid? after, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(services);
         batch = Math.Clamp(batch, 1, 500);
@@ -85,34 +82,25 @@ public static class IdentityMaintenance
         var dataSource = services.GetRequiredService<NpgsqlDataSource>();
         var store = new ConnectionProvisioningStore(dataSource);
         var ids = new List<Guid>();
-        var hashes = new Dictionary<Guid, string>();
         await using (var command = dataSource.CreateCommand(
-            "SELECT id, CASE WHEN $3 THEN password_hash END FROM identity_users WHERE ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2"))
+            "SELECT id FROM identity_users WHERE ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2"))
         {
             command.Parameters.Add(new NpgsqlParameter { Value = (object?)after ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
             command.Parameters.AddWithValue(batch);
-            command.Parameters.AddWithValue(importLegacyPasswords);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 ids.Add(reader.GetGuid(0));
-                if (!reader.IsDBNull(1))
-                {
-                    hashes[reader.GetGuid(0)] = reader.GetString(1);
-                }
             }
         }
-        int provisioned = 0, failed = 0, legacyPasswords = 0;
+        int provisioned = 0, failed = 0;
         foreach (var id in ids)
         {
             try
             {
-                var credential = LegacyPassword.ToCredential(hashes.GetValueOrDefault(id));
-                var (keycloakId, imported) = await provisioner.SyncWithOutcomeAsync(id, store, cancellationToken, credential).ConfigureAwait(false);
-                if (keycloakId is not null)
+                if (await provisioner.SyncAsync(id, store, cancellationToken).ConfigureAwait(false) is not null)
                 {
                     provisioned++;
-                    legacyPasswords += imported ? 1 : 0;
                 }
             }
             catch (KeycloakException)
@@ -137,7 +125,7 @@ public static class IdentityMaintenance
                 break;
             }
         }
-        return new ReconcileReport(ids.Count, provisioned, failed, ids.Count == batch ? ids[^1] : null, orphans, legacyPasswords);
+        return new ReconcileReport(ids.Count, provisioned, failed, ids.Count == batch ? ids[^1] : null, orphans);
     }
 
     private static async Task SetTemporaryPasswordAsync(IServiceProvider services, Guid user, TextReader input, CancellationToken cancellationToken)

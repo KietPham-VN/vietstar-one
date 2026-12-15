@@ -108,20 +108,17 @@ public sealed class MaintenanceTests
     }
 
     [Fact]
-    public async Task Cleanup_deletes_old_rows_and_revokes_sessions_without_a_provider_login()
+    public async Task Cleanup_deletes_ended_sessions_and_expired_logout_tokens_only()
     {
         await using var h = await IdentityHost.StartAsync(Ct);
         var carol = await h.UserAsync("carol.nguyen", cancellationToken: Ct);
         var old = await h.SignInAsync(carol.Id, carol.Username, SessionKind.Browser, Ct);
         await h.ExecuteAsync("UPDATE identity_sessions SET revoked_at = now() - interval '8 days', revoked_reason = 'logout', created_at = now() - interval '9 days', last_seen_at = now() - interval '9 days' WHERE id = $1", Ct, old.SessionId);
         await h.ExecuteAsync("INSERT INTO identity_logout_tokens (issuer, token_id, expires_at, received_at) VALUES ('https://kc.test/realms/x', 'jti-1', now() - interval '1 minute', now() - interval '6 minutes')", Ct);
-        var report = await IdentityMaintenance.CleanupAsync(h.Services, 100, false, Ct);
+        var report = await IdentityMaintenance.CleanupAsync(h.Services, 100, Ct);
         Assert.Equal(1L, report.Sessions);
         Assert.Equal(1L, report.LogoutTokens);
-        Assert.Equal(0L, report.LegacySessionsRevoked);
-        // The cutover step revokes sessions created by the retired password sign-in.
-        report = await IdentityMaintenance.CleanupAsync(h.Services, 100, true, Ct);
-        Assert.Equal(2L, report.LegacySessionsRevoked);
-        Assert.Equal(0L, await h.ScalarAsync<long>("SELECT count(*) FROM identity_sessions WHERE revoked_at IS NULL", Ct));
+        // Live sessions stay, whether or not they are bound to a provider login.
+        Assert.Equal(2L, await h.ScalarAsync<long>("SELECT count(*) FROM identity_sessions WHERE revoked_at IS NULL", Ct));
     }
 }

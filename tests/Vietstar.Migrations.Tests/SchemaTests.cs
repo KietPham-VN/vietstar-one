@@ -9,35 +9,69 @@ namespace Vietstar.Migrations.Tests;
 public sealed class SchemaTests
 {
     private const string BaselineMigration = "20261213173853_LegacyBaseline";
+    private const string ExternalIdentityMigration = "20261213180643_ExternalIdentity";
+    private const string RetireMigration = "20261215174039_RetireRustCompatibility";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task External_identity_migration_is_additive_for_the_legacy_release()
+    public async Task Migrated_schema_has_the_provider_tables_and_no_rust_credentials()
     {
         await using var database = await TestDatabase.CreateEmptyAsync(Ct);
         var status = await SchemaMigrator.MigrateAsync(database.ConnectionString, Ct);
 
         Assert.Equal(SchemaState.Managed, status.State);
         Assert.Empty(status.Pending);
-        foreach (var table in new[] { "identity_external_identities", "identity_oidc_sessions", "identity_logout_tokens", "identity_data_protection_keys" })
+        foreach (var table in new[] { "identity_external_identities", "identity_oidc_sessions", "identity_logout_tokens", "identity_data_protection_keys", "identity_sessions", "identity_users" })
         {
-            Assert.True(await ScalarAsync<bool>(database.ConnectionString, $"SELECT to_regclass('public.{table}') IS NOT NULL"), table);
+            Assert.True(await ExistsAsync(database.ConnectionString, table), table);
         }
-        // Everything the Rust release reads and writes is still there.
-        foreach (var table in new[] { "identity_password_tokens", "identity_auth_throttle", "identity_sessions", "identity_users" })
-        {
-            Assert.True(await ScalarAsync<bool>(database.ConnectionString, $"SELECT to_regclass('public.{table}') IS NOT NULL"), table);
-        }
-        Assert.Equal(1L, await ScalarAsync<long>(database.ConnectionString,
-            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'identity_users' AND column_name = 'password_hash'"));
-        // Active accounts no longer need a local password; the legacy revocation reasons stay valid and the new ones are accepted.
-        Assert.Equal(0L, await ScalarAsync<long>(database.ConnectionString, "SELECT count(*) FROM pg_constraint WHERE conname = 'identity_users_check'"));
+        await AssertRustCompatibilityGoneAsync(database.ConnectionString);
+        // The provider's revocation reasons are accepted.
         var reasons = await ScalarAsync<string>(database.ConnectionString,
             "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'identity_sessions_revoked_reason_check'");
-        Assert.Contains("'logout_all'", reasons, StringComparison.Ordinal);
         Assert.Contains("'idp_logout'", reasons, StringComparison.Ordinal);
         Assert.Contains("'idp_session_ended'", reasons, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A database the .NET stack migrated before the retirement (DEMO, DEV): EF history up to <c>ExternalIdentity</c>,
+    /// the SQLx history the old baseline wrote, and rows in the legacy tables. It migrates forward without adoption,
+    /// keeps its accounts and loses only the legacy credentials.
+    /// </summary>
+    [Fact]
+    public async Task Database_migrated_before_the_retirement_migrates_forward()
+    {
+        await using var database = await TestDatabase.CreateEmptyAsync(Ct);
+        await using (var context = new SchemaDbContext(SchemaDbContext.Options(database.ConnectionString)))
+        {
+            await context.GetService<IMigrator>().MigrateAsync(ExternalIdentityMigration, cancellationToken: Ct);
+        }
+        await ExecuteAsync(database.ConnectionString, """
+            CREATE TABLE _sqlx_migrations (
+                version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ NOT NULL DEFAULT now(),
+                success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL);
+            INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+            VALUES (20261212030000, 'command idempotency and audit', TRUE, '\x00'::bytea, 0);
+            INSERT INTO identity_users (id, username, email, display_name, status, password_hash, password_changed_at, version, created_at, updated_at)
+            VALUES ('01900000-0000-7000-8000-000000000001', 'kept.user', 'kept@example.test', 'Kept', 'active',
+                    '$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA', now(), 1, now(), now());
+            INSERT INTO identity_password_tokens (id, user_id, purpose, token_hash, created_at, expires_at)
+            VALUES ('01900000-0000-7000-8000-000000000002', '01900000-0000-7000-8000-000000000001', 'reset',
+                    decode(repeat('ab', 32), 'hex'), now(), now() + INTERVAL '1 hour');
+            INSERT INTO identity_auth_throttle (bucket, key_hash, window_started_at, attempts, updated_at)
+            VALUES ('login_account', decode(repeat('cd', 32), 'hex'), now(), 1, now());
+            """);
+        var before = await SchemaMigrator.StatusAsync(database.ConnectionString, Ct);
+        Assert.Equal((SchemaState.Managed, true), (before.State, before.Compatible));
+        Assert.Equal([RetireMigration], before.Pending);
+
+        var after = await SchemaMigrator.MigrateAsync(database.ConnectionString, Ct);
+
+        Assert.Equal(SchemaState.Managed, after.State);
+        Assert.Empty(after.Pending);
+        await AssertRustCompatibilityGoneAsync(database.ConnectionString);
+        Assert.Equal("active", await ScalarAsync<string>(database.ConnectionString, "SELECT status FROM identity_users WHERE username = 'kept.user'"));
     }
 
     [Fact]
@@ -79,7 +113,7 @@ public sealed class SchemaTests
         await using var database = await TestDatabase.CreateEmptyAsync(Ct);
         await SchemaMigrator.MigrateAsync(database.ConnectionString, Ct);
 
-        Assert.False(await ScalarAsync<bool>(database.ConnectionString, "SELECT to_regclass('public._sqlx_migrations') IS NOT NULL"));
+        Assert.False(await ExistsAsync(database.ConnectionString, "_sqlx_migrations"));
     }
 
     [Fact]
@@ -121,6 +155,21 @@ public sealed class SchemaTests
         Assert.Empty(again.Pending);
         Assert.True(again.Compatible);
     }
+
+    private static async Task AssertRustCompatibilityGoneAsync(string connectionString)
+    {
+        foreach (var table in new[] { "identity_password_tokens", "identity_auth_throttle", "_sqlx_migrations" })
+        {
+            Assert.False(await ExistsAsync(connectionString, table), table);
+        }
+        Assert.Equal(0L, await ScalarAsync<long>(connectionString,
+            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'identity_users' AND column_name IN ('password_hash', 'password_changed_at')"));
+        Assert.Equal(0L, await ScalarAsync<long>(connectionString,
+            "SELECT count(*) FROM pg_constraint WHERE conrelid = 'identity_users'::regclass AND pg_get_constraintdef(oid) LIKE '%password%'"));
+    }
+
+    private static Task<bool> ExistsAsync(string connectionString, string table) =>
+        ScalarAsync<bool>(connectionString, $"SELECT to_regclass('public.{table}') IS NOT NULL");
 
     private static async Task ApplyLegacyAsync(string connectionString)
     {

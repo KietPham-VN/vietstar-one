@@ -52,22 +52,22 @@ internal static class Accounts
 {
     /// <summary>
     /// Locks the account (<c>FOR UPDATE</c>, held until commit) and checks the caller's expected version: NOT_FOUND,
-    /// then ABORTED. Returns the status and email address read under the lock.
+    /// then ABORTED. Returns the status read under the lock.
     /// </summary>
-    public static async Task<(string Status, string Email)> LockAsync(
+    public static async Task<string> LockAsync(
         DatabaseSession session, Guid user, long expectedVersion, CancellationToken cancellationToken)
     {
-        await using var current = session.Sql("SELECT status, email, version FROM identity_users WHERE id = $1 FOR UPDATE").With(user);
+        await using var current = session.Sql("SELECT status, version FROM identity_users WHERE id = $1 FOR UPDATE").With(user);
         await using var reader = await current.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             throw new VietstarException(ErrorCode.NotFound);
         }
-        if (reader.GetInt64(2) != expectedVersion)
+        if (reader.GetInt64(1) != expectedVersion)
         {
             throw new VietstarException(ErrorCode.ConcurrencyConflict);
         }
-        return (reader.GetString(0), reader.GetString(1));
+        return reader.GetString(0);
     }
 
     /// <summary>Sets the account's status and advances its version, stamped with the database clock.</summary>

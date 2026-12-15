@@ -1,8 +1,11 @@
 using Vietstar.Application;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Sessions;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
@@ -10,9 +13,9 @@ using Vietstar.SharedKernel;
 namespace Vietstar.Identity.Features.SetUserEnabled;
 
 /// <summary>
-/// Disables or re-enables an account. Disabling revokes every session at once (reason <c>account_disabled</c>),
-/// retires legacy links and keeps at least one active permanent global administrator; the identity provider
-/// account is disabled and logged out through the outbox.
+/// Disables or re-enables an account. Disabling revokes every session at once (reason <c>account_disabled</c>) and
+/// keeps at least one active permanent global administrator; the identity provider account is disabled and logged out
+/// through the outbox.
 /// </summary>
 public sealed record SetUserEnabled(Guid UserId, long ExpectedVersion, bool Enabled) : IAppCommand<UserView>
 {
@@ -40,7 +43,7 @@ internal sealed class SetUserEnabledHandler(
 {
     public async ValueTask<UserView> Handle(SetUserEnabled command, CancellationToken cancellationToken)
     {
-        var (status, _) = await Accounts.LockAsync(session, command.UserId, command.ExpectedVersion, cancellationToken).ConfigureAwait(false);
+        var status = await Accounts.LockAsync(session, command.UserId, command.ExpectedVersion, cancellationToken).ConfigureAwait(false);
         if ((status == "disabled") != command.Enabled)
         {
             throw new VietstarException(ErrorCode.FailedPrecondition);
@@ -48,27 +51,21 @@ internal sealed class SetUserEnabledHandler(
         string action;
         if (command.Enabled)
         {
-            // Active again once the account has signed in before (legacy: has a password); otherwise it still awaits activation.
-            await using var enable = session.Sql("""
-                UPDATE identity_users
-                SET status = CASE WHEN password_hash IS NOT NULL OR EXISTS (
-                        SELECT 1 FROM identity_external_identities e WHERE e.user_id = identity_users.id AND e.last_login_at IS NOT NULL
-                    ) THEN 'active' ELSE 'pending_activation' END,
-                    version = version + 1, updated_at = clock_timestamp()
-                WHERE id = $1
-                """).With(command.UserId);
-            await enable.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            // Active again once the account has signed in at the identity provider; otherwise it still awaits activation.
+            var identity = session.Db<IdentityDbContext>();
+            await identity.Set<UserRow>()
+                .Where(u => u.Id == command.UserId)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(u => u.Status, u => identity.Set<ExternalIdentityRow>().Any(e => e.UserId == u.Id && e.LastLoginAt != null)
+                        ? "active" : "pending_activation")
+                    .SetProperty(u => u.Version, u => u.Version + 1)
+                    .SetProperty(u => u.UpdatedAt, _ => PostgresFunctions.ClockTimestamp()), cancellationToken).ConfigureAwait(false);
             action = "identity.user.enabled";
         }
         else
         {
             await Accounts.SetStatusAsync(session, command.UserId, "disabled", cancellationToken).ConfigureAwait(false);
             await SessionStore.RevokeAllAsync(session, command.UserId, null, RevocationReason.AccountDisabled, cancellationToken).ConfigureAwait(false);
-            await using (var consume = session.Sql(
-                "UPDATE identity_password_tokens SET consumed_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NULL").With(command.UserId))
-            {
-                await consume.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
             var administrator = await access.LockAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
             await access.EnsureAdministratorRemainsAsync(administrator, cancellationToken).ConfigureAwait(false);
             action = "identity.user.disabled";
