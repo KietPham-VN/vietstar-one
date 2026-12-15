@@ -29,16 +29,18 @@ Angular CLI, the SSR server and the scripts.
 
 - **Zoneless.** `provideZonelessChangeDetection()`, signals everywhere,
   `OnPush`, signal inputs, the built-in control flow, lazy routes. No zone.js.
-- **Signal Forms** (`@angular/forms/signals`, public API since 22.0) drive the
-  product, site-contact, role-editor, user-creation and user-profile forms:
-  schema rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly`
-  with `{ when }`), `submit()` and `[formField]`. Evidence that they drive NG-ZORRO controls both ways,
-  including the disabled state: `src/app/shared/ui/signal-forms-zorro.spec.ts`.
-  Not every submitted form uses them yet: the role and grant forms
-  (`features/identity/users/user-access.ts`, `features/identity/shared/access.ts`)
-  and the photo upload (`features/catalog/products/product-photos.ts`) use
-  `[ngModel]` with hand-written validation. List filters and page-size pickers
-  are single `[ngModel]` bindings, not forms. (Audit finding WEB-04.)
+- **Signal Forms** (`@angular/forms/signals`, public API since 22.0) drive every
+  submitted form: product, photo upload and captions, site contact, role editor,
+  user creation, user profile, role assignment and permission grant. Schema
+  rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly` with
+  `{ when }`), `submit()` (which also refuses a second submit while one runs)
+  and `[formField]`; errors show once a field is touched or the form submitted
+  (`shownError`), server errors in `vs-error-alert`. Evidence that they drive
+  NG-ZORRO controls both ways, including the disabled state:
+  `src/app/shared/ui/signal-forms-zorro.spec.ts`. A file input has no
+  `[formField]`: the upload sets the file field from its change event. List
+  filters and page-size pickers are single `[ngModel]` bindings, not forms.
+  (Audit finding WEB-04.)
 - **NG-ZORRO is the only component library**, themed through Less only
   (`@vietstar/design-tokens` generates `ng-zorro.less`; no deep selectors). The
   Angular CDK is used for the confirmation dialog (`role="alertdialog"`;

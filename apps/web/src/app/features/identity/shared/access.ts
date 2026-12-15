@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core'
-import { FormsModule } from '@angular/forms'
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { type FieldTree, FormField } from '@angular/forms/signals'
 import { type EffectivePermission, GrantSource, type Scope, ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
@@ -109,14 +109,14 @@ export class EffectivePermissionsTable {
 @Component({
   selector: 'vs-expires-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzInputModule],
+  imports: [FormField, NzInputModule],
   host: { class: 'block space-y-1.5' },
   template: `
     <label [for]="id()" class="block text-label-lg text-foreground">Hết hạn <span class="text-muted">(không bắt buộc)</span></label>
-    <input [id]="id()" type="datetime-local" nz-input class="tabular-nums" [ngModel]="value()" (ngModelChange)="value.set($event)" />
+    <input [id]="id()" type="datetime-local" nz-input class="tabular-nums" [formField]="field()" />
   `,
 })
 export class ExpiresField {
   readonly id = input.required<string>()
-  readonly value = model.required<string>()
+  readonly field = input.required<FieldTree<string>>()
 }

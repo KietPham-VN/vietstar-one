@@ -75,11 +75,29 @@ async function setup() {
 }
 
 describe('PhotoUploadForm', () => {
+  it('asks for a file on submit and rejects an unsupported one as soon as it is chosen', async () => {
+    const view = await setup()
+    const file = () => fieldByLabel(view.root, /^Tệp ảnh/)
+    const error = () => view.root.querySelector('#photo-file-error')?.textContent
+    expect(error()).toBeUndefined()
+    view.submitButton()?.click()
+    await view.stable()
+    expect(error()).toBe('Vui lòng chọn một tệp ảnh.')
+    expect(file().getAttribute('aria-describedby')).toBe('photo-file-error')
+
+    await view.choose(new File([new Uint8Array(4)], 'anim.gif', { type: 'image/gif' }))
+    expect(error()).toBe('Chỉ nhận ảnh JPEG, PNG hoặc WebP.')
+    view.submitButton()?.click()
+    await view.stable()
+    expect(view.calls).toHaveLength(0)
+  })
+
   it('uploads once even when submitted again while the file is still being read', async () => {
     const view = await setup()
     const read = deferred<ArrayBuffer>()
     await view.choose(slowFile(read.promise))
     expect(view.root.textContent).toMatch(/grinder\.png \(2,5\sMB\)/)
+    expect(fieldByLabel(view.root, /^Mô tả ảnh/).getAttribute('maxlength')).toBe('200')
 
     const form = view.submitButton()?.closest('form')
     if (!form) throw new Error('no form')

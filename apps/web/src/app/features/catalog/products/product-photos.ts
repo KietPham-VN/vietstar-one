@@ -2,15 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
   type ElementRef,
   inject,
   input,
+  linkedSignal,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core'
-import { FormsModule } from '@angular/forms'
+import { form, FormField, maxLength, submit, validate } from '@angular/forms/signals'
 import { LucideArrowDown, LucideArrowUp, LucideTrash, LucideUpload } from '@lucide/angular'
 import type { Product, ProductImage } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
@@ -25,7 +24,7 @@ import { IdempotencyKey } from '../../../core/forms/idempotency'
 import { injectMutation } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
-import { FormFieldFrame } from '../../../shared/ui/form-field'
+import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectStoreProduct } from './store-product'
@@ -42,10 +41,10 @@ export function fileProblem(file: { type: string; size: number }): string | null
 @Component({
   selector: 'vs-photo-upload-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucideUpload, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, Panel],
+  imports: [FormField, LucideUpload, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, Panel],
   template: `
     <vs-panel title="Tải ảnh lên">
-      <form novalidate [attr.aria-busy]="busy()" (submit)="$event.preventDefault(); submit()">
+      <form novalidate [attr.aria-busy]="busy()" (submit)="$event.preventDefault(); save()">
         <div class="space-y-4 p-4">
           @if (full()) {
             <p class="text-body-md text-muted">Đã đạt giới hạn 12 ảnh.</p>
@@ -54,7 +53,7 @@ export function fileProblem(file: { type: string; size: number }): string | null
             <vs-error-alert [error]="upload.error()" />
           }
           <fieldset class="grid gap-4 sm:grid-cols-2" [disabled]="full() || busy()">
-            <vs-form-field label="Tệp ảnh" for="photo-file" [required]="true" [error]="fileError() ?? undefined" [hint]="fileHint()">
+            <vs-form-field label="Tệp ảnh" for="photo-file" [required]="true" [error]="fileError()" [hint]="fileHint()">
               <input
                 #fileInput
                 id="photo-file"
@@ -62,20 +61,12 @@ export function fileProblem(file: { type: string; size: number }): string | null
                 [accept]="accept"
                 (change)="choose(fileInput.files?.item(0) ?? null)"
                 [attr.aria-invalid]="!!fileError()"
-                [attr.aria-describedby]="fileError() ? 'photo-file-error' : fileHint() ? 'photo-file-hint' : null"
+                [attr.aria-describedby]="describedBy('photo-file', fileError(), fileHint())"
                 class="block w-full cursor-pointer rounded-sm border border-border-strong bg-surface text-body-md text-foreground file:mr-3 file:h-9 file:cursor-pointer file:border-0 file:border-r file:border-border file:bg-surface-subtle file:px-3 file:text-label-lg file:text-foreground"
               />
             </vs-form-field>
             <vs-form-field label="Mô tả ảnh (alt)" for="photo-alt" hint="Mô tả ngắn nội dung ảnh cho người dùng trình đọc màn hình.">
-              <input
-                nz-input
-                id="photo-alt"
-                name="altText"
-                maxlength="200"
-                aria-describedby="photo-alt-hint"
-                [ngModel]="altText()"
-                (ngModelChange)="altText.set($event)"
-              />
+              <input nz-input id="photo-alt" aria-describedby="photo-alt-hint" [formField]="model.altText" />
             </vs-form-field>
           </fieldset>
           <div class="flex flex-wrap items-center gap-3">
@@ -98,13 +89,21 @@ export class PhotoUploadForm {
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput')
   protected readonly upload = injectMutation(ProductService.method.uploadProductImage)
   protected readonly accept = ACCEPTED_IMAGE_TYPES.join(',')
-  protected readonly busy = signal(false)
-  protected readonly file = signal<File | null>(null)
-  protected readonly altText = signal('')
-  protected readonly fileError = signal<string | null>(null)
+  protected readonly describedBy = describedBy
+  private readonly values = signal<{ file: File | null; altText: string }>({ file: null, altText: '' })
+  protected readonly model = form(this.values, (path) => {
+    validate(path.file, ({ value }) => {
+      const file = value()
+      const problem = file ? fileProblem(file) : 'Vui lòng chọn một tệp ảnh.'
+      return problem ? { kind: 'invalid', message: problem } : undefined
+    })
+    maxLength(path.altText, 200)
+  })
+  protected readonly busy = () => this.model().submitting()
+  protected readonly fileError = () => shownError(this.model.file())
   protected readonly full = computed(() => this.product().images.length >= MAX_PHOTOS)
   private readonly details = computed(() => {
-    const file = this.file()
+    const file = this.values().file
     return file ? { name: file.name, size: formatFileSize(file.size) } : null
   })
   protected readonly fileHint = computed(() => {
@@ -116,22 +115,22 @@ export class PhotoUploadForm {
     return this.busy() && details ? `Đang tải lên ${details.name} (${details.size}). Ảnh lớn có thể mất đến hai phút.` : ''
   })
 
+  /** A chosen file is checked at once (type and size); a missing one only on submit. */
   protected choose(next: File | null): void {
-    this.file.set(next)
-    this.fileError.set(next ? fileProblem(next) : null)
+    const field = this.model.file()
+    field.value.set(next)
+    if (next) field.markAsTouched()
   }
 
-  protected async submit(): Promise<void> {
-    if (this.busy()) return
-    const file = this.file()
-    if (!file) {
-      this.fileError.set('Vui lòng chọn một tệp ảnh.')
-      return
-    }
-    if (this.fileError()) return
-    this.busy.set(true)
+  protected save(): void {
+    void submit(this.model, () => this.send())
+  }
+
+  private async send(): Promise<undefined> {
+    const { file, altText: rawAltText } = this.values()
+    if (!file) return undefined
     const product = this.product()
-    const altText = this.altText().trim()
+    const altText = rawAltText.trim()
     const fingerprint = `${product.id}|${product.version.toString()}|${file.name}|${file.size}|${file.lastModified}|${altText}`
     try {
       const response = await this.idempotency.run(fingerprint, async (idempotencyKey) =>
@@ -148,30 +147,28 @@ export class PhotoUploadForm {
       )
       this.store(response.product)
       this.notify.success('Đã tải ảnh lên.')
-      this.file.set(null)
-      this.altText.set('')
+      this.model().reset({ file: null, altText: '' })
       const input = this.fileInput()?.nativeElement
       if (input) input.value = ''
     } catch {
       // Shown by the error alert; a retry of the same file reuses the idempotency key.
-    } finally {
-      this.busy.set(false)
     }
+    return undefined
   }
 }
 
 @Component({
   selector: 'vs-alt-text-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame],
+  imports: [FormField, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame],
   template: `
     @if (editable()) {
       <form novalidate class="space-y-2" (submit)="$event.preventDefault(); save()">
         <div class="flex flex-wrap items-end gap-2">
           <vs-form-field class="min-w-48 flex-1" [label]="'Mô tả ảnh (alt) (' + (index() + 1) + ')'" [for]="id()">
-            <input nz-input [id]="id()" name="altText" maxlength="200" [ngModel]="value()" (ngModelChange)="value.set($event)" />
+            <input nz-input [id]="id()" [formField]="model" />
           </vs-form-field>
-          <button nz-button type="submit" [disabled]="!changed()" [nzLoading]="update.isPending()">Lưu mô tả</button>
+          <button nz-button type="submit" [disabled]="!changed()" [nzLoading]="model().submitting()">Lưu mô tả</button>
         </div>
         @if (update.error()) {
           <vs-error-alert [error]="update.error()" />
@@ -189,33 +186,30 @@ export class AltTextForm {
   readonly editable = input.required<boolean>()
   private readonly store = injectStoreProduct()
   protected readonly update = injectMutation(ProductService.method.updateProductImage)
-  protected readonly value = signal('')
+  /** A new saved caption (or another image) replaces the edit, as the legacy form's key did. */
+  private readonly value = linkedSignal(() => this.image().altText)
+  protected readonly model = form(this.value, (path) => {
+    maxLength(path, 200)
+  })
   protected readonly id = computed(() => `photo-alt-${this.image().id}`)
   protected readonly changed = computed(() => this.value().trim() !== this.image().altText)
 
-  constructor() {
-    // A new saved caption (or another image) replaces the edit, as the legacy form's key did.
-    effect(() => {
-      const altText = this.image().altText
-      untracked(() => {
-        this.value.set(altText)
-      })
+  protected save(): void {
+    void submit(this.model, async () => {
+      const product = this.product()
+      try {
+        const response = await this.update.mutate({
+          productId: product.id,
+          expectedVersion: product.version,
+          imageId: this.image().id,
+          altText: this.value().trim(),
+        })
+        this.store(response.product)
+      } catch {
+        // Shown by the error alert.
+      }
+      return undefined
     })
-  }
-
-  protected async save(): Promise<void> {
-    const product = this.product()
-    try {
-      const response = await this.update.mutate({
-        productId: product.id,
-        expectedVersion: product.version,
-        imageId: this.image().id,
-        altText: this.value().trim(),
-      })
-      this.store(response.product)
-    } catch {
-      // Shown by the error alert.
-    }
   }
 }
 
