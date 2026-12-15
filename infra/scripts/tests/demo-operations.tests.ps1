@@ -2,7 +2,8 @@
 # Tests DEMO operator safeguards that need no running instance (audit defect
 # D12): log redaction, the per-instance lock that keeps changing operations
 # from interleaving, and the optional Cloudflare Tunnel token file (audit
-# finding SEC-03: the token is a mounted file, never a Terraform value). The
+# finding SEC-03: the token is a mounted file, never a Terraform value), and the
+# realm's SMTP transport (STARTTLS or implicit TLS, never plain SMTP). The
 # lock cases run infra/scripts/demo.ps1 against a temporary state directory;
 # they stop at the lock or before any change because the instance is not
 # initialized. Run: task test:scripts
@@ -153,6 +154,35 @@ try {
             Assert-True ($null -ne $message -and $message -match 'cloudflare_tunnel_token') 'not refused'
             Assert-True (-not $message.Contains($tunnelToken)) 'the error message shows the token'
             Assert-True (-not (Test-Path -LiteralPath (Join-Path $base 'cloudflared/tunnel_token'))) 'token file written'
+        }
+    }
+
+    # Synthetic relay credentials; never real ones.
+    $relayPassword = "p@ss/$([Guid]::NewGuid().ToString('N'))"
+    $escaped = [uri]::EscapeDataString($relayPassword)
+    function Get-Smtp([string] $Url) { Get-RealmSmtp @{} @{ smtp = @{ url = $Url; from = 'Vietstar <no-reply@example.test>' } } }
+
+    Test-Case 'smtp:// requires STARTTLS on port 587 unless a port is given' {
+        $smtp = Get-Smtp "smtp://mailer:$escaped@relay.example.test"
+        Assert-True ($smtp.VIETSTAR_SMTP_STARTTLS -eq 'true' -and $smtp.VIETSTAR_SMTP_SSL -eq 'false') "starttls=$($smtp.VIETSTAR_SMTP_STARTTLS) ssl=$($smtp.VIETSTAR_SMTP_SSL)"
+        Assert-True ($smtp.VIETSTAR_SMTP_PORT -eq '587') "port $($smtp.VIETSTAR_SMTP_PORT)"
+        Assert-True ($smtp.VIETSTAR_SMTP_USER -eq 'mailer' -and $smtp.VIETSTAR_SMTP_PASSWORD -eq $relayPassword -and $smtp.VIETSTAR_SMTP_AUTH -eq 'true') 'credentials not decoded'
+        Assert-True ($smtp.VIETSTAR_SMTP_FROM -eq 'no-reply@example.test') "from $($smtp.VIETSTAR_SMTP_FROM)"
+        Assert-True ((Get-Smtp 'smtp://relay.example.test:2525').VIETSTAR_SMTP_PORT -eq '2525') 'explicit port lost'
+    }
+
+    Test-Case 'smtps:// is implicit TLS on port 465, never plain SMTP' {
+        $smtp = Get-Smtp "smtps://mailer:$escaped@relay.example.test"
+        Assert-True ($smtp.VIETSTAR_SMTP_SSL -eq 'true' -and $smtp.VIETSTAR_SMTP_STARTTLS -eq 'false') "starttls=$($smtp.VIETSTAR_SMTP_STARTTLS) ssl=$($smtp.VIETSTAR_SMTP_SSL)"
+        Assert-True ($smtp.VIETSTAR_SMTP_PORT -eq '465') "port $($smtp.VIETSTAR_SMTP_PORT)"
+    }
+
+    Test-Case 'any other relay scheme is refused without showing the URL' {
+        foreach ($url in "http://mailer:$escaped@relay.example.test", "smtp+insecure://mailer:$escaped@relay.example.test") {
+            $message = $null
+            try { $null = Get-Smtp $url } catch { $message = $_.Exception.Message }
+            Assert-True ($null -ne $message -and $message -match 'SMTP_URL') "not refused: $url"
+            Assert-True (-not $message.Contains($escaped) -and -not $message.Contains($relayPassword)) 'the error message shows the password'
         }
     }
 } finally {
