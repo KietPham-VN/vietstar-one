@@ -101,10 +101,6 @@ function Sync-SecretFiles {
     Assert-SecretValues $secrets 'demo' $secretsFile
     $stale = Get-SecretSyncWarning $secretsFile
     if ($stale) { Write-Warning $stale }
-    $tunnelToken = $secrets['cloudflare_tunnel_token']
-    if ($tunnelToken -and ($tunnelToken -isnot [string] -or $tunnelToken -match '\s')) {
-        throw "Invalid credentials in ${secretsFile}: cloudflare_tunnel_token must be one word with no spaces or line breaks."
-    }
     $settings = Get-Settings
     $databaseUrl = (Get-State).credentials.value.database_url
     $values = [ordered] @{
@@ -120,14 +116,27 @@ function Sync-SecretFiles {
             s3_secret_access_key = $secrets.garage_secret_key
         }
         worker = [ordered] @{ database_url = $databaseUrl; keycloak_provisioner_secret = $secrets.provisioner_secret }
-        # Optional: the Cloudflare Tunnel connector runs only with a token (docs/deployment/cloudflare-tunnel.md).
-        cloudflared = [ordered] @{ tunnel_token = $tunnelToken }
     }
-    $directories = Write-MountedSecretFiles (Join-Path $privateDir 'mounted-secrets') $values
-    if (-not $tunnelToken) { $directories.cloudflared = $null }
+    $directories = Write-StackSecretFiles (Join-Path $privateDir 'mounted-secrets') $values $secrets $secretsFile
     # Containers with volumes besides the bind mount need the /host_mnt form on Docker Desktop.
     foreach ($role in 'postgres', 'garage') { $directories[$role] = ConvertTo-DockerSourcePath $directories[$role] }
     Write-PrivateJson $secretDirectoriesFile ([ordered] @{ secret_directories = $directories })
+}
+
+# Writes the containers' credential files and returns their directories. The
+# optional Cloudflare Tunnel connector gets its token file only when the
+# secrets hold cloudflare_tunnel_token; otherwise its directory is null, so
+# Terraform keeps the connector off, and a token file left from before is
+# removed (docs/deployment/cloudflare-tunnel.md).
+function Write-StackSecretFiles([string] $Base, $Values, $Secrets, [string] $Source) {
+    $token = $Secrets['cloudflare_tunnel_token']
+    if ($token -and ($token -isnot [string] -or $token -match '\s')) {
+        throw "Invalid credentials in ${Source}: cloudflare_tunnel_token must be one word with no spaces or line breaks."
+    }
+    $Values['cloudflared'] = [ordered] @{ tunnel_token = $token }
+    $directories = Write-MountedSecretFiles $Base $Values
+    if (-not $token) { $directories.cloudflared = $null }
+    $directories
 }
 
 # Keycloak reports healthy while it is still importing the realm at first

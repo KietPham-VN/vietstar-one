@@ -56,8 +56,26 @@ record was created, and no Quick Tunnel is used.
    ```
 
    Then put the token into the DEMO secrets file as `cloudflare_tunnel_token`
-   and run `task demo:up`; never pass the token on a command line. The tunnel
-   root's own state still holds the token, so keep that state
-   private like every other state. Whether the token also goes into Doppler is
-   decided when the tunnel is enabled; it is not in `infra/config/secrets.json`
-   today, so `task secrets:*` does not manage it.
+   and run `task demo:up`; never pass the token on a command line.
+
+## Remaining token exposure (not yet remediated)
+
+Audit finding SEC-03 is only partly closed. The DEMO root and the connector no
+longer see the token, but the tunnel root still does:
+
+- `environments/cloudflare-tunnel` reads the token through the
+  `cloudflare_zero_trust_tunnel_cloudflared_token` data source and returns it
+  as the `tunnel_token` output. Terraform keeps both, in plain text, in that
+  root's state; `sensitive = true` hides it only from plan and apply output.
+- The root has no backend, so `terraform apply` would write that state to
+  `infra/terraform/environments/cloudflare-tunnel/terraform.tfstate` inside the
+  checkout. `*.tfstate*` is git-ignored and Graphify-ignored, but the file is
+  not owner-only and is not under the state directory the other roots use.
+- The tunnel has never been applied: no such state exists today.
+
+Before enabling the tunnel, the owner decides how to close this, for example:
+keep the root's state under the owner-only state directory (a `-state` path
+or backend like the other roots), stop exporting the token as an output and
+copy it from the Cloudflare dashboard instead, and decide whether the token
+belongs in Doppler. It is not in `infra/config/secrets.json` today, so
+`task secrets:*` does not manage it.
