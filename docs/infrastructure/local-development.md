@@ -42,7 +42,7 @@ The tasks resolve the active Docker context when you leave the connection unset.
 
 ## Services and topology
 
-Each service joins one dedicated bridge network. Containers, network and persistent volumes carry the project, environment and instance labels. The default prefix is `vietstar-one-local`. Docker images use explicit version tags and remain cached after teardown.
+Each service joins one dedicated bridge network. Containers, network and persistent volumes carry the project, environment and instance labels; containers also carry their service, the owner (`terraform`) and the Docker Desktop group `vietstar-one-dev` ([Docker Desktop groups](docker-desktop-groups.md)). The default prefix is `vietstar-one-local`. Docker images use explicit version tags and remain cached after teardown.
 
 | Terraform module | Image | Host endpoint | Container endpoint | RAM limit |
 | --- | --- | --- | --- | ---: |

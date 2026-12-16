@@ -11,6 +11,16 @@ locals {
     "io.vietstar-one.purpose"     = "migration-candidate"
   }
 
+  # Volumes and networks keep `labels` exactly: a label change replaces them. Containers add the owner and the
+  # Docker Desktop group (docs/infrastructure/docker-desktop-groups.md); each module adds its service as
+  # io.vietstar-one.role. com.docker.compose.project is the only Compose label: never add Compose's own labels.
+  # Docker Desktop group: vietstar-one-candidate, or vietstar-one-candidate-<suffix> for another candidate stack.
+  group = replace(var.name_prefix, "vietstar-candidate", "vietstar-one-candidate")
+  container_labels = merge(local.labels, {
+    "io.vietstar-one.managed-by" = "terraform"
+    "com.docker.compose.project" = local.group
+  })
+
   images = jsondecode(file("${path.module}/../../../config/images.json"))
 
   public_url  = "https://${var.public_host}:${var.https_port}"
@@ -38,6 +48,7 @@ module "postgres" {
   name_prefix       = var.name_prefix
   network_name      = module.network.name
   labels            = local.labels
+  container_labels  = local.container_labels
   host_ip           = "127.0.0.1"
   host_port         = null
   database          = var.postgres_database
@@ -79,7 +90,7 @@ resource "docker_container" "pod" {
   log_opts   = { max-size = "1m", max-file = "2" }
 
   dynamic "labels" {
-    for_each = merge(local.labels, { "io.vietstar-one.role" = "pod" })
+    for_each = merge(local.container_labels, { "io.vietstar-one.role" = "pod" })
     content {
       label = labels.key
       value = labels.value
@@ -92,6 +103,7 @@ module "garage" {
   name_prefix       = var.name_prefix
   network_name      = module.network.name
   labels            = local.labels
+  container_labels  = local.container_labels
   host_ip           = "127.0.0.1"
   host_port         = null
   secret_directory  = var.secret_directories.garage
@@ -102,7 +114,7 @@ module "mailpit" {
   source       = "../../modules/mailpit"
   name_prefix  = var.name_prefix
   network_name = module.network.name
-  labels       = local.labels
+  labels       = local.container_labels
   host_ip      = "127.0.0.1"
   smtp_port    = var.mailpit_smtp_port
   web_port     = var.mailpit_web_port
@@ -112,7 +124,7 @@ module "keycloak" {
   source           = "../../modules/keycloak"
   name_prefix      = var.name_prefix
   network_name     = module.network.name
-  labels           = local.labels
+  labels           = local.container_labels
   image            = var.images.keycloak
   public_url       = local.public_url
   trusted_proxies  = ["${local.address.caddy}/32"]
@@ -127,7 +139,7 @@ module "backend" {
   source                = "../../modules/backend"
   name_prefix           = var.name_prefix
   network_name          = module.network.name
-  labels                = local.labels
+  labels                = local.container_labels
   image                 = var.images.backend
   pod_container         = docker_container.pod.id
   public_url            = local.public_url
@@ -144,7 +156,7 @@ module "web" {
   source           = "../../modules/web"
   name_prefix      = var.name_prefix
   network_name     = module.network.name
-  labels           = local.labels
+  labels           = local.container_labels
   image            = var.images.web
   public_url       = local.public_url
   api_internal_url = "http://server:8000"
@@ -154,7 +166,7 @@ module "caddy" {
   source       = "../../modules/caddy"
   name_prefix  = var.name_prefix
   network_name = module.network.name
-  labels       = local.labels
+  labels       = local.container_labels
   host_ip      = "127.0.0.1"
   host_port    = null # reached through the TLS front only
   ipv4_address = local.address.caddy
@@ -229,7 +241,7 @@ resource "docker_container" "tls" {
   log_opts   = { max-size = "1m", max-file = "2" }
 
   dynamic "labels" {
-    for_each = merge(local.labels, { "io.vietstar-one.role" = "tls-front" })
+    for_each = merge(local.container_labels, { "io.vietstar-one.role" = "tls-front" })
     content {
       label = labels.key
       value = labels.value

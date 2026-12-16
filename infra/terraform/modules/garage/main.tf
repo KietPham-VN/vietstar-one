@@ -109,7 +109,7 @@ resource "docker_container" "garage" {
   }
 
   dynamic "labels" {
-    for_each = var.labels
+    for_each = merge(var.labels, var.container_labels, { "io.vietstar-one.role" = "garage" })
     content {
       label = labels.key
       value = labels.value
