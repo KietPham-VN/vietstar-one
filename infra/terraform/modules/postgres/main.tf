@@ -146,7 +146,7 @@ resource "docker_container" "postgres" {
   }
 
   dynamic "labels" {
-    for_each = var.labels
+    for_each = merge(var.labels, var.container_labels, { "io.vietstar-one.role" = "postgres" })
     content {
       label = labels.key
       value = labels.value

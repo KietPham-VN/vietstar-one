@@ -7,7 +7,14 @@ variable "network_name" {
 }
 
 variable "labels" {
-  type = map(string)
+  description = "Labels of every resource, volumes included (a change replaces the volumes)."
+  type        = map(string)
+}
+
+variable "container_labels" {
+  description = "Labels of the container only (owner, Docker Desktop group): never on the volumes."
+  type        = map(string)
+  default     = {}
 }
 
 variable "host_ip" {

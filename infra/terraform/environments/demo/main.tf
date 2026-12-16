@@ -6,6 +6,16 @@ locals {
     "io.vietstar-one.purpose"     = var.instance_purpose
   }
 
+  # Volumes and networks keep `labels` exactly: a label change replaces them. Containers add the owner and the
+  # Docker Desktop group (docs/infrastructure/docker-desktop-groups.md); each module adds its service as
+  # io.vietstar-one.role. com.docker.compose.project is the only Compose label: never add Compose's own labels.
+  # Docker Desktop group: the real DEMO, or one group per verification instance.
+  group = var.instance_purpose == "demo" ? "vietstar-one-demo" : (var.name_prefix == "vietstar-one-demo-verify" ? "vietstar-one-verify" : replace(var.name_prefix, "vietstar-one-demo-", "vietstar-one-verify-"))
+  container_labels = merge(local.labels, {
+    "io.vietstar-one.managed-by" = "terraform"
+    "com.docker.compose.project" = local.group
+  })
+
   # Fixed addresses: the server and Keycloak trust X-Forwarded-For only from Caddy.
   address = {
     gateway = cidrhost(var.subnet, 1)
@@ -24,14 +34,15 @@ module "network" {
 }
 
 module "postgres" {
-  source       = "../../modules/postgres"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.labels
-  host_ip      = "127.0.0.1"
-  host_port    = null # reachable only on the demo network
-  database     = var.postgres_database
-  user         = var.postgres_user
+  source           = "../../modules/postgres"
+  name_prefix      = var.name_prefix
+  network_name     = module.network.name
+  labels           = local.labels
+  container_labels = local.container_labels
+  host_ip          = "127.0.0.1"
+  host_port        = null # reachable only on the demo network
+  database         = var.postgres_database
+  user             = var.postgres_user
   # demo.ps1 writes the credential files of every container before each plan.
   secret_directory = var.secret_directories.postgres
   memory           = var.postgres_memory
@@ -47,6 +58,7 @@ module "garage" {
   name_prefix      = var.name_prefix
   network_name     = module.network.name
   labels           = local.labels
+  container_labels = local.container_labels
   host_ip          = "127.0.0.1"
   host_port        = null # S3 only on the demo network; operators use docker exec
   secret_directory = var.secret_directories.garage
@@ -92,7 +104,7 @@ resource "docker_container" "pod" {
   log_opts   = { max-size = "1m", max-file = "2" }
 
   dynamic "labels" {
-    for_each = merge(local.labels, { "io.vietstar-one.role" = "pod" })
+    for_each = merge(local.container_labels, { "io.vietstar-one.role" = "pod" })
     content {
       label = labels.key
       value = labels.value
@@ -107,7 +119,7 @@ module "mailpit" {
   source       = "../../modules/mailpit"
   name_prefix  = var.name_prefix
   network_name = module.network.name
-  labels       = local.labels
+  labels       = local.container_labels
   host_ip      = "127.0.0.1"
   smtp_port    = var.test_mailbox_port + 1
   web_port     = var.test_mailbox_port
@@ -117,7 +129,7 @@ module "keycloak" {
   source       = "../../modules/keycloak"
   name_prefix  = var.name_prefix
   network_name = module.network.name
-  labels       = local.labels
+  labels       = local.container_labels
   image        = var.images.keycloak
   public_url   = var.public_url
   # Only the edge Caddy, as for the server.
@@ -134,7 +146,7 @@ module "backend" {
   source        = "../../modules/backend"
   name_prefix   = var.name_prefix
   network_name  = module.network.name
-  labels        = local.labels
+  labels        = local.container_labels
   image         = var.images.backend
   pod_container = docker_container.pod.id
   public_url    = var.public_url
@@ -158,7 +170,7 @@ module "web" {
   source           = "../../modules/web"
   name_prefix      = var.name_prefix
   network_name     = module.network.name
-  labels           = local.labels
+  labels           = local.container_labels
   image            = var.images.web
   public_url       = var.public_url
   api_internal_url = "http://server:8000"
@@ -173,7 +185,7 @@ module "caddy" {
   source       = "../../modules/caddy"
   name_prefix  = var.name_prefix
   network_name = module.network.name
-  labels       = local.labels
+  labels       = local.container_labels
   host_ip      = "127.0.0.1"
   host_port    = var.http_port
   ipv4_address = local.address.caddy
@@ -195,7 +207,7 @@ module "cloudflared" {
   source           = "../../modules/cloudflared"
   name_prefix      = var.name_prefix
   network_name     = module.network.name
-  labels           = local.labels
+  labels           = local.container_labels
   image            = var.cloudflared_image
   secret_directory = var.secret_directories.cloudflared
 }

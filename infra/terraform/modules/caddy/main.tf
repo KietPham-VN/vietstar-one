@@ -62,7 +62,7 @@ resource "docker_container" "this" {
   log_opts   = { max-size = "5m", max-file = "2" }
 
   dynamic "labels" {
-    for_each = var.labels
+    for_each = merge(var.labels, { "io.vietstar-one.role" = "caddy" })
     content {
       label = labels.key
       value = labels.value

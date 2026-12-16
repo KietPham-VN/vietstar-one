@@ -226,13 +226,35 @@ Run locally on `main` at `3baf383` (2026-12-16), one after another, working tree
 Not run locally: `verify:infra`'s `local.ps1 init/validate`, which initialises DEV's Terraform state backend (one
 operator per state; no DEV change was in scope).
 
+## Docker Desktop container groups
+
+Pull request #40 groups each environment's containers in Docker Desktop (`vietstar-one-dev`, `vietstar-one-demo`,
+`vietstar-one-verify`, `vietstar-one-candidate`) with the `com.docker.compose.project` label only. Terraform stays the
+only owner: without Compose's own labels (`version`, `container-number`, `config-hash`), `docker compose ls`, `ps` and
+`down` do not see the containers. This was measured on disposable containers first
+(`docs/infrastructure/docker-desktop-groups.md`). Volumes and networks keep their labels, so none is replaced.
+
+- Candidate: applied. Its 10 containers were recreated in 31 s; volumes, data and network were unchanged, and a
+  second plan converged. Docker Desktop then showed one `vietstar-one-candidate` group (32 rows became 22).
+- e2e on the relabelled candidate: 3 full runs each had 1–2 failures of `website-first-paint`'s "server document has
+  the application's frame" (`page.goto: net::ERR_ABORTED`, a different page each run). The failing specs pass when
+  repeated alone (31/31). Labels change no request path.
+- DEMO, the verify instance and DEV: **not applied**. The DEMO plan replaces its 8 containers and nothing else (about
+  a minute without service), so it waits for the owner's approval or the next approved deploy. DEV has no containers;
+  its group appears with the next `task infra:up`.
+
+| Before | After (candidate grouped) |
+|---|---|
+| ![Flat list of 32 containers](phase-05.7/docker-desktop-before.jpg) | ![The vietstar-one-candidate group expanded](phase-05.7/docker-desktop-after.jpg) |
+
 ## Pull requests of this phase
 
 | Pull request | Content | State |
 |---|---|---|
-| #37 `fix/web-unit-flake` | Storage reset between web unit tests | CI green; awaiting the owner's merge |
-| #38 `ci/coverage-reporting` | .NET and web coverage | CI green (run 49711433022); awaiting the owner's merge |
-| this pull request `docs/phase-05.7-closure` | Findings reconciled, ADR statuses, AGENTS.md, README, release and cutover documents, this report | open |
+| #37 `fix/web-unit-flake` | Storage reset between web unit tests | merged (`ddd4c7b`) |
+| #38 `ci/coverage-reporting` | .NET and web coverage | merged (`877f266`) |
+| #39 `docs/phase-05.7-closure` | Findings reconciled, ADR statuses, AGENTS.md, README, release and cutover documents, this report | merged (`1abb127`) |
+| #40 (this change) `infra/docker-desktop-groups` | Docker Desktop groups per environment (Terraform labels) | open; candidate applied, DEMO not |
 
 The owner merges them; none has auto-merge.
 
@@ -274,11 +296,13 @@ Documentation corrected in the same pull request:
 |---|---|
 | DEMO outbox: replay or skip the dead `identity.user.created` (see above) | **Phase 06 blocker** (account changes for that user cannot reach Keycloak until then) |
 | The ruleset "No Push Main" requires status checks but lists none, so `CI status` is not enforced (`AGENTS.md` says it is the single required check) | **Phase 06 blocker** (owner setting; `d7fecbf` reached `main` and failed afterwards) |
-| Merge #37, #38 and this pull request | Phase 06 blocker (owner) |
+| Merge #40 | Phase 06 blocker (owner) |
 | Secret scanning, push protection and Dependabot alerts off; no LICENSE; ignore-file gaps (see the security audit) | Operational improvement (owner settings) |
 | 37 GB `target/`, 14 other worktrees, `phase-05.5-attempt1`, leftover test containers and anonymous volumes | Operational improvement (owner) |
 | Tailscale unattended mode off: DEMO is reachable only while the owner is signed in to Windows | Operational improvement (owner decision recorded in `windows-host.md`) |
 | DEMO verify instance still runs `local-98d11f9f59bd` | Operational improvement |
+| Apply the Docker Desktop group labels to DEMO and the verify instance (recreates their containers) | Operational improvement (owner approval) |
+| `website-first-paint` server-document test aborts a navigation now and then on the candidate | Operational improvement |
 | Coverage for the Keycloak theme; coverage badges | Operational improvement |
 | Check a second tailnet device (`tailscale.md` checklist) | Operational improvement |
 | ARC-01, ARC-07, ARC-08, ARC-11, SEC-02, SEC-03, SEC-06, WEB-02, WEB-05, WEB-08, WEB-10, TST-02 (rest) | Accepted trade-off |
