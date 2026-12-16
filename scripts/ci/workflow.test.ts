@@ -117,7 +117,6 @@ describe('web-e2e.yml', () => {
 
   test('the browser suite runs after that step', () => {
     expect(steps.findIndex((step) => step.run?.includes('scripts/ci/e2e.sh'))).toBeGreaterThan(prepare)
-||||||| 4e7f234
   })
 })
 
