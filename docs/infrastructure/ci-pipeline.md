@@ -39,7 +39,8 @@ release ([audit, F-01](../audits/ci-cd-performance-findings.md)).
 Two full runs need about 40 jobs and the account runs 20 at a time, so jobs of
 the second run can queue for runners. Runs share nothing else: each job has
 its own runner, the blue-green and candidate stacks live under `$RUNNER_TEMP`,
-and no CI job reaches DEV, DEMO or a registry.
+and no CI job writes to a registry or reaches DEV or DEMO (jobs pull public
+images and read the release's layer cache).
 
 ## Categories and the jobs they run
 

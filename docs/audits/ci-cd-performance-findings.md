@@ -44,7 +44,7 @@ Each finding that was acted on carries a **Status** line; the measured results a
 
 ## F-02 (P1) The backend image's layer cache costs more time than it saves
 
-- **Status**: fixed in [#52](https://github.com/KietPham-VN/vietstar-one/pull/52). Measured: CI backend image job 102 s to 68 s (n=6), release 3.9 min to 2.6 min (n=3).
+- **Status**: fixed in [#52](https://github.com/KietPham-VN/vietstar-one/pull/52). Measured: CI backend image job 102 s to 71 s (4 first attempts), release 3.9 min to 2.6 min (n=3).
 - **Where**: `.github/workflows/images.yml:42` (`cache-from`), `.github/workflows/release.yml:139-140` and `:182`,
   `docker/backend.Dockerfile:42-49`.
 - **Behaviour**: the release exports every layer of the backend build to the Actions cache (`mode=max`). CI and the
@@ -84,7 +84,7 @@ Each finding that was acted on carries a **Status** line; the measured results a
 
 ## F-03 (P2) The browser job waits for Chromium before it starts the stack
 
-- **Status**: fixed in [#53](https://github.com/KietPham-VN/vietstar-one/pull/53). Measured: browser job 212 s to 192 s (n=4), less than the 30 to 40 s estimated.
+- **Status**: fixed in [#53](https://github.com/KietPham-VN/vietstar-one/pull/53). Measured: browser job 212 s to 194 s (3 first attempts), less than the 30 to 40 s estimated.
 - **Where**: `.github/workflows/web-e2e.yml`, steps "Load the backend, web and Keycloak images while Chromium installs"
   and "Start the candidate stack".
 - **Behaviour**: `playwright install --with-deps chromium` runs in the background of the load step, and the step waits

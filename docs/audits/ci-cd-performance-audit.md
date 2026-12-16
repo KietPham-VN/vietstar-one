@@ -348,8 +348,8 @@ several ran while two or three other full runs competed for the account's 20 run
 |---|---|---|---|
 | 1. One CI run for each commit on `main` (F-01, F-10) | [#51](https://github.com/KietPham-VN/vietstar-one/pull/51) | Retained | Start delay 2 to 3 s on three `main` runs. Two runs side by side on `main` were not observed: no two pushes overlapped |
 | 5. Release run name, tag guard, deploy hook (F-05, F-06) | [#51](https://github.com/KietPham-VN/vietstar-one/pull/51), hook on the owner's machine | Retained | Four releases named after their revision; a second release of a published commit pushed nothing |
-| 2. Backend image without the layer cache (F-02) | [#52](https://github.com/KietPham-VN/vietstar-one/pull/52) | Retained | CI backend image job 102 s to 68 s; release 3.9 min to 2.6 min |
-| 3. Chromium installs while the stack starts (F-03) | [#53](https://github.com/KietPham-VN/vietstar-one/pull/53) | Retained | Browser job 212 s to 192 s, less than estimated |
+| 2. Backend image without the layer cache (F-02) | [#52](https://github.com/KietPham-VN/vietstar-one/pull/52) | Retained | CI backend image job 102 s to 71 s; release 3.9 min to 2.6 min |
+| 3. Chromium installs while the stack starts (F-03) | [#53](https://github.com/KietPham-VN/vietstar-one/pull/53) | Retained | Browser job 212 s to 194 s, less than estimated |
 | 4. Grype database cache (F-04) | [#54](https://github.com/KietPham-VN/vietstar-one/pull/54) | Not merged | A hit saves about 15 s, a miss costs about 30 s; a stale entry on `main` would cost time on every run |
 
 ### Before and after, measured
@@ -357,26 +357,32 @@ several ran while two or three other full runs competed for the account's 20 run
 | Metric | Before | After measured | Improvement | Sample size (after) |
 |---|---|---|---|---|
 | Full pull request CI (no blue-green) | 5.8 min | not observed | n/a | 0 |
-| Its critical path: backend image job, then browser job | 102 s + 212 s | 68 s + 192 s | 54 s (17%) | 6 and 4 |
+| Its critical path: backend image job, then browser job | 102 s + 212 s | 71 s + 194 s | 49 s (16%) | 4 and 3 first attempts |
 | Pull request CI with blue-green | 6.1 min | 5.7 min | not conclusive | 1, with two other full runs at once |
-| `main` CI | about 6.3 min | 5.2 min; 5.5 and 5.8 min as reruns | about 0.8 min (13%) | 1 first attempt, 2 reruns |
+| `main` CI, with blue-green | 7.1 min (n=1); 6.3 min on `4e7f234`, the last run before batch 2 | 5.2 min | about 1 min against the same day's run; not conclusive | 1 first attempt (reruns of two more took 5.5 and 5.8 min) |
 | `main` wait before start | 261 to 323 s for 5 of 15 runs | 2 to 3 s | no overlap occurred to test it | 3 |
-| Backend image job in CI | 102 s | 68 s | 34 s (33%) | 6 |
-| Browser job | 212 s | 192 s | 20 s (9%) | 4 |
+| Backend image job in CI | 102 s | 71 s | 31 s (30%) | 4 first attempts (68 s with 2 rerun jobs) |
+| Browser job | 212 s | 194 s | 18 s (8%) | 3 first attempts (192 s with 1 rerun job) |
 | Release publication | 3.9 min | 2.6 min | 1.3 min (33%) | 3 |
 | Backend job of the release | 219 s | 140 s | 79 s (36%) | 3 |
 | Push to published images | 10.1 min | 7.8 min | 2.3 min (23%) | 1 |
 | Runner-minutes, full run with blue-green | 27.2 to 28.1 | 26.0 to 28.2 | none measurable | 2 |
 | Cache storage | 10.27 GB, 228 entries | 10.39 GB, 235 entries | none yet | 1 |
 
-"Before" values are the baseline medians. Savings are not added up: the pull request figure follows the critical path.
+"Before" values are the baseline medians unless the row says otherwise. Savings are not added up: the pull request
+figure follows the critical path.
+
+The plan compares first attempts only. Two `main` runs failed their first attempt on an external download, which
+cancelled their image jobs; the rerun executed those jobs and the jobs after them in full. The table's medians use
+first attempts, and name the value with the rerun jobs beside it. The baseline's 6.3 minutes for `main` was derived
+from the critical path; the only full `main` run with blue-green in the baseline took 7.1 minutes.
 
 What missed its estimate, and why:
 
 - **Full pull request CI** (target 4.6 to 4.9 min). No full pull request without blue-green ran after the last merge,
-  so the target is neither met nor missed. The critical path's two jobs are 54 s shorter, which predicts about
-  4.9 min.
-- **Browser job** (estimate 30 to 40 s, measured 20 s). The install and the stack start now compete for the runner's
+  so the target is neither met nor missed. The critical path's two jobs are 49 s shorter, which predicts about
+  5.0 min.
+- **Browser job** (estimate 30 to 40 s, measured 18 s). The install and the stack start now compete for the runner's
   four CPUs, and the Chromium install varied from 28 to 56 s between runs. The combined step took 54 to 74 s where the
   two steps took 74 to 101 s.
 - **`main` CI** gains less than a pull request because its critical path ends in the blue-green job (216 to 256 s),
@@ -431,9 +437,12 @@ flowchart LR
   cancel each other. Two runs of the same commit (a manual run next to the push run) share a group and run one after
   the other. A failed, cancelled or unexpectedly skipped job still fails `CI status`; that logic is unchanged.
 - **CI runs share nothing mutable.** Each job has its own runner. The blue-green and candidate stacks use containers,
-  ports and Terraform state under the runner's temporary directory. No CI job reaches DEV, DEMO or a registry.
-- **Release.** A release publishes the commit whose CI run triggered it, takes every input from that verified
-  revision, and is named after it. One commit is never published by two runs at once.
+  ports and Terraform state under the runner's temporary directory. CI jobs pull public images and read the
+  release's layer cache; none writes to a registry or to that cache, and none reaches DEV or DEMO.
+- **Release.** A release publishes the commit whose CI run triggered it, is named after it, and checks out, labels,
+  tags and records that verified revision. The workflow itself and its action pins are the ones on `main` when the
+  run starts, as for every `workflow_run`: a release of an older commit runs with the current release workflow. One
+  commit is never published by two runs at once.
 - **Tags.** Only `sha-<commit>` tags exist. There is no tag that moves, so a release that finishes late cannot move
   one. A commit tag that is already published is not rebuilt or pushed again unless a manual run asks for `rebuild`.
 - **Layer cache.** Releases of different commits may write the web and Keycloak layer caches at the same time. The

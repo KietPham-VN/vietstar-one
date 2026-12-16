@@ -163,16 +163,19 @@
   "images_backend_job_seconds": {
     "before_p50": 102,
     "before_n": 29,
-    "after": [
+    "after_first_attempts": [
       89,
       67,
       70,
-      71,
+      71
+    ],
+    "after_first_attempts_median": 71,
+    "after_first_attempts_n": 4,
+    "after_rerun_jobs": [
       61,
       65
     ],
-    "after_median": 68,
-    "after_n": 6,
+    "median_with_rerun_jobs": 68,
     "build_step_after": [
       63,
       44,
@@ -189,21 +192,24 @@
       203,
       195
     ],
-    "after": [
-      199,
-      167,
-      194,
-      190
-    ],
-    "after_median": 192,
-    "after_n": 4,
     "steps_before_seconds": "load with Chromium install 28 to 56, then stack start 45 to 46",
     "prepare_step_after_seconds": [
       69,
       54,
       74,
       56
-    ]
+    ],
+    "after_first_attempts": [
+      199,
+      167,
+      194
+    ],
+    "after_first_attempts_median": 194,
+    "after_first_attempts_n": 3,
+    "after_rerun_jobs": [
+      190
+    ],
+    "median_with_rerun_jobs": 192
   },
   "release_runs": [
     {
@@ -366,5 +372,18 @@
     "file": ".git/hooks/demo-autodeploy.ps1 on the owner's machine (not in the repository)",
     "tests": ".git/hooks/demo-autodeploy.tests.ps1: 21 pass",
     "original_kept_as": "demo-autodeploy.ps1.orig"
+  },
+  "method": "Medians use first attempts, as the plan requires. Runs 49866500787 and 49868041123 failed their first attempt on an external download, which cancelled their image jobs; the rerun executed those jobs and their dependents in full. Those executions are listed separately.",
+  "main_ci_wall_minutes": {
+    "before": "7.1 (n=1, the only full main run with blue-green in the baseline); the audit's 'about 6.3' was derived from the critical path",
+    "same_day_before_batch_2": 6.3,
+    "after_first_attempt": [
+      5.2
+    ],
+    "after_first_attempt_n": 1,
+    "after_reruns": [
+      5.8,
+      5.5
+    ]
   }
 }
