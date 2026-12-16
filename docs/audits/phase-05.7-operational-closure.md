@@ -1,6 +1,6 @@
 # Phase 05.7: final operational closure
 
-Date: 2026-12-16. Scope: reconcile the 48 post-migration findings against the repository and the running DEMO,
+Date: 2026-12-16; signed off the same day (see Sign-off). Scope: reconcile the 48 post-migration findings against the repository and the running DEMO,
 deploy the verified release, retire the Rust compatibility layer on DEMO, add coverage reporting, clean up the
 workstation and close the documentation. Not a refactoring phase: the technology stack is frozen and Phase 06 has
 not started. Companion documents: `post-migration-findings.md` (the register, one status per finding),
@@ -19,9 +19,31 @@ not started. Companion documents: `post-migration-findings.md` (the register, on
   stays off.
 - Add genuine coverage reporting; keep B11 deferred; freeze the stack.
 
-## Release deployed to DEMO
+## Releases deployed to DEMO
 
-| Item | Value |
+The first deploy of the phase, `d7fecbf`, retired the Rust layer. The sign-off deployed `2e9a638`, the current
+release, which adds the Docker Desktop groups (#40) and the mobile first-paint fix (#41):
+
+| Item | `2e9a638` (current, sign-off) |
+|---|---|
+| Revision | `2e9a638ae07fa34db6f4d25bd28c1a33a2722b96` (merge of #41) |
+| CI | run 49804397240 (push to `main`, full pipeline), success; CodeQL run 49806224395, success |
+| Release | run 49806530265, success; `release.json` revision = commit for all three images |
+| backend | `ghcr.io/kietpham-vn/vietstar-one-backend@sha256:1355bb5dc58f85dde1028a84d9acc41c7b9e01cf72b852e6980e46cd629e6d96` |
+| web | `ghcr.io/kietpham-vn/vietstar-one-web@sha256:eb5ebbd97d704cb18511da5e6ea4d4db2219754b9e4c1406122dd3d874e583c9` |
+| keycloak | `ghcr.io/kietpham-vn/vietstar-one-keycloak@sha256:ad9b46fc6fa86a3faab174e19aecbf38131fe606ffbdb11202ba14851b54a551` |
+| Command | `task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-2e9a638ae07fa34db6f4d25bd28c1a33a2722b96`, after reviewing its plan |
+| Plan | replace the 8 DEMO containers (new labels) and the 3 application images; no volume, network or infrastructure image change |
+| Time | 2026-12-16 13:32 UTC, 60 s with the smoke test; volumes and network unchanged; a second plan showed no changes |
+| Pre-deploy backup | `backups/demo/vietstar-one-demo/20261216T133218Z-pre-deploy.tar.age` (910.9 KiB, existing automatic step) |
+| Migrations | `0 applied now, 3 in total, none pending` |
+| Previous release | `d7fecbf` (kept locally as the rollback image set; also on GHCR) |
+
+The release run listed under `2e9a638` at 13:15 UTC published `5927224` (#40): for `workflow_run` events GitHub labels a
+run with the default branch's head, while the workflow publishes `workflow_run.head_sha`. The `2e9a638` images come
+from run 49806530265, started after CI for `2e9a638` passed.
+
+| Item | `d7fecbf` (first deploy of the phase) |
 |---|---|
 | Revision | `d7fecbf247eb3cb6495397bda893c24c34a8e755` (merge of #31, B8) |
 | CI | run 49703425318: the first attempt failed on a web unit-test flake (see below); the re-run of the failed job succeeded, every job green |
@@ -38,9 +60,10 @@ Nothing was rebuilt locally and no floating tag was used: the running containers
 above. `main` moved on to `3baf383` (a `.gitignore` line, owner commit) during the phase; its CI and Release also
 succeeded, and it changes nothing that the images contain.
 
-Auto-deploy: the `post-merge` hook deploys after a pull of `main` in the main checkout. Every `main` update of this
-phase ran with `VIETSTAR_NO_AUTODEPLOY=1`, and the deploy above was run by hand. The hook itself was not changed, so
-normal auto-deploy behaviour is as before (`.git/demo-autodeploy.log` has no entry from this phase).
+Auto-deploy: the `post-merge` hook deploys after a pull of `main` in the main checkout. At sign-off one `git pull`
+ran without `VIETSTAR_NO_AUTODEPLOY=1` and started the hook; it was stopped while still waiting for the release,
+before it changed anything (both noted in `.git/demo-autodeploy.log`), so that the deploy could follow a reviewed
+plan with one Terraform operator. Both deploys were run by hand. The hook itself was not changed.
 
 ## Migration and legacy schema
 
@@ -95,21 +118,29 @@ digests above; image ids `361155b7587d`, `3b82904aafbf`, `0aaecdf79d87`), synthe
 archive on DEMO (DEMO has no products) and a second tailnet device. The B1 logout fix (sign-out during a Keycloak
 outage) is covered by its integration test and was not repeated by hand.
 
-### Outbox on DEMO: needs an owner decision
+### Outbox on DEMO: dead letter replayed (sign-off)
 
-DEMO's outbox has 1 dead event and 4 pending ones, all for the administrator's own account (aggregate
-`identity.user:01a27789-…`):
+DEMO's outbox had 1 dead event and 4 pending ones, all for the administrator's own account (aggregate
+`identity.user:01a27789-…`). `identity.user.created` went dead at 02:30–02:32 UTC on 2026-12-15 after 8 attempts,
+all `handler_retryable`, while Keycloak was starting during the cutover. `identity.user.enabled`,
+`identity.user.sessions_revoked` and 2 × `identity.session.ended` waited behind it (ordered per aggregate).
 
-| Event | State |
-|---|---|
-| `identity.user.created` (2026-12-15 02:32 UTC) | dead after 8 attempts, `handler_retryable` (Keycloak unreachable or failing at the time) |
-| `identity.user.enabled`, `identity.user.sessions_revoked`, 2 × `identity.session.ended` | pending, 0 attempts: ordered per aggregate, they wait behind the dead event |
+Before the replay:
 
-The worker is healthy, and nothing else is blocked. The supported repair is the worker's own audited command,
-`vietstar-worker --replay <event-id> --reason '<why>' --confirm` (run inside the `vietstar-one-demo-worker`
-container; `task outbox:replay` does the same for DEV). It was **not run**: draining the queue sends
-`sessions_revoked` and `session.ended` to Keycloak, which ends the administrator's real Keycloak sessions. The other
-option is `--skip`, which gives up on the event so the rest proceed. The owner chooses.
+- the account `admin` existed and was linked to its Keycloak account since 02:42 UTC that day (1 user, 1 external
+  identity); the administrator had since signed in through Keycloak, so the linked account exists and Keycloak works;
+- the provisioner is idempotent: it finds accounts only through the stored link or the `vietstar_user_id`
+  attribute, never by email; a create conflict adopts the account with that attribute; linking is
+  `ON CONFLICT DO NOTHING` plus a check that the link is exactly this one. For a linked user it only reads the
+  account and updates changed fields, so the replay could not create a second account or re-link one. Deleting a
+  Keycloak session that no longer exists counts as done.
+
+The owner approved the replay and the resulting sign-out. It ran on 2026-12-16 at 13:17 UTC with the audited
+command (`vietstar-worker --replay 01a27789-b367-7ae3-a49e-aeb5a3e05c8b --reason '…' --confirm` in
+`vietstar-one-demo-worker`). All five events completed in order on their first attempt (13:17:57 to 13:18:01);
+the outbox reads `pending=0 processing=0 completed=5 dead=0 skipped=0`. The mapping is unchanged (1 user, 1 link,
+same subject and `linked_at`, status active). `sessions_revoked` signed the administrator out of Keycloak, as
+expected; signing in again is the owner's to do (agents do not enter the owner's credentials).
 
 ## Coverage reporting
 
@@ -169,11 +200,30 @@ matching the images' proprietary label.
 Gaps: 1 queued run and the 27 artifacts created during the scan; objects that no ref points to; operating-system and
 JDK binaries inside the images; a password not written as `key=value` could escape pattern rules.
 
-Recommended owner actions (none taken): turn on secret scanning, push protection and Dependabot alerts (all off;
-free for public repositories); add a LICENSE or proprietary notice and third-party notices for the images; add
-`*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `*.age` (`.gitignore`), `*.backup`, `kubeconfig` and `.npmrc` to the
-ignore files; optionally stop uploading BuildKit build records as artifacts; review the now public `docs/audits`
-and `docs/security`.
+Done at sign-off (owner request): secret scanning, push protection, Dependabot alerts and Dependabot security
+updates are on, and CodeQL default setup is configured (see Repository protection). Security updates open a pull
+request only for a vulnerable dependency, through the normal CI; there is no `dependabot.yml`, so no scheduled
+upgrade pull requests. A proprietary notice and third-party notices are drafted in draft pull request #42 for the
+owner's review (copyright holder to confirm; no open-source licence, no new rights).
+
+Still recommended: add `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `*.age` (`.gitignore`), `*.backup`,
+`kubeconfig` and `.npmrc` to the ignore files; optionally stop uploading BuildKit build records as artifacts;
+review the now public `docs/audits` and `docs/security`.
+
+## Repository protection
+
+The ruleset "No Push Main" was `active` but its branch condition was empty (`include: []`), so it applied to no
+branch: `main` was unprotected, which is how `d7fecbf` reached `main` before its CI failed. At sign-off it targets
+`~DEFAULT_BRANCH` and requires `CI status` from GitHub Actions (integration 15368), up to date with `main`. Unchanged:
+
+- pull requests required, 0 approvals (a solo maintainer can merge), unresolved conversations block the merge;
+- branch deletion and force pushes blocked; no bypass actors;
+- code scanning (CodeQL: security alerts high or higher, all alerts) and code quality. Code scanning had no
+  results before, because CodeQL was not configured; default setup now analyses every pull request and `main`.
+
+`CI status` (`scripts/ci/status.ts`) fails when change detection fails or gives no job list, when a planned job
+fails, is cancelled or is skipped unexpectedly, and when a job is missing from its `needs`; its tests cover each case
+(`scripts/ci/status.test.ts`, 8 tests). It runs on every pull request with `if: always()`, so it always reports.
 
 ## Workspace and Docker clean-up
 
@@ -191,19 +241,30 @@ Removed (this project's own, purpose established):
 
 **About 22 GB recovered in total.** No forced worktree removal, no `docker system prune`, no `docker volume prune`.
 
-Kept, with the reason (the owner decides):
+### Clean-up at sign-off (owner request)
+
+| Item | Checked first | Space |
+|---|---|---|
+| `target/` in the main checkout: `debug`, `release`, `exp`, `gate` (Cargo target folders), `phase01-sqlx` (a `cargo install` root), `phase02-playwright` (a browser download), `ci-tree` (a Bun install tree; its links point only inside itself), `.rustc_info.json`, `CACHEDIR.TAG` | each folder's layout identifies it as tool output that a build or install recreates; nothing tracked, nothing linked from outside | 36.65 GiB |
+| All 19 other worktrees (this phase's and other sessions' `migration-*`, `claude/*`, `graphify-check-…`, `repo-fe-be-structure-…`, `wt`/`wt-base`, `closure-0507`) | each clean, its commits in `main` (`closure-0507`'s `93085b5` is patch-equivalent to `3a177c1`); removed with `git worktree remove`, never forced. Before that, the 7 sealed DEMO backups found in `migration-dotnet-angular` (git-ignored) were copied to the main checkout's `backups/demo/` and all 20 checksums verified | 16.9 GiB |
+| Local branches of the merged pull requests #37 to #41 | merged or patch-equivalent | — |
+| `vietstar-migration-pg`, `-pg18`, `-keycloak` containers | test databases on `tmpfs` (no volume); the Keycloak one only mounted a realm folder of a removed worktree | — |
+| Candidate stack (`task candidate:remove -- -Confirm`: containers, volumes, network, state) and its image tags (`vietstar-candidate-web:local-cb708afc303b`, `vietstar-{backend,web,keycloak}:local-ci`) | synthetic data only, after DEMO was verified; its synthetic secrets and image list stay in `D:\State\vietstar-one\candidate` | volumes and tags |
+| Rust release image `ghcr.io/kietpham-vn/vietstar-one@sha256:a279e66…` (local copy; the GHCR package is untouched), unused `aspnet` base images (`azurelinux4.0`, `resolute-chiseled`), `busybox`, `postgres:17.12-alpine3.24` | no container used them; `cutover.md` names the Rust revision `213da57`, not the local image | < 1 GB |
+| `infra/terraform/modules/application/` | untracked, held only a stale `.terraform` cache of a module that no longer exists | 74 MB |
+
+**About 54 GiB recovered at sign-off** (about 76 GiB over the phase). No forced worktree removal, no
+`docker system prune` or `docker volume prune`. Kept on purpose:
 
 | Item | Why kept |
 |---|---|
-| `target/` in the main checkout, 37 GB | Besides Cargo output it holds `ci-tree`, `exp`, `gate` and `phase-gate.log`, so its contents are not established. Ignored since `3baf383`. The largest single recovery available |
-| 14 worktrees of other Claude Code sessions (`migration-*`, `claude/*`, `graphify-check-…`, `repo-fe-be-structure-…`, the `wt`/`wt-base` scratchpad pair) | All clean and contained in `main`, but they belong to other sessions. The app holds 10 of them and reclaims them after inactivity (Settings › System › Storage). At least 16 GB together |
-| Branch `phase-05.5-attempt1` | Not merged, 5 commits of its own |
-| `vietstar-migration-pg`, `-pg18` (running) and `-keycloak` (exited) | Another session's test containers |
-| 8 anonymous volumes (2026-12-14 to 16) | Origin unknown |
-| `merge-pr-957-report5-*` containers and volumes | Another project |
-| DEMO verify instance and the `local-98d11f9f59bd` images | In use; the images are also the release DEMO ran before this phase |
-| `ghcr.io/kietpham-vn/vietstar-one@sha256:a279e66…` (Rust release, 86.6 MB) | Reference for the retired release (`cutover.md`) |
-| Candidate stack | Stopped (not removed) after its e2e run; its volumes keep the synthetic data |
+| Owner stash `stash@{0}` and the branches of other sessions or with commits of their own (`phase-05.5-attempt1`) | owner work |
+| 9 anonymous PostgreSQL volumes (about 690 MB, 2026-12-14 to 16) | no label or container names an owner |
+| `merge-pr-957-*` containers and volumes, `sonarqube-mcp`, `anchore/grype`, `moby/buildkit`, an untagged `python` image | other projects or shared tools |
+| `ghcr.io/…:sha-d7fecbf…` images | previous DEMO release, the rollback image set |
+| Verify instance and its `local-98d11f9f59bd` images | in use (see Docker Desktop container groups) |
+| `artifacts/dotnet` (4.7 GB) in the main checkout | current build output of the current projects, used by the gates |
+| DEMO, verify and DEV volumes, Terraform state, mounted secrets, sealed backups, the age identity | live data and credentials |
 
 ## Quality gates
 
@@ -226,6 +287,16 @@ Run locally on `main` at `3baf383` (2026-12-16), one after another, working tree
 Not run locally: `verify:infra`'s `local.ps1 init/validate`, which initialises DEV's Terraform state backend (one
 operator per state; no DEV change was in scope).
 
+### At sign-off
+
+Run locally on `main` at `2e9a638`, one after another, working tree clean afterwards: `verify:dotnet` (format clean,
+0 warnings, Architecture 13 and Hosts 32 tests), `verify:deps` (21 projects, 0 vulnerable), `verify:contracts`,
+`verify:web` (lint, 180/180 unit tests, build, initial JS 150,814 B gzip of 212,000, SSR smoke 56/56),
+`verify:theme`, `check:architecture`, `test:scripts` (85/85), `test:terraform`, `terraform fmt -check` and
+`validate` of `demo`, `candidate`, `local`, `tailnet` and `cloudflare-tunnel`: **all passed**. The PostgreSQL and
+Keycloak suites and the e2e flows ran in CI for `2e9a638` (run 49804397240: `dotnet`, `web-e2e` and the image scans
+succeeded). The DEMO deploy smoke test passed 42 checks, and the verify instance's passed too.
+
 ## Docker Desktop container groups
 
 Pull request #40 groups each environment's containers in Docker Desktop (`vietstar-one-dev`, `vietstar-one-demo`,
@@ -239,9 +310,17 @@ only owner: without Compose's own labels (`version`, `container-number`, `config
 - e2e on the relabelled candidate: 3 full runs each had 1–2 failures of `website-first-paint`'s "server document has
   the application's frame" (`page.goto: net::ERR_ABORTED`, a different page each run). The failing specs pass when
   repeated alone (31/31). Labels change no request path.
-- DEMO, the verify instance and DEV: **not applied**. The DEMO plan replaces its 8 containers and nothing else (about
-  a minute without service), so it waits for the owner's approval or the next approved deploy. DEV has no containers;
-  its group appears with the next `task infra:up`.
+- DEMO: applied with the `2e9a638` deploy (approved at sign-off). Its 8 containers carry
+  `com.docker.compose.project=vietstar-one-demo` and `io.vietstar-one.managed-by=terraform`; volumes and network
+  unchanged; the next plan showed no changes.
+- Verify instance: applied with `VIETSTAR_DEMO_INSTANCE=verify task demo:up` without `-Image`, so it keeps its saved
+  release (`local-98d11f9f59bd`; changing it was not in scope). Its plan also replaced 4 `docker_image` resources
+  (caddy, garage, mailpit, postgres). That was not an upgrade: the running image ids already matched the pinned
+  digests, and only the reference changed from a tag to tag-plus-digest (B10). Image ids, volumes and network were
+  unchanged afterwards, the smoke test passed and a second plan showed no changes; group `vietstar-one-verify`.
+- DEV: no containers, so nothing was started for it; its group `vietstar-one-dev` appears with the next
+  `task infra:up`.
+- Checked through the labels Docker Desktop groups by; no new Docker Desktop screenshot was taken for DEMO.
 
 | Before | After (candidate grouped) |
 |---|---|
@@ -254,9 +333,21 @@ only owner: without Compose's own labels (`version`, `container-number`, `config
 | #37 `fix/web-unit-flake` | Storage reset between web unit tests | merged (`ddd4c7b`) |
 | #38 `ci/coverage-reporting` | .NET and web coverage | merged (`877f266`) |
 | #39 `docs/phase-05.7-closure` | Findings reconciled, ADR statuses, AGENTS.md, README, release and cutover documents, this report | merged (`1abb127`) |
-| #40 (this change) `infra/docker-desktop-groups` | Docker Desktop groups per environment (Terraform labels) | open; candidate applied, DEMO not |
+| #40 `infra/docker-desktop-groups` | Docker Desktop groups per environment (Terraform labels) | merged (`5927224`); applied to candidate, DEMO and verify |
+| #41 `fix/e2e-first-paint-flake` | Closed mobile menu kept hidden while the site hydrates (a static `hidden` class); first-paint test checks it from the first byte | merged (`2e9a638`); deployed to DEMO |
+| #42 `docs/proprietary-notices` (draft) | Proprietary `LICENSE` and `THIRD-PARTY-NOTICES.md` for owner review | open, draft: the owner confirms the copyright holder and the wording |
+| this change `docs/phase-05.7-signoff` | Sign-off of this report | open |
 
 The owner merges them; none has auto-merge.
+
+## Mobile first paint (#41)
+
+The `website-first-paint` aborts on the relabelled candidate hid a real defect. While a lazy route hydrated, Angular
+wrote the panel's static classes one change detection before the `[class.hidden]` binding, so the closed mobile menu
+showed for a frame on `/`, `/products` and `/contact`. #41 makes `hidden` static as well, and its new test records the
+panel's `hidden` state with a `MutationObserver` from the first byte; the navigation abort itself came from the
+stale-chunk reload and is avoided by starting each test from `about:blank`. Against DEMO after the deploy (read-only,
+`--project=website --repeat-each=3`): 15/15 passed.
 
 ## Findings reconciliation
 
@@ -294,19 +385,31 @@ Documentation corrected in the same pull request:
 
 | Item | Class |
 |---|---|
-| DEMO outbox: replay or skip the dead `identity.user.created` (see above) | **Phase 06 blocker** (account changes for that user cannot reach Keycloak until then) |
-| The ruleset "No Push Main" requires status checks but lists none, so `CI status` is not enforced (`AGENTS.md` says it is the single required check) | **Phase 06 blocker** (owner setting; `d7fecbf` reached `main` and failed afterwards) |
-| Merge #40 | Phase 06 blocker (owner) |
-| Secret scanning, push protection and Dependabot alerts off; no LICENSE; ignore-file gaps (see the security audit) | Operational improvement (owner settings) |
-| 37 GB `target/`, 14 other worktrees, `phase-05.5-attempt1`, leftover test containers and anonymous volumes | Operational improvement (owner) |
+| Owner: merge or amend draft #42 (copyright holder's legal name) | Operational improvement (owner) |
+| Owner: sign in to DEMO again (the replayed `sessions_revoked` ended the session) and confirm the administrator screens | Operational improvement (owner) |
+| Ignore-file gaps (see the security audit); 9 anonymous PostgreSQL volumes of unknown origin | Operational improvement (owner) |
 | Tailscale unattended mode off: DEMO is reachable only while the owner is signed in to Windows | Operational improvement (owner decision recorded in `windows-host.md`) |
-| DEMO verify instance still runs `local-98d11f9f59bd` | Operational improvement |
-| Apply the Docker Desktop group labels to DEMO and the verify instance (recreates their containers) | Operational improvement (owner approval) |
-| `website-first-paint` server-document test aborts a navigation now and then on the candidate | Operational improvement |
+| Verify instance still runs `local-98d11f9f59bd` (grouped; release unchanged on purpose) | Operational improvement |
+| `post-merge` auto-deploy hook: it finds the release run by the commit, which GitHub can label with a newer `main` head; safe because it checks `release.json`, but it may wait for the wrong run | Operational improvement |
 | Coverage for the Keycloak theme; coverage badges | Operational improvement |
 | Check a second tailnet device (`tailscale.md` checklist) | Operational improvement |
 | ARC-01, ARC-07, ARC-08, ARC-11, SEC-02, SEC-03, SEC-06, WEB-02, WEB-05, WEB-08, WEB-10, TST-02 (rest) | Accepted trade-off |
 | Public exposure (Cloudflare Tunnel), real e-mail to customers through an SMTP relay, Branch/Warehouse/Resource scopes (ARC-09 kept them out), subscribers for catalog events (search indexing, notifications) | Future business requirement |
 | ARC-03 (D2 squash), ARC-06 (B11), ARC-12, ARC-14, TST-01, CI-02, UX-01, INF-05 (rest) | Deferred technical debt |
 
-Phase 06 has not been started.
+## Sign-off
+
+| Item | State at 2026-12-16 13:46 UTC |
+|---|---|
+| `main` | `2e9a638`; CI, CodeQL and Release green |
+| DEMO | release `2e9a638` by digest (see Releases deployed to DEMO), 8 containers healthy or running, group `vietstar-one-demo`, re-plan converged, storefront `/`, `/products`, `/contact` and `/dashboard` 200, staff RPCs without a session `UNAUTHENTICATED` |
+| Outbox | `pending=0 dead=0`; the dead letter was replayed, not skipped |
+| Protection | ruleset on `main`: pull request, `CI status`, CodeQL, no force push or deletion, conversations resolved; first exercised by #42 |
+| Security | secret scanning, push protection, Dependabot alerts and security updates, CodeQL on |
+| Legal | proprietary notice and third-party notices in draft #42, awaiting the owner |
+| Clean-up | about 54 GiB recovered at sign-off |
+| Deferred | B11 and the items above; nothing of it blocks Phase 06 |
+
+**Phase 05.7 is closed.** No Phase 06 blocker remains: the release is deployed and verified, the outbox is clear,
+`main` is protected by the aggregate check and the workstation is clean. Phase 06 is ready to start, and has not been
+started.
