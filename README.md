@@ -1,5 +1,12 @@
 ﻿# Vietstar One
 
+[![CI](https://img.shields.io/github/actions/workflow/status/KietPham-VN/vietstar-one/ci.yml?branch=main&label=CI)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
+[![Release](https://img.shields.io/github/actions/workflow/status/KietPham-VN/vietstar-one/release.yml?branch=main&label=Release)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/release.yml)
+[![E2E](https://img.shields.io/github/check-runs/KietPham-VN/vietstar-one/main?nameFilter=web-e2e%20%2F%20web-e2e&label=E2E)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
+[![Security](https://img.shields.io/github/check-runs/KietPham-VN/vietstar-one/main?nameFilter=supply-chain&label=Security)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
+
+<sub>Live from GitHub Actions on `main`: CI is the whole pipeline; Release builds, scans and publishes the images to GHCR; E2E is the browser suite (OIDC sign-in, axe WCAG 2.1 AA); Security is the NuGet vulnerability audit.</sub>
+
 > One Platform. Every Operation.
 
 Unified business management platform for Vietstar.
