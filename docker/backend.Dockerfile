@@ -24,7 +24,7 @@ WORKDIR /src
 # The packages live in the restore layer, not a cache mount: publish reads them
 # in place, and a cached restore layer with an empty mount (a fresh CI runner)
 # fails with NETSDK1064.
-COPY global.json Directory.Build.props Directory.Build.targets Directory.Packages.props Vietstar.slnx .editorconfig ./
+COPY global.json nuget.config Directory.Build.props Directory.Build.targets Directory.Packages.props Vietstar.slnx .editorconfig ./
 COPY src/Vietstar.SharedKernel/*.csproj src/Vietstar.SharedKernel/packages.lock.json src/Vietstar.SharedKernel/
 COPY src/Vietstar.Application/*.csproj src/Vietstar.Application/packages.lock.json src/Vietstar.Application/
 COPY src/Vietstar.Database/*.csproj src/Vietstar.Database/packages.lock.json src/Vietstar.Database/

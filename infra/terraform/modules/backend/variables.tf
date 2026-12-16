@@ -11,16 +11,40 @@ variable "labels" {
 }
 
 variable "pod_container" {
-  description = "ID of the pause container whose network namespace the server joins (it holds the server's fixed address)."
+  description = "ID of the pause container whose network namespace the servers join (it holds their fixed address)."
   type        = string
 }
 
-variable "image" {
-  description = "Backend image reference: a digest (repo@sha256:...), an immutable commit tag or a local build tag. Never `latest`."
+variable "slots" {
+  description = "The deployment slots (blue, green) that run a server: each slot's backend image and its HTTP (gRPC-Web, API, media) and native gRPC ports in the pod. Images are a digest (repo@sha256:...), an immutable commit tag or a local build tag, never `latest`."
+  type = map(object({
+    image     = string
+    http_port = number
+    grpc_port = number
+  }))
+
+  validation {
+    condition     = length(var.slots) > 0 && alltrue([for name, slot in var.slots : contains(["blue", "green"], name)])
+    error_message = "slots must name at least one of blue and green."
+  }
+
+  validation {
+    condition     = alltrue([for slot in var.slots : !can(regex(":latest$", slot.image)) && can(regex("(@sha256:[0-9a-f]{64}$|:sha-[0-9a-f]{7,40}$|:local-[a-z0-9.-]+$)", slot.image))])
+    error_message = "Use an immutable reference: repo@sha256:<digest>, repo:sha-<commit> or a local build tag repo:local-<name>."
+  }
+
+  validation {
+    condition     = length(distinct(flatten([for slot in var.slots : [slot.http_port, slot.grpc_port]]))) == 2 * length(var.slots)
+    error_message = "Slots share the pod's network namespace: every port must be distinct."
+  }
+}
+
+variable "worker_image" {
+  description = "Backend image of the single worker: the active release's."
   type        = string
 
   validation {
-    condition     = !can(regex(":latest$", var.image)) && can(regex("(@sha256:[0-9a-f]{64}$|:sha-[0-9a-f]{7,40}$|:local-[a-z0-9.-]+$)", var.image))
+    condition     = !can(regex(":latest$", var.worker_image)) && can(regex("(@sha256:[0-9a-f]{64}$|:sha-[0-9a-f]{7,40}$|:local-[a-z0-9.-]+$)", var.worker_image))
     error_message = "Use an immutable reference: repo@sha256:<digest>, repo:sha-<commit> or a local build tag repo:local-<name>."
   }
 }

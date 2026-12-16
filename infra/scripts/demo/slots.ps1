@@ -1,0 +1,397 @@
+# Blue-green deployment of a DEMO instance (docs/deployment/blue-green.md).
+# Dot-sourced by demo.ps1; uses its instance state and helpers.
+#
+# Two slots, blue and green, each run a release's server and renderer; the
+# live one serves the public origin, the other is either the release being
+# validated (on the edge's loopback preview origin) or the previous release,
+# kept running for an instant rollback. PostgreSQL, Garage, Keycloak, the
+# worker and the edge are shared. A deploy migrates (expansions only, so the
+# live release keeps working), starts the new release in the other slot,
+# validates it through the preview origin, switches the edge by replacing its
+# routing file (Caddy is never restarted or reloaded), moves the worker, and
+# watches the new live slot; a failure switches back automatically.
+
+$slotNames = @('blue', 'green')
+$slotStateFile = Join-Path $privateDir 'slots.json'
+
+function Get-OtherSlot([string] $Slot) { if ($Slot -eq 'blue') { 'green' } else { 'blue' } }
+
+# active, keycloak (the shared Keycloak's image) and slots: slot -> release,
+# images, role (live or standby), since and, for a standby, retainUntil.
+function Get-SlotState { if (Test-Path -LiteralPath $slotStateFile) { Read-Json $slotStateFile } }
+function Save-SlotState($State) { Write-PrivateJson $slotStateFile $State }
+
+function New-SlotEntry([string] $Release, $Images, [string] $Role) {
+    [ordered] @{ release = $Release; images = [ordered] @{ backend = $Images.backend; web = $Images.web; keycloak = $Images.keycloak }
+        role = $Role; since = [DateTime]::UtcNow.ToString('o'); retainUntil = $null }
+}
+
+function New-SlotState([string] $Slot, [string] $Release, $Images, [string] $Keycloak) {
+    [ordered] @{ active = $Slot; keycloak = $Keycloak; slots = [ordered] @{ $Slot = (New-SlotEntry $Release $Images 'live') } }
+}
+
+# Keycloak is shared, not slotted: a deploy keeps the running one unless -UpdateKeycloak.
+function Get-KeycloakImage($Images) { (Get-SlotState)?.keycloak ?? $Images.keycloak }
+
+# The images Terraform gives the shared services: the worker runs the live release's backend.
+function Get-ServiceImages($Images, [string] $Keycloak) {
+    [ordered] @{ backend = $Images.backend; web = $Images.web; keycloak = $(if ($Keycloak) { $Keycloak } else { Get-KeycloakImage $Images }) }
+}
+
+function Get-Setting([string] $Name, $Default) { $value = (Get-Settings)[$Name]; if ($null -ne $value) { $value } else { $Default } }
+function Get-PreviewPort { Get-Setting 'preview_port' ((Get-Settings).http_port + 100) }
+function Get-ObserveSeconds { if ($ObserveSeconds -ge 0) { $ObserveSeconds } else { Get-Setting 'observe_seconds' $(if ($purpose -eq 'demo') { 120 } else { 30 }) } }
+function Get-RetainMinutes { if ($RetainMinutes -ge 0) { $RetainMinutes } else { Get-Setting 'retain_minutes' 60 } }
+
+# A deliberate failure for rehearsals on verification instances only: pre-switch or post-switch.
+function Get-DeployFault([string] $Stage) {
+    if ($purpose -eq 'verify' -and $env:VIETSTAR_DEMO_DEPLOY_FAULT -eq $Stage) { $Stage } else { '' }
+}
+
+# Container names by service. server and web name the live slot's; each slot's
+# containers also appear as server-<slot> and web-<slot>.
+function Get-ContainerNames {
+    $names = [ordered] @{ postgres = "$prefix-postgres"; pod = "$prefix-app"; garage = "$prefix-garage"; keycloak = "$prefix-keycloak"
+        worker = "$prefix-worker"; caddy = "$prefix-caddy" }
+    $state = Get-SlotState
+    if (-not $state) { $names.server = "$prefix-server"; $names.web = "$prefix-web"; return $names }
+    foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
+        $names["server-$slot"] = "$prefix-server-$slot"; $names["web-$slot"] = "$prefix-web-$slot"
+    }
+    $names.server = "$prefix-server-$($state.active)"; $names.web = "$prefix-web-$($state.active)"
+    $names
+}
+
+# Services in start order (stop runs in reverse). The pod holds the network
+# namespace the servers and Garage join: it starts before them, stops after them.
+function Get-ServiceOrder {
+    $state = Get-SlotState
+    $slots = if ($state) { @($slotNames | Where-Object { $state.slots.Contains($_) }) } else { @() }
+    $servers = if ($state) { @($slots | ForEach-Object { "server-$_" }) } else { @('server') }
+    $webs = if ($state) { @($slots | ForEach-Object { "web-$_" }) } else { @('web') }
+    @('postgres', 'pod', 'garage', 'keycloak') + $servers + @('worker') + $webs + @('caddy')
+}
+
+# The services that use the data, in stop order; -Reverse gives the start order.
+function Get-ApplicationServices([switch] $Reverse) {
+    $order = @(Get-ServiceOrder | Where-Object { $_ -notin 'postgres', 'pod', 'garage' })
+    if ($Reverse) { $order } else { @($order[($order.Count - 1)..0]) }
+}
+
+# The release variables of a plan: the shared services' images and the slots.
+function Get-SlotVariables($Images, $Slots) {
+    $state = Get-SlotState
+    if (-not $Slots -and $state) { $Slots = $state.slots }
+    if (-not $Images -and -not $Slots) { return $null }
+    $result = [ordered] @{}
+    if ($Images) { $result.images = $Images }
+    if ($Slots) {
+        $result.slots = [ordered] @{}; $result.slot_releases = [ordered] @{}
+        foreach ($slot in $Slots.Keys) {
+            $result.slots[$slot] = [ordered] @{ backend = $Slots[$slot].images.backend; web = $Slots[$slot].images.web }
+            $result.slot_releases[$slot] = $Slots[$slot].release
+        }
+    }
+    $result
+}
+
+# --- The edge: the live and preview files ----------------------------------------------
+
+function Get-EdgeDirectory { (Join-Path $privateDir 'mounted-secrets/edge') -replace '\\', '/' }
+
+# Each file holds one slot name. Caddy reads them on every request
+# (Caddyfile.candidate.tftpl), so replacing one switches that origin without a
+# reload: no connection closes and requests in flight finish where they began.
+function Write-EdgeRouting([string] $Live, [string] $Preview) {
+    foreach ($slot in @($Live, $Preview)) { if ($slot -notin $slotNames) { throw "Unknown slot '$slot'; routing unchanged." } }
+    $null = Write-MountedSecretFiles (Join-Path $privateDir 'mounted-secrets') ([ordered] @{ edge = [ordered] @{ live = $Live; preview = $Preview } })
+}
+
+# The files must exist before Caddy serves its first request.
+function Initialize-EdgeRouting {
+    if (-not (Test-Path -LiteralPath (Join-Path (Get-EdgeDirectory) 'live'))) {
+        $state = Get-SlotState
+        $live = ${state}?.active ?? 'blue'
+        Write-EdgeRouting $live $(if ($state -and $state.slots.Contains((Get-OtherSlot $live))) { Get-OtherSlot $live } else { $live })
+    }
+    Get-EdgeDirectory
+}
+
+# Points the live and preview origins at slots, then checks that Caddy sees
+# both files through its mount.
+function Set-EdgeRouting([string] $Live, [string] $Preview) {
+    Write-EdgeRouting $Live $Preview
+    $caddy = "$prefix-caddy"
+    foreach ($role in @{ live = $Live; preview = $Preview }.GetEnumerator()) {
+        $seen = (@(& docker @dockerArgs exec $caddy cat "/etc/caddy/live/$($role.Key)" 2>&1) -join "`n").Trim()
+        if ($seen -cne $role.Value) { throw "$caddy does not see $($role.Key) = $($role.Value) through its mount (it sees '$seen')." }
+    }
+    Write-Host "Edge: live slot $Live, preview slot $Preview."
+}
+
+# --- Schema compatibility (expand/contract) ---------------------------------------------
+
+# vietstar-admin migrate-plan of a release: pending migrations and every known
+# one with its phase. Null for a release from before blue-green (no command).
+function Get-MigratePlan($State, [string] $Reference) {
+    Invoke-Admin $State $Reference @('migrate-plan') -Capture
+    $json = @($script:adminOutput | Where-Object { $_ -like '{*' }) | Select-Object -Last 1
+    if ($json) { $json | ConvertFrom-Json -AsHashtable } else { $null }
+}
+
+# Migrations the database has that a release does not know (its migrate-status).
+function Get-UnknownMigrations($State, [string] $Reference) {
+    Invoke-Admin $State $Reference @('migrate-status') -Capture
+    $line = @($script:adminOutput | Where-Object { $_ -like 'schema:*' }) | Select-Object -First 1
+    if (-not $line) { throw "$Reference did not report the schema: $($script:adminOutput -join ' ')" }
+    $pending = [regex]::Match($line, 'pending \[([^\]]*)\]').Groups[1].Value
+    if ($pending.Trim()) { throw "$Reference has migrations the database lacks ($pending); deploy it instead of rolling back to it." }
+    @([regex]::Match($line, 'unknown to this release \[([^\]]*)\]').Groups[1].Value -split ',\s*' | Where-Object { $_ })
+}
+
+# A release can serve again only if everything applied after it is an
+# expansion, as classified by the live release, which knows every migration.
+function Assert-RollbackSafe($State, [string] $Release, $Images) {
+    $unknown = @(Get-UnknownMigrations $State $Images.backend)
+    if (-not $unknown.Count) { return }
+    $plan = Get-MigratePlan $State (Get-Settings).images.backend
+    $phases = @{}; foreach ($entry in @(${plan}?.migrations)) { if ($entry) { $phases[$entry.id] = $entry.phase } }
+    $blocking = @($unknown | Where-Object { $phases[$_] -ne 'expand' })
+    if ($blocking.Count) {
+        throw "Rollback to $Release refused: the database has contracting (or unclassified) migrations it does not know: $($blocking -join ', '). Roll forward with a fix, or restore the pre-deploy backup deliberately (task demo:restore, owner decision)."
+    }
+    Write-Host "Schema: $Release does not know $($unknown -join ', '), all expansions it tolerates."
+}
+
+# --- Slots through Terraform: each step may change only its own resources -------------
+
+function Get-SlotAddresses([string] $Slot) {
+    @("^module\.backend\.docker_container\.server\[`"$Slot`"\]$", "^module\.web\.docker_container\.web\[`"$Slot`"\]$", '^module\.(backend|web)\.docker_image\.')
+}
+
+function Get-StateSlots($State, [string] $Except) {
+    $slots = [ordered] @{}
+    foreach ($slot in $State.slots.Keys | Where-Object { $_ -ne $Except }) { $slots[$slot] = $State.slots[$slot] }
+    $slots
+}
+
+function Remove-Slot($State, [string] $Slot) {
+    if (-not $State.slots.Contains($Slot)) { return }
+    Invoke-Plan -Apply -Slots (Get-StateSlots $State $Slot) -Allowed (Get-SlotAddresses $Slot)
+    $State.slots.Remove($Slot)
+    Save-SlotState $State
+}
+
+# The worker (and with -UpdateKeycloak, Keycloak) follow the live release.
+function Update-SharedServices($State, $Images, [string] $Keycloak) {
+    $allowed = @('^module\.backend\.docker_container\.worker$', '^module\.backend\.docker_image\.')
+    if ($Keycloak -ne $State.keycloak) { $allowed += '^module\.keycloak\.' }
+    Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $Images $Keycloak) -Slots $State.slots -Allowed $allowed
+    Wait-Healthy @("$prefix-worker", "$prefix-keycloak") 300
+    $State.keycloak = $Keycloak
+    Save-SlotState $State
+}
+
+# Makes a slot live: routing, slot roles, settings. The previous slot becomes
+# the standby, kept for -RetainMinutes for an instant rollback.
+function Switch-LiveSlot($State, [string] $Slot) {
+    $previous = $State.active
+    Set-EdgeRouting $Slot $previous
+    $State.active = $Slot
+    $State.slots[$Slot].role = 'live'; $State.slots[$Slot].retainUntil = $null
+    $State.slots[$previous].role = 'standby'
+    $State.slots[$previous].retainUntil = [DateTime]::UtcNow.AddMinutes((Get-RetainMinutes)).ToString('o')
+    Save-SlotState $State
+    Save-Release $State.slots[$Slot].release (Get-ServiceImages $State.slots[$Slot].images $State.keycloak)
+}
+
+# --- Actions: deploy, rollback, cleanup ------------------------------------------------
+
+function Assert-SlotsReady {
+    Assert-Initialized
+    $state = Get-SlotState
+    if (-not $state) {
+        throw "Instance '$Instance' predates blue-green slots. Convert it once with task demo:up -- -ConfirmSlotConversion (Garage and Caddy are recreated: a short interruption; owner decision for the real demo)."
+    }
+    $state
+}
+
+function Invoke-Deploy {
+    Assert-Initialized
+    Assert-Image $Image
+    if (-not (Test-Provisioned)) {
+        Invoke-Up $Image
+        Add-ReleaseHistory 'deploy' $Image (Get-Settings).images $null @{ slot = (Get-SlotState).active; status = 'succeeded' }
+        return
+    }
+    $state = Assert-SlotsReady
+    $report = New-DeployReport 'deploy' $Image $state
+    try {
+        $images = Get-Image $Image
+        $schema = Get-State
+        Add-ReportStep $report 'schema' 'running' "Checking $Image against the database ..."
+        $plan = Get-MigratePlan $schema $images.backend
+        if (-not $plan) { throw "$Image has no migrate-plan (a release from before blue-green); deploy a newer release." }
+        if (-not $plan.compatible) { throw "$Image does not know migrations the database has ($($plan.unknown -join ', ')): it is older than the deployed release. Use task demo:rollback." }
+        $report.migrations = [ordered] @{ pending = @($plan.pending); contract = @($plan.pendingContract) }
+        if ($plan.pendingContract.Count -and -not $ConfirmContract) {
+            throw "$Image contracts the schema ($($plan.pendingContract -join ', ')): the live release may stop working and rollback past it is refused. Ship the contraction after a release that no longer needs what it removes, then repeat with -ConfirmContract."
+        }
+        Add-ReportStep $report 'backup' 'running' 'Taking a pre-deploy backup ...'
+        $report.backup = Invoke-Backup -Label 'pre-deploy'
+        if ($plan.pending.Count) {
+            Add-ReportStep $report 'migrate' 'running' "Applying $($plan.pending -join ', ') while slot $($state.active) keeps serving ..."
+            if (-not (Test-Admin $schema $images.backend @('migrate'))) { throw "Migrations failed; slot $($state.active) still serves. The backup is $($report.backup)." }
+        }
+        $keycloak = if ($UpdateKeycloak) { $images.keycloak } else { $state.keycloak }
+        Publish-Slot $report $state $Image $images $keycloak
+        Complete-DeployReport $report 'succeeded'
+    } catch { Complete-DeployReport $report $(if ($report.status -eq 'rolled-back') { 'rolled-back' } else { 'failed' }) $_; throw }
+}
+
+# The shared path of deploy and rollback: the release into the other slot,
+# validated through the preview origin, switched live, watched.
+function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind = 'deploy') {
+    $previous = $State.active
+    $target = Get-OtherSlot $previous
+    $Report.slot = $target
+    if ($State.slots.Contains($target)) { Write-Host "Slot $target ($($State.slots[$target].release)) is replaced; rollback will return to $($State.slots[$previous].release)." }
+    Add-ReportStep $Report 'start' 'running' "Starting $Release in slot $target ..."
+    # Recorded before the apply, so a failure removes whatever the apply created.
+    $State.slots[$target] = New-SlotEntry $Release $Images 'candidate'
+    Save-SlotState $State
+    try {
+        Invoke-Plan -Apply -Slots $State.slots -Allowed (Get-SlotAddresses $target)
+        Wait-Healthy @("$prefix-server-$target", "$prefix-web-$target") 300
+        Add-ReportStep $Report 'validate' 'running' "Validating slot $target through the preview origin ..."
+        Set-EdgeRouting $previous $target
+        Invoke-Smoke -Port (Get-PreviewPort) -Slot $target -Fault (Get-DeployFault 'pre-switch')
+    } catch {
+        Add-ReportStep $Report 'validate' 'failed' "$_"
+        Save-SlotLogs $Report $target
+        Set-EdgeRouting $previous $previous
+        Remove-Slot $State $target
+        throw "Slot $target failed before the switch; slot $previous kept serving throughout. $_"
+    }
+    Add-ReportStep $Report 'switch' 'running' "Switching the live origin to slot $target ..."
+    Switch-LiveSlot $State $target
+    $Report.switchedAt = [DateTime]::UtcNow.ToString('o')
+    try {
+        Update-SharedServices $State $Images $Keycloak
+        $Report.resources = Get-ResourceSnapshot
+        Add-ReportStep $Report 'observe' 'running' "Watching slot $target for $(Get-ObserveSeconds) s ..."
+        $problems = @(Watch-LiveSlot $target (Get-ObserveSeconds))
+        if ($problems.Count) { throw "Slot $target failed while live: $($problems -join '; ')" }
+        Invoke-Smoke -Fault (Get-DeployFault 'post-switch')
+    } catch {
+        Add-ReportStep $Report 'observe' 'failed' "$_"
+        Save-SlotLogs $Report $target
+        Add-ReportStep $Report 'rollback' 'running' "Rolling back to slot $previous automatically ..."
+        Switch-LiveSlot $State $previous
+        Update-SharedServices $State $State.slots[$previous].images $State.keycloak
+        Remove-Slot $State $target
+        $Report.status = 'rolled-back'
+        Add-ReleaseHistory 'auto-rollback' $State.slots[$previous].release $State.slots[$previous].images $null @{ slot = $previous; failed = $Release; report = $Report.id }
+        throw "$Kind of $Release failed after the switch and was rolled back automatically to $($State.slots[$previous].release) (slot $previous). $_"
+    }
+    Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; status = 'succeeded' }
+    Write-Host "Slot $target is live with $Release. Slot $previous ($($State.slots[$previous].release)) stays ready until $($State.slots[$previous].retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards."
+}
+
+# Probes the live origin every two seconds; three failures in a row end the watch.
+function Watch-LiveSlot([string] $Slot, [int] $Seconds) {
+    $settings = Get-Settings
+    $origin = "http://127.0.0.1:$($settings.http_port)"
+    $publicHost = ([uri] $settings.public_url).Authority
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    $streak = 0
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $problems = @(Test-LiveSlot $origin $publicHost $Slot $settings.public_url)
+        $streak = if ($problems.Count) { $streak + 1 } else { 0 }
+        if ($streak -ge 3) { return $problems }
+        Start-Sleep -Seconds 2
+    }
+}
+
+function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [string] $PublicUrl) {
+    try {
+        if ((Invoke-Http GET "$Origin/api/readyz" $PublicHost).Status -ne 200) { 'server not ready' }
+        if ((Invoke-Http GET "$Origin/" $PublicHost).Status -ne 200) { 'storefront not rendered' }
+        $rpc = Invoke-Http POST "$Origin/vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts" $PublicHost 'application/grpc-web+proto' ([byte[]] @(0, 0, 0, 0, 0)) $PublicUrl
+        if ($rpc.Status -ne 200 -or ($rpc.Headers['grpc-status'] ?? [regex]::Match($rpc.Body, 'grpc-status:\s*(\d+)').Groups[1].Value) -ne '0') { 'catalog call failed' }
+    } catch { "request failed: $($_.Exception.Message)" }
+    foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") {
+        $status = & docker @dockerArgs container inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $name 2>$null
+        if ("$status" -notmatch '^running( healthy)?\s*$') { "$name is $status" }
+    }
+}
+
+function Invoke-Rollback {
+    $state = Assert-SlotsReady
+    $current = $state.slots[$state.active].release
+    $standby = Get-OtherSlot $state.active
+    $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'
+    $entry = if ($Image -or $instant) { $null } else {
+        @(@(Get-History) | Where-Object { $_['images'] -and $_['release'] -cne $current }) | Select-Object -Last 1
+    }
+    if (-not $Image -and -not $instant -and -not $entry) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
+    $release = if ($Image) { $Image } elseif ($instant) { $state.slots[$standby].release } else { $entry['release'] }
+    $images = if ($Image) { Get-Image $Image } elseif ($instant) { $state.slots[$standby].images } else { Restore-ReleaseImages $entry['images'] }
+    $report = New-DeployReport 'rollback' $release $state
+    try {
+        Assert-RollbackSafe (Get-State) $release $images
+        if ($instant) { Invoke-InstantRollback $report $state $standby }
+        else { Publish-Slot $report $state $release $images $state.keycloak 'rollback' }
+        Complete-DeployReport $report 'succeeded'
+    } catch { Complete-DeployReport $report $(if ($report.status -eq 'rolled-back') { 'rolled-back' } else { 'failed' }) $_; throw }
+}
+
+# The standby slot still runs the previous release: validate it, switch back.
+function Invoke-InstantRollback($Report, $State, [string] $Slot) {
+    $previous = $State.active
+    $Report.slot = $Slot
+    Add-ReportStep $Report 'validate' 'running' "Validating standby slot $Slot through the preview origin ..."
+    Wait-Healthy @("$prefix-server-$Slot", "$prefix-web-$Slot") 60
+    Set-EdgeRouting $previous $Slot
+    Invoke-Smoke -Port (Get-PreviewPort) -Slot $Slot
+    Add-ReportStep $Report 'switch' 'running' "Switching the live origin back to slot $Slot ..."
+    Switch-LiveSlot $State $Slot
+    Update-SharedServices $State $State.slots[$Slot].images $State.keycloak
+    Invoke-Smoke
+    Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; status = 'succeeded' }
+    Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling; slot $previous stays ready until $($State.slots[$previous].retainUntil)."
+}
+
+# Removes the standby slot once its retention has passed (or with -Force), then
+# release images no container uses and no recent deploy needs. Never volumes,
+# networks or shared services: the plan may only delete the standby's containers.
+function Invoke-SlotCleanup {
+    $state = Assert-SlotsReady
+    $report = New-DeployReport 'cleanup' $state.slots[$state.active].release $state
+    try {
+        $standby = Get-OtherSlot $state.active
+        if ($state.slots.Contains($standby)) {
+            $until = [DateTime]::Parse($state.slots[$standby].retainUntil ?? [DateTime]::UtcNow.ToString('o')).ToUniversalTime()
+            if ($until -gt [DateTime]::UtcNow -and -not $Force) {
+                Write-Host "Slot $standby ($($state.slots[$standby].release)) is kept for rollback until $($until.ToString('o')); pass -Force to remove it now."
+            } else {
+                Add-ReportStep $report 'retire' 'running' "Removing standby slot $standby ($($state.slots[$standby].release)) ..."
+                Set-EdgeRouting $state.active $state.active
+                Remove-Slot $state $standby
+            }
+        }
+        $report.removedImages = @(Remove-UnusedReleaseImages)
+        Complete-DeployReport $report 'succeeded'
+    } catch { Complete-DeployReport $report 'failed' $_; throw }
+}
+
+function Show-SlotState {
+    $state = Get-SlotState
+    if (-not $state) { Write-Host '  Slots      : none (instance from before blue-green; convert with task demo:up)'; return }
+    Write-Host "  Preview    : http://127.0.0.1:$(Get-PreviewPort) (loopback; the slot being validated, or the standby)"
+    foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
+        $entry = $state.slots[$slot]
+        Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $($entry.retainUntil))" }))
+    }
+    Write-Host "  Keycloak   : $($state.keycloak)"
+}

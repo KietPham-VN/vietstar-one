@@ -10,6 +10,7 @@ namespace Vietstar.Migrations.Migrations;
 /// history that let the Rust release run on a .NET database. Dropping the columns also drops their CHECK constraints.
 /// Irreversible: take and verify a backup first; rolling back means restoring it with the previous .NET release.
 /// </summary>
+[SchemaPhase(SchemaPhase.Contract, "Drops the Rust credential tables and columns.")]
 public partial class RetireRustCompatibility : Migration
 {
     /// <inheritdoc />

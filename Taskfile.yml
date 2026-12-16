@@ -233,7 +233,7 @@ tasks:
       - bun scripts/ci/coverage.ts dotnet artifacts/coverage/dotnet/report/Summary.json
 
   test:scripts:
-    desc: Test the operator scripts that need no running stack (every script parses, owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, the shared backup and PostgreSQL helpers against a fake docker, developer setup checks, Doppler secrets sync against a fake CLI; needs age and terraform)
+    desc: Test the operator scripts that need no running stack (every script parses, owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, the shared backup and PostgreSQL helpers against a fake docker, developer setup checks, Doppler secrets sync against a fake CLI, the blue-green schema guards and slot logic; needs age and terraform)
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/parse.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/private-files.tests.ps1
@@ -245,17 +245,29 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/backup-lib.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/setup.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/secrets.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/slots.tests.ps1
 
   test:proxy:
-    desc: Test the DEMO proxy chain (client address trust, header stripping) and the candidate edge with the pinned Caddy image on disposable Docker networks
+    desc: Test the DEMO proxy chain (client address trust, header stripping), the candidate edge and the blue-green switch with the pinned Caddy image on disposable Docker networks
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/proxy-chain.tests.ps1
       - task: test:proxy:candidate
+      - task: test:blue-green
 
   test:proxy:candidate:
     desc: Test the Phase 05.6 candidate edge (routing to backend, Keycloak and web; private Keycloak paths; forwarding headers) with stand-in upstreams
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/candidate-routing.tests.ps1
+
+  test:blue-green:
+    desc: Test the blue-green switch at the edge (docs/deployment/blue-green.md) under continuous traffic with stand-in slots, the pinned Caddy image and the routing files demo.ps1 writes
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/blue-green.tests.ps1
+
+  test:blue-green:rehearsal:
+    desc: "Rehearse blue-green deploys, the automatic and manual rollbacks and cleanup on a disposable DEMO instance under load and with a signed-in session (needs VIETSTAR_DEMO_STATE_DIR; task test:blue-green:rehearsal -- -From <release> -To <release>)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/blue-green-rehearsal.ps1 {{.CLI_ARGS}}
 
   test:e2e:
     desc: "Run the Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack, normally the candidate (docs/deployment/candidate.md: E2E_BASE_URL, E2E_IGNORE_HTTPS_ERRORS, E2E_HOST_RESOLVER_RULES, MAILPIT_URL). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots"

@@ -59,8 +59,9 @@ module "postgres" {
   max_connections = 50
 }
 
-# The pod: holds the server's fixed address; Garage joins it so S3 is on the
-# server's loopback (as in DEMO).
+# The pod: holds the server's fixed address (alias "app"); Garage joins it so S3
+# is on the server's loopback (as in DEMO). The candidate runs one deployment
+# slot, blue; DEMO switches between blue and green (docs/deployment/blue-green.md).
 resource "docker_image" "pause" {
   name         = local.images.pause
   keep_locally = true
@@ -83,7 +84,7 @@ resource "docker_container" "pod" {
   networks_advanced {
     name         = module.network.name
     ipv4_address = local.address.server
-    aliases      = ["server"]
+    aliases      = ["app"]
   }
 
   log_driver = "local"
@@ -140,7 +141,8 @@ module "backend" {
   name_prefix           = var.name_prefix
   network_name          = module.network.name
   labels                = local.container_labels
-  image                 = var.images.backend
+  slots                 = { blue = { image = var.images.backend, http_port = 8001, grpc_port = 50051 } }
+  worker_image          = var.images.backend
   pod_container         = docker_container.pod.id
   public_url            = local.public_url
   trusted_proxies       = ["${local.address.caddy}/32"]
@@ -153,13 +155,12 @@ module "backend" {
 }
 
 module "web" {
-  source           = "../../modules/web"
-  name_prefix      = var.name_prefix
-  network_name     = module.network.name
-  labels           = local.container_labels
-  image            = var.images.web
-  public_url       = local.public_url
-  api_internal_url = "http://server:8000"
+  source       = "../../modules/web"
+  name_prefix  = var.name_prefix
+  network_name = module.network.name
+  labels       = local.container_labels
+  slots        = { blue = { image = var.images.web, api_internal_url = "http://app:8001" } }
+  public_url   = local.public_url
 }
 
 module "caddy" {
@@ -170,13 +171,17 @@ module "caddy" {
   host_ip      = "127.0.0.1"
   host_port    = null # reached through the TLS front only
   ipv4_address = local.address.caddy
+  # Keycloak's back-channel logout (http://server:8000) goes through the edge, as in DEMO.
+  aliases = ["server"]
   caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.candidate.tftpl", {
+    # One slot, never switched.
+    slots = [{ name = "blue", server = "app:8001", web = "web-blue:4000" }]
+    live  = "blue"
+    sites = [{ port = 8080, source = "blue" }]
     # Loopback for the container's own health check (the edge publishes no port).
     hosts     = join(" ", [local.public_host, "127.0.0.1", "localhost"])
     forwarder = "${local.address.tls}/32"
-    server    = "server"
     keycloak  = "keycloak"
-    web       = "web"
     noindex   = true
   })
 

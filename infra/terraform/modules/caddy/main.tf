@@ -10,17 +10,18 @@ resource "docker_image" "this" {
 }
 
 resource "docker_container" "this" {
-  name         = "${var.name_prefix}-caddy"
-  image        = docker_image.this.image_id
-  start        = true
-  must_run     = false
-  restart      = "unless-stopped"
-  memory       = 64
-  memory_swap  = 128
-  cpus         = "0.25"
-  user         = "1000:1000"
-  wait         = true
-  stop_timeout = 10
+  name        = "${var.name_prefix}-caddy"
+  image       = docker_image.this.image_id
+  start       = true
+  must_run    = false
+  restart     = "unless-stopped"
+  memory      = 64
+  memory_swap = 128
+  cpus        = "0.25"
+  user        = "1000:1000"
+  wait        = true
+  # Longer than the Caddyfile's grace_period, so requests in flight finish.
+  stop_timeout = 35
   # A fixed address needs network_mode "bridge": the provider then detaches
   # the default bridge before the first start and attaches the network with
   # its IPAM settings (with the network itself as network_mode they are
@@ -30,6 +31,7 @@ resource "docker_container" "this" {
   networks_advanced {
     name         = var.network_name
     ipv4_address = var.ipv4_address
+    aliases      = var.aliases
   }
 
   dynamic "ports" {
@@ -38,6 +40,28 @@ resource "docker_container" "this" {
       internal = 8080
       external = ports.value
       ip       = var.host_ip
+    }
+  }
+
+  # The preview listener: the slot a blue-green deploy validates before the switch.
+  dynamic "ports" {
+    for_each = var.preview_port == null ? [] : [var.preview_port]
+    content {
+      internal = 8081
+      external = ports.value
+      ip       = var.host_ip
+    }
+  }
+
+  # The routing files, read on every request and replaced atomically by the
+  # deploy (docs/deployment/blue-green.md); the directory, so a replaced file is seen.
+  dynamic "mounts" {
+    for_each = var.live_directory == null ? [] : [var.live_directory]
+    content {
+      type      = "bind"
+      source    = mounts.value
+      target    = "/etc/caddy/live"
+      read_only = true
     }
   }
 

@@ -2,6 +2,7 @@
 # protobuf contracts. Secrets, state, backups and build output never enter it.
 *
 !global.json
+!nuget.config
 !Directory.Build.props
 !Directory.Build.targets
 !Directory.Packages.props

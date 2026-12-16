@@ -1,0 +1,186 @@
+#Requires -Version 7.4
+# Tests the blue-green decisions of infra/scripts/demo/slots.ps1 that need no
+# running instance (docs/deployment/blue-green.md): the schema guards (a deploy
+# refuses an unconfirmed contraction before any backup or migration; a rollback
+# is refused when the database has a contraction, or a migration the live
+# release does not classify, that the target release does not know), the
+# routing files, the service order with slots, and the rehearsal fault switch.
+# vietstar-admin and Terraform are stand-ins here; blue-green-rehearsal.ps1
+# exercises the real ones. Run: task test:scripts
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar-slots-tests-$([Guid]::NewGuid().ToString('N'))"
+$failures = [Collections.Generic.List[string]]::new()
+$passed = 0
+
+# The demo.ps1 state the dot-sourced files use.
+$privateDir = $scratch
+$prefix = 'vietstar-one-demo-test'
+$Instance = 'test'
+$purpose = 'verify'
+$dockerArgs = @()
+$ObserveSeconds = -1
+$RetainMinutes = -1
+$ConfirmContract = $false
+$UpdateKeycloak = $false
+$Image = 'vietstar-one:local-new'
+. (Join-Path $PSScriptRoot '../lib/private-files.ps1')
+. (Join-Path $PSScriptRoot '../demo/stack.ps1')
+. (Join-Path $PSScriptRoot '../demo/slots.ps1')
+. (Join-Path $PSScriptRoot '../demo/report.ps1')
+
+function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
+function Write-PrivateJson([string] $File, $Value) { [IO.File]::WriteAllText($File, ($Value | ConvertTo-Json -Depth 10)) }
+
+# Stand-ins: settings, images, the admin tool (answers per release) and every changing step (recorded).
+$script:settings = @{ images = @{ backend = 'live-backend' }; release = 'vietstar-one:local-live'; http_port = 18190 }
+function Get-Settings { $script:settings }
+function Assert-Initialized {}
+function Test-Provisioned { $true }
+function Get-State { @{} }
+function Get-Image([string] $Reference) { [ordered] @{ backend = "$Reference-backend"; web = "$Reference-web"; keycloak = "$Reference-keycloak" } }
+function Get-ReleaseRevision { 'test' }
+$script:admin = @{}
+function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Capture) {
+    $script:adminOutput = @($script:admin["$Reference $($Arguments[0])"])
+}
+$script:calls = [Collections.Generic.List[string]]::new()
+function Invoke-Backup { $script:calls.Add('backup'); 'backup.tar.age' }
+function Test-Admin { $script:calls.Add('migrate'); $true }
+function Publish-Slot { $script:calls.Add('publish') }
+
+function Test-Case([string] $Name, [scriptblock] $Body) {
+    $script:calls.Clear()
+    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
+    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
+}
+
+function Assert-Equal($Actual, $Expected, [string] $What) {
+    if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }
+}
+
+function Assert-Throws([scriptblock] $Body, [string] $Pattern) {
+    try { & $Body } catch { if ($_.Exception.Message -match $Pattern) { return }; throw "threw '$($_.Exception.Message)', expected /$Pattern/" }
+    throw "did not throw /$Pattern/"
+}
+
+function Set-MigratePlan([string] $Reference, [string[]] $Pending, [string[]] $Contract, [hashtable] $Phases) {
+    $migrations = @($Phases.Keys | Sort-Object | ForEach-Object { [ordered] @{ id = $_; phase = $Phases[$_]; applied = $_ -notin $Pending } })
+    $script:admin["$Reference migrate-plan"] = @('info', ([ordered] @{ state = 'Current'; compatible = $true; pending = @($Pending); unknown = @()
+                pendingContract = @($Contract); migrations = $migrations } | ConvertTo-Json -Depth 5 -Compress))
+}
+
+function Set-MigrateStatus([string] $Reference, [string[]] $Pending, [string[]] $Unknown) {
+    $script:admin["$Reference migrate-status"] = @("schema: Current; applied 3, pending [$($Pending -join ', ')], unknown to this release [$($Unknown -join ', ')]")
+}
+
+try {
+    $null = New-Item -ItemType Directory -Path $scratch
+    Save-SlotState (New-SlotState 'blue' 'vietstar-one:local-live' (Get-Image 'vietstar-one:local-live') 'kc')
+    Write-Host 'Blue-green slot logic'
+
+    Test-Case 'a deploy refuses a pending contraction before any backup or migration' {
+        Set-MigratePlan 'vietstar-one:local-new-backend' @('B_Drop') @('B_Drop') @{ A_Base = 'contract'; B_Drop = 'contract' }
+        Assert-Throws { Invoke-Deploy } 'contracts the schema \(B_Drop\).*-ConfirmContract'
+        Assert-Equal ($script:calls -join ',') '' 'steps run'
+        $report = Get-ChildItem -LiteralPath (Join-Path $scratch 'reports') -Filter '*.json' | Select-Object -Last 1 | ForEach-Object { Read-Json $_.FullName }
+        Assert-Equal $report.status 'failed' 'report status'
+    }
+
+    Test-Case 'a deploy runs a confirmed contraction, and expansions without confirmation' {
+        $script:ConfirmContract = $true
+        try { Invoke-Deploy } finally { $script:ConfirmContract = $false }
+        Assert-Equal ($script:calls -join ',') 'backup,migrate,publish' 'steps run'
+        $script:calls.Clear()
+        Set-MigratePlan 'vietstar-one:local-new-backend' @('B_Add') @() @{ A_Base = 'contract'; B_Add = 'expand' }
+        Invoke-Deploy
+        Assert-Equal ($script:calls -join ',') 'backup,migrate,publish' 'steps run'
+    }
+
+    Test-Case 'a deploy refuses a release older than the database and one without migrate-plan' {
+        $script:admin['vietstar-one:local-new-backend migrate-plan'] = @('{"state":"Current","compatible":false,"pending":[],"unknown":["C_New"],"pendingContract":[],"migrations":[]}')
+        Assert-Throws { Invoke-Deploy } 'older than the deployed release'
+        $script:admin['vietstar-one:local-new-backend migrate-plan'] = @('Unknown command migrate-plan')
+        Assert-Throws { Invoke-Deploy } 'no migrate-plan'
+        Assert-Equal ($script:calls -join ',') '' 'steps run'
+    }
+
+    Test-Case 'a rollback is allowed when the target knows every applied migration' {
+        Set-MigrateStatus 'old-backend' @() @()
+        Assert-RollbackSafe @{} 'old' @{ backend = 'old-backend' }
+    }
+
+    Test-Case 'a rollback is allowed past expansions the live release classified' {
+        Set-MigrateStatus 'old-backend' @() @('B_Add', 'C_Index')
+        Set-MigratePlan 'live-backend' @() @() @{ A_Base = 'contract'; B_Add = 'expand'; C_Index = 'expand' }
+        Assert-RollbackSafe @{} 'old' @{ backend = 'old-backend' }
+    }
+
+    Test-Case 'a rollback past a contraction is refused' {
+        Set-MigrateStatus 'old-backend' @() @('B_Add', 'C_Drop')
+        Set-MigratePlan 'live-backend' @() @() @{ A_Base = 'contract'; B_Add = 'expand'; C_Drop = 'contract' }
+        Assert-Throws { Assert-RollbackSafe @{} 'old' @{ backend = 'old-backend' } } 'refused.*C_Drop'
+    }
+
+    Test-Case 'a rollback is refused when the live release cannot classify what the target lacks' {
+        Set-MigrateStatus 'old-backend' @() @('B_Add')
+        $script:admin['live-backend migrate-plan'] = @('Unknown command migrate-plan')
+        Assert-Throws { Assert-RollbackSafe @{} 'old' @{ backend = 'old-backend' } } 'refused.*B_Add'
+    }
+
+    Test-Case 'a rollback target with migrations the database lacks is refused' {
+        Set-MigrateStatus 'new-backend' @('D_Next') @()
+        Assert-Throws { Assert-RollbackSafe @{} 'new' @{ backend = 'new-backend' } } 'deploy it instead'
+    }
+
+    Test-Case 'routing files name a known slot each, written whole' {
+        Write-EdgeRouting 'green' 'blue'
+        $edge = Get-EdgeDirectory
+        Assert-Equal (Get-Content -LiteralPath "$edge/live" -Raw) "green`n" 'live file'
+        Assert-Equal (Get-Content -LiteralPath "$edge/preview" -Raw) "blue`n" 'preview file'
+        Assert-Throws { Write-EdgeRouting 'purple' 'blue' } 'Unknown slot'
+        Assert-Equal (Get-Content -LiteralPath "$edge/live" -Raw) "green`n" 'live file after the refusal'
+        Assert-Equal @(Get-ChildItem -LiteralPath $edge -Filter '*.tmp').Count 0 'temporary files left'
+    }
+
+    Test-Case 'both slots start after the shared services, and stop before them' {
+        $state = Get-SlotState
+        $state.slots['green'] = New-SlotEntry 'next' (Get-Image 'next') 'standby'
+        Save-SlotState $state
+        Assert-Equal ((Get-ServiceOrder) -join ',') 'postgres,pod,garage,keycloak,server-blue,server-green,worker,web-blue,web-green,caddy' 'start order'
+        Assert-Equal ((Get-ApplicationServices) -join ',') 'caddy,web-green,web-blue,worker,server-green,server-blue,keycloak' 'stop order'
+        $names = Get-ContainerNames
+        Assert-Equal "$($names.server) $($names.web)" "$prefix-server-blue $prefix-web-blue" 'live slot containers'
+    }
+
+    Test-Case 'the resource snapshot sums the memory and limits of both slots' {
+        function Invoke-Docker {
+            switch ($args[0]) {
+                'ps' { "$prefix-server-blue", "$prefix-server-green" }
+                'container' { "/$prefix-server-blue|536870912", "/$prefix-server-green|536870912" }
+                'stats' { "$prefix-server-blue|120.5MiB / 512MiB|1.50%", "$prefix-server-green|1.5GiB / 512MiB|0.20%" }
+            }
+        }
+        $snapshot = Get-ResourceSnapshot
+        Assert-Equal "$($snapshot.memoryMiB) $($snapshot.limitMiB)" '1656.5 1024' 'totals'
+        Assert-Equal ($snapshot.containers.name -join ',') "$prefix-server-blue,$prefix-server-green" 'containers'
+    }
+
+    Test-Case 'deliberate faults apply to verification instances only' {
+        $env:VIETSTAR_DEMO_DEPLOY_FAULT = 'post-switch'
+        try {
+            Assert-Equal (Get-DeployFault 'post-switch') 'post-switch' 'verify instance'
+            Assert-Equal (Get-DeployFault 'pre-switch') '' 'other stage'
+            $script:purpose = 'demo'
+            Assert-Equal (Get-DeployFault 'post-switch') '' 'real demo'
+        } finally { $script:purpose = 'verify'; Remove-Item Env:VIETSTAR_DEMO_DEPLOY_FAULT }
+    }
+} finally {
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "$passed passed, $($failures.Count) failed."
+if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }

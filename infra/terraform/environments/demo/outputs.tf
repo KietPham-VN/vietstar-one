@@ -5,9 +5,9 @@ output "containers" {
     pod      = docker_container.pod.name
     garage   = module.garage.container_name
     keycloak = module.keycloak.container_name
-    server   = module.backend.server_container_name
+    servers  = module.backend.server_container_names
     worker   = module.backend.worker_container_name
-    web      = module.web.container_name
+    webs     = module.web.container_names
     caddy    = module.caddy.container_name
   }
 }
@@ -55,4 +55,9 @@ output "garage" {
 
 output "release" {
   value = var.release
+}
+
+output "slots" {
+  description = "Running slots with their releases; which one is live is in the instance's settings (task demo:status)."
+  value       = { for slot in keys(local.slots) : slot => lookup(var.slot_releases, slot, null) }
 }

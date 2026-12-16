@@ -9,6 +9,7 @@ namespace Vietstar.Migrations.Migrations;
 /// writes the <c>_sqlx_migrations</c> history that let the Rust release run on a .NET database (the closed rollback
 /// path); databases that have it keep it until a later migration drops it. Not reversible.
 /// </summary>
+[SchemaPhase(SchemaPhase.Contract, "Creates the whole schema; no release runs before it.")]
 public partial class LegacyBaseline : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

@@ -187,6 +187,13 @@ jobs:
     # Keycloak images of this commit on the candidate stack (reusable workflow).
     uses: ./.github/workflows/web-e2e.yml
 
+  blue-green:
+    needs: [changes, images]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'blue-green')
+    # Deploys, automatic and manual rollbacks and cleanup on a disposable DEMO
+    # instance under load, with the images of this commit (reusable workflow).
+    uses: ./.github/workflows/blue-green.yml
+
   infrastructure:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'infrastructure')
@@ -291,7 +298,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, contracts, images, image-scan, web-e2e, infrastructure, windows-scripts]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, contracts, images, image-scan, web-e2e, blue-green, infrastructure, windows-scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

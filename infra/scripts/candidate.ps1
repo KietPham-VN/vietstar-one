@@ -58,6 +58,8 @@ $imagesFile = Join-Path $stateBase 'images.json'
 $terraformData = Join-Path $stateBase 'terraform-data'
 $dockerArgs = @()
 $services = 'postgres', 'garage', 'mailpit', 'keycloak', 'server', 'worker', 'web', 'caddy', 'tls'
+# The candidate runs the server and the renderer in one deployment slot, blue (DEMO switches between blue and green).
+function Get-ContainerName([string] $Service) { if ($Service -in 'server', 'web') { "$prefix-$Service-blue" } else { "$prefix-$Service" } }
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
 
@@ -267,7 +269,7 @@ function Invoke-Up {
     Invoke-Admin @('migrate')
     Write-Host 'Applying the full configuration ...'
     Invoke-Apply
-    Wait-Healthy @($services | ForEach-Object { "$prefix-$_" }) 300
+    Wait-Healthy @($services | ForEach-Object { (Get-ContainerName $_) }) 300
     Wait-Realm
     Write-Host "Candidate ready at $publicUrl (map $publicHost to 127.0.0.1 in the client; internal CA). Test mailbox: http://127.0.0.1:18026."
 }
@@ -325,13 +327,13 @@ switch ($Action) {
     }
     'logs' {
         if ($Service -notin $services) { throw "Pass -Service, one of: $($services -join ', ')." }
-        Invoke-Docker logs --tail 200 "$prefix-$Service" | Out-Host
+        Invoke-Docker logs --tail 200 (Get-ContainerName $Service) | Out-Host
     }
     # Splatted: a nested array would reach docker as one space-joined argument.
-    'stop' { $names = @('stop') + @($services | ForEach-Object { "$prefix-$_" }) + "$prefix-app"; Invoke-Docker @names | Out-Null }
+    'stop' { $names = @('stop') + @($services | ForEach-Object { (Get-ContainerName $_) }) + "$prefix-app"; Invoke-Docker @names | Out-Null }
     'start' {
-        $names = @('start', "$prefix-app") + @($services | ForEach-Object { "$prefix-$_" }); Invoke-Docker @names | Out-Null
-        Wait-Healthy @($services | ForEach-Object { "$prefix-$_" }) 300
+        $names = @('start', "$prefix-app") + @($services | ForEach-Object { (Get-ContainerName $_) }); Invoke-Docker @names | Out-Null
+        Wait-Healthy @($services | ForEach-Object { (Get-ContainerName $_) }) 300
         Wait-Realm
     }
     'bootstrap-admin' {
