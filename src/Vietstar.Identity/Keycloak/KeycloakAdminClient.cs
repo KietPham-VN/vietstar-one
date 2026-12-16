@@ -47,8 +47,8 @@ public sealed class KeycloakAdminClient(HttpClient http, KeycloakAdminOptions op
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
-    private string? _token;
-    private DateTimeOffset _tokenExpiresAt;
+    // One immutable value, so a reader outside the lock never pairs a token with another token's expiry.
+    private volatile CachedToken? _token;
 
     public KeycloakAdminOptions Options => options;
 
@@ -188,16 +188,16 @@ public sealed class KeycloakAdminClient(HttpClient http, KeycloakAdminOptions op
 
     private async Task<string> TokenAsync(CancellationToken cancellationToken)
     {
-        if (_token is { } cached && _time.GetUtcNow() < _tokenExpiresAt)
+        if (_token is { } cached && _time.GetUtcNow() < cached.ExpiresAt)
         {
-            return cached;
+            return cached.Value;
         }
         await _tokenLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_token is { } fresh && _time.GetUtcNow() < _tokenExpiresAt)
+            if (_token is { } fresh && _time.GetUtcNow() < fresh.ExpiresAt)
             {
-                return fresh;
+                return fresh.Value;
             }
             using var content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
@@ -223,8 +223,7 @@ public sealed class KeycloakAdminClient(HttpClient http, KeycloakAdminOptions op
                 }
                 var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken).ConfigureAwait(false)
                     ?? throw new KeycloakException("empty token response", response.StatusCode, retryable: true);
-                _token = token.AccessToken;
-                _tokenExpiresAt = _time.GetUtcNow().AddSeconds(Math.Max(5, token.ExpiresIn - 15));
+                _token = new CachedToken(token.AccessToken, _time.GetUtcNow().AddSeconds(Math.Max(5, token.ExpiresIn - 15)));
                 return token.AccessToken;
             }
         }
@@ -235,6 +234,8 @@ public sealed class KeycloakAdminClient(HttpClient http, KeycloakAdminOptions op
     }
 
     public void Dispose() => _tokenLock.Dispose();
+
+    private sealed record CachedToken(string Value, DateTimeOffset ExpiresAt);
 
     private sealed record TokenResponse([property: JsonPropertyName("access_token")] string AccessToken, [property: JsonPropertyName("expires_in")] int ExpiresIn);
 }

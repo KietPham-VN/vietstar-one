@@ -1,11 +1,13 @@
 using Mediator;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
 using Vietstar.Identity.Features.UpdateRole;
-using Vietstar.Identity.Views;
+using Vietstar.Identity.Persistence;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Features.DeleteRole;
@@ -30,21 +32,18 @@ internal sealed class DeleteRoleHandler(DatabaseSession session, AuditLog audit)
     public async ValueTask<Unit> Handle(DeleteRole command, CancellationToken cancellationToken)
     {
         await RoleLock.LockForChangeAsync(session, command.RoleId, command.ExpectedVersion, cancellationToken).ConfigureAwait(false);
-        await using (var assigned = session.Sql(
-            "SELECT EXISTS (SELECT 1 FROM identity_role_assignments WHERE role_id = $1 AND revoked_at IS NULL)").With(command.RoleId))
+        var db = session.Db<IdentityDbContext>();
+        if (await db.Set<RoleAssignmentRow>().AnyAsync(a => a.RoleId == command.RoleId && a.RevokedAt == null, cancellationToken).ConfigureAwait(false))
         {
-            if ((bool)(await assigned.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!)
-            {
-                throw new VietstarException(ErrorCode.FailedPrecondition);
-            }
+            throw new VietstarException(ErrorCode.FailedPrecondition);
         }
-        await using (var delete = session.Sql("""
-            UPDATE identity_roles SET deleted_at = clock_timestamp(), version = version + 1, updated_at = clock_timestamp()
-            WHERE id = $1
-            """).With(command.RoleId))
-        {
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await db.Set<RoleRow>()
+            .Where(r => r.Id == command.RoleId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(r => r.DeletedAt, _ => (DateTimeOffset?)PostgresFunctions.ClockTimestamp())
+                .SetProperty(r => r.Version, r => r.Version + 1)
+                .SetProperty(r => r.UpdatedAt, _ => PostgresFunctions.ClockTimestamp()), cancellationToken)
+            .ConfigureAwait(false);
         await audit.AppendAsync("identity.role.deleted", "identity.role", command.RoleId, cancellationToken).ConfigureAwait(false);
         return Unit.Value;
     }

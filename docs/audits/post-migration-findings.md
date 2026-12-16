@@ -8,8 +8,8 @@ register had been fixed when it was written. Remediation is recorded afterwards 
 Each status starts with one classification: **Fixed**, **Verified false positive**, **Accepted trade-off**,
 **Deferred with justification** or **Blocked by owner decision**. A finding that was partly fixed carries the label of
 the part that is still open, followed by what was fixed. "Fixed" means changed in code with a test or a check that shows
-it. For an open pull request it means fixed on that branch, verified locally (CI was blocked by GitHub billing from PR
-#30 onward), and not yet on `main`. No status claims a change to DEV, DEMO, live credentials or Terraform state.
+it. For an open pull request it means fixed on that branch, verified locally (GitHub Actions refused jobs for billing
+from PR #30 until the repository was made public on 2026-12-16), and not yet on `main`. No status claims a change to DEV, DEMO, live credentials or Terraform state.
 
 Severity: **P0** security, data integrity or fundamental correctness failure; **P1** architectural violation, major
 duplication or serious maintainability risk; **P2** significant technical debt or inconsistent implementation; **P3**
@@ -133,7 +133,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** developers maintain hand-written SQL, an EF model they rarely run, and legacy SQL. The model can drift from the database without any query noticing; only `Migrations.Tests` schema equality protects it. AGENTS.md's "handlers use `DatabaseSession` (`Db<TContext>()`, `Sql()`)" permits this, so it is consistent with the rules, but not with "Framework First".
 - **Recommendation:** decide per module. Either use EF for writes and simple reads (keep SQL for PBAC, keyset listing and outbox), or drop the unused Identity and Foundation runtime contexts and keep EF purely as the migration model. Do not do both. Squash `LegacyBaseline` once ARC-03 is closed.
 - **Effort:** L. **Risk:** high. **Depends on:** ARC-03.
-- **Status:** Fixed by B7, PR #29 (open), following owner decision D5 ("EF Core first, raw SQL when necessary"): ordinary Identity and Catalog reads and writes use EF Core (`ExecuteUpdateAsync`, `SaveChangesAsync`, mapped `clock_timestamp()`); raw SQL call sites go from 134 to 104 (CRUD 23 to 8, projections 22 to 11, obsolete 11 to 7), and the 104 that stay are classified with reasons in `docs/architecture/persistence.md` (PostgreSQL-specific, atomic multi-row, measured hot paths, legacy pending B5). New tests cover expected-version checks of account and role commands. Deferred with justification: the role views keep SQL until a migration fixes the `system_key` mapping; the schema squash waits for D2.
+- **Status:** Fixed by B7, PR #29 (merged as `ab1fbf7`), following owner decision D5 ("EF Core first, raw SQL when necessary"): ordinary Identity and Catalog reads and writes use EF Core (`ExecuteUpdateAsync`, `SaveChangesAsync`, mapped `clock_timestamp()`); raw SQL call sites go from 134 to 104 (CRUD 23 to 8, projections 22 to 11, obsolete 11 to 7), and the 104 that stay are classified with reasons in `docs/architecture/persistence.md` (PostgreSQL-specific, atomic multi-row, measured hot paths, legacy pending B5). New tests cover expected-version checks of account and role commands. Deferred with justification: the role views keep SQL until a migration fixes the `system_key` mapping; the schema squash waits for D2.
 
 ### WEB-01: Hand-written TanStack Query clone
 
@@ -165,7 +165,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** legacy tables, password columns, a password importer and byte-compatibility constraints stay in the code and the rules for a rollback target that DEMO no longer has data for.
 - **Recommendation (owner decision first):** close the rollback window. Then remove the password import, legacy password and throttle maintenance, the native session path (SEC-04) and the deprecated RPCs (ARC-16). Squash the baseline into a normal initial EF migration. Drop the legacy tables with an EF migration. Relax the byte-compatibility rule. If DEV holds Rust-era data, migrate it once first.
 - **Effort:** M. **Risk:** medium (schema change; needs a backup). **Depends on:** the owner's approval (AGENTS.md: data deletion and irreversible changes).
-- **Status:** Blocked by owner decision D1/D2. Prepared by B5, PR #33 (draft, stacked on #29): removes the SQLx history adoption, the password import, legacy password and throttle maintenance and the native session path, and drops the legacy tables and columns with the EF migration `RetireRustCompatibility` (tests: a pre-retirement database with legacy rows migrates forward; a Rust-only database is refused). `cutover.md` gains the owner's pre-merge checklist (legacy source `213da57` in history, the Rust image digest on GHCR, a fresh encrypted DEMO backup restore-verified, a read-only legacy-row query, a rehearsed .NET rollback). Not done until D2: squashing `LegacyBaseline` and `Legacy/*.sql` into one initial migration. Evidence gathered for the checklist without touching DEMO: `213da57` is in main's history; the Rust image digest was read from GHCR; on the candidate stack an age-sealed backup was restore-verified into disposable PostgreSQL 18.7, Keycloak and Garage (36 identity links, 14 objects, schema recognised). Still the owner's: a fresh DEMO backup and its restore drill, the read-only legacy-row query on DEMO, and D1/D2.
+- **Status:** Blocked by owner decision D1/D2. Prepared by B5, PR #33 (draft, `main` merged in): removes the SQLx history adoption, the password import, legacy password and throttle maintenance and the native session path, and drops the legacy tables and columns with the EF migration `RetireRustCompatibility` (tests: a pre-retirement database with legacy rows migrates forward; a Rust-only database is refused). `cutover.md` gains the owner's pre-merge checklist (legacy source `213da57` in history, the Rust image digest on GHCR, a fresh encrypted DEMO backup restore-verified, a read-only legacy-row query, a rehearsed .NET rollback). Not done until D2: squashing `LegacyBaseline` and `Legacy/*.sql` into one initial migration. Evidence gathered for the checklist without touching DEMO: `213da57` is in main's history; the Rust image digest was read from GHCR; on the candidate stack an age-sealed backup was restore-verified into disposable PostgreSQL 18.7, Keycloak and Garage (36 identity links, 14 objects, schema recognised). Still the owner's: a fresh DEMO backup and its restore drill, the read-only legacy-row query on DEMO, and D1/D2.
 
 ## P2
 
@@ -179,7 +179,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** an IdP-initiated revocation leaves no audit trail. The identity schema is known outside its module, against "transport never touches persistence" in spirit; the host is not the transport.
 - **Recommendation:** move refresh bookkeeping behind an Identity-module API, and send revocation as a command (`RevokeOwnSession`-like with an IdP principal) so it is audited. Run reconcile linking through a maintenance command.
 - **Effort:** M. **Risk:** medium.
-- **Status:** Blocked by owner decision D1 for the rest. Fixed by B6, PR #26 (open): IdP-initiated revocation is the audited `EndRefusedSession` command (asserted in `Refresh_extends_a_session_and_its_failure_revokes`) and the refresh SQL moved into the Identity module (`ProviderSessionStore`). Waiting on D1, B5, PR #33 (draft): the legacy password-import path of `reconcile-keycloak` is removed; the command stays as the provisioning repair tool and shares the outbox provisioner's code. Accepted trade-off: `SetTemporaryPasswordAsync` is an operator action on the host after the audited recover or bootstrap command.
+- **Status:** Blocked by owner decision D1 for the rest. Fixed by B6, PR #26 (merged as `8314ce1`): IdP-initiated revocation is the audited `EndRefusedSession` command (asserted in `Refresh_extends_a_session_and_its_failure_revokes`) and the refresh SQL moved into the Identity module (`ProviderSessionStore`). Waiting on D1, B5, PR #33 (draft): the legacy password-import path of `reconcile-keycloak` is removed; the command stays as the provisioning repair tool and shares the outbox provisioner's code. Accepted trade-off: `SetTemporaryPasswordAsync` is an operator action on the host after the audited recover or bootstrap command.
 
 ### SEC-03: Cloudflare tunnel token through Terraform variable, state and environment
 
@@ -188,7 +188,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** a violation of the AGENTS.md secrets rules ("No credential in Terraform variables, tfvars, outputs, state or container environments"). It is latent: the connector is disabled by default (`demo/main.tf:194`).
 - **Recommendation:** mount a token file and use `--token-file` (cloudflared supports it), drop the output, and list the credential in the secrets document.
 - **Effort:** S. **Risk:** low.
-- **Status:** Blocked by owner decision: storing the token in Doppler and enabling the tunnel; no live remediation is claimed. In the repository, B1 (merged) delivers the token to the connector only as a mounted file; PR #27 (open) removes the `cloudflare_zero_trust_tunnel_cloudflared_token` data source and the `tunnel_token` output, so Terraform never reads or stores the token (the operator fetches it with `cloudflared tunnel token <id>` into the secret store). Verified: the `cloudflare-tunnel` root was never applied; no state file or backup of it exists in any checkout, so no token was exposed. `cloudflare-tunnel.md` has the post-apply state check and a rotation procedure.
+- **Status:** Blocked by owner decision: storing the token in Doppler and enabling the tunnel; no live remediation is claimed. In the repository, B1 (merged) delivers the token to the connector only as a mounted file; PR #27 (merged as `2a18615`) removes the `cloudflare_zero_trust_tunnel_cloudflared_token` data source and the `tunnel_token` output, so Terraform never reads or stores the token (the operator fetches it with `cloudflared tunnel token <id>` into the secret store). Verified: the `cloudflare-tunnel` root was never applied; no state file or backup of it exists in any checkout, so no token was exposed. `cloudflare-tunnel.md` has the post-apply state check and a rotation procedure.
 
 ### SEC-04: Native bearer-session path with no way to create a native session
 
@@ -221,7 +221,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** queries keep running after a client leaves or its deadline passes. The two transports behave differently. The protection it was ported for is already provided by the non-cancellable commit.
 - **Recommendation:** pass `context.CancellationToken` for queries. For commands, keep the non-cancellable commit and pass the caller's token, or document one rule for both transports.
 - **Effort:** S. **Risk:** low.
-- **Status:** Fixed by B6, PR #26 (open): gRPC handlers use `ServerCallContext.CancellationToken`; `Execution` is removed. COMMIT still takes no token. `A_dropped_request_rolls_back_its_uncommitted_command` (Identity.Tests) shows an abandoned command leaves no row and no audit record.
+- **Status:** Fixed by B6, PR #26 (merged as `8314ce1`): gRPC handlers use `ServerCallContext.CancellationToken`; `Execution` is removed. COMMIT still takes no token. `A_dropped_request_rolls_back_its_uncommitted_command` (Identity.Tests) shows an abandoned command leaves no row and no audit record.
 
 ### ARC-06: Custom session, cookie and CSRF layer
 
@@ -244,7 +244,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the same "create scope, `RequestContext.Set`, `ISender.Send`" sequence six times; the helpers listed above.
 - **Recommendation:** one internal helper per host for "send as this actor", one `ClientInfo` factory, one cookie reader, and one receipt cleanup in the Database project.
 - **Effort:** S. **Risk:** low.
-- **Status:** Accepted trade-off for the rest. Fixed by B6, PR #26 (open): one `WebSecurity.Client` (was three `ClientInfo` builders), one `WebSecurity.CookieValues` (was two readers), one receipt cleanup (`OutboxOperations.CleanupExpiredReceiptsAsync`). Accepted trade-off: the per-host "send as actor" helper is not added; each remaining copy is three lines and a helper would only wrap Mediator, which the owner ruled out.
+- **Status:** Accepted trade-off for the rest. Fixed by B6, PR #26 (merged as `8314ce1`): one `WebSecurity.Client` (was three `ClientInfo` builders), one `WebSecurity.CookieValues` (was two readers), one receipt cleanup (`OutboxOperations.CleanupExpiredReceiptsAsync`). Accepted trade-off: the per-host "send as actor" helper is not added; each remaining copy is three lines and a helper would only wrap Mediator, which the owner ruled out.
 
 ### ARC-08: Custom settings reader instead of the configuration system
 
@@ -404,7 +404,7 @@ Verified. **Recommendation:** delete. **Effort:** S.
 
 `WebsiteEndpoints.cs:256-259` and `MediaEndpoints.cs:38-41,73-78` turn any exception into a 503 with no log. `WorkerServices.cs:53-56` and `MediaSweep.cs:207-210` log only the exception type. A non-database exception in `OutboxWorker.RunAsync` (`:156-171`) ends the hosted service; the .NET default then stops the host and the container restarts. Verified. **Recommendation:** log with the exception, keep the response codes. **Effort:** S.
 
-- **Status:** Accepted trade-off for the rest. Fixed by B6, PR #26 (open): the 503 paths, housekeeping and the media sweep log the exception. Accepted: an unexpected non-database exception still ends `OutboxWorker`; the host logs it and the container restarts.
+- **Status:** Accepted trade-off for the rest. Fixed by B6, PR #26 (merged as `8314ce1`): the 503 paths, housekeeping and the media sweep log the exception. Accepted: an unexpected non-database exception still ends `OutboxWorker`; the host logs it and the container restarts.
 
 ### ARC-12: Project fragmentation
 
@@ -420,7 +420,7 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 `IReceiptCodec<>` has one open-generic implementation, resolved through `IServiceProvider` inside the behavior (`CommandTransactionBehavior.cs:92`). `IRequestContext` has one implementation, and the hosts resolve the concrete type anyway. Verified. **Recommendation:** inline the codec and keep `IRequestContext` only if tests need the seam. **Effort:** S.
 
-- **Status:** Fixed by B6, PR #26 (open): `IReceiptCodec<>` is replaced by `ReceiptJson.Encode/Decode` (same options and bytes). `IRequestContext` stays: the pipeline and handlers depend on it.
+- **Status:** Fixed by B6, PR #26 (merged as `8314ce1`): `IReceiptCodec<>` is replaced by `ReceiptJson.Encode/Decode` (same options and bytes). `IRequestContext` stays: the pipeline and handlers depend on it.
 
 ### ARC-14: Silent truncation
 
@@ -436,7 +436,7 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 **Recommendation:** use instance fields, prune expired entries, and read the token under the lock. **Effort:** S.
 
-- **Status:** Fixed by B6, PR #26 (open): admission limits are per middleware instance (`Abandoned_handlers_count_against_the_limit` checks both), expired refresh blocks are pruned, and the admin token and its expiry are one immutable value.
+- **Status:** Fixed by B6, PR #26 (merged as `8314ce1`): admission limits are per middleware instance (`Abandoned_handlers_count_against_the_limit` checks both), expired refresh blocks are pruned, and the admin token and its expiry are one immutable value.
 
 ### ARC-16: Deprecated RPCs kept for wire compatibility
 
@@ -454,7 +454,7 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 `src/Vietstar.Transport.Grpc/CallerAuthenticator.cs:186-189` takes `x-correlation-id` from the client and writes it into audit records. It is length- and format-checked, but an attacker can choose it. Verified. **Recommendation:** accept it only from trusted proxies, or store it separately from the server-generated ID. **Effort:** S.
 
-- **Status:** Fixed by B6, PR #26 (open): `x-correlation-id` is accepted only when a trusted proxy is the direct peer; otherwise the server generates it. No client or proxy sends it today.
+- **Status:** Fixed by B6, PR #26 (merged as `8314ce1`): `x-correlation-id` is accepted only when a trusted proxy is the direct peer; otherwise the server generates it. No client or proxy sends it today.
 
 ### SEC-06: Custom Data Protection key wrapping
 

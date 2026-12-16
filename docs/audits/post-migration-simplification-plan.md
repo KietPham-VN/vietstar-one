@@ -189,13 +189,13 @@ requests and open ones verified locally; nothing is counted fixed on DEV, DEMO o
 | B2 | #23 | merged `df2e428` | Operating documents true; later proposals written |
 | B3 | #24 | merged `f4fc714` | Audit-record rule, query and settle tests |
 | B4 | #25 | merged `e740039` | Dead code and unused pins removed |
-| B5 | #33 | draft, stacked on #29; **blocked on D1/D2** | Rust compatibility layer retired (SQLx history, password import, native sessions, deprecated RPCs, `modules/application`); migration `RetireRustCompatibility`; owner checklist in `cutover.md` |
-| B6 | #26 | open, CI green | Cancellation from the call, audited IdP revocation, one copy of the request helpers, logging, admission limits per instance, correlation id from trusted proxies only |
-| B7 | #29 | open | EF Core first: raw SQL call sites 134 to 104, the rest classified in `docs/architecture/persistence.md` |
+| B5 | #33 | draft, `main` merged in; **blocked on D1/D2** | Rust compatibility layer retired (SQLx history, password import, native sessions, deprecated RPCs, `modules/application`); migration `RetireRustCompatibility`; owner checklist in `cutover.md` |
+| B6 | #26 | merged `8314ce1` | Cancellation from the call, audited IdP revocation, one copy of the request helpers, logging, admission limits per instance, correlation id from trusted proxies only |
+| B7 | #29 | merged `ab1fbf7` | EF Core first: raw SQL call sites 134 to 104, the rest classified in `docs/architecture/persistence.md` |
 | B8 | #31 | open; e2e 39/39 on the candidate stack | `resource()` data loading, route guards, Signal Forms everywhere, global-scope-only forms, no import cycle; the screenshot review fixed icon buttons and a panel gap that were broken on `main` |
 | B9 | #28, #32, #34 | open (#28 CI green) | SMTP modes aligned and verified with Keycloak; one formatter (Oxfmt) and no Vite override; worker and admin without ASP.NET Core |
 | B10 | #30 | open | Shared backup helpers, digest pins, each image built once per pipeline |
-| Cloudflare | #27 | open, CI green | Terraform never reads or stores the tunnel token |
+| Cloudflare | #27 | merged `2a18615` | Terraform never reads or stores the tunnel token |
 | B11 | none | deferred | See below |
 
 **B11 decision: deferred, with the evidence.** With the native path gone (B5), the custom authentication layer is
@@ -206,8 +206,8 @@ add a handler, an interceptor and per-RPC metadata, while the session table, PBA
 stay. The saving is small against a high-risk change to the most security-sensitive code, so no spike was run.
 SEC-06 (Data Protection wrapping) stays an accepted, documented trade-off until the owner adds a certificate secret.
 
-**Merge order.** #26, #27, #28, #34 and #30 merge cleanly in any order. #29 then #33 (after D1/D2); #33 conflicts
-with #26 in four authentication files (mechanical: B6 renamed the helpers B5 edits). #31 before #32; #32 conflicts
+**Merge order.** #26, #27 and #29 are merged. #28, #34 and #30 merge cleanly in any order; #33 only after D1/D2
+(`main` is merged into it in `56be6c5`, resolving its four conflicts with B6, which had renamed the helpers B5 edits). #31 before #32; #32 conflicts
 with #30 and #31 in `rules.ts`, `ci-pipeline.md` and the web README (mechanical). A local trial merge of all
 branches (`bf269e7`, not pushed), with those conflicts resolved, builds with no warnings and passes every .NET suite
 (324 tests), the web unit tests (180), `lint:web`, `verify:contracts`, `check:architecture` and `test:scripts`.

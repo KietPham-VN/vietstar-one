@@ -1,8 +1,12 @@
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Domain;
 using Vietstar.Identity.Features.CompleteOidcLogin;
+using Vietstar.Identity.Features.CreateRole;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
@@ -69,15 +73,12 @@ internal sealed class SyncPermissionCatalogHandler(DatabaseSession session, Audi
             ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description, deprecated_at = NULL
             WHERE identity_permissions.description IS DISTINCT FROM EXCLUDED.description OR identity_permissions.deprecated_at IS NOT NULL
             """, cancellationToken, (object)codes, (object)descriptions).ConfigureAwait(false);
-        var deprecated = await ExecuteAsync(
-            "UPDATE identity_permissions SET deprecated_at = clock_timestamp() WHERE deprecated_at IS NULL AND NOT (code = ANY($1::text[]))",
-            cancellationToken, (object)codes).ConfigureAwait(false);
-        var role = await EnsureAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
-        await ExecuteAsync("DELETE FROM identity_role_permissions WHERE role_id = $1 AND NOT (permission_code = ANY($2::text[]))", cancellationToken, role, codes)
+        var deprecated = await session.Db<IdentityDbContext>().Set<PermissionRow>()
+            .Where(p => p.DeprecatedAt == null && !codes.Contains(p.Code))
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.DeprecatedAt, _ => (DateTimeOffset?)PostgresFunctions.ClockTimestamp()), cancellationToken)
             .ConfigureAwait(false);
-        await ExecuteAsync("""
-            INSERT INTO identity_role_permissions (role_id, permission_code) SELECT $1, code FROM unnest($2::text[]) AS code ON CONFLICT DO NOTHING
-            """, cancellationToken, role, codes).ConfigureAwait(false);
+        var role = await EnsureAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
+        await RolePermissions.SetAsync(session, role, Permissions.All, cancellationToken).ConfigureAwait(false);
         if (upserted > 0 || deprecated > 0 || revived.Count > 0)
         {
             await audit.AppendAsync("identity.catalog.synchronized", "identity.role", role, null, cancellationToken).ConfigureAwait(false);
@@ -100,8 +101,9 @@ internal sealed class SyncPermissionCatalogHandler(DatabaseSession session, Audi
             // A custom role already uses the name; it must be renamed first.
             throw new VietstarException(ErrorCode.Conflict);
         }
-        await using var select = session.Sql("SELECT id FROM identity_roles WHERE system_key = 'administrator'");
-        return (Guid)(await select.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        return await session.Db<IdentityDbContext>().Set<RoleRow>()
+            .Where(r => r.SystemKey == "administrator").Select(r => r.Id)
+            .SingleAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<int> ExecuteAsync(string sql, CancellationToken cancellationToken, params object[] parameters)

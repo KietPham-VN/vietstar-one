@@ -1,8 +1,11 @@
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using NpgsqlTypes;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
@@ -65,26 +68,15 @@ internal static class SessionStore
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public static async Task<List<SessionView>> ListLiveAsync(DatabaseSession session, Guid user, CancellationToken cancellationToken)
-    {
-        await using var command = session.Sql("""
-            SELECT id, kind, created_at, last_seen_at, idle_expires_at, absolute_expires_at, user_agent
-            FROM identity_sessions
-            WHERE user_id = $1 AND revoked_at IS NULL
-              AND idle_expires_at > clock_timestamp() AND absolute_expires_at > clock_timestamp()
-            ORDER BY created_at DESC, id DESC
-            LIMIT 100
-            """).With(user);
-        var sessions = new List<SessionView>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            sessions.Add(new SessionView(
-                reader.GetGuid(0), reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<DateTimeOffset>(3),
-                reader.GetFieldValue<DateTimeOffset>(4), reader.GetFieldValue<DateTimeOffset>(5), reader.GetString(6)));
-        }
-        return sessions;
-    }
+    /// <summary>The user's live sessions, newest first (at most 100).</summary>
+    public static Task<List<SessionView>> ListLiveAsync(DatabaseSession session, Guid user, CancellationToken cancellationToken) =>
+        session.Db<IdentityDbContext>().Set<SessionRow>()
+            .Where(s => s.UserId == user && s.RevokedAt == null
+                && s.IdleExpiresAt > PostgresFunctions.ClockTimestamp() && s.AbsoluteExpiresAt > PostgresFunctions.ClockTimestamp())
+            .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
+            .Take(100)
+            .Select(s => new SessionView(s.Id, s.Kind, s.CreatedAt, s.LastSeenAt, s.IdleExpiresAt, s.AbsoluteExpiresAt, s.UserAgent))
+            .ToListAsync(cancellationToken);
 
     public static string Code(SessionKind kind) => kind == SessionKind.Browser ? "browser" : "native";
 }
@@ -127,10 +119,12 @@ internal static class IdentityEvents
     public static async Task RecordAtCurrentVersionAsync(
         DatabaseSession session, IRequestContext requestContext, IClock clock, string eventType, Guid user, JsonObject? extra, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql("SELECT version FROM identity_users WHERE id = $1").With(user);
-        if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long version)
+        var version = await session.Db<IdentityDbContext>().Set<UserRow>()
+            .Where(u => u.Id == user).Select(u => (long?)u.Version)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (version is { } current)
         {
-            Record(session, requestContext, clock, eventType, user, version, extra);
+            Record(session, requestContext, clock, eventType, user, current, extra);
         }
     }
 }

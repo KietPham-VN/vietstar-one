@@ -16,8 +16,8 @@ Companion documents:
 **Remediation (2026-12-16).** This document describes the code at `e2d9353` and is not rewritten. The batches B1 to
 B11 that followed are summarised in the plan's [Outcome](post-migration-simplification-plan.md#outcome-2026-12-16),
 and each finding in the register ends with a **Status** line: fixed, verified false positive, accepted trade-off,
-deferred with justification, or blocked by an owner decision, with the pull request and the evidence. Pull requests
-#26 to #34 were open, not merged, when this was written.
+deferred with justification, or blocked by an owner decision, with the pull request and the evidence. When this was written, #26, #27
+and #29 were merged (`8314ce1`, `2a18615`, `ab1fbf7`) and #28 and #30 to #34 were open.
 
 **Evidence conventions.**
 

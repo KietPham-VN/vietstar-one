@@ -4,8 +4,11 @@
 # Zone: DNS Edit, optionally Access: Apps and Policies Edit). Never commit it.
 #
 # The tunnel is remotely managed: the connector container (module
-# cloudflared in the DEMO environment) only needs the token output below.
-# See docs/deployment/cloudflare-tunnel.md before enabling: Caddy's trusted
+# cloudflared in the DEMO environment) needs only the connector token, and the
+# token never passes through Terraform. Neither this root's state nor its
+# outputs hold it: the owner fetches it from Cloudflare (cloudflared tunnel
+# token, or the dashboard) straight into the secret store. See
+# docs/deployment/cloudflare-tunnel.md before enabling: Caddy's trusted
 # proxies and the instance public_url must change with it.
 
 terraform {
@@ -111,14 +114,7 @@ resource "cloudflare_zero_trust_access_application" "demo" {
   policies         = [{ id = cloudflare_zero_trust_access_policy.demo[0].id, precedence = 1 }]
 }
 
-data "cloudflare_zero_trust_tunnel_cloudflared_token" "demo" {
-  count      = var.enabled ? 1 : 0
-  account_id = var.account_id
-  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.demo[0].id
-}
-
-output "tunnel_token" {
-  description = "Connector token for the DEMO cloudflare_tunnel_token input."
-  value       = var.enabled ? data.cloudflare_zero_trust_tunnel_cloudflared_token.demo[0].token : null
-  sensitive   = true
+output "tunnel_id" {
+  description = "The tunnel to fetch the connector token for (not a credential)."
+  value       = var.enabled ? cloudflare_zero_trust_tunnel_cloudflared.demo[0].id : null
 }

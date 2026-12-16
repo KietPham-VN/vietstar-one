@@ -40,20 +40,7 @@ internal sealed class SetUserEnabledHandler(
 {
     public async ValueTask<UserView> Handle(SetUserEnabled command, CancellationToken cancellationToken)
     {
-        string status;
-        await using (var current = session.Sql("SELECT status, version FROM identity_users WHERE id = $1 FOR UPDATE").With(command.UserId))
-        await using (var reader = await current.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                throw new VietstarException(ErrorCode.NotFound);
-            }
-            if (reader.GetInt64(1) != command.ExpectedVersion)
-            {
-                throw new VietstarException(ErrorCode.ConcurrencyConflict);
-            }
-            status = reader.GetString(0);
-        }
+        var (status, _) = await Accounts.LockAsync(session, command.UserId, command.ExpectedVersion, cancellationToken).ConfigureAwait(false);
         if ((status == "disabled") != command.Enabled)
         {
             throw new VietstarException(ErrorCode.FailedPrecondition);
@@ -75,11 +62,7 @@ internal sealed class SetUserEnabledHandler(
         }
         else
         {
-            await using (var disable = session.Sql(
-                "UPDATE identity_users SET status = 'disabled', version = version + 1, updated_at = clock_timestamp() WHERE id = $1").With(command.UserId))
-            {
-                await disable.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+            await Accounts.SetStatusAsync(session, command.UserId, "disabled", cancellationToken).ConfigureAwait(false);
             await SessionStore.RevokeAllAsync(session, command.UserId, null, RevocationReason.AccountDisabled, cancellationToken).ConfigureAwait(false);
             await using (var consume = session.Sql(
                 "UPDATE identity_password_tokens SET consumed_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NULL").With(command.UserId))

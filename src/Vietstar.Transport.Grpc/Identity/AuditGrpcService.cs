@@ -5,14 +5,14 @@ using Vietstar.Identity.V1;
 
 namespace Vietstar.Transport.Grpc.Identity;
 
-public sealed class AuditGrpcService(CallerAuthenticator auth, ISender sender, Execution execution) : AuditService.AuditServiceBase
+public sealed class AuditGrpcService(CallerAuthenticator auth, ISender sender) : AuditService.AuditServiceBase
 {
     public override async Task<ListAuditRecordsResponse> ListAuditRecords(ListAuditRecordsRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
         var page = await sender.Send(
             new ListAuditRecords(Conversions.PageSize(request.PageSize), request.PageToken, Conversions.OptionalUuid(request.ResourceId.Trim())),
-            execution.Token).ConfigureAwait(false);
+            context.CancellationToken).ConfigureAwait(false);
         var response = new ListAuditRecordsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Records.AddRange(page.Rows.Select(static r => new AuditRecord
         {

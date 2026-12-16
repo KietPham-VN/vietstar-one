@@ -5,8 +5,8 @@ roots, the Angular routes and imports, the Terraform roots that DEMO applies, an
 Architecture documents were not used as input; where they differ from the code, that is listed in the last section.
 The Graphify graph was not used for any conclusion here. Finding IDs refer to `post-migration-findings.md`.
 
-**After the remediation (2026-12-16; open pull requests).** The diagrams stay at `e2d9353`. Once the open pull
-requests merge, these parts differ:
+**After the remediation (2026-12-16).** The diagrams stay at `e2d9353`. These parts differ on `main` (#26, #27,
+#29 merged) or once the open pull requests merge:
 
 - **Command execution (§6):** handlers receive the gRPC call's `CancellationToken`; `Execution` is gone (#26). COMMIT
   still takes no token.
