@@ -74,6 +74,29 @@ describe('ci.yml', () => {
   })
 })
 
+// The Chromium install and the candidate stack start do not need each other:
+// they overlap, and the browser suite starts only after both succeeded.
+describe('web-e2e.yml', () => {
+  const steps = (Bun.YAML.parse(read('web-e2e.yml')) as { jobs: { 'web-e2e': { steps: (Step & { run?: string })[] } } }).jobs[
+    'web-e2e'
+  ].steps
+  const prepare = steps.findIndex((step) => step.run?.includes('playwright install'))
+  const script = steps[prepare].run ?? ''
+
+  test('the stack starts while Chromium installs, and the step waits for the install', () => {
+    const order = ['playwright install --with-deps chromium', 'install_pid=$!', 'candidate.ps1 up', 'if ! wait "$install_pid"; then']
+    const positions = order.map((text) => script.indexOf(text))
+    expect(positions).not.toContain(-1)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(script).toContain('exit 1')
+    expect(steps.filter((step) => step.run?.includes('candidate.ps1 up'))).toHaveLength(1)
+  })
+
+  test('the browser suite runs after that step', () => {
+    expect(steps.findIndex((step) => step.run?.includes('scripts/ci/e2e.sh'))).toBeGreaterThan(prepare)
+  })
+})
+
 // GitHub lists a workflow_run run under the default branch's head, not under
 // the commit whose CI run triggered it: the verified revision is the only
 // source for what is checked out, built, labelled, tagged and recorded.
