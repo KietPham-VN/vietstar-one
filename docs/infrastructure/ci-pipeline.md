@@ -14,7 +14,7 @@ a required check would stay pending forever.
 | Trigger | Mode | Why |
 |---|---|---|
 | `pull_request` | selective | Compares the whole pull request, from the merge base of the base and head commits (`git diff base...head`), not only the latest push |
-| `push` to `main` | full, but Windows follows the diff | The release workflow publishes every commit on `main` whose CI push run succeeded, so `main` gets full validation. Windows minutes cost twice as much, so that job runs on `main` only when its inputs changed (as before) |
+| `push` to `main` | full, but Windows follows the diff | The release workflow publishes every commit on `main` whose CI push run succeeded, so `main` gets full validation. The Windows job checks the operator scripts only, so it runs on `main` only when its inputs changed |
 | `workflow_dispatch` | full | Manual full run: Actions → CI → Run workflow, on any branch |
 | `schedule` (Monday 02:23 Vietnam time) | full | Weekly regression, Windows included. It also catches new NuGet advisories and image vulnerabilities when no dependency changed |
 | Unclassified file, or the diff cannot be computed (missing history, failed `git`) | full | Unknown changes are treated conservatively |
@@ -23,6 +23,23 @@ Release image publication (`release.yml`) requires a successful CI **push**
 run on `main` for the exact commit, and that run is always full. It builds,
 scans and publishes the backend, web and Keycloak images
 ([release images](../deployment/release-images.md)).
+
+## Concurrent runs
+
+| Run | Concurrency group | Effect |
+|---|---|---|
+| Pull request | `ci-<pull request ref>`, cancelling | A new push to the pull request cancels its older run. The cancelled run's `CI status` fails |
+| Push to `main`, manual, scheduled | `ci-<commit>` | Every commit has its own run. Runs for different commits never wait for or cancel each other |
+
+GitHub keeps one pending run per group and cancels the older one. With one
+group for the branch, a second merge waited for the first and a third
+cancelled the second, which left commits on `main` without a verdict or a
+release ([audit, F-01](../audits/ci-cd-performance-findings.md)).
+
+Two full runs need about 40 jobs and the account runs 20 at a time, so jobs of
+the second run can queue for runners. Runs share nothing else: each job has
+its own runner, the blue-green and candidate stacks live under `$RUNNER_TEMP`,
+and no CI job reaches DEV, DEMO or a registry.
 
 ## Categories and the jobs they run
 
@@ -112,7 +129,7 @@ runs checks outside its own directory:
 | `web-e2e` | `web-e2e.yml`: loads the images the `images` job built (`candidate.ps1 build -Prebuilt` records them instead of building), starts the candidate stack (server, worker, web, Keycloak, PostgreSQL, Garage, Mailpit, Caddy) with state and synthetic secrets under `$RUNNER_TEMP`, applies the migrations with the release migration command, bootstraps `e2e.admin` with a random password (masked, passed on standard input), and runs Playwright with axe (WCAG 2.1 AA) in the fixed light appearance (`scripts/ci/e2e.sh`). Keycloak requires a password update at first sign-in; `auth.setup.ts` sets the same password. On failure it prints the service logs and keeps screenshots and `error-context.md` only, never traces |
 | `blue-green` | `blue-green.yml`: loads the images the `images` job built, labels a copy as a second release, and runs `infra/scripts/tests/blue-green-rehearsal.ps1` on a disposable DEMO instance under `$RUNNER_TEMP` (`scripts/ci/blue-green.sh`): a deploy that fails validation, one that fails while live and rolls back automatically, a successful deploy, an instant rollback and cleanup, while a load probe and a signed-in session must see no failure ([Blue-green deployment](../deployment/blue-green.md)) |
 | `infrastructure` | Terraform, script tests, proxy chain and blue-green edge, provisioning, backup and restore, drift |
-| `windows-scripts` | Script parsing and tests on Windows (billed at 2×) |
+| `windows-scripts` | Script parsing and tests on Windows |
 | `CI status` | Aggregate verdict |
 
 The long shell steps live in `scripts/ci/*.sh`, which keeps `ci.yml` under the
@@ -186,7 +203,9 @@ rule is separate and unchanged.
 
 ## Cost
 
-The duration and billing figures measured when change detection was
-introduced (2026-12-13) describe the Rust pipeline; they are in history at
-`213da57:docs/infrastructure/ci-pipeline.md`. Re-measure from the first
-successful runs of the .NET and Angular pipeline before quoting costs.
+The repository is public, so the standard GitHub-hosted runners are free and
+runner-minutes matter only as concurrency (20 jobs at a time). Durations of
+the .NET and Angular pipeline are in the
+[CI/CD performance audit](../audits/ci-cd-performance-audit.md) and its
+[baseline](../audits/ci-cd-performance-baseline.json). The figures of the Rust
+pipeline are in history at `213da57:docs/infrastructure/ci-pipeline.md`.

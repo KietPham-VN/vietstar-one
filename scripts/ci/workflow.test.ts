@@ -14,9 +14,31 @@ interface WorkflowJob {
   name?: string
 }
 
-const workflow = Bun.YAML.parse(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')) as {
+interface Step {
+  id?: string
+  name?: string
+  uses?: string
+  if?: string
+  with?: Record<string, unknown>
+  env?: Record<string, string>
+}
+
+function read(name: string): string {
+  return readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8')
+}
+
+const workflow = Bun.YAML.parse(read('ci.yml')) as {
   on: Record<string, unknown>
+  concurrency: Record<string, string>
   jobs: Record<string, WorkflowJob>
+}
+
+const releaseText = read('release.yml')
+const release = Bun.YAML.parse(releaseText) as {
+  'run-name': string
+  on: { workflow_dispatch: { inputs: Record<string, unknown> } }
+  concurrency: Record<string, unknown>
+  jobs: { verify: { outputs: Record<string, string> }; image: { needs: string; env: Record<string, string>; steps: Step[] } }
 }
 
 describe('ci.yml', () => {
@@ -40,6 +62,62 @@ describe('ci.yml', () => {
 
   test('supports pull requests, pushes, manual and scheduled full runs', () => {
     expect(Object.keys(workflow.on).sort()).toEqual(['pull_request', 'push', 'schedule', 'workflow_dispatch'])
+  })
+
+  // GitHub keeps one pending run per concurrency group and cancels the older
+  // one, so a group per branch left commits on main without a verdict.
+  test('a pull request supersedes its older run; every other commit has its own group', () => {
+    expect(workflow.concurrency).toEqual({
+      group: "ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}",
+      'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+    })
+  })
+})
+
+// GitHub lists a workflow_run run under the default branch's head, not under
+// the commit whose CI run triggered it: the verified revision is the only
+// source for what is checked out, built, labelled, tagged and recorded.
+describe('release.yml', () => {
+  const revision = '${{ needs.verify.outputs.sha }}'
+  const steps = release.jobs.image.steps
+  const index = (id: string) => steps.findIndex((step) => step.id === id)
+  const builds = steps.filter((step) => step.uses?.startsWith('docker/build-push-action@'))
+
+  test('the run is named after the revision it publishes', () => {
+    expect(release['run-name']).toBe('Release ${{ github.event.workflow_run.head_sha || inputs.sha }}')
+  })
+
+  test('one revision is never published by two runs at once, and no run is cancelled', () => {
+    expect(release.concurrency).toEqual({
+      group: 'release-${{ github.event.workflow_run.head_sha || inputs.sha }}',
+      'cancel-in-progress': false,
+    })
+  })
+
+  test('checks out, labels and tags the verified revision, never the run\'s own SHA', () => {
+    expect(release.jobs.image.needs).toBe('verify')
+    expect(release.jobs.image.env.SHA).toBe(revision)
+    expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.ref).toBe(revision)
+    expect(builds).toHaveLength(2)
+    for (const build of builds) expect(build.with?.['build-args']).toContain('REVISION=${{ env.SHA }}')
+    expect(releaseText).not.toMatch(/github\.sha|GITHUB_SHA/)
+  })
+
+  test('pushes the commit tag only: there is no mutable tag an older release could move', () => {
+    const pushes = builds.filter((build) => build.with?.push === true)
+    expect(pushes.map((build) => build.with?.tags)).toEqual(['${{ steps.meta.outputs.tag }}'])
+    expect(releaseText).not.toMatch(/:latest|type=raw|docker push|imagetools create/)
+  })
+
+  test('a tag that is already published is not built or pushed again without an explicit rebuild', () => {
+    expect(Object.keys(release.on.workflow_dispatch.inputs).sort()).toEqual(['rebuild', 'sha'])
+    const published = index('published')
+    expect(published).toBeGreaterThan(-1)
+    for (const step of steps.slice(published + 1)) {
+      const records = step.id === 'record' || step.uses?.startsWith('actions/upload-artifact@')
+      if (!records) expect(step.if).toBe("steps.published.outputs.digest == ''")
+    }
+    expect(steps[index('record')].env?.DIGEST).toBe('${{ steps.push.outputs.digest || steps.published.outputs.digest }}')
   })
 })
 
