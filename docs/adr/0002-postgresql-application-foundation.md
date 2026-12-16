@@ -1,6 +1,6 @@
 # ADR 0002 — PostgreSQL application foundation
 
-**Status** Accepted for Phase 03
+**Status** Accepted for Phase 03. Superseded in its implementation by ADR 0007–0010 (the .NET, Angular and Keycloak stack, cutover 2026-12-15; Rust compatibility retired 2026-12-16): kept as history; where it names Rust, SQLx or React it describes the retired implementation.
 
 ## Typed application boundaries
 

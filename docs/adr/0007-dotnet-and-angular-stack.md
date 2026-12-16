@@ -1,6 +1,6 @@
 # ADR 0007 — .NET 11, EF Core and Angular 22 replace Rust and React
 
-**Status** Proposed in Phase 05.6 (migration candidate). It becomes Accepted when the owner approves the cutover.
+**Status** Accepted: the owner approved the cutover on 2026-12-15 and froze this stack in Phase 05.7 (2026-12-16).
 
 The owner decided to replace the Rust backend (tonic, axum, sqlx) and the React frontend (Vite+, TanStack)
 with C# / ASP.NET Core / EF Core and Angular. This ADR records what the replacement keeps, what changes
@@ -56,7 +56,8 @@ Angular Material, PrimeNG, Taiga, Spartan, TanStack Table, AG Grid, NgRx, and pr
 
 ## Consequences
 
-- Rolling back to the Rust image stays possible because the schema changes are additive. A drill on disposable
+- *Superseded 2026-12-16 by the Rust retirement (B5, migration `RetireRustCompatibility`): there is no rollback to the
+  Rust release any more; the paragraph below records the pre-retirement drill.* Rolling back to the Rust image stays possible because the schema changes are additive. A drill on disposable
   containers (2026-12-14, `docs/deployment/cutover.md`) confirmed it: on a database the .NET release had migrated
   and used, the Rust release's `migrate-status` was clean, its server and worker started and the administrator
   signed in with the pre-cutover password. Accounts created after cutover have no local password hash, so they

@@ -18,9 +18,9 @@ pins each by its digest ([DEMO runbook](demo.md), [cutover](cutover.md)). The
 Rust release image (`ghcr.io/kietpham-vn/vietstar-one`, `213da57` and
 earlier) is no longer deployed or built, and cannot run on a database migrated
 past `RetireRustCompatibility`; keep its last tag on GHCR as a reference
-([cutover](cutover.md#retiring-the-rust-compatibility-layer)). DEMO currently runs images built
-locally with `task demo:image-build` (`<repo>:local-<commit>`); moving it to
-the published digests needs the owner's approval.
+([cutover](cutover.md#retiring-the-rust-compatibility-layer)). DEMO runs a published release by
+digest since 2026-12-16 (Phase 05.7); `task demo:history` names the current one.
+Deploying a locally built `<repo>:local-<commit>` to DEMO needs the owner's approval.
 
 ## How an image is published
 

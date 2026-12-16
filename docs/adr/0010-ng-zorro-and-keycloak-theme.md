@@ -1,6 +1,6 @@
 # ADR 0010 — NG-ZORRO for the Angular app and a Keycloakify theme for sign-in
 
-**Status** Proposed in Phase 05.6.
+**Status** Accepted with ADR 0007 (cutover 2026-12-15; stack frozen in Phase 05.7).
 
 ## Decision
 

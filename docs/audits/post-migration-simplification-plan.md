@@ -179,9 +179,10 @@ files, not measurements of a finished change.
 
 ## Outcome (2026-12-16)
 
-Findings after the remediation (`post-migration-findings.md`, one classification each): Fixed 25, Accepted trade-off 9,
-Blocked by owner decision 8, Deferred with justification 6, Verified false positive 0. Fixed counts merged pull
-requests and open ones verified locally; nothing is counted fixed on DEV, DEMO or in live credentials.
+Findings after the remediation and the Phase 05.7 reconciliation (`post-migration-findings.md`, one classification
+each; `phase-05.7-operational-closure.md`): Fixed 28, Accepted trade-off 12, Deferred with justification 8, Blocked by
+owner decision 0, Verified false positive 0. Every pull request below is merged; the B5 findings count as fixed because
+the release that carries them runs on DEMO, not because the pull request merged.
 
 | Batch | Pull request | State | Result |
 |---|---|---|---|
@@ -189,12 +190,12 @@ requests and open ones verified locally; nothing is counted fixed on DEV, DEMO o
 | B2 | #23 | merged `df2e428` | Operating documents true; later proposals written |
 | B3 | #24 | merged `f4fc714` | Audit-record rule, query and settle tests |
 | B4 | #25 | merged `e740039` | Dead code and unused pins removed |
-| B5 | #33 | draft, `main` merged in; **blocked on D1/D2** | Rust compatibility layer retired (SQLx history, password import, native sessions, deprecated RPCs, `modules/application`); migration `RetireRustCompatibility`; owner checklist in `cutover.md` |
+| B5 | #33 | merged `7ef45b8`; deployed to DEMO 2026-12-16 | Rust compatibility layer retired (SQLx history, password import, native sessions, deprecated RPCs, `modules/application`); migration `RetireRustCompatibility`; owner checklist in `cutover.md` |
 | B6 | #26 | merged `8314ce1` | Cancellation from the call, audited IdP revocation, one copy of the request helpers, logging, admission limits per instance, correlation id from trusted proxies only |
 | B7 | #29 | merged `ab1fbf7` | EF Core first: raw SQL call sites 134 to 104, the rest classified in `docs/architecture/persistence.md` |
-| B8 | #31 | open; e2e 39/39 on the candidate stack | `resource()` data loading, route guards, Signal Forms everywhere, global-scope-only forms, no import cycle; the screenshot review fixed icon buttons and a panel gap that were broken on `main` |
-| B9 | #28, #32, #34 | open (#28 CI green) | SMTP modes aligned and verified with Keycloak; one formatter (Oxfmt) and no Vite override; worker and admin without ASP.NET Core |
-| B10 | #30 | open | Shared backup helpers, digest pins, each image built once per pipeline |
+| B8 | #31 | merged `d7fecbf`; e2e 39/39 on the candidate stack | `resource()` data loading, route guards, Signal Forms everywhere, global-scope-only forms, no import cycle; the screenshot review fixed icon buttons and a panel gap that were broken on `main` |
+| B9 | #28, #32, #34 | merged `0007fc7`, `7d562af`, `9ed27d9` | SMTP modes aligned and verified with Keycloak; one formatter (Oxfmt) and no Vite override; worker and admin without ASP.NET Core |
+| B10 | #30 | merged `beb54d0` | Shared backup helpers, digest pins, each image built once per pipeline |
 | Cloudflare | #27 | merged `2a18615` | Terraform never reads or stores the tunnel token |
 | B11 | none | deferred | See below |
 

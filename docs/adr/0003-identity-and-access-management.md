@@ -1,6 +1,6 @@
 # ADR 0003 — Identity and access management
 
-**Status** Accepted for Phase 04
+**Status** Accepted for Phase 04. Superseded in its implementation by ADR 0007–0010 (the .NET, Angular and Keycloak stack, cutover 2026-12-15; Rust compatibility retired 2026-12-16): kept as history; where it names Rust, SQLx or React it describes the retired implementation. Authentication is now Keycloak with the BFF (ADR 0009); local passwords and native bearer sessions are gone.
 
 Vietstar One authenticates its own users and authorizes every request in the
 application, without an external identity provider. This ADR records the
