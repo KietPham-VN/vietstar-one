@@ -251,10 +251,10 @@ only owner: without Compose's own labels (`version`, `container-number`, `config
 
 | Pull request | Content | State |
 |---|---|---|
-| #37 `fix/web-unit-flake` | Storage reset between web unit tests | CI green; awaiting the owner's merge |
-| #38 `ci/coverage-reporting` | .NET and web coverage | CI green (run 49711433022); awaiting the owner's merge |
-| #40 `infra/docker-desktop-groups` | Docker Desktop groups per environment (Terraform labels) | open; candidate applied, DEMO not |
-| this pull request `docs/phase-05.7-closure` | Findings reconciled, ADR statuses, AGENTS.md, README, release and cutover documents, this report | open |
+| #37 `fix/web-unit-flake` | Storage reset between web unit tests | merged (`ddd4c7b`) |
+| #38 `ci/coverage-reporting` | .NET and web coverage | merged (`877f266`) |
+| #39 `docs/phase-05.7-closure` | Findings reconciled, ADR statuses, AGENTS.md, README, release and cutover documents, this report | merged (`1abb127`) |
+| #40 (this change) `infra/docker-desktop-groups` | Docker Desktop groups per environment (Terraform labels) | open; candidate applied, DEMO not |
 
 The owner merges them; none has auto-merge.
 
@@ -296,7 +296,7 @@ Documentation corrected in the same pull request:
 |---|---|
 | DEMO outbox: replay or skip the dead `identity.user.created` (see above) | **Phase 06 blocker** (account changes for that user cannot reach Keycloak until then) |
 | The ruleset "No Push Main" requires status checks but lists none, so `CI status` is not enforced (`AGENTS.md` says it is the single required check) | **Phase 06 blocker** (owner setting; `d7fecbf` reached `main` and failed afterwards) |
-| Merge #37, #38, #40 and this pull request | Phase 06 blocker (owner) |
+| Merge #40 | Phase 06 blocker (owner) |
 | Secret scanning, push protection and Dependabot alerts off; no LICENSE; ignore-file gaps (see the security audit) | Operational improvement (owner settings) |
 | 37 GB `target/`, 14 other worktrees, `phase-05.5-attempt1`, leftover test containers and anonymous volumes | Operational improvement (owner) |
 | Tailscale unattended mode off: DEMO is reachable only while the owner is signed in to Windows | Operational improvement (owner decision recorded in `windows-host.md`) |
