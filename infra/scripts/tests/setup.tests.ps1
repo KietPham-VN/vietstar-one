@@ -74,6 +74,13 @@ Test-Case 'the Windows bootstrap and its helpers load in Windows PowerShell 5.1'
     if ($LASTEXITCODE -ne 0 -or $errors.Count) { throw ($errors -join '; ') }
 }
 
+Test-Case "Bun's cache moves to the checkout's drive unless it is there or set explicitly" {
+    Assert-Equal 'D:\.cache\bun' (Get-BunCacheChoice 'D:\vietstar-prj\vietstar-one' '' 'C:\Users\admin\.bun\install\cache')
+    Assert-Equal '' (Get-BunCacheChoice 'C:\src\vietstar-one' '' 'C:\Users\admin\.bun\install\cache')
+    Assert-Equal '' (Get-BunCacheChoice 'd:\src\vietstar-one' '' 'D:\Users\admin\.bun\install\cache')
+    Assert-Equal '' (Get-BunCacheChoice 'D:\vietstar-one' 'E:\bun-cache' 'C:\Users\admin\.bun\install\cache')
+}
+
 Test-Case 'the bootstraps and setup accept the same options' {
     $setup = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../setup.ps1') -Raw
     foreach ($option in 'CheckOnly', 'SkipInfra', 'SkipFullStack', 'SkipHosts', 'SkipBrowsers') {
