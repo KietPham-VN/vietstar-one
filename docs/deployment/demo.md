@@ -195,7 +195,7 @@ To move it (no DEMO operation may run meanwhile):
      "-var-file=$state\settings.tfvars.json" `
      "-var-file=$state\secret-directories.tfvars.json" '-var=docker_context=' `
      "-var=docker_host=$(docker context inspect --format '{{.Endpoints.docker.Host}}')" `
-     '-replace=module.application.docker_container.server' '-replace=module.application.docker_container.worker'
+     '-replace=module.backend.docker_container.server' '-replace=module.backend.docker_container.worker'
    terraform -chdir=infra/terraform/environments/demo show "$plan"   # 2 to add, 0 to change, 2 to destroy
    terraform -chdir=infra/terraform/environments/demo apply "$plan"; Remove-Item "$plan"
    Remove-Item Env:TF_DATA_DIR, Env:TF_WORKSPACE
@@ -349,10 +349,9 @@ The address must therefore come from a hop that can be trusted:
 
 Tailscale identity headers are never forwarded and never used to sign
 anyone in. DEMO renders `infra/config/caddy/Caddyfile.candidate.tftpl`
-(`environments/demo/main.tf`). `task test:proxy:candidate` tests that template's
-routes, private Keycloak paths and forwarding headers. `task test:proxy` still
-renders the older `Caddyfile.demo.tftpl`, which DEMO no longer deploys (audit
-finding INF-02). The server side is
+(`environments/demo/main.tf`). `task test:proxy` renders that template and tests
+the client-address trust and header stripping above; `task test:proxy:candidate`
+tests its routes and private Keycloak paths. The server side is
 `Forwarded_addresses_are_read_only_from_trusted_proxies` in
 `tests/Vietstar.Hosts.Tests` (the Rust test it replaces is in history at
 `213da57`).

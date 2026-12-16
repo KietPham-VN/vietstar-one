@@ -105,7 +105,7 @@ Check the printed target, especially when other projects run PostgreSQL on nearb
 
 ### Migrations
 
-The schema changes only through forward-only EF Core migrations in `src/Vietstar.Migrations`, applied by the release migration command `vietstar-admin migrate`, never at application start-up. A database that the Rust release migrated is adopted once its 11 SQLx migrations (kept for reference in `src/Vietstar.Migrations/Legacy`) are all recorded with the checksums of those files.
+The schema changes only through forward-only EF Core migrations in `src/Vietstar.Migrations`, applied by the release migration command `vietstar-admin migrate`, never at application start-up. On an empty database the first migration, `LegacyBaseline`, replays the 11 SQL files of the retired Rust release (`src/Vietstar.Migrations/Legacy`). A database that only the Rust release migrated is refused: migrate it first with a release from before `RetireRustCompatibility`, or recreate it.
 
 ```powershell
 task db:migrate:info

@@ -117,30 +117,30 @@ public sealed class TestAccessControl : IAccessControl
     }
 }
 
-/// <summary>Sessions issued by the test: an opaque token per principal, for bearer and cookie authentication.</summary>
+/// <summary>Browser sessions issued by the test: an opaque token per principal, presented as the session cookie.</summary>
 public sealed class TestSessions : ISessionAuthenticator
 {
-    private readonly ConcurrentDictionary<string, (PrincipalId Principal, SessionKind Kind)> _sessions = new();
+    private readonly ConcurrentDictionary<string, PrincipalId> _sessions = new();
 
-    public SecretToken Issue(PrincipalId principal, SessionKind kind)
+    public SecretToken Issue(PrincipalId principal)
     {
         var token = SecretToken.Generate();
-        _sessions[token.Value] = (principal, kind);
+        _sessions[token.Value] = principal;
         return token;
     }
 
-    public Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, SessionKind kind, ClientInfo client, CancellationToken cancellationToken)
+    public Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, ClientInfo client, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(token);
-        if (!_sessions.TryGetValue(token.Value, out var session) || session.Kind != kind)
+        if (!_sessions.TryGetValue(token.Value, out var principal))
         {
             return Task.FromResult<AuthenticatedSession?>(null);
         }
         var now = DateTimeOffset.UtcNow;
         return Task.FromResult<AuthenticatedSession?>(
-            new AuthenticatedSession(session.Principal, SessionId.Generate(), now.AddHours(1), now.AddHours(8)));
+            new AuthenticatedSession(principal, SessionId.Generate(), now.AddHours(1), now.AddHours(8)));
     }
 
-    public Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, SessionKind kind, CancellationToken cancellationToken) =>
-        AuthenticateAsync(token, kind, new ClientInfo("", null), cancellationToken);
+    public Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, CancellationToken cancellationToken) =>
+        AuthenticateAsync(token, new ClientInfo("", null), cancellationToken);
 }

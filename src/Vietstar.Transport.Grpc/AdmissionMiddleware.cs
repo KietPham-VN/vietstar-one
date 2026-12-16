@@ -110,11 +110,10 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
             : frame;
     }
 
-    /// <summary>A session cookie or bearer token is present: a cheap filter before the session lookup.</summary>
+    /// <summary>A session cookie is present: a cheap filter before the session lookup.</summary>
     internal static bool HasCredential(IHeaderDictionary headers) =>
         WebSecurity.CookieValues(headers, WebSecurity.SecureCookie).Any(static v => v.Length > 0)
-        || WebSecurity.CookieValues(headers, WebSecurity.DevelopmentCookie).Any(static v => v.Length > 0)
-        || headers.Authorization.Any(static v => v is not null && v.StartsWith("Bearer ", StringComparison.Ordinal) && v["Bearer ".Length..].Trim().Length > 0);
+        || WebSecurity.CookieValues(headers, WebSecurity.DevelopmentCookie).Any(static v => v.Length > 0);
 
     private Task RefuseAsync(HttpContext context, StatusCode code, string message, string reason)
     {

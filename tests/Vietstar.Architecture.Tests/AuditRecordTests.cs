@@ -16,10 +16,10 @@ public sealed class AuditRecordTests
     /// <summary>Command handlers that write no audit record, and why. Keep this list short and justified.</summary>
     private static readonly Dictionary<string, string> Exempt = new(StringComparer.Ordinal)
     {
-        // Housekeeping by the maintenance actor: deletes rows that ended more than a week ago. Its
-        // RevokeLegacySessions option does revoke live legacy sessions without an audit record; that option belongs
-        // to the Rust rollback layer (audit ARC-03, batch B5) and the gap is recorded under ARC-04.
-        ["Vietstar.Identity.Features.CleanupSessions.CleanupSessionsHandler"] = "maintenance housekeeping; legacy revocation tracked under ARC-04",
+        // Housekeeping by the maintenance actor: deletes sessions that ended more than a week ago and expired
+        // logout-token records. It changes no live state (the legacy-session revocation went with B5), so there is
+        // nothing to audit.
+        ["Vietstar.Identity.Features.CleanupSessions.CleanupSessionsHandler"] = "maintenance housekeeping of ended records only",
     };
 
     private static IEnumerable<Type> CommandHandlers() => Production.Types()

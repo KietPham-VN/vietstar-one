@@ -95,7 +95,7 @@ internal sealed class CompleteOidcLoginHandler(DatabaseSession session, AuditLog
             await Accounts.SetStatusAsync(session, user, "active", cancellationToken).ConfigureAwait(false);
             await audit.AppendAsync("identity.user.activated", "identity.user", user, user, cancellationToken).ConfigureAwait(false);
         }
-        var created = await SessionStore.CreateAsync(session, options, user, SessionKind.Browser, command.Client, cancellationToken).ConfigureAwait(false);
+        var created = await SessionStore.CreateAsync(session, options, user, command.Client, cancellationToken).ConfigureAwait(false);
         await using (var bind = session.Sql("""
             INSERT INTO identity_oidc_sessions (session_id, issuer, subject, idp_session_id, protected_tokens, access_expires_at, refreshed_at)
             VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())

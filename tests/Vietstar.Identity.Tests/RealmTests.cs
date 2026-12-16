@@ -4,20 +4,16 @@ using Vietstar.Identity.Tests.Harness;
 namespace Vietstar.Identity.Tests;
 
 /// <summary>
-/// The realm-as-code file applied to the real Keycloak: settings, brute-force mapping, and the import of legacy
-/// Argon2id hashes. The golden vectors were produced by a scratch program using the legacy crates (argon2 0.5.3,
-/// password-hash 0.5.0, unicode-normalization 0.1.26: NFKC, Argon2id v19, m=19456, t=2, p=1) from synthetic passwords.
+/// The realm-as-code file applied to the real Keycloak: settings and the brute-force mapping. A test account gets a
+/// known password by importing a synthetic Argon2id hash (v19, m=19456, t=2, p=1, the realm's own parameters).
 /// </summary>
 public sealed class RealmTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // Synthetic password "Cà phê sữa đá 2026!" (NFKC-stable).
-    internal const string StablePassword = "Cà phê sữa đá 2026!";
-    internal const string StableHash = "$argon2id$v=19$m=19456,t=2,p=1$IveHhGq3T+m71XPeJ8p1xg$a0KY3tdYXldKrdb8JJYcP35Q84Ee6LjYJoJ2zOfxxD4";
-    // Synthetic password typed with full-width letters; the legacy server hashed its NFKC form "Vietstar-mật khẩu 12".
-    private const string FullWidthPassword = "Ｖietstar－mật khẩu 12";
-    private const string FullWidthHash = "$argon2id$v=19$m=19456,t=2,p=1$dBXzbl5CgtpQLQbfy8CKPQ$XD9esHPM7sUwNYOFjgvUS7585Tk+a7bX462QIborWg8";
+    private const string StablePassword = "Cà phê sữa đá 2026!";
+    private const string StableHash = "$argon2id$v=19$m=19456,t=2,p=1$IveHhGq3T+m71XPeJ8p1xg$a0KY3tdYXldKrdb8JJYcP35Q84Ee6LjYJoJ2zOfxxD4";
 
     [Fact]
     public async Task Realm_as_code_applies_the_security_settings()
@@ -63,30 +59,6 @@ public sealed class RealmTests
     }
 
     [Fact]
-    public async Task Legacy_argon2id_hashes_import_and_the_original_password_signs_in()
-    {
-        await using var realm = await KeycloakRealm.CreateAsync(Ct);
-        var stable = await ImportAsync(realm, "argon.stable", StableHash);
-        Assert.True(await LoginAsync(realm, "argon.stable", StablePassword));
-        Assert.False(await LoginAsync(realm, "argon.stable", StablePassword + "x"));
-        Assert.False(await LoginAsync(realm, "argon.stable", StablePassword.ToUpperInvariant()));
-
-        // Keycloak compares the raw password: the NFKC form the legacy server hashed works, the full-width input does not.
-        await ImportAsync(realm, "argon.fullwidth", FullWidthHash);
-        Assert.True(await LoginAsync(realm, "argon.fullwidth", FullWidthPassword.Normalize(global::System.Text.NormalizationForm.FormKC)));
-        Assert.False(await LoginAsync(realm, "argon.fullwidth", FullWidthPassword));
-
-        // Parameters match the server's Argon2 settings, so Keycloak keeps the imported hash (no rehash on login).
-        var credential = (await realm.AdminJsonAsync($"users/{stable}/credentials", Ct))!.AsArray().Single()!;
-        var data = JsonNode.Parse(credential["credentialData"]!.GetValue<string>())!;
-        Measurements.Record($"credential after login: {data.ToJsonString()}");
-        Assert.Equal("argon2", data["algorithm"]!.GetValue<string>());
-        Assert.Equal(2, data["hashIterations"]!.GetValue<int>());
-        Assert.Equal("19456", data["additionalParameters"]!["memory"]![0]!.GetValue<string>());
-        Assert.Equal("1", data["additionalParameters"]!["parallelism"]![0]!.GetValue<string>());
-    }
-
-    [Fact]
     public async Task Brute_force_protection_locks_after_five_failures()
     {
         await using var realm = await KeycloakRealm.CreateAsync(Ct);
@@ -114,7 +86,7 @@ public sealed class RealmTests
         Assert.False(await LoginAsync(realm, "argon.locked", StablePassword));
     }
 
-    /// <summary>Imports a PHC string as Keycloak credential data (Admin REST), like a migration of the legacy hashes would.</summary>
+    /// <summary>Gives an account a known password by importing a PHC string as Keycloak credential data (Admin REST).</summary>
     internal static async Task<string> ImportAsync(KeycloakRealm realm, string username, string phc)
     {
         // $argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>, both unpadded base64.

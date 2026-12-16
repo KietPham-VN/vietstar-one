@@ -18,7 +18,7 @@ public sealed record NewSession(SessionId Id, SecretToken Token, DateTimeOffset 
 internal static class SessionStore
 {
     public static async Task<NewSession> CreateAsync(
-        DatabaseSession session, SessionOptions options, Guid user, SessionKind kind, ClientInfo client, CancellationToken cancellationToken)
+        DatabaseSession session, SessionOptions options, Guid user, ClientInfo client, CancellationToken cancellationToken)
     {
         var id = SessionId.Generate();
         var token = SecretToken.Generate();
@@ -27,11 +27,11 @@ internal static class SessionStore
             INSERT INTO identity_sessions (
                 id, user_id, token_hash, kind, created_at, last_seen_at, idle_expires_at, absolute_expires_at, user_agent, client_ip
             ) VALUES (
-                $1, $2, $3, $4, clock_timestamp(), clock_timestamp(),
-                clock_timestamp() + $5 * INTERVAL '1 millisecond', clock_timestamp() + $6 * INTERVAL '1 millisecond', $7, $8
+                $1, $2, $3, 'browser', clock_timestamp(), clock_timestamp(),
+                clock_timestamp() + $4 * INTERVAL '1 millisecond', clock_timestamp() + $5 * INTERVAL '1 millisecond', $6, $7
             ) RETURNING idle_expires_at, absolute_expires_at
             """)
-            .With(id.Value).With(user).With(token.Digest()).With(Code(kind))
+            .With(id.Value).With(user).With(token.Digest())
             .With((long)options.IdleTimeout.TotalMilliseconds).With((long)options.AbsoluteTimeout.TotalMilliseconds)
             .With(agent).With(client.Address, NpgsqlDbType.Inet);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -77,8 +77,6 @@ internal static class SessionStore
             .Take(100)
             .Select(s => new SessionView(s.Id, s.Kind, s.CreatedAt, s.LastSeenAt, s.IdleExpiresAt, s.AbsoluteExpiresAt, s.UserAgent))
             .ToListAsync(cancellationToken);
-
-    public static string Code(SessionKind kind) => kind == SessionKind.Browser ? "browser" : "native";
 }
 
 /// <summary>

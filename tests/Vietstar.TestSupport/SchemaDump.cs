@@ -22,7 +22,7 @@ public static class SchemaDump
         JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
         LEFT JOIN pg_collation co ON co.oid = a.attcollation AND a.attcollation <> 0
-        WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relname NOT IN ('__EFMigrationsHistory', '_sqlx_migrations')
+        WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relname <> '__EFMigrationsHistory'
         """,
         """
         SELECT 'constraint ' || c.relname || ' ' || con.conname || ' ' || pg_get_constraintdef(con.oid)
@@ -30,11 +30,11 @@ public static class SchemaDump
         FROM pg_constraint con
         JOIN pg_class c ON c.oid = con.conrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
-        WHERE c.relname NOT IN ('__EFMigrationsHistory', '_sqlx_migrations')
+        WHERE c.relname <> '__EFMigrationsHistory'
         """,
         """
         SELECT 'index ' || indexdef FROM pg_indexes
-        WHERE schemaname = 'public' AND tablename NOT IN ('__EFMigrationsHistory', '_sqlx_migrations')
+        WHERE schemaname = 'public' AND tablename <> '__EFMigrationsHistory'
         """,
         """
         SELECT 'function ' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') ' || md5(pg_get_functiondef(p.oid))

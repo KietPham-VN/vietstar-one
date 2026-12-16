@@ -87,7 +87,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin sync-permissions
 
   iam:reconcile-keycloak:
-    desc: "Provision every business account at Keycloak and report orphans (needs VIETSTAR_OIDC_AUTHORITY and VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE; --import-legacy-passwords only at an approved cutover)"
+    desc: "Provision every business account at Keycloak and report orphans (needs VIETSTAR_OIDC_AUTHORITY and VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE)"
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin reconcile-keycloak {{.CLI_ARGS}}
 

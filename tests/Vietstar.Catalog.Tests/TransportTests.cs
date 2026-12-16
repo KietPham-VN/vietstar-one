@@ -1,21 +1,33 @@
+using System.Net;
 using Google.Protobuf;
 using Grpc.Core;
+using Grpc.Core.Interceptors;
 using Grpc.Net.Client;
+using Grpc.Net.Client.Web;
 using Vietstar.Catalog.Tests.Support;
 using Vietstar.Catalog.V1;
 using Vietstar.Identity.Sessions;
 using Vietstar.SharedKernel;
+using Vietstar.Transport.Grpc;
 using P = Vietstar.Catalog.Domain.CatalogPermissions;
 
 namespace Vietstar.Catalog.Tests;
 
 /// <summary>
-/// Ports of the legacy catalog transport tests: authorization over the real gRPC listener against PostgreSQL and
-/// Garage, with bearer sessions issued by the test session store.
+/// Ports of the legacy catalog transport tests: authorization over the real gRPC-Web listener against PostgreSQL and
+/// Garage, with browser sessions issued by the test session store.
 /// </summary>
 public sealed class TransportTests
 {
-    private static Metadata Bearer(string token) => new() { { "authorization", $"Bearer {token}" } };
+    /// <summary>The server's default trusted origin (the Angular development server).</summary>
+    private const string Origin = "http://localhost:4200";
+
+    /// <summary>The session cookie and its CSRF token, as the browser application sends them.</summary>
+    private static Metadata Session(SecretToken token) => new()
+    {
+        { "cookie", $"{WebSecurity.SecureCookie}={token.Value}" },
+        { WebSecurity.CsrfHeader, token.CsrfToken() },
+    };
 
     private static async Task<StatusCode> CodeAsync(Func<Task> call) => (await Assert.ThrowsAsync<RpcException>(call)).StatusCode;
 
@@ -32,25 +44,37 @@ public sealed class TransportTests
         PriceVnd = 45_000_000,
     };
 
-    private static GrpcChannel Channel(CatalogHost host) => GrpcChannel.ForAddress(host.GrpcAddress!, new GrpcChannelOptions
+    private static GrpcChannel Channel(CatalogHost host) => GrpcChannel.ForAddress(host.HttpAddress!, new GrpcChannelOptions
     {
+        HttpHandler = new GrpcWebHandler(GrpcWebMode.GrpcWeb, new SocketsHttpHandler { UseCookies = false }),
+        HttpVersion = HttpVersion.Version11,
         MaxReceiveMessageSize = 16 * 1024 * 1024,
         MaxSendMessageSize = null,
     });
 
-    private static string Token(CatalogHost host, Actor actor) =>
-        host.Sessions.Issue(actor.PrincipalIdOrNull!.Value, SessionKind.Native).Value;
+    /// <summary>Every call comes from the trusted origin, as from the browser application (the shared metadata stays unchanged).</summary>
+    private static CallInvoker Browser(GrpcChannel channel) => channel.Intercept(metadata =>
+    {
+        var headers = new Metadata { { "origin", Origin } };
+        foreach (var entry in metadata)
+        {
+            headers.Add(entry);
+        }
+        return headers;
+    });
+
+    private static SecretToken Token(CatalogHost host, Actor actor) => host.Sessions.Issue(actor.PrincipalIdOrNull!.Value);
 
     [Fact]
     public async Task catalog_permissions_are_enforced_on_every_request()
     {
         await using var host = await CatalogHost.StartAsync(listen: true);
         using var channel = Channel(host);
-        var products = new ProductService.ProductServiceClient(channel);
-        var publicCatalog = new PublicCatalogService.PublicCatalogServiceClient(channel);
-        var admin = Bearer(Token(host, host.Admin));
+        var products = new ProductService.ProductServiceClient(Browser(channel));
+        var publicCatalog = new PublicCatalogService.PublicCatalogServiceClient(Browser(channel));
+        var admin = Session(Token(host, host.Admin));
         var writerActor = await host.StaffAsync("catalog.writer", P.ProductsRead, P.ProductsUpdate);
-        var writer = Bearer(Token(host, writerActor));
+        var writer = Session(Token(host, writerActor));
 
         // Anonymous visitors read the public catalog only.
         Assert.Empty((await publicCatalog.ListPublishedProductsAsync(new ListPublishedProductsRequest(), cancellationToken: TestContext.Current.CancellationToken)).Products);
@@ -118,8 +142,8 @@ public sealed class TransportTests
     {
         await using var host = await CatalogHost.StartAsync(listen: true);
         using var channel = Channel(host);
-        var products = new ProductService.ProductServiceClient(channel);
-        var admin = Bearer(Token(host, host.Admin));
+        var products = new ProductService.ProductServiceClient(Browser(channel));
+        var admin = Session(Token(host, host.Admin));
 
         // A forged token cannot send an upload body.
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(async () => await products.UploadProductImageAsync(new UploadProductImageRequest
@@ -127,14 +151,17 @@ public sealed class TransportTests
             ProductId = "01900000-0000-7000-8000-000000000001",
             ExpectedVersion = 1,
             Content = ByteString.CopyFrom(new byte[10 * 1024 * 1024]),
-        }, Bearer("forged-token"), cancellationToken: TestContext.Current.CancellationToken)));
+        }, Session(SecretToken.Generate()), cancellationToken: TestContext.Current.CancellationToken)));
 
-        // Other methods of the upload's service accept 256 KiB, not 11 MiB, even for an administrator.
-        Assert.Equal(StatusCode.ResourceExhausted, await CodeAsync(async () => await products.CreateProductAsync(new CreateProductRequest
+        // Other methods of the upload's service accept 256 KiB, not 11 MiB: admission refuses the body by its size
+        // before anything is authenticated or decoded. Over native gRPC (HTTP/2) the refusal arrives while the client
+        // is still sending; HTTP/1.1 gRPC-Web cannot read a status before its body is sent.
+        using var native = GrpcChannel.ForAddress(host.GrpcAddress!);
+        Assert.Equal(StatusCode.ResourceExhausted, await CodeAsync(async () => await new ProductService.ProductServiceClient(native).CreateProductAsync(new CreateProductRequest
         {
             Fields = Fields("oversized"),
             IdempotencyKey = new string('k', 300 * 1024),
-        }, admin, cancellationToken: TestContext.Current.CancellationToken)));
+        }, cancellationToken: TestContext.Current.CancellationToken)));
 
         // A real product with the largest text the catalog accepts still fits.
         var largest = Fields("largest");
@@ -156,10 +183,10 @@ public sealed class TransportTests
     {
         await using var host = await CatalogHost.StartAsync(listen: true);
         using var channel = Channel(host);
-        var products = new ProductService.ProductServiceClient(channel);
-        var publicCatalog = new PublicCatalogService.PublicCatalogServiceClient(channel);
-        var sites = new SiteSettingsService.SiteSettingsServiceClient(channel);
-        var admin = Bearer(Token(host, host.Admin));
+        var products = new ProductService.ProductServiceClient(Browser(channel));
+        var publicCatalog = new PublicCatalogService.PublicCatalogServiceClient(Browser(channel));
+        var sites = new SiteSettingsService.SiteSettingsServiceClient(Browser(channel));
+        var admin = Session(Token(host, host.Admin));
 
         // Unspecified enums in product fields are invalid; in filters they mean "any".
         var noCategory = Fields("no-category");
@@ -217,7 +244,7 @@ public sealed class TransportTests
         }, admin, cancellationToken: TestContext.Current.CancellationToken)).Contact;
         Assert.Equal((1L, "sales@example.vn"), (saved.Version, saved.Email));
         Assert.NotNull(saved.UpdatedAt);
-        var reader = Bearer(Token(host, await host.StaffAsync("site.reader", P.ProductsRead)));
+        var reader = Session(Token(host, await host.StaffAsync("site.reader", P.ProductsRead)));
         Assert.Equal(StatusCode.PermissionDenied,
             await CodeAsync(async () => await sites.UpdateSiteContactAsync(new UpdateSiteContactRequest { ExpectedVersion = 1 }, reader, cancellationToken: TestContext.Current.CancellationToken)));
         Assert.Equal(StatusCode.Unauthenticated,

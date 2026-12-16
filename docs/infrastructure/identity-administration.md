@@ -70,11 +70,10 @@ task iam:reconcile-keycloak
 ```
 
 provisions every business account that has no Keycloak account and reports
-Keycloak accounts that no business account owns. `--import-legacy-passwords`
-keeps the Rust release's password hashes for active accounts. It was not used:
-the [cutover](../deployment/cutover.md) reset accounts and started DEMO empty.
-It stays, with the legacy credential tables, until the owner closes the Rust
-rollback window.
+Keycloak accounts that no business account owns. It is the repair command for
+provisioning that failed or was lost; it is idempotent. The Rust release's
+password import was removed with the Rust compatibility layer
+([cutover](../deployment/cutover.md)).
 
 ## Permission catalog
 

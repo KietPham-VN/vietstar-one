@@ -9,7 +9,7 @@ import { createAppInterceptors, originInterceptor, publicOnlyInterceptor } from 
 // Ported from 213da57:apps/web/src/lib/transport.test.ts. Sign-in moved to Keycloak:
 // GetCurrentUser is now the only RPC that hands out the CSRF token, so it
 // stands in for Login. The ChangePassword token-rotation case is dropped
-// (ChangePassword returns UNIMPLEMENTED and is never called).
+// (ChangePassword is no longer part of the contract).
 
 function setup(onUnauthenticated = vi.fn()) {
   const csrf = new CsrfToken()
