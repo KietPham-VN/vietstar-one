@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
  */
 export function contentSecurityPolicy(html: string): string {
   const hashes = new Set<string>()
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
     const attributes = match[1] ?? ''
     const body = match[2] ?? ''
     if (/\bsrc\s*=/i.test(attributes) || body.trim() === '') continue
