@@ -95,7 +95,7 @@ export const RULES: Rule[] = [
   },
   {
     category: 'docs',
-    patterns: ['docs/**', '**/*.md'],
+    patterns: ['docs/**', '**/*.md', 'LICENSE'],
     jobs: ['docs'],
     why: 'Markdown is read by people only: no build, test or fitness check reads it',
   },
