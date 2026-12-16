@@ -36,23 +36,34 @@ jobs:
           pattern: image-*
           path: ${{ runner.temp }}/images
           merge-multiple: true
-      - name: Load the backend, web and Keycloak images while Chromium installs
+      # Chromium (about 48 s) installs in the background while the images load
+      # and the stack starts (about 45 s, migrations and readiness checks
+      # included): neither needs the other, the browser suite needs both. A
+      # failing stack start fails the step at once and stops the install; a
+      # failing install fails it after the stack is up, with the install's log.
+      - name: Load the images and start the candidate stack while Chromium installs
         shell: bash
         run: |
           (cd apps/web && bun x playwright install --with-deps chromium) > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
           install_pid=$!
+          trap 'kill "$install_pid" 2> /dev/null || true' EXIT
+          echo "::group::Load the backend, web and Keycloak images"
           for image in backend web keycloak; do
             docker load --input "$RUNNER_TEMP/images/vietstar-$image.tar"
             rm -f "$RUNNER_TEMP/images/vietstar-$image.tar"
           done
           pwsh -NoProfile -File infra/scripts/candidate.ps1 build -Prebuilt
+          echo "::endgroup::"
+          echo "::group::Start the candidate stack (migrations included)"
+          pwsh -NoProfile -File infra/scripts/candidate.ps1 up
+          echo "::endgroup::"
+          echo "Candidate stack ready after ${SECONDS} s; waiting for the Chromium install."
           if ! wait "$install_pid"; then
             cat "$RUNNER_TEMP/playwright-install.log"
             exit 1
           fi
           tail -n 3 "$RUNNER_TEMP/playwright-install.log"
-      - name: Start the candidate stack (migrations included)
-        run: pwsh -NoProfile -File infra/scripts/candidate.ps1 up
+          echo "Chromium and the candidate stack ready after ${SECONDS} s."
       - name: Bootstrap the E2E administrator and run the browser suite
         env:
           E2E_BASE_URL: https://candidate.vietstar.test:18443
