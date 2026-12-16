@@ -117,21 +117,14 @@ export function byText(root: ParentNode, selector: string, name: string | RegExp
   return single(allByText(root, selector, name), `${selector} named ${String(name)}`)
 }
 
-/** How long `findBy` keeps trying. The per-test timeout (`setup.ts`) is larger. */
-const FIND_TIMEOUT_MS = 10_000
-
-/**
- * Waits (settling the app between tries) until `query` returns an element. It returns as soon as
- * the element is there (about 250 ms locally); the limit only bounds a genuine failure. A first
- * render on a loaded CI runner took over 3 s, so the limit leaves room for that.
- */
+/** Waits (settling the app between tries) until `query` returns an element. */
 export async function findBy<T>(app: RenderedApp, query: () => T): Promise<T> {
   return vi.waitFor(
     async () => {
       await app.stable()
       return query()
     },
-    { timeout: FIND_TIMEOUT_MS, interval: 20 },
+    { timeout: 3_000, interval: 20 },
   )
 }
 
