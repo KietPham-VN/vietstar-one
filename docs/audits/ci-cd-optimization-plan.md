@@ -1,8 +1,13 @@
 # CI/CD optimization plan
 
-Proposed batches for the findings in [ci-cd-performance-findings.md](ci-cd-performance-findings.md). **Nothing here is
-implemented.** Each batch waits for the owner's approval, is one pull request, and is judged against
+Proposed batches for the findings in [ci-cd-performance-findings.md](ci-cd-performance-findings.md), judged against
 [ci-cd-performance-baseline.json](ci-cd-performance-baseline.json).
+
+**Status (2026-12-16):** the owner approved the five batches. Batches 1, 2, 3 and 5 are merged
+([#51](https://github.com/KietPham-VN/vietstar-one/pull/51), [#52](https://github.com/KietPham-VN/vietstar-one/pull/52),
+[#53](https://github.com/KietPham-VN/vietstar-one/pull/53)). Batch 4 was tried and not merged
+([#54](https://github.com/KietPham-VN/vietstar-one/pull/54)). Measured results are in the
+[audit](ci-cd-performance-audit.md#implementation-results). The rest of this document is the plan as proposed.
 
 ## Order and recommendation
 

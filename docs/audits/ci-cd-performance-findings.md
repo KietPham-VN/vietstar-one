@@ -4,6 +4,9 @@ Findings of the [CI/CD performance audit](ci-cd-performance-audit.md) at `80e7d8
 runs in [ci-cd-performance-baseline.json](ci-cd-performance-baseline.json); the audit explains the sample and its
 limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-plan.md) is merged and compared.
 
+Each finding that was acted on carries a **Status** line; the measured results are in the
+[audit](ci-cd-performance-audit.md#implementation-results). The rest of each finding is as written at the audit.
+
 | Priority | Meaning | Findings |
 |---|---|---|
 | P0 | Incorrect, unsafe or broken behaviour | none |
@@ -13,6 +16,7 @@ limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-pla
 
 ## F-01 (P1) Runs on `main` wait for each other, and a waiting run is cancelled by the next push
 
+- **Status**: fixed in [#51](https://github.com/KietPham-VN/vietstar-one/pull/51). Three `main` runs since started within 2 to 3 s; two runs side by side have not been observed yet.
 - **Where**: `.github/workflows/ci.yml:21`, `concurrency: group: ci-${{ github.ref }}`.
 - **Behaviour**: every push to `main` joins the group `ci-refs/heads/main`. A second run stays pending until the first
   finishes. A third push cancels the pending one.
@@ -40,6 +44,7 @@ limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-pla
 
 ## F-02 (P1) The backend image's layer cache costs more time than it saves
 
+- **Status**: fixed in [#52](https://github.com/KietPham-VN/vietstar-one/pull/52). Measured: CI backend image job 102 s to 68 s (n=6), release 3.9 min to 2.6 min (n=3).
 - **Where**: `.github/workflows/images.yml:42` (`cache-from`), `.github/workflows/release.yml:139-140` and `:182`,
   `docker/backend.Dockerfile:42-49`.
 - **Behaviour**: the release exports every layer of the backend build to the Actions cache (`mode=max`). CI and the
@@ -79,6 +84,7 @@ limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-pla
 
 ## F-03 (P2) The browser job waits for Chromium before it starts the stack
 
+- **Status**: fixed in [#53](https://github.com/KietPham-VN/vietstar-one/pull/53). Measured: browser job 212 s to 192 s (n=4), less than the 30 to 40 s estimated.
 - **Where**: `.github/workflows/web-e2e.yml`, steps "Load the backend, web and Keycloak images while Chromium installs"
   and "Start the candidate stack".
 - **Behaviour**: `playwright install --with-deps chromium` runs in the background of the load step, and the step waits
@@ -102,6 +108,7 @@ limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-pla
 
 ## F-04 (P2) Every image scan downloads and installs the Grype database
 
+- **Status**: tried in [#54](https://github.com/KietPham-VN/vietstar-one/pull/54) and not merged. A hit saves about 15 s and a miss costs about 30 s; the fixed cache key would leave a stale entry on `main`.
 - **Where**: `.github/workflows/image-scan.yml` and `.github/workflows/release.yml`, the `anchore/scan-action` steps.
 - **Behaviour**: each of the three CI scan jobs and three release jobs downloads the vulnerability database and
   installs it.
@@ -125,6 +132,7 @@ limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-pla
 
 ## F-05 (P2) A release run is listed under a newer commit than the one it built, and the deploy hook searches by that label
 
+- **Status**: fixed. The run name is in [#51](https://github.com/KietPham-VN/vietstar-one/pull/51); the local hook now finds a release by that name and deploys only a commit that contains what DEMO runs.
 - **Where**: `.github/workflows/release.yml` (no `run-name`), and the local hook `demo-autodeploy.ps1` on the owner's
   machine (not in the repository).
 - **Behaviour**: GitHub lists a `workflow_run` run under the default branch's head at the time it starts. The run that
@@ -157,6 +165,7 @@ limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-pla
 
 ## F-06 (P3) A `sha-<commit>` tag can be pushed twice
 
+- **Status**: fixed in [#51](https://github.com/KietPham-VN/vietstar-one/pull/51). A second release of a published commit pushed nothing (run 49871310669).
 - **Where**: `.github/workflows/release.yml`, jobs `verify` and `image`.
 - **Behaviour**: re-running a successful CI run on `main`, or a manual dispatch for a published commit, builds again
   and pushes a new image under the same tag.
@@ -207,6 +216,7 @@ limits. Savings are estimates until a batch of the [plan](ci-cd-optimization-pla
 
 ## F-10 (P3) Comments and documents that no longer match
 
+- **Status**: fixed in [#51](https://github.com/KietPham-VN/vietstar-one/pull/51).
 - `ci.yml:18-20`: the concurrency comment (see F-01).
 - `ci.yml:270`, `scripts/ci/rules.ts:27-29` and `docs/infrastructure/ci-pipeline.md`: "Windows minutes cost twice as
   much". Standard runners are free for a public repository (verified). The rule may stay; the reason is out of date.
