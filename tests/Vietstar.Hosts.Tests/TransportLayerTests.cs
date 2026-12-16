@@ -176,23 +176,33 @@ public sealed class TransportLayerTests
     public async Task Abandoned_handlers_count_against_the_limit()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var running = Admission(_ => gate.Task);
+        RequestDelegate handler = _ => gate.Task;
+        // One middleware, as in the application pipeline: the limit belongs to the instance.
+        using var admission = Admission(context => handler(context));
         var abandoned = new List<Task>();
         for (var i = 0; i < AdmissionMiddleware.MaxRunningHandlers; i++)
         {
             // Each caller has already gone away; its handler still holds a slot until it finishes.
             var http = Request(ListUsers);
             http.RequestAborted = new CancellationToken(canceled: true);
-            abandoned.Add(running.InvokeAsync(http));
+            abandoned.Add(admission.InvokeAsync(http));
         }
-        var refused = Request(ListUsers);
         var reached = false;
-        await Admission(_ => { reached = true; return Task.CompletedTask; }).InvokeAsync(refused);
+        handler = _ => { reached = true; return Task.CompletedTask; };
+        var refused = Request(ListUsers);
+        await admission.InvokeAsync(refused);
         Assert.False(reached);
         Assert.Equal("8", GrpcStatus(refused));
+        // Another application in the same process has its own limit.
+        using (var other = Admission(_ => { reached = true; return Task.CompletedTask; }))
+        {
+            await other.InvokeAsync(Request(ListUsers));
+        }
+        Assert.True(reached);
+        reached = false;
         gate.SetResult();
         await Task.WhenAll(abandoned).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Admission(_ => { reached = true; return Task.CompletedTask; }).InvokeAsync(Request(ListUsers));
+        await admission.InvokeAsync(Request(ListUsers));
         Assert.True(reached);
     }
 

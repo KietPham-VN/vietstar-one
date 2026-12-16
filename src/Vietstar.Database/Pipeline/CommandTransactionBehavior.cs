@@ -1,5 +1,4 @@
 using Mediator;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Vietstar.Application;
 using Vietstar.SharedKernel;
@@ -16,7 +15,6 @@ public sealed partial class CommandTransactionBehavior<TMessage, TResponse>(
     DatabaseSession session,
     IRequestContext requestContext,
     IEnumerable<IRequestAuthorizer<TMessage>> authorizers,
-    IServiceProvider services,
     ILogger<CommandTransactionBehavior<TMessage, TResponse>> logger)
     : IPipelineBehavior<TMessage, TResponse> where TMessage : IAppCommand<TResponse>
 {
@@ -36,7 +34,7 @@ public sealed partial class CommandTransactionBehavior<TMessage, TResponse>(
                 if (receipt is not null
                     && await ReceiptStore.AcquireAsync(session, receipt, cancellationToken).ConfigureAwait(false) is { } stored)
                 {
-                    response = Codec().Decode(stored);
+                    response = ReceiptJson.Decode<TResponse>(stored);
                 }
                 else
                 {
@@ -44,7 +42,7 @@ public sealed partial class CommandTransactionBehavior<TMessage, TResponse>(
                     await OutboxWriter.WriteAsync(session, session.Events.Items, cancellationToken).ConfigureAwait(false);
                     if (receipt is not null)
                     {
-                        await ReceiptStore.CompleteAsync(session, receipt, Codec().Encode(response), cancellationToken).ConfigureAwait(false);
+                        await ReceiptStore.CompleteAsync(session, receipt, ReceiptJson.Encode(response), cancellationToken).ConfigureAwait(false);
                     }
                 }
             }
@@ -88,8 +86,6 @@ public sealed partial class CommandTransactionBehavior<TMessage, TResponse>(
         var caller = context.Actor.PrincipalIdOrNull ?? throw new VietstarException(ErrorCode.Unauthenticated);
         return Receipt.Create(caller.Value, TMessage.Name, key, idempotent.CanonicalRequest(), idempotent.ReceiptRetention);
     }
-
-    private IReceiptCodec<TResponse> Codec() => services.GetRequiredService<IReceiptCodec<TResponse>>();
 
     private Exception Translate(Exception error) => error switch
     {

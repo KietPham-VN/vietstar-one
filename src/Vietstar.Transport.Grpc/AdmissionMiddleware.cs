@@ -12,10 +12,10 @@ namespace Vietstar.Transport.Grpc;
 /// every gRPC method gets a body limit sized to its largest real message (256 KiB, the image upload 11 MiB;
 /// gRPC-Web text bodies are base64 so the limit grows by 4/3); a declared Content-Length over the limit is
 /// refused unread; an upload is authenticated (Origin, CSRF, session) before its body is read, and at most
-/// four uploads run at once. At most 512 handlers run at once, abandoned ones included; more are refused with
+/// four uploads run at once. At most 512 handlers run at once; more are refused with
 /// RESOURCE_EXHAUSTED rather than queued.
 /// </summary>
-public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<AdmissionMiddleware> logger)
+public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<AdmissionMiddleware> logger) : IDisposable
 {
     public const string UploadMethod = "/vietstar.catalog.v1.ProductService/UploadProductImage";
     public const int UploadMessageBytes = 11 * 1024 * 1024;
@@ -24,8 +24,15 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
     private const int FrameHeader = 5;
     internal const int DefaultBodyLimit = (256 * 1024) + FrameHeader;
 
-    private static readonly SemaphoreSlim Uploads = new(MaxConcurrentUploads, MaxConcurrentUploads);
-    private static readonly SemaphoreSlim Handlers = new(MaxRunningHandlers, MaxRunningHandlers);
+    // Per pipeline (middleware is created once per application), not per process: hosts in one process do not share them.
+    private readonly SemaphoreSlim _uploads = new(MaxConcurrentUploads, MaxConcurrentUploads);
+    private readonly SemaphoreSlim _handlers = new(MaxRunningHandlers, MaxRunningHandlers);
+
+    public void Dispose()
+    {
+        _uploads.Dispose();
+        _handlers.Dispose();
+    }
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -48,7 +55,7 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
             bodySize.MaxRequestBodySize = limit;
         }
 
-        if (!Handlers.Wait(0))
+        if (!_handlers.Wait(0))
         {
             await RefuseAsync(context, StatusCode.ResourceExhausted, "server busy; try again shortly", "busy").ConfigureAwait(false);
             return;
@@ -75,7 +82,7 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
                 await RefuseAsync(context, refused.StatusCode, refused.Status.Detail, refused.Trailers.GetValue(GrpcErrors.ErrorCodeTrailer) ?? "refused").ConfigureAwait(false);
                 return;
             }
-            if (!Uploads.Wait(0))
+            if (!_uploads.Wait(0))
             {
                 await RefuseAsync(context, StatusCode.ResourceExhausted, "too many uploads in progress; try again shortly", "uploads_busy").ConfigureAwait(false);
                 return;
@@ -86,12 +93,12 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
             }
             finally
             {
-                Uploads.Release();
+                _uploads.Release();
             }
         }
         finally
         {
-            Handlers.Release();
+            _handlers.Release();
         }
     }
 
@@ -105,8 +112,8 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
 
     /// <summary>A session cookie or bearer token is present: a cheap filter before the session lookup.</summary>
     internal static bool HasCredential(IHeaderDictionary headers) =>
-        CallerAuthenticator.CookieValues(headers, WebSecurity.SecureCookie).Any(static v => v.Length > 0)
-        || CallerAuthenticator.CookieValues(headers, WebSecurity.DevelopmentCookie).Any(static v => v.Length > 0)
+        WebSecurity.CookieValues(headers, WebSecurity.SecureCookie).Any(static v => v.Length > 0)
+        || WebSecurity.CookieValues(headers, WebSecurity.DevelopmentCookie).Any(static v => v.Length > 0)
         || headers.Authorization.Any(static v => v is not null && v.StartsWith("Bearer ", StringComparison.Ordinal) && v["Bearer ".Length..].Trim().Length > 0);
 
     private Task RefuseAsync(HttpContext context, StatusCode code, string message, string reason)

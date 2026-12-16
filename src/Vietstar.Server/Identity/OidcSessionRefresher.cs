@@ -3,8 +3,9 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
-using Npgsql;
-using Vietstar.Identity.Domain;
+using Mediator;
+using Vietstar.Identity.Features.CompleteOidcLogin;
+using Vietstar.Identity.Features.EndRefusedSession;
 using Vietstar.Identity.Sessions;
 using Vietstar.SharedKernel;
 
@@ -15,10 +16,11 @@ namespace Vietstar.Server.Identity;
 /// passed, the refresh token is redeemed: success extends the binding, <c>invalid_grant</c> (user disabled, logged
 /// out or session expired at Keycloak) revokes the session at once, and an unreachable Keycloak makes the request
 /// fail with UNAVAILABLE. Attempts are serialized per session in-process and claimed in PostgreSQL across
-/// instances; a failed attempt blocks further attempts of that session for <see cref="OidcOptions.RefreshInterval"/>.
+/// instances (<see cref="ProviderSessionStore"/>); a failed attempt blocks further attempts of that session for
+/// <see cref="OidcOptions.RefreshInterval"/>. Revocation goes through the audited <see cref="EndRefusedSession"/> command.
 /// </summary>
 internal sealed partial class OidcSessionRefresher(
-    NpgsqlDataSource dataSource, OidcOptions oidc, IOptionsMonitor<OpenIdConnectOptions> handlerOptions, IHttpClientFactory http,
+    ProviderSessionStore store, IServiceScopeFactory scopes, OidcOptions oidc, IOptionsMonitor<OpenIdConnectOptions> handlerOptions, IHttpClientFactory http,
     ProviderTokenProtector protector, ILogger<OidcSessionRefresher> logger) : IIdentityProviderSessions
 {
     public const string HttpClientName = "vietstar-oidc";
@@ -28,9 +30,13 @@ internal sealed partial class OidcSessionRefresher(
 
     public async Task<bool> RevalidateAsync(Guid sessionId, CancellationToken cancellationToken)
     {
-        if (_blockedUntil.TryGetValue(sessionId, out var blocked) && DateTimeOffset.UtcNow < blocked)
+        if (_blockedUntil.TryGetValue(sessionId, out var blocked))
         {
-            throw Unavailable(null);
+            if (DateTimeOffset.UtcNow < blocked)
+            {
+                throw Unavailable(null);
+            }
+            _blockedUntil.TryRemove(new KeyValuePair<Guid, DateTimeOffset>(sessionId, blocked));
         }
         var gate = _gates.GetOrAdd(sessionId, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -39,17 +45,17 @@ internal sealed partial class OidcSessionRefresher(
             var deadline = DateTimeOffset.UtcNow + oidc.RequestTimeout + TimeSpan.FromSeconds(1);
             while (true)
             {
-                if (await ClaimAsync(sessionId, cancellationToken).ConfigureAwait(false) is { } protectedTokens)
+                if (await store.ClaimAsync(sessionId, oidc.RequestTimeout + TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false) is { } protectedTokens)
                 {
                     return await RefreshAsync(sessionId, protectedTokens, cancellationToken).ConfigureAwait(false);
                 }
-                switch (await StateAsync(sessionId, cancellationToken).ConfigureAwait(false))
+                switch (await store.StateAsync(sessionId, cancellationToken).ConfigureAwait(false))
                 {
-                    case SessionState.Fresh:
+                    case ProviderSessionState.Fresh:
                         return true;
-                    case SessionState.Ended:
+                    case ProviderSessionState.Ended:
                         return false;
-                    case SessionState.Claimed when DateTimeOffset.UtcNow < deadline:
+                    case ProviderSessionState.Claimed when DateTimeOffset.UtcNow < deadline:
                         // Another instance is refreshing this session (or recently failed to): wait for its outcome.
                         await Task.Delay(100, cancellationToken).ConfigureAwait(false);
                         break;
@@ -68,45 +74,12 @@ internal sealed partial class OidcSessionRefresher(
         }
     }
 
-    private async Task<string?> ClaimAsync(Guid sessionId, CancellationToken cancellationToken)
-    {
-        await using var command = dataSource.CreateCommand("""
-            UPDATE identity_oidc_sessions o SET refresh_claimed_until = clock_timestamp() + $2 * INTERVAL '1 millisecond'
-            FROM identity_sessions s
-            WHERE o.session_id = $1 AND s.id = o.session_id AND s.revoked_at IS NULL
-              AND o.access_expires_at <= clock_timestamp()
-              AND (o.refresh_claimed_until IS NULL OR o.refresh_claimed_until <= clock_timestamp())
-            RETURNING o.protected_tokens
-            """);
-        command.Parameters.AddWithValue(sessionId);
-        command.Parameters.AddWithValue((long)(oidc.RequestTimeout + TimeSpan.FromSeconds(2)).TotalMilliseconds);
-        return await Database(() => command.ExecuteScalarAsync(cancellationToken)).ConfigureAwait(false) as string;
-    }
-
-    private enum SessionState { Fresh, Ended, Claimed }
-
-    private async Task<SessionState> StateAsync(Guid sessionId, CancellationToken cancellationToken)
-    {
-        await using var command = dataSource.CreateCommand("""
-            SELECT s.revoked_at IS NOT NULL, o.access_expires_at > clock_timestamp()
-            FROM identity_sessions s JOIN identity_oidc_sessions o ON o.session_id = s.id
-            WHERE s.id = $1
-            """);
-        command.Parameters.AddWithValue(sessionId);
-        await using var reader = await Database(() => command.ExecuteReaderAsync(cancellationToken)).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.GetBoolean(0))
-        {
-            return SessionState.Ended;
-        }
-        return reader.GetBoolean(1) ? SessionState.Fresh : SessionState.Claimed;
-    }
-
     private async Task<bool> RefreshAsync(Guid sessionId, string protectedTokens, CancellationToken cancellationToken)
     {
         if (protector.Unprotect(protectedTokens) is not { RefreshToken: { Length: > 0 } refreshToken } tokens)
         {
             // The key ring no longer opens the binding: the session cannot be revalidated, so it ends.
-            await RevokeAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            await RevokeAsync(sessionId).ConfigureAwait(false);
             return false;
         }
         TokenResult result;
@@ -117,7 +90,7 @@ internal sealed partial class OidcSessionRefresher(
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException
                                       && !cancellationToken.IsCancellationRequested)
         {
-            await BlockAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            await BlockAsync(sessionId).ConfigureAwait(false);
             LogUnreachable(logger, error.GetType().Name);
             throw Unavailable(error);
         }
@@ -125,26 +98,15 @@ internal sealed partial class OidcSessionRefresher(
         {
             case TokenOutcome.Refreshed:
                 var next = tokens with { RefreshToken = result.RefreshToken ?? tokens.RefreshToken, IdToken = result.IdToken ?? tokens.IdToken };
-                await using (var update = dataSource.CreateCommand("""
-                    UPDATE identity_oidc_sessions
-                    SET protected_tokens = $2, access_expires_at = clock_timestamp() + $3 * INTERVAL '1 second',
-                        refreshed_at = clock_timestamp(), refresh_claimed_until = NULL
-                    WHERE session_id = $1
-                    """))
-                {
-                    update.Parameters.AddWithValue(sessionId);
-                    update.Parameters.AddWithValue(protector.Protect(next));
-                    update.Parameters.AddWithValue((long)Math.Max(1, result.ExpiresIn));
-                    await Database(() => update.ExecuteNonQueryAsync(cancellationToken)).ConfigureAwait(false);
-                }
+                await store.SaveRefreshedAsync(sessionId, protector.Protect(next), result.ExpiresIn, CancellationToken.None).ConfigureAwait(false);
                 _blockedUntil.TryRemove(sessionId, out _);
                 return true;
             case TokenOutcome.SessionEnded:
-                await RevokeAsync(sessionId, cancellationToken).ConfigureAwait(false);
+                await RevokeAsync(sessionId).ConfigureAwait(false);
                 LogEnded(logger, sessionId);
                 return false;
             default:
-                await BlockAsync(sessionId, cancellationToken).ConfigureAwait(false);
+                await BlockAsync(sessionId).ConfigureAwait(false);
                 throw Unavailable(null);
         }
     }
@@ -181,36 +143,18 @@ internal sealed partial class OidcSessionRefresher(
             : new TokenResult(TokenOutcome.Failed);
     }
 
-    private async Task RevokeAsync(Guid sessionId, CancellationToken cancellationToken)
+    /// <summary>Fails closed: the revocation is not cancelled with the request that discovered it.</summary>
+    private async Task RevokeAsync(Guid sessionId)
     {
-        await using var command = dataSource.CreateCommand(
-            "UPDATE identity_sessions SET revoked_at = clock_timestamp(), revoked_reason = $2 WHERE id = $1 AND revoked_at IS NULL");
-        command.Parameters.AddWithValue(sessionId);
-        command.Parameters.AddWithValue(RevocationReason.IdpSessionEnded.Code());
-        await Database(() => command.ExecuteNonQueryAsync(cancellationToken)).ConfigureAwait(false);
+        await using var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<Vietstar.Application.RequestContext>().Set(IdentityServices.BffContext());
+        await scope.ServiceProvider.GetRequiredService<ISender>().Send(new EndRefusedSession(sessionId), CancellationToken.None).ConfigureAwait(false);
     }
 
-    private async Task BlockAsync(Guid sessionId, CancellationToken cancellationToken)
+    private async Task BlockAsync(Guid sessionId)
     {
         _blockedUntil[sessionId] = DateTimeOffset.UtcNow + oidc.RefreshInterval;
-        await using var command = dataSource.CreateCommand(
-            "UPDATE identity_oidc_sessions SET refresh_claimed_until = clock_timestamp() + $2 * INTERVAL '1 millisecond' WHERE session_id = $1");
-        command.Parameters.AddWithValue(sessionId);
-        command.Parameters.AddWithValue((long)oidc.RefreshInterval.TotalMilliseconds);
-        await Database(() => command.ExecuteNonQueryAsync(CancellationToken.None)).ConfigureAwait(false);
-        _ = cancellationToken;
-    }
-
-    private static async Task<T> Database<T>(Func<Task<T>> action)
-    {
-        try
-        {
-            return await action().ConfigureAwait(false);
-        }
-        catch (NpgsqlException error)
-        {
-            throw new VietstarException(ErrorCode.Infrastructure, "session store unavailable", error);
-        }
+        await store.BlockAsync(sessionId, oidc.RefreshInterval).ConfigureAwait(false);
     }
 
     private static VietstarException Unavailable(Exception? inner) =>

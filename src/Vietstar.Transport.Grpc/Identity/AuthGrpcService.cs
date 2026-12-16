@@ -11,7 +11,7 @@ namespace Vietstar.Transport.Grpc.Identity;
 /// Session-level authentication RPCs. Credentials are handled by Keycloak through the <c>/api/auth/*</c>
 /// endpoints, so the password RPCs (deprecated in the contract) answer UNIMPLEMENTED.
 /// </summary>
-public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Execution execution, WebSecurity web, SessionOptions sessions)
+public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, WebSecurity web, SessionOptions sessions)
     : AuthService.AuthServiceBase
 {
     private static RpcException Unimplemented() => new(new Status(StatusCode.Unimplemented, "sign-in is handled by the identity provider"));
@@ -37,7 +37,7 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Ex
     public override async Task<LogoutResponse> Logout(LogoutRequest request, ServerCallContext context)
     {
         var caller = await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
-        await sender.Send(new Logout(All: false), execution.Token).ConfigureAwait(false);
+        await sender.Send(new Logout(All: false), context.CancellationToken).ConfigureAwait(false);
         if (caller.Transport == TransportKind.Web)
         {
             IdentityProto.SetCookie(context, web.ClearCookie());
@@ -48,7 +48,7 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Ex
     public override async Task<LogoutAllResponse> LogoutAll(LogoutAllRequest request, ServerCallContext context)
     {
         var caller = await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
-        var revoked = await sender.Send(new Logout(All: true), execution.Token).ConfigureAwait(false);
+        var revoked = await sender.Send(new Logout(All: true), context.CancellationToken).ConfigureAwait(false);
         if (caller.Transport == TransportKind.Web)
         {
             IdentityProto.SetCookie(context, web.ClearCookie());
@@ -59,7 +59,7 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Ex
     public override async Task<GetCurrentUserResponse> GetCurrentUser(GetCurrentUserRequest request, ServerCallContext context)
     {
         var caller = await auth.CallerAsync(context, Csrf.Exempt).ConfigureAwait(false);
-        var current = await sender.Send(new GetCurrentUser(), execution.Token).ConfigureAwait(false);
+        var current = await sender.Send(new GetCurrentUser(), context.CancellationToken).ConfigureAwait(false);
         var remaining = caller.Session.AbsoluteExpiresAt - global::System.DateTimeOffset.UtcNow;
         var response = new GetCurrentUserResponse
         {

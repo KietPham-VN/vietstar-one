@@ -39,13 +39,3 @@ public interface IIdempotentCommand
     TimeSpan ReceiptRetention => TimeSpan.FromHours(24);
 }
 
-/// <summary>
-/// Converts a command's response to and from the JSON stored in <c>command_idempotency.response</c>.
-/// Registered once per idempotent command response type.
-/// </summary>
-public interface IReceiptCodec<TResponse>
-{
-    string Encode(TResponse response);
-
-    TResponse Decode(string json);
-}
