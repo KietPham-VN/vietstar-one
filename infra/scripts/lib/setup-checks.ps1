@@ -73,9 +73,10 @@ function Get-MiseMinimumVersion([string] $MiseToml) {
 # schematic paths of ng-zorro-antd ("failed to link package ... (copyfile)").
 # Returns the cache directory setup should use on the checkout's drive, or ''
 # when the default cache is there already or BUN_INSTALL_CACHE_DIR is set.
+# Drive letters are parsed from the text, so the tests also run on Linux.
 function Get-BunCacheChoice([string] $Root, [string] $Configured, [string] $DefaultCache) {
-    if ($Configured) { return '' }
-    $drive = [IO.Path]::GetPathRoot($Root)
-    if ([string]::Equals([IO.Path]::GetPathRoot($DefaultCache), $drive, [StringComparison]::OrdinalIgnoreCase)) { return '' }
-    Join-Path $drive '.cache\bun'
+    if ($Configured -or $Root -notmatch '^([A-Za-z]):') { return '' }
+    $drive = $Matches[1].ToUpperInvariant()
+    if ($DefaultCache -match '^([A-Za-z]):' -and $Matches[1].ToUpperInvariant() -eq $drive) { return '' }
+    "${drive}:\.cache\bun"
 }
