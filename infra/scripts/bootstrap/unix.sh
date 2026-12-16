@@ -6,7 +6,7 @@
 # infra/scripts/setup.ps1. Docker Engine needs the system package manager
 # (sudo), so this script names the command instead of running it. With -CheckOnly
 # (task doctor) it installs nothing. Arguments are forwarded to setup.ps1:
-# -CheckOnly, -SkipInfra, -SkipBrowsers.
+# -CheckOnly, -SkipInfra, -SkipFullStack, -SkipHosts, -SkipBrowsers.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)

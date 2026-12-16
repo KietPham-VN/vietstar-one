@@ -14,7 +14,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('build', 'up', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'backup', 'restore-verify', 'remove')]
+    [ValidateSet('build', 'up', 'seed', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'backup', 'restore-verify', 'remove')]
     [string] $Action,
     # logs: one service (server, worker, keycloak, web, caddy, tls, postgres, garage, mailpit).
     [string] $Service,
@@ -272,6 +272,31 @@ function Invoke-Up {
     Write-Host "Candidate ready at $publicUrl (map $publicHost to 127.0.0.1 in the client; internal CA). Test mailbox: http://127.0.0.1:18026."
 }
 
+# The developer administrator that task setup seeds. Its first password is synthetic, generated once on this
+# machine and kept in the owner-only accounts.json; Keycloak marks it temporary and asks for a new one at the first
+# sign-in. Safe to run again: vietstar-admin changes nothing once an administrator exists.
+function Invoke-Seed {
+    Initialize-State
+    $accountsFile = Join-Path $stateBase 'accounts.json'
+    if (-not (Test-Path -LiteralPath $accountsFile)) {
+        Write-PrivateJson $accountsFile ([ordered] @{
+                url = $publicUrl
+                username = 'admin'
+                email = 'admin@example.test'
+                first_password = 'dev-' + (New-HexSecret 16)
+                note = 'Keycloak asks for a new password at the first sign-in; this file keeps only the first one.'
+            })
+    } elseif (-not (Test-PrivateFile $accountsFile)) {
+        throw "$accountsFile is not restricted to the current user."
+    }
+    $account = Read-Json $accountsFile
+    $output = Invoke-Admin @('bootstrap-admin', '--username', $account.username, '--email', $account.email, '--password-stdin') $account.first_password -PassThru
+    if (($output -join "`n") -match 'already exists') {
+        Write-Host "Nothing changed: an administrator already exists (task setup's, unless another one was bootstrapped first)."
+    }
+    Write-Host "Sign in at $publicUrl as '$($account.username)' with the first password in $accountsFile. Test mailbox: http://127.0.0.1:18026."
+}
+
 function Invoke-Remove {
     if (-not $Confirm) { throw 'remove deletes the candidate containers, volumes, network and state (synthetic data only); repeat with -Confirm.' }
     $filter = 'label=io.vietstar-one.environment=candidate'
@@ -294,6 +319,7 @@ function Invoke-Remove {
 switch ($Action) {
     'build' { Invoke-Build }
     'up' { Invoke-Up }
+    'seed' { Invoke-Seed }
     'status' {
         Invoke-Docker ps -a --filter 'label=io.vietstar-one.environment=candidate' --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | Out-Host
     }

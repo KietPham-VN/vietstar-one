@@ -3,7 +3,9 @@
 # infra/scripts/bootstrap/ has installed the machine prerequisites and the mise
 # tools (the .NET SDK included). It installs the locked dependencies and
 # Playwright's Chromium, starts the local Terraform stack, migrates its
-# database and prints a report. Every step is safe to run again.
+# database, builds and starts the full stack with Keycloak (the candidate),
+# seeds its administrator, maps its host name and prints a report. Every step
+# is safe to run again.
 # task doctor runs it with -CheckOnly, which only reports and changes nothing.
 [CmdletBinding()]
 param(
@@ -12,6 +14,10 @@ param(
     [switch] $SkipInfra,
     # Skip Playwright's Chromium (for example when E2E_BROWSER_CHANNEL names an installed browser).
     [switch] $SkipBrowsers,
+    # Leave the full stack alone: the candidate images, Keycloak and the seeded administrator.
+    [switch] $SkipFullStack,
+    # Do not add candidate.vietstar.test to the hosts file (map it yourself).
+    [switch] $SkipHosts,
     # How long to wait for a Docker Desktop that setup started (Windows).
     [ValidateRange(0, 3600)]
     [int] $DockerWaitSeconds = 240
@@ -62,6 +68,38 @@ function Start-DockerDesktop([object] $Check, [int] $TimeoutSeconds) {
     } until ($Check.Ok -or [DateTime]::UtcNow -gt $deadline)
     Write-Host ''
     $Check
+}
+
+$fullStackHost = 'candidate.vietstar.test'
+
+function Test-FullStackHost {
+    try { @([Net.Dns]::GetHostAddresses($fullStackHost) | Where-Object { [Net.IPAddress]::IsLoopback($_) }).Count -gt 0 }
+    catch { $false }
+}
+
+# The browser reaches the full stack by its name, so the hosts file maps it to
+# 127.0.0.1. On Windows that file needs administrator rights: Windows asks once.
+function Add-FullStackHost {
+    if (Test-FullStackHost) { return }
+    $line = "127.0.0.1 $fullStackHost"
+    Write-Host ''
+    Write-Host "==> Map $fullStackHost to 127.0.0.1 in the hosts file" -ForegroundColor Cyan
+    if ($IsWindows) {
+        $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+        $command = "Add-Content -LiteralPath '$hosts' -Value ([Environment]::NewLine + '$line') -Encoding ascii"
+        Write-Host 'Windows asks for administrator rights to change the hosts file.'
+        try { Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -ArgumentList @('-NoProfile', '-Command', $command) }
+        catch { Write-Host "The change was not made: $($_.Exception.Message)" }
+    }
+    if (-not (Test-FullStackHost)) { Write-Host "Add this line to the hosts file yourself: $line" -ForegroundColor Yellow }
+}
+
+function Get-FullStackChecks {
+    $running = @(docker ps --filter 'label=io.vietstar-one.environment=candidate' --filter 'status=running' --format '{{.Names}}' 2>$null).Count
+    New-SetupCheck 'Full stack' ($running -ge 9) "$running containers running" 'task candidate:up'
+    if ($SkipHosts) { return }
+    $mapped = Test-FullStackHost
+    New-SetupCheck 'Full stack host' $mapped $(if ($mapped) { "$fullStackHost -> 127.0.0.1" } else { 'not mapped' }) "add 127.0.0.1 $fullStackHost to the hosts file"
 }
 
 function Get-MiseCheck {
@@ -147,16 +185,29 @@ try {
         Invoke-Step 'Start the local stack: PostgreSQL, Garage, Mailpit, Caddy (task infra:up)' task @('infra:up')
         Invoke-Step 'Verify the local stack (task infra:smoke)' task @('infra:smoke')
         Invoke-Step 'Apply the database migrations (task db:migrate)' task @('db:migrate')
+        if (-not $SkipFullStack) {
+            Invoke-Step 'Build the full-stack images: backend, web, Keycloak (task candidate:build; several minutes the first time)' task @('candidate:build')
+            Invoke-Step 'Start the full stack with Keycloak (task candidate:up)' task @('candidate:up')
+            Invoke-Step 'Seed the administrator account (task candidate:seed)' task @('candidate:seed')
+            if (-not $SkipHosts) { Add-FullStackHost }
+        }
     }
 
-    $checks = @(Get-SetupChecks)
+    $fullStack = -not $SkipInfra -and -not $SkipFullStack
+    $checks = @(Get-SetupChecks) + @(if ($fullStack) { Get-FullStackChecks })
     Write-Report $checks
     if (@($checks | Where-Object { -not $_.Ok }).Count) { exit 1 }
     Write-Host ''
-    Write-Host 'Setup complete. Open a new terminal so it picks up the new PATH, then:' -ForegroundColor Green
-    Write-Host '  task dev:server     # terminal 1: the .NET server on the local stack (public RPCs; no Keycloak locally)'
+    Write-Host 'Setup complete. Open a new terminal so it picks up the new PATH.' -ForegroundColor Green
+    if ($fullStack) {
+        Write-Host "Full stack with sign-in and the staff screens: https://${fullStackHost}:18443"
+        Write-Host '  The certificate comes from a local CA: accept the browser warning once.'
+        Write-Host "  Account 'admin'; its first password is in the file named by the seed step (task candidate:seed shows it again)."
+        Write-Host '  Keycloak asks for a new password at the first sign-in. Test mailbox: http://127.0.0.1:18026'
+    }
+    Write-Host 'Development with live reload on the local stack (public pages; no Keycloak there):'
+    Write-Host '  task dev:server     # terminal 1: the .NET server'
     Write-Host '  task dev:web        # terminal 2, then open http://localhost:4200'
-    Write-Host 'Staff sign-in runs on the candidate stack: task candidate:build, task candidate:up (docs/deployment/candidate.md).'
 }
 finally {
     Pop-Location
