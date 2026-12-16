@@ -4,7 +4,6 @@
 !package.json
 !bun.lock
 !tsconfig*.json
-!vite.config.ts
 !apps/web/
 !packages/
 

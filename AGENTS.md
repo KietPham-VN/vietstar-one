@@ -35,7 +35,7 @@
 - Tables use `nz-table` with `nzFrontPagination` off and the keyset cursor footer; filtering and sorting happen on the server.
 - Show real API data only. Never present fake statistics, sample records, invented permissions, or unimplemented business operations as working features; future modules stay out of navigation until their backend exists.
 - Every screen uses the fixed light appearance (no theme selector, provider or dark mode), Vietnamese copy without a translation layer, keyboard operation, and the loading, empty, error, permission-denied and session-expired states.
-- Tooling: Bun installs packages; the Angular CLI builds and tests (`bun run --filter @vietstar/web build|test`); ESLint lints; Oxfmt formats through the project-local `vp` (`bun run fmt:check`), never a global one. `task lint:web`, `task test:web`, `task verify:web` (bundle budget and SSR smoke included) must pass.
+- Tooling: Bun installs packages; the Angular CLI builds and tests (`bun run --filter @vietstar/web build|test`); ESLint lints; Oxfmt formats every frontend package, the Keycloak theme included, through the project-local `oxfmt` (`bun run fmt:check`), never a global one. `task lint:web`, `task test:web`, `task verify:web` (bundle budget and SSR smoke included) must pass.
 - Frontend changes must also pass `task test:e2e` (Playwright flows with OIDC sign-in plus axe WCAG 2.1 AA checks) on the candidate stack (`docs/deployment/candidate.md`). Review UI changes with real browser screenshots (`E2E_SCREENSHOTS=1`) against the approved references before committing.
 
 ## Maintainability and architecture fitness

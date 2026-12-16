@@ -50,7 +50,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | @connectrpc/connect, connect-web, connect-node | 2.4.1 | Apache-2.0 | `createGrpcWebTransport` | https://connectrpc.com/docs/ |
 | @bufbuild/protobuf / protoc-gen-es | 2.17.0 | Apache-2.0 AND BSD-3-Clause | generated clients stay in `packages/api-client` | |
 | keycloakify / @keycloakify/angular | 11.16.4 / 22.1.2 | MIT | peer Angular ^22.3.0; fallback: official FreeMarker theme | https://github.com/keycloakify/keycloakify-angular |
-| Formatter | Oxfmt through Vite+ (`vite-plus`, `vp fmt`) | MIT | `bun run fmt:check`; lint is ESLint with angular-eslint | https://oxc.rs/docs/guide/usage/formatter/language-support |
+| Formatter | Oxfmt (`oxfmt`, root `.oxfmtrc.json`; also the Keycloak theme) | MIT | `bun run fmt:check`; lint is ESLint with angular-eslint | https://oxc.rs/docs/guide/usage/formatter/language-support |
 
 ## Infrastructure
 

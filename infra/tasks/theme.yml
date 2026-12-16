@@ -35,7 +35,7 @@ tasks:
       - bun run build-keycloak-theme
 
   lint:
-    desc: Lint (ESLint), format check (Prettier) and type check of the theme
+    desc: Lint (ESLint), format check (Oxfmt) and type check of the theme
     dir: "{{.THEME_DIR}}"
     deps: [install]
     cmds:

@@ -8,9 +8,7 @@
 <div id="kc-info-message" class="vs-stack">
   <p class="vs-text instruction" [innerHTML]="kcContext.message.summary | kcSanitize: 'html'"></p>
   @if (requiredActions) {
-    <p class="vs-text">
-      {{ i18n.msgStr('vsRequiredActions') }} <strong>{{ requiredActions }}</strong>
-    </p>
+    <p class="vs-text">{{ i18n.msgStr('vsRequiredActions') }} <strong>{{ requiredActions }}</strong></p>
   }
   @if (!skipLink) {
     @if (pageRedirectUri) {
