@@ -5,7 +5,7 @@
 # (PowerShell 7 and the .NET SDK included), puts the mise shims on the user
 # PATH, then hands over to
 # infra/scripts/setup.ps1. With -CheckOnly (task doctor) it installs nothing.
-# Arguments are forwarded to setup.ps1: -CheckOnly, -SkipInfra, -SkipBrowsers.
+# Arguments are forwarded to setup.ps1: -CheckOnly, -SkipInfra, -SkipFullStack, -SkipHosts, -SkipBrowsers.
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'

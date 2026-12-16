@@ -34,6 +34,7 @@ browser ── https://candidate.vietstar.test:18443 ── vietstar-candidate-t
 ```powershell
 task candidate:build     # three images tagged local-<commit>
 task candidate:up        # network, PostgreSQL, Garage, migrations, then everything else
+task candidate:seed      # administrator 'admin', first password generated into <state>/accounts.json (task setup runs it)
 "<temporary password>" | task candidate:bootstrap-admin -- -Username admin -Email admin@example.test
 task candidate:status
 task candidate:logs -- -Service server

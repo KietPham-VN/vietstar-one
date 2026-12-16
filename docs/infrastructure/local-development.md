@@ -10,12 +10,14 @@ A new machine needs only [Task](https://taskfile.dev/installation/) and the clon
 - **Linux and macOS.** The bootstrap (`infra/scripts/bootstrap/unix.sh`) installs mise for your user with its official installer. Docker Engine needs your package manager and sudo, so it prints the command instead.
 - **Both.** The bootstrap updates mise when it is older than the `min_version` in `mise.toml` (older releases cannot resolve every pinned tool), trusts and installs `mise.toml` (PowerShell 7 and the .NET SDK included), then runs `infra/scripts/setup.ps1`: `task install`, Playwright's Chromium, `task infra:up`, `task infra:smoke` and `task db:migrate`, followed by the doctor report, which also checks that the .NET SDK matches the feature band `global.json` pins. Without a running Docker it installs the dependencies and stops before the local stack. `task setup -- -SkipInfra` skips the stack and `-SkipBrowsers` skips Chromium.
 
+- **Full stack.** After the local stack, `task setup` builds the candidate images, starts the candidate with Keycloak (`docs/deployment/candidate.md`), seeds the administrator `admin` (`task candidate:seed`: a synthetic first password generated into `accounts.json` in the owner-only candidate state directory; Keycloak asks for a new one at the first sign-in) and maps `candidate.vietstar.test` to 127.0.0.1 in the hosts file (Windows asks for administrator rights once). The site is then at `https://candidate.vietstar.test:18443`, with a certificate from a local CA. `-SkipFullStack` leaves all of this out, `-SkipHosts` only the hosts file.
+
 The stack itself needs Docker Desktop in **Linux containers** mode on Windows, PowerShell 7.4 or newer (`pwsh`), Git and mise. Linux with Docker Engine and PowerShell is also supported for infrastructure checks. You need permission to use your local Docker socket. Check `docker context show` and `docker info --format '{{.OSType}}'` before you start. The Docker Engine should be version 28.0 or newer for loopback-only Docker publishing. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
 The repository's mise configuration pins the .NET SDK 11.0.101 (`global.json` pins the same SDK), PowerShell 7.7.1, Terraform 1.17.3, Bun 1.4.5 (package manager and the Oxfmt check), Node.js 26.15.0 (the Angular CLI, the SSR server, Vitest and Playwright run on it), Buf 1.76.0, grpcurl and grpcui, Task 3.55.0, actionlint and ShellCheck, age, and Temurin 21 with Maven 3.9.16 for the Keycloak theme build. NuGet packages restore in locked mode from the committed `packages.lock.json` files. The Terraform root pins the Docker Engine provider `kreuzwerker/docker` 4.7.0.
 
 ```powershell
-task setup            # first time on a machine: everything below plus prerequisites and migrations
+task setup            # first time on a machine: everything below plus prerequisites and migrations, then the full stack
 task install          # mise install, bun install --frozen-lockfile, dotnet restore --locked-mode
 task infra:init
 task infra:validate

@@ -16,7 +16,7 @@ tasks:
       - task --list
 
   setup:
-    desc: "Set up a new developer machine; needs only Task: prerequisites, pinned tools, dependencies, Playwright Chromium, local stack and migrations. Safe to rerun (task setup -- -SkipInfra -SkipBrowsers)"
+    desc: "Set up a new developer machine; needs only Task: prerequisites, pinned tools, dependencies, Playwright Chromium, local stack and migrations, the full stack with Keycloak and a seeded administrator. Safe to rerun (task setup -- -SkipInfra -SkipFullStack -SkipHosts -SkipBrowsers)"
     interactive: true
     cmds:
       - cmd: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File infra/scripts/bootstrap/windows.ps1 {{.CLI_ARGS}}

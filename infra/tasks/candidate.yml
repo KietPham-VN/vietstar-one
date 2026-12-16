@@ -16,6 +16,11 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/candidate.ps1 up
 
+  seed:
+    desc: "Seed the developer administrator ('admin'; first password generated into accounts.json in the candidate state directory). Safe to run again"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/candidate.ps1 seed
+
   status:
     desc: List the candidate's containers
     cmds:

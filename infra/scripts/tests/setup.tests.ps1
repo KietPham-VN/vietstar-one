@@ -76,7 +76,7 @@ Test-Case 'the Windows bootstrap and its helpers load in Windows PowerShell 5.1'
 
 Test-Case 'the bootstraps and setup accept the same options' {
     $setup = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../setup.ps1') -Raw
-    foreach ($option in 'CheckOnly', 'SkipInfra', 'SkipBrowsers') {
+    foreach ($option in 'CheckOnly', 'SkipInfra', 'SkipFullStack', 'SkipHosts', 'SkipBrowsers') {
         if ($setup -notmatch "\[switch\] \`$$option\b") { throw "setup.ps1 lacks -$option" }
     }
     foreach ($bootstrap in 'windows.ps1', 'unix.sh') {
