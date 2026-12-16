@@ -97,8 +97,8 @@ runs checks outside its own directory:
 | `architecture` | `task check:architecture`: file-size ratchet, frontend imports, public surface and unused .NET dependencies, duplicates, image pins |
 | `docs` | Relative Markdown links resolve to tracked files (`scripts/ci/docs.ts`) |
 | `workflows` | `task test:ci`: actionlint, plus tests of the change detection, the status decision and the workflow wiring |
-| `dotnet` | Locked restore with NuGet audit, Release build with warnings as errors, `dotnet format`, architecture, host and PostgreSQL integration and security tests |
-| `web` | Oxfmt, ESLint, `tsc`, unit tests, production SSR build, bundle budget, SSR smoke test (`web.yml`) |
+| `dotnet` | Locked restore with NuGet audit, Release build with warnings as errors, `dotnet format`, architecture, host and PostgreSQL integration and security tests with code coverage (`coverage-dotnet` artifact, see [Code coverage](#code-coverage)) |
+| `web` | Oxfmt, ESLint, `tsc`, unit tests with code coverage (`coverage-web` artifact), production SSR build, bundle budget, SSR smoke test (`web.yml`) |
 | `contracts` | Buf lint and build, `buf generate`, and no drift in `packages/api-client/src/gen` |
 | `supply-chain` | NuGet packages with known vulnerabilities, direct and transitive (`bun scripts/ci/nuget-audit.ts`, `task verify:deps`); also weekly |
 | `keycloak-theme` | Theme lint and tests |
@@ -112,6 +112,41 @@ runs checks outside its own directory:
 The long shell steps live in `scripts/ci/*.sh`, which keeps `ci.yml` under the
 workflow size threshold. Because they live under `scripts/ci/`, changing one
 of them runs the full pipeline.
+
+## Code coverage
+
+The `dotnet` and `web` jobs collect coverage in their existing test run (no
+second run) and write a table to the job summary. Coverage is reported only: no
+threshold fails a job, and no hosted coverage service or badge is used.
+
+- **.NET**: every test project references `Microsoft.Testing.Extensions.CodeCoverage`
+  (`Directory.Build.targets`), and the test loop passes `--coverage` with
+  `tests/coverage.config.xml`, writing one Cobertura file per project. The pinned
+  ReportGenerator local tool (`.config/dotnet-tools.json`) merges them into
+  `artifacts/coverage/dotnet/report` (merged Cobertura, HTML, `Summary.json`),
+  and `scripts/ci/coverage.ts` writes line, branch and method coverage per
+  assembly to the summary. The `coverage-dotnet` artifact (14 days) holds the
+  per-project and merged reports. Locally, `task coverage:dotnet` runs the same
+  commands; it needs `VIETSTAR_TEST_DATABASE_URL` (a disposable PostgreSQL) and
+  Docker for the Garage and Keycloak test containers.
+- **Web**: `bun run test:coverage` (`ng test --coverage`) uses Vitest's V8
+  provider with the options in `apps/web/angular.json`: all of `apps/web/src`
+  except specs and `src/testing`, so files no test loads count as uncovered.
+  It writes text, JSON summary, Cobertura and HTML reports to
+  `apps/web/coverage/web` (ignored by Git), uploaded as `coverage-web`.
+  `bun run test` stays without coverage.
+- **Excluded, and why**: only code nobody writes by hand. For .NET these are
+  the test projects and `Vietstar.TestSupport`, build output under `obj/` (the
+  Protobuf and gRPC services generated from `contracts/proto`), the EF Core
+  migration `*.Designer.cs` files and model snapshot, and members marked as
+  generated (`GeneratedCode`, `DebuggerNonUserCode`: Protobuf, gRPC and the
+  Mediator source generator), which the tool excludes by default. The generated
+  TypeScript client (`packages/api-client/src/gen`) lies outside the measured
+  `apps/web/src`. Hand-written migrations, domain, authorization and security
+  code are always measured.
+- **Keycloak theme**: not measured; it is a separate Bun workspace whose tests
+  CI runs through `task theme:test` together with lint, so coverage would need
+  its own dependency, test options and report steps for a presentation-only theme.
 
 ## Branch protection
 

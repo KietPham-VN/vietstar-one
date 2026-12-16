@@ -55,4 +55,6 @@ This runs `dotnet test` for `tests/Vietstar.Foundation.Tests`, `Vietstar.Migrati
 
 The integration tests validate the pipeline order (validate, authorize, handle), command receipts and replay with re-authorization, rollback of domain, audit, outbox and receipt together, refusal of handlers that control the transaction or nest commands, read-only query snapshots, the forward-only migrations and the adoption of a Rust-migrated database, queue contention, subscriber deduplication, retry and dead-letter transitions, confirmed dead-letter replay, routing of unsubscribed event types, detection of consumers that end their own transaction, expired leases and graceful shutdown, and the catalog against a real database. `task test` (architecture and host tests) needs no database. GitHub Actions runs the integration suite against a disposable PostgreSQL service.
 
+`task coverage:dotnet` runs every .NET test project with code coverage, as the CI `dotnet` job does, and merges the reports into `artifacts/coverage/dotnet/report/index.html`. It needs `VIETSTAR_TEST_DATABASE_URL` and Docker; see [Code coverage](ci-pipeline.md#code-coverage).
+
 For consistency guarantees, operational limitations, and retention requirements, see [ADR 0002](../adr/0002-postgresql-application-foundation.md).
