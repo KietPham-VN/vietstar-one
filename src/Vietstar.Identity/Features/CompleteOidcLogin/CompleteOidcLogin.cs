@@ -1,6 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Sessions;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
@@ -89,12 +92,7 @@ internal sealed class CompleteOidcLoginHandler(DatabaseSession session, AuditLog
         }
         if (status == "pending_activation")
         {
-            await using (var activate = session.Sql("""
-                UPDATE identity_users SET status = 'active', version = version + 1, updated_at = clock_timestamp() WHERE id = $1
-                """).With(user))
-            {
-                await activate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+            await Accounts.SetStatusAsync(session, user, "active", cancellationToken).ConfigureAwait(false);
             await audit.AppendAsync("identity.user.activated", "identity.user", user, user, cancellationToken).ConfigureAwait(false);
         }
         var created = await SessionStore.CreateAsync(session, options, user, SessionKind.Browser, command.Client, cancellationToken).ConfigureAwait(false);
@@ -107,12 +105,10 @@ internal sealed class CompleteOidcLoginHandler(DatabaseSession session, AuditLog
         {
             await bind.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        await using (var seen = session.Sql(
-            "UPDATE identity_external_identities SET last_login_at = clock_timestamp() WHERE issuer = $1 AND subject = $2")
-            .With(command.Issuer).With(command.Subject))
-        {
-            await seen.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await session.Db<IdentityDbContext>().Set<ExternalIdentityRow>()
+            .Where(e => e.Issuer == command.Issuer && e.Subject == command.Subject)
+            .ExecuteUpdateAsync(set => set.SetProperty(e => e.LastLoginAt, _ => (DateTimeOffset?)PostgresFunctions.ClockTimestamp()), cancellationToken)
+            .ConfigureAwait(false);
         await audit.AppendAsync("identity.login.succeeded", "identity.session", created.Id.Value, user, cancellationToken).ConfigureAwait(false);
         return new OidcLoginResult(created, user, null);
     }

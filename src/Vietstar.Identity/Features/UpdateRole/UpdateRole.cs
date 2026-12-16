@@ -1,10 +1,13 @@
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
 using Vietstar.Identity.Features.CreateRole;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
@@ -64,14 +67,13 @@ internal sealed class UpdateRoleHandler(DatabaseSession session, IdentityAccess 
         _ = RoleText.TryName(command.Name, out var name);
         _ = RoleText.TryDescription(command.Description, out var description);
         _ = RoleText.TryCodes(command.PermissionCodes, out var permissions);
-        await Rules.ConflictOnUniqueAsync(async () =>
-        {
-            await using var update = session.Sql("""
-                UPDATE identity_roles SET name = $2, description = $3, version = version + 1, updated_at = clock_timestamp()
-                WHERE id = $1
-                """).With(command.RoleId).With(name).With(description);
-            return await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }).ConfigureAwait(false);
+        await Rules.ConflictOnUniqueAsync(() => session.Db<IdentityDbContext>().Set<RoleRow>()
+            .Where(r => r.Id == command.RoleId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(r => r.Name, name)
+                .SetProperty(r => r.Description, description)
+                .SetProperty(r => r.Version, r => r.Version + 1)
+                .SetProperty(r => r.UpdatedAt, _ => PostgresFunctions.ClockTimestamp()), cancellationToken)).ConfigureAwait(false);
         await RolePermissions.SetAsync(session, command.RoleId, permissions, cancellationToken).ConfigureAwait(false);
         await audit.AppendAsync("identity.role.updated", "identity.role", command.RoleId, cancellationToken).ConfigureAwait(false);
         return await IdentityViews.LoadRoleAsync(session, command.RoleId, cancellationToken).ConfigureAwait(false)

@@ -1,9 +1,12 @@
 using Mediator;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
@@ -35,15 +38,16 @@ internal sealed class RevokePermissionGrantHandler(DatabaseSession session, Audi
 {
     public async ValueTask<Unit> Handle(RevokePermissionGrant command, CancellationToken cancellationToken)
     {
-        await using (var revoke = session.Sql("""
-            UPDATE identity_permission_grants SET revoked_at = clock_timestamp(), revoked_by = $2
-            WHERE id = $1 AND revoked_at IS NULL
-            """).With(command.GrantId).With(requestContext.Current.Actor.AuditActorId, NpgsqlTypes.NpgsqlDbType.Uuid))
+        var actor = requestContext.Current.Actor.AuditActorId;
+        var revoked = await session.Db<IdentityDbContext>().Set<PermissionGrantRow>()
+            .Where(g => g.Id == command.GrantId && g.RevokedAt == null)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(g => g.RevokedAt, _ => (DateTimeOffset?)PostgresFunctions.ClockTimestamp())
+                .SetProperty(g => g.RevokedBy, actor), cancellationToken)
+            .ConfigureAwait(false);
+        if (revoked != 1)
         {
-            if (await revoke.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
-            {
-                throw new VietstarException(ErrorCode.NotFound);
-            }
+            throw new VietstarException(ErrorCode.NotFound);
         }
         await audit.AppendAsync("identity.permission.revoked", "identity.permission_grant", command.GrantId, cancellationToken).ConfigureAwait(false);
         return Unit.Value;

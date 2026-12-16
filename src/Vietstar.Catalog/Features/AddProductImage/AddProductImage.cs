@@ -78,31 +78,28 @@ internal sealed class AddProductImageHandler(
             throw new VietstarException(ErrorCode.ResourceExhausted);
         }
         var now = clock.UtcNow;
-        await using (var insert = session.Sql(
-            """
-            INSERT INTO catalog_product_images (
-                id, product_id, position, alt_text, width, height, source_bytes, source_sha256,
-                display_key, thumbnail_key, created_at, created_by
-            ) VALUES ($1, $2,
-                (SELECT COALESCE(max(position) + 1, 0) FROM catalog_product_images WHERE product_id = $2),
-                $3, $4, $5, $6, $7, $8, $9, $10, $11)
-            """))
+        var db = session.Db<CatalogDbContext>();
+        // The new image goes last; the product row lock serializes every change to its images.
+        var last = await db.Set<ProductImageRow>().Where(i => i.ProductId == command.ProductId)
+            .MaxAsync(i => (int?)i.Position, cancellationToken).ConfigureAwait(false);
+        db.Add(new ProductImageRow
         {
-            insert.Parameters.AddWithValue(command.ImageId);
-            insert.Parameters.AddWithValue(command.ProductId);
-            insert.Parameters.AddWithValue(AltText.Parse(command.AltText));
-            insert.Parameters.AddWithValue(command.Width);
-            insert.Parameters.AddWithValue(command.Height);
-            insert.Parameters.AddWithValue(command.SourceBytes);
-            insert.Parameters.AddWithValue(command.SourceSha256);
-            insert.Parameters.AddWithValue(command.Keys.Display);
-            insert.Parameters.AddWithValue(command.Keys.Thumbnail);
-            insert.Parameters.AddWithValue(now);
-            insert.Parameters.AddWithValue(actor);
-            await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+            Id = command.ImageId,
+            ProductId = command.ProductId,
+            Position = last + 1 ?? 0,
+            AltText = AltText.Parse(command.AltText),
+            Width = command.Width,
+            Height = command.Height,
+            SourceBytes = command.SourceBytes,
+            SourceSha256 = command.SourceSha256,
+            DisplayKey = command.Keys.Display,
+            ThumbnailKey = command.Keys.Thumbnail,
+            CreatedAt = now,
+            CreatedBy = actor,
+        });
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         // The upload's intent ends with the transaction that records the image.
-        var consumed = await session.Db<CatalogDbContext>().Set<MediaUploadRow>()
+        var consumed = await db.Set<MediaUploadRow>()
             .Where(u => u.ImageId == command.ImageId && u.ProductId == command.ProductId)
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         if (consumed != 1)
