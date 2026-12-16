@@ -7,6 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Vietstar.Migrations.Migrations;
 
 /// <inheritdoc />
+[SchemaPhase(SchemaPhase.Expand, "New tables; the raw SQL only drops a CHECK and widens the revocation reasons, so the previous release keeps working.")]
 public partial class ExternalIdentity : Migration
 {
     /// <inheritdoc />

@@ -31,6 +31,11 @@ try
                 return 1;
             }
             return 0;
+        case "migrate-plan":
+            // JSON for the blue-green deploy: pending migrations and every known one with its expand/contract phase.
+            var plan = await SchemaMigrator.StatusAsync(connectionString).ConfigureAwait(false);
+            Console.WriteLine(SchemaPlan.Json(plan, SchemaCompatibility.Classify()));
+            return plan.Compatible ? 0 : 1;
         default:
             // Identity commands run through the command pipeline with the server's statement limits.
             return await AdminIdentityCommands.RunAsync(options, database with { StatementTimeout = TimeSpan.FromSeconds(30), LockTimeout = TimeSpan.FromSeconds(10) })
