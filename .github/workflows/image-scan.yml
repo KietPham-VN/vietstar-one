@@ -48,6 +48,11 @@ jobs:
           severity-cutoff: ${{ matrix.severity }}
           only-fixed: true
           output-format: table
+          # Trial (docs/audits, finding F-04): the action restores the Grype
+          # database from the GitHub Actions cache and still runs
+          # `grype db update` before scanning, so a newer database is always
+          # fetched. Keep only if the measured scan time drops.
+          cache-db: true
       - name: Software bill of materials (SPDX)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
