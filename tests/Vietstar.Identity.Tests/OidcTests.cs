@@ -290,6 +290,9 @@ public sealed class OidcTests
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(user), cancellationToken: Ct)));
         Measurements.Record($"refresh failure to denial: {clock.ElapsedMilliseconds} ms");
         Assert.Equal("idp_session_ended", await s.Host.ScalarAsync<string>("SELECT revoked_reason FROM identity_sessions WHERE id = $1", Ct, user.SessionId));
+        // The revocation is a command, so it leaves exactly one audit row.
+        Assert.Equal(1L, await s.Host.ScalarAsync<long>(
+            "SELECT count(*) FROM audit_records WHERE action = 'identity.session.revoked' AND resource_id = $1", Ct, user.SessionId));
     }
 
     [Fact]

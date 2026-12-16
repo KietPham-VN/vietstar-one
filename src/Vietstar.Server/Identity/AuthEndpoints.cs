@@ -189,7 +189,7 @@ internal static partial class AuthEndpoints
         }
         try
         {
-            return await sessions.AuthenticateAsync(token, ClientOf(http, web), http.RequestAborted).ConfigureAwait(false);
+            return await sessions.AuthenticateAsync(token, web.Client(http), http.RequestAborted).ConfigureAwait(false);
         }
         catch (VietstarException)
         {
@@ -197,21 +197,7 @@ internal static partial class AuthEndpoints
         }
     }
 
-    private static string? SessionCookie(HttpContext http, WebSecurity web)
-    {
-        var values = http.Request.Headers.Cookie.OfType<string>()
-            .SelectMany(static header => header.Split(';'))
-            .Select(static pair => pair.Trim())
-            .Where(pair => pair.StartsWith(web.CookieName + "=", StringComparison.Ordinal))
-            .Take(2)
-            .ToList();
-        return values.Count == 1 ? values[0][(web.CookieName.Length + 1)..] : null;
-    }
-
-    private static ClientInfo ClientOf(HttpContext http, WebSecurity web)
-    {
-        var address = web.ClientAddress(http.Connection.RemoteIpAddress, http.Request.Headers["x-forwarded-for"].OfType<string>());
-        var agent = new string(http.Request.Headers.UserAgent.ToString().Where(static c => !char.IsControl(c)).Take(256).ToArray());
-        return new ClientInfo(agent, address);
-    }
+    /// <summary>The session cookie value; duplicate session cookies are ambiguous and count as none.</summary>
+    private static string? SessionCookie(HttpContext http, WebSecurity web) =>
+        WebSecurity.CookieValues(http.Request.Headers, web.CookieName).Take(2).ToList() is [var only] ? only : null;
 }

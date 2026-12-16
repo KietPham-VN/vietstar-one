@@ -11,13 +11,13 @@ namespace Vietstar.Transport.Grpc.Identity;
 /// Session-level RPCs of the browser session. Sign-in and credentials are handled by Keycloak through the
 /// <c>/api/auth/*</c> endpoints.
 /// </summary>
-public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Execution execution, WebSecurity web, SessionOptions sessions)
+public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, WebSecurity web, SessionOptions sessions)
     : AuthService.AuthServiceBase
 {
     public override async Task<LogoutResponse> Logout(LogoutRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
-        await sender.Send(new Logout(All: false), execution.Token).ConfigureAwait(false);
+        await sender.Send(new Logout(All: false), context.CancellationToken).ConfigureAwait(false);
         IdentityProto.SetCookie(context, web.ClearCookie());
         return new LogoutResponse();
     }
@@ -25,7 +25,7 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Ex
     public override async Task<LogoutAllResponse> LogoutAll(LogoutAllRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
-        var revoked = await sender.Send(new Logout(All: true), execution.Token).ConfigureAwait(false);
+        var revoked = await sender.Send(new Logout(All: true), context.CancellationToken).ConfigureAwait(false);
         IdentityProto.SetCookie(context, web.ClearCookie());
         return new LogoutAllResponse { RevokedSessions = revoked };
     }
@@ -33,7 +33,7 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, Ex
     public override async Task<GetCurrentUserResponse> GetCurrentUser(GetCurrentUserRequest request, ServerCallContext context)
     {
         var caller = await auth.CallerAsync(context, Csrf.Exempt).ConfigureAwait(false);
-        var current = await sender.Send(new GetCurrentUser(), execution.Token).ConfigureAwait(false);
+        var current = await sender.Send(new GetCurrentUser(), context.CancellationToken).ConfigureAwait(false);
         var remaining = caller.Session.AbsoluteExpiresAt - global::System.DateTimeOffset.UtcNow;
         var response = new GetCurrentUserResponse
         {

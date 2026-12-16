@@ -52,7 +52,7 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
         {
             throw Fail(ErrorCode.PermissionDenied);
         }
-        var client = Client(http);
+        var client = web.Client(http);
         var session = await sessions.AuthenticateAsync(token, client, cancellationToken).ConfigureAwait(false)
             ?? throw Fail(ErrorCode.Unauthenticated);
         var context = NewContext(http, Actor.Principal(session.UserId)).WithSession(session.SessionId);
@@ -99,7 +99,7 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
         {
             return null;
         }
-        var session = await sessions.AuthenticateAsync(token, Client(http), http.RequestAborted).ConfigureAwait(false);
+        var session = await sessions.AuthenticateAsync(token, web.Client(http), http.RequestAborted).ConfigureAwait(false);
         if (session is null)
         {
             return null;
@@ -107,14 +107,6 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
         var context = NewContext(http, Actor.Principal(session.UserId)).WithSession(session.SessionId);
         requestContext.Set(context);
         return context;
-    }
-
-    public ClientInfo Client(HttpContext http)
-    {
-        ArgumentNullException.ThrowIfNull(http);
-        var address = web.ClientAddress(http.Connection.RemoteIpAddress, http.Request.Headers["x-forwarded-for"].OfType<string>());
-        var agent = new string(http.Request.Headers.UserAgent.ToString().Where(static c => !char.IsControl(c)).Take(256).ToArray());
-        return new ClientInfo(agent, address);
     }
 
     private void RequireTrustedOrigin(HttpContext http)
@@ -128,7 +120,7 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
     /// <summary>The session cookie value; duplicate session cookies are ambiguous and rejected.</summary>
     private string? Cookie(IHeaderDictionary headers)
     {
-        var values = CookieValues(headers, web.CookieName).Take(2).ToList();
+        var values = WebSecurity.CookieValues(headers, web.CookieName).Take(2).ToList();
         return values.Count switch
         {
             0 => null,
@@ -138,14 +130,7 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
     }
 
     private static bool HasAnySessionCookie(IHeaderDictionary headers) =>
-        CookieValues(headers, WebSecurity.SecureCookie).Any() || CookieValues(headers, WebSecurity.DevelopmentCookie).Any();
-
-    internal static IEnumerable<string> CookieValues(IHeaderDictionary headers, string name) =>
-        headers.Cookie.OfType<string>()
-            .SelectMany(static header => header.Split(';'))
-            .Select(static pair => pair.Trim())
-            .Where(pair => pair.Length > name.Length && pair[name.Length] == '=' && pair.StartsWith(name, StringComparison.Ordinal))
-            .Select(pair => pair[(name.Length + 1)..]);
+        WebSecurity.CookieValues(headers, WebSecurity.SecureCookie).Any() || WebSecurity.CookieValues(headers, WebSecurity.DevelopmentCookie).Any();
 
     /// <summary>Any Authorization header: no bearer or other header credential is accepted, so it is refused, never ignored.</summary>
     private static bool HasAuthorization(IHeaderDictionary headers) => headers.Authorization.Count > 0;
@@ -154,9 +139,13 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
         // Requests that bypassed the marker are treated as native.
         http.Features.Get<TransportFeature>()?.Kind ?? TransportKind.Native;
 
-    private static OperationContext NewContext(HttpContext http, Actor actor)
+    /// <summary>
+    /// A new request context. An <c>x-correlation-id</c> is kept only when a trusted proxy is the direct peer: a client
+    /// cannot choose the correlation recorded in its audit rows.
+    /// </summary>
+    private OperationContext NewContext(HttpContext http, Actor actor)
     {
-        var correlation = Guid.TryParse(http.Request.Headers["x-correlation-id"].FirstOrDefault(), out var id) && UuidV7.IsValid(id)
+        var correlation = web.IsFromTrustedProxy(http.Connection.RemoteIpAddress) && Guid.TryParse(http.Request.Headers["x-correlation-id"].FirstOrDefault(), out var id) && UuidV7.IsValid(id)
             ? CorrelationId.From(id)
             : CorrelationId.Generate();
         return new OperationContext(RequestId.Generate(), correlation, null, actor);

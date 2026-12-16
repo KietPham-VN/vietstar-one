@@ -61,8 +61,6 @@ public sealed record Receipt(ReceiptScope Scope, byte[] Fingerprint, TimeSpan Re
 /// <summary>Successful command receipts in the command's transaction (<c>command_idempotency</c>).</summary>
 public static class ReceiptStore
 {
-    public const int MaxCleanupBatch = 1000;
-
     /// <summary>
     /// Serializes duplicates with a transaction advisory lock, then returns the stored response when a live
     /// receipt with the same fingerprint exists. A different fingerprint is a conflict.
@@ -123,31 +121,6 @@ public static class ReceiptStore
         {
             throw new InvalidOperationException("a live receipt already exists");
         }
-    }
-
-    /// <summary>Deletes at most one bounded batch of expired receipts, skipping rows locked by others.</summary>
-    public static async Task<long> CleanupExpiredAsync(DatabaseSession session, int limit, CancellationToken cancellationToken)
-    {
-        if (limit is < 1 or > MaxCleanupBatch)
-        {
-            throw new ArgumentOutOfRangeException(nameof(limit), "cleanup batch must contain between one and 1000 receipts");
-        }
-        await using var command = session.Sql(
-            """
-            WITH expired AS (
-                SELECT caller_id, command, key_hash
-                FROM command_idempotency
-                WHERE expires_at <= statement_timestamp()
-                ORDER BY expires_at, caller_id, command, key_hash
-                LIMIT $1
-                FOR UPDATE SKIP LOCKED
-            )
-            DELETE FROM command_idempotency AS receipt USING expired
-            WHERE (receipt.caller_id, receipt.command, receipt.key_hash)
-                = (expired.caller_id, expired.command, expired.key_hash)
-            """);
-        command.Parameters.AddWithValue((long)limit);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task LockAsync(DatabaseSession session, ReceiptScope scope, CancellationToken cancellationToken)

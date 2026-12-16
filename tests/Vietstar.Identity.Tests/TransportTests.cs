@@ -202,11 +202,13 @@ public sealed class TransportTests
     }
 
     /// <summary>
-    /// Port of 213da57:crates/transport-grpc/src/detach.rs: a caller that goes away mid-command does not stop the unit of
-    /// work, because handlers run on the server's lifetime token (<c>Execution</c>), not the call's.
+    /// Handlers run on the call's own cancellation token, like the HTTP endpoints. A caller that goes away before the
+    /// commit rolls the command back: nothing is written, audited or queued. (The Rust release detached handlers from
+    /// the call because a dropped future could abandon an in-flight COMMIT or the work after it; here COMMIT takes no
+    /// token, and the work after it goes through the outbox or runs uncancelled.)
     /// </summary>
     [Fact]
-    public async Task A_dropped_request_still_finishes_its_handler()
+    public async Task A_dropped_request_rolls_back_its_uncommitted_command()
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
@@ -219,23 +221,26 @@ public sealed class TransportTests
         }
         using var leave = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var call = new RoleService.RoleServiceClient(grpc.Web).CreateRoleAsync(
-            new CreateRoleRequest { Name = "Detached", PermissionCodes = { Permissions.UsersRead.Code } }, grpc.Browser(h.Admin), cancellationToken: leave.Token);
+            new CreateRoleRequest { Name = "Abandoned", PermissionCodes = { Permissions.UsersRead.Code } }, grpc.Browser(h.Admin), cancellationToken: leave.Token);
+        const string Waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
         // The command is inside its transaction, waiting for the lock, when the browser navigates away.
-        while (await h.ScalarAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", Ct) == 0)
+        while (await h.ScalarAsync<long>(Waiting, Ct) == 0)
         {
             await Task.Delay(20, Ct);
         }
         await leave.CancelAsync();
         Assert.Equal(StatusCode.Cancelled, await CodeAsync(call));
-        await hold.CommitAsync(Ct);
-
+        // The server cancels the waiting statement itself, before the lock is released.
         var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Detached'", Ct) == 0 && DateTime.UtcNow < deadline)
+        while (await h.ScalarAsync<long>(Waiting, Ct) > 0 && DateTime.UtcNow < deadline)
         {
             await Task.Delay(50, Ct);
         }
-        Assert.Equal(1, await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Detached' AND deleted_at IS NULL", Ct));
-        Assert.Equal(1, await h.ScalarAsync<long>("SELECT count(*) FROM audit_records WHERE action = 'identity.role.created'", Ct));
+        Assert.Equal(0, await h.ScalarAsync<long>(Waiting, Ct));
+        await hold.CommitAsync(Ct);
+
+        Assert.Equal(0, await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Abandoned'", Ct));
+        Assert.Equal(0, await h.ScalarAsync<long>("SELECT count(*) FROM audit_records WHERE action = 'identity.role.created'", Ct));
     }
 
     [Fact]

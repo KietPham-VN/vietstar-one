@@ -170,6 +170,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** an IdP-initiated revocation leaves no audit trail. The identity schema is known outside its module, against "transport never touches persistence" in spirit; the host is not the transport.
 - **Recommendation:** move refresh bookkeeping behind an Identity-module API, and send revocation as a command (`RevokeOwnSession`-like with an IdP principal) so it is audited. Run reconcile linking through a maintenance command.
 - **Effort:** M. **Risk:** medium.
+- **Status:** Partly fixed by B6, PR #26: IdP-initiated revocation is the audited `EndRefusedSession` command (asserted in `Refresh_extends_a_session_and_its_failure_revokes`), and the refresh SQL moved from the Server host to the Identity module (`ProviderSessionStore`). Deferred to B5: `reconcile-keycloak` linking, which shares the outbox provisioner's code and belongs to the cutover tooling B5 retires. Accepted: `SetTemporaryPasswordAsync` is an operator action on the host after the audited recover/bootstrap command.
 
 ### SEC-03: Cloudflare tunnel token through Terraform variable, state and environment
 
@@ -210,6 +211,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** queries keep running after a client leaves or its deadline passes. The two transports behave differently. The protection it was ported for is already provided by the non-cancellable commit.
 - **Recommendation:** pass `context.CancellationToken` for queries. For commands, keep the non-cancellable commit and pass the caller's token, or document one rule for both transports.
 - **Effort:** S. **Risk:** low.
+- **Status:** Fixed by B6, PR #26: gRPC handlers use `ServerCallContext.CancellationToken`; `Execution` is removed. COMMIT still takes no token. `A_dropped_request_rolls_back_its_uncommitted_command` (Identity.Tests) shows an abandoned command leaves no row and no audit record.
 
 ### ARC-06: Custom session, cookie and CSRF layer
 
@@ -231,6 +233,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the same "create scope, `RequestContext.Set`, `ISender.Send`" sequence six times; the helpers listed above.
 - **Recommendation:** one internal helper per host for "send as this actor", one `ClientInfo` factory, one cookie reader, and one receipt cleanup in the Database project.
 - **Effort:** S. **Risk:** low.
+- **Status:** Mostly fixed by B6, PR #26: one `WebSecurity.Client` (was three `ClientInfo` builders), one `WebSecurity.CookieValues` (was two readers), one receipt cleanup (`OutboxOperations.CleanupExpiredReceiptsAsync`). Accepted trade-off: the per-host "send as actor" helper is not added; each remaining copy is three lines and a helper would only wrap Mediator.
 
 ### ARC-08: Custom settings reader instead of the configuration system
 
@@ -384,6 +387,8 @@ Verified. **Recommendation:** delete. **Effort:** S.
 
 `WebsiteEndpoints.cs:256-259` and `MediaEndpoints.cs:38-41,73-78` turn any exception into a 503 with no log. `WorkerServices.cs:53-56` and `MediaSweep.cs:207-210` log only the exception type. A non-database exception in `OutboxWorker.RunAsync` (`:156-171`) ends the hosted service; the .NET default then stops the host and the container restarts. Verified. **Recommendation:** log with the exception, keep the response codes. **Effort:** S.
 
+- **Status:** Fixed by B6, PR #26: the 503 paths, housekeeping and the media sweep log the exception. Accepted: an unexpected non-database exception still ends `OutboxWorker`; the host logs it and the container restarts.
+
 ### ARC-12: Project fragmentation
 
 - `Vietstar.Hosting` is 2 files and about 90 lines, yet it gives Worker and Admin the ASP.NET Core framework reference.
@@ -396,9 +401,13 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 `IReceiptCodec<>` has one open-generic implementation, resolved through `IServiceProvider` inside the behavior (`CommandTransactionBehavior.cs:92`). `IRequestContext` has one implementation, and the hosts resolve the concrete type anyway. Verified. **Recommendation:** inline the codec and keep `IRequestContext` only if tests need the seam. **Effort:** S.
 
+- **Status:** Fixed by B6, PR #26: `IReceiptCodec<>` is replaced by `ReceiptJson.Encode/Decode` (same options and bytes). `IRequestContext` stays: the pipeline and handlers depend on it.
+
 ### ARC-14: Silent truncation
 
 `src/Vietstar.Identity/Views/IdentityViews.cs:86,117,141` cap lists with `LIMIT 500`, and `SessionStore.cs:76` with `LIMIT 100`, without telling the caller. Verified. **Recommendation:** cursor-page them like users and products, or return a "truncated" flag. **Effort:** S.
+
+- **Status:** Deferred with justification (B6): fixing it needs a contract field or cursor and UI work; the bounds (500 roles, 500 grants or assignments per user, 100 live sessions per user) are far above realistic sizes.
 
 ### ARC-15: Process-wide state
 
@@ -407,6 +416,8 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 - `KeycloakAdminClient.cs:191` reads its token outside the lock, so a torn read is possible. Suspected.
 
 **Recommendation:** use instance fields, prune expired entries, and read the token under the lock. **Effort:** S.
+
+- **Status:** Fixed by B6, PR #26: admission limits are per middleware instance (`Abandoned_handlers_count_against_the_limit` checks both), expired refresh blocks are pruned, and the admin token and its expiry are one immutable value.
 
 ### ARC-16: Deprecated RPCs kept for wire compatibility
 
@@ -421,6 +432,8 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 ### SEC-05: Client-chosen correlation ID in audit
 
 `src/Vietstar.Transport.Grpc/CallerAuthenticator.cs:186-189` takes `x-correlation-id` from the client and writes it into audit records. It is length- and format-checked, but an attacker can choose it. Verified. **Recommendation:** accept it only from trusted proxies, or store it separately from the server-generated ID. **Effort:** S.
+
+- **Status:** Fixed by B6, PR #26: `x-correlation-id` is accepted only when a trusted proxy is the direct peer; otherwise the server generates it. No client or proxy sends it today.
 
 ### SEC-06: Custom Data Protection key wrapping
 
