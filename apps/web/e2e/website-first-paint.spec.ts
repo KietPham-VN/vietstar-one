@@ -27,6 +27,9 @@ const SCRIPTS = /\/(main|polyfills|chunk)-[\w-]+\.js$/
 
 /** Opens `path` as the server sent it: the application never starts. */
 async function openServerDocument(page: Page, path: string) {
+  // Leave the previous page first. An application still loading lazy chunks would see them blocked, take them for a
+  // stale build (reloadOnStaleChunk) and reload its own address, aborting the navigation below.
+  await page.goto('about:blank')
   await page.route(SCRIPTS, (route) => route.abort())
   await page.goto(path)
   await expect(page.locator('vs-root main'), 'the server renders the page').toHaveCount(1)
@@ -127,6 +130,28 @@ test.describe('website first paint', { tag: '@website' }, () => {
       })
     }
   }
+
+  test('the closed mobile navigation stays hidden while the application starts', async ({ page }) => {
+    await page.setViewportSize(VIEWPORTS.mobile)
+    // Records every state of the panel's class, from the first byte to the end of hydration.
+    await page.addInitScript(() => {
+      const record = { states: [] as boolean[] }
+      ;(window as unknown as { panel: typeof record }).panel = record
+      new MutationObserver(() => {
+        const panel = document.getElementById('site-navigation-panel')
+        if (panel) record.states.push(panel.classList.contains('hidden'))
+      }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
+    })
+    for (const { path } of PAGES) {
+      await page.goto(path)
+      await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Menu điều hướng' })).toHaveAttribute('aria-expanded', 'false')
+      await page.evaluate(() => document.fonts.ready)
+      const states = await page.evaluate(() => (window as unknown as { panel: { states: boolean[] } }).panel.states)
+      expect(states.length, path).toBeGreaterThan(0)
+      expect(states.every(Boolean), `${path}: the panel lost its hidden class during start-up`).toBe(true)
+    }
+  })
 
   test('hydration keeps the server content: the page is never emptied or re-created', async ({ page }) => {
     // Remembers the first <main> the parser creates and whether the root was
