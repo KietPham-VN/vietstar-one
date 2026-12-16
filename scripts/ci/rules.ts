@@ -110,7 +110,7 @@ export const RULES: Rule[] = [
   },
   {
     category: 'dotnet-dependencies',
-    patterns: ['Directory.Packages.props', '**/packages.lock.json', 'global.json', '.config/dotnet-tools.json'],
+    patterns: ['Directory.Packages.props', '**/packages.lock.json', 'global.json', 'nuget.config', '.config/dotnet-tools.json'],
     jobs: ['architecture', 'dotnet', 'supply-chain', ...IMAGES],
     why: 'the NuGet dependency graph and the SDK change every .NET build, the advisory check and the backend image',
   },
