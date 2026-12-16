@@ -17,7 +17,7 @@ const BANNED_LIBRARIES = [
 const restricted = (...extra) => ['error', { patterns: [...BANNED_LIBRARIES, ...extra] }]
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'out-tsc/**', '.angular/**', 'e2e/screenshots/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['dist/**', 'out-tsc/**', '.angular/**', 'e2e/screenshots/**', 'test-results/**', 'playwright-report/**', 'coverage/**'] },
   {
     files: ['**/*.ts'],
     extends: [
