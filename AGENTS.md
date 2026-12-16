@@ -46,6 +46,10 @@
 - Docker Desktop groups each environment's containers by `com.docker.compose.project` (`docs/infrastructure/docker-desktop-groups.md`): set it only through the environment's `container_labels`, never add another `com.docker.compose.*` label (Compose would adopt the containers), never run Compose with those project names, and never change the labels of volumes or networks (Terraform would replace them).
 - Extract shared code only for shared behaviour: helpers that merely share a name stay separate. Operator scripts dot-source `infra/scripts/lib/`; container images are pinned once in `infra/config/images.json` and the `docker/*.Dockerfile` base images by digest, run as non-root and are scanned with Grype.
 
+## Optional agent skills and tools
+
+- `docs/infrastructure/agent-workflow.md` says when to use optional skills, plugins and tools (Graphify, documentation lookup, .NET and Angular skills, the C# language server, Playwright, debugging, TDD, verification, simplification) and how they rank below these rules. None is required; skills never override this file.
+
 ## Graphify (optional local code graph)
 
 - Graphify is an optional developer aid for navigating the code: `task graph:build`, `task graph:update`, `task graph:status`, `task graph:query -- "<question>"`, `task graph:impact -- <symbol>`. It extracts from source locally (AST only, `--code-only`); nothing is sent to an LLM or any external service.
