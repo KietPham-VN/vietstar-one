@@ -95,7 +95,10 @@
             "tsConfig": "tsconfig.spec.json",
             "runner": "vitest",
             "buildTarget": "::development",
-            "setupFiles": ["src/testing/setup.ts"]
+            "setupFiles": ["src/testing/setup.ts"],
+            "coverageInclude": ["src/**/*.ts"],
+            "coverageExclude": ["src/**/*.spec.ts", "src/testing/**"],
+            "coverageReporters": ["text-summary", "json-summary", "cobertura", "html"]
           }
         }
       }

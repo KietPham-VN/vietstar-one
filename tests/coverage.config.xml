@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Code coverage settings for every .NET test project (Microsoft.Testing.Extensions.CodeCoverage,
+  https://github.com/microsoft/codecoverage/blob/main/docs/configuration.md), passed as
+  coverage-settings by the dotnet CI job and task coverage:dotnet (docs/infrastructure/ci-pipeline.md).
+  Only the product assemblies are measured; the test projects and the shared test support are not.
+  Only generated code is excluded: build output under obj (the Protobuf and gRPC services generated
+  from contracts/proto), and the EF Core migration designer files and model snapshot. Generated
+  Protobuf, gRPC and Mediator members also carry GeneratedCode or DebuggerNonUserCode, which the
+  built-in exclusions skip. Hand-written code, migrations included, is never excluded here.
+-->
+<Configuration>
+  <Format>cobertura</Format>
+  <CodeCoverage>
+    <ModulePaths>
+      <Include>
+        <ModulePath>.*[\\/]Vietstar\.[^\\/]+\.(dll|exe)$</ModulePath>
+        <!-- The hosts set their own assembly names (src/Vietstar.Server, Worker and Admin). -->
+        <ModulePath>.*[\\/]vietstar-(server|worker|admin)\.(dll|exe)$</ModulePath>
+      </Include>
+      <Exclude>
+        <ModulePath>.*[\\/]Vietstar\.[^\\/]+\.Tests\.(dll|exe)$</ModulePath>
+        <ModulePath>.*[\\/]Vietstar\.TestSupport\.dll$</ModulePath>
+      </Exclude>
+    </ModulePaths>
+    <Sources>
+      <Exclude>
+        <Source>.*[\\/]obj[\\/].*</Source>
+        <Source>.*\.Designer\.cs$</Source>
+        <Source>.*ModelSnapshot\.cs$</Source>
+      </Exclude>
+    </Sources>
+  </CodeCoverage>
+</Configuration>

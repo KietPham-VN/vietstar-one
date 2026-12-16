@@ -218,6 +218,20 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
+  coverage:dotnet:
+    desc: .NET code coverage as the CI dotnet job - every test project with coverage (tests/coverage.config.xml), merged per assembly into artifacts/coverage/dotnet/report (index.html, Cobertura.xml, Summary.json). Needs VIETSTAR_TEST_DATABASE_URL (a disposable PostgreSQL) and Docker (the Garage and Keycloak test containers)
+    preconditions:
+      - sh: test -n "$VIETSTAR_TEST_DATABASE_URL"
+        msg: "Set VIETSTAR_TEST_DATABASE_URL to a disposable PostgreSQL server (docs/infrastructure/ci-pipeline.md, Code coverage)."
+    cmds:
+      - rm -rf artifacts/coverage/dotnet
+      - dotnet build Vietstar.slnx -c Release
+      # The glob yields tests\<project> on Windows and tests/<project> elsewhere.
+      - for dir in tests/Vietstar.*.Tests; do name=${dir#tests?}; dotnet test --project "$dir" -c Release --no-build --coverage --coverage-settings tests/coverage.config.xml --coverage-output-format cobertura --results-directory artifacts/coverage/dotnet/projects --coverage-output "$name.cobertura.xml" || exit 1; done
+      - dotnet tool restore
+      - dotnet tool run reportgenerator -reports:"artifacts/coverage/dotnet/projects/*.cobertura.xml" -targetdir:artifacts/coverage/dotnet/report -reporttypes:"Cobertura;HtmlInline;JsonSummary"
+      - bun scripts/ci/coverage.ts dotnet artifacts/coverage/dotnet/report/Summary.json
+
   test:scripts:
     desc: Test the operator scripts that need no running stack (every script parses, owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, the shared backup and PostgreSQL helpers against a fake docker, developer setup checks, Doppler secrets sync against a fake CLI; needs age and terraform)
     cmds:
