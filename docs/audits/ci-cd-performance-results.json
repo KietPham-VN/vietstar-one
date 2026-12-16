@@ -1,0 +1,389 @@
+{
+  "generated": "2026-12-16T18:30Z",
+  "repository": "KietPham-VN/vietstar-one",
+  "baseline": "ci-cd-performance-baseline.json (unchanged)",
+  "note": "Measurements after the approved batches were merged. All samples are from one afternoon and are small; treat every figure as preliminary. No percentile is given for samples under five.",
+  "pull_requests": {
+    "51": {
+      "batches": [
+        1,
+        5
+      ],
+      "merge_commit": "4e7f234",
+      "state": "merged"
+    },
+    "52": {
+      "batches": [
+        2
+      ],
+      "merge_commit": "a7318b9",
+      "state": "merged"
+    },
+    "53": {
+      "batches": [
+        3
+      ],
+      "merge_commit": "70f70b0",
+      "state": "merged"
+    },
+    "54": {
+      "batches": [
+        4
+      ],
+      "state": "closed without merging"
+    }
+  },
+  "main_ci_runs": [
+    {
+      "run": 49861036924,
+      "revision": "4e7f234",
+      "batches_in_effect": [
+        1,
+        5
+      ],
+      "attempt": 1,
+      "wall_minutes": 6.3,
+      "start_delay_seconds": 2,
+      "runner_minutes": 26.2,
+      "images_backend_seconds": 113,
+      "web_e2e_seconds": 225,
+      "blue_green_seconds": 231
+    },
+    {
+      "run": 49862877847,
+      "revision": "a7318b9",
+      "batches_in_effect": [
+        1,
+        2,
+        5
+      ],
+      "attempt": 1,
+      "wall_minutes": 5.2,
+      "start_delay_seconds": 2,
+      "runner_minutes": 26.0,
+      "images_backend_seconds": 67,
+      "web_e2e_seconds": 203,
+      "blue_green_seconds": 216
+    },
+    {
+      "run": 49866500787,
+      "revision": "ca8cc85",
+      "batches_in_effect": [
+        1,
+        2,
+        5
+      ],
+      "attempt": 2,
+      "first_attempt": "failed: Maven Central HTTP 429 in the Keycloak image build",
+      "wall_minutes_of_the_rerun": 5.8,
+      "images_backend_seconds": 61,
+      "web_e2e_seconds": 195,
+      "blue_green_seconds": 256
+    },
+    {
+      "run": 49868041123,
+      "revision": "70f70b0",
+      "batches_in_effect": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "attempt": 2,
+      "first_attempt": "failed: Maven Central HTTP 429 in the Keycloak image build",
+      "wall_minutes_of_the_rerun": 5.5,
+      "images_backend_seconds": 65,
+      "web_e2e_seconds": 190,
+      "blue_green_seconds": 233
+    }
+  ],
+  "pull_request_ci_runs": [
+    {
+      "run": 49861190080,
+      "pull_request": 52,
+      "batches_in_effect": [
+        1,
+        2,
+        5
+      ],
+      "wall_minutes": 6.3,
+      "runner_minutes": 27.6,
+      "note": "four full runs at once",
+      "images_backend_seconds": 89,
+      "images_backend_build_step_seconds": 63,
+      "web_e2e_seconds": 235
+    },
+    {
+      "run": 49861202194,
+      "pull_request": 53,
+      "batches_in_effect": [
+        1,
+        3,
+        5
+      ],
+      "attempt": 2,
+      "first_attempt": "failed: HTTP 502 from github.com while the scan action downloaded Grype",
+      "web_e2e_seconds": 199,
+      "prepare_step_seconds": 69
+    },
+    {
+      "run": 49863112534,
+      "pull_request": 53,
+      "batches_in_effect": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "attempt": 2,
+      "first_attempt": "failed: Terraform provider checksum download from github.com timed out",
+      "start_delay_seconds": 314,
+      "start_delay_cause": "waited for the superseded run of the same pull request to finish cancelling",
+      "images_backend_seconds": 70,
+      "web_e2e_seconds": 167,
+      "prepare_step_seconds": 54
+    },
+    {
+      "run": 49866612410,
+      "pull_request": 53,
+      "batches_in_effect": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "wall_minutes": 5.7,
+      "runner_minutes": 28.2,
+      "note": "three full runs at once; includes blue-green",
+      "images_backend_seconds": 71,
+      "web_e2e_seconds": 194,
+      "prepare_step_seconds": 74
+    }
+  ],
+  "images_backend_job_seconds": {
+    "before_p50": 102,
+    "before_n": 29,
+    "after_first_attempts": [
+      89,
+      67,
+      70,
+      71
+    ],
+    "after_first_attempts_median": 71,
+    "after_first_attempts_n": 4,
+    "after_rerun_jobs": [
+      61,
+      65
+    ],
+    "median_with_rerun_jobs": 68,
+    "build_step_after": [
+      63,
+      44,
+      41,
+      41
+    ]
+  },
+  "web_e2e_job_seconds": {
+    "before_p50": 212,
+    "before_n": 29,
+    "same_day_without_batch_3": [
+      225,
+      235,
+      203,
+      195
+    ],
+    "steps_before_seconds": "load with Chromium install 28 to 56, then stack start 45 to 46",
+    "prepare_step_after_seconds": [
+      69,
+      54,
+      74,
+      56
+    ],
+    "after_first_attempts": [
+      199,
+      167,
+      194
+    ],
+    "after_first_attempts_median": 194,
+    "after_first_attempts_n": 3,
+    "after_rerun_jobs": [
+      190
+    ],
+    "median_with_rerun_jobs": 192
+  },
+  "release_runs": [
+    {
+      "run": 49862379994,
+      "revision": "4e7f234",
+      "batches_in_effect": [
+        1,
+        5
+      ],
+      "wall_minutes": 4.4,
+      "runner_minutes": 8.7,
+      "backend_job_seconds": 253,
+      "backend_build_step_seconds": 142
+    },
+    {
+      "run": 49863975490,
+      "revision": "a7318b9",
+      "batches_in_effect": [
+        1,
+        2,
+        5
+      ],
+      "wall_minutes": 2.5,
+      "runner_minutes": 6.6,
+      "backend_job_seconds": 135,
+      "backend_build_step_seconds": 49
+    },
+    {
+      "run": 49868878176,
+      "revision": "ca8cc85",
+      "listed_by_github_under": "70f70b0",
+      "batches_in_effect": [
+        1,
+        2,
+        5
+      ],
+      "wall_minutes": 3.0,
+      "runner_minutes": 8.3,
+      "backend_job_seconds": 162,
+      "backend_build_step_seconds": 58,
+      "note": "web and Keycloak layer caches missed: the commit changed their inputs"
+    },
+    {
+      "run": 49870335269,
+      "revision": "70f70b0",
+      "batches_in_effect": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "wall_minutes": 2.6,
+      "runner_minutes": 6.7,
+      "backend_job_seconds": 140,
+      "backend_build_step_seconds": 43
+    }
+  ],
+  "release_wall_minutes": {
+    "before_p50": 3.9,
+    "before_n": 15,
+    "after": [
+      2.5,
+      3.0,
+      2.6
+    ],
+    "after_median": 2.6,
+    "after_n": 3
+  },
+  "push_to_published_minutes": {
+    "before_p50": 10.1,
+    "before_n": 13,
+    "after": [
+      7.8
+    ],
+    "after_n": 1,
+    "note": "a7318b9 only; the other two commits needed a CI rerun after an external failure (70f70b0: 13.2 min including the rerun)"
+  },
+  "main_start_delay": {
+    "before": "5 of 15 runs waited 261 to 323 s",
+    "after_seconds": [
+      2,
+      2,
+      3
+    ],
+    "after_n": 3,
+    "limitation": "no two pushes to main overlapped in this window, so two runs side by side on main were not observed"
+  },
+  "release_checks": [
+    {
+      "case": "run named after the published revision",
+      "evidence": "runs 49862379994, 49863975490, 49868878176, 49870335269"
+    },
+    {
+      "case": "GitHub lists the run under a newer commit",
+      "evidence": "run 49868878176 is named Release ca8cc85... and listed under 70f70b0"
+    },
+    {
+      "case": "failed CI publishes nothing",
+      "evidence": "release runs 49867557268 and 49869101630 were skipped after the failed first CI attempts"
+    },
+    {
+      "case": "second release of a published commit",
+      "evidence": "manual run 49871310669 for a7318b9: 0.5 min, nothing built or pushed, release.json reused=true with the digest of run 49863975490, tag unchanged"
+    }
+  ],
+  "grype_database_cache_trial": {
+    "pull_request": 54,
+    "outcome": "not merged",
+    "scan_step_seconds": {
+      "no_cache_same_hour_run_49866612410": [
+        67,
+        45,
+        52
+      ],
+      "miss_run_49861214716": [
+        81,
+        89,
+        82
+      ],
+      "hit_run_49866577668": [
+        34,
+        38,
+        47
+      ]
+    },
+    "backend_breakdown": {
+      "miss": "download 6.6 s, install 53 s, save of 545 MB about 9 s",
+      "hit": "restore 19 s, update check under 1 s (already up to date)"
+    },
+    "cache_entry_bytes": 571878870,
+    "database": "v6.1.10 built 2026-12-16T06:19:50Z; rebuilt daily",
+    "not_measured": "an entry older than the current database: the key is fixed and an entry cannot be overwritten, so main would restore the old database and download the new one on every run from the second day (read in the action's source at the pinned commit)",
+    "cleanup": "the trial's one cache entry (refs/pull/54/merge) was deleted"
+  },
+  "cache_storage": {
+    "before_bytes": 10272697429,
+    "before_entries": 228,
+    "after_bytes": 10385538651,
+    "after_entries": 235,
+    "measured": "2026-12-16T18:23Z",
+    "note": "not lower yet: three backend restore-layer blobs of about 575 MB each remain on main until GitHub evicts them; no entry was deleted for this"
+  },
+  "runner_minutes": {
+    "before_full_with_blue_green": [
+      27.2,
+      28.1
+    ],
+    "after_full_with_blue_green": [
+      26.0,
+      28.2
+    ],
+    "note": "no measurable change in this sample"
+  },
+  "external_failures_during_the_window": [
+    "HTTP 502 from github.com downloading Grype (run 49861202194)",
+    "timeout downloading a Terraform provider checksum from github.com (run 49863112534)",
+    "HTTP 429 from Maven Central in the Keycloak image build (runs 49866500787 and 49868041123)"
+  ],
+  "local_deploy_hook": {
+    "file": ".git/hooks/demo-autodeploy.ps1 on the owner's machine (not in the repository)",
+    "tests": ".git/hooks/demo-autodeploy.tests.ps1: 21 pass",
+    "original_kept_as": "demo-autodeploy.ps1.orig"
+  },
+  "method": "Medians use first attempts, as the plan requires. Runs 49866500787 and 49868041123 failed their first attempt on an external download, which cancelled their image jobs; the rerun executed those jobs and their dependents in full. Those executions are listed separately.",
+  "main_ci_wall_minutes": {
+    "before": "7.1 (n=1, the only full main run with blue-green in the baseline); the audit's 'about 6.3' was derived from the critical path",
+    "same_day_before_batch_2": 6.3,
+    "after_first_attempt": [
+      5.2
+    ],
+    "after_first_attempt_n": 1,
+    "after_reruns": [
+      5.8,
+      5.5
+    ]
+  }
+}

@@ -1,7 +1,9 @@
 # CI/CD performance audit
 
-Audit of the Vietstar One CI, release and deployment path as it stood on 2026-12-16 at `80e7d88`. Nothing in the
-pipeline was changed. The findings are in [ci-cd-performance-findings.md](ci-cd-performance-findings.md), the proposed
+Audit of the Vietstar One CI, release and deployment path as it stood on 2026-12-16 at `80e7d88`. The audit changed
+nothing in the pipeline. The owner then approved the batches; what was implemented and what it measured is in
+[Implementation results](#implementation-results) at the end, and the sections before it are the audit as written.
+The findings are in [ci-cd-performance-findings.md](ci-cd-performance-findings.md), the proposed
 batches in [ci-cd-optimization-plan.md](ci-cd-optimization-plan.md) and the numbers in
 [ci-cd-performance-baseline.json](ci-cd-performance-baseline.json).
 
@@ -332,3 +334,153 @@ Details, acceptance criteria and rollback are in the [plan](ci-cd-optimization-p
   steps.
 - A batch that does not show its saving is reverted with `git revert`. No batch changes state outside the repository
   except cache entries, which expire by themselves.
+
+## Implementation results
+
+Implemented on 2026-12-16 after the owner's approval. The numbers are in
+[ci-cd-performance-results.json](ci-cd-performance-results.json) with run ids and revisions; the baseline file is
+unchanged. **Every figure here is preliminary**: all runs are from one afternoon, samples are of one to five runs, and
+several ran while two or three other full runs competed for the account's 20 runners.
+
+### Status of each batch
+
+| Batch | Pull request | Status | Measured |
+|---|---|---|---|
+| 1. One CI run for each commit on `main` (F-01, F-10) | [#51](https://github.com/KietPham-VN/vietstar-one/pull/51) | Retained | Start delay 2 to 3 s on three `main` runs. Two runs side by side on `main` were not observed: no two pushes overlapped |
+| 5. Release run name, tag guard, deploy hook (F-05, F-06) | [#51](https://github.com/KietPham-VN/vietstar-one/pull/51), hook on the owner's machine | Retained | Four releases named after their revision; a second release of a published commit pushed nothing |
+| 2. Backend image without the layer cache (F-02) | [#52](https://github.com/KietPham-VN/vietstar-one/pull/52) | Retained | CI backend image job 102 s to 71 s; release 3.9 min to 2.6 min |
+| 3. Chromium installs while the stack starts (F-03) | [#53](https://github.com/KietPham-VN/vietstar-one/pull/53) | Retained | Browser job 212 s to 194 s, less than estimated |
+| 4. Grype database cache (F-04) | [#54](https://github.com/KietPham-VN/vietstar-one/pull/54) | Not merged | A hit saves about 15 s, a miss costs about 30 s; a stale entry on `main` would cost time on every run |
+
+### Before and after, measured
+
+| Metric | Before | After measured | Improvement | Sample size (after) |
+|---|---|---|---|---|
+| Full pull request CI (no blue-green) | 5.8 min | not observed | n/a | 0 |
+| Its critical path: backend image job, then browser job | 102 s + 212 s | 71 s + 194 s | 49 s (16%) | 4 and 3 first attempts |
+| Pull request CI with blue-green | 6.1 min | 5.7 min | not conclusive | 1, with two other full runs at once |
+| `main` CI, with blue-green | 7.1 min (n=1); 6.3 min on `4e7f234`, the last run before batch 2 | 5.2 min | about 1 min against the same day's run; not conclusive | 1 first attempt (reruns of two more took 5.5 and 5.8 min) |
+| `main` wait before start | 261 to 323 s for 5 of 15 runs | 2 to 3 s | no overlap occurred to test it | 3 |
+| Backend image job in CI | 102 s | 71 s | 31 s (30%) | 4 first attempts (68 s with 2 rerun jobs) |
+| Browser job | 212 s | 194 s | 18 s (8%) | 3 first attempts (192 s with 1 rerun job) |
+| Release publication | 3.9 min | 2.6 min | 1.3 min (33%) | 3 |
+| Backend job of the release | 219 s | 140 s | 79 s (36%) | 3 |
+| Push to published images | 10.1 min | 7.8 min | 2.3 min (23%) | 1 |
+| Runner-minutes, full run with blue-green | 27.2 to 28.1 | 26.0 to 28.2 | none measurable | 2 |
+| Cache storage | 10.27 GB, 228 entries | 10.39 GB, 235 entries | none yet | 1 |
+
+"Before" values are the baseline medians unless the row says otherwise. Savings are not added up: the pull request
+figure follows the critical path.
+
+The plan compares first attempts only. Two `main` runs failed their first attempt on an external download, which
+cancelled their image jobs; the rerun executed those jobs and the jobs after them in full. The table's medians use
+first attempts, and name the value with the rerun jobs beside it. The baseline's 6.3 minutes for `main` was derived
+from the critical path; the only full `main` run with blue-green in the baseline took 7.1 minutes.
+
+What missed its estimate, and why:
+
+- **Full pull request CI** (target 4.6 to 4.9 min). No full pull request without blue-green ran after the last merge,
+  so the target is neither met nor missed. The critical path's two jobs are 49 s shorter, which predicts about
+  5.0 min.
+- **Browser job** (estimate 30 to 40 s, measured 18 s). The install and the stack start now compete for the runner's
+  four CPUs, and the Chromium install varied from 28 to 56 s between runs. The combined step took 54 to 74 s where the
+  two steps took 74 to 101 s.
+- **`main` CI** gains less than a pull request because its critical path ends in the blue-green job (216 to 256 s),
+  which batch 3 does not touch.
+- **Runner-minutes** (target 20 to 21.5 for a full run). No change is visible in two runs.
+- **Cache storage** is not lower yet. Three backend restore-layer blobs of about 575 MB each remain on `main` until
+  GitHub evicts them; no entry was deleted to speed that up.
+
+### Grype database cache trial
+
+Measured on [#54](https://github.com/KietPham-VN/vietstar-one/pull/54), scan step of the three images:
+
+| Case | Scan step | Backend scan in detail |
+|---|---|---|
+| No cache, same hour | 45 to 67 s | download 6 to 7 s, install about 50 s |
+| Cache miss | 81 to 89 s | the same, then a 545 MB cache save |
+| Cache hit | 34 to 47 s | restore 19 s; `grype db update` answers "already up to date" |
+
+The pinned action (v7.4.3) has the input and runs `grype db update` after every restore, so freshness was not at
+risk. It was not kept because the cache key is fixed (`grype-db-<grype version>`) and a cache entry cannot be
+overwritten. The database is rebuilt daily, so from the second day the entry on `main` would be old, and every scan
+there would restore it and then download and install the new one. That case is read from the action's source, not
+measured. A hit also saves nothing on a pull request's time to green, because the scan is not on its critical path.
+The trial's one cache entry was deleted.
+
+### Pipeline as implemented
+
+```mermaid
+flowchart LR
+    push[Push to main] --> ci["CI run of this commit<br/>group ci-(commit)"]
+    pr[Pull request] --> cipr["CI run<br/>group ci-(pull request), newer cancels older"]
+    ci --> images["images<br/>backend: no layer cache<br/>web, keycloak: layer cache"]
+    images --> e2e["web-e2e<br/>Chromium installs while the stack starts"]
+    images --> scan[image-scan]
+    images --> bg[blue-green]
+    e2e --> status[CI status]
+    scan --> status
+    bg --> status
+    status -->|success on main| rel["Release (commit)<br/>group release-(commit)"]
+    rel --> guard{"sha-(commit) tag<br/>published?"}
+    guard -->|no| build[Build, scan, push, record]
+    guard -->|yes| reuse[Record the published digest]
+    build --> record[release.json per image]
+    reuse --> record
+    record -.->|owner pulls main| hook["Local hook: finds 'Release (commit)',<br/>checks ancestry and digests"]
+    hook -.-> deploy["task demo:deploy<br/>(one at a time)"]
+```
+
+### Release-ordering guarantees
+
+- **CI.** Each commit on `main` has its own concurrency group, so runs of different commits neither wait for nor
+  cancel each other. Two runs of the same commit (a manual run next to the push run) share a group and run one after
+  the other. A failed, cancelled or unexpectedly skipped job still fails `CI status`; that logic is unchanged.
+- **CI runs share nothing mutable.** Each job has its own runner. The blue-green and candidate stacks use containers,
+  ports and Terraform state under the runner's temporary directory. CI jobs pull public images and read the
+  release's layer cache; none writes to a registry or to that cache, and none reaches DEV or DEMO.
+- **Release.** A release publishes the commit whose CI run triggered it, is named after it, and checks out, labels,
+  tags and records that verified revision. The workflow itself and its action pins are the ones on `main` when the
+  run starts, as for every `workflow_run`: a release of an older commit runs with the current release workflow. One
+  commit is never published by two runs at once.
+- **Tags.** Only `sha-<commit>` tags exist. There is no tag that moves, so a release that finishes late cannot move
+  one. A commit tag that is already published is not rebuilt or pushed again unless a manual run asks for `rebuild`.
+- **Layer cache.** Releases of different commits may write the web and Keycloak layer caches at the same time. The
+  cache only skips work; it does not decide what is built.
+- **Deployment.** DEMO is deployed from the owner's machine only: by hand, or by the local hook after a pull of
+  `main`. The deploy script's lock file and the hook's mutex keep it to one deployment at a time. The hook deploys a
+  commit only when all of these hold, and checks the first three again right before deploying:
+  - the shell targets the default DEMO instance;
+  - DEMO's current release is a published commit that the candidate contains (Git ancestry, not dates or SHA order);
+  - the candidate was not deployed before and then rolled back;
+  - a successful run named `Release <commit>` holds the three release records, each naming that commit;
+  - each commit tag still resolves to the digest its record names.
+- **Rollback.** `task demo:rollback` and `task demo:deploy` run by hand are not restricted by any of this. After a
+  rollback the hook does not redeploy the release that was rolled back; a later commit is deployed as usual.
+
+### Regression tests
+
+| What | Where | Result |
+|---|---|---|
+| Concurrency groups; release run name; verified revision used for checkout, labels and tags; no moving tag; tag guard; backend layer cache off; Chromium overlap order | `scripts/ci/workflow.test.ts` (`task test:ci`) | pass, in CI |
+| Deploy hook: 21 cases, among them two and three rapid commits, an older release finishing after a newer one, a candidate that became stale during the check, a second run for one revision, failed and cancelled CI, a failed release, a run listed under another commit, a record or tag that does not match, both rollback cases, a local build on DEMO, another DEMO instance | `.git/hooks/demo-autodeploy.tests.ps1` on the owner's machine, against a throwaway repository with fake `gh`, `task` and `docker` | 21 pass |
+| Second release of a published commit, on GitHub | manual run 49871310669 for `a7318b9` | nothing built or pushed; same digest recorded with `reused: true` |
+| Run listed under a newer commit than it publishes, on GitHub | run 49868878176, named `Release ca8cc85…`, listed under `70f70b0` | name correct |
+| Failed CI publishes nothing, on GitHub | release runs 49867557268 and 49869101630 | skipped |
+
+The hook and its tests are local files, not in the repository. The hook as it was is kept beside it as
+`demo-autodeploy.ps1.orig`. Its dry run against the real deploy history reported "DEMO already runs 2e9a638" and
+deployed nothing. DEMO and DEV were not touched.
+
+### Remaining limits
+
+- Two `main` runs side by side have not been observed yet. The next two merges within five minutes of each other
+  show it: both runs should start within seconds.
+- The five `main` commits whose runs were cancelled before the change (`ecbaf4a`, `7ef45b8`, `7d562af`, `0007fc7`,
+  `877f266`) were left as they are: no CI rerun and no release.
+- A superseded pull request run can take minutes to finish cancelling, and the next run of that pull request waits
+  for it (314 s once, run 49863112534). This is the pull request group working as before.
+- Four first attempts failed on downloads from outside the pipeline (GitHub release downloads twice, Maven Central
+  twice) and passed when rerun. They are unrelated to these changes but cost more time than the changes save when
+  they happen.
+- Collect at least five first-attempt runs of each kind from normal work before quoting these figures as medians.
