@@ -29,6 +29,11 @@ Deploying a locally built `<repo>:local-<commit>` to DEMO needs the owner's appr
    starts. It first confirms two things:
    - the commit is on `main`;
    - a successful CI push run exists for that SHA.
+
+   The run is named `Release <full commit>`. GitHub lists it under the head
+   of `main` at the time it starts, which can be a newer commit: the name,
+   the tag and `release.json` say which commit was published, the listed
+   commit does not.
 3. It builds each image in its own matrix job. Grype scans it before
    anything is pushed: a fixable high or critical vulnerability fails the
    backend and web images, a fixable critical one the Keycloak image (its
@@ -41,11 +46,18 @@ Deploying a locally built `<repo>:local-<commit>` to DEMO needs the owner's appr
    release record and the SBOM as the run artifact `release-<sha>-<image>`
    (kept 90 days).
 
-To republish a verified commit, run the workflow manually (**Run workflow**)
-with its full SHA.
+A commit tag is written once. Each image job first looks for its
+`sha-<full commit>` tag. If it is published, the job builds and pushes
+nothing and records the published digest in `release.json` with
+`"reused": true`; any registry answer other than "not found" fails the job.
+A second run for a commit (CI run again, or a manual run) therefore completes
+a partly published release and changes nothing else. To replace a published
+tag on purpose, run the workflow manually (**Run workflow**) with the full SHA
+and **rebuild** ticked.
 
-There is no `latest` tag. DEMO records and deploys the digests. Tags are
-immutable by convention: a tag is never pushed twice for different content.
+There is no `latest` tag or any other tag that moves: releases of different
+commits can finish in any order without affecting each other. DEMO records
+and deploys the digests.
 
 ## Building locally
 

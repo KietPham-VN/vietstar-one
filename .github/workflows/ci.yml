@@ -15,11 +15,14 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request supersedes the older run. Runs on main
-# are never cancelled: every commit on main gets its own verdict, which the
-# release workflow requires before it publishes that commit.
+# A newer push to the same pull request supersedes the older run. Every other
+# run has a group of its own, by commit: GitHub keeps only one pending run per
+# group and cancels the older one, so a group per branch made merges wait for
+# each other and left commits on main without a verdict. Each commit on main
+# gets its own verdict, which the release workflow requires before it
+# publishes that commit; nothing here touches a shared environment.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -267,8 +270,8 @@ jobs:
   windows-scripts:
     # The owner runs DEV and the DEMO on Windows, where owner-only files are
     # ACLs, not Unix modes, and PowerShell, tar and age behave differently.
-    # Windows minutes cost twice as much: a push to main does not force this
-    # job (scripts/ci/rules.ts), the manual and weekly full runs do.
+    # A push to main does not force this job (scripts/ci/rules.ts): it follows
+    # its inputs there; the manual and weekly full runs include it.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-scripts')
     runs-on: windows-2025

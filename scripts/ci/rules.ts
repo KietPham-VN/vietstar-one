@@ -24,9 +24,9 @@ export type Job = (typeof JOB_IDS)[number]
 export const ALL: readonly Job[] = JOB_IDS
 
 /**
- * Jobs that a push to main does not force. Windows runner minutes cost twice
- * as much, so that job keeps running only when its inputs changed on main; the
- * manual and scheduled full runs still include it.
+ * Jobs that a push to main does not force. The Windows job checks the operator
+ * scripts on the owner's platform only, so on main it keeps running only when
+ * its inputs changed; the manual and scheduled full runs still include it.
  */
 export const NOT_FORCED_ON_MAIN: readonly Job[] = ['windows-scripts']
 

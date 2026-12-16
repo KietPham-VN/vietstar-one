@@ -6,6 +6,13 @@ name: Release images
 # task demo:deploy -- -Image ghcr.io/<owner>/vietstar-one:sha-<commit>, which
 # pins the three images by digest (docs/deployment/demo.md,
 # docs/deployment/release-images.md).
+#
+# GitHub lists a workflow_run run under the head of main at the time it starts,
+# not under the commit whose CI run triggered it. The run name carries the
+# revision that is published; the verify job's output is the only revision the
+# image job checks out, builds, labels, tags and records.
+run-name: Release ${{ github.event.workflow_run.head_sha || inputs.sha }}
+
 on:
   workflow_run:
     workflows: [CI]
@@ -17,6 +24,10 @@ on:
         description: Full commit SHA on main whose CI run succeeded
         required: true
         type: string
+      rebuild:
+        description: Build and push again although the commit's tag is already published (replaces the tag)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -118,11 +129,45 @@ jobs:
             echo "created=$(git log -1 --format=%cI "$SHA")"
           } >> "$GITHUB_OUTPUT"
 
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # A commit tag is written once. A second run for the same commit (CI run
+      # again, a manual run) records the published digest instead of pushing a
+      # different build under the same tag; `rebuild` replaces it on purpose.
+      # Only "not found" counts as unpublished: any other registry answer fails.
+      - id: published
+        name: Look for an image already published for this commit
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          REBUILD: ${{ inputs.rebuild }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$REBUILD" = true ]; then
+            echo "Rebuild requested: $TAG is replaced if it exists."
+          elif manifest=$(docker buildx imagetools inspect "$TAG" --format '{{json .Manifest}}' 2> "$RUNNER_TEMP/inspect.err"); then
+            digest=$(jq -er .digest <<< "$manifest")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            echo "::notice::$TAG is already published as $digest; nothing is built or pushed."
+          elif grep -qiE 'not found|manifest unknown' "$RUNNER_TEMP/inspect.err"; then
+            echo "$TAG is not published yet."
+          else
+            cat "$RUNNER_TEMP/inspect.err" >&2
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.published.outputs.digest == ''
 
       # 1. Build into the runner's image store and scan before anything is
       #    pushed: a failing scan publishes nothing.
       - name: Build for scanning
+        if: steps.published.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -140,6 +185,7 @@ jobs:
           cache-to: type=gha,scope=release-${{ matrix.image }},mode=max
 
       - name: Scan for fixable vulnerabilities (${{ matrix.severity }} and above)
+        if: steps.published.outputs.digest == ''
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: vietstar-${{ matrix.image }}:scan
@@ -149,6 +195,7 @@ jobs:
           output-format: table
 
       - name: Software bill of materials (SPDX)
+        if: steps.published.outputs.digest == ''
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: vietstar-${{ matrix.image }}:scan
@@ -156,16 +203,11 @@ jobs:
           output-file: sbom.spdx.json
           upload-artifact: false
 
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
       # 2. Push the same build (every layer comes from the cache) with an
       #    immutable commit tag, BuildKit provenance and an SBOM attestation.
       - id: push
         name: Publish
+        if: steps.published.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -181,17 +223,22 @@ jobs:
             CREATED=${{ steps.meta.outputs.created }}
           cache-from: type=gha,scope=release-${{ matrix.image }}
 
-      - name: Record the digest
+      # The record of a run that found the tag published names the same digest
+      # and says so (`reused`); the SBOM stays with the run that built it.
+      - id: record
+        name: Record the digest
         env:
           REPOSITORY: ${{ steps.meta.outputs.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.push.outputs.digest || steps.published.outputs.digest }}
+          REUSED: ${{ steps.published.outputs.digest != '' }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -n --arg image "$IMAGE" --arg sha "$SHA" --arg tag "$TAG" --arg digest "$DIGEST" \
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No digest to record." >&2; exit 1; }
+          jq -n --arg image "$IMAGE" --arg sha "$SHA" --arg tag "$TAG" --arg digest "$DIGEST" --argjson reused "$REUSED" \
             --arg reference "$REPOSITORY@$DIGEST" --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            '{image: $image, revision: $sha, tag: $tag, digest: $digest, reference: $reference, run: $run}' > release.json
+            '{image: $image, revision: $sha, tag: $tag, digest: $digest, reference: $reference, run: $run, reused: $reused}' > release.json
           {
             echo "### Release image: $IMAGE"
             echo
