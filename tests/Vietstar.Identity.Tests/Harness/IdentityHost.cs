@@ -135,7 +135,7 @@ public sealed class IdentityHost : IAsyncDisposable
         if (bootstrap)
         {
             var outcome = await IdentityMaintenance.BootstrapAdminAsync(app.Services, "root.admin", "root.admin@example.vn", "Root Admin", null, cancellationToken);
-            host.Admin = await host.SignInAsync(outcome.CreatedUserId!.Value, "root.admin", SessionKind.Browser, cancellationToken);
+            host.Admin = await host.SignInAsync(outcome.CreatedUserId!.Value, "root.admin", cancellationToken);
         }
         return host;
     }
@@ -169,18 +169,18 @@ public sealed class IdentityHost : IAsyncDisposable
     {
         var view = await SendAsync<Views.UserView>(new CreateUser(username, $"{username}@example.vn", username), by ?? Admin, cancellationToken);
         await ExecuteAsync("UPDATE identity_users SET status = 'active' WHERE id = $1 AND status = 'pending_activation'", cancellationToken, view.Id);
-        return await SignInAsync(view.Id, username, SessionKind.Browser, cancellationToken);
+        return await SignInAsync(view.Id, username, cancellationToken);
     }
 
-    /// <summary>Opens a session directly in the database (native bearer sign-in has no provider flow; see the report).</summary>
-    public async Task<TestUser> SignInAsync(Guid user, string username, SessionKind kind, CancellationToken cancellationToken = default)
+    /// <summary>Opens a browser session directly in the database, as a completed provider sign-in would.</summary>
+    public async Task<TestUser> SignInAsync(Guid user, string username, CancellationToken cancellationToken = default)
     {
         var token = SecretToken.Generate();
         var id = UuidV7.New();
         await ExecuteAsync("""
             INSERT INTO identity_sessions (id, user_id, token_hash, kind, created_at, last_seen_at, idle_expires_at, absolute_expires_at, user_agent)
-            VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp(), clock_timestamp() + INTERVAL '30 minutes', clock_timestamp() + INTERVAL '12 hours', 'tests')
-            """, cancellationToken, id, user, token.Digest(), kind == SessionKind.Browser ? "browser" : "native");
+            VALUES ($1, $2, $3, 'browser', clock_timestamp(), clock_timestamp(), clock_timestamp() + INTERVAL '30 minutes', clock_timestamp() + INTERVAL '12 hours', 'tests')
+            """, cancellationToken, id, user, token.Digest());
         return new TestUser(user, username, id, token);
     }
 

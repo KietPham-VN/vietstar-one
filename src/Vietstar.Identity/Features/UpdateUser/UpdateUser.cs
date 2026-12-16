@@ -1,9 +1,12 @@
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Sessions;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
@@ -40,36 +43,16 @@ internal sealed class UpdateUserHandler(DatabaseSession session, AuditLog audit,
 {
     public async ValueTask<UserView> Handle(UpdateUser command, CancellationToken cancellationToken)
     {
-        string oldEmail;
-        await using (var current = session.Sql("SELECT email, version FROM identity_users WHERE id = $1 FOR UPDATE").With(command.UserId))
-        await using (var reader = await current.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                throw new VietstarException(ErrorCode.NotFound);
-            }
-            if (reader.GetInt64(1) != command.ExpectedVersion)
-            {
-                throw new VietstarException(ErrorCode.ConcurrencyConflict);
-            }
-            oldEmail = reader.GetString(0);
-        }
+        await Accounts.LockAsync(session, command.UserId, command.ExpectedVersion, cancellationToken).ConfigureAwait(false);
         var email = EmailAddress.Parse(command.Email).Value;
-        await Rules.ConflictOnUniqueAsync(async () =>
-        {
-            await using var update = session.Sql("""
-                UPDATE identity_users SET email = $2, display_name = $3, version = version + 1, updated_at = clock_timestamp()
-                WHERE id = $1
-                """).With(command.UserId).With(email).With(DisplayName.Parse(command.DisplayName).Value);
-            return await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }).ConfigureAwait(false);
-        if (!string.Equals(oldEmail, email, StringComparison.Ordinal))
-        {
-            // Legacy links (activation, reset) were addressed to the old mailbox; they must not stay usable.
-            await using var consume = session.Sql(
-                "UPDATE identity_password_tokens SET consumed_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NULL").With(command.UserId);
-            await consume.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        var displayName = DisplayName.Parse(command.DisplayName).Value;
+        await Rules.ConflictOnUniqueAsync(() => session.Db<IdentityDbContext>().Set<UserRow>()
+            .Where(u => u.Id == command.UserId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(u => u.Email, email)
+                .SetProperty(u => u.DisplayName, displayName)
+                .SetProperty(u => u.Version, u => u.Version + 1)
+                .SetProperty(u => u.UpdatedAt, _ => PostgresFunctions.ClockTimestamp()), cancellationToken)).ConfigureAwait(false);
         await audit.AppendAsync("identity.user.updated", "identity.user", command.UserId, cancellationToken).ConfigureAwait(false);
         var user = await IdentityViews.RequireUserAsync(session, command.UserId, cancellationToken).ConfigureAwait(false);
         IdentityEvents.Record(session, requestContext, clock, IdentityEvents.UserUpdated, user.Id, user.Version);

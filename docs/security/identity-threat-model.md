@@ -40,7 +40,7 @@ flowchart LR
     BR -- cookie + Origin + CSRF --> CA --> SRV
     BR -- /auth/realms, /auth/resources only --> CA --> KC
     CA --> WEB
-    NC -- Bearer over HTTP/2 --> SRV
+    NC -- anonymous calls only, HTTP/2 --> SRV
     AT -. cross-site requests .-> CA
     SRV -- discovery, tokens, JWKS, PAR on the internal network --> KC
     KC -- back-channel logout --> SRV
@@ -71,7 +71,7 @@ The trust boundaries are:
 | S2 | Account enumeration | Keycloak shows the same error for unknown and wrong credentials, and the same confirmation for a reset of an unknown account; self-registration is off | `E2E/password-reset.spec.ts` (same confirmation), `I/RealmTests::Realm_as_code_applies_the_security_settings` |
 | S3 | Session theft from the database | Only SHA-256 digests of session keys are stored; Keycloak tokens are inside a Data Protection–encrypted ticket | `I/SessionTests::Sessions_expire_touch_and_revoke_immediately`, `I/OidcTests::Oidc_login_creates_a_session_and_tokens_never_reach_the_browser` |
 | S4 | Token or session theft through XSS | Tokens never reach the browser; HttpOnly `__Host-` cookie; CSRF token in memory only; a per-document CSP allows only hashed inline scripts | `I/OidcTests::Oidc_login_creates_a_session_and_tokens_never_reach_the_browser`, `E2E/content-security-policy.spec.ts`, `apps/web/scripts/ssr-smoke.ts` |
-| S5 | Cookie replayed as a bearer token, or the reverse | Session kind must match the transport | `I/TransportTests::Browser_sessions_require_cookie_origin_and_csrf`, `::Native_sessions_accept_bearer_tokens_only` |
+| S5 | Session key replayed as a bearer token, or sent over native gRPC | Only browser sessions exist and only gRPC-Web with the cookie authenticates; any `Authorization` header is refused, and native gRPC accepts no session credential | `I/TransportTests::Browser_sessions_require_cookie_origin_and_csrf`, `::Native_grpc_accepts_no_session_credentials` |
 | S6 | Forged or replayed sign-in responses | Authorization Code with PKCE (S256), state and nonce bound to correlation cookies, exact redirect URI, single-use callback | `I/OidcTests::Invalid_state_nonce_or_replayed_callbacks_are_rejected`, `I/OidcHardeningTests::A_nonce_from_another_sign_in_is_refused`, `I/OidcTests::The_redirect_uri_is_the_public_callback_whatever_host_the_request_names` |
 | S7 | Accounts linked by a matching email, or across issuers | The callback maps only `(issuer, subject)`; unknown subjects, disabled users and email matches get no session | `I/OidcTests::Unknown_subject_disabled_user_and_email_matches_are_refused`, `I/OidcHardeningTests::The_same_subject_under_another_issuer_is_a_different_person` |
 | S8 | Stale sessions after a credential or account change | Local disable, permission change, revocation, logout and logout-all apply on the next request; Keycloak-side sign-out, admin logout and password change with "sign out other devices" (ticked by default) arrive by back-channel logout; an expired access token is refreshed and a failed refresh revokes | `I/TransportTests::Local_disable_or_permission_change_takes_effect_on_the_next_request`, `I/OidcTests::Backchannel_logout_revokes_and_a_replayed_logout_token_is_rejected`, `::Admin_logout_at_keycloak_ends_every_bound_session`, `::Refresh_extends_a_session_and_its_failure_revokes`, `I/OidcHardeningTests::Changing_the_password_and_signing_out_elsewhere_ends_the_other_sessions`, `E2E/account-revocation.spec.ts`, `E2E/password-reset.spec.ts` |
@@ -82,7 +82,7 @@ The trust boundaries are:
 | T4 | Host header poisoning of links | Keycloak's hostname is the configured public URL; the redirect URI is fixed | `I/OidcTests::The_redirect_uri_is_the_public_callback_whatever_host_the_request_names` |
 | T5 | SQL injection | Bound parameters only, EF Core LINQ or parameterized raw SQL | code review, analyzers |
 | R1 | Repudiation of administrative changes | Every identity mutation, bootstrap, recovery and OIDC sign-in writes an audit record in its transaction | `I/AuthorizationTests::Authorization_defaults_to_deny_and_unions_live_grants` (audit query), PostgreSQL tests |
-| I1 | Secrets in logs, audit or receipts | Tokens and secrets are never logged or stored in audit payloads or receipts; credential RPCs are gone | `I/TransportTests::Credential_rpcs_are_deprecated_and_unimplemented`, code review |
+| I1 | Secrets in logs, audit or receipts | Tokens and secrets are never logged or stored in audit payloads or receipts; credential RPCs are gone | `I/TransportTests::Removed_credential_rpcs_are_unimplemented_and_native_sessions_are_not_in_the_contract`, code review |
 | I2 | Keycloak administration exposed | The edge serves only `/auth/realms/*` and `/auth/resources/*`; the admin console, master realm, health and metrics answer 404; the management port is not published; the provisioner can manage users only | candidate routing checks, `I/ProvisioningTests::Provisioner_gets_403_on_realm_admin_endpoints` |
 | D1 | Keycloak or database outage | Fail closed: an authenticated request whose token is due for refresh is denied while Keycloak is down; public pages and RPCs keep working; sign-in shows "temporarily unavailable" instead of an error | `I/OidcTests::Keycloak_down_denies_due_sessions_but_public_calls_still_work`, `I/AuthenticationPipelineTests::Sign_in_while_keycloak_is_unreachable_is_explained_not_a_server_error`, candidate outage drills |
 | D2 | Lockout as denial of service | Keycloak lockouts are temporary (at most 15 minutes) and never change the account's status | `I/RealmTests::Brute_force_protection_locks_after_five_failures` |
@@ -105,7 +105,6 @@ The trust boundaries are:
   denied. Public pages are unaffected.
 - **XSS** can still make authenticated calls from the page. Tokens cannot be stolen, and the CSP blocks injected
   scripts; styles allow `'unsafe-inline'` because NG-ZORRO sets inline styles.
-- **Native bearer tokens** are only as safe as the client's storage of them; the realm has no native client enabled.
 - **A compromised database writer** can grant itself access; the databases are inside the trust boundary.
 - **No MFA is required** yet; Keycloak offers OTP and passkeys when the owner enables them.
 

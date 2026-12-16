@@ -3,68 +3,24 @@ syntax = "proto3";
 package vietstar.identity.v1;
 
 import "google/protobuf/duration.proto";
-import "google/protobuf/timestamp.proto";
 import "vietstar/identity/v1/identity.proto";
 
-// Session-level authentication for browsers and native gRPC clients.
+// Session-level RPCs for the browser session.
 //
 // Sign-in, passwords, activation and resets are handled by the identity
 // provider (Keycloak) through the backend-for-frontend endpoints under
 // /api/auth/ (login, callback, logout, change-password). The browser receives
-// an HttpOnly session cookie and never a token. The credential RPCs below are
-// kept for wire compatibility, are deprecated and answer UNIMPLEMENTED.
+// an HttpOnly session cookie and never a token; every authenticated call is
+// gRPC-Web with that cookie. Native gRPC serves anonymous calls only.
 //
-// Native clients: there is no provider sign-in flow for native gRPC clients,
-// so no new bearer session can be obtained (NativeLogin is UNIMPLEMENTED).
-// The server still accepts the bearer form of an existing application session
-// on native gRPC, never together with a cookie and never over gRPC-Web.
+// Removed with the Rust compatibility layer (they answered UNIMPLEMENTED since
+// the Keycloak cutover): Login, NativeLogin, ChangePassword,
+// RequestPasswordReset, CompletePasswordReset, ActivateAccount and their
+// request and response messages. Do not reuse these names.
 service AuthService {
-  rpc Login(LoginRequest) returns (LoginResponse) {
-    option deprecated = true;
-  }
-  rpc NativeLogin(NativeLoginRequest) returns (NativeLoginResponse) {
-    option deprecated = true;
-  }
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc LogoutAll(LogoutAllRequest) returns (LogoutAllResponse);
   rpc GetCurrentUser(GetCurrentUserRequest) returns (GetCurrentUserResponse);
-  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
-    option deprecated = true;
-  }
-  // Deprecated: always answers UNIMPLEMENTED; resets go through the identity provider.
-  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse) {
-    option deprecated = true;
-  }
-  rpc CompletePasswordReset(CompletePasswordResetRequest) returns (CompletePasswordResetResponse) {
-    option deprecated = true;
-  }
-  rpc ActivateAccount(ActivateAccountRequest) returns (ActivateAccountResponse) {
-    option deprecated = true;
-  }
-}
-
-message LoginRequest {
-  // Username or email address.
-  string identifier = 1;
-  string password = 2;
-}
-
-message LoginResponse {
-  User user = 1;
-  // Send as "x-vietstar-csrf" metadata on cookie-authenticated calls.
-  string csrf_token = 2;
-}
-
-message NativeLoginRequest {
-  string identifier = 1;
-  string password = 2;
-}
-
-message NativeLoginResponse {
-  User user = 1;
-  // Opaque session secret for "authorization: Bearer" metadata.
-  string session_token = 2;
-  google.protobuf.Timestamp absolute_expires_at = 3;
 }
 
 message LogoutRequest {}
@@ -82,7 +38,7 @@ message GetCurrentUserRequest {}
 message GetCurrentUserResponse {
   User user = 1;
   repeated EffectivePermission permissions = 2;
-  // Empty for native sessions, which do not need CSRF protection.
+  // Send as "x-vietstar-csrf" metadata on cookie-authenticated calls.
   string csrf_token = 3;
   // How long the calling session lasts, so a client can notice its expiry
   // without polling (a poll would itself keep the session alive).
@@ -98,35 +54,3 @@ message SessionLifetime {
   // Time left until the session ends regardless of activity.
   google.protobuf.Duration absolute_remaining = 2;
 }
-
-message ChangePasswordRequest {
-  string current_password = 1;
-  string new_password = 2;
-}
-
-message ChangePasswordResponse {
-  // Browser sessions receive a rotated cookie and a new CSRF token.
-  string csrf_token = 1;
-  // Native sessions receive their replacement bearer token here; empty for browsers.
-  string session_token = 2;
-}
-
-message RequestPasswordResetRequest {
-  string identifier = 1;
-}
-
-message RequestPasswordResetResponse {}
-
-message CompletePasswordResetRequest {
-  string token = 1;
-  string new_password = 2;
-}
-
-message CompletePasswordResetResponse {}
-
-message ActivateAccountRequest {
-  string token = 1;
-  string new_password = 2;
-}
-
-message ActivateAccountResponse {}

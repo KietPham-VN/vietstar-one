@@ -87,7 +87,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin sync-permissions
 
   iam:reconcile-keycloak:
-    desc: "Provision every business account at Keycloak and report orphans (needs VIETSTAR_OIDC_AUTHORITY and VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE; --import-legacy-passwords only at an approved cutover)"
+    desc: "Provision every business account at Keycloak and report orphans (needs VIETSTAR_OIDC_AUTHORITY and VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE)"
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 admin reconcile-keycloak {{.CLI_ARGS}}
 
@@ -270,10 +270,10 @@ tasks:
       - bun test scripts/ci
 
   lint:web:
-    desc: Format check (Oxfmt), lint (ESLint) and type checks for the frontend, and the Keycloak theme's lint, format and type checks
+    desc: Format check (Oxfmt, theme included), lint (ESLint) and type checks for the frontend, and the Keycloak theme's lint, format and type checks
     cmds:
-      # fmt:check (vp fmt) covers the Angular app, the shared packages and the
-      # root configuration; the Keycloak theme keeps its own Prettier setup.
+      # fmt:check (Oxfmt) covers the Angular app, the shared packages, the root
+      # configuration and the Keycloak theme (through its nested .oxfmtrc.json).
       - bun run fmt:check
       - bun run --filter @vietstar/web lint
       - bun run --filter @vietstar/web typecheck

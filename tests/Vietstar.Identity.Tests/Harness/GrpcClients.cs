@@ -5,7 +5,7 @@ using Grpc.Net.Client.Web;
 
 namespace Vietstar.Identity.Tests.Harness;
 
-/// <summary>gRPC-Web (browser) and native HTTP/2 channels to a listening host.</summary>
+/// <summary>gRPC-Web (browser) and native HTTP/2 (anonymous only) channels to a listening host.</summary>
 public sealed class GrpcClients : IDisposable
 {
     public GrpcClients(IdentityHost host)
@@ -38,8 +38,6 @@ public sealed class GrpcClients : IDisposable
         ("origin", Origin),
         ("cookie", $"__Host-vietstar_session={user.Token.Value}"),
         ("x-vietstar-csrf", user.Token.CsrfToken()));
-
-    public static Metadata Bearer(TestUser user) => Headers(("authorization", $"Bearer {user.Token.Value}"));
 
     public static async Task<StatusCode> CodeAsync<T>(AsyncUnaryCall<T> call)
     {

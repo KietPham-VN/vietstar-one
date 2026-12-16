@@ -10,7 +10,6 @@ public static class GrpcTransportExtensions
     public static IServiceCollection AddVietstarGrpc(this IServiceCollection services, WebSecurity web, bool reflection)
     {
         services.AddSingleton(web);
-        services.AddSingleton<Execution>();
         services.AddScoped<CallerAuthenticator>();
         services.AddGrpc(options =>
         {

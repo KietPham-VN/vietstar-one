@@ -61,14 +61,16 @@ Angular CLI, the SSR server and the scripts.
   Connect-Query: deduplication, cancellation, staleness, per-service and
   per-method invalidation, transient-failure retries, SSR pending tasks and
   TransferState for public responses.
-- **Formatter: Oxfmt** through the workspace `vp fmt` (root `vite.config.ts`).
+- **Formatter: Oxfmt** (the standalone `oxfmt` package, root `.oxfmtrc.json`;
+  the Keycloak theme has a nested config with the same style).
   Evaluated against Prettier 3.10.2 on all 136 files of this application: both
   flagged the same 55 files, both are idempotent, and they produce identical
   output for every control-flow block (`@if`/`@else if`/`@for … @empty`/`@defer`/
   `@switch`/`@let`, inline and external templates). They differ in 8 files on
   inline-element whitespace (Prettier also splits `{{ label() }}` over three
-  lines). Oxfmt ran in about 0.35 s against about 4 s, and the workspace
-  `vp fmt --check` already covers this folder, so there is one formatter.
+  lines). Oxfmt ran in about 0.35 s against about 4 s. The root
+  `bun run fmt:check` covers this folder and the theme, so there is one
+  formatter; Vite+ and its `vite` override are no longer installed.
 - **One token source**: `packages/design-tokens/tokens.json` generates the CSS
   variables, the Tailwind theme and the NG-ZORRO Less variables; its test keeps
   them in sync and enforces radii of 8 px or less, flat colors and the brand

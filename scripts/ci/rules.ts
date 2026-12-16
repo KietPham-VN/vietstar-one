@@ -125,7 +125,7 @@ export const RULES: Rule[] = [
   },
   {
     category: 'web-dependencies',
-    patterns: ['package.json', 'bun.lock', 'vite.config.ts', '**/package.json', 'tsconfig*.json'],
+    patterns: ['package.json', 'bun.lock', '.oxfmtrc.json', '**/package.json', 'tsconfig*.json'],
     jobs: ['architecture', 'contracts', 'web', ...IMAGES],
     why: 'the Bun workspace is installed by the web, contracts and browser jobs and built into the web image',
   },

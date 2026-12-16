@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Web;
 using Grpc.Core;
 using Vietstar.Identity.Features.SetUserEnabled;
@@ -14,7 +15,7 @@ using static Vietstar.Identity.Tests.Harness.GrpcClients;
 namespace Vietstar.Identity.Tests;
 
 /// <summary>The Keycloak backend-for-frontend against a real Keycloak (see <see cref="Harness.KeycloakServer"/>).</summary>
-public sealed class OidcTests
+public sealed partial class OidcTests
 {
     private const string Password = "Mật khẩu thử nghiệm 2026";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -37,9 +38,10 @@ public sealed class OidcTests
             Assert.Contains(attribute, session, StringComparison.Ordinal);
         }
         Assert.DoesNotContain("Domain", session, StringComparison.OrdinalIgnoreCase);
-        // No provider token in any header or body the browser receives.
-        Assert.DoesNotContain(cookies, static c => c.Contains("eyJ", StringComparison.Ordinal));
-        Assert.DoesNotContain("eyJ", await callback.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        // No provider token in any header or body the browser receives. A JWT is header.payload.signature with both
+        // JSON parts starting "eyJ"; a bare "eyJ" also occurs by chance in random base64url values.
+        Assert.DoesNotContain(cookies, static c => Jwt().IsMatch(c));
+        Assert.DoesNotMatch(Jwt(), await callback.Content.ReadAsStringAsync(Ct));
 
         // The first login activates the account; the session and its provider binding exist.
         Assert.Equal("active", await s.Host.ScalarAsync<string>("SELECT status FROM identity_users WHERE id = $1", Ct, userId));
@@ -48,7 +50,7 @@ public sealed class OidcTests
         Assert.Equal(1L, await s.Host.ScalarAsync<long>("SELECT count(*) FROM audit_records WHERE action = 'identity.user.activated'", Ct));
         var stored = await s.Host.ScalarAsync<string>("SELECT protected_tokens FROM identity_oidc_sessions WHERE session_id = $1", Ct, user.SessionId);
         Assert.False(string.IsNullOrEmpty(stored));
-        Assert.DoesNotContain("eyJ", stored, StringComparison.Ordinal);
+        Assert.DoesNotMatch(Jwt(), stored);
         Assert.NotNull(await s.Host.ScalarAsync<string>("SELECT idp_session_id FROM identity_oidc_sessions WHERE session_id = $1", Ct, user.SessionId));
         // The Data Protection key ring lives in PostgreSQL, encrypted at rest.
         var keyXml = await s.Host.ScalarAsync<string>("SELECT xml FROM identity_data_protection_keys LIMIT 1", Ct);
@@ -290,6 +292,9 @@ public sealed class OidcTests
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(user), cancellationToken: Ct)));
         Measurements.Record($"refresh failure to denial: {clock.ElapsedMilliseconds} ms");
         Assert.Equal("idp_session_ended", await s.Host.ScalarAsync<string>("SELECT revoked_reason FROM identity_sessions WHERE id = $1", Ct, user.SessionId));
+        // The revocation is a command, so it leaves exactly one audit row.
+        Assert.Equal(1L, await s.Host.ScalarAsync<long>(
+            "SELECT count(*) FROM audit_records WHERE action = 'identity.session.revoked' AND resource_id = $1", Ct, user.SessionId));
     }
 
     [Fact]
@@ -429,4 +434,7 @@ public sealed class OidcTests
             Assert.Contains("password-new", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         }
     }
+
+    [GeneratedRegex(@"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+")]
+    private static partial Regex Jwt();
 }

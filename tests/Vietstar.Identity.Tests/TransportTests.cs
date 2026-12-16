@@ -1,8 +1,9 @@
+using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Npgsql;
 using Vietstar.Application;
 using Vietstar.Identity.Domain;
-using SessionKind = Vietstar.Identity.Sessions.SessionKind;
 using UserStatus = Vietstar.Identity.Domain.UserStatus;
 using Vietstar.Identity.Tests.Harness;
 using Vietstar.Identity.V1;
@@ -13,7 +14,7 @@ namespace Vietstar.Identity.Tests;
 
 /// <summary>
 /// Ports of 213da57:crates/transport-grpc/tests/postgres/identity.rs. Sign-in now happens at Keycloak, so sessions are
-/// created directly; the password RPCs are deprecated and answer UNIMPLEMENTED.
+/// created directly; the password RPCs were removed from the contract.
 /// </summary>
 public sealed class TransportTests
 {
@@ -58,7 +59,8 @@ public sealed class TransportTests
         Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(sessions.ListSessionsAsync(new ListSessionsRequest(), both, cancellationToken: Ct)));
         var native = new AuthService.AuthServiceClient(grpc.Native);
         // A browser session cannot be replayed as a bearer token.
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(native.GetCurrentUserAsync(new GetCurrentUserRequest(), Bearer(h.Admin), cancellationToken: Ct)));
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(native.GetCurrentUserAsync(
+            new GetCurrentUserRequest(), Headers(("authorization", $"Bearer {h.Admin.Token.Value}")), cancellationToken: Ct)));
 
         // Logout clears the cookie and ends the session.
         var logoutCall = auth.LogoutAsync(new LogoutRequest(), grpc.Browser(h.Admin), cancellationToken: Ct);
@@ -69,60 +71,54 @@ public sealed class TransportTests
     }
 
     [Fact]
-    public async Task Native_sessions_accept_bearer_tokens_only()
+    public async Task Native_grpc_accepts_no_session_credentials()
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
-        var native = await h.SignInAsync(h.Admin.Id, "root.admin", SessionKind.Native, Ct);
         var auth = new AuthService.AuthServiceClient(grpc.Native);
-        Assert.Equal(43, native.Token.Value.Length);
-        var current = await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), Bearer(native), cancellationToken: Ct);
-        Assert.Empty(current.CsrfToken);
-        Assert.NotEmpty(current.Permissions);
-        var users = await new UserService.UserServiceClient(grpc.Native).ListUsersAsync(new ListUsersRequest(), Bearer(native), cancellationToken: Ct);
-        Assert.Single(users.Users);
-        var cookie = $"__Host-vietstar_session={native.Token.Value}";
+        var cookie = $"__Host-vietstar_session={h.Admin.Token.Value}";
+        // Native gRPC serves anonymous calls only: no bearer token, cookie or other header authenticates there.
         foreach (var headers in new[]
         {
             Headers(),
             Headers(("cookie", cookie)),
-            Headers(("cookie", cookie), ("authorization", $"Bearer {native.Token.Value}")),
+            Headers(("authorization", $"Bearer {h.Admin.Token.Value}")),
+            Headers(("cookie", cookie), ("authorization", $"Bearer {h.Admin.Token.Value}")),
             Headers(("authorization", "Basic cm9vdDpwYXNzd29yZA==")),
-            Headers(("authorization", "Bearer not-a-token")),
         })
         {
             Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), headers, cancellationToken: Ct)));
         }
-        // Bearer tokens are refused on gRPC-Web.
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Web).GetCurrentUserAsync(
-            new GetCurrentUserRequest(), Headers(("origin", h.Origin), ("authorization", $"Bearer {native.Token.Value}")), cancellationToken: Ct)));
+        // Bearer tokens are refused on gRPC-Web too.
+        var web = new AuthService.AuthServiceClient(grpc.Web);
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(web.GetCurrentUserAsync(
+            new GetCurrentUserRequest(), Headers(("origin", h.Origin), ("authorization", $"Bearer {h.Admin.Token.Value}")), cancellationToken: Ct)));
+        // A native session left by the retired Rust release is not accepted as a cookie either.
+        await h.ExecuteAsync("UPDATE identity_sessions SET kind = 'native' WHERE id = $1", Ct, h.Admin.SessionId);
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(web.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(h.Admin), cancellationToken: Ct)));
     }
 
-#pragma warning disable CS0612, CS0618 // the deprecated RPCs are exactly what is tested
     [Fact]
-    public async Task Credential_rpcs_are_deprecated_and_unimplemented()
+    public async Task Removed_credential_rpcs_are_unimplemented_and_native_sessions_are_not_in_the_contract()
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
+        Assert.Equal(["Logout", "LogoutAll", "GetCurrentUser"], AuthService.Descriptor.Methods.Select(static m => m.Name));
+        Assert.Equal([SessionKind.Unspecified, SessionKind.Browser], global::System.Enum.GetValues<SessionKind>());
+        // An old client calling a removed method gets UNIMPLEMENTED on either transport.
+        var marshaller = Marshallers.Create(static (Empty m) => m.ToByteArray(), Empty.Parser.ParseFrom);
         foreach (var channel in new[] { grpc.Web, grpc.Native })
         {
-            var auth = new AuthService.AuthServiceClient(channel);
             var headers = channel == grpc.Web ? Headers(("origin", h.Origin)) : Headers();
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.LoginAsync(new LoginRequest { Identifier = "root.admin", Password = "x" }, headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.NativeLoginAsync(new NativeLoginRequest { Identifier = "root.admin", Password = "x" }, headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.ChangePasswordAsync(new ChangePasswordRequest(), headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.RequestPasswordResetAsync(new RequestPasswordResetRequest(), headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.CompletePasswordResetAsync(new CompletePasswordResetRequest(), headers, cancellationToken: Ct)));
-            Assert.Equal(StatusCode.Unimplemented, await CodeAsync(auth.ActivateAccountAsync(new ActivateAccountRequest(), headers, cancellationToken: Ct)));
+            foreach (var name in new[] { "Login", "NativeLogin", "ChangePassword", "RequestPasswordReset", "CompletePasswordReset", "ActivateAccount" })
+            {
+                var method = new Method<Empty, Empty>(
+                    MethodType.Unary, AuthService.Descriptor.FullName, name, marshaller, marshaller);
+                var call = channel.CreateCallInvoker().AsyncUnaryCall(method, null, new CallOptions(headers, cancellationToken: Ct), new Empty());
+                Assert.Equal(StatusCode.Unimplemented, await CodeAsync(call));
+            }
         }
-        var descriptor = AuthService.Descriptor;
-        foreach (var name in new[] { "Login", "NativeLogin", "ChangePassword", "RequestPasswordReset", "CompletePasswordReset", "ActivateAccount" })
-        {
-            Assert.True(descriptor.FindMethodByName(name).GetOptions().Deprecated, name);
-        }
-        Assert.False(descriptor.FindMethodByName("GetCurrentUser").GetOptions()?.Deprecated ?? false);
     }
-#pragma warning restore CS0612, CS0618
 
     [Fact]
     public async Task Local_disable_or_permission_change_takes_effect_on_the_next_request()
@@ -151,8 +147,8 @@ public sealed class TransportTests
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
         var dana = await h.UserAsync("dana.tran", cancellationToken: Ct);
-        var danaPhone = await h.SignInAsync(dana.Id, dana.Username, SessionKind.Native, Ct);
-        var danaLaptop = await h.SignInAsync(dana.Id, dana.Username, SessionKind.Browser, Ct);
+        var danaPhone = await h.SignInAsync(dana.Id, dana.Username, Ct);
+        var danaLaptop = await h.SignInAsync(dana.Id, dana.Username, Ct);
         var evan = await h.UserAsync("evan.le", cancellationToken: Ct);
 
         var call = new AuthService.AuthServiceClient(grpc.Web).LogoutAllAsync(new LogoutAllRequest(), grpc.Browser(dana), cancellationToken: Ct);
@@ -161,21 +157,13 @@ public sealed class TransportTests
         Assert.Equal(3, await h.ScalarAsync<long>(
             "SELECT count(*) FROM identity_sessions WHERE user_id = $1 AND revoked_at IS NOT NULL AND revoked_reason = 'logout_all'", Ct, dana.Id));
         var auth = new AuthService.AuthServiceClient(grpc.Web);
-        foreach (var ended in new[] { dana, danaLaptop })
+        foreach (var ended in new[] { dana, danaPhone, danaLaptop })
         {
             Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(ended), cancellationToken: Ct)));
         }
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Native).GetCurrentUserAsync(
-            new GetCurrentUserRequest(), Bearer(danaPhone), cancellationToken: Ct)));
         // Other people's sessions are untouched.
         Assert.Equal("evan.le", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(evan), cancellationToken: Ct)).User.Username);
         Assert.Equal("root.admin", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(h.Admin), cancellationToken: Ct)).User.Username);
-        // Over native gRPC there is no cookie to clear; the call still needs a live session.
-        var native = await h.SignInAsync(evan.Id, evan.Username, SessionKind.Native, Ct);
-        var nativeCall = new AuthService.AuthServiceClient(grpc.Native).LogoutAllAsync(new LogoutAllRequest(), Bearer(native), cancellationToken: Ct);
-        Assert.Equal(2, (await nativeCall).RevokedSessions);
-        Assert.Null((await nativeCall.ResponseHeadersAsync).GetValue("set-cookie"));
-        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(new AuthService.AuthServiceClient(grpc.Native).LogoutAllAsync(new LogoutAllRequest(), Bearer(native), cancellationToken: Ct)));
         Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(auth.LogoutAllAsync(new LogoutAllRequest(),
             Headers(("origin", h.Origin), ("cookie", $"__Host-vietstar_session={h.Admin.Token.Value}")), cancellationToken: Ct)));
     }
@@ -214,11 +202,13 @@ public sealed class TransportTests
     }
 
     /// <summary>
-    /// Port of 213da57:crates/transport-grpc/src/detach.rs: a caller that goes away mid-command does not stop the unit of
-    /// work, because handlers run on the server's lifetime token (<c>Execution</c>), not the call's.
+    /// Handlers run on the call's own cancellation token, like the HTTP endpoints. A caller that goes away before the
+    /// commit rolls the command back: nothing is written, audited or queued. (The Rust release detached handlers from
+    /// the call because a dropped future could abandon an in-flight COMMIT or the work after it; here COMMIT takes no
+    /// token, and the work after it goes through the outbox or runs uncancelled.)
     /// </summary>
     [Fact]
-    public async Task A_dropped_request_still_finishes_its_handler()
+    public async Task A_dropped_request_rolls_back_its_uncommitted_command()
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
@@ -231,23 +221,26 @@ public sealed class TransportTests
         }
         using var leave = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var call = new RoleService.RoleServiceClient(grpc.Web).CreateRoleAsync(
-            new CreateRoleRequest { Name = "Detached", PermissionCodes = { Permissions.UsersRead.Code } }, grpc.Browser(h.Admin), cancellationToken: leave.Token);
+            new CreateRoleRequest { Name = "Abandoned", PermissionCodes = { Permissions.UsersRead.Code } }, grpc.Browser(h.Admin), cancellationToken: leave.Token);
+        const string Waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
         // The command is inside its transaction, waiting for the lock, when the browser navigates away.
-        while (await h.ScalarAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", Ct) == 0)
+        while (await h.ScalarAsync<long>(Waiting, Ct) == 0)
         {
             await Task.Delay(20, Ct);
         }
         await leave.CancelAsync();
         Assert.Equal(StatusCode.Cancelled, await CodeAsync(call));
-        await hold.CommitAsync(Ct);
-
+        // The server cancels the waiting statement itself, before the lock is released.
         var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Detached'", Ct) == 0 && DateTime.UtcNow < deadline)
+        while (await h.ScalarAsync<long>(Waiting, Ct) > 0 && DateTime.UtcNow < deadline)
         {
             await Task.Delay(50, Ct);
         }
-        Assert.Equal(1, await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Detached' AND deleted_at IS NULL", Ct));
-        Assert.Equal(1, await h.ScalarAsync<long>("SELECT count(*) FROM audit_records WHERE action = 'identity.role.created'", Ct));
+        Assert.Equal(0, await h.ScalarAsync<long>(Waiting, Ct));
+        await hold.CommitAsync(Ct);
+
+        Assert.Equal(0, await h.ScalarAsync<long>("SELECT count(*) FROM identity_roles WHERE name = 'Abandoned'", Ct));
+        Assert.Equal(0, await h.ScalarAsync<long>("SELECT count(*) FROM audit_records WHERE action = 'identity.role.created'", Ct));
     }
 
     [Fact]

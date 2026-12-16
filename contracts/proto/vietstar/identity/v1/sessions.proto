@@ -14,9 +14,11 @@ service SessionService {
 }
 
 enum SessionKind {
+  // Native (bearer) sessions were removed with the Rust compatibility layer.
+  reserved 2;
+  reserved "SESSION_KIND_NATIVE";
   SESSION_KIND_UNSPECIFIED = 0;
   SESSION_KIND_BROWSER = 1;
-  SESSION_KIND_NATIVE = 2;
 }
 
 message Session {

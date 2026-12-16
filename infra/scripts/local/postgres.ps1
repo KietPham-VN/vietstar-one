@@ -33,8 +33,9 @@ function Assert-DisposableDatabase($State, [string] $Name) {
     }
 }
 
-# Migration history, one row per migration: the legacy SQLx rows (kept by the
-# .NET baseline) as sqlx|version|checksum|success, then the EF Core rows as
+# Migration history, one row per migration: the legacy SQLx rows (written by the
+# Rust release and by .NET releases before RetireRustCompatibility, which drops
+# them) as sqlx|version|checksum|success, then the EF Core rows as
 # ef|migration id|product version.
 $migrationsSql = @'
 select to_regclass('public._sqlx_migrations') is not null as has_migrations \gset
@@ -119,13 +120,8 @@ function Compare-Schema([string[]] $Expected, [string[]] $Actual) {
     return $false
 }
 
-# The migrations this checkout knows: the legacy SQL files with the SHA-384
-# checksum SQLx records, and the EF Core migration ids.
+# The EF Core migration ids this checkout knows.
 function Get-RepositoryMigrations {
-    @(Get-ChildItem -LiteralPath $migrations -Filter '*.sql' -File | Sort-Object Name | ForEach-Object {
-        $version = ($_.Name -split '_', 2)[0]
-        "sqlx|$version|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA384).Hash.ToLowerInvariant())"
-    })
     @(Get-ChildItem -LiteralPath $efMigrations -Filter '*.cs' -File | Where-Object { $_.Name -match '^\d{14}_\w+\.cs$' } |
         Sort-Object Name | ForEach-Object { "ef|$($_.BaseName)" })
 }
@@ -274,16 +270,18 @@ function Test-RestoredDatabase($State, $Containers) {
             } finally { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue }
         }
 
-        # Application compatibility: every applied migration is one this checkout
-        # knows (legacy ones with the same SHA-384 checksum SQLx records).
+        # Application compatibility: every applied EF Core migration is one this
+        # checkout knows. SQLx rows are ignored (RetireRustCompatibility drops
+        # them), but a database with only SQLx history is the Rust release's,
+        # which this release refuses.
         $repository = Get-RepositoryMigrations
-        $applied = @($restoredMigrations | ForEach-Object {
-                $parts = $_ -split '\|'
-                ($parts | Select-Object -First $(if ($parts[0] -eq 'sqlx') { 3 } else { 2 })) -join '|'
-            })
+        $applied = @($restoredMigrations | Where-Object { $_ -like 'ef|*' } | ForEach-Object { ($_ -split '\|' | Select-Object -First 2) -join '|' })
         $unknown = @($applied | Where-Object { $_ -notin $repository })
         $pending = @($repository | Where-Object { $_ -notin $applied })
-        if ($unknown.Count) {
+        if (-not $applied.Count -and @($restoredMigrations | Where-Object { $_ -like 'sqlx|*' }).Count) {
+            Write-Host 'The restored database was migrated only by the Rust release; this release refuses it (migrate it first with a release from before RetireRustCompatibility).'
+            $failures += 'application compatibility'
+        } elseif ($unknown.Count) {
             Write-Host "Restored migrations missing from or changed in the repository: $(@($unknown | ForEach-Object { ($_ -split '\|')[1] }) -join ', ')"
             $failures += 'application compatibility'
         } else {

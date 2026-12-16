@@ -5,9 +5,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Vietstar.Migrations.Migrations;
 
 /// <summary>
-/// The schema of the Rust release: replays its 11 SQLx migrations verbatim on an empty database and records
-/// them in <c>_sqlx_migrations</c>. Existing databases are adopted instead (see <see cref="SchemaMigrator"/>):
-/// this migration is then marked applied without running. Not reversible.
+/// The schema of the retired Rust release: replays its 11 SQLx migrations verbatim on an empty database. It no longer
+/// writes the <c>_sqlx_migrations</c> history that let the Rust release run on a .NET database (the closed rollback
+/// path); databases that have it keep it until a later migration drops it. Not reversible.
 /// </summary>
 public partial class LegacyBaseline : Migration
 {
@@ -17,7 +17,6 @@ public partial class LegacyBaseline : Migration
         {
             migrationBuilder.Sql(migration.Text);
         }
-        migrationBuilder.Sql(LegacyBaselineSql.SqlxHistory());
     }
 
     protected override void Down(MigrationBuilder migrationBuilder) =>

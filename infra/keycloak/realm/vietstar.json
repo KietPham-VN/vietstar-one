@@ -44,7 +44,7 @@
     "from": "${VIETSTAR_SMTP_FROM:no-reply@vietstar.invalid}",
     "fromDisplayName": "Vietstar",
     "starttls": "${VIETSTAR_SMTP_STARTTLS:true}",
-    "ssl": "false",
+    "ssl": "${VIETSTAR_SMTP_SSL:false}",
     "auth": "${VIETSTAR_SMTP_AUTH:true}",
     "user": "${VIETSTAR_SMTP_USER:}",
     "password": "${VIETSTAR_SMTP_PASSWORD:}"

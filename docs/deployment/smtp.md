@@ -7,12 +7,40 @@ password reset); the application sends none. `task demo:up` renders the realm's
 
 - a verification instance with a test mailbox uses its private Mailpit;
 - otherwise `smtp.url` (secrets) and `smtp.from` (secrets or settings) give the
-  relay. Keycloak connects with **STARTTLS**: the URL must be
-  `smtp://user:password@host:port` (port 587 when omitted). `smtps://` passes
-  the secrets schema (`infra/config/secrets.json`) but is refused when the
-  realm is rendered;
+  relay. Two transports are supported, both encrypted:
+  - `smtp://user:password@host:port`: **STARTTLS is required** (port 587 when
+    omitted). Keycloak refuses to send when the relay does not offer it, so it
+    never falls back to plain SMTP;
+  - `smtps://user:password@host:port`: **implicit TLS** (port 465 when
+    omitted).
+
+  In both, Keycloak checks the relay's certificate chain and host name. Any
+  other scheme is refused by the secrets schema (`infra/config/secrets.json`)
+  and when the realm is rendered;
 - with neither, the realm keeps its placeholders (`smtp.invalid`) and no mail
   is delivered.
+
+## Transport security (verified)
+
+Verified on 2026-12-15 against the pinned Keycloak 26.8.2 and Mailpit 1.34.1
+on an isolated Docker network: a throwaway test CA that Keycloak trusted, and
+Keycloak's "test connection" (`testSMTPConnection`) to a test address. No real
+relay or mailbox was involved.
+
+| Relay | Keycloak setting | Result |
+|---|---|---|
+| Plain SMTP, no STARTTLS offered | STARTTLS | Refused ("STARTTLS is required but host does not support STARTTLS"); nothing delivered |
+| STARTTLS offered, not required | STARTTLS | Delivered over TLS |
+| STARTTLS, trusted certificate, right name | STARTTLS | Delivered |
+| STARTTLS, self-signed certificate | STARTTLS | Refused; nothing delivered |
+| STARTTLS, trusted certificate, wrong host name | STARTTLS | Refused; nothing delivered |
+| Implicit TLS, trusted certificate, right name | SSL (`smtps://`) | Delivered |
+| Implicit TLS, self-signed certificate | SSL | Refused; nothing delivered |
+| Implicit TLS, trusted certificate, wrong host name | SSL | Refused; nothing delivered |
+| Implicit TLS | STARTTLS (wrong mode) | Refused; nothing delivered |
+
+Only the test mailboxes of verification instances and the candidate stack use
+plain SMTP, to a Mailpit on the instance's private network.
 
 ## Status
 

@@ -39,11 +39,11 @@ public sealed class TransportLayerTests
     /// <summary>A session store that accepts every well-formed token.</summary>
     private sealed class AnySession : ISessionAuthenticator
     {
-        public Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, SessionKind kind, ClientInfo client, CancellationToken cancellationToken) =>
+        public Task<AuthenticatedSession?> AuthenticateAsync(SecretToken token, ClientInfo client, CancellationToken cancellationToken) =>
             Task.FromResult<AuthenticatedSession?>(new(PrincipalId.Generate(), SessionId.Generate(), DateTimeOffset.UtcNow.AddMinutes(30), DateTimeOffset.UtcNow.AddHours(12)));
 
-        public Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, SessionKind kind, CancellationToken cancellationToken) =>
-            AuthenticateAsync(token, kind, new ClientInfo("", null), cancellationToken);
+        public Task<AuthenticatedSession?> FindForSignOutAsync(SecretToken token, CancellationToken cancellationToken) =>
+            AuthenticateAsync(token, new ClientInfo("", null), cancellationToken);
     }
 
     private static IServiceProvider Services { get; } = new ServiceCollection()
@@ -68,7 +68,15 @@ public sealed class TransportLayerTests
         return http;
     }
 
-    private static (string Name, string Value) Credential() => ("authorization", $"Bearer {SecretToken.Generate().Value}");
+    /// <summary>An upload from the trusted browser origin with a session cookie and its CSRF token, over gRPC-Web.</summary>
+    private static DefaultHttpContext Upload()
+    {
+        var token = SecretToken.Generate();
+        var http = Request(AdmissionMiddleware.UploadMethod, "application/grpc-web", 16,
+            ("origin", "https://erp.example.vn"), ("cookie", $"{WebSecurity.SecureCookie}={token.Value}"), (WebSecurity.CsrfHeader, token.CsrfToken()));
+        http.Features.Set(new TransportFeature(TransportKind.Web));
+        return http;
+    }
 
     private static string? GrpcStatus(HttpContext http) => http.Response.Headers["grpc-status"].FirstOrDefault();
 
@@ -154,10 +162,10 @@ public sealed class TransportLayerTests
         var entered = 0;
         var waiting = Admission(async _ => { Interlocked.Increment(ref entered); await gate.Task; });
         var held = Enumerable.Range(0, AdmissionMiddleware.MaxConcurrentUploads)
-            .Select(_ => waiting.InvokeAsync(Request(AdmissionMiddleware.UploadMethod, "application/grpc", 16, Credential())))
+            .Select(_ => waiting.InvokeAsync(Upload()))
             .ToArray();
         Assert.Equal(AdmissionMiddleware.MaxConcurrentUploads, Volatile.Read(ref entered));
-        var busy = Request(AdmissionMiddleware.UploadMethod, "application/grpc", 16, Credential());
+        var busy = Upload();
         await waiting.InvokeAsync(busy);
         Assert.Equal("8", GrpcStatus(busy));
         Assert.Equal(AdmissionMiddleware.MaxConcurrentUploads, Volatile.Read(ref entered));
@@ -168,7 +176,7 @@ public sealed class TransportLayerTests
         gate.SetResult();
         await Task.WhenAll(held).WaitAsync(TimeSpan.FromSeconds(10), Ct);
         var admitted = false;
-        await Admission(_ => { admitted = true; return Task.CompletedTask; }).InvokeAsync(Request(AdmissionMiddleware.UploadMethod, "application/grpc", 16, Credential()));
+        await Admission(_ => { admitted = true; return Task.CompletedTask; }).InvokeAsync(Upload());
         Assert.True(admitted);
     }
 
@@ -176,23 +184,33 @@ public sealed class TransportLayerTests
     public async Task Abandoned_handlers_count_against_the_limit()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var running = Admission(_ => gate.Task);
+        RequestDelegate handler = _ => gate.Task;
+        // One middleware, as in the application pipeline: the limit belongs to the instance.
+        using var admission = Admission(context => handler(context));
         var abandoned = new List<Task>();
         for (var i = 0; i < AdmissionMiddleware.MaxRunningHandlers; i++)
         {
             // Each caller has already gone away; its handler still holds a slot until it finishes.
             var http = Request(ListUsers);
             http.RequestAborted = new CancellationToken(canceled: true);
-            abandoned.Add(running.InvokeAsync(http));
+            abandoned.Add(admission.InvokeAsync(http));
         }
-        var refused = Request(ListUsers);
         var reached = false;
-        await Admission(_ => { reached = true; return Task.CompletedTask; }).InvokeAsync(refused);
+        handler = _ => { reached = true; return Task.CompletedTask; };
+        var refused = Request(ListUsers);
+        await admission.InvokeAsync(refused);
         Assert.False(reached);
         Assert.Equal("8", GrpcStatus(refused));
+        // Another application in the same process has its own limit.
+        using (var other = Admission(_ => { reached = true; return Task.CompletedTask; }))
+        {
+            await other.InvokeAsync(Request(ListUsers));
+        }
+        Assert.True(reached);
+        reached = false;
         gate.SetResult();
         await Task.WhenAll(abandoned).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Admission(_ => { reached = true; return Task.CompletedTask; }).InvokeAsync(Request(ListUsers));
+        await admission.InvokeAsync(Request(ListUsers));
         Assert.True(reached);
     }
 

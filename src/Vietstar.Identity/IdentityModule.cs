@@ -26,6 +26,7 @@ public static class IdentityModule
         services.TryAddSingleton<IScopeRegistry, GlobalScopeOnly>();
         services.AddScoped<IdentityAccess>();
         services.AddScoped<IAccessControl, AccessControl>();
+        services.AddSingleton<ProviderSessionStore>();
         services.AddSingleton<ISessionAuthenticator>(sp => new SessionAuthenticator(
             sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), sp.GetRequiredService<SessionOptions>(), sp.GetService<IIdentityProviderSessions>()));
         if (oidc is not null)

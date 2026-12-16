@@ -27,7 +27,7 @@ COPY packages/api-client/package.json packages/api-client/
 COPY packages/design-tokens/package.json packages/design-tokens/
 RUN --mount=type=cache,id=bun,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --ignore-scripts
-COPY tsconfig*.json vite.config.ts ./
+COPY tsconfig*.json ./
 COPY packages packages
 COPY apps/web apps/web
 # The production build enforces the bundle budgets in angular.json.

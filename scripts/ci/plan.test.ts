@@ -44,7 +44,7 @@ describe('classification', () => {
     ['infra/config/caddy/Caddyfile.candidate.tftpl', 'candidate'],
     ['infra/scripts/demo.ps1', 'operator-scripts'],
     ['infra/terraform/environments/demo/main.tf', 'operator-scripts'],
-    ['infra/config/caddy/Caddyfile.demo.tftpl', 'infrastructure'],
+    ['infra/config/caddy/Caddyfile.tftpl', 'infrastructure'],
     ['.github/workflows/ci.yml', 'ci'],
     ['.github/workflows/web.yml', 'ci'],
     ['.github/workflows/web-e2e.yml', 'ci'],

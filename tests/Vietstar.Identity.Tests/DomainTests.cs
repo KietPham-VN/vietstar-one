@@ -103,8 +103,8 @@ public sealed class DomainTests
     public void Receipts_recorded_by_earlier_releases_still_decode()
     {
         var user = JsonNode.Parse(RecordedUser)!;
-        var decoded = new JsonReceiptCodec<UserView>().Decode(RecordedUser);
-        Assert.True(JsonNode.DeepEquals(user, JsonNode.Parse(new JsonReceiptCodec<UserView>().Encode(decoded))));
+        var decoded = ReceiptJson.Decode<UserView>(RecordedUser);
+        Assert.True(JsonNode.DeepEquals(user, JsonNode.Parse(ReceiptJson.Encode(decoded))));
         Assert.Equal(UserStatus.PendingActivation, decoded.Status);
         foreach (var status in Enum.GetValues<UserStatus>())
         {
@@ -115,7 +115,7 @@ public sealed class DomainTests
         altered["status"] = "unheard_of";
         Assert.Throws<JsonException>(() => altered.Deserialize<UserView>(ReceiptJson.Options));
         var role = JsonNode.Parse(RecordedRole)!;
-        var decodedRole = new JsonReceiptCodec<RoleView>().Decode(RecordedRole);
-        Assert.True(JsonNode.DeepEquals(role, JsonNode.Parse(new JsonReceiptCodec<RoleView>().Encode(decodedRole))));
+        var decodedRole = ReceiptJson.Decode<RoleView>(RecordedRole);
+        Assert.True(JsonNode.DeepEquals(role, JsonNode.Parse(ReceiptJson.Encode(decodedRole))));
     }
 }

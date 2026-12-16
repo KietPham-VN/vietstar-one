@@ -29,8 +29,6 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $scriptsDir = $PSScriptRoot
 $infra = Join-Path $root 'infra/terraform'
 $local = Join-Path $infra 'environments/local'
-# The legacy SQLx migrations, byte for byte; the .NET baseline keeps their _sqlx_migrations rows.
-$migrations = Join-Path $root 'src/Vietstar.Migrations/Legacy'
 $efMigrations = Join-Path $root 'src/Vietstar.Migrations/Migrations'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')

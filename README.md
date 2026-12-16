@@ -33,7 +33,7 @@ Unified business management platform for Vietstar.
 - NG-ZORRO and Tailwind CSS, with shared design tokens
 - Connect-ES over gRPC-Web
 - Keycloakify for the Keycloak sign-in theme
-- Bun workspaces; Oxfmt (`vp fmt`), ESLint, Vitest and Playwright
+- Bun workspaces; Oxfmt (`oxfmt`), ESLint, Vitest and Playwright
 
 ### Architecture
 
@@ -97,7 +97,8 @@ migration command, `vietstar-admin migrate`), `task outbox:status` to inspect th
 queue, and `task test:integration` to verify the pipeline, migrations, outbox and
 catalog against isolated PostgreSQL test databases.
 See the [application development guide](docs/infrastructure/application-development.md)
-and [ADR 0002](docs/adr/0002-postgresql-application-foundation.md).
+and [ADR 0002](docs/adr/0002-postgresql-application-foundation.md). Persistence is EF Core first; the statements
+that stay raw SQL, and why, are listed in [persistence](docs/architecture/persistence.md).
 
 ## Identity and Access Management
 
