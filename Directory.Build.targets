@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
     <Using Include="Xunit" />
+    <!-- Code coverage for every test project (docs/infrastructure/ci-pipeline.md); settings in tests/coverage.config.xml. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
   </ItemGroup>
 </Project>
