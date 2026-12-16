@@ -56,9 +56,11 @@ const NAV = [
             }
           </button>
         </div>
+        <!-- hidden is also static: hydrating this lazy route writes the static classes one change detection before the
+             binding, and without it the closed menu would show for a frame. -->
         <div
           id="site-navigation-panel"
-          class="w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0"
+          class="hidden w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0"
           [class.hidden]="!open()"
         >
           <nav aria-label="Điều hướng website">
