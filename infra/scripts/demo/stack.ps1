@@ -61,12 +61,18 @@ function Get-RealmSmtp($Settings, $Secrets) {
     # The relay URL is a credential (secrets file); the sender may also be a setting.
     $smtp = $Secrets['smtp'] ?? $Settings['smtp']
     if (-not $smtp -or -not $smtp['url'] -or -not $smtp['from']) { return @{} }
+    # Two encrypted modes, both with certificate and host-name checks: smtp:// requires STARTTLS (Keycloak refuses
+    # to send when the relay does not offer it) and smtps:// is implicit TLS. Nothing falls back to plain SMTP.
     $relay = [uri] $smtp['url']
-    if ($relay.Scheme -ne 'smtp') { throw 'Keycloak sends through smtp:// with STARTTLS; set SMTP_URL accordingly.' }
+    $implicit = switch ($relay.Scheme) {
+        'smtp' { $false }
+        'smtps' { $true }
+        default { throw "SMTP_URL must be smtp:// (STARTTLS, port 587 by default) or smtps:// (implicit TLS, port 465 by default)." }
+    }
     $user, $password = if ($relay.UserInfo) { @($relay.UserInfo -split ':', 2 | ForEach-Object { [uri]::UnescapeDataString($_) }) } else { '', '' }
     $from = [regex]::Match($smtp['from'], '<([^>]+)>').Groups[1].Value
-    @{ VIETSTAR_SMTP_HOST = $relay.Host; VIETSTAR_SMTP_PORT = "$(if ($relay.Port -gt 0) { $relay.Port } else { 587 })"
-        VIETSTAR_SMTP_STARTTLS = 'true'; VIETSTAR_SMTP_AUTH = $(if ($user) { 'true' } else { 'false' })
+    @{ VIETSTAR_SMTP_HOST = $relay.Host; VIETSTAR_SMTP_PORT = "$(if ($relay.Port -gt 0) { $relay.Port } elseif ($implicit) { 465 } else { 587 })"
+        VIETSTAR_SMTP_STARTTLS = "$(-not $implicit)".ToLowerInvariant(); VIETSTAR_SMTP_SSL = "$implicit".ToLowerInvariant(); VIETSTAR_SMTP_AUTH = $(if ($user) { 'true' } else { 'false' })
         VIETSTAR_SMTP_USER = $user; VIETSTAR_SMTP_PASSWORD = "$password"; VIETSTAR_SMTP_FROM = $(if ($from) { $from } else { $smtp['from'] }) }
 }
 
