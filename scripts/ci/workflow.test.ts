@@ -97,6 +97,9 @@ describe('image layer cache', () => {
     )
     expect(push.with?.['cache-from']).toBe(`\${{ ${scope} }}`)
     expect(push.with?.['cache-to']).toBeUndefined()
+  })
+})
+
 // The Chromium install and the candidate stack start do not need each other:
 // they overlap, and the browser suite starts only after both succeeded.
 describe('web-e2e.yml', () => {
