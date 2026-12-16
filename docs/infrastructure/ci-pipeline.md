@@ -35,19 +35,19 @@ Deleted files are classified by their old path.
 | ci | `.github/workflows/ci.yml` and the workflows it calls, `scripts/ci/**` | all |
 | workflows | other `.github/workflows/**` (release) | workflows, architecture |
 | docs | `docs/**`, any `*.md` | docs |
-| database | `src/Vietstar.Migrations/**` | architecture, dotnet, web-e2e, infrastructure |
-| dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, web-e2e |
-| keycloak-theme | `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, web-e2e |
-| design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, web-e2e |
-| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, web-e2e |
-| contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, web-e2e |
-| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, web-e2e |
+| database | `src/Vietstar.Migrations/**` | architecture, dotnet, images, image-scan, web-e2e, infrastructure |
+| dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, images, image-scan, web-e2e |
+| keycloak-theme | `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, images, image-scan, web-e2e |
+| design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, images, image-scan, web-e2e |
+| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, images, image-scan, web-e2e |
+| contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, images, image-scan, web-e2e |
+| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, images, image-scan, web-e2e |
 | dotnet-tests | `tests/**` | architecture, dotnet |
-| backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, web-e2e |
+| backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, images, image-scan, web-e2e |
 | toolchain | `mise.toml`, `Taskfile.yml`, `infra/tasks/**`, `.gitattributes` | all |
-| test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, web-e2e |
-| identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, web-e2e |
-| candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, web-e2e |
+| test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, images, image-scan, web-e2e |
+| identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, images, image-scan, web-e2e |
+| candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, images, image-scan, web-e2e |
 | operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts |
 | infrastructure | other `infra/**` (Caddy) | architecture, infrastructure |
 | container | `.dockerignore` (deny-all fallback) | architecture |
@@ -66,8 +66,11 @@ runs checks outside its own directory:
 - **Contracts → both sides.** The Protobuf files generate the C# services
   (`src/Vietstar.Contracts`, at build time) and the TypeScript client
   (`packages/api-client`, committed).
-- **Backend, web and theme → browser suite.** `web-e2e` builds the three
-  images and drives the real stack, so a change to any of them runs it.
+- **Backend, web and theme → images → browser suite.** `images` builds the
+  three images once, `image-scan` scans them and `web-e2e` drives the real
+  stack on them, so a change to any of them runs all three. A job that uses
+  another job's output lists it in `NEEDS` in `rules.ts`, and every rule that
+  plans it plans that job too (`plan.test.ts`).
 - **Design tokens → both frontends.** The Angular application and the
   Keycloak theme both consume `packages/design-tokens`.
 - **Migrations → three places.** The EF Core migrations live in
@@ -94,12 +97,14 @@ runs checks outside its own directory:
 | `architecture` | `task check:architecture`: file-size ratchet, frontend imports, public surface and unused .NET dependencies, duplicates, image pins |
 | `docs` | Relative Markdown links resolve to tracked files (`scripts/ci/docs.ts`) |
 | `workflows` | `task test:ci`: actionlint, plus tests of the change detection, the status decision and the workflow wiring |
-| `dotnet` | Locked restore with NuGet audit, Release build with warnings as errors, `dotnet format`, architecture, host and PostgreSQL integration and security tests; builds, scans (Grype) and inventories (SPDX) the backend image |
-| `web` | Oxfmt, ESLint, `tsc`, unit tests, production SSR build, bundle budget, SSR smoke test; builds, scans and inventories the web image (`web.yml`) |
+| `dotnet` | Locked restore with NuGet audit, Release build with warnings as errors, `dotnet format`, architecture, host and PostgreSQL integration and security tests |
+| `web` | Oxfmt, ESLint, `tsc`, unit tests, production SSR build, bundle budget, SSR smoke test (`web.yml`) |
 | `contracts` | Buf lint and build, `buf generate`, and no drift in `packages/api-client/src/gen` |
 | `supply-chain` | NuGet packages with known vulnerabilities, direct and transitive (`bun scripts/ci/nuget-audit.ts`, `task verify:deps`); also weekly |
-| `keycloak-theme` | Theme lint and tests, the theme JAR inside the Keycloak image, image scan and SBOM |
-| `web-e2e` | `web-e2e.yml`: builds the backend, web and Keycloak images with `candidate.ps1 build`, starts the candidate stack (server, worker, web, Keycloak, PostgreSQL, Garage, Mailpit, Caddy) with state and synthetic secrets under `$RUNNER_TEMP`, applies the migrations with the release migration command, bootstraps `e2e.admin` with a random password (masked, passed on standard input), and runs Playwright with axe (WCAG 2.1 AA) in the fixed light appearance (`scripts/ci/e2e.sh`). Keycloak requires a password update at first sign-in; `auth.setup.ts` sets the same password. On failure it prints the service logs and keeps screenshots and `error-context.md` only, never traces |
+| `keycloak-theme` | Theme lint and tests |
+| `images` | `images.yml`: builds the backend, web and Keycloak images of this commit once, in parallel, with the release's build (Buildx reading the release's `gha` layer cache, never writing it; the Keycloak image builds the theme JAR). Each image is exported to a tar archive, not loaded, and passed on as a one-day workflow artifact; nothing is pushed |
+| `image-scan` | `image-scan.yml`: loads each image and scans it with Grype (fixable high and critical; critical only for Keycloak, as in the release) and writes its SPDX SBOM as an artifact. It runs beside `web-e2e`, not before it |
+| `web-e2e` | `web-e2e.yml`: loads the images the `images` job built (`candidate.ps1 build -Prebuilt` records them instead of building), starts the candidate stack (server, worker, web, Keycloak, PostgreSQL, Garage, Mailpit, Caddy) with state and synthetic secrets under `$RUNNER_TEMP`, applies the migrations with the release migration command, bootstraps `e2e.admin` with a random password (masked, passed on standard input), and runs Playwright with axe (WCAG 2.1 AA) in the fixed light appearance (`scripts/ci/e2e.sh`). Keycloak requires a password update at first sign-in; `auth.setup.ts` sets the same password. On failure it prints the service logs and keeps screenshots and `error-context.md` only, never traces |
 | `infrastructure` | Terraform, script tests, proxy chain, provisioning, backup and restore, drift |
 | `windows-scripts` | Script parsing and tests on Windows (billed at 2×) |
 | `CI status` | Aggregate verdict |

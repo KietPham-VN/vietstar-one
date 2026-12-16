@@ -1,11 +1,12 @@
 // The CI workflow and the rules agree on the jobs (task test:ci): every job
-// in rules.ts exists, waits for change detection, is gated on its own id and
-// feeds the CI status job; no job escapes the gate.
+// in rules.ts exists, waits for change detection and the jobs rules.ts says it
+// needs, is gated on its own id and feeds the CI status job; no job escapes
+// the gate.
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { brokenLinks, relativeLinks } from './docs'
-import { JOB_IDS } from './rules'
+import { JOB_IDS, NEEDS } from './rules'
 
 interface WorkflowJob {
   needs?: string | string[]
@@ -23,9 +24,10 @@ describe('ci.yml', () => {
     expect(Object.keys(workflow.jobs).sort()).toEqual([...JOB_IDS, 'changes', 'status'].sort())
   })
 
-  test.each([...JOB_IDS])('%s waits for change detection and is gated on its own id', (job) => {
+  test.each([...JOB_IDS])('%s waits for change detection (and the jobs it needs) and is gated on its own id', (job) => {
     const definition = workflow.jobs[job]
-    expect(definition.needs).toBe('changes')
+    const needs = NEEDS[job]
+    expect(definition.needs).toEqual(needs ? ['changes', ...needs] : 'changes')
     expect(definition.if).toBe(`contains(fromJSON(needs.changes.outputs.jobs), '${job}')`)
   })
 

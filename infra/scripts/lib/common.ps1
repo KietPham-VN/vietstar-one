@@ -18,6 +18,15 @@ function Invoke-Docker { Invoke-Checked docker ($dockerArgs + $args) }
 
 function Format-Duration([TimeSpan] $Elapsed) { '{0:N1} s' -f $Elapsed.TotalSeconds }
 
+# Polls $Ready once a second until it returns true; throws after $Seconds.
+function Wait-Until([scriptblock] $Ready, [string] $What, [int] $Seconds = 60) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    while (-not (& $Ready)) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw "$What did not become ready." }
+        Start-Sleep -Seconds 1
+    }
+}
+
 function Format-Size([long] $Bytes) {
     if ($Bytes -ge 1MB) { return '{0:N1} MiB' -f ($Bytes / 1MB) }
     '{0:N1} KiB' -f ($Bytes / 1KB)
@@ -60,3 +69,5 @@ function New-PostgresUrl([string] $User, [string] $Password, [string] $DatabaseH
 }
 
 . (Join-Path $PSScriptRoot 'postgres-version.ps1')
+. (Join-Path $PSScriptRoot 'postgres.ps1')
+. (Join-Path $PSScriptRoot 'backup.ps1')

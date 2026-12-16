@@ -2,29 +2,16 @@
 # the functions read the script's parameters and state ($root, $local,
 # $instance, ...) and are not meant to be loaded on their own.
 
+# A PostgreSQL client tool as the local application role (lib/postgres.ps1).
 function Invoke-Pg([string] $Executable, [string] $ContainerId, $State, [string[]] $Arguments, [string] $Database) {
     $pg = $State.postgres.value
-    if (-not $Database) { $Database = $pg.database }
-    $env:PGPASSWORD = $State.credentials.value.postgres_password
-    try {
-        Invoke-Docker exec -e PGPASSWORD $ContainerId $Executable --no-password --host 127.0.0.1 --username $pg.user --dbname $Database @Arguments
-    } finally {
-        Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-    }
+    Invoke-PgTool $ContainerId $pg.user $State.credentials.value.postgres_password ($Database ? $Database : $pg.database) $Executable $Arguments
 }
 
-# Runs SQL from stdin as the application role over TCP inside the container.
+# Runs SQL from stdin as the application role; returns the non-empty rows.
 function Invoke-PgQuery($State, [string] $ContainerId, [string] $Database, [string] $Sql) {
-    $pg = $State.postgres.value
-    $env:PGPASSWORD = $State.credentials.value.postgres_password
-    try {
-        $output = $Sql | & docker @dockerArgs exec -i -e PGPASSWORD $ContainerId psql --no-password --host 127.0.0.1 `
-            --username $pg.user --dbname $Database -X -A -t -q -F '|' -v ON_ERROR_STOP=1 -f -
-        if ($LASTEXITCODE -ne 0) { throw "psql failed on database $Database (exit $LASTEXITCODE)." }
-        return @($output | Where-Object { $_ -ne '' })
-    } finally {
-        Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-    }
+    $rows = Invoke-Psql $ContainerId $State.postgres.value.user $State.credentials.value.postgres_password $Database $Sql
+    $rows
 }
 
 function Write-DatabaseTarget($State, [string] $Verb, [string] $Database) {
@@ -160,21 +147,17 @@ function Save-DatabaseArchive($State, $Containers, [string] $Archive, [string] $
     Initialize-BackupDirectory $directory
     Write-DatabaseTarget $State 'Backing up' $Database
 
-    $postgresId = $Containers.postgres.Id
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $tempArchive = Invoke-Docker exec $postgresId mktemp /tmp/vietstar-one.XXXXXXXX
     # The dump lands in an owner-only directory first, so it is never readable by others.
     $staging = Join-Path $directory ".backup-$([Guid]::NewGuid().ToString('N'))"
     try {
         New-PrivateDirectory $staging
-        Invoke-Pg pg_dump $postgresId $State @('--format=custom', "--file=$tempArchive") -Database $Database
         $staged = Join-Path $staging 'archive.dump'
-        Invoke-Docker cp "${postgresId}:$tempArchive" $staged 2>$null | Out-Null
+        Save-PgDump $Containers.postgres.Id $State.postgres.value.user $State.credentials.value.postgres_password $Database $staged
         Protect-PrivateFile $staged
         [IO.File]::Move($staged, $Archive)
         Protect-PrivateFile $Archive
     } finally {
-        Invoke-Docker exec $postgresId rm -f -- $tempArchive
         if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
     }
     $timer.Stop()

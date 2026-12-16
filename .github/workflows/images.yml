@@ -1,0 +1,50 @@
+# The backend, web and Keycloak images of this commit, each built once per
+# pipeline and handed to the jobs that use them (image-scan, web-e2e) as
+# workflow artifacts; nothing is pushed. Called by ci.yml when the change
+# detection plans the images job (whenever web-e2e runs).
+name: images
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: images (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        image: [backend, web, keycloak]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # The release's build: BuildKit reading the release's layer cache (never
+      # writing it). A cached layer that only works with a warm cache mount then
+      # fails here, as it would in the release, instead of after the merge.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Exported straight to a tar archive instead of `load: true`, so the
+      # runner holds no second copy in Docker's image store. The keycloak image
+      # builds the theme JAR with the pinned Node, Temurin 21 and Maven.
+      - name: Build the ${{ matrix.image }} image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/${{ matrix.image }}.Dockerfile
+          platforms: linux/amd64
+          push: false
+          provenance: false
+          tags: vietstar-${{ matrix.image }}:local-ci
+          outputs: type=docker,dest=${{ runner.temp }}/vietstar-${{ matrix.image }}.tar
+          cache-from: type=gha,scope=release-${{ matrix.image }}
+      # The layers are compressed already; a day is enough for one run.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.image }}
+          path: ${{ runner.temp }}/vietstar-${{ matrix.image }}.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error

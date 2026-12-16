@@ -285,11 +285,31 @@ public sealed class IdentityHost : IAsyncDisposable
         await Database.DisposeAsync();
     }
 
+    // Ports are handed out below the operating systems' ephemeral ranges (Linux 32768+, Windows 49152+), once each per
+    // test run. A port the OS picked for "port 0" could be taken by another listener (a mail sink, a container port)
+    // between this check and the host binding it, which failed CI with "address already in use".
+    private static int _nextPort = 20_000 + Random.Shared.Next(0, 4_000);
+
     internal static int FreePort()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        while (true)
+        {
+            var port = Interlocked.Increment(ref _nextPort);
+            if (port >= 32_000)
+            {
+                throw new InvalidOperationException("no free test port below the ephemeral range");
+            }
+            try
+            {
+                using var listener = new TcpListener(IPAddress.Loopback, port);
+                listener.Start();
+                return port;
+            }
+            catch (SocketException)
+            {
+                // In use by something else on this machine: try the next one.
+            }
+        }
     }
 
     private static string ToUrl(string connectionString)

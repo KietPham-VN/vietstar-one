@@ -43,6 +43,9 @@ task candidate:restore-verify -- -Path <backup>.tar.age
 task candidate:remove -- -Confirm
 ```
 
+In CI the `images` job builds the three images once; `web-e2e` loads them and runs
+`candidate.ps1 build -Prebuilt`, which records `vietstar-{backend,web,keycloak}:local-ci` instead of building again.
+
 To run the Playwright suite against it:
 
 ```powershell

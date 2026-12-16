@@ -90,5 +90,21 @@ Test-Case 'a stack whose previous cluster is gone may start on the new major ver
     Assert-Throws { Assert-PostgresMajorPlan $plan } "from ${pg}:17.12"
 }
 
+Test-Case 'the running PostgreSQL image is named by its tag, or by version and digest when pulled by digest only' {
+    $digest = 'sha256:' + ('ab' * 32)
+    $script:imageNames = @("${pg}:18.7-alpine3.24", "${pg}@$digest")
+    function docker {
+        $global:LASTEXITCODE = 0
+        if ($args -contains 'container' -and "$args" -match 'Config.Env') { 'PG_MAJOR=18'; 'PG_VERSION=18.7'; 'PATH=/usr/bin' }
+        elseif ($args -contains 'container') { 'sha256:feed' }
+        else { $script:imageNames }
+    }
+    $dockerArgs = @()
+    Assert-Equal "${pg}:18.7-alpine3.24" (Get-ContainerPostgres 'x-postgres').Image
+    $script:imageNames = @("docker.io/library/${pg}@$digest")
+    Assert-Equal "${pg}:18.7@$digest" (Get-ContainerPostgres 'x-postgres').Image
+    Assert-Equal 18 (Get-PostgresMajor (Get-ContainerPostgres 'x-postgres').Image)
+}
+
 Write-Host "$passed passed, $($failures.Count) failed"
 if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }

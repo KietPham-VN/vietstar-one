@@ -9,7 +9,6 @@
 # backup identity is never read or used here. Realm-as-code is in Git; the
 # manifest records the template's checksum.
 
-$pinnedImages = Read-Json (Join-Path $root 'infra/config/images.json')
 $backupsDir = Join-Path $stateBase 'backups'
 $backupIdentity = Join-Path $stateBase 'backup-identity.txt'
 $backupRecipients = Join-Path $stateBase 'backup-recipients.txt'
@@ -28,72 +27,10 @@ function Invoke-Crypt([string] $Operation, [hashtable] $Options) {
     & "$scriptsDir/backup-crypt.ps1" $Operation -Identity $backupIdentity -Recipients $backupRecipients @Options | Out-Host
 }
 
-function Invoke-Psql([string] $Container, [string] $User, [string] $Password, [string] $Database, [string] $Sql, [hashtable] $Variables = @{}) {
-    $env:PGPASSWORD = $Password
-    try {
-        $options = @('-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1')
-        foreach ($name in $Variables.Keys) { $options += @('-v', "$name=$($Variables[$name])") }
-        # psql expands :'name' only in statements read from standard input, never in -c.
-        $rows = @($Sql | & docker @dockerArgs exec -i -e PGPASSWORD $Container psql @options --no-password --host 127.0.0.1 --username $User --dbname $Database)
-        if ($LASTEXITCODE -ne 0) { throw "psql on $Database failed (exit $LASTEXITCODE)." }
-        , $rows
-    } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
-}
-
+# Lists the candidate bucket through the namespace of a container that reaches Garage on loopback.
 function Get-Inventory([string] $Container) {
     $secrets = Read-Json $secretsFile
-    $env:VIETSTAR_GARAGE_ACCESS_KEY = $secrets.garage_access_key
-    $env:VIETSTAR_GARAGE_SECRET_KEY = $secrets.garage_secret_key
-    try {
-        # Joins the namespace Garage listens in, so S3 stays on loopback and is never published.
-        $json = & docker @dockerArgs run --rm --network "container:$Container" --read-only --cap-drop ALL --user bun `
-            --tmpfs /tmp -e BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 -e VIETSTAR_GARAGE_ACCESS_KEY -e VIETSTAR_GARAGE_SECRET_KEY `
-            -v "$(Join-Path $root 'infra/scripts'):/scripts:ro" $pinnedImages.bun bun --no-env-file /scripts/garage-inventory.ts http://127.0.0.1:3900 vietstar-assets
-        if ($LASTEXITCODE -ne 0) { throw "Could not list the Garage bucket through $Container." }
-        , @(($json | Out-String | ConvertFrom-Json -AsHashtable -NoEnumerate) | ForEach-Object { $_ } |
-            ForEach-Object { "$($_.key)|$($_.size)|$($_.sha256)" })
-    } finally { Remove-Item Env:VIETSTAR_GARAGE_ACCESS_KEY, Env:VIETSTAR_GARAGE_SECRET_KEY -ErrorAction SilentlyContinue }
-}
-
-function Save-Dump([string] $User, [string] $Password, [string] $Database, [string] $File) {
-    $postgres = "$prefix-postgres"
-    $temp = (Invoke-Docker exec $postgres mktemp /tmp/vietstar-candidate.XXXXXXXX).Trim()
-    $env:PGPASSWORD = $Password
-    try {
-        Invoke-Docker exec -e PGPASSWORD $postgres pg_dump --format=custom "--file=$temp" --no-password --host 127.0.0.1 --username $User --dbname $Database | Out-Null
-        Invoke-Docker cp "${postgres}:$temp" $File 2>$null | Out-Null
-    } finally {
-        Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-        & docker @dockerArgs exec $postgres rm -f -- $temp 2>$null | Out-Null
-    }
-}
-
-function Save-Garage([string] $Directory) {
-    $metaVolume, $dataVolume = "$prefix-garage-meta", "$prefix-garage-data"
-    $list = 'ls -1 /meta/snapshots 2>/dev/null || true'
-    $existing = @(Invoke-Docker run --rm @helperArgs -v "${metaVolume}:/meta:ro" $helperImage -c $list)
-    Invoke-Docker exec "$prefix-garage" /garage meta snapshot 2>$null | Out-Null
-    $snapshot = @(Invoke-Docker run --rm @helperArgs -v "${metaVolume}:/meta:ro" $helperImage -c $list |
-        Where-Object { $_ -notin $existing }) | Sort-Object | Select-Object -Last 1
-    if (-not $snapshot -or $snapshot -cnotmatch '^[0-9T:Z.-]+$') { throw 'Garage did not report a new metadata snapshot.' }
-    $helper = "$prefix-backup-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))"
-    $copy = @'
-set -eu
-mkdir -p /out/meta
-for f in /meta/* ; do
-  case "$(basename "$f")" in db.sqlite|db.sqlite-wal|db.sqlite-shm|snapshots) ;; *) cp -p "$f" /out/meta/ ;; esac
-done
-cp -p "/meta/snapshots/$SNAPSHOT/db.sqlite" /out/meta/db.sqlite
-tar -C /out/meta -cf /out/meta.tar .
-tar -C /data -cf /out/data.tar .
-'@ -replace "`r", ''
-    try {
-        Invoke-Docker run --name $helper @helperArgs --label "io.vietstar-one.disposable=$helper" -e "SNAPSHOT=$snapshot" `
-            -v "${metaVolume}:/meta:ro" -v "${dataVolume}:/data:ro" $helperImage -c $copy | Out-Null
-        Invoke-Docker cp "${helper}:/out/meta.tar" (Join-Path $Directory 'garage-meta.tar') 2>$null | Out-Null
-        Invoke-Docker cp "${helper}:/out/data.tar" (Join-Path $Directory 'garage-data.tar') 2>$null | Out-Null
-    } finally { & docker @dockerArgs rm --force $helper 2>$null | Out-Null }
-    $snapshot
+    Get-GarageInventory $secrets.garage_access_key $secrets.garage_secret_key 'vietstar-assets' -Container $Container
 }
 
 function Invoke-Backup {
@@ -108,9 +45,10 @@ function Invoke-Backup {
     $postgres = "$prefix-postgres"
     $app = @{ User = 'vietstar_candidate'; Password = $secrets.postgres_password; Database = 'vietstar_candidate' }
     $before = Get-Inventory "$prefix-app"
-    Save-Dump @app -File (Join-Path $directory 'application.dump')
-    Save-Dump 'keycloak' $secrets.keycloak_db_password 'keycloak' (Join-Path $directory 'keycloak.dump')
-    $snapshot = Save-Garage $directory
+    Save-PgDump $postgres @app -File (Join-Path $directory 'application.dump')
+    Save-PgDump $postgres 'keycloak' $secrets.keycloak_db_password 'keycloak' (Join-Path $directory 'keycloak.dump')
+    $snapshot = Save-GarageSnapshot "$prefix-garage" "$prefix-garage-meta" "$prefix-garage-data" "$prefix-backup-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))" `
+        (Join-Path $directory 'garage-meta.tar') (Join-Path $directory 'garage-data.tar')
     $after = Get-Inventory "$prefix-app"
     if (($before -join "`n") -cne ($after -join "`n")) { throw 'Bucket objects changed during the backup; retry when uploads are idle.' }
 
@@ -127,7 +65,7 @@ function Invoke-Backup {
         latestMigration = $migration; issuer = $issuer; realm = $realm
         realmTemplateSha256 = Get-FileSha256 (Join-Path $root 'infra/keycloak/realm/vietstar.json')
         links = $links.Count; dataProtectionKeys = [int] $keys; garageSnapshot = $snapshot; files = $files
-        objects = @($after | ForEach-Object { $key, $size, $hash = $_ -split '\|'; [ordered] @{ key = $key; size = [long] $size; sha256 = $hash } })
+        objects = ConvertTo-ObjectEntries $after
     }
     Write-PrivateJson (Join-Path $directory 'manifest.json') $manifest
     $bytes = (Get-ChildItem -LiteralPath $directory -File | Measure-Object Length -Sum).Sum
@@ -138,14 +76,6 @@ function Invoke-Backup {
     Write-Host ("Backup: migration $migration, $($links.Count) identity links, $keys Data Protection keys, " +
         "$($after.Count) objects, $(Format-Size $bytes), in $(Format-Duration $timer.Elapsed). Sealed: $sealed")
     $sealed
-}
-
-function Wait-Until([scriptblock] $Ready, [string] $What, [int] $Seconds = 60) {
-    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
-    while (-not (& $Ready)) {
-        if ([DateTime]::UtcNow -gt $deadline) { throw "$What did not become ready." }
-        Start-Sleep -Seconds 1
-    }
 }
 
 # Restores a sealed backup into disposable PostgreSQL and Garage containers on
@@ -167,24 +97,12 @@ function Invoke-RestoreVerify {
         Write-Host "Verifying $source in disposable resources ..."
         Invoke-Docker network create --internal --label $label $tag | Out-Null
 
-        $pg, $password = "$tag-postgres", (New-HexSecret)
+        $pg = "$tag-postgres"
         $image = if ($PostgresImage) { $PostgresImage } else { $helperImage }
-        # The data directory is the image's declared volume, held in memory so no anonymous volume is left behind.
-        $dataPath = Get-PostgresDataPath $image
-        $env:POSTGRES_PASSWORD = $password
-        try {
-            Invoke-Docker run --detach --name $pg --label $label --network $tag --memory 512m -e POSTGRES_PASSWORD `
-                --mount "type=tmpfs,destination=$dataPath" $image | Out-Null
-        } finally { Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue }
-        # TCP readiness: the image's first-start initialisation listens on the socket only.
-        Wait-Until { & docker @dockerArgs exec $pg pg_isready -U postgres -h 127.0.0.1 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Disposable PostgreSQL'
+        $password = Start-DisposablePostgres $pg $label $tag $image '512m'
         $restored = @{ User = 'postgres'; Password = $password }
         Write-Host "  PostgreSQL $((Invoke-Psql $pg @restored -Database postgres 'show server_version')[0]) ($image)."
-        foreach ($database in 'application', 'keycloak') {
-            Invoke-Docker cp (Join-Path $work "$database.dump") "${pg}:/tmp/$database.dump" 2>$null | Out-Null
-            Invoke-Docker exec $pg createdb -U postgres $database | Out-Null
-            Invoke-Docker exec $pg pg_restore -U postgres --no-owner --no-acl --exit-on-error --single-transaction -d $database "/tmp/$database.dump" | Out-Null
-        }
+        foreach ($database in 'application', 'keycloak') { Restore-DisposableDatabase $pg (Join-Path $work "$database.dump") $database }
         $migration = (Invoke-Psql $pg @restored -Database application 'select max("MigrationId") from "__EFMigrationsHistory"')[0]
         if ($migration -cne $manifest.latestMigration) { throw "Restored migration $migration differs from the manifest ($($manifest.latestMigration))." }
         $keys = [int] (Invoke-Psql $pg @restored -Database application 'select count(*) from identity_data_protection_keys')[0]
@@ -204,30 +122,9 @@ function Invoke-RestoreVerify {
         Test-RestoredSchema $tag $pg $password $work
         Test-RestoredKeycloak $tag $label $pg $password $work $manifest.issuer
 
-        $volumes = @("$tag-meta", "$tag-data")
-        foreach ($volume in $volumes) { Invoke-Docker volume create --label $label $volume | Out-Null }
-        $loader = "$tag-loader"
-        Invoke-Docker create --name $loader @helperArgs --label $label -v "$($volumes[0]):/meta" -v "$($volumes[1]):/data" `
-            $helperImage -c 'set -eu; tar -xf /tmp/meta.tar -C /meta; tar -xf /tmp/data.tar -C /data' | Out-Null
-        Invoke-Docker cp (Join-Path $work 'garage-meta.tar') "${loader}:/tmp/meta.tar" 2>$null | Out-Null
-        Invoke-Docker cp (Join-Path $work 'garage-data.tar') "${loader}:/tmp/data.tar" 2>$null | Out-Null
-        Invoke-Docker start --attach $loader | Out-Null
         $garage = "$tag-garage"
-        $env:GARAGE_RPC_SECRET = New-HexSecret
-        $env:GARAGE_ADMIN_TOKEN = New-HexSecret
-        try {
-            Invoke-Docker create --name $garage --label $label --network $tag --memory 192m -e GARAGE_RPC_SECRET -e GARAGE_ADMIN_TOKEN -e NO_COLOR=1 `
-                -v "$($volumes[0]):/var/lib/garage/meta" -v "$($volumes[1]):/var/lib/garage/data" $pinnedImages.garage /garage server --single-node | Out-Null
-        } finally { Remove-Item Env:GARAGE_RPC_SECRET, Env:GARAGE_ADMIN_TOKEN -ErrorAction SilentlyContinue }
-        $config = Join-Path $work 'garage.toml'
-        [IO.File]::WriteAllText($config, ((Get-Content -LiteralPath (Join-Path $root 'infra/config/garage/garage.toml') -Raw) -replace "`r`n", "`n"))
-        Invoke-Docker cp $config "${garage}:/etc/garage.toml" 2>$null | Out-Null
-        Invoke-Docker start $garage | Out-Null
-        Wait-Until {
-            $health = & docker @dockerArgs exec $garage /garage json-api GetClusterHealth 2>$null
-            $LASTEXITCODE -eq 0 -and (($health | Out-String | ConvertFrom-Json).status -eq 'healthy')
-        } 'Disposable Garage'
-        $expected = @($manifest.objects | ForEach-Object { "$($_.key)|$($_.size)|$($_.sha256)" })
+        Start-DisposableGarage $tag $garage $label (Join-Path $work 'garage-meta.tar') (Join-Path $work 'garage-data.tar') @('--network', $tag)
+        $expected = Get-ObjectLines $manifest
         $objects = Get-Inventory $garage
         if (($expected -join "`n") -cne ($objects -join "`n")) { throw 'Restored Garage objects differ from the manifest.' }
         Write-Host "  Garage: $($objects.Count) objects downloaded; keys, sizes and SHA-256 match."
