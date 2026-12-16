@@ -12,7 +12,12 @@ export async function loadDevKcContext(): Promise<KcContext | undefined> {
   const variant = params.get('variant') ?? 'default'
   const entry = mockPages.find((candidate) => candidate.pageId === page && candidate.variant === variant)
   if (entry === undefined) {
-    console.warn(`No mock for page=${page} variant=${variant}. Available:`, mockPages.map((m) => `${m.pageId}:${m.variant}`).join(', '))
+    console.warn(
+      'No mock for page=%s variant=%s. Available: %s',
+      page,
+      variant,
+      mockPages.map((m) => `${m.pageId}:${m.variant}`).join(', '),
+    )
     return getMockContext('login.ftl', 'default')
   }
   return getMockContext(entry.pageId, entry.variant)

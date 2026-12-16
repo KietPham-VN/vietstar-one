@@ -165,7 +165,10 @@ jobs:
         if: steps.published.outputs.digest == ''
 
       # 1. Build into the runner's image store and scan before anything is
-      #    pushed: a failing scan publishes nothing.
+      #    pushed: a failing scan publishes nothing. The web and Keycloak images
+      #    use the GitHub Actions layer cache. The backend image does not: its
+      #    publish layer never hits, and downloading and exporting its layers
+      #    cost more than the restore they save (docs/audits, finding F-02).
       - name: Build for scanning
         if: steps.published.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -181,8 +184,8 @@ jobs:
             VERSION=sha-${{ env.SHA }}
             REVISION=${{ env.SHA }}
             CREATED=${{ steps.meta.outputs.created }}
-          cache-from: type=gha,scope=release-${{ matrix.image }}
-          cache-to: type=gha,scope=release-${{ matrix.image }},mode=max
+          cache-from: ${{ matrix.image != 'backend' && format('type=gha,scope=release-{0}', matrix.image) || '' }}
+          cache-to: ${{ matrix.image != 'backend' && format('type=gha,scope=release-{0},mode=max', matrix.image) || '' }}
 
       - name: Scan for fixable vulnerabilities (${{ matrix.severity }} and above)
         if: steps.published.outputs.digest == ''
@@ -208,8 +211,9 @@ jobs:
           output-file: sbom.spdx.json
           upload-artifact: false
 
-      # 2. Push the same build (every layer comes from the cache) with an
-      #    immutable commit tag, BuildKit provenance and an SBOM attestation.
+      # 2. Push the same build (every layer comes from the builder's own cache
+      #    of step 1, whatever the layer cache holds) with an immutable commit
+      #    tag, BuildKit provenance and an SBOM attestation.
       - id: push
         name: Publish
         if: steps.published.outputs.digest == ''
@@ -226,7 +230,7 @@ jobs:
             VERSION=sha-${{ env.SHA }}
             REVISION=${{ env.SHA }}
             CREATED=${{ steps.meta.outputs.created }}
-          cache-from: type=gha,scope=release-${{ matrix.image }}
+          cache-from: ${{ matrix.image != 'backend' && format('type=gha,scope=release-{0}', matrix.image) || '' }}
 
       # The record of a run that found the tag published names the same digest
       # and says so (`reused`); the SBOM stays with the run that built it.
