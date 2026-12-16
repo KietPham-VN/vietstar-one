@@ -2046,5 +2046,212 @@
         }
       }
     }
+  },
+  "remediation": {
+    "measured": "2026-12-16",
+    "method": "The same script and classification as the `current` section (production, test, generated, lock files; documentation and configuration counted apart). authored_production_code_lines sums the code groups and excludes documentation and configuration.",
+    "revisions": {
+      "main": {
+        "commit": "e740039d0f48ca6d7fbb8d532107a751002b7d11",
+        "description": "main after B1-B4 (PR #25 merged)"
+      },
+      "all_open_prs": {
+        "commit": "bf269e7b15b7e565b832ee9646f5f16ac368c418",
+        "description": "local, unpushed trial merge of main with PRs #26-#34 (B5 #33 is a draft awaiting D1/D2); the conflicts between #33 and #26 and between #32 and #30/#31 were resolved mechanically"
+      }
+    },
+    "main": {
+      "groups": {
+        "backend_csharp": {
+          "production_lines": 16645,
+          "test_lines": 9906,
+          "generated_lines": 3694,
+          "files": 282
+        },
+        "build_scripts": {
+          "production_lines": 7410,
+          "test_lines": 1720,
+          "generated_lines": 0,
+          "files": 72
+        },
+        "ci": {
+          "production_lines": 817,
+          "test_lines": 0,
+          "generated_lines": 0,
+          "files": 6
+        },
+        "configuration": {
+          "production_lines": 684,
+          "test_lines": 0,
+          "generated_lines": 0,
+          "files": 17
+        },
+        "documentation": {
+          "production_lines": 12937,
+          "test_lines": 0,
+          "generated_lines": 131,
+          "files": 53
+        },
+        "frontend_packages": {
+          "production_lines": 374,
+          "test_lines": 62,
+          "generated_lines": 4137,
+          "files": 5
+        },
+        "frontend_web": {
+          "production_lines": 11129,
+          "test_lines": 5227,
+          "generated_lines": 0,
+          "files": 188
+        },
+        "infrastructure": {
+          "production_lines": 3740,
+          "test_lines": 440,
+          "generated_lines": 0,
+          "files": 67
+        },
+        "keycloak_theme": {
+          "production_lines": 4447,
+          "test_lines": 338,
+          "generated_lines": 93,
+          "files": 68
+        },
+        "protobuf": {
+          "production_lines": 916,
+          "test_lines": 0,
+          "generated_lines": 0,
+          "files": 14
+        }
+      },
+      "authored_production_code_lines": 45478,
+      "totals": {
+        "files": 772,
+        "lines": 76792,
+        "nonblank": 69279,
+        "production_lines": 59099,
+        "test_lines": 17693,
+        "generated_lines": 8055,
+        "lockfile_lines": 9691,
+        "code_lines_excl_docs_config": 49044
+      }
+    },
+    "all_open_prs": {
+      "groups": {
+        "backend_csharp": {
+          "production_lines": 16366,
+          "test_lines": 9926,
+          "generated_lines": 4779,
+          "files": 283
+        },
+        "build_scripts": {
+          "production_lines": 7374,
+          "test_lines": 1951,
+          "generated_lines": 0,
+          "files": 75
+        },
+        "ci": {
+          "production_lines": 842,
+          "test_lines": 0,
+          "generated_lines": 0,
+          "files": 8
+        },
+        "configuration": {
+          "production_lines": 666,
+          "test_lines": 0,
+          "generated_lines": 0,
+          "files": 17
+        },
+        "documentation": {
+          "production_lines": 13285,
+          "test_lines": 0,
+          "generated_lines": 131,
+          "files": 54
+        },
+        "frontend_packages": {
+          "production_lines": 374,
+          "test_lines": 62,
+          "generated_lines": 3829,
+          "files": 5
+        },
+        "frontend_web": {
+          "production_lines": 10972,
+          "test_lines": 5564,
+          "generated_lines": 0,
+          "files": 185
+        },
+        "infrastructure": {
+          "production_lines": 3271,
+          "test_lines": 360,
+          "generated_lines": 0,
+          "files": 61
+        },
+        "keycloak_theme": {
+          "production_lines": 4433,
+          "test_lines": 338,
+          "generated_lines": 93,
+          "files": 67
+        },
+        "protobuf": {
+          "production_lines": 842,
+          "test_lines": 0,
+          "generated_lines": 0,
+          "files": 14
+        }
+      },
+      "authored_production_code_lines": 44474,
+      "totals": {
+        "files": 769,
+        "lines": 76626,
+        "nonblank": 69119,
+        "production_lines": 58425,
+        "test_lines": 18201,
+        "generated_lines": 8832,
+        "lockfile_lines": 9748,
+        "code_lines_excl_docs_config": 48877
+      }
+    },
+    "per_pull_request_lines": "see the final report; numstat with the same classification",
+    "raw_sql_call_sites": {
+      "audit": 134,
+      "after_b7": 104,
+      "classes_after": {
+        "crud": 8,
+        "projection": 11,
+        "postgresql_specific": 38,
+        "atomic": 38,
+        "measured_hot_path": 2,
+        "obsolete_pending_b5": 7
+      },
+      "source": "docs/architecture/persistence.md"
+    },
+    "frontend": {
+      "core_query_lines": {
+        "audit": 665,
+        "after": 424
+      },
+      "core_session_lines": {
+        "audit": 573,
+        "after": 714
+      },
+      "web_unit_tests": {
+        "main": 170,
+        "after_b8": 180
+      },
+      "import_cycles": {
+        "audit": 1,
+        "after": 0
+      }
+    },
+    "ci_image_builds_per_full_pipeline": {
+      "before": 6,
+      "after": 3
+    },
+    "verification": {
+      "trial_merge_checks": "dotnet build (0 warnings), dotnet format, 324 .NET tests on PostgreSQL 18.7 and Keycloak, 180 web unit tests, lint:web, verify:contracts, check:architecture, test:scripts, CI script tests: all pass",
+      "candidate_e2e_b8": "task test:e2e with axe and screenshots against PR #31: 39 of 39",
+      "candidate_backup_restore": "candidate backup sealed with age (1.1 MiB, 14 objects, 36 identity links) and restore-verify into disposable PostgreSQL 18.7, Keycloak and Garage: all checks passed; the candidate was not modified"
+    },
+    "runtime_memory_note": "Not a controlled comparison: the candidate stack was sampled idle after 21 hours before the update (server 64 MiB, worker 25 MiB, web 76 MiB, Keycloak 183 MiB) and right after the e2e run afterwards (server 155 MiB, worker 42 MiB, web 121 MiB, Keycloak 526 MiB). No change in this remediation alters the runtime topology; the worker and admin no longer load the ASP.NET Core shared framework (#34).",
+    "ci_wall_time_note": "Not measured after B10: GitHub Actions refused to start jobs (account billing) from PR #30 onward. Last measured main pipeline: 8.6 min critical path; audit median 9.0 min."
   }
 }
