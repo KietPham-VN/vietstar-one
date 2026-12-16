@@ -70,6 +70,31 @@ variable "images" {
   })
 }
 
+variable "slots" {
+  description = "Blue-green deployment slots (docs/deployment/blue-green.md): the backend and web images each running slot serves. demo.ps1 sets it; null runs var.images in blue (plan previews, instances from before blue-green)."
+  type = map(object({
+    backend = string
+    web     = string
+  }))
+  default = null
+
+  validation {
+    condition     = var.slots == null || (length(coalesce(var.slots, {})) > 0 && alltrue([for name, slot in coalesce(var.slots, {}) : contains(["blue", "green"], name)]))
+    error_message = "slots must name blue, green or both."
+  }
+}
+
+variable "live_directory" {
+  description = "Directory with the files live and preview, each naming a slot; Caddy reads them on every request and demo.ps1 replaces them to switch."
+  type        = string
+}
+
+variable "preview_port" {
+  description = "Loopback port of the edge's preview listener, which serves the slot a deploy validates before the switch; null publishes none."
+  type        = number
+  default     = null
+}
+
 variable "postgres_database" {
   type    = string
   default = "vietstar_demo"
@@ -157,6 +182,12 @@ variable "postgres_image" {
   type        = string
   default     = null
   nullable    = true
+}
+
+variable "slot_releases" {
+  description = "The release each slot runs, as demo.ps1 recorded it; for outputs only."
+  type        = map(string)
+  default     = {}
 }
 
 variable "release" {

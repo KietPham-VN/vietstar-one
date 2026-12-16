@@ -13,9 +13,9 @@ output "containers" {
     garage   = "${var.name_prefix}-garage"
     mailpit  = "${var.name_prefix}-mailpit"
     keycloak = "${var.name_prefix}-keycloak"
-    server   = module.backend.server_container_name
+    server   = module.backend.server_container_names["blue"]
     worker   = module.backend.worker_container_name
-    web      = "${var.name_prefix}-web"
+    web      = module.web.container_names["blue"]
     caddy    = "${var.name_prefix}-caddy"
     tls      = docker_container.tls.name
   }

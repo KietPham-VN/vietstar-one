@@ -1,7 +1,11 @@
 {
+	# No admin API: a slot switch never reloads the configuration (see the
+	# sites below), so nothing ever needs to change it at run time.
 	admin off
 	persist_config off
 	auto_https off
+	# A stop lets requests in flight finish, for at most this long.
+	grace_period 30s
 	servers {
 		# As in the DEMO edge (Caddyfile.demo.tftpl): only the Docker port
 		# forwarder may supply X-Forwarded-For, and only its last untrusted
@@ -17,6 +21,13 @@
 	}
 }
 
+# A slot that does not accept the connection (restarting, or stopped after a
+# rollback) is retried briefly before the request fails.
+(slot_retry) {
+	lb_try_duration 5s
+	lb_try_interval 250ms
+}
+
 # Upstream forwarding headers: exactly one client address, so the backend and
 # Keycloak trust Caddy alone. The public scheme and host are fixed by each
 # service's configured public URL, never by client headers.
@@ -28,11 +39,26 @@
 	header_up -Tailscale-*
 }
 
-# The Phase 05.6 candidate (one origin, three upstreams):
+# One origin, three upstreams:
 #   gRPC-Web, /api, /media, robots and sitemaps -> backend HTTP/1.1 listener
 #   /auth/realms, /auth/resources               -> Keycloak (public endpoints only)
 #   everything else                             -> Angular server-side renderer
-:8080 {
+# :8080 serves the live slot. :8081, published on loopback only, serves the
+# slot a deploy validates before the switch, with the same routes and headers.
+#
+# Each site's slot comes from site.source, evaluated on every request: either a
+# slot name, or {file./etc/caddy/live/<role>}, a file demo.ps1 replaces
+# atomically (docs/deployment/blue-green.md). A switch is that rename alone, so
+# no reload ever closes a connection and requests in flight finish on the slot
+# that took them. An unknown slot name matches no upstream and fails with 502.
+%{ for site in sites ~}
+:${site.port} {
+	map ${site.source} {slot_server} {slot_web} {
+%{ for slot in slots ~}
+		${slot.name} ${slot.server} ${slot.web}
+%{ endfor ~}
+		default 127.0.0.1:1 127.0.0.1:1
+	}
 	# Access log on stdout; Caddy redacts Cookie, Set-Cookie and Authorization.
 	# One-time values in query strings (OIDC code and state, Keycloak action
 	# tokens and keys) are removed before the entry is written.
@@ -93,6 +119,9 @@
 			respond @keycloakPrivate 404
 			@keycloak path /auth/realms/* /auth/resources/*
 			reverse_proxy @keycloak ${keycloak}:8080 {
+				# A replaced Keycloak is waited for instead of answered with 502.
+				lb_try_duration 30s
+				lb_try_interval 500ms
 				import forwarding
 			}
 			respond /auth 404
@@ -101,7 +130,9 @@
 			# The ASP.NET Core server terminates gRPC-Web on its HTTP/1.1
 			# listener. Native gRPC (application/grpc) is never routed from outside.
 			@grpcWeb header Content-Type application/grpc-web*
-			reverse_proxy @grpcWeb ${server}:8000 {
+			reverse_proxy @grpcWeb {
+				to {slot_server}
+				import slot_retry
 				flush_interval -1
 				import forwarding
 			}
@@ -109,16 +140,45 @@
 			respond @nativeGrpc 415
 
 			@backend path /api /api/* /media/* /robots.txt /sitemap.xml /sitemaps/*
-			reverse_proxy @backend ${server}:8000 {
+			reverse_proxy @backend {
+				to {slot_server}
+				import slot_retry
 				import forwarding
 			}
 
-			reverse_proxy ${web}:4000 {
+			reverse_proxy {
+				to {slot_web}
+				import slot_retry
 				import forwarding
 			}
 		}
 	}
 	handle {
 		respond 421
+	}
+}
+%{ endfor ~}
+
+# Keycloak's back-channel logout, configured in the realm as
+# http://server:8000/api/auth/backchannel-logout: the edge holds the alias
+# server, so the address stays while the live slot's port changes. Not
+# published; nothing else is routed here.
+:8000 {
+	map ${live} {slot_server} {
+%{ for slot in slots ~}
+		${slot.name} ${slot.server}
+%{ endfor ~}
+		default 127.0.0.1:1
+	}
+	@backchannel path /api/auth/backchannel-logout
+	handle @backchannel {
+		reverse_proxy {
+			to {slot_server}
+			import slot_retry
+			import forwarding
+		}
+	}
+	handle {
+		respond 404
 	}
 }

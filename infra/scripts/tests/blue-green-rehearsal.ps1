@@ -1,0 +1,217 @@
+#Requires -Version 7.4
+# Rehearses blue-green deployment end to end (docs/deployment/blue-green.md) on
+# a disposable DEMO verification instance, through demo.ps1 itself, while two
+# probes run against the live origin the whole time:
+#
+#   load-client.ts     readiness, the public catalog over gRPC-Web and a page,
+#                      8 concurrent loops: any failed request fails the rehearsal
+#   session-client.ts  one BFF session (signed in through Keycloak once), checked
+#                      every 250 ms with GetCurrentUser: it must never lapse
+#
+# Scenarios, each checked against the slot state, history and reports:
+#   1. a deploy whose validation fails before the switch: the live slot never changes
+#   2. a deploy that fails while live: rolled back automatically
+#   3. a successful deploy: the new release is live, the previous one standby
+#   4. a manual rollback: the standby is live again, without rebuilding or pulling
+#   5. cleanup: the standby slot is removed, volumes and shared services stay
+#
+# -From and -To are two releases (<repo>:local-<tag> or <repo>:sha-<commit>)
+# whose backend has vietstar-admin migrate-plan. Never touches the real demo:
+# needs VIETSTAR_DEMO_STATE_DIR (a separate state directory) and an instance
+# name other than default and verify. Removes the instance at the end unless
+# -Keep. Needs Docker, Terraform and Bun. CI: scripts/ci/blue-green.sh.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $From,
+    [Parameter(Mandatory)] [string] $To,
+    [ValidatePattern('^[a-z0-9]{1,16}$')] [string] $Instance = 'rehearsal',
+    [string] $Subnet = '172.31.243.0/24',
+    [int] $HttpPort = 18190,
+    [int] $PreviewPort = 18290,
+    [int] $TestMailboxPort = 18192,
+    [string] $PublicUrl = 'https://rehearsal.example.test:8443',
+    [int] $ObserveSeconds = 15,
+    # The administrator the session probe signs in as: created, or given a new password if it exists.
+    [string] $AdminUser = 'rehearsal.admin',
+    [switch] $Keep
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+$demo = Join-Path $root 'infra/scripts/demo.ps1'
+if ($Instance -in 'default', 'verify') { throw "The rehearsal needs its own instance; '$Instance' is not one." }
+if (-not $env:VIETSTAR_DEMO_STATE_DIR) { throw 'Set VIETSTAR_DEMO_STATE_DIR to a state directory of its own; the rehearsal never uses the real one.' }
+$stateDir = Join-Path $env:VIETSTAR_DEMO_STATE_DIR $Instance
+$work = Join-Path $env:VIETSTAR_DEMO_STATE_DIR "rehearsal-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+$stopFile = Join-Path $work 'stop'
+$publicHost = ([uri] $PublicUrl).Authority
+$prefix = "vietstar-one-demo-$Instance"
+$failures = [Collections.Generic.List[string]]::new()
+$passed = 0
+$env:VIETSTAR_NO_AUTODEPLOY = '1'
+
+function Invoke-Demo([string] $Action, [string[]] $Arguments = @(), [string] $InputText) {
+    Write-Host "> demo.ps1 $Action $($Arguments -join ' ')"
+    $all = @($Action, '-Instance', $Instance) + $Arguments
+    $output = if ($InputText) { $InputText | & pwsh -NoProfile -File $demo @all 2>&1 } else { & pwsh -NoProfile -File $demo @all 2>&1 }
+    $script:lastOutput = ($output | Out-String)
+    $script:lastOutput.TrimEnd() -split "`r?`n" | Select-Object -Last 12 | ForEach-Object { Write-Host "    $_" }
+    $LASTEXITCODE
+}
+
+function Get-Slots { Get-Content -LiteralPath (Join-Path $stateDir 'slots.json') -Raw | ConvertFrom-Json -AsHashtable }
+function Get-LastHistory { (Get-Content -LiteralPath (Join-Path $stateDir 'deployments.jsonl') | Select-Object -Last 1) | ConvertFrom-Json -AsHashtable }
+function Get-LastReport {
+    Get-ChildItem -LiteralPath (Join-Path $stateDir 'reports') -Filter '*.json' | Sort-Object LastWriteTimeUtc | Select-Object -Last 1 |
+        ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json -AsHashtable }
+}
+
+function Test-Case([string] $Name, [scriptblock] $Body) {
+    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
+    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
+}
+
+function Assert-Equal($Actual, $Expected, [string] $What) {
+    if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }
+}
+
+# The live slot and its release, and which slots exist.
+function Assert-Slots([string] $Live, [string] $Release, [string[]] $Present) {
+    $slots = Get-Slots
+    Assert-Equal $slots.active $Live 'live slot'
+    Assert-Equal $slots.slots[$Live].release $Release 'live release'
+    Assert-Equal (@($slots.slots.Keys | Sort-Object) -join ',') (@($Present | Sort-Object) -join ',') 'slots'
+}
+
+# Starts a probe with its own stdout; -InputText goes to its standard input, then closes it.
+function Start-Probe([string] $Script, [hashtable] $Environment, [string] $InputText) {
+    $info = [Diagnostics.ProcessStartInfo]::new((Get-Command bun).Source)
+    $info.ArgumentList.Add((Join-Path $PSScriptRoot $Script))
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.RedirectStandardInput = $true
+    $info.UseShellExecute = $false
+    foreach ($key in $Environment.Keys) { $info.Environment[$key] = $Environment[$key] }
+    $process = [Diagnostics.Process]::Start($info)
+    if ($InputText) { $process.StandardInput.WriteLine($InputText) }
+    $process.StandardInput.Close()
+    @{ process = $process; output = $process.StandardOutput.ReadToEndAsync(); errors = $process.StandardError.ReadToEndAsync() }
+}
+
+function Stop-Probe($Probe, [string] $Name) {
+    if (-not $Probe.process.WaitForExit(60000)) { $Probe.process.Kill(); throw "$Name did not stop." }
+    $output = $Probe.output.Result.Trim()
+    if ($Probe.process.ExitCode -ne 0 -or -not $output) { throw "$Name failed: $($Probe.errors.Result.Trim())" }
+    $output | ConvertFrom-Json -AsHashtable
+}
+
+$load = $null
+$session = $null
+try {
+    $null = New-Item -ItemType Directory -Path $work -Force
+    Write-Host "Blue-green rehearsal on instance ${Instance}: $From -> $To"
+    if ((Invoke-Demo 'init' @('-PublicUrl', $PublicUrl, '-HttpPort', $HttpPort, '-PreviewPort', $PreviewPort, '-TestMailboxPort', $TestMailboxPort, '-Subnet', $Subnet)) -ne 0) { throw 'init failed' }
+    $existing = Test-Path -LiteralPath (Join-Path $stateDir 'slots.json')
+    if (-not $existing -or (Get-Slots).slots[(Get-Slots).active].release -cne $From) {
+        if ((Invoke-Demo 'deploy' @('-Image', $From, '-ObserveSeconds', $ObserveSeconds)) -ne 0) { throw "deploying $From failed" }
+    }
+    $first = (Get-Slots).active
+    $second = if ($first -eq 'blue') { 'green' } else { 'blue' }
+
+    # A synthetic administrator for the session probe: a random password held in memory, on standard input only.
+    $user = $AdminUser
+    $password = 'r-' + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16)).ToLowerInvariant()
+    if ((Invoke-Demo 'bootstrap-admin' @('-Username', $user, '-Email', "$user@example.test", '-PasswordStdin') $password) -ne 0) { throw 'bootstrap-admin failed' }
+    if ($lastOutput -match 'already exists') {
+        if ((Invoke-Demo 'recover-admin' @('-Username', $user, '-PasswordStdin', '-ConfirmRecover') $password) -ne 0) { throw 'recover-admin failed' }
+    }
+
+    $origin = "http://127.0.0.1:$HttpPort"
+    $load = Start-Probe 'load-client.ts' @{ TARGET = $origin; HOST = $publicHost; ORIGIN = $PublicUrl; PATHS = 'real'; DURATION_MS = '3600000'; STOP_FILE = $stopFile }
+    $ready = Join-Path $work 'session-ready'
+    $session = Start-Probe 'session-client.ts' @{ TARGET = $origin; PUBLIC_URL = $PublicUrl; USERNAME_TO_SIGN_IN = $user; DURATION_MS = '3600000'
+        STOP_FILE = $stopFile; READY_FILE = $ready } $password
+    $deadline = [DateTime]::UtcNow.AddMinutes(3)
+    while (-not (Test-Path -LiteralPath $ready)) {
+        if ($session.process.HasExited -or [DateTime]::UtcNow -gt $deadline) {
+            if (-not $session.process.HasExited) { $session.process.Kill() }
+            throw "The session probe could not sign in: $($session.errors.Result.Trim())"
+        }
+        Start-Sleep -Seconds 1
+    }
+
+    Test-Case 'a release that fails validation never receives traffic' {
+        $env:VIETSTAR_DEMO_DEPLOY_FAULT = 'pre-switch'
+        try { $code = Invoke-Demo 'deploy' @('-Image', $To, '-ObserveSeconds', $ObserveSeconds) } finally { Remove-Item Env:VIETSTAR_DEMO_DEPLOY_FAULT }
+        if ($code -eq 0) { throw 'the deploy succeeded' }
+        Assert-Slots $first $From @($first)
+        Assert-Equal (Get-LastReport).status 'failed' 'report status'
+        if ((Get-LastReport).error -notmatch 'failed before the switch.*Injected fault: pre-switch') { throw "failed for another reason: $((Get-LastReport).error)" }
+    }
+
+    Test-Case 'a release that fails while live is rolled back automatically' {
+        $env:VIETSTAR_DEMO_DEPLOY_FAULT = 'post-switch'
+        try { $code = Invoke-Demo 'deploy' @('-Image', $To, '-ObserveSeconds', $ObserveSeconds) } finally { Remove-Item Env:VIETSTAR_DEMO_DEPLOY_FAULT }
+        if ($code -eq 0) { throw 'the deploy succeeded' }
+        Assert-Slots $first $From @($first)
+        Assert-Equal (Get-LastReport).status 'rolled-back' 'report status'
+        if ((Get-LastReport).error -notmatch 'rolled back automatically.*Injected fault: post-switch') { throw "failed for another reason: $((Get-LastReport).error)" }
+        if (-not (Get-LastReport).resources) { throw 'no resource snapshot while both slots ran' }
+        Assert-Equal (Get-LastHistory).action 'auto-rollback' 'last history entry'
+    }
+
+    Test-Case 'a deploy switches to the new release and keeps the previous one ready' {
+        if ((Invoke-Demo 'deploy' @('-Image', $To, '-ObserveSeconds', $ObserveSeconds)) -ne 0) { throw 'the deploy failed' }
+        Assert-Slots $second $To @($first, $second)
+        Assert-Equal (Get-Slots).slots[$first].role 'standby' 'previous slot'
+        Assert-Equal (Get-LastReport).status 'succeeded' 'report status'
+        $worker = & docker inspect --format '{{.Image}}' "$prefix-worker"
+        if ($worker -cne (& docker image inspect --format '{{.Id}}' (Get-Slots).slots[$second].images.backend)) { throw 'the worker does not run the new release' }
+    }
+
+    Test-Case 'a rollback returns to the standby at once, without rebuilding or pulling' {
+        if ((Invoke-Demo 'rollback' @('-ObserveSeconds', $ObserveSeconds)) -ne 0) { throw 'the rollback failed' }
+        Assert-Slots $first $From @($first, $second)
+        if ($lastOutput -notmatch 'without rebuilding or pulling') { throw 'not an instant rollback' }
+        Assert-Equal (Get-LastHistory).action 'rollback' 'last history entry'
+    }
+
+    Test-Case 'cleanup removes the standby slot and nothing shared' {
+        $volumes = (& docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object) -join ','
+        if ((Invoke-Demo 'cleanup' @('-Force')) -ne 0) { throw 'cleanup failed' }
+        Assert-Slots $first $From @($first)
+        if (& docker ps --all --quiet --filter "name=^$prefix-server-$second$") { throw "server-$second still exists" }
+        Assert-Equal ((& docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object) -join ',') $volumes 'volumes'
+    }
+
+    $null = New-Item -ItemType File -Path $stopFile -Force
+    Test-Case 'no request failed while the slots switched' {
+        $summary = Stop-Probe $load 'the load probe'
+        Write-Host "      $($summary.total) requests, slowest $($summary.slowestMs) ms"
+        if ($summary.failures.Count) { throw "$($summary.failures.Count) of $($summary.total) failed, e.g. $($summary.failures[0] | ConvertTo-Json -Compress)" }
+        if ($summary.total -lt 1000) { throw "only $($summary.total) requests were sent" }
+    }
+    Test-Case 'the signed-in session stayed valid across every switch' {
+        $summary = Stop-Probe $session 'the session probe'
+        Write-Host "      $($summary.calls) authenticated calls"
+        if ($summary.failures.Count) { throw "$($summary.failures.Count) of $($summary.calls) failed, e.g. $($summary.failures[0] | ConvertTo-Json -Compress)" }
+        if ($summary.calls -lt 100) { throw "only $($summary.calls) calls were made" }
+    }
+} catch {
+    $failures.Add("rehearsal: $($_.Exception.Message)")
+    Write-Host "  FAIL  $($_.Exception.Message)"
+} finally {
+    $null = New-Item -ItemType File -Path $stopFile -Force -ErrorAction SilentlyContinue
+    foreach ($probe in @($load, $session) | Where-Object { $_ }) { if (-not $probe.process.WaitForExit(30000)) { $probe.process.Kill() } }
+    if ($failures.Count) {
+        Invoke-Demo 'status' | Out-Null
+        Write-Host $lastOutput
+    }
+    if (-not $Keep) { Invoke-Demo 'remove-instance' @('-ConfirmRemove') | Out-Null }
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "$passed passed, $($failures.Count) failed."
+if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }

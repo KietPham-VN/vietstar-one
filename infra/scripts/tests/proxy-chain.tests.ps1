@@ -42,14 +42,11 @@ function Assert-Equal($Actual, $Expected, [string] $What) {
     if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }
 }
 
+. (Join-Path $PSScriptRoot 'edge-template.ps1')
+
 # The Caddyfile as Terraform renders it for the DEMO, with test addresses; every upstream is the echo.
 function Get-RenderedCaddyfile {
-    $template = (Get-Content -LiteralPath (Join-Path $root 'infra/config/caddy/Caddyfile.candidate.tftpl') -Raw) -replace "`r`n", "`n"
-    $rendered = $template.Replace('${hosts}', "$publicHost 127.0.0.1 localhost").Replace('${forwarder}', "$forwarderIp/32")
-    $rendered = $rendered.Replace('${server}', 'echo').Replace('${keycloak}', 'echo').Replace('${web}', 'echo')
-    $rendered = $rendered -replace '(?m)^%\{ (if noindex|endif) ~\}\n', ''
-    if ($rendered -match '\$\{|%\{') { throw 'The test renderer does not know every template directive.' }
-    $rendered
+    Format-SingleSlotEdge $root 'echo:8000' 'echo:4000' @{ hosts = "$publicHost 127.0.0.1 localhost"; forwarder = "$forwarderIp/32"; keycloak = 'echo' } -Noindex
 }
 
 # Sends one request from a client container at $Ip and returns the upstream's view of the headers.
