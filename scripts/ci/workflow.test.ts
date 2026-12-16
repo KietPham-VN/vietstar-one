@@ -74,6 +74,29 @@ describe('ci.yml', () => {
   })
 })
 
+// The backend image is built without the GitHub Actions layer cache: its
+// publish layer never hits (the build arguments differ per commit), and
+// downloading the restore layer takes longer than the restore
+// (docs/audits/ci-cd-performance-findings.md, F-02). The web and Keycloak
+// images keep theirs.
+describe('image layer cache', () => {
+  const scope = "matrix.image != 'backend' && format('type=gha,scope=release-{0}', matrix.image) || ''"
+  const images = Bun.YAML.parse(read('images.yml')) as { jobs: { images: { steps: Step[] } } }
+  const ciBuild = images.jobs.images.steps.find((step) => step.uses?.startsWith('docker/build-push-action@'))
+  const [scan, push] = release.jobs.image.steps.filter((step) => step.uses?.startsWith('docker/build-push-action@'))
+
+  test('CI reads the cache for the web and Keycloak images only, and never writes it', () => {
+    expect(ciBuild?.with?.['cache-from']).toBe(`\${{ ${scope} }}`)
+    expect(ciBuild?.with?.['cache-to']).toBeUndefined()
+  })
+
+  test('the release reads and writes it for the web and Keycloak images only', () => {
+    expect(scan.with?.['cache-from']).toBe(`\${{ ${scope} }}`)
+    expect(scan.with?.['cache-to']).toBe(
+      "${{ matrix.image != 'backend' && format('type=gha,scope=release-{0},mode=max', matrix.image) || '' }}",
+    )
+    expect(push.with?.['cache-from']).toBe(`\${{ ${scope} }}`)
+    expect(push.with?.['cache-to']).toBeUndefined()
 // The Chromium install and the candidate stack start do not need each other:
 // they overlap, and the browser suite starts only after both succeeded.
 describe('web-e2e.yml', () => {
@@ -94,6 +117,7 @@ describe('web-e2e.yml', () => {
 
   test('the browser suite runs after that step', () => {
     expect(steps.findIndex((step) => step.run?.includes('scripts/ci/e2e.sh'))).toBeGreaterThan(prepare)
+||||||| 4e7f234
   })
 })
 
