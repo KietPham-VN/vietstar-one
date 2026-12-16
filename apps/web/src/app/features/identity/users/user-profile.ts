@@ -133,7 +133,7 @@ export class UserProfile {
         return undefined
       }
       this.notify.success('Đã lưu thay đổi.')
-      await this.refresh()
+      this.refresh()
       return undefined
     })
   }

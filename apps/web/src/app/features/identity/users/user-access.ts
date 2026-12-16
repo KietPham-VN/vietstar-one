@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
-import { FormsModule } from '@angular/forms'
+import type { Timestamp } from '@bufbuild/protobuf/wkt'
+import { disabled, form, FormField, submit, validate } from '@angular/forms/signals'
 import { RouterLink } from '@angular/router'
 import { type PermissionGrant, PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type RoleAssignment, RoleService } from '@vietstar/api-client/identity/roles'
@@ -7,59 +8,51 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { timestampFromLocalInput } from '../../../core/format/format'
+import { requiredError } from '../../../core/format/validation'
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
-import { DateTime, Expiry } from '../../../shared/ui/form-field'
+import { DateTime, describedBy, Expiry, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { ExpiresField, GLOBAL_SCOPE, injectRefreshAccess, ScopeFields, ScopeLabel, type ScopeValue, toScopeInit } from '../shared/access'
+import { ExpiresField, GLOBAL_SCOPE, injectRefreshAccess, ScopeLabel } from '../shared/access'
 
-const REQUIRED = 'Vui lòng nhập trường này.'
+const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 
-/** One assign-role or grant-permission form: a choice, a scope and an optional expiry. */
+/** One assign-role or grant-permission form: a required choice and an optional expiry, in the system-wide scope. */
 abstract class GrantForm {
-  readonly choice = signal('')
-  readonly scope = signal<ScopeValue>(GLOBAL_SCOPE)
-  readonly expiresAt = signal('')
-  readonly choiceError = signal<string | undefined>(undefined)
-  readonly submitting = signal(false)
+  private readonly values = signal({ choice: '', expiresAt: '' })
+  protected readonly model = form(this.values, (path) => {
+    validate(path.choice, ({ value }) => message(requiredError(value())))
+    disabled(path.choice, { when: () => this.optionsLoading() })
+  })
+  protected readonly choiceError = () => shownError(this.model.choice())
+  protected readonly describedBy = describedBy
 
-  protected values() {
-    return { scope: toScopeInit(this.scope()), expiresAt: timestampFromLocalInput(this.expiresAt()) }
-  }
+  /** While the choices load, the choice is disabled. */
+  protected abstract optionsLoading(): boolean
 
-  protected resetForm(): void {
-    this.choice.set('')
-    this.scope.set(GLOBAL_SCOPE)
-    this.expiresAt.set('')
-    this.choiceError.set(undefined)
-  }
-
-  /** Validates on submit (as the legacy form), then runs `send` once. */
-  protected async submitWith(send: () => Promise<boolean>): Promise<void> {
-    if (this.submitting()) return
-    if (!this.choice()) {
-      this.choiceError.set(REQUIRED)
-      return
-    }
-    this.choiceError.set(undefined)
-    this.submitting.set(true)
-    try {
-      if (await send()) this.resetForm()
-    } finally {
-      this.submitting.set(false)
-    }
+  /** Validates (errors show once submitted), then runs `send` once at a time; a success empties the form. */
+  protected submitWith(send: (choice: string, rest: { scope: typeof GLOBAL_SCOPE; expiresAt?: Timestamp }) => Promise<boolean>): void {
+    // A disabled field counts as valid: nothing can be chosen before the choices arrive.
+    if (this.optionsLoading()) return
+    void submit(this.model, async () => {
+      const { choice, expiresAt } = this.values()
+      if (await send(choice, { scope: GLOBAL_SCOPE, expiresAt: timestampFromLocalInput(expiresAt) })) {
+        this.model().reset({ choice: '', expiresAt: '' })
+      }
+      return undefined
+    })
   }
 }
 
 @Component({
   selector: 'vs-assign-role-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzButtonModule, ErrorAlert, ExpiresField, ScopeFields],
+  imports: [FormField, NzButtonModule, ErrorAlert, ExpiresField, FormFieldFrame],
   template: `
     <form novalidate class="space-y-3 p-4" (submit)="$event.preventDefault(); save()">
       <h3 class="text-headline-sm text-foreground">Gán vai trò</h3>
@@ -69,35 +62,23 @@ abstract class GrantForm {
       @if (roles.error()) {
         <vs-error-alert [error]="roles.error()" />
       }
-      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
-        <div class="space-y-1.5">
-          <span class="block">
-            <label for="assign-role" class="text-label-lg text-foreground">Vai trò</label>
-            <span class="ml-0.5 text-label-lg text-error" aria-hidden="true">*</span>
-          </span>
+      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
+        <vs-form-field label="Vai trò" for="assign-role" [required]="true" [error]="choiceError()">
           <select
             id="assign-role"
-            name="roleId"
-            aria-required="true"
             class="vs-native-select w-full"
-            [disabled]="roles.isPending()"
-            [ngModel]="choice()"
-            (ngModelChange)="choice.set($event)"
+            [formField]="model.choice"
             [attr.aria-invalid]="!!choiceError()"
-            [attr.aria-describedby]="choiceError() ? 'assign-role-error' : null"
+            [attr.aria-describedby]="describedBy('assign-role', choiceError())"
           >
             <option value="">Chọn vai trò</option>
             @for (role of roles.data()?.roles ?? []; track role.id) {
               <option [value]="role.id">{{ role.name }}</option>
             }
           </select>
-          @if (choiceError()) {
-            <p id="assign-role-error" role="alert" class="text-body-sm text-error">{{ choiceError() }}</p>
-          }
-        </div>
-        <vs-scope-fields idPrefix="assign" [(value)]="scope" />
-        <vs-expires-field id="assign-expires" [(value)]="expiresAt" />
-        <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="submitting()">Gán vai trò</button>
+        </vs-form-field>
+        <vs-expires-field id="assign-expires" [field]="model.expiresAt" />
+        <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="model().submitting()">Gán vai trò</button>
       </div>
     </form>
   `,
@@ -109,15 +90,19 @@ export class AssignRoleForm extends GrantForm {
   protected readonly roles = injectQuery(() => ({ method: RoleService.method.listRoles, input: {} }))
   protected readonly assign = injectMutation(RoleService.method.assignRole)
 
+  protected optionsLoading(): boolean {
+    return this.roles.isPending()
+  }
+
   protected save(): void {
-    void this.submitWith(async () => {
+    this.submitWith(async (roleId, rest) => {
       try {
-        await this.assign.mutate({ userId: this.userId(), roleId: this.choice(), ...this.values() })
+        await this.assign.mutate({ userId: this.userId(), roleId, ...rest })
       } catch {
         return false
       }
       this.notify.success('Đã gán vai trò.')
-      await this.refresh()
+      this.refresh()
       return true
     })
   }
@@ -126,7 +111,7 @@ export class AssignRoleForm extends GrantForm {
 @Component({
   selector: 'vs-grant-permission-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzButtonModule, ErrorAlert, ExpiresField, ScopeFields],
+  imports: [FormField, NzButtonModule, ErrorAlert, ExpiresField, FormFieldFrame],
   template: `
     <form novalidate class="space-y-3 p-4" (submit)="$event.preventDefault(); save()">
       <h3 class="text-headline-sm text-foreground">Cấp quyền</h3>
@@ -136,35 +121,23 @@ export class AssignRoleForm extends GrantForm {
       @if (catalog.error()) {
         <vs-error-alert [error]="catalog.error()" />
       }
-      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
-        <div class="space-y-1.5">
-          <span class="block">
-            <label for="grant-code" class="text-label-lg text-foreground">Quyền</label>
-            <span class="ml-0.5 text-label-lg text-error" aria-hidden="true">*</span>
-          </span>
+      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
+        <vs-form-field label="Quyền" for="grant-code" [required]="true" [error]="choiceError()">
           <select
             id="grant-code"
-            name="code"
-            aria-required="true"
             class="vs-native-select w-full font-mono"
-            [disabled]="catalog.isPending()"
-            [ngModel]="choice()"
-            (ngModelChange)="choice.set($event)"
+            [formField]="model.choice"
             [attr.aria-invalid]="!!choiceError()"
-            [attr.aria-describedby]="choiceError() ? 'grant-code-error' : null"
+            [attr.aria-describedby]="describedBy('grant-code', choiceError())"
           >
             <option value="">Chọn quyền</option>
             @for (permission of catalog.data()?.permissions ?? []; track permission.code) {
               <option [value]="permission.code">{{ permission.code }}</option>
             }
           </select>
-          @if (choiceError()) {
-            <p id="grant-code-error" role="alert" class="text-body-sm text-error">{{ choiceError() }}</p>
-          }
-        </div>
-        <vs-scope-fields idPrefix="grant" [(value)]="scope" />
-        <vs-expires-field id="grant-expires" [(value)]="expiresAt" />
-        <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="submitting()">Cấp quyền</button>
+        </vs-form-field>
+        <vs-expires-field id="grant-expires" [field]="model.expiresAt" />
+        <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="model().submitting()">Cấp quyền</button>
       </div>
     </form>
   `,
@@ -176,15 +149,19 @@ export class GrantPermissionForm extends GrantForm {
   protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
   protected readonly grant = injectMutation(PermissionService.method.grantPermission)
 
+  protected optionsLoading(): boolean {
+    return this.catalog.isPending()
+  }
+
   protected save(): void {
-    void this.submitWith(async () => {
+    this.submitWith(async (code, rest) => {
       try {
-        await this.grant.mutate({ userId: this.userId(), code: this.choice(), ...this.values() })
+        await this.grant.mutate({ userId: this.userId(), code, ...rest })
       } catch {
         return false
       }
       this.notify.success('Đã cấp quyền.')
-      await this.refresh()
+      this.refresh()
       return true
     })
   }
@@ -368,7 +345,7 @@ export class UserAccess {
       return
     }
     this.removing.close()
-    await this.refresh()
+    this.refresh()
   }
 
   protected async confirmRevoke(): Promise<void> {
@@ -380,6 +357,6 @@ export class UserAccess {
       return
     }
     this.revoking.close()
-    await this.refresh()
+    this.refresh()
   }
 }

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router'
 import { LucideChevronRight, LucideDynamicIcon, LucideRefreshCw } from '@lucide/angular'
 import { SystemService } from '@vietstar/api-client/system'
+import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { initials } from '../../core/format/format'
 import { userStatusColor, userStatusLabel } from '../../core/identity/labels'
@@ -15,7 +16,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
 @Component({
   selector: 'vs-dashboard-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideChevronRight, LucideDynamicIcon, LucideRefreshCw, NzTagModule, PageHeader, Panel],
+  imports: [RouterLink, LucideChevronRight, LucideDynamicIcon, LucideRefreshCw, NzButtonModule, NzTagModule, PageHeader, Panel],
   template: `
     <vs-page-header title="Tổng quan" [description]="'Xin chào, ' + name()" />
     <div class="grid gap-4 lg:grid-cols-[1fr_360px]">
@@ -65,14 +66,17 @@ import { DASHBOARD_LINKS, visible } from './navigation'
         <vs-panel title="Trạng thái hệ thống">
           <button
             vsActions
+            nz-button
+            nzType="text"
+            nzSize="small"
             type="button"
-            class="vs-button vs-button-ghost vs-button-sm px-2"
+            class="inline-flex items-center px-2"
             aria-label="Kiểm tra kết nối"
             title="Kiểm tra kết nối"
             [disabled]="ping.isFetching()"
             (click)="ping.refetch()"
           >
-            <svg lucideRefreshCw [class.animate-spin]="ping.isFetching()"></svg>
+            <svg lucideRefreshCw class="size-4" aria-hidden="true" [class.animate-spin]="ping.isFetching()"></svg>
           </button>
           <div class="px-4 py-4">
             <p role="status" class="flex items-center gap-2 text-body-md text-foreground">

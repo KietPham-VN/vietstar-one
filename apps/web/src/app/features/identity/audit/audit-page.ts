@@ -7,8 +7,7 @@ import { AuditService } from '@vietstar/api-client/identity/audit'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
-import { cursorPagesFor } from '../../../core/forms/cursor-pages'
-import { injectInfiniteQuery } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/query'
 import { optionalString } from '../../../core/routing/search-params'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DateTime } from '../../../shared/ui/form-field'
@@ -55,12 +54,12 @@ const PAGE_SIZE = 50
         @if (resource()) {
           <a nz-button nzType="text" routerLink="/admin/audit"><svg lucideX class="size-4" aria-hidden="true"></svg>Xóa bộ lọc</a>
         }
-        @if (records.data()) {
+        @if (pages.page()) {
           <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }} bản ghi trên trang này</span>
         }
       </div>
     </form>
-    <vs-query-state [query]="records" [skeleton]="{ columns: 5, rows: 8 }">
+    <vs-query-state [query]="pages" [skeleton]="{ columns: 5, rows: 8 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -120,13 +119,11 @@ export class AuditPage {
   protected readonly resource = computed(() => optionalString(this.resourceId(), 200)?.trim() || undefined)
   protected readonly draft = linkedSignal(() => this.resource() ?? '')
   protected readonly pageSize = PAGE_SIZE
-  protected readonly records = injectInfiniteQuery(() => ({
+  protected readonly pages = injectCursorPages(() => ({
     method: AuditService.method.listAuditRecords,
-    input: { pageSize: PAGE_SIZE, pageToken: '', resourceId: this.resource() ?? '' },
-    pageParamKey: 'pageToken',
-    getNextPageParam: (last) => last.nextPageToken || undefined,
+    input: (pageToken) => ({ pageSize: PAGE_SIZE, pageToken, resourceId: this.resource() ?? '' }),
+    nextPageToken: (page) => page.nextPageToken,
   }))
-  protected readonly pages = cursorPagesFor(this.records, () => this.resource())
   protected readonly rows = computed(() => this.pages.page()?.records ?? [])
 
   protected apply(): void {

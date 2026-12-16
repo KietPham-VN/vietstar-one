@@ -1,5 +1,5 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect'
-import { recordSessionActivity } from '../session/session-activity'
+import type { SessionHooks } from './api-transport'
 import { CSRF_HEADER, type CsrfToken } from './csrf'
 
 /**
@@ -69,21 +69,29 @@ const SESSION_UNTOUCHED = new Set([Code.Unauthenticated, Code.Unavailable, Code.
  * so), so the expiry watch knows when the idle timeout can run out. Counting a
  * call that did not touch the session only delays that check.
  */
-function createSessionActivityInterceptor(csrf: CsrfToken): Interceptor {
+function createSessionActivityInterceptor(csrf: CsrfToken, used: () => void): Interceptor {
   return (next) => async (req) => {
     try {
       const res = await next(req)
-      if (csrf.get()) recordSessionActivity()
+      if (csrf.get()) used()
       return res
     } catch (error) {
-      if (csrf.get() && !SESSION_UNTOUCHED.has(ConnectError.from(error).code)) recordSessionActivity()
+      if (csrf.get() && !SESSION_UNTOUCHED.has(ConnectError.from(error).code)) used()
       throw error
     }
   }
 }
 
-export function createAppInterceptors(csrf: CsrfToken, onUnauthenticated: () => void): Interceptor[] {
-  return [createSessionExpiryInterceptor(onUnauthenticated), createSessionActivityInterceptor(csrf), createCsrfInterceptor(csrf)]
+export function createAppInterceptors(csrf: CsrfToken, session: SessionHooks): Interceptor[] {
+  return [
+    createSessionExpiryInterceptor(() => {
+      session.unauthenticated()
+    }),
+    createSessionActivityInterceptor(csrf, () => {
+      session.used()
+    }),
+    createCsrfInterceptor(csrf),
+  ]
 }
 
 /**

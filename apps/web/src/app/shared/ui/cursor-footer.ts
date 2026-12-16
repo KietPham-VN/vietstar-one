@@ -5,7 +5,7 @@ import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzSelectModule } from 'ng-zorro-antd/select'
 import { errorMessage } from '../../core/errors'
-import type { CursorPages } from '../../core/forms/cursor-pages'
+import type { Pager } from '../../core/query/query'
 
 /** Page sizes of every staff list. */
 export const PAGE_SIZES = [10, 25, 50] as const
@@ -76,7 +76,7 @@ export const PAGE_SIZES = [10, 25, 50] as const
   `,
 })
 export class CursorFooter {
-  readonly pages = input.required<CursorPages<unknown>>()
+  readonly pages = input.required<Pager>()
   readonly rowCount = input.required<number>()
   readonly pageSize = input.required<number>()
   readonly pageSizeOptions = input<readonly number[]>(PAGE_SIZES)

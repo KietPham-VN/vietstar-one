@@ -42,7 +42,7 @@ export class ProductCreatePage {
       const { product } = await this.idempotency.run(fingerprintOf(fields), (idempotencyKey) =>
         this.create.mutate({ fields, idempotencyKey }),
       )
-      await this.store(product)
+      this.store(product)
       if (product) await this.router.navigate(['/admin/products', product.id], { queryParams: { created: true, tab: 'photos' } })
     } catch {
       // Shown by the error alert; the idempotency key stays for a retry of the same input.

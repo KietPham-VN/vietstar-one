@@ -10,10 +10,9 @@ import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { initials } from '../../../core/format/format'
-import { cursorPagesFor } from '../../../core/forms/cursor-pages'
 import { USER_STATUS_FILTER_KEYS, USER_STATUS_FILTERS, userStatusColor, userStatusLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
-import { injectInfiniteQuery } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/query'
 import { definedOnly, optionalEnum, optionalString } from '../../../core/routing/search-params'
 import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
@@ -80,13 +79,13 @@ import { EmptyState } from '../../../shared/ui/states'
         @if (search() || statusFilter()) {
           <a nz-button nzType="text" routerLink="/admin/users"><svg lucideX class="size-4"></svg>Xóa bộ lọc</a>
         }
-        @if (users.data()) {
+        @if (pages.page()) {
           <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }} người dùng trên trang này</span>
         }
       </div>
     </form>
 
-    <vs-query-state [query]="users" [skeleton]="{ columns: 5 }">
+    <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -151,21 +150,19 @@ export class UsersPage {
   protected readonly statusLabel = userStatusLabel
   protected readonly statusColor = userStatusColor
 
-  protected readonly users = injectInfiniteQuery(() => {
-    const status = this.statusFilter()
-    return {
-      method: UserService.method.listUsers,
-      input: {
+  protected readonly pages = injectCursorPages(() => ({
+    method: UserService.method.listUsers,
+    input: (pageToken) => {
+      const status = this.statusFilter()
+      return {
         pageSize: this.pageSize(),
-        pageToken: '',
+        pageToken,
         search: this.search() ?? '',
         status: status ? USER_STATUS_FILTERS[status] : UserStatus.UNSPECIFIED,
-      },
-      pageParamKey: 'pageToken',
-      getNextPageParam: (last) => last.nextPageToken || undefined,
-    }
-  })
-  protected readonly pages = cursorPagesFor(this.users, () => [this.search(), this.statusFilter(), this.pageSize()])
+      }
+    },
+    nextPageToken: (page) => page.nextPageToken,
+  }))
   protected readonly rows = computed(() => this.pages.page()?.users ?? [])
 
   protected readonly initials = initials

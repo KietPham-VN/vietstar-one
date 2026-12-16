@@ -209,7 +209,7 @@ export class SiteContactForm {
           zaloPhone: v.zaloPhone.trim(),
         })
         this.notify.success('Đã lưu thông tin liên hệ.')
-        await this.queryClient.invalidateServices(PublicCatalogService)
+        this.queryClient.invalidate(PublicCatalogService)
       } catch {
         // Shown by the error alert.
       }

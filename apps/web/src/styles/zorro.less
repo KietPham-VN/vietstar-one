@@ -26,4 +26,15 @@
   @import 'ng-zorro-antd/tabs/style/entry.less';
   @import 'ng-zorro-antd/tag/style/entry.less';
   @import '@vietstar/design-tokens/generated/ng-zorro.less';
+
+  // Lucide icons sit directly in nz-button. NG-ZORRO lays a button out inline
+  // (for its own `nz-icon` spans) and the base layer makes every svg a block,
+  // which pushed the label under the icon and out of the button. A button that
+  // holds an icon lines its icon and label up, with the gap of `vs-button`.
+  .ant-btn:has(> svg) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
 }

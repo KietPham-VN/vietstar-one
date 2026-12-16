@@ -5,7 +5,7 @@ import { ProductCategory, ProductCondition } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { CATEGORY_KEYS, CATEGORY_LABELS, CONDITION_KEYS, CONDITION_LABELS } from '../../core/catalog/catalog-codes'
 import { CATEGORY_CODES, CONDITION_CODES } from '../../core/catalog/catalog'
-import { injectInfiniteQuery } from '../../core/query/query'
+import { injectCursorPages } from '../../core/query/query'
 import { definedOnly, optionalEnum, optionalString } from '../../core/routing/search-params'
 import { DocumentMeta } from '../../core/seo/document-meta'
 import { PageHeader } from '../../shared/ui/page-header'
@@ -100,19 +100,19 @@ const SEARCH_MAX = 100
             <li class="min-w-0"><vs-product-card [product]="product" /></li>
           }
         </ul>
-        @if (products.fetchNextPageError() !== undefined) {
-          <vs-error-state title="Không tải được thêm sản phẩm" [error]="products.fetchNextPageError()" (retry)="products.fetchNextPage()" />
+        @if (products.nextError() !== undefined) {
+          <vs-error-state title="Không tải được thêm sản phẩm" [error]="products.nextError()" (retry)="products.next()" />
         }
-        @if (products.hasNextPage()) {
+        @if (products.hasNext()) {
           <div class="flex justify-center">
             <button
               type="button"
               class="vs-button vs-button-secondary"
-              [disabled]="products.isFetchingNextPage()"
-              [attr.aria-busy]="products.isFetchingNextPage()"
-              (click)="products.fetchNextPage()"
+              [disabled]="products.busy()"
+              [attr.aria-busy]="products.busy()"
+              (click)="products.next()"
             >
-              @if (products.isFetchingNextPage()) {
+              @if (products.busy()) {
                 <span class="vs-spinner" aria-hidden="true"></span>
               }
               Xem thêm sản phẩm
@@ -145,23 +145,23 @@ export class ProductsPage {
   protected readonly conditionLabels = CONDITION_LABELS
   protected readonly searchMax = SEARCH_MAX
 
-  protected readonly products = injectInfiniteQuery(() => {
-    const category = this.categoryFilter()
-    const condition = this.conditionFilter()
-    return {
-      method: PublicCatalogService.method.listPublishedProducts,
-      input: {
+  /** "Load more": every loaded page stays on screen. */
+  protected readonly products = injectCursorPages(() => ({
+    method: PublicCatalogService.method.listPublishedProducts,
+    input: (pageToken) => {
+      const category = this.categoryFilter()
+      const condition = this.conditionFilter()
+      return {
         pageSize: PAGE_SIZE,
-        pageToken: '',
+        pageToken,
         search: this.search() ?? '',
         category: category ? CATEGORY_CODES[category] : ProductCategory.UNSPECIFIED,
         condition: condition ? CONDITION_CODES[condition] : ProductCondition.UNSPECIFIED,
-      },
-      pageParamKey: 'pageToken',
-      getNextPageParam: (last) => last.nextPageToken || undefined,
-    }
-  })
-  protected readonly items = computed(() => this.products.data()?.pages.flatMap((page) => page.products) ?? [])
+      }
+    },
+    nextPageToken: (page) => page.nextPageToken,
+  }))
+  protected readonly items = computed(() => this.products.pages().flatMap((page) => page.products))
 
   private readonly siteContact = injectSiteContact()
 

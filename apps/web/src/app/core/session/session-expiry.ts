@@ -1,8 +1,10 @@
-import { inject, Injectable } from '@angular/core'
+import { inject, Injectable, type Provider } from '@angular/core'
 import { Router } from '@angular/router'
+import { SESSION_HOOKS, type SessionHooks } from '../api/api-transport'
 import { CsrfToken } from '../api/csrf'
 import { QueryClient } from '../query/query-client'
 import { isPublicPath } from '../routing/public-paths'
+import { recordSessionActivity } from './session-activity'
 import { announceSessionEvent } from './session-broadcast'
 
 export interface SessionExpiryDeps {
@@ -34,6 +36,17 @@ export interface SessionExpiryHandlers {
 }
 
 /**
+ * Drops this tab's session state: the CSRF token and every loaded response
+ * (the current user goes with them). Returns whether the tab held a session.
+ */
+export function endLocalSession(csrf: CsrfToken, queryClient: Pick<QueryClient, 'clear'>): boolean {
+  const hadSession = csrf.get() !== undefined
+  csrf.clear()
+  queryClient.clear()
+  return hadSession
+}
+
+/**
  * Builds the session-ending handlers. Each drops every cached server response
  * and the CSRF token, so no protected data stays on screen or in memory, then
  * sends the user to /login exactly once however many calls fail together. On
@@ -50,9 +63,7 @@ export function createSessionExpiryHandlers({
   let redirecting = false
 
   function leave(keepPlace: boolean): void {
-    const hadSession = csrf.get() !== undefined
-    csrf.clear()
-    queryClient.clear()
+    const hadSession = endLocalSession(csrf, queryClient)
     if (keepPlace && hadSession) announceExpired?.()
 
     const { pathname, href } = getLocation()
@@ -98,4 +109,22 @@ export class SessionExpiry implements SessionExpiryHandlers {
 
   readonly expired = this.handlers.expired
   readonly signedOutElsewhere = this.handlers.signedOutElsewhere
+}
+
+/** The browser transport's session hooks: Unauthenticated starts the expiry handling, and every answered call is activity. */
+export function provideSessionHooks(): Provider {
+  return {
+    provide: SESSION_HOOKS,
+    useFactory: (): SessionHooks => {
+      const expiry = inject(SessionExpiry)
+      return {
+        unauthenticated: () => {
+          expiry.expired()
+        },
+        used: () => {
+          recordSessionActivity()
+        },
+      }
+    },
+  }
 }

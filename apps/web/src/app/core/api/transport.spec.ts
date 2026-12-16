@@ -1,8 +1,7 @@
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { lastSessionActivity } from '../session/session-activity'
+import { describe, expect, it, vi } from 'vitest'
 import { CSRF_HEADER, CsrfToken } from './csrf'
 import { createAppInterceptors, originInterceptor, publicOnlyInterceptor } from './transport'
 
@@ -13,6 +12,7 @@ import { createAppInterceptors, originInterceptor, publicOnlyInterceptor } from 
 
 function setup(onUnauthenticated = vi.fn()) {
   const csrf = new CsrfToken()
+  const used = vi.fn()
   const seen: { method: string; csrf: string | null }[] = []
   let signedIn = false
   const transport = createRouterTransport(
@@ -34,10 +34,11 @@ function setup(onUnauthenticated = vi.fn()) {
         },
       })
     },
-    { transport: { interceptors: createAppInterceptors(csrf, onUnauthenticated) } },
+    { transport: { interceptors: createAppInterceptors(csrf, { unauthenticated: onUnauthenticated, used }) } },
   )
   return {
     csrf,
+    used,
     seen,
     signIn: () => (signedIn = true),
     auth: createClient(AuthService, transport),
@@ -105,7 +106,7 @@ describe('session expiry interceptor', () => {
           },
         })
       },
-      { transport: { interceptors: createAppInterceptors(new CsrfToken(), onUnauthenticated) } },
+      { transport: { interceptors: createAppInterceptors(new CsrfToken(), { unauthenticated: onUnauthenticated, used: vi.fn() }) } },
     )
 
     await expect(createClient(SystemService, transport).ping({})).rejects.toMatchObject({ code: Code.Unauthenticated })
@@ -117,33 +118,26 @@ describe('session expiry interceptor', () => {
 })
 
 describe('session activity interceptor', () => {
-  beforeEach(() => {
-    localStorage.clear()
-  })
-
   it('records activity only for calls answered while the tab holds a session', async () => {
-    const { auth, system, signIn } = setup()
+    const { auth, system, signIn, used } = setup()
 
     // A website visitor without a session leaves no record.
     await system.ping({})
     await expect(auth.getCurrentUser({})).rejects.toThrow()
-    expect(lastSessionActivity()).toBeUndefined()
+    expect(used).not.toHaveBeenCalled()
 
-    const before = Date.now()
     signIn()
     await auth.getCurrentUser({})
-    expect(lastSessionActivity()).toBeGreaterThanOrEqual(before)
+    expect(used).toHaveBeenCalledTimes(1)
   })
 
   it('does not count a call the server rejected for the missing session', async () => {
-    const { auth, signIn } = setup()
+    const { auth, signIn, used } = setup()
     signIn()
     await auth.getCurrentUser({})
-    const recorded = lastSessionActivity()
 
-    await new Promise((resolve) => setTimeout(resolve, 5))
     await expect(auth.logout({})).rejects.toMatchObject({ code: Code.Unauthenticated })
-    expect(lastSessionActivity()).toBe(recorded)
+    expect(used).toHaveBeenCalledTimes(1)
   })
 })
 

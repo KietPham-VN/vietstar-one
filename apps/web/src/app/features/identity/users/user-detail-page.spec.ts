@@ -51,12 +51,13 @@ async function backend(path = '/admin/users/u-2') {
     version: 4n,
   })
   let assignments = [{ id: 'a-1', userId: 'u-2', roleId: 'r-1', roleName: 'Kho', scope: GLOBAL }]
-  const sent: Record<'update' | 'disable' | 'enable' | 'revoke' | 'remove', unknown[]> = {
+  const sent: Record<'update' | 'disable' | 'enable' | 'revoke' | 'remove' | 'assign', unknown[]> = {
     update: [],
     disable: [],
     enable: [],
     revoke: [],
     remove: [],
+    assign: [],
   }
   const app = await renderApp(path, (router) => {
     router.service(AuthService, { getCurrentUser: () => currentUser(STAFF) })
@@ -86,8 +87,12 @@ async function backend(path = '/admin/users/u-2') {
       },
     })
     router.service(RoleService, {
-      listRoles: () => ({ roles: [] }),
+      listRoles: () => ({ roles: [{ id: 'r-2', name: 'Bán hàng' }] }),
       listRoleAssignments: () => ({ assignments }),
+      assignRole: (req) => {
+        sent.assign.push(req)
+        return {}
+      },
       removeRoleAssignment: (req) => {
         sent.remove.push(req)
         assignments = assignments.filter((a) => a.id !== req.assignmentId)
@@ -164,6 +169,33 @@ describe('user detail page (characterization)', () => {
       expect(sent.remove).toEqual([expect.objectContaining({ assignmentId: 'a-1' })])
       expect(hasText(app.root, 'Người dùng chưa được gán vai trò nào.')).toBe(true)
     })
+  })
+
+  it('assigns a role in the system-wide scope once one is chosen, then empties the form', async () => {
+    const { app, sent } = await backend('/admin/users/u-2?tab=access')
+    const select = await findBy(app, () => {
+      const found = fieldByLabel(app.root, /^Vai trò$/)
+      if (!(found instanceof HTMLSelectElement) || found.disabled || found.options.length < 2) throw new Error('roles not loaded')
+      return found
+    })
+    const submitButton = byText(app.root, 'button', 'Gán vai trò')
+    await click(app, submitButton)
+    expect(select.getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById('assign-role-error')?.textContent).toBe('Vui lòng nhập trường này.')
+    expect(sent.assign).toEqual([])
+
+    // A browser fires both when an option is chosen.
+    select.value = 'r-2'
+    select.dispatchEvent(new Event('input', { bubbles: true }))
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await app.stable()
+    expect(document.getElementById('assign-role-error')).toBeNull()
+    await click(app, submitButton)
+    await findBy(app, () => {
+      expect(sent.assign).toMatchObject([{ userId: 'u-2', roleId: 'r-2', scope: GLOBAL }])
+      expect(select.value).toBe('')
+    })
+    expect(select.getAttribute('aria-invalid')).toBe('false')
   })
 
   it('shows effective permissions on the effective tab', async () => {

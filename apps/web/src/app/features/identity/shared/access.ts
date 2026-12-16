@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core'
-import { FormsModule } from '@angular/forms'
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { type FieldTree, FormField } from '@angular/forms/signals'
 import { type EffectivePermission, GrantSource, type Scope, ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
@@ -14,90 +14,19 @@ import { Expiry } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
 
 /** Refreshes everything that a change to a user's access can affect. */
-export function injectRefreshAccess(): () => Promise<void> {
+export function injectRefreshAccess(): () => void {
   const client = inject(QueryClient)
-  return () => client.invalidateServices(UserService, RoleService, PermissionService, AuthService)
-}
-
-export interface ScopeValue {
-  kind: ScopeKind
-  resourceId: string
-  resourceType: string
-}
-
-/** Assignment and grant forms default to the global scope. */
-export const GLOBAL_SCOPE: ScopeValue = { kind: ScopeKind.GLOBAL, resourceId: '', resourceType: '' }
-
-export function toScopeInit(value: ScopeValue) {
-  return value.kind === ScopeKind.GLOBAL
-    ? { kind: ScopeKind.GLOBAL }
-    : { kind: value.kind, resourceId: value.resourceId.trim(), resourceType: value.resourceType.trim() }
-}
-
-const SCOPE_KINDS = [ScopeKind.GLOBAL, ScopeKind.BRANCH, ScopeKind.WAREHOUSE, ScopeKind.RESOURCE] as const
-
-/** Scope selector; defaults to global and warns that other kinds are rejected for now. */
-@Component({
-  selector: 'vs-scope-fields',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzInputModule],
-  host: { class: 'block space-y-3' },
-  template: `
-    <div class="space-y-1.5">
-      <label [for]="idPrefix() + '-scope-kind'" class="block text-label-lg text-foreground">Phạm vi</label>
-      <select
-        [id]="idPrefix() + '-scope-kind'"
-        class="vs-native-select w-full"
-        [ngModel]="value().kind"
-        (ngModelChange)="patch({ kind: +$event })"
-      >
-        @for (kind of kinds; track kind) {
-          <option [ngValue]="kind">{{ label(kind) }}</option>
-        }
-      </select>
-    </div>
-    @if (value().kind !== global) {
-      <p class="text-body-sm text-on-warning-container">
-        Hiện máy chủ chỉ chấp nhận phạm vi toàn hệ thống; các phạm vi khác sẽ bị từ chối.
-      </p>
-      @if (value().kind === resource) {
-        <div class="space-y-1.5">
-          <label [for]="idPrefix() + '-scope-type'" class="block text-label-lg text-foreground">Loại tài nguyên</label>
-          <input
-            [id]="idPrefix() + '-scope-type'"
-            nz-input
-            class="font-mono"
-            placeholder="repair.work_order"
-            [ngModel]="value().resourceType"
-            (ngModelChange)="patch({ resourceType: $event })"
-          />
-        </div>
-      }
-      <div class="space-y-1.5">
-        <label [for]="idPrefix() + '-scope-id'" class="block text-label-lg text-foreground">Mã đối tượng</label>
-        <input
-          [id]="idPrefix() + '-scope-id'"
-          nz-input
-          class="font-mono"
-          [ngModel]="value().resourceId"
-          (ngModelChange)="patch({ resourceId: $event })"
-        />
-      </div>
-    }
-  `,
-})
-export class ScopeFields {
-  readonly idPrefix = input.required<string>()
-  readonly value = model.required<ScopeValue>()
-  protected readonly kinds = SCOPE_KINDS
-  protected readonly global = ScopeKind.GLOBAL
-  protected readonly resource = ScopeKind.RESOURCE
-  protected readonly label = scopeKindLabel
-
-  protected patch(change: Partial<ScopeValue>): void {
-    this.value.update((value) => ({ ...value, ...change }))
+  return () => {
+    client.invalidate(UserService, RoleService, PermissionService, AuthService)
   }
 }
+
+/**
+ * The scope of a new assignment or grant. The server accepts only the
+ * system-wide scope (no branch, warehouse or resource registry exists), so the
+ * forms offer no other.
+ */
+export const GLOBAL_SCOPE = { kind: ScopeKind.GLOBAL } as const
 
 @Component({
   selector: 'vs-scope-label',
@@ -180,14 +109,14 @@ export class EffectivePermissionsTable {
 @Component({
   selector: 'vs-expires-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzInputModule],
+  imports: [FormField, NzInputModule],
   host: { class: 'block space-y-1.5' },
   template: `
     <label [for]="id()" class="block text-label-lg text-foreground">Hết hạn <span class="text-muted">(không bắt buộc)</span></label>
-    <input [id]="id()" type="datetime-local" nz-input class="tabular-nums" [ngModel]="value()" (ngModelChange)="value.set($event)" />
+    <input [id]="id()" type="datetime-local" nz-input class="tabular-nums" [formField]="field()" />
   `,
 })
 export class ExpiresField {
   readonly id = input.required<string>()
-  readonly value = model.required<string>()
+  readonly field = input.required<FieldTree<string>>()
 }

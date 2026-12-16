@@ -3,8 +3,8 @@ import type { EffectivePermission } from '@vietstar/api-client/identity'
 import { CsrfToken } from '../api/csrf'
 import { QueryClient } from '../query/query-client'
 import { postLoginTarget } from '../routing/staff-routes'
-import { CurrentUser } from './current-user'
 import { forgetSignIn, pendingSignIn, rememberSignIn } from './pending-sign-in'
+import { endLocalSession } from './session-expiry'
 
 /** Leaves the application for a server endpoint; a seam for tests. */
 @Injectable({ providedIn: 'root' })
@@ -76,7 +76,6 @@ export class AuthFlow {
   private readonly navigation = inject(BrowserNavigation)
   private readonly csrf = inject(CsrfToken)
   private readonly queries = inject(QueryClient)
-  private readonly currentUser = inject(CurrentUser)
 
   signIn(redirect: string | undefined): void {
     const target = postLoginTarget(redirect)
@@ -150,9 +149,7 @@ export class AuthFlow {
     field('csrf', token)
     if (returnUrl) field('returnUrl', returnUrl)
     this.document.body.appendChild(form)
-    this.csrf.clear()
-    this.queries.clear()
-    this.currentUser.set(null)
+    endLocalSession(this.csrf, this.queries)
     this.navigation.submit(form)
   }
 }

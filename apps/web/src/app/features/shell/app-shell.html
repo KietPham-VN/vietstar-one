@@ -1,8 +1,10 @@
-@if (loading()) {
-<div class="flex min-h-svh items-center justify-center bg-background"><vs-loading-state /></div>
-} @else if (me.isError() || !user()) {
-<main id="main" class="mx-auto max-w-lg p-8"><vs-error-state [error]="me.error()" (retry)="me.refetch()" /></main>
+@if (!user()) {
+<!-- No user: it could not be loaded (error with a retry), or the session just ended and sign-in follows. -->
+@if (error()) {
+<main id="main" class="mx-auto max-w-lg p-8"><vs-error-state [error]="error()" (retry)="retry()" /></main>
 } @else {
+<div class="flex min-h-svh items-center justify-center bg-background"><vs-loading-state /></div>
+} } @else {
 <div class="flex min-h-svh bg-background">
   <a
     href="#main"
@@ -27,14 +29,17 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <header class="sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-3 border-b border-border bg-surface px-3 lg:px-4">
       <button
+        nz-button
+        nzType="text"
+        nzSize="small"
         type="button"
-        class="vs-button vs-button-ghost vs-button-sm w-control-sm px-0"
+        class="inline-flex w-control-sm items-center justify-center px-0"
         [attr.aria-label]="toggleLabel()"
         [title]="toggleLabel()"
         [attr.aria-expanded]="desktop() ? !collapsed() : false"
         (click)="toggleSidebar()"
       >
-        <svg lucidePanelLeft></svg>
+        <svg lucidePanelLeft class="size-4" aria-hidden="true"></svg>
       </button>
       <div class="flex min-w-0 flex-1 items-center gap-3">
         <nav aria-label="Đường dẫn" class="min-w-0 flex-1">
@@ -55,7 +60,14 @@
       </div>
       <div class="flex items-center gap-1">
         <!-- Named by its content, so the visible display name is part of it (WCAG 2.5.3). -->
-        <button type="button" class="vs-button vs-button-ghost vs-button-sm gap-2 pr-2 pl-1" [cdkMenuTriggerFor]="userMenu">
+        <button
+          nz-button
+          nzType="text"
+          nzSize="small"
+          type="button"
+          class="inline-flex items-center gap-2 pr-2 pl-1"
+          [cdkMenuTriggerFor]="userMenu"
+        >
           <span
             aria-hidden="true"
             class="inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary text-label-sm text-on-primary"
@@ -63,16 +75,12 @@
           >
           <span class="hidden max-w-40 truncate md:inline">{{ name() }}</span>
           <span class="sr-only">Tài khoản</span>
-          <svg lucideChevronDown class="text-muted"></svg>
+          <svg lucideChevronDown class="size-4 text-muted" aria-hidden="true"></svg>
         </button>
       </div>
     </header>
     <main id="main" tabindex="-1" class="mx-auto w-full max-w-content-max flex-1 px-4 py-5 focus:outline-none lg:px-6">
-      @if (deniedPermission(); as code) {
-      <vs-permission-denied-state [code]="code" />
-      } @else {
       <router-outlet />
-      }
     </main>
   </div>
 </div>

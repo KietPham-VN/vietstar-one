@@ -60,6 +60,25 @@ describe('SiteHeader', () => {
   })
 })
 
+describe('site contact', () => {
+  it('is loaded once for the website frame and the page inside it', async () => {
+    let calls = 0
+    const app = await renderApp('/contact', (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => {
+          calls++
+          return { contact: { companyName: 'Vietstar Test', phone: '0900000000' } }
+        },
+      }),
+    )
+    await findBy(app, () => {
+      expect(app.root.querySelector('footer')?.textContent).toContain('Vietstar Test')
+      expect(app.root.querySelector('main')?.textContent).toContain('0900000000')
+    })
+    expect(calls).toBe(1)
+  })
+})
+
 // Issue #1: changing a catalog filter left the previous filter bar on the
 // page, so bars piled up. Exactly one filter bar must exist after any
 // sequence of filter changes, and it must show the current filter.
@@ -105,13 +124,16 @@ describe('public catalog filters', () => {
       await filterTo(app, { condition })
       await expectOneBar(app, '')
     }
-    // Returning to "new" is served from the query cache, so no fourth request.
-    expect(requests.map((r) => r.condition)).toEqual([
-      ProductCondition.UNSPECIFIED,
-      ProductCondition.NEW,
-      ProductCondition.REFURBISHED,
-      ProductCondition.USED,
-    ])
+    // Each filter loads its own list (there is no response cache).
+    await findBy(app, () => {
+      expect(requests.map((r) => r.condition)).toEqual([
+        ProductCondition.UNSPECIFIED,
+        ProductCondition.NEW,
+        ProductCondition.REFURBISHED,
+        ProductCondition.USED,
+        ProductCondition.NEW,
+      ])
+    })
   })
 
   it('keeps one filter bar across repeated category changes', async () => {

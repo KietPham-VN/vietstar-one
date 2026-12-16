@@ -3,7 +3,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { LucideLogIn, LucideMenu, LucideX } from '@lucide/angular'
 import { STAFF_HOME } from '../../core/routing/public-paths'
 import { SkipLink } from '../../shared/ui/skip-link'
-import { injectSiteContact } from './site-data'
+import { injectSiteContact, SiteContact } from './site-data'
 
 const NAV = [
   { to: '/', label: 'Trang chủ', exact: true },
@@ -101,6 +101,7 @@ export class SiteHeader {
   selector: 'vs-site-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, SiteHeader, SkipLink],
+  providers: [SiteContact],
   host: { class: 'flex min-h-svh flex-col bg-background' },
   template: `
     <a

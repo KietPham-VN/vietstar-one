@@ -21,6 +21,7 @@ import { injectRefreshAccess } from '../shared/access'
 import { UserAccess } from './user-access'
 import { UserEffective } from './user-effective'
 import { UserProfile } from './user-profile'
+import { initials } from '../../../core/format/format'
 
 export const USER_DETAIL_TABS = ['profile', 'access', 'effective'] as const
 
@@ -112,15 +113,7 @@ export class UserHeader {
   protected readonly isDisabled = computed(() => this.user().status === UserStatus.DISABLED)
   protected readonly statusMutation = computed(() => (this.isDisabled() ? this.enable : this.disable))
   protected readonly name = computed(() => this.user().displayName || this.user().username)
-  protected readonly initials = computed(
-    () =>
-      this.name()
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(-2)
-        .map((part) => part[0]?.toUpperCase())
-        .join('') || '?',
-  )
+  protected readonly initials = computed(() => initials(this.name()))
 
   protected async confirmStatus(): Promise<void> {
     try {
@@ -129,7 +122,7 @@ export class UserHeader {
       return
     }
     this.confirm.close()
-    await this.refresh()
+    this.refresh()
   }
 
   protected async confirmRevokeSessions(): Promise<void> {

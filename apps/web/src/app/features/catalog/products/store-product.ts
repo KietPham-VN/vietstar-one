@@ -1,21 +1,22 @@
-import { inject } from '@angular/core'
-import { create } from '@bufbuild/protobuf'
+import { inject, InjectionToken } from '@angular/core'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
-import { GetProductResponseSchema, ProductService } from '@vietstar/api-client/catalog/products'
+import { ProductService } from '@vietstar/api-client/catalog/products'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { QueryClient, queryKey } from '../../../core/query/query-client'
+import { QueryClient } from '../../../core/query/query-client'
+
+/** The product page's copy of the product it edits (provided by ProductEditPage). */
+export const EDITED_PRODUCT = new InjectionToken<{ set(product: Product): void }>('EDITED_PRODUCT')
 
 /**
  * Stores a product returned by a mutation, so the next change is sent with the
  * new version at once, and marks product lists (staff and public) as stale.
  */
-export function injectStoreProduct(): (product: Product | undefined) => Promise<void> {
+export function injectStoreProduct(): (product: Product | undefined) => void {
   const client = inject(QueryClient)
-  return async (product) => {
-    if (product) {
-      client.setData(queryKey(ProductService.method.getProduct, { productId: product.id }), create(GetProductResponseSchema, { product }))
-    }
-    await Promise.all([client.invalidateMethods(ProductService.method.listProducts), client.invalidateServices(PublicCatalogService)])
+  const edited = inject(EDITED_PRODUCT, { optional: true })
+  return (product) => {
+    if (product) edited?.set(product)
+    client.invalidate(ProductService.method.listProducts, PublicCatalogService)
   }
 }
 

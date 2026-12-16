@@ -170,7 +170,7 @@ export class SessionsPage {
       return
     }
     this.notify.success('Đã thu hồi phiên đăng nhập.')
-    await this.sessions.refetch()
+    this.sessions.refetch()
   }
 
   /** LogoutAll revokes every application session, then the logout form ends this browser's BFF session. */

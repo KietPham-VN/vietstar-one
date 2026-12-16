@@ -2,7 +2,7 @@
 // over an in-memory backend, for component tests that go through routing.
 // Ported from 213da57:apps/web/src/test/render-app.tsx.
 import type { MessageInitShape } from '@bufbuild/protobuf'
-import { inject, Injector, provideZonelessChangeDetection } from '@angular/core'
+import { inject, provideZonelessChangeDetection } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { provideRouter, type Route, type Routes, withComponentInputBinding, withRouterConfig } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
@@ -11,11 +11,11 @@ import { ScopeKind, UserStatus } from '@vietstar/api-client/identity'
 import type { GetCurrentUserResponseSchema, SessionLifetimeSchema } from '@vietstar/api-client/identity/auth'
 import { vi } from 'vitest'
 import { routes } from '../app/app.routes'
-import { API_TRANSPORT } from '../app/core/api/api-transport'
+import { API_TRANSPORT, SESSION_HOOKS } from '../app/core/api/api-transport'
 import { CsrfToken } from '../app/core/api/csrf'
 import { createAppInterceptors } from '../app/core/api/transport'
 import { BrowserNavigation } from '../app/core/session/auth-flow'
-import { SessionExpiry } from '../app/core/session/session-expiry'
+import { provideSessionHooks } from '../app/core/session/session-expiry'
 
 /** Time to load every lazy route's code once per test file (cold module graph under parallel files). */
 export const PRELOAD_TIMEOUT_MS = 60_000
@@ -58,18 +58,11 @@ export async function renderApp(url: string, backend: (router: ConnectRouter) =>
     providers: [
       provideZonelessChangeDetection(),
       provideRouter(routes, withComponentInputBinding(), withRouterConfig({ paramsInheritanceStrategy: 'always' })),
+      provideSessionHooks(),
       {
         provide: API_TRANSPORT,
-        useFactory: () => {
-          const injector = inject(Injector)
-          return createRouterTransport(backend, {
-            transport: {
-              interceptors: createAppInterceptors(inject(CsrfToken), () => {
-                injector.get(SessionExpiry).expired()
-              }),
-            },
-          })
-        },
+        useFactory: () =>
+          createRouterTransport(backend, { transport: { interceptors: createAppInterceptors(inject(CsrfToken), inject(SESSION_HOOKS)) } }),
       },
       {
         provide: BrowserNavigation,

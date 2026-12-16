@@ -1,9 +1,24 @@
+import { TestBed } from '@angular/core/testing'
+import { Router } from '@angular/router'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
+import { UserService } from '@vietstar/api-client/identity/users'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeAll, describe, expect, it } from 'vitest'
-import { allByText, currentUser, findBy, hasText, renderApp, preloadApp, PRELOAD_TIMEOUT_MS } from '../../../testing/render-app'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  allByText,
+  byText,
+  click,
+  currentUser,
+  findBy,
+  hasText,
+  renderApp,
+  preloadApp,
+  PRELOAD_TIMEOUT_MS,
+} from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
+import { QueryClient } from '../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -48,6 +63,96 @@ describe('AppShell navigation', () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
     expect(hasText(app.root, 'Không có quyền truy cập')).toBe(true)
+  })
+})
+
+describe('staff route guards', () => {
+  it('shows the permission-denied state as soon as a reload of the user drops the permission', async () => {
+    let codes: string[] = [P.usersRead]
+    const app = await renderApp('/admin/users', (router) => {
+      router.service(AuthService, { getCurrentUser: () => currentUser(codes) })
+      router.service(UserService, { listUsers: () => ({ users: [], nextPageToken: '' }) })
+    })
+    await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+
+    codes = []
+    TestBed.inject(QueryClient).invalidate(AuthService)
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(TestBed.inject(Router).url).toBe('/admin/users')
+    expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
+  })
+
+  it('shows the error with a retry when the user cannot be loaded, and opens the page after the retry', async () => {
+    let fail = true
+    const app = await renderApp('/admin/users', (router) => {
+      router.service(AuthService, {
+        getCurrentUser: () => {
+          if (fail) throw new ConnectError('broken', Code.Internal)
+          return currentUser([P.usersRead])
+        },
+      })
+      router.service(UserService, { listUsers: () => ({ users: [], nextPageToken: '' }) })
+    })
+    const retry = await findBy(app, () => byText(app.root, 'button', 'Thử lại'))
+    fail = false
+    await click(app, retry)
+    await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
+  })
+
+  it('shows no error state, only the loading state, once the session has ended', async () => {
+    const app = await renderApp('/admin/users', (router) => {
+      router.service(AuthService, { getCurrentUser: () => currentUser([P.usersRead]) })
+      router.service(UserService, { listUsers: () => ({ users: [], nextPageToken: '' }) })
+    })
+    await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    TestBed.inject(QueryClient).clear()
+    await app.stable()
+    expect(app.root.querySelector('vs-error-state')).toBeNull()
+    expect(app.root.querySelector('vs-loading-state')).not.toBeNull()
+  })
+
+  it('does not navigate again when a reload of the user returns the same permissions', async () => {
+    // Creating a role invalidates AuthService and then opens the new role. Navigating again to the current address
+    // at that moment cancelled the page's own navigation (the role editor stayed on /admin/roles/new).
+    let loads = 0
+    const app = await renderApp('/admin/users', (router) => {
+      router.service(AuthService, {
+        getCurrentUser: () => {
+          loads++
+          return currentUser([P.usersRead])
+        },
+      })
+      router.service(UserService, { listUsers: () => ({ users: [], nextPageToken: '' }) })
+    })
+    await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    const router = TestBed.inject(Router)
+    const navigations = vi.spyOn(router, 'navigateByUrl')
+    const before = loads
+    TestBed.inject(QueryClient).invalidate(AuthService)
+    await findBy(app, () => {
+      expect(loads).toBe(before + 1)
+    })
+    await app.stable()
+    expect(navigations).not.toHaveBeenCalled()
+  })
+
+  it('asks for no session on an address that is no staff page', async () => {
+    let calls = 0
+    const app = await renderApp('/no-such-page', (router) => {
+      router.service(AuthService, {
+        getCurrentUser: () => {
+          calls++
+          return currentUser([])
+        },
+      })
+    })
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Không tìm thấy trang')).toBe(true)
+    })
+    expect(calls).toBe(0)
   })
 })
 

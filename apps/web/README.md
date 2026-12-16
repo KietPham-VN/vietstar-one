@@ -29,25 +29,35 @@ Angular CLI, the SSR server and the scripts.
 
 - **Zoneless.** `provideZonelessChangeDetection()`, signals everywhere,
   `OnPush`, signal inputs, the built-in control flow, lazy routes. No zone.js.
-- **Signal Forms** (`@angular/forms/signals`, public API since 22.0) drive the
-  product, site-contact, role-editor, user-creation and user-profile forms:
-  schema rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly`
-  with `{ when }`), `submit()` and `[formField]`. Evidence that they drive NG-ZORRO controls both ways,
-  including the disabled state: `src/app/shared/ui/signal-forms-zorro.spec.ts`.
-  Not every submitted form uses them yet: the role and grant forms
-  (`features/identity/users/user-access.ts`, `features/identity/shared/access.ts`)
-  and the photo upload (`features/catalog/products/product-photos.ts`) use
-  `[ngModel]` with hand-written validation. List filters and page-size pickers
-  are single `[ngModel]` bindings, not forms. (Audit finding WEB-04.)
+- **Signal Forms** (`@angular/forms/signals`, public API since 22.0) drive every
+  submitted form: product, photo upload and captions, site contact, role editor,
+  user creation, user profile, role assignment and permission grant. Schema
+  rules (`validate`, `maxLength`, `applyEach`, `disabled`/`readonly` with
+  `{ when }`), `submit()` (which also refuses a second submit while one runs)
+  and `[formField]`; errors show once a field is touched or the form submitted
+  (`shownError`), server errors in `vs-error-alert`. Evidence that they drive
+  NG-ZORRO controls both ways, including the disabled state:
+  `src/app/shared/ui/signal-forms-zorro.spec.ts`. A file input has no
+  `[formField]`: the upload sets the file field from its change event. List
+  filters and page-size pickers are single `[ngModel]` bindings, not forms.
+  (Audit finding WEB-04.)
 - **NG-ZORRO is the only component library**, themed through Less only
   (`@vietstar/design-tokens` generates `ng-zorro.less`; no deep selectors). The
-  Angular CDK is used for the confirmation dialog (`role="alertdialog"`;
-  NG-ZORRO's modal is always `dialog`), the user menu (CdkMenu), the navigation
-  drawer and the quick search overlay. NG-ZORRO does have a dropdown and a
-  drawer; the staff screens also use native selects and the `vs-*` CSS
-  primitives of `src/styles/app.css` (buttons, spinner, skeleton) beside
-  NG-ZORRO's. The public pages need those primitives because they load no
-  NG-ZORRO; in staff screens they are a second look for the same control.
+  Angular CDK and native controls are used only where NG-ZORRO 22.2.1's
+  component would lose accessibility (checked in its `fesm2022` templates):
+  - the confirmation dialog (`role="alertdialog"`; NG-ZORRO's modal is always
+    `dialog`) and the quick search overlay;
+  - the user menu (CdkMenu): `nz-menu`/`nz-dropdown` render no `menu` or
+    `menuitem` roles and no arrow-key movement (DESIGN.md requires both);
+  - the navigation drawer (CDK Dialog): `nz-drawer` renders no `dialog` role,
+    `aria-modal` or name, and traps focus before its lazy content exists;
+  - the selects of the staff forms (native `select.vs-native-select`):
+    `nz-select` renders no `combobox`/`listbox`/`option` semantics. The
+    cursor footer's page-size picker is an `nz-select`.
+  Buttons in staff screens are `nz-button`. The `vs-*` CSS primitives of
+  `src/styles/app.css` (buttons, spinner, skeleton) serve the public pages,
+  which load no NG-ZORRO, and the shared states that render there; the
+  sidebar drawer's close button keeps them for the dark sidebar colours.
   (Audit finding WEB-02.)
 - **The public website does not load NG-ZORRO or staff code.** `provideZorro()`
   is a route provider of `staff.routes.ts`; `check:bundle` fails the build if a
@@ -57,10 +67,27 @@ Angular CLI, the SSR server and the scripts.
   pieces (page header, the five states, cursor footer, confirm dialog, form
   field frame, permission-aware rendering). NG-ZORRO components are used
   directly, never wrapped one by one.
-- **Query layer** (`core/query`): a small signal cache replacing TanStack Query /
-  Connect-Query: deduplication, cancellation, staleness, per-service and
-  per-method invalidation, transient-failure retries, SSR pending tasks and
-  TransferState for public responses.
+- **Data loading** (`core/query`): each page loads through Angular `resource()`
+  (`injectQuery`), which cancels a superseded or abandoned request, discards
+  stale responses and keeps server rendering waiting (pending tasks). Around it:
+  per-service and per-method invalidation that keeps the shown data until the
+  new response arrives, `clear()` at the end of a session, retries of transient
+  failures, TransferState for public responses (used once during hydration), and
+  keyset pagination over a stack of loaded pages (`injectCursorPages`). There is
+  no response cache; data shared on one screen comes from one provider (the
+  website's contact details, `SiteContact`). (Audit finding WEB-01.)
+- **Session and route guards** (`core/session`): `requireSession` (`canMatch`
+  on the staff shell) loads the current user (`CurrentUser`, which also yields
+  the CSRF token after a reload) before any staff page or its code. Without a
+  session it sends the user to `/login` with a same-origin return address;
+  when the server cannot be reached the shell shows the error with a retry.
+  `requirePermission` on each page lets a page whose permission is missing
+  fall through to the permission-denied page at the same address, and a change
+  of permissions (an access change invalidates `AuthService`) runs the guards
+  again. The guards are UX only: the server authorizes every call. Sign-out and
+  expiry share `endLocalSession()`; other tabs learn of either through a
+  BroadcastChannel, activity is shared through the storage event, and the
+  session's idle and absolute deadlines are checked against the server. (Audit findings WEB-05, WEB-06.)
 - **Formatter: Oxfmt** (the standalone `oxfmt` package, root `.oxfmtrc.json`;
   the Keycloak theme has a nested config with the same style).
   Evaluated against Prettier 3.10.2 on all 136 files of this application: both
@@ -80,7 +107,7 @@ Angular CLI, the SSR server and the scripts.
 
 ```
 src/app/
-  core/       transport, query cache, session, SEO, routing, forms helpers (no features)
+  core/       transport, data loading, session and guards, SEO, routing, forms helpers (no features)
   shared/ui/  application-specific UI (no features, no API client)
   features/   site, auth, shell, identity, catalog, errors (each exports index.ts)
   staff.routes.ts   staff routes and their NG-ZORRO providers

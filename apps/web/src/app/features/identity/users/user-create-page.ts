@@ -112,7 +112,7 @@ export class UserCreatePage {
       } catch {
         return undefined
       }
-      await this.queryClient.invalidateServices(UserService)
+      this.queryClient.invalidate(UserService)
       await (userId
         ? this.router.navigate(['/admin/users', userId], { queryParams: { created: true } })
         : this.router.navigate(['/admin/users']))
