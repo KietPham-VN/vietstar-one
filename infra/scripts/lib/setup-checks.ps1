@@ -67,3 +67,15 @@ function Get-MiseMinimumVersion([string] $MiseToml) {
     if ($MiseToml -match '(?m)^\s*min_version\s*=\s*"([^"]+)"') { return $Matches[1] }
     $null
 }
+
+# Bun hard-links packages from its cache when the cache is on the checkout's
+# drive and copies them otherwise; on Windows that copy fails for the long
+# schematic paths of ng-zorro-antd ("failed to link package ... (copyfile)").
+# Returns the cache directory setup should use on the checkout's drive, or ''
+# when the default cache is there already or BUN_INSTALL_CACHE_DIR is set.
+function Get-BunCacheChoice([string] $Root, [string] $Configured, [string] $DefaultCache) {
+    if ($Configured) { return '' }
+    $drive = [IO.Path]::GetPathRoot($Root)
+    if ([string]::Equals([IO.Path]::GetPathRoot($DefaultCache), $drive, [StringComparison]::OrdinalIgnoreCase)) { return '' }
+    Join-Path $drive '.cache\bun'
+}

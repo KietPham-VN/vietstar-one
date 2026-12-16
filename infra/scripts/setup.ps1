@@ -70,6 +70,24 @@ function Start-DockerDesktop([object] $Check, [int] $TimeoutSeconds) {
     $Check
 }
 
+# Windows: keeps Bun's package cache on the checkout's drive (see Get-BunCacheChoice), as a user variable so later
+# bun install runs use it too. An explicit BUN_INSTALL_CACHE_DIR on another drive is kept, with a warning.
+function Use-BunCacheOnCheckoutDrive {
+    if (-not $IsWindows) { return }
+    $configured = $env:BUN_INSTALL_CACHE_DIR
+    if (-not $configured) { $configured = [Environment]::GetEnvironmentVariable('BUN_INSTALL_CACHE_DIR', 'User') }
+    $bunHome = if ($env:BUN_INSTALL) { $env:BUN_INSTALL } else { Join-Path $HOME '.bun' }
+    $cache = Get-BunCacheChoice $root $configured (Join-Path $bunHome 'install\cache')
+    if ($cache) {
+        [Environment]::SetEnvironmentVariable('BUN_INSTALL_CACHE_DIR', $cache, 'User')
+        $env:BUN_INSTALL_CACHE_DIR = $cache
+        Write-Host "Bun's package cache is now $cache (user variable BUN_INSTALL_CACHE_DIR), on the same drive as the repository."
+    }
+    elseif ($configured -and -not [string]::Equals([IO.Path]::GetPathRoot($configured), [IO.Path]::GetPathRoot($root), [StringComparison]::OrdinalIgnoreCase)) {
+        Write-Host "BUN_INSTALL_CACHE_DIR ($configured) is on another drive than the repository; if bun install fails with (copyfile), move it to this drive." -ForegroundColor Yellow
+    }
+}
+
 $fullStackHost = 'candidate.vietstar.test'
 
 function Test-FullStackHost {
@@ -169,6 +187,7 @@ try {
         exit $(if (@($checks | Where-Object { -not $_.Ok }).Count) { 1 } else { 0 })
     }
 
+    Use-BunCacheOnCheckoutDrive
     Invoke-Step 'Install the pinned tools and the locked Bun and NuGet dependencies (task install)' task @('install')
     if (-not $SkipBrowsers) {
         Invoke-Step 'Install Playwright Chromium for task test:e2e' bun @('x', 'playwright', 'install', 'chromium')
