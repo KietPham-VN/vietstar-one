@@ -42,8 +42,9 @@ describe('classification', () => {
     ['infra/terraform/modules/postgres/main.tf', 'candidate'],
     ['infra/terraform/environments/candidate/main.tf', 'candidate'],
     ['infra/config/caddy/Caddyfile.candidate.tftpl', 'candidate'],
-    ['infra/scripts/demo.ps1', 'operator-scripts'],
-    ['infra/terraform/environments/demo/main.tf', 'operator-scripts'],
+    ['infra/scripts/demo.ps1', 'demo-deployment'],
+    ['infra/scripts/demo/slots.ps1', 'demo-deployment'],
+    ['infra/terraform/environments/demo/main.tf', 'demo-deployment'],
     ['infra/config/caddy/Caddyfile.tftpl', 'infrastructure'],
     ['.github/workflows/ci.yml', 'ci'],
     ['.github/workflows/web.yml', 'ci'],
@@ -103,7 +104,15 @@ describe('pull request decisions', () => {
   })
 
   test('migrations run the database, integration, browser and restore checks', () => {
-    expect(pr(modified('src/Vietstar.Migrations/SchemaMigrator.cs'))).toEqual(['architecture', 'dotnet', 'images', 'image-scan', 'web-e2e', 'infrastructure'])
+    expect(pr(modified('src/Vietstar.Migrations/SchemaMigrator.cs'))).toEqual([
+      'architecture',
+      'dotnet',
+      'images',
+      'image-scan',
+      'web-e2e',
+      'blue-green',
+      'infrastructure',
+    ])
   })
 
   test('the Keycloak theme and the realm reach the browser suite', () => {
@@ -116,7 +125,13 @@ describe('pull request decisions', () => {
   })
 
   test('the candidate stack scripts also run the browser suite', () => {
-    expect(pr(modified('infra/scripts/candidate.ps1'))).toEqual(['architecture', 'images', 'image-scan', 'web-e2e', 'infrastructure', 'windows-scripts'])
+    expect(pr(modified('infra/scripts/candidate.ps1'))).toEqual(['architecture', 'images', 'image-scan', 'web-e2e', 'blue-green', 'infrastructure', 'windows-scripts'])
+  })
+
+  test('the DEMO deployment scripts rehearse blue-green with this commit\'s images, without the browser suite', () => {
+    const jobs = pr(modified('infra/scripts/demo/slots.ps1'))
+    expect(jobs).toEqual(['architecture', 'images', 'image-scan', 'blue-green', 'infrastructure', 'windows-scripts'])
+    expect(jobs).not.toContain('web-e2e')
   })
 
   test('cross-component changes run the union of their checks', () => {

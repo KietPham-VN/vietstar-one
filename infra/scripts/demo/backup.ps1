@@ -2,8 +2,7 @@
 # the functions read the script's parameters and state ($Instance, $prefix,
 # $privateDir, ...) and are not meant to be loaded on their own.
 
-# The services that use the data, in stop order (start runs in reverse).
-$applicationServices = @('caddy', 'web', 'worker', 'server', 'keycloak')
+# The services that use the data, in stop order, are Get-ApplicationServices (demo/slots.ps1).
 
 function Get-RecipientsFile {
     if ($env:VIETSTAR_BACKUP_RECIPIENTS) { return $env:VIETSTAR_BACKUP_RECIPIENTS }
@@ -275,7 +274,7 @@ function Invoke-Restore {
         if ($withKeycloak) { Invoke-Docker cp (Join-Path $directory 'keycloak.dump') "${postgres}:/tmp/vietstar-keycloak.dump" 2>$null | Out-Null }
         $before = @{ database = Get-DatabaseFingerprint $state $postgres; objects = Get-InstanceInventory $state $containers.pod }
         $phase = 'stopped'
-        foreach ($service in $applicationServices) { Invoke-Docker stop $containers[$service] | Out-Null }
+        foreach ($service in @(Get-ApplicationServices)) { Invoke-Docker stop $containers[$service] | Out-Null }
         Test-RestoreFault 'after-stop'
         try {
             # One transaction per database: on any error PostgreSQL keeps the previous data.
@@ -310,7 +309,7 @@ function Invoke-Restore {
         if (((Get-ObjectLines $manifest) -join "`n") -cne ($restored -join "`n")) { throw 'Restored objects differ from the manifest.' }
 
         $phase = 'starting'
-        foreach ($service in @($applicationServices[($applicationServices.Count - 1)..0])) { Invoke-Docker start $containers[$service] | Out-Null }
+        foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
         Wait-Healthy @($containers.Values) 300
         $phase = 'done'
         Write-Host "Restored $source into ${prefix}: migration $($manifest.latestMigration) (migrated with $image), $($restored.Count) objects."
@@ -340,7 +339,7 @@ function Restore-PreviousService($State, $Containers, $Before, [string] $PreRest
         $database = Get-DatabaseFingerprint $State $Containers.postgres
         $objects = Get-InstanceInventory $State $Containers.pod
         if ($database -cne $Before.database -or ($objects -join "`n") -cne ($Before.objects -join "`n")) { throw 'the data changed' }
-        foreach ($service in @($applicationServices[($applicationServices.Count - 1)..0])) { Invoke-Docker start $Containers[$service] | Out-Null }
+        foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $Containers[$service] | Out-Null }
         Wait-Healthy @($Containers.Values) 300
         Write-Warning "Restore failed before the database was replaced. The data was verified unchanged and the previous service restarted."
     } catch {

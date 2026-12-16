@@ -71,7 +71,15 @@ pulled or pushed.
 - OCI labels: `org.opencontainers.image.{title,description,source,licenses,version,revision,created}`.
 - The backend sets `VIETSTAR_ENVIRONMENT=production` and binds
   `0.0.0.0:8000` (HTTP/1.1: gRPC-Web, API, media) and `0.0.0.0:50051` (native
-  gRPC) inside the container; only the edge proxy is published.
+  gRPC) inside the container by default; only the edge proxy is published.
+  DEMO and the candidate set `VIETSTAR_HTTP_ADDR` and `VIETSTAR_GRPC_ADDR` per
+  deployment slot (8001/50051 blue, 8002/50052 green), because both slots share
+  one network namespace ([Blue-green deployment](blue-green.md)).
+- The backend's `vietstar-admin migrate-plan` classifies its migrations as
+  expansions or contractions; a deploy needs it, so releases from before
+  blue-green cannot be deployed with the blue-green script.
+- A deploy keeps the running Keycloak (its image is not layer-reproducible);
+  `task demo:deploy -- -UpdateKeycloak` replaces it with the release's.
 - No secrets in the images. Credentials come from read-only `/run/secrets`
   files at run time ([secrets management](../security/secrets-management.md)).
 

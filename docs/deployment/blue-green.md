@@ -1,0 +1,257 @@
+# Blue-green deployment
+
+DEMO deploys and rolls back without taking the site down. Two deployment slots,
+**blue** and **green**, each run one release's server and server-side renderer.
+The **live** slot serves the public origin. The other slot is either the release
+being validated or the previous release, kept ready for an instant rollback.
+Design and trade-offs are in
+[ADR 0011](../adr/0011-blue-green-deployment.md); the instance itself is
+described in the [DEMO runbook](demo.md).
+
+```
+tailnet ──▶ Tailscale Serve ──▶ 127.0.0.1:18090 ─┐
+                                                 ▼
+                         Caddy  <prefix>-caddy  (never restarted or reloaded for a switch)
+                           │ :8080 public origin  → slot named in /etc/caddy/live/live
+                           │ :8081 preview origin → slot named in /etc/caddy/live/preview
+                           │       (published on 127.0.0.1:<http_port + 100> only)
+                           │ :8000 alias "server": Keycloak's back-channel logout → live slot
+                           │ /auth/realms, /auth/resources → keycloak:8080
+                           ▼
+   pod <prefix>-app (alias app; one network namespace)
+     ├─ <prefix>-server-blue   HTTP 8001, gRPC 50051 ┐ slot blue
+     ├─ <prefix>-server-green  HTTP 8002, gRPC 50052 ┐ slot green
+     └─ <prefix>-garage        S3 on 127.0.0.1:3900 (both servers reach it on loopback)
+   <prefix>-web-blue   (alias web-blue,  :4000) ┘ slot blue
+   <prefix>-web-green  (alias web-green, :4000) ┘ slot green
+   <prefix>-keycloak, <prefix>-worker, <prefix>-postgres  (shared, one each)
+```
+
+## What is slotted and what is shared
+
+| Component | Slotted | Why |
+|---|---|---|
+| server (API, BFF, media, health) | yes, `server-blue` / `server-green` | the code that changes with a release |
+| web (Angular SSR) | yes, `web-blue` / `web-green` | idem; each renderer calls its own slot's server (`http://app:<port>`) |
+| PostgreSQL, Garage | no | the data; never recreated by a deploy, volumes never touched |
+| Keycloak | no | its own database and sessions; see [Keycloak](#keycloak) |
+| worker (outbox, Keycloak provisioning) | no, one | it moves to the new release after the switch; see [Jobs](#background-jobs) |
+| Caddy | no | the stable edge; a switch changes a file it reads, not its configuration |
+
+Both servers share the pod's network namespace with Garage, so the server's
+rule that plain-HTTP S3 must be on loopback still holds; each slot listens on
+its own ports (`VIETSTAR_HTTP_ADDR`, `VIETSTAR_GRPC_ADDR`), so the slots never
+conflict. Container names, aliases and ports are fixed per slot; nothing is
+renamed at a switch.
+
+## How the switch works
+
+Caddy reads two one-line files on **every request**:
+`<state>/mounted-secrets/edge/live` and `.../preview`, mounted read-only at
+`/etc/caddy/live`. Each holds a slot name. `map {file./etc/caddy/live/live}`
+turns it into the slot's server and renderer addresses
+(`infra/config/caddy/Caddyfile.candidate.tftpl`).
+
+A switch is `demo.ps1` replacing that file atomically (write a temporary file,
+rename it over the old one). There is no reload and no restart, so:
+
+- no listener closes and no keep-alive connection is dropped;
+- a request in flight finishes on the slot that took it; the next request
+  goes to the new slot;
+- the public URL, the TLS front (Tailscale Serve) and Caddy's process stay the
+  same; Caddy's admin API is off.
+
+A name other than `blue` or `green` is refused before anything is written; if
+one reaches the file anyway, the request fails closed with 502 and never goes
+to another upstream. An earlier design reloaded Caddy for each switch: the
+edge test measured 5 connection resets in 133,397 requests over 7 reloads,
+because a reload closes idle keep-alive connections. The file switch measured
+none (`task test:blue-green`).
+
+Keycloak's realm sends back-channel logouts to `http://server:8000`. The pod's
+alias is now `app`; the edge holds the alias `server` and forwards only
+`/api/auth/backchannel-logout` from its internal `:8000` listener to the live
+slot, so the realm needs no change.
+
+## Deploy
+
+```powershell
+task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<commit>
+```
+
+One deploy at a time: the per-instance lock refuses a second one. The steps,
+each recorded in the [report](#reports-history-and-notifications):
+
+1. **Schema plan.** `vietstar-admin migrate-plan` of the new release lists the
+   pending migrations and classifies each as an expansion or a contraction
+   (see [Migrations](#migrations-expand-and-contract)). A release older than
+   the database, or one without `migrate-plan`, is refused. A pending
+   contraction is refused unless `-ConfirmContract`.
+2. **Backup** (sealed with age when a recipient exists), as before.
+3. **Migrate** while the live slot keeps serving. Expansions do not break it.
+4. **Start** the release in the idle slot (Terraform changes only that slot's
+   containers and images: the plan is checked) and wait until both are healthy.
+5. **Validate** through the preview origin with the full smoke test: health
+   and readiness (database), the storefront page, gRPC-Web, Keycloak's realm
+   endpoints and sign-in redirect, security headers, exposure, secrets. If
+   anything fails, the idle slot is removed; **traffic never reached it**.
+6. **Switch** the live file. The previous slot becomes the **standby**.
+7. **Shared services**: the worker moves to the new release (Keycloak only with
+   `-UpdateKeycloak`); a resource snapshot of both slots is recorded.
+8. **Observe** the live origin every 2 s for `observe_seconds` (default 120 s
+   on the real demo, 30 s on verification instances, `-ObserveSeconds` per
+   run): readiness, the storefront, a gRPC-Web catalog call and both slot
+   containers' health. Three failures in a row, or a failed final smoke test,
+   **roll back automatically**: switch back, return the worker, remove the
+   failed slot, record `auto-rollback` in the history.
+
+The standby is kept for `retain_minutes` (default 60) for an instant rollback.
+`task demo:status` shows the slots, their roles and the preview address.
+
+## Rollback
+
+```powershell
+task demo:rollback
+```
+
+- While the standby exists, rollback validates it on the preview origin and
+  switches back at once: no rebuild, no pull, no restart of the standby.
+- Afterwards (standby removed), rollback redeploys the previous release from
+  the history into the idle slot, through the same validated path as a deploy.
+  `-Image <release>` picks another release.
+- **Refused when the database is not compatible.** The target release must know
+  every applied migration, or every migration it does not know must be an
+  expansion as classified by the live release. A contraction, or a migration
+  the live release cannot classify, refuses the rollback (fail closed). Then
+  roll forward with a fix, or (owner decision) restore the pre-deploy backup
+  with `task demo:restore`, losing later changes. The database is never rolled
+  back by a rollback.
+
+## Cleanup and retention
+
+```powershell
+task demo:cleanup            # after the retention period
+task demo:cleanup -- -Force  # now
+```
+
+Removes the standby slot's two containers once its retention has passed, then
+release images that no slot, no container and none of the last three releases
+in the history use (the shared Keycloak image is kept). The Terraform plan may
+only delete the standby's containers and images: volumes, networks and shared
+services are never touched.
+
+## Migrations: expand and contract
+
+A migration is an **expansion** when the release before it keeps working on
+the migrated schema, and a **contraction** when it removes or changes what an
+older release needs. `src/Vietstar.Migrations/SchemaCompatibility.cs`
+classifies each migration from its operations, without a database:
+
+| Expansion (automatic) | Contraction (automatic) | Needs a declaration |
+|---|---|---|
+| new tables, schemas, sequences | dropping or renaming a table, column, schema or sequence | raw SQL |
+| nullable, defaulted or computed columns | dropping a primary key | altering a column |
+| non-unique indexes | a required column without a default | a unique index or constraint on an existing table |
+| unique indexes and constraints on new tables; dropping or renaming indexes and constraints | | anything else |
+
+Declare what the analysis cannot decide with
+`[SchemaPhase(SchemaPhase.Expand, "reason")]` or `SchemaPhase.Contract` on the
+migration class; a reason is required, and a declared expansion with breaking
+operations is still a contraction. `tests/Vietstar.Migrations.Tests`
+(`SchemaCompatibilityTests`) fails when a migration is unclassified.
+
+Ship a breaking change in two releases:
+
+1. **Expand**: add the new shape; the new code writes both or reads either.
+   Deploys and rolls back normally.
+2. **Contract**, in a later release, once no release that may be rolled back
+   to needs the old shape: `task demo:deploy -- -Image <release> -ConfirmContract`.
+   The deploy warns that rollback past it is refused; take it outside busy hours.
+
+`vietstar-admin migrate-plan` prints the plan as JSON
+(`task demo:migrate-status` keeps the short form).
+
+## Sessions
+
+Sessions survive a switch: the BFF stores sessions in PostgreSQL and both slots
+read the same Data Protection key ring (shared key file, keys in PostgreSQL),
+so a cookie issued by one slot is valid in the other. Tokens stay server-side.
+The rehearsal checks a signed-in session with `GetCurrentUser` every 250 ms
+across every switch.
+
+## Background jobs
+
+Exactly one worker runs, from the live release. When it moves, Terraform
+removes the old worker before it creates the new one, so two never run; the
+outbox events written in the seconds between are delivered when the new worker
+starts (leases and `SKIP LOCKED`, nothing is lost or delivered twice). Work the
+servers do on a schedule (media sweep, permission catalog synchronisation)
+takes a PostgreSQL advisory lock, so two slots never run it twice.
+
+## Keycloak
+
+Keycloak is shared. A deploy keeps the running Keycloak unless the release
+should replace it (`-UpdateKeycloak`): its image is not layer-reproducible, so
+every release image differs even when its content does not. Replacing it pauses
+sign-in for the start-up time; Caddy waits up to 30 s for it instead of
+answering 502, and existing BFF sessions are not affected.
+
+## Reports, history and notifications
+
+Every deploy, rollback and cleanup writes `<state>/<instance>/reports/<id>.json`
+and `.md` (owner-only): release, previous release, slots, each step with its
+time, migrations, backup, resource use while both slots ran, removed images and
+the error. `deployments.jsonl` (`task demo:history`) records the slot, the
+previous release, the report and the status of each change. A failed or
+rolled-back change is announced on the console and, when the instance's
+settings name `notify_github_repo` (`task demo:init -- -NotifyGitHubRepo
+owner/repo`; needs `gh` signed in), as a GitHub issue with the report.
+
+## Resources
+
+While two slots run, the instance uses one more server and one more renderer:
+up to +1280 MiB of limits (server 1024, web 256) on top of the 2896 MiB budget
+(4176 MiB), for the deploy and the retention period. Each deploy report records
+the use of every container right after the switch. Measured on a local
+rehearsal instance, 2026-12-16, under the rehearsal's load:
+
+| | Used | Limit |
+|---|---|---|
+| second slot's server | 94 MiB | 1024 MiB |
+| second slot's renderer | 57 MiB | 256 MiB |
+| whole instance, both slots (with its test mailbox) | 1083 MiB | 4304 MiB |
+
+A deploy took 51 s from the schema check to the end of a 15 s observation.
+Shorten `retain_minutes`, or run `task demo:cleanup -- -Force` once the
+release is accepted, to return to the single-slot footprint. Raising the DEMO
+budget is an owner decision.
+
+## Converting an existing instance
+
+An instance made before blue-green has no slot state. Converting it is one
+full apply: the pod's alias changes (`server` to `app`), so Garage and Caddy
+are recreated once with their volumes; the server becomes `server-blue` and the
+renderer `web-blue`. PostgreSQL and every volume stay as they are. Rehearsed on
+a verification instance made with the previous scripts (2026-12-16): the edge
+refused connections for about 20 s, then the first blue-green deploy succeeded
+and the data was intact. Because of that interruption, on the real demo it
+needs the owner's approval and `-ConfirmSlotConversion`:
+
+```powershell
+task demo:up -- -ConfirmSlotConversion
+```
+
+Deploy, rollback and cleanup refuse to run on an unconverted instance.
+
+## Rehearsals and tests
+
+| Check | What it covers |
+|---|---|
+| `task test:blue-green` (in `task test:proxy`) | the edge alone, with stand-in slots: switching back and forth under continuous traffic fails no request; a request in flight finishes on its slot; the preview origin and the back-channel follow the files; unknown slots fail closed; Caddy never restarts |
+| `task test:scripts` (`slots.tests.ps1`) | the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
+| `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |
+| CI `blue-green` job | the rehearsal with this commit's images (`scripts/ci/blue-green.sh`) |
+
+Faults for rehearsals: `VIETSTAR_DEMO_DEPLOY_FAULT=pre-switch` or
+`post-switch` makes the corresponding check fail. It works on verification
+instances only; the real demo ignores it.

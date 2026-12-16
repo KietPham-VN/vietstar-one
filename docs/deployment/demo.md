@@ -19,19 +19,24 @@ DEMO moved, without its data, to the new stack.
 tailnet device ──HTTPS──▶ Tailscale Serve (Windows client, :443)
                             │ http://127.0.0.1:18090
                             ▼
-                         Caddy  vietstar-one-demo-caddy
-                            │  gRPC-Web, /api, /media, robots → server:8000
+                         Caddy  vietstar-one-demo-caddy  (alias server for the back-channel)
+                            │  gRPC-Web, /api, /media, robots → live slot's server (app:8001 or app:8002)
                             │  /auth/realms, /auth/resources  → keycloak:8080
-                            │  everything else                → web:4000
+                            │  everything else                → live slot's renderer (web-blue or web-green)
                             ▼
-      pod vietstar-one-demo-app  (alias server; shared network namespace)
-        ├─ vietstar-one-demo-server  (API, media; S3 on 127.0.0.1:3900)
-        └─ vietstar-one-demo-garage  (S3 photographs)
-      vietstar-one-demo-web        (Angular server-side renderer)
+      pod vietstar-one-demo-app  (alias app; shared network namespace)
+        ├─ vietstar-one-demo-server-blue / -green  (API, media; S3 on 127.0.0.1:3900)
+        └─ vietstar-one-demo-garage                (S3 photographs)
+      vietstar-one-demo-web-blue / -green  (Angular server-side renderer)
       vietstar-one-demo-keycloak   (sign-in, accounts; realm vietstar)
       vietstar-one-demo-worker     (outbox, Keycloak provisioning)
       vietstar-one-demo-postgres   (application and keycloak databases)
 ```
+
+Releases are deployed blue-green: two slots, one live, the other validating
+the next release or holding the previous one for an instant rollback. A slot
+switch changes a file Caddy reads on every request, so it neither restarts nor
+reloads Caddy. See [Blue-green deployment](blue-green.md).
 
 All commands are Taskfile tasks. Options follow `--`, for example
 `task demo:status -- -Instance verify`. The default instance is the real demo.
@@ -148,12 +153,13 @@ Revoke the token on GitHub when it is no longer needed.
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
 | `demo:outputs` | Names and endpoints without credentials |
-| `demo:history` | Deployments and rollbacks with the release, its image references and revisions |
+| `demo:history` | Deployments and rollbacks with the release, its image references, revisions, slot and report |
+| `demo:cleanup -- [-Force]` | Remove the standby slot after its retention (or now) and unused release images |
 | `demo:migrate-status -- [-Image release]` | Compare the schema with a release's migrations |
 | `demo:image-build` | Build the three release images of the checked-out commit locally |
 | `demo:tailscale:status` | Serve/Funnel mappings (peer names omitted) |
 
-Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `recover-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
+Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `recover-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
 
 Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
 
@@ -218,10 +224,14 @@ To move it (no DEMO operation may run meanwhile):
 task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<new commit>
 ```
 
-The deploy refuses mutable tags (`latest`) and releases that do not recognise
-the database's migrations. Before it migrates, it takes a sealed backup.
-Migrations are forward-only. The service is unavailable for about a second
-while the server is replaced.
+The deploy refuses mutable tags (`latest`), releases that do not recognise
+the database's migrations and, without `-ConfirmContract`, releases whose
+migrations contract the schema. Before it migrates, it takes a sealed backup.
+Migrations are forward-only. The new release starts in the idle slot, is
+validated on the loopback preview origin, then receives the traffic without an
+interruption; a failure before or after the switch leaves or returns the
+traffic to the previous release. Details, options and reports:
+[Blue-green deployment](blue-green.md).
 
 ### Rolling back
 
@@ -233,10 +243,13 @@ task demo:rollback
 task demo:rollback -- -Image <release>
 ```
 
-Rollback changes code only. It succeeds only if the older release knows every
-migration already applied. If a release added a migration, rollback refuses.
-In that case, deploy a fixed newer release, or (owner decision) restore the
-pre-deploy backup with `demo:restore`, losing changes made since.
+Rollback changes code only. While the previous release's slot is kept (60
+minutes by default), it switches back at once; later it redeploys that release
+into the idle slot. It succeeds only if the older release knows every migration
+already applied, or every one it does not know is an expansion. A contraction,
+or a migration the live release cannot classify, refuses the rollback. In that
+case, deploy a fixed newer release, or (owner decision) restore the pre-deploy
+backup with `demo:restore`, losing changes made since.
 
 ## Backups and restore
 
@@ -476,6 +489,10 @@ usage measured on the verification instance after a restart, 2026-12-15:
 | caddy | 64 | 13 MiB |
 | pod (pause) | 16 | <1 MiB |
 | **total** | **2896** | **~625 MiB** |
+
+During a blue-green deploy and the standby's retention a second server and
+renderer run: up to 1280 MiB more in limits
+([Blue-green deployment](blue-green.md#resources)).
 
 Keycloak's JVM takes most of the idle memory; its limit is the one tested
 for the candidate. The server's limit leaves room for its two concurrent

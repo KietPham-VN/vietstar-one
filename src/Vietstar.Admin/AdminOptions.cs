@@ -7,6 +7,7 @@ internal sealed record AdminOptions(string Command, string? Username, string? Em
         usage:
           vietstar-admin migrate
           vietstar-admin migrate-status
+          vietstar-admin migrate-plan
           vietstar-admin sync-permissions
           vietstar-admin bootstrap-admin --username <name> --email <address> [--display-name <name>] [--password-stdin]
           vietstar-admin recover-admin --username <name> --confirm [--password-stdin]

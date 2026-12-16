@@ -33,19 +33,16 @@ function Assert-Equal($Actual, $Expected, [string] $What) {
     if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }
 }
 
+. (Join-Path $PSScriptRoot 'edge-template.ps1')
+
+# The private-demo robots override is exercised by the DEMO tests; render the public variant.
 function Get-RenderedCaddyfile {
-    $template = (Get-Content -LiteralPath (Join-Path $root 'infra/config/caddy/Caddyfile.candidate.tftpl') -Raw) -replace "`r`n", "`n"
-    $rendered = $template.Replace('${hosts}', "$publicHost 127.0.0.1 localhost").Replace('${forwarder}', "$forwarderIp/32")
-    $rendered = $rendered.Replace('${server}', 'server').Replace('${keycloak}', 'keycloak').Replace('${web}', 'web')
-    # The private-demo robots override is exercised by the DEMO tests; render the public variant.
-    $rendered = $rendered -replace '(?ms)^%\{ if noindex ~\}\n.*?^%\{ endif ~\}\n', ''
-    if ($rendered -match '\$\{|%\{') { throw 'The test renderer does not know every template directive.' }
-    $rendered
+    Format-SingleSlotEdge $root 'server:8000' 'web:4000' @{ hosts = "$publicHost 127.0.0.1 localhost"; forwarder = "$forwarderIp/32"; keycloak = 'keycloak' }
 }
 
 # Sends one request from the forwarder's address; returns the status and the upstream's report (if any).
-function Invoke-Edge([string] $Path, [hashtable] $Headers = @{}, [string] $Method = 'GET', [int] $BodyBytes = 0, [string] $HostName = $publicHost) {
-    $request = @{ url = "http://${caddyIp}:8080$Path"; method = $Method; headers = $Headers + @{ Host = $HostName }; bodyBytes = $BodyBytes } | ConvertTo-Json -Compress
+function Invoke-Edge([string] $Path, [hashtable] $Headers = @{}, [string] $Method = 'GET', [int] $BodyBytes = 0, [string] $HostName = $publicHost, [int] $Port = 8080) {
+    $request = @{ url = "http://${caddyIp}:$Port$Path"; method = $Method; headers = $Headers + @{ Host = $HostName }; bodyBytes = $BodyBytes } | ConvertTo-Json -Compress
     $script = 'const q=JSON.parse(process.env.Q);const r=await fetch(q.url,{method:q.method,headers:q.headers,body:q.bodyBytes?new Uint8Array(q.bodyBytes):undefined});const t=await r.text();let b=null;try{b=JSON.parse(t)}catch{}console.log(JSON.stringify({status:r.status,body:b}))'
     $json = docker run --rm --label $label --network $tag --ip $forwarderIp -e "Q=$request" $bunImage bun -e $script
     $json | Out-String | ConvertFrom-Json -AsHashtable
@@ -107,6 +104,14 @@ try {
         Assert-Equal $result.body.headers['x-forwarded-for'] '100.101.102.103' 'X-Forwarded-For upstream'
         Assert-Equal $result.body.headers['x-forwarded-proto'] 'https' 'X-Forwarded-Proto upstream'
         foreach ($name in 'forwarded', 'x-real-ip', 'tailscale-user-login') { if ($result.body.headers.ContainsKey($name)) { throw "$name reached the upstream" } }
+    }
+    Test-Case "Keycloak's back-channel logout (http://server:8000) reaches the live server, and nothing else does" {
+        $result = Invoke-Edge '/api/auth/backchannel-logout' @{} 'POST' -HostName 'server:8000' -Port 8000
+        Assert-Equal $result.status 200 'status'
+        Assert-Equal $result.body.service 'server' 'upstream'
+        foreach ($path in '/api/readyz', '/', '/auth/realms/vietstar/.well-known/openid-configuration') {
+            Assert-Equal (Invoke-Edge $path -HostName 'server:8000' -Port 8000).status 404 "status for $path"
+        }
     }
     Test-Case 'unknown hosts are refused' {
         Assert-Equal (Invoke-Edge '/' -HostName 'attacker.example').status 421 'status'

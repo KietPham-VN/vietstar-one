@@ -9,12 +9,12 @@ credential is synthetic, generated on this machine. Nothing comes from Doppler.
 ```text
 browser ── https://candidate.vietstar.test:18443 ── vietstar-candidate-tls      172.31.252.11  Caddy, internal CA (stands in for Tailscale Serve)
                                          │ X-Forwarded-For = peer
-                                      vietstar-candidate-caddy    172.31.252.10  edge (Caddyfile.candidate.tftpl)
+                                      vietstar-candidate-caddy    172.31.252.10  edge (Caddyfile.candidate.tftpl), alias server
                      ┌───────────────────┼──────────────────────────┐
      gRPC-Web, /api, /media, sitemaps    │ /auth/realms, /auth/resources        everything else
                      │                   │                          │
-   pod vietstar-candidate-app 172.31.252.20       vietstar-candidate-keycloak   vietstar-candidate-web
-     ├ vietstar-candidate-server (:8000, :50051)   (/auth, theme JAR)            (Angular SSR :4000)
+   pod vietstar-candidate-app 172.31.252.20       vietstar-candidate-keycloak   vietstar-candidate-web-blue
+     ├ vietstar-candidate-server-blue (:8001, :50051)  (/auth, theme JAR)        (Angular SSR :4000)
      └ vietstar-candidate-garage (S3 on 127.0.0.1:3900)
    vietstar-candidate-worker (outbox, Keycloak provisioning)
    vietstar-candidate-postgres (databases vietstar_candidate and keycloak)
@@ -24,7 +24,10 @@ browser ── https://candidate.vietstar.test:18443 ── vietstar-candidate-t
 - The edge trusts `X-Forwarded-For` only from the TLS front; the server and Keycloak trust only the edge.
 - The issuer is public (`https://candidate.vietstar.test:18443/auth/realms/vietstar`). The server and worker reach discovery,
   tokens, keys and the Admin REST API at `http://keycloak:8080/auth/` (Keycloak runs with
-  `hostname-backchannel-dynamic`). Keycloak calls back-channel logout at `http://server:8000/api/auth/backchannel-logout`.
+  `hostname-backchannel-dynamic`). Keycloak calls back-channel logout at `http://server:8000/api/auth/backchannel-logout`:
+  the edge holds the alias `server` and forwards that path alone to the server, as in DEMO.
+- The candidate runs one deployment slot, `blue`, with the DEMO's edge template and slot layout
+  ([Blue-green deployment](blue-green.md)); it never switches. `-Service server` and `-Service web` name its containers.
 - The realm is imported from `infra/keycloak/realm/vietstar.json` on first start, with the `VIETSTAR_*` placeholders
   filled in an owner-only file; an existing realm is never overwritten.
 - Keycloak hashes with Argon2id at the legacy parameters (memory 19456 KiB, 2 iterations, parallelism 1).

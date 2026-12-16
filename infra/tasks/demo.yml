@@ -74,14 +74,19 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 migrate-status {{.CLI_ARGS}}
 
   deploy:
-    desc: "Deploy a release (its three images by digest): compatibility check, pre-deploy backup, migrate, apply, smoke (task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<commit>)"
+    desc: "Deploy a release blue-green (docs/deployment/blue-green.md): schema plan (expansions only unless -ConfirmContract), pre-deploy backup, migrate, start in the idle slot, validate on the preview origin, switch, watch, roll back automatically on failure (task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<commit>)"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 deploy {{.CLI_ARGS}}
 
   rollback:
-    desc: "Roll the code back to the previous release when the schema allows it; never rolls the database back"
+    desc: "Switch back to the previous release: at once to the standby slot while it is kept, otherwise redeployed into the idle slot; refused when the database has a contraction that release does not know; never rolls the database back"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 rollback {{.CLI_ARGS}}
+
+  cleanup:
+    desc: "Remove the standby slot once its retention has passed (-Force: now) and release images no slot or recent deploy uses; never volumes or shared services"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 cleanup {{.CLI_ARGS}}
 
   history:
     desc: "Show the DEMO deployment history"

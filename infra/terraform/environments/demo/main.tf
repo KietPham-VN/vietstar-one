@@ -24,6 +24,15 @@ locals {
   }
 
   public_host = regex("^https://([^/:]+)", var.public_url)[0]
+
+  # Blue-green (docs/deployment/blue-green.md): each slot's server listens on its
+  # own ports in the shared pod; its renderer reads from it. Without slots (an
+  # instance from before blue-green, or a plan preview), the release runs in blue.
+  slot_ports = {
+    blue  = { http = 8001, grpc = 50051 }
+    green = { http = 8002, grpc = 50052 }
+  }
+  slots = var.slots == null ? { blue = { backend = var.images.backend, web = var.images.web } } : var.slots
 }
 
 module "network" {
@@ -68,8 +77,9 @@ module "garage" {
 }
 
 # The pod: a pause container that only holds a network namespace and the
-# application's fixed address (alias "server"). The server and Garage join it,
-# so S3 stays on the server's loopback.
+# application's fixed address (alias "app"). The slots' servers and Garage join
+# it, so S3 stays on each server's loopback; the servers differ by port. The
+# alias "server" belongs to the edge (Keycloak's back-channel logout).
 # Docker starts it before the containers that join it, also after a restart.
 resource "docker_image" "pause" {
   name         = jsondecode(file("${path.module}/../../../config/images.json")).pause
@@ -97,7 +107,7 @@ resource "docker_container" "pod" {
   networks_advanced {
     name         = module.network.name
     ipv4_address = local.address.server
-    aliases      = ["server"]
+    aliases      = ["app"]
   }
 
   log_driver = "local"
@@ -143,11 +153,17 @@ module "keycloak" {
 }
 
 module "backend" {
-  source        = "../../modules/backend"
-  name_prefix   = var.name_prefix
-  network_name  = module.network.name
-  labels        = local.container_labels
-  image         = var.images.backend
+  source       = "../../modules/backend"
+  name_prefix  = var.name_prefix
+  network_name = module.network.name
+  labels       = local.container_labels
+  slots = { for slot, images in local.slots : slot => {
+    image     = images.backend
+    http_port = local.slot_ports[slot].http
+    grpc_port = local.slot_ports[slot].grpc
+  } }
+  # One worker, from the active release.
+  worker_image  = var.images.backend
   pod_container = docker_container.pod.id
   public_url    = var.public_url
   # Only the edge Caddy: it resolves the client behind the Docker port
@@ -167,35 +183,47 @@ module "backend" {
 }
 
 module "web" {
-  source           = "../../modules/web"
-  name_prefix      = var.name_prefix
-  network_name     = module.network.name
-  labels           = local.container_labels
-  image            = var.images.web
-  public_url       = var.public_url
-  api_internal_url = "http://server:8000"
-  memory           = var.web_memory
-}
-
-# One origin, three upstreams: gRPC-Web, /api, /media, robots and sitemaps
-# to the server; the public Keycloak endpoints; everything else to the
-# Angular renderer. The template is the candidate's, tested by
-# infra/scripts/tests/candidate-routing.tests.ps1.
-module "caddy" {
-  source       = "../../modules/caddy"
+  source       = "../../modules/web"
   name_prefix  = var.name_prefix
   network_name = module.network.name
   labels       = local.container_labels
-  host_ip      = "127.0.0.1"
-  host_port    = var.http_port
-  ipv4_address = local.address.caddy
+  slots = { for slot, images in local.slots : slot => {
+    image            = images.web
+    api_internal_url = "http://app:${local.slot_ports[slot].http}"
+  } }
+  public_url = var.public_url
+  memory     = var.web_memory
+}
+
+# One origin, three upstreams: gRPC-Web, /api, /media, robots and sitemaps
+# to the live slot's server; the public Keycloak endpoints; everything else to
+# the live slot's renderer. The template is the candidate's, tested by
+# infra/scripts/tests/candidate-routing.tests.ps1 and blue-green.tests.ps1.
+# Which slot is live is not Terraform's: Caddy reads the files live and preview
+# in live_directory on every request, and demo.ps1 replaces them atomically to
+# switch. Caddy is neither restarted nor reloaded for a switch.
+module "caddy" {
+  source         = "../../modules/caddy"
+  name_prefix    = var.name_prefix
+  network_name   = module.network.name
+  labels         = local.container_labels
+  host_ip        = "127.0.0.1"
+  host_port      = var.http_port
+  preview_port   = var.preview_port
+  live_directory = var.live_directory
+  ipv4_address   = local.address.caddy
+  aliases        = ["server"]
   caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.candidate.tftpl", {
+    slots = [for name, ports in local.slot_ports : { name = name, server = "app:${ports.http}", web = "web-${name}:4000" }]
+    live  = "{file./etc/caddy/live/live}"
+    sites = concat(
+      [{ port = 8080, source = "{file./etc/caddy/live/live}" }],
+      var.preview_port == null ? [] : [{ port = 8081, source = "{file./etc/caddy/live/preview}" }],
+    )
     hosts = join(" ", [local.public_host, "127.0.0.1", "localhost"])
     # Tailscale Serve reaches Caddy through the Docker port forwarder.
     forwarder = "${local.address.gateway}/32"
-    server    = "server"
     keycloak  = "keycloak"
-    web       = "web"
     noindex   = var.noindex
   })
 

@@ -10,12 +10,20 @@ variable "labels" {
   type = map(string)
 }
 
-variable "image" {
-  description = "Web image reference: a digest (repo@sha256:...), an immutable commit tag or a local build tag. Never `latest`."
-  type        = string
+variable "slots" {
+  description = "The deployment slots (blue, green) that run a renderer: each slot's web image (a digest, an immutable commit tag or a local build tag, never `latest`) and its own slot's backend HTTP listener on the internal network (gRPC-Web for server-side rendering)."
+  type = map(object({
+    image            = string
+    api_internal_url = string
+  }))
 
   validation {
-    condition     = !can(regex(":latest$", var.image)) && can(regex("(@sha256:[0-9a-f]{64}$|:sha-[0-9a-f]{7,40}$|:local-[a-z0-9.-]+$)", var.image))
+    condition     = length(var.slots) > 0 && alltrue([for name, slot in var.slots : contains(["blue", "green"], name)])
+    error_message = "slots must name at least one of blue and green."
+  }
+
+  validation {
+    condition     = alltrue([for slot in var.slots : !can(regex(":latest$", slot.image)) && can(regex("(@sha256:[0-9a-f]{64}$|:sha-[0-9a-f]{7,40}$|:local-[a-z0-9.-]+$)", slot.image))])
     error_message = "Use an immutable reference: repo@sha256:<digest>, repo:sha-<commit> or a local build tag repo:local-<name>."
   }
 }
@@ -28,12 +36,6 @@ variable "public_url" {
     condition     = can(regex("^https://[a-z0-9.-]+(:[0-9]+)?$", var.public_url))
     error_message = "public_url must be a lowercase https origin without a path."
   }
-}
-
-variable "api_internal_url" {
-  description = "Backend HTTP listener on the internal network (gRPC-Web for server-side rendering)."
-  type        = string
-  default     = "http://server:8000"
 }
 
 variable "memory" {

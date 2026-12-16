@@ -1,0 +1,47 @@
+# Blue-green deployment rehearsal (docs/deployment/blue-green.md): a disposable
+# DEMO instance on the runner, deployed with demo.ps1 from the backend, web and
+# Keycloak images the images job built from this commit (workflow artifacts,
+# never a registry tag), through a deploy that fails validation, one that fails
+# while live and is rolled back automatically, a successful deploy, a manual
+# rollback and cleanup, under continuous traffic and with a signed-in session
+# that must never lapse. Called by ci.yml when the change detection plans the
+# blue-green job; synthetic credentials only, never Doppler.
+name: blue-green
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  blue-green:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          # PowerShell 7 comes with the runner image. The pre-deploy backups stay
+          # in the runner's workspace unencrypted (no age recipient there).
+          install_args: bun terraform
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - name: Point the DEMO state at the runner's temporary directory
+        run: echo "VIETSTAR_DEMO_STATE_DIR=$RUNNER_TEMP/demo-state" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+      - name: Load the backend, web and Keycloak images
+        shell: bash
+        run: |
+          for image in backend web keycloak; do
+            docker load --input "$RUNNER_TEMP/images/vietstar-$image.tar"
+            rm -f "$RUNNER_TEMP/images/vietstar-$image.tar"
+          done
+      - name: Rehearse deploys, rollbacks and cleanup under load
+        run: bash scripts/ci/blue-green.sh

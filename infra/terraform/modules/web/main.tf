@@ -1,14 +1,19 @@
 # The Angular server-side renderer (docker/web.Dockerfile): hashed browser
 # assets and rendered pages. It reads catalog data from the backend over the
 # internal network; it holds no credentials.
+#
+# One renderer per deployment slot (docs/deployment/blue-green.md), named and
+# aliased after it, each reading from its own slot's server.
 resource "docker_image" "web" {
-  name         = var.image
+  for_each     = toset([for slot in var.slots : slot.image])
+  name         = each.key
   keep_locally = true
 }
 
 resource "docker_container" "web" {
-  name         = "${var.name_prefix}-web"
-  image        = docker_image.web.image_id
+  for_each     = var.slots
+  name         = "${var.name_prefix}-web-${each.key}"
+  image        = docker_image.web[each.value.image].image_id
   start        = true
   must_run     = false
   restart      = "unless-stopped"
@@ -31,14 +36,14 @@ resource "docker_container" "web" {
     "NODE_ENV=production",
     "PORT=4000",
     "VIETSTAR_PUBLIC_URL=${var.public_url}",
-    "VIETSTAR_API_INTERNAL_URL=${var.api_internal_url}",
+    "VIETSTAR_API_INTERNAL_URL=${each.value.api_internal_url}",
     # Bounded heap: the container limit, not the host, sizes V8.
     "NODE_OPTIONS=--max-old-space-size=${floor(var.memory * 0.75)}",
   ]
 
   networks_advanced {
     name    = var.network_name
-    aliases = ["web"]
+    aliases = ["web-${each.key}"]
   }
 
   healthcheck {
@@ -53,7 +58,7 @@ resource "docker_container" "web" {
   log_opts   = { max-size = "10m", max-file = "3" }
 
   dynamic "labels" {
-    for_each = merge(var.labels, { "io.vietstar-one.role" = "web" })
+    for_each = merge(var.labels, { "io.vietstar-one.role" = "web", "io.vietstar-one.slot" = each.key })
     content {
       label = labels.key
       value = labels.value
@@ -61,6 +66,7 @@ resource "docker_container" "web" {
   }
 }
 
-output "container_name" {
-  value = docker_container.web.name
+output "container_names" {
+  description = "Renderer container names by slot."
+  value       = { for slot, container in docker_container.web : slot => container.name }
 }

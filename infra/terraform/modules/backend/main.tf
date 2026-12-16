@@ -2,8 +2,14 @@
 # vietstar-worker from one commit. Every credential is a file in the read-only
 # /run/secrets mount, read through the NAME_FILE form of its setting; nothing
 # secret is in the environment, the command line or Terraform state.
+#
+# Blue-green (docs/deployment/blue-green.md): one server per deployment slot,
+# each from its own release, all in the pod's network namespace on the slot's
+# own ports; one worker, from the active release (never two: the outbox and the
+# media sweep run once).
 resource "docker_image" "backend" {
-  name         = var.image
+  for_each     = toset(concat([for slot in var.slots : slot.image], [var.worker_image]))
+  name         = each.key
   keep_locally = true
 }
 
@@ -24,8 +30,6 @@ locals {
     "VIETSTAR_PUBLIC_URL=${var.public_url}",
     "VIETSTAR_TRUSTED_ORIGINS=${var.public_url}",
     "VIETSTAR_TRUSTED_PROXIES=${join(",", var.trusted_proxies)}",
-    "VIETSTAR_HTTP_ADDR=0.0.0.0:8000",
-    "VIETSTAR_GRPC_ADDR=0.0.0.0:50051",
     "VIETSTAR_OIDC_CLIENT_ID=${var.oidc_client_id}",
     "VIETSTAR_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret",
     "VIETSTAR_DATA_PROTECTION_KEY_FILE=/run/secrets/data_protection_key",
@@ -55,8 +59,9 @@ resource "terraform_data" "secret_mounts" {
 }
 
 resource "docker_container" "server" {
-  name         = "${var.name_prefix}-server"
-  image        = docker_image.backend.image_id
+  for_each     = var.slots
+  name         = "${var.name_prefix}-server-${each.key}"
+  image        = docker_image.backend[each.value.image].image_id
   command      = ["/app/vietstar-server"]
   start        = true
   must_run     = false
@@ -67,9 +72,9 @@ resource "docker_container" "server" {
   stop_timeout = 35
   wait         = true
   wait_timeout = 90
-  # The pod's network namespace (as in DEMO): the pod holds the server's fixed
+  # The pod's network namespace (as in DEMO): the pod holds the servers' fixed
   # address, and Garage in the same pod answers S3 on loopback, the only place
-  # the server accepts plain HTTP for object storage.
+  # the server accepts plain HTTP for object storage. Slots differ by port.
   network_mode = "container:${var.pod_container}"
 
   user      = local.hardening.user
@@ -78,7 +83,10 @@ resource "docker_container" "server" {
   security_opts = local.hardening.security_opts
   tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=64m" }
 
-  env = local.server_env
+  env = concat(local.server_env, [
+    "VIETSTAR_HTTP_ADDR=0.0.0.0:${each.value.http_port}",
+    "VIETSTAR_GRPC_ADDR=0.0.0.0:${each.value.grpc_port}",
+  ])
 
   mounts {
     type      = "bind"
@@ -103,7 +111,7 @@ resource "docker_container" "server" {
   log_opts   = { max-size = "10m", max-file = "3" }
 
   dynamic "labels" {
-    for_each = merge(var.labels, { "io.vietstar-one.role" = "server" })
+    for_each = merge(var.labels, { "io.vietstar-one.role" = "server", "io.vietstar-one.slot" = each.key })
     content {
       label = labels.key
       value = labels.value
@@ -113,7 +121,7 @@ resource "docker_container" "server" {
 
 resource "docker_container" "worker" {
   name         = "${var.name_prefix}-worker"
-  image        = docker_image.backend.image_id
+  image        = docker_image.backend[var.worker_image].image_id
   command      = ["/app/vietstar-worker"]
   start        = true
   must_run     = false
@@ -164,8 +172,9 @@ resource "docker_container" "worker" {
   }
 }
 
-output "server_container_name" {
-  value = docker_container.server.name
+output "server_container_names" {
+  description = "Server container names by slot."
+  value       = { for slot, container in docker_container.server : slot => container.name }
 }
 
 output "worker_container_name" {

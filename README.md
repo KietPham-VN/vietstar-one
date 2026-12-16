@@ -129,6 +129,7 @@ release since 2026-12-16. The Rust and React application is
 in history at `213da57`.
 
 - [DEMO runbook](docs/deployment/demo.md)
+- [Blue-green deployment and rollback](docs/deployment/blue-green.md)
 - [Candidate stack (.NET, Angular, Keycloak)](docs/deployment/candidate.md)
 - [Release images](docs/deployment/release-images.md)
 - [CI pipeline and change detection](docs/infrastructure/ci-pipeline.md)
@@ -137,6 +138,7 @@ in history at `213da57`.
 - [E-mail](docs/deployment/smtp.md)
 - [Cloudflare Tunnel (prepared, disabled)](docs/deployment/cloudflare-tunnel.md)
 - [ADR 0006 — Self-hosted DEMO deployment](docs/adr/0006-self-hosted-demo-deployment.md)
+- [ADR 0011 — Blue-green deployment for DEMO](docs/adr/0011-blue-green-deployment.md)
 
 ## License
 

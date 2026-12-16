@@ -15,6 +15,7 @@ export const JOB_IDS = [
   'images',
   'image-scan',
   'web-e2e',
+  'blue-green',
   'infrastructure',
   'windows-scripts',
 ] as const
@@ -31,10 +32,10 @@ export const NOT_FORCED_ON_MAIN: readonly Job[] = ['windows-scripts']
 
 /**
  * Jobs that use another job's output besides the change detection (ci.yml
- * `needs`): web-e2e and image-scan take the images the images job built.
+ * `needs`): web-e2e, blue-green and image-scan take the images the images job built.
  * Every rule that plans a job also plans what it needs (plan.test.ts checks).
  */
-export const NEEDS: Partial<Record<Job, readonly Job[]>> = { 'web-e2e': ['images'], 'image-scan': ['images'] }
+export const NEEDS: Partial<Record<Job, readonly Job[]>> = { 'web-e2e': ['images'], 'blue-green': ['images'], 'image-scan': ['images'] }
 
 /** The images of this commit: built once, scanned, and run by the browser suite. */
 const IMAGES: readonly Job[] = ['images', 'image-scan', 'web-e2e']
@@ -54,6 +55,7 @@ export type Category =
   | 'dotnet-tests'
   | 'toolchain'
   | 'test-services'
+  | 'demo-deployment'
   | 'candidate'
   | 'identity-realm'
   | 'operator-scripts'
@@ -80,6 +82,7 @@ export const RULES: Rule[] = [
       '.github/workflows/keycloak-theme.yml',
       '.github/workflows/web.yml',
       '.github/workflows/web-e2e.yml',
+      '.github/workflows/blue-green.yml',
       '.github/workflows/images.yml',
       '.github/workflows/image-scan.yml',
       'scripts/ci/**',
@@ -102,8 +105,8 @@ export const RULES: Rule[] = [
   {
     category: 'database',
     patterns: ['src/Vietstar.Migrations/**'],
-    jobs: ['architecture', 'dotnet', ...IMAGES, 'infrastructure'],
-    why: 'migrations run in the PostgreSQL tests, on the candidate stack (web-e2e) and in the backup restore check (infrastructure)',
+    jobs: ['architecture', 'dotnet', ...IMAGES, 'blue-green', 'infrastructure'],
+    why: 'migrations run in the PostgreSQL tests, on the candidate stack (web-e2e), in the backup restore check (infrastructure) and are classified for blue-green deploys (blue-green)',
   },
   {
     category: 'dotnet-dependencies',
@@ -180,6 +183,19 @@ export const RULES: Rule[] = [
     why: 'the realm as code is imported by the identity tests and by the candidate stack',
   },
   {
+    category: 'demo-deployment',
+    patterns: [
+      'infra/scripts/demo.ps1',
+      'infra/scripts/demo/**',
+      'infra/scripts/tests/blue-green-rehearsal.ps1',
+      'infra/scripts/tests/load-client.ts',
+      'infra/scripts/tests/session-client.ts',
+      'infra/terraform/environments/demo/**',
+    ],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', 'images', 'image-scan', 'blue-green'],
+    why: 'the DEMO deploy, rollback and cleanup are rehearsed blue-green on a disposable instance with this commit\'s images',
+  },
+  {
     category: 'candidate',
     patterns: [
       'infra/scripts/candidate.ps1',
@@ -190,8 +206,8 @@ export const RULES: Rule[] = [
       'infra/terraform/modules/**',
       'infra/config/caddy/Caddyfile.candidate*',
     ],
-    jobs: ['architecture', 'infrastructure', 'windows-scripts', ...IMAGES],
-    why: 'the browser suite runs on the candidate stack these scripts, modules and edge configuration provision',
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', ...IMAGES, 'blue-green'],
+    why: 'the browser suite runs on the candidate stack these scripts, modules and edge configuration provision; the DEMO deploys with the same modules and edge',
   },
   {
     category: 'operator-scripts',
