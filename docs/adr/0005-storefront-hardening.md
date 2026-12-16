@@ -1,6 +1,6 @@
 # ADR 0005 — Storefront hardening: search, SEO, media, permissions
 
-**Status** Accepted for Phase 05.1. Updates ADR 0004 where noted.
+**Status** Accepted for Phase 05.1. Updates ADR 0004 where noted. Superseded in its implementation by ADR 0007–0010 (the .NET, Angular and Keycloak stack, cutover 2026-12-15; Rust compatibility retired 2026-12-16): kept as history; where it names Rust, SQLx or React it describes the retired implementation.
 
 Phase 05.1 prepares the public catalog (ADR 0004) for business use without
 rebuilding it. This ADR records what changed, why, and what remains limited.

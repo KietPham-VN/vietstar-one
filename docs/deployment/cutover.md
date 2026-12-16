@@ -156,6 +156,17 @@ Before merging, the owner verifies:
 6. **The .NET rollback is written down before deploying:** the current release and its three image digests from
    `task demo:history`, the backup from step 5, and the Rollback steps above, rehearsed on a verification instance.
 
+### How it was carried out on DEMO (Phase 05.7, 2026-12-16)
+
+The pull request merged as `7ef45b8`. The owner decided D1 (retire), confirmed that DEMO holds no valuable business
+data, and **waived steps 5 and 6**: no extra pre-cutover backup, no restore drill of the pre-B5 database and no new
+rollback tooling for B5. Steps 1, 2 and 4 held (1 user, 0 products, every legacy count 0, the last migration
+`ExternalIdentity`). `task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-d7fecbf247eb3cb6495397bda893c24c34a8e755`
+then took its ordinary sealed `pre-deploy` backup (`20261216T031151Z-pre-deploy.tar.age`, kept), applied
+`RetireRustCompatibility` and deployed the three images by digest. The legacy tables and columns are gone and the
+smoke test passed. The way back from here is that backup with release `98d11f9f59bd` (the local images DEMO ran
+before), by owner decision only. `docs/audits/phase-05.7-operational-closure.md` has the evidence.
+
 Still open after this change (decision D2): squashing `LegacyBaseline`, its embedded SQL files and the later
 migrations into one initial migration, which also drops `identity_sessions.kind` and its check (every session is a
 browser session now).

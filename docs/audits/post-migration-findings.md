@@ -8,8 +8,11 @@ register had been fixed when it was written. Remediation is recorded afterwards 
 Each status starts with one classification: **Fixed**, **Verified false positive**, **Accepted trade-off**,
 **Deferred with justification** or **Blocked by owner decision**. A finding that was partly fixed carries the label of
 the part that is still open, followed by what was fixed. "Fixed" means changed in code with a test or a check that shows
-it. For an open pull request it means fixed on that branch, verified locally (GitHub Actions refused jobs for billing
-from PR #30 until the repository was made public on 2026-12-16), and not yet on `main`. No status claims a change to DEV, DEMO, live credentials or Terraform state.
+it. Every remediation pull request (#21 to #36) is merged on `main`. A status names the kind of remediation it rests
+on: the source change (merged code with its test), the runtime (behaviour observed on the deployed DEMO), the deployment
+(what DEMO runs), secret management, or documentation. A merged pull request alone never makes an operational finding
+Fixed: the Phase 05.7 reconciliation (`phase-05.7-operational-closure.md`, 2026-12-16) deployed the verified release to
+DEMO and checked each such finding there. No status claims a change to DEV, live credentials or Terraform state.
 
 Severity: **P0** security, data integrity or fundamental correctness failure; **P1** architectural violation, major
 duplication or serious maintainability risk; **P2** significant technical debt or inconsistent implementation; **P3**
@@ -104,7 +107,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** nothing reproducible is published from `main`. DEMO depends on images built on the owner's laptop, contrary to the cutover decision "the release workflow publishes the three images to GHCR".
 - **Recommendation:** merge #21 after review. Make CI build images exactly as the release does (same Dockerfile, buildx and `gha` cache). Deploy DEMO from published digests.
 - **Effort:** S. **Risk:** low. **Depends on:** CI-01.
-- **Status:** Blocked by owner decision for the rest (the DEMO digest cutover). Fixed in the repository by B1: the release failure (NETSDK1064) by PR #21 (merged, `7502ebb`); PR #22 (merged as `3886dd5`) makes CI build the images with BuildKit reading the release's cache, so a layer that needs a warm cache mount fails in CI. B10, PR #30 (open), builds each image once per pipeline and hands it to web-e2e. Blocked by owner decision: DEMO still runs locally built `local-<commit>` images, not the published digests (cutover rule).
+- **Status:** Fixed. In the repository by B1: the release failure (NETSDK1064) by PR #21 (merged, `7502ebb`); PR #22 (merged as `3886dd5`) makes CI build the images with BuildKit reading the release's cache, so a layer that needs a warm cache mount fails in CI. B10, PR #30 (merged as `beb54d0`), builds each image once per pipeline and hands it to web-e2e. Deployment (Phase 05.7, owner decision): DEMO runs the published images of DEMO release `d7fecbf` (deployed 2026-12-16 03:12 UTC by `task demo:deploy`; see `phase-05.7-operational-closure.md`), the three images pinned by digest after CI run 49703425318 and Release run 49707042717 succeeded for that commit; no local image remains in use.
 
 ### ARC-01: Rust infrastructure ported crate for crate
 
@@ -119,7 +122,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** the migration's stated aim of reducing custom infrastructure (ADR 0007) is largely unmet on the backend. Correctness is good, as the tests show, but every subsystem is bespoke and must be understood from its own source. That is the cost the owner wanted to remove.
 - **Recommendation:** no rewrite. Retire compatibility first (ARC-03), then shrink subsystem by subsystem where a framework feature exists (ARC-02, ARC-06, ARC-08). Keep the outbox engine, which has no framework equivalent in the stack, but simplify it once the Rust worker can no longer share the database (registry generations, xact fence).
 - **Effort:** L (spread across the plan). **Risk:** high if done at once, medium per batch. **Depends on:** ARC-03.
-- **Status:** Blocked by owner decision D1/D2 for the rest. The compatibility porting is retired where a framework or a simpler form exists: `Execution` (B6, #26), the receipt codec (B6), EF Core for ordinary reads and writes (B7, #29), the SQLx history, password import, native sessions and deprecated RPCs (B5, #33 draft, needs D1/D2). Accepted trade-off: the outbox engine, `CanonicalJson` and the receipt formats stay, because they have no framework equivalent in the stack and live databases depend on their byte formats. Measured: backend production C# 16,636 lines at the audit, 16,366 with every open PR merged locally (the original method, `post-migration-source-metrics.json` `remediation`).
+- **Status:** Accepted trade-off for the rest. The compatibility porting is retired where a framework or a simpler form exists: `Execution` (B6, #26), the receipt codec (B6), EF Core for ordinary reads and writes (B7, #29), the SQLx history, password import, native sessions and deprecated RPCs (B5, #33 draft, needs D1/D2). Accepted trade-off: the outbox engine, `CanonicalJson` and the receipt formats stay, because they have no framework equivalent in the stack and live databases depend on their byte formats. Measured: backend production C# 16,636 lines at the audit, 16,366 with every open PR merged locally (the original method, `post-migration-source-metrics.json` `remediation`).
 
 ### ARC-02: EF Core is a schema mirror, not the data layer
 
@@ -148,7 +151,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** 590 lines of the least-tested, most-shared custom infrastructure in the frontend. Every staff and public page depends on it.
 - **Recommendation:** first add direct tests for dedup, abort, retry, invalidation and TransferState. Then reduce it to what the app needs: keyed `resource()`/`linkedSignal` per page, a page-token stack instead of infinite queries, and invalidation on mutation. Keep the TransferState handling, which Angular's HttpClient cache cannot do for Connect.
 - **Effort:** M. **Risk:** medium. **Depends on:** none.
-- **Status:** Fixed by B8, PR #31 (open): pages load through Angular `resource()` plus `linkedSignal`, and keyset paging through a stack of loaded pages. Kept: cancellation, stale-response protection, invalidation that keeps data visible, browser-only retries, the wipe at sign-out (auth isolation), and public-only TransferState read once. Removed: the ref-counted 15-second response cache (a list is refetched when revisited). The 22 B3 tests are ported. `core/query` plus `cursor-pages`: 665 to 424 lines. Verified on the candidate stack: `task test:e2e` with axe and screenshots, 39 of 39.
+- **Status:** Fixed by B8, PR #31 (merged as `d7fecbf`): pages load through Angular `resource()` plus `linkedSignal`, and keyset paging through a stack of loaded pages. Kept: cancellation, stale-response protection, invalidation that keeps data visible, browser-only retries, the wipe at sign-out (auth isolation), and public-only TransferState read once. Removed: the ref-counted 15-second response cache (a list is refetched when revisited). The 22 B3 tests are ported. `core/query` plus `cursor-pages`: 665 to 424 lines. Verified on the candidate stack: `task test:e2e` with axe and screenshots, 39 of 39.
 
 ### ARC-03: Rust rollback-compatibility layer still live
 
@@ -165,7 +168,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** legacy tables, password columns, a password importer and byte-compatibility constraints stay in the code and the rules for a rollback target that DEMO no longer has data for.
 - **Recommendation (owner decision first):** close the rollback window. Then remove the password import, legacy password and throttle maintenance, the native session path (SEC-04) and the deprecated RPCs (ARC-16). Squash the baseline into a normal initial EF migration. Drop the legacy tables with an EF migration. Relax the byte-compatibility rule. If DEV holds Rust-era data, migrate it once first.
 - **Effort:** M. **Risk:** medium (schema change; needs a backup). **Depends on:** the owner's approval (AGENTS.md: data deletion and irreversible changes).
-- **Status:** Blocked by owner decision D1/D2. Prepared by B5, PR #33 (draft, `main` merged in): removes the SQLx history adoption, the password import, legacy password and throttle maintenance and the native session path, and drops the legacy tables and columns with the EF migration `RetireRustCompatibility` (tests: a pre-retirement database with legacy rows migrates forward; a Rust-only database is refused). `cutover.md` gains the owner's pre-merge checklist (legacy source `213da57` in history, the Rust image digest on GHCR, a fresh encrypted DEMO backup restore-verified, a read-only legacy-row query, a rehearsed .NET rollback). Not done until D2: squashing `LegacyBaseline` and `Legacy/*.sql` into one initial migration. Evidence gathered for the checklist without touching DEMO: `213da57` is in main's history; the Rust image digest was read from GHCR; on the candidate stack an age-sealed backup was restore-verified into disposable PostgreSQL 18.7, Keycloak and Garage (36 identity links, 14 objects, schema recognised). Still the owner's: a fresh DEMO backup and its restore drill, the read-only legacy-row query on DEMO, and D1/D2.
+- **Status:** Deferred with justification for the rest (the D2 squash). Fixed by B5, PR #33 (merged as `7ef45b8`): removes the SQLx history adoption, the password import, legacy password and throttle maintenance and the native session path, and drops the legacy tables and columns with the EF migration `RetireRustCompatibility` (tests: a pre-retirement database with legacy rows migrates forward; a Rust-only database is refused). `cutover.md` gains the owner's pre-merge checklist (legacy source `213da57` in history, the Rust image digest on GHCR, a fresh encrypted DEMO backup restore-verified, a read-only legacy-row query, a rehearsed .NET rollback). Not done until D2: squashing `LegacyBaseline` and `Legacy/*.sql` into one initial migration. Evidence gathered for the checklist without touching DEMO: `213da57` is in main's history; the Rust image digest was read from GHCR; on the candidate stack an age-sealed backup was restore-verified into disposable PostgreSQL 18.7, Keycloak and Garage (36 identity links, 14 objects, schema recognised). Runtime (Phase 05.7): the owner decided D1 (retire), confirmed that DEMO holds no business data and waived the extra pre-cutover backup and the pre-B5 restore rehearsal. The read-only query before the deploy found 1 user, 0 products, 0 password hashes, 0 password tokens and no native session (every session is a browser session); `task demo:deploy` took its usual sealed `pre-deploy` backup and applied `RetireRustCompatibility` on DEMO release `d7fecbf` (deployed 2026-12-16 03:12 UTC by `task demo:deploy`; see `phase-05.7-operational-closure.md`). Afterwards `__EFMigrationsHistory` lists it and `_sqlx_migrations`, `identity_password_tokens`, `identity_auth_throttle`, `identity_users.password_hash` and `password_changed_at` no longer exist. Deferred: squashing `LegacyBaseline` and `Legacy/*.sql` into one initial migration (D2) changes the migration ids that DEV and DEMO record, for no behaviour change.
 
 ## P2
 
@@ -179,7 +182,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** an IdP-initiated revocation leaves no audit trail. The identity schema is known outside its module, against "transport never touches persistence" in spirit; the host is not the transport.
 - **Recommendation:** move refresh bookkeeping behind an Identity-module API, and send revocation as a command (`RevokeOwnSession`-like with an IdP principal) so it is audited. Run reconcile linking through a maintenance command.
 - **Effort:** M. **Risk:** medium.
-- **Status:** Blocked by owner decision D1 for the rest. Fixed by B6, PR #26 (merged as `8314ce1`): IdP-initiated revocation is the audited `EndRefusedSession` command (asserted in `Refresh_extends_a_session_and_its_failure_revokes`) and the refresh SQL moved into the Identity module (`ProviderSessionStore`). Waiting on D1, B5, PR #33 (draft): the legacy password-import path of `reconcile-keycloak` is removed; the command stays as the provisioning repair tool and shares the outbox provisioner's code. Accepted trade-off: `SetTemporaryPasswordAsync` is an operator action on the host after the audited recover or bootstrap command.
+- **Status:** Accepted trade-off for the rest. Fixed by B6, PR #26 (merged as `8314ce1`): IdP-initiated revocation is the audited `EndRefusedSession` command (asserted in `Refresh_extends_a_session_and_its_failure_revokes`) and the refresh SQL moved into the Identity module (`ProviderSessionStore`). B5, PR #33 (merged as `7ef45b8`, running on DEMO since 2026-12-16): the legacy password-import path of `reconcile-keycloak` is removed; the command stays as the provisioning repair tool and shares the outbox provisioner's code. Accepted trade-off: `SetTemporaryPasswordAsync` is an operator action on the host after the audited recover or bootstrap command.
 
 ### SEC-03: Cloudflare tunnel token through Terraform variable, state and environment
 
@@ -188,7 +191,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** a violation of the AGENTS.md secrets rules ("No credential in Terraform variables, tfvars, outputs, state or container environments"). It is latent: the connector is disabled by default (`demo/main.tf:194`).
 - **Recommendation:** mount a token file and use `--token-file` (cloudflared supports it), drop the output, and list the credential in the secrets document.
 - **Effort:** S. **Risk:** low.
-- **Status:** Blocked by owner decision: storing the token in Doppler and enabling the tunnel; no live remediation is claimed. In the repository, B1 (merged) delivers the token to the connector only as a mounted file; PR #27 (merged as `2a18615`) removes the `cloudflare_zero_trust_tunnel_cloudflared_token` data source and the `tunnel_token` output, so Terraform never reads or stores the token (the operator fetches it with `cloudflared tunnel token <id>` into the secret store). Verified: the `cloudflare-tunnel` root was never applied; no state file or backup of it exists in any checkout, so no token was exposed. `cloudflare-tunnel.md` has the post-apply state check and a rotation procedure.
+- **Status:** Accepted trade-off (owner decision, Phase 05.7): the Cloudflare Tunnel stays disabled and Tailscale Serve remains the only access to DEMO (`task demo:tailscale:doctor`: Funnel disabled); no token was fetched or stored and no live remediation is claimed. In the repository, B1 (merged) delivers the token to the connector only as a mounted file; PR #27 (merged as `2a18615`) removes the `cloudflare_zero_trust_tunnel_cloudflared_token` data source and the `tunnel_token` output, so Terraform never reads or stores the token (the operator fetches it with `cloudflared tunnel token <id>` into the secret store). Verified: the `cloudflare-tunnel` root was never applied; no state file or backup of it exists in any checkout, so no token was exposed. `cloudflare-tunnel.md` has the post-apply state check and a rotation procedure.
 
 ### SEC-04: Native bearer-session path with no way to create a native session
 
@@ -197,7 +200,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** an authentication branch that cannot be legitimately used is still attack surface and test burden.
 - **Recommendation:** remove it with ARC-03. If native clients are planned, design them with Keycloak (device or token exchange), not legacy sessions.
 - **Effort:** S. **Risk:** low.
-- **Status:** Blocked by owner decision D1. Prepared by B5, PR #33 (draft): `CallerAuthenticator` accepts only the browser session cookie on gRPC-Web; any `Authorization` header is refused; native gRPC (50051) serves anonymous calls, reflection and health only. Tested on both transports in `Vietstar.Identity.Tests`.
+- **Status:** Fixed by B5, PR #33 (merged as `7ef45b8`): `CallerAuthenticator` accepts only the browser session cookie on gRPC-Web; any `Authorization` header is refused; native gRPC (50051) serves anonymous calls, reflection and health only. Tested on both transports in `Vietstar.Identity.Tests`. Runtime: on DEMO release `d7fecbf` (deployed 2026-12-16 03:12 UTC by `task demo:deploy`; see `phase-05.7-operational-closure.md`), a gRPC-Web `GetCurrentUser` with an `Authorization: Bearer` header gets `grpc-status 16`, the same as one without credentials.
 
 ### ARC-04: Audit and outbox are not enforced by the pipeline
 
@@ -209,7 +212,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** atomicity holds, verified by the shared connection and transaction. Completeness depends on every future handler remembering it.
 - **Recommendation:** make the behavior assert that a command recorded an audit entry, or opt out explicitly with an attribute. An architecture test can check that every command handler references `AuditLog`. Correct the AGENTS.md wording.
 - **Effort:** M. **Risk:** medium.
-- **Status:** Fixed: wording by B2, enforcement by B3, PR #24 (merged as `f4fc714`): `AuditRecordTests` fails for a command handler that never appends an audit record unless it is listed with a reason. B6 adds the audited `EndRefusedSession`. B5 (draft) removes the unaudited legacy revocation from `CleanupSessions`; its exemption stays as housekeeping of ended records.
+- **Status:** Fixed: wording by B2, enforcement by B3, PR #24 (merged as `f4fc714`): `AuditRecordTests` fails for a command handler that never appends an audit record unless it is listed with a reason. B6 adds the audited `EndRefusedSession`. B5 (`7ef45b8`) removes the unaudited legacy revocation from `CleanupSessions`; its exemption stays as housekeeping of ended records.
 
 ### ARC-05: Client cancellation and deadlines ignored on gRPC
 
@@ -264,7 +267,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** this breaks AGENTS.md: "Never present … unimplemented business operations as working features; future modules stay out of navigation until their backend exists." It also leaves dead domain branches.
 - **Recommendation:** remove the selector options and keep `Global` only in the UI. Keep the domain enum only if the repair module is scheduled.
 - **Effort:** S. **Risk:** low.
-- **Status:** Fixed. Frontend by B8, PR #31 (open): the access forms send only the system-wide scope, existing grants still show their scope label, and the duplicate `core/identity/scope.ts` is removed. The backend already accepts only `GlobalScopeOnly`; the domain enum stays for stored grants.
+- **Status:** Fixed. Frontend by B8, PR #31 (merged as `d7fecbf`): the access forms send only the system-wide scope, existing grants still show their scope label, and the duplicate `core/identity/scope.ts` is removed. The backend already accepts only `GlobalScopeOnly`; the domain enum stays for stored grants.
 
 ### DEP-01: Unused NuGet versions and packages
 
@@ -288,7 +291,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** the Angular dev server, build and Vitest run on a Vite fork that Angular does not test against, to support a formatter. Two formatter configurations.
 - **Recommendation:** pick one formatter for both Angular projects (Prettier is what Angular and Keycloakify expect, or Oxfmt standalone without the Vite override). Remove the override.
 - **Effort:** S. **Risk:** medium (formatting churn; verify the build).
-- **Status:** Fixed by B9, PR #32 (open), owner decision D4 taken as "Oxfmt if demonstrated": standalone `oxfmt` 0.82.0 (the engine `vp fmt` bundled) formats the app, the packages and the Keycloak theme (nested config). Demonstrated on copies first: it formats Angular templates with control flow, a second pass changes nothing, and its output equals `vp fmt` on the app; against Prettier one theme template differs (separate mechanical commit). Vite+, the `vite` override and Prettier are removed; `@angular/build` uses its own Vite 8.3.8 again. `verify:web` (170 tests, bundle budget, SSR 56/56) and `theme:test` pass on it.
+- **Status:** Fixed by B9, PR #32 (merged as `7d562af`), owner decision D4 taken as "Oxfmt if demonstrated": standalone `oxfmt` 0.82.0 (the engine `vp fmt` bundled) formats the app, the packages and the Keycloak theme (nested config). Demonstrated on copies first: it formats Angular templates with control flow, a second pass changes nothing, and its output equals `vp fmt` on the app; against Prettier one theme template differs (separate mechanical commit). Vite+, the `vite` override and Prettier are removed; `@angular/build` uses its own Vite 8.3.8 again. `verify:web` (170 tests, bundle budget, SSR 56/56) and `theme:test` pass on it.
 
 ### WEB-02: Second primitive set beside NG-ZORRO
 
@@ -300,7 +303,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Impact:** two or three looks for one control, and a growing internal UI kit. AGENTS.md warns against exactly that.
 - **Recommendation:** in staff routes, use NG-ZORRO for selects, menus, drawers, spinners and skeletons. Keep `vs-*` primitives only in public pages and shared states that render there.
 - **Effort:** M. **Risk:** medium (visual; needs E2E screenshots).
-- **Status:** Accepted trade-off for the rest. Fixed by B8, PR #31 (open): the shell toggle, the user-menu trigger and the dashboard button are `nz-button`. Accepted trade-off, verified in NG-ZORRO 22.2.1's compiled templates: `nz-select`, `nz-menu`/`nz-dropdown` and `nz-drawer` carry no ARIA roles (no combobox or listbox, no menu or menuitem with arrow keys, no dialog or `aria-modal`, and the drawer traps focus before its content exists), so the native select and the CDK menu and drawer stay to meet DESIGN.md's keyboard and WCAG rules; the spinner and skeleton stay because the public pages must not load NG-ZORRO. The README records why. The screenshot review found every icon `nz-button` broken (label wrapped under the icon and out of the button: NG-ZORRO's `inline-block` button with the base layer's block `svg`), the same on main; fixed in the `zorro` layer (`beb9256`). Also fixed: the photo upload panel touching the photo list (`3c0797a`).
+- **Status:** Accepted trade-off for the rest. Fixed by B8, PR #31 (merged as `d7fecbf`): the shell toggle, the user-menu trigger and the dashboard button are `nz-button`. Accepted trade-off, verified in NG-ZORRO 22.2.1's compiled templates: `nz-select`, `nz-menu`/`nz-dropdown` and `nz-drawer` carry no ARIA roles (no combobox or listbox, no menu or menuitem with arrow keys, no dialog or `aria-modal`, and the drawer traps focus before its content exists), so the native select and the CDK menu and drawer stay to meet DESIGN.md's keyboard and WCAG rules; the spinner and skeleton stay because the public pages must not load NG-ZORRO. The README records why. The screenshot review found every icon `nz-button` broken (label wrapped under the icon and out of the button: NG-ZORRO's `inline-block` button with the base layer's block `svg`), the same on main; fixed in the `zorro` layer (`beb9256`). Also fixed: the photo upload panel touching the photo list (`3c0797a`).
 
 ### WEB-03: E2E settle waits on selectors the app no longer renders
 
@@ -317,7 +320,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the README says Signal Forms are used "for every form that is submitted". `AssignRoleForm` re-writes the `vs-form-field` markup by hand.
 - **Recommendation:** move submitted forms to Signal Forms and keep `ngModel` for filter bars only.
 - **Effort:** M. **Risk:** medium.
-- **Status:** Fixed by B8, PR #31 (open): every submitted form uses Signal Forms (`@publicApi` in Angular 22.3.3; `signal-forms-zorro.spec.ts` shows `[formField]` driving nz-input, nz-select and nz-checkbox both ways, disabled included); list filters stay single `[ngModel]` bindings. Server errors, Vietnamese messages, `aria-invalid`/`aria-describedby` and the upload's idempotency key are kept; `strictTemplates` stays on. Verified on the candidate stack: `task test:e2e` with axe and screenshots, 39 of 39.
+- **Status:** Fixed by B8, PR #31 (merged as `d7fecbf`): every submitted form uses Signal Forms (`@publicApi` in Angular 22.3.3; `signal-forms-zorro.spec.ts` shows `[formField]` driving nz-input, nz-select and nz-checkbox both ways, disabled included); list filters stay single `[ngModel]` bindings. Server errors, Vietnamese messages, `aria-invalid`/`aria-describedby` and the upload's idempotency key are kept; `strictTemplates` stays on. Verified on the candidate stack: `task test:e2e` with axe and screenshots, 39 of 39.
 
 ### WEB-05: Session subsystem size
 
@@ -328,7 +331,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Judgement:** the server is authoritative, so an interceptor, a redirect and a POST sign-out would be correct on their own. The rest is multi-tab UX polish. Parity row 14 ("cross-tab session synchronization") is the requirement it serves.
 - **Recommendation:** keep what the parity matrix requires, then measure which parts the E2E tests actually exercise. Remove `'signed-in'` and other unused events (WEB-08).
 - **Effort:** M. **Risk:** medium.
-- **Status:** Accepted trade-off for the rest. Fixed by B8, PR #31 (open): `session-lifetime.ts` is merged into the expiry watch and sign-out and expiry share one `endLocalSession()`. Accepted trade-off (D6 read as "keep the guarantees"): BroadcastChannel logout, shared activity, the pending sign-in and the Web Lock carry cross-tab logout and expiry and stay. Measured honestly: `core/session` grew from 573 to 714 lines, because loading the current user moved there from the shell and the route guards were added (WEB-06).
+- **Status:** Accepted trade-off for the rest. Fixed by B8, PR #31 (merged as `d7fecbf`): `session-lifetime.ts` is merged into the expiry watch and sign-out and expiry share one `endLocalSession()`. Accepted trade-off (D6 read as "keep the guarantees"): BroadcastChannel logout, shared activity, the pending sign-in and the Web Lock carry cross-tab logout and expiry and stay. Measured honestly: `core/session` grew from 573 to 714 lines, because loading the current user moved there from the shell and the route guards were added (WEB-06).
 
 ### INF-01: Dead Terraform module tested in CI; live modules untested
 
@@ -336,7 +339,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** no environment references `modules/application`, yet CI runs `terraform test` on it. `backend` and `keycloak` have no `tests/secret_files.tftest.hcl`.
 - **Recommendation:** delete the module and its test, and port the secret-file test to `backend` and `keycloak`.
 - **Effort:** S. **Risk:** low.
-- **Status:** Fixed: B4, PR #25 (merged as `e740039`), added secret-file tests for the backend and Keycloak modules and runs every module's tests; B5, PR #33 (draft, needs D1), deletes `modules/application`.
+- **Status:** Fixed: B4, PR #25 (merged as `e740039`), added secret-file tests for the backend and Keycloak modules and runs every module's tests; B5, PR #33 (merged as `7ef45b8`), deletes `modules/application`.
 
 ### INF-02: Proxy test covers a template DEMO does not deploy
 
@@ -344,7 +347,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the test renders `Caddyfile.demo.tftpl`; DEMO renders `Caddyfile.candidate.tftpl`.
 - **Recommendation:** point the test at the deployed template, delete the unused one, and fix the doc.
 - **Effort:** S. **Risk:** low.
-- **Status:** Fixed: documentation by B2; B5, PR #33 (draft, needs D1), deletes `Caddyfile.demo.tftpl`, and `test:proxy` now renders `Caddyfile.candidate.tftpl`, the template DEMO deploys.
+- **Status:** Fixed: documentation by B2; B5, PR #33 (merged as `7ef45b8`), deletes `Caddyfile.demo.tftpl`, and `test:proxy` now renders `Caddyfile.candidate.tftpl`, the template DEMO deploys.
 
 ### INF-03: Backup and psql helpers in three copies
 
@@ -352,7 +355,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
 - **Evidence (verified):** the F10 duplicate check reports a 15-line clone across the three backup scripts, and there are three `Invoke-Psql`/`Invoke-Pg` helpers.
 - **Recommendation:** one `lib/backup.ps1` and one `lib/postgres.ps1`, parameterized by instance.
 - **Effort:** M. **Risk:** medium (backup path; run `task test:scripts` and a restore drill).
-- **Status:** Fixed by B10, PR #30 (open): `infra/scripts/lib/backup.ps1` and `lib/postgres.ps1` replace 3 Garage inventories, 3 snapshot copies, 3 disposable-Garage restores, 2 disposable-PostgreSQL starts, 3 `pg_dump` copy-outs and 4 psql helpers. Kept: secrets by variable name cleared in `finally`, dumps written in the container and copied with `docker cp` (binary-safe), age sealing, manifests, owner-only files and the DEV/DEMO guards. New `backup-lib.tests.ps1` (11 cases). Scripts without tests: +266/-336.
+- **Status:** Fixed by B10, PR #30 (merged as `beb54d0`): `infra/scripts/lib/backup.ps1` and `lib/postgres.ps1` replace 3 Garage inventories, 3 snapshot copies, 3 disposable-Garage restores, 2 disposable-PostgreSQL starts, 3 `pg_dump` copy-outs and 4 psql helpers. Kept: secrets by variable name cleared in `finally`, dumps written in the container and copied with `docker cp` (binary-safe), age sealing, manifests, owner-only files and the DEV/DEMO guards. New `backup-lib.tests.ps1` (11 cases). Scripts without tests: +266/-336.
 
 ### CI-01: Repeated image builds and installs
 
@@ -362,7 +365,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
   - web-e2e (about 7 min) and dotnet (about 6.7 min) are the critical path.
 - **Recommendation:** build each image once per pipeline (buildx with the `gha` cache, as the release does), hand it to web-e2e as an artifact, cache `node_modules` and NuGet across jobs. This also closes REL-01's gap.
 - **Effort:** M. **Risk:** low.
-- **Status:** Fixed by B10, PR #30 (open): one `images` job builds the three images in parallel from the release's cache and passes them to web-e2e as artifacts; `image-scan` keeps Grype and the SBOM. Builds per full pipeline 6 to 3, per component change 4 to 3. The dotnet job no longer builds an image, so its disk clean-up step is removed. CI wall time not yet measured: GitHub Actions refused to start jobs (account billing) after the first run.
+- **Status:** Fixed by B10, PR #30 (merged as `beb54d0`): one `images` job builds the three images in parallel from the release's cache and passes them to web-e2e as artifacts; `image-scan` keeps Grype and the SBOM. Builds per full pipeline 6 to 3, per component change 4 to 3. The dotnet job no longer builds an image, so its disk clean-up step is removed. CI wall time not yet measured: GitHub Actions refused to start jobs (account billing) after the first run.
 
 ### DOC-01: Stale and contradictory operating documents
 
@@ -386,7 +389,7 @@ week or more). Regression risk is for the recommended change, not for leaving th
   - The test suites are otherwise strong: real PostgreSQL and Keycloak, a database per test, no skips, light mocking. Eighteen parity rows were sampled and every cited test exists and asserts the claimed behaviour.
 - **Recommendation:** add the three targeted tests with their fixes. Do not add property-based testing unless a domain rule benefits.
 - **Effort:** M. **Risk:** low.
-- **Status:** Deferred with justification for property-based tests. B1 and B3 (merged) added the sign-out outage test, the audit-record rule and direct query tests; B6 adds rollback-on-cancel and refresh-revocation audit tests; B7 expected-version tests; B5 (draft) migration-forward tests. Property-based tests are deferred: none were added and FsCheck was removed as unused; the fingerprint encoding is pinned instead by golden outputs from the legacy encoder (`CanonicalJsonTests`).
+- **Status:** Deferred with justification for property-based tests. B1 and B3 (merged) added the sign-out outage test, the audit-record rule and direct query tests; B6 adds rollback-on-cancel and refresh-revocation audit tests; B7 expected-version tests; B5 (`7ef45b8`) migration-forward tests. Property-based tests are deferred: none were added and FsCheck was removed as unused; the fingerprint encoding is pinned instead by golden outputs from the legacy encoder (`CanonicalJsonTests`).
 
 ## P3
 
@@ -414,7 +417,7 @@ Verified. **Recommendation:** delete. **Effort:** S.
 
 Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a shared source file or Database, and merge SharedKernel into Application only if the domain-purity tests still hold. Leave Contracts. **Effort:** M.
 
-- **Status:** Deferred with justification for the rest. Fixed by B9, PR #34 (open): `Vietstar.Hosting` references `Microsoft.Extensions.Logging.Console` instead of the ASP.NET Core framework, so vietstar-worker and vietstar-admin run on `Microsoft.NETCore.App` alone (checked in their `runtimeconfig.json`). Deferred: folding Hosting into the hosts or merging SharedKernel into Application would move files without removing behaviour; Contracts stays.
+- **Status:** Deferred with justification for the rest. Fixed by B9, PR #34 (merged as `9ed27d9`): `Vietstar.Hosting` references `Microsoft.Extensions.Logging.Console` instead of the ASP.NET Core framework, so vietstar-worker and vietstar-admin run on `Microsoft.NETCore.App` alone (checked in their `runtimeconfig.json`). Deferred: folding Hosting into the hosts or merging SharedKernel into Application would move files without removing behaviour; Contracts stays.
 
 ### ARC-13: Single-implementation abstractions
 
@@ -442,7 +445,7 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 `contracts/proto/vietstar/identity/v1/auth.proto:21-44`: `Login`, `NativeLogin`, `ChangePassword`, `RequestPasswordReset`, `CompletePasswordReset` and `ActivateAccount` answer UNIMPLEMENTED. The React client was removed in `ab04da3`. Verified. **Recommendation:** remove with ARC-03, using `reserved` field and method numbers. **Effort:** S.
 
-- **Status:** Blocked by owner decision D1. Prepared by B5, PR #33 (draft): the six deprecated RPCs and their 12 messages are removed from `auth.proto` (names listed as do-not-reuse; `SESSION_KIND_NATIVE` reserved). Old clients get UNIMPLEMENTED, tested on both transports. The repository does not run `buf breaking`; run by hand it reports exactly these removals.
+- **Status:** Fixed by B5, PR #33 (merged as `7ef45b8`): the six deprecated RPCs and their 12 messages are removed from `auth.proto` (names listed as do-not-reuse; `SESSION_KIND_NATIVE` reserved). Old clients get UNIMPLEMENTED, tested on both transports. The repository does not run `buf breaking`; run by hand it reports exactly these removals. Runtime: on DEMO release `d7fecbf` (deployed 2026-12-16 03:12 UTC by `task demo:deploy`; see `phase-05.7-operational-closure.md`), `Login`, `NativeLogin`, `ChangePassword`, `RequestPasswordReset`, `CompletePasswordReset` and `ActivateAccount` return `grpc-status 12`.
 
 ### ARC-17: Stale development origin
 
@@ -466,7 +469,7 @@ Verified (see the `.csproj` references). **Recommendation:** fold Hosting into a
 
 `apps/web/src/app/staff.routes.ts:16-38` and `features/shell/app-shell.ts:110-165,141-145`. `AppShell` waits for `GetCurrentUser` and swaps the outlet for a permission-denied state, a port of React's `require-permission.tsx`. Verified. The server authorizes everything, so this is a structure issue, not a security one. **Recommendation:** use `canMatch` guards reading the cached current user. **Effort:** M.
 
-- **Status:** Fixed by B8, PR #31 (open): `requireSession` (`canMatch` on the shell) loads the user before any staff code and redirects to `/login?redirect=` (same-origin, query and fragment kept); `requirePermission` per page shows the 403 state at the same address; a permission change reruns the guards, so revocation shows at once. The server still authorizes every call. Tests cover the guards, retry and sign-out. The e2e run found one regression in the first version (a reload with unchanged permissions re-navigated and cancelled the role editor's move to the new role); fixed in `6443d02` with a test that fails on the earlier code. Verified on the candidate stack: `task test:e2e` with axe and screenshots, 39 of 39.
+- **Status:** Fixed by B8, PR #31 (merged as `d7fecbf`): `requireSession` (`canMatch` on the shell) loads the user before any staff code and redirects to `/login?redirect=` (same-origin, query and fragment kept); `requirePermission` per page shows the 403 state at the same address; a permission change reruns the guards, so revocation shows at once. The server still authorizes every call. Tests cover the guards, retry and sign-out. The e2e run found one regression in the first version (a reload with unchanged permissions re-navigated and cancelled the role editor's move to the new role); fixed in `6443d02` with a test that fails on the earlier code. Verified on the candidate stack: `task test:e2e` with axe and screenshots, 39 of 39.
 
 ### WEB-07: Styling rule breaks and unused styles
 
@@ -489,13 +492,13 @@ Verified. **Effort:** S.
 
 Verified. **Effort:** S.
 
-- **Status:** Accepted trade-off for the rest. Fixed: B4 (merged) removed `withDeadline`, the `'signed-in'` event and the `invalidateServices` wrapper and kept one `initials()`; B8, PR #31 (open), removes the duplicate user state, the remaining `initials()` copies and the effect that copied the photo caption. Accepted: the other signal-copying effects stay.
+- **Status:** Accepted trade-off for the rest. Fixed: B4 (merged) removed `withDeadline`, the `'signed-in'` event and the `invalidateServices` wrapper and kept one `initials()`; B8, PR #31 (merged as `d7fecbf`), removes the duplicate user state, the remaining `initials()` copies and the effect that copied the photo caption. Accepted: the other signal-copying effects stay.
 
 ### WEB-09: Import cycle broken at runtime
 
 `core/api/transport.ts:2` and `browser-transport.ts:3,19-22` import `core/session`, while `session-expiry.ts:3-4` imports `core/api` back. `injector.get` breaks the cycle at runtime, and the F7 fitness check reports 0 cycles. Verified (static imports). **Recommendation:** move the expiry callback behind an injection token owned by `core/api`. **Effort:** S.
 
-- **Status:** Fixed by B8, PR #31 (open): `core/api` reaches the session code through a `SESSION_HOOKS` injection token and no longer imports `core/session`; the import check reports 0 cycles.
+- **Status:** Fixed by B8, PR #31 (merged as `d7fecbf`): `core/api` reaches the session code through a `SESSION_HOOKS` injection token and no longer imports `core/session`; the import check reports 0 cycles.
 
 ### WEB-10: SSR page cache
 
@@ -507,7 +510,7 @@ Verified. **Effort:** S.
 
 `scripts/fitness/images.ts:13,25-33` ignores `.cs` test harnesses (`Garage.cs:19`, `KeycloakServer.cs:18`) and does not require digests. `infra/config/images.json:2-5` pins postgres, garage, mailpit and caddy by tag only. Verified. **Effort:** S.
 
-- **Status:** Fixed by B10, PR #30 (open): postgres, garage, mailpit and caddy are pinned by tag and digest; the pin check requires a digest, scans `.cs` and `.mjs`, and treats Dockerfile `ARG *_IMAGE` defaults as pins. A digest-only PostgreSQL image is named `postgres:<PG_VERSION>@<digest>` for the DEMO upgrade script (tested). The next DEMO apply replaces the four `docker_image` resources (same content); owner to read that plan.
+- **Status:** Fixed by B10, PR #30 (merged as `beb54d0`): postgres, garage, mailpit and caddy are pinned by tag and digest; the pin check requires a digest, scans `.cs` and `.mjs`, and treats Dockerfile `ARG *_IMAGE` defaults as pins. A digest-only PostgreSQL image is named `postgres:<PG_VERSION>@<digest>` for the DEMO upgrade script (tested). The next DEMO apply replaces the four `docker_image` resources (same content); owner to read that plan.
 
 ### INF-05: Workstation hygiene
 
@@ -522,7 +525,7 @@ Verified with `du`, `git worktree list` and `docker ps -a`:
 
 **Recommendation:** clean up with the owner's approval. Nothing here may be deleted without it. **Effort:** S.
 
-- **Status:** Blocked by owner decision D7: nothing was deleted from the workstation. This remediation added worktrees of its own under `vietstar-one-worktrees/` (b6-backend, tunnel-token, b9-smtp, b7-persistence, b8-frontend, b10-infra, b5-retire, b9-fmt, b9-hosting, integration) and test containers named `vietstar-b6-test-pg`; they are listed in the final report for clean-up with the rest.
+- **Status:** Deferred with justification for the rest. Cleaned with the owner's approval (2026-12-16, and Phase 05.7, which asked for a classified clean-up): this remediation's own 16 worktrees and 15 merged branches, its test container `vietstar-b6-test-pg`, 6 unused candidate images, 21.44 GB of Docker build cache, 22 superseded local image tags of this project (0.56 GB once shared layers are counted) and the empty untracked `crates/`, `deploy/`, `migrations/`, `tests/e2e` and `tests/integration`. Kept, because they are not established as this remediation's or are still in use: the 37 GB `target/` (besides Cargo output it holds `ci-tree`, `exp`, `gate` and `phase-gate.log`; it is ignored since `3baf383`), 14 worktrees of other Claude Code sessions (all clean and contained in `main`; the app holds 10 of them for their sessions and reclaims them after inactivity), the unmerged branch `phase-05.5-attempt1`, the `vietstar-migration-*` containers, 8 anonymous volumes of unknown origin, another project's `merge-pr-957-*` stack, the DEMO verify instance and the `local-98d11f9f59bd` images (the release DEMO ran before Phase 05.7). The owner decides on those.
 
 ### CI-02: Taskfile and CI drift
 

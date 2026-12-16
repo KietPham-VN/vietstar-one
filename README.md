@@ -124,8 +124,8 @@ development stack. It is published privately to the tailnet with Tailscale
 Serve. It runs the .NET, Angular and Keycloak stack since the owner-approved
 [cutover](docs/deployment/cutover.md) of 2026-12-15, which started DEMO empty.
 GitHub Actions builds, scans and publishes the three release images to GHCR,
-and `task demo:deploy` can deploy them by digest; DEMO currently runs images
-built locally with `task demo:image-build`. The Rust and React application is
+and `task demo:deploy` deploys them by digest; DEMO runs such a published
+release since 2026-12-16. The Rust and React application is
 in history at `213da57`.
 
 - [DEMO runbook](docs/deployment/demo.md)

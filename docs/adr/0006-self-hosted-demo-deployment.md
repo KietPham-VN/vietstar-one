@@ -1,6 +1,6 @@
 # ADR 0006 — Self-hosted DEMO deployment with Tailscale
 
-**Status** Accepted for Phase 05.3.
+**Status** Accepted for Phase 05.3. Superseded in its implementation by ADR 0007–0010 (the .NET, Angular and Keycloak stack, cutover 2026-12-15; Rust compatibility retired 2026-12-16): kept as history; where it names Rust, SQLx or React it describes the retired implementation. The DEMO deployment model (three release images by digest, Tailscale Serve, Terraform) still applies.
 
 Vietstar One needs a production-configured instance that people on the
 owner's tailnet can use, running on the owner's Windows laptop next to the

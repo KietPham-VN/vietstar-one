@@ -1,6 +1,6 @@
 # ADR 0009 — Keycloak as identity provider behind an ASP.NET Core BFF
 
-**Status** Proposed in Phase 05.6. Migrating real accounts or invalidating real sessions needs owner approval.
+**Status** Accepted with ADR 0007 (cutover 2026-12-15; stack frozen in Phase 05.7). Migrating real accounts or invalidating real sessions needs owner approval.
 
 ## Decision
 

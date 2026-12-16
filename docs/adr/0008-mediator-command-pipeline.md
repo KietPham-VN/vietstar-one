@@ -1,6 +1,6 @@
 # ADR 0008 — Mediator and FluentValidation for the command and query pipeline
 
-**Status** Proposed in Phase 05.6.
+**Status** Accepted with ADR 0007 (cutover 2026-12-15; stack frozen in Phase 05.7).
 
 The legacy `crates/database/src/command.rs` ran every command in one transaction: validate, authorize (also
 on replay), acquire the idempotency receipt, run the handler, write the audit and outbox records, commit.
