@@ -1,0 +1,1319 @@
+{
+  "generated": "2026-12-16",
+  "repository": "KietPham-VN/vietstar-one",
+  "source": "GitHub REST API: actions/runs, actions/runs/{id}/jobs?filter=all, actions/jobs/{id}/logs, actions/caches",
+  "sample": {
+    "all_runs_retrieved": 290,
+    "first": "2026-12-12T06:33:50Z",
+    "last": "2026-12-16T16:42:58Z",
+    "current_pipeline_from": "2026-12-16T02:25Z",
+    "current_pipeline_definition": ".NET-only backend, images built once in the images job (images.yml); blue-green job from 2026-12-16T15:59Z",
+    "commit_range_main": "beb54d0..80e7d88"
+  },
+  "limitations": [
+    "The current pipeline shape is under one day old: scenario samples are small (n is given for each) and P95 is close to the maximum.",
+    "Only one push to main and three pull requests ran the blue-green job.",
+    "No backend-only pull request ran in the current pipeline.",
+    "Durations are job started_at to completed_at; wall-clock is first job created to last job completed of the final attempt.",
+    "Twenty runs between 2026-12-15T18:03Z and 2026-12-16T01:57Z failed before starting (account spending limit, repository private at the time) and are excluded.",
+    "Cache hit rates come from the sampled job logs (two CI runs, 21 release backend jobs), not from every run.",
+    "The duration of a DEMO deploy with blue-green was not measured."
+  ],
+  "scenarios_minutes": {
+    "PR docs-only": {
+      "wall": {
+        "n": 3,
+        "min": 0.6,
+        "p50": 0.7,
+        "p90": 0.8,
+        "p95": 0.8,
+        "max": 0.8
+      },
+      "runner_minutes": {
+        "n": 3,
+        "min": 0.5,
+        "p50": 0.5,
+        "p90": 0.6,
+        "p95": 0.6,
+        "max": 0.6
+      },
+      "run_ids": [
+        49702423722,
+        49712695950,
+        49811475163
+      ]
+    },
+    "PR frontend-only": {
+      "wall": {
+        "n": 2,
+        "min": 6.1,
+        "p50": 6.2,
+        "p90": 6.3,
+        "p95": 6.3,
+        "max": 6.3
+      },
+      "runner_minutes": {
+        "n": 2,
+        "min": 12.8,
+        "p50": 13.3,
+        "p90": 13.8,
+        "p95": 13.8,
+        "max": 13.8
+      },
+      "run_ids": [
+        49711562595,
+        49717583619
+      ]
+    },
+    "PR full": {
+      "wall": {
+        "n": 5,
+        "min": 5.5,
+        "p50": 5.8,
+        "p90": 6.7,
+        "p95": 6.7,
+        "max": 6.7
+      },
+      "runner_minutes": {
+        "n": 5,
+        "min": 21.8,
+        "p50": 22.5,
+        "p90": 24.3,
+        "p95": 24.3,
+        "max": 24.3
+      },
+      "run_ids": [
+        49701380860,
+        49711433022,
+        49810248855,
+        49812903103,
+        49830666734
+      ]
+    },
+    "PR full +bg": {
+      "wall": {
+        "n": 3,
+        "min": 5.6,
+        "p50": 6.1,
+        "p90": 6.5,
+        "p95": 6.5,
+        "max": 6.5
+      },
+      "runner_minutes": {
+        "n": 3,
+        "min": 25.2,
+        "p50": 27.2,
+        "p90": 28.0,
+        "p95": 28.0,
+        "max": 28.0
+      },
+      "run_ids": [
+        49839901083,
+        49844249647,
+        49847970837
+      ]
+    },
+    "PR infra-only": {
+      "wall": {
+        "n": 3,
+        "min": 5.9,
+        "p50": 6.1,
+        "p90": 6.1,
+        "p95": 6.1,
+        "max": 6.1
+      },
+      "runner_minutes": {
+        "n": 3,
+        "min": 16.1,
+        "p50": 17.0,
+        "p90": 17.5,
+        "p95": 17.5,
+        "max": 17.5
+      },
+      "run_ids": [
+        49715173155,
+        49837929899,
+        49840848708
+      ]
+    },
+    "codeql PR": {
+      "wall": {
+        "n": 11,
+        "min": 2.3,
+        "p50": 2.7,
+        "p90": 3.1,
+        "p95": 4.0,
+        "max": 4.0
+      },
+      "runner_minutes": {
+        "n": 11,
+        "min": 3.6,
+        "p50": 4.3,
+        "p90": 4.7,
+        "p95": 5.3,
+        "max": 5.3
+      },
+      "run_ids": [
+        49809957652,
+        49810245202,
+        49811469709,
+        49812894199,
+        49830655708,
+        49837101596,
+        49837919873,
+        49839888511,
+        49840829227,
+        49844239431,
+        49847959575
+      ]
+    },
+    "codeql main": {
+      "wall": {
+        "n": 6,
+        "min": 2.3,
+        "p50": 2.8,
+        "p90": 3.1,
+        "p95": 3.3,
+        "max": 3.3
+      },
+      "runner_minutes": {
+        "n": 6,
+        "min": 4.2,
+        "p50": 4.9,
+        "p90": 5.3,
+        "p95": 5.7,
+        "max": 5.7
+      },
+      "run_ids": [
+        49806224395,
+        49812560693,
+        49814029211,
+        49832267646,
+        49844080013,
+        49845950902
+      ]
+    },
+    "main push (blue-green)": {
+      "wall": {
+        "n": 1,
+        "min": 7.1,
+        "p50": 7.1,
+        "p90": 7.1,
+        "p95": 7.1,
+        "max": 7.1
+      },
+      "runner_minutes": {
+        "n": 1,
+        "min": 28.1,
+        "p50": 28.1,
+        "p90": 28.1,
+        "p95": 28.1,
+        "max": 28.1
+      },
+      "run_ids": [
+        49845952439
+      ]
+    },
+    "main push (no blue-green)": {
+      "wall": {
+        "n": 11,
+        "min": 5.2,
+        "p50": 5.5,
+        "p90": 6.3,
+        "p95": 6.5,
+        "max": 6.5
+      },
+      "runner_minutes": {
+        "n": 11,
+        "min": 19.6,
+        "p50": 21.5,
+        "p90": 22.9,
+        "p95": 23.4,
+        "max": 23.4
+      },
+      "run_ids": [
+        49702439549,
+        49702557752,
+        49708516749,
+        49713241855,
+        49713338758,
+        49804351378,
+        49804397240,
+        49812562952,
+        49814030099,
+        49832267995,
+        49844086438
+      ]
+    },
+    "release": {
+      "wall": {
+        "n": 15,
+        "min": 3.0,
+        "p50": 3.9,
+        "p90": 4.7,
+        "p95": 4.7,
+        "max": 5.2
+      },
+      "runner_minutes": {
+        "n": 15,
+        "min": 6.6,
+        "p50": 7.9,
+        "p90": 9.4,
+        "p95": 9.4,
+        "max": 12.4
+      },
+      "run_ids": [
+        49701549871,
+        49702527018,
+        49703331775,
+        49704112643,
+        49707042717,
+        49709301915,
+        49713989435,
+        49714678131,
+        49805409175,
+        49806530265,
+        49813791424,
+        49815131315,
+        49833726218,
+        49845324465,
+        49847532995
+      ]
+    }
+  },
+  "release_trigger_latency_seconds": {
+    "n": 13,
+    "min": 2.0,
+    "p50": 3.0,
+    "p90": 5.0,
+    "p95": 5.0,
+    "max": 5.0
+  },
+  "push_to_published_minutes": {
+    "n": 13,
+    "min": 8.4,
+    "p50": 10.1,
+    "p90": 15.3,
+    "p95": 15.3,
+    "max": 30.3
+  },
+  "job_queue_seconds_all_jobs": {
+    "n": 634,
+    "p50": 2,
+    "p90": 3,
+    "p95": 3,
+    "max": 19,
+    "note": "job created to started; re-run attempts report a negative value and are ignored"
+  },
+  "jobs_seconds": {
+    "ci/CI status": {
+      "n": 30,
+      "min": 6.0,
+      "p50": 11.0,
+      "p90": 15.0,
+      "p95": 16.0,
+      "max": 18.0
+    },
+    "ci/Detect changes": {
+      "n": 36,
+      "min": 6.0,
+      "p50": 10.0,
+      "p90": 14.0,
+      "p95": 16.0,
+      "max": 17.0
+    },
+    "ci/architecture": {
+      "n": 33,
+      "min": 7.0,
+      "p50": 11.0,
+      "p90": 15.0,
+      "p95": 15.0,
+      "max": 17.0
+    },
+    "ci/blue-green": {
+      "n": 4,
+      "min": 227.0,
+      "p50": 248.0,
+      "p90": 278.0,
+      "p95": 278.0,
+      "max": 278.0
+    },
+    "ci/contracts": {
+      "n": 23,
+      "min": 11.0,
+      "p50": 17.0,
+      "p90": 23.0,
+      "p95": 23.0,
+      "max": 24.0
+    },
+    "ci/docs": {
+      "n": 33,
+      "min": 6.0,
+      "p50": 10.0,
+      "p90": 15.0,
+      "p95": 15.0,
+      "max": 16.0
+    },
+    "ci/dotnet": {
+      "n": 22,
+      "min": 151.0,
+      "p50": 176.0,
+      "p90": 222.0,
+      "p95": 232.0,
+      "max": 233.0
+    },
+    "ci/image-scan (backend)": {
+      "n": 29,
+      "min": 58.0,
+      "p50": 75.0,
+      "p90": 89.0,
+      "p95": 91.0,
+      "max": 94.0
+    },
+    "ci/image-scan (keycloak)": {
+      "n": 28,
+      "min": 72.0,
+      "p50": 99.0,
+      "p90": 112.0,
+      "p95": 114.0,
+      "max": 134.0
+    },
+    "ci/image-scan (web)": {
+      "n": 29,
+      "min": 65.0,
+      "p50": 78.0,
+      "p90": 93.0,
+      "p95": 95.0,
+      "max": 96.0
+    },
+    "ci/images (backend)": {
+      "n": 29,
+      "min": 65.0,
+      "p50": 102.0,
+      "p90": 114.0,
+      "p95": 117.0,
+      "max": 144.0
+    },
+    "ci/images (keycloak)": {
+      "n": 31,
+      "min": 18.0,
+      "p50": 31.0,
+      "p90": 48.0,
+      "p95": 56.0,
+      "max": 139.0
+    },
+    "ci/images (web)": {
+      "n": 31,
+      "min": 16.0,
+      "p50": 35.0,
+      "p90": 73.0,
+      "p95": 75.0,
+      "max": 85.0
+    },
+    "ci/infrastructure": {
+      "n": 25,
+      "min": 171.0,
+      "p50": 210.0,
+      "p90": 278.0,
+      "p95": 283.0,
+      "max": 298.0
+    },
+    "ci/keycloak-theme": {
+      "n": 23,
+      "min": 18.0,
+      "p50": 24.0,
+      "p90": 28.0,
+      "p95": 28.0,
+      "max": 31.0
+    },
+    "ci/supply-chain": {
+      "n": 23,
+      "min": 32.0,
+      "p50": 40.0,
+      "p90": 44.0,
+      "p95": 44.0,
+      "max": 45.0
+    },
+    "ci/web": {
+      "n": 25,
+      "min": 59.0,
+      "p50": 92.0,
+      "p90": 123.0,
+      "p95": 188.0,
+      "max": 188.0
+    },
+    "ci/web-e2e": {
+      "n": 29,
+      "min": 187.0,
+      "p50": 212.0,
+      "p90": 241.0,
+      "p95": 249.0,
+      "max": 341.0
+    },
+    "ci/windows-scripts": {
+      "n": 18,
+      "min": 65.0,
+      "p50": 79.0,
+      "p90": 87.0,
+      "p95": 88.0,
+      "max": 89.0
+    },
+    "ci/workflows": {
+      "n": 22,
+      "min": 8.0,
+      "p50": 10.0,
+      "p90": 15.0,
+      "p95": 16.0,
+      "max": 21.0
+    },
+    "codeql/Analyze (actions)": {
+      "n": 17,
+      "min": 36.0,
+      "p50": 42.0,
+      "p90": 48.0,
+      "p95": 49.0,
+      "max": 52.0
+    },
+    "codeql/Analyze (csharp)": {
+      "n": 17,
+      "min": 135.0,
+      "p50": 165.0,
+      "p90": 183.0,
+      "p95": 194.0,
+      "max": 230.0
+    },
+    "codeql/Analyze (javascript-typescript)": {
+      "n": 17,
+      "min": 44.0,
+      "p50": 58.0,
+      "p90": 92.0,
+      "p95": 92.0,
+      "max": 99.0
+    },
+    "release/Build, scan and publish (backend)": {
+      "n": 15,
+      "min": 164.0,
+      "p50": 219.0,
+      "p90": 272.0,
+      "p95": 272.0,
+      "max": 297.0
+    },
+    "release/Build, scan and publish (keycloak)": {
+      "n": 15,
+      "min": 110.0,
+      "p50": 131.0,
+      "p90": 143.0,
+      "p95": 143.0,
+      "max": 231.0
+    },
+    "release/Build, scan and publish (web)": {
+      "n": 15,
+      "min": 93.0,
+      "p50": 119.0,
+      "p90": 181.0,
+      "p95": 181.0,
+      "max": 207.0
+    },
+    "release/Find a verified revision": {
+      "n": 15,
+      "min": 4.0,
+      "p50": 7.0,
+      "p90": 8.0,
+      "p95": 8.0,
+      "max": 9.0
+    }
+  },
+  "steps_seconds_p50_ge_5": {
+    "ci/CI status": {},
+    "ci/Detect changes": {},
+    "ci/architecture": {},
+    "ci/blue-green": {
+      "Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333": {
+        "n": 4,
+        "min": 4.0,
+        "p50": 13.0,
+        "p90": 21.0,
+        "p95": 21.0,
+        "max": 21.0
+      },
+      "Load the backend, web and Keycloak images": {
+        "n": 4,
+        "min": 5.0,
+        "p50": 10.0,
+        "p90": 19.0,
+        "p95": 19.0,
+        "max": 19.0
+      },
+      "Rehearse deploys, rollbacks and cleanup under load": {
+        "n": 4,
+        "min": 187.0,
+        "p50": 222.0,
+        "p90": 225.0,
+        "p95": 225.0,
+        "max": 225.0
+      }
+    },
+    "ci/contracts": {
+      "Run bun install --frozen-lockfile": {
+        "n": 23,
+        "min": 1.0,
+        "p50": 5.0,
+        "p90": 6.0,
+        "p95": 7.0,
+        "max": 8.0
+      }
+    },
+    "ci/docs": {},
+    "ci/dotnet": {
+      "Initialize containers": {
+        "n": 22,
+        "min": 10.0,
+        "p50": 12.0,
+        "p90": 12.0,
+        "p95": 13.0,
+        "max": 13.0
+      },
+      "Run jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5": {
+        "n": 22,
+        "min": 3.0,
+        "p50": 5.0,
+        "p90": 7.0,
+        "p95": 7.0,
+        "max": 7.0
+      },
+      "Restore NuGet packages": {
+        "n": 22,
+        "min": 2.0,
+        "p50": 5.0,
+        "p90": 8.0,
+        "p95": 8.0,
+        "max": 9.0
+      },
+      "Run dotnet build Vietstar.slnx -c Release": {
+        "n": 22,
+        "min": 33.0,
+        "p50": 38.0,
+        "p90": 50.0,
+        "p95": 53.0,
+        "max": 55.0
+      },
+      "Run dotnet format whitespace Vietstar.slnx --verify-no-changes": {
+        "n": 22,
+        "min": 5.0,
+        "p50": 6.0,
+        "p90": 9.0,
+        "p95": 10.0,
+        "max": 10.0
+      },
+      "Unit, architecture and PostgreSQL integration tests": {
+        "n": 22,
+        "min": 77.0,
+        "p50": 92.0,
+        "p90": 129.0,
+        "p95": 132.0,
+        "max": 143.0
+      }
+    },
+    "ci/image-scan (backend)": {
+      "Scan for fixable vulnerabilities (high and above)": {
+        "n": 29,
+        "min": 41.0,
+        "p50": 48.0,
+        "p90": 73.0,
+        "p95": 74.0,
+        "max": 76.0
+      },
+      "Software bill of materials (SPDX)": {
+        "n": 29,
+        "min": 6.0,
+        "p50": 11.0,
+        "p90": 13.0,
+        "p95": 13.0,
+        "max": 13.0
+      }
+    },
+    "ci/image-scan (keycloak)": {
+      "Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333": {
+        "n": 28,
+        "min": 4.0,
+        "p50": 6.0,
+        "p90": 20.0,
+        "p95": 34.0,
+        "max": 36.0
+      },
+      "Load the image": {
+        "n": 28,
+        "min": 4.0,
+        "p50": 5.0,
+        "p90": 9.0,
+        "p95": 9.0,
+        "max": 10.0
+      },
+      "Scan for fixable vulnerabilities (critical and above)": {
+        "n": 28,
+        "min": 47.0,
+        "p50": 58.0,
+        "p90": 77.0,
+        "p95": 78.0,
+        "max": 79.0
+      },
+      "Software bill of materials (SPDX)": {
+        "n": 28,
+        "min": 9.0,
+        "p50": 12.0,
+        "p90": 16.0,
+        "p95": 17.0,
+        "max": 22.0
+      }
+    },
+    "ci/image-scan (web)": {
+      "Scan for fixable vulnerabilities (high and above)": {
+        "n": 29,
+        "min": 43.0,
+        "p50": 50.0,
+        "p90": 74.0,
+        "p95": 75.0,
+        "max": 76.0
+      },
+      "Software bill of materials (SPDX)": {
+        "n": 29,
+        "min": 8.0,
+        "p50": 12.0,
+        "p90": 17.0,
+        "p95": 20.0,
+        "max": 23.0
+      }
+    },
+    "ci/images (backend)": {
+      "Run docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069": {
+        "n": 29,
+        "min": 5.0,
+        "p50": 9.0,
+        "p90": 11.0,
+        "p95": 11.0,
+        "max": 13.0
+      },
+      "Build the backend image": {
+        "n": 29,
+        "min": 43.0,
+        "p50": 80.0,
+        "p90": 91.0,
+        "p95": 96.0,
+        "max": 123.0
+      }
+    },
+    "ci/images (keycloak)": {
+      "Run docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069": {
+        "n": 31,
+        "min": 4.0,
+        "p50": 7.0,
+        "p90": 11.0,
+        "p95": 11.0,
+        "max": 11.0
+      },
+      "Build the keycloak image": {
+        "n": 31,
+        "min": 4.0,
+        "p50": 9.0,
+        "p90": 22.0,
+        "p95": 26.0,
+        "max": 113.0
+      }
+    },
+    "ci/images (web)": {
+      "Run docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069": {
+        "n": 31,
+        "min": 4.0,
+        "p50": 8.0,
+        "p90": 11.0,
+        "p95": 11.0,
+        "max": 11.0
+      },
+      "Build the web image": {
+        "n": 31,
+        "min": 3.0,
+        "p50": 9.0,
+        "p90": 46.0,
+        "p95": 47.0,
+        "max": 49.0
+      }
+    },
+    "ci/infrastructure": {
+      "Run jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5": {
+        "n": 25,
+        "min": 3.0,
+        "p50": 7.0,
+        "p90": 8.0,
+        "p95": 9.0,
+        "max": 13.0
+      },
+      "Validate the DEMO, candidate, tailnet and Cloudflare Tunnel roots (never applied in CI)": {
+        "n": 25,
+        "min": 10.0,
+        "p50": 17.0,
+        "p90": 37.0,
+        "p95": 45.0,
+        "max": 48.0
+      },
+      "Parse every operator script; test owner-only files and backup encryption": {
+        "n": 25,
+        "min": 45.0,
+        "p50": 54.0,
+        "p90": 60.0,
+        "p95": 61.0,
+        "max": 64.0
+      },
+      "Test the DEMO proxy chain and the candidate edge routing": {
+        "n": 25,
+        "min": 10.0,
+        "p50": 13.0,
+        "p90": 44.0,
+        "p95": 53.0,
+        "max": 57.0
+      },
+      "Plan a throwaway DEMO instance through the operator script (never applied)": {
+        "n": 25,
+        "min": 7.0,
+        "p50": 8.0,
+        "p90": 17.0,
+        "p95": 23.0,
+        "max": 26.0
+      },
+      "Provision and smoke test on the disposable runner": {
+        "n": 25,
+        "min": 15.0,
+        "p50": 15.0,
+        "p90": 20.0,
+        "p95": 21.0,
+        "max": 23.0
+      },
+      "Migrate with the release command, back up and verify restores into disposable resources": {
+        "n": 25,
+        "min": 37.0,
+        "p50": 39.0,
+        "p90": 59.0,
+        "p95": 60.0,
+        "max": 75.0
+      },
+      "Verify no Terraform drift": {
+        "n": 25,
+        "min": 5.0,
+        "p50": 6.0,
+        "p90": 7.0,
+        "p95": 7.0,
+        "max": 7.0
+      },
+      "Verify stop, start and restart": {
+        "n": 25,
+        "min": 20.0,
+        "p50": 21.0,
+        "p90": 25.0,
+        "p95": 26.0,
+        "max": 27.0
+      }
+    },
+    "ci/keycloak-theme": {
+      "Run task theme:test": {
+        "n": 23,
+        "min": 9.0,
+        "p50": 12.0,
+        "p90": 15.0,
+        "p95": 15.0,
+        "max": 15.0
+      }
+    },
+    "ci/supply-chain": {
+      "Run jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5": {
+        "n": 23,
+        "min": 3.0,
+        "p50": 5.0,
+        "p90": 7.0,
+        "p95": 8.0,
+        "max": 8.0
+      },
+      "Run dotnet restore Vietstar.slnx": {
+        "n": 23,
+        "min": 7.0,
+        "p50": 9.0,
+        "p90": 12.0,
+        "p95": 12.0,
+        "max": 15.0
+      },
+      "Run bun scripts/ci/nuget-audit.ts": {
+        "n": 23,
+        "min": 14.0,
+        "p50": 18.0,
+        "p90": 21.0,
+        "p95": 21.0,
+        "max": 22.0
+      }
+    },
+    "ci/web": {
+      "Run jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5": {
+        "n": 25,
+        "min": 3.0,
+        "p50": 5.0,
+        "p90": 7.0,
+        "p95": 7.0,
+        "max": 11.0
+      },
+      "Run bun run lint": {
+        "n": 25,
+        "min": 8.0,
+        "p50": 10.0,
+        "p90": 13.0,
+        "p95": 13.0,
+        "max": 13.0
+      },
+      "Run bun run typecheck": {
+        "n": 25,
+        "min": 5.0,
+        "p50": 6.0,
+        "p90": 8.0,
+        "p95": 9.0,
+        "max": 9.0
+      },
+      "Run bun run test": {
+        "n": 9,
+        "min": 18.0,
+        "p50": 20.0,
+        "p90": 23.0,
+        "p95": 28.0,
+        "max": 28.0
+      },
+      "Run bun run build --configuration production": {
+        "n": 25,
+        "min": 16.0,
+        "p50": 19.0,
+        "p90": 25.0,
+        "p95": 25.0,
+        "max": 26.0
+      },
+      "Run docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069": {
+        "n": 2,
+        "min": 9.0,
+        "p50": 9.0,
+        "p90": 9.0,
+        "p95": 9.0,
+        "max": 9.0
+      },
+      "Build the web image": {
+        "n": 2,
+        "min": 41.0,
+        "p50": 41.0,
+        "p90": 41.0,
+        "p95": 41.0,
+        "max": 41.0
+      },
+      "Scan the web image for fixable high and critical vulnerabilities": {
+        "n": 2,
+        "min": 48.0,
+        "p50": 48.0,
+        "p90": 48.0,
+        "p95": 48.0,
+        "max": 48.0
+      },
+      "Software bill of materials (SPDX)": {
+        "n": 2,
+        "min": 13.0,
+        "p50": 13.0,
+        "p90": 13.0,
+        "p95": 13.0,
+        "max": 13.0
+      },
+      "Run bun run test:coverage": {
+        "n": 16,
+        "min": 36.0,
+        "p50": 38.0,
+        "p90": 58.0,
+        "p95": 58.0,
+        "max": 59.0
+      }
+    },
+    "ci/web-e2e": {
+      "Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333": {
+        "n": 28,
+        "min": 3.0,
+        "p50": 8.0,
+        "p90": 19.0,
+        "p95": 20.0,
+        "max": 32.0
+      },
+      "Load the backend, web and Keycloak images while Chromium installs": {
+        "n": 28,
+        "min": 27.0,
+        "p50": 32.0,
+        "p90": 45.0,
+        "p95": 47.0,
+        "max": 48.0
+      },
+      "Start the candidate stack (migrations included)": {
+        "n": 29,
+        "min": 37.0,
+        "p50": 48.0,
+        "p90": 55.0,
+        "p95": 61.0,
+        "max": 62.0
+      },
+      "Bootstrap the E2E administrator and run the browser suite": {
+        "n": 29,
+        "min": 87.0,
+        "p50": 106.0,
+        "p90": 124.0,
+        "p95": 128.0,
+        "max": 130.0
+      },
+      "Build the backend, web and Keycloak images while Chromium installs": {
+        "n": 1,
+        "min": 200.0,
+        "p50": 200.0,
+        "p90": 200.0,
+        "p95": 200.0,
+        "max": 200.0
+      }
+    },
+    "ci/windows-scripts": {
+      "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803": {
+        "n": 18,
+        "min": 6.0,
+        "p50": 8.0,
+        "p90": 8.0,
+        "p95": 8.0,
+        "max": 9.0
+      },
+      "Install unzip (mise-action extracts mise with it)": {
+        "n": 18,
+        "min": 10.0,
+        "p50": 12.0,
+        "p90": 14.0,
+        "p95": 14.0,
+        "max": 19.0
+      },
+      "Run jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5": {
+        "n": 18,
+        "min": 6.0,
+        "p50": 9.0,
+        "p90": 11.0,
+        "p95": 11.0,
+        "max": 12.0
+      },
+      "Parse every script; owner-only ACLs, DEMO log redaction and lock, backup encryption": {
+        "n": 18,
+        "min": 33.0,
+        "p50": 42.0,
+        "p90": 49.0,
+        "p95": 50.0,
+        "max": 55.0
+      }
+    },
+    "ci/workflows": {},
+    "codeql/Analyze (actions)": {
+      "Initialize CodeQL": {
+        "n": 17,
+        "min": 8.0,
+        "p50": 13.0,
+        "p90": 17.0,
+        "p95": 18.0,
+        "max": 19.0
+      },
+      "Perform CodeQL Analysis": {
+        "n": 17,
+        "min": 17.0,
+        "p50": 21.0,
+        "p90": 24.0,
+        "p95": 25.0,
+        "max": 30.0
+      }
+    },
+    "codeql/Analyze (csharp)": {
+      "Initialize CodeQL": {
+        "n": 17,
+        "min": 8.0,
+        "p50": 15.0,
+        "p90": 22.0,
+        "p95": 22.0,
+        "max": 27.0
+      },
+      "Perform CodeQL Analysis": {
+        "n": 17,
+        "min": 110.0,
+        "p50": 136.0,
+        "p90": 158.0,
+        "p95": 160.0,
+        "max": 197.0
+      }
+    },
+    "codeql/Analyze (javascript-typescript)": {
+      "Initialize CodeQL": {
+        "n": 17,
+        "min": 8.0,
+        "p50": 14.0,
+        "p90": 17.0,
+        "p95": 19.0,
+        "max": 22.0
+      },
+      "Perform CodeQL Analysis": {
+        "n": 17,
+        "min": 25.0,
+        "p50": 35.0,
+        "p90": 68.0,
+        "p95": 72.0,
+        "max": 73.0
+      }
+    },
+    "release/Build, scan and publish (backend)": {
+      "Run docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069": {
+        "n": 15,
+        "min": 5.0,
+        "p50": 9.0,
+        "p90": 11.0,
+        "p95": 11.0,
+        "max": 11.0
+      },
+      "Build for scanning": {
+        "n": 15,
+        "min": 73.0,
+        "p50": 119.0,
+        "p90": 154.0,
+        "p95": 154.0,
+        "max": 207.0
+      },
+      "Scan for fixable vulnerabilities (high and above)": {
+        "n": 15,
+        "min": 46.0,
+        "p50": 47.0,
+        "p90": 70.0,
+        "p95": 70.0,
+        "max": 76.0
+      },
+      "Software bill of materials (SPDX)": {
+        "n": 15,
+        "min": 5.0,
+        "p50": 9.0,
+        "p90": 12.0,
+        "p95": 12.0,
+        "max": 13.0
+      },
+      "Publish": {
+        "n": 15,
+        "min": 8.0,
+        "p50": 10.0,
+        "p90": 16.0,
+        "p95": 16.0,
+        "max": 18.0
+      }
+    },
+    "release/Build, scan and publish (keycloak)": {
+      "Run docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069": {
+        "n": 15,
+        "min": 4.0,
+        "p50": 8.0,
+        "p90": 11.0,
+        "p95": 11.0,
+        "max": 11.0
+      },
+      "Build for scanning": {
+        "n": 15,
+        "min": 9.0,
+        "p50": 17.0,
+        "p90": 23.0,
+        "p95": 23.0,
+        "max": 97.0
+      },
+      "Scan for fixable vulnerabilities (critical and above)": {
+        "n": 15,
+        "min": 50.0,
+        "p50": 55.0,
+        "p90": 77.0,
+        "p95": 77.0,
+        "max": 79.0
+      },
+      "Software bill of materials (SPDX)": {
+        "n": 15,
+        "min": 8.0,
+        "p50": 11.0,
+        "p90": 14.0,
+        "p95": 14.0,
+        "max": 16.0
+      },
+      "Publish": {
+        "n": 15,
+        "min": 13.0,
+        "p50": 16.0,
+        "p90": 18.0,
+        "p95": 18.0,
+        "max": 19.0
+      }
+    },
+    "release/Build, scan and publish (web)": {
+      "Run docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069": {
+        "n": 15,
+        "min": 4.0,
+        "p50": 8.0,
+        "p90": 10.0,
+        "p95": 10.0,
+        "max": 11.0
+      },
+      "Build for scanning": {
+        "n": 15,
+        "min": 6.0,
+        "p50": 15.0,
+        "p90": 79.0,
+        "p95": 79.0,
+        "max": 86.0
+      },
+      "Scan for fixable vulnerabilities (high and above)": {
+        "n": 15,
+        "min": 42.0,
+        "p50": 50.0,
+        "p90": 63.0,
+        "p95": 63.0,
+        "max": 70.0
+      },
+      "Software bill of materials (SPDX)": {
+        "n": 15,
+        "min": 7.0,
+        "p50": 10.0,
+        "p90": 17.0,
+        "p95": 17.0,
+        "max": 23.0
+      },
+      "Publish": {
+        "n": 15,
+        "min": 11.0,
+        "p50": 12.0,
+        "p90": 15.0,
+        "p95": 15.0,
+        "max": 16.0
+      }
+    },
+    "release/Find a verified revision": {
+      "Require a successful CI push run on main for the commit": {
+        "n": 15,
+        "min": 1.0,
+        "p50": 5.0,
+        "p90": 6.0,
+        "p95": 6.0,
+        "max": 7.0
+      }
+    }
+  },
+  "main_concurrency": {
+    "main_push_runs_from_2026-12-16T02:00Z": 15,
+    "runs_that_waited_for_the_previous_run": 5,
+    "wait_seconds": [
+      261,
+      323,
+      293,
+      289,
+      313
+    ],
+    "main_push_runs_cancelled_while_pending": [
+      "ecbaf4a",
+      "7ef45b8",
+      "7d562af",
+      "0007fc7",
+      "877f266"
+    ]
+  },
+  "backend_image_layer_cache": {
+    "release_backend_jobs_sampled": 21,
+    "restore_uncached_seconds": [
+      13.0,
+      15.6,
+      11.0,
+      7.3,
+      9.4
+    ],
+    "restore_layer_download_seconds_575MB": [
+      23.0,
+      20.1,
+      19.5,
+      6.0,
+      23.8,
+      19.8,
+      55.4,
+      21.4,
+      48.5,
+      24.7,
+      46.3,
+      22.9,
+      24.6,
+      32.1,
+      44.8,
+      37.8
+    ],
+    "ci_restore_layer_download_seconds": [
+      47.1,
+      28.2
+    ],
+    "publish_step_seconds": [
+      35.3,
+      62.3,
+      61.0,
+      41.3,
+      62.7,
+      63.9,
+      23.5,
+      23.7,
+      34.8,
+      24.6,
+      25.8,
+      24.9,
+      23.6,
+      29.0,
+      25.6,
+      25.1,
+      33.8,
+      24.2,
+      25.0,
+      29.2,
+      33.7
+    ],
+    "publish_step_cache_hits": 0,
+    "cache_export_seconds": [
+      126.7,
+      96.3,
+      33.9,
+      32.7,
+      36.4,
+      105.8,
+      27.1,
+      147.0,
+      36.6,
+      27.2,
+      52.3,
+      28.4,
+      56.1,
+      90.2,
+      38.9,
+      69.2,
+      38.2,
+      27.7,
+      48.4,
+      41.0,
+      57.4
+    ]
+  },
+  "grype": {
+    "db_download_and_install_seconds_sampled": 46,
+    "scan_step_p50_seconds": {
+      "backend": 48,
+      "web": 50,
+      "keycloak": 58
+    },
+    "scans_per_main_commit": 6
+  },
+  "cache_storage": {
+    "active_bytes": 10272697429,
+    "active_entries": 228,
+    "limit_bytes": 10737418240,
+    "measured": "2026-12-16T16:50Z"
+  },
+  "release_revision_check": {
+    "release_runs_checked": 21,
+    "built_revision_equals_workflow_run_head_sha": 21,
+    "run_label_differs_from_built_revision": 8,
+    "revisions_published_more_than_once": 0
+  }
+}
