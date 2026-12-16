@@ -55,5 +55,31 @@ Test-Case 'a removed data volume is refused' {
     Assert-True (-not (Test-SameVolumeMounts @{ mounts = @($volume) } @{ mounts = @($secrets) })) 'accepted a removed volume'
 }
 
+function New-Change([string] $Address, [string] $Type, [string[]] $Actions) {
+    @{ address = $Address; type = $Type; change = @{ actions = $Actions; before = @{}; after = @{} } }
+}
+Test-Case 'new image pins pass when the containers are created (a stale DEV state)' {
+    $plan = @{ resource_changes = @(
+            (New-Change 'module.postgres.docker_image.postgres' 'docker_image' @('delete', 'create')),
+            (New-Change 'module.caddy.docker_image.this' 'docker_image' @('create', 'delete')),
+            (New-Change 'module.postgres.docker_container.postgres' 'docker_container' @('create')),
+            (New-Change 'module.postgres.docker_volume.data_18' 'docker_volume' @('create'))) }
+    $deleting = Assert-PlanSafety $plan # as local.ps1 reads it
+    Assert-True ($deleting.Count -eq 0) 'refused image replacements'
+}
+Test-Case 'a container replacement is still returned for the caller to refuse' {
+    $plan = @{ resource_changes = @(
+            (New-Change 'module.garage.docker_image.garage' 'docker_image' @('delete', 'create')),
+            (New-Change 'module.garage.docker_container.garage' 'docker_container' @('delete', 'create'))) }
+    $deleting = Assert-PlanSafety $plan
+    Assert-True ($deleting.Count -eq 1 -and $deleting[0].type -eq 'docker_container') 'did not return the container replacement'
+}
+Test-Case 'a volume replacement is still refused' {
+    $plan = @{ resource_changes = @(New-Change 'module.postgres.docker_volume.data' 'docker_volume' @('delete', 'create')) }
+    $refused = $false
+    try { $null = Assert-PlanSafety $plan } catch { $refused = $true }
+    Assert-True $refused 'accepted a volume replacement'
+}
+
 Write-Host "$passed passed, $($failures.Count) failed"
 if ($failures.Count) { exit 1 }
