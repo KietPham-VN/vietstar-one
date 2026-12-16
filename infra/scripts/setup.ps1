@@ -76,8 +76,13 @@ function Use-BunCacheOnCheckoutDrive {
     if (-not $IsWindows) { return }
     $configured = $env:BUN_INSTALL_CACHE_DIR
     if (-not $configured) { $configured = [Environment]::GetEnvironmentVariable('BUN_INSTALL_CACHE_DIR', 'User') }
-    $bunHome = if ($env:BUN_INSTALL) { $env:BUN_INSTALL } else { Join-Path $HOME '.bun' }
-    $cache = Get-BunCacheChoice $root $configured (Join-Path $bunHome 'install\cache')
+    # A terminal opened before an earlier setup set the user variable lacks it: give it to task install too.
+    if ($configured -and -not $env:BUN_INSTALL_CACHE_DIR) { $env:BUN_INSTALL_CACHE_DIR = $configured }
+    # Bun's own order for its default cache.
+    $defaultCache = if ($env:BUN_INSTALL) { Join-Path $env:BUN_INSTALL 'install\cache' }
+    elseif ($env:XDG_CACHE_HOME) { Join-Path $env:XDG_CACHE_HOME '.bun\install\cache' }
+    else { Join-Path $HOME '.bun\install\cache' }
+    $cache = Get-BunCacheChoice $root $configured $defaultCache
     if ($cache) {
         [Environment]::SetEnvironmentVariable('BUN_INSTALL_CACHE_DIR', $cache, 'User')
         $env:BUN_INSTALL_CACHE_DIR = $cache
