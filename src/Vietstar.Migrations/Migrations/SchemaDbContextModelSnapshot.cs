@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213180643_ExternalIdentity";
+    public override string LastMigrationId => "20261215174039_RetireRustCompatibility";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -597,40 +597,6 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("outbox_registry");
             });
 
-        modelBuilder.Entity("Vietstar.Identity.Persistence.AuthThrottleRow", b =>
-            {
-                b.Property<string>("Bucket")
-                    .HasColumnType("text")
-                    .HasColumnName("bucket");
-
-                b.Property<byte[]>("KeyHash")
-                    .HasColumnType("bytea")
-                    .HasColumnName("key_hash");
-
-                b.Property<int>("Attempts")
-                    .HasColumnType("integer")
-                    .HasColumnName("attempts");
-
-                b.Property<DateTimeOffset?>("BlockedUntil")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("blocked_until");
-
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("updated_at");
-
-                b.Property<DateTimeOffset>("WindowStartedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("window_started_at");
-
-                b.HasKey("Bucket", "KeyHash");
-
-                b.HasIndex("UpdatedAt")
-                    .HasDatabaseName("identity_auth_throttle_updated");
-
-                b.ToTable("identity_auth_throttle");
-            });
-
         modelBuilder.Entity("Vietstar.Identity.Persistence.ExternalIdentityRow", b =>
             {
                 b.Property<string>("Issuer")
@@ -744,53 +710,6 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("identity_oidc_sessions_subject");
 
                 b.ToTable("identity_oidc_sessions");
-            });
-
-        modelBuilder.Entity("Vietstar.Identity.Persistence.PasswordTokenRow", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid")
-                    .HasColumnName("id");
-
-                b.Property<DateTimeOffset?>("ConsumedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("consumed_at");
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("created_at");
-
-                b.Property<DateTimeOffset>("ExpiresAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("expires_at");
-
-                b.Property<string>("Purpose")
-                    .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("purpose");
-
-                b.Property<byte[]>("TokenHash")
-                    .IsRequired()
-                    .HasColumnType("bytea")
-                    .HasColumnName("token_hash");
-
-                b.Property<Guid>("UserId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("user_id");
-
-                b.HasKey("Id");
-
-                b.HasAlternateKey("TokenHash")
-                    .HasName("identity_password_tokens_token_hash_key");
-
-                b.HasIndex("ExpiresAt")
-                    .HasDatabaseName("identity_password_tokens_expiry");
-
-                b.HasIndex("UserId")
-                    .HasDatabaseName("identity_password_tokens_user_live")
-                    .HasFilter("(consumed_at IS NULL)");
-
-                b.ToTable("identity_password_tokens");
             });
 
         modelBuilder.Entity("Vietstar.Identity.Persistence.PermissionGrantRow", b =>
@@ -1102,14 +1021,6 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("email")
                     .UseCollation("C");
 
-                b.Property<DateTimeOffset?>("PasswordChangedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("password_changed_at");
-
-                b.Property<string>("PasswordHash")
-                    .HasColumnType("text")
-                    .HasColumnName("password_hash");
-
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasColumnType("text")
@@ -1184,16 +1095,6 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("identity_oidc_sessions_session_id_fkey");
-            });
-
-        modelBuilder.Entity("Vietstar.Identity.Persistence.PasswordTokenRow", b =>
-            {
-                b.HasOne("Vietstar.Identity.Persistence.UserRow", null)
-                    .WithMany()
-                    .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.NoAction)
-                    .IsRequired()
-                    .HasConstraintName("identity_password_tokens_user_id_fkey");
             });
 
         modelBuilder.Entity("Vietstar.Identity.Persistence.PermissionGrantRow", b =>

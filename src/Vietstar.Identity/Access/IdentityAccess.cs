@@ -1,7 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Access;
@@ -234,9 +237,8 @@ public sealed class IdentityAccess(DatabaseSession session)
 
     public async Task RequireUserExistsAsync(Guid user, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql("SELECT true FROM identity_users WHERE id = $1");
-        command.Parameters.AddWithValue(user);
-        if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null || !UuidV7.IsValid(user))
+        if (!UuidV7.IsValid(user)
+            || !await session.Db<IdentityDbContext>().Set<UserRow>().AnyAsync(u => u.Id == user, cancellationToken).ConfigureAwait(false))
         {
             throw new VietstarException(ErrorCode.NotFound);
         }
@@ -323,32 +325,32 @@ public sealed class IdentityAccess(DatabaseSession session)
     /// <summary>Call after applying a change, under <see cref="LockAdministratorRoleAsync"/>.</summary>
     public async Task EnsureAdministratorRemainsAsync(Guid administratorRole, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql("""
-            SELECT count(DISTINCT u.id) FROM identity_users u
-            JOIN identity_role_assignments a ON a.user_id = u.id
-            WHERE a.role_id = $1 AND a.revoked_at IS NULL AND a.expires_at IS NULL
-              AND a.scope_kind = 'global' AND u.status = 'active'
-            """);
-        command.Parameters.AddWithValue(administratorRole);
-        if ((long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))! == 0)
+        if (await CountAdministratorsAsync(session, administratorRole, cancellationToken).ConfigureAwait(false) == 0)
         {
             throw new VietstarException(ErrorCode.FailedPrecondition);
         }
     }
 
+    /// <summary>Active users holding a live, permanent, global assignment of the administrator role.</summary>
+    public static Task<long> CountAdministratorsAsync(DatabaseSession session, Guid administratorRole, CancellationToken cancellationToken)
+    {
+        var db = session.Db<IdentityDbContext>();
+        return db.Set<UserRow>().LongCountAsync(
+            u => u.Status == "active" && db.Set<RoleAssignmentRow>().Any(a =>
+                a.UserId == u.Id && a.RoleId == administratorRole && a.RevokedAt == null && a.ExpiresAt == null && a.ScopeKind == "global"),
+            cancellationToken);
+    }
+
     /// <summary>Clears expired assignments and grants out of the live uniqueness keys, so access can be conferred again.</summary>
     public async Task RetireExpiredAsync(Guid user, CancellationToken cancellationToken)
     {
-        foreach (var statement in new[]
-                 {
-                     "UPDATE identity_role_assignments SET revoked_at = expires_at WHERE user_id = $1 AND revoked_at IS NULL AND expires_at <= clock_timestamp()",
-                     "UPDATE identity_permission_grants SET revoked_at = expires_at WHERE user_id = $1 AND revoked_at IS NULL AND expires_at <= clock_timestamp()",
-                 })
-        {
-            await using var command = session.Sql(statement);
-            command.Parameters.AddWithValue(user);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        var db = session.Db<IdentityDbContext>();
+        await db.Set<RoleAssignmentRow>()
+            .Where(a => a.UserId == user && a.RevokedAt == null && a.ExpiresAt <= PostgresFunctions.ClockTimestamp())
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.RevokedAt, a => a.ExpiresAt), cancellationToken).ConfigureAwait(false);
+        await db.Set<PermissionGrantRow>()
+            .Where(g => g.UserId == user && g.RevokedAt == null && g.ExpiresAt <= PostgresFunctions.ClockTimestamp())
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.RevokedAt, g => g.ExpiresAt), cancellationToken).ConfigureAwait(false);
     }
 
     internal static string? NullableString(NpgsqlDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);

@@ -16,7 +16,7 @@ namespace Vietstar.Server.Catalog;
 /// but they must revalidate (<c>no-cache</c>) on every use: the status check runs each time, and an unpublished
 /// product's photographs stop being served at once.
 /// </summary>
-public static class MediaEndpoints
+public static partial class MediaEndpoints
 {
     public const string Route = "/media/catalog/{image}/{variant}";
 
@@ -142,8 +142,19 @@ public static class MediaEndpoints
     }
 
     /// <summary>Any failure but the client going away is "unavailable" (the legacy server answered every error with 503).</summary>
-    internal static bool IsFailure(Exception error, HttpContext http) =>
-        !(error is OperationCanceledException && http.RequestAborted.IsCancellationRequested);
+    /// <summary>True (and logged) for a failure answered with 503; false when the client went away.</summary>
+    internal static bool IsFailure(Exception error, HttpContext http)
+    {
+        if (error is OperationCanceledException && http.RequestAborted.IsCancellationRequested)
+        {
+            return false;
+        }
+        LogUnavailable(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(MediaEndpoints).FullName!), error, http.Request.Path);
+        return true;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "public request {Path} answered 503")]
+    private static partial void LogUnavailable(ILogger logger, Exception error, string path);
 
     private static void Reset(HttpResponse response) => response.Headers.Clear();
 

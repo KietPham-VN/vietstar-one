@@ -1,6 +1,7 @@
 #Requires -Version 7.4
 # Tests the DEMO proxy chain (audit defect D4) with the pinned Caddy image and
-# the real Caddyfile template on a disposable internal Docker network:
+# the Caddyfile template DEMO deploys (Caddyfile.candidate.tftpl, as
+# environments/demo renders it) on a disposable internal Docker network:
 #
 #   forwarder (stands in for the Docker port forwarder that Tailscale Serve
 #   and loopback clients arrive through) -> Caddy -> echo upstream
@@ -10,7 +11,8 @@
 # untrusted entry counts, that the upstream receives exactly one address, and
 # that Tailscale identity and other forwarding headers are removed. The
 # server side (trust only Caddy, rightmost untrusted hop) is covered by
-# forwarded_addresses_are_read_only_from_trusted_proxies in transport-grpc.
+# Forwarded_addresses_are_read_only_from_trusted_proxies in Vietstar.Hosts.Tests.
+# Routing and the private Keycloak paths are candidate-routing.tests.ps1.
 # Needs Docker. Run: task test:proxy
 [CmdletBinding()]
 param()
@@ -40,10 +42,11 @@ function Assert-Equal($Actual, $Expected, [string] $What) {
     if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }
 }
 
-# The Caddyfile exactly as Terraform renders it for the DEMO, with test addresses.
+# The Caddyfile as Terraform renders it for the DEMO, with test addresses; every upstream is the echo.
 function Get-RenderedCaddyfile {
-    $template = (Get-Content -LiteralPath (Join-Path $root 'infra/config/caddy/Caddyfile.demo.tftpl') -Raw) -replace "`r`n", "`n"
-    $rendered = $template.Replace('${hosts}', "$publicHost 127.0.0.1 localhost").Replace('${forwarder}', "$forwarderIp/32").Replace('${server}', 'echo')
+    $template = (Get-Content -LiteralPath (Join-Path $root 'infra/config/caddy/Caddyfile.candidate.tftpl') -Raw) -replace "`r`n", "`n"
+    $rendered = $template.Replace('${hosts}', "$publicHost 127.0.0.1 localhost").Replace('${forwarder}', "$forwarderIp/32")
+    $rendered = $rendered.Replace('${server}', 'echo').Replace('${keycloak}', 'echo').Replace('${web}', 'echo')
     $rendered = $rendered -replace '(?m)^%\{ (if noindex|endif) ~\}\n', ''
     if ($rendered -match '\$\{|%\{') { throw 'The test renderer does not know every template directive.' }
     $rendered

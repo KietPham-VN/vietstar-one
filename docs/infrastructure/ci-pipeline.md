@@ -39,7 +39,7 @@ Deleted files are classified by their old path.
 | dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, web-e2e |
 | keycloak-theme | `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, web-e2e |
 | design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, web-e2e |
-| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `vite.config.ts`, root `tsconfig*.json` | architecture, contracts, web, web-e2e |
+| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, web-e2e |
 | contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, web-e2e |
 | frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, web-e2e |
 | dotnet-tests | `tests/**` | architecture, dotnet |

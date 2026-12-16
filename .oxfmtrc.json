@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "semi": false,
+  "printWidth": 140,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "packages/api-client/src/gen/**",
+    "contracts/**",
+    "src/**",
+    "artifacts/**",
+    "docker/**",
+    "deploy/**",
+    "docs/**",
+    "infra/**",
+    "migrations/**",
+    "scripts/**",
+    "tests/**",
+    ".claude/**",
+    ".codex/**",
+    ".github/**",
+    "*.md",
+    "*.toml",
+    "*.yaml",
+    "*.yml"
+  ]
+}

@@ -27,7 +27,7 @@
     "Vietstar.Contracts": 0,
     "Vietstar.Database": 30,
     "Vietstar.Hosting": 3,
-    "Vietstar.Identity": 110,
+    "Vietstar.Identity": 105,
     "Vietstar.Migrations": 9,
     "Vietstar.Outbox": 19,
     "Vietstar.Server": 9,

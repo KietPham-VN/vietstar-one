@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 
 namespace Vietstar.Migrations;
@@ -6,12 +5,13 @@ namespace Vietstar.Migrations;
 /// <summary>One of the SQLx migrations the Rust implementation applied, embedded byte for byte.</summary>
 public sealed record LegacyMigration(long Version, string Description, byte[] Sql)
 {
-    /// <summary>SQLx records SHA-384 of the file contents.</summary>
-    public byte[] Checksum { get; } = SHA384.HashData(Sql);
-
     public string Text => Encoding.UTF8.GetString(Sql);
 }
 
+/// <summary>
+/// The 11 SQLx migration files of the retired Rust release. <c>LegacyBaseline</c> replays them on an empty database;
+/// nothing else reads them. They go when the migrations are squashed into one initial migration.
+/// </summary>
 public static class LegacyMigrations
 {
     private const string Prefix = "legacy/";

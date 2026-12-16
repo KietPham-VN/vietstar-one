@@ -9,8 +9,6 @@ public sealed class UserRow
     public string Email { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
-    public string? PasswordHash { get; set; }
-    public DateTimeOffset? PasswordChangedAt { get; set; }
     public long Version { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -81,29 +79,6 @@ public sealed class SessionRow
     public string? RevokedReason { get; set; }
     public string UserAgent { get; set; } = string.Empty;
     public IPAddress? ClientIp { get; set; }
-}
-
-/// <summary>Legacy activation and reset tokens. Kept for rollback; Keycloak owns these flows now.</summary>
-public sealed class PasswordTokenRow
-{
-    public Guid Id { get; set; }
-    public Guid UserId { get; set; }
-    public string Purpose { get; set; } = string.Empty;
-    public byte[] TokenHash { get; set; } = [];
-    public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset ExpiresAt { get; set; }
-    public DateTimeOffset? ConsumedAt { get; set; }
-}
-
-/// <summary>Legacy sign-in throttle. Kept for rollback; Keycloak brute-force detection replaces it.</summary>
-public sealed class AuthThrottleRow
-{
-    public string Bucket { get; set; } = string.Empty;
-    public byte[] KeyHash { get; set; } = [];
-    public DateTimeOffset WindowStartedAt { get; set; }
-    public int Attempts { get; set; }
-    public DateTimeOffset? BlockedUntil { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>

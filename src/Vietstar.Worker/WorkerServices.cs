@@ -52,7 +52,7 @@ internal sealed partial class CleanupService(
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
-                    LogHousekeepingFailed(task.Name, DatabaseErrors.Postgres(error)?.SqlState, error.GetType().Name);
+                    LogHousekeepingFailed(error, task.Name, DatabaseErrors.Postgres(error)?.SqlState);
                 }
             }
         }
@@ -124,6 +124,6 @@ internal sealed partial class CleanupService(
     [LoggerMessage(Level = LogLevel.Information, Message = "housekeeping {Task} removed {Removed} rows")]
     private partial void LogHousekeeping(string task, long removed);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "housekeeping {Task} failed (sqlstate {SqlState}, {ErrorType})")]
-    private partial void LogHousekeepingFailed(string task, string? sqlState, string errorType);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "housekeeping {Task} failed (sqlstate {SqlState})")]
+    private partial void LogHousekeepingFailed(Exception error, string task, string? sqlState);
 }

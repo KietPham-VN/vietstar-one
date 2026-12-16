@@ -111,30 +111,6 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<SessionRow
     }
 }
 
-internal sealed class PasswordTokenConfiguration : IEntityTypeConfiguration<PasswordTokenRow>
-{
-    public void Configure(EntityTypeBuilder<PasswordTokenRow> builder)
-    {
-        builder.ToTable("identity_password_tokens");
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.HasAlternateKey(x => x.TokenHash).HasName("identity_password_tokens_token_hash_key");
-        builder.HasOne<UserRow>().WithMany().HasForeignKey(x => x.UserId).HasConstraintName("identity_password_tokens_user_id_fkey").OnDelete(DeleteBehavior.NoAction);
-        builder.HasIndex(x => x.ExpiresAt).HasDatabaseName("identity_password_tokens_expiry");
-        builder.HasIndex(x => x.UserId).HasDatabaseName("identity_password_tokens_user_live").HasFilter("(consumed_at IS NULL)");
-    }
-}
-
-internal sealed class AuthThrottleConfiguration : IEntityTypeConfiguration<AuthThrottleRow>
-{
-    public void Configure(EntityTypeBuilder<AuthThrottleRow> builder)
-    {
-        builder.ToTable("identity_auth_throttle");
-        builder.HasKey(x => new { x.Bucket, x.KeyHash });
-        builder.HasIndex(x => x.UpdatedAt).HasDatabaseName("identity_auth_throttle_updated");
-    }
-}
-
 internal sealed class ExternalIdentityConfiguration : IEntityTypeConfiguration<ExternalIdentityRow>
 {
     public void Configure(EntityTypeBuilder<ExternalIdentityRow> builder)
@@ -161,7 +137,7 @@ internal sealed class OidcSessionConfiguration : IEntityTypeConfiguration<OidcSe
         builder.Property(x => x.Issuer).UseCollation("C");
         builder.Property(x => x.Subject).UseCollation("C");
         builder.Property(x => x.IdpSessionId).UseCollation("C");
-        // Cascade: the legacy cleanup deletes ended sessions and must keep working after a rollback.
+        // Cascade: housekeeping deletes ended sessions together with their provider links.
         builder.HasOne<SessionRow>().WithOne().HasForeignKey<OidcSessionRow>(x => x.SessionId)
             .HasConstraintName("identity_oidc_sessions_session_id_fkey").OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => new { x.Issuer, x.IdpSessionId }).HasDatabaseName("identity_oidc_sessions_idp_session");

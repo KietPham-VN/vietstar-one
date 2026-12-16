@@ -56,7 +56,7 @@ internal sealed class BootstrapAdministratorHandler(DatabaseSession session, Ide
             await advisory.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         var role = await access.LockAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
-        if (await Administrators.CountAsync(session, role, cancellationToken).ConfigureAwait(false) > 0)
+        if (await IdentityAccess.CountAdministratorsAsync(session, role, cancellationToken).ConfigureAwait(false) > 0)
         {
             return new BootstrapOutcome(null);
         }
@@ -79,16 +79,6 @@ internal sealed class BootstrapAdministratorHandler(DatabaseSession session, Ide
 
 internal static class Administrators
 {
-    public static async Task<long> CountAsync(DatabaseSession session, Guid role, CancellationToken cancellationToken)
-    {
-        await using var count = session.Sql("""
-            SELECT count(DISTINCT u.id) FROM identity_users u
-            JOIN identity_role_assignments a ON a.user_id = u.id
-            WHERE a.role_id = $1 AND a.revoked_at IS NULL AND a.expires_at IS NULL AND a.scope_kind = 'global' AND u.status = 'active'
-            """).With(role);
-        return (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
-    }
-
     public static async Task AssignAsync(DatabaseSession session, Guid user, Guid role, CancellationToken cancellationToken)
     {
         await using var assign = session.Sql("""

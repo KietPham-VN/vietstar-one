@@ -1,12 +1,16 @@
-# Post-migration simplification plan (proposal)
+# Post-migration simplification plan
 
-**Status: proposal only. Nothing in this plan has been started.** Each batch needs the owner's explicit approval
+**Status: carried out; see the closure update below.** Originally a proposal. Each batch needs the owner's explicit approval
 before work begins, and Phase 06 stays paused until the owner decides. Finding IDs refer to
 `post-migration-findings.md`.
 
 **Update, 2026-12-15:** the owner started B1 to B4; each finding's status line in the register records the
-progress. [Proposals for the later batches](post-migration-later-proposals.md) work out B6 to B10 in detail and are
-not approved either.
+progress. [Proposals for the later batches](post-migration-later-proposals.md) work out B6 to B10 in detail.
+
+**Update, 2026-12-16 (closure):** B1 to B4 are merged. B5 to B11 were carried out on the owner's instruction
+(“Final Post-Migration Simplification: B5–B11”, with D5 decided as “EF Core first, raw SQL when necessary”)
+and stop here: no further refactoring cycle and no Phase 06. See [Outcome](#outcome-2026-12-16) below; every
+finding's status line in the register gives its outcome and evidence.
 
 ## Principles
 
@@ -172,6 +176,48 @@ files, not measurements of a finished change.
 - **Spike:** a session-cookie `AuthenticationHandler` that fills `HttpContext.User` from the session table. RPCs then declare their requirement through metadata or an interceptor instead of calling `CallerAuthenticator` by hand. Antiforgery stays custom only where gRPC-Web needs it. Data Protection key wrapping moves to certificates, with a documented rotation procedure.
 - **Decide after the spike.** Adopt only if it removes code and keeps every `test:security` case green.
 - **Effort:** L. **Risk:** high.
+
+## Outcome (2026-12-16)
+
+Findings after the remediation (`post-migration-findings.md`, one classification each): Fixed 25, Accepted trade-off 9,
+Blocked by owner decision 8, Deferred with justification 6, Verified false positive 0. Fixed counts merged pull
+requests and open ones verified locally; nothing is counted fixed on DEV, DEMO or in live credentials.
+
+| Batch | Pull request | State | Result |
+|---|---|---|---|
+| B1 | #22 | merged `3886dd5` | Sign-out revokes during a Keycloak outage; release builds checked in CI; tunnel token as a file |
+| B2 | #23 | merged `df2e428` | Operating documents true; later proposals written |
+| B3 | #24 | merged `f4fc714` | Audit-record rule, query and settle tests |
+| B4 | #25 | merged `e740039` | Dead code and unused pins removed |
+| B5 | #33 | draft, `main` merged in; **blocked on D1/D2** | Rust compatibility layer retired (SQLx history, password import, native sessions, deprecated RPCs, `modules/application`); migration `RetireRustCompatibility`; owner checklist in `cutover.md` |
+| B6 | #26 | merged `8314ce1` | Cancellation from the call, audited IdP revocation, one copy of the request helpers, logging, admission limits per instance, correlation id from trusted proxies only |
+| B7 | #29 | merged `ab1fbf7` | EF Core first: raw SQL call sites 134 to 104, the rest classified in `docs/architecture/persistence.md` |
+| B8 | #31 | open; e2e 39/39 on the candidate stack | `resource()` data loading, route guards, Signal Forms everywhere, global-scope-only forms, no import cycle; the screenshot review fixed icon buttons and a panel gap that were broken on `main` |
+| B9 | #28, #32, #34 | open (#28 CI green) | SMTP modes aligned and verified with Keycloak; one formatter (Oxfmt) and no Vite override; worker and admin without ASP.NET Core |
+| B10 | #30 | open | Shared backup helpers, digest pins, each image built once per pipeline |
+| Cloudflare | #27 | merged `2a18615` | Terraform never reads or stores the tunnel token |
+| B11 | none | deferred | See below |
+
+**B11 decision: deferred, with the evidence.** With the native path gone (B5), the custom authentication layer is
+the session cookie, CSRF for gRPC-Web and caller resolution: `CallerAuthenticator`, `WebSecurity`, the Identity
+session store, `AuthEndpoints` and `IdentityServer`, 1,227 lines, with 39 explicit `CallerAsync`/`Anonymous` calls. An
+ASP.NET Core authentication handler would replace only the cookie parsing and caller lookup (about 150 lines) and
+add a handler, an interceptor and per-RPC metadata, while the session table, PBAC, CSRF and the fail-closed rules
+stay. The saving is small against a high-risk change to the most security-sensitive code, so no spike was run.
+SEC-06 (Data Protection wrapping) stays an accepted, documented trade-off until the owner adds a certificate secret.
+
+**Merge order.** #26, #27 and #29 are merged. #28, #34 and #30 merge cleanly in any order; #33 only after D1/D2
+(`main` is merged into it in `56be6c5`, resolving its four conflicts with B6, which had renamed the helpers B5 edits). #31 before #32; #32 conflicts
+with #30 and #31 in `rules.ts`, `ci-pipeline.md` and the web README (mechanical). A local trial merge of all
+branches (`bf269e7`, not pushed), with those conflicts resolved, builds with no warnings and passes every .NET suite
+(324 tests), the web unit tests (180), `lint:web`, `verify:contracts`, `check:architecture` and `test:scripts`.
+
+**Size against the estimate** (authored production code, the audit's method; docs and configuration excluded):
+45,411 lines at the audit, 44,474 with every open pull request merged locally (−937, of which B5 −860). Tests went
+from 16,980 to 18,201 lines. The estimate above (−2,000 to −3,300 for B5–B10) was not reached: B8 added route
+guards and kept the multi-tab session guarantees, B7 replaced SQL with EF calls of similar length, and B10 traded
+duplicated scripts for tested shared helpers. Simplifications that would have cut lines by weakening correctness
+were rejected (see WEB-02, WEB-05, ARC-08).
 
 ## Suggested order and dependencies
 

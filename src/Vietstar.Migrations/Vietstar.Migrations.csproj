@@ -10,7 +10,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The legacy SQLx migrations, byte for byte: the baseline replays them and adoption verifies their checksums. -->
+    <!-- The legacy SQLx migrations, byte for byte: the baseline replays them on an empty database. -->
     <EmbeddedResource Include="Legacy/*.sql" LogicalName="legacy/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

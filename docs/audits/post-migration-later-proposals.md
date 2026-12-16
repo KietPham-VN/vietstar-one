@@ -1,6 +1,6 @@
 # Post-migration audit: proposals for the later batches
 
-**Status: proposals only. Nothing here is approved or implemented.** Each area waits for the owner to approve its batch and, where named, an owner decision (D1–D7 in [the simplification plan](post-migration-simplification-plan.md)). The stack stays frozen: none of the proposals introduces a framework, an ORM, an authentication provider, a UI library, a state-management library or a build system.
+**Status: carried out on 2026-12-16 (see [Outcome](#outcome-2026-12-16)); originally proposals only.** Each area waits for the owner to approve its batch and, where named, an owner decision (D1–D7 in [the simplification plan](post-migration-simplification-plan.md)). The stack stays frozen: none of the proposals introduces a framework, an ORM, an authentication provider, a UI library, a state-management library or a build system.
 
 Baseline: `main` at `e2d9353`, read-only, 2026-12-15. The proposals refine batches B6 to B10 of the simplification plan. The findings they cite are in [the findings register](post-migration-findings.md).
 
@@ -19,6 +19,20 @@ Markers: **[V]** means verified in the code during this review, with file:line. 
 | 7 | Backup scripts | Per-environment orchestration, age sealing, restore drills | 3 Garage inventory copies, 4 psql helpers | One `lib/` module (PowerShell 7 dot-sourcing) | 40–90 | Medium | B10 |
 | 8 | Formatters | One formatter with today's style | Vite+ override (root `package.json:19-28`), second config | Prettier (both projects) or Oxfmt standalone | 40–60 + one dependency | Medium | D4 |
 | 9 | CI image builds | Grype scan + SBOM per image, change-aware rules | Second build of each image in web-e2e | BuildKit `gha` cache, one build job, image artifact | ≈0 (time, not lines) | Low | B1 (REL-01) |
+
+## Outcome (2026-12-16)
+
+| # | Area | Pull request | Result against the proposal |
+|---|---|---|---|
+| 1 | EF Core vs raw SQL | #29 (B7) | Done as “EF Core first” (D5): raw SQL call sites 134 to 104; CRUD 23 to 8 and projections 22 to 11 move to EF; the rest is classified in `docs/architecture/persistence.md`. Lines: production +271/−268, so no line saving, but one data-access style for ordinary work. |
+| 2 | Query cache | #31 (B8) | Done: `resource()` plus `linkedSignal`, cursor stack; 665 to 424 lines; the response cache is gone, every listed guarantee kept and tested. |
+| 3 | Session | #31 (B8) | Partly: `session-lifetime` merged, one `endLocalSession()`; the folder grew to 714 lines because route guards and the current-user load moved in. The cross-tab guarantees stay. |
+| 4 | Form patterns | #31 (B8) | Done: Signal Forms for every submitted form; filters keep `[ngModel]`. |
+| 5 | NG-ZORRO vs `vs-*` | #31 (B8) | Partly: shell and dashboard buttons are `nz-button`. NG-ZORRO 22.2.1's select, menu and drawer have no ARIA roles, so the native select and CDK menu and drawer stay (accessibility). |
+| 6 | Request dispatch | #26 (B6) | Done except the helper: one `ClientInfo` builder, one cookie reader, one receipt cleanup, `Execution` removed. No “send as actor” wrapper (it would only hide Mediator). |
+| 7 | Backup scripts | #30 (B10) | Done: `lib/backup.ps1` and `lib/postgres.ps1` with 11 new tests; scripts −70 lines net. |
+| 8 | Formatters | #32 (B9) | Done: standalone Oxfmt for the app and the Keycloak theme, Vite+ override and Prettier removed. |
+| 9 | CI image builds | #30 (B10) | Done: one `images` job, artifacts to web-e2e, 6 to 3 builds per full pipeline. Wall time not yet measured (GitHub Actions billing stopped jobs). |
 
 ## Corrections to the audit found during this review
 

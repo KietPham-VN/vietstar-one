@@ -27,7 +27,7 @@ task infra:smoke
 
 Run the commands from the repository root in a shell with the mise tools on `PATH`. If you use mise without shell activation, invoke the tasks with `mise exec -- task ...`. Tasks that need a tool check for it and name the `mise` step that installs it.
 
-`task verify` runs the CI gates locally, in the CI order: the .NET build with warnings as errors, `dotnet format` and the tests that need no database (`verify:dotnet`), the NuGet vulnerability audit (`verify:deps`, `bun scripts/ci/nuget-audit.ts`), Buf lint/build/generate with a check that the generated clients are unchanged (`verify:contracts`), the web format check, lint and type checks (`task lint:web`: `vp fmt --check`, ESLint, `tsc`), unit tests and build (`verify:web`), the Keycloak theme tests and build (`verify:theme`), and Terraform fmt/validate (`verify:infra`). The PostgreSQL suites (`task test:integration`, `task test:security`), `task test:e2e` and the infrastructure lifecycle checks need the running stack and stay separate.
+`task verify` runs the CI gates locally, in the CI order: the .NET build with warnings as errors, `dotnet format` and the tests that need no database (`verify:dotnet`), the NuGet vulnerability audit (`verify:deps`, `bun scripts/ci/nuget-audit.ts`), Buf lint/build/generate with a check that the generated clients are unchanged (`verify:contracts`), the web format check, lint and type checks (`task lint:web`: `oxfmt --check`, ESLint, `tsc`), unit tests and build (`verify:web`), the Keycloak theme tests and build (`verify:theme`), and Terraform fmt/validate (`verify:infra`). The PostgreSQL suites (`task test:integration`, `task test:security`), `task test:e2e` and the infrastructure lifecycle checks need the running stack and stay separate.
 
 The environment lives under `infra/terraform/environments/local`. Set any machine-specific overrides in an ignored `local.auto.tfvars.json` in that directory. See `local.tfvars.example` for supported switches. The following example chooses a named Docker Desktop context and moves PostgreSQL to another loopback port. Keep overrides consistent for the life of the Terraform state.
 
@@ -105,7 +105,7 @@ Check the printed target, especially when other projects run PostgreSQL on nearb
 
 ### Migrations
 
-The schema changes only through forward-only EF Core migrations in `src/Vietstar.Migrations`, applied by the release migration command `vietstar-admin migrate`, never at application start-up. A database that the Rust release migrated is adopted once its 11 SQLx migrations (kept for reference in `src/Vietstar.Migrations/Legacy`) are all recorded with the checksums of those files.
+The schema changes only through forward-only EF Core migrations in `src/Vietstar.Migrations`, applied by the release migration command `vietstar-admin migrate`, never at application start-up. On an empty database the first migration, `LegacyBaseline`, replays the 11 SQL files of the retired Rust release (`src/Vietstar.Migrations/Legacy`). A database that only the Rust release migrated is refused: migrate it first with a release from before `RetireRustCompatibility`, or recreate it.
 
 ```powershell
 task db:migrate:info

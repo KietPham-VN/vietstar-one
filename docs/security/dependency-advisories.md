@@ -40,9 +40,9 @@ There are no NuGet exceptions (no `NuGetAuditSuppress` entry).
 The Rust code was removed from the repository. Its `cargo deny` exceptions for
 the unmaintained `chrono` (RUSTSEC-2026-0543) and `humantime`
 (RUSTSEC-2026-0542) crates are documented at
-`213da57:docs/security/dependency-advisories.md`. DEMO no longer runs the Rust
-image; they matter again only if the owner rolls DEMO back to it
-([cutover](../deployment/cutover.md#rollback)).
+`213da57:docs/security/dependency-advisories.md`. The Rust image is no longer
+deployable: the Rust compatibility layer was retired
+([cutover](../deployment/cutover.md#retiring-the-rust-compatibility-layer)).
 
 ## Procedure
 

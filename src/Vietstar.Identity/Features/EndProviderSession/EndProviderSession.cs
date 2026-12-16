@@ -1,8 +1,11 @@
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Persistence;
 using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Domain;
 using Vietstar.Identity.Features.CompleteOidcLogin;
+using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
@@ -38,10 +41,9 @@ internal sealed class EndProviderSessionHandler(DatabaseSession session, AuditLo
 {
     public async ValueTask<LogoutTokenOutcome> Handle(EndProviderSession command, CancellationToken cancellationToken)
     {
-        await using (var purge = session.Sql("DELETE FROM identity_logout_tokens WHERE expires_at < clock_timestamp()"))
-        {
-            await purge.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await session.Db<IdentityDbContext>().Set<LogoutTokenRow>()
+            .Where(t => t.ExpiresAt < PostgresFunctions.ClockTimestamp())
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         await using (var remember = session.Sql("""
             INSERT INTO identity_logout_tokens (issuer, token_id, expires_at, received_at) VALUES ($1, $2, $3, clock_timestamp())
             ON CONFLICT DO NOTHING

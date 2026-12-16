@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "semi": false,
+  "printWidth": 140,
+  "sortPackageJson": false,
+  "ignorePatterns": ["src/kc.gen.ts", "src/email/**", "docs/screenshots/**", "public/keycloakify-dev-resources/**", "bun.lock", "*.md"]
+}

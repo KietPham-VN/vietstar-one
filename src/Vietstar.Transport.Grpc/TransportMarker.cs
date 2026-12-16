@@ -18,7 +18,7 @@ public sealed class TransportFeature(TransportKind kind)
 /// Runs before gRPC-Web translation on every gRPC path: classifies the request as gRPC-Web
 /// (<c>application/grpc-web*</c>) or native (<c>application/grpc[+codec|;params]</c>), answers anything else with
 /// HTTP 415, and refuses native gRPC carrying browser headers (Origin, cross-context Sec-Fetch-Site), which only
-/// a forged or relayed browser request would send to the transport that accepts bearer tokens.
+/// a forged or relayed browser request would send; browsers must use gRPC-Web.
 /// </summary>
 public sealed class TransportMarkerMiddleware(RequestDelegate next)
 {

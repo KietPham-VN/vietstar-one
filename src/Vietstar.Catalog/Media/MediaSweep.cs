@@ -206,7 +206,7 @@ public sealed partial class MediaSweepService(MediaSweep sweep, ILogger<MediaSwe
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    LogFailed(logger, error.GetType().Name, (error as VietstarException)?.Code.Wire());
+                    LogFailed(logger, error, (error as VietstarException)?.Code.Wire());
                 }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
@@ -220,6 +220,6 @@ public sealed partial class MediaSweepService(MediaSweep sweep, ILogger<MediaSwe
         Message = "catalog media sweep finished: scanned {Scanned}, deleted {Deleted}, expired intents {ExpiredIntents}, limited {Limited}, skipped {Skipped}")]
     private static partial void LogFinished(ILogger logger, int scanned, int deleted, long expiredIntents, bool limited, bool skipped);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "catalog media sweep failed ({ErrorType}, {Code})")]
-    private static partial void LogFailed(ILogger logger, string errorType, string? code);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "catalog media sweep failed ({Code})")]
+    private static partial void LogFailed(ILogger logger, Exception error, string? code);
 }

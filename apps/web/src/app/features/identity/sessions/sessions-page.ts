@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
-import { LucideGlobe, LucideLogOut, LucideMonitorSmartphone, LucideSquareTerminal } from '@lucide/angular'
+import { LucideGlobe, LucideLogOut, LucideMonitorSmartphone } from '@lucide/angular'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { type Session, SessionKind, SessionService } from '@vietstar/api-client/identity/sessions'
 import { NzButtonModule } from 'ng-zorro-antd/button'
@@ -19,8 +19,6 @@ function sessionKindLabel(kind: SessionKind) {
   switch (kind) {
     case SessionKind.BROWSER:
       return 'Trình duyệt' as const
-    case SessionKind.NATIVE:
-      return 'Ứng dụng / API' as const
     default:
       return 'Không xác định' as const
   }
@@ -38,7 +36,6 @@ function deviceLabel(session: Session): string {
     LucideGlobe,
     LucideLogOut,
     LucideMonitorSmartphone,
-    LucideSquareTerminal,
     NzButtonModule,
     NzTableModule,
     NzTagModule,
@@ -75,11 +72,7 @@ function deviceLabel(session: Session): string {
                     <td>
                       <div class="flex items-center gap-3">
                         <span class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-surface-subtle text-muted">
-                          @if (session.kind === native) {
-                            <svg lucideSquareTerminal class="size-4" [strokeWidth]="1.75" aria-hidden="true"></svg>
-                          } @else {
-                            <svg lucideGlobe class="size-4" [strokeWidth]="1.75" aria-hidden="true"></svg>
-                          }
+                          <svg lucideGlobe class="size-4" [strokeWidth]="1.75" aria-hidden="true"></svg>
                         </span>
                         <div class="min-w-0">
                           <div class="flex flex-wrap items-center gap-2">
@@ -153,7 +146,6 @@ function deviceLabel(session: Session): string {
 export class SessionsPage {
   private readonly auth = inject(AuthFlow)
   private readonly notify = inject(NzMessageService)
-  protected readonly native = SessionKind.NATIVE
   protected readonly kindLabel = sessionKindLabel
   protected readonly device = deviceLabel
   protected readonly sessions = injectQuery(() => ({ method: SessionService.method.listSessions, input: {} }))

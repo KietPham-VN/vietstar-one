@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Vietstar.Application;
 using Vietstar.Identity.Features.CompleteOidcLogin;
-using Vietstar.Identity.Sessions;
 using Vietstar.SharedKernel;
 using Vietstar.Transport.Grpc;
 
@@ -49,7 +48,7 @@ internal sealed partial class OidcCallback(
             context.Principal?.FindFirst("sid")?.Value,
             protector.Protect(new ProviderTokens(response.RefreshToken, response.IdToken)),
             clock.UtcNow.AddSeconds(Math.Clamp(expiresIn, 1, 86_400)),
-            ClientOf(http));
+            web.Client(http));
         OidcLoginResult result;
         try
         {
@@ -87,13 +86,6 @@ internal sealed partial class OidcCallback(
         context.Response.Redirect(FailedPage);
         context.HandleResponse();
         return Task.CompletedTask;
-    }
-
-    private ClientInfo ClientOf(HttpContext http)
-    {
-        var address = web.ClientAddress(http.Connection.RemoteIpAddress, http.Request.Headers["x-forwarded-for"].OfType<string>());
-        var agent = new string(http.Request.Headers.UserAgent.ToString().Where(static c => !char.IsControl(c)).Take(256).ToArray());
-        return new ClientInfo(agent, address);
     }
 
     private static void Redirect(TokenValidatedContext context, string target)

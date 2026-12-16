@@ -15,7 +15,10 @@ record was created, and no Quick Tunnel is used.
   - a proxied CNAME to `<tunnel id>.cfargotunnel.com`;
   - optionally, a Cloudflare Access application that admits only listed
     e-mail addresses;
-  - the output `tunnel_token`, which is sensitive.
+  - the output `tunnel_id` (an identifier, not a credential).
+
+  The root never reads the connector token, so neither its state nor its
+  outputs hold it (see [Token handling](#token-handling)).
 
   The API token comes only from `CLOUDFLARE_API_TOKEN`.
 - **`infra/terraform/modules/cloudflared`**, used by the DEMO root only when
@@ -55,27 +58,55 @@ record was created, and no Quick Tunnel is used.
    terraform -chdir=infra/terraform/environments/cloudflare-tunnel plan -var enabled=true ...
    ```
 
-   Then put the token into the DEMO secrets file as `cloudflare_tunnel_token`
-   and run `task demo:up`; never pass the token on a command line.
+   Then fetch the connector token for the `tunnel_id` output from Cloudflare
+   and store it as `cloudflare_tunnel_token` (see [Token handling](#token-handling)),
+   and run `task demo:up`. Never pass the token on a command line.
 
-## Remaining token exposure (not yet remediated)
+## Token handling
 
-Audit finding SEC-03 is only partly closed. The DEMO root and the connector no
-longer see the token, but the tunnel root still does:
+Audit finding SEC-03. The connector token is a credential: anyone holding it
+can run a connector for the tunnel. It reaches only the connector:
 
-- `environments/cloudflare-tunnel` reads the token through the
-  `cloudflare_zero_trust_tunnel_cloudflared_token` data source and returns it
-  as the `tunnel_token` output. Terraform keeps both, in plain text, in that
-  root's state; `sensitive = true` hides it only from plan and apply output.
-- The root has no backend, so `terraform apply` would write that state to
-  `infra/terraform/environments/cloudflare-tunnel/terraform.tfstate` inside the
-  checkout. `*.tfstate*` is git-ignored and Graphify-ignored, but the file is
-  not owner-only and is not under the state directory the other roots use.
-- The tunnel has never been applied: no such state exists today.
+- **Not through Terraform.** The tunnel root creates the tunnel with
+  `config_src = "cloudflare"` and no `tunnel_secret`, and it has no token data
+  source or output: `sensitive = true` would hide a value from plan output but
+  still store it in plain text in the state, so the root does not read it at
+  all. Its state holds identifiers only.
+- **From Cloudflare to the secret store.** The owner fetches the token with
+  `cloudflared tunnel token <tunnel_id>` or from the dashboard (Networks →
+  Tunnels → the tunnel → install command) and stores it as
+  `cloudflare_tunnel_token` without echoing it: through standard input or an
+  owner-only file, never as a command-line argument
+  ([secrets management](../security/secrets-management.md)).
+- **Into the connector as a file.** `task demo:up` writes it to the owner-only
+  `cloudflared/tunnel_token` file, mounted read-only at
+  `/run/secrets/tunnel_token` (`TUNNEL_TOKEN_FILE`). The DEMO root's variables
+  and state never hold it.
 
-Before enabling the tunnel, the owner decides how to close this, for example:
-keep the root's state under the owner-only state directory (a `-state` path
-or backend like the other roots), stop exporting the token as an output and
-copy it from the Cloudflare dashboard instead, and decide whether the token
-belongs in Doppler. It is not in `infra/config/secrets.json` today, so
-`task secrets:*` does not manage it.
+Doppler (`stg`, DEMO) is the intended source, like the other managed DEMO
+credentials. Adding `cloudflare_tunnel_token` to Doppler and to
+`infra/config/secrets.json` (so `task secrets:sync` writes it) is an owner
+decision. Until then the owner puts it into the DEMO secrets file by hand.
+
+After the first apply, confirm that the state holds no secret. This prints a
+boolean only:
+
+```powershell
+terraform -chdir=infra/terraform/environments/cloudflare-tunnel show -json |
+  jq '[.values.root_module.resources[] | select(.type == "cloudflare_zero_trust_tunnel_cloudflared") | .values.tunnel_secret] | all(. == null)'
+```
+
+**Exposure today.** The tunnel was never applied: no tunnel, token or state
+exists, in any checkout or backup, so nothing needs rotating. A state written
+by the earlier version of this root (before this change) would have held the
+token; there is none.
+
+**Rotation**, if a token is ever exposed (owner-approved):
+
+1. Rotate the tunnel's secret at Cloudflare (dashboard, or the tunnels API).
+   This invalidates every token issued before it, so running connectors stop.
+2. Fetch the new token as above and replace `cloudflare_tunnel_token` in the
+   secret store.
+3. Run `task demo:up`, so the connector gets the new file, and check that the
+   tunnel is healthy.
+4. Delete any file or backup that held the old token.

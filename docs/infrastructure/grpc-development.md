@@ -62,8 +62,9 @@ task grpc:ui
 `VIETSTAR_GRPC_TARGET` applies to all `grpc:*` tasks. The dashboard listener
 stays on IPv4 loopback. Use the supplied plaintext commands with local
 development servers. Stop gRPCui with Ctrl+C when finished. Keep the dashboard
-off public interfaces and use only disposable development credentials when a
-test requires authenticated metadata.
+off public interfaces. Native gRPC accepts anonymous calls only (it refuses
+any `Authorization` header or session cookie); call authenticated RPCs
+through gRPC-Web with a browser session, as the web client does.
 
 Direct server startup leaves reflection disabled. `task dev:server` enables
 it through `VIETSTAR_GRPC_REFLECTION=1`; reflection requires a loopback gRPC

@@ -10,6 +10,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     {
         IdentityModel.Configure(modelBuilder);
         SnakeCaseNames.Apply(modelBuilder);
+        PostgresFunctions.Register(modelBuilder);
     }
 }
 

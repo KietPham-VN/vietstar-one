@@ -1,11 +1,13 @@
+using System.Linq.Expressions;
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Database.Pipeline;
-using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
+using Vietstar.Identity.Persistence;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Views;
@@ -47,31 +49,17 @@ internal static class IdentityViews
         WHERE r.deleted_at IS NULL
         """;
 
-    private const string AssignmentSelect = """
-        SELECT a.id, a.user_id, a.role_id, r.name, a.scope_kind, a.scope_type, a.scope_id, a.granted_at, a.expires_at
-        FROM identity_role_assignments a
-        JOIN identity_roles r ON r.id = a.role_id
-        WHERE a.revoked_at IS NULL
-        """;
-
-    private const string GrantSelect = """
-        SELECT id, user_id, permission_code, scope_kind, scope_type, scope_id, granted_at, expires_at
-        FROM identity_permission_grants
-        WHERE revoked_at IS NULL
-        """;
-
     public static UserView ReadUser(NpgsqlDataReader reader, int offset = 0) => new(
         reader.GetGuid(offset), reader.GetString(offset + 1), reader.GetString(offset + 2), reader.GetString(offset + 3),
         UserStatuses.Require(reader.GetString(offset + 4)), reader.GetInt64(offset + 5),
         reader.GetFieldValue<DateTimeOffset>(offset + 6), reader.GetFieldValue<DateTimeOffset>(offset + 7));
 
-    public static async Task<UserView?> LoadUserAsync(DatabaseSession session, Guid id, CancellationToken cancellationToken)
-    {
-        await using var command = session.Sql($"SELECT {UserColumns} FROM identity_users WHERE id = $1");
-        command.Parameters.AddWithValue(id);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadUser(reader) : null;
-    }
+    public static Task<UserView?> LoadUserAsync(DatabaseSession session, Guid id, CancellationToken cancellationToken) =>
+        session.Db<IdentityDbContext>().Set<UserRow>().AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => new UserView(
+                u.Id, u.Username, u.Email, u.DisplayName, UserStatuses.Require(u.Status), u.Version, u.CreatedAt, u.UpdatedAt))
+            .FirstOrDefaultAsync(cancellationToken);
 
     public static async Task<UserView> RequireUserAsync(DatabaseSession session, Guid id, CancellationToken cancellationToken) =>
         await LoadUserAsync(session, id, cancellationToken).ConfigureAwait(false) ?? throw new VietstarException(ErrorCode.Internal);
@@ -85,6 +73,8 @@ internal static class IdentityViews
     public static Task<List<RoleView>> ListRolesAsync(DatabaseSession session, CancellationToken cancellationToken) =>
         ReadRolesAsync(session, RoleSelect + " GROUP BY r.id ORDER BY r.system_key IS NULL, lower(r.name), r.id LIMIT 500", null, cancellationToken);
 
+    // SQL, not LINQ: the EF model maps system_key as a required alternate key while the column is nullable (NULL for
+    // custom roles), so EF would fold "system_key IS NULL" to a constant. The model cannot change without a migration.
     private static async Task<List<RoleView>> ReadRolesAsync(DatabaseSession session, string sql, Guid? id, CancellationToken cancellationToken)
     {
         await using var command = session.Sql(sql);
@@ -107,57 +97,48 @@ internal static class IdentityViews
     public static IReadOnlyList<PermissionEntry> CodesOf(RoleView role) =>
         role.PermissionCodes.Select(Permissions.Parse).OfType<PermissionEntry>().ToList();
 
-    public static async Task<AssignmentView?> LoadAssignmentAsync(DatabaseSession session, Guid id, CancellationToken cancellationToken)
-    {
-        var rows = await ReadAssignmentsAsync(session, AssignmentSelect + " AND a.id = $1", id, cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? null : rows[0];
-    }
+    public static async Task<AssignmentView?> LoadAssignmentAsync(DatabaseSession session, Guid id, CancellationToken cancellationToken) =>
+        (await ReadAssignmentsAsync(session, a => a.Id == id, 1, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
 
     public static Task<List<AssignmentView>> ListAssignmentsAsync(DatabaseSession session, Guid user, CancellationToken cancellationToken) =>
-        ReadAssignmentsAsync(session, AssignmentSelect + " AND a.user_id = $1 ORDER BY a.granted_at, a.id LIMIT 500", user, cancellationToken);
+        ReadAssignmentsAsync(session, a => a.UserId == user, 500, cancellationToken);
 
-    private static async Task<List<AssignmentView>> ReadAssignmentsAsync(DatabaseSession session, string sql, Guid id, CancellationToken cancellationToken)
+    /// <summary>Live assignments with their role's name, oldest first.</summary>
+    private static async Task<List<AssignmentView>> ReadAssignmentsAsync(
+        DatabaseSession session, Expression<Func<RoleAssignmentRow, bool>> filter, int limit, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql(sql);
-        command.Parameters.AddWithValue(id);
-        var rows = new List<AssignmentView>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            rows.Add(new AssignmentView(
-                reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3),
-                ScopeAt(reader, 4), reader.GetFieldValue<DateTimeOffset>(7), IdentityAccess.NullableTime(reader, 8)));
-        }
-        return rows;
+        var db = session.Db<IdentityDbContext>();
+        var rows = await db.Set<RoleAssignmentRow>().AsNoTracking()
+            .Where(filter).Where(a => a.RevokedAt == null)
+            .Join(db.Set<RoleRow>(), a => a.RoleId, r => r.Id, (a, r) => new { Assignment = a, RoleName = r.Name })
+            .OrderBy(x => x.Assignment.GrantedAt).ThenBy(x => x.Assignment.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.ConvertAll(x => new AssignmentView(
+            x.Assignment.Id, x.Assignment.UserId, x.Assignment.RoleId, x.RoleName, ScopeOf(x.Assignment), x.Assignment.GrantedAt,
+            x.Assignment.ExpiresAt));
     }
 
-    public static async Task<GrantView?> LoadGrantAsync(DatabaseSession session, Guid id, CancellationToken cancellationToken)
-    {
-        var rows = await ReadGrantsAsync(session, GrantSelect + " AND id = $1", id, cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? null : rows[0];
-    }
+    public static async Task<GrantView?> LoadGrantAsync(DatabaseSession session, Guid id, CancellationToken cancellationToken) =>
+        (await ReadGrantsAsync(session, g => g.Id == id, 1, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
 
     public static Task<List<GrantView>> ListGrantsAsync(DatabaseSession session, Guid user, CancellationToken cancellationToken) =>
-        ReadGrantsAsync(session, GrantSelect + " AND user_id = $1 ORDER BY permission_code COLLATE \"C\", granted_at, id LIMIT 500", user, cancellationToken);
+        ReadGrantsAsync(session, g => g.UserId == user, 500, cancellationToken);
 
-    private static async Task<List<GrantView>> ReadGrantsAsync(DatabaseSession session, string sql, Guid id, CancellationToken cancellationToken)
+    /// <summary>Live direct grants, by code (byte order), then oldest first.</summary>
+    private static async Task<List<GrantView>> ReadGrantsAsync(
+        DatabaseSession session, Expression<Func<PermissionGrantRow, bool>> filter, int limit, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql(sql);
-        command.Parameters.AddWithValue(id);
-        var rows = new List<GrantView>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            rows.Add(new GrantView(
-                reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), ScopeAt(reader, 3),
-                reader.GetFieldValue<DateTimeOffset>(6), IdentityAccess.NullableTime(reader, 7)));
-        }
-        return rows;
+        var rows = await session.Db<IdentityDbContext>().Set<PermissionGrantRow>().AsNoTracking()
+            .Where(filter).Where(g => g.RevokedAt == null)
+            .OrderBy(g => EF.Functions.Collate(g.PermissionCode, "C")).ThenBy(g => g.GrantedAt).ThenBy(g => g.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.ConvertAll(g => new GrantView(g.Id, g.UserId, g.PermissionCode, ScopeOf(g), g.GrantedAt, g.ExpiresAt));
     }
 
-    private static AccessScope ScopeAt(NpgsqlDataReader reader, int offset) =>
-        Scopes.FromDb(reader.GetString(offset), IdentityAccess.NullableString(reader, offset + 1), IdentityAccess.NullableGuid(reader, offset + 2))
-        ?? throw new VietstarException(ErrorCode.Internal);
+    private static AccessScope ScopeOf(ScopedGrantRow row) =>
+        Scopes.FromDb(row.ScopeKind, row.ScopeType, row.ScopeId) ?? throw new VietstarException(ErrorCode.Internal);
 
     /// <summary>Adds a positional parameter with an explicit type, so null values bind correctly.</summary>
     public static NpgsqlCommand With(this NpgsqlCommand command, object? value, NpgsqlDbType type)
