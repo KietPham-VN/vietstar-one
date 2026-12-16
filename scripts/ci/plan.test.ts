@@ -54,6 +54,7 @@ describe('classification', () => {
     ['.github/workflows/release.yml', 'workflows'],
     ['scripts/fitness/size.ts', 'architecture'],
     ['.dockerignore', 'container'],
+    ['LICENSE', 'docs'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
   })
