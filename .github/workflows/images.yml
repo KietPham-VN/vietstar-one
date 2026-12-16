@@ -25,6 +25,9 @@ jobs:
       # The release's build: BuildKit reading the release's layer cache (never
       # writing it). A cached layer that only works with a warm cache mount then
       # fails here, as it would in the release, instead of after the merge.
+      # The backend image is built without it, here and in the release: its
+      # publish layer never hits and its 575 MB restore layer takes longer to
+      # download than the restore takes (docs/audits, finding F-02).
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Exported straight to a tar archive instead of `load: true`, so the
       # runner holds no second copy in Docker's image store. The keycloak image
@@ -39,7 +42,7 @@ jobs:
           provenance: false
           tags: vietstar-${{ matrix.image }}:local-ci
           outputs: type=docker,dest=${{ runner.temp }}/vietstar-${{ matrix.image }}.tar
-          cache-from: type=gha,scope=release-${{ matrix.image }}
+          cache-from: ${{ matrix.image != 'backend' && format('type=gha,scope=release-{0}', matrix.image) || '' }}
       # The layers are compressed already; a day is enough for one run.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
