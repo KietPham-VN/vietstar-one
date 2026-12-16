@@ -46,5 +46,7 @@
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
+    <!-- Microsoft.Testing.Platform code coverage (the dotnet test coverage option); every test project references it in Directory.Build.targets. -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 </Project>

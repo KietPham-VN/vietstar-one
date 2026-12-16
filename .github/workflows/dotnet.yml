@@ -1,6 +1,7 @@
 # The .NET backend (src/, tests/): build with analyzers as errors and locked
 # restore, whitespace format check, unit, architecture, PostgreSQL integration
-# and Keycloak security tests. The backend image is built, scanned and
+# and Keycloak security tests with code coverage (merged into the job summary
+# and the coverage-dotnet artifact). The backend image is built, scanned and
 # inventoried by the images and image-scan jobs. Called by ci.yml when the
 # change detection plans the dotnet job; it never needs Doppler or real
 # credentials.
@@ -38,7 +39,7 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: dotnet
+          install_args: dotnet bun
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - name: Restore NuGet packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -52,10 +53,28 @@ jobs:
       - name: Unit, architecture and PostgreSQL integration tests
         env:
           VIETSTAR_TEST_DATABASE_URL: postgres://postgres:dotnet-ci-${{ github.run_id }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        # Code coverage (tests/coverage.config.xml) is collected in the same run: one Cobertura file per project.
         run: |
           for project in tests/Vietstar.*.Tests/*.csproj; do
             case "$project" in */Vietstar.TestSupport/*) continue ;; esac
             echo "::group::$project"
-            dotnet test --project "$project" -c Release --no-build || exit 1
+            name=${project##*/}
+            dotnet test --project "$project" -c Release --no-build \
+              --coverage --coverage-settings tests/coverage.config.xml --coverage-output-format cobertura \
+              --results-directory artifacts/coverage/dotnet/projects --coverage-output "${name%.csproj}.cobertura.xml" || exit 1
             echo "::endgroup::"
           done
+      # Merged per assembly (line, branch and method coverage) with the pinned ReportGenerator local tool.
+      # Reported only: no coverage threshold fails the job.
+      - name: Coverage report
+        run: |
+          dotnet tool restore
+          dotnet tool run reportgenerator -reports:"artifacts/coverage/dotnet/projects/*.cobertura.xml" \
+            -targetdir:artifacts/coverage/dotnet/report -reporttypes:"Cobertura;HtmlInline;JsonSummary"
+          bun scripts/ci/coverage.ts dotnet artifacts/coverage/dotnet/report/Summary.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-dotnet
+          path: artifacts/coverage/dotnet/
+          retention-days: 14
+          if-no-files-found: error

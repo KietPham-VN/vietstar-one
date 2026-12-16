@@ -1,6 +1,7 @@
 # The Angular 22 and NG-ZORRO frontend (apps/web): format check, lint
 # (type-aware, template accessibility, import boundaries), type checks, unit
-# and component tests, the production SSR build with the bundle budget, the
+# and component tests with code coverage (job summary and the coverage-web
+# artifact), the production SSR build with the bundle budget, the
 # SSR smoke test. The web image is built, scanned and inventoried by the images
 # and image-scan jobs. Called by ci.yml when the change detection plans the web
 # job.
@@ -35,7 +36,17 @@ jobs:
         working-directory: .
       - run: bun run lint
       - run: bun run typecheck
-      - run: bun run test
+      # One test run with Vitest V8 coverage (apps/web/angular.json); reported only, no threshold.
+      - run: bun run test:coverage
+      - name: Coverage summary
+        run: bun scripts/ci/coverage.ts web apps/web/coverage/web/coverage-summary.json
+        working-directory: .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-web
+          path: apps/web/coverage/web/
+          retention-days: 14
+          if-no-files-found: error
       - run: bun run build --configuration production
       - run: bun run check:bundle
       - run: bun run smoke:ssr

@@ -87,7 +87,11 @@ for (const project of projects) {
 
 // Central versions. With transitive pinning, a version no project references
 // may still pin a transitive package: the lock files record it as CentralTransitive.
-const manifests = tracked.filter((f) => /^(src|tests)\/[^/]+\/[^/]+\.csproj$/.test(f)).map(read).join('\n')
+// Directory.Build.targets adds the references every test project shares (code coverage).
+const manifests = tracked
+  .filter((f) => /^(src|tests)\/[^/]+\/[^/]+\.csproj$/.test(f) || f === 'Directory.Build.targets')
+  .map(read)
+  .join('\n')
 const locks = tracked.filter((f) => /^(src|tests)\/[^/]+\/packages\.lock\.json$/.test(f)).map(read)
 for (const [, name] of read('Directory.Packages.props').matchAll(/<PackageVersion Include="([^"]+)"/g)) {
   const referenced = manifests.includes(`<PackageReference Include="${name}"`)

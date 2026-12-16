@@ -9,4 +9,9 @@ afterEach(() => {
   // Shared between tabs in a browser; between tests here.
   clearSessionActivity()
   closeSessionChannel()
+  // The runner shares one jsdom between test files (Angular's Vitest runner defaults to isolate: false), so what a
+  // test leaves in storage reaches the next file: a pending sign-in from the login page tests sent a later staff
+  // page test to that sign-in's target.
+  sessionStorage.clear()
+  localStorage.clear()
 })
