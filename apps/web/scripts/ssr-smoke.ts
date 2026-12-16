@@ -142,7 +142,7 @@ try {
       policy,
     )
     check(`${path} CSP has no unsafe script source`, scriptSrc.startsWith("'self'") && !/unsafe-(inline|eval)/.test(scriptSrc), scriptSrc)
-    const inline = [...doc.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(
+    const inline = [...doc.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)].filter(
       ([, attributes = '', body = '']) => !/\bsrc\s*=|application\/(ld\+)?json/i.test(attributes) && body.trim() !== '',
     )
     const hashed = inline.every(([, , body = '']) =>
