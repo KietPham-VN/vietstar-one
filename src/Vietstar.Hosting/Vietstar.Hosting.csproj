@@ -3,7 +3,7 @@
     <Description>Shared host plumbing: environment settings (NAME / NAME_FILE), logging and start-up validation.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
     <ProjectReference Include="../Vietstar.Database/Vietstar.Database.csproj" />
   </ItemGroup>
   <ItemGroup>
