@@ -35,7 +35,7 @@ Deleted files are classified by their old path.
 | ci | `.github/workflows/ci.yml` and the workflows it calls, `scripts/ci/**` | all |
 | workflows | other `.github/workflows/**` (release) | workflows, architecture |
 | docs | `docs/**`, any `*.md` | docs |
-| database | `src/Vietstar.Migrations/**` | architecture, dotnet, images, image-scan, web-e2e, infrastructure |
+| database | `src/Vietstar.Migrations/**` | architecture, dotnet, images, image-scan, web-e2e, blue-green, infrastructure |
 | dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, images, image-scan, web-e2e |
 | keycloak-theme | `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, images, image-scan, web-e2e |
 | design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, images, image-scan, web-e2e |
@@ -47,7 +47,8 @@ Deleted files are classified by their old path.
 | toolchain | `mise.toml`, `Taskfile.yml`, `infra/tasks/**`, `.gitattributes` | all |
 | test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, images, image-scan, web-e2e |
 | identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, images, image-scan, web-e2e |
-| candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, images, image-scan, web-e2e |
+| demo-deployment | `infra/scripts/demo.ps1`, `infra/scripts/demo/**`, `infra/terraform/environments/demo/**`, the rehearsal and its probes in `infra/scripts/tests/` | architecture, infrastructure, windows-scripts, images, image-scan, blue-green |
+| candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, images, image-scan, web-e2e, blue-green |
 | operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts |
 | infrastructure | other `infra/**` (Caddy) | architecture, infrastructure |
 | container | `.dockerignore` (deny-all fallback) | architecture |
@@ -76,11 +77,15 @@ runs checks outside its own directory:
 - **Migrations → three places.** The EF Core migrations live in
   `src/Vietstar.Migrations` and run in the PostgreSQL integration tests
   (`dotnet`) and through `vietstar-admin migrate` (`web-e2e`). The backup
-  restore check (`infrastructure`) applies them with `task db:migrate`.
+  restore check (`infrastructure`) applies them with `task db:migrate`, and
+  the blue-green rehearsal (`blue-green`) plans them with `migrate-plan`.
 - **Realm → identity tests and browser suite.** `infra/keycloak/realm` is
   imported by the Keycloak used in the identity tests and by the candidate.
 - **Candidate stack → browser suite.** `web-e2e` provisions the stack with
   `candidate.ps1`, the shared script library and Terraform modules.
+- **DEMO deploy path → blue-green rehearsal.** `blue-green` deploys and rolls
+  back a disposable DEMO instance with `demo.ps1`, the DEMO root, the shared
+  modules and the edge template, on this commit's images.
 - **.NET tests stay in `dotnet`.** They are not part of any image, so a
   test-only change does not run the browser suite.
 - **Garage configuration and image pins → browser suite.** `web-e2e` starts
@@ -105,7 +110,8 @@ runs checks outside its own directory:
 | `images` | `images.yml`: builds the backend, web and Keycloak images of this commit once, in parallel, with the release's build (Buildx reading the release's `gha` layer cache, never writing it; the Keycloak image builds the theme JAR). Each image is exported to a tar archive, not loaded, and passed on as a one-day workflow artifact; nothing is pushed |
 | `image-scan` | `image-scan.yml`: loads each image and scans it with Grype (fixable high and critical; critical only for Keycloak, as in the release) and writes its SPDX SBOM as an artifact. It runs beside `web-e2e`, not before it |
 | `web-e2e` | `web-e2e.yml`: loads the images the `images` job built (`candidate.ps1 build -Prebuilt` records them instead of building), starts the candidate stack (server, worker, web, Keycloak, PostgreSQL, Garage, Mailpit, Caddy) with state and synthetic secrets under `$RUNNER_TEMP`, applies the migrations with the release migration command, bootstraps `e2e.admin` with a random password (masked, passed on standard input), and runs Playwright with axe (WCAG 2.1 AA) in the fixed light appearance (`scripts/ci/e2e.sh`). Keycloak requires a password update at first sign-in; `auth.setup.ts` sets the same password. On failure it prints the service logs and keeps screenshots and `error-context.md` only, never traces |
-| `infrastructure` | Terraform, script tests, proxy chain, provisioning, backup and restore, drift |
+| `blue-green` | `blue-green.yml`: loads the images the `images` job built, labels a copy as a second release, and runs `infra/scripts/tests/blue-green-rehearsal.ps1` on a disposable DEMO instance under `$RUNNER_TEMP` (`scripts/ci/blue-green.sh`): a deploy that fails validation, one that fails while live and rolls back automatically, a successful deploy, an instant rollback and cleanup, while a load probe and a signed-in session must see no failure ([Blue-green deployment](../deployment/blue-green.md)) |
+| `infrastructure` | Terraform, script tests, proxy chain and blue-green edge, provisioning, backup and restore, drift |
 | `windows-scripts` | Script parsing and tests on Windows (billed at 2×) |
 | `CI status` | Aggregate verdict |
 
