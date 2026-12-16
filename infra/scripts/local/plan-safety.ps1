@@ -62,10 +62,12 @@ function Test-SameVolumeMounts($Before, $After) {
 
 # Refuses any plan that deletes or replaces a volume or the network, and returns
 # the other deleting changes (container replacements) for the caller to judge.
+# An image replacement passes: it holds no data and keep_locally leaves the old
+# image on disk, so a new image pin (or PostgreSQL major) does not block DEV.
 function Assert-PlanSafety($Plan, [string] $AllowedReplacement) {
     $deleting = @()
     foreach ($change in Get-ResourceChanges $Plan) {
-        if ('delete' -notin $change.change.actions) { continue }
+        if ('delete' -notin $change.change.actions -or $change.type -eq 'docker_image') { continue }
         if ($change.type -in @('docker_volume', 'docker_network')) {
             throw "The plan would $(Get-ChangeKind $change) $($change.address). The wrapper never removes the persistent volumes or the network; inspect the configuration and Docker state first."
         }
@@ -77,7 +79,7 @@ function Assert-PlanSafety($Plan, [string] $AllowedReplacement) {
     if ($target.Count -ne 1 -or -not (Test-Replacement $target[0])) {
         throw "The plan does not replace $AllowedReplacement."
     }
-    $others = @(Get-ResourceChanges $Plan | Where-Object address -CNE $AllowedReplacement)
+    $others = @(Get-ResourceChanges $Plan | Where-Object { $_.address -cne $AllowedReplacement -and $_.type -ne 'docker_image' })
     if ($others.Count) {
         throw "The plan also changes $(@($others.address) -join ', '). Reconcile those first; infra:replace changes one container only."
     }
