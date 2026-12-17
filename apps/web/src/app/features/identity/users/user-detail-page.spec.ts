@@ -201,7 +201,7 @@ describe('user detail page (characterization)', () => {
   it('shows effective permissions on the effective tab', async () => {
     const { app } = await backend('/admin/users/u-2?tab=effective')
     await findBy(app, () => {
-      expect(hasText(tableByCaption(app.root, 'Quyền hiệu lực'), 'catalog.products.read')).toBe(true)
+      expect(hasText(tableByCaption(app.root, 'Quyền hiệu lực'), 'Xem sản phẩm, kể cả bản nháp và đã lưu trữ')).toBe(true)
     })
   })
 })

@@ -81,10 +81,10 @@ async function backend(path: string, initial: Role[] = []) {
 describe('role editor (characterization)', () => {
   it('creates a role with trimmed details, sorted permissions and an idempotency key', async () => {
     const { app, sent } = await backend('/admin/roles/new')
-    await findBy(app, () => checkboxNamed(app.root, 'catalog.products.update'))
+    await findBy(app, () => checkboxNamed(app.root, 'Sửa thông tin sản phẩm'))
     await type(app, fieldByLabel(app.root, /^Tên/), '  Biên tập viên  ')
-    await click(app, checkboxNamed(app.root, 'identity.users.read'))
-    await click(app, checkboxNamed(app.root, 'catalog.products.update'))
+    await click(app, checkboxNamed(app.root, 'Xem tài khoản người dùng'))
+    await click(app, checkboxNamed(app.root, 'Sửa thông tin sản phẩm'))
     expect(hasText(app.root, 'Đã chọn 2/3 quyền')).toBe(true)
 
     await click(app, byText(app.root, 'button', 'Tạo vai trò'))
@@ -104,20 +104,20 @@ describe('role editor (characterization)', () => {
 
   it('selects a whole permission group at once', async () => {
     const { app } = await backend('/admin/roles/new')
-    await findBy(app, () => checkboxNamed(app.root, 'catalog.products.read'))
-    const row = byText(app.root, 'code', 'catalog.products').closest('tr')
+    await findBy(app, () => checkboxNamed(app.root, 'Xem sản phẩm, kể cả bản nháp và đã lưu trữ'))
+    const row = byText(app.root, 'p', 'Sản phẩm (website)').closest('tr')
     if (!row) throw new Error('no catalog.products row')
     await click(app, checkboxNamed(row, /^Chọn tất cả quyền của nhóm /))
-    expect(checkboxNamed(app.root, 'catalog.products.read').checked).toBe(true)
-    expect(checkboxNamed(app.root, 'catalog.products.update').checked).toBe(true)
-    expect(checkboxNamed(app.root, 'identity.users.read').checked).toBe(false)
+    expect(checkboxNamed(app.root, 'Xem sản phẩm, kể cả bản nháp và đã lưu trữ').checked).toBe(true)
+    expect(checkboxNamed(app.root, 'Sửa thông tin sản phẩm').checked).toBe(true)
+    expect(checkboxNamed(app.root, 'Xem tài khoản người dùng').checked).toBe(false)
   })
 
   it('saves a custom role with its expected version', async () => {
     const { app, sent } = await backend('/admin/roles/r-1', [role('r-1', 'Kho', false, ['catalog.products.read'])])
     const description = await findBy(app, () => fieldByLabel(app.root, 'Mô tả'))
     await type(app, description, 'Quản lý kho')
-    await click(app, await findBy(app, () => checkboxNamed(app.root, 'catalog.products.update')))
+    await click(app, await findBy(app, () => checkboxNamed(app.root, 'Sửa thông tin sản phẩm')))
     await click(app, byText(app.root, 'button', 'Lưu'))
     await findBy(app, () => {
       expect(hasText(document.body, 'Đã lưu vai trò.')).toBe(true)
@@ -139,7 +139,7 @@ describe('role editor (characterization)', () => {
       expect(hasText(app.root, 'Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa.')).toBe(true)
     })
     expect(fieldByLabel(app.root, /^Tên/).hasAttribute('readonly')).toBe(true)
-    expect((await findBy(app, () => checkboxNamed(app.root, 'identity.users.read'))).disabled).toBe(true)
+    expect((await findBy(app, () => checkboxNamed(app.root, 'Xem tài khoản người dùng'))).disabled).toBe(true)
     expect(allByText(app.root, 'button', 'Lưu')).toHaveLength(0)
     expect(allByText(app.root, 'button', 'Xóa')).toHaveLength(0)
   })

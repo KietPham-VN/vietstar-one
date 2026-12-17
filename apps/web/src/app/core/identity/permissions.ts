@@ -26,6 +26,36 @@ export const P = {
 
 export type PermissionCode = (typeof P)[keyof typeof P]
 
+/** What each permission allows, in Vietnamese. The code stays the value sent to the server. */
+const PERMISSION_LABELS: Readonly<Record<PermissionCode, string>> = {
+  [P.usersRead]: 'Xem tài khoản người dùng',
+  [P.usersCreate]: 'Tạo tài khoản người dùng',
+  [P.usersUpdate]: 'Sửa hồ sơ và email người dùng',
+  [P.usersDisable]: 'Vô hiệu hóa và kích hoạt lại tài khoản',
+  [P.rolesRead]: 'Xem vai trò và việc gán vai trò',
+  [P.rolesCreate]: 'Tạo vai trò',
+  [P.rolesUpdate]: 'Sửa vai trò và quyền của vai trò',
+  [P.rolesDelete]: 'Xóa vai trò chưa được gán',
+  [P.rolesAssign]: 'Gán và gỡ vai trò của người dùng',
+  [P.permissionsRead]: 'Xem danh mục quyền và quyền đã cấp',
+  [P.permissionsGrant]: 'Cấp quyền trực tiếp cho người dùng',
+  [P.permissionsRevoke]: 'Thu hồi quyền cấp trực tiếp',
+  [P.sessionsRevoke]: 'Đăng xuất phiên của người dùng khác',
+  [P.auditRead]: 'Xem nhật ký bảo mật',
+  [P.productsRead]: 'Xem sản phẩm, kể cả bản nháp và đã lưu trữ',
+  [P.productsCreate]: 'Tạo sản phẩm',
+  [P.productsUpdate]: 'Sửa thông tin sản phẩm',
+  [P.productsPublish]: 'Đăng và gỡ sản phẩm khỏi website',
+  [P.productsArchive]: 'Lưu trữ và khôi phục sản phẩm',
+  [P.photosManage]: 'Quản lý ảnh sản phẩm',
+  [P.siteUpdate]: 'Sửa thông tin liên hệ trên website',
+}
+
+/** The Vietnamese name of a permission; a code the application does not know is shown as is. */
+export function permissionLabel(code: string): string {
+  return Object.hasOwn(PERMISSION_LABELS, code) ? PERMISSION_LABELS[code as PermissionCode] : code
+}
+
 /**
  * UX-only check: the server enforces authorization on every call. A permission
  * counts as held when any effective grant has the code with a global scope.

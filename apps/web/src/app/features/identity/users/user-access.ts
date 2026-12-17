@@ -9,7 +9,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { timestampFromLocalInput } from '../../../core/format/format'
 import { requiredError } from '../../../core/format/validation'
-import { P } from '../../../core/identity/permissions'
+import { P, permissionLabel } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
@@ -125,14 +125,14 @@ export class AssignRoleForm extends GrantForm {
         <vs-form-field label="Quyền" for="grant-code" [required]="true" [error]="choiceError()">
           <select
             id="grant-code"
-            class="vs-native-select w-full font-mono"
+            class="vs-native-select w-full"
             [formField]="model.choice"
             [attr.aria-invalid]="!!choiceError()"
             [attr.aria-describedby]="describedBy('grant-code', choiceError())"
           >
             <option value="">Chọn quyền</option>
             @for (permission of catalog.data()?.permissions ?? []; track permission.code) {
-              <option [value]="permission.code">{{ permission.code }}</option>
+              <option [value]="permission.code">{{ permissionLabel(permission.code) }}</option>
             }
           </select>
         </vs-form-field>
@@ -148,6 +148,7 @@ export class GrantPermissionForm extends GrantForm {
   private readonly refresh = injectRefreshAccess()
   protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
   protected readonly grant = injectMutation(PermissionService.method.grantPermission)
+  protected readonly permissionLabel = permissionLabel
 
   protected optionsLoading(): boolean {
     return this.catalog.isPending()
@@ -273,7 +274,7 @@ export class GrantPermissionForm extends GrantForm {
               <tbody>
                 @for (grant of direct.data; track grant.id) {
                   <tr>
-                    <td><code class="font-mono text-mono-sm">{{ grant.code }}</code></td>
+                    <td>{{ permissionLabel(grant.code) }}</td>
                     <td><vs-scope-label [scope]="grant.scope" /></td>
                     <td><vs-date-time [value]="grant.grantedAt" /></td>
                     <td><vs-expiry [value]="grant.expiresAt" /></td>
@@ -309,7 +310,7 @@ export class GrantPermissionForm extends GrantForm {
     <vs-confirm-dialog
       [open]="revoking.isOpen()"
       title="Thu hồi quyền?"
-      [description]="'Quyền ' + (revoking.target()?.code ?? '') + ' sẽ bị thu hồi khỏi người dùng.'"
+      [description]="'Quyền “' + permissionLabel(revoking.target()?.code ?? '') + '” sẽ bị thu hồi khỏi người dùng.'"
       confirmLabel="Thu hồi"
       [destructive]="true"
       [pending]="revoke.isPending()"
@@ -326,6 +327,7 @@ export class UserAccess {
   protected readonly canAssign = computed(() => this.current.can(P.rolesAssign))
   protected readonly canRevoke = computed(() => this.current.can(P.permissionsRevoke))
   protected readonly canGrant = computed(() => this.current.can(P.permissionsGrant))
+  protected readonly permissionLabel = permissionLabel
   protected readonly assignments = injectQuery(() => ({ method: RoleService.method.listRoleAssignments, input: { userId: this.userId() } }))
   protected readonly grants = injectQuery(() => ({
     method: PermissionService.method.listPermissionGrants,

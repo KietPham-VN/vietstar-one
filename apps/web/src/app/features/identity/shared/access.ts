@@ -9,6 +9,7 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { grantSourceLabel, scopeKindLabel } from '../../../core/identity/labels'
+import { permissionLabel } from '../../../core/identity/permissions'
 import { QueryClient } from '../../../core/query/query-client'
 import { Expiry } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
@@ -87,7 +88,7 @@ export class SourceBadge {
         <tbody>
           @for (permission of table.data; track $index) {
             <tr>
-              <td><code class="font-mono text-mono-sm">{{ permission.code }}</code></td>
+              <td>{{ permissionLabel(permission.code) }}</td>
               <td><vs-source-badge [source]="permission.source" [name]="permission.sourceName" /></td>
               <td><vs-scope-label [scope]="permission.scope" /></td>
               <td><vs-expiry [value]="permission.expiresAt" /></td>
@@ -103,6 +104,7 @@ export class EffectivePermissionsTable {
   readonly permissions = input.required<readonly EffectivePermission[]>()
   readonly emptyText = input.required<string>()
   readonly label = input('Quyền hiệu lực')
+  protected readonly permissionLabel = permissionLabel
 }
 
 /** Optional expiry of an assignment or grant, as a `datetime-local` value. */
