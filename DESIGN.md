@@ -165,8 +165,8 @@ the contact details staff entered. The links stay on one row and never wrap or
 scroll; below 1024 px they move into a panel under the bar, opened by a menu
 button (`aria-expanded`, closed by `Escape` or choosing a link).
 
-- On the home page, the header and introductory banner share the logo's `storefront-brand-surface`
-  background with light text and focus outlines. The home page uses one heading
+- The header uses the logo's `storefront-brand-surface` background with light text and focus
+  outlines on every website page; the home page's introductory banner continues it. The home page uses one heading
   and a split introduction with the owner's showroom photograph of an espresso
   machine and grinder, above a plain list of what Vietstar sells. It includes
   the six existing category links, four photograph cards for the product lines

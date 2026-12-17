@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, type ElementRef, inject, input, signal, viewChild } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, type ElementRef, inject, signal, viewChild } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { filter } from 'rxjs'
@@ -22,20 +22,12 @@ const NAV = [
   host: { class: 'block', '(keydown.escape)': 'closeMenu(true)' },
   styles: `
     .site-header {
-      --header-text: var(--foreground);
-      --header-muted: var(--muted);
-      --header-underline: var(--primary);
-      --header-focus: var(--ring);
-      --header-hover: var(--surface-subtle);
-    }
-    .site-header--home {
       --header-text: var(--on-primary);
       --header-muted: var(--primary-container);
       --header-underline: var(--on-primary);
       --header-focus: var(--on-primary);
       --header-hover: var(--primary-hover);
       background: var(--storefront-brand-surface);
-      border-color: transparent;
     }
     .site-nav-link {
       color: var(--header-muted);
@@ -62,7 +54,7 @@ const NAV = [
     }
   `,
   template: `
-    <header class="site-header block border-b border-border bg-surface" [class.site-header--home]="home()">
+    <header class="site-header block">
       <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 px-4 lg:grid lg:h-site-bar lg:grid-cols-[1fr_auto_1fr] lg:gap-x-6">
         <a
           routerLink="/"
@@ -124,7 +116,6 @@ const NAV = [
   `,
 })
 export class SiteHeader {
-  readonly home = input(false)
   protected readonly nav = NAV
   protected readonly staffHome = STAFF_HOME
   protected readonly open = signal(false)
@@ -151,7 +142,7 @@ export class SiteHeader {
       class="sr-only z-50 rounded-sm bg-surface px-3 py-2 text-label-lg text-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:outline-2 focus:outline-ring"
       >Chuyển đến nội dung chính</a
     >
-    <vs-site-header [home]="home()" />
+    <vs-site-header />
     <main id="main" tabindex="-1" class="w-full flex-1 focus:outline-none">
       <div [class]="home() ? '' : 'mx-auto w-full max-w-6xl px-4 py-8'">
         <router-outlet />
