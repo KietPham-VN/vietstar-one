@@ -53,7 +53,7 @@ const PERMISSION_LABELS: Readonly<Record<PermissionCode, string>> = {
 
 /** The Vietnamese name of a permission; a code the application does not know is shown as is. */
 export function permissionLabel(code: string): string {
-  return (PERMISSION_LABELS as Readonly<Record<string, string>>)[code] ?? code
+  return Object.hasOwn(PERMISSION_LABELS, code) ? PERMISSION_LABELS[code as PermissionCode] : code
 }
 
 /**
