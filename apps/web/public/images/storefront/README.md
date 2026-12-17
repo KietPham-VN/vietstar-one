@@ -1,11 +1,14 @@
 # Storefront photography
 
-Original illustrative lifestyle photographs generated with OpenAI image generation on 2026-12-17 for the public homepage:
+Photographs supplied by the owner on 2026-12-17 for the public homepage, cropped and converted to WebP (640 px and up to 1200 px wide):
 
-- `espresso-studio.webp`: unbranded professional espresso equipment in a forest green studio.
-- `espresso-machine.webp`: isolated commercial espresso machine with a few coffee beans for the homepage introduction.
-- `coffee-counter.webp`: illustrative compact takeaway coffee counter; not a photograph of a Vietstar location.
+- `showroom-machine.webp`: espresso machine and grinder in the Vietstar showroom, for the homepage introduction.
+- `machine-grinder.webp`: espresso machine and grinder set on a counter.
+- `barista-accessories.webp`: knock box, tamper mat, measuring cup and other barista tools.
+- `cleaning-tools.webp`: group head brush, cleaning powder and blind filter.
+- `vita-coffee.webp`: Vita roasted coffee bags on roasted beans.
+- `takeaway-cart.webp`: the Vietstar takeaway coffee cart.
 
-Each photograph has 640 px and 1200 px WebP variants. The isolated espresso machine preserves transparency. The photographs contain no brand marks or embedded copy. Their alt text identifies them as illustrations, and actual published product photographs come from the catalog media service.
+The photographs are not catalog media: published product photographs come from the catalog media service.
 
 `vietstar-coffee-logo.png` is the logo supplied by the owner for the website header.

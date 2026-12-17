@@ -38,7 +38,7 @@ test('storefront composition and navigation stay usable at every target width', 
       await page.locator('img[fetchpriority="high"]').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0),
     ).toBe(true)
     expect(await page.locator('vs-product-shelf').first().locator('vs-product-card').count()).toBeLessThanOrEqual(4)
-    const counter = page.locator('img[src="/images/storefront/coffee-counter.webp"]')
+    const counter = page.locator('img[src="/images/storefront/takeaway-cart.webp"]')
     await counter.scrollIntoViewIfNeeded()
     await expect.poll(() => counter.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
     await page.evaluate(() => {

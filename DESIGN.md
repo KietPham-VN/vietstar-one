@@ -167,9 +167,13 @@ button (`aria-expanded`, closed by `Escape` or choosing a link).
 
 - On the home page, the header and introductory banner share the logo's `storefront-brand-surface`
   background with light text and focus outlines. The home page uses one heading
-  and a split introduction with an isolated espresso machine photograph. It includes
-  the six existing category links, two published-product shelves,
-  an illustrative coffee-counter banner, factual shopping guidance and a contact
+  and a split introduction with the owner's showroom photograph of an espresso
+  machine and grinder, above a plain list of what Vietstar sells. It includes
+  the six existing category links, four photograph cards for the product lines
+  (machines and grinders, barista accessories, cleaning tools, Vita coffee), two
+  published-product shelves, the takeaway coffee cart, factual shopping guidance
+  and a contact CTA on the brand surface. A product line without a catalog
+  category links to the contact page instead of an invented category.
   CTA. Section headings use `headline-md`; product cards stay shared with the
   catalog. Backgrounds may span the viewport; content stays aligned to `site-max`.
   Content containers grow with viewport width from `site-max` up to `content-max`
@@ -181,8 +185,9 @@ button (`aria-expanded`, closed by `Escape` or choosing a link).
   and height, respectively. Two columns start at 768 px in landscape; portrait
   and narrower screens stack text and photograph with natural content height.
   Typography retains the reading scale instead of shrinking with the viewport.
-  Lifestyle images are identified as illustrations and never replace catalog
-  photographs. Do not add ingredient categories, testimonials, counters or
+  Homepage photographs are the owner's own (`apps/web/public/images/storefront`),
+  described by what they show, and never replace catalog photographs. Do not
+  add ingredient categories, testimonials, counters or
   business claims without actual data. The footer uses configured contact details.
 - Product cards and pages show only data staff entered: photographs at 4:3
   on `surface-subtle`, category and condition, brand and model, the price in
