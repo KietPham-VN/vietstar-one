@@ -15,7 +15,7 @@ import { hasCode } from '../../../core/errors'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
-import { P } from '../../../core/identity/permissions'
+import { P, permissionLabel } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
@@ -125,7 +125,7 @@ interface RoleValues {
             @if (role(); as role) {
               <div class="flex flex-wrap gap-1.5">
                 @for (code of role.permissionCodes; track code) {
-                  <nz-tag class="font-mono">{{ code }}</nz-tag>
+                  <nz-tag>{{ permissionLabel(code) }}</nz-tag>
                 }
               </div>
             }
@@ -176,6 +176,7 @@ export class RoleForm {
   private readonly notify = inject(NzMessageService)
   private readonly idempotency = new IdempotencyKey()
   protected readonly describedBy = describedBy
+  protected readonly permissionLabel = permissionLabel
   protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
   protected readonly create = injectMutation(RoleService.method.createRole)
   protected readonly update = injectMutation(RoleService.method.updateRole)

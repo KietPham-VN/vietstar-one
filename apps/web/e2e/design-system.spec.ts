@@ -99,7 +99,7 @@ for (const theme of THEMES) {
       await check(page, `${theme}-user-detail-access`)
       await page.getByRole('tab', { name: 'Kiểm tra quyền hiệu lực (PBAC)' }).click()
       await expect(page.getByRole('table', { name: 'Quyền hiệu lực' })).toBeVisible()
-      await page.getByLabel('Mã quyền cần kiểm tra').selectOption('identity.users.read')
+      await page.getByLabel('Quyền cần kiểm tra').selectOption('identity.users.read')
       await check(page, `${theme}-user-detail-effective`)
 
       await page.goto('/admin/roles')

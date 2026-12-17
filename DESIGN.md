@@ -84,7 +84,7 @@ and the light color-scheme metadata in `apps/web/src/index.html` define the appe
 ## Typography
 
 Be Vietnam Pro (Vietnamese subset) for interface text; Source Code Pro for
-technical identifiers (permission keys, IDs, usernames, IP addresses, request
+technical identifiers (IDs, usernames, IP addresses, request
 IDs). Numbers, dates and counts use `tabular-nums`.
 
 | Utility | Size / line height | Weight |
@@ -224,7 +224,9 @@ button (`aria-expanded`, closed by `Escape` or choosing a link).
   not implement. Future business modules (machines, repair, inventory, sales,
   warranty, POS) are not shown as navigation or features until they exist.
 - Authorization in the UI is a convenience only; the server enforces every
-  permission. The effective-permission inspector shows the key (mono), source
+  permission. Screens name a permission in Vietnamese (`permissionLabel` in
+  `core/identity/permissions.ts`); its code is only the value sent to the server, and
+  a code the application does not know is shown as is. The effective-permission inspector shows the permission, source
   (`Vai trò` / `Cấp trực tiếp`), scope, expiry and the resulting decision
   (`Cho phép` / `Từ chối`).
 

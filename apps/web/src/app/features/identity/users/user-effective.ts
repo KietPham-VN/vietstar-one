@@ -5,6 +5,7 @@ import { type EffectivePermission, ScopeKind } from '@vietstar/api-client/identi
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { permissionLabel } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
 import { Expiry } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
@@ -20,18 +21,18 @@ import { EffectivePermissionsTable, ScopeLabel, SourceBadge } from '../shared/ac
     <vs-panel title="Kiểm tra một quyền" description="Kết quả tính từ quyền hiệu lực do máy chủ trả về, với phạm vi toàn hệ thống.">
       <div class="space-y-4 p-4">
         <div class="space-y-1.5">
-          <label for="inspect-code" class="block text-label-lg text-foreground">Mã quyền cần kiểm tra</label>
-          <select id="inspect-code" class="vs-native-select w-full font-mono" [ngModel]="code()" (ngModelChange)="code.set($event)">
+          <label for="inspect-code" class="block text-label-lg text-foreground">Quyền cần kiểm tra</label>
+          <select id="inspect-code" class="vs-native-select w-full" [ngModel]="code()" (ngModelChange)="code.set($event)">
             <option value="">Chọn quyền…</option>
             @for (c of codes(); track c) {
-              <option [value]="c">{{ c }}</option>
+              <option [value]="c">{{ permissionLabel(c) }}</option>
             }
           </select>
         </div>
         @if (code()) {
           <div aria-live="polite" class="space-y-3 rounded-sm border border-border p-3">
             <div class="flex items-center justify-between gap-2">
-              <code class="font-mono text-mono-sm">{{ code() }}</code>
+              <span class="text-label-lg text-foreground">{{ permissionLabel(code()) }}</span>
               @if (allowed()) {
                 <nz-tag nzColor="success"><svg lucideCircleCheck class="inline size-3.5" aria-hidden="true"></svg> Cho phép</nz-tag>
               } @else {
@@ -62,6 +63,7 @@ export class PermissionInspector {
   readonly permissions = input.required<readonly EffectivePermission[]>()
   protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
   protected readonly code = signal('')
+  protected readonly permissionLabel = permissionLabel
   protected readonly codes = computed(() => {
     const catalog = this.catalog.data()
     return catalog ? catalog.permissions.map((p) => p.code) : [...new Set(this.permissions().map((p) => p.code))].sort()
@@ -79,13 +81,12 @@ export class PermissionInspector {
   template: `
     <vs-panel title="Quyền hiệu lực" description="Tổng hợp quyền từ các vai trò và quyền cấp trực tiếp còn hiệu lực.">
       <div vsActions class="w-64">
-        <label for="effective-filter" class="sr-only">Lọc theo mã quyền</label>
+        <label for="effective-filter" class="sr-only">Lọc theo tên quyền</label>
         <input
           nz-input
           id="effective-filter"
           type="search"
-          class="font-mono"
-          placeholder="Lọc theo mã quyền"
+          placeholder="Lọc theo tên quyền"
           [ngModel]="filter()"
           (ngModelChange)="filter.set($event)"
         />
@@ -115,6 +116,8 @@ export class UserEffective {
   protected readonly permissions = computed(() => this.effective.data()?.permissions ?? [])
   protected readonly filtered = computed(() => {
     const needle = this.needle()
-    return needle ? this.permissions().filter((p) => p.code.toLowerCase().includes(needle)) : this.permissions()
+    return needle
+      ? this.permissions().filter((p) => permissionLabel(p.code).toLowerCase().includes(needle) || p.code.toLowerCase().includes(needle))
+      : this.permissions()
   })
 }
