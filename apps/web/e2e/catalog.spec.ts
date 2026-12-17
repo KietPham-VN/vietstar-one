@@ -237,8 +237,8 @@ test('changing a live product needs the permission to publish', async ({ browser
   const roleName = uniqueUsername('e2e-writer')
   await page.goto('/admin/roles/new')
   await page.getByLabel('Tên', { exact: true }).fill(roleName)
-  await page.getByLabel(/catalog\.products\.read/).check()
-  await page.getByLabel(/catalog\.products\.update/).check()
+  await page.getByLabel('Xem sản phẩm, kể cả bản nháp và đã lưu trữ', { exact: true }).check()
+  await page.getByLabel('Sửa thông tin sản phẩm', { exact: true }).check()
   await page.getByRole('button', { name: 'Tạo vai trò' }).click()
   // Wait for the role to exist: /admin/roles/new itself must not satisfy this,
   // or navigating on would abort the create request.

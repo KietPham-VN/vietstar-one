@@ -5,7 +5,7 @@ test('assigning a role grants access and removing it revokes access on the next 
   const roleName = uniqueUsername('e2e-role')
   await page.goto('/admin/roles/new')
   await page.getByLabel('Tên', { exact: true }).fill(roleName)
-  await page.getByLabel(/identity\.users\.read/).check()
+  await page.getByLabel('Xem tài khoản người dùng', { exact: true }).check()
   await page.getByRole('button', { name: 'Tạo vai trò' }).click()
   // Wait for the role to exist: /admin/roles/new itself must not satisfy this,
   // or navigating on would abort the create request.
