@@ -58,6 +58,7 @@ export class NoPhoto {}
           <span class="text-body-sm text-muted">{{ brandModel() }}</span>
         }
         <span class="mt-auto pt-2 text-label-lg text-foreground tabular-nums">{{ price() }}</span>
+        <span class="pt-2 text-label-lg text-primary">Xem chi tiết</span>
       </span>
     </a>
   `,

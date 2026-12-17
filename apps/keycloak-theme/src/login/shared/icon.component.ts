@@ -5,6 +5,10 @@ type Rect = { x: string; y: string; width: string; height: string; rx: string }
 
 /** Lucide icon geometry (ISC license, lucide.dev), the icon set of the Vietstar One application. */
 const icons = {
+  house: [
+    ['path', { d: 'm3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z' }],
+    ['path', { d: 'M9 21v-9h6v9' }],
+  ],
   'key-round': [
     [
       'path',

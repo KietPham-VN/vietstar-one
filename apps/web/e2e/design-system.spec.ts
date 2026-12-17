@@ -37,8 +37,8 @@ for (const theme of THEMES) {
     test('public website', { tag: '@website' }, async ({ page }) => {
       await applyTheme(page, theme)
       await page.goto('/')
-      await expect(page.getByRole('heading', { level: 1, name: 'Thiết bị pha chế cà phê cho quán và doanh nghiệp' })).toBeVisible()
-      await expect(page.getByRole('heading', { level: 2, name: 'Sản phẩm mới cập nhật' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Máy pha cà phê cho quán và doanh nghiệp' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: 'Thiết bị cà phê nổi bật' })).toBeVisible()
       await check(page, `${theme}-site-home`)
 
       await page.goto('/products')

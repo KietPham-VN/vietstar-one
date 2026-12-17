@@ -107,27 +107,25 @@ body {
   min-width: 0;
   align-items: center;
   gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  color: var(--foreground);
+  text-decoration: none;
+  transition:
+    color var(--motion-duration-state) var(--motion-ease-state),
+    background-color var(--motion-duration-state) var(--motion-ease-state);
 }
 
-.vs-brand__tile {
-  display: flex;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  background: var(--primary);
-  color: var(--on-primary);
-  font-family: var(--font-mono);
-  font-size: var(--text-label-md);
-  font-weight: var(--text-label-md--font-weight);
-  line-height: var(--text-label-md--line-height);
+.vs-brand:focus-visible {
+  background: var(--primary-container);
+  color: var(--primary);
 }
 
-.vs-brand__text {
-  min-width: 0;
-  line-height: 1.25;
+@media (hover: hover) {
+  .vs-brand:hover {
+    background: var(--primary-container);
+    color: var(--primary);
+  }
 }
 
 .vs-brand__name {
@@ -135,17 +133,7 @@ body {
   font-size: var(--text-headline-sm);
   font-weight: var(--text-headline-sm--font-weight);
   line-height: var(--text-headline-sm--line-height);
-  color: var(--foreground);
-}
-
-.vs-brand__tagline {
-  display: block;
-  font-size: var(--text-label-sm);
-  font-weight: var(--text-label-sm--font-weight);
-  line-height: var(--text-label-sm--line-height);
-  letter-spacing: var(--text-label-sm--letter-spacing);
-  text-transform: uppercase;
-  color: var(--muted);
+  color: inherit;
 }
 
 .vs-main {

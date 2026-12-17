@@ -1,0 +1,57 @@
+/* Public reading scale, sourced from the shared tokens. Staff screens retain their compact scale. */
+.vs-storefront {
+  --storefront-content-width: clamp(var(--size-site-max), 84vw, var(--size-content-max));
+  --container-6xl: var(--storefront-content-width);
+  --text-headline-lg: var(--text-reading-headline-lg);
+  --text-headline-lg--line-height: var(--text-reading-headline-lg--line-height);
+  --text-headline-md: var(--text-reading-headline-md);
+  --text-headline-md--line-height: var(--text-reading-headline-md--line-height);
+  --text-headline-sm: var(--text-reading-headline-sm);
+  --text-headline-sm--line-height: var(--text-reading-headline-sm--line-height);
+  --text-body-md: var(--text-reading-body-md);
+  --text-body-md--line-height: var(--text-reading-body-md--line-height);
+  --text-body-sm: var(--text-reading-body-sm);
+  --text-body-sm--line-height: var(--text-reading-body-sm--line-height);
+  --text-label-lg: var(--text-reading-label-lg);
+  --text-label-lg--line-height: var(--text-reading-label-lg--line-height);
+  --text-label-md: var(--text-reading-label-md);
+  --text-label-md--line-height: var(--text-reading-label-md--line-height);
+  --text-label-sm: var(--text-reading-label-sm);
+  --text-label-sm--line-height: var(--text-reading-label-sm--line-height);
+  --size-control: var(--size-reading-control);
+  --size-control-sm: var(--size-reading-control-sm);
+  --spacing-control: var(--size-reading-control);
+  --spacing-control-sm: var(--size-reading-control-sm);
+  --spacing-site-bar: var(--size-reading-site-bar);
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+}
+
+.vs-storefront :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+.vs-storefront p {
+  text-wrap: pretty;
+}
+
+.vs-storefront svg {
+  width: var(--size-reading-icon);
+  height: var(--size-reading-icon);
+  flex-shrink: 0;
+  stroke-width: 1.75;
+}
+
+.vs-storefront .storefront-icon-button {
+  width: var(--size-reading-control-sm);
+  height: var(--size-reading-control-sm);
+  padding: 0;
+}
+
+.vs-storefront footer li a {
+  display: inline-block;
+  padding-block: 8px;
+}
+.vs-storefront .vs-native-select {
+  background-size: var(--size-reading-icon) var(--size-reading-icon);
+  padding-right: 40px;
+}

@@ -37,7 +37,7 @@ const SEARCH_MAX = 100
             placeholder="Tìm theo tên, thương hiệu hoặc model"
             [value]="draftQ()"
             (input)="draftQ.set(searchField.value)"
-            class="h-control w-full rounded-sm border border-border-strong bg-surface pr-3 pl-8 text-body-md text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+            class="h-control w-full rounded-sm border border-border-strong bg-surface pr-3 pl-12 text-body-md text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
           />
         </div>
         <div>
@@ -45,7 +45,7 @@ const SEARCH_MAX = 100
           <select
             #categoryField
             id="catalog-category"
-            class="vs-native-select w-52"
+            class="vs-native-select w-64"
             [value]="categoryFilter() ?? ''"
             (change)="apply({ category: categoryField.value })"
           >
@@ -60,7 +60,7 @@ const SEARCH_MAX = 100
           <select
             #conditionField
             id="catalog-condition"
-            class="vs-native-select w-44"
+            class="vs-native-select w-56"
             [value]="conditionFilter() ?? ''"
             (change)="apply({ condition: conditionField.value })"
           >

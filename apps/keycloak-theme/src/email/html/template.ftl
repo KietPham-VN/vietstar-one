@@ -5,7 +5,7 @@
   images or remote resources. Email clients do not support CSS custom
   properties, so the colors are inline copies of the design tokens
   (src/tokens.css): background #f5f6f7, surface #ffffff, border #e2e5e7,
-  foreground #24282b, muted #5b5f62, primary #183d32.
+  foreground #24282b, muted #5b5f62, primary #1a4d00.
 -->
 <#macro emailLayout>
 <!DOCTYPE html>
@@ -20,7 +20,7 @@
   body { margin: 0; padding: 0; background: #f5f6f7; }
   .vs-content p { margin: 0 0 16px; }
   .vs-content p:last-child { margin-bottom: 0; }
-  .vs-content a { color: #183d32; font-weight: 600; text-decoration: underline; }
+  .vs-content a { color: #1a4d00; font-weight: 600; text-decoration: underline; }
 </style>
 </head>
 <body style="margin: 0; padding: 0; background: #f5f6f7; color: #24282b; font-family: 'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif; font-size: 14px; line-height: 22px;">
@@ -30,7 +30,7 @@
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px; background: #ffffff; border: 1px solid #e2e5e7; border-radius: 8px;">
         <tr>
           <td style="padding: 16px 24px; border-bottom: 1px solid #e2e5e7;">
-            <span aria-hidden="true" style="display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center; vertical-align: middle; background: #183d32; color: #ffffff; border-radius: 6px; font-family: 'Source Code Pro', Consolas, monospace; font-size: 12px; font-weight: 600;">V1</span>
+            <span aria-hidden="true" style="display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center; vertical-align: middle; background: #1a4d00; color: #ffffff; border-radius: 6px; font-family: 'Source Code Pro', Consolas, monospace; font-size: 12px; font-weight: 600;">V1</span>
             <span style="vertical-align: middle; margin-left: 8px; font-size: 15px; font-weight: 600; color: #24282b;">Vietstar One</span>
           </td>
         </tr>

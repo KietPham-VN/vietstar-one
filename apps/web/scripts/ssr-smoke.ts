@@ -64,7 +64,7 @@ try {
     '/ Organization JSON-LD',
     home.jsonLd.some((data) => data['@type'] === 'Organization' && data.address === '12 Nguyễn Huệ, Quận 1, TP.HCM'),
   )
-  check('/ body', home.body.includes('Thiết bị pha chế cà phê cho quán và doanh nghiệp') && home.body.includes('Máy xay Mahlkönig EK43'))
+  check('/ body', home.body.includes('Máy pha cà phê</span> cho quán và doanh nghiệp') && home.body.includes('Máy xay Mahlkönig EK43'))
   check('/ hydration state', home.body.includes('id="ng-state"'))
 
   const products = await page('/products')

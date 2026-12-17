@@ -8,7 +8,7 @@ for (const theme of THEMES) {
       await applyTheme(page, theme)
       await page.goto('/')
       await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
-      if (width < 768) await page.getByRole('button', { name: 'Menu điều hướng' }).click()
+      if (width < 1024) await page.getByRole('button', { name: 'Menu điều hướng' }).click()
       const navigation = page.getByRole('navigation', { name: 'Điều hướng website' })
       const contact = navigation.getByRole('link', { name: 'Liên hệ', exact: true })
       await expect(contact).toBeVisible()

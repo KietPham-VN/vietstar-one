@@ -11,6 +11,7 @@
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-primary: var(--primary);
+  --color-storefront-brand-surface: var(--storefront-brand-surface);
   --color-primary-hover: var(--primary-hover);
   --color-on-primary: var(--on-primary);
   --color-primary-container: var(--primary-container);
@@ -74,6 +75,31 @@
   --text-mono-sm: 12px;
   --text-mono-sm--line-height: 16px;
   --text-mono-sm--font-weight: 500;
+  --text-storefront-display: 40px;
+  --text-storefront-display--line-height: 52px;
+  --text-storefront-display--font-weight: 600;
+  --text-reading-headline-lg: 28px;
+  --text-reading-headline-lg--line-height: 36px;
+  --text-reading-headline-lg--font-weight: 600;
+  --text-reading-headline-md: 24px;
+  --text-reading-headline-md--line-height: 32px;
+  --text-reading-headline-md--font-weight: 600;
+  --text-reading-headline-sm: 20px;
+  --text-reading-headline-sm--line-height: 28px;
+  --text-reading-headline-sm--font-weight: 600;
+  --text-reading-body-md: 18px;
+  --text-reading-body-md--line-height: 28px;
+  --text-reading-body-sm: 16px;
+  --text-reading-body-sm--line-height: 24px;
+  --text-reading-label-lg: 18px;
+  --text-reading-label-lg--line-height: 24px;
+  --text-reading-label-lg--font-weight: 500;
+  --text-reading-label-md: 16px;
+  --text-reading-label-md--line-height: 24px;
+  --text-reading-label-md--font-weight: 500;
+  --text-reading-label-sm: 14px;
+  --text-reading-label-sm--line-height: 20px;
+  --text-reading-label-sm--font-weight: 600;
   /* Compact, engineered radii: 4-8 px only. */
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -95,4 +121,8 @@
   --spacing-sidebar-collapsed: 64px;
   --spacing-content-max: 1440px;
   --spacing-site-max: 1152px;
+  --spacing-reading-control: 48px;
+  --spacing-reading-control-sm: 44px;
+  --spacing-reading-icon: 24px;
+  --spacing-reading-site-bar: 72px;
 }
