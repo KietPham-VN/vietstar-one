@@ -14,7 +14,10 @@ const NAV = [
   { to: '/contact', label: 'Liên hệ', exact: false },
 ] as const
 
-/** Public website top bar: brand, navigation and the sign-in link. One row from 1024 px; below, a panel the menu button opens. */
+/**
+ * Public website top bar: brand, navigation and the sign-in link. One row from 1024 px; below, a panel the menu button
+ * opens. Below 640 px the sign-in link moves into that panel.
+ */
 @Component({
   selector: 'vs-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,7 +72,7 @@ const NAV = [
           />
         </a>
         <div class="ml-auto flex h-site-bar shrink-0 items-center gap-1 lg:order-last lg:ml-0 lg:justify-self-end lg:gap-3">
-          <a [routerLink]="staffHome" class="site-sign-in vs-button vs-button-secondary">Đăng nhập</a>
+          <a [routerLink]="staffHome" class="site-sign-in vs-button vs-button-secondary max-sm:hidden">Đăng nhập</a>
           <button
             #toggle
             type="button"
@@ -110,6 +113,13 @@ const NAV = [
               }
             </ul>
           </nav>
+          <!-- Phones keep the bar to the brand and the menu button; staff sign in from the panel. -->
+          <a
+            [routerLink]="staffHome"
+            (click)="closeMenu(false)"
+            class="site-nav-link mt-2 flex h-control items-center rounded-sm border-t border-on-primary/20 px-3 text-label-lg focus-visible:outline-2 focus-visible:-outline-offset-2 sm:hidden"
+            >Đăng nhập</a
+          >
         </div>
       </div>
     </header>

@@ -38,7 +38,8 @@ for (const theme of THEMES) {
       await applyTheme(page, theme)
       await page.goto('/')
       await expect(page.getByRole('heading', { level: 1, name: 'Máy pha cà phê cho quán và doanh nghiệp' })).toBeVisible()
-      await expect(page.getByRole('heading', { level: 2, name: 'Thiết bị cà phê nổi bật' })).toBeVisible()
+      // Product shelves appear only once something is published; this section is always there.
+      await expect(page.getByRole('heading', { level: 2, name: 'Mọi thứ cho một quầy cà phê pha máy' })).toBeVisible()
       await check(page, `${theme}-site-home`)
 
       await page.goto('/products')

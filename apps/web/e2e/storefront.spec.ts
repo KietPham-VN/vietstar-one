@@ -11,8 +11,18 @@ test('storefront composition and navigation stay usable at every target width', 
     expect(response?.status()).toBe(200)
     await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
     await expect(page.locator('h1')).toHaveCount(1)
-    await expect(page.locator('#home-latest')).toHaveText('Thiết bị cà phê nổi bật')
-    await expect(page.locator('#home-accessories')).toHaveText('Dụng cụ & phụ kiện pha chế')
+    // A shelf with nothing published is left out: the candidate's catalog can be empty here, the SSR stub publishes a
+    // grinder and no accessory. A shelf that is shown holds products.
+    for (const [id, title] of [
+      ['home-latest', 'Thiết bị cà phê nổi bật'],
+      ['home-accessories', 'Dụng cụ & phụ kiện pha chế'],
+    ] as const) {
+      const heading = page.locator(`#${id}`)
+      if ((await heading.count()) === 0) continue
+      await expect(heading).toHaveText(title)
+      expect(await page.locator('vs-product-shelf').filter({ has: heading }).locator('vs-product-card').count()).toBeGreaterThan(0)
+    }
+    await expect(page.locator('vs-empty-state')).toHaveCount(0)
     await expect(page.locator('.category-link')).toHaveCount(6)
     if (width >= 1024) {
       const heroHeight = await page.locator('.storefront-hero').evaluate((element) => element.getBoundingClientRect().height)
@@ -76,7 +86,8 @@ test('storefront hero adapts to landscape and portrait screen proportions', { ta
     await page.setViewportSize(viewport)
     await page.goto('/')
     await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
-    const featured = await page.locator('#home-latest').boundingBox()
+    // The first section after the introduction (product shelves may be absent while nothing is published).
+    const featured = await page.locator('#home-lines').boundingBox()
     expect(featured?.y).toBeGreaterThanOrEqual(viewport.height)
     const geometry = await page.locator('.storefront-hero').evaluate((hero) => {
       const text = hero.querySelector('.storefront-hero__layout > div')?.getBoundingClientRect()
