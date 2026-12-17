@@ -52,7 +52,7 @@ describe('storefront home', () => {
     expect(app.root.querySelector('a[href^="https://zalo.me"]')).toBeNull()
   })
 
-  it('shows empty shelves without inventing products or contact details', async () => {
+  it('leaves empty shelves out without inventing products or contact details', async () => {
     const app = await renderApp('/', (router) =>
       router.service(PublicCatalogService, {
         getSiteContact: () => ({}),
@@ -60,9 +60,13 @@ describe('storefront home', () => {
       }),
     )
     await findBy(app, () => {
-      expect(app.root.querySelectorAll('vs-product-shelf vs-empty-state')).toHaveLength(2)
+      expect(app.root.querySelector('#home-title')).not.toBeNull()
+      expect(app.root.querySelector('vs-product-shelf')).toBeNull()
     })
+    expect(app.root.querySelector('#home-latest')).toBeNull()
+    expect(app.root.querySelector('#home-accessories')).toBeNull()
     expect(app.root.querySelectorAll('vs-product-card')).toHaveLength(0)
+    expect(app.root.querySelector('a[href="/contact"]')).not.toBeNull()
     expect(app.root.querySelector('footer a[href^="tel:"]')).toBeNull()
     expect(app.root.querySelector('footer a[href^="mailto:"]')).toBeNull()
   })
@@ -84,7 +88,7 @@ describe('storefront home', () => {
     firstFailed = false
     await click(app, retry)
     await findBy(app, () => {
-      expect(app.root.querySelectorAll('vs-product-shelf vs-empty-state')).toHaveLength(2)
+      expect(app.root.querySelector('vs-product-shelf')).toBeNull()
     })
     expect(categories.filter((c) => c === ProductCategory.ACCESSORY)).toHaveLength(1)
   })

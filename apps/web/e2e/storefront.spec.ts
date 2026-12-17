@@ -12,7 +12,13 @@ test('storefront composition and navigation stay usable at every target width', 
     await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
     await expect(page.locator('h1')).toHaveCount(1)
     await expect(page.locator('#home-latest')).toHaveText('Thiết bị cà phê nổi bật')
-    await expect(page.locator('#home-accessories')).toHaveText('Dụng cụ & phụ kiện pha chế')
+    // A shelf with nothing published is left out (the SSR stub publishes a grinder and no accessory).
+    const accessories = page.locator('vs-product-shelf').filter({ has: page.locator('#home-accessories') })
+    if ((await accessories.count()) > 0) {
+      await expect(page.locator('#home-accessories')).toHaveText('Dụng cụ & phụ kiện pha chế')
+      expect(await accessories.locator('vs-product-card').count()).toBeGreaterThan(0)
+    }
+    await expect(page.locator('vs-empty-state')).toHaveCount(0)
     await expect(page.locator('.category-link')).toHaveCount(6)
     if (width >= 1024) {
       const heroHeight = await page.locator('.storefront-hero').evaluate((element) => element.getBoundingClientRect().height)

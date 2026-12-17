@@ -82,13 +82,6 @@
   background: var(--primary-container);
   color: var(--primary);
 }
-.category-link svg,
-.benefit svg,
-.takeaway__list svg {
-  width: var(--size-reading-icon);
-  height: var(--size-reading-icon);
-  flex-shrink: 0;
-}
 .category-link:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -114,6 +107,11 @@
   font-size: var(--text-body-md);
   line-height: var(--text-body-md--line-height);
   color: var(--muted);
+}
+.storefront-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .storefront-hero__lines {
   display: grid;
@@ -144,7 +142,6 @@
   border-color: var(--primary);
 }
 .line-card:hover .line-card__title {
-  transition: color var(--motion-duration-state) var(--motion-ease-state);
   color: var(--primary);
 }
 .line-card:focus-visible {
@@ -182,6 +179,25 @@
   font-weight: var(--text-label-md--font-weight);
 }
 @media (max-width: 639px) {
+  /* Phones: the category strip already lists what Vietstar sells, and full-width actions keep their labels aligned. */
+  .storefront-hero__lines {
+    display: none;
+  }
+  .storefront-actions {
+    display: grid;
+  }
+  .storefront-actions .storefront-on-brand__secondary {
+    border: 1px solid var(--on-primary);
+    text-decoration: none;
+  }
+  .category-link {
+    min-height: 56px;
+    flex-direction: row;
+    justify-content: flex-start;
+    padding-inline: 12px;
+    border: 1px solid var(--border);
+    text-align: left;
+  }
   .line-card {
     flex-direction: row;
   }

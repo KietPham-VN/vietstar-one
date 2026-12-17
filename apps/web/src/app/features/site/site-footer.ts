@@ -28,7 +28,8 @@ import { injectSiteContact } from './site-data'
           <p class="text-body-md">Máy pha espresso, máy xay và thiết bị pha chế cho quán cà phê và doanh nghiệp.</p>
           <a routerLink="/products" class="inline-block text-label-lg underline underline-offset-4">Khám phá danh mục</a>
         </div>
-        <div class="space-y-4">
+        <!-- On phones the categories are already on the page; "Khám phá danh mục" leads to them. -->
+        <div class="space-y-4 max-sm:hidden">
           <h2 class="text-headline-sm">Sản phẩm</h2>
           <ul class="space-y-2 text-body-sm">
             @for (category of categories; track category) {

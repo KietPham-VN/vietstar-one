@@ -163,7 +163,8 @@ Vietstar Coffee logo, three navigation links (a 2 px underline sits 5 px below t
 and a white sign-in button; a footer with
 the contact details staff entered. The links stay on one row and never wrap or
 scroll; below 1024 px they move into a panel under the bar, opened by a menu
-button (`aria-expanded`, closed by `Escape` or choosing a link).
+button (`aria-expanded`, closed by `Escape` or choosing a link). Below 640 px the
+sign-in link moves into that panel too, so the bar holds only the logo and the menu button.
 
 - The header uses the logo's `storefront-brand-surface` background with light text and focus
   outlines on every website page; the home page's introductory banner continues it. The home page uses one heading
@@ -172,7 +173,8 @@ button (`aria-expanded`, closed by `Escape` or choosing a link).
   the six existing category links, four photograph cards for the product lines
   (machines and grinders, barista accessories, cleaning tools, Vita coffee), two
   published-product shelves, the takeaway coffee cart, factual shopping guidance
-  and a contact CTA on the brand surface. A product line without a catalog
+  and a contact CTA on the brand surface. A shelf with no published product is
+  left out rather than shown as an empty box (loading and error states still show). A product line without a catalog
   category links to the contact page instead of an invented category.
   CTA. Section headings use `headline-md`; product cards stay shared with the
   catalog. Backgrounds may span the viewport; content stays aligned to `site-max`.
@@ -185,6 +187,12 @@ button (`aria-expanded`, closed by `Escape` or choosing a link).
   and height, respectively. Two columns start at 768 px in landscape; portrait
   and narrower screens stack text and photograph with natural content height.
   Typography retains the reading scale instead of shrinking with the viewport.
+  Phones (below 640 px) show less rather than smaller: the introduction drops
+  the list of what Vietstar sells (the category strip follows it), its actions
+  stack at full width with the secondary one outlined, category links become
+  one-row tiles with the icon beside the label, the shopping guidance is
+  hidden, and the footer drops its category list. Catalog filters stack at
+  full width.
   Homepage photographs are the owner's own (`apps/web/public/images/storefront`),
   described by what they show, and never replace catalog photographs. Do not
   add ingredient categories, testimonials, counters or

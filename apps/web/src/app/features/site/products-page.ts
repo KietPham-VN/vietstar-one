@@ -25,8 +25,8 @@ const SEARCH_MAX = 100
   template: `
     <vs-page-header title="Danh mục sản phẩm" description="Thiết bị và phụ kiện pha chế cà phê đang được Vietstar phân phối." />
     <form role="search" (submit)="$event.preventDefault(); apply()">
-      <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2">
-        <div class="relative min-w-56 flex-1">
+      <div class="mb-3 flex flex-col gap-2 rounded-md border border-border bg-surface p-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div class="relative sm:min-w-56 sm:flex-1">
           <label for="catalog-search" class="sr-only">Tìm theo tên, thương hiệu hoặc model</label>
           <svg lucideSearch class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint"></svg>
           <input
@@ -45,7 +45,7 @@ const SEARCH_MAX = 100
           <select
             #categoryField
             id="catalog-category"
-            class="vs-native-select w-64"
+            class="vs-native-select w-full sm:w-64"
             [value]="categoryFilter() ?? ''"
             (change)="apply({ category: categoryField.value })"
           >
@@ -60,7 +60,7 @@ const SEARCH_MAX = 100
           <select
             #conditionField
             id="catalog-condition"
-            class="vs-native-select w-56"
+            class="vs-native-select w-full sm:w-56"
             [value]="conditionFilter() ?? ''"
             (change)="apply({ condition: conditionField.value })"
           >

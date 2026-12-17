@@ -113,6 +113,16 @@ export class HomePage {
   }))
   protected readonly products = computed(() => this.latest.data()?.products ?? [])
   protected readonly accessoryProducts = computed(() => this.accessories.data()?.products ?? [])
+  /** Shelves with nothing published stay out of the page instead of showing an empty box. */
+  protected readonly shelvesVisible = computed(
+    () =>
+      this.latest.isPending() ||
+      this.accessories.isPending() ||
+      this.latest.isError() ||
+      this.accessories.isError() ||
+      this.products().length > 0 ||
+      this.accessoryProducts().length > 0,
+  )
   protected readonly categories = CATEGORY_KEYS
   protected readonly labels = CATEGORY_LABELS
   protected readonly lines = LINES
