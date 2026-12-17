@@ -63,8 +63,11 @@ const NAV = [
   `,
   template: `
     <header class="site-header block border-b border-border bg-surface" [class.site-header--home]="home()">
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 px-4 lg:h-site-bar lg:flex-nowrap lg:gap-x-6">
-        <a routerLink="/" class="site-brand flex shrink-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 px-4 lg:grid lg:h-site-bar lg:grid-cols-[1fr_auto_1fr] lg:gap-x-6">
+        <a
+          routerLink="/"
+          class="site-brand flex shrink-0 items-center rounded-sm lg:justify-self-start focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
           <img
             src="/images/storefront/vietstar-coffee-logo.png"
             width="122"
@@ -73,7 +76,7 @@ const NAV = [
             class="h-14 w-auto rounded-sm"
           />
         </a>
-        <div class="ml-auto flex h-site-bar shrink-0 items-center gap-1 lg:order-last lg:ml-0 lg:gap-3">
+        <div class="ml-auto flex h-site-bar shrink-0 items-center gap-1 lg:order-last lg:ml-0 lg:justify-self-end lg:gap-3">
           <a [routerLink]="staffHome" class="site-sign-in vs-button vs-button-secondary">Đăng nhập</a>
           <button
             #toggle
@@ -95,11 +98,11 @@ const NAV = [
              binding, and without it the closed menu would show for a frame. -->
         <div
           id="site-navigation-panel"
-          class="hidden w-full border-t border-border py-2 lg:mx-auto lg:block lg:w-auto lg:shrink-0 lg:border-0 lg:py-0"
+          class="hidden w-full border-t border-border py-2 lg:block lg:w-auto lg:border-0 lg:py-0"
           [class.hidden]="!open()"
         >
           <nav aria-label="Điều hướng website">
-            <ul class="flex flex-col lg:flex-row lg:gap-1">
+            <ul class="m-0 flex flex-col lg:flex-row lg:gap-1">
               @for (item of nav; track item.to) {
                 <li>
                   <a
