@@ -26,20 +26,25 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
 import { ProductShelf } from './product-shelf'
 
 interface StorefrontLine {
-  image: string
-  alt: string
-  title: string
-  description: string
-  action: string
-  link: string
-  queryParams?: Record<string, string>
+  readonly src: string
+  readonly srcset: string
+  readonly title: string
+  readonly description: string
+  readonly action: string
+  readonly link: string
+  readonly queryParams?: Readonly<Record<string, string>>
+}
+
+/** The 640 px rendition and the large one, whose width differs per photograph. */
+function photo(name: string, width: number): Pick<StorefrontLine, 'src' | 'srcset'> {
+  const base = `/images/storefront/${name}`
+  return { src: `${base}-640.webp`, srcset: `${base}-640.webp 640w, ${base}.webp ${String(width)}w` }
 }
 
 /** What Vietstar sells, in the owner's photographs. Groups without a catalog category lead to the contact page. */
-const LINES: StorefrontLine[] = [
+const LINES: readonly StorefrontLine[] = [
   {
-    image: 'machine-grinder',
-    alt: 'Máy pha espresso và máy xay cà phê đặt trên quầy',
+    ...photo('machine-grinder', 928),
     title: 'Máy pha & máy xay',
     description: 'Máy pha espresso đi cùng máy xay cho quầy pha máy.',
     action: 'Xem máy pha',
@@ -47,8 +52,7 @@ const LINES: StorefrontLine[] = [
     queryParams: { category: 'espresso_machine' },
   },
   {
-    image: 'barista-accessories',
-    alt: 'Hộp đập bã, thảm nén, ca đong và dụng cụ pha chế',
+    ...photo('barista-accessories', 1200),
     title: 'Phụ kiện pha chế',
     description: 'Hộp đập bã, thảm nén, ca đong, ca đánh sữa và dụng cụ quầy.',
     action: 'Xem phụ kiện',
@@ -56,8 +60,7 @@ const LINES: StorefrontLine[] = [
     queryParams: { category: 'accessory' },
   },
   {
-    image: 'cleaning-tools',
-    alt: 'Chổi vệ sinh họng pha, bột vệ sinh máy pha và lưới lọc bít',
+    ...photo('cleaning-tools', 1200),
     title: 'Dụng cụ vệ sinh máy',
     description: 'Chổi vệ sinh họng pha, bột vệ sinh máy và lưới lọc bít.',
     action: 'Tìm dụng cụ vệ sinh',
@@ -65,8 +68,7 @@ const LINES: StorefrontLine[] = [
     queryParams: { q: 'vệ sinh' },
   },
   {
-    image: 'vita-coffee',
-    alt: 'Túi cà phê hạt Vita đặt trên cà phê rang',
+    ...photo('vita-coffee', 1200),
     title: 'Cà phê hạt Vita',
     description: 'Cà phê hạt rang đóng túi mang nhãn Vita của Vietstar.',
     action: 'Liên hệ đặt hàng',

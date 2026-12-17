@@ -68,16 +68,18 @@
     </p>
   </div>
   <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    @for (line of lines; track line.image) {
+    @for (line of lines; track line.title) {
     <li class="min-w-0">
       <a [routerLink]="line.link" [queryParams]="line.queryParams" class="line-card">
         <img
-          [src]="'/images/storefront/' + line.image + '-640.webp'"
+          [src]="line.src"
+          [srcset]="line.srcset"
+          sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 112px"
           width="640"
           height="480"
           loading="lazy"
           decoding="async"
-          [alt]="line.alt"
+          alt=""
         />
         <span class="line-card__body">
           <span class="line-card__title">{{ line.title }}</span>
