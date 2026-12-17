@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@a
 import { RouterLink } from '@angular/router'
 import {
   LucideArrowRight,
+  LucideCheck,
   LucideCoffee,
   LucideSettings2,
   LucideCupSoda,
@@ -81,6 +82,7 @@ const LINES: StorefrontLine[] = [
     RouterLink,
     ProductShelf,
     LucideArrowRight,
+    LucideCheck,
     LucideCoffee,
     LucideSettings2,
     LucideCupSoda,

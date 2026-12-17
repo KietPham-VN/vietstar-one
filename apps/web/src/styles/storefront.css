@@ -27,6 +27,13 @@
   line-height: var(--text-body-md--line-height);
 }
 
+.vs-storefront :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+.vs-storefront p {
+  text-wrap: pretty;
+}
+
 .vs-storefront svg {
   width: var(--size-reading-icon);
   height: var(--size-reading-icon);
