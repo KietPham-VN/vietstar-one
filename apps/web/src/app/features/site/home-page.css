@@ -1,0 +1,108 @@
+.storefront-container {
+  width: 100%;
+  max-width: var(--storefront-content-width);
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+.storefront-intro {
+  display: grid;
+  min-height: calc(100svh - var(--size-reading-site-bar));
+  grid-template-rows: 1fr auto;
+}
+.storefront-hero {
+  display: grid;
+}
+.storefront-hero__primary {
+  background: var(--on-primary);
+  color: var(--primary);
+}
+.storefront-hero__primary:hover {
+  background: var(--primary-container);
+}
+.storefront-hero__secondary {
+  color: var(--on-primary);
+}
+.storefront-hero__secondary:hover {
+  background: var(--primary-hover);
+}
+.storefront-hero a:focus-visible {
+  outline-color: var(--on-primary);
+  outline-offset: 2px;
+}
+.storefront-hero__layout {
+  display: grid;
+  align-items: center;
+  align-content: center;
+  gap: clamp(24px, 3vw, 64px);
+  padding-block: clamp(32px, 5svh, 72px);
+}
+.storefront-hero__visual {
+  width: 100%;
+  max-width: 600px;
+  justify-self: center;
+}
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .storefront-hero__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+}
+@media (min-width: 1024px) and (min-aspect-ratio: 1/1) {
+  .storefront-hero__title {
+    font-size: var(--text-storefront-display);
+    line-height: var(--text-storefront-display--line-height);
+  }
+}
+.category-link {
+  display: flex;
+  min-height: 96px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-xs);
+  color: var(--foreground);
+  font-size: var(--text-label-md);
+  line-height: var(--text-label-md--line-height);
+  font-weight: var(--text-label-md--font-weight);
+  text-align: center;
+  transition:
+    color var(--motion-duration-state) var(--motion-ease-state),
+    background-color var(--motion-duration-state) var(--motion-ease-state);
+}
+.category-link:hover {
+  background: var(--primary-container);
+  color: var(--primary);
+}
+.category-link svg,
+.benefit svg {
+  width: var(--size-reading-icon);
+  height: var(--size-reading-icon);
+  flex-shrink: 0;
+}
+.category-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.benefit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.benefit svg {
+  margin-bottom: 8px;
+  color: var(--primary);
+}
+.benefit h3 {
+  font-size: var(--text-headline-sm);
+  line-height: var(--text-headline-sm--line-height);
+  font-weight: var(--text-headline-sm--font-weight);
+}
+.benefit p {
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+  color: var(--muted);
+}

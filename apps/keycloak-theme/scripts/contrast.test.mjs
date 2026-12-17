@@ -41,7 +41,7 @@ const textPairs = [
 ]
 
 test('tokens are parsed from the shared design tokens', () => {
-  assert.equal(tokens.primary, '#183d32')
+  assert.equal(tokens.primary, '#1a4d00')
   assert.equal(tokens.foreground, '#24282b')
 })
 

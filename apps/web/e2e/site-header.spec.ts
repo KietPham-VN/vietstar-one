@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { applyTheme, check, THEMES } from './a11y'
 
 // Regression for the public website header: the navigation must never scroll,
-// wrap or clip, and below 768 px it moves into a menu the bar's button opens.
+// wrap or clip, and below 1024 px it moves into a menu the bar's button opens.
 
 const NAV_LABELS = ['Trang chủ', 'Sản phẩm', 'Liên hệ']
 
@@ -41,25 +41,25 @@ async function openPage(page: Page, path: string) {
   await expect(page.locator('vs-root[ngh]')).toHaveCount(0)
 }
 
-for (const width of [1440, 1024, 768]) {
+for (const width of [1440, 1024]) {
   test(`website header keeps its links on one row at ${width} px`, { tag: '@website' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     for (const path of ['/', '/products', '/contact']) {
       await openPage(page, path)
       await expect(nav(page)).toBeVisible()
       await expect(menuButton(page)).toBeHidden()
-      expect(await headerLayout(page)).toEqual({ scrollable: 0, pageOverflowsX: false, barHeight: 56, lines: [1, 1, 1], clipped: false })
+      expect(await headerLayout(page)).toEqual({ scrollable: 0, pageOverflowsX: false, barHeight: 72, lines: [1, 1, 1], clipped: false })
     }
   })
 }
 
-for (const width of [390, 320]) {
+for (const width of [768, 390, 320]) {
   test(`website header opens its navigation from a menu at ${width} px`, { tag: '@website' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/')
     await expect(nav(page)).toBeHidden()
     await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'false')
-    expect(await headerLayout(page)).toEqual({ scrollable: 0, pageOverflowsX: false, barHeight: 56, lines: [], clipped: false })
+    expect(await headerLayout(page)).toEqual({ scrollable: 0, pageOverflowsX: false, barHeight: 72, lines: [], clipped: false })
 
     await menuButton(page).click()
     await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true')

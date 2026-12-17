@@ -82,7 +82,7 @@ function measureFrame(page: Page) {
         box: box(link),
         current: link.getAttribute('aria-current'),
         color: getComputedStyle(link).color,
-        underline: getComputedStyle(link).borderBottomColor,
+        underline: `${getComputedStyle(link).textDecorationLine} ${getComputedStyle(link).textDecorationColor} ${getComputedStyle(link).textUnderlineOffset}`,
         font: `${getComputedStyle(link).fontWeight} ${getComputedStyle(link).fontSize} ${getComputedStyle(link).fontFamily}`,
       })),
       // The content differs (crawler content against the application's

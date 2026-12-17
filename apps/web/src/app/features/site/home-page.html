@@ -1,0 +1,147 @@
+@let contact = siteContact.data()?.contact;
+<div class="storefront-intro">
+  <section aria-labelledby="home-title" class="storefront-hero bg-storefront-brand-surface text-on-primary">
+    <div class="storefront-container storefront-hero__layout">
+      <div class="space-y-6">
+        <div class="max-w-xl space-y-4">
+          <h1 id="home-title" class="storefront-hero__title text-headline-lg text-on-primary">
+            <span class="text-primary-container">Máy pha cà phê</span> cho quán và doanh nghiệp
+          </h1>
+          <p class="max-w-md text-body-md text-primary-container">
+            Tìm máy pha espresso, máy xay và phụ kiện phù hợp với nhu cầu pha chế của quán bạn.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a routerLink="/products" class="storefront-hero__primary vs-button"
+            >Khám phá sản phẩm <svg lucideArrowRight [strokeWidth]="1.75"></svg
+          ></a>
+          <a routerLink="/contact" class="storefront-hero__secondary vs-button underline underline-offset-4">Nhận tư vấn</a>
+        </div>
+      </div>
+      <figure class="storefront-hero__visual">
+        <img
+          src="/images/storefront/espresso-machine.webp"
+          srcset="/images/storefront/espresso-machine-640.webp 640w, /images/storefront/espresso-machine.webp 1200w"
+          sizes="(min-width: 1500px) and (min-aspect-ratio: 1/1) 600px, (min-width: 768px) and (min-aspect-ratio: 1/1) 44vw, (min-width: 632px) 600px, calc(100vw - 32px)"
+          width="1200"
+          height="900"
+          fetchpriority="high"
+          alt="Máy pha espresso chuyên nghiệp hai họng pha, ảnh minh họa"
+          class="w-full"
+        />
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="home-categories" class="border-b border-border bg-surface">
+    <div class="storefront-container py-6">
+      <h2 id="home-categories" class="sr-only">Nhóm sản phẩm</h2>
+      <ul class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        @for (category of categories; track category) {
+        <li>
+          <a routerLink="/products" [queryParams]="{ category }" class="category-link">
+            @switch (category) { @case ('espresso_machine') { <svg lucideCoffee [strokeWidth]="1.75"></svg> } @case ('grinder') {
+            <svg lucideSettings2 [strokeWidth]="1.75"></svg> } @case ('brewer') { <svg lucideCupSoda [strokeWidth]="1.75"></svg> } @case
+            ('water_treatment') { <svg lucideDroplets [strokeWidth]="1.75"></svg> } @case ('accessory') {
+            <svg lucidePackage [strokeWidth]="1.75"></svg> } @case ('spare_part') { <svg lucideWrench [strokeWidth]="1.75"></svg> } }
+            <span>{{ labels[category] }}</span>
+          </a>
+        </li>
+        }
+      </ul>
+    </div>
+  </section>
+</div>
+<div class="storefront-container space-y-12 py-12">
+  <vs-product-shelf
+    headingId="home-latest"
+    title="Thiết bị cà phê nổi bật"
+    description="Khám phá các sản phẩm mới cập nhật trong danh mục Vietstar."
+    [products]="products()"
+    [pending]="latest.isPending()"
+    [error]="latest.error()"
+    (retry)="latest.refetch()"
+  />
+  <vs-product-shelf
+    headingId="home-accessories"
+    title="Dụng cụ & phụ kiện pha chế"
+    description="Hoàn thiện góc pha chế từ những dụng cụ và phụ kiện phù hợp."
+    category="accessory"
+    [products]="accessoryProducts()"
+    [pending]="accessories.isPending()"
+    [error]="accessories.error()"
+    (retry)="accessories.refetch()"
+  />
+</div>
+
+<section id="solutions" aria-labelledby="solutions-title" class="border-y border-border bg-surface-subtle">
+  <div class="storefront-container grid items-center gap-8 py-8 md:grid-cols-2 md:gap-12">
+    <img
+      src="/images/storefront/coffee-counter.webp"
+      srcset="/images/storefront/coffee-counter-640.webp 640w, /images/storefront/coffee-counter.webp 1200w"
+      sizes="(min-width: 1152px) 536px, (min-width: 768px) 48vw, calc(100vw - 32px)"
+      width="1200"
+      height="800"
+      loading="lazy"
+      decoding="async"
+      alt="Bố trí quầy cà phê nhỏ với máy pha espresso và dụng cụ, ảnh minh họa"
+      class="aspect-3/2 w-full rounded-md object-cover"
+    />
+    <div class="space-y-4">
+      <p class="text-label-sm text-primary uppercase">Không gian pha chế</p>
+      <h2 id="solutions-title" class="text-headline-md text-foreground">Khởi đầu quầy cà phê của bạn cùng Vietstar</h2>
+      <p class="max-w-md text-body-md text-muted">
+        Từ máy pha, máy xay đến thiết bị lọc nước và phụ kiện. Khám phá danh mục và trao đổi với Vietstar về nhu cầu của bạn.
+      </p>
+      <a routerLink="/contact" class="vs-button vs-button-primary"
+        >Trao đổi về quầy cà phê <svg lucideArrowRight [strokeWidth]="1.75"></svg
+      ></a>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="home-benefits" class="storefront-container space-y-6 py-12">
+  <div class="space-y-2">
+    <h2 id="home-benefits" class="text-headline-md text-foreground">Tìm thiết bị dễ dàng hơn cùng Vietstar</h2>
+    <p class="text-body-md text-muted">Thông tin cần thiết để bạn tìm hiểu trước khi liên hệ.</p>
+  </div>
+  <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <article class="benefit">
+      <svg lucideListFilter [strokeWidth]="1.75"></svg>
+      <h3>Danh mục rõ ràng</h3>
+      <p>Tìm sản phẩm theo nhóm thiết bị, tình trạng và từ khóa.</p>
+    </article>
+    <article class="benefit">
+      <svg lucideFileText [strokeWidth]="1.75"></svg>
+      <h3>Thông tin sản phẩm</h3>
+      <p>Xem hình ảnh, thương hiệu, model và thông số được công bố.</p>
+    </article>
+    <article class="benefit">
+      <svg lucideMessageCircle [strokeWidth]="1.75"></svg>
+      <h3>Trao đổi theo nhu cầu</h3>
+      <p>Chia sẻ nhu cầu pha chế để trao đổi về thiết bị phù hợp.</p>
+    </article>
+    <article class="benefit">
+      <svg lucidePhone [strokeWidth]="1.75"></svg>
+      <h3>Liên hệ trực tiếp</h3>
+      <p>Xem các kênh liên hệ do Vietstar cập nhật trên website.</p>
+    </article>
+  </div>
+</section>
+
+<section aria-labelledby="home-consultation" class="border-t border-border bg-primary-container">
+  <div class="storefront-container flex flex-col justify-between gap-6 py-10 md:flex-row md:items-center">
+    <div class="max-w-xl space-y-2">
+      <h2 id="home-consultation" class="text-headline-md text-on-primary-container">Bạn đang tìm thiết bị cho quán cà phê?</h2>
+      <p class="text-body-md text-on-primary-container">Liên hệ Vietstar để trao đổi về thiết bị và phụ kiện theo nhu cầu kinh doanh.</p>
+    </div>
+    <div class="flex shrink-0 flex-wrap gap-2">
+      <a routerLink="/contact" class="vs-button vs-button-primary">Liên hệ tư vấn <svg lucideArrowRight [strokeWidth]="1.75"></svg></a>
+      @if (contact?.zaloPhone) {
+      <a [href]="zaloHref(contact!.zaloPhone)" target="_blank" rel="noopener noreferrer" class="vs-button vs-button-secondary"
+        ><svg lucideMessageCircle [strokeWidth]="1.75"></svg>Chat qua Zalo<span class="sr-only"> (mở trong thẻ mới)</span></a
+      >
+      }
+    </div>
+  </div>
+</section>

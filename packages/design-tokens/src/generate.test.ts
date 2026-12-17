@@ -28,7 +28,7 @@ describe('design tokens', () => {
   })
 
   it('keeps the brand colors of the owner decision', () => {
-    assert.equal(tokens.color['primary'], '#183d32')
+    assert.equal(tokens.color['primary'], '#1a4d00')
     assert.equal(tokens.color['foreground'], '#24282b')
     assert.equal(tokens.color['faint'], '#71777d')
     assert.equal(tokens.color['border-strong'], '#b0b7bd')

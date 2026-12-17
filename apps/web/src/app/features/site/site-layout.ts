@@ -1,9 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, type ElementRef, signal, viewChild } from '@angular/core'
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
-import { LucideLogIn, LucideMenu, LucideX } from '@lucide/angular'
+import { ChangeDetectionStrategy, Component, computed, type ElementRef, inject, input, signal, viewChild } from '@angular/core'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { filter } from 'rxjs'
+import { LucideMenu, LucideX } from '@lucide/angular'
+import { SiteFooter } from './site-footer'
 import { STAFF_HOME } from '../../core/routing/public-paths'
 import { SkipLink } from '../../shared/ui/skip-link'
-import { injectSiteContact, SiteContact } from './site-data'
+import { SiteContact } from './site-data'
 
 const NAV = [
   { to: '/', label: 'Trang chủ', exact: true },
@@ -11,39 +14,71 @@ const NAV = [
   { to: '/contact', label: 'Liên hệ', exact: false },
 ] as const
 
-/** Public website top bar: brand, navigation and the sign-in link. One row from 768 px; below, a panel the menu button opens. */
+/** Public website top bar: brand, navigation and the sign-in link. One row from 1024 px; below, a panel the menu button opens. */
 @Component({
   selector: 'vs-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, LucideLogIn, LucideMenu, LucideX],
+  imports: [RouterLink, RouterLinkActive, LucideMenu, LucideX],
   host: { class: 'block', '(keydown.escape)': 'closeMenu(true)' },
+  styles: `
+    .site-header {
+      --header-text: var(--foreground);
+      --header-muted: var(--muted);
+      --header-underline: var(--primary);
+      --header-focus: var(--ring);
+      --header-hover: var(--surface-subtle);
+    }
+    .site-header--home {
+      --header-text: var(--on-primary);
+      --header-muted: var(--primary-container);
+      --header-underline: var(--on-primary);
+      --header-focus: var(--on-primary);
+      --header-hover: var(--primary-hover);
+      background: var(--storefront-brand-surface);
+      border-color: transparent;
+    }
+    .site-nav-link {
+      color: var(--header-muted);
+    }
+    .site-nav-link:hover,
+    .site-nav-link[aria-current='page'] {
+      color: var(--header-text);
+    }
+    .site-nav-link[aria-current='page'] {
+      text-decoration: underline var(--header-underline) 2px;
+      text-underline-offset: 5px;
+    }
+    .site-header-action {
+      color: var(--header-text);
+    }
+    .site-header-action:hover {
+      background: var(--header-hover);
+    }
+    .site-brand:focus-visible,
+    .site-nav-link:focus-visible,
+    .site-header-action:focus-visible,
+    .site-sign-in:focus-visible {
+      outline-color: var(--header-focus);
+    }
+  `,
   template: `
-    <header class="block border-b border-border bg-surface">
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 md:h-14 md:flex-nowrap">
-        <a
-          routerLink="/"
-          class="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <span
-            aria-hidden="true"
-            class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-label-lg text-on-primary"
-            >V</span
-          >
-          <span class="leading-tight whitespace-nowrap">
-            <span class="block text-headline-sm text-foreground">Vietstar</span>
-            <span class="block text-label-sm text-muted uppercase">Thiết bị cà phê</span>
-          </span>
+    <header class="site-header block border-b border-border bg-surface" [class.site-header--home]="home()">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 px-4 lg:h-site-bar lg:flex-nowrap lg:gap-x-6">
+        <a routerLink="/" class="site-brand flex shrink-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+          <img
+            src="/images/storefront/vietstar-coffee-logo.png"
+            width="122"
+            height="121"
+            alt="Vietstar Coffee – Trang chủ"
+            class="h-14 w-auto rounded-sm"
+          />
         </a>
-        <div class="ml-auto flex h-14 shrink-0 items-center gap-1 md:order-last">
-          <a [routerLink]="staffHome" class="vs-button vs-button-ghost vs-button-sm">
-            <svg lucideLogIn></svg>
-            <span class="hidden lg:inline">Đăng nhập</span>
-            <span class="sr-only lg:hidden">Đăng nhập</span>
-          </a>
+        <div class="ml-auto flex h-site-bar shrink-0 items-center gap-1 lg:order-last lg:ml-0 lg:gap-3">
+          <a [routerLink]="staffHome" class="site-sign-in vs-button vs-button-secondary">Đăng nhập</a>
           <button
             #toggle
             type="button"
-            class="vs-button vs-button-ghost vs-button-sm md:hidden"
+            class="site-header-action vs-button vs-button-sm storefront-icon-button lg:hidden"
             aria-label="Menu điều hướng"
             [attr.aria-expanded]="open()"
             aria-controls="site-navigation-panel"
@@ -60,11 +95,11 @@ const NAV = [
              binding, and without it the closed menu would show for a frame. -->
         <div
           id="site-navigation-panel"
-          class="hidden w-full border-t border-border py-2 md:block md:w-auto md:shrink-0 md:border-0 md:py-0"
+          class="hidden w-full border-t border-border py-2 lg:mx-auto lg:block lg:w-auto lg:shrink-0 lg:border-0 lg:py-0"
           [class.hidden]="!open()"
         >
           <nav aria-label="Điều hướng website">
-            <ul class="flex flex-col md:flex-row md:gap-1">
+            <ul class="flex flex-col lg:flex-row lg:gap-1">
               @for (item of nav; track item.to) {
                 <li>
                   <a
@@ -73,7 +108,7 @@ const NAV = [
                     ariaCurrentWhenActive="page"
                     [routerLinkActiveOptions]="{ exact: item.exact }"
                     (click)="closeMenu(false)"
-                    class="flex h-11 items-center border-l-2 border-transparent px-3 text-label-lg whitespace-nowrap text-muted transition-colors duration-100 ease-out hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:-mb-px md:h-14 md:border-b-2 md:border-l-0 md:px-2 aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+                    class="site-nav-link flex h-control items-center rounded-sm px-3 text-label-lg whitespace-nowrap transition-colors duration-100 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 lg:px-2"
                     >{{ item.label }}</a
                   >
                 </li>
@@ -86,6 +121,7 @@ const NAV = [
   `,
 })
 export class SiteHeader {
+  readonly home = input(false)
   protected readonly nav = NAV
   protected readonly staffHome = STAFF_HOME
   protected readonly open = signal(false)
@@ -102,9 +138,9 @@ export class SiteHeader {
 @Component({
   selector: 'vs-site-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, SiteHeader, SkipLink],
+  imports: [RouterOutlet, SiteHeader, SiteFooter, SkipLink],
   providers: [SiteContact],
-  host: { class: 'flex min-h-svh flex-col bg-background' },
+  host: { class: 'vs-storefront flex min-h-svh flex-col bg-background' },
   template: `
     <a
       href="#main"
@@ -112,26 +148,20 @@ export class SiteHeader {
       class="sr-only z-50 rounded-sm bg-surface px-3 py-2 text-label-lg text-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:outline-2 focus:outline-ring"
       >Chuyển đến nội dung chính</a
     >
-    <vs-site-header />
-    <main id="main" tabindex="-1" class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none">
-      <router-outlet />
-    </main>
-    <footer class="border-t border-border bg-surface">
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-5 text-body-sm text-muted">
-        <p>© {{ year }} Vietstar</p>
-        @if (footerLine()) {
-          <p class="tabular-nums">{{ footerLine() }}</p>
-        }
-        <a routerLink="/contact" class="text-primary underline-offset-2 hover:underline">Liên hệ</a>
+    <vs-site-header [home]="home()" />
+    <main id="main" tabindex="-1" class="w-full flex-1 focus:outline-none">
+      <div [class]="home() ? '' : 'mx-auto w-full max-w-6xl px-4 py-8'">
+        <router-outlet />
       </div>
-    </footer>
+    </main>
+    <vs-site-footer />
   `,
 })
 export class SiteLayout {
-  private readonly contact = injectSiteContact()
-  protected readonly year = new Date().getFullYear()
-  protected readonly footerLine = computed(() => {
-    const c = this.contact.data()?.contact
-    return [c?.companyName, c?.phone, c?.email].filter(Boolean).join(' · ')
+  private readonly router = inject(Router)
+  private readonly navigation = toSignal(this.router.events.pipe(filter((event) => event instanceof NavigationEnd)))
+  protected readonly home = computed(() => {
+    this.navigation()
+    return this.router.url.split(/[?#]/)[0] === '/'
   })
 }

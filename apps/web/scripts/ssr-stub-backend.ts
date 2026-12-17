@@ -95,7 +95,12 @@ export async function startStubBackend(trustedOrigin: string): Promise<StubBacke
       },
       listPublishedProducts: (request, context) => {
         guard(context)
-        const matches = request.search && !product.name.toLowerCase().includes(request.search.toLowerCase()) ? [] : [summary]
+        const matches =
+          (request.search && !product.name.toLowerCase().includes(request.search.toLowerCase())) ||
+          (request.category !== ProductCategory.UNSPECIFIED && request.category !== product.category) ||
+          (request.condition !== ProductCondition.UNSPECIFIED && request.condition !== product.condition)
+            ? []
+            : [summary]
         return { products: matches, nextPageToken: '' }
       },
       getPublishedProduct: (request, context) => {

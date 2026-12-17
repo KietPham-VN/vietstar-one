@@ -47,6 +47,10 @@ React implementation this contract was first written for is in history at
 
 ## Color tokens
 
+The owner selected the logo green `#1A4D00` on 17/12/2026. The brand hover is
+`#123600`; brand containers use `#EDF5E7`. These are shared by the public website,
+staff application and Keycloak presentation. Feedback colors keep their semantic roles.
+
 Feature code uses semantic utilities only (`bg-surface`, `text-muted`,
 `border-border`, `bg-primary`, `bg-error-container`, ...). Raw palette
 classes (`slate-*`, `red-*`, ...) and hex values outside the design tokens are
@@ -61,15 +65,16 @@ not allowed.
 | `muted` | `#5B5F62` |
 | `faint` | `#71777D` |
 | `border` / `border-strong` | `#E2E5E7` / `#B0B7BD` |
-| `primary` (Deep Forest Green) | `#183D32` |
-| `primary-container` / `on-primary-container` | `#E5F4EC` / `#11372C` |
+| `primary` (Vietstar Coffee logo green) | `#1A4D00` |
+| `storefront-brand-surface` (logo background as rendered in sRGB) | `#004E00` |
+| `primary-container` / `on-primary-container` | `#EDF5E7` / `#123600` |
 | `success` / container | `#287D46` / `#E5F4EC` on `#005227` |
 | `warning` / container | `#B7791F` / `#FFEEDE` on `#653E00` |
 | `error` / container | `#BC3838` / `#FFEDEB` on `#8D141B` |
 | `info` / container | `#3568A8` / `#EBF1FF` on `#014785` |
 
 The shell uses the approved **Solid Graphite** sidebar: `sidebar` `#24282B`,
-inactive items `#B0B7BD`, active item `#183D32` with white text; it stays graphite.
+inactive items `#B0B7BD`, active item `#1A4D00` with white text; it stays graphite.
 
 **The frontend has one fixed light appearance.** It does not follow the operating
 system or legacy saved preferences. There is no theme menu, provider, or
@@ -95,6 +100,28 @@ IDs). Numbers, dates and counts use `tabular-nums`.
 | `text-mono-sm` | 12 / 16, Source Code Pro | 500 |
 
 Dates are shown as `dd/mm/yyyy HH:mm` in local time.
+
+The public storefront uses the larger `reading-*` tokens for customers who
+need more comfortable reading. These are scoped to `vs-storefront`; staff
+screens and the Keycloak theme keep the compact scale above. Be Vietnam Pro,
+weights, colors and radii are shared. Do not implement this with browser zoom
+or transform scaling.
+
+| Public role | Size / line height | Weight |
+| --- | --- | --- |
+| Page heading | 28 / 36 | 600 |
+| Storefront introduction heading in desktop landscape | 40 / 52 | 600 |
+| Section heading | 24 / 32 | 600 |
+| Small heading / product name | 20 / 28 | 600 |
+| Body | 18 / 28 | 400 |
+| Secondary text | 16 / 24 | 400 |
+| Button / navigation label | 18 / 24 | 500 |
+| Field / category label | 16 / 24 | 500 |
+| Caption | 14 / 20 | 600 |
+
+Public icons are 24 px with the same 1.75 px stroke. Controls are 48 px,
+compact icon buttons are at least 44 px, and the website header is 72 px.
+Below 1024 px navigation moves into the menu to keep enlarged labels readable.
 
 ## Layout and components
 
@@ -130,18 +157,33 @@ Dates are shown as `dd/mm/yyyy HH:mm` in local time.
 ## Public website
 
 The public website (`/`, `/products`, `/products/:slug`, `/contact`) uses the
-same tokens, type scale and components as the application, in a simpler
-frame (`apps/web/src/app/features/site/site-layout.ts`): a 56 px top bar with the
-brand, three navigation links (active link underlined in `primary`)
-and a sign-in link; content capped at 1152 px; a footer with
+same token package and components as the application, with the public reading scale above, in a simpler
+frame (`apps/web/src/app/features/site/site-layout.ts`): a 72 px top bar with the
+Vietstar Coffee logo, three navigation links (a 2 px underline sits 5 px below the active label)
+and a white sign-in button; a footer with
 the contact details staff entered. The links stay on one row and never wrap or
-scroll; below 768 px they move into a panel under the bar, opened by a menu
+scroll; below 1024 px they move into a panel under the bar, opened by a menu
 button (`aria-expanded`, closed by `Escape` or choosing a link).
 
-- The home page states what Vietstar sells in one `headline-lg` heading and a
-  short paragraph, then links to categories and shows the latest published
-  products. No hero image, slogans, counters, testimonials or invented
-  claims.
+- On the home page, the header and introductory banner share the logo's `storefront-brand-surface`
+  background with light text and focus outlines. The home page uses one heading
+  and a split introduction with an isolated espresso machine photograph. It includes
+  the six existing category links, two published-product shelves,
+  an illustrative coffee-counter banner, factual shopping guidance and a contact
+  CTA. Section headings use `headline-md`; product cards stay shared with the
+  catalog. Backgrounds may span the viewport; content stays aligned to `site-max`.
+  Content containers grow with viewport width from `site-max` up to `content-max`
+  (84vw between those bounds), keeping header, sections and footer aligned.
+  The introductory banner and category strip together fill at least the viewport
+  below the 72 px website header, so featured products appear only after scrolling.
+  A grid lets the banner fill the remaining space after the category strip's
+  natural height; long content can expand without clipping. Its gap and vertical padding scale with viewport width
+  and height, respectively. Two columns start at 768 px in landscape; portrait
+  and narrower screens stack text and photograph with natural content height.
+  Typography retains the reading scale instead of shrinking with the viewport.
+  Lifestyle images are identified as illustrations and never replace catalog
+  photographs. Do not add ingredient categories, testimonials, counters or
+  business claims without actual data. The footer uses configured contact details.
 - Product cards and pages show only data staff entered: photographs at 4:3
   on `surface-subtle`, category and condition, brand and model, the price in
   VND or "Liên hệ báo giá" when none is set, plain-text description and the

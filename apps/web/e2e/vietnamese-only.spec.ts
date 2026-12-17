@@ -13,7 +13,7 @@ for (const theme of THEMES) {
     await holdSignInRedirect(page)
 
     for (const [path, heading] of [
-      ['/', 'Thiết bị pha chế cà phê cho quán và doanh nghiệp'],
+      ['/', 'Máy pha cà phê cho quán và doanh nghiệp'],
       ['/products', 'Danh mục sản phẩm'],
       ['/contact', 'Liên hệ'],
       ['/login', 'Đăng nhập'],

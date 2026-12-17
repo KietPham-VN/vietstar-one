@@ -42,7 +42,8 @@ describe('every page in the Vietstar template', () => {
       page = await renderPage(pageId, variant)
       const { root } = page
 
-      expect(root.querySelector('.vs-brand__name')?.textContent?.trim()).toBe('Vietstar One')
+      expect(root.querySelector('.vs-brand__name')?.textContent?.trim()).toBe('Trang chủ')
+      expect(root.querySelector('.vs-brand')?.getAttribute('href')).toBe('/')
       const title = root.querySelector('#kc-page-title')?.textContent?.trim() ?? ''
       expect(title.length, 'page title').toBeGreaterThan(0)
 

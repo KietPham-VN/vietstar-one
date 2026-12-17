@@ -30,12 +30,12 @@ describe('SiteHeader', () => {
     for (const link of links) expect(link.classList).toContain('whitespace-nowrap')
   })
 
-  it('opens the navigation from the menu button below 768 px and closes it with Escape', async () => {
+  it('opens the navigation from the menu button below 1024 px and closes it with Escape', async () => {
     const app = await renderSite()
     const button = await findBy(app, () => menuButton(app))
     expect(button.getAttribute('aria-expanded')).toBe('false')
     expect(panel(app).classList).toContain('hidden')
-    expect(panel(app).classList).toContain('md:block')
+    expect(panel(app).classList).toContain('lg:block')
     expect(panel(app).querySelector('[aria-label="Giao diện"]')).toBeNull()
 
     await click(app, button)
@@ -110,9 +110,9 @@ async function filterTo(app: RenderedApp, queryParams: Filters) {
 
 async function expectOneBar(app: RenderedApp, search: string) {
   await findBy(app, () => {
-    expect(app.root.querySelectorAll('[role="search"]')).toHaveLength(1)
+    expect(app.root.querySelectorAll('main [role="search"]')).toHaveLength(1)
   })
-  expect(app.root.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe(search)
+  expect(app.root.querySelector<HTMLInputElement>('#catalog-search')?.value).toBe(search)
 }
 
 describe('public catalog filters', () => {

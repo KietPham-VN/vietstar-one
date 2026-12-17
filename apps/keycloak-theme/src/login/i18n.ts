@@ -24,7 +24,7 @@ const i18n = i18nBuilder
     vi: {
       // Vietstar One strings.
       vsBrandName: 'Vietstar One',
-      vsBrandTagline: 'Quản trị nội bộ',
+      vsHome: 'Trang chủ',
       vsSigningIn: 'Đang đăng nhập…',
       vsSubmitting: 'Đang xử lý…',
       vsSignedInAs: 'Tài khoản đăng nhập',
