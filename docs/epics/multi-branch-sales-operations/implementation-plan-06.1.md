@@ -155,13 +155,18 @@ loading, empty, error, permission-denied and session-expired states on every scr
   server's. The cash dialog shows the change it expects only as a check value, labelled as such, and replaces it with
   the server's change after confirmation.
 - **No duplicates.** Every command carries an idempotency key, kept across a transient failure and renewed for a new
-  intent; buttons are disabled and `aria-busy` while their command runs. A double tap on "add" sends one line; a lost
-  answer to "start preparation" is retried with the same key and consumes the recipe once (E2E).
+  intent, also through a closed and reopened dialog or sheet; buttons are disabled and `aria-busy` while their command
+  runs. A double tap on "add" sends one line; a lost answer to "start preparation" is retried with the same key and
+  consumes the recipe once (E2E). An answer about an order never replaces a newer one (by its version).
 - **Routine sale.** A tile with one size, or a size chip on a tile, opens the sheet with that size chosen, quantity 1
   and the add button focused, so a routine sale is two taps or one tap and Enter. A tile with several sizes and no
   chip chosen does not guess a size.
 - **Permissions.** The 18 `operations.*` codes have Vietnamese labels and group names in the role editor. A user
-  without them sees no Operations entry and gets the permission-denied page at their addresses.
+  without them sees no Operations entry and gets the permission-denied page at their addresses. A page is offered
+  only to a user who also holds the reads it makes (`core/routing/staff-routes.ts`): the counter needs
+  `operations.branches.read`, `operations.shifts.read`, `operations.menu.read` and `operations.orders.read` besides
+  `operations.orders.create`; figures and stock need `operations.branches.read`; recipes need
+  `operations.menu.read`. A cashier role is defined with all of these.
 - **Server unreachable.** The POS shows a persistent banner "Mất kết nối máy chủ. Thao tác vừa rồi chưa được xác nhận;
   làm lại sẽ không bị ghi trùng." with a retry. W8's wording "Chưa có gì được lưu" is not used: when only the answer
   is lost the server did save, and the retry returns that result.
@@ -178,7 +183,7 @@ sign-in, axe on every screen, desktop 1280×800, landscape tablet 1024×768, por
 | 2. Beverage | AC-US-POS-007-01, 007-02, 007-04; 009-01, 009-07; 010-01, 010-04 | `MenuTests`, `OrderTests` | Category, item with size M at 29.000, listed at the branch only once its recipe exists; the POS shows only listed items |
 | 3. Ingredients | AC-US-POS-011-01; 012-01, 012-05 | `InventoryTests`, `ValueTypeTests` | Four ingredients in g, ml and pieces; quantities typed in kg and l |
 | 4. Recipe | AC-US-POS-013-01, 013-04, 013-05 | `RecipeTests` | Recipe published with 0,018 kg, shown back as 18 g (DISC-07 decimal round trip) |
-| 5. Receive | AC-US-POS-018-03, 018-04, 018-06, 018-08; 022-02 to 022-05 | `InventoryTests`, `PreparationTests` | 5 kg, 2 l, 10 kg, 100 pieces with unit costs; balances 5.000 g, 2.000 ml, 10.000 g, 100 cái; movements listed |
+| 5. Receive | AC-US-POS-018-03, 018-04, 018-06, 018-08; 022-02 to 022-05 | `InventoryTests`, `PreparationTests` | 5 kg, 2 l, 10 kg, 100 pieces with unit costs; balances 5.000 g, 2.000 ml, 10.000 g, 100 cái; movements listed per ingredient, filtered by type and period; a consumption opens to its order and line |
 | 6. Shift | AC-US-POS-050-01, 050-02, 050-03, 050-05 | `ShiftTests` | Shift opened with 500.000 from the number pad; a second screen's opening refused |
 | 7. Order | AC-US-POS-027-01, 027-02, 027-04, 027-08; 028-01 to 028-04, 028-06 | `OrderTests` | 2 × M, total 58.000 from the server; one line after a double tap; the order survives a reload |
 | 8. Cash payment | AC-US-POS-041-01 to 041-05, 041-07, 041-08 | `CashPaymentTests` | 100.000 received, server change 42.000; figures before preparation: booked 58.000, collections 58.000, prepayments 58.000, gross sales 0, drawer 558.000 |

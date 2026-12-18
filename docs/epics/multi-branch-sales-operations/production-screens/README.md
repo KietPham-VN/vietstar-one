@@ -29,6 +29,7 @@ passed axe (WCAG 2.1 A and AA) at the size shown. Compare them with the approved
 | Recipe | [operations-recipe-editor](operations-recipe-editor.png) |
 | Stock receipt | [operations-stock-receive](operations-stock-receive.png) |
 | Stock and history | [operations-stock](operations-stock.png) |
+| Order behind a consumption | [operations-stock-source](operations-stock-source.png) |
 | Daily figures, after service | [operations-figures](operations-figures.png) |
 
 ## Differences from the references
@@ -37,6 +38,7 @@ passed axe (WCAG 2.1 A and AA) at the size shown. Compare them with the approved
   ghi trùng." instead of "Chưa có gì được lưu": when only the answer was lost, the server did save (`DESIGN.md` "POS
   screens").
 - The stock history lists one ingredient at a time, chosen from its balance row, because `ListStockMovements` returns
-  the movements behind one balance (AC-US-POS-022).
+  the movements behind one balance (AC-US-POS-022). A consumption's "Xem đơn" opens the order and marks the line it was deducted for
+  (AC-US-POS-022-05).
 - The order screen's search is a visible field rather than an icon, and the bar switches between selling and
   preparation for a user who may do both.
