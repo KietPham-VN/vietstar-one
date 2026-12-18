@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildMatrix, groupRows, parseCode, toggleCodes } from './permission-catalog'
+import { P } from '../../../core/identity/permissions'
+import { actionLabel, buildMatrix, groupLabel, groupRows, parseCode, toggleCodes } from './permission-catalog'
 
 const CODES = ['identity.users.read', 'identity.users.create', 'identity.roles.read', 'catalog.products.publish', 'standalone']
 
@@ -30,5 +31,15 @@ describe('permission catalog', () => {
   it('toggles codes without duplicates and keeps unrelated ones', () => {
     expect(toggleCodes(['a', 'b'], ['b', 'c'], true)).toEqual(['a', 'b', 'c'])
     expect(toggleCodes(['a', 'b', 'c'], ['a', 'c'], false)).toEqual(['b'])
+  })
+
+  it('names every group and action of the known permissions in Vietnamese', () => {
+    for (const code of Object.values(P)) {
+      const { group, action } = parseCode(code)
+      expect(groupLabel(group), group).not.toBe(group)
+      expect(actionLabel(action), action).not.toBe(action)
+    }
+    expect(groupLabel('operations.branch_menu')).toBe('Thực đơn chi nhánh')
+    expect(actionLabel('prepare')).toBe('Pha chế')
   })
 })

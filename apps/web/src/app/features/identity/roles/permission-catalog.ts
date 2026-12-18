@@ -67,6 +67,16 @@ const GROUP_LABELS: ReadonlyMap<string, string> = new Map(
     'catalog.products': 'Sản phẩm (website)',
     'catalog.photos': 'Ảnh sản phẩm',
     'catalog.site': 'Thông tin website',
+    'operations.branches': 'Chi nhánh',
+    'operations.menu': 'Thực đơn',
+    'operations.branch_menu': 'Thực đơn chi nhánh',
+    'operations.ingredients': 'Nguyên liệu',
+    'operations.recipes': 'Công thức',
+    'operations.stock': 'Kho',
+    'operations.orders': 'Đơn hàng',
+    'operations.payments': 'Thanh toán',
+    'operations.shifts': 'Ca làm việc',
+    'operations.reports': 'Báo cáo',
   }),
 )
 
@@ -83,6 +93,11 @@ const ACTION_LABELS: ReadonlyMap<string, string> = new Map(
     publish: 'Hiển thị / ngừng hiển thị',
     archive: 'Lưu trữ / khôi phục',
     manage: 'Quản lý',
+    receive: 'Nhập kho',
+    prepare: 'Pha chế',
+    collect: 'Thu tiền',
+    open: 'Mở ca',
+    sales: 'Doanh thu',
   }),
 )
 
