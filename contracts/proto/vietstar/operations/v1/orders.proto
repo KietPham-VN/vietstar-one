@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+
+enum LineStatus {
+  LINE_STATUS_UNSPECIFIED = 0;
+  LINE_STATUS_CREATED = 1;
+  LINE_STATUS_PREPARING = 2;
+  LINE_STATUS_PREPARED = 3;
+  LINE_STATUS_SERVED = 4;
+}
+
+enum PaymentStatus {
+  PAYMENT_STATUS_UNSPECIFIED = 0;
+  PAYMENT_STATUS_UNPAID = 1;
+  PAYMENT_STATUS_PAID = 2;
+}
+
+enum ServiceMode {
+  SERVICE_MODE_UNSPECIFIED = 0;
+  SERVICE_MODE_TAKEAWAY = 1;
+}
+
+// A line with the names and price stored when it was added.
+message OrderLine {
+  string id = 1;
+  int32 line_no = 2;
+  string variant_id = 3;
+  string item_name = 4;
+  string variant_name = 5;
+  int64 unit_price_vnd = 6;
+  int32 quantity = 7;
+  int64 amount_vnd = 8;
+  string note = 9;
+  LineStatus status = 10;
+  string recipe_id = 11;
+  google.protobuf.Timestamp preparation_started_at = 12;
+  string preparation_started_by = 13;
+  google.protobuf.Timestamp prepared_at = 14;
+  string prepared_by = 15;
+  google.protobuf.Timestamp served_at = 16;
+  string served_by = 17;
+  int64 version = 18;
+}
+
+message Order {
+  string id = 1;
+  string branch_id = 2;
+  // Unique at the branch.
+  int64 number = 3;
+  // ISO 8601 calendar date (YYYY-MM-DD) in the branch time zone.
+  string business_date = 4;
+  // Restarts on each business date.
+  int32 ticket = 5;
+  ServiceMode service_mode = 6;
+  string label = 7;
+  PaymentStatus payment_status = 8;
+  // Derived from the lines: created, preparing, prepared or served.
+  LineStatus fulfillment_status = 9;
+  int64 total_vnd = 10;
+  string shift_id = 11;
+  string created_by = 12;
+  google.protobuf.Timestamp created_at = 13;
+  int64 version = 14;
+  repeated OrderLine lines = 15;
+}
+
+// Branch orders: creation, lines and preparation. An order or line is authorized at the branch it belongs to.
+service OrderService {
+  rpc CreateOrder(CreateOrderRequest) returns (CreateOrderResponse);
+  rpc AddOrderLine(AddOrderLineRequest) returns (AddOrderLineResponse);
+  // Deducts the current recipe from the branch's stock, once.
+  rpc StartLinePreparation(StartLinePreparationRequest) returns (StartLinePreparationResponse);
+  rpc MarkLinePrepared(MarkLinePreparedRequest) returns (MarkLinePreparedResponse);
+  rpc MarkLineServed(MarkLineServedRequest) returns (MarkLineServedResponse);
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+  // Orders still unpaid or with a line not yet served, oldest first.
+  rpc ListActiveOrders(ListActiveOrdersRequest) returns (ListActiveOrdersResponse);
+}
+
+message CreateOrderRequest {
+  string branch_id = 1;
+  // Optional, at most 40 characters: a name or description for the counter.
+  string label = 2;
+  string idempotency_key = 3;
+}
+
+message CreateOrderResponse {
+  Order order = 1;
+}
+
+message AddOrderLineRequest {
+  string order_id = 1;
+  string variant_id = 2;
+  int32 quantity = 3;
+  string note = 4;
+  string idempotency_key = 5;
+}
+
+message AddOrderLineResponse {
+  Order order = 1;
+}
+
+message StartLinePreparationRequest {
+  string line_id = 1;
+  string idempotency_key = 2;
+}
+
+message StartLinePreparationResponse {
+  Order order = 1;
+}
+
+message MarkLinePreparedRequest {
+  string line_id = 1;
+  string idempotency_key = 2;
+}
+
+message MarkLinePreparedResponse {
+  Order order = 1;
+}
+
+message MarkLineServedRequest {
+  string line_id = 1;
+  string idempotency_key = 2;
+}
+
+message MarkLineServedResponse {
+  Order order = 1;
+}
+
+message GetOrderRequest {
+  string order_id = 1;
+}
+
+message GetOrderResponse {
+  Order order = 1;
+}
+
+message ListActiveOrdersRequest {
+  string branch_id = 1;
+}
+
+message ListActiveOrdersResponse {
+  repeated Order orders = 1;
+}

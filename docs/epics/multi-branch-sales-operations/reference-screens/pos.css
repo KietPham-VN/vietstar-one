@@ -1,0 +1,196 @@
+/*
+ * Reference screens of increment 06.1 (implementation plan section 9). Visual references for the owner's review,
+ * never code to paste: the production screens are Angular and NG-ZORRO on the same tokens (AGENTS.md, DESIGN.md).
+ * Every color, font, radius and size comes from the generated token file; the three sizes marked "proposed" are the
+ * new tokens W8 proposes (pos-gap, pos-tile, pos-key) and do not exist in packages/design-tokens yet.
+ */
+@import '../../../../packages/design-tokens/generated/tokens.css';
+@import '../../../../apps/web/node_modules/@fontsource/be-vietnam-pro/400.css';
+@import '../../../../apps/web/node_modules/@fontsource/be-vietnam-pro/500.css';
+@import '../../../../apps/web/node_modules/@fontsource/be-vietnam-pro/600.css';
+
+:root {
+  --pos-gap: 8px; /* proposed */
+  --pos-tile: 96px; /* proposed */
+  --pos-key: 64px; /* proposed */
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-reading-body-sm);
+  line-height: var(--text-reading-body-sm--line-height);
+}
+
+h1, h2, h3, p { margin: 0; }
+
+.num { font-variant-numeric: tabular-nums; }
+
+.icon {
+  width: var(--size-reading-icon);
+  height: var(--size-reading-icon);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-sm { width: 18px; height: 18px; }
+
+/* POS frame: a 48 px bar, no sidebar. */
+.pos-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--size-topbar);
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-reading-label-sm);
+  line-height: var(--text-reading-label-sm--line-height);
+}
+
+.pos-bar .branch { font-weight: 600; }
+
+.pos-bar .meta { color: var(--muted); }
+
+.pos-bar .spacer { flex: 1; }
+
+/* Buttons. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--size-reading-control);
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--text-reading-label-md);
+  font-weight: var(--text-reading-label-md--font-weight);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:focus-visible, .tile:focus-visible, .size:focus-visible, .key:focus-visible, .tab:focus-visible, .field input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.btn-primary { background: var(--primary); color: var(--on-primary); }
+
+.btn-secondary { background: var(--surface); color: var(--foreground); border-color: var(--border-strong); }
+
+.btn-ghost { background: transparent; color: var(--foreground); }
+
+.btn-sm { min-height: var(--size-reading-control-sm); padding: 0 12px; }
+
+.btn-block { width: 100%; }
+
+/* Tags: text and icon, never color alone. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-reading-label-sm);
+  line-height: var(--text-reading-label-sm--line-height);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tag .icon { width: 16px; height: 16px; }
+
+.tag-warning { background: var(--warning-container); color: var(--on-warning-container); }
+
+.tag-success { background: var(--success-container); color: var(--on-success-container); }
+
+.tag-info { background: var(--info-container); color: var(--on-info-container); }
+
+.tag-neutral { background: var(--surface-subtle); color: var(--muted); }
+
+/* Section labels and panels. */
+.label {
+  color: var(--muted);
+  font-size: var(--text-reading-label-sm);
+  line-height: var(--text-reading-label-sm--line-height);
+  font-weight: 500;
+}
+
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+
+.amount-lg {
+  font-size: var(--text-reading-headline-lg);
+  line-height: var(--text-reading-headline-lg--line-height);
+  font-weight: var(--text-reading-headline-lg--font-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Category tabs. */
+.tabs { display: flex; gap: var(--pos-gap); overflow-x: auto; }
+
+.tab {
+  min-height: var(--size-reading-control-sm);
+  padding: 0 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] { background: var(--primary-container); color: var(--on-primary-container); border-color: var(--primary); }
+
+/* Numeric pad, shared by payment and opening a shift. */
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--pos-gap); }
+
+.key {
+  min-height: var(--pos-key);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-reading-headline-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.key-muted { background: var(--surface-subtle); }
+
+.field { display: grid; gap: 4px; }
+
+.field input {
+  height: var(--size-reading-control);
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-reading-headline-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.hint { color: var(--muted); font-size: var(--text-reading-label-sm); line-height: var(--text-reading-label-sm--line-height); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .tile, .key, .tab { transition: background-color var(--motion-duration-state) var(--motion-ease-state); }
+}

@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+// A branch of the coffee chain. Every operations record belongs to one.
+message Branch {
+  string id = 1;
+  // Two to ten capital letters or digits, unique.
+  string code = 2;
+  string name = 3;
+  string address = 4;
+  // IANA time zone of the business date; Asia/Ho_Chi_Minh.
+  string time_zone = 5;
+  bool active = 6;
+  int64 version = 7;
+}
+
+// Company branches. Needs operations.branches.read or operations.branches.manage at Global scope.
+service BranchService {
+  rpc CreateBranch(CreateBranchRequest) returns (CreateBranchResponse);
+  rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse);
+}
+
+message CreateBranchRequest {
+  string code = 1;
+  string name = 2;
+  string address = 3;
+  string idempotency_key = 4;
+}
+
+message CreateBranchResponse {
+  Branch branch = 1;
+}
+
+message ListBranchesRequest {}
+
+message ListBranchesResponse {
+  repeated Branch branches = 1;
+}

@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// A succeeded payment of a whole order, whole VND.
+message Payment {
+  string id = 1;
+  string order_id = 2;
+  string branch_id = 3;
+  // "cash".
+  string method = 4;
+  int64 amount_vnd = 5;
+  int64 received_vnd = 6;
+  int64 change_vnd = 7;
+  string shift_id = 8;
+  string cashier_id = 9;
+  // ISO 8601 calendar date (YYYY-MM-DD) in the branch time zone.
+  string business_date = 10;
+  google.protobuf.Timestamp succeeded_at = 11;
+}
+
+// Order payments, into the open shift the cashier takes part in.
+service PaymentService {
+  rpc CollectCashPayment(CollectCashPaymentRequest) returns (CollectCashPaymentResponse);
+}
+
+message CollectCashPaymentRequest {
+  string order_id = 1;
+  // Absent means the exact amount; less than the total is refused.
+  optional int64 received_vnd = 2;
+  string idempotency_key = 3;
+}
+
+message CollectCashPaymentResponse {
+  Payment payment = 1;
+}

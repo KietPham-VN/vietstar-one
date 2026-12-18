@@ -1,0 +1,526 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Vietstar.Identity.Tests.Harness;
+
+namespace Vietstar.Identity.Tests;
+
+/// <summary>
+/// THROWAWAY SPIKE, not for merging. Records how the pinned Keycloak behaves for OIDC step-up authentication
+/// (acr_values, the claims parameter, max_age, prompt=login, the level's Max Age) with a browser flow of two
+/// "Condition - Level of Authentication" sub-flows. It talks to Keycloak directly as the relying party
+/// (authorization-code flow with PKCE, form posts), without the BFF and without PostgreSQL. Observations go to
+/// <c>VIETSTAR_SPIKE_OUT</c> (a directory) or <c>stepup-spike</c> beside the test assembly.
+/// </summary>
+public sealed partial class StepUpSpikeTests
+{
+    private const string Password = "Spike mat khau 2026!";
+    private const string TotpSecret = "SpikeTotpSecret01234";
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Step_up_with_a_large_level_2_max_age()
+    {
+        var log = new SpikeLog("large-max-age");
+        try
+        {
+            await using var realm = await KeycloakRealm.CreateStepUpSpikeAsync(36000, Ct);
+            await DescribeAsync(realm, log);
+
+            // a, b (acr_values), c (large Max Age), plus what a plain request and a refresh report after the step-up.
+            log.Section("S1: plain login, step-up with acr_values=mfa, repeat, plain again, refresh");
+            var user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                var first = await rp.AuthorizeAsync("a. plain login, no acr_values");
+                await Task.Delay(3000, Ct);
+                var second = await rp.AuthorizeAsync("b. same SSO session, acr_values=mfa", new() { ["acr_values"] = "mfa" });
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("c. acr_values=mfa again (level 2 Max Age 36000)", new() { ["acr_values"] = "mfa" });
+                await rp.AuthorizeAsync("after step-up: plain request without acr_values", []);
+                await rp.AuthorizeAsync("after step-up: acr_values=pwd", new() { ["acr_values"] = "pwd" });
+                await rp.RefreshAsync("refresh with the refresh token of the plain login (issued before the step-up)", first.RefreshToken);
+                await rp.RefreshAsync("refresh with the refresh token of the step-up", second.RefreshToken);
+            }
+
+            log.Section("S2: plain login, then the claims parameter with acr essential");
+            user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("plain login", []);
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("b. claims={id_token:{acr:{essential:true,values:[mfa]}}}", new() { ["claims"] = """{"id_token":{"acr":{"essential":true,"values":["mfa"]}}}""" });
+            }
+
+            log.Section("S2b: no SSO session, first request already has acr_values=mfa");
+            user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("fresh browser, acr_values=mfa", new() { ["acr_values"] = "mfa" });
+            }
+
+            log.Section("S3: d. after a step-up: acr_values=mfa with max_age and with prompt=login");
+            user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("plain login", []);
+                await Task.Delay(2000, Ct);
+                await rp.AuthorizeAsync("step-up acr_values=mfa", new() { ["acr_values"] = "mfa" });
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("d. acr_values=mfa&max_age=3600", new() { ["acr_values"] = "mfa", ["max_age"] = "3600" });
+                await rp.AuthorizeAsync("d. acr_values=mfa&max_age=1 (session is older than 1 s)", new() { ["acr_values"] = "mfa", ["max_age"] = "1" });
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("d. acr_values=mfa&prompt=login", new() { ["acr_values"] = "mfa", ["prompt"] = "login" });
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("d. prompt=login without acr_values", new() { ["prompt"] = "login" });
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("d. max_age=1 without acr_values", new() { ["max_age"] = "1" });
+                await rp.AuthorizeAsync("after the password-only re-authentication: plain request", []);
+                await rp.AuthorizeAsync("after the password-only re-authentication: acr_values=mfa (is level 2 still satisfied?)", new() { ["acr_values"] = "mfa" });
+            }
+
+            log.Section("S3b: d. password-only session: acr_values=mfa&max_age=1");
+            user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("plain login", []);
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("d. acr_values=mfa&max_age=1", new() { ["acr_values"] = "mfa", ["max_age"] = "1" });
+            }
+
+            log.Section("S3c: d. password-only session: acr_values=mfa&prompt=login");
+            user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("plain login", []);
+                await Task.Delay(3000, Ct);
+                await rp.AuthorizeAsync("d. acr_values=mfa&prompt=login", new() { ["acr_values"] = "mfa", ["prompt"] = "login" });
+            }
+
+            log.Section("S4: e. user WITHOUT an OTP credential");
+            user = await NewUserAsync(realm, otp: false);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("plain login", []);
+                await rp.AuthorizeAsync("e. acr_values=mfa (voluntary)", new() { ["acr_values"] = "mfa" });
+                await LogUserAsync(realm, log, user, "user after the acr_values=mfa request");
+                await rp.AuthorizeAsync("e. claims acr essential mfa", new() { ["claims"] = """{"id_token":{"acr":{"essential":true,"values":["mfa"]}}}""" });
+                await rp.AuthorizeAsync("e. plain request afterwards", []);
+            }
+
+            log.Section("S5: f. wrong OTP");
+            user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("plain login", []);
+                await rp.AuthorizeAsync("f. acr_values=mfa, one wrong code and then the browser stops", new() { ["acr_values"] = "mfa" }, otp: static attempt => attempt == 0 ? WrongTotp() : null);
+                await rp.AuthorizeAsync("f. plain request after the failed step-up (is the SSO session still usable?)", []);
+                // Two failures within the realm's quick-login window (1 s) would lock the account for a minute.
+                await Task.Delay(2000, Ct);
+                await rp.AuthorizeAsync("f. acr_values=mfa, wrong code and then the right one", new() { ["acr_values"] = "mfa" }, otp: static attempt => attempt == 0 ? WrongTotp() : Totp());
+            }
+
+            log.Section("S6: an acr value that is not in the client's mapping");
+            user = await NewUserAsync(realm, otp: true);
+            using (var rp = new RelyingParty(realm, log, user))
+            {
+                await rp.AuthorizeAsync("plain login", []);
+                await rp.AuthorizeAsync("acr_values=unknown (voluntary)", new() { ["acr_values"] = "unknown" });
+                await rp.AuthorizeAsync("claims acr essential 'unknown'", new() { ["claims"] = """{"id_token":{"acr":{"essential":true,"values":["unknown"]}}}""" });
+            }
+        }
+        finally
+        {
+            log.Flush();
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task Step_up_with_a_small_level_2_max_age(int maxAge)
+    {
+        var log = new SpikeLog($"max-age-{maxAge}");
+        try
+        {
+            await using var realm = await KeycloakRealm.CreateStepUpSpikeAsync(maxAge, Ct);
+            log.Section($"S7: c. level 2 Max Age = {maxAge}");
+            var user = await NewUserAsync(realm, otp: true);
+            using var rp = new RelyingParty(realm, log, user);
+            await rp.AuthorizeAsync("plain login", []);
+            await Task.Delay(2000, Ct);
+            var stepUp = await rp.AuthorizeAsync("step-up acr_values=mfa", new() { ["acr_values"] = "mfa" });
+            await rp.AuthorizeAsync("c. acr_values=mfa again, immediately", new() { ["acr_values"] = "mfa" });
+            await rp.AuthorizeAsync("plain request immediately after", []);
+            await Task.Delay(7000, Ct);
+            await rp.AuthorizeAsync("plain request 7 s later", []);
+            await rp.AuthorizeAsync("c. acr_values=mfa 7 s later", new() { ["acr_values"] = "mfa" });
+            await rp.AuthorizeAsync("c. claims acr essential mfa right after", new() { ["claims"] = """{"id_token":{"acr":{"essential":true,"values":["mfa"]}}}""" });
+            await Task.Delay(7000, Ct);
+            await rp.RefreshAsync("refresh 7 s after the last OTP, with the first step-up's refresh token", stepUp.RefreshToken);
+        }
+        finally
+        {
+            log.Flush();
+        }
+    }
+
+    private static async Task DescribeAsync(KeycloakRealm realm, SpikeLog log)
+    {
+        log.Section("Environment");
+        log.Line($"image (KeycloakServer.Image): {KeycloakServer.Image}");
+        using (var info = await realm.AdminAsync(HttpMethod.Get, "admin/serverinfo", null, Ct))
+        {
+            var system = JsonNode.Parse(await info.Content.ReadAsStringAsync(Ct))?["systemInfo"];
+            log.Line($"serverinfo.systemInfo.version: {system?["version"]}");
+        }
+        var flows = (await realm.AdminJsonAsync("authentication/flows", Ct))!.AsArray();
+        log.Line("top-level flows after import: " + string.Join(", ", flows.Select(static f => $"{f!["alias"]}{(f["builtIn"]!.GetValue<bool>() ? " (built-in)" : "")}")));
+        var settings = JsonNode.Parse(await (await realm.AdminAsync(HttpMethod.Get, $"admin/realms/{realm.Name}", null, Ct)).Content.ReadAsStringAsync(Ct))!;
+        log.Line($"realm.browserFlow: {settings["browserFlow"]}; otpPolicyType={settings["otpPolicyType"]} algorithm={settings["otpPolicyAlgorithm"]} digits={settings["otpPolicyDigits"]} period={settings["otpPolicyPeriod"]} codeReusable={settings["otpPolicyCodeReusable"]}");
+        log.Line("executions of 'stepup browser' as Keycloak reports them:");
+        foreach (var execution in (await realm.AdminJsonAsync("authentication/flows/stepup%20browser/executions", Ct))!.AsArray())
+        {
+            log.Line($"  level={execution!["level"]} index={execution["index"]} {execution["requirement"]} {execution["providerId"] ?? "(flow)"} \"{execution["displayName"]}\" config={execution["authenticationConfig"]}");
+        }
+        using var export = await realm.AdminAsync(HttpMethod.Post, $"admin/realms/{realm.Name}/partial-export?exportClients=true&exportGroupsAndRoles=false", null, Ct);
+        log.Line($"partial-export: {(int)export.StatusCode}");
+        if (export.IsSuccessStatusCode)
+        {
+            var exported = JsonNode.Parse(await export.Content.ReadAsStringAsync(Ct))!;
+            var fragment = new JsonObject
+            {
+                ["browserFlow"] = exported["browserFlow"]?.DeepClone(),
+                ["authenticationFlows"] = new JsonArray([.. exported["authenticationFlows"]!.AsArray().Where(static f => f!["alias"]!.GetValue<string>().StartsWith("stepup", StringComparison.Ordinal)).Select(static f => f!.DeepClone())]),
+                ["authenticatorConfig"] = new JsonArray([.. exported["authenticatorConfig"]!.AsArray().Where(static c => c!["alias"]!.GetValue<string>().StartsWith("stepup", StringComparison.Ordinal)).Select(static c => c!.DeepClone())]),
+                ["vietstar-web.attributes[acr.loa.map]"] = exported["clients"]!.AsArray().Single(static c => c!["clientId"]!.GetValue<string>() == "vietstar-web")!["attributes"]!["acr.loa.map"]?.DeepClone(),
+                ["vietstar-web.defaultClientScopes"] = exported["clients"]!.AsArray().Single(static c => c!["clientId"]!.GetValue<string>() == "vietstar-web")!["defaultClientScopes"]?.DeepClone(),
+            };
+            log.Line("realm fragments as exported by Keycloak after the import:");
+            log.Line(fragment.ToJsonString(Indented));
+        }
+        log.Line("fragment sent on import (realm level):");
+        log.Line(KeycloakRealm.StepUpFragment(36000).ToJsonString(Indented));
+        log.Line("fragment sent on import (vietstar-web attributes): " + KeycloakRealm.StepUpClientAttributes().ToJsonString());
+    }
+
+    private static async Task<string> NewUserAsync(KeycloakRealm realm, bool otp)
+    {
+        var username = "spike." + Guid.NewGuid().ToString("N")[..8];
+        var credentials = new JsonArray { new JsonObject { ["type"] = "password", ["value"] = Password, ["temporary"] = false } };
+        if (otp)
+        {
+            credentials.Add(new JsonObject
+            {
+                ["type"] = "otp",
+                ["userLabel"] = "spike",
+                ["secretData"] = new JsonObject { ["value"] = TotpSecret }.ToJsonString(),
+                ["credentialData"] = new JsonObject { ["subType"] = "totp", ["digits"] = 6, ["counter"] = 0, ["period"] = 30, ["algorithm"] = "HmacSHA1" }.ToJsonString(),
+            });
+        }
+        await realm.CreateUserAsync(
+            new JsonObject
+            {
+                ["username"] = username,
+                ["enabled"] = true,
+                ["emailVerified"] = true,
+                ["email"] = username + "@vietstar.test",
+                ["firstName"] = "Spike",
+                ["lastName"] = "User",
+                ["credentials"] = credentials,
+            },
+            Ct);
+        return username;
+    }
+
+    private static async Task LogUserAsync(KeycloakRealm realm, SpikeLog log, string username, string label)
+    {
+        var user = (await realm.AdminJsonAsync($"users?username={username}&exact=true", Ct))!.AsArray().Single()!;
+        var credentials = (await realm.AdminJsonAsync($"users/{user["id"]}/credentials", Ct))!.AsArray();
+        log.Line($"  {label}: requiredActions={user["requiredActions"]?.ToJsonString()} credentials=[{string.Join(",", credentials.Select(static c => c!["type"]!.GetValue<string>()))}]");
+    }
+
+    /// <summary>RFC 6238 with Keycloak's defaults (HMAC-SHA1, 6 digits, 30 s); the key is the secret's UTF-8 bytes.</summary>
+    private static string Totp() => Totp(DateTimeOffset.UtcNow);
+
+    private static string Totp(DateTimeOffset at)
+    {
+        Span<byte> counter = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64BigEndian(counter, at.ToUnixTimeSeconds() / 30);
+#pragma warning disable CA5350 // TOTP is defined on HMAC-SHA1
+        var hash = HMACSHA1.HashData(Encoding.UTF8.GetBytes(TotpSecret), counter);
+#pragma warning restore CA5350
+        var offset = hash[^1] & 0x0f;
+        var binary = ((hash[offset] & 0x7f) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
+        return (binary % 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A code that is valid in no window Keycloak accepts (it looks one step around the current one).</summary>
+    private static string WrongTotp()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var valid = new[] { -60, -30, 0, 30, 60 }.Select(seconds => Totp(now.AddSeconds(seconds))).ToHashSet(StringComparer.Ordinal);
+        for (var candidate = 0; ; candidate++)
+        {
+            var code = candidate.ToString("D6", CultureInfo.InvariantCulture);
+            if (!valid.Contains(code))
+            {
+                return code;
+            }
+        }
+    }
+
+    private sealed record Outcome(IReadOnlyList<string> Prompts, string? Error, JsonObject? IdToken, JsonObject? AccessToken, string? RefreshToken);
+
+    /// <summary>The relying party and one browser: every authorization request of an instance shares the SSO cookies.</summary>
+    private sealed partial class RelyingParty(KeycloakRealm realm, SpikeLog log, string username) : IDisposable
+    {
+        private static readonly HttpClient Back = new() { Timeout = TimeSpan.FromSeconds(30) };
+        private readonly Browser _browser = new();
+        private int _pages;
+
+        private string RedirectUri => $"http://127.0.0.1:{realm.AppPort}/api/auth/callback";
+
+        private Uri Endpoint(string name) => new(KeycloakRealm.Server, $"realms/{realm.Name}/protocol/openid-connect/{name}");
+
+        public async Task<Outcome> AuthorizeAsync(string label, Dictionary<string, string>? extra = null, string? password = Password, Func<int, string?>? otp = null)
+        {
+            extra ??= [];
+            otp ??= static attempt => attempt < 2 ? Totp() : null;
+            var verifier = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var challenge = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
+            var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
+            var query = new Dictionary<string, string>
+            {
+                ["client_id"] = "vietstar-web",
+                ["response_type"] = "code",
+                ["scope"] = "openid",
+                ["redirect_uri"] = RedirectUri,
+                ["state"] = state,
+                ["nonce"] = nonce,
+                ["code_challenge"] = challenge,
+                ["code_challenge_method"] = "S256",
+            };
+            foreach (var (key, value) in extra)
+            {
+                query[key] = value;
+            }
+            var started = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            log.Line("");
+            log.Line($"> {label}");
+            log.Line($"  request: {(extra.Count == 0 ? "(no extra parameters)" : string.Join("&", extra.Select(static p => $"{p.Key}={p.Value}")))}  sent_at={started}");
+
+            var prompts = new List<string>();
+            var otpAttempts = 0;
+            var passwordAttempts = 0;
+            var url = new Uri(Endpoint("auth").AbsoluteUri + "?" + string.Join("&", query.Select(static p => $"{p.Key}={Uri.EscapeDataString(p.Value)}")));
+            var response = await _browser.GetAsync(url, Ct);
+            for (var hop = 0; hop < 25; hop++)
+            {
+                if (response.StatusCode is HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.Redirect or HttpStatusCode.TemporaryRedirect)
+                {
+                    var next = new Uri(url, response.Headers.Location!);
+                    response.Dispose();
+                    if (next.AbsoluteUri.StartsWith(RedirectUri, StringComparison.Ordinal))
+                    {
+                        return await CompleteAsync(next, state, nonce, verifier, prompts);
+                    }
+                    url = next;
+                    response = await _browser.GetAsync(url, Ct);
+                    continue;
+                }
+                var status = (int)response.StatusCode;
+                var html = await response.Content.ReadAsStringAsync(Ct);
+                response.Dispose();
+                var saved = log.SavePage(++_pages, html);
+                var form = KnownForm().Match(html);
+                var message = Feedback(html);
+                if (!form.Success)
+                {
+                    prompts.Add($"page(status={status}, title=\"{Title(html)}\", message=\"{message}\", saved={saved})");
+                    log.Line($"  prompts: {string.Join(" -> ", prompts)}");
+                    log.Line("  result: NO REDIRECT TO THE CLIENT (Keycloak showed a page without a known form)");
+                    return new Outcome(prompts, "no-redirect", null, null, null);
+                }
+                var action = new Uri(url, WebUtility.HtmlDecode(Action().Match(form.Value).Groups[1].Value));
+                Dictionary<string, string>? fields;
+                switch (form.Groups[1].Value)
+                {
+                    case "kc-form-login":
+                        prompts.Add($"PASSWORD form(status={status}{(message.Length > 0 ? $", message=\"{message}\"" : "")}, username field {(html.Contains("name=\"username\"", StringComparison.Ordinal) ? "present" : "absent")})");
+                        fields = password is null || passwordAttempts++ > 0 ? null : new() { ["username"] = username, ["password"] = password, ["credentialId"] = "" };
+                        break;
+                    case "kc-otp-login-form":
+                        prompts.Add($"OTP form(status={status}{(message.Length > 0 ? $", message=\"{message}\"" : "")}) at {DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
+                        fields = otp(otpAttempts++) is { } code ? new() { ["otp"] = code } : null;
+                        break;
+                    default:
+                        prompts.Add($"TOTP ENROLMENT form {form.Groups[1].Value}(status={status}, title=\"{Title(html)}\")");
+                        fields = null;
+                        break;
+                }
+                if (fields is null)
+                {
+                    log.Line($"  prompts: {string.Join(" -> ", prompts)}");
+                    log.Line("  result: the browser stops here; NOTHING is redirected to the client (no code, no error)");
+                    return new Outcome(prompts, "abandoned", null, null, null);
+                }
+                url = action;
+                response = await _browser.PostFormAsync(action, fields, null, Ct);
+            }
+            response.Dispose();
+            throw new InvalidOperationException("too many hops");
+        }
+
+        private async Task<Outcome> CompleteAsync(Uri callback, string state, string nonce, string verifier, List<string> prompts)
+        {
+            log.Line($"  prompts: {(prompts.Count == 0 ? "NONE (silent redirect)" : string.Join(" -> ", prompts))}");
+            var parameters = callback.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(static p => p.Split('=', 2)).ToDictionary(static p => p[0], static p => Uri.UnescapeDataString(p[1].Replace('+', ' ')), StringComparer.Ordinal);
+            Assert.Equal(state, parameters.GetValueOrDefault("state"));
+            if (!parameters.TryGetValue("code", out var code))
+            {
+                log.Line($"  result: ERROR redirect to the client: error={parameters.GetValueOrDefault("error")} error_description={parameters.GetValueOrDefault("error_description")}");
+                return new Outcome(prompts, parameters.GetValueOrDefault("error"), null, null, null);
+            }
+            using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "authorization_code",
+                ["code"] = code,
+                ["redirect_uri"] = RedirectUri,
+                ["client_id"] = "vietstar-web",
+                ["client_secret"] = realm.WebClientSecret,
+                ["code_verifier"] = verifier,
+            });
+            using var response = await Back.PostAsync(Endpoint("token"), content, Ct);
+            var body = await response.Content.ReadAsStringAsync(Ct);
+            Assert.True(response.IsSuccessStatusCode, $"token endpoint: {(int)response.StatusCode} {body}");
+            var outcome = Tokens(JsonNode.Parse(body)!.AsObject(), prompts);
+            Assert.Equal(nonce, outcome.IdToken!["nonce"]!.GetValue<string>());
+            return outcome;
+        }
+
+        public async Task<Outcome> RefreshAsync(string label, string? refreshToken)
+        {
+            log.Line("");
+            log.Line($"> {label}");
+            if (refreshToken is null)
+            {
+                log.Line("  skipped: no refresh token");
+                return new Outcome([], "skipped", null, null, null);
+            }
+            using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token",
+                ["refresh_token"] = refreshToken,
+                ["client_id"] = "vietstar-web",
+                ["client_secret"] = realm.WebClientSecret,
+            });
+            using var response = await Back.PostAsync(Endpoint("token"), content, Ct);
+            var body = await response.Content.ReadAsStringAsync(Ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                log.Line($"  result: token endpoint {(int)response.StatusCode} {body}");
+                return new Outcome([], "refresh-failed", null, null, null);
+            }
+            return Tokens(JsonNode.Parse(body)!.AsObject(), []);
+        }
+
+        private Outcome Tokens(JsonObject tokens, IReadOnlyList<string> prompts)
+        {
+            var id = Payload(tokens["id_token"]?.GetValue<string>());
+            var access = Payload(tokens["access_token"]?.GetValue<string>());
+            var refresh = tokens["refresh_token"]?.GetValue<string>();
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            log.Line($"  result: tokens at now={now}");
+            log.Line($"  ID token:     acr={Claim(id, "acr")} auth_time={Claim(id, "auth_time")} (now-auth_time={Age(id, now)} s) amr={Claim(id, "amr")} iat={Claim(id, "iat")} sid={Claim(id, "sid")}");
+            log.Line($"  access token: acr={Claim(access, "acr")} auth_time={Claim(access, "auth_time")} amr={Claim(access, "amr")} iat={Claim(access, "iat")}");
+            log.Line($"  ID token claims:      {id?.ToJsonString()}");
+            log.Line($"  access token claims:  {access?.ToJsonString()}");
+            log.Line($"  refresh token claims: {Payload(refresh)?.ToJsonString()}");
+            return new Outcome(prompts, null, id, access, refresh);
+        }
+
+        private static string Claim(JsonObject? token, string name) => token?[name]?.ToJsonString() ?? "(absent)";
+
+        private static string Age(JsonObject? token, long now) =>
+            token?["auth_time"] is { } value ? (now - value.GetValue<long>()).ToString(CultureInfo.InvariantCulture) : "?";
+
+        private static JsonObject? Payload(string? jwt)
+        {
+            if (jwt?.Split('.') is not [_, var payload, _])
+            {
+                return null;
+            }
+            var base64 = payload.Replace('-', '+').Replace('_', '/');
+            base64 = base64.PadRight(base64.Length + ((4 - (base64.Length % 4)) % 4), '=');
+            return JsonNode.Parse(Convert.FromBase64String(base64))!.AsObject();
+        }
+
+        private static string Title(string html) => Clean(PageTitle().Match(html).Groups[1].Value);
+
+        private static string Feedback(string html) =>
+            string.Join(" | ", FeedbackText().Matches(html).Select(static m => Clean(m.Groups[1].Value)).Where(static t => t.Length > 0).Distinct(StringComparer.Ordinal));
+
+        private static string Clean(string text) => Whitespace().Replace(WebUtility.HtmlDecode(Tags().Replace(text, " ")), " ").Trim();
+
+        [GeneratedRegex("<form\\b[^>]*\\bid=\"(kc-form-login|kc-otp-login-form|kc-totp-settings-form)\"[^>]*>", RegexOptions.IgnoreCase)]
+        private static partial Regex KnownForm();
+
+        [GeneratedRegex("\\baction=\"([^\"]+)\"", RegexOptions.IgnoreCase)]
+        private static partial Regex Action();
+
+        [GeneratedRegex("<title>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+        private static partial Regex PageTitle();
+
+        [GeneratedRegex("<(?:span|div|p)\\b[^>]*(?:id=\"input-error[^\"]*\"|class=\"[^\"]*(?:kc-feedback-text|alert__title|instruction)[^\"]*\")[^>]*>(.*?)</(?:span|div|p)>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+        private static partial Regex FeedbackText();
+
+        [GeneratedRegex("<[^>]+>")]
+        private static partial Regex Tags();
+
+        [GeneratedRegex("\\s+")]
+        private static partial Regex Whitespace();
+
+        public void Dispose() => _browser.Dispose();
+    }
+
+    private sealed class SpikeLog(string name)
+    {
+        private readonly StringBuilder _text = new();
+        private readonly string _directory = Directory.CreateDirectory(Path.Combine(
+            Environment.GetEnvironmentVariable("VIETSTAR_SPIKE_OUT") is { Length: > 0 } configured ? configured : Path.Combine(AppContext.BaseDirectory, "stepup-spike"),
+            name)).FullName;
+        private string _section = "s";
+
+        public void Section(string title)
+        {
+            _section = new string([.. title.TakeWhile(static c => c != ':').Where(char.IsLetterOrDigit)]);
+            Line("");
+            Line($"=== {title} ===");
+        }
+
+        public void Line(string text) => _text.AppendLine(text);
+
+        public string SavePage(int number, string html)
+        {
+            var file = $"{_section}-{Guid.NewGuid().ToString("N")[..6]}-page{number.ToString(CultureInfo.InvariantCulture)}.html";
+            File.WriteAllText(Path.Combine(_directory, file), html);
+            return file;
+        }
+
+        public void Flush()
+        {
+            File.WriteAllText(Path.Combine(_directory, "observations.log"), _text.ToString());
+            TestContext.Current.TestOutputHelper?.WriteLine(_text.ToString());
+        }
+    }
+}

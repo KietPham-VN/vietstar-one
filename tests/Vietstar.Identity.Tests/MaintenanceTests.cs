@@ -57,7 +57,9 @@ public sealed class MaintenanceTests
         await using var h = await IdentityHost.StartAsync(Ct);
         var again = await IdentityMaintenance.SyncPermissionsAsync(h.Services, Ct);
         Assert.Equal((0L, 0L), (again.Upserted, again.Deprecated));
-        Assert.Equal(21L, await h.ScalarAsync<long>("SELECT count(*) FROM identity_permissions WHERE deprecated_at IS NULL", Ct));
+        // Exactly the catalog is active: identity and catalog codes plus the 18 operations codes.
+        Assert.Equal((long)Permissions.All.Count, await h.ScalarAsync<long>("SELECT count(*) FROM identity_permissions WHERE deprecated_at IS NULL", Ct));
+        Assert.Equal(39, Permissions.All.Count);
         var carol = await h.UserAsync("carol.nguyen", cancellationToken: Ct);
         // A code that exists only in the database, e.g. left over from an old release.
         await h.ExecuteAsync("INSERT INTO identity_permissions (code, description, created_at) VALUES ('identity.users.everything', 'legacy', now())", Ct);

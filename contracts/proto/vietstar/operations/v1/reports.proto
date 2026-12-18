@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vietstar/operations/v1/inventory.proto";
+import "vietstar/operations/v1/orders.proto";
+
+message BookedOrder {
+  string order_id = 1;
+  int64 number = 2;
+  int32 ticket = 3;
+  int64 total_vnd = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message FigureLine {
+  string line_id = 1;
+  string order_id = 2;
+  int64 order_number = 3;
+  string item_name = 4;
+  string variant_name = 5;
+  int32 quantity = 6;
+  int64 amount_vnd = 7;
+  LineStatus status = 8;
+}
+
+message CollectedPayment {
+  string payment_id = 1;
+  string order_id = 2;
+  int64 order_number = 3;
+  string method = 4;
+  int64 amount_vnd = 5;
+  google.protobuf.Timestamp succeeded_at = 6;
+}
+
+message DrawerEntry {
+  string entry_id = 1;
+  // "opening" or "cash_sale".
+  string type = 2;
+  int64 amount_vnd = 3;
+  string payment_id = 4;
+  google.protobuf.Timestamp recorded_at = 5;
+}
+
+// The figures of one branch and business date, whole VND, each with the transactions it sums. Bookings, sales and
+// collections are dated by their own events; the receivable, the prepayments, the drawer and the stock are as of now.
+// No cost or profit figure exists before costing.
+message DailyFigures {
+  string branch_id = 1;
+  string business_date = 2;
+  int32 orders_booked = 3;
+  int64 booked_value_vnd = 4;
+  int64 gross_sales_vnd = 5;
+  int64 cash_collections_vnd = 6;
+  int64 prepayments_not_served_vnd = 7;
+  int64 unpaid_served_sales_vnd = 8;
+  // Absent when the branch has no open shift.
+  optional int64 expected_drawer_cash_vnd = 9;
+  repeated BookedOrder bookings = 10;
+  repeated FigureLine served_lines = 11;
+  repeated CollectedPayment collections = 12;
+  repeated FigureLine prepaid_open_lines = 13;
+  repeated FigureLine unpaid_served_lines = 14;
+  repeated DrawerEntry drawer_entries = 15;
+  repeated StockBalance stock_balances = 16;
+}
+
+// Branch reports. Needs operations.reports.sales at the branch.
+service ReportService {
+  rpc GetDailyFigures(GetDailyFiguresRequest) returns (GetDailyFiguresResponse);
+}
+
+message GetDailyFiguresRequest {
+  string branch_id = 1;
+  // ISO 8601 calendar date (YYYY-MM-DD).
+  string business_date = 2;
+}
+
+message GetDailyFiguresResponse {
+  DailyFigures figures = 1;
+}

@@ -19,5 +19,6 @@
     <InternalsVisibleTo Include="Vietstar.Hosts.Tests" />
     <InternalsVisibleTo Include="Vietstar.Identity.Tests" />
     <InternalsVisibleTo Include="Vietstar.Catalog.Tests" />
+    <InternalsVisibleTo Include="Vietstar.Operations.Tests" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,8 @@
 using Vietstar.Hosting;
 using Vietstar.Server.Identity;
 using Vietstar.Transport.Grpc.Identity;
+using Vietstar.Transport.Grpc.Operations;
+using Vietstar.Operations;
 using Vietstar.Server.Catalog;
 
 namespace Vietstar.Server.Composition;
@@ -16,6 +18,7 @@ internal static class ModuleComposition
         ArgumentNullException.ThrowIfNull(settings);
         builder.Services.AddIdentityServer(settings.Environment == HostEnvironment.Production);
         CatalogComposition.AddCatalog(builder, settings);
+        builder.Services.AddOperationsModule();
     }
 
     public static void MapModules(WebApplication app, ServerSettings settings)
@@ -25,5 +28,6 @@ internal static class ModuleComposition
         app.MapIdentityGrpc();
         app.MapIdentityEndpoints();
         CatalogComposition.MapCatalog(app);
+        app.MapOperationsGrpc();
     }
 }

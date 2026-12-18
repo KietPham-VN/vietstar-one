@@ -62,7 +62,7 @@ const EVIDENCE: Record<string, RegExp> = {
 }
 // Projects whose namespace differs from their name: the generated services use the Protobuf packages.
 const PROJECT_EVIDENCE: Record<string, RegExp> = {
-  'Vietstar.Contracts': /\bVietstar\.(System|Identity|Catalog)\.V1\b/,
+  'Vietstar.Contracts': /\bVietstar\.(System|Identity|Catalog|Operations)\.V1\b/,
 }
 // Generated from contracts/proto at build time: the packages serve the generated code.
 const GENERATED = new Set(['Vietstar.Contracts'])

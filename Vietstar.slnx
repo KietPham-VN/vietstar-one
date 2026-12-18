@@ -6,6 +6,7 @@
     <Project Path="src/Vietstar.Contracts/Vietstar.Contracts.csproj" />
     <Project Path="src/Vietstar.Identity/Vietstar.Identity.csproj" />
     <Project Path="src/Vietstar.Catalog/Vietstar.Catalog.csproj" />
+    <Project Path="src/Vietstar.Operations/Vietstar.Operations.csproj" />
     <Project Path="src/Vietstar.Outbox/Vietstar.Outbox.csproj" />
     <Project Path="src/Vietstar.Migrations/Vietstar.Migrations.csproj" />
     <Project Path="src/Vietstar.Hosting/Vietstar.Hosting.csproj" />
@@ -22,6 +23,7 @@
     <Project Path="tests/Vietstar.Architecture.Tests/Vietstar.Architecture.Tests.csproj" />
     <Project Path="tests/Vietstar.Hosts.Tests/Vietstar.Hosts.Tests.csproj" />
     <Project Path="tests/Vietstar.Catalog.Tests/Vietstar.Catalog.Tests.csproj" />
+    <Project Path="tests/Vietstar.Operations.Tests/Vietstar.Operations.Tests.csproj" />
     <Project Path="tests/Vietstar.Identity.Tests/Vietstar.Identity.Tests.csproj" />
   </Folder>
 </Solution>

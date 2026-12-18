@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Design;
 using Vietstar.Catalog.Persistence;
 using Vietstar.Database.Persistence;
 using Vietstar.Identity.Persistence;
+using Vietstar.Operations.Persistence;
 
 namespace Vietstar.Migrations;
 
@@ -20,6 +21,7 @@ public sealed class SchemaDbContext(DbContextOptions<SchemaDbContext> options) :
         FoundationModel.Configure(modelBuilder);
         IdentityModel.Configure(modelBuilder);
         CatalogModel.Configure(modelBuilder);
+        OperationsModel.Configure(modelBuilder);
         SnakeCaseNames.Apply(modelBuilder);
     }
 

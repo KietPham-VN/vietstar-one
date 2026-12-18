@@ -103,7 +103,8 @@ public sealed class SchemaCompatibilityTests
 
         Assert.Equal("Managed", root.GetProperty("state").GetString());
         Assert.True(root.GetProperty("compatible").GetBoolean());
-        Assert.Equal(["20261215174039_RetireRustCompatibility"], root.GetProperty("pending").EnumerateArray().Select(id => id.GetString()));
+        // The Operations slice is pending too, and as an expansion it is not in pendingContract.
+        Assert.Equal(["20261215174039_RetireRustCompatibility", "20261218142955_OperationsSlice"], root.GetProperty("pending").EnumerateArray().Select(id => id.GetString()));
         Assert.Equal(["20261215174039_RetireRustCompatibility"], root.GetProperty("pendingContract").EnumerateArray().Select(id => id.GetString()));
         var external = root.GetProperty("migrations").EnumerateArray().Single(entry => entry.GetProperty("id").GetString() == "20261213180643_ExternalIdentity");
         Assert.Equal(("expand", true), (external.GetProperty("phase").GetString(), external.GetProperty("applied").GetBoolean()));

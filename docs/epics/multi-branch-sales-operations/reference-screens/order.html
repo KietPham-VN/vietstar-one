@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bán hàng · Vietstar Q1 (màn hình tham chiếu)</title>
+<link rel="stylesheet" href="pos.css">
+<style>
+  .order-screen { flex: 1; display: grid; grid-template-columns: 1fr 400px; min-height: 0; }
+
+  .menu { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-height: 0; overflow: auto; }
+
+  .menu-tools { display: flex; gap: var(--pos-gap); align-items: center; }
+
+  .menu-tools .tabs { flex: 1; }
+
+  .search {
+    display: flex; align-items: center; gap: 8px; width: 220px; height: var(--size-reading-control-sm); padding: 0 12px;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--muted);
+  }
+
+  .search kbd { margin-left: auto; font-family: inherit; font-size: var(--text-reading-label-sm); color: var(--faint); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--pos-gap); align-content: start; }
+
+  .tile {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: var(--pos-tile); padding: 12px;
+    border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--foreground);
+    font: inherit; text-align: left; cursor: pointer;
+  }
+
+  .tile-name { font-weight: 500; }
+
+  .tile-price { color: var(--muted); }
+
+  .sizes { display: flex; gap: var(--pos-gap); }
+
+  .size {
+    flex: 1; min-height: var(--size-reading-control-sm); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    background: var(--surface-subtle); color: var(--foreground); font: inherit; font-size: var(--text-reading-label-sm); cursor: pointer;
+  }
+
+  .size b { font-weight: 600; margin-right: 4px; }
+
+  .order { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--border); }
+
+  .order-head { display: grid; gap: 8px; padding: 16px; border-bottom: 1px solid var(--border); }
+
+  .order-head .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+
+  .ticket { font-size: var(--text-reading-headline-md); line-height: var(--text-reading-headline-md--line-height); font-weight: 600; }
+
+  .code { font-family: var(--font-mono); font-size: var(--text-mono-sm); color: var(--muted); }
+
+  .tags { display: flex; gap: var(--pos-gap); flex-wrap: wrap; }
+
+  .lines { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; }
+
+  .lines li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+
+  .lines .note { grid-column: 1; color: var(--muted); font-size: var(--text-reading-label-sm); line-height: var(--text-reading-label-sm--line-height); }
+
+  .order-foot { display: grid; gap: 12px; padding: 16px; border-top: 1px solid var(--border); }
+
+  .total { display: flex; align-items: baseline; justify-content: space-between; }
+
+  .foot-actions { display: grid; grid-template-columns: auto 1fr; gap: var(--pos-gap); }
+
+  .order-bar { display: none; }
+
+  /* Portrait tablet (768 x 1024): the order collapses into a bar fixed at the bottom. */
+  @media (max-width: 1023px) {
+    .order-screen { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+
+    .order { display: none; }
+
+    .search { width: 48px; justify-content: center; }
+
+    .search span, .search kbd { display: none; }
+
+    .order-bar {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; padding: 12px 16px;
+      background: var(--surface); border-top: 1px solid var(--border-strong);
+    }
+
+    .order-bar .summary { display: flex; align-items: center; gap: 8px; min-height: var(--size-reading-control-sm); padding: 0; border: 0; background: none; font: inherit; color: var(--foreground); cursor: pointer; }
+  }
+
+  /* The cash payment dialog (order.html#thanh-toan). */
+  .scrim { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: var(--overlay); }
+
+  .scrim:target { display: flex; }
+
+  .dialog {
+    display: grid; gap: 16px; width: 440px; padding: 20px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-overlay);
+  }
+
+  .dialog-head { display: flex; align-items: center; justify-content: space-between; }
+
+  .dialog-head h2 { font-size: var(--text-reading-headline-sm); line-height: var(--text-reading-headline-sm--line-height); }
+
+  .sums { display: grid; gap: 8px; margin: 0; }
+
+  .sums div { display: flex; align-items: baseline; justify-content: space-between; }
+
+  .sums dd { margin: 0; }
+
+  .received { padding: 8px 12px; border: 2px solid var(--ring); border-radius: var(--radius-sm); }
+
+  .change dd { color: var(--on-success-container); }
+
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--pos-gap); }
+</style>
+</head>
+<body>
+<header class="pos-bar">
+  <span class="branch">Vietstar Q1</span>
+  <span class="meta">Ca mở 07:00 · Nguyễn Minh Anh</span>
+  <span class="spacer"></span>
+  <span class="num meta">10:42</span>
+  <a class="btn btn-ghost btn-sm" href="#">
+    <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+    Thoát POS
+  </a>
+</header>
+
+<main class="order-screen">
+  <section class="menu" aria-label="Thực đơn">
+    <div class="menu-tools">
+      <div class="tabs" role="tablist" aria-label="Danh mục">
+        <button class="tab" role="tab" aria-selected="true">Tất cả</button>
+        <button class="tab" role="tab" aria-selected="false">Cà phê</button>
+        <button class="tab" role="tab" aria-selected="false">Trà</button>
+        <button class="tab" role="tab" aria-selected="false">Đá xay</button>
+        <button class="tab" role="tab" aria-selected="false">Khác</button>
+      </div>
+      <label class="search">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Tìm món</span><kbd>/</kbd>
+      </label>
+    </div>
+
+    <div class="grid">
+      <div class="tile"><span class="tile-name">Cà phê sữa đá</span>
+        <div class="sizes"><button class="size"><b>M</b><span class="num">29.000</span></button><button class="size"><b>L</b><span class="num">35.000</span></button></div></div>
+      <button class="tile"><span class="tile-name">Cà phê đen đá</span><span class="tile-price num">25.000</span></button>
+      <button class="tile"><span class="tile-name">Bạc xỉu</span><span class="tile-price num">32.000</span></button>
+      <button class="tile"><span class="tile-name">Cà phê muối</span><span class="tile-price num">35.000</span></button>
+      <div class="tile"><span class="tile-name">Trà đào cam sả</span>
+        <div class="sizes"><button class="size"><b>M</b><span class="num">39.000</span></button><button class="size"><b>L</b><span class="num">45.000</span></button></div></div>
+      <button class="tile"><span class="tile-name">Trà vải</span><span class="tile-price num">45.000</span></button>
+      <button class="tile"><span class="tile-name">Trà sen vàng</span><span class="tile-price num">45.000</span></button>
+      <button class="tile"><span class="tile-name">Matcha đá xay</span><span class="tile-price num">55.000</span></button>
+      <button class="tile"><span class="tile-name">Cookie đá xay</span><span class="tile-price num">55.000</span></button>
+      <button class="tile"><span class="tile-name">Nước cam ép</span><span class="tile-price num">40.000</span></button>
+      <button class="tile"><span class="tile-name">Bánh mì que</span><span class="tile-price num">15.000</span></button>
+    </div>
+  </section>
+
+  <aside class="order" aria-label="Đơn hiện tại">
+    <div class="order-head">
+      <div class="row"><h2 class="ticket">Vé 17</h2><span class="code">Q1-0042</span></div>
+      <div class="tags">
+        <span class="tag tag-neutral">Mang đi</span>
+        <span class="tag tag-warning"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Chưa thanh toán</span>
+        <span class="tag tag-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>Mới tạo</span>
+      </div>
+    </div>
+    <ol class="lines">
+      <li><span>2 × Cà phê sữa đá · M</span><span class="num">58.000</span><span class="note">Ít đá</span></li>
+      <li><span>1 × Trà vải</span><span class="num">45.000</span></li>
+    </ol>
+    <div class="order-foot">
+      <div class="total"><span class="label">Tổng cộng · 3 món</span><span class="amount-lg">103.000</span></div>
+      <div class="foot-actions">
+        <button class="btn btn-secondary">Đơn mới</button>
+        <a class="btn btn-primary" href="#thanh-toan">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>
+          Thu tiền mặt
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="order-bar">
+    <button class="summary" aria-expanded="false"><span class="ticket">Vé 17</span><span class="label">· Mang đi · 3 món</span>
+      <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg><span class="label">Xem đơn</span></button>
+    <span class="amount-lg">103.000</span>
+    <span class="tag tag-warning" style="justify-self: start"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Chưa thanh toán</span>
+    <a class="btn btn-primary" href="#thanh-toan">Thu tiền mặt</a>
+  </div>
+</main>
+
+<div class="scrim" id="thanh-toan">
+  <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+    <div class="dialog-head">
+      <h2 id="pay-title">Thu tiền mặt · Vé 17</h2>
+      <a class="btn btn-ghost btn-sm" href="#" aria-label="Đóng">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </a>
+    </div>
+    <dl class="sums">
+      <div><dt class="label">Cần thu</dt><dd class="amount-lg">103.000</dd></div>
+      <div class="received"><dt class="label">Khách đưa</dt><dd class="amount-lg">200.000</dd></div>
+      <div class="change"><dt class="label">Tiền thối</dt><dd class="amount-lg">97.000</dd></div>
+    </dl>
+    <div class="quick">
+      <button class="btn btn-secondary btn-sm">Đủ tiền</button>
+      <button class="btn btn-secondary btn-sm num">110.000</button>
+      <button class="btn btn-secondary btn-sm num">200.000</button>
+      <button class="btn btn-secondary btn-sm num">500.000</button>
+    </div>
+    <div class="keypad">
+      <button class="key">7</button><button class="key">8</button><button class="key">9</button>
+      <button class="key">4</button><button class="key">5</button><button class="key">6</button>
+      <button class="key">1</button><button class="key">2</button><button class="key">3</button>
+      <button class="key key-muted">000</button><button class="key">0</button>
+      <button class="key key-muted" aria-label="Xóa">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></svg>
+      </button>
+    </div>
+    <button class="btn btn-primary btn-block">Xác nhận đã thu 103.000</button>
+    <p class="hint">Tổng tiền do máy chủ tính. Đơn chỉ được ghi nhận đã thanh toán sau khi máy chủ xác nhận.</p>
+  </section>
+</div>
+</body>
+</html>

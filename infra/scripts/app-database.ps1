@@ -99,9 +99,9 @@ function Invoke-TestProjects([string[]] $Projects) {
 
 switch ($Action) {
     'integration' {
-        # Pipeline, migrations, outbox engine and catalog against PostgreSQL, each test in its own database.
+        # Pipeline, migrations, outbox engine, catalog and operations against PostgreSQL, each test in its own database.
         $env:VIETSTAR_TEST_DATABASE_URL = Get-TestDatabaseUrl
-        Invoke-TestProjects @('Vietstar.Foundation.Tests', 'Vietstar.Migrations.Tests', 'Vietstar.Outbox.Tests', 'Vietstar.Catalog.Tests')
+        Invoke-TestProjects @('Vietstar.Foundation.Tests', 'Vietstar.Migrations.Tests', 'Vietstar.Outbox.Tests', 'Vietstar.Catalog.Tests', 'Vietstar.Operations.Tests')
     }
     'security' {
         # Identity, authorization, sessions and transport security against PostgreSQL and a disposable

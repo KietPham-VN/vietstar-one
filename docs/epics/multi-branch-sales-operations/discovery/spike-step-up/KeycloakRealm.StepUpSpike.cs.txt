@@ -1,0 +1,120 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json.Nodes;
+
+namespace Vietstar.Identity.Tests.Harness;
+
+/// <summary>
+/// THROWAWAY SPIKE. A disposable realm made from an in-memory copy of the realm-as-code file with a step-up browser
+/// flow added (two "Condition - Level of Authentication" sub-flows) and the web client's ACR-to-LoA mapping. The file
+/// infra/keycloak/realm/vietstar.json itself is not changed.
+/// </summary>
+public sealed partial class KeycloakRealm
+{
+    public static async Task<KeycloakRealm> CreateStepUpSpikeAsync(int level2MaxAgeSeconds, CancellationToken cancellationToken)
+    {
+        await KeycloakServer.InstanceAsync().WaitAsync(cancellationToken);
+        var realm = new KeycloakRealm("s" + Guid.NewGuid().ToString("N")[..12], IdentityHost.FreePort(), new SmtpSink());
+        var values = new Dictionary<string, string>
+        {
+            ["VIETSTAR_KEYCLOAK_REALM"] = realm.Name,
+            ["VIETSTAR_KEYCLOAK_SSL_REQUIRED"] = "none",
+            ["VIETSTAR_SMTP_HOST"] = KeycloakServer.Current.HostAlias,
+            ["VIETSTAR_SMTP_PORT"] = realm.Smtp.Port.ToString(CultureInfo.InvariantCulture),
+            ["VIETSTAR_SMTP_FROM"] = "no-reply@vietstar.test",
+            ["VIETSTAR_SMTP_STARTTLS"] = "false",
+            ["VIETSTAR_SMTP_AUTH"] = "false",
+            ["VIETSTAR_OIDC_CLIENT_SECRET"] = realm.WebClientSecret,
+            ["VIETSTAR_KEYCLOAK_PROVISIONER_SECRET"] = realm.ProvisionerSecret,
+            ["VIETSTAR_PUBLIC_URL"] = $"http://127.0.0.1:{realm.AppPort}",
+            ["VIETSTAR_BACKCHANNEL_LOGOUT_URL"] = $"http://{KeycloakServer.Current.HostAlias}:{realm.AppPort}/api/auth/backchannel-logout",
+        };
+        var json = JsonNode.Parse(Fill(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "realm", "vietstar.json"), cancellationToken), values))!.AsObject();
+        foreach (var (key, value) in StepUpFragment(level2MaxAgeSeconds))
+        {
+            json[key] = value?.DeepClone();
+        }
+        var web = json["clients"]!.AsArray().Single(static c => c!["clientId"]!.GetValue<string>() == "vietstar-web")!;
+        foreach (var (key, value) in StepUpClientAttributes())
+        {
+            web["attributes"]![key] = value?.DeepClone();
+        }
+        using var response = await realm.AdminAsync(HttpMethod.Post, "admin/realms", json, cancellationToken);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, $"realm import: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken)}");
+        // Test convenience only, unrelated to step-up: several OTP prompts fall into one 30 s TOTP window, and Keycloak
+        // refuses a code it has already accepted. Applied after the import so the imported fragment stays step-up only.
+        using var update = await realm.AdminAsync(HttpMethod.Put, $"admin/realms/{realm.Name}", new JsonObject
+        {
+            // Keycloak applies the OTP policy only when the representation names its type.
+            ["otpPolicyType"] = "totp",
+            ["otpPolicyAlgorithm"] = "HmacSHA1",
+            ["otpPolicyDigits"] = 6,
+            ["otpPolicyPeriod"] = 30,
+            ["otpPolicyLookAheadWindow"] = 1,
+            ["otpPolicyInitialCounter"] = 0,
+            ["otpPolicyCodeReusable"] = true,
+        }, cancellationToken);
+        Assert.True(update.IsSuccessStatusCode, $"realm update: {(int)update.StatusCode}");
+        return realm;
+    }
+
+    /// <summary>The realm-level JSON the spike adds to the realm file's copy.</summary>
+    public static JsonObject StepUpFragment(int level2MaxAgeSeconds) => JsonNode.Parse($$"""
+        {
+          "browserFlow": "stepup browser",
+          "authenticationFlows": [
+            {
+              "alias": "stepup browser",
+              "description": "Cookie, or forms with level-of-authentication conditions",
+              "providerId": "basic-flow",
+              "topLevel": true,
+              "builtIn": false,
+              "authenticationExecutions": [
+                { "authenticator": "auth-cookie", "authenticatorFlow": false, "requirement": "ALTERNATIVE", "priority": 10, "userSetupAllowed": false },
+                { "authenticatorFlow": true, "flowAlias": "stepup forms", "requirement": "ALTERNATIVE", "priority": 20, "userSetupAllowed": false }
+              ]
+            },
+            {
+              "alias": "stepup forms",
+              "description": "",
+              "providerId": "basic-flow",
+              "topLevel": false,
+              "builtIn": false,
+              "authenticationExecutions": [
+                { "authenticatorFlow": true, "flowAlias": "stepup level 1", "requirement": "CONDITIONAL", "priority": 10, "userSetupAllowed": false },
+                { "authenticatorFlow": true, "flowAlias": "stepup level 2", "requirement": "CONDITIONAL", "priority": 20, "userSetupAllowed": false }
+              ]
+            },
+            {
+              "alias": "stepup level 1",
+              "description": "",
+              "providerId": "basic-flow",
+              "topLevel": false,
+              "builtIn": false,
+              "authenticationExecutions": [
+                { "authenticator": "conditional-level-of-authentication", "authenticatorConfig": "stepup loa 1", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false },
+                { "authenticator": "auth-username-password-form", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 20, "userSetupAllowed": false }
+              ]
+            },
+            {
+              "alias": "stepup level 2",
+              "description": "",
+              "providerId": "basic-flow",
+              "topLevel": false,
+              "builtIn": false,
+              "authenticationExecutions": [
+                { "authenticator": "conditional-level-of-authentication", "authenticatorConfig": "stepup loa 2", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false },
+                { "authenticator": "auth-otp-form", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 20, "userSetupAllowed": false }
+              ]
+            }
+          ],
+          "authenticatorConfig": [
+            { "alias": "stepup loa 1", "config": { "loa-condition-level": "1", "loa-max-age": "36000" } },
+            { "alias": "stepup loa 2", "config": { "loa-condition-level": "2", "loa-max-age": "{{level2MaxAgeSeconds.ToString(CultureInfo.InvariantCulture)}}" } }
+          ]
+        }
+        """)!.AsObject();
+
+    /// <summary>The attributes the spike adds to the <c>vietstar-web</c> client.</summary>
+    public static JsonObject StepUpClientAttributes() => new() { ["acr.loa.map"] = "{\"pwd\":\"1\",\"mfa\":\"2\"}" };
+}

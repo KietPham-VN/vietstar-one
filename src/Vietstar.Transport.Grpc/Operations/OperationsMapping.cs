@@ -1,0 +1,312 @@
+using System.Globalization;
+using Vietstar.Operations;
+using Vietstar.Operations.Branches;
+using Vietstar.Operations.Inventory;
+using Vietstar.Operations.Menu;
+using Vietstar.Operations.Payments;
+using Vietstar.Operations.Recipes;
+using Vietstar.Operations.Reporting;
+using Vietstar.Operations.Sales;
+using Vietstar.Operations.Shifts;
+using V1 = Vietstar.Operations.V1;
+
+namespace Vietstar.Transport.Grpc.Operations;
+
+/// <summary>
+/// The operations module's views to and from <c>vietstar.operations.v1</c>. Quantities and costs stay scaled
+/// integers end to end (ADR 0013); an unspecified enum, a malformed identifier or date is invalid input.
+/// </summary>
+internal static class OperationsMapping
+{
+    public static Guid Id(string value) => Conversions.Uuid(value);
+
+    public static DateOnly Date(string value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : throw GrpcErrors.Invalid();
+
+    public static string Date(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static long Milli(V1.Quantity? value) => value?.Milli ?? throw GrpcErrors.Invalid();
+
+    public static V1.Quantity Quantity(long milli) => new() { Milli = milli };
+
+    public static BaseUnit Unit(V1.BaseUnit value) => value switch
+    {
+        V1.BaseUnit.Gram => BaseUnit.Gram,
+        V1.BaseUnit.Millilitre => BaseUnit.Millilitre,
+        V1.BaseUnit.Piece => BaseUnit.Piece,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static V1.BaseUnit Unit(BaseUnit value) => value switch
+    {
+        BaseUnit.Gram => V1.BaseUnit.Gram,
+        BaseUnit.Millilitre => V1.BaseUnit.Millilitre,
+        _ => V1.BaseUnit.Piece,
+    };
+
+    public static EnteredUnit Entered(V1.EnteredUnit value) => value switch
+    {
+        V1.EnteredUnit.Gram => EnteredUnit.Gram,
+        V1.EnteredUnit.Kilogram => EnteredUnit.Kilogram,
+        V1.EnteredUnit.Millilitre => EnteredUnit.Millilitre,
+        V1.EnteredUnit.Litre => EnteredUnit.Litre,
+        V1.EnteredUnit.Piece => EnteredUnit.Piece,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static V1.EnteredUnit Entered(EnteredUnit? value) => value switch
+    {
+        EnteredUnit.Gram => V1.EnteredUnit.Gram,
+        EnteredUnit.Kilogram => V1.EnteredUnit.Kilogram,
+        EnteredUnit.Millilitre => V1.EnteredUnit.Millilitre,
+        EnteredUnit.Litre => V1.EnteredUnit.Litre,
+        EnteredUnit.Piece => V1.EnteredUnit.Piece,
+        _ => V1.EnteredUnit.Unspecified,
+    };
+
+    public static string? MovementType(V1.StockMovementType value) => value switch
+    {
+        V1.StockMovementType.Unspecified => null,
+        V1.StockMovementType.Receipt => StockMovementTypes.Receipt,
+        V1.StockMovementType.SaleConsumption => StockMovementTypes.SaleConsumption,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static V1.LineStatus Status(string value) => value switch
+    {
+        "created" => V1.LineStatus.Created,
+        "preparing" => V1.LineStatus.Preparing,
+        "prepared" => V1.LineStatus.Prepared,
+        "served" => V1.LineStatus.Served,
+        _ => V1.LineStatus.Unspecified,
+    };
+
+    private static string Text(Guid? value) => value?.ToString() ?? string.Empty;
+
+    public static V1.Branch Branch(BranchView b) => new()
+    {
+        Id = b.Id.ToString(),
+        Code = b.Code,
+        Name = b.Name,
+        Address = b.Address,
+        TimeZone = b.TimeZone,
+        Active = b.Active,
+        Version = b.Version,
+    };
+
+    public static V1.MenuCategory Category(MenuCategoryView c) => new() { Id = c.Id.ToString(), Name = c.Name, Position = c.Position, Active = c.Active };
+
+    public static V1.MenuItem Item(MenuItemView i)
+    {
+        var item = new V1.MenuItem { Id = i.Id.ToString(), CategoryId = i.CategoryId.ToString(), Name = i.Name, Active = i.Active, Version = i.Version };
+        item.Variants.AddRange(i.Variants.Select(v => new V1.Variant { Id = v.Id.ToString(), Name = v.Name, PriceVnd = v.Price, Active = v.Active }));
+        return item;
+    }
+
+    public static V1.BranchMenu BranchMenu(BranchMenuView m)
+    {
+        var menu = new V1.BranchMenu { BranchId = m.BranchId.ToString() };
+        foreach (var c in m.Categories)
+        {
+            var category = new V1.BranchMenuCategory { CategoryId = c.CategoryId.ToString(), Name = c.Name };
+            foreach (var i in c.Items)
+            {
+                var item = new V1.BranchMenuItem { ItemId = i.ItemId.ToString(), Name = i.Name };
+                item.Variants.AddRange(i.Variants.Select(v => new V1.BranchMenuVariant { VariantId = v.VariantId.ToString(), Name = v.Name, PriceVnd = v.Price }));
+                category.Items.Add(item);
+            }
+            menu.Categories.Add(category);
+        }
+        return menu;
+    }
+
+    public static V1.Ingredient Ingredient(IngredientView i) =>
+        new() { Id = i.Id.ToString(), Name = i.Name, BaseUnit = Unit(i.BaseUnit), Active = i.Active, Version = i.Version };
+
+    public static V1.StockMovement Movement(StockMovementView m) => new()
+    {
+        Id = m.Id.ToString(),
+        BranchId = m.BranchId.ToString(),
+        IngredientId = m.IngredientId.ToString(),
+        Type = m.Type == StockMovementTypes.Receipt ? V1.StockMovementType.Receipt : V1.StockMovementType.SaleConsumption,
+        Quantity = Quantity(m.QuantityMilli),
+        BalanceAfter = Quantity(m.BalanceAfterMilli),
+        EnteredQuantity = m.EnteredQuantityMilli is { } entered ? Quantity(entered) : null,
+        EnteredUnit = Entered(m.EnteredUnit),
+        UnitCost = m.UnitCostMicro is { } cost ? new V1.UnitCost { MicroVnd = cost } : null,
+        SourceType = m.SourceType,
+        SourceId = m.SourceId.ToString(),
+        SourceLineId = Text(m.SourceLineId),
+        RecipeId = Text(m.RecipeId),
+        OccurredAt = Conversions.ToTimestamp(m.OccurredAt),
+        RecordedAt = Conversions.ToTimestamp(m.RecordedAt),
+        ActorId = m.ActorId.ToString(),
+        Reference = m.Reference ?? string.Empty,
+        Note = m.Note ?? string.Empty,
+    };
+
+    public static V1.StockBalance Balance(StockBalanceView b) => new()
+    {
+        IngredientId = b.IngredientId.ToString(),
+        IngredientName = b.IngredientName,
+        BaseUnit = Unit(b.BaseUnit),
+        Quantity = Quantity(b.QuantityMilli),
+        Negative = b.Negative,
+    };
+
+    public static V1.Recipe Recipe(RecipeView r)
+    {
+        var recipe = new V1.Recipe
+        {
+            Id = r.Id.ToString(),
+            VariantId = r.VariantId.ToString(),
+            Version = r.Version,
+            PublishedAt = Conversions.ToTimestamp(r.PublishedAt),
+        };
+        recipe.Lines.AddRange(r.Lines.Select(l => new V1.RecipeLine
+        {
+            IngredientId = l.IngredientId.ToString(),
+            IngredientName = l.IngredientName,
+            BaseUnit = Unit(l.BaseUnit),
+            Quantity = Quantity(l.QuantityMilli),
+        }));
+        return recipe;
+    }
+
+    public static V1.Shift Shift(ShiftView s)
+    {
+        var shift = new V1.Shift
+        {
+            Id = s.Id.ToString(),
+            BranchId = s.BranchId.ToString(),
+            BusinessDate = Date(s.BusinessDate),
+            OpenedAt = Conversions.ToTimestamp(s.OpenedAt),
+            OpenedBy = s.OpenedBy.ToString(),
+            OpeningCashVnd = s.OpeningCash,
+            CashSalesVnd = s.CashSales,
+            ExpectedCashVnd = s.ExpectedCash,
+            Version = s.Version,
+        };
+        shift.ParticipantIds.AddRange(s.Participants.Select(p => p.ToString()));
+        return shift;
+    }
+
+    public static V1.Order Order(OrderView o)
+    {
+        var order = new V1.Order
+        {
+            Id = o.Id.ToString(),
+            BranchId = o.BranchId.ToString(),
+            Number = o.Number,
+            BusinessDate = Date(o.BusinessDate),
+            Ticket = o.Ticket,
+            ServiceMode = V1.ServiceMode.Takeaway,
+            Label = o.Label ?? string.Empty,
+            PaymentStatus = o.PaymentStatus == "paid" ? V1.PaymentStatus.Paid : V1.PaymentStatus.Unpaid,
+            FulfillmentStatus = Status(o.FulfillmentStatus),
+            TotalVnd = o.Total,
+            ShiftId = o.ShiftId.ToString(),
+            CreatedBy = o.CreatedBy.ToString(),
+            CreatedAt = Conversions.ToTimestamp(o.CreatedAt),
+            Version = o.Version,
+        };
+        order.Lines.AddRange(o.Lines.Select(l => new V1.OrderLine
+        {
+            Id = l.Id.ToString(),
+            LineNo = l.LineNo,
+            VariantId = l.VariantId.ToString(),
+            ItemName = l.ItemName,
+            VariantName = l.VariantName,
+            UnitPriceVnd = l.UnitPrice,
+            Quantity = l.Quantity,
+            AmountVnd = l.Amount,
+            Note = l.Note ?? string.Empty,
+            Status = Status(l.Status),
+            RecipeId = Text(l.RecipeId),
+            PreparationStartedAt = Conversions.ToTimestamp(l.PreparationStartedAt),
+            PreparationStartedBy = Text(l.PreparationStartedBy),
+            PreparedAt = Conversions.ToTimestamp(l.PreparedAt),
+            PreparedBy = Text(l.PreparedBy),
+            ServedAt = Conversions.ToTimestamp(l.ServedAt),
+            ServedBy = Text(l.ServedBy),
+            Version = l.Version,
+        }));
+        return order;
+    }
+
+    public static V1.Payment Payment(PaymentView p) => new()
+    {
+        Id = p.Id.ToString(),
+        OrderId = p.OrderId.ToString(),
+        BranchId = p.BranchId.ToString(),
+        Method = p.Method,
+        AmountVnd = p.Amount,
+        ReceivedVnd = p.Received,
+        ChangeVnd = p.Change,
+        ShiftId = p.ShiftId.ToString(),
+        CashierId = p.CashierId.ToString(),
+        BusinessDate = Date(p.BusinessDate),
+        SucceededAt = Conversions.ToTimestamp(p.SucceededAt),
+    };
+
+    public static V1.DailyFigures Figures(DailyFigures f)
+    {
+        var figures = new V1.DailyFigures
+        {
+            BranchId = f.BranchId.ToString(),
+            BusinessDate = Date(f.BusinessDate),
+            OrdersBooked = f.OrdersBooked,
+            BookedValueVnd = f.BookedValue,
+            GrossSalesVnd = f.GrossSales,
+            CashCollectionsVnd = f.CashCollections,
+            PrepaymentsNotServedVnd = f.PrepaymentsNotServed,
+            UnpaidServedSalesVnd = f.UnpaidServedSales,
+        };
+        if (f.ExpectedDrawerCash is { } drawer)
+        {
+            figures.ExpectedDrawerCashVnd = drawer;
+        }
+        figures.Bookings.AddRange(f.Bookings.Select(b => new V1.BookedOrder
+        {
+            OrderId = b.OrderId.ToString(),
+            Number = b.Number,
+            Ticket = b.Ticket,
+            TotalVnd = b.Total,
+            CreatedAt = Conversions.ToTimestamp(b.CreatedAt),
+        }));
+        figures.ServedLines.AddRange(f.ServedLines.Select(Line));
+        figures.Collections.AddRange(f.Collections.Select(c => new V1.CollectedPayment
+        {
+            PaymentId = c.PaymentId.ToString(),
+            OrderId = c.OrderId.ToString(),
+            OrderNumber = c.OrderNumber,
+            Method = c.Method,
+            AmountVnd = c.Amount,
+            SucceededAt = Conversions.ToTimestamp(c.SucceededAt),
+        }));
+        figures.PrepaidOpenLines.AddRange(f.PrepaidOpenLines.Select(Line));
+        figures.UnpaidServedLines.AddRange(f.UnpaidServedLines.Select(Line));
+        figures.DrawerEntries.AddRange(f.DrawerEntries.Select(e => new V1.DrawerEntry
+        {
+            EntryId = e.EntryId.ToString(),
+            Type = e.Type,
+            AmountVnd = e.Amount,
+            PaymentId = Text(e.PaymentId),
+            RecordedAt = Conversions.ToTimestamp(e.RecordedAt),
+        }));
+        figures.StockBalances.AddRange(f.StockBalances.Select(Balance));
+        return figures;
+    }
+
+    private static V1.FigureLine Line(FigureLine l) => new()
+    {
+        LineId = l.LineId.ToString(),
+        OrderId = l.OrderId.ToString(),
+        OrderNumber = l.OrderNumber,
+        ItemName = l.ItemName,
+        VariantName = l.VariantName,
+        Quantity = l.Quantity,
+        AmountVnd = l.Amount,
+        Status = Status(l.Status),
+    };
+}

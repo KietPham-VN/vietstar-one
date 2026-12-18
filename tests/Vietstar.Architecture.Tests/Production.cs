@@ -15,6 +15,7 @@ internal static class Production
         ["Vietstar.Outbox"] = 3,
         ["Vietstar.Identity"] = 4,
         ["Vietstar.Catalog"] = 4,
+        ["Vietstar.Operations"] = 4,
         ["Vietstar.Migrations"] = 5,
         ["Vietstar.Hosting"] = 5,
         ["Vietstar.Transport.Grpc"] = 5,
@@ -24,7 +25,7 @@ internal static class Production
     };
 
     /// <summary>Business modules: never reference each other, the contracts or any transport or host.</summary>
-    public static readonly string[] Modules = ["Vietstar.Identity", "Vietstar.Catalog"];
+    public static readonly string[] Modules = ["Vietstar.Identity", "Vietstar.Catalog", "Vietstar.Operations"];
 
     public static IReadOnlyList<Assembly> Assemblies { get; } = Load();
 

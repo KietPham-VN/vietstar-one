@@ -37,6 +37,26 @@ public static class Permissions
     public static readonly PermissionEntry CatalogPhotosManage = new("catalog.photos.manage", "Upload, describe, reorder and delete product photographs; published products also need catalog.products.publish");
     public static readonly PermissionEntry CatalogSiteUpdate = new("catalog.site.update", "Edit the contact details shown on the public website");
 
+    // Operations (ADR 0012); repeated as constants in Vietstar.Operations.OperationsPermissions
+    public static readonly PermissionEntry OperationsBranchesRead = new("operations.branches.read", "View branches");
+    public static readonly PermissionEntry OperationsBranchesManage = new("operations.branches.manage", "Create, edit and deactivate branches");
+    public static readonly PermissionEntry OperationsMenuRead = new("operations.menu.read", "View the sales menu and a branch's menu");
+    public static readonly PermissionEntry OperationsMenuManage = new("operations.menu.manage", "Manage menu categories, items, sizes and default prices");
+    public static readonly PermissionEntry OperationsBranchMenuManage = new("operations.branch_menu.manage", "List menu items at a branch");
+    public static readonly PermissionEntry OperationsIngredientsRead = new("operations.ingredients.read", "View ingredients");
+    public static readonly PermissionEntry OperationsIngredientsManage = new("operations.ingredients.manage", "Manage the ingredient list");
+    public static readonly PermissionEntry OperationsRecipesRead = new("operations.recipes.read", "View recipes");
+    public static readonly PermissionEntry OperationsRecipesManage = new("operations.recipes.manage", "Publish recipes");
+    public static readonly PermissionEntry OperationsStockRead = new("operations.stock.read", "View stock balances and movements");
+    public static readonly PermissionEntry OperationsStockReceive = new("operations.stock.receive", "Record stock receipts");
+    public static readonly PermissionEntry OperationsOrdersRead = new("operations.orders.read", "View orders");
+    public static readonly PermissionEntry OperationsOrdersCreate = new("operations.orders.create", "Create orders and add items");
+    public static readonly PermissionEntry OperationsOrdersPrepare = new("operations.orders.prepare", "Start, finish and serve preparation; deducts ingredients");
+    public static readonly PermissionEntry OperationsPaymentsCollect = new("operations.payments.collect", "Take payments");
+    public static readonly PermissionEntry OperationsShiftsRead = new("operations.shifts.read", "View shifts and the cash drawer");
+    public static readonly PermissionEntry OperationsShiftsOpen = new("operations.shifts.open", "Open a shift");
+    public static readonly PermissionEntry OperationsReportsSales = new("operations.reports.sales", "View sales and collection figures");
+
     /// <summary>Every catalog permission, in declaration order (the legacy <c>PermissionEntry::ALL</c>).</summary>
     public static readonly IReadOnlyList<PermissionEntry> All =
     [
@@ -44,6 +64,9 @@ public static class Permissions
         PermissionsRead, PermissionsGrant, PermissionsRevoke, SessionsRevoke, AuditRead,
         CatalogProductsRead, CatalogProductsCreate, CatalogProductsUpdate, CatalogProductsPublish, CatalogProductsArchive,
         CatalogPhotosManage, CatalogSiteUpdate,
+        OperationsBranchesRead, OperationsBranchesManage, OperationsMenuRead, OperationsMenuManage, OperationsBranchMenuManage, OperationsIngredientsRead,
+        OperationsIngredientsManage, OperationsRecipesRead, OperationsRecipesManage, OperationsStockRead, OperationsStockReceive, OperationsOrdersRead,
+        OperationsOrdersCreate, OperationsOrdersPrepare, OperationsPaymentsCollect, OperationsShiftsRead, OperationsShiftsOpen, OperationsReportsSales,
     ];
 
     private static readonly Dictionary<string, PermissionEntry> ByCode = All.ToDictionary(static p => p.Code, StringComparer.Ordinal);

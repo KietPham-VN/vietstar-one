@@ -180,7 +180,14 @@
         "type": "Project",
         "dependencies": {
           "Vietstar.Catalog": "[0.1.0, )",
-          "Vietstar.Identity": "[0.1.0, )"
+          "Vietstar.Identity": "[0.1.0, )",
+          "Vietstar.Operations": "[0.1.0, )"
+        }
+      },
+      "vietstar.operations": {
+        "type": "Project",
+        "dependencies": {
+          "Vietstar.Database": "[0.1.0, )"
         }
       },
       "vietstar.outbox": {

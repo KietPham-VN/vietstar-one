@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vietstar/operations/v1/values.proto";
+
+message RecipeLine {
+  string ingredient_id = 1;
+  string ingredient_name = 2;
+  BaseUnit base_unit = 3;
+  // Per item, in the ingredient's base unit.
+  Quantity quantity = 4;
+}
+
+// An immutable version of a variant's company recipe.
+message Recipe {
+  string id = 1;
+  string variant_id = 2;
+  int32 version = 3;
+  google.protobuf.Timestamp published_at = 4;
+  repeated RecipeLine lines = 5;
+}
+
+message RecipeLineInput {
+  string ingredient_id = 1;
+  // In thousandths of the entered unit.
+  Quantity quantity = 2;
+  EnteredUnit unit = 3;
+}
+
+// Company recipes.
+service RecipeService {
+  rpc PublishRecipe(PublishRecipeRequest) returns (PublishRecipeResponse);
+  rpc GetRecipe(GetRecipeRequest) returns (GetRecipeResponse);
+}
+
+message PublishRecipeRequest {
+  string variant_id = 1;
+  repeated RecipeLineInput lines = 2;
+  string idempotency_key = 3;
+}
+
+message PublishRecipeResponse {
+  Recipe recipe = 1;
+}
+
+message GetRecipeRequest {
+  string variant_id = 1;
+}
+
+message GetRecipeResponse {
+  Recipe recipe = 1;
+}
