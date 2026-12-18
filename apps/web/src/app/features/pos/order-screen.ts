@@ -19,7 +19,7 @@ import type { Branch } from '@vietstar/api-client/operations/branches'
 import { type BranchMenuItem, MenuService } from '@vietstar/api-client/operations/menu'
 import { type Order, OrderService, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { map } from 'rxjs'
-import { fingerprintOf, IdempotencyKey } from '../../core/forms/idempotency'
+import { fingerprintOf } from '../../core/forms/idempotency'
 import { P } from '../../core/identity/permissions'
 import { formatVnd } from '../../core/operations/values'
 import { injectMutation, injectQuery } from '../../core/query/query'
@@ -45,6 +45,15 @@ export function matches(name: string, search: string): boolean {
 export function newerOrder(a: Order | undefined, b: Order | undefined, id: string): Order | undefined {
   const candidates = [a, b].filter((order): order is Order => order?.id === id)
   return candidates.reduce<Order | undefined>((best, order) => (!best || order.version > best.version ? order : best), undefined)
+}
+
+/**
+ * The order shown at `branchId`: the newer answer about order `id`, only if it belongs to that branch. An address that
+ * names another branch's order shows it as not found there, and nothing can be added to it or paid for it.
+ */
+export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: string, branchId: string): Order | undefined {
+  const order = newerOrder(a, b, id)
+  return order?.branchId === branchId ? order : undefined
 }
 
 /**
@@ -220,7 +229,7 @@ export class OrderScreen {
   protected readonly order = computed(() => {
     const id = this.orderId()
     if (!id) return undefined
-    return newerOrder(this.latest(), this.loaded.data()?.order, id)
+    return orderAtBranch(this.latest(), this.loaded.data()?.order, id, this.branch().id)
   })
 
   protected readonly target = signal<{ item: BranchMenuItem; variantId?: string } | undefined>(undefined)
@@ -229,14 +238,13 @@ export class OrderScreen {
   protected readonly paying = signal(false)
   private readonly createOrder = injectMutation(OrderService.method.createOrder)
   private readonly addLine = injectMutation(OrderService.method.addOrderLine)
-  /** One key per order to be created. */
-  private orderKey = new IdempotencyKey()
-  private orderAttempt = crypto.randomUUID()
   /**
-   * One for the screen: a line whose answer was lost keeps its key, even through a closed and reopened sheet, so adding
-   * it again returns the line already added; a confirmed or refused line, or a different one, gets a new key.
+   * Kept by the POS session, not the screen: a line whose answer was lost keeps its key, through a closed and reopened
+   * sheet and a replaced screen, so adding it again returns the line already added; a confirmed or refused line, or a
+   * different one, gets a new key. The same holds for the order the first line creates.
    */
-  private readonly lineKey = new IdempotencyKey()
+  private readonly lineKey = this.session.key('line')
+  private readonly orderKey = this.session.key('order')
 
   constructor() {
     effect(() => {
@@ -294,7 +302,7 @@ export class OrderScreen {
 
   /** Creates the order the first line goes into, and puts it in the address. */
   private async newOrder(): Promise<string> {
-    const input = { branchId: this.branch().id, label: '', attempt: this.orderAttempt }
+    const input = { branchId: this.branch().id, label: '', attempt: this.session.orderAttempt }
     const response = await this.orderKey.run(fingerprintOf(input), (idempotencyKey) =>
       this.createOrder.mutate({ branchId: input.branchId, label: input.label, idempotencyKey }),
     )
@@ -312,8 +320,7 @@ export class OrderScreen {
 
   protected startNew(): void {
     if (this.adding()) return
-    this.orderKey = new IdempotencyKey()
-    this.orderAttempt = crypto.randomUUID()
+    this.session.orderAttempt = crypto.randomUUID()
     this.latest.set(undefined)
     void this.router.navigate([], { queryParams: {}, replaceUrl: true })
   }
