@@ -89,6 +89,30 @@ describe('POS route guards', () => {
   })
 })
 
+describe('direct addresses outside a role (implementation plan 06.1, section 6)', () => {
+  const cashier = [P.branchesRead, P.menuRead, P.shiftsRead, P.shiftsOpen, P.ordersRead, P.ordersCreate, P.paymentsCollect]
+  const barista = [P.branchesRead, P.ordersRead, P.ordersPrepare]
+  const inventory = [P.branchesRead, P.ingredientsRead, P.stockRead, P.stockReceive]
+  const manager = [P.branchesRead, P.menuRead, P.branchMenuManage, P.stockRead, P.ordersRead, P.reportsSales]
+
+  it.each([
+    ['a barista', '/pos/Q1', barista, P.ordersCreate, ScopeKind.GLOBAL],
+    ['a branch manager', '/pos/Q1/preparation', manager, P.ordersPrepare, ScopeKind.GLOBAL],
+    ['inventory staff', '/operations/figures', inventory, P.reportsSales, ScopeKind.GLOBAL],
+    ['a cashier', '/operations/stock/receive', cashier, P.stockReceive, ScopeKind.GLOBAL],
+    ['a barista', '/operations/menu/items/new', barista, P.menuManage, ScopeKind.GLOBAL],
+    // Global grants only until 06.2: the same set granted at a branch opens nothing (fail closed).
+    ['a cashier granted at a branch', '/pos/Q1', cashier, P.ordersCreate, ScopeKind.BRANCH],
+    ['inventory staff granted at a branch', '/operations/stock', inventory, P.stockRead, ScopeKind.BRANCH],
+  ])('refuses %s at %s', async (_who, path, codes, missing, kind) => {
+    const app = await appWith(path, codes, kind)
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(hasText(app.root, missing)).toBe(true)
+  })
+})
+
 describe('staff route guards', () => {
   it('shows the permission-denied state as soon as a reload of the user drops the permission', async () => {
     let codes: string[] = [P.usersRead]
