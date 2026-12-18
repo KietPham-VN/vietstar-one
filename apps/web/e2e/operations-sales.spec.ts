@@ -253,6 +253,23 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
     await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toContainText(consumed)
     await expect(history.getByRole('row').filter({ hasText: 'Nhập kho' })).toHaveCount(1)
   }
+  // The consumption opens to the order and the line it was deducted for (AC-US-POS-022-05).
+  await history
+    .getByRole('row')
+    .filter({ hasText: 'Pha chế' })
+    .getByRole('button', { name: /^Xem đơn hàng đã trừ kho/ })
+    .click()
+  const source = page.getByRole('dialog', { name: 'Nguồn trừ kho' })
+  await expect(source).toContainText(`${CODE}-0001`)
+  await expect(source.getByRole('listitem').filter({ hasText: 'Món đã trừ kho' })).toContainText(`2 × ${ITEM} · M`)
+  await check(page, 'operations-stock-source')
+  await source.getByRole('button', { name: 'Đóng' }).click()
+  await expect(source).toHaveCount(0)
+  // The history filters by period (AC-US-POS-022-02): nothing from a day still to come.
+  await page.getByLabel('Từ ngày').fill('2099-01-01')
+  await expect(page.getByText('Chưa có biến động kho')).toBeVisible()
+  await page.getByLabel('Từ ngày').fill('')
+  await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toHaveCount(1)
 
   // 7. Mark prepared and served: gross sales 58.000, no prepayment left, each figure opens to its transactions.
   await page.goto(`/pos/${CODE}/preparation`)
