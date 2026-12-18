@@ -43,10 +43,13 @@ Verified in the code at commit `9f32987`:
 2. **Areas inside the module**, one folder and namespace each: `Branches`, `Menu`, `Inventory`, `Recipes`, `Sales`,
    `Payments`, `Shifts`, `Promotions`, `Reporting`. Each area has `Domain`, `Features/<UseCase>` and `Persistence`.
    An area is created in the increment that first needs it; no empty folders.
-3. **Rule between areas.** Code outside an area never touches that area's `Persistence` namespace. An area offers
-   what others need as internal services in its root namespace (for example the stock ledger's "post movements"),
-   called inside the caller's transaction. An architecture test fails the build when a type in
-   `Vietstar.Operations.<A>.Persistence` is referenced from `Vietstar.Operations.<B>`.
+3. **Rule between areas.** Code outside an area never touches that area's `Features` or `Persistence` namespace. An
+   area offers what others need as internal services and views in its root namespace (for example the stock ledger's
+   "post movements"), called inside the caller's transaction. One exception: an EF Core mapping
+   (`IEntityTypeConfiguration`) in `<B>.Persistence` may name a row type of `<A>.Persistence`, so that the schema
+   declares the foreign key. `OperationsRulesTests` fails the build on any other reference from
+   `Vietstar.Operations.<B>` to `Vietstar.Operations.<A>.Features` or `.Persistence`; it walks signatures, members,
+   locals and IL operands, generic arguments included.
 4. **Transaction boundaries.** One command is one transaction, as for every module (ADR 0008):
    - An effect that must be atomic with another (preparation and its consumption, a payment and its cash-ledger
      entry) is written by the same command through the owning area's service, never by an outbox consumer.
