@@ -57,6 +57,8 @@ export function mergeBoard(current: readonly PrepCard[], orders: readonly Order[
     const ours = own.get(card.lineId)
     // A line that left the list was served; only a card already showing that needs no notice, whoever acted before.
     if (!now) return card.status === LineStatus.SERVED ? card : { ...card, changedElsewhere: true }
+    // A poll sent before this screen's own action and answered after it carries an older version: nothing changed.
+    if (ours !== undefined && now.line.version < ours) return card
     const changed = now.line.version !== card.version && now.line.version !== ours
     return changed ? { ...card, changedElsewhere: true } : { ...card, payment: now.order.paymentStatus }
   })

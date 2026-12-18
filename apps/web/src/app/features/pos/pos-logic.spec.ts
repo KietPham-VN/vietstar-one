@@ -4,7 +4,7 @@ import { LineStatus, type Order, OrderSchema, PaymentStatus } from '@vietstar/ap
 import { describe, expect, it } from 'vitest'
 import { initialSize } from './add-item-dialog'
 import { digitsValue, expectedChange, pressKey, quickAmounts } from './cash'
-import { matches, newerOrder } from './order-screen'
+import { matches, newerOrder, orderAtBranch } from './order-screen'
 import { applyOrder, freshBoard, mergeBoard, waitingMinutes } from './prep-board'
 
 describe('cash at the counter', () => {
@@ -108,6 +108,23 @@ describe('preparation board', () => {
     // Served here: the card already says so.
     const served = applyOrder(prepared, order('o1', 1, [['a', LineStatus.SERVED, 3n]], PaymentStatus.PAID))
     expect(mergeBoard(served, [], new Map([['a', 3n]]))[0]?.changedElsewhere).toBe(false)
+  })
+
+  it('ignores a poll answered after an action of this screen but sent before it', () => {
+    const started = applyOrder(
+      freshBoard([order('o1', 1, [['a', LineStatus.CREATED, 1n]])]),
+      order('o1', 1, [['a', LineStatus.PREPARING, 2n]]),
+    )
+    const next = mergeBoard(started, [order('o1', 1, [['a', LineStatus.CREATED, 1n]])], new Map([['a', 2n]]))
+    expect(next[0]).toMatchObject({ status: LineStatus.PREPARING, version: 2n, changedElsewhere: false })
+    // A later change elsewhere (version above this screen's own) is still marked.
+    expect(mergeBoard(started, [order('o1', 1, [['a', LineStatus.PREPARED, 3n]])], new Map([['a', 2n]]))[0]?.changedElsewhere).toBe(true)
+  })
+
+  it('shows an order only at its own branch', () => {
+    const atA = create(OrderSchema, { id: 'o1', branchId: 'branch-a', version: 2n })
+    expect(orderAtBranch(atA, undefined, 'o1', 'branch-a')).toBe(atA)
+    expect(orderAtBranch(undefined, atA, 'o1', 'branch-b')).toBeUndefined()
   })
 
   it('never lets an older answer about the order replace a newer one', () => {
