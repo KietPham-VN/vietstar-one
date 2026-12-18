@@ -23,7 +23,7 @@ import { ErrorAlert } from '../../shared/ui/alerts'
 import { Dialog } from '../../shared/ui/dialog'
 import { digitsValue, expectedChange, MAX_DIGITS, pressKey, quickAmounts } from './cash'
 import { NumberPad } from './number-pad'
-import { isUnreachable, PosSession } from './pos-session'
+import { PosSession } from './pos-session'
 
 /**
  * Cash payment of a whole order (CollectCashPayment). The amount due is the server's total; the change shown before
@@ -155,9 +155,11 @@ export class CashDialog {
     effect(() => {
       if (!this.open()) return
       untracked(() => {
-        // After an answer that never arrived, the amount stays, and with it the same key: confirming again returns
-        // the payment the server may already have taken instead of being refused as a second one.
-        if (!isUnreachable(this.collect.error())) this.digits.set('')
+        // While the last attempt's outcome is unknown (its key is kept, through any number of reopenings), the amount
+        // stays, and with it the same key: confirming again returns the payment the server may already have taken
+        // instead of being refused as a second one.
+        const received = this.received()
+        if (received === null || !this.idempotency.unresolved(fingerprintOf(this.attempt(received)))) this.digits.set('')
         this.paid.set(undefined)
         this.collect.reset()
       })
@@ -176,7 +178,7 @@ export class CashDialog {
   protected async confirm(): Promise<void> {
     const received = this.received()
     if (this.change() === null || received === null || this.collect.isPending()) return
-    const input = { orderId: this.order().id, receivedVnd: received }
+    const input = this.attempt(received)
     try {
       const response = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) =>
         this.collect.mutate({ ...input, idempotencyKey }),
@@ -191,6 +193,11 @@ export class CashDialog {
     } catch (error) {
       this.session.report(error)
     }
+  }
+
+  /** What a confirmation sends, apart from its key; its fingerprint selects the key. */
+  private attempt(receivedVnd: bigint) {
+    return { orderId: this.order().id, receivedVnd }
   }
 
   protected close(): void {

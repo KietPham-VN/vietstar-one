@@ -40,6 +40,22 @@ describe('IdempotencyKey', () => {
     expect(sent[2]).not.toBe(sent[1])
   })
 
+  it('reports an input as unresolved exactly while its key is kept', async () => {
+    const attempt = new IdempotencyKey()
+    const fail = (code: Code) => attempt.run('a', () => Promise.reject(new ConnectError('failed', code))).catch(() => undefined)
+    expect(attempt.unresolved('a')).toBe(false)
+    for (const code of [Code.Unavailable, Code.DeadlineExceeded, Code.Unknown, Code.Canceled, Code.Internal]) {
+      await fail(code)
+      expect(attempt.unresolved('a'), String(code)).toBe(true)
+      expect(attempt.unresolved('b')).toBe(false)
+    }
+    await fail(Code.InvalidArgument)
+    expect(attempt.unresolved('a')).toBe(false)
+    await fail(Code.Unavailable)
+    await attempt.run('a', () => Promise.resolve(1))
+    expect(attempt.unresolved('a')).toBe(false)
+  })
+
   it('passes the result and the error through', async () => {
     const attempt = new IdempotencyKey()
     await expect(attempt.run('a', () => Promise.resolve(7))).resolves.toBe(7)
