@@ -32,16 +32,16 @@ Nothing is merged, pushed to `main` or deployed without the owner's approval.
 | Area | Owns tables | Use cases in 06.1 |
 | --- | --- | --- |
 | `Branches` | `operations_branches` | `CreateBranch`, `ListBranches` |
-| `Menu` | `operations_menu_categories`, `operations_menu_items`, `operations_menu_variants`, `operations_branch_menu_items` | `CreateMenuCategory`, `CreateMenuItem`, `ListBranchMenuItem`, `GetBranchMenu` |
-| `Inventory` | `operations_ingredients`, `operations_stock_movements`, `operations_stock_balances` | `CreateIngredient`, `ReceiveStock`, `ListStockBalances`, `ListStockMovements`; the internal `StockLedger` service |
+| `Menu` | `operations_menu_categories`, `operations_menu_items`, `operations_menu_variants`, `operations_branch_menu_items` | `CreateMenuCategory`, `CreateMenuItem`, `GetMenu`, `ListBranchMenuItem`, `GetBranchMenu`; the internal `MenuCatalog` service |
+| `Inventory` | `operations_ingredients`, `operations_stock_movements`, `operations_stock_balances` | `CreateIngredient`, `ListIngredients`, `ReceiveStock`, `ListStockBalances`, `ListStockMovements`; the internal `StockLedger`, `IngredientCatalog` and `StockViews` services |
 | `Recipes` | `operations_recipes`, `operations_recipe_lines` | `PublishRecipe`, `GetRecipe`; the internal `RecipeBook` service |
 | `Shifts` | `operations_shifts`, `operations_shift_participants`, `operations_cash_entries` | `OpenShift`, `GetCurrentShift`; the internal `CashLedger` and `ShiftGate` services |
-| `Sales` | `operations_orders`, `operations_order_lines`, `operations_order_counters` | `CreateOrder`, `AddOrderLine`, `StartLinePreparation`, `MarkLinePrepared`, `MarkLineServed`, `GetOrder` |
+| `Sales` | `operations_orders`, `operations_order_lines`, `operations_order_counters` | `CreateOrder`, `AddOrderLine`, `StartLinePreparation`, `MarkLinePrepared`, `MarkLineServed`, `GetOrder`, `ListActiveOrders`; the internal `SalesBook` service |
 | `Payments` | `operations_payments` | `CollectCashPayment` |
 | `Reporting` | none | `GetDailyFigures` |
 
 Shared module code (`Operations` root): `OperationsAccess` (scope markers and authorizer helpers), `BusinessDate`,
-the value types `Quantity`, `UnitCost`, `Unit`, and `OperationsPermissions`.
+the value types `Quantity`, `UnitCost`, `BaseUnit`, `EnteredUnit`, and `OperationsPermissions`.
 
 ## 4. Data design
 
@@ -116,7 +116,9 @@ DEMO. The identity suite runs with its own disposable Keycloak container.
 Four static reference screens built from the design tokens and the proposed POS section
 ([W8](discovery/w8-pos-design-requirements.md)): the order screen (landscape counter tablet), cash payment, the
 preparation list, and opening a shift. They are visual references for the owner's review, never code to paste
-(`AGENTS.md`). They show only the slice's capabilities and no cost or profit figure.
+(`AGENTS.md`). They show only the slice's capabilities and no cost or profit figure. They are in
+[reference-screens](reference-screens/README.md), waiting for the owner's review. The production screens are not built
+before that review.
 
 ## 10. Known limits carried to later increments
 

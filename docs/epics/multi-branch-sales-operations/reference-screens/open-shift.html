@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mở ca · Vietstar Q1 (màn hình tham chiếu)</title>
+<link rel="stylesheet" href="pos.css">
+<style>
+  .center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 16px; overflow: auto; }
+
+  .open-shift { display: grid; grid-template-columns: 1fr 320px; gap: 24px; width: 760px; max-width: 100%; padding: 24px; }
+
+  .open-shift h1 { font-size: var(--text-reading-headline-md); line-height: var(--text-reading-headline-md--line-height); }
+
+  .facts { display: grid; gap: 12px; margin: 16px 0 24px; }
+
+  .facts div { display: grid; gap: 2px; }
+
+  .facts dd { margin: 0; font-weight: 500; }
+
+  .left { display: flex; flex-direction: column; }
+
+  .left .actions { margin-top: auto; display: grid; gap: 12px; }
+
+  .right { display: grid; gap: 12px; align-content: start; }
+
+  @media (max-width: 1023px) {
+    .open-shift { grid-template-columns: 1fr; width: 480px; }
+  }
+</style>
+</head>
+<body>
+<header class="pos-bar">
+  <span class="branch">Vietstar Q1</span>
+  <span class="meta">Chưa mở ca · Nguyễn Minh Anh</span>
+  <span class="spacer"></span>
+  <span class="num meta">06:55</span>
+  <a class="btn btn-ghost btn-sm" href="#">
+    <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+    Thoát POS
+  </a>
+</header>
+
+<main class="center">
+  <form class="panel open-shift" aria-labelledby="open-title" onsubmit="return false">
+    <div class="left">
+      <h1 id="open-title">Mở ca bán hàng</h1>
+      <p class="hint">Chi nhánh chưa có ca nào đang mở. Cần mở ca trước khi tạo đơn và thu tiền.</p>
+      <dl class="facts">
+        <div><dt class="label">Chi nhánh</dt><dd>Vietstar Q1 · 12 Lê Lợi, Quận 1</dd></div>
+        <div><dt class="label">Ngày kinh doanh</dt><dd class="num">18/12/2026</dd></div>
+        <div><dt class="label">Người mở ca</dt><dd>Nguyễn Minh Anh</dd></div>
+      </dl>
+      <div class="actions">
+        <p class="hint">Mỗi chi nhánh chỉ có một ca mở cùng lúc. Tiền đầu ca được ghi vào sổ quỹ của ca.</p>
+        <button class="btn btn-primary btn-block" type="submit">Mở ca với 500.000 tiền đầu ca</button>
+      </div>
+    </div>
+    <div class="right">
+      <label class="field">
+        <span class="label">Tiền đầu ca (VND) *</span>
+        <input inputmode="numeric" value="500.000" aria-describedby="cash-hint">
+      </label>
+      <p class="hint" id="cash-hint">Đếm tiền trong két trước khi nhập. Có thể để 0.</p>
+      <div class="keypad">
+        <button class="key" type="button">7</button><button class="key" type="button">8</button><button class="key" type="button">9</button>
+        <button class="key" type="button">4</button><button class="key" type="button">5</button><button class="key" type="button">6</button>
+        <button class="key" type="button">1</button><button class="key" type="button">2</button><button class="key" type="button">3</button>
+        <button class="key key-muted" type="button">000</button><button class="key" type="button">0</button>
+        <button class="key key-muted" type="button" aria-label="Xóa">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </form>
+</main>
+</body>
+</html>
