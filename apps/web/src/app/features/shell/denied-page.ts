@@ -12,6 +12,12 @@ import { PermissionDeniedState } from '../../shared/ui/states'
   template: `<vs-permission-denied-state [code]="code()" />`,
 })
 export class DeniedPage {
-  private readonly segments = toSignal(inject(ActivatedRoute).url, { requireSync: true })
-  protected readonly code = computed(() => matchStaffRoute(`/${this.segments().join('/')}`)?.permission)
+  private readonly route = inject(ActivatedRoute)
+  private readonly segments = toSignal(this.route.url, { requireSync: true })
+  /** The whole path, from the root: the page also sits inside a group (`/pos/...`), whose prefix its own URL lacks. */
+  protected readonly code = computed(() => {
+    this.segments()
+    const path = this.route.pathFromRoot.flatMap((route) => route.snapshot.url.map((segment) => segment.path))
+    return matchStaffRoute(`/${path.join('/')}`)?.permission
+  })
 }

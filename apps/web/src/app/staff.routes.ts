@@ -4,11 +4,17 @@ import { requirePermission, requireSession } from './core/session/session-guards
 import { provideZorro } from './core/ui-config/zorro'
 import { AppShell, DashboardPage, DeniedPage } from './features/shell'
 
-/** A staff page below the shell, with its permission from the staff route table (checked by its guard) and its title. */
-function staff(path: string, title: string, loadComponent: NonNullable<Route['loadComponent']>): Route {
-  const permission = staffPermission(path)
+/**
+ * A staff page, with its permission from the staff route table (checked by its guard) and its title. `parent` is the
+ * path of the group it sits in ('' for the shell, 'pos' for the POS frame).
+ */
+function staff(path: string, title: string, loadComponent: NonNullable<Route['loadComponent']>, parent = ''): Route {
+  const permission = staffPermission(parent && path ? `${parent}/${path}` : parent || path)
   return permission ? { path, title, loadComponent, canMatch: [requirePermission], data: { permission } } : { path, title, loadComponent }
 }
+
+const operations = () => import('./features/operations')
+const pos = () => import('./features/pos')
 
 /**
  * The staff application, loaded lazily so the public website never downloads
@@ -17,6 +23,20 @@ function staff(path: string, title: string, loadComponent: NonNullable<Route['lo
  * lacks falls through to the permission-denied page at the same address.
  */
 export const STAFF_ROUTES: Routes = [
+  // The POS frame: no sidebar, the POS scale (DESIGN.md "POS screens"). Before the shell, whose catch-all would match.
+  {
+    path: 'pos',
+    providers: [provideZorro()],
+    canMatch: [requireSession],
+    loadComponent: () => pos().then((m) => m.PosFrame),
+    children: [
+      staff('', 'Bán hàng', () => pos().then((m) => m.PosHomePage), 'pos'),
+      staff(':branch', 'Bán hàng', () => pos().then((m) => m.PosCounterPage), 'pos'),
+      staff(':branch/preparation', 'Pha chế', () => pos().then((m) => m.PreparationPage), 'pos'),
+      // Without this, a refused child leaves the frame matched with an empty outlet instead of falling through.
+      { path: '**', title: 'Không có quyền truy cập', component: DeniedPage },
+    ],
+  },
   {
     path: '',
     providers: [provideZorro()],
@@ -37,6 +57,19 @@ export const STAFF_ROUTES: Routes = [
       staff('admin/products/new', 'Thêm sản phẩm', () => import('./features/catalog').then((m) => m.ProductCreatePage)),
       staff('admin/products/:productId', 'Sản phẩm', () => import('./features/catalog').then((m) => m.ProductEditPage)),
       staff('admin/site', 'Thông tin liên hệ', () => import('./features/catalog').then((m) => m.SiteContactPage)),
+      staff('operations/branches', 'Chi nhánh', () => operations().then((m) => m.BranchesPage)),
+      staff('operations/branches/new', 'Thêm chi nhánh', () => operations().then((m) => m.BranchCreatePage)),
+      // Refused above, `new` must not fall through to the detail route as a branch code.
+      { path: 'operations/branches/new', title: 'Không có quyền truy cập', component: DeniedPage },
+      staff('operations/branches/:code', 'Chi nhánh', () => operations().then((m) => m.BranchDetailPage)),
+      staff('operations/menu', 'Thực đơn', () => operations().then((m) => m.MenuPage)),
+      staff('operations/menu/items/new', 'Thêm món', () => operations().then((m) => m.MenuItemCreatePage)),
+      staff('operations/ingredients', 'Nguyên liệu', () => operations().then((m) => m.IngredientsPage)),
+      staff('operations/recipes', 'Công thức', () => operations().then((m) => m.RecipesPage)),
+      staff('operations/recipes/:variantId', 'Công thức', () => operations().then((m) => m.RecipeEditorPage)),
+      staff('operations/stock', 'Tồn kho', () => operations().then((m) => m.StockPage)),
+      staff('operations/stock/receive', 'Nhập kho', () => operations().then((m) => m.StockReceivePage)),
+      staff('operations/figures', 'Doanh thu trong ngày', () => operations().then((m) => m.FiguresPage)),
       { path: '**', title: 'Không có quyền truy cập', component: DeniedPage },
     ],
   },

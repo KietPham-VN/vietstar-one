@@ -30,6 +30,21 @@ export const STAFF_ROUTES: readonly StaffRoute[] = [
   { path: 'admin/products/new', permission: P.productsCreate },
   { path: 'admin/products/:productId', permission: P.productsRead },
   { path: 'admin/site', permission: P.siteUpdate },
+  { path: 'operations/branches', permission: P.branchesRead },
+  { path: 'operations/branches/new', permission: P.branchesManage },
+  { path: 'operations/branches/:code', permission: P.branchesRead },
+  { path: 'operations/menu', permission: P.menuRead },
+  { path: 'operations/menu/items/new', permission: P.menuManage },
+  { path: 'operations/ingredients', permission: P.ingredientsRead },
+  { path: 'operations/recipes', permission: P.recipesRead },
+  { path: 'operations/recipes/:variantId', permission: P.recipesRead },
+  { path: 'operations/stock', permission: P.stockRead },
+  { path: 'operations/stock/receive', permission: P.stockReceive },
+  { path: 'operations/figures', permission: P.reportsSales },
+  // The POS frame (features/pos), outside the shell.
+  { path: 'pos', permission: P.ordersRead },
+  { path: 'pos/:branch', permission: P.ordersCreate },
+  { path: 'pos/:branch/preparation', permission: P.ordersPrepare },
 ]
 
 /** The permission of the staff route at `path`; throws for a path the table does not list. */

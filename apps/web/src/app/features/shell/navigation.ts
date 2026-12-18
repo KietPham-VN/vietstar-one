@@ -1,5 +1,12 @@
 import {
+  LucideBookOpenText,
+  LucideBoxes,
+  LucideChartColumn,
   LucideContact,
+  LucideCupSoda,
+  LucideShoppingCart,
+  LucideStore,
+  LucideWheat,
   LucideGlobe,
   LucideRotateCcwClock,
   type LucideIcon,
@@ -65,21 +72,84 @@ const audit = {
   hint: 'Sự kiện bảo mật đã ghi nhận.',
 }
 
+const pos = {
+  to: '/pos',
+  label: 'Bán hàng & pha chế',
+  icon: LucideShoppingCart,
+  permission: P.ordersRead,
+  hint: 'Quầy POS của chi nhánh: mở ca, bán hàng, thu tiền mặt và pha chế.',
+}
+const figures = {
+  to: '/operations/figures',
+  label: 'Doanh thu trong ngày',
+  icon: LucideChartColumn,
+  permission: P.reportsSales,
+  hint: 'Doanh thu, số thu và két tiền của một ngày.',
+}
+const stock = {
+  to: '/operations/stock',
+  label: 'Tồn kho',
+  icon: LucideBoxes,
+  permission: P.stockRead,
+  hint: 'Tồn kho, nhập kho và lịch sử kho của chi nhánh.',
+}
+const branches = {
+  to: '/operations/branches',
+  label: 'Chi nhánh',
+  icon: LucideStore,
+  permission: P.branchesRead,
+  hint: 'Chi nhánh và thực đơn tại chi nhánh.',
+}
+const menu = { to: '/operations/menu', label: 'Thực đơn', icon: LucideCupSoda, permission: P.menuRead, hint: 'Danh mục, món, cỡ và giá.' }
+const ingredients = {
+  to: '/operations/ingredients',
+  label: 'Nguyên liệu',
+  icon: LucideWheat,
+  permission: P.ingredientsRead,
+  hint: 'Nguyên liệu và đơn vị tính.',
+}
+const recipes = {
+  to: '/operations/recipes',
+  label: 'Công thức',
+  icon: LucideBookOpenText,
+  permission: P.recipesRead,
+  hint: 'Định lượng nguyên liệu của từng cỡ món.',
+}
+
 /** Sidebar sections in order; a section whose items are all hidden is left out. */
 export const NAV_SECTIONS: readonly { title: string; items: readonly Destination[] }[] = [
   { title: 'Không gian làm việc', items: [dashboard, profile, sessions] },
+  { title: 'Bán hàng & vận hành', items: [pos, figures, stock] },
+  { title: 'Thiết lập cửa hàng', items: [branches, menu, ingredients, recipes] },
   { title: 'Website & sản phẩm', items: [products, site, website] },
   { title: 'Quản trị truy cập (IAM)', items: [users, roles, audit] },
 ]
 
 /** Dashboard quick links, busiest first. */
-export const DASHBOARD_LINKS: readonly (Destination & { hint: string })[] = [products, users, roles, audit, sessions, profile]
+export const DASHBOARD_LINKS: readonly (Destination & { hint: string })[] = [
+  pos,
+  figures,
+  stock,
+  branches,
+  menu,
+  ingredients,
+  recipes,
+  products,
+  users,
+  roles,
+  audit,
+  sessions,
+  profile,
+]
 
 /** Quick-search actions that start a creation flow. */
 export const QUICK_ACTIONS: readonly { id: string; to: string; label: string; permission: PermissionCode }[] = [
   { id: 'new-user', to: '/admin/users/new', label: 'Thêm người dùng', permission: P.usersCreate },
   { id: 'new-product', to: '/admin/products/new', label: 'Thêm sản phẩm', permission: P.productsCreate },
   { id: 'new-role', to: '/admin/roles/new', label: 'Thêm vai trò', permission: P.rolesCreate },
+  { id: 'receive-stock', to: '/operations/stock/receive', label: 'Nhập kho', permission: P.stockReceive },
+  { id: 'new-menu-item', to: '/operations/menu/items/new', label: 'Thêm món', permission: P.menuManage },
+  { id: 'new-branch', to: '/operations/branches/new', label: 'Thêm chi nhánh', permission: P.branchesManage },
 ]
 
 export function visible<T extends { permission?: PermissionCode }>(items: readonly T[], can: (code: PermissionCode) => boolean): T[] {
@@ -98,11 +168,17 @@ const PAGES: Readonly<Record<string, string>> = {
   '/sessions': 'Phiên đăng nhập',
   '/admin/audit': 'Nhật ký kiểm tra',
   '/admin/site': 'Thông tin liên hệ',
+  '/operations/ingredients': 'Nguyên liệu',
+  '/operations/figures': 'Doanh thu trong ngày',
 }
-const SECTIONS: readonly { to: string; label: string; create: string; detail: string }[] = [
+const SECTIONS: readonly { to: string; label: string; create: string; detail: string; createPath?: string }[] = [
   { to: '/admin/users', label: 'Người dùng', create: 'Thêm người dùng', detail: 'Chi tiết người dùng' },
   { to: '/admin/roles', label: 'Vai trò & phân quyền', create: 'Thêm vai trò', detail: 'Ma trận phân quyền' },
   { to: '/admin/products', label: 'Sản phẩm', create: 'Thêm sản phẩm', detail: 'Thông tin' },
+  { to: '/operations/branches', label: 'Chi nhánh', create: 'Thêm chi nhánh', detail: 'Chi tiết chi nhánh' },
+  { to: '/operations/menu', label: 'Thực đơn', create: 'Thêm món', detail: 'Thực đơn', createPath: '/operations/menu/items/new' },
+  { to: '/operations/recipes', label: 'Công thức', create: 'Công thức', detail: 'Công thức của cỡ món' },
+  { to: '/operations/stock', label: 'Tồn kho', create: 'Nhập kho', detail: 'Tồn kho', createPath: '/operations/stock/receive' },
 ]
 
 /** The breadcrumb trail for a staff path; create and detail pages show their section. */
@@ -113,7 +189,7 @@ export function breadcrumbTrail(pathname: string): Crumb[] {
   for (const section of SECTIONS) {
     if (pathname === section.to) return [HOME, { label: section.label }]
     const parent: Crumb = { label: section.label, to: section.to }
-    if (pathname === `${section.to}/new`) return [HOME, parent, { label: section.create }]
+    if (pathname === (section.createPath ?? `${section.to}/new`)) return [HOME, parent, { label: section.create }]
     if (pathname.startsWith(`${section.to}/`)) return [HOME, parent, { label: section.detail }]
   }
   return [HOME]

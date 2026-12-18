@@ -57,12 +57,35 @@ describe('AppShell navigation', () => {
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
   })
 
+  it('refuses the branch form to a reader instead of opening "new" as a branch', async () => {
+    const app = await appWith('/operations/branches/new', [P.branchesRead])
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(hasText(app.root, P.branchesManage)).toBe(true)
+  })
+
   it('shows the permission-denied state on a gated route', async () => {
     const app = await appWith('/admin/users', [])
     await findBy(app, () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
     expect(hasText(app.root, 'Không có quyền truy cập')).toBe(true)
+  })
+})
+
+describe('POS route guards', () => {
+  it.each([
+    ['/pos', P.ordersRead],
+    ['/pos/Q1', P.ordersCreate],
+    ['/pos/Q1/preparation', P.ordersPrepare],
+  ])('shows the permission-denied state at %s inside the POS frame, naming %s', async (path, code) => {
+    const app = await appWith(path, [])
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(hasText(app.root, 'Thoát POS')).toBe(true)
+    expect(hasText(app.root, code)).toBe(true)
   })
 })
 

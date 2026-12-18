@@ -23,6 +23,16 @@ describe('breadcrumbTrail', () => {
     expect(labels('/admin/products/0190')).toEqual(['Trang chủ>/dashboard', 'Sản phẩm>/admin/products', 'Thông tin'])
   })
 
+  it('places the operations pages under their section', () => {
+    expect(labels('/operations/figures')).toEqual(['Trang chủ>/dashboard', 'Doanh thu trong ngày'])
+    expect(labels('/operations/ingredients')).toEqual(['Trang chủ>/dashboard', 'Nguyên liệu'])
+    expect(labels('/operations/branches/new')).toEqual(['Trang chủ>/dashboard', 'Chi nhánh>/operations/branches', 'Thêm chi nhánh'])
+    expect(labels('/operations/branches/Q1')).toEqual(['Trang chủ>/dashboard', 'Chi nhánh>/operations/branches', 'Chi tiết chi nhánh'])
+    expect(labels('/operations/menu/items/new')).toEqual(['Trang chủ>/dashboard', 'Thực đơn>/operations/menu', 'Thêm món'])
+    expect(labels('/operations/recipes/0190')).toEqual(['Trang chủ>/dashboard', 'Công thức>/operations/recipes', 'Công thức của cỡ món'])
+    expect(labels('/operations/stock/receive')).toEqual(['Trang chủ>/dashboard', 'Tồn kho>/operations/stock', 'Nhập kho'])
+  })
+
   it('falls back to home for unknown paths', () => {
     expect(labels('/admin/unknown')).toEqual(['Trang chủ>/dashboard'])
   })
@@ -36,12 +46,38 @@ describe('navigation table', () => {
       codes.includes(code)
 
   it('shows ungated destinations to everyone and gated ones with their permission', () => {
-    expect(NAV_SECTIONS.map((s) => visible(s.items, none).map((d) => d.to))).toEqual([['/dashboard', '/profile', '/sessions'], ['/'], []])
-    expect(visible(NAV_SECTIONS[2]?.items ?? [], holding(P.usersRead)).map((d) => d.to)).toEqual(['/admin/users'])
+    expect(NAV_SECTIONS.map((s) => visible(s.items, none).map((d) => d.to))).toEqual([
+      ['/dashboard', '/profile', '/sessions'],
+      [],
+      [],
+      ['/'],
+      [],
+    ])
+    expect(visible(NAV_SECTIONS[4]?.items ?? [], holding(P.usersRead)).map((d) => d.to)).toEqual(['/admin/users'])
+  })
+
+  it('shows the counter and the store set-up with the operations permissions', () => {
+    const cashier = holding(P.branchesRead, P.ordersRead, P.ordersCreate, P.paymentsCollect, P.shiftsOpen)
+    expect(visible(NAV_SECTIONS[1]?.items ?? [], cashier).map((d) => d.to)).toEqual(['/pos'])
+    expect(visible(NAV_SECTIONS[2]?.items ?? [], cashier).map((d) => d.to)).toEqual(['/operations/branches'])
+    const manager = holding(P.reportsSales, P.stockRead, P.menuRead, P.ingredientsRead, P.recipesRead)
+    expect(visible(NAV_SECTIONS[1]?.items ?? [], manager).map((d) => d.to)).toEqual(['/operations/figures', '/operations/stock'])
+    expect(visible(NAV_SECTIONS[2]?.items ?? [], manager).map((d) => d.to)).toEqual([
+      '/operations/menu',
+      '/operations/ingredients',
+      '/operations/recipes',
+    ])
   })
 
   it('lists every dashboard link with a hint and every action with a permission', () => {
     expect(DASHBOARD_LINKS.map((d) => d.to)).toEqual([
+      '/pos',
+      '/operations/figures',
+      '/operations/stock',
+      '/operations/branches',
+      '/operations/menu',
+      '/operations/ingredients',
+      '/operations/recipes',
       '/admin/products',
       '/admin/users',
       '/admin/roles',
@@ -51,5 +87,10 @@ describe('navigation table', () => {
     ])
     expect(DASHBOARD_LINKS.every((d) => d.hint)).toBe(true)
     expect(visible(QUICK_ACTIONS, holding(P.rolesCreate)).map((a) => a.id)).toEqual(['new-role'])
+    expect(visible(QUICK_ACTIONS, holding(P.stockReceive, P.menuManage, P.branchesManage)).map((a) => a.id)).toEqual([
+      'receive-stock',
+      'new-menu-item',
+      'new-branch',
+    ])
   })
 })
