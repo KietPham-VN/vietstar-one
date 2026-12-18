@@ -1,0 +1,80 @@
+
+=== S7: c. level 2 Max Age = 0 ===
+
+> plain login
+  request: (no extra parameters)  sent_at=1797602274
+  prompts: PASSWORD form(status=200, username field present)
+  result: tokens at now=1797602274
+  ID token:     acr="pwd" auth_time=1797602274 (now-auth_time=0 s) amr=(absent) iat=1797602274 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="pwd" auth_time=1797602274 amr=(absent) iat=1797602274
+  ID token claims:      {"exp":1797602574,"iat":1797602274,"auth_time":1797602274,"jti":"0a6dc069-ebe5-0a06-75a5-ffc06bff9cd8","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","nonce":"2F7C9361FE5CC419","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"ZC1rd8T0ygGxoi9zr3Y-Dg","acr":"pwd","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602574,"iat":1797602274,"auth_time":1797602274,"jti":"onrtac:f386c49f-7153-3876-ad26-7e2a9379ca5b","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"pwd","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604074,"iat":1797602274,"jti":"17ac78f5-67a1-5f1a-0001-d80a65857764","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"05e92feb-348f-4ec7-a71a-9a42f1ac2e90"}
+
+> step-up acr_values=mfa
+  request: acr_values=mfa  sent_at=1797602276
+  prompts: OTP form(status=200) at 1797602276
+  result: tokens at now=1797602276
+  ID token:     acr="mfa" auth_time=1797602276 (now-auth_time=0 s) amr=(absent) iat=1797602276 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="mfa" auth_time=1797602276 amr=(absent) iat=1797602276
+  ID token claims:      {"exp":1797602576,"iat":1797602276,"auth_time":1797602276,"jti":"a49fe5b4-332b-1f79-edac-4b4f94c80b0a","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","nonce":"1F1B18C56E82089D","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"Mb77B88DhLaZy5k5ZsDPbg","acr":"mfa","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602576,"iat":1797602276,"auth_time":1797602276,"jti":"onrtac:4faeffc9-1887-757b-518a-d995e4206c60","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"mfa","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604076,"iat":1797602276,"jti":"64cdc16d-5204-2c8f-cacd-e4cec229e425","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"63867fba-fb9c-47a4-bf9b-d39f701cb6b7"}
+
+> c. acr_values=mfa again, immediately
+  request: acr_values=mfa  sent_at=1797602276
+  prompts: OTP form(status=200) at 1797602276
+  result: tokens at now=1797602276
+  ID token:     acr="mfa" auth_time=1797602276 (now-auth_time=0 s) amr=(absent) iat=1797602276 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="mfa" auth_time=1797602276 amr=(absent) iat=1797602276
+  ID token claims:      {"exp":1797602576,"iat":1797602276,"auth_time":1797602276,"jti":"a942d998-949d-4858-9f75-f18e77d5c619","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","nonce":"ED4D2E95F34AD255","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"4cWetS-rn8mcg5RlBjo6hg","acr":"mfa","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602576,"iat":1797602276,"auth_time":1797602276,"jti":"onrtac:9655c2d3-cda1-7737-a740-6417e31792d8","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"mfa","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604076,"iat":1797602276,"jti":"2adbb480-dd1b-a754-c57e-0dcc8d97441c","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"0b61956d-3d9c-4210-af55-3c17fc46baf3"}
+
+> plain request immediately after
+  request: (no extra parameters)  sent_at=1797602276
+  prompts: NONE (silent redirect)
+  result: tokens at now=1797602276
+  ID token:     acr="pwd" auth_time=1797602276 (now-auth_time=0 s) amr=(absent) iat=1797602276 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="pwd" auth_time=1797602276 amr=(absent) iat=1797602276
+  ID token claims:      {"exp":1797602576,"iat":1797602276,"auth_time":1797602276,"jti":"a6936f1f-dbf6-804b-73c4-f721c688e811","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","nonce":"857ED4698708A1FF","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"NWvcGVY4LKtcaLuTP8KJfA","acr":"pwd","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602576,"iat":1797602276,"auth_time":1797602276,"jti":"onrtac:cc1ad8e3-fe11-f7a2-d7aa-80c1b98ad459","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"pwd","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604076,"iat":1797602276,"jti":"5016c502-7968-8865-7756-4784e33edaea","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"f7d0e999-66ea-44fd-91d2-9df569a4da71"}
+
+> plain request 7 s later
+  request: (no extra parameters)  sent_at=1797602283
+  prompts: NONE (silent redirect)
+  result: tokens at now=1797602283
+  ID token:     acr="pwd" auth_time=1797602276 (now-auth_time=7 s) amr=(absent) iat=1797602283 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="pwd" auth_time=1797602276 amr=(absent) iat=1797602283
+  ID token claims:      {"exp":1797602583,"iat":1797602283,"auth_time":1797602276,"jti":"8e54eb56-3947-29b7-68d7-46318789db14","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","nonce":"A48845FABB5C0B98","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"zTUoeSK7nqqDpR0yZrYDqg","acr":"pwd","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602583,"iat":1797602283,"auth_time":1797602276,"jti":"onrtac:a25a9bb3-5a39-9769-5c6f-1c2b7a796668","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"pwd","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604083,"iat":1797602283,"jti":"722e58fc-71c0-e2f6-3e52-7aafdc0a2c99","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"82c1564c-3502-4632-881d-47835f9f9ba1"}
+
+> c. acr_values=mfa 7 s later
+  request: acr_values=mfa  sent_at=1797602283
+  prompts: OTP form(status=200) at 1797602283
+  result: tokens at now=1797602283
+  ID token:     acr="mfa" auth_time=1797602283 (now-auth_time=0 s) amr=(absent) iat=1797602283 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="mfa" auth_time=1797602283 amr=(absent) iat=1797602283
+  ID token claims:      {"exp":1797602583,"iat":1797602283,"auth_time":1797602283,"jti":"13f5bf0d-492e-0a12-5281-50b009abe54c","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","nonce":"53D51EC214C6BC4B","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"Q_7Q8BfaFrKMhkkQjSIIEQ","acr":"mfa","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602583,"iat":1797602283,"auth_time":1797602283,"jti":"onrtac:02c94592-a55a-91e5-fa9a-d6475dd1f3a3","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"mfa","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604083,"iat":1797602283,"jti":"65bd854d-fba0-1b99-4c09-b820140dcbd5","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"a191c959-d509-4036-a3f6-9da6fdcd66da"}
+
+> c. claims acr essential mfa right after
+  request: claims={"id_token":{"acr":{"essential":true,"values":["mfa"]}}}  sent_at=1797602283
+  prompts: OTP form(status=200) at 1797602283
+  result: tokens at now=1797602283
+  ID token:     acr="mfa" auth_time=1797602283 (now-auth_time=0 s) amr=(absent) iat=1797602283 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="mfa" auth_time=1797602283 amr=(absent) iat=1797602283
+  ID token claims:      {"exp":1797602583,"iat":1797602283,"auth_time":1797602283,"jti":"55a9796f-b0ab-eeb5-40db-779c0075cd5e","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","nonce":"861992B51D200AF2","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"34fzOxAkkUVZoAq0C0v9bg","acr":"mfa","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602583,"iat":1797602283,"auth_time":1797602283,"jti":"onrtac:b21e5e24-5ea8-2657-125e-478693af7f5f","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"mfa","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604083,"iat":1797602283,"jti":"8afb4d09-e19a-962d-754a-1dc3efcd0bbf","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"15c5db0f-672f-4342-803e-67254c8bca51"}
+
+> refresh 7 s after the last OTP, with the first step-up's refresh token
+  result: tokens at now=1797602290
+  ID token:     acr="mfa" auth_time=1797602283 (now-auth_time=7 s) amr=(absent) iat=1797602290 sid="uczhJBaQEJmcwM7RAYL2OjiZ"
+  access token: acr="mfa" auth_time=1797602283 amr=(absent) iat=1797602290
+  ID token claims:      {"exp":1797602590,"iat":1797602290,"auth_time":1797602283,"jti":"a0a11e74-69e6-4531-0b29-9c35cd8ee62c","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"vietstar-web","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"ID","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","at_hash":"ROafH19wh3gkluDciEIbUg","acr":"mfa","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  access token claims:  {"exp":1797602590,"iat":1797602290,"auth_time":1797602283,"jti":"onrtrt:5ea6fa02-fef6-6c5d-05a1-abbc751b9894","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Bearer","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","acr":"mfa","scope":"openid email profile","email_verified":true,"name":"Spike User","preferred_username":"spike.19e40579","given_name":"Spike","family_name":"User","email":"spike.19e40579@vietstar.test"}
+  refresh token claims: {"exp":1797604090,"iat":1797602290,"jti":"529a99e2-9c89-9140-438e-4b2f3562fe73","iss":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","aud":"http://127.0.0.1:63404/realms/sd9cd2ea08a88","sub":"4327aaa3-6d0f-4d19-b7ec-4fc651bf3d0b","typ":"Refresh","azp":"vietstar-web","sid":"uczhJBaQEJmcwM7RAYL2OjiZ","scope":"openid basic email acr profile","prov":"default","reuse_id":"63867fba-fb9c-47a4-bf9b-d39f701cb6b7"}
