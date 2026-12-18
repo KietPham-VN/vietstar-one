@@ -16,6 +16,8 @@ the application.
 | Shared components | `apps/web/src/app/shared/ui/*` (page header, panel, form field, states, alerts, confirm dialog, cursor footer) |
 | Application shell, navigation, breadcrumbs | `apps/web/src/app/features/shell/*` |
 | Public website frame, product card and page | `apps/web/src/app/features/site/*` |
+| POS frame and counter screens (`vs-pos` scale) | `apps/web/src/app/features/pos/*`, `apps/web/src/styles/pos.css` |
+| Branch operations configuration, stock and figures | `apps/web/src/app/features/operations/*` |
 | Staff sign-in page | `apps/keycloak-theme` (Keycloakify), on the same tokens |
 | Compliance tests (axe WCAG 2.1 AA, keyboard, responsive) | `apps/web/e2e/design-system.spec.ts` |
 
@@ -222,6 +224,48 @@ sign-in link moves into that panel too, so the bar holds only the logo and the m
   (`site-layout.ts`, menu closed). `e2e/website-first-paint.spec.ts` fails
   when the unstyled or pre-hydration document differs from the application.
 
+## POS screens
+
+The counter screens of branch operations use a third scope, `vs-pos` (`apps/web/src/styles/pos.css`), approved by
+the owner on 18/12/2026 with the reference screens in
+`docs/epics/multi-branch-sales-operations/reference-screens/`. It reuses the reading tokens and adds three sizes; no
+new color, font, radius, shadow or motion exists for it.
+
+| POS role | Value | Token |
+| --- | --- | --- |
+| Buttons, inputs, selects | 48 px high | `reading-control` |
+| Icon-only buttons, steppers, tapped rows | at least 44 × 44 px | `reading-control-sm` |
+| Space between two touch targets | at least 8 px | `pos-gap` |
+| Menu item tile | at least 96 px high | `pos-tile` |
+| Number-pad key | 64 px high | `pos-key` |
+| Body text, item names | 16 / 24 | `reading-body-sm` |
+| Labels, button text | 16 / 24, weight 500 | `reading-label-md` |
+| Secondary text (notes, sizes), status tags | 14 / 20; nothing on a POS screen is smaller | `reading-label-sm` |
+| Order total, amount due, change | 28 / 36, weight 600, `tabular-nums` | `reading-headline-lg` |
+| Icons in buttons | 24 px, stroke 1.75 | `reading-icon` |
+
+- **Scope.** The POS frame (`features/pos`): the order screen, adding an item, cash payment, the preparation list and
+  opening a shift. Branch, menu, ingredient, recipe, stock and figures screens (`features/operations`) are ordinary
+  staff screens in the compact scale.
+- **Frame.** No sidebar: a 48 px bar with the branch, the open shift, the signed-in employee, the switch between
+  selling and preparation for users who hold both, and "Thoát POS" back to the dashboard. Below 768 px the frame shows
+  that the screen is too small; phones are out of scope. Desktop and landscape tablet are the primary layouts; the
+  portrait tablet is fully supported. Nothing assumes a particular counter device.
+- **Controls.** NG-ZORRO's control heights are compiled into its Less theme, so POS buttons are `vs-button` utilities,
+  which follow the scope's `--size-control` (48 px), as on the public website. Dialogs are CDK dialogs
+  (`shared/ui/dialog.ts`) with focus trapping and `Escape`. Status tags are the POS tag (text and icon, 14 px) because
+  `nz-tag` is 12 px.
+- **Two statuses.** Payment status and preparation status are two separate tags, each with text and an icon.
+- **Money and quantities.** The server computes prices, totals, payments, change, stock and figures (BR-POS-022). The
+  cash dialog's change before confirmation is a check value labelled as such; the server's change replaces it. Money
+  is whole VND with `vi-VN` grouping; ingredient quantities are scaled integers shown with a decimal comma, never
+  JavaScript `number` arithmetic (ADR 0013).
+- **No double submission.** Every command carries an idempotency key that a retry of the same input reuses, and its
+  button is busy (`aria-busy`) until the server answers.
+- **Server unreachable.** A persistent banner "Mất kết nối máy chủ. Thao tác vừa rồi chưa được xác nhận; làm lại sẽ
+  không bị ghi trùng." with a retry; nothing is shown as saved before the server confirmed it. W8's wording "Chưa có gì
+  được lưu" is not used: when only the answer was lost the server did save, and the idempotent retry returns that result.
+
 ## Content and data
 
 - The frontend uses Vietnamese only, with `vi-VN` formatting and direct copy;
@@ -229,8 +273,11 @@ sign-in link moves into that panel too, so the bar holds only the logo and the m
   Tone is direct and factual: no marketing copy, no exclamation marks.
 - Screens show real API data only. No fake statistics, KPI strips, sample
   records, invented permissions, or controls for operations the backend does
-  not implement. Future business modules (machines, repair, inventory, sales,
-  warranty, POS) are not shown as navigation or features until they exist.
+  not implement. Future business modules (machines, repair, warranty) are not
+  shown as navigation or features until they exist. Branch sales and
+  operations (POS, preparation, stock, recipes, daily figures) exist from
+  increment 06.1 and show only what its backend implements: no cost, margin,
+  profit or stock valuation, and no editing, deactivating or shift closing.
 - Authorization in the UI is a convenience only; the server enforces every
   permission. Screens name a permission in Vietnamese (`permissionLabel` in
   `core/identity/permissions.ts`); its code is only the value sent to the server, and
