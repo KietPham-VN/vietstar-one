@@ -12,7 +12,10 @@ import { safeRedirectTarget, STAFF_HOME } from './public-paths'
 export interface StaffRoute {
   /** Angular route path below the shell; `:name` marks a parameter. */
   readonly path: string
+  /** The page's own permission, named on the permission-denied page. */
   readonly permission?: PermissionCode
+  /** The other permissions the page's reads need (the branch, menu or ingredient lists it looks up). */
+  readonly needs?: readonly PermissionCode[]
 }
 
 export const STAFF_ROUTES: readonly StaffRoute[] = [
@@ -32,26 +35,37 @@ export const STAFF_ROUTES: readonly StaffRoute[] = [
   { path: 'admin/site', permission: P.siteUpdate },
   { path: 'operations/branches', permission: P.branchesRead },
   { path: 'operations/branches/new', permission: P.branchesManage },
-  { path: 'operations/branches/:code', permission: P.branchesRead },
+  { path: 'operations/branches/:code', permission: P.branchesRead, needs: [P.menuRead] },
   { path: 'operations/menu', permission: P.menuRead },
-  { path: 'operations/menu/items/new', permission: P.menuManage },
+  { path: 'operations/menu/items/new', permission: P.menuManage, needs: [P.menuRead] },
   { path: 'operations/ingredients', permission: P.ingredientsRead },
-  { path: 'operations/recipes', permission: P.recipesRead },
-  { path: 'operations/recipes/:variantId', permission: P.recipesRead },
-  { path: 'operations/stock', permission: P.stockRead },
-  { path: 'operations/stock/receive', permission: P.stockReceive },
-  { path: 'operations/figures', permission: P.reportsSales },
+  { path: 'operations/recipes', permission: P.recipesRead, needs: [P.menuRead] },
+  { path: 'operations/recipes/:variantId', permission: P.recipesRead, needs: [P.menuRead] },
+  { path: 'operations/stock', permission: P.stockRead, needs: [P.branchesRead] },
+  { path: 'operations/stock/receive', permission: P.stockReceive, needs: [P.branchesRead, P.ingredientsRead] },
+  { path: 'operations/figures', permission: P.reportsSales, needs: [P.branchesRead] },
   // The POS frame (features/pos), outside the shell.
-  { path: 'pos', permission: P.ordersRead },
-  { path: 'pos/:branch', permission: P.ordersCreate },
-  { path: 'pos/:branch/preparation', permission: P.ordersPrepare },
+  { path: 'pos', permission: P.ordersRead, needs: [P.branchesRead] },
+  { path: 'pos/:branch', permission: P.ordersCreate, needs: [P.branchesRead, P.shiftsRead, P.menuRead, P.ordersRead] },
+  { path: 'pos/:branch/preparation', permission: P.ordersPrepare, needs: [P.branchesRead, P.ordersRead] },
 ]
 
-/** The permission of the staff route at `path`; throws for a path the table does not list. */
-export function staffPermission(path: string): PermissionCode | undefined {
+/** Every permission a staff route needs: its own first, then the lookups of its page. */
+export function routePermissions(route: StaffRoute): PermissionCode[] {
+  return [...(route.permission ? [route.permission] : []), ...(route.needs ?? [])]
+}
+
+/** The permissions of the staff route at `path`; throws for a path the table does not list. */
+export function staffPermissions(path: string): PermissionCode[] {
   const route = STAFF_ROUTES.find((candidate) => candidate.path === path)
   if (!route) throw new Error(`no staff route ${path}`)
-  return route.permission
+  return routePermissions(route)
+}
+
+/** Whether a user holding `can` may open the staff page at `pathname` (true for a path that is not a staff page). */
+export function canOpenStaffPath(pathname: string, can: (code: PermissionCode) => boolean): boolean {
+  const route = matchStaffRoute(pathname)
+  return !route || routePermissions(route).every(can)
 }
 
 /** The staff route a pathname opens, literal segments before parameters (`new` before `:userId`). */
@@ -82,6 +96,6 @@ export function postLoginTarget(redirect: string | undefined, permissions?: read
   const pathname = target.split(/[?#]/, 1)[0] ?? ''
   const route = matchStaffRoute(pathname)
   if (!route) return STAFF_HOME
-  if (permissions && route.permission && !hasGlobalPermission(permissions, route.permission)) return STAFF_HOME
+  if (permissions && !routePermissions(route).every((code) => hasGlobalPermission(permissions, code))) return STAFF_HOME
   return target
 }

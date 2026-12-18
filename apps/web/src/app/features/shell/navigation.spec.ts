@@ -60,9 +60,13 @@ describe('navigation table', () => {
     const cashier = holding(P.branchesRead, P.ordersRead, P.ordersCreate, P.paymentsCollect, P.shiftsOpen)
     expect(visible(NAV_SECTIONS[1]?.items ?? [], cashier).map((d) => d.to)).toEqual(['/pos'])
     expect(visible(NAV_SECTIONS[2]?.items ?? [], cashier).map((d) => d.to)).toEqual(['/operations/branches'])
-    const manager = holding(P.reportsSales, P.stockRead, P.menuRead, P.ingredientsRead, P.recipesRead)
+    // Figures and stock look the branches up: without that permission they would only fail, so they are not offered.
+    const withoutBranches = holding(P.reportsSales, P.stockRead, P.menuRead, P.ingredientsRead, P.recipesRead)
+    expect(visible(NAV_SECTIONS[1]?.items ?? [], withoutBranches)).toEqual([])
+    const manager = holding(P.branchesRead, P.reportsSales, P.stockRead, P.menuRead, P.ingredientsRead, P.recipesRead)
     expect(visible(NAV_SECTIONS[1]?.items ?? [], manager).map((d) => d.to)).toEqual(['/operations/figures', '/operations/stock'])
     expect(visible(NAV_SECTIONS[2]?.items ?? [], manager).map((d) => d.to)).toEqual([
+      '/operations/branches',
       '/operations/menu',
       '/operations/ingredients',
       '/operations/recipes',
@@ -87,10 +91,11 @@ describe('navigation table', () => {
     ])
     expect(DASHBOARD_LINKS.every((d) => d.hint)).toBe(true)
     expect(visible(QUICK_ACTIONS, holding(P.rolesCreate)).map((a) => a.id)).toEqual(['new-role'])
-    expect(visible(QUICK_ACTIONS, holding(P.stockReceive, P.menuManage, P.branchesManage)).map((a) => a.id)).toEqual([
-      'receive-stock',
-      'new-menu-item',
-      'new-branch',
-    ])
+    expect(visible(QUICK_ACTIONS, holding(P.stockReceive, P.menuManage, P.branchesManage)).map((a) => a.id)).toEqual(['new-branch'])
+    expect(
+      visible(QUICK_ACTIONS, holding(P.stockReceive, P.branchesRead, P.ingredientsRead, P.menuManage, P.menuRead, P.branchesManage)).map(
+        (a) => a.id,
+      ),
+    ).toEqual(['receive-stock', 'new-menu-item', 'new-branch'])
   })
 })

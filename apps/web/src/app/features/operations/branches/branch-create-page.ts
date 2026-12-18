@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { form, FormField, submit, validate } from '@angular/forms/signals'
 import { Router, RouterLink } from '@angular/router'
 import { Code } from '@connectrpc/connect'
@@ -9,6 +9,8 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
+import { canOpenStaffPath } from '../../../core/routing/staff-routes'
+import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
@@ -67,7 +69,7 @@ const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
           <p class="text-body-sm text-muted">Múi giờ: Giờ Việt Nam (UTC+07:00). Ngày kinh doanh của mọi đơn và ca tính theo múi giờ này.</p>
         </div>
         <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
-          <a nz-button routerLink="/operations/branches">Hủy</a>
+          <a nz-button [routerLink]="back()">Hủy</a>
           <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">Tạo chi nhánh</button>
         </div>
       </form>
@@ -78,7 +80,11 @@ export class BranchCreatePage {
   private readonly router = inject(Router)
   private readonly queryClient = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
+  private readonly currentUser = inject(CurrentUser)
   private readonly idempotency = new IdempotencyKey()
+  private readonly canOpen = (path: string) => canOpenStaffPath(path, (code) => this.currentUser.can(code))
+  /** The branch list, or the dashboard for a user who may create branches but not list them. */
+  protected readonly back = computed(() => (this.canOpen('/operations/branches') ? '/operations/branches' : '/dashboard'))
   protected readonly create = injectMutation(BranchService.method.createBranch)
   protected readonly describedBy = describedBy
   protected readonly codeHint = 'Từ 2 đến 10 chữ in hoa hoặc chữ số, ví dụ Q1. Không đổi được sau khi tạo.'
@@ -109,7 +115,8 @@ export class BranchCreatePage {
       }
       this.queryClient.invalidate(BranchService)
       this.notify.success('Đã tạo chi nhánh.')
-      await this.router.navigate(['/operations/branches', input.code])
+      const created = `/operations/branches/${input.code}`
+      await this.router.navigateByUrl(this.canOpen(created) ? created : this.back())
       return undefined
     })
   }

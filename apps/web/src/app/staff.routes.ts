@@ -1,16 +1,18 @@
 import type { Route, Routes } from '@angular/router'
-import { staffPermission } from './core/routing/staff-routes'
+import { staffPermissions } from './core/routing/staff-routes'
 import { requirePermission, requireSession } from './core/session/session-guards'
 import { provideZorro } from './core/ui-config/zorro'
 import { AppShell, DashboardPage, DeniedPage } from './features/shell'
 
 /**
- * A staff page, with its permission from the staff route table (checked by its guard) and its title. `parent` is the
+ * A staff page, with its permissions from the staff route table (checked by its guard) and its title. `parent` is the
  * path of the group it sits in ('' for the shell, 'pos' for the POS frame).
  */
 function staff(path: string, title: string, loadComponent: NonNullable<Route['loadComponent']>, parent = ''): Route {
-  const permission = staffPermission(parent && path ? `${parent}/${path}` : parent || path)
-  return permission ? { path, title, loadComponent, canMatch: [requirePermission], data: { permission } } : { path, title, loadComponent }
+  const permissions = staffPermissions(parent && path ? `${parent}/${path}` : parent || path)
+  return permissions.length > 0
+    ? { path, title, loadComponent, canMatch: [requirePermission], data: { permissions } }
+    : { path, title, loadComponent }
 }
 
 const operations = () => import('./features/operations')

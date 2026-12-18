@@ -18,6 +18,7 @@ import {
   LucideUsers,
 } from '@lucide/angular'
 import { P, type PermissionCode } from '../../core/identity/permissions'
+import { canOpenStaffPath } from '../../core/routing/staff-routes'
 
 // Staff destinations in one table: the sidebar, the quick search, the
 // dashboard links and the breadcrumbs all read it. Only the lazily loaded
@@ -152,8 +153,12 @@ export const QUICK_ACTIONS: readonly { id: string; to: string; label: string; pe
   { id: 'new-branch', to: '/operations/branches/new', label: 'Thêm chi nhánh', permission: P.branchesManage },
 ]
 
-export function visible<T extends { permission?: PermissionCode }>(items: readonly T[], can: (code: PermissionCode) => boolean): T[] {
-  return items.filter((item) => !item.permission || can(item.permission))
+/** The items the user may open: their own permission, and everything the page behind them needs. */
+export function visible<T extends { to?: string; permission?: PermissionCode }>(
+  items: readonly T[],
+  can: (code: PermissionCode) => boolean,
+): T[] {
+  return items.filter((item) => (!item.permission || can(item.permission)) && (item.to === undefined || canOpenStaffPath(item.to, can)))
 }
 
 export interface Crumb {
