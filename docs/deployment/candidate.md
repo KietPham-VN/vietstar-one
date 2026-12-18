@@ -39,6 +39,7 @@ task candidate:build     # three images tagged local-<commit>
 task candidate:up        # network, PostgreSQL, Garage, migrations, then everything else
 task candidate:seed      # administrator 'admin', first password generated into <state>/accounts.json (task setup runs it)
 "<temporary password>" | task candidate:bootstrap-admin -- -Username admin -Email admin@example.test
+"<password>" | pwsh -File infra/scripts/candidate.ps1 e2e-admin -Username e2e.admin -Email e2e.admin@example.test
 task candidate:status
 task candidate:logs -- -Service server
 task candidate:stop      # task candidate:start brings it back
@@ -50,15 +51,24 @@ task candidate:remove -- -Confirm
 In CI the `images` job builds the three images once; `web-e2e` loads them and runs
 `candidate.ps1 build -Prebuilt`, which records `vietstar-{backend,web,keycloak}:local-ci` instead of building again.
 
-To run the Playwright suite against it:
+To run the Playwright suite against it, as CI does:
 
 ```powershell
 $env:E2E_BASE_URL = 'https://candidate.vietstar.test:18443'
 $env:E2E_IGNORE_HTTPS_ERRORS = '1'
 $env:E2E_HOST_RESOLVER_RULES = 'MAP candidate.vietstar.test 127.0.0.1'
 $env:MAILPIT_URL = 'http://127.0.0.1:18026'
-bun run --filter @vietstar/web test:e2e   # with E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD set
+$env:E2E_ADMIN_IDENTIFIER = 'e2e.admin'
+bash scripts/ci/e2e.sh
 ```
+
+`scripts/ci/e2e.sh` gives the E2E administrator a new random password for each run, on standard input only, through
+`candidate.ps1 e2e-admin`. On an empty database (a new stack, or one recreated with `remove` and `up`) it creates
+the administrator. On a stack that kept its database it resets that account to the run's password and signs it out
+everywhere. No password is stored between runs, so a surviving local file can never disagree with a recreated
+database. When another administrator exists (for example `admin` from `candidate:seed`) and `e2e.admin` does not,
+`e2e-admin` stops and says so: set `E2E_ADMIN_IDENTIFIER` to that administrator, or recreate the stack. It acts on the
+candidate only and never touches DEV or DEMO credentials.
 
 ## Backup and restore verification
 

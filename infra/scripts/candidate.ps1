@@ -14,12 +14,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('build', 'up', 'seed', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'backup', 'restore-verify', 'remove')]
+    [ValidateSet('build', 'up', 'seed', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'e2e-admin', 'backup', 'restore-verify', 'remove')]
     [string] $Action,
     # logs: one service (server, worker, keycloak, web, caddy, tls, postgres, garage, mailpit).
     [string] $Service,
-    # bootstrap-admin: the first administrator; recover-admin: an existing account made administrator again.
-    # Both read the temporary Keycloak password from standard input.
+    # bootstrap-admin: the first administrator; recover-admin: an existing account made administrator again;
+    # e2e-admin: the Playwright administrator, either of the two as the database requires.
+    # All three read the temporary Keycloak password from standard input.
     [string] $Username,
     [string] $Email,
     # restore-verify: a sealed candidate backup (.tar.age) from backup.
@@ -299,6 +300,19 @@ function Invoke-Seed {
     Write-Host "Sign in at $publicUrl as '$($account.username)' with the first password in $accountsFile. Test mailbox: http://127.0.0.1:18026."
 }
 
+# The Playwright administrator for this run's password (scripts/ci/e2e.sh). An empty database (a new or recreated
+# stack) gets it as the first administrator. A stack that kept its database already has one: the named account is then
+# made administrator again with this run's password, signing it out everywhere. Nothing keeps the password between
+# runs, so no surviving file can disagree with a recreated database.
+function Invoke-E2eAdmin([string] $Password) {
+    $output = Invoke-Admin @('bootstrap-admin', '--username', $Username, '--email', $Email, '--password-stdin') $Password -PassThru
+    if (($output -join "`n") -notmatch 'already exists') { return }
+    try { Invoke-Admin @('recover-admin', '--username', $Username, '--confirm', '--password-stdin') $Password }
+    catch {
+        throw "An administrator exists but '$Username' could not be reset: $($_.Exception.Message) Use the administrator's own name as E2E_ADMIN_IDENTIFIER, or recreate the stack (remove -Confirm, then up)."
+    }
+}
+
 function Invoke-Remove {
     if (-not $Confirm) { throw 'remove deletes the candidate containers, volumes, network and state (synthetic data only); repeat with -Confirm.' }
     $filter = 'label=io.vietstar-one.environment=candidate'
@@ -347,6 +361,12 @@ switch ($Action) {
         $password = [Console]::In.ReadLine()
         if (-not $password) { throw 'Pipe the temporary password on standard input.' }
         Invoke-Admin @('recover-admin', '--username', $Username, '--confirm', '--password-stdin') $password
+    }
+    'e2e-admin' {
+        if (-not $Username -or -not $Email) { throw 'Pass -Username and -Email; the password is read from standard input.' }
+        $password = [Console]::In.ReadLine()
+        if (-not $password) { throw 'Pipe the password on standard input.' }
+        Invoke-E2eAdmin $password
     }
     'backup' { $null = Invoke-Backup }
     'restore-verify' { Invoke-RestoreVerify }
