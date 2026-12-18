@@ -80,6 +80,44 @@ Every command is idempotent through the pipeline's receipt, and every handler ap
 `operations.shifts.read`, `operations.shifts.open`, `operations.reports.sales`. They are added to Identity's central
 list; codes for later increments are added with those increments.
 
+### Minimum permission sets per role
+
+The smallest sets with which each role does its 06.1 work through the production screens. Each set includes the reads
+its pages make, which `core/routing/staff-routes.ts` lists and `features/shell/role-permissions.spec.ts` checks: the role's pages
+open (with the read-only lists its lookups also open, such as the branch list), every other Operations page is
+refused by navigation and by direct address, and each code either opens one of its pages or serves an action inside
+one (open a shift, take cash, list an item on the branch menu). They describe roles an administrator creates; nothing
+seeds them.
+
+| Role | Work pages | Permissions |
+| --- | --- | --- |
+| Cashier (Thu ngân) | `/pos`, `/pos/:branch` (open the shift, sell, take cash) | `branches.read`, `menu.read`, `shifts.read`, `shifts.open`, `orders.read`, `orders.create`, `payments.collect` |
+| Barista (Pha chế) | `/pos`, `/pos/:branch/preparation` | `branches.read`, `orders.read`, `orders.prepare` |
+| Inventory staff (Nhân viên kho) | `/operations/stock`, `/operations/stock/receive` | `branches.read`, `ingredients.read`, `stock.read`, `stock.receive` |
+| Branch manager (Quản lý chi nhánh) | `/operations/branches`, `/:code` (list items on the branch menu), `/operations/stock` with the source orders, `/operations/figures` | `branches.read`, `menu.read`, `branch_menu.manage`, `stock.read`, `orders.read`, `reports.sales` |
+
+All codes carry the `operations.` prefix. The cashier needs `shifts.open` because only the opener of a shift sells in
+it until joining arrives (06.5). Company master data (`branches.manage`, `menu.manage`, `ingredients.manage`,
+`recipes.manage`) belongs to none of these roles.
+
+### Global grants only until 06.2
+
+Only Global grants can be assigned in 06.1 (`GlobalScopeOnly` refuses any other scope), and a Global grant covers
+every branch, current and future ([ADR 0014](../../adr/0014-branch-scoped-authorization.md), "What a Global grant
+means"). The sets above are therefore company-wide in 06.1. The branch lookups the branch pages make are company-wide
+too: `ListBranches` and `ListIngredients` are checked at Global, so a Branch grant could not load the counter, the
+preparation board, stock, receiving or figures even where one existed.
+
+- **Do not give these roles to an employee who must be restricted to one branch in a live environment**, and never grant
+  Global permissions to such an employee as a workaround. Until 06.2 they are for the owner, company-wide staff, a
+  single-branch shop, and the candidate and test environments.
+- Authorization stays fail-closed: the web application counts Global grants only (`hasGlobalPermission`), so a Branch
+  grant opens no page, and the server refuses a branch it does not cover (`OperationsAccess`).
+- Branch-filtered lookups, Branch-scoped grants and cross-branch authorization arrive together in 06.2 under DISC-10
+  and ADR 0014: the branch list from the method of point 3, per-branch checks in the web application (point 8), and a
+  decision on how branch staff read company master data such as the ingredient list, which receiving needs and ADR 0014
+  still checks at Global.
+
 ## 7. Test list (written before the code)
 
 | Test class | Proves |
@@ -95,7 +133,7 @@ list; codes for later increments are added with those increments.
 | `PreparationTests` | AC-US-POS-030-01 (quantities), 030-02, 030-03, 030-04 (concurrent), 030-05, 030-07, 030-10; 031-01, 031-03 |
 | `CashPaymentTests` | AC-US-POS-041-01 to 041-05, 041-07, 041-08 |
 | `FiguresTests` | The demonstration of roadmap section 9.2; every total equals the sum of its listed transactions (066-01) |
-| `AuthorizationTests` | Every request denied without its permission; unknown resources give `PERMISSION_DENIED` to non-Global callers; audit records written once per command and none on rollback (068-01, 068-02) |
+| `AuthorizationTests` | Every request denied without its permission; a grant at another branch reaches no request, and a Branch grant loads no company-wide lookup; unknown resources give `PERMISSION_DENIED` to non-Global callers; audit records written once per command and none on rollback (068-01, 068-02) |
 | Architecture tests | Area rule; one scope marker per Operations request; `operations.*` constants in the central list; no `double` or `float` in the module |
 | Migration tests | The new migration is an expansion; model and migrations agree (existing tests) |
 
@@ -129,7 +167,8 @@ counter device is not chosen, so nothing assumes particular hardware.
 
 - Audit records hold actor, action, entity and time; the branch and reason columns arrive in 06.2 (ADR 0015).
 - Only Global grants exist until 06.2, so the slice is used by Global-scope staff; the authorizers already check at
-  the branch.
+  the branch. Branch-restricted employees get no Operations role in a live environment until then (section 6, "Global
+  grants only until 06.2").
 - Only the shift opener participates in a shift until joining arrives (06.5).
 - A negative balance is stored and shown; the alert arrives in 06.4.
 - **An order line cannot be changed or removed once added.** The add-item sheet confirms size, quantity and note
@@ -166,7 +205,7 @@ loading, empty, error, permission-denied and session-expired states on every scr
   only to a user who also holds the reads it makes (`core/routing/staff-routes.ts`): the counter needs
   `operations.branches.read`, `operations.shifts.read`, `operations.menu.read` and `operations.orders.read` besides
   `operations.orders.create`; figures and stock need `operations.branches.read`; recipes need
-  `operations.menu.read`. A cashier role is defined with all of these.
+  `operations.menu.read`. Section 6 gives the minimum set of each role; the E2E cashier role holds all of these.
 - **Server unreachable.** The POS shows a persistent banner "Mất kết nối máy chủ. Thao tác vừa rồi chưa được xác nhận;
   làm lại sẽ không bị ghi trùng." with a retry. W8's wording "Chưa có gì được lưu" is not used: when only the answer
   is lost the server did save, and the retry returns that result.
