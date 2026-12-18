@@ -41,6 +41,12 @@ export function matches(name: string, search: string): boolean {
     .every((word) => haystack.includes(word))
 }
 
+/** Of two answers about the order `id`, the one with the higher version (a later read never undoes a newer command). */
+export function newerOrder(a: Order | undefined, b: Order | undefined, id: string): Order | undefined {
+  const candidates = [a, b].filter((order): order is Order => order?.id === id)
+  return candidates.reduce<Order | undefined>((best, order) => (!best || order.version > best.version ? order : best), undefined)
+}
+
 /**
  * The order screen (W8 §3.1–3.2): the branch menu's categories and tiles beside the order. Prices, totals and the
  * order's state come from the server; a line is sent only after the add-item sheet is confirmed. The order's id is in
@@ -137,16 +143,28 @@ export function matches(name: string, search: string): boolean {
         </ng-template>
       </vs-query-state>
     </section>
-    <vs-order-panel
-      [class]="wide() ? 'w-[25rem] shrink-0 border-l border-border' : 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border'"
-      [order]="order()"
-      [branchCode]="branch().code"
-      [canCollect]="canCollect()"
-      [busy]="adding()"
-      [wide]="wide()"
-      (startNew)="startNew()"
-      (pay)="paying.set(true)"
-    />
+    @if (orderId() && !order()) {
+      <!-- The order in the address is still loading or failed to load: nothing may be added to it until it is shown. -->
+      <section [class]="panelClass() + ' bg-surface'" aria-label="Đơn hàng">
+        <vs-query-state [query]="loaded" [compact]="true">
+          <ng-template>
+            <vs-empty-state title="Không tìm thấy đơn hàng" description="Đơn trong địa chỉ không còn mở tại chi nhánh này." />
+          </ng-template>
+        </vs-query-state>
+        <div class="p-3"><button type="button" class="vs-button vs-button-secondary w-full" (click)="startNew()">Đơn mới</button></div>
+      </section>
+    } @else {
+      <vs-order-panel
+        [class]="panelClass()"
+        [order]="order()"
+        [branchCode]="branch().code"
+        [canCollect]="canCollect()"
+        [busy]="adding()"
+        [wide]="wide()"
+        (startNew)="startNew()"
+        (pay)="paying.set(true)"
+      />
+    }
     <vs-add-item-dialog
       [open]="!!target()"
       [item]="target()?.item"
@@ -177,6 +195,9 @@ export class OrderScreen {
     { initialValue: true },
   )
   protected readonly canCollect = computed(() => this.currentUser.can(P.paymentsCollect))
+  protected readonly panelClass = computed(() =>
+    this.wide() ? 'w-[25rem] shrink-0 border-l border-border' : 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border',
+  )
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('search')
 
   protected readonly menu = injectQuery(() => ({ method: MenuService.method.getBranchMenu, input: { branchId: this.branch().id } }))
@@ -190,17 +211,16 @@ export class OrderScreen {
       .filter((item) => matches(item.name, this.query())),
   )
 
-  private readonly loaded = injectQuery(() => {
+  protected readonly loaded = injectQuery(() => {
     const id = this.orderId()
     return id ? { method: OrderService.method.getOrder, input: { orderId: id } } : null
   })
-  /** The latest answer about the order: a command's response, or the loaded order. */
+  /** The newest answer about the order: a command's response, or the loaded order, whichever has the higher version. */
   private readonly latest = signal<Order | undefined>(undefined)
   protected readonly order = computed(() => {
     const id = this.orderId()
     if (!id) return undefined
-    const latest = this.latest()
-    return latest?.id === id ? latest : this.loaded.data()?.order
+    return newerOrder(this.latest(), this.loaded.data()?.order, id)
   })
 
   protected readonly target = signal<{ item: BranchMenuItem; variantId?: string } | undefined>(undefined)
@@ -209,17 +229,21 @@ export class OrderScreen {
   protected readonly paying = signal(false)
   private readonly createOrder = injectMutation(OrderService.method.createOrder)
   private readonly addLine = injectMutation(OrderService.method.addOrderLine)
-  /** One key per order to be created, one per opening of the add-item sheet. */
+  /** One key per order to be created. */
   private orderKey = new IdempotencyKey()
   private orderAttempt = crypto.randomUUID()
-  private lineKey = new IdempotencyKey()
+  /**
+   * One for the screen: a line whose answer was lost keeps its key, even through a closed and reopened sheet, so adding
+   * it again returns the line already added; a confirmed or refused line, or a different one, gets a new key.
+   */
+  private readonly lineKey = new IdempotencyKey()
 
   constructor() {
     effect(() => {
       const order = this.loaded.data()?.order
       if (order) {
         untracked(() => {
-          this.latest.set(order)
+          this.remember(order)
         })
       }
     })
@@ -242,8 +266,8 @@ export class OrderScreen {
   protected choose(item: BranchMenuItem, variantId?: string): void {
     // A paid order takes no more lines: the next item starts a new order.
     if (this.order()?.paymentStatus === PaymentStatus.PAID) this.startNew()
+    else if (this.orderId() && !this.order()) return
     this.addError.set(undefined)
-    this.lineKey = new IdempotencyKey()
     this.target.set({ item, variantId })
   }
 
@@ -255,12 +279,14 @@ export class OrderScreen {
       const orderId = this.orderId() ?? (await this.newOrder())
       const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note }
       const response = await this.lineKey.run(fingerprintOf(input), (idempotencyKey) => this.addLine.mutate({ ...input, idempotencyKey }))
-      this.latest.set(response.order)
+      this.remember(response.order)
       this.session.report(undefined)
       this.target.set(undefined)
     } catch (error) {
       this.addError.set(error)
       this.session.report(error)
+      // Whether the line was added is unknown or refused: show the order as the server has it.
+      if (this.orderId()) this.loaded.refetch()
     } finally {
       this.adding.set(false)
     }
@@ -274,9 +300,14 @@ export class OrderScreen {
     )
     const order = response.order
     if (!order) throw new Error('CreateOrder returned no order')
-    this.latest.set(order)
+    this.remember(order)
     await this.router.navigate([], { queryParams: { order: order.id }, replaceUrl: true })
     return order.id
+  }
+
+  /** Keeps `order` unless an answer already shown for the same order is newer. */
+  private remember(order: Order | undefined): void {
+    if (order) this.latest.update((shown) => newerOrder(shown, order, order.id))
   }
 
   protected startNew(): void {

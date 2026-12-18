@@ -23,7 +23,7 @@ import { ErrorAlert } from '../../shared/ui/alerts'
 import { Dialog } from '../../shared/ui/dialog'
 import { digitsValue, expectedChange, MAX_DIGITS, pressKey, quickAmounts } from './cash'
 import { NumberPad } from './number-pad'
-import { PosSession } from './pos-session'
+import { isUnreachable, PosSession } from './pos-session'
 
 /**
  * Cash payment of a whole order (CollectCashPayment). The amount due is the server's total; the change shown before
@@ -127,7 +127,8 @@ export class CashDialog {
   private readonly session = inject(PosSession)
   private readonly injector = inject(Injector)
   private readonly document = inject(DOCUMENT)
-  private idempotency = new IdempotencyKey()
+  /** One for the dialog's life, not per opening: an unresolved attempt keeps its key (`IdempotencyKey` renews it otherwise). */
+  private readonly idempotency = new IdempotencyKey()
   readonly order = input.required<Order>()
   readonly open = input.required<boolean>()
   /** The server confirmed the payment (the order is paid). */
@@ -154,10 +155,11 @@ export class CashDialog {
     effect(() => {
       if (!this.open()) return
       untracked(() => {
-        this.digits.set('')
+        // After an answer that never arrived, the amount stays, and with it the same key: confirming again returns
+        // the payment the server may already have taken instead of being refused as a second one.
+        if (!isUnreachable(this.collect.error())) this.digits.set('')
         this.paid.set(undefined)
         this.collect.reset()
-        this.idempotency = new IdempotencyKey()
       })
     })
   }

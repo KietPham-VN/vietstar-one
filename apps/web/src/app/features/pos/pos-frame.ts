@@ -98,9 +98,7 @@ export class PosFrame {
   }
 
   protected retry(): void {
-    this.session.unreachable.set(false)
-    this.session.branchesQuery.refetch()
-    this.session.shiftQuery.refetch()
+    this.session.recheck()
   }
 
   protected reloadUser(): void {

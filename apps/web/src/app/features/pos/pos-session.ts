@@ -1,4 +1,4 @@
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core'
 import { Code } from '@connectrpc/connect'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
@@ -42,6 +42,9 @@ export class PosSession {
   readonly now = signal(Date.now())
   /** The last call failed without reaching the server; cleared by the next answer. */
   readonly unreachable = signal(false)
+  /** The banner's "Thử lại" reloads the branch and the shift; the banner stays until they answer. */
+  private readonly rechecking = signal(false)
+  private recheckStarted = false
 
   constructor() {
     const timer = setInterval(() => {
@@ -50,6 +53,29 @@ export class PosSession {
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer)
     })
+    effect(() => {
+      if (!this.rechecking()) return
+      const queries = [this.branchesQuery, this.shiftQuery]
+      if (queries.some((query) => query.isFetching())) {
+        this.recheckStarted = true
+        return
+      }
+      if (!this.recheckStarted) return
+      const error = queries.find((query) => query.isError())?.error()
+      untracked(() => {
+        this.report(error)
+        this.recheckStarted = false
+        this.rechecking.set(false)
+      })
+    })
+  }
+
+  /** Reloads the branch and the shift; the banner clears only when the server answers. */
+  recheck(): void {
+    this.recheckStarted = false
+    this.rechecking.set(true)
+    this.branchesQuery.refetch()
+    this.shiftQuery.refetch()
   }
 
   /** Records how a call ended, for the server-unreachable banner. */

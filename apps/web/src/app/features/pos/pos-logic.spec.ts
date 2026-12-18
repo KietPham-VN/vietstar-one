@@ -4,7 +4,7 @@ import { LineStatus, type Order, OrderSchema, PaymentStatus } from '@vietstar/ap
 import { describe, expect, it } from 'vitest'
 import { initialSize } from './add-item-dialog'
 import { digitsValue, expectedChange, pressKey, quickAmounts } from './cash'
-import { matches } from './order-screen'
+import { matches, newerOrder } from './order-screen'
 import { applyOrder, freshBoard, mergeBoard, waitingMinutes } from './prep-board'
 
 describe('cash at the counter', () => {
@@ -96,6 +96,26 @@ describe('preparation board', () => {
     expect(current[0]).toMatchObject({ status: LineStatus.PREPARING, version: 2n, payment: PaymentStatus.PAID, changedElsewhere: false })
     const next = mergeBoard(current, [order('o1', 1, [['a', LineStatus.PREPARING, 2n]], PaymentStatus.PAID)], new Map([['a', 2n]]))
     expect(next[0]?.changedElsewhere).toBe(false)
+  })
+
+  it('marks a card whose line left the list unless it already shows the line served', () => {
+    // Prepared here (own version 2), then served by someone else: the paid order leaves ListActiveOrders.
+    const prepared = applyOrder(
+      freshBoard([order('o1', 1, [['a', LineStatus.CREATED, 1n]], PaymentStatus.PAID)]),
+      order('o1', 1, [['a', LineStatus.PREPARED, 2n]], PaymentStatus.PAID),
+    )
+    expect(mergeBoard(prepared, [], new Map([['a', 2n]]))[0]?.changedElsewhere).toBe(true)
+    // Served here: the card already says so.
+    const served = applyOrder(prepared, order('o1', 1, [['a', LineStatus.SERVED, 3n]], PaymentStatus.PAID))
+    expect(mergeBoard(served, [], new Map([['a', 3n]]))[0]?.changedElsewhere).toBe(false)
+  })
+
+  it('never lets an older answer about the order replace a newer one', () => {
+    const empty = create(OrderSchema, { id: 'o1', version: 1n })
+    const withLine = create(OrderSchema, { id: 'o1', version: 2n, totalVnd: 58_000n })
+    expect(newerOrder(withLine, empty, 'o1')).toBe(withLine)
+    expect(newerOrder(empty, withLine, 'o1')).toBe(withLine)
+    expect(newerOrder(withLine, undefined, 'o2')).toBeUndefined()
   })
 
   it('counts whole minutes of waiting from the order', () => {
