@@ -196,7 +196,10 @@ loading, empty, error, permission-denied and session-expired states on every scr
 - **No duplicates.** Every command carries an idempotency key, kept across a transient failure and renewed for a new
   intent, also through a closed and reopened dialog or sheet; buttons are disabled and `aria-busy` while their command
   runs. A double tap on "add" sends one line; a lost answer to "start preparation" is retried with the same key and
-  consumes the recipe once (E2E). An answer about an order never replaces a newer one (by its version).
+  consumes the recipe once (E2E). The keys live in the POS session, so a screen replaced after a failed reload keeps them.
+  A payment whose answer was lost leaves the order shown as paid with "Xem lại lần thu tiền", which sends it again
+  with its key and shows the server's change without collecting twice (E2E). An answer about an order never replaces a
+  newer one (by its version).
 - **Routine sale.** A tile with one size, or a size chip on a tile, opens the sheet with that size chosen, quantity 1
   and the add button focused, so a routine sale is two taps or one tap and Enter. A tile with several sizes and no
   chip chosen does not guess a size.

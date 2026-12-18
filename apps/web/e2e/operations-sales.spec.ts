@@ -193,6 +193,27 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await cash.getByRole('button', { name: '100.000', exact: true }).click()
   await expect(cash.getByText('42.000')).toBeVisible()
   await checkSizes(page, 'cash-payment', () => expect(cash).toBeVisible())
+  // The first answer is lost on the way back: the server took the payment, the screen does not know. Closed, the
+  // dialog leaves the order shown as paid with a way to confirm again, which returns that payment (the same key) and
+  // the server's change instead of collecting twice.
+  let collected = 0
+  await page.route('**/CollectCashPayment', async (route) => {
+    if (collected++ === 0) {
+      await route.fetch()
+      await route.abort('connectionreset')
+    } else {
+      await route.continue()
+    }
+  })
+  await cash.getByRole('button', { name: 'Xác nhận đã thu' }).click()
+  // The modal hides the page's banner from assistive technology; the dialog shows the error itself.
+  await expect(cash.getByRole('alert')).toBeVisible()
+  await cash.getByRole('button', { name: 'Hủy' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Mất kết nối máy chủ' })).toBeVisible()
+  const recover = page.getByRole('button', { name: 'Xem lại lần thu tiền' })
+  await expect(recover).toBeEnabled()
+  await recover.click()
+  await expect(cash.getByLabel('Khách đưa (VND)')).toHaveValue('100.000')
   await cash.getByRole('button', { name: 'Xác nhận đã thu' }).click()
   const paid = page.getByRole('dialog', { name: 'Đã thu tiền' })
   await expect(paid.getByTestId('server-change')).toHaveText('42.000')
@@ -200,6 +221,8 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await check(page, 'pos-cash-paid')
   await paid.getByRole('button', { name: 'Xong, sang đơn mới' }).click()
   await expect(page.getByText('Chưa có món nào trong đơn')).toBeVisible()
+  await page.unroute('**/CollectCashPayment')
+  expect(collected).toBe(2)
 
   // 5. Paid, not yet served: no gross sales, a prepayment of 58.000, 558.000 expected in the drawer.
   await page.goto(`/operations/figures?branch=${CODE}`)

@@ -75,8 +75,14 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
       <div class="flex gap-pos-gap">
         <button type="button" class="vs-button vs-button-secondary" [disabled]="busy()" (click)="startNew.emit()">Đơn mới</button>
         @if (canCollect()) {
-          <button type="button" class="vs-button vs-button-primary flex-1" [disabled]="!payable() || busy()" (click)="pay.emit()">
-            <svg lucideBanknote aria-hidden="true"></svg>{{ paid() ? 'Đã thanh toán' : 'Thu tiền mặt' }}
+          <button
+            type="button"
+            class="vs-button vs-button-primary flex-1"
+            [disabled]="!(payable() || (paid() && recoverable())) || busy()"
+            (click)="pay.emit()"
+          >
+            <svg lucideBanknote aria-hidden="true"></svg
+            >{{ paid() ? (recoverable() ? 'Xem lại lần thu tiền' : 'Đã thanh toán') : 'Thu tiền mặt' }}
           </button>
         }
       </div>
@@ -87,6 +93,8 @@ export class OrderPanel {
   readonly order = input<Order>()
   readonly branchCode = input.required<string>()
   readonly canCollect = input(false)
+  /** A payment of this order has no answer yet: even paid, it can be confirmed again to see the server's change. */
+  readonly recoverable = input(false)
   /** A command is running: no new order or payment until it has an answer. */
   readonly busy = input(false)
   /** From 1024 px: the panel is a column and its lines always show. */

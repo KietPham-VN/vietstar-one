@@ -52,6 +52,12 @@ export class PosSession {
    * with its first key (each key renews itself for any other input).
    */
   private readonly keys = new Map<string, IdempotencyKey>()
+  /**
+   * The cash payment whose answer was lost (its key is kept): the order and the amount the cashier confirmed. Sending
+   * it again returns the payment the server may already have taken, even once the order shows as paid, so the cashier
+   * sees the server's change. Cleared by an answer.
+   */
+  readonly pendingCash = signal<{ orderId: string; receivedVnd: bigint } | undefined>(undefined)
 
   /** The last call failed without reaching the server; cleared by the next answer. */
   readonly unreachable = signal(false)

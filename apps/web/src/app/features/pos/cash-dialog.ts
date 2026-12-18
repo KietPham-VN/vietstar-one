@@ -14,7 +14,7 @@ import {
 } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Code } from '@connectrpc/connect'
-import type { Order } from '@vietstar/api-client/operations/orders'
+import { type Order, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { type Payment, PaymentService } from '@vietstar/api-client/operations/payments'
 import { fingerprintOf } from '../../core/forms/idempotency'
 import { formatVnd } from '../../core/operations/values'
@@ -62,6 +62,11 @@ import { PosSession } from './pos-session'
         </dl>
       } @else {
         <form id="cash-form" novalidate class="space-y-4" (submit)="$event.preventDefault(); confirm()">
+          @if (recovering()) {
+            <p class="text-body-md" role="status">
+              Đơn đã được ghi nhận thanh toán. Xác nhận lại với số tiền đã nhập để xem lần thu đó; máy chủ không thu thêm lần nữa.
+            </p>
+          }
           <div class="flex items-baseline justify-between">
             <span class="text-label-lg">Cần thu</span>
             <span class="text-headline-lg tabular-nums" data-testid="amount-due">{{ vnd(total()) }}</span>
@@ -146,6 +151,8 @@ export class CashDialog {
   protected readonly digits = signal('')
   protected readonly paid = signal<Payment | undefined>(undefined)
   protected readonly total = computed(() => this.order().totalVnd)
+  /** The order already shows as paid: confirming again only recovers the lost answer. */
+  protected readonly recovering = computed(() => this.order().paymentStatus === PaymentStatus.PAID)
   protected readonly received = computed(() => digitsValue(this.digits()))
   protected readonly display = computed(() => (this.received() === null ? '' : formatVnd(this.received())))
   protected readonly change = computed(() => expectedChange(this.total(), this.received()))
@@ -155,11 +162,11 @@ export class CashDialog {
     effect(() => {
       if (!this.open()) return
       untracked(() => {
-        // While the last attempt's outcome is unknown (its key is kept, through any number of reopenings), the amount
-        // stays, and with it the same key: confirming again returns the payment the server may already have taken
-        // instead of being refused as a second one.
-        const received = this.received()
-        if (received === null || !this.idempotency.unresolved(fingerprintOf(this.attempt(received)))) this.digits.set('')
+        // While this order's last payment has no answer (its key is kept by the POS session, through reopenings and a
+        // replaced screen), the amount comes back, and with it the same key: confirming again returns the payment the
+        // server may already have taken instead of being refused as a second one.
+        const pending = this.session.pendingCash()
+        this.digits.set(pending?.orderId === this.order().id ? pending.receivedVnd.toString() : '')
         this.paid.set(undefined)
         this.collect.reset()
       })
@@ -184,6 +191,7 @@ export class CashDialog {
         this.collect.mutate({ ...input, idempotencyKey }),
       )
       this.session.report(undefined)
+      this.session.pendingCash.set(undefined)
       if (response.payment) {
         this.paid.set(response.payment)
         this.collected.emit(response.payment)
@@ -192,6 +200,7 @@ export class CashDialog {
       }
     } catch (error) {
       this.session.report(error)
+      this.session.pendingCash.set(this.idempotency.unresolved(fingerprintOf(input)) ? input : undefined)
     }
   }
 

@@ -168,6 +168,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
         [order]="order()"
         [branchCode]="branch().code"
         [canCollect]="canCollect()"
+        [recoverable]="recoverable()"
         [busy]="adding()"
         [wide]="wide()"
         (startNew)="startNew()"
@@ -204,6 +205,11 @@ export class OrderScreen {
     { initialValue: true },
   )
   protected readonly canCollect = computed(() => this.currentUser.can(P.paymentsCollect))
+  /** A payment of the shown order has no answer yet (the POS session keeps it). */
+  protected readonly recoverable = computed(() => {
+    const order = this.order()
+    return !!order && this.session.pendingCash()?.orderId === order.id
+  })
   protected readonly panelClass = computed(() =>
     this.wide() ? 'w-[25rem] shrink-0 border-l border-border' : 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border',
   )
@@ -332,5 +338,7 @@ export class OrderScreen {
   protected paymentClosed(paid: boolean): void {
     this.paying.set(false)
     if (paid) this.startNew()
+    // A payment without an answer: show the order as the server has it (paid, if the payment was taken).
+    else if (this.recoverable()) this.loaded.refetch()
   }
 }
