@@ -1,0 +1,101 @@
+import { Dialog as CdkDialog, type DialogRef } from '@angular/cdk/dialog'
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, type TemplateRef, untracked, viewChild } from '@angular/core'
+
+let nextId = 0
+
+/**
+ * A modal dialog for a form or a step that is not a confirmation (`ConfirmDialog` is the `alertdialog` for those):
+ * a titled panel with projected content and `[vsDialogActions]`, on the CDK dialog for focus trapping, `Escape` and
+ * focus restoration. While `busy` (a command is running) it cannot be closed, so a request is never left without its
+ * result. `scope` is a class for the panel: the overlay sits outside the page, so a POS dialog passes `vs-pos` to get
+ * the POS scale.
+ */
+@Component({
+  selector: 'vs-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ng-template #panel>
+      <div
+        class="flex max-h-[calc(100svh-2rem)] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-overlay"
+        [class]="width()"
+      >
+        <div class="border-b border-border px-5 py-4">
+          <h2 [id]="titleId" class="text-headline-sm text-foreground">{{ title() }}</h2>
+          @if (description()) {
+            <p class="mt-1 text-body-sm text-muted">{{ description() }}</p>
+          }
+        </div>
+        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4"><ng-content /></div>
+        <div class="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3 empty:hidden">
+          <ng-content select="[vsDialogActions]" />
+        </div>
+      </div>
+    </ng-template>
+  `,
+})
+export class Dialog {
+  private readonly dialog = inject(CdkDialog)
+  private readonly panel = viewChild.required<TemplateRef<unknown>>('panel')
+  private ref: DialogRef | undefined
+
+  readonly open = input.required<boolean>()
+  readonly title = input.required<string>()
+  readonly description = input<string>()
+  /** A width class for the panel. */
+  readonly width = input('w-[min(32rem,calc(100vw-2rem))]')
+  readonly scope = input<string>()
+  readonly busy = input(false)
+  /** What gets focus on opening: the first focusable element, or a CSS selector (an action the user most likely takes). */
+  readonly autoFocus = input('first-tabbable')
+  /** The user closed the dialog (Escape, the backdrop, or the caller's own close button through `close`). */
+  readonly closed = output()
+
+  protected readonly titleId = `vs-dialog-title-${nextId++}`
+
+  constructor() {
+    effect(() => {
+      const open = this.open()
+      untracked(() => {
+        if (open) this.show()
+        else this.hide()
+      })
+    })
+  }
+
+  /** Closes the dialog unless a command is running. */
+  close(): void {
+    if (this.busy()) return
+    this.hide()
+    this.closed.emit()
+  }
+
+  private show(): void {
+    if (this.ref) return
+    const ref = this.dialog.open(this.panel(), {
+      role: 'dialog',
+      ariaLabelledBy: this.titleId,
+      ariaModal: true,
+      autoFocus: this.autoFocus(),
+      restoreFocus: true,
+      disableClose: true,
+      panelClass: this.scope() ?? [],
+      backdropClass: 'vs-dialog-backdrop',
+    })
+    ref.keydownEvents.subscribe((event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        this.close()
+      }
+    })
+    ref.backdropClick.subscribe(() => {
+      this.close()
+    })
+    this.ref = ref
+  }
+
+  private hide(): void {
+    const ref = this.ref
+    this.ref = undefined
+    ref?.close()
+  }
+}

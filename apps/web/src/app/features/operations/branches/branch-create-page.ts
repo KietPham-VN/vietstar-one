@@ -1,0 +1,116 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core'
+import { form, FormField, submit, validate } from '@angular/forms/signals'
+import { Router, RouterLink } from '@angular/router'
+import { Code } from '@connectrpc/connect'
+import { BranchService } from '@vietstar/api-client/operations/branches'
+import { NzButtonModule } from 'ng-zorro-antd/button'
+import { NzInputModule } from 'ng-zorro-antd/input'
+import { NzMessageService } from 'ng-zorro-antd/message'
+import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { injectMutation } from '../../../core/query/query'
+import { QueryClient } from '../../../core/query/query-client'
+import { ErrorAlert } from '../../../shared/ui/alerts'
+import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { invalid, textError } from '../shared/validation'
+
+const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
+
+/** Creates a branch (CreateBranch). Its business date is always Vietnam time in 06.1. */
+@Component({
+  selector: 'vs-branch-create-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormField, RouterLink, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, PageHeader, Panel],
+  template: `
+    <vs-page-header title="Thêm chi nhánh" description="Chi nhánh mới bán hàng theo giờ Việt Nam (UTC+07:00)." />
+    <vs-panel title="Thông tin chi nhánh" class="max-w-3xl">
+      <form novalidate (submit)="$event.preventDefault(); save()">
+        <div class="space-y-4 p-4">
+          @if (create.error()) {
+            <vs-error-alert [error]="create.error()" [overrides]="overrides" />
+          }
+          <div class="grid gap-4 sm:grid-cols-2">
+            <vs-form-field label="Mã chi nhánh" for="branch-code" [required]="true" [error]="errors.code()" [hint]="codeHint">
+              <input
+                nz-input
+                id="branch-code"
+                class="font-mono uppercase"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                [formField]="model.code"
+                [attr.aria-invalid]="!!errors.code()"
+                [attr.aria-describedby]="describedBy('branch-code', errors.code(), codeHint)"
+              />
+            </vs-form-field>
+            <vs-form-field label="Tên chi nhánh" for="branch-name" [required]="true" [error]="errors.name()">
+              <input
+                nz-input
+                id="branch-name"
+                autocomplete="off"
+                [formField]="model.name"
+                [attr.aria-invalid]="!!errors.name()"
+                [attr.aria-describedby]="describedBy('branch-name', errors.name())"
+              />
+            </vs-form-field>
+            <vs-form-field label="Địa chỉ" for="branch-address" [required]="true" [error]="errors.address()" class="sm:col-span-2">
+              <input
+                nz-input
+                id="branch-address"
+                autocomplete="off"
+                [formField]="model.address"
+                [attr.aria-invalid]="!!errors.address()"
+                [attr.aria-describedby]="describedBy('branch-address', errors.address())"
+              />
+            </vs-form-field>
+          </div>
+          <p class="text-body-sm text-muted">Múi giờ: Giờ Việt Nam (UTC+07:00). Ngày kinh doanh của mọi đơn và ca tính theo múi giờ này.</p>
+        </div>
+        <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
+          <a nz-button routerLink="/operations/branches">Hủy</a>
+          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">Tạo chi nhánh</button>
+        </div>
+      </form>
+    </vs-panel>
+  `,
+})
+export class BranchCreatePage {
+  private readonly router = inject(Router)
+  private readonly queryClient = inject(QueryClient)
+  private readonly notify = inject(NzMessageService)
+  private readonly idempotency = new IdempotencyKey()
+  protected readonly create = injectMutation(BranchService.method.createBranch)
+  protected readonly describedBy = describedBy
+  protected readonly codeHint = 'Từ 2 đến 10 chữ in hoa hoặc chữ số, ví dụ Q1. Không đổi được sau khi tạo.'
+  protected readonly overrides = { [Code.AlreadyExists]: 'Mã chi nhánh này đã được dùng.' }
+
+  private readonly values = signal({ code: '', name: '', address: '' })
+  protected readonly model = form(this.values, (path) => {
+    validate(path.code, ({ value }) =>
+      invalid(CODE_PATTERN.test(value().trim().toUpperCase()) ? undefined : 'Nhập 2–10 chữ in hoa hoặc chữ số.'),
+    )
+    validate(path.name, ({ value }) => invalid(textError(value(), 100)))
+    validate(path.address, ({ value }) => invalid(textError(value(), 300)))
+  })
+  protected readonly errors = {
+    code: () => shownError(this.model.code()),
+    name: () => shownError(this.model.name()),
+    address: () => shownError(this.model.address()),
+  }
+
+  protected save(): void {
+    void submit(this.model, async () => {
+      const value = this.values()
+      const input = { code: value.code.trim().toUpperCase(), name: value.name.trim(), address: value.address.trim() }
+      try {
+        await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
+      } catch {
+        return undefined
+      }
+      this.queryClient.invalidate(BranchService)
+      this.notify.success('Đã tạo chi nhánh.')
+      await this.router.navigate(['/operations/branches', input.code])
+      return undefined
+    })
+  }
+}

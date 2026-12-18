@@ -3,7 +3,7 @@ import js from '@eslint/js'
 import angular from 'angular-eslint'
 import tseslint from 'typescript-eslint'
 
-const FEATURES = ['site', 'auth', 'errors', 'shell', 'identity', 'catalog']
+const FEATURES = ['site', 'auth', 'errors', 'shell', 'identity', 'catalog', 'operations', 'pos']
 
 /** UI libraries the owner ruled out: NG-ZORRO is the only component library. */
 const BANNED_LIBRARIES = [
