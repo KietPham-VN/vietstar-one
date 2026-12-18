@@ -7,7 +7,7 @@ public sealed class LayeringTests
     public void Every_production_assembly_is_checked()
     {
         var names = Production.Assemblies.Select(a => a.GetName().Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var expected in new[] { "Vietstar.SharedKernel", "Vietstar.Application", "Vietstar.Database", "Vietstar.Outbox", "Vietstar.Identity", "Vietstar.Catalog", "Vietstar.Migrations", "Vietstar.Transport.Grpc", "vietstar-server", "vietstar-worker", "vietstar-admin" })
+        foreach (var expected in new[] { "Vietstar.SharedKernel", "Vietstar.Application", "Vietstar.Database", "Vietstar.Outbox", "Vietstar.Identity", "Vietstar.Catalog", "Vietstar.Operations", "Vietstar.Migrations", "Vietstar.Transport.Grpc", "vietstar-server", "vietstar-worker", "vietstar-admin" })
         {
             Assert.Contains(expected, names);
         }

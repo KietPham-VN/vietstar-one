@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vietstar/operations/v1/values.proto";
+
+message Ingredient {
+  string id = 1;
+  string name = 2;
+  BaseUnit base_unit = 3;
+  bool active = 4;
+  int64 version = 5;
+}
+
+enum StockMovementType {
+  STOCK_MOVEMENT_TYPE_UNSPECIFIED = 0;
+  STOCK_MOVEMENT_TYPE_RECEIPT = 1;
+  STOCK_MOVEMENT_TYPE_SALE_CONSUMPTION = 2;
+}
+
+// One change of a branch's stock, in the ingredient's base unit, with the balance it left.
+message StockMovement {
+  string id = 1;
+  string branch_id = 2;
+  string ingredient_id = 3;
+  StockMovementType type = 4;
+  // Signed: receipts add, consumption subtracts.
+  Quantity quantity = 5;
+  Quantity balance_after = 6;
+  // What was entered on a receipt.
+  Quantity entered_quantity = 7;
+  EnteredUnit entered_unit = 8;
+  // Per base unit; set on receipts only.
+  UnitCost unit_cost = 9;
+  // "stock_receipt" or "order".
+  string source_type = 10;
+  string source_id = 11;
+  string source_line_id = 12;
+  string recipe_id = 13;
+  google.protobuf.Timestamp occurred_at = 14;
+  google.protobuf.Timestamp recorded_at = 15;
+  string actor_id = 16;
+  string reference = 17;
+  string note = 18;
+}
+
+// Negative balances are reported as they are.
+message StockBalance {
+  string ingredient_id = 1;
+  string ingredient_name = 2;
+  BaseUnit base_unit = 3;
+  Quantity quantity = 4;
+  bool negative = 5;
+}
+
+// Ingredients and branch stock.
+service InventoryService {
+  rpc CreateIngredient(CreateIngredientRequest) returns (CreateIngredientResponse);
+  rpc ListIngredients(ListIngredientsRequest) returns (ListIngredientsResponse);
+  rpc ReceiveStock(ReceiveStockRequest) returns (ReceiveStockResponse);
+  rpc ListStockBalances(ListStockBalancesRequest) returns (ListStockBalancesResponse);
+  rpc ListStockMovements(ListStockMovementsRequest) returns (ListStockMovementsResponse);
+}
+
+message CreateIngredientRequest {
+  string name = 1;
+  BaseUnit base_unit = 2;
+  string idempotency_key = 3;
+}
+
+message CreateIngredientResponse {
+  Ingredient ingredient = 1;
+}
+
+message ListIngredientsRequest {}
+
+message ListIngredientsResponse {
+  repeated Ingredient ingredients = 1;
+}
+
+message ReceiveStockRequest {
+  string branch_id = 1;
+  string ingredient_id = 2;
+  // In thousandths of the entered unit.
+  Quantity quantity = 3;
+  EnteredUnit unit = 4;
+  // Per entered unit, as on the supplier's document.
+  UnitCost unit_cost = 5;
+  google.protobuf.Timestamp received_at = 6;
+  string reference = 7;
+  string note = 8;
+  string idempotency_key = 9;
+}
+
+message ReceiveStockResponse {
+  StockMovement movement = 1;
+}
+
+message ListStockBalancesRequest {
+  string branch_id = 1;
+}
+
+message ListStockBalancesResponse {
+  repeated StockBalance balances = 1;
+}
+
+message ListStockMovementsRequest {
+  string branch_id = 1;
+  string ingredient_id = 2;
+  StockMovementType type = 3;
+  google.protobuf.Timestamp from = 4;
+  google.protobuf.Timestamp to = 5;
+  int32 page_size = 6;
+  // The next_page_token of the previous page.
+  string page_token = 7;
+}
+
+message ListStockMovementsResponse {
+  repeated StockMovement movements = 1;
+  string next_page_token = 2;
+}

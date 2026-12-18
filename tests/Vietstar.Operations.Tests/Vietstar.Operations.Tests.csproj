@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Operations module tests on real PostgreSQL, through the server's own composition.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vietstar.TestSupport/Vietstar.TestSupport.csproj" />
+    <!-- The server is the composition root under test; its Mediator source generator serves these tests too. -->
+    <ProjectReference Include="../../src/Vietstar.Server/Vietstar.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Net.Client.Web" />
+  </ItemGroup>
+</Project>

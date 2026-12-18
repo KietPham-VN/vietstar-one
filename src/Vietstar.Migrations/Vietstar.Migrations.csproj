@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../Vietstar.Identity/Vietstar.Identity.csproj" />
     <ProjectReference Include="../Vietstar.Catalog/Vietstar.Catalog.csproj" />
+    <ProjectReference Include="../Vietstar.Operations/Vietstar.Operations.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />

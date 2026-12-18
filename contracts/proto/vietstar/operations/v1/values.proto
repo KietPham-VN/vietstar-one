@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+// Values shared by the operations services (ADR 0013). Money is whole Vietnamese dong in int64 fields; quantities and
+// unit costs are scaled integers in these named messages, never floating point or decimal text.
+
+// Thousandths of a unit: 1.5 kg is 1500, 18 g is 18000.
+message Quantity {
+  int64 milli = 1;
+}
+
+// Millionths of a Vietnamese dong per unit.
+message UnitCost {
+  int64 micro_vnd = 1;
+}
+
+// The unit an ingredient is counted in.
+enum BaseUnit {
+  BASE_UNIT_UNSPECIFIED = 0;
+  BASE_UNIT_GRAM = 1;
+  BASE_UNIT_MILLILITRE = 2;
+  BASE_UNIT_PIECE = 3;
+}
+
+// A unit a quantity may be entered in: the base unit or its standard multiple (kg = 1000 g, l = 1000 ml).
+enum EnteredUnit {
+  ENTERED_UNIT_UNSPECIFIED = 0;
+  ENTERED_UNIT_GRAM = 1;
+  ENTERED_UNIT_KILOGRAM = 2;
+  ENTERED_UNIT_MILLILITRE = 3;
+  ENTERED_UNIT_LITRE = 4;
+  ENTERED_UNIT_PIECE = 5;
+}

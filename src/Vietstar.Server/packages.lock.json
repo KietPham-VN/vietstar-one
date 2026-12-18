@@ -203,6 +203,12 @@
           "Vietstar.Outbox": "[0.1.0, )"
         }
       },
+      "vietstar.operations": {
+        "type": "Project",
+        "dependencies": {
+          "Vietstar.Database": "[0.1.0, )"
+        }
+      },
       "vietstar.outbox": {
         "type": "Project",
         "dependencies": {
@@ -221,7 +227,8 @@
           "Grpc.AspNetCore.Web": "[2.85.0, )",
           "Vietstar.Catalog": "[0.1.0, )",
           "Vietstar.Contracts": "[0.1.0, )",
-          "Vietstar.Identity": "[0.1.0, )"
+          "Vietstar.Identity": "[0.1.0, )",
+          "Vietstar.Operations": "[0.1.0, )"
         }
       },
       "AWSSDK.S3": {

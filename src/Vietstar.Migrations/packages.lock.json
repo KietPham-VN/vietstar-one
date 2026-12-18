@@ -320,6 +320,12 @@
           "Vietstar.Outbox": "[0.1.0, )"
         }
       },
+      "vietstar.operations": {
+        "type": "Project",
+        "dependencies": {
+          "Vietstar.Database": "[0.1.0, )"
+        }
+      },
       "vietstar.outbox": {
         "type": "Project",
         "dependencies": {

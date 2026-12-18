@@ -64,7 +64,7 @@ public sealed class SchemaTests
             """);
         var before = await SchemaMigrator.StatusAsync(database.ConnectionString, Ct);
         Assert.Equal((SchemaState.Managed, true), (before.State, before.Compatible));
-        Assert.Equal([RetireMigration], before.Pending);
+        Assert.Equal([RetireMigration, "20261218142955_OperationsSlice"], before.Pending);
 
         var after = await SchemaMigrator.MigrateAsync(database.ConnectionString, Ct);
 

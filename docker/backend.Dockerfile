@@ -32,6 +32,7 @@ COPY src/Vietstar.Outbox/*.csproj src/Vietstar.Outbox/packages.lock.json src/Vie
 COPY src/Vietstar.Contracts/*.csproj src/Vietstar.Contracts/packages.lock.json src/Vietstar.Contracts/
 COPY src/Vietstar.Identity/*.csproj src/Vietstar.Identity/packages.lock.json src/Vietstar.Identity/
 COPY src/Vietstar.Catalog/*.csproj src/Vietstar.Catalog/packages.lock.json src/Vietstar.Catalog/
+COPY src/Vietstar.Operations/*.csproj src/Vietstar.Operations/packages.lock.json src/Vietstar.Operations/
 COPY src/Vietstar.Migrations/*.csproj src/Vietstar.Migrations/packages.lock.json src/Vietstar.Migrations/
 COPY src/Vietstar.Hosting/*.csproj src/Vietstar.Hosting/packages.lock.json src/Vietstar.Hosting/
 COPY src/Vietstar.Transport.Grpc/*.csproj src/Vietstar.Transport.Grpc/packages.lock.json src/Vietstar.Transport.Grpc/

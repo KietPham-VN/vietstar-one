@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+message MenuCategory {
+  string id = 1;
+  string name = 2;
+  int32 position = 3;
+  bool active = 4;
+}
+
+// A size of a menu item. The only size of an item without sizes has an empty name.
+message Variant {
+  string id = 1;
+  string name = 2;
+  // Default price, whole VND.
+  int64 price_vnd = 3;
+  bool active = 4;
+}
+
+message MenuItem {
+  string id = 1;
+  string category_id = 2;
+  string name = 3;
+  bool active = 4;
+  int64 version = 5;
+  repeated Variant variants = 6;
+}
+
+message VariantInput {
+  string name = 1;
+  int64 price_vnd = 2;
+}
+
+// What a branch's POS may sell now: listed, active, priced and with a recipe.
+message BranchMenu {
+  string branch_id = 1;
+  repeated BranchMenuCategory categories = 2;
+}
+
+message BranchMenuCategory {
+  string category_id = 1;
+  string name = 2;
+  repeated BranchMenuItem items = 3;
+}
+
+message BranchMenuItem {
+  string item_id = 1;
+  string name = 2;
+  repeated BranchMenuVariant variants = 3;
+}
+
+message BranchMenuVariant {
+  string variant_id = 1;
+  string name = 2;
+  int64 price_vnd = 3;
+}
+
+// The company menu and the branch menus.
+service MenuService {
+  rpc CreateMenuCategory(CreateMenuCategoryRequest) returns (CreateMenuCategoryResponse);
+  rpc CreateMenuItem(CreateMenuItemRequest) returns (CreateMenuItemResponse);
+  rpc GetMenu(GetMenuRequest) returns (GetMenuResponse);
+  // Lists an item at a branch at its default prices; refused while a size has no recipe.
+  rpc ListBranchMenuItem(ListBranchMenuItemRequest) returns (ListBranchMenuItemResponse);
+  rpc GetBranchMenu(GetBranchMenuRequest) returns (GetBranchMenuResponse);
+}
+
+message CreateMenuCategoryRequest {
+  string name = 1;
+  string idempotency_key = 2;
+}
+
+message CreateMenuCategoryResponse {
+  MenuCategory category = 1;
+}
+
+message CreateMenuItemRequest {
+  string category_id = 1;
+  string name = 2;
+  repeated VariantInput variants = 3;
+  string idempotency_key = 4;
+}
+
+message CreateMenuItemResponse {
+  MenuItem item = 1;
+}
+
+message GetMenuRequest {}
+
+message GetMenuResponse {
+  repeated MenuCategory categories = 1;
+  repeated MenuItem items = 2;
+}
+
+message ListBranchMenuItemRequest {
+  string branch_id = 1;
+  string item_id = 2;
+  string idempotency_key = 3;
+}
+
+message ListBranchMenuItemResponse {
+  BranchMenu menu = 1;
+}
+
+message GetBranchMenuRequest {
+  string branch_id = 1;
+}
+
+message GetBranchMenuResponse {
+  BranchMenu menu = 1;
+}

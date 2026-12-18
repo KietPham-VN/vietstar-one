@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// An open shift and its drawer, whole VND. Expected cash is the opening cash plus the cash sales.
+message Shift {
+  string id = 1;
+  string branch_id = 2;
+  // ISO 8601 calendar date (YYYY-MM-DD) in the branch time zone.
+  string business_date = 3;
+  google.protobuf.Timestamp opened_at = 4;
+  string opened_by = 5;
+  int64 opening_cash_vnd = 6;
+  int64 cash_sales_vnd = 7;
+  int64 expected_cash_vnd = 8;
+  repeated string participant_ids = 9;
+  int64 version = 10;
+}
+
+// Branch shifts.
+service ShiftService {
+  // At most one open shift per branch; a second opening fails with ALREADY_EXISTS.
+  rpc OpenShift(OpenShiftRequest) returns (OpenShiftResponse);
+  rpc GetCurrentShift(GetCurrentShiftRequest) returns (GetCurrentShiftResponse);
+}
+
+message OpenShiftRequest {
+  string branch_id = 1;
+  int64 opening_cash_vnd = 2;
+  string idempotency_key = 3;
+}
+
+message OpenShiftResponse {
+  Shift shift = 1;
+}
+
+message GetCurrentShiftRequest {
+  string branch_id = 1;
+}
+
+message GetCurrentShiftResponse {
+  // Absent when the branch has no open shift.
+  Shift shift = 1;
+}
