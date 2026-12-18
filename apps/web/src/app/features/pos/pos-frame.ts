@@ -3,6 +3,7 @@ import { type IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet }
 import { LucideLogOut, LucideWifiOff } from '@lucide/angular'
 import { P } from '../../core/identity/permissions'
 import { CurrentUser } from '../../core/session/current-user'
+import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { ErrorState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
@@ -91,6 +92,12 @@ export class PosFrame {
     queryParams: 'ignored',
     matrixParams: 'ignored',
     fragment: 'ignored',
+  }
+
+  constructor() {
+    // A successful retry of the user (or an access change) runs the page's guard again: a page refused while the user
+    // could not be loaded opens once they can.
+    rematchOnPermissionChange()
   }
 
   protected clock(at: { seconds: bigint } | undefined): string {

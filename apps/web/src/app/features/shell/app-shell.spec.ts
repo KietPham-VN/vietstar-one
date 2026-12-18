@@ -4,6 +4,7 @@ import { Code, ConnectError } from '@connectrpc/connect'
 import { ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { UserService } from '@vietstar/api-client/identity/users'
+import { BranchService } from '@vietstar/api-client/operations/branches'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -146,6 +147,26 @@ describe('staff route guards', () => {
     fail = false
     await click(app, retry)
     await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
+  })
+
+  it('opens a POS page after a successful retry of the user, without another navigation', async () => {
+    let fail = true
+    const app = await renderApp('/pos', (router) => {
+      router.service(AuthService, {
+        getCurrentUser: () => {
+          if (fail) throw new ConnectError('broken', Code.Internal)
+          return currentUser([P.ordersRead, P.branchesRead])
+        },
+      })
+      router.service(BranchService, { listBranches: () => ({ branches: [] }) })
+    })
+    const retry = await findBy(app, () => byText(app.root, 'button', 'Thử lại'))
+    fail = false
+    await click(app, retry)
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Chưa có chi nhánh nào đang hoạt động')).toBe(true)
+    })
     expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
   })
 
