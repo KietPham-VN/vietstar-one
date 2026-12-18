@@ -1,0 +1,225 @@
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core'
+import { Code } from '@connectrpc/connect'
+import { LucideClock, LucideInfo } from '@lucide/angular'
+import { LineStatus, type Order, OrderService } from '@vietstar/api-client/operations/orders'
+import { connectCode } from '../../core/errors'
+import { fingerprintOf, IdempotencyKey } from '../../core/forms/idempotency'
+import { injectMutation, injectQuery } from '../../core/query/query'
+import { ErrorAlert } from '../../shared/ui/alerts'
+import { QueryState } from '../../shared/ui/query-state'
+import { EmptyState } from '../../shared/ui/states'
+import { PosSession } from './pos-session'
+import { PaymentTag, PreparationTag } from './pos-tags'
+import { applyOrder, freshBoard, mergeBoard, PREP_FILTERS, type PrepCard, type PrepFilter, waitingMinutes } from './prep-board'
+
+const POLL_MS = 10_000
+const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'start' | 'prepared' | 'served' }>> = {
+  [LineStatus.CREATED]: { label: 'Bắt đầu pha', method: 'start' },
+  [LineStatus.PREPARING]: { label: 'Pha xong', method: 'prepared' },
+  [LineStatus.PREPARED]: { label: 'Đã giao khách', method: 'served' },
+}
+
+const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
+
+/**
+ * The preparation list (W8 §3.4): a card per line not yet served, oldest order first, one action per card. Starting
+ * preparation deducts the recipe from stock once; each action carries its own idempotency key, so a double tap or a
+ * resend never deducts twice. The list polls and never moves a card under the user's finger.
+ */
+@Component({
+  selector: 'vs-preparation-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [LucideClock, LucideInfo, ErrorAlert, QueryState, EmptyState, PaymentTag, PreparationTag],
+  host: { class: 'flex min-h-0 flex-1 flex-col gap-pos-gap p-4' },
+  template: `
+    <h1 class="sr-only">Pha chế</h1>
+    <div class="flex flex-wrap items-center gap-pos-gap">
+      <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Lọc theo trạng thái">
+        @for (f of filters; track f.id) {
+          <button
+            type="button"
+            class="vs-button border"
+            [class]="
+              filter() === f.id ? 'border-primary bg-primary-container text-on-primary-container' : 'border-border-strong bg-surface'
+            "
+            [attr.aria-pressed]="filter() === f.id"
+            (click)="filter.set(f.id)"
+          >
+            {{ f.label }} ({{ count(f.id) }})
+          </button>
+        }
+      </div>
+      <span class="ml-auto text-body-sm text-muted tabular-nums" aria-live="polite">Cập nhật {{ refreshedAt() }}</span>
+      <button type="button" class="vs-button vs-button-secondary" (click)="refresh()">Làm mới</button>
+    </div>
+    @if (actionError()) {
+      <vs-error-alert [error]="actionError()" [overrides]="overrides" />
+    }
+    <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="active">
+      <ng-template>
+        @if (shown().length === 0) {
+          <vs-empty-state title="Không có món nào cần pha" description="Món mới sẽ hiện ở đây khi quầy thêm vào đơn." />
+        }
+        <ul
+          class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] content-start gap-pos-gap overflow-y-auto"
+          aria-label="Món cần pha"
+        >
+          @for (card of shown(); track card.lineId) {
+            <li
+              class="flex flex-col gap-3 rounded-md border bg-surface p-4"
+              [class]="card.changedElsewhere ? 'border-info' : 'border-border'"
+              [attr.aria-label]="'Vé ' + card.ticket + ', ' + card.quantity + ' ' + card.item"
+            >
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="text-headline-md">Vé {{ card.ticket }}</span>
+                <span class="flex items-center gap-1 text-body-sm text-muted tabular-nums">
+                  <svg lucideClock class="size-4" aria-hidden="true"></svg>{{ waiting(card) }} phút
+                </span>
+              </div>
+              <p class="text-label-lg">{{ card.quantity }} × {{ card.item }}{{ card.variant ? ' · ' + card.variant : '' }}</p>
+              @if (card.note) {
+                <p class="text-body-sm text-muted">Ghi chú: {{ card.note }}</p>
+              }
+              <div class="flex flex-wrap gap-2">
+                <vs-payment-tag [status]="card.payment" />
+                <vs-preparation-tag [status]="card.status" />
+              </div>
+              @if (card.changedElsewhere) {
+                <p class="flex items-start gap-2 text-body-sm text-on-info-container">
+                  <svg lucideInfo class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>Một nhân viên khác vừa cập nhật món này. Làm mới
+                  để xem.
+                </p>
+              }
+              @if (action(card); as a) {
+                <button
+                  type="button"
+                  class="vs-button vs-button-primary mt-auto w-full"
+                  [disabled]="busy() !== null || card.changedElsewhere"
+                  [attr.aria-busy]="busy() === card.lineId"
+                  (click)="act(card, a.method)"
+                >
+                  @if (busy() === card.lineId) {
+                    <span class="vs-spinner" aria-hidden="true"></span>
+                  }
+                  {{ a.label }}
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      </ng-template>
+    </vs-query-state>
+  `,
+})
+export class PreparationPage {
+  protected readonly session = inject(PosSession)
+  readonly branch = input.required<string>()
+
+  protected readonly filters = PREP_FILTERS
+  protected readonly overrides = {
+    [Code.FailedPrecondition]: 'Món này vừa được cập nhật ở nơi khác, hoặc cỡ món chưa có công thức. Làm mới để xem trạng thái mới.',
+  }
+  protected readonly active = injectQuery(() => {
+    const branch = this.session.branch()
+    return branch ? { method: OrderService.method.listActiveOrders, input: { branchId: branch.id } } : null
+  })
+  protected readonly cards = signal<PrepCard[]>([])
+  protected readonly filter = signal<PrepFilter>('all')
+  protected readonly shown = computed(() => {
+    const statuses: readonly LineStatus[] = PREP_FILTERS.find((f) => f.id === this.filter())?.statuses ?? []
+    return this.cards().filter((card) => statuses.includes(card.status))
+  })
+  protected readonly refreshedAt = signal('')
+  protected readonly busy = signal<string | null>(null)
+  protected readonly actionError = signal<unknown>(undefined)
+  private readonly start = injectMutation(OrderService.method.startLinePreparation)
+  private readonly prepared = injectMutation(OrderService.method.markLinePrepared)
+  private readonly served = injectMutation(OrderService.method.markLineServed)
+  /** Line versions this screen's own actions produced, and one key per line and action. */
+  private readonly own = new Map<string, bigint>()
+  private readonly keys = new Map<string, IdempotencyKey>()
+  private replaceNext = true
+
+  constructor() {
+    effect(() => {
+      this.session.branchCode.set(this.branch())
+    })
+    effect(() => {
+      const orders = this.active.data()?.orders
+      if (!orders) return
+      untracked(() => {
+        this.cards.set(this.replaceNext ? freshBoard(orders) : mergeBoard(this.cards(), orders, this.own))
+        this.replaceNext = false
+        this.refreshedAt.set(time.format(Date.now()))
+        this.session.report(undefined)
+      })
+    })
+    effect(() => {
+      const error = this.active.error()
+      if (error) {
+        untracked(() => {
+          this.session.report(error)
+        })
+      }
+    })
+    const timer = setInterval(() => {
+      this.active.refetch()
+    }, POLL_MS)
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer)
+    })
+  }
+
+  protected count(id: PrepFilter): number {
+    const statuses: readonly LineStatus[] = PREP_FILTERS.find((f) => f.id === id)?.statuses ?? []
+    return this.cards().filter((card) => statuses.includes(card.status)).length
+  }
+
+  protected waiting(card: PrepCard): number {
+    return waitingMinutes(card.orderedAt, this.session.now())
+  }
+
+  protected action(card: PrepCard) {
+    return ACTIONS[card.status]
+  }
+
+  /** The deliberate refresh: the list is rebuilt from the server, marks cleared. */
+  protected refresh(): void {
+    this.replaceNext = true
+    this.actionError.set(undefined)
+    this.active.refetch()
+  }
+
+  protected async act(card: PrepCard, method: 'start' | 'prepared' | 'served'): Promise<void> {
+    if (this.busy() !== null) return
+    this.busy.set(card.lineId)
+    this.actionError.set(undefined)
+    const name = `${card.lineId}:${method}`
+    const key = this.keys.get(name) ?? new IdempotencyKey()
+    this.keys.set(name, key)
+    const input = { lineId: card.lineId }
+    const send = (idempotencyKey: string): Promise<{ order?: Order }> => {
+      const request = { ...input, idempotencyKey }
+      if (method === 'start') return this.start.mutate(request)
+      return method === 'prepared' ? this.prepared.mutate(request) : this.served.mutate(request)
+    }
+    try {
+      const response = await key.run(fingerprintOf({ ...input, method }), send)
+      this.session.report(undefined)
+      if (response.order) this.applyOwn(response.order)
+    } catch (error) {
+      this.session.report(error)
+      this.actionError.set(error)
+      if (connectCode(error) === Code.FailedPrecondition) {
+        this.cards.update((cards) => cards.map((c) => (c.lineId === card.lineId ? { ...c, changedElsewhere: true } : c)))
+      }
+    } finally {
+      this.busy.set(null)
+    }
+  }
+
+  private applyOwn(order: Order): void {
+    for (const line of order.lines) this.own.set(line.id, line.version)
+    this.cards.update((cards) => applyOrder(cards, order))
+  }
+}

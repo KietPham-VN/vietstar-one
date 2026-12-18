@@ -1,0 +1,298 @@
+import { BreakpointObserver } from '@angular/cdk/layout'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  type ElementRef,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { FormsModule } from '@angular/forms'
+import { Router } from '@angular/router'
+import { LucideSearch } from '@lucide/angular'
+import type { Branch } from '@vietstar/api-client/operations/branches'
+import { type BranchMenuItem, MenuService } from '@vietstar/api-client/operations/menu'
+import { type Order, OrderService, PaymentStatus } from '@vietstar/api-client/operations/orders'
+import { map } from 'rxjs'
+import { fingerprintOf, IdempotencyKey } from '../../core/forms/idempotency'
+import { P } from '../../core/identity/permissions'
+import { formatVnd } from '../../core/operations/values'
+import { injectMutation, injectQuery } from '../../core/query/query'
+import { CurrentUser } from '../../core/session/current-user'
+import { QueryState } from '../../shared/ui/query-state'
+import { EmptyState } from '../../shared/ui/states'
+import { type AddItem, AddItemDialog } from './add-item-dialog'
+import { CashDialog } from './cash-dialog'
+import { OrderPanel } from './order-panel'
+import { PosSession } from './pos-session'
+
+/** Items whose name contains every word typed, ignoring case and Vietnamese diacritics. */
+export function matches(name: string, search: string): boolean {
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+  const haystack = plain(name)
+  return plain(search)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => haystack.includes(word))
+}
+
+/**
+ * The order screen (W8 §3.1–3.2): the branch menu's categories and tiles beside the order. Prices, totals and the
+ * order's state come from the server; a line is sent only after the add-item sheet is confirmed. The order's id is in
+ * the address (`?order=`), so a reload or a second tab continues the same order.
+ */
+@Component({
+  selector: 'vs-order-screen',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, LucideSearch, QueryState, EmptyState, AddItemDialog, CashDialog, OrderPanel],
+  host: { class: 'flex min-h-0 flex-1', '(document:keydown)': 'shortcut($event)' },
+  template: `
+    <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-pos-gap p-4" [class.pb-44]="!wide()" aria-label="Thực đơn">
+      <div class="flex flex-wrap items-center gap-pos-gap">
+        <div class="flex min-w-0 flex-1 gap-pos-gap overflow-x-auto" role="group" aria-label="Danh mục">
+          <button
+            type="button"
+            class="vs-button border"
+            [class]="tabClass('')"
+            [attr.aria-pressed]="category() === ''"
+            (click)="category.set('')"
+          >
+            Tất cả
+          </button>
+          @for (c of categories(); track c.categoryId) {
+            <button
+              type="button"
+              class="vs-button border"
+              [class]="tabClass(c.categoryId)"
+              [attr.aria-pressed]="category() === c.categoryId"
+              (click)="category.set(c.categoryId)"
+            >
+              {{ c.name }}
+            </button>
+          }
+        </div>
+        <div class="relative w-56 max-w-full">
+          <svg lucideSearch class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" aria-hidden="true"></svg>
+          <label for="pos-search" class="sr-only">Tìm món (phím /)</label>
+          <input
+            #search
+            id="pos-search"
+            type="search"
+            autocomplete="off"
+            placeholder="Tìm món"
+            class="h-control w-full rounded-sm border border-border-strong bg-surface pr-3 pl-10"
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+          />
+        </div>
+      </div>
+      <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="menu">
+        <ng-template>
+          @if (items().length === 0) {
+            <vs-empty-state
+              [title]="query() ? 'Không có món phù hợp' : 'Chi nhánh chưa có món nào để bán'"
+              [description]="query() ? 'Thử tìm với từ khác.' : 'Người quản lý đưa món lên thực đơn chi nhánh tại trang Chi nhánh.'"
+            />
+          }
+          <ul
+            class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-pos-gap overflow-y-auto"
+            aria-label="Món"
+          >
+            @for (item of items(); track item.itemId) {
+              <li class="flex min-h-pos-tile">
+                @if (item.variants.length === 1) {
+                  <button
+                    type="button"
+                    class="flex flex-1 flex-col justify-between rounded-md border border-border bg-surface p-3 text-left hover:border-border-strong active:bg-surface-subtle"
+                    (click)="choose(item, item.variants[0]?.variantId)"
+                  >
+                    <span class="text-label-lg">{{ item.name }}{{ item.variants[0]?.name ? ' · ' + item.variants[0]?.name : '' }}</span>
+                    <span class="text-muted tabular-nums">{{ vnd(item.variants[0]?.priceVnd) }}</span>
+                  </button>
+                } @else {
+                  <div class="flex flex-1 flex-col justify-between gap-2 rounded-md border border-border bg-surface p-3">
+                    <span class="text-label-lg">{{ item.name }}</span>
+                    <div class="flex flex-wrap gap-pos-gap">
+                      @for (variant of item.variants; track variant.variantId) {
+                        <button
+                          type="button"
+                          class="vs-button vs-button-secondary vs-button-sm min-w-[5.5rem] px-3 tabular-nums"
+                          [attr.aria-label]="item.name + ' cỡ ' + variant.name + ', ' + vnd(variant.priceVnd) + ' đồng'"
+                          (click)="choose(item, variant.variantId)"
+                        >
+                          <span class="font-semibold">{{ variant.name }}</span>&nbsp;{{ vnd(variant.priceVnd) }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        </ng-template>
+      </vs-query-state>
+    </section>
+    <vs-order-panel
+      [class]="wide() ? 'w-[25rem] shrink-0 border-l border-border' : 'fixed inset-x-0 bottom-0 z-10 max-h-[70svh] border-t border-border'"
+      [order]="order()"
+      [branchCode]="branch().code"
+      [canCollect]="canCollect()"
+      [busy]="adding()"
+      [wide]="wide()"
+      (startNew)="startNew()"
+      (pay)="paying.set(true)"
+    />
+    <vs-add-item-dialog
+      [open]="!!target()"
+      [item]="target()?.item"
+      [tapped]="target()?.variantId"
+      [pending]="adding()"
+      [error]="addError()"
+      (added)="add($event)"
+      (closed)="target.set(undefined)"
+    />
+    @if (order(); as o) {
+      <vs-cash-dialog [order]="o" [open]="paying()" (collected)="paid()" (closed)="paymentClosed($event.paid)" />
+    }
+  `,
+})
+export class OrderScreen {
+  private readonly router = inject(Router)
+  private readonly session = inject(PosSession)
+  private readonly currentUser = inject(CurrentUser)
+  readonly branch = input.required<Branch>()
+  /** The order in the address, if any. */
+  readonly orderId = input<string>()
+
+  protected readonly vnd = formatVnd
+  protected readonly wide = toSignal(
+    inject(BreakpointObserver)
+      .observe('(min-width: 1024px)')
+      .pipe(map((state) => state.matches)),
+    { initialValue: true },
+  )
+  protected readonly canCollect = computed(() => this.currentUser.can(P.paymentsCollect))
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('search')
+
+  protected readonly menu = injectQuery(() => ({ method: MenuService.method.getBranchMenu, input: { branchId: this.branch().id } }))
+  protected readonly categories = computed(() => this.menu.data()?.menu?.categories ?? [])
+  protected readonly category = signal('')
+  protected readonly query = signal('')
+  protected readonly items = computed(() =>
+    this.categories()
+      .filter((c) => !this.category() || c.categoryId === this.category())
+      .flatMap((c) => c.items)
+      .filter((item) => matches(item.name, this.query())),
+  )
+
+  private readonly loaded = injectQuery(() => {
+    const id = this.orderId()
+    return id ? { method: OrderService.method.getOrder, input: { orderId: id } } : null
+  })
+  /** The latest answer about the order: a command's response, or the loaded order. */
+  private readonly latest = signal<Order | undefined>(undefined)
+  protected readonly order = computed(() => {
+    const id = this.orderId()
+    if (!id) return undefined
+    const latest = this.latest()
+    return latest?.id === id ? latest : this.loaded.data()?.order
+  })
+
+  protected readonly target = signal<{ item: BranchMenuItem; variantId?: string } | undefined>(undefined)
+  protected readonly adding = signal(false)
+  protected readonly addError = signal<unknown>(undefined)
+  protected readonly paying = signal(false)
+  private readonly createOrder = injectMutation(OrderService.method.createOrder)
+  private readonly addLine = injectMutation(OrderService.method.addOrderLine)
+  /** One key per order to be created, one per opening of the add-item sheet. */
+  private orderKey = new IdempotencyKey()
+  private orderAttempt = crypto.randomUUID()
+  private lineKey = new IdempotencyKey()
+
+  constructor() {
+    effect(() => {
+      const order = this.loaded.data()?.order
+      if (order) {
+        untracked(() => {
+          this.latest.set(order)
+        })
+      }
+    })
+  }
+
+  protected tabClass(id: string): string {
+    return this.category() === id
+      ? 'border-primary bg-primary-container text-on-primary-container'
+      : 'border-border-strong bg-surface text-foreground hover:bg-surface-subtle'
+  }
+
+  /** `/` focuses the search, unless the user is typing somewhere. */
+  protected shortcut(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement | null
+    if (event.key !== '/' || target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return
+    event.preventDefault()
+    this.searchInput()?.nativeElement.focus()
+  }
+
+  protected choose(item: BranchMenuItem, variantId?: string): void {
+    // A paid order takes no more lines: the next item starts a new order.
+    if (this.order()?.paymentStatus === PaymentStatus.PAID) this.startNew()
+    this.addError.set(undefined)
+    this.lineKey = new IdempotencyKey()
+    this.target.set({ item, variantId })
+  }
+
+  protected async add(item: AddItem): Promise<void> {
+    if (this.adding()) return
+    this.adding.set(true)
+    this.addError.set(undefined)
+    try {
+      const orderId = this.orderId() ?? (await this.newOrder())
+      const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note }
+      const response = await this.lineKey.run(fingerprintOf(input), (idempotencyKey) => this.addLine.mutate({ ...input, idempotencyKey }))
+      this.latest.set(response.order)
+      this.session.report(undefined)
+      this.target.set(undefined)
+    } catch (error) {
+      this.addError.set(error)
+      this.session.report(error)
+    } finally {
+      this.adding.set(false)
+    }
+  }
+
+  /** Creates the order the first line goes into, and puts it in the address. */
+  private async newOrder(): Promise<string> {
+    const input = { branchId: this.branch().id, label: '', attempt: this.orderAttempt }
+    const response = await this.orderKey.run(fingerprintOf(input), (idempotencyKey) =>
+      this.createOrder.mutate({ branchId: input.branchId, label: input.label, idempotencyKey }),
+    )
+    const order = response.order
+    if (!order) throw new Error('CreateOrder returned no order')
+    this.latest.set(order)
+    await this.router.navigate([], { queryParams: { order: order.id }, replaceUrl: true })
+    return order.id
+  }
+
+  protected startNew(): void {
+    if (this.adding()) return
+    this.orderKey = new IdempotencyKey()
+    this.orderAttempt = crypto.randomUUID()
+    this.latest.set(undefined)
+    void this.router.navigate([], { queryParams: {}, replaceUrl: true })
+  }
+
+  protected paid(): void {
+    this.loaded.refetch()
+  }
+
+  protected paymentClosed(paid: boolean): void {
+    this.paying.set(false)
+    if (paid) this.startNew()
+  }
+}
