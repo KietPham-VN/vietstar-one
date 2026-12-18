@@ -16,7 +16,7 @@ import { FormsModule } from '@angular/forms'
 import { Code } from '@connectrpc/connect'
 import type { Order } from '@vietstar/api-client/operations/orders'
 import { type Payment, PaymentService } from '@vietstar/api-client/operations/payments'
-import { fingerprintOf, IdempotencyKey } from '../../core/forms/idempotency'
+import { fingerprintOf } from '../../core/forms/idempotency'
 import { formatVnd } from '../../core/operations/values'
 import { injectMutation } from '../../core/query/query'
 import { ErrorAlert } from '../../shared/ui/alerts'
@@ -127,8 +127,8 @@ export class CashDialog {
   private readonly session = inject(PosSession)
   private readonly injector = inject(Injector)
   private readonly document = inject(DOCUMENT)
-  /** One for the dialog's life, not per opening: an unresolved attempt keeps its key (`IdempotencyKey` renews it otherwise). */
-  private readonly idempotency = new IdempotencyKey()
+  /** Kept by the POS session, not per opening or dialog: an unresolved attempt keeps its key (renewed otherwise). */
+  private readonly idempotency = this.session.key('cash')
   readonly order = input.required<Order>()
   readonly open = input.required<boolean>()
   /** The server confirmed the payment (the order is paid). */

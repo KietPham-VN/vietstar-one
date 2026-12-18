@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms'
 import { Code } from '@connectrpc/connect'
 import type { Branch } from '@vietstar/api-client/operations/branches'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
-import { fingerprintOf, IdempotencyKey } from '../../core/forms/idempotency'
+import { fingerprintOf } from '../../core/forms/idempotency'
 import { businessDate, formatBusinessDate, formatVnd, MAX_CASH_VND } from '../../core/operations/values'
 import { injectMutation } from '../../core/query/query'
 import { QueryClient } from '../../core/query/query-client'
@@ -84,8 +84,9 @@ import { PosSession } from './pos-session'
 })
 export class OpenShift {
   private readonly queryClient = inject(QueryClient)
-  private readonly idempotency = new IdempotencyKey()
   protected readonly session = inject(PosSession)
+  /** Kept by the POS session: a shift whose answer was lost is opened again with its first key. */
+  private readonly idempotency = this.session.key('open-shift')
   readonly branch = input.required<Branch>()
 
   protected readonly vnd = formatVnd

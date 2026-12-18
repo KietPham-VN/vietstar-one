@@ -3,6 +3,7 @@ import { Code } from '@connectrpc/connect'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { connectCode } from '../../core/errors'
+import { IdempotencyKey } from '../../core/forms/idempotency'
 import { injectQuery } from '../../core/query/query'
 import { CurrentUser } from '../../core/session/current-user'
 
@@ -40,11 +41,33 @@ export class PosSession {
 
   /** Now, to the minute: the bar's clock and the preparation cards' waiting time. */
   readonly now = signal(Date.now())
+  /**
+   * The order the counter creates next: renewed for each new order, and kept with the keys below, so a retry after a
+   * lost answer finds the order already created.
+   */
+  orderAttempt = crypto.randomUUID()
+  /**
+   * The POS commands' idempotency keys, by purpose, kept as long as the POS is open rather than as long as a screen: a
+   * failed branch, shift or user reload replaces the screen, and a command whose answer was lost must be sent again
+   * with its first key (each key renews itself for any other input).
+   */
+  private readonly keys = new Map<string, IdempotencyKey>()
+
   /** The last call failed without reaching the server; cleared by the next answer. */
   readonly unreachable = signal(false)
   /** The banner's "Thử lại" reloads the branch and the shift; the banner stays until they answer. */
   private readonly rechecking = signal(false)
   private recheckStarted = false
+
+  /** The key of the POS command named `purpose` (`line`, `cash`, `open-shift`, a preparation line's action). */
+  key(purpose: string): IdempotencyKey {
+    let key = this.keys.get(purpose)
+    if (!key) {
+      key = new IdempotencyKey()
+      this.keys.set(purpose, key)
+    }
+    return key
+  }
 
   constructor() {
     const timer = setInterval(() => {

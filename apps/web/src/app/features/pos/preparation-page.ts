@@ -3,7 +3,7 @@ import { Code } from '@connectrpc/connect'
 import { LucideClock, LucideInfo } from '@lucide/angular'
 import { LineStatus, type Order, OrderService } from '@vietstar/api-client/operations/orders'
 import { connectCode } from '../../core/errors'
-import { fingerprintOf, IdempotencyKey } from '../../core/forms/idempotency'
+import { fingerprintOf } from '../../core/forms/idempotency'
 import { injectMutation, injectQuery } from '../../core/query/query'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { QueryState } from '../../shared/ui/query-state'
@@ -135,9 +135,8 @@ export class PreparationPage {
   private readonly start = injectMutation(OrderService.method.startLinePreparation)
   private readonly prepared = injectMutation(OrderService.method.markLinePrepared)
   private readonly served = injectMutation(OrderService.method.markLineServed)
-  /** Line versions this screen's own actions produced, and one key per line and action. */
+  /** Line versions this screen's own actions produced (the keys, one per line and action, are the POS session's). */
   private readonly own = new Map<string, bigint>()
-  private readonly keys = new Map<string, IdempotencyKey>()
   private replaceNext = true
 
   constructor() {
@@ -194,9 +193,7 @@ export class PreparationPage {
     if (this.busy() !== null) return
     this.busy.set(card.lineId)
     this.actionError.set(undefined)
-    const name = `${card.lineId}:${method}`
-    const key = this.keys.get(name) ?? new IdempotencyKey()
-    this.keys.set(name, key)
+    const key = this.session.key(`preparation ${card.lineId}:${method}`)
     const input = { lineId: card.lineId }
     const send = (idempotencyKey: string): Promise<{ order?: Order }> => {
       const request = { ...input, idempotencyKey }
