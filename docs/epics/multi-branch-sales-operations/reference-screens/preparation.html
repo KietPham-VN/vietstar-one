@@ -12,6 +12,15 @@
 
   .prep-tools .tabs { flex: 1; }
 
+  /* Portrait tablet: the status tabs take the first row, the refresh the second. */
+  @media (max-width: 1023px) {
+    .prep-tools { flex-wrap: wrap; }
+
+    .prep-tools .tabs { flex-basis: 100%; }
+
+    .refreshed { margin-left: auto; }
+  }
+
   .refreshed { display: flex; align-items: center; gap: 8px; }
 
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start; }

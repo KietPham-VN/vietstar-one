@@ -1,7 +1,8 @@
 # EPIC-POS-001 — Increment 06.1 implementation plan
 
-**Status** Approved for the backend on 2026-12-18; the production frontend waits for the owner's review of the
-reference screens. Scope is section 9 of the [implementation roadmap](implementation-roadmap.md); this plan does not
+**Status** Approved for the backend on 2026-12-18 (merged in pull request #67). The owner approved the reference
+screens, the POS conventions and the configuration and navigation proposal on 2026-12-18; the production frontend is
+built on `claude/operations-06.1-frontend` (section 11) and traced to the criteria in section 12. Scope is section 9 of the [implementation roadmap](implementation-roadmap.md); this plan does not
 widen it. Design rules come from [ADR 0012](../../adr/0012-operations-module-boundary.md),
 [ADR 0013](../../adr/0013-decimal-quantities-and-costs.md) and [ADR 0014](../../adr/0014-branch-scoped-authorization.md).
 
@@ -21,7 +22,8 @@ stored as entered.
 | Branch | Content | Pull request |
 | --- | --- | --- |
 | `claude/vietstar-multibranch-sales-ops-5eb6c9` | The specification, discovery, accepted ADRs 0012 to 0014 and this plan | Documentation only |
-| `claude/operations-06.1-slice` (from the documentation commit) | The backend slice; later the frontend after the screen review | Implementation |
+| `claude/operations-06.1-slice` (from the documentation commit) | The backend slice and the reference screens | Implementation, merged as #67 |
+| `claude/operations-06.1-frontend` (from `main` after #67) | The production frontend, the POS conventions in `DESIGN.md` and the design tokens, the E2E demonstration | Implementation |
 
 Nothing is merged, pushed to `main` or deployed without the owner's approval.
 
@@ -109,7 +111,7 @@ DEMO. The identity suite runs with its own disposable Keycloak container.
 5. Contracts `vietstar.operations.v1`, gRPC transport, generated TypeScript client.
 6. Checks: build with warnings as errors, format, `task check:architecture`, Operations, Foundation, Migrations,
    Catalog, Hosts and Architecture tests, the identity suite; `task verify` parts that apply.
-7. Production frontend only after the owner approves the reference screens.
+7. Production frontend after the owner approved the reference screens (done; section 11).
 
 ## 9. Reference screens
 
@@ -117,8 +119,11 @@ Four static reference screens built from the design tokens and the proposed POS 
 ([W8](discovery/w8-pos-design-requirements.md)): the order screen (landscape counter tablet), cash payment, the
 preparation list, and opening a shift. They are visual references for the owner's review, never code to paste
 (`AGENTS.md`). They show only the slice's capabilities and no cost or profit figure. They are in
-[reference-screens](reference-screens/README.md), waiting for the owner's review. The production screens are not built
-before that review.
+[reference-screens](reference-screens/README.md). The owner approved them on 2026-12-18 together with the add-item
+sheet, the POS typography and 44 px minimum targets, the tokens `pos-gap` 8 px, `pos-tile` 96 px and `pos-key` 64 px,
+the [configuration and navigation proposal](reference-screens/configuration-and-navigation.md) and its Vietnamese
+permission labels. Desktop and landscape tablet are the primary layouts and portrait tablet is fully supported; the
+counter device is not chosen, so nothing assumes particular hardware.
 
 ## 10. Known limits carried to later increments
 
@@ -127,3 +132,64 @@ before that review.
   the branch.
 - Only the shift opener participates in a shift until joining arrives (06.5).
 - A negative balance is stored and shown; the alert arrives in 06.4.
+- **An order line cannot be changed or removed once added.** The add-item sheet confirms size, quantity and note
+  before the line is sent and says so, and a double tap sends one line, but a wrong line stays on the order: the
+  only way out in 06.1 is not to collect payment for it. Editing and canceling lines (US-POS-029, 06.5) **must be
+  delivered before any operational rollout**.
+- A shift cannot be closed, and the drawer is not counted at the end of a shift (06.6a).
+- Figures are not refreshed while the page is open; the preparation list polls every 10 seconds.
+
+## 11. Production frontend
+
+Screenshots of every screen at the three sizes are in [production-screens](production-screens/README.md). Built on
+`apps/web` with the existing conventions: standalone components, signals, NG-ZORRO per component, the shared
+UI, the generated `vietstar.operations.v1` clients (exported from `@vietstar/api-client/operations/*`), and the
+loading, empty, error, permission-denied and session-expired states on every screen.
+
+| Area | Routes | Notes |
+| --- | --- | --- |
+| Shop set-up (`features/operations`) | `/operations/branches`, `/new`, `/:code`; `/operations/menu`, `/menu/items/new`; `/operations/ingredients`; `/operations/recipes`, `/:variantId`; `/operations/stock`, `/stock/receive`; `/operations/figures` | In the staff shell, in two navigation groups ("Bán hàng & vận hành", "Thiết lập cửa hàng"), each entry behind its read permission. Decimals are typed with a comma (`0,018 kg`), converted to exact thousandths in the browser and shown from the server's values |
+| POS (`features/pos`) | `/pos` (branch and mode), `/pos/:branch` (open shift, then the order screen), `/pos/:branch/preparation` | Outside the shell in the `vs-pos` scale (`DESIGN.md` "POS screens"). The order is created with its first line and its id kept in the address, so a reload continues it |
+
+- **Server-authoritative.** Prices, line amounts, totals, the amount due, change, stock and figures are always the
+  server's. The cash dialog shows the change it expects only as a check value, labelled as such, and replaces it with
+  the server's change after confirmation.
+- **No duplicates.** Every command carries an idempotency key, kept across a transient failure and renewed for a new
+  intent; buttons are disabled and `aria-busy` while their command runs. A double tap on "add" sends one line; a lost
+  answer to "start preparation" is retried with the same key and consumes the recipe once (E2E).
+- **Routine sale.** A tile with one size, or a size chip on a tile, opens the sheet with that size chosen, quantity 1
+  and the add button focused, so a routine sale is two taps or one tap and Enter. A tile with several sizes and no
+  chip chosen does not guess a size.
+- **Permissions.** The 18 `operations.*` codes have Vietnamese labels and group names in the role editor. A user
+  without them sees no Operations entry and gets the permission-denied page at their addresses.
+- **Server unreachable.** The POS shows a persistent banner "Mất kết nối máy chủ. Thao tác vừa rồi chưa được xác nhận;
+  làm lại sẽ không bị ghi trùng." with a retry. W8's wording "Chưa có gì được lưu" is not used: when only the answer
+  is lost the server did save, and the retry returns that result.
+
+## 12. Acceptance traceability
+
+Every criterion of roadmap section 9.1 with the test that proves it. PostgreSQL tests are in
+`tests/Vietstar.Operations.Tests` (classes named), the E2E flow is `apps/web/e2e/operations-sales.spec.ts` (OIDC
+sign-in, axe on every screen, desktop 1280×800, landscape tablet 1024×768, portrait tablet 768×1024).
+
+| Step | Criteria | PostgreSQL | Through the production screens (E2E) |
+| --- | --- | --- | --- |
+| 1. Branch | AC-US-POS-001-01, 001-03 | `BranchTests` | Branch created at `/operations/branches/new` with a run-unique code |
+| 2. Beverage | AC-US-POS-007-01, 007-02, 007-04; 009-01, 009-07; 010-01, 010-04 | `MenuTests`, `OrderTests` | Category, item with size M at 29.000, listed at the branch only once its recipe exists; the POS shows only listed items |
+| 3. Ingredients | AC-US-POS-011-01; 012-01, 012-05 | `InventoryTests`, `ValueTypeTests` | Four ingredients in g, ml and pieces; quantities typed in kg and l |
+| 4. Recipe | AC-US-POS-013-01, 013-04, 013-05 | `RecipeTests` | Recipe published with 0,018 kg, shown back as 18 g (DISC-07 decimal round trip) |
+| 5. Receive | AC-US-POS-018-03, 018-04, 018-06, 018-08; 022-02 to 022-05 | `InventoryTests`, `PreparationTests` | 5 kg, 2 l, 10 kg, 100 pieces with unit costs; balances 5.000 g, 2.000 ml, 10.000 g, 100 cái; movements listed |
+| 6. Shift | AC-US-POS-050-01, 050-02, 050-03, 050-05 | `ShiftTests` | Shift opened with 500.000 from the number pad; a second screen's opening refused |
+| 7. Order | AC-US-POS-027-01, 027-02, 027-04, 027-08; 028-01 to 028-04, 028-06 | `OrderTests` | 2 × M, total 58.000 from the server; one line after a double tap; the order survives a reload |
+| 8. Cash payment | AC-US-POS-041-01 to 041-05, 041-07, 041-08 | `CashPaymentTests` | 100.000 received, server change 42.000; figures before preparation: booked 58.000, collections 58.000, prepayments 58.000, gross sales 0, drawer 558.000 |
+| 9. Consume | AC-US-POS-030-01, 030-02, 030-03, 030-04, 030-05, 030-07, 030-10; 031-01, 031-03 | `PreparationTests` | Start preparation with a lost answer and a retry: balances 4.964 g, 1.940 ml, 9.700 g, 98 cái and four consumption movements, not eight; prepared and served |
+| 10. Figures | AC-US-POS-062-05; 066-01 | `FiguresTests` | Gross sales 58.000, prepayments 0, collections 58.000, drawer 558.000; served lines and collections open to the order `CODE-0001`; bookings, sales and collections in separate panels |
+| Cross-cutting | AC-US-POS-068-01, 068-02 | `AuthorizationTests` | — |
+| | AC-US-POS-069-01, 069-02 | Every existing suite unchanged | The whole E2E suite, the website project, the public bundle check and the SSR smoke pass |
+| | AC-US-POS-069-04 | Migration tests (#67) | — |
+| | AC-US-POS-069-05 | — | A user without `operations.*` sees no Operations entry and is refused at `/pos` and `/operations/*`; with "Xem chi nhánh" and "Xem đơn hàng" only, the POS entry appears but selling and set-up stay refused |
+| | AC-US-POS-070-01 to 070-03 | `AuthorizationTests` (a replay writes nothing), `PreparationTests` (a repeated start deducts nothing more) | Lost answer: banner shown, card kept, retry with the same key takes effect once; nothing is queued |
+| | AC-US-POS-005-06 | `OrderTests` (for the requests that exist) | — (branch-scoped grants arrive in 06.2) |
+
+Unit tests in `apps/web` cover the decimal parsing and formatting, the cash pad and quick amounts, the size default,
+the search, the preparation list merge, the recipe draft checks, the menu item checks and the figure rows.

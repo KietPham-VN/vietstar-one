@@ -176,6 +176,8 @@ flowchart LR
 
 The smallest end-to-end path that proves the epic's central claim: a sale is recorded once, and stock and figures follow from it. It is real code on the real pipeline (contract, handlers, migration, tests, screens, permissions, audit), not a prototype; later increments extend it and discard nothing.
 
+**Delivery** The backend was merged in pull request #67. The production screens and the automated demonstration of 9.2 are on `claude/operations-06.1-frontend`, traced criterion by criterion in [section 12 of the 06.1 plan](implementation-plan-06.1.md#12-acceptance-traceability). Before any operational rollout, order lines must become editable and removable (US-POS-029, increment 06.5): in 06.1 a line cannot be changed once added.
+
 ### 9.1 What the slice does
 
 | Step | Capability in the slice | Criteria delivered | Left for a later increment |
