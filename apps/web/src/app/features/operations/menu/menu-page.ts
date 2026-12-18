@@ -132,7 +132,8 @@ import { invalid, textError } from '../shared/validation'
 export class MenuPage {
   private readonly queryClient = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
-  private idempotency = new IdempotencyKey()
+  /** One for the page, not per opening: a retry after a lost answer, even from a reopened dialog, keeps its key. */
+  private readonly idempotency = new IdempotencyKey()
   protected readonly P = P
   protected readonly vnd = formatVnd
   protected readonly describedBy = describedBy
@@ -159,7 +160,6 @@ export class MenuPage {
   protected openCategory(): void {
     this.model().reset({ name: '' })
     this.create.reset()
-    this.idempotency = new IdempotencyKey()
     this.categoryOpen.set(true)
   }
 
@@ -169,6 +169,8 @@ export class MenuPage {
       try {
         await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
       } catch {
+        // A conflict may be the earlier attempt that did reach the server: show the menu as it is.
+        this.queryClient.invalidate(MenuService)
         return undefined
       }
       this.queryClient.invalidate(MenuService)

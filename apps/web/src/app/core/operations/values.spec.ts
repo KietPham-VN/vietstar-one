@@ -92,6 +92,7 @@ describe('money', () => {
     expect(parseUnitCost('0,000001')).toBe(1n)
     expect(parseUnitCost('1,0000001')).toBeNull()
     expect(parseUnitCost('')).toBeNull()
+    expect(parseUnitCost('12,5,7')).toBeNull()
     expect(formatUnitCost(12500000n)).toBe('12,5')
     expect(formatUnitCost(250000000000n)).toBe('250.000')
   })

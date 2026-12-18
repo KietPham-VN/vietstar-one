@@ -117,6 +117,7 @@ import { StockMovements } from './stock-movements'
                 <h2 id="movements-title" class="mb-2 text-headline-sm text-foreground">Lịch sử kho</h2>
                 <vs-stock-movements
                   [branchId]="current.id"
+                  [branchCode]="current.code"
                   [balances]="rows()"
                   [ingredientId]="ingredientId"
                   (ingredientChange)="history.set($event)"

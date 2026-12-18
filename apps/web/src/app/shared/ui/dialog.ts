@@ -1,5 +1,16 @@
 import { Dialog as CdkDialog, type DialogRef } from '@angular/cdk/dialog'
-import { ChangeDetectionStrategy, Component, effect, inject, input, output, type TemplateRef, untracked, viewChild } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  type TemplateRef,
+  untracked,
+  viewChild,
+} from '@angular/core'
 
 let nextId = 0
 
@@ -59,6 +70,10 @@ export class Dialog {
         if (open) this.show()
         else this.hide()
       })
+    })
+    // The overlay lives outside the page: take it down with its owner (a page left or reloaded), busy or not.
+    inject(DestroyRef).onDestroy(() => {
+      this.hide()
     })
   }
 

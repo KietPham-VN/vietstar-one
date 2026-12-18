@@ -69,7 +69,9 @@ export function parseVnd(text: string, max: bigint = MAX_CASH_VND): bigint | nul
 export function parseUnitCost(text: string): bigint | null {
   const trimmed = text.trim()
   if (trimmed === '') return null
-  const [whole = '', fraction] = trimmed.split(',', 2)
+  const parts = trimmed.split(',')
+  if (parts.length > 2) return null
+  const [whole = '', fraction] = parts
   const vnd = parseVnd(whole, 1_000_000_000_000n)
   if (vnd === null) return null
   if (fraction === undefined) return vnd * 1_000_000n

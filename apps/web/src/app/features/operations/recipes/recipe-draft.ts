@@ -19,15 +19,25 @@ const BASE_ENTERED: Readonly<Record<BaseUnit, EnteredUnit>> = {
   [BaseUnit.PIECE]: EnteredUnit.PIECE,
 }
 
+const LARGE_ENTERED: Readonly<Partial<Record<BaseUnit, EnteredUnit>>> = {
+  [BaseUnit.GRAM]: EnteredUnit.KILOGRAM,
+  [BaseUnit.MILLILITRE]: EnteredUnit.LITRE,
+}
+
 /** The next version starts from the current one, in base units, so a change is an edit rather than a retyping. */
 export function draftFrom(recipe: Recipe | null | undefined, nextKey: () => number): DraftLine[] {
   if (!recipe || recipe.lines.length === 0) return [{ key: nextKey(), ingredientId: '', quantity: '', unit: EnteredUnit.UNSPECIFIED }]
-  return recipe.lines.map((line) => ({
-    key: nextKey(),
-    ingredientId: line.ingredientId,
-    quantity: formatMilli(line.quantity?.milli ?? 0n).replaceAll('.', ''),
-    unit: BASE_ENTERED[line.baseUnit],
-  }))
+  return recipe.lines.map((line) => {
+    const milli = line.quantity?.milli ?? 0n
+    // The limit is on the quantity as entered: beyond it in grams or millilitres, the line was entered in kg or l.
+    const large = milli > MAX_RECIPE_MILLI ? LARGE_ENTERED[line.baseUnit] : undefined
+    return {
+      key: nextKey(),
+      ingredientId: line.ingredientId,
+      quantity: formatMilli(large ? milli / 1000n : milli).replaceAll('.', ''),
+      unit: large ?? BASE_ENTERED[line.baseUnit],
+    }
+  })
 }
 
 /** A line's unit after its ingredient changed: kept when it still fits, else the ingredient's base unit. */

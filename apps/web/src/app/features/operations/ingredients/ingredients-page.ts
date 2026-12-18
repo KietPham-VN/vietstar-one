@@ -130,7 +130,8 @@ import { textError } from '../shared/validation'
 export class IngredientsPage {
   private readonly queryClient = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
-  private idempotency = new IdempotencyKey()
+  /** One for the page, not per opening: a retry after a lost answer, even from a reopened dialog, keeps its key. */
+  private readonly idempotency = new IdempotencyKey()
   protected readonly P = P
   protected readonly describedBy = describedBy
   protected readonly units = BASE_UNITS
@@ -155,7 +156,6 @@ export class IngredientsPage {
     this.baseUnit.set(BaseUnit.GRAM)
     this.submitted.set(false)
     this.create.reset()
-    this.idempotency = new IdempotencyKey()
     this.open.set(true)
   }
 
@@ -171,6 +171,8 @@ export class IngredientsPage {
       this.saving.set(false)
       this.open.set(false)
     } catch {
+      // A conflict may be the earlier attempt that did reach the server: show the list as it is.
+      this.queryClient.invalidate(InventoryService)
       this.saving.set(false)
     }
   }

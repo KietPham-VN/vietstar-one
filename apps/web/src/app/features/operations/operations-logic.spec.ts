@@ -6,6 +6,7 @@ import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
 import { describe, expect, it } from 'vitest'
 import { figureRows } from './figures/figure-table'
 import { menuItemErrors } from './menu/menu-item-create-page'
+import { periodBounds } from './stock/stock-movements'
 import { checkDraft, draftFrom, unitFor } from './recipes/recipe-draft'
 
 describe('menu item form', () => {
@@ -68,8 +69,25 @@ describe('recipe draft', () => {
     })
     let key = 0
     expect(draftFrom(recipe, () => key++)).toEqual([{ key: 0, ingredientId: 'b', quantity: '1250,5', unit: EnteredUnit.GRAM }])
+    // 1001 kg is 1.001.000 g, beyond what may be entered in grams: it comes back in kilograms and passes the check.
+    const large = create(RecipeSchema, {
+      version: 2,
+      lines: [{ ingredientId: 'b', quantity: { milli: 1_001_000_000n }, baseUnit: BaseUnit.GRAM }],
+    })
+    const restored = draftFrom(large, () => key++)
+    expect(restored).toEqual([{ key: 1, ingredientId: 'b', quantity: '1001', unit: EnteredUnit.KILOGRAM }])
+    expect(checkDraft(restored, new Map([['b', beans]])).errors).toEqual({})
     expect(unitFor(milk, EnteredUnit.KILOGRAM)).toBe(EnteredUnit.MILLILITRE)
     expect(unitFor(beans, EnteredUnit.KILOGRAM)).toBe(EnteredUnit.KILOGRAM)
+  })
+})
+
+describe('stock history period', () => {
+  it('sends the chosen days as a half-open period in local time', () => {
+    const { from, to } = periodBounds('2026-12-18', '2026-12-19')
+    expect(from?.getTime()).toBe(new Date(2026, 11, 18).getTime())
+    expect(to?.getTime()).toBe(new Date(2026, 11, 20).getTime())
+    expect(periodBounds('', '')).toEqual({ from: undefined, to: undefined })
   })
 })
 

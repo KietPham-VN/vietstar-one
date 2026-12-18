@@ -223,6 +223,8 @@ export class StockReceivePage {
   protected readonly unit = signal<EnteredUnit>(EnteredUnit.UNSPECIFIED)
   protected readonly cost = signal('')
   protected readonly now = signal(localInputValue(new Date()))
+  /** The time the future-time check compares with, refreshed on each submit (`Date.now()` alone is not a signal). */
+  private readonly clock = signal(Date.now())
   protected readonly receivedAt = signal(this.now())
   protected readonly reference = signal('')
   protected readonly note = signal('')
@@ -248,7 +250,7 @@ export class StockReceivePage {
     if (parseUnitCost(this.cost()) === null) errors['cost'] = 'Nhập đơn giá từ 0, ví dụ 250.000 hoặc 12,5.'
     const at = new Date(this.receivedAt())
     if (Number.isNaN(at.getTime())) errors['at'] = 'Chọn thời điểm nhận hàng.'
-    else if (at.getTime() > Date.now() + 60_000) errors['at'] = 'Thời điểm nhận hàng không được ở tương lai.'
+    else if (at.getTime() > this.clock() + 60_000) errors['at'] = 'Thời điểm nhận hàng không được ở tương lai.'
     const reference = optionalTextError(this.reference(), 60)
     if (reference) errors['reference'] = reference
     const note = optionalTextError(this.note(), 200)
@@ -273,6 +275,7 @@ export class StockReceivePage {
   protected async save(): Promise<void> {
     this.submitted.set(true)
     this.now.set(localInputValue(new Date()))
+    this.clock.set(Date.now())
     if (Object.keys(this.errors()).length > 0 || this.saving()) return
     const input = {
       branchId: this.branchId(),
@@ -284,12 +287,14 @@ export class StockReceivePage {
       reference: this.reference().trim(),
       note: this.note().trim(),
     }
+    // The branch the receipt is for, even if the picker changes while it is sent.
+    const branchCode = this.branchCode()
     this.saving.set(true)
     try {
       await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.receive.mutate({ ...input, idempotencyKey }))
       this.queryClient.invalidate(InventoryService)
       this.notify.success('Đã ghi nhận nhập kho.')
-      await this.router.navigate(['/operations/stock'], { queryParams: { branch: this.branchCode() } })
+      await this.router.navigate(['/operations/stock'], { queryParams: { branch: branchCode } })
     } catch {
       // The error alert shows the server's answer.
     } finally {

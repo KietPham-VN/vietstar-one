@@ -87,7 +87,8 @@ import { checkDraft, type DraftLine, draftFrom, unitFor } from './recipe-draft'
                 description="Áp dụng từ lần pha tiếp theo. Nhập số thập phân bằng dấu phẩy, ví dụ 0,018 kg."
               >
                 <form novalidate (submit)="$event.preventDefault(); publish()">
-                  <div class="space-y-3 p-4">
+                  <!-- Locked while publishing, so an edit cannot be lost when the published version reloads the draft. -->
+                  <fieldset class="space-y-3 p-4" [disabled]="saving()">
                     @if (publishing.error()) {
                       <vs-error-alert [error]="publishing.error()" [overrides]="overrides" />
                     }
@@ -169,7 +170,7 @@ import { checkDraft, type DraftLine, draftFrom, unitFor } from './recipe-draft'
                     <button nz-button type="button" (click)="add()">
                       <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nguyên liệu
                     </button>
-                  </div>
+                  </fieldset>
                   <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
                     <a nz-button routerLink="/operations/recipes">Quay lại</a>
                     <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">
@@ -201,11 +202,14 @@ export class RecipeEditorPage {
   protected readonly overrides = {
     [Code.InvalidArgument]: 'Nguyên liệu không còn dùng hoặc định lượng không hợp lệ. Vui lòng kiểm tra lại.',
   }
+  protected readonly canPublish = computed(() => this.currentUser.can(P.recipesManage) && this.currentUser.can(P.ingredientsRead))
   private readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
-  private readonly ingredientList = injectQuery(() => ({ method: InventoryService.method.listIngredients, input: {} }))
+  // Only the publishing form needs the ingredient list; the current version carries its own names.
+  private readonly ingredientList = injectQuery(() =>
+    this.canPublish() ? { method: InventoryService.method.listIngredients, input: {} } : null,
+  )
   private readonly recipes = injectRecipes(computed(() => [this.variantId()]))
   protected readonly publishing = injectMutation(RecipeService.method.publishRecipe)
-  protected readonly canPublish = computed(() => this.currentUser.can(P.recipesManage))
 
   private readonly recipeState = resourceQuery(this.recipes)
   protected readonly loading = {
