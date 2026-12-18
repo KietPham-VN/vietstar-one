@@ -86,98 +86,103 @@ import { checkDraft, type DraftLine, draftFrom, unitFor } from './recipe-draft'
                 title="Ban hành phiên bản mới"
                 description="Áp dụng từ lần pha tiếp theo. Nhập số thập phân bằng dấu phẩy, ví dụ 0,018 kg."
               >
-                <form novalidate (submit)="$event.preventDefault(); publish()">
-                  <!-- Locked while publishing, so an edit cannot be lost when the published version reloads the draft. -->
-                  <fieldset class="space-y-3 p-4" [disabled]="saving()">
-                    @if (publishing.error()) {
-                      <vs-error-alert [error]="publishing.error()" [overrides]="overrides" />
-                    }
-                    @if (shown()['lines']; as linesError) {
-                      <p role="alert" class="text-body-sm text-error">{{ linesError }}</p>
-                    }
-                    @if (ingredients().length === 0) {
-                      <vs-empty-state title="Chưa có nguyên liệu nào" description="Thêm nguyên liệu tại trang Nguyên liệu trước." />
-                    }
-                    @for (line of draft(); track line.key; let i = $index) {
-                      <div class="flex flex-wrap items-start gap-3">
-                        <vs-form-field
-                          class="min-w-56 flex-1"
-                          [label]="'Nguyên liệu ' + (i + 1)"
-                          [for]="'line-ingredient-' + i"
-                          [error]="shown()['ingredient-' + i]"
-                        >
-                          <select
-                            class="vs-native-select w-full"
-                            [id]="'line-ingredient-' + i"
-                            [name]="'line-ingredient-' + i"
-                            [ngModel]="line.ingredientId"
-                            (ngModelChange)="setIngredient(i, $event)"
-                            [attr.aria-invalid]="!!shown()['ingredient-' + i]"
-                            [attr.aria-describedby]="describedBy('line-ingredient-' + i, shown()['ingredient-' + i])"
-                          >
-                            <option value="">Chọn nguyên liệu</option>
-                            @for (ingredient of ingredients(); track ingredient.id) {
-                              <option [value]="ingredient.id">{{ ingredient.name }}</option>
-                            }
-                          </select>
-                        </vs-form-field>
-                        <vs-form-field
-                          class="w-40"
-                          [label]="'Định lượng ' + (i + 1)"
-                          [for]="'line-quantity-' + i"
-                          [error]="shown()['quantity-' + i]"
-                        >
-                          <input
-                            nz-input
-                            class="text-right tabular-nums"
-                            inputmode="decimal"
-                            autocomplete="off"
-                            [id]="'line-quantity-' + i"
-                            [name]="'line-quantity-' + i"
-                            [ngModel]="line.quantity"
-                            (ngModelChange)="update(i, { quantity: $event })"
-                            [attr.aria-invalid]="!!shown()['quantity-' + i]"
-                            [attr.aria-describedby]="describedBy('line-quantity-' + i, shown()['quantity-' + i])"
-                          />
-                        </vs-form-field>
-                        <vs-form-field class="w-28" [label]="'Đơn vị ' + (i + 1)" [for]="'line-unit-' + i">
-                          <select
-                            class="vs-native-select w-full"
-                            [id]="'line-unit-' + i"
-                            [name]="'line-unit-' + i"
-                            [ngModel]="line.unit"
-                            (ngModelChange)="update(i, { unit: +$event })"
-                          >
-                            @for (unit of unitsOf(line.ingredientId); track unit) {
-                              <option [value]="unit">{{ unitLabel(unit) }}</option>
-                            }
-                          </select>
-                        </vs-form-field>
-                        @if (draft().length > 1) {
-                          <button
-                            nz-button
-                            nzType="text"
-                            type="button"
-                            class="mt-6"
-                            [attr.aria-label]="'Bỏ dòng ' + (i + 1)"
-                            (click)="remove(i)"
-                          >
-                            <svg lucideX class="size-4" aria-hidden="true"></svg>
-                          </button>
+                <!-- The ingredient list loads (and fails) here, so the current version above stays readable. -->
+                <vs-query-state [query]="ingredientList">
+                  <ng-template>
+                    <form novalidate (submit)="$event.preventDefault(); publish()">
+                      <!-- Locked while publishing, so an edit cannot be lost when the published version reloads the draft. -->
+                      <fieldset class="space-y-3 p-4" [disabled]="saving()">
+                        @if (publishing.error()) {
+                          <vs-error-alert [error]="publishing.error()" [overrides]="overrides" />
                         }
+                        @if (shown()['lines']; as linesError) {
+                          <p role="alert" class="text-body-sm text-error">{{ linesError }}</p>
+                        }
+                        @if (ingredients().length === 0) {
+                          <vs-empty-state title="Chưa có nguyên liệu nào" description="Thêm nguyên liệu tại trang Nguyên liệu trước." />
+                        }
+                        @for (line of draft(); track line.key; let i = $index) {
+                          <div class="flex flex-wrap items-start gap-3">
+                            <vs-form-field
+                              class="min-w-56 flex-1"
+                              [label]="'Nguyên liệu ' + (i + 1)"
+                              [for]="'line-ingredient-' + i"
+                              [error]="shown()['ingredient-' + i]"
+                            >
+                              <select
+                                class="vs-native-select w-full"
+                                [id]="'line-ingredient-' + i"
+                                [name]="'line-ingredient-' + i"
+                                [ngModel]="line.ingredientId"
+                                (ngModelChange)="setIngredient(i, $event)"
+                                [attr.aria-invalid]="!!shown()['ingredient-' + i]"
+                                [attr.aria-describedby]="describedBy('line-ingredient-' + i, shown()['ingredient-' + i])"
+                              >
+                                <option value="">Chọn nguyên liệu</option>
+                                @for (ingredient of ingredients(); track ingredient.id) {
+                                  <option [value]="ingredient.id">{{ ingredient.name }}</option>
+                                }
+                              </select>
+                            </vs-form-field>
+                            <vs-form-field
+                              class="w-40"
+                              [label]="'Định lượng ' + (i + 1)"
+                              [for]="'line-quantity-' + i"
+                              [error]="shown()['quantity-' + i]"
+                            >
+                              <input
+                                nz-input
+                                class="text-right tabular-nums"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                [id]="'line-quantity-' + i"
+                                [name]="'line-quantity-' + i"
+                                [ngModel]="line.quantity"
+                                (ngModelChange)="update(i, { quantity: $event })"
+                                [attr.aria-invalid]="!!shown()['quantity-' + i]"
+                                [attr.aria-describedby]="describedBy('line-quantity-' + i, shown()['quantity-' + i])"
+                              />
+                            </vs-form-field>
+                            <vs-form-field class="w-28" [label]="'Đơn vị ' + (i + 1)" [for]="'line-unit-' + i">
+                              <select
+                                class="vs-native-select w-full"
+                                [id]="'line-unit-' + i"
+                                [name]="'line-unit-' + i"
+                                [ngModel]="line.unit"
+                                (ngModelChange)="update(i, { unit: +$event })"
+                              >
+                                @for (unit of unitsOf(line.ingredientId); track unit) {
+                                  <option [value]="unit">{{ unitLabel(unit) }}</option>
+                                }
+                              </select>
+                            </vs-form-field>
+                            @if (draft().length > 1) {
+                              <button
+                                nz-button
+                                nzType="text"
+                                type="button"
+                                class="mt-6"
+                                [attr.aria-label]="'Bỏ dòng ' + (i + 1)"
+                                (click)="remove(i)"
+                              >
+                                <svg lucideX class="size-4" aria-hidden="true"></svg>
+                              </button>
+                            }
+                          </div>
+                        }
+                        <button nz-button type="button" (click)="add()">
+                          <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nguyên liệu
+                        </button>
+                      </fieldset>
+                      <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
+                        <a nz-button routerLink="/operations/recipes">Quay lại</a>
+                        <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">
+                          Ban hành phiên bản {{ (current()?.version ?? 0) + 1 }}
+                        </button>
                       </div>
-                    }
-                    <button nz-button type="button" (click)="add()">
-                      <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nguyên liệu
-                    </button>
-                  </fieldset>
-                  <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
-                    <a nz-button routerLink="/operations/recipes">Quay lại</a>
-                    <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">
-                      Ban hành phiên bản {{ (current()?.version ?? 0) + 1 }}
-                    </button>
-                  </div>
-                </form>
+                    </form>
+                  </ng-template>
+                </vs-query-state>
               </vs-panel>
             }
           </div>
@@ -205,7 +210,7 @@ export class RecipeEditorPage {
   protected readonly canPublish = computed(() => this.currentUser.can(P.recipesManage) && this.currentUser.can(P.ingredientsRead))
   private readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
   // Only the publishing form needs the ingredient list; the current version carries its own names.
-  private readonly ingredientList = injectQuery(() =>
+  protected readonly ingredientList = injectQuery(() =>
     this.canPublish() ? { method: InventoryService.method.listIngredients, input: {} } : null,
   )
   private readonly recipes = injectRecipes(computed(() => [this.variantId()]))
@@ -213,12 +218,11 @@ export class RecipeEditorPage {
 
   private readonly recipeState = resourceQuery(this.recipes)
   protected readonly loading = {
-    isPending: computed(() => this.menu.isPending() || this.ingredientList.isPending() || this.recipeState.isPending()),
-    isError: computed(() => this.menu.isError() || this.ingredientList.isError() || this.recipeState.isError()),
-    error: computed(() => this.menu.error() ?? this.ingredientList.error() ?? this.recipeState.error()),
+    isPending: computed(() => this.menu.isPending() || this.recipeState.isPending()),
+    isError: computed(() => this.menu.isError() || this.recipeState.isError()),
+    error: computed(() => this.menu.error() ?? this.recipeState.error()),
     refetch: () => {
       this.menu.refetch()
-      this.ingredientList.refetch()
       this.recipeState.refetch()
     },
   }
