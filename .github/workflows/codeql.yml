@@ -44,4 +44,4 @@ jobs:
           install_args: bun
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - name: Fail on high and critical findings
-        run: bun scripts/ci/codeql-gate.ts "$RUNNER_TEMP/codeql"
+        run: bun scripts/ci/codeql-gate.ts
