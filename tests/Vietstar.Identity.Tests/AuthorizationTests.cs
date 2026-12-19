@@ -98,6 +98,23 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
+    public async Task Audit_records_name_their_actor()
+    {
+        await using var h = await IdentityHost.StartAsync(Ct);
+        var lan = await h.UserAsync("lan.vo", cancellationToken: Ct);
+        var grant = await h.GrantAsync(lan, Permissions.AuditRead);
+
+        var forGrant = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10, ResourceId: grant), lan, Ct);
+        var granted = Assert.Single(forGrant.Rows);
+        Assert.Equal((h.Admin.Id, "Root Admin"), (granted.ActorId, granted.ActorName));
+
+        // The bootstrap is the system's work: no actor, so no name.
+        var forAdmin = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10, ResourceId: h.Admin.Id), lan, Ct);
+        var bootstrapped = Assert.Single(forAdmin.Rows, static r => r.Action == "identity.admin.bootstrapped");
+        Assert.Equal((null, null), (bootstrapped.ActorId, bootstrapped.ActorName));
+    }
+
+    [Fact]
     public async Task Idempotent_replay_revalidates_authorization()
     {
         await using var h = await IdentityHost.StartAsync(Ct);

@@ -41,6 +41,15 @@ export function grantSourceLabel(source: GrantSource) {
   }
 }
 
+/**
+ * The name shown for a role. The server names the built-in system role `Administrator` (role names are unique, case
+ * ignored, so no custom role can take that name); the staff interface shows it in Vietnamese. Other names are the
+ * names staff gave their roles and show as they are.
+ */
+export function roleNameLabel(name: string): string {
+  return name === 'Administrator' ? 'Quản trị viên' : name
+}
+
 /** The users list status filter codes in the address bar. */
 export const USER_STATUS_FILTER_KEYS = ['pending', 'active', 'disabled'] as const
 export type UserStatusFilter = (typeof USER_STATUS_FILTER_KEYS)[number]

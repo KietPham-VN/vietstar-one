@@ -29,8 +29,10 @@ public sealed record AssignmentView(
 
 public sealed record GrantView(Guid Id, Guid UserId, string Code, AccessScope Scope, DateTimeOffset GrantedAt, DateTimeOffset? ExpiresAt);
 
+/// <summary>An audit record; <c>ActorName</c> is the actor's display name, null when the system acted or the user is not found.</summary>
 public sealed record AuditView(
-    Guid Id, string Action, string ResourceType, Guid ResourceId, Guid? ActorId, Guid RequestId, Guid CorrelationId, DateTimeOffset OccurredAt);
+    Guid Id, string Action, string ResourceType, Guid ResourceId, Guid? ActorId, Guid RequestId, Guid CorrelationId, DateTimeOffset OccurredAt,
+    string? ActorName);
 
 public sealed record SessionView(
     Guid Id, string Kind, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset IdleExpiresAt, DateTimeOffset AbsoluteExpiresAt, string UserAgent);

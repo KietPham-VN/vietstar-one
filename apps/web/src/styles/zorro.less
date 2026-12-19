@@ -31,11 +31,16 @@
   // (for its own `nz-icon` spans) and the base layer makes every svg a block,
   // which pushed the label under the icon and out of the button. A button that
   // holds an icon lines its icon and label up, with the gap of `vs-button`.
+  // Its height is fixed, so the content is centred without vertical padding:
+  // NG-ZORRO keeps the bottom padding of a link button (`a[nz-button]`) but
+  // forces its top padding to 0.01px, which pushed the icon and label above
+  // the centre.
   .ant-btn:has(> svg) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
+    padding-block: 0;
   }
 
   // NG-ZORRO lightens a danger button on hover and focus from a computed palette, which no Less variable reaches:
