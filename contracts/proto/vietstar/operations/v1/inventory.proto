@@ -156,10 +156,18 @@ message GetIngredientUseResponse {
   repeated string current_recipes = 2;
 }
 
-message ListIngredientsRequest {}
+message ListIngredientsRequest {
+  // Ingredients by name, 1 to 200 a page; 0 lists every ingredient at once, for the pickers of the recipe and stock
+  // forms.
+  int32 page_size = 1;
+  // The next_page_token of the page before.
+  string page_token = 2;
+}
 
 message ListIngredientsResponse {
   repeated Ingredient ingredients = 1;
+  // Empty on the last page, and when every ingredient was listed.
+  string next_page_token = 2;
 }
 
 message ReceiveStockRequest {

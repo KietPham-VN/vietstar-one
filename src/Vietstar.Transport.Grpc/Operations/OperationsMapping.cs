@@ -193,7 +193,29 @@ internal static class OperationsMapping
         return menu;
     }
 
-    private static V1.BranchMenuModifierGroup ModifierGroup(BranchMenuModifierGroup g)
+    public static V1.BranchMenuListing Listing(BranchMenuListingView l)
+    {
+        var listing = new V1.BranchMenuListing
+        {
+            ItemId = l.ItemId.ToString(),
+            Name = l.Name,
+            CategoryName = l.CategoryName,
+            Active = l.Active,
+            SoldOut = l.SoldOut,
+        };
+        foreach (var s in l.Sizes)
+        {
+            var size = new V1.BranchMenuListingSize { VariantId = s.VariantId.ToString(), Name = s.Name, Active = s.Active, DefaultPriceVnd = s.DefaultPrice };
+            if (s.BranchPrice is { } price)
+            {
+                size.BranchPriceVnd = price;
+            }
+            listing.Sizes.Add(size);
+        }
+        return listing;
+    }
+
+    public static V1.BranchMenuModifierGroup ModifierGroup(BranchMenuModifierGroup g)
     {
         var group = new V1.BranchMenuModifierGroup { GroupId = g.GroupId.ToString(), Name = g.Name, MinSelected = g.MinSelected, MaxSelected = g.MaxSelected };
         group.Modifiers.AddRange(g.Modifiers.Select(m => new V1.BranchMenuModifier { ModifierId = m.ModifierId.ToString(), Name = m.Name, PriceVnd = m.Price, SoldOut = m.SoldOut }));

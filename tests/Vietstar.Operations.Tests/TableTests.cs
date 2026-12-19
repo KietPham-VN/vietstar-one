@@ -22,7 +22,7 @@ public sealed class TableTests
         Assert.Equal(ErrorCode.Conflict, await h.FailureAsync<TableView>(new CreateTable(a.Id, "B4")));
         await h.SendAsync<TableView>(new CreateTable(b.Id, "B4"));
 
-        Assert.Equal(["B4"], (await h.SendAsync<IReadOnlyList<TableView>>(new ListTables(a.Id))).Select(t => t.Code));
+        Assert.Equal(["B4"], (await h.SendAsync<Page<TableView>>(new ListTables(a.Id))).Rows.Select(t => t.Code));
         Assert.Equal(1, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action = 'operations.table.created' AND branch_id = $1", a.Id));
     }
 
@@ -42,7 +42,7 @@ public sealed class TableTests
 
         var inactive = await h.SendAsync<TableView>(new SetTableActive(table.Id, false, renamed.Version));
         Assert.False(inactive.Active);
-        Assert.Equal([("B5", true), ("B6", false)], (await h.SendAsync<IReadOnlyList<TableView>>(new ListTables(a.Id))).Select(t => (t.Code, t.Active)));
+        Assert.Equal([("B5", true), ("B6", false)], (await h.SendAsync<Page<TableView>>(new ListTables(a.Id))).Rows.Select(t => (t.Code, t.Active)));
         Assert.True((await h.SendAsync<TableView>(new SetTableActive(table.Id, true, inactive.Version))).Active);
         Assert.Equal(ErrorCode.NotFound, await h.FailureAsync<TableView>(new SetTableActive(Guid.NewGuid(), true, 1)));
     }
@@ -70,6 +70,6 @@ public sealed class TableTests
         await h.SendAsync<TableView>(new CreateTable(a.Id, "A1"), managerA);
         Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<TableView>(new CreateTable(b.Id, "B2"), managerA));
         Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<TableView>(new SetTableActive(atB.Id, false, atB.Version), managerA));
-        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<IReadOnlyList<TableView>>(new ListTables(b.Id), managerA));
+        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<Page<TableView>>(new ListTables(b.Id), managerA));
     }
 }

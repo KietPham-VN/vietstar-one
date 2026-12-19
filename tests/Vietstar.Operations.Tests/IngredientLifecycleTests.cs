@@ -1,3 +1,4 @@
+using Vietstar.Application;
 using Vietstar.Operations.Inventory;
 using Vietstar.Operations.Inventory.Features;
 using Vietstar.Operations.Recipes;
@@ -76,7 +77,7 @@ public sealed class IngredientLifecycleTests
             await h.FailureAsync<StockMovementView>(new ReceiveStock(demo.Branch.Id, demo.Cup.Id, 1_000, EnteredUnit.Piece, 0, h.Clock.UtcNow, null, null)));
         Assert.Equal(ErrorCode.InvalidInput,
             await h.FailureAsync<RecipeView>(new PublishRecipe(demo.Medium.Id, [new(demo.Cup.Id, 1_000, EnteredUnit.Piece)])));
-        Assert.Contains(await h.SendAsync<IReadOnlyList<IngredientView>>(new ListIngredients()), i => i.Id == demo.Cup.Id && !i.Active);
+        Assert.Contains((await h.SendAsync<Page<IngredientView>>(new ListIngredients())).Rows, i => i.Id == demo.Cup.Id && !i.Active);
 
         var active = await h.SendAsync<IngredientView>(new SetIngredientActive(demo.Cup.Id, true, inactive.Version));
         Assert.True(active.Active);

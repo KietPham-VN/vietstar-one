@@ -75,6 +75,12 @@ public sealed record BranchMenuSettingsView(
 
 public sealed record BranchListing(Guid ItemId, bool SoldOut);
 
+/// <summary>An item listed at a branch with the branch's values (PBD-01), a row of its menu settings list.</summary>
+public sealed record BranchMenuListingView(Guid ItemId, string Name, string CategoryName, bool Active, bool SoldOut, IReadOnlyList<BranchMenuListingSize> Sizes);
+
+/// <summary>A size of a listed item: its default price and the branch's own, null while the default applies (BR-POS-011).</summary>
+public sealed record BranchMenuListingSize(Guid VariantId, string Name, bool Active, long DefaultPrice, long? BranchPrice);
+
 public sealed record BranchPrice(Guid VariantId, long Price);
 
 /// <summary>A size to create: its name ("" for an item without sizes) and default price in whole VND.</summary>

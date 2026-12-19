@@ -206,7 +206,7 @@ public sealed class BranchAccessTests
         var inventory = await RoleAsync(h, "Nhân viên kho", P.BranchesRead, P.IngredientsRead, P.StockRead, P.StockReceive);
         await AssignAsync(h, keeper, inventory, AccessScope.Branch(a.Branch.Id));
 
-        var ingredients = await As<IReadOnlyList<IngredientView>>(h, keeper, new ListIngredients());
+        var ingredients = (await As<Page<IngredientView>>(h, keeper, new ListIngredients())).Rows;
         Assert.Contains(ingredients, i => i.Id == a.Beans.Id);
         await As<StockMovementView>(h, keeper, new ReceiveStock(a.Branch.Id, a.Beans.Id, 1_000, EnteredUnit.Gram, 0, h.Clock.UtcNow, null, null));
         Assert.Equal(ErrorCode.PermissionDenied, await RefusedAs(h, keeper, new CreateIngredient("Đường", BaseUnit.Gram)));

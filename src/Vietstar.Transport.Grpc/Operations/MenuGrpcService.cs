@@ -103,6 +103,50 @@ public sealed class MenuGrpcService(CallerAuthenticator auth, ISender sender) : 
         return response;
     }
 
+    public override async Task<V1.ListMenuItemsResponse> ListMenuItems(V1.ListMenuItemsRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var page = await sender.Send(new ListMenuItems(Conversions.OptionalUuid(request.CategoryId), request.ActiveOnly,
+            Conversions.PageSize(request.PageSize), request.PageToken), context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        var response = new V1.ListMenuItemsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.Items.AddRange(page.Rows.Select(Item));
+        return response;
+    }
+
+    public override async Task<V1.ListModifierGroupsResponse> ListModifierGroups(V1.ListModifierGroupsRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var page = await sender.Send(new ListModifierGroups(request.ActiveOnly, Conversions.PageSize(request.PageSize), request.PageToken),
+            context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        var response = new V1.ListModifierGroupsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.ModifierGroups.AddRange(page.Rows.Select(Group));
+        return response;
+    }
+
+    public override async Task<V1.ListBranchMenuItemsResponse> ListBranchMenuItems(V1.ListBranchMenuItemsRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var page = await sender.Send(new ListBranchMenuItems(Id(request.BranchId), Conversions.PageSize(request.PageSize), request.PageToken),
+            context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        var response = new V1.ListBranchMenuItemsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.Items.AddRange(page.Rows.Select(Listing));
+        return response;
+    }
+
+    public override async Task<V1.ListBranchModifierGroupsResponse> ListBranchModifierGroups(V1.ListBranchModifierGroupsRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var page = await sender.Send(new ListBranchModifierGroups(Id(request.BranchId), Conversions.PageSize(request.PageSize), request.PageToken),
+            context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        var response = new V1.ListBranchModifierGroupsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.ModifierGroups.AddRange(page.Rows.Select(ModifierGroup));
+        return response;
+    }
+
     public override async Task<V1.ListBranchMenuItemResponse> ListBranchMenuItem(V1.ListBranchMenuItemRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required);
