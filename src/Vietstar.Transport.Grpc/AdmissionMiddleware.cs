@@ -55,7 +55,9 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
             bodySize.MaxRequestBodySize = limit;
         }
 
-        if (!await _handlers.WaitAsync(0, context.RequestAborted).ConfigureAwait(false))
+        // Admission only tries to take a slot, never waits, and ignores the caller's cancellation: an abandoned
+        // request's handler still runs and holds its slot until it finishes (TransportLayerTests).
+        if (!await _handlers.WaitAsync(0, CancellationToken.None).ConfigureAwait(false))
         {
             await RefuseAsync(context, StatusCode.ResourceExhausted, "server busy; try again shortly", "busy").ConfigureAwait(false);
             return;
@@ -82,7 +84,7 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
                 await RefuseAsync(context, refused.StatusCode, refused.Status.Detail, refused.Trailers.GetValue(GrpcErrors.ErrorCodeTrailer) ?? "refused").ConfigureAwait(false);
                 return;
             }
-            if (!await _uploads.WaitAsync(0, context.RequestAborted).ConfigureAwait(false))
+            if (!await _uploads.WaitAsync(0, CancellationToken.None).ConfigureAwait(false))
             {
                 await RefuseAsync(context, StatusCode.ResourceExhausted, "too many uploads in progress; try again shortly", "uploads_busy").ConfigureAwait(false);
                 return;
