@@ -14,6 +14,7 @@ import {
   PRELOAD_TIMEOUT_MS,
   renderApp,
   tableByCaption,
+  texts,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 import { auditActionLabel, auditResourceTypeLabel } from './audit-labels'
@@ -63,6 +64,13 @@ function rowOf(table: HTMLTableElement, text: string): HTMLTableRowElement {
   return row
 }
 
+/** A row's cell by column: 1 action, 2 resource. */
+function cellOf(row: HTMLTableRowElement, column: number): HTMLTableCellElement {
+  const cell = row.cells.item(column)
+  if (!cell) throw new Error(`no cell ${String(column)}`)
+  return cell
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -81,11 +89,13 @@ describe('audit page', () => {
   it('shows actions and resource types in words, with the recorded values kept', async () => {
     const { table } = await backend()
     const login = rowOf(table, 'Đăng nhập thành công')
-    expect(hasText(login, 'identity.login.succeeded')).toBe(true)
-    expect(hasText(login, 'Phiên đăng nhập')).toBe(true)
+    expect(hasText(cellOf(login, 1), 'identity.login.succeeded')).toBe(true)
+    // The resource cell, on its own: the action's code must not satisfy these checks.
+    const resource = cellOf(login, 2)
+    expect(texts(resource, 'div, code').slice(0, 2)).toEqual(['Phiên đăng nhập', 'identity.session'])
     // Unknown action and type: shown as recorded.
     const unknown = rowOf(table, 'identity.future.thing')
-    expect(hasText(unknown, 'identity.future')).toBe(true)
+    expect(texts(cellOf(unknown, 2), 'code').at(0)).toBe('identity.future')
   })
 
   it('shows long identifiers short, with the full value on hover and in the copy button', async () => {

@@ -98,7 +98,8 @@ const PAGE_SIZE = 50
                   </td>
                   <td>
                     @if (resourceTypeLabel(record.resourceType); as label) {
-                      <div class="text-body-md text-foreground" [attr.title]="record.resourceType">{{ label }}</div>
+                      <div class="text-body-md text-foreground">{{ label }}</div>
+                      <code class="block font-mono text-mono-sm break-all text-muted">{{ record.resourceType }}</code>
                     } @else {
                       <code class="block font-mono text-mono-sm break-all">{{ record.resourceType }}</code>
                     }
