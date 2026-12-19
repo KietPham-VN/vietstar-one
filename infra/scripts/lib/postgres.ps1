@@ -49,7 +49,7 @@ function Save-PgDump([string] $Container, [string] $User, [string] $Password, [s
 # password passed by name. Waits until it accepts TCP connections and returns
 # the password. The caller removes the container (it carries $Label).
 function Start-DisposablePostgres([string] $Name, [string] $Label, [string] $Network, [string] $Image, [string] $Memory) {
-    $password = New-HexSecret
+    $password = New-HexSecret # NOSONAR: generated at random on this machine
     # The data directory is the image's declared volume (17 and 18 differ).
     $dataPath = Get-PostgresDataPath $Image
     $env:POSTGRES_PASSWORD = $password

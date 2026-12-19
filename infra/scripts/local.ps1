@@ -108,7 +108,7 @@ function Initialize-Secrets {
     }
 
     $secret = @{
-        postgres_password = New-HexSecret
+        postgres_password = New-HexSecret # NOSONAR: generated at random on this machine
         garage_rpc_secret = New-HexSecret
         garage_admin_token = New-HexSecret
         garage_access_key = "GK$(New-HexSecret 16)"
