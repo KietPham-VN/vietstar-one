@@ -276,6 +276,32 @@ describe('RecipeBranchPanel', () => {
     })
   })
 
+  it('does not take a version another author published meanwhile for the one named in the answer', async () => {
+    // In force before: the branch's own version 1 (withdrawn, the company's version 2 applies). This publish became
+    // version 3; another author's version 2 came in between, and the first read shows only that one.
+    const theirs: RecipeInit = { id: 'r-b2', variantId: 'v-1', branchId: 'b-1', version: 2, lines: [LINE] }
+    const mine: RecipeInit = { id: 'r-b3', variantId: 'v-1', branchId: 'b-1', version: 3, lines: [LINE] }
+    const reads = [
+      { versions: [WITHDRAWN], effective: COMPANY },
+      { versions: [theirs, WITHDRAWN], effective: theirs },
+    ]
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      publishAnswer: { recipe: mine },
+      reads: (_branch, call) => reads[call] ?? { versions: [mine, theirs, WITHDRAWN], effective: mine },
+    })
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Ban hành phiên bản riêng 2')))
+    await findBy(app, () => {
+      expect(sent['read']).toHaveLength(2)
+      expect(hasText(panel, 'Đang chờ tải phiên bản vừa ban hành')).toBe(true)
+      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 3') as HTMLButtonElement).disabled).toBe(true)
+    })
+    await click(app, byText(panel, 'button', 'Tải lại'))
+    await findBy(app, () => {
+      expect(sent['read']).toHaveLength(3)
+      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 4') as HTMLButtonElement).disabled).toBe(false)
+    })
+  })
+
   it('lets a transient failure be retried at once', async () => {
     const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
       withdrawFailures: (call) => (call === 0 ? new ConnectError('down', Code.Unavailable) : undefined),

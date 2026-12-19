@@ -54,11 +54,15 @@ export class RecipePublishWaits {
   }
 
   /**
-   * Whether `recipe` is past the wait: the version the answer named, or a newer one of the same series (`branchId`
-   * tells a branch's own version from the company's).
+   * Whether `recipe` is past the wait: the version the answer named or a newer one of its series, else (no version
+   * named) one newer than the series before the publish. `branchId` tells a branch's own version from the company's;
+   * a version published meanwhile by someone else, older than the one named, does not count.
    */
   static confirms(wait: PublishWait, recipe: Recipe | null): boolean {
-    return !!recipe && (recipe.id === wait.published?.id || newerIn(wait.series, recipe))
+    if (!recipe) return false
+    const published = wait.published
+    if (!published) return newerIn(wait.series, recipe)
+    return recipe.id === published.id || newerIn({ branchId: published.branchId, newest: published.version }, recipe)
   }
 
   set(target: string, wait: PublishWait | undefined): void {
