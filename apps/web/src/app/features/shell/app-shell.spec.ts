@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing'
 import { Router } from '@angular/router'
 import { Code, ConnectError } from '@connectrpc/connect'
+import { ProductService } from '@vietstar/api-client/catalog/products'
 import { ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
+import { RoleService } from '@vietstar/api-client/identity/roles'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { SystemService } from '@vietstar/api-client/system'
@@ -64,6 +66,29 @@ describe('AppShell navigation', () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
     expect(hasText(app.root, P.branchesManage)).toBe(true)
+  })
+
+  it.each([
+    ['/admin/users/new', P.usersRead, P.usersCreate],
+    ['/admin/roles/new', P.rolesRead, P.rolesCreate],
+    ['/admin/products/new', P.productsRead, P.productsCreate],
+  ])('refuses %s to a reader instead of opening "new" as a record', async (path, read, create) => {
+    const lookups: string[] = []
+    const app = await renderApp(path, (router) => {
+      router.service(AuthService, { getCurrentUser: () => currentUser([read]) })
+      const lookup = (id: string) => {
+        lookups.push(id)
+        return {}
+      }
+      router.service(UserService, { getUser: (req) => lookup(req.userId) })
+      router.service(RoleService, { getRole: (req) => lookup(req.roleId) })
+      router.service(ProductService, { getProduct: (req) => lookup(req.productId) })
+    })
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(hasText(app.root, create)).toBe(true)
+    expect(lookups).toEqual([])
   })
 
   it('shows the permission-denied state on a gated route', async () => {
