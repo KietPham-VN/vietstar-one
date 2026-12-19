@@ -29,7 +29,9 @@ jobs:
           version: 2026.12.0
           install_args: bun node
           cache_save: ${{ github.ref == 'refs/heads/main' }}
-      - run: bun install --frozen-lockfile
+      # --ignore-scripts: no dependency runs code at install time. The native packages
+      # (esbuild, lmdb, msgpackr-extract) come as prebuilt optional packages.
+      - run: bun install --frozen-lockfile --ignore-scripts
         working-directory: .
       - name: Format check (Oxfmt; the app, the shared packages, the root configuration and the Keycloak theme)
         run: bun run fmt:check

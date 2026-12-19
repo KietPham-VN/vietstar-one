@@ -9,7 +9,7 @@ committed). Buf generates the committed Protobuf-ES bindings consumed through
 
 ```powershell
 mise install
-bun install --frozen-lockfile
+bun install --frozen-lockfile --ignore-scripts
 task proto:generate
 task dev:server
 ```
