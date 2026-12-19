@@ -142,7 +142,9 @@ public sealed class BranchAccessTests
         // Identity and catalog permissions are Global only: a branch never receives administration.
         var admin = await RoleAsync(h, "Quản trị chi nhánh", [P.OrdersRead, Permissions.RolesAssign.Code]);
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<AssignmentView>(new AssignRole(clerk.Id.Value, admin.Id, AccessScope.Branch(a.Branch.Id), null)));
-        foreach (var code in new[] { Permissions.RolesAssign.Code, Permissions.PermissionsGrant.Code, Permissions.UsersRead.Code, "catalog.products.read" })
+        // So are the company-wide operations codes: a branch holder never appears to manage company data.
+        foreach (var code in new[] { Permissions.RolesAssign.Code, Permissions.PermissionsGrant.Code, Permissions.UsersRead.Code, "catalog.products.read" }
+            .Concat(OperationsPermissions.CompanyOnly))
         {
             Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<GrantView>(new CreatePermissionGrant(clerk.Id.Value, code, AccessScope.Branch(a.Branch.Id), null)));
         }

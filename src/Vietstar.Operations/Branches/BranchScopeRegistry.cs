@@ -5,8 +5,8 @@ namespace Vietstar.Operations.Branches;
 
 /// <summary>
 /// The registry of the Branch scope (ADR 0014, point 2): a grant may name a branch that exists and is active, and only
-/// this module's permissions. Identity and catalog permissions stay Global, so no grant at a branch can delegate
-/// administration (OQ-07). The row is read <c>FOR SHARE</c>, so a deactivation running at the same time waits for the
+/// this module's branch permissions. Identity and catalog permissions and the company-wide operations codes stay
+/// Global, so no grant at a branch can delegate administration (OQ-07) or appear to manage company data. The row is read <c>FOR SHARE</c>, so a deactivation running at the same time waits for the
 /// grant or the grant for it.
 /// </summary>
 internal sealed class BranchScopeRegistry : IScopeRegistry
@@ -16,7 +16,7 @@ internal sealed class BranchScopeRegistry : IScopeRegistry
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(permissions);
-        if (scope is not AccessScope.BranchScope branch || !permissions.All(OperationsPermissions.All.Contains))
+        if (scope is not AccessScope.BranchScope branch || !permissions.All(OperationsPermissions.Branchable))
         {
             return false;
         }

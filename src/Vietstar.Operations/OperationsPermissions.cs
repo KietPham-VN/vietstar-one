@@ -33,4 +33,16 @@ public static class OperationsPermissions
         RecipesRead, RecipesManage, StockRead, StockReceive, OrdersRead, OrdersCreate, OrdersPrepare, PaymentsCollect,
         ShiftsRead, ShiftsOpen, ReportsSales, AuditRead,
     ];
+
+    /// <summary>
+    /// The codes checked at Global only: changing company master data (BR-POS-006, permission matrix). A grant of them
+    /// at a branch would do nothing, so the branch registry refuses it (ADR 0014, implementation review).
+    /// </summary>
+    public static readonly IReadOnlySet<string> CompanyOnly = new HashSet<string>(StringComparer.Ordinal)
+    {
+        BranchesManage, MenuManage, IngredientsManage, RecipesManage,
+    };
+
+    /// <summary>Whether a grant of the code may name a branch.</summary>
+    public static bool Branchable(string code) => All.Contains(code) && !CompanyOnly.Contains(code);
 }

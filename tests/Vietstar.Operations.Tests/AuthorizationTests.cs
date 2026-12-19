@@ -87,6 +87,16 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
+    public async Task Company_only_permissions_guard_company_requests_only()
+    {
+        // The branch registry refuses these codes at a branch; that is right only while no branch request needs them.
+        await using var h = await OperationsHost.StartAsync();
+        var cases = Cases(await FixtureAsync(h), h.Clock.UtcNow);
+        Assert.All(cases.Where(c => OperationsPermissions.CompanyOnly.Contains(c.Permission)), c => Assert.IsAssignableFrom<ICompanyRequest>(c.Request));
+        Assert.All(cases.Where(c => c.Request is not ICompanyRequest), c => Assert.True(OperationsPermissions.Branchable(c.Permission), c.Permission));
+    }
+
+    [Fact]
     public async Task Every_request_is_refused_without_its_own_permission()
     {
         await using var h = await OperationsHost.StartAsync();

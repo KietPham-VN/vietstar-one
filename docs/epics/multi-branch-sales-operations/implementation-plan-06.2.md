@@ -64,9 +64,10 @@ Each is consistent with ADR 0014 and the business rules; the ADR records the fir
 8. **Deactivation counts orders that have lines.** BR-POS-009 refuses deactivation while an order is unpaid or
    unfinished. An order without lines has nothing to pay or prepare and cannot be canceled until 06.5, so it does not
    block deactivation; adding a line then checks that the branch is active.
-9. **Branch grants carry operations permissions only.** The branch registry refuses a Branch scope for a grant or
-   role that contains an identity or catalog permission. Those are checked at Global, so such a grant would do
-   nothing; refusing it keeps identity administration with the Owner and Global administrators (OQ-07) and rules out
+9. **Branch grants carry branch permissions only.** The branch registry refuses a Branch scope for a grant or
+   role that contains an identity or catalog permission, or one of the four company-wide operations codes
+   (`branches.manage`, `menu.manage`, `ingredients.manage`, `recipes.manage`). Those are checked at Global, so such a
+   grant would do nothing; refusing it keeps identity administration with the Owner and Global administrators (OQ-07) and rules out
    branch-level delegation. ADR 0014 records it in its implementation review.
 
 ## 4. Branch-scoped authorization (ADR 0014, DISC-10)
@@ -76,7 +77,7 @@ Each is consistent with ADR 0014 and the business rules; the ADR records the fir
 | `Vietstar.Database` | `IScopeRegistry` moves here; Identity accepts Global itself and asks every registered registry about any other scope |
 | `Vietstar.Identity` | `GlobalScopeOnly` is removed; `AssignRole` and `CreatePermissionGrant` consult the registries; `IAccessControl.BranchesAsync` is implemented with the existing allowed-scopes computation |
 | `Vietstar.Application` | `IAccessControl.BranchesAsync(context, permission)` returns `BranchAccess` (all branches, or a list); an empty result is `PERMISSION_DENIED`. `IStaffDirectory` |
-| `Vietstar.Operations` | `BranchScopeRegistry` accepts an existing, active branch for `operations.*` permissions only; the fourth marker and its helper; `ListBranches` filtered |
+| `Vietstar.Operations` | `BranchScopeRegistry` accepts an existing, active branch for branch permissions only (`operations.*` except the company-wide codes); the fourth marker and its helper; `ListBranches` filtered |
 | `contracts/proto` | Identity: the comment on scopes is corrected (no field changes). Operations: branch editing, deactivation, reactivation and the audit list |
 
 Warehouse and Resource scopes stay refused: no registry answers for them. A host without the Operations module

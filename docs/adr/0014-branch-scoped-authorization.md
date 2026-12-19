@@ -108,11 +108,12 @@ Building points 2, 3 and 8 settled two questions the decision left open. Neither
    `ListOperationalAudit`) or returns company data that is the same for every branch (`ListIngredients`, `GetMenu`,
    `GetRecipe`). Changing company master data stays Global. The architecture test now accepts exactly one of four
    markers; the isolation harness proves each kind at a foreign branch and at the caller's own branch.
-2. **Branch grants carry operations permissions only.** The branch registry accepts a Branch scope only when every
-   permission of the grant, or of the role being assigned, is an `operations.*` code. Identity and catalog permissions
-   are checked at Global, so a branch grant of them would do nothing except mislead the person reading the access
-   list; refusing them keeps point 7 (identity administration stays Global) visible in the data and rules out
-   branch-level delegation.
+2. **Branch grants carry branch permissions only.** The branch registry accepts a Branch scope only when every
+   permission of the grant, or of the role being assigned, is an `operations.*` code other than the four company-wide
+   ones (`branches.manage`, `menu.manage`, `ingredients.manage`, `recipes.manage`). Identity, catalog and company-wide
+   permissions are checked at Global, so a branch grant of them would do nothing except mislead the person reading the
+   access list; refusing them keeps point 7 (identity administration stays Global) visible in the data and rules out
+   branch-level delegation. A test keeps the company-wide codes on company-wide requests only.
 3. **Point 9 in detail.** Deactivation, reactivation and editing are company-wide requests under
    `operations.branches.manage`. Deactivation is refused while the branch has an open shift or an order with lines
    that is unpaid or has a line not served (BR-POS-009); an order without lines blocks nothing, so adding a line
@@ -122,6 +123,7 @@ Building points 2, 3 and 8 settled two questions the decision left open. Neither
 | Requirement | Result |
 | --- | --- |
 | Branch A cannot read or change branch B | `AuthorizationTests.Every_request_stays_inside_the_branches_of_its_grants` runs every request of the module at a foreign branch (all refused or excluded, the fixture unchanged) and at the caller's branch |
+| Company-wide codes stay company-wide | `AuthorizationTests.Company_only_permissions_guard_company_requests_only` |
 | Lists and lookups follow the grants | `BranchAccessTests`; `OperationalAuditTests.A_branch_reader_sees_its_branches_only` |
 | Branch grants never become Global | `BranchAccessTests.Company_master_data_is_read_from_an_active_branch_and_managed_globally`; company-wide requests check Global only |
 | Unknown, inactive or unauthorized branches fail closed | `BranchAccessTests.A_grant_needs_an_active_known_branch_and_an_operations_permission`; `BranchLifecycleTests` |
