@@ -238,16 +238,23 @@ export async function createActivatedUser(adminPage: Page, browser: Browser, pre
 
 /**
  * Pages a list (by name, a page at a time; the stack holds earlier runs) forward with the cursor footer in `scope`
- * until `row` is shown.
+ * until `row` is shown. A list that reloads after a change may still show its old pages, whose last "Sau" is disabled:
+ * reaching the end without the row starts again from the page then shown (a reload goes back to page 1), until the
+ * time runs out.
  */
 export async function pageTo(scope: Page | Locator, row: Locator): Promise<void> {
   const footer = scope.getByRole('navigation', { name: 'Phân trang' })
-  for (let n = 1; ; n++) {
-    await expect(footer.getByText(`Trang ${n}`, { exact: true })).toBeVisible()
-    if ((await row.count()) > 0) break
-    const next = footer.getByRole('button', { name: 'Sau' })
-    if (await next.isDisabled()) break
-    await next.click()
-  }
+  const shown = footer.getByText(/^Trang \d+$/)
+  const next = footer.getByRole('button', { name: 'Sau' })
+  await expect(async () => {
+    for (;;) {
+      await expect(shown).toBeVisible()
+      if ((await row.count()) > 0) return
+      if (await next.isDisabled()) throw new Error('the row is on none of the pages shown yet')
+      const before = await shown.textContent()
+      await next.click()
+      await expect(shown).not.toHaveText(before ?? '')
+    }
+  }).toPass({ timeout: 30_000 })
   await expect(row).toBeVisible()
 }

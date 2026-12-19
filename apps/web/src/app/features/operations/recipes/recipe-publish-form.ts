@@ -35,9 +35,12 @@ export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng
       <ng-template>
         <form novalidate (submit)="$event.preventDefault(); submit()">
           <!-- Locked while publishing, so an edit cannot be lost when the published version reloads the draft. -->
-          <fieldset class="space-y-3 p-4" [disabled]="saving()">
+          <fieldset class="space-y-3 p-4" [disabled]="locked()">
             @if (error()) {
               <vs-error-alert [error]="error()" [overrides]="overrides()" />
+            }
+            @if (awaitingRead()) {
+              <p role="status" class="text-body-sm text-muted">{{ waitingText() }}</p>
             }
             @if (shown()['lines']; as linesError) {
               <p role="alert" class="text-body-sm text-error">{{ linesError }}</p>
@@ -47,7 +50,7 @@ export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng
             }
             <vs-recipe-lines-editor
               [fieldId]="fieldId()"
-              [disabled]="saving()"
+              [disabled]="locked()"
               [(lines)]="draft"
               [ingredients]="ingredients()"
               [errors]="shown()"
@@ -88,8 +91,20 @@ export class RecipePublishForm {
 
   protected readonly draft = signal<DraftLine[]>([])
   protected readonly saving = signal(false)
-  /** Published without the version in the answer: the next one waits for a read of the recipe. */
-  protected readonly awaitingRead = signal(false)
+  /**
+   * After publishing, the read the next version waits for, so it is not published under the label of the history before:
+   * one showing the version answered (`id`), or, when the answer named none, any version other than the one before
+   * (`notId`), with the draft locked until then.
+   */
+  private readonly waitingFor = signal<{ target: string; id?: string; notId?: string } | undefined>(undefined)
+  protected readonly awaitingRead = computed(() => this.waitingFor() !== undefined)
+  /** Editing waits too when the answer named no version: the draft's baseline is not known yet. */
+  protected readonly locked = computed(() => this.saving() || (this.waitingFor()?.notId !== undefined && this.awaitingRead()))
+  protected readonly waitingText = computed(() =>
+    this.locked() && !this.saving()
+      ? 'Đang chờ tải phiên bản vừa ban hành trước khi sửa tiếp.'
+      : 'Đang chờ tải phiên bản vừa ban hành trước khi ban hành phiên bản tiếp theo.',
+  )
   protected readonly error = signal<unknown>(undefined)
   private readonly submitted = signal(false)
   private readonly checked = computed(() => checkDraft(this.draft(), this.byId()))
@@ -103,6 +118,13 @@ export class RecipePublishForm {
       const target = this.target()
       if (start === undefined) return
       untracked(() => {
+        const waiting = this.waitingFor()
+        if (waiting?.target === target) {
+          const confirmed = waiting.id === undefined ? (start?.id ?? 'none') !== waiting.notId : start?.id === waiting.id
+          // A read from before the publish changes nothing: the draft and the lock stay.
+          if (!confirmed) return
+        }
+        this.waitingFor.set(undefined)
         this.startFrom(target, start)
       })
     })
@@ -111,7 +133,6 @@ export class RecipePublishForm {
   /** Starts the draft from `recipe`, unless it already started from that version. */
   private startFrom(target: string, recipe: Recipe | null): void {
     const from = [target, recipe?.id ?? 'none', recipe?.version ?? 0].join('|')
-    this.awaitingRead.set(false)
     if (from === this.startedFrom) return
     this.startedFrom = from
     this.draft.set(draftFrom(recipe, () => this.nextKey++))
@@ -124,14 +145,16 @@ export class RecipePublishForm {
     if (Object.keys(errors).length > 0 || this.saving() || this.awaitingRead()) return
     this.saving.set(true)
     this.error.set(undefined)
+    const target = this.target()
+    const before = this.start()
     try {
       const recipe = await this.idempotency.run(fingerprintOf({ target: this.target(), lines }), (key) => this.send()(lines, key))
       // The published version is the next draft's baseline at once; its reload then changes nothing.
       if (recipe) {
-        this.startFrom(this.target(), recipe)
+        this.startFrom(target, recipe)
+        this.waitingFor.set({ target, id: recipe.id })
       } else {
-        this.startedFrom = undefined
-        this.awaitingRead.set(true)
+        this.waitingFor.set({ target, notId: before?.id ?? 'none' })
       }
       this.queryClient.invalidate(RecipeService, MenuService)
       this.notify.success(`Đã ban hành phiên bản ${recipe?.version ?? ''}.`)

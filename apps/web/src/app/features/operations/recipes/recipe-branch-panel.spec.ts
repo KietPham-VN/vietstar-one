@@ -55,6 +55,8 @@ interface Options {
   withdrawFails?: ConnectError
   /** The failure of the `call`-th withdrawal (from 0), if any, instead of `withdrawFails`. */
   withdrawFailures?: (call: number) => ConnectError | undefined
+  /** The publish answer, instead of version 3 of the own recipe. */
+  publishAnswer?: object
 }
 
 /** The confirm button of the open withdrawal dialog. */
@@ -97,7 +99,7 @@ async function branchRecipe(path: string, options: Options = {}) {
       },
       publishBranchRecipe: (request) => {
         keep('publish', request)
-        return { recipe: { ...OWN, version: 3 } }
+        return options.publishAnswer ?? { recipe: { ...OWN, version: 3 } }
       },
       withdrawBranchRecipe: (request) => {
         keep('withdraw', request)
@@ -183,6 +185,63 @@ describe('RecipeBranchPanel', () => {
     await findBy(app, () => {
       expect(sent['withdraw']).toMatchObject([{ expectedVersion: 2 }, { expectedVersion: 2 }])
       expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+  })
+
+  it('keeps the refusal and the block when the reread fails, with a retry for the read', async () => {
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      reads: (_, call) => {
+        if (call === 1) throw new ConnectError('down', Code.Internal)
+        return { versions: [OWN], effective: OWN }
+      },
+      withdrawFailures: (call) => (call === 0 ? new ConnectError('changed', Code.Aborted) : undefined),
+    })
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
+    await click(app, confirmButton())
+    await findBy(app, () => {
+      expect(sent['read']).toHaveLength(2)
+      expect(hasText(alertDialog(), 'Không tải lại được công thức tại chi nhánh.')).toBe(true)
+    })
+    // The refusal stays, and nothing is sent before a read succeeds.
+    expect(hasText(alertDialog(), 'Công thức riêng vừa được thay đổi ở nơi khác.')).toBe(true)
+    await click(app, confirmButton())
+    expect(sent['withdraw']).toHaveLength(1)
+    await click(app, byText(alertDialog(), 'button', 'Tải lại'))
+    await findBy(app, () => {
+      expect(sent['read']).toHaveLength(3)
+      expect(hasText(alertDialog(), 'Không tải lại được công thức tại chi nhánh.')).toBe(false)
+    })
+    await click(app, confirmButton())
+    await findBy(app, () => {
+      expect(sent['withdraw']).toHaveLength(2)
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+  })
+
+  it('keeps the branch publishing disabled until the branch recipe shows the version published', async () => {
+    const reload = gate()
+    const PUBLISHED: RecipeInit = { ...OWN, id: 'r-b3', version: 3 }
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      publishAnswer: { recipe: PUBLISHED },
+      reads: async (_, call) => {
+        if (call === 0) return { versions: [OWN], effective: OWN }
+        await reload.promise
+        return { versions: [PUBLISHED, OWN], effective: PUBLISHED }
+      },
+    })
+    await findBy(app, () => fieldByLabel(panel, 'Nguyên liệu 1'))
+    // The held read keeps the application busy: wait for the screen without waiting for it to settle.
+    byText(panel, 'button', 'Ban hành phiên bản riêng 3').click()
+    await vi.waitFor(() => {
+      expect(sent['publish']).toHaveLength(1)
+      // The label still comes from the history before; publishing waits for the read.
+      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 3') as HTMLButtonElement).disabled).toBe(true)
+    }, HELD_WAIT)
+    byText(panel, 'button', 'Ban hành phiên bản riêng 3').click()
+    expect(sent['publish']).toHaveLength(1)
+    reload.open()
+    await findBy(app, () => {
+      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 4') as HTMLButtonElement).disabled).toBe(false)
     })
   })
 

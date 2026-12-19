@@ -6,6 +6,7 @@ import { MenuService } from '@vietstar/api-client/operations/menu'
 import { ServiceMode } from '@vietstar/api-client/operations/orders'
 import { type RecipeSchema, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
+import { TestBed } from '@angular/core/testing'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -24,6 +25,7 @@ import {
   HELD_WAIT,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
+import { QueryClient } from '../../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -300,24 +302,28 @@ describe('RecipeEditorPage', () => {
     expect(app.root.querySelector<HTMLInputElement>('#line-quantity-0')?.value).toBe('30')
   })
 
-  it('waits for a read before the next version when the answer names no version', async () => {
-    const reload = gate()
-    const { app } = await editor('/operations/recipes/v-1', {
+  it('keeps editing and publishing locked, when the answer names no version, until a read shows a newer one', async () => {
+    const V3: RecipeInit = { id: 'r-3', variantId: 'v-1', version: 3, lines: [{ ...BEANS, quantity: { milli: 25_000n } }] }
+    // The read right after publishing still shows version 2; a later one shows version 3.
+    const { app, reads } = await editor('/operations/recipes/v-1', {
       publishAnswer: {},
-      reads: async (call) => {
-        if (call > 0) await reload.promise
-        return { versions: [V2, V1], effective: V2 }
-      },
+      reads: (call) => (call < 2 ? { versions: [V2, V1], effective: V2 } : { versions: [V3, V2, V1], effective: V3 }),
     })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
-    byText(app.root, 'button', 'Ban hành phiên bản 3').click()
-    await vi.waitFor(() => {
-      expect((byText(app.root, 'button', 'Ban hành phiên bản 3') as HTMLButtonElement).disabled).toBe(true)
-    }, HELD_WAIT)
-    reload.open()
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
     await findBy(app, () => {
-      expect((byText(app.root, 'button', 'Ban hành phiên bản 3') as HTMLButtonElement).disabled).toBe(false)
+      expect(reads).toHaveLength(2)
+      expect((byText(app.root, 'button', 'Ban hành phiên bản 3') as HTMLButtonElement).disabled).toBe(true)
+      expect(fieldByLabel(app.root, 'Định lượng 1').matches(':disabled')).toBe(true)
+      expect(hasText(app.root, 'Đang chờ tải phiên bản vừa ban hành')).toBe(true)
     })
+    TestBed.inject(QueryClient).invalidate(RecipeService)
+    await findBy(app, () => {
+      const next = byText(app.root, 'button', 'Ban hành phiên bản 4') as HTMLButtonElement
+      expect(next.disabled).toBe(false)
+      expect(fieldByLabel(app.root, 'Định lượng 1').matches(':disabled')).toBe(false)
+    })
+    expect(app.root.querySelector<HTMLInputElement>('#line-quantity-1')).toBeNull()
   })
 
   it.each([

@@ -112,7 +112,14 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
             [overrides]="withdrawOverrides"
             (confirm)="withdraw()"
             (closed)="closeConfirm()"
-          />
+          >
+            @if (rereadFailed()) {
+              <div role="alert" class="mt-3 flex flex-wrap items-center gap-2 text-body-md text-error">
+                <span>Không tải lại được công thức tại chi nhánh. Tải lại trước khi rút công thức riêng.</span>
+                <button nz-button nzSize="small" type="button" (click)="branchRecipe.refetch()">Tải lại</button>
+              </div>
+            }
+          </vs-confirm-dialog>
         }
       </div>
     </vs-panel>
@@ -186,9 +193,14 @@ export class RecipeBranchPanel {
   protected readonly confirming = signal<Withdrawal | undefined>(undefined)
   /** The read of the branch recipe a refused withdrawal (changed meanwhile) waits for before it can be confirmed again. */
   private readonly staleRead = signal<unknown>(undefined)
-  protected readonly rereading = computed(
-    () => this.staleRead() !== undefined && this.branchRecipe.data() === this.staleRead() && !this.branchRecipe.isError(),
-  )
+  /** Waiting for that read: until it succeeds (a failed one clears the data, and leaves the refusal shown) nothing is sent. */
+  private readonly awaitingReread = computed(() => {
+    if (this.staleRead() === undefined) return false
+    const data = this.branchRecipe.data()
+    return data === undefined || data === this.staleRead()
+  })
+  protected readonly rereadFailed = computed(() => this.awaitingReread() && this.branchRecipe.isError())
+  protected readonly rereading = computed(() => this.awaitingReread() && !this.branchRecipe.isError())
   protected readonly withdrawOverrides = {
     [Code.Aborted]: 'Công thức riêng vừa được thay đổi ở nơi khác. Đang tải lại công thức tại chi nhánh.',
   }
@@ -200,7 +212,8 @@ export class RecipeBranchPanel {
       const branch = this.choice().branch
       untracked(() => {
         const confirmed = this.confirming()
-        if (!confirmed || this.withdrawing.isPending()) return
+        // Not before a read has answered: a failed one has no data, which is no reason to drop the refusal shown.
+        if (!confirmed || this.withdrawing.isPending() || this.branchRecipe.data() === undefined) return
         if (own?.id !== confirmed.ownId || branch?.id !== confirmed.branchId) this.closeConfirm()
       })
     })
@@ -225,7 +238,7 @@ export class RecipeBranchPanel {
 
   protected async withdraw(): Promise<void> {
     const confirmed = this.confirming()
-    if (!confirmed || this.withdrawing.isPending() || this.rereading()) return
+    if (!confirmed || this.withdrawing.isPending() || this.awaitingReread()) return
     const input = { branchId: confirmed.branchId, subject: { subject: confirmed.subject }, expectedVersion: confirmed.expectedVersion }
     try {
       await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.withdrawing.mutate({ ...input, idempotencyKey }))
