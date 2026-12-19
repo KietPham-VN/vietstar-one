@@ -97,6 +97,21 @@ public sealed class OperationalAuditTests
     }
 
     [Fact]
+    public async Task A_page_token_carries_no_access()
+    {
+        // AC-US-POS-005-03: the caller's branches are applied to every page, whoever obtained the token.
+        await using var h = await OperationsHost.StartAsync();
+        var (a, b) = await TwoBranchesAsync(h);
+        var manager = await h.StaffAsync("manager.q1", AccessScope.Branch(a.Branch.Id), OperationsPermissions.AuditRead);
+        var first = await ListAsync(h, new ListOperationalAudit(PageSize: 1));
+        Assert.Equal(b.Branch.Id, first.Rows[0].BranchId);
+
+        var next = await ListAsync(h, new ListOperationalAudit(PageSize: 200, PageToken: first.NextPageToken!), manager);
+        Assert.NotEmpty(next.Rows);
+        Assert.All(next.Rows, r => Assert.Equal(a.Branch.Id, r.BranchId));
+    }
+
+    [Fact]
     public async Task Pages_follow_each_other_and_filters_bind_the_token()
     {
         await using var h = await OperationsHost.StartAsync();

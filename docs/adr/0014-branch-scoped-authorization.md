@@ -3,7 +3,8 @@
 **Status** Accepted, 2026-12-18. The owner approved the direction and the authorizer pattern on 2026-12-18 subject to
 a final consistency review, recorded below. Proposed during the discovery of EPIC-POS-001 (W3); settles PTD-02 and
 PTD-03. Completes what ADR 0003 left for "the branch and warehouse registries". Points 2, 3 and 8 are built in
-increment 06.2; increment 06.1 uses points 4 and 9 with Global grants only.
+increment 06.2; increment 06.1 uses points 4 and 9 with Global grants only. The implementation review of 2026-12-19
+(below) adds a fourth request kind and limits branch grants to operations permissions.
 
 ## Context
 
@@ -94,3 +95,34 @@ cover only their branch, a company-wide request is checked at Global, and identi
 | Global grants do not create unintended branch access | Section "What a Global grant means"; Branch grants never satisfy a company-wide check |
 | Branch scoping enforced on the backend | Authorizer, SQL filter and stored branch (Consequences); the client's branch is never trusted for a resource |
 | Re-checked on replay | The pipeline authorizes before returning a stored receipt (ADR 0008), so a revoked grant stops a replay |
+
+## Implementation review, increment 06.2, 2026-12-19
+
+Building points 2, 3 and 8 settled two questions the decision left open. Neither adds a parallel access system.
+
+1. **A fourth request kind: any branch.** Point 4 named three kinds. A Cashier needs the menu, a Barista the recipe of
+   the line they prepare and Inventory Staff the ingredient list, all company master data that point 4 checked at
+   Global; the owner's direction for 06.2 is that a branch employee works without unnecessary Global permissions. An
+   *any-branch* request (`IAnyBranchRequest`) passes when the caller holds the permission at Global or at least one
+   **active** branch, and then either filters its rows by those branches in SQL (`ListBranches`,
+   `ListOperationalAudit`) or returns company data that is the same for every branch (`ListIngredients`, `GetMenu`,
+   `GetRecipe`). Changing company master data stays Global. The architecture test now accepts exactly one of four
+   markers; the isolation harness proves each kind at a foreign branch and at the caller's own branch.
+2. **Branch grants carry operations permissions only.** The branch registry accepts a Branch scope only when every
+   permission of the grant, or of the role being assigned, is an `operations.*` code. Identity and catalog permissions
+   are checked at Global, so a branch grant of them would do nothing except mislead the person reading the access
+   list; refusing them keeps point 7 (identity administration stays Global) visible in the data and rules out
+   branch-level delegation.
+3. **Point 9 in detail.** Deactivation, reactivation and editing are company-wide requests under
+   `operations.branches.manage`. Deactivation is refused while the branch has an open shift or an order with lines
+   that is unpaid or has a line not served (BR-POS-009); an order without lines blocks nothing, so adding a line
+   checks the branch too. Every command that starts new work at a branch refuses an inactive branch with
+   `FAILED_PRECONDITION`; reads keep working.
+
+| Requirement | Result |
+| --- | --- |
+| Branch A cannot read or change branch B | `AuthorizationTests.Every_request_stays_inside_the_branches_of_its_grants` runs every request of the module at a foreign branch (all refused or excluded, the fixture unchanged) and at the caller's branch |
+| Lists and lookups follow the grants | `BranchAccessTests`; `OperationalAuditTests.A_branch_reader_sees_its_branches_only` |
+| Branch grants never become Global | `BranchAccessTests.Company_master_data_is_read_from_an_active_branch_and_managed_globally`; company-wide requests check Global only |
+| Unknown, inactive or unauthorized branches fail closed | `BranchAccessTests.A_grant_needs_an_active_known_branch_and_an_operations_permission`; `BranchLifecycleTests` |
+| Global grants keep their meaning | `BranchAccessTests.Global_grants_keep_their_meaning`; existing Identity and Catalog suites unchanged |
