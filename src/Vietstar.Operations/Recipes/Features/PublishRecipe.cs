@@ -89,8 +89,14 @@ internal sealed class PublishRecipeHandler(DatabaseSession session, AuditLog aud
             Quantity = line.Quantity.Value,
         }));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await audit.AppendAsync("operations.recipe.published", "operations.recipe", recipe.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.recipe.published", "operations.recipe", recipe.Id)
+        {
+            Detail = new RecipePublishedDetail(recipe.VariantId, new(recipe.Version - 1, recipe.Version), lines.Count),
+        }, cancellationToken).ConfigureAwait(false);
         return new RecipeView(recipe.Id, recipe.VariantId, recipe.Version, recipe.PublishedAt,
             [.. lines.Select(l => new RecipeLineView(l.Ingredient.Id, l.Ingredient.Name, l.Ingredient.BaseUnit, l.Quantity.Milli))]);
     }
 }
+
+/// <summary>Audit detail of a recipe version: the variant, the version before and after (0 for the first) and its lines (ADR 0015).</summary>
+public sealed record RecipePublishedDetail(Guid VariantId, Change<int> Version, int Lines) : IAuditDetail;

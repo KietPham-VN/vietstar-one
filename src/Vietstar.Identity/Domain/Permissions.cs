@@ -56,6 +56,7 @@ public static class Permissions
     public static readonly PermissionEntry OperationsShiftsRead = new("operations.shifts.read", "View shifts and the cash drawer");
     public static readonly PermissionEntry OperationsShiftsOpen = new("operations.shifts.open", "Open a shift");
     public static readonly PermissionEntry OperationsReportsSales = new("operations.reports.sales", "View sales and collection figures");
+    public static readonly PermissionEntry OperationsAuditRead = new("operations.audit.read", "View the operational audit trail");
 
     /// <summary>Every catalog permission, in declaration order (the legacy <c>PermissionEntry::ALL</c>).</summary>
     public static readonly IReadOnlyList<PermissionEntry> All =
@@ -67,6 +68,7 @@ public static class Permissions
         OperationsBranchesRead, OperationsBranchesManage, OperationsMenuRead, OperationsMenuManage, OperationsBranchMenuManage, OperationsIngredientsRead,
         OperationsIngredientsManage, OperationsRecipesRead, OperationsRecipesManage, OperationsStockRead, OperationsStockReceive, OperationsOrdersRead,
         OperationsOrdersCreate, OperationsOrdersPrepare, OperationsPaymentsCollect, OperationsShiftsRead, OperationsShiftsOpen, OperationsReportsSales,
+        OperationsAuditRead,
     ];
 
     private static readonly Dictionary<string, PermissionEntry> ByCode = All.ToDictionary(static p => p.Code, StringComparer.Ordinal);

@@ -86,7 +86,14 @@ internal sealed class AddOrderLineHandler(DatabaseSession session, AuditLog audi
         {
             await total.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        await audit.AppendAsync("operations.order_line.added", "operations.order_line", line.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.order_line.added", "operations.order_line", line.Id)
+        {
+            BranchId = order.BranchId,
+            Detail = new OrderLineAddedDetail(order.Id, line.VariantId, line.Quantity, line.UnitPrice),
+        }, cancellationToken).ConfigureAwait(false);
         return await SalesBook.ViewAsync(session, order.Id, cancellationToken).ConfigureAwait(false);
     }
 }
+
+/// <summary>Audit detail of a new order line, prices in whole VND (ADR 0015).</summary>
+public sealed record OrderLineAddedDetail(Guid OrderId, Guid VariantId, int Quantity, long UnitPrice) : IAuditDetail;

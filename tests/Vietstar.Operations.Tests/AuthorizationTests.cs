@@ -1,6 +1,7 @@
 using Mediator;
 using Vietstar.Application;
 using Vietstar.Operations.Branches;
+using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches.Features;
 using Vietstar.Operations.Inventory.Features;
 using Vietstar.Operations.Menu.Features;
@@ -45,6 +46,7 @@ public sealed class AuthorizationTests
         (P.MenuRead, new GetBranchMenu(f.Branch)),
         (P.IngredientsManage, new CreateIngredient("Đường", BaseUnit.Gram)),
         (P.IngredientsRead, new ListIngredients()),
+        (P.AuditRead, new ListOperationalAudit()),
         (P.StockReceive, new ReceiveStock(f.Branch, f.Demo.Beans.Id, 1_000, EnteredUnit.Gram, 0, now, null, null)),
         (P.StockRead, new ListStockBalances(f.Branch)),
         (P.StockRead, new ListStockMovements(f.Branch, f.Demo.Beans.Id)),

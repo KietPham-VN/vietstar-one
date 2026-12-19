@@ -1,7 +1,7 @@
 namespace Vietstar.Operations;
 
 /// <summary>
-/// The module's permission codes (increment 06.1). Each is also in the central catalog of the identity module, which is
+/// The module's permission codes (increments 06.1 and 06.2). Each is also in the central catalog of the identity module, which is
 /// what makes it grantable; a code missing there never authorizes (ADR 0012, point 6). The comment names the scope the
 /// permission is checked at.
 /// </summary>
@@ -25,11 +25,12 @@ public static class OperationsPermissions
     public const string ShiftsRead = "operations.shifts.read"; // Branch
     public const string ShiftsOpen = "operations.shifts.open"; // Branch
     public const string ReportsSales = "operations.reports.sales"; // Branch
+    public const string AuditRead = "operations.audit.read"; // Branch; records without a branch at Global
 
     public static readonly IReadOnlyList<string> All =
     [
         BranchesRead, BranchesManage, MenuRead, MenuManage, BranchMenuManage, IngredientsRead, IngredientsManage,
         RecipesRead, RecipesManage, StockRead, StockReceive, OrdersRead, OrdersCreate, OrdersPrepare, PaymentsCollect,
-        ShiftsRead, ShiftsOpen, ReportsSales,
+        ShiftsRead, ShiftsOpen, ReportsSales, AuditRead,
     ];
 }
