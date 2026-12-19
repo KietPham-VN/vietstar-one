@@ -162,10 +162,7 @@ function Wait-Realm([int] $Seconds = 180) {
 # Credentials a verification instance generates for itself (the real DEMO's
 # come from Doppler, docs/security/secrets-management.md).
 function New-StackSecrets {
-    [ordered] @{
-        keycloak_db_password = New-HexSecret # NOSONAR: generated at random on this machine
-        oidc_client_secret = New-HexSecret
-        provisioner_secret = New-HexSecret
-        data_protection_key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-    }
+    $secrets = New-HexSecretSet 'keycloak_db_password', 'oidc_client_secret', 'provisioner_secret'
+    $secrets['data_protection_key'] = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    $secrets
 }

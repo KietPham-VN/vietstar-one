@@ -107,13 +107,10 @@ function Initialize-Secrets {
         throw 'The local secrets file is missing. Recover it from protected storage before managing existing data.'
     }
 
-    $secret = @{
-        postgres_password = New-HexSecret # NOSONAR: generated at random on this machine
-        garage_rpc_secret = New-HexSecret
-        garage_admin_token = New-HexSecret
-        garage_access_key = "GK$(New-HexSecret 16)"
-        garage_secret_key = New-HexSecret
-    } | ConvertTo-Json
+    $secrets = New-HexSecretSet 'postgres_password', 'garage_rpc_secret', 'garage_admin_token'
+    $secrets['garage_access_key'] = "GK$(New-HexSecret 16)"
+    $secrets['garage_secret_key'] = New-HexSecret
+    $secret = $secrets | ConvertTo-Json
     New-PrivateFile $file ($secret + "`n")
     Write-Host 'Created local credentials in secrets.json (owner-only).'
 }

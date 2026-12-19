@@ -423,13 +423,9 @@ function Invoke-Init {
     if (-not (Test-Path -LiteralPath $secretsFile)) {
         $existing = @(Invoke-Docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix")
         if ($existing.Count) { throw "Volumes of $prefix exist but its secrets file is missing. Recover $secretsFile from protected storage." }
-        $secrets = [ordered] @{
-            postgres_password = New-HexSecret # NOSONAR: generated at random on this machine
-            garage_rpc_secret = New-HexSecret
-            garage_admin_token = New-HexSecret
-            garage_access_key = "GK$(New-HexSecret 16)"
-            garage_secret_key = New-HexSecret
-        }
+        $secrets = New-HexSecretSet 'postgres_password', 'garage_rpc_secret', 'garage_admin_token'
+        $secrets['garage_access_key'] = "GK$(New-HexSecret 16)"
+        $secrets['garage_secret_key'] = New-HexSecret
         if ($purpose -eq 'verify') { $generated = New-StackSecrets; foreach ($key in $generated.Keys) { $secrets[$key] = $generated[$key] } }
         # Never reuse development credentials, even by accident.
         foreach ($name in 'secrets.json', 'secrets.auto.tfvars.json') {

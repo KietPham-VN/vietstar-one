@@ -36,6 +36,14 @@ function New-HexSecret([int] $Bytes = 32) {
     [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes($Bytes)).ToLowerInvariant()
 }
 
+# An ordered credential set with a new random hex value for each name, in the
+# order given; callers add the entries of other shapes after it.
+function New-HexSecretSet([string[]] $Names) {
+    $set = [ordered] @{}
+    foreach ($name in $Names) { $set[$name] = New-HexSecret }
+    $set
+}
+
 function Get-FileSha256([string] $File) { (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant() }
 
 function Resolve-UserPath([string] $Value) {

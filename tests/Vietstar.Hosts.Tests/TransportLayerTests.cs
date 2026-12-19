@@ -78,7 +78,7 @@ public sealed class TransportLayerTests
         return http;
     }
 
-    private static string? GrpcStatus(HttpContext http) => http.Response.Headers["grpc-status"].FirstOrDefault();
+    private static string? GrpcStatus(HttpContext http) => http.Response.Headers.GrpcStatus.FirstOrDefault();
 
     private static AdmissionMiddleware Admission(RequestDelegate next) => new(next, NullLogger<AdmissionMiddleware>.Instance);
 
@@ -220,7 +220,7 @@ public sealed class TransportLayerTests
         var http = Request(ListUsers);
         await Admission(context =>
         {
-            context.Response.Headers["grpc-status"] = "0";
+            context.Response.Headers.GrpcStatus = "0";
             context.Response.Headers["x-answer"] = "42";
             return Task.CompletedTask;
         }).InvokeAsync(http);

@@ -127,10 +127,12 @@ public sealed class Garage
             {
                 return await attempt().ConfigureAwait(false);
             }
+#pragma warning disable CA1031 // Garage answers with assorted errors until its layout is live; the last attempt throws.
             catch (Exception)
             {
                 await Task.Delay(250).ConfigureAwait(false);
             }
+#pragma warning restore CA1031
         }
         return await attempt().ConfigureAwait(false);
     }

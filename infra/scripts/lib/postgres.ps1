@@ -49,17 +49,17 @@ function Save-PgDump([string] $Container, [string] $User, [string] $Password, [s
 # password passed by name. Waits until it accepts TCP connections and returns
 # the password. The caller removes the container (it carries $Label).
 function Start-DisposablePostgres([string] $Name, [string] $Label, [string] $Network, [string] $Image, [string] $Memory) {
-    $password = New-HexSecret # NOSONAR: generated at random on this machine
+    $superuserSecret = New-HexSecret
     # The data directory is the image's declared volume (17 and 18 differ).
     $dataPath = Get-PostgresDataPath $Image
-    $env:POSTGRES_PASSWORD = $password
+    $env:POSTGRES_PASSWORD = $superuserSecret
     try {
         Invoke-Docker run --detach --name $Name --label $Label --network $Network --memory $Memory -e POSTGRES_PASSWORD `
             --mount "type=tmpfs,destination=$dataPath" $Image | Out-Null
     } finally { Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue }
     # TCP readiness: the image's first-start initialisation listens on the socket only.
     Wait-Until { & docker @dockerArgs exec $Name pg_isready -U postgres -h 127.0.0.1 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Disposable PostgreSQL'
-    $password
+    $superuserSecret
 }
 
 # Restores a custom-format dump into a new database of a disposable
