@@ -64,7 +64,7 @@ export class SoldOutTag {
                       [nzLoading]="pending() === row.id"
                       (click)="toggle(row.id, !soldOutIds().includes(row.id))"
                     >
-                      {{ soldOutIds().includes(row.id) ? 'Có hàng lại' : 'Báo hết hàng' }}<span class="sr-only">: {{ row.name }}</span>
+                      {{ soldOutIds().includes(row.id) ? 'Có hàng lại' : 'Báo hết hàng' }}<span class="sr-only"> {{ row.name }}</span>
                     </button>
                   }
                 </div>

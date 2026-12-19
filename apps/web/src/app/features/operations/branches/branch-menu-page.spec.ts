@@ -57,13 +57,13 @@ describe('BranchMenuPage', () => {
     const app = await branchMenu(MANAGER)
     await findBy(app, () => {
       expect(rowTexts(items())).toEqual([
-        'Cà phê sữaCà phê | M | 29.000 | 32.000 Giá chi nhánh Đặt giá Cà phê sữa M | Hết hàng Có hàng lại: Cà phê sữa Ngừng bán tại chi nhánh: Cà phê sữa',
+        'Cà phê sữaCà phê | M | 29.000 | 32.000 Giá chi nhánh Đặt giá Cà phê sữa M | Hết hàng Có hàng lại Cà phê sữa Ngừng bán tại chi nhánh Cà phê sữa',
         ' | L Ngừng bán | 35.000 | 35.000 Giá mặc định Đặt giá Cà phê sữa L | ',
-        'Bạc xỉuCà phê | Một cỡ | 30.000 | 30.000 Giá mặc định Đặt giá Bạc xỉu | Ngừng bán Báo hết hàng: Bạc xỉu Ngừng bán tại chi nhánh: Bạc xỉu',
+        'Bạc xỉuCà phê | Một cỡ | 30.000 | 30.000 Giá mặc định Đặt giá Bạc xỉu | Ngừng bán Báo hết hàng Bạc xỉu Ngừng bán tại chi nhánh Bạc xỉu',
       ])
     })
     expect(rowTexts(tableByCaption(app.root, 'Tùy chọn tại chi nhánh'))).toEqual([
-      'Topping | Trân châu | 5.000 | Hết hàng Có hàng lại: Trân châu',
+      'Topping | Trân châu | 5.000 | Hết hàng Có hàng lại Trân châu',
     ])
     expect(byText(app.root, 'a', 'Về chi nhánh').getAttribute('href')).toBe('/operations/branches/Q1')
   })
@@ -108,11 +108,11 @@ describe('BranchMenuPage', () => {
       setBranchModifierSoldOut: answer('modifier', { settings: settings().settings }),
     })
     await findBy(app, () => items())
-    await click(app, byText(app.root, 'button', 'Báo hết hàng: Bạc xỉu'))
+    await click(app, byText(app.root, 'button', 'Báo hết hàng Bạc xỉu'))
     await findBy(app, () => {
       expect(hasText(app.root, 'Không thể thực hiện thao tác ở trạng thái hiện tại.')).toBe(true)
     })
-    await click(app, byText(app.root, 'button', 'Có hàng lại: Trân châu'))
+    await click(app, byText(app.root, 'button', 'Có hàng lại Trân châu'))
     await findBy(app, () => {
       expect(hasText(document.body, 'Tùy chọn đã có hàng lại.')).toBe(true)
     })
@@ -127,11 +127,11 @@ describe('BranchMenuPage', () => {
       unlistBranchMenuItem: answer('unlist', { settings: settings().settings }),
     })
     await findBy(app, () => items())
-    await click(app, byText(app.root, 'button', 'Có hàng lại: Cà phê sữa'))
+    await click(app, byText(app.root, 'button', 'Có hàng lại Cà phê sữa'))
     await findBy(app, () => {
       expect(hasText(document.body, 'Món đã có hàng lại.')).toBe(true)
     })
-    await click(app, byText(app.root, 'button', 'Ngừng bán tại chi nhánh: Cà phê sữa'))
+    await click(app, byText(app.root, 'button', 'Ngừng bán tại chi nhánh Cà phê sữa'))
     const dialog = await dialogNamed(app, 'Ngừng bán Cà phê sữa tại chi nhánh?', 'alertdialog')
     await click(app, byText(dialog, 'button', 'Ngừng bán'))
     await findBy(app, () => {

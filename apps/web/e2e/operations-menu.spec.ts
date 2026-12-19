@@ -180,20 +180,20 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
   await expect(sizeM).toContainText('Giá mặc định')
   await expect(sizeM).not.toContainText('38.000')
 
-  await page.getByRole('button', { name: `Báo hết hàng: ${ITEM}` }).click()
+  await page.getByRole('button', { name: `Báo hết hàng ${ITEM}` }).click()
   await expect(page.getByText('Đã báo hết hàng.')).toBeVisible()
   await expect(sizeM.getByText('Hết hàng', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: `Có hàng lại: ${ITEM}` }).click()
+  await page.getByRole('button', { name: `Có hàng lại ${ITEM}` }).click()
   await expect(page.getByText('Món đã có hàng lại.')).toBeVisible()
-  await expect(page.getByRole('button', { name: `Báo hết hàng: ${ITEM}` })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Báo hết hàng ${ITEM}` })).toBeVisible()
 
   const toppings = page.getByRole('table', { name: 'Tùy chọn tại chi nhánh' })
-  await page.getByRole('button', { name: `Báo hết hàng: ${PEARL}` }).click()
+  await page.getByRole('button', { name: `Báo hết hàng ${PEARL}` }).click()
   await expect(toppings.getByRole('row').filter({ hasText: PEARL })).toContainText('Hết hàng')
-  await page.getByRole('button', { name: `Có hàng lại: ${PEARL}` }).click()
-  await expect(page.getByRole('button', { name: `Báo hết hàng: ${PEARL}` })).toBeVisible()
-  await page.getByRole('button', { name: `Báo hết hàng: ${JELLY}` }).click()
-  await expect(page.getByRole('button', { name: `Có hàng lại: ${JELLY}` })).toBeVisible()
+  await page.getByRole('button', { name: `Có hàng lại ${PEARL}` }).click()
+  await expect(page.getByRole('button', { name: `Báo hết hàng ${PEARL}` })).toBeVisible()
+  await page.getByRole('button', { name: `Báo hết hàng ${JELLY}` }).click()
+  await expect(page.getByRole('button', { name: `Có hàng lại ${JELLY}` })).toBeVisible()
   await check(page, 'operations-branch-menu-sold-out')
 
   // 7. Stock for the recipes.

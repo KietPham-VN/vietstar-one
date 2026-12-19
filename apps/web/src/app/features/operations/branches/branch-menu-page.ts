@@ -190,10 +190,10 @@ export function listedRows(
                                       [nzLoading]="pending() === row.id"
                                       (click)="markSoldOut(row.id, !row.soldOut)"
                                     >
-                                      {{ row.soldOut ? 'Có hàng lại' : 'Báo hết hàng' }}<span class="sr-only">: {{ row.name }}</span>
+                                      {{ row.soldOut ? 'Có hàng lại' : 'Báo hết hàng' }}<span class="sr-only"> {{ row.name }}</span>
                                     </button>
                                     <button nz-button nzSize="small" nzDanger type="button" (click)="unlisting.open(row)">
-                                      Ngừng bán tại chi nhánh<span class="sr-only">: {{ row.name }}</span>
+                                      Ngừng bán tại chi nhánh<span class="sr-only"> {{ row.name }}</span>
                                     </button>
                                   }
                                 </div>
