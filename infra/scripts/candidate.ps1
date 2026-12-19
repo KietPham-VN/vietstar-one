@@ -307,23 +307,45 @@ function Invoke-Seed {
 function Invoke-E2eAdmin([string] $Password) {
     $output = Invoke-Admin @('bootstrap-admin', '--username', $Username, '--email', $Email, '--password-stdin') $Password -PassThru
     if (($output -join "`n") -notmatch 'already exists') { return }
+    $since = Get-CandidateClock
     try { Invoke-Admin @('recover-admin', '--username', $Username, '--confirm', '--password-stdin') $Password }
     catch {
         throw "An administrator exists but '$Username' could not be reset: $($_.Exception.Message) Use the administrator's own name as E2E_ADMIN_IDENTIFIER, or recreate the stack (remove -Confirm, then up)."
     }
-    Wait-IdentityOutbox
+    Wait-IdentityOutbox $since
+}
+
+function Invoke-CandidatePsql([string] $Sql, [hashtable] $Variables = @{}) {
+    $secrets = Read-Json $secretsFile
+    Invoke-Psql "$prefix-postgres" 'vietstar_candidate' $secrets.postgres_password 'vietstar_candidate' $Sql $Variables
+}
+
+# The database's clock, so events can be compared with the moment a recovery started.
+function Get-CandidateClock {
+    $rows = Invoke-CandidatePsql "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD`"T`"HH24:MI:SS.US`"Z`"');"
+    [string] $rows[0]
 }
 
 # recover-admin signs the account out everywhere through the outbox: the worker calls Keycloak's user logout a moment
-# later, and that call would also end a sign-in the suite made in between. So the run starts only once the worker has
-# delivered every identity event (pending or processing ones; a dead event from an earlier run does not block it).
-function Wait-IdentityOutbox([int] $TimeoutSeconds = 120) {
-    $secrets = Read-Json $secretsFile
-    $sql = "SELECT count(*) FROM outbox_events WHERE event_type LIKE 'identity.%' AND state IN ('pending', 'processing');"
+# later, and that call would also end a sign-in the suite made in between. So the run starts only once that sign-out
+# (an identity event recorded since $Since) has completed and no identity event is pending or processing. The run
+# fails if an event of this recovery is dead: a replay could then end the suite's session. Dead events from earlier
+# runs do not block it.
+function Wait-IdentityOutbox([string] $Since, [int] $TimeoutSeconds = 120) {
+    $sql = @"
+SELECT count(*) FILTER (WHERE state IN ('pending', 'processing')),
+       count(*) FILTER (WHERE state = 'dead' AND created_at >= :'since'::timestamptz),
+       count(*) FILTER (WHERE event_type = 'identity.user.sessions_revoked' AND created_at >= :'since'::timestamptz
+                          AND state IN ('completed', 'skipped'))
+FROM outbox_events WHERE event_type LIKE 'identity.%';
+"@
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ($true) {
-        $rows = Invoke-Psql "$prefix-postgres" 'vietstar_candidate' $secrets.postgres_password 'vietstar_candidate' $sql
-        if ([int] $rows[0] -eq 0) { return }
+        $unfinished, $dead, $delivered = ([string] (Invoke-CandidatePsql $sql @{ since = $Since })[0]).Split('|') | ForEach-Object { [int] $_ }
+        if ($dead -gt 0) {
+            throw "The worker could not deliver the administrator's sign-out (dead outbox event); see task candidate:logs -- -Service worker, or recreate the stack (remove -Confirm, then up)."
+        }
+        if ($unfinished -eq 0 -and $delivered -gt 0) { return }
         if ((Get-Date) -gt $deadline) {
             throw "The worker has not delivered the administrator's sign-out within $TimeoutSeconds s; see task candidate:logs -- -Service worker."
         }
