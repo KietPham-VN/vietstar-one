@@ -6,7 +6,6 @@ import { MenuService } from '@vietstar/api-client/operations/menu'
 import { ServiceMode } from '@vietstar/api-client/operations/orders'
 import { type RecipeSchema, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
-import { TestBed } from '@angular/core/testing'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -25,7 +24,6 @@ import {
   HELD_WAIT,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
-import { QueryClient } from '../../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -60,6 +58,14 @@ interface Options {
 }
 
 /** The recipe page at `path`, its backend recording what was published. */
+const V3: RecipeInit = { id: 'r-3', variantId: 'v-1', version: 3, lines: [{ ...BEANS, quantity: { milli: 25_000n } }] }
+
+/** Publishing waits for the version published: the status says so and the submit button is off. */
+function expectLocked(app: RenderedApp, locked: boolean): void {
+  expect(hasText(app.root, 'Đang chờ tải phiên bản vừa ban hành')).toBe(locked)
+  expect(app.root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(locked)
+}
+
 async function editor(path: string, options: Options = {}) {
   const published: { method: string; request: Record<string, unknown> }[] = []
   const reads: Record<string, unknown>[] = []
@@ -269,7 +275,6 @@ describe('RecipeEditorPage', () => {
 
   it('starts the next draft from the published version, and its reload keeps a draft being written', async () => {
     const reload = gate()
-    const V3: RecipeInit = { id: 'r-3', variantId: 'v-1', version: 3, lines: [{ ...BEANS, quantity: { milli: 25_000n } }] }
     const { app, published } = await editor('/operations/recipes/v-1', {
       publishAnswer: { recipe: V3 },
       reads: async (call) => {
@@ -302,9 +307,8 @@ describe('RecipeEditorPage', () => {
     expect(app.root.querySelector<HTMLInputElement>('#line-quantity-0')?.value).toBe('30')
   })
 
-  it('keeps editing and publishing locked, when the answer names no version, until a read shows a newer one', async () => {
-    const V3: RecipeInit = { id: 'r-3', variantId: 'v-1', version: 3, lines: [{ ...BEANS, quantity: { milli: 25_000n } }] }
-    // The read right after publishing still shows version 2; a later one shows version 3.
+  it('keeps editing and publishing locked, when the answer names no version, with a retry while reads show the version before', async () => {
+    // The read right after publishing still shows version 2; the one asked for again shows version 3.
     const { app, reads } = await editor('/operations/recipes/v-1', {
       publishAnswer: {},
       reads: (call) => (call < 2 ? { versions: [V2, V1], effective: V2 } : { versions: [V3, V2, V1], effective: V3 }),
@@ -313,17 +317,60 @@ describe('RecipeEditorPage', () => {
     await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
     await findBy(app, () => {
       expect(reads).toHaveLength(2)
-      expect((byText(app.root, 'button', 'Ban hành phiên bản 3') as HTMLButtonElement).disabled).toBe(true)
+      expectLocked(app, true)
       expect(fieldByLabel(app.root, 'Định lượng 1').matches(':disabled')).toBe(true)
-      expect(hasText(app.root, 'Đang chờ tải phiên bản vừa ban hành')).toBe(true)
     })
-    TestBed.inject(QueryClient).invalidate(RecipeService)
+    await click(app, byText(app.root, 'button', 'Tải lại'))
     await findBy(app, () => {
-      const next = byText(app.root, 'button', 'Ban hành phiên bản 4') as HTMLButtonElement
-      expect(next.disabled).toBe(false)
+      expect(reads).toHaveLength(3)
+      expectLocked(app, false)
+      expect((byText(app.root, 'button', 'Ban hành phiên bản 4') as HTMLButtonElement).disabled).toBe(false)
       expect(fieldByLabel(app.root, 'Định lượng 1').matches(':disabled')).toBe(false)
     })
     expect(app.root.querySelector<HTMLInputElement>('#line-quantity-1')).toBeNull()
+  })
+
+  it('takes a read without a recipe in force as no confirmation, when the answer names no version', async () => {
+    const { app, reads } = await editor('/operations/recipes/v-1', {
+      publishAnswer: {},
+      reads: (call) => [{ versions: [V2, V1], effective: V2 }, { versions: [V2, V1] }][call] ?? { versions: [V3, V2, V1], effective: V3 },
+    })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await findBy(app, () => {
+      expect(reads).toHaveLength(2)
+      expect(hasText(app.root, 'Chưa có công thức')).toBe(true)
+      expectLocked(app, true)
+    })
+    await click(app, byText(app.root, 'button', 'Tải lại'))
+    await findBy(app, () => {
+      expectLocked(app, false)
+      expect(byText(app.root, 'button', 'Ban hành phiên bản 4')).toBeTruthy()
+    })
+  })
+
+  it('keeps waiting for the published version when a failed read removes the form and the retry shows the version before', async () => {
+    const { app, reads } = await editor('/operations/recipes/v-1', {
+      publishAnswer: { recipe: V3 },
+      reads: (call) => {
+        if (call === 1) throw new ConnectError('down', Code.Internal)
+        return call < 3 ? { versions: [V2, V1], effective: V2 } : { versions: [V3, V2, V1], effective: V3 }
+      },
+    })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await click(app, await findBy(app, () => byText(app.root, 'button', 'Thử lại')))
+    await findBy(app, () => {
+      expect(reads).toHaveLength(3)
+      // Back with the version before: still waiting, the draft from the version published.
+      expectLocked(app, true)
+      expect(app.root.querySelector('#line-quantity-1')).toBeNull()
+    })
+    await click(app, byText(app.root, 'button', 'Tải lại'))
+    await findBy(app, () => {
+      expect(reads).toHaveLength(4)
+      expectLocked(app, false)
+    })
   })
 
   it.each([
