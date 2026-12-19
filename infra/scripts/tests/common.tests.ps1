@@ -10,13 +10,7 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../lib/common.ps1')
-$failures = [Collections.Generic.List[string]]::new()
-$passed = 0
-
-function Test-Case([string] $Name, [scriptblock] $Body) {
-    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
-    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
-}
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
 
 function Assert-Equal($Expected, $Actual) { if ($Expected -cne $Actual) { throw "expected '$Expected', got '$Actual'" } }
 
@@ -109,5 +103,4 @@ Test-Case 'the running PostgreSQL image is named by its tag, or by version and d
     Assert-Equal 18 (Get-PostgresMajor (Get-ContainerPostgres 'x-postgres').Image)
 }
 
-Write-Host "$passed passed, $($failures.Count) failed"
-if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }
+Complete-TestRun

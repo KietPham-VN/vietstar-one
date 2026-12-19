@@ -21,18 +21,9 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$images = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../config/images.json') -Raw | ConvertFrom-Json -AsHashtable
-$caddyImage, $bunImage = $images.caddy, $images.bun
-$tag = "vietstar-blue-green-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
-$label = "io.vietstar-one.disposable=$tag"
-$subnet = '172.31.246'
-$forwarderIp, $caddyIp = "$subnet.2", "$subnet.10"
-$publicHost = 'demo.example.ts.net'
-$work = Join-Path ([IO.Path]::GetTempPath()) $tag
-$failures = [Collections.Generic.List[string]]::new()
-$passed = 0
 . (Join-Path $PSScriptRoot 'edge-template.ps1')
+Initialize-EdgeTest 'blue-green' '172.31.246' 'demo.example.ts.net'
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
 
 # The routing helpers under test, without the rest of demo.ps1.
 $prefix = $tag
@@ -40,11 +31,6 @@ $privateDir = $work
 $dockerArgs = @()
 . (Join-Path $root 'infra/scripts/lib/private-files.ps1')
 . (Join-Path $root 'infra/scripts/demo/slots.ps1')
-
-function Test-Case([string] $Name, [scriptblock] $Body) {
-    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
-    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
-}
 
 function Assert-Equal($Actual, $Expected, [string] $What) {
     if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }
@@ -169,5 +155,4 @@ try {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "$passed passed, $($failures.Count) failed."
-if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }
+Complete-TestRun

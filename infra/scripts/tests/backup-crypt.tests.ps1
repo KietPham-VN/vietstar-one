@@ -13,13 +13,7 @@ $script = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../backup-crypt.ps1')
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar-crypt-tests-$([Guid]::NewGuid().ToString('N'))"
 $identity = Join-Path $scratch 'keys/identity.txt'
 $recipients = Join-Path $scratch 'keys/recipients.txt'
-$failures = [Collections.Generic.List[string]]::new()
-$passed = 0
-
-function Test-Case([string] $Name, [scriptblock] $Body) {
-    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
-    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
-}
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
 
 function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
 
@@ -138,5 +132,4 @@ try {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "$passed passed, $($failures.Count) failed."
-if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }
+Complete-TestRun

@@ -2,8 +2,25 @@
 # way Terraform's templatefile does, for the edge tests: -Values fills the
 # ${name} placeholders, -Slots unrolls the slots loops, -Sites the sites loop,
 # -Noindex keeps or drops the private-demo blocks. Refuses to return a file
-# with a directive left over. Dot-sourced by candidate-routing, proxy-chain and
-# blue-green tests.
+# with a directive left over. Initialize-EdgeTest sets up the disposable network
+# those tests share. Dot-sourced by candidate-routing, proxy-chain and blue-green
+# tests.
+
+# Sets the edge test's disposable network in the test's script scope: the
+# repository root, the pinned Caddy and Bun images, a unique tag and the label
+# every container and network carries (for cleanup), the /24 subnet with the
+# forwarder at .2 and Caddy at .10, the public host and a work directory.
+function Initialize-EdgeTest([string] $Name, [string] $Subnet, [string] $PublicHost) {
+    $images = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../config/images.json') -Raw | ConvertFrom-Json -AsHashtable
+    $script:root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+    $script:caddyImage, $script:bunImage = $images.caddy, $images.bun
+    $script:tag = "vietstar-$Name-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $script:label = "io.vietstar-one.disposable=$($script:tag)"
+    $script:subnet = $Subnet
+    $script:forwarderIp, $script:caddyIp = "$Subnet.2", "$Subnet.10"
+    $script:publicHost = $PublicHost
+    $script:work = Join-Path ([IO.Path]::GetTempPath()) $script:tag
+}
 
 function Expand-TemplateLoop([string] $Template, [string] $Variable, [string] $Collection, [object[]] $Items) {
     $pattern = "(?ms)^\t*%\{ for $Variable in $Collection ~\}\n(.*?)^\t*%\{ endfor ~\}\n"

@@ -48,8 +48,7 @@ $work = Join-Path $env:VIETSTAR_DEMO_STATE_DIR "rehearsal-$([Guid]::NewGuid().To
 $stopFile = Join-Path $work 'stop'
 $publicHost = ([uri] $PublicUrl).Authority
 $prefix = "vietstar-one-demo-$Instance"
-$failures = [Collections.Generic.List[string]]::new()
-$passed = 0
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
 $env:VIETSTAR_NO_AUTODEPLOY = '1'
 
 function Invoke-Demo([string] $Action, [string[]] $Arguments = @(), [string] $InputText) {
@@ -66,11 +65,6 @@ function Get-LastHistory { (Get-Content -LiteralPath (Join-Path $stateDir 'deplo
 function Get-LastReport {
     Get-ChildItem -LiteralPath (Join-Path $stateDir 'reports') -Filter '*.json' | Sort-Object LastWriteTimeUtc | Select-Object -Last 1 |
         ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json -AsHashtable }
-}
-
-function Test-Case([string] $Name, [scriptblock] $Body) {
-    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
-    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
 }
 
 function Assert-Equal($Actual, $Expected, [string] $What) {
@@ -213,5 +207,4 @@ try {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "$passed passed, $($failures.Count) failed."
-if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }
+Complete-TestRun

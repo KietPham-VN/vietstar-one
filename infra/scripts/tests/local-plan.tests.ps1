@@ -11,12 +11,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../lib/common.ps1')
 . (Join-Path $PSScriptRoot '../local/plan-safety.ps1')
 
-$failures = [Collections.Generic.List[string]]::new()
-$passed = 0
-function Test-Case([string] $Name, [scriptblock] $Body) {
-    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
-    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
-}
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
 function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
 
 $volume = @{ source = 'vietstar-one-local-postgres-data'; target = '/var/lib/postgresql/data'; type = 'volume' }
@@ -81,5 +76,4 @@ Test-Case 'a volume replacement is still refused' {
     Assert-True $refused 'accepted a volume replacement'
 }
 
-Write-Host "$passed passed, $($failures.Count) failed"
-if ($failures.Count) { exit 1 }
+Complete-TestRun
