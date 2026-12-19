@@ -69,7 +69,7 @@ dotnet_diagnostic.CA1307.severity = error
 dotnet_diagnostic.CA1309.severity = error
 dotnet_diagnostic.CA1031.severity = suggestion
 
-# Code quality, the same rules SonarQube for IDE shows (docs/development/code-quality.md): SonarAnalyzer.CSharp's
+# Code quality, the same rules SonarQube for IDE shows (docs/infrastructure/code-quality.md): SonarAnalyzer.CSharp's
 # default rules fail the build through TreatWarningsAsErrors; these add unused code and cognitive complexity.
 dotnet_diagnostic.IDE0051.severity = error
 dotnet_diagnostic.IDE0052.severity = error

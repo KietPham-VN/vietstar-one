@@ -26,6 +26,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | AWSSDK.S3 | 4.1.4.3 | Apache-2.0 | Garage, path-style | https://www.nuget.org/packages/AWSSDK.S3 |
 | Magick.NET-Q8-AnyCPU | 15.1.2 | Apache-2.0 | image decoding and JPEG renditions | https://www.nuget.org/packages/Magick.NET-Q8-AnyCPU |
 | xunit.v3 | 4.0.4 | Apache-2.0 | Microsoft Testing Platform runner | https://www.nuget.org/packages/xunit.v3 |
+| SonarAnalyzer.CSharp | 10.38.0.16364 | Sonar Source-Available License v1.0 | build-time analyzer only, never shipped; [code quality](../infrastructure/code-quality.md) | https://www.nuget.org/packages/SonarAnalyzer.CSharp |
 
 ## Identity
 
@@ -44,6 +45,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | @angular/cli, @angular/build, @angular/ssr | 22.3.1 | MIT | CLI owns the Vite dev server and esbuild build | |
 | TypeScript | 6.0.x | Apache-2.0 | **exception:** npm `latest` is 7.0.2, outside Angular 22's `>=6.0 <6.1` | https://angular.dev/reference/versions |
 | angular-eslint | 22.8.0 | MIT | flat config, template and accessibility rules | https://github.com/angular-eslint/angular-eslint |
+| eslint-plugin-sonarjs | 4.2.3 | LGPL-3.0-only | lint only, never bundled; [code quality](../infrastructure/code-quality.md) | https://www.npmjs.com/package/eslint-plugin-sonarjs |
 | ng-zorro-antd | 22.2.1 | MIT | Angular ^22, zoneless, SSR, `vi_VN` locale | https://ng.ant.design/docs/introduce/en |
 | @lucide/angular | 1.91.0 | ISC | **exception:** `lucide-angular` is deprecated and stops at Angular 21 | https://registry.npmjs.org/@lucide/angular/latest |
 | Tailwind CSS | 4.3.5 | MIT | | |
