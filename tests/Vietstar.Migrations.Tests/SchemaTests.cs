@@ -74,6 +74,33 @@ public sealed class SchemaTests
         Assert.Equal("active", await ScalarAsync<string>(database.ConnectionString, "SELECT status FROM identity_users WHERE username = 'kept.user'"));
     }
 
+    /// <summary>
+    /// Migrations are applied forward only (a release is rolled back from its backup), but each one written since the
+    /// retirement keeps a working <c>Down</c>: reverting them all to the retirement and applying them again ends at the
+    /// same schema, so a reverted development database is never left half-built.
+    /// </summary>
+    [Fact]
+    public async Task Migrations_since_the_retirement_revert_and_apply_again()
+    {
+        await using var database = await TestDatabase.CreateEmptyAsync(Ct);
+        await SchemaMigrator.MigrateAsync(database.ConnectionString, Ct);
+        const string Tables = "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'operations\\_%'";
+        var operationsTables = await ScalarAsync<long>(database.ConnectionString, Tables);
+        Assert.True(operationsTables > 10, $"only {operationsTables} operations tables");
+
+        await using (var context = new SchemaDbContext(SchemaDbContext.Options(database.ConnectionString)))
+        {
+            await context.GetService<IMigrator>().MigrateAsync(RetireMigration, cancellationToken: Ct);
+            var applied = await context.Database.GetAppliedMigrationsAsync(Ct);
+            Assert.Equal(RetireMigration, applied.Last());
+        }
+        Assert.Equal(0, await ScalarAsync<long>(database.ConnectionString, Tables));
+
+        var status = await SchemaMigrator.MigrateAsync(database.ConnectionString, Ct);
+        Assert.Empty(status.Pending);
+        Assert.Equal(operationsTables, await ScalarAsync<long>(database.ConnectionString, Tables));
+    }
+
     [Fact]
     public void Model_and_migrations_agree()
     {
