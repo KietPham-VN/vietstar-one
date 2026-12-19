@@ -77,17 +77,11 @@ function Initialize-State {
     Assert-PrivateDirectory $stateBase
     if (-not (Test-Path -LiteralPath $secretsFile)) {
         # Synthetic, generated on this machine for the candidate only.
-        Write-PrivateJson $secretsFile ([ordered] @{
-                postgres_password = New-HexSecret # NOSONAR: generated at random on this machine
-                keycloak_db_password = New-HexSecret # NOSONAR: generated at random on this machine
-                garage_rpc_secret = New-HexSecret
-                garage_admin_token = New-HexSecret
-                garage_access_key = 'GK' + (New-HexSecret 16)
-                garage_secret_key = New-HexSecret
-                oidc_client_secret = New-HexSecret
-                provisioner_secret = New-HexSecret
-                data_protection_key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-            })
+        $secrets = New-HexSecretSet 'postgres_password', 'keycloak_db_password', 'garage_rpc_secret', 'garage_admin_token'
+        $secrets['garage_access_key'] = 'GK' + (New-HexSecret 16)
+        foreach ($name in 'garage_secret_key', 'oidc_client_secret', 'provisioner_secret') { $secrets[$name] = New-HexSecret }
+        $secrets['data_protection_key'] = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+        Write-PrivateJson $secretsFile $secrets
         Write-Host "Generated synthetic candidate credentials in $secretsFile."
     } elseif (-not (Test-PrivateFile $secretsFile)) {
         throw "$secretsFile is not restricted to the current user."
