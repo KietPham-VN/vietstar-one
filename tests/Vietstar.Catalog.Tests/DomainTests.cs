@@ -181,7 +181,10 @@ public sealed class DomainTests
         Assert.True(S3Settings.ParseEndpoint("http://127.0.0.1:13900").AllowHttp);
         Assert.True(S3Settings.ParseEndpoint("http://localhost:3900").AllowHttp);
         Assert.False(S3Settings.ParseEndpoint("https://s3.example.vn").AllowHttp);
+        // S5332: endpoints the parser must refuse; nothing is contacted.
+#pragma warning disable S5332
         foreach (var bad in new[] { "http://garage:3900", "http://192.0.2.1", "ftp://127.0.0.1", "127.0.0.1:3900" })
+#pragma warning restore S5332
         {
             Assert.Throws<InvalidOperationException>(() => S3Settings.ParseEndpoint(bad));
         }

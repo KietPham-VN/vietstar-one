@@ -12,7 +12,10 @@ public sealed class RealmTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // Synthetic password "Cà phê sữa đá 2026!" (NFKC-stable).
+    // S2068: the synthetic password of a user this test creates in a throwaway Keycloak realm.
+#pragma warning disable S2068
     private const string StablePassword = "Cà phê sữa đá 2026!";
+#pragma warning restore S2068
     private const string StableHash = "$argon2id$v=19$m=19456,t=2,p=1$IveHhGq3T+m71XPeJ8p1xg$a0KY3tdYXldKrdb8JJYcP35Q84Ee6LjYJoJ2zOfxxD4";
 
     [Fact]

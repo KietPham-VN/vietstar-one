@@ -46,5 +46,6 @@ const errors = (report.problems ?? []).filter((p) => p.level === 'error')
 
 for (const problem of errors) console.error(`error: ${problem.text}`)
 console.log(`${report.projects.length} projects checked; ${findings.size} vulnerable package versions.`)
-for (const finding of [...findings].sort()) console.log(`- ${finding}`)
+// Code-unit order, as sort() without a compare function gives, independent of the locale.
+for (const finding of [...findings].sort((a, b) => (a < b ? -1 : Number(a > b)))) console.log(`- ${finding}`)
 process.exit(findings.size || errors.length ? 1 : 0)

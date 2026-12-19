@@ -113,11 +113,11 @@ describe('web-e2e.yml', () => {
   const steps = (Bun.YAML.parse(read('web-e2e.yml')) as { jobs: { 'web-e2e': { steps: (Step & { run?: string })[] } } }).jobs[
     'web-e2e'
   ].steps
-  const prepare = steps.findIndex((step) => step.run?.includes('playwright install'))
+  const prepare = steps.findIndex((step) => step.run?.includes('e2e:browsers'))
   const script = steps[prepare].run ?? ''
 
   test('the stack starts while Chromium installs, and the step waits for the install', () => {
-    const order = ['playwright install --with-deps chromium', 'install_pid=$!', 'candidate.ps1 up', 'if ! wait "$install_pid"; then']
+    const order = ['bun run --cwd apps/web e2e:browsers', 'install_pid=$!', 'candidate.ps1 up', 'if ! wait "$install_pid"; then']
     const positions = order.map((text) => script.indexOf(text))
     expect(positions).not.toContain(-1)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))

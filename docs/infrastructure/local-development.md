@@ -19,7 +19,7 @@ The repository's mise configuration pins the .NET SDK 11.0.101 (`global.json` pi
 
 ```powershell
 task setup            # first time on a machine: everything below plus prerequisites and migrations, then the full stack
-task install          # mise install, bun install --frozen-lockfile, dotnet restore --locked-mode
+task install          # mise install, bun install --frozen-lockfile --ignore-scripts, dotnet restore --locked-mode
 task infra:init
 task infra:validate
 task infra:plan

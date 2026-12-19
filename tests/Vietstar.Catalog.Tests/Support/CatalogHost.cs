@@ -26,7 +26,10 @@ namespace Vietstar.Catalog.Tests.Support;
 /// <see cref="TestSessions"/>. Module tests send messages through the container; transport tests also start the
 /// listeners on free loopback ports.
 /// </summary>
+// S3453: the private constructor is reached through the static async factory below.
+#pragma warning disable S3453
 public sealed class CatalogHost : IAsyncDisposable
+#pragma warning restore S3453
 {
     private static readonly SemaphoreSlim BuildGate = new(1, 1);
     private int _users;

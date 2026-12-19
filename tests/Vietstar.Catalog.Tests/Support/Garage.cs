@@ -105,7 +105,10 @@ public sealed class Garage
             input: $$"""{"accessKeyId":"{{accessKey}}","secretAccessKey":"{{secretKey}}","name":"catalog-tests"}""").ConfigureAwait(false);
         await DockerAsync(["exec", name, "/garage", "key", "allow", "--create-bucket", "catalog-tests"]).ConfigureAwait(false);
         var port = (await DockerAsync(["port", name, "3900/tcp"]).ConfigureAwait(false)).Trim().Split('\n')[0].Trim();
+        // S5332: the throwaway Garage container publishes plain http on a local port.
+#pragma warning disable S5332
         var garage = new Garage(new Uri($"http://{port}"), accessKey, secretKey);
+#pragma warning restore S5332
         // The S3 API answers once the layout is live.
         await RetryAsync(async () =>
         {
@@ -124,10 +127,12 @@ public sealed class Garage
             {
                 return await attempt().ConfigureAwait(false);
             }
+#pragma warning disable CA1031 // Garage answers with assorted errors until its layout is live; the last attempt throws.
             catch (Exception)
             {
                 await Task.Delay(250).ConfigureAwait(false);
             }
+#pragma warning restore CA1031
         }
         return await attempt().ConfigureAwait(false);
     }
@@ -136,11 +141,14 @@ public sealed class Garage
     {
         try
         {
+            // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
+#pragma warning disable S4036
             using var process = Process.Start(new ProcessStartInfo("docker", ["rm", "-f", "-v", name])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             });
+#pragma warning restore S4036
             process?.WaitForExit(30_000);
         }
         catch (InvalidOperationException)
@@ -152,12 +160,15 @@ public sealed class Garage
     private static async Task<string> DockerAsync(
         IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment = null, string? input = null)
     {
+        // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
+#pragma warning disable S4036
         var start = new ProcessStartInfo("docker", arguments)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             RedirectStandardInput = input is not null,
         };
+#pragma warning restore S4036
         foreach (var (key, value) in environment ?? new Dictionary<string, string>())
         {
             start.Environment[key] = value;

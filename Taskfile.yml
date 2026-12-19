@@ -36,7 +36,7 @@ tasks:
     desc: Install the pinned tools and the locked Bun and NuGet dependencies
     cmds:
       - mise install
-      - bun install --frozen-lockfile
+      - bun install --frozen-lockfile --ignore-scripts
       - dotnet restore --locked-mode Vietstar.slnx
 
   backup:keygen:
@@ -168,7 +168,7 @@ tasks:
   verify:web:
     desc: Frontend format, lint and type checks, unit tests, production SSR build with the bundle budget, and the SSR smoke test
     cmds:
-      - bun install --frozen-lockfile
+      - bun install --frozen-lockfile --ignore-scripts
       - task: lint:web
       - task: test:web
       - bun run build:web

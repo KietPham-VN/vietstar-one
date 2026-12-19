@@ -36,7 +36,7 @@ const groups = new Map<string, { size: number; where: Set<string> }>()
 for (const occurrences of seen.values()) {
   const places = new Set(occurrences.map((o) => `${o.file}:${o.line}`))
   if (places.size < 2) continue
-  const key = [...new Set(occurrences.map((o) => o.file))].sort().join(' ')
+  const key = [...new Set(occurrences.map((o) => o.file))].sort((a, b) => (a < b ? -1 : Number(a > b))).join(' ')
   const group = groups.get(key) ?? { size: WINDOW - 1, where: new Set<string>() }
   group.size++
   for (const p of places) group.where.add(p)

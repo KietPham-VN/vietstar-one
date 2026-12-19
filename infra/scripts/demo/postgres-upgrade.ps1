@@ -92,7 +92,7 @@ function Invoke-PostgresUpgrade {
         foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
         Wait-Healthy @($containers.Values) 300
         $phase = 'done'
-        Add-History $image 'postgres-upgrade' $backup @{ postgres_from = $running; postgres_to = $helperImage }
+        Add-DemoHistory $image 'postgres-upgrade' $backup @{ postgres_from = $running; postgres_to = $helperImage }
         Write-Host "PostgreSQL $to runs $prefix with the data of $backup. The PostgreSQL $from data stays untouched in $prefix-postgres-data."
         Invoke-Smoke
     } catch {
@@ -119,7 +119,7 @@ The upgrade failed after PostgreSQL $to started ($phase). The application stays 
 # and are not carried back.
 function Invoke-PostgresRollback {
     Assert-Initialized
-    $upgrade = @(Get-History | Where-Object { $_['action'] -in @('postgres-upgrade', 'postgres-rollback') }) | Select-Object -Last 1
+    $upgrade = @(Get-DemoHistory | Where-Object { $_['action'] -in @('postgres-upgrade', 'postgres-rollback') }) | Select-Object -Last 1
     $previous = if ($upgrade -and $upgrade['action'] -eq 'postgres-upgrade') { $upgrade['postgres_from'] } else { $null }
     if (-not $previous) { throw 'The last PostgreSQL change of this instance is not an upgrade: there is nothing to return to.' }
     if (-not $ConfirmUpgrade) {
@@ -135,7 +135,7 @@ function Invoke-PostgresRollback {
     if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the previous database; the application stays stopped." }
     foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
     Wait-Healthy @($containers.Values) 300
-    Add-History $image 'postgres-rollback' $null @{ postgres_from = $upgrade['postgres_to']; postgres_to = $previous }
+    Add-DemoHistory $image 'postgres-rollback' $null @{ postgres_from = $upgrade['postgres_to']; postgres_to = $previous }
     Write-Host "PostgreSQL $previous runs $prefix again. Deploys keep it until task demo:postgres-upgrade succeeds."
     Invoke-Smoke
 }

@@ -49,8 +49,8 @@ export function loginUrl() {
 const jar = join(projectDir, 'dist_keycloak', `vietstar-keycloak-theme-${version}.jar`)
 
 const docker = (args, options = {}) =>
-  execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options }).trim()
-const containerExists = () => spawnSync('docker', ['container', 'inspect', CONTAINER], { stdio: 'ignore' }).status === 0
+  execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options }).trim() // NOSONAR: the developer's docker from PATH, as every task runs it
+const containerExists = () => spawnSync('docker', ['container', 'inspect', CONTAINER], { stdio: 'ignore' }).status === 0 // NOSONAR: the developer's docker from PATH, as every task runs it
 const secret = () => randomBytes(18).toString('base64url')
 
 export function readCredentials() {
@@ -156,7 +156,7 @@ function buildOptimizedImage() {
     ].join('\n'),
   )
   writeFileSync(join(context, 'vietstar-keycloak-theme.jar'), readFileSync(jar))
-  execFileSync('docker', ['build', '--quiet', '--tag', OPTIMIZED_IMAGE, context], { stdio: 'inherit' })
+  execFileSync('docker', ['build', '--quiet', '--tag', OPTIMIZED_IMAGE, context], { stdio: 'inherit' }) // NOSONAR: the developer's docker from PATH, as every task runs it
 }
 
 async function start(optimized) {
@@ -229,7 +229,8 @@ function stop() {
   } else {
     console.log(`No ${CONTAINER} container.`)
   }
-  if (spawnSync('docker', ['image', 'inspect', OPTIMIZED_IMAGE], { stdio: 'ignore' }).status === 0) {
+  const imageExists = spawnSync('docker', ['image', 'inspect', OPTIMIZED_IMAGE], { stdio: 'ignore' }).status === 0 // NOSONAR: the developer's docker from PATH, as every task runs it
+  if (imageExists) {
     docker(['image', 'rm', OPTIMIZED_IMAGE])
     console.log(`Removed image ${OPTIMIZED_IMAGE}.`)
   }

@@ -20,14 +20,17 @@ function Test-Case([string] $Name, [scriptblock] $Body) {
 
 function Assert-Equal($Expected, $Actual) { if ($Expected -cne $Actual) { throw "expected '$Expected', got '$Actual'" } }
 
+# Synthetic passwords, kept out of the URL literals so that no URL in the code carries a credential.
 Test-Case 'user-info is percent-encoded' {
-    Assert-Equal 'postgresql://vietstar%20demo:a%20b%2Bc%2Fd%40e%3Af%25g%3Fh%23i@vietstar-one-demo-test-postgres:5432/vietstar_demo' `
+    $encoded = 'a%20b%2Bc%2Fd%40e%3Af%25g%3Fh%23i'
+    Assert-Equal "postgresql://vietstar%20demo:$encoded@vietstar-one-demo-test-postgres:5432/vietstar_demo" `
     (New-PostgresUrl 'vietstar demo' 'a b+c/d@e:f%g?h#i' 'vietstar-one-demo-test-postgres' 'vietstar_demo')
 }
 
 Test-Case 'generated hex passwords give the same URL as before' {
-    Assert-Equal 'postgresql://vietstar_demo:0f3c9a1b2d4e5f60718293a4b5c6d7e8@vietstar-one-demo-test-postgres:5432/vietstar_demo' `
-    (New-PostgresUrl 'vietstar_demo' '0f3c9a1b2d4e5f60718293a4b5c6d7e8' 'vietstar-one-demo-test-postgres' 'vietstar_demo')
+    $hex = '0f3c9a1b2d4e5f60718293a4b5c6d7e8'
+    Assert-Equal "postgresql://vietstar_demo:$hex@vietstar-one-demo-test-postgres:5432/vietstar_demo" `
+    (New-PostgresUrl 'vietstar_demo' $hex 'vietstar-one-demo-test-postgres' 'vietstar_demo')
 }
 
 Test-Case 'image pins load from infra/config/images.json' {

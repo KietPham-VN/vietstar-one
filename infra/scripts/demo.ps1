@@ -392,7 +392,7 @@ function Initialize-Garage($State, [string] $Container) {
     finally { Remove-Item Env:VIETSTAR_GARAGE_ACCESS_KEY, Env:VIETSTAR_GARAGE_SECRET_KEY -ErrorAction SilentlyContinue }
 }
 
-function Add-History([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra = @{}) {
+function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra = @{}) {
     $id = Invoke-Docker image inspect --format '{{.Id}}' $Reference
     $revision = Invoke-Docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' $Reference
     $entry = [ordered] @{ at = [DateTime]::UtcNow.ToString('o'); action = $Kind; image = $Reference; imageId = $id; revision = $revision; backup = $Backup }
@@ -402,7 +402,7 @@ function Add-History([string] $Reference, [string] $Kind, [string] $Backup, [has
 }
 
 # Emits the entries one by one (oldest first); wrap calls in @() for an array.
-function Get-History {
+function Get-DemoHistory {
     if (-not (Test-Path -LiteralPath $historyFile)) { return }
     Get-Content -LiteralPath $historyFile | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }
 }
@@ -423,13 +423,9 @@ function Invoke-Init {
     if (-not (Test-Path -LiteralPath $secretsFile)) {
         $existing = @(Invoke-Docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix")
         if ($existing.Count) { throw "Volumes of $prefix exist but its secrets file is missing. Recover $secretsFile from protected storage." }
-        $secrets = [ordered] @{
-            postgres_password = New-HexSecret
-            garage_rpc_secret = New-HexSecret
-            garage_admin_token = New-HexSecret
-            garage_access_key = "GK$(New-HexSecret 16)"
-            garage_secret_key = New-HexSecret
-        }
+        $secrets = New-HexSecretSet 'postgres_password', 'garage_rpc_secret', 'garage_admin_token'
+        $secrets['garage_access_key'] = "GK$(New-HexSecret 16)"
+        $secrets['garage_secret_key'] = New-HexSecret
         if ($purpose -eq 'verify') { $generated = New-StackSecrets; foreach ($key in $generated.Keys) { $secrets[$key] = $generated[$key] } }
         # Never reuse development credentials, even by accident.
         foreach ($name in 'secrets.json', 'secrets.auto.tfvars.json') {
@@ -489,7 +485,7 @@ function Save-Release([string] $Release, $Images) {
 }
 
 function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string] $Backup, [hashtable] $Extra = @{}) {
-    Add-History $Images.backend $Kind $Backup (@{ release = $Release; images = $Images } + $Extra)
+    Add-DemoHistory $Images.backend $Kind $Backup (@{ release = $Release; images = $Images } + $Extra)
 }
 
 # A new instance (or one without a running stack): storage first, so the
@@ -626,8 +622,8 @@ function Invoke-MigrateStatus {
     if (-not (Test-Admin $state $reference @('migrate-status'))) { throw "The database does not match $reference's migrations." }
 }
 
-function Invoke-History {
-    foreach ($entry in @(Get-History)) {
+function Show-DemoHistory {
+    foreach ($entry in @(Get-DemoHistory)) {
         Write-Host ('{0}  {1,-17} {2}  revision {3}' -f $entry.at, $entry.action, ($entry['release'] ?? $entry.image), $entry.revision)
     }
 }
@@ -748,7 +744,7 @@ switch ($Action) {
     'deploy' { Invoke-Deploy }
     'rollback' { Invoke-Rollback }
     'cleanup' { Invoke-SlotCleanup }
-    'history' { Invoke-History }
+    'history' { Show-DemoHistory }
     'backup' { $null = Invoke-Backup -Label 'manual' }
     'restore' { Invoke-Restore }
     'restore-verify' { Invoke-RestoreVerify }

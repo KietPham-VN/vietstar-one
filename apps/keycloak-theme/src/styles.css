@@ -803,9 +803,9 @@ body {
   font-size: var(--text-mono-sm);
 }
 
+/* The terms flow with the page rather than in a scroll box: keyboard users scroll the page as usual,
+   and no focusable non-interactive element is needed. */
 .vs-terms {
-  max-height: 320px;
-  overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 12px;

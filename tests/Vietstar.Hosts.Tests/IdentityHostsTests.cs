@@ -16,8 +16,11 @@ namespace Vietstar.Hosts.Tests;
 [Collection("environment")]
 public sealed class IdentityHostsTests
 {
-    private static readonly DatabaseOptions Database = new() { Url = "postgres://nobody:unused@127.0.0.1:1/none" };
+    private static readonly DatabaseOptions Database = new() { Url = "postgres://nobody@127.0.0.1:1/none" };
 
+    // S5332: plain http is the subject here: the Keycloak container alias the back channel may use, and the URLs the
+    // validation must refuse. Nothing is contacted.
+#pragma warning disable S5332
     private static readonly KeycloakProvisioningOptions Keycloak = new()
     {
         Authority = new Uri("https://vietstar.test/auth/realms/vietstar"),
@@ -105,6 +108,7 @@ public sealed class IdentityHostsTests
         Assert.Throws<InvalidOperationException>(() => (oidc with { MetadataUrl = new Uri("http://keycloak.example.vn/.well-known/openid-configuration") }).Validate(production: true));
     }
 
+#pragma warning restore S5332
     private static WorkerSettings Worker(KeycloakProvisioningOptions? keycloak) =>
         new(Database, new OutboxWorkerOptions(), TimeSpan.FromMinutes(5), TimeSpan.FromHours(168), keycloak);
 

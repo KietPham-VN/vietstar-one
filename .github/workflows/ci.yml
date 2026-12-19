@@ -174,7 +174,9 @@ jobs:
           version: 2026.12.0
           install_args: bun buf
           cache_save: ${{ github.ref == 'refs/heads/main' }}
-      - run: bun install --frozen-lockfile # protoc-gen-es
+      # --ignore-scripts: no dependency runs code at install time. The native packages
+      # (esbuild, lmdb, msgpackr-extract) come as prebuilt optional packages.
+      - run: bun install --frozen-lockfile --ignore-scripts # protoc-gen-es
       - run: buf lint
       - run: buf build
       - run: buf generate

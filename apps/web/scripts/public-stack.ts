@@ -98,7 +98,12 @@ export async function startFrontProxy(port: number, site: string, api: string): 
     // Only the path and query come from the request: an absolute request target (`http://elsewhere/`) or `//host`
     // stays on the chosen upstream instead of replacing its host.
     const path = req.url?.startsWith('/') ? req.url : '/'
-    const target = new URL(`${path.startsWith('/vietstar.') ? apiOrigin : siteOrigin}${path}`)
+    const origin = path.startsWith('/vietstar.') ? apiOrigin : siteOrigin
+    const target = new URL(`${origin}${path}`)
+    if (target.origin !== origin) {
+      res.writeHead(400).end()
+      return
+    }
     const upstream = request(target, { method: req.method, headers: { ...req.headers, host: target.host } }, (response) => {
       res.writeHead(response.statusCode ?? 502, response.headers)
       response.pipe(res)

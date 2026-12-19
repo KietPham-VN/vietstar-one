@@ -29,11 +29,11 @@ bun --no-env-file -e '
 unset VIETSTAR_GARAGE_ACCESS_KEY VIETSTAR_GARAGE_SECRET_KEY credentials
 backups="$RUNNER_TEMP/backups"
 task db:backup -- -Path "$backups/ci.dump"
-test "$(stat -c %a "$backups/ci.dump")" = 600
+[[ "$(stat -c %a "$backups/ci.dump")" == 600 ]]
 task db:restore:verify -- -Path "$backups/ci.dump"
 task infra:garage:backup -- -Path "$backups/garage"
-test "$(stat -c %a "$backups/garage/meta.tar")" = 600
+[[ "$(stat -c %a "$backups/garage/meta.tar")" == 600 ]]
 task infra:garage:restore:verify -- -Path "$backups/garage"
-test -z "$(docker ps --all --quiet --filter name=vietstar-restore)"
-test -z "$(docker volume ls --quiet --filter name=vietstar-restore)"
+[[ -z "$(docker ps --all --quiet --filter name=vietstar-restore)" ]]
+[[ -z "$(docker volume ls --quiet --filter name=vietstar-restore)" ]]
 rm -rf "$backups"
