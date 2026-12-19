@@ -100,8 +100,9 @@ if (import.meta.main) {
       coverage: measure(list, 'new_coverage'),
       linesToCover,
       duplication: measure(list, 'new_duplicated_lines_density') ?? 0,
-      issues: issues.paging?.total ?? issues.total,
-      hotspots: hotspots.paging.total,
+      // Counts from the API pass through Number before they reach the log (Sonar S5145).
+      issues: Number(issues.paging?.total ?? issues.total),
+      hotspots: Number(hotspots.paging.total),
     },
     // Only a number from the environment reaches the log (Sonar S5145, log injection).
     pullRequest ? `pull request ${Number(pullRequest)}` : 'this branch',
