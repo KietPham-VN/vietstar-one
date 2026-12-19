@@ -14,10 +14,13 @@ message AuditRecord {
   string action = 2;
   string resource_type = 3;
   string resource_id = 4;
+  // Empty when the system acted.
   string actor_id = 5;
   string request_id = 6;
   string correlation_id = 7;
   google.protobuf.Timestamp occurred_at = 8;
+  // The actor's display name; empty when the system acted or the user is not found.
+  string actor_name = 9;
 }
 
 message ListAuditRecordsRequest {

@@ -80,12 +80,13 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
         var size = query.Size;
         var after = query.After;
         await using var command = session.Sql("""
-            SELECT id, action, resource_type, resource_id, actor_id, request_id, correlation_id, occurred_at
-            FROM audit_records
-            WHERE resource_type LIKE 'identity.%'
-              AND ($1::uuid IS NULL OR resource_id = $1)
-              AND ($2::timestamptz IS NULL OR (occurred_at, id) < ($2, $3))
-            ORDER BY occurred_at DESC, id DESC LIMIT $4
+            SELECT a.id, a.action, a.resource_type, a.resource_id, a.actor_id, a.request_id, a.correlation_id, a.occurred_at, u.display_name
+            FROM audit_records a
+            LEFT JOIN identity_users u ON u.id = a.actor_id
+            WHERE a.resource_type LIKE 'identity.%'
+              AND ($1::uuid IS NULL OR a.resource_id = $1)
+              AND ($2::timestamptz IS NULL OR (a.occurred_at, a.id) < ($2, $3))
+            ORDER BY a.occurred_at DESC, a.id DESC LIMIT $4
             """)
             .With(query.ResourceId, NpgsqlDbType.Uuid).With(after?.At, NpgsqlDbType.TimestampTz).With(after?.Id, NpgsqlDbType.Uuid)
             .With(size.FetchLimit);
@@ -96,7 +97,7 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
             {
                 rows.Add(new AuditView(
                     reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3), IdentityAccess.NullableGuid(reader, 4),
-                    reader.GetGuid(5), reader.GetGuid(6), reader.GetFieldValue<DateTimeOffset>(7)));
+                    reader.GetGuid(5), reader.GetGuid(6), reader.GetFieldValue<DateTimeOffset>(7), reader.IsDBNull(8) ? null : reader.GetString(8)));
             }
         }
         string? next = null;

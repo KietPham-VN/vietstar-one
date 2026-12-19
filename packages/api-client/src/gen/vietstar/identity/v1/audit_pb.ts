@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/identity/v1/audit.proto.
  */
 export const file_vietstar_identity_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("CiB2aWV0c3Rhci9pZGVudGl0eS92MS9hdWRpdC5wcm90bxIUdmlldHN0YXIuaWRlbnRpdHkudjEixAEKC0F1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEg4KBmFjdGlvbhgCIAEoCRIVCg1yZXNvdXJjZV90eXBlGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCGFjdG9yX2lkGAUgASgJEhIKCnJlcXVlc3RfaWQYBiABKAkSFgoOY29ycmVsYXRpb25faWQYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlUKF0xpc3RBdWRpdFJlY29yZHNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEhMKC3Jlc291cmNlX2lkGAMgASgJImcKGExpc3RBdWRpdFJlY29yZHNSZXNwb25zZRIyCgdyZWNvcmRzGAEgAygLMiEudmlldHN0YXIuaWRlbnRpdHkudjEuQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJMoEBCgxBdWRpdFNlcnZpY2UScQoQTGlzdEF1ZGl0UmVjb3JkcxItLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxpc3RBdWRpdFJlY29yZHNSZXF1ZXN0Gi4udmlldHN0YXIuaWRlbnRpdHkudjEuTGlzdEF1ZGl0UmVjb3Jkc1Jlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("CiB2aWV0c3Rhci9pZGVudGl0eS92MS9hdWRpdC5wcm90bxIUdmlldHN0YXIuaWRlbnRpdHkudjEi2AEKC0F1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEg4KBmFjdGlvbhgCIAEoCRIVCg1yZXNvdXJjZV90eXBlGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCGFjdG9yX2lkGAUgASgJEhIKCnJlcXVlc3RfaWQYBiABKAkSFgoOY29ycmVsYXRpb25faWQYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmFjdG9yX25hbWUYCSABKAkiVQoXTGlzdEF1ZGl0UmVjb3Jkc1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSEwoLcmVzb3VyY2VfaWQYAyABKAkiZwoYTGlzdEF1ZGl0UmVjb3Jkc1Jlc3BvbnNlEjIKB3JlY29yZHMYASADKAsyIS52aWV0c3Rhci5pZGVudGl0eS52MS5BdWRpdFJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkygQEKDEF1ZGl0U2VydmljZRJxChBMaXN0QXVkaXRSZWNvcmRzEi0udmlldHN0YXIuaWRlbnRpdHkudjEuTGlzdEF1ZGl0UmVjb3Jkc1JlcXVlc3QaLi52aWV0c3Rhci5pZGVudGl0eS52MS5MaXN0QXVkaXRSZWNvcmRzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message vietstar.identity.v1.AuditRecord
@@ -39,6 +39,8 @@ export type AuditRecord = Message<"vietstar.identity.v1.AuditRecord"> & {
   resourceId: string;
 
   /**
+   * Empty when the system acted.
+   *
    * @generated from field: string actor_id = 5;
    */
   actorId: string;
@@ -57,6 +59,13 @@ export type AuditRecord = Message<"vietstar.identity.v1.AuditRecord"> & {
    * @generated from field: google.protobuf.Timestamp occurred_at = 8;
    */
   occurredAt?: Timestamp | undefined;
+
+  /**
+   * The actor's display name; empty when the system acted or the user is not found.
+   *
+   * @generated from field: string actor_name = 9;
+   */
+  actorName: string;
 };
 
 /**
