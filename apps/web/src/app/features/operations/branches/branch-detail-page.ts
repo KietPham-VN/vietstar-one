@@ -125,7 +125,7 @@ interface ItemRow {
                                 @if (row.missing; as missing) {
                                   <span class="text-body-sm text-muted">
                                     {{ missing.name ? 'Cỡ ' + missing.name : 'Món' }} chưa có công thức.
-                                    <a class="text-primary hover:underline" [routerLink]="['/operations/recipes', missing.variantId]"
+                                    <a class="text-primary underline" [routerLink]="['/operations/recipes', missing.variantId]"
                                       >Ban hành công thức</a
                                     >
                                   </span>

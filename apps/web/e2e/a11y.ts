@@ -27,6 +27,8 @@ export async function settle(page: Page) {
   // The Angular app's loading markup (shared/ui/states.ts, the public catalog's
   // placeholders); the React selectors it replaced matched nothing (audit WEB-03).
   await expect(page.locator(LOADING)).toHaveCount(0)
+  // A message on its way out is no longer content; its fading text would be measured mid-fade.
+  await expect(page.locator('.ant-message-move-up-leave')).toHaveCount(0)
   await page.evaluate(async () => {
     const images = [...document.images].filter((image) => image.loading !== 'lazy' && !image.complete)
     await Promise.all(images.map((image) => image.decode().catch(() => undefined)))

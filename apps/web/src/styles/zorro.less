@@ -37,4 +37,13 @@
     justify-content: center;
     gap: 0.5rem;
   }
+
+  // NG-ZORRO lightens a danger outline button's text on hover and focus from a computed palette, which no Less
+  // variable reaches; the lighter red falls under 4.5:1 on white (WCAG 1.4.3). It darkens instead, to the
+  // error-container text color, as a focused "Ngừng bán" button is after its confirmation dialog closes.
+  .ant-btn-dangerous:not(.ant-btn-primary):not(:disabled):hover,
+  .ant-btn-dangerous:not(.ant-btn-primary):not(:disabled):focus {
+    color: var(--on-error-container);
+    border-color: var(--on-error-container);
+  }
 }
