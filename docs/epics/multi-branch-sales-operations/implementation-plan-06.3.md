@@ -175,8 +175,8 @@ requires.
 
 ## 13. Acceptance traceability
 
-Tests in `tests/Vietstar.Operations.Tests` run on PostgreSQL; the transport test calls the real gRPC-Web listener. Rows
-for ingredients, recipes and the screens are added by the later pull requests.
+Tests in `tests/Vietstar.Operations.Tests` run on PostgreSQL; the transport tests call the real gRPC-Web listener. The
+web and E2E column is filled by the frontend pull request.
 
 | Criterion | PostgreSQL and transport tests | Web and E2E |
 | --- | --- | --- |
@@ -197,4 +197,20 @@ for ingredients, recipes and the screens are added by the later pull requests.
 | AC-US-POS-010-03 | `BranchMenuTests.An_item_removed_from_the_list_is_refused_from_a_stale_screen` | |
 | AC-US-POS-038-01, 038-02 | `TableTests.A_table_belongs_to_its_branch_with_a_code_unique_there`, `TableTests.Tables_are_managed_at_their_own_branch_only` | |
 | AC-US-POS-038-03, 038-04 | Deactivation and reactivation: `TableTests.A_table_is_renamed_deactivated_and_reactivated_never_deleted`; the open-order check and past orders with 06.5 (section 12) | |
-| Every new command (roadmap section 13) | One authorizer and scope: `AuthorizationTests` (registered, refused without the permission, outside the branch, to anonymous callers and services); replay: `MenuReplayTests` | |
+| AC-US-POS-011-01, 011-02 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited`, `TransportTests.Ingredients_and_recipes_over_the_wire`; output of a production recipe with 06.4 (section 12) | |
+| AC-US-POS-011-03 | `IngredientLifecycleTests.The_base_unit_is_locked_once_the_ingredient_is_used` | |
+| AC-US-POS-011-04, 011-05 | `IngredientLifecycleTests.Deactivation_is_refused_while_a_current_recipe_uses_the_ingredient`; the screen reads the blocking recipes with `GetIngredientUse`: `TransportTests.Ingredients_and_recipes_over_the_wire` | |
+| AC-US-POS-011-06 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited` | |
+| AC-US-POS-012-01, 012-03, 012-05 | `PackUnitTests.Standard_units_convert_exactly`; 06.1 `InventoryTests` | |
+| AC-US-POS-012-02, 012-04 | `PackUnitTests.A_receipt_in_a_pack_unit_adds_its_base_quantity_and_keeps_the_factor`, `TransportTests.Ingredients_and_recipes_over_the_wire` | |
+| AC-US-POS-012-06 | `PackUnitTests.Invalid_pack_units_and_pack_receipts_are_refused`; 06.1 `InventoryTests.Invalid_receipts_are_refused` | |
+| AC-US-POS-013-01, 013-02, 013-03 | `RecipeScopeTests.A_line_applies_to_its_service_modes_only` (takeaway orders; dine-in and delivery orders with 06.5, section 12) | |
+| AC-US-POS-013-04, 013-05 | 06.1 `RecipeTests.Invalid_recipe_lines_are_refused` | |
+| AC-US-POS-013-06 | `RecipeScopeTests.Overlapping_or_empty_service_modes_are_refused` | |
+| AC-US-POS-014-01, 014-02, 014-03 | `RecipeScopeTests.Modifier_recipes_are_deducted_per_unit_besides_the_drink` | |
+| AC-US-POS-015-01, 015-02 | `RecipeScopeTests.A_branch_recipe_applies_at_its_branch_until_withdrawn`, `RecipeScopeTests.A_branch_recipe_needs_the_company_recipe_of_its_variant` | |
+| AC-US-POS-015-03 | `RecipeScopeTests.Branch_recipes_are_managed_at_their_branch_only`, `AuthorizationTests` | |
+| AC-US-POS-016-01, 016-02, 016-03 (scenario 20) | `RecipeHistoryTests.A_new_version_leaves_earlier_consumption_unchanged` | |
+| AC-US-POS-016-04 | No request changes a published version's lines (contract); `RecipeHistoryTests.A_new_version_leaves_earlier_consumption_unchanged` | |
+| AC-US-POS-016-05 | `RecipeHistoryTests.Each_version_is_audited_with_its_subject_scope_and_versions` | |
+| Every new command (roadmap section 13) | One authorizer and scope: `AuthorizationTests` (registered, refused without the permission, outside the branch, to anonymous callers and services); replay: `MenuReplayTests` (including the ingredient and recipe commands and the canonical forms of requests without the new inputs) | |

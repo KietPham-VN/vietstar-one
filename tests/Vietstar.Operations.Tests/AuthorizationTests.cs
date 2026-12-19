@@ -3,10 +3,12 @@ using Vietstar.Application;
 using Vietstar.Operations.Branches;
 using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches.Features;
+using Vietstar.Operations.Inventory;
 using Vietstar.Operations.Inventory.Features;
 using Vietstar.Operations.Menu;
 using Vietstar.Operations.Menu.Features;
 using Vietstar.Operations.Payments.Features;
+using Vietstar.Operations.Recipes;
 using Vietstar.Operations.Recipes.Features;
 using Vietstar.Operations.Reporting.Features;
 using Vietstar.Operations.Sales;
@@ -66,13 +68,22 @@ public sealed class AuthorizationTests
         (P.TablesManage, new SetTableActive(f.Table.Id, false, f.Table.Version)),
         (P.BranchesRead, new ListTables(f.Branch)),
         (P.IngredientsManage, new CreateIngredient("Đường", BaseUnit.Gram)),
+        (P.IngredientsManage, new UpdateIngredient(f.Demo.Beans.Id, "Cà phê hạt", IngredientKind.Raw, BaseUnit.Gram, f.Demo.Beans.Version)),
+        (P.IngredientsManage, new SetIngredientActive(f.Demo.Beans.Id, false, f.Demo.Beans.Version)),
+        (P.IngredientsManage, new SetIngredientPackUnits(f.Demo.Beans.Id, [new(null, "Túi", 1_000_000)], f.Demo.Beans.Version)),
         (P.IngredientsRead, new ListIngredients()),
+        (P.IngredientsRead, new GetIngredientUse(f.Demo.Beans.Id)),
         (P.AuditRead, new ListOperationalAudit()),
         (P.StockReceive, new ReceiveStock(f.Branch, f.Demo.Beans.Id, 1_000, EnteredUnit.Gram, 0, now, null, null)),
         (P.StockRead, new ListStockBalances(f.Branch)),
         (P.StockRead, new ListStockMovements(f.Branch, f.Demo.Beans.Id)),
         (P.RecipesManage, new PublishRecipe(f.Demo.Medium.Id, [new(f.Demo.Beans.Id, 1_000, EnteredUnit.Gram)])),
+        (P.RecipesManage, new PublishModifierRecipe(f.Modifier, [new(f.Demo.Beans.Id, 1_000, EnteredUnit.Gram)])),
+        (P.RecipesManage, new PublishBranchRecipe(f.Branch, RecipeSubject.Variant(f.Demo.Medium.Id), [new(f.Demo.Beans.Id, 1_000, EnteredUnit.Gram)])),
+        (P.RecipesManage, new WithdrawBranchRecipe(f.Branch, RecipeSubject.Variant(f.Demo.Medium.Id), 1)),
         (P.RecipesRead, new GetRecipe(f.Demo.Medium.Id)),
+        (P.RecipesRead, new GetRecipeHistory(RecipeSubject.Variant(f.Demo.Medium.Id))),
+        (P.RecipesRead, new GetBranchRecipe(f.Branch, RecipeSubject.Variant(f.Demo.Medium.Id))),
         (P.ShiftsOpen, new OpenShift(f.Branch, 0)),
         (P.ShiftsRead, new GetCurrentShift(f.Branch)),
         (P.OrdersCreate, new CreateOrder(f.Branch, null)),

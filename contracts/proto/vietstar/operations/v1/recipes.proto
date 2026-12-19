@@ -3,6 +3,7 @@ syntax = "proto3";
 package vietstar.operations.v1;
 
 import "google/protobuf/timestamp.proto";
+import "vietstar/operations/v1/orders.proto";
 import "vietstar/operations/v1/values.proto";
 
 message RecipeLine {
@@ -11,15 +12,23 @@ message RecipeLine {
   BaseUnit base_unit = 3;
   // Per item, in the ingredient's base unit.
   Quantity quantity = 4;
+  // The service modes the line applies to; every mode when empty.
+  repeated ServiceMode service_modes = 5;
 }
 
-// An immutable version of a variant's company recipe.
+// An immutable version of a variant's or a modifier's recipe, for the company (no branch) or one branch.
 message Recipe {
   string id = 1;
+  // Exactly one of variant_id and modifier_id is set.
   string variant_id = 2;
   int32 version = 3;
   google.protobuf.Timestamp published_at = 4;
   repeated RecipeLine lines = 5;
+  string modifier_id = 6;
+  // Empty for a company recipe.
+  string branch_id = 7;
+  // Set on a withdrawn branch version.
+  google.protobuf.Timestamp withdrawn_at = 8;
 }
 
 message RecipeLineInput {
@@ -27,12 +36,30 @@ message RecipeLineInput {
   // In thousandths of the entered unit.
   Quantity quantity = 2;
   EnteredUnit unit = 3;
+  // Every mode when empty; an ingredient appears twice only for different modes.
+  repeated ServiceMode service_modes = 4;
 }
 
-// Company recipes.
+message RecipeSubject {
+  oneof subject {
+    string variant_id = 1;
+    string modifier_id = 2;
+  }
+}
+
+// Recipes of the company and of branches; versions are immutable.
 service RecipeService {
   rpc PublishRecipe(PublishRecipeRequest) returns (PublishRecipeResponse);
   rpc GetRecipe(GetRecipeRequest) returns (GetRecipeResponse);
+  rpc PublishModifierRecipe(PublishModifierRecipeRequest) returns (PublishModifierRecipeResponse);
+  // A branch's own version; a variant needs its company recipe first.
+  rpc PublishBranchRecipe(PublishBranchRecipeRequest) returns (PublishBranchRecipeResponse);
+  // The company recipe applies again at the branch.
+  rpc WithdrawBranchRecipe(WithdrawBranchRecipeRequest) returns (WithdrawBranchRecipeResponse);
+  // Company versions, newest first.
+  rpc GetRecipeHistory(GetRecipeHistoryRequest) returns (GetRecipeHistoryResponse);
+  // The branch's own versions, newest first, and the recipe that applies there.
+  rpc GetBranchRecipe(GetBranchRecipeRequest) returns (GetBranchRecipeResponse);
 }
 
 message PublishRecipeRequest {
@@ -51,4 +78,56 @@ message GetRecipeRequest {
 
 message GetRecipeResponse {
   Recipe recipe = 1;
+}
+
+message PublishModifierRecipeRequest {
+  string modifier_id = 1;
+  repeated RecipeLineInput lines = 2;
+  string idempotency_key = 3;
+}
+
+message PublishModifierRecipeResponse {
+  Recipe recipe = 1;
+}
+
+message PublishBranchRecipeRequest {
+  string branch_id = 1;
+  RecipeSubject subject = 2;
+  repeated RecipeLineInput lines = 3;
+  string idempotency_key = 4;
+}
+
+message PublishBranchRecipeResponse {
+  Recipe recipe = 1;
+}
+
+message WithdrawBranchRecipeRequest {
+  string branch_id = 1;
+  RecipeSubject subject = 2;
+  // The branch's current version.
+  int32 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message WithdrawBranchRecipeResponse {
+  Recipe recipe = 1;
+}
+
+message GetRecipeHistoryRequest {
+  RecipeSubject subject = 1;
+}
+
+message GetRecipeHistoryResponse {
+  repeated Recipe versions = 1;
+  Recipe effective = 2;
+}
+
+message GetBranchRecipeRequest {
+  string branch_id = 1;
+  RecipeSubject subject = 2;
+}
+
+message GetBranchRecipeResponse {
+  repeated Recipe versions = 1;
+  Recipe effective = 2;
 }

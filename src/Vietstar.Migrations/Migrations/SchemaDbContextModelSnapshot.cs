@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219075940_OperationsMenuAndTables";
+    public override string LastMigrationId => "20261219083724_OperationsIngredientsAndRecipes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1262,11 +1262,60 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("operations_ingredients_base_unit_check", "base_unit IN ('g', 'ml', 'piece')");
 
-                        t.HasCheckConstraint("operations_ingredients_kind_check", "kind IN ('raw')");
+                        t.HasCheckConstraint("operations_ingredients_kind_check", "kind IN ('raw', 'semi_finished')");
 
                         t.HasCheckConstraint("operations_ingredients_name_check", "char_length(name) BETWEEN 1 AND 80");
 
                         t.HasCheckConstraint("operations_ingredients_status_check", "status IN ('active', 'inactive')");
+                    });
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Inventory.Persistence.PackUnitRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<decimal>("Factor")
+                    .HasPrecision(18, 3)
+                    .HasColumnType("numeric(18,3)")
+                    .HasColumnName("factor");
+
+                b.Property<Guid>("IngredientId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("ingredient_id");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IngredientId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("operations_ingredient_pack_units_name_key");
+
+                b.ToTable("operations_ingredient_pack_units", t =>
+                    {
+                        t.HasCheckConstraint("operations_ingredient_pack_units_factor_check", "factor > 0 AND factor <= 1000000");
+
+                        t.HasCheckConstraint("operations_ingredient_pack_units_name_check", "char_length(name) BETWEEN 1 AND 40");
+
+                        t.HasCheckConstraint("operations_ingredient_pack_units_status_check", "status IN ('active', 'inactive')");
                     });
             });
 
@@ -1344,6 +1393,15 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("occurred_at");
 
+                b.Property<decimal?>("PackFactor")
+                    .HasPrecision(18, 3)
+                    .HasColumnType("numeric(18,3)")
+                    .HasColumnName("pack_factor");
+
+                b.Property<Guid?>("PackUnitId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("pack_unit_id");
+
                 b.Property<decimal>("Quantity")
                     .HasPrecision(18, 3)
                     .HasColumnType("numeric(18,3)")
@@ -1383,20 +1441,24 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("IngredientId");
 
-                b.HasIndex("SourceLineId", "IngredientId")
-                    .IsUnique()
-                    .HasDatabaseName("operations_stock_movements_consumption_key")
-                    .HasFilter("(movement_type = 'sale_consumption'::text)");
+                b.HasIndex("PackUnitId");
 
                 b.HasIndex("BranchId", "IngredientId", "Id")
                     .IsDescending(false, false, true)
                     .HasDatabaseName("operations_stock_movements_history");
 
+                b.HasIndex("SourceLineId", "IngredientId", "RecipeId")
+                    .IsUnique()
+                    .HasDatabaseName("operations_stock_movements_consumption_recipe_key")
+                    .HasFilter("(movement_type = 'sale_consumption'::text)");
+
                 b.ToTable("operations_stock_movements", t =>
                     {
+                        t.HasCheckConstraint("operations_stock_movements_pack_check", "(pack_unit_id IS NULL AND pack_factor IS NULL) OR (pack_unit_id IS NOT NULL AND pack_factor > 0)");
+
                         t.HasCheckConstraint("operations_stock_movements_quantity_check", "quantity <> 0 AND abs(quantity) <= 1000000000000");
 
-                        t.HasCheckConstraint("operations_stock_movements_receipt_check", "movement_type <> 'receipt' OR (quantity > 0 AND entered_quantity > 0 AND entered_unit IS NOT NULL AND unit_cost >= 0)");
+                        t.HasCheckConstraint("operations_stock_movements_receipt_entry_check", "movement_type <> 'receipt' OR (quantity > 0 AND entered_quantity > 0 AND unit_cost >= 0 AND (entered_unit IS NULL) <> (pack_unit_id IS NULL))");
 
                         t.HasCheckConstraint("operations_stock_movements_text_check", "(reference IS NULL OR char_length(reference) <= 60) AND (note IS NULL OR char_length(note) <= 200)");
 
@@ -1845,17 +1907,22 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("numeric(18,3)")
                     .HasColumnName("quantity");
 
+                b.Property<short>("ServiceModes")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("smallint")
+                    .HasDefaultValue((short)7)
+                    .HasColumnName("service_modes");
+
                 b.HasKey("RecipeId", "LineNo");
 
-                b.HasIndex("IngredientId");
-
-                b.HasIndex("RecipeId", "IngredientId")
-                    .IsUnique()
-                    .HasDatabaseName("operations_recipe_lines_ingredient_key");
+                b.HasIndex("IngredientId")
+                    .HasDatabaseName("operations_recipe_lines_ingredient_id_idx");
 
                 b.ToTable("operations_recipe_lines", t =>
                     {
                         t.HasCheckConstraint("operations_recipe_lines_quantity_check", "quantity > 0 AND quantity <= 1000000");
+
+                        t.HasCheckConstraint("operations_recipe_lines_service_modes_check", "service_modes BETWEEN 1 AND 7");
                     });
             });
 
@@ -1865,6 +1932,14 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<Guid?>("BranchId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("branch_id");
+
+                b.Property<Guid?>("ModifierId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("modifier_id");
+
                 b.Property<DateTimeOffset>("PublishedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("published_at");
@@ -1873,7 +1948,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("published_by");
 
-                b.Property<Guid>("VariantId")
+                b.Property<Guid?>("VariantId")
                     .HasColumnType("uuid")
                     .HasColumnName("variant_id");
 
@@ -1881,15 +1956,35 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer")
                     .HasColumnName("version");
 
+                b.Property<DateTimeOffset?>("WithdrawnAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("withdrawn_at");
+
+                b.Property<Guid?>("WithdrawnBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("withdrawn_by");
+
                 b.HasKey("Id");
 
-                b.HasIndex("VariantId", "Version")
+                b.HasIndex("BranchId")
+                    .HasDatabaseName("operations_recipes_branch_id_idx");
+
+                b.HasIndex("ModifierId")
+                    .HasDatabaseName("operations_recipes_modifier_id_idx");
+
+                var index = b.HasIndex("VariantId", "ModifierId", "BranchId", "Version")
                     .IsUnique()
-                    .HasDatabaseName("operations_recipes_variant_version_key");
+                    .HasDatabaseName("operations_recipes_subject_version_key");
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
                 b.ToTable("operations_recipes", t =>
                     {
+                        t.HasCheckConstraint("operations_recipes_subject_check", "(variant_id IS NULL) <> (modifier_id IS NULL)");
+
                         t.HasCheckConstraint("operations_recipes_version_check", "version >= 1");
+
+                        t.HasCheckConstraint("operations_recipes_withdrawn_check", "(withdrawn_at IS NULL AND withdrawn_by IS NULL) OR (withdrawn_at IS NOT NULL AND withdrawn_by IS NOT NULL AND branch_id IS NOT NULL)");
                     });
             });
 
@@ -2422,6 +2517,16 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("operations_tables_branch_id_fkey");
             });
 
+        modelBuilder.Entity("Vietstar.Operations.Inventory.Persistence.PackUnitRow", b =>
+            {
+                b.HasOne("Vietstar.Operations.Inventory.Persistence.IngredientRow", null)
+                    .WithMany()
+                    .HasForeignKey("IngredientId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_ingredient_pack_units_ingredient_id_fkey");
+            });
+
         modelBuilder.Entity("Vietstar.Operations.Inventory.Persistence.StockBalanceRow", b =>
             {
                 b.HasOne("Vietstar.Operations.Branches.Persistence.BranchRow", null)
@@ -2454,6 +2559,12 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("operations_stock_movements_ingredient_id_fkey");
+
+                b.HasOne("Vietstar.Operations.Inventory.Persistence.PackUnitRow", null)
+                    .WithMany()
+                    .HasForeignKey("PackUnitId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("operations_stock_movements_pack_unit_id_fkey");
             });
 
         modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.BranchItemRow", b =>
@@ -2597,11 +2708,22 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Vietstar.Operations.Recipes.Persistence.RecipeRow", b =>
             {
+                b.HasOne("Vietstar.Operations.Branches.Persistence.BranchRow", null)
+                    .WithMany()
+                    .HasForeignKey("BranchId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("operations_recipes_branch_id_fkey");
+
+                b.HasOne("Vietstar.Operations.Menu.Persistence.ModifierRow", null)
+                    .WithMany()
+                    .HasForeignKey("ModifierId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("operations_recipes_modifier_id_fkey");
+
                 b.HasOne("Vietstar.Operations.Menu.Persistence.VariantRow", null)
                     .WithMany()
                     .HasForeignKey("VariantId")
                     .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired()
                     .HasConstraintName("operations_recipes_variant_id_fkey");
             });
 

@@ -18,9 +18,12 @@ enum PaymentStatus {
   PAYMENT_STATUS_PAID = 2;
 }
 
+// How an order is served; a recipe line names the modes it applies to (PBD-10). Orders are takeaway until 06.5.
 enum ServiceMode {
   SERVICE_MODE_UNSPECIFIED = 0;
   SERVICE_MODE_TAKEAWAY = 1;
+  SERVICE_MODE_DINE_IN = 2;
+  SERVICE_MODE_DELIVERY = 3;
 }
 
 // A line with the names, modifiers and price stored when it was added; the unit price includes the modifiers.

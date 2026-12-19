@@ -94,12 +94,23 @@ internal static class MenuCatalog
     }
 
     /// <summary>Locks a variant (<c>FOR UPDATE</c>) so that its recipe versions are numbered one at a time; NOT_FOUND if unknown.</summary>
-    public static async Task LockVariantAsync(DatabaseSession session, Guid variant, CancellationToken cancellationToken)
+    /// <summary>"Item size" for each variant and the name of each modifier, by id.</summary>
+    public static async Task<Dictionary<Guid, string>> NamesAsync(
+        DatabaseSession session, IReadOnlyCollection<Guid> variants, IReadOnlyCollection<Guid> modifiers, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql("SELECT 1 FROM operations_menu_variants WHERE id = $1 FOR UPDATE").With(variant);
-        if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+        var db = session.Db<OperationsDbContext>();
+        var names = await (from v in db.Set<VariantRow>()
+                           join i in db.Set<ItemRow>() on v.ItemId equals i.Id
+                           where variants.Contains(v.Id)
+                           select new { v.Id, Name = i.Name + " " + v.Name }).ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken).ConfigureAwait(false);
+        foreach (var modifier in await db.Set<ModifierRow>().Where(m => modifiers.Contains(m.Id)).Select(m => new { m.Id, m.Name })
+            .ToListAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new VietstarException(ErrorCode.NotFound);
+            names[modifier.Id] = modifier.Name;
         }
+        return names;
     }
+
+    public static Task LockVariantAsync(DatabaseSession session, Guid variant, CancellationToken cancellationToken) =>
+        RowLocks.ExistingAsync(session.Sql("SELECT 1 FROM operations_menu_variants WHERE id = $1 FOR UPDATE").With(variant), cancellationToken);
 }

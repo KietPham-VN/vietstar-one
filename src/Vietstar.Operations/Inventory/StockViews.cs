@@ -11,7 +11,8 @@ internal static class StockViews
         row.Id, row.BranchId, row.IngredientId, row.MovementType, Quantity.FromDecimal(row.Quantity).Milli,
         Quantity.FromDecimal(row.BalanceAfter).Milli, row.EnteredQuantity is { } entered ? Quantity.FromDecimal(entered).Milli : null,
         row.EnteredUnit is { } unit ? ParseEntered(unit) : null, row.UnitCost is { } cost ? UnitCost.FromDecimal(cost).Micro : null,
-        row.SourceType, row.SourceId, row.SourceLineId, row.RecipeId, row.OccurredAt, row.RecordedAt, row.ActorId, row.Reference, row.Note);
+        row.SourceType, row.SourceId, row.SourceLineId, row.RecipeId, row.OccurredAt, row.RecordedAt, row.ActorId, row.Reference, row.Note,
+        row.PackUnitId, row.PackFactor is { } factor ? Quantity.FromDecimal(factor).Milli : null);
 
     public static async Task<IReadOnlyList<StockBalanceView>> BalancesAsync(DatabaseSession session, Guid branch, CancellationToken cancellationToken)
     {

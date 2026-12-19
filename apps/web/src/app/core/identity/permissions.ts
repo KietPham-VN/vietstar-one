@@ -78,7 +78,7 @@ const PERMISSION_LABELS: Readonly<Record<PermissionCode, string>> = {
   [P.ingredientsRead]: 'Xem nguyên liệu',
   [P.ingredientsManage]: 'Quản lý danh sách nguyên liệu',
   [P.recipesRead]: 'Xem công thức',
-  [P.recipesManage]: 'Ban hành công thức',
+  [P.recipesManage]: 'Ban hành công thức của công ty hoặc của chi nhánh',
   [P.stockRead]: 'Xem tồn kho và lịch sử kho',
   [P.stockReceive]: 'Ghi nhận nhập kho',
   [P.ordersRead]: 'Xem đơn hàng',
@@ -105,10 +105,11 @@ export function hasGlobalPermission(permissions: readonly EffectivePermission[],
 }
 
 /**
- * The operations permissions a branch grant may carry (ADR 0014): `operations.*` except the four the server checks
- * company-wide only. Every other code counts only at Global here, as on the server.
+ * The operations permissions a branch grant may carry (ADR 0014): `operations.*` except the three the server checks
+ * company-wide only. Every other code counts only at Global here, as on the server. Recipes became branchable in 06.3:
+ * a branch grant manages that branch's own recipes.
  */
-const COMPANY_ONLY: ReadonlySet<string> = new Set([P.branchesManage, P.menuManage, P.ingredientsManage, P.recipesManage])
+const COMPANY_ONLY: ReadonlySet<string> = new Set([P.branchesManage, P.menuManage, P.ingredientsManage])
 
 /** Whether a grant of the code may name a branch (the server's branch registry decides the same). */
 export function branchable(code: string): boolean {

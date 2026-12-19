@@ -1,17 +1,22 @@
 using Mediator;
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Database.Pipeline;
 using Vietstar.Operations.Inventory;
+using Vietstar.Operations.Persistence;
 using Vietstar.Operations.Recipes;
+using Vietstar.Operations.Sales.Persistence;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Operations.Sales.Features;
 
 /// <summary>
 /// Starts preparing a line (US-POS-030): the line moves from created to preparing by a conditional update, so of two
-/// baristas only one succeeds, and the current recipe times the line quantity is deducted from the branch's stock once,
-/// in the same transaction (BR-POS-039, 040). Payment is not required; stock may go negative (BR-POS-045).
+/// baristas only one succeeds. The recipes that apply at the branch now, the variant's and each modifier's (PBD-01,
+/// BR-POS-033), are deducted once, line quantity times each recipe line that applies to the order's service mode
+/// (PBD-10, BR-POS-035, 036), in the same transaction (BR-POS-039, 040); each movement names its recipe version.
+/// Payment is not required; stock may go negative (BR-POS-045).
 /// </summary>
 public sealed record StartLinePreparation(Guid LineId, string? IdempotencyKey = null)
     : IAppCommand<OrderView>, IIdempotentCommand, IBranchResourceRequest
@@ -42,18 +47,33 @@ internal sealed class StartLinePreparationHandler(DatabaseSession session, Audit
         var barista = OperationsAccess.Staff(request.Current);
         var started = await LineTransitions.MoveAsync(session, command.LineId, "preparing", "created",
             "preparation_started_at = $3, preparation_started_by = $4", now, barista, cancellationToken).ConfigureAwait(false);
-        var recipe = await RecipeBook.CurrentAsync(session, started.VariantId, cancellationToken).ConfigureAwait(false)
+        var variant = await RecipeBook.ApplyingAsync(session, RecipeSubject.Variant(started.VariantId), started.BranchId, cancellationToken).ConfigureAwait(false)
             ?? throw new VietstarException(ErrorCode.FailedPrecondition, "the variant has no recipe");
-        await using (var stamp = session.Sql("UPDATE operations_order_lines SET recipe_id = $2 WHERE id = $1").With(command.LineId).With(recipe.Id))
+        await using (var stamp = session.Sql("UPDATE operations_order_lines SET recipe_id = $2 WHERE id = $1").With(command.LineId).With(variant.Id))
         {
             await stamp.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        var drafts = recipe.Lines.Select(line => new MovementDraft(started.BranchId, line.IngredientId, StockMovementTypes.SaleConsumption,
-            -line.Quantity.Times(started.Quantity), "order", started.OrderId, now, barista)
+        var db = session.Db<OperationsDbContext>();
+        var mode = ServiceModeSets.OfOrder(await db.Set<OrderRow>().Where(x => x.Id == started.OrderId).Select(x => x.ServiceMode)
+            .SingleAsync(cancellationToken).ConfigureAwait(false));
+        var modifiers = await db.Set<OrderLineModifierRow>().Where(x => x.OrderLineId == command.LineId).OrderBy(x => x.Position)
+            .Select(x => x.ModifierId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var recipes = new List<CurrentRecipe> { variant };
+        foreach (var modifier in modifiers)
         {
-            SourceLineId = command.LineId,
-            RecipeId = recipe.Id,
-        }).ToList();
+            // A modifier without a recipe consumes nothing (AC-US-POS-014-02).
+            if (await RecipeBook.ApplyingAsync(session, RecipeSubject.Modifier(modifier), started.BranchId, cancellationToken).ConfigureAwait(false) is { } own)
+            {
+                recipes.Add(own);
+            }
+        }
+        var drafts = recipes.SelectMany(recipe => recipe.Lines.Where(line => (line.Modes & mode) != ServiceModes.None).Select(line =>
+            new MovementDraft(started.BranchId, line.IngredientId, StockMovementTypes.SaleConsumption, -line.Quantity.Times(started.Quantity), "order",
+                started.OrderId, now, barista)
+            {
+                SourceLineId = command.LineId,
+                RecipeId = recipe.Id,
+            })).ToList();
         await StockLedger.PostAsync(session, drafts, now, cancellationToken).ConfigureAwait(false);
         await audit.AppendAsync(new AuditEntry("operations.order_line.preparation_started", "operations.order_line", command.LineId)
         {

@@ -1,4 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Vietstar.Database;
+using Vietstar.Operations.Branches.Persistence;
+using Vietstar.Operations.Persistence;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Operations.Branches;
@@ -17,6 +20,10 @@ internal static class BranchDirectory
     }
 
     /// <summary>Requires the branch to exist and be active, without locking it.</summary>
+    /// <summary>The code of each branch, by id.</summary>
+    public static Task<Dictionary<Guid, string>> CodesAsync(DatabaseSession session, IReadOnlyCollection<Guid> branches, CancellationToken cancellationToken) =>
+        session.Db<OperationsDbContext>().Set<BranchRow>().Where(b => branches.Contains(b.Id)).ToDictionaryAsync(b => b.Id, b => b.Code, cancellationToken);
+
     public static async Task RequireActiveAsync(DatabaseSession session, Guid branch, CancellationToken cancellationToken)
     {
         await using var command = session.Sql("SELECT status FROM operations_branches WHERE id = $1").With(branch);

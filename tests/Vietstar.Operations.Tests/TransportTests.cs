@@ -226,6 +226,158 @@ public sealed partial class TransportTests
     }
 
     [Fact]
+    public async Task Ingredients_and_recipes_over_the_wire()
+    {
+        // Increment 06.3: a semi-finished ingredient with a pack unit received by the pack, a recipe with packaging for
+        // takeaway only, a modifier recipe and a branch recipe with its history.
+        await using var h = await OperationsHost.StartAsync(realPolicy: true, listen: true);
+        var (channel, browser) = Connect(h);
+        using var _ = channel;
+        var admin = Session(h.AdminToken!);
+        var demo = await Demo.BuildAsync(h);
+        var (branch, medium) = (demo.Branch.Id.ToString(), demo.Medium.Id.ToString());
+        var inventory = new InventoryService.InventoryServiceClient(browser);
+        var recipes = new RecipeService.RecipeServiceClient(browser);
+
+        var syrup = (await inventory.CreateIngredientAsync(new CreateIngredientRequest
+        {
+            Name = "Siro đường",
+            BaseUnit = V1.BaseUnit.Millilitre,
+            Kind = V1.IngredientKind.SemiFinished,
+        }, admin, cancellationToken: Ct)).Ingredient;
+        Assert.Equal(V1.IngredientKind.SemiFinished, syrup.Kind);
+        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await inventory.UpdateIngredientAsync(new UpdateIngredientRequest
+        {
+            IngredientId = syrup.Id,
+            Name = syrup.Name,
+            BaseUnit = V1.BaseUnit.Millilitre,
+            ExpectedVersion = syrup.Version,
+        }, admin, cancellationToken: Ct)));
+        syrup = (await inventory.UpdateIngredientAsync(new UpdateIngredientRequest
+        {
+            IngredientId = syrup.Id,
+            Name = "Siro đường nâu",
+            Kind = V1.IngredientKind.SemiFinished,
+            BaseUnit = V1.BaseUnit.Millilitre,
+            ExpectedVersion = syrup.Version,
+        }, admin, cancellationToken: Ct)).Ingredient;
+        var raw = (await inventory.CreateIngredientAsync(new CreateIngredientRequest { Name = "Ống hút", BaseUnit = V1.BaseUnit.Piece, Kind = V1.IngredientKind.Raw },
+            admin, cancellationToken: Ct)).Ingredient;
+        Assert.Equal(V1.IngredientKind.Raw, raw.Kind);
+        syrup = (await inventory.SetIngredientPackUnitsAsync(new SetIngredientPackUnitsRequest
+        {
+            IngredientId = syrup.Id,
+            PackUnits = { new V1.PackUnitChange { Name = "Chai", Factor = new V1.Quantity { Milli = 750_000 }, Active = true } },
+            ExpectedVersion = syrup.Version,
+        }, admin, cancellationToken: Ct)).Ingredient;
+        var movement = (await inventory.ReceiveStockAsync(new ReceiveStockRequest
+        {
+            BranchId = branch,
+            IngredientId = syrup.Id,
+            Quantity = new V1.Quantity { Milli = 2_000 },
+            Unit = V1.EnteredUnit.Millilitre,
+            UnitCost = new V1.UnitCost { MicroVnd = 75_000_000_000 },
+            ReceivedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(h.Clock.UtcNow),
+            PackUnitId = syrup.PackUnits[0].Id,
+        }, admin, cancellationToken: Ct)).Movement;
+        Assert.Equal((1_500_000L, 750_000L, V1.EnteredUnit.Unspecified), (movement.Quantity.Milli, movement.PackFactor.Milli, movement.EnteredUnit));
+        var listed = (await inventory.ListIngredientsAsync(new ListIngredientsRequest(), admin, cancellationToken: Ct)).Ingredients.Single(i => i.Id == syrup.Id);
+        Assert.Equal(("Siro đường nâu", "Chai"), (listed.Name, listed.PackUnits.Single().Name));
+        var movements = (await inventory.ListStockMovementsAsync(new ListStockMovementsRequest { BranchId = branch, IngredientId = syrup.Id },
+            admin, cancellationToken: Ct)).Movements;
+        Assert.Equal(syrup.PackUnits[0].Id, movements.Single().PackUnitId);
+
+        var recipe = (await recipes.PublishRecipeAsync(new PublishRecipeRequest
+        {
+            VariantId = medium,
+            Lines =
+            {
+                new V1.RecipeLineInput { IngredientId = demo.Beans.Id.ToString(), Quantity = new V1.Quantity { Milli = 18_000 }, Unit = V1.EnteredUnit.Gram },
+                new RecipeLineInput
+                {
+                    IngredientId = demo.Cup.Id.ToString(),
+                    Quantity = new V1.Quantity { Milli = 1_000 },
+                    Unit = V1.EnteredUnit.Piece,
+                    ServiceModes = { V1.ServiceMode.Takeaway, V1.ServiceMode.Delivery },
+                },
+                new V1.RecipeLineInput
+                {
+                    IngredientId = demo.Milk.Id.ToString(),
+                    Quantity = new V1.Quantity { Milli = 30_000 },
+                    Unit = V1.EnteredUnit.Millilitre,
+                    ServiceModes = { V1.ServiceMode.DineIn },
+                },
+            },
+        }, admin, cancellationToken: Ct)).Recipe;
+        Assert.Equal(recipe.Id, (await recipes.GetRecipeAsync(new GetRecipeRequest { VariantId = medium }, admin, cancellationToken: Ct)).Recipe.Id);
+        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await recipes.PublishRecipeAsync(new PublishRecipeRequest
+        {
+            VariantId = medium,
+            Lines =
+            {
+                new V1.RecipeLineInput
+                {
+                    IngredientId = demo.Beans.Id.ToString(),
+                    Quantity = new V1.Quantity { Milli = 18_000 },
+                    Unit = V1.EnteredUnit.Gram,
+                    ServiceModes = { V1.ServiceMode.Unspecified },
+                },
+            },
+        }, admin, cancellationToken: Ct)));
+        Assert.Empty(recipe.Lines[0].ServiceModes);
+        Assert.Equal([V1.ServiceMode.Takeaway, V1.ServiceMode.Delivery], recipe.Lines[1].ServiceModes);
+
+        var group = (await new MenuService.MenuServiceClient(browser).CreateModifierGroupAsync(new CreateModifierGroupRequest
+        {
+            Name = "Ngọt",
+            MaxSelected = 1,
+            Modifiers = { new ModifierInput { Name = "Thêm siro", PriceVnd = 2_000 } },
+        }, admin, cancellationToken: Ct)).Group;
+        var modifierRecipe = (await recipes.PublishModifierRecipeAsync(new PublishModifierRecipeRequest
+        {
+            ModifierId = group.Modifiers[0].Id,
+            Lines = { new V1.RecipeLineInput { IngredientId = syrup.Id, Quantity = new V1.Quantity { Milli = 15_000 }, Unit = V1.EnteredUnit.Millilitre } },
+        }, admin, cancellationToken: Ct)).Recipe;
+        Assert.Equal((group.Modifiers[0].Id, string.Empty), (modifierRecipe.ModifierId, modifierRecipe.VariantId));
+        var byModifier = await recipes.GetRecipeHistoryAsync(new GetRecipeHistoryRequest { Subject = new V1.RecipeSubject { ModifierId = group.Modifiers[0].Id } },
+            admin, cancellationToken: Ct);
+        Assert.Equal(modifierRecipe.Id, byModifier.Effective.Id);
+
+        var subject = new V1.RecipeSubject { VariantId = medium };
+        var own = (await recipes.PublishBranchRecipeAsync(new PublishBranchRecipeRequest
+        {
+            BranchId = branch,
+            Subject = subject,
+            Lines = { new V1.RecipeLineInput { IngredientId = demo.Beans.Id.ToString(), Quantity = new V1.Quantity { Milli = 20_000 }, Unit = V1.EnteredUnit.Gram } },
+        }, admin, cancellationToken: Ct)).Recipe;
+        Assert.Equal((branch, 1), (own.BranchId, own.Version));
+        var atBranch = await recipes.GetBranchRecipeAsync(new GetBranchRecipeRequest { BranchId = branch, Subject = subject }, admin, cancellationToken: Ct);
+        Assert.Equal((own.Id, own.Id), (atBranch.Versions.Single().Id, atBranch.Effective.Id));
+        // AC-US-POS-011-04: the screen names the current recipes that keep an ingredient active.
+        var use = await inventory.GetIngredientUseAsync(new GetIngredientUseRequest { IngredientId = demo.Beans.Id.ToString() }, admin, cancellationToken: Ct);
+        Assert.True(use.Used);
+        Assert.Contains($"{demo.Coffee.Name} M ({demo.Branch.Code})", use.CurrentRecipes);
+        Assert.Contains("Thêm siro", (await inventory.GetIngredientUseAsync(new GetIngredientUseRequest { IngredientId = syrup.Id }, admin, cancellationToken: Ct))
+            .CurrentRecipes);
+        Assert.Equal(StatusCode.NotFound, await CodeAsync(async () =>
+            await inventory.GetIngredientUseAsync(new GetIngredientUseRequest { IngredientId = Guid.NewGuid().ToString() }, admin, cancellationToken: Ct)));
+        var withdrawn = (await recipes.WithdrawBranchRecipeAsync(new WithdrawBranchRecipeRequest { BranchId = branch, Subject = subject, ExpectedVersion = 1 },
+            admin, cancellationToken: Ct)).Recipe;
+        Assert.NotNull(withdrawn.WithdrawnAt);
+        var history = await recipes.GetRecipeHistoryAsync(new GetRecipeHistoryRequest { Subject = subject }, admin, cancellationToken: Ct);
+        Assert.Equal([recipe.Version, recipe.Version - 1], history.Versions.Select(v => v.Version));
+        Assert.Equal(recipe.Id, history.Effective.Id);
+        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () =>
+            await recipes.GetRecipeHistoryAsync(new GetRecipeHistoryRequest(), admin, cancellationToken: Ct)));
+        Assert.Equal(StatusCode.FailedPrecondition, await CodeAsync(async () => await inventory.SetIngredientActiveAsync(
+            new SetIngredientActiveRequest { IngredientId = demo.Beans.Id.ToString(), ExpectedVersion = demo.Beans.Version }, admin, cancellationToken: Ct)));
+        // Activating an active ingredient changes nothing.
+        var unchanged = (await inventory.SetIngredientActiveAsync(
+            new SetIngredientActiveRequest { IngredientId = raw.Id, Active = true, ExpectedVersion = raw.Version }, admin, cancellationToken: Ct)).Ingredient;
+        Assert.Equal(raw.Version, unchanged.Version);
+    }
+
+    [Fact]
     public async Task What_the_contract_cannot_mean_is_invalid()
     {
         await using var h = await OperationsHost.StartAsync(realPolicy: true, listen: true);

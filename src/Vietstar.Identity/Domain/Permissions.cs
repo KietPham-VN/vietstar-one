@@ -47,7 +47,7 @@ public static class Permissions
     public static readonly PermissionEntry OperationsIngredientsRead = new("operations.ingredients.read", "View ingredients");
     public static readonly PermissionEntry OperationsIngredientsManage = new("operations.ingredients.manage", "Manage the ingredient list");
     public static readonly PermissionEntry OperationsRecipesRead = new("operations.recipes.read", "View recipes");
-    public static readonly PermissionEntry OperationsRecipesManage = new("operations.recipes.manage", "Publish recipes");
+    public static readonly PermissionEntry OperationsRecipesManage = new("operations.recipes.manage", "Publish company recipes, or a branch's own recipes");
     public static readonly PermissionEntry OperationsStockRead = new("operations.stock.read", "View stock balances and movements");
     public static readonly PermissionEntry OperationsStockReceive = new("operations.stock.receive", "Record stock receipts");
     public static readonly PermissionEntry OperationsOrdersRead = new("operations.orders.read", "View orders");
