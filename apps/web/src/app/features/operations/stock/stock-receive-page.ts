@@ -3,22 +3,12 @@ import { FormsModule } from '@angular/forms'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { Router, RouterLink } from '@angular/router'
 import { InventoryService } from '@vietstar/api-client/operations/inventory'
-import { EnteredUnit } from '@vietstar/api-client/operations/values'
 import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
-import {
-  baseUnitLabel,
-  enteredUnitLabel,
-  enteredUnitsFor,
-  formatMilli,
-  formatQuantity,
-  parseQuantity,
-  parseUnitCost,
-  toBaseMilli,
-} from '../../../core/operations/values'
+import { baseUnitLabel, parseQuantity, parseUnitCost } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
 import { workingBranch } from '../../../core/operations/working-branch'
 import { injectMutation, injectQuery } from '../../../core/query/query'
@@ -30,14 +20,12 @@ import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches } from '../shared/operations-data'
 import { optionalTextError, QUANTITY_ERROR } from '../shared/validation'
+import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from './receipt-unit'
 
-/** `2026-12-18T09:30` for a `datetime-local` input, in the browser's local time. */
-function localInputValue(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-/** Records a delivery into a branch's stock (ReceiveStock), in the unit and at the price on the supplier's document. */
+/**
+ * Records a delivery into a branch's stock (ReceiveStock), in the unit and at the price on the supplier's document: a
+ * standard unit or a pack unit of the ingredient, whose quantity counts packs and whose cost is per pack.
+ */
 @Component({
   selector: 'vs-stock-receive-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -142,17 +130,17 @@ function localInputValue(date: Date): string {
                         id="receipt-unit"
                         name="unit"
                         class="vs-native-select w-full"
-                        [ngModel]="unit()"
-                        (ngModelChange)="unit.set(+$event)"
+                        [ngModel]="unitKey()"
+                        (ngModelChange)="unitKey.set($event)"
                       >
-                        @for (u of units(); track u) {
-                          <option [value]="u">{{ entered(u) }}</option>
+                        @for (u of units(); track u.key) {
+                          <option [value]="u.key">{{ u.label }}</option>
                         }
                       </select>
                     </vs-form-field>
                   </div>
                   <vs-form-field
-                    [label]="'Đơn giá (VND / ' + (entered(unit()) || 'đơn vị') + ')'"
+                    [label]="'Đơn giá (VND / ' + (selectedUnit()?.label || 'đơn vị') + ')'"
                     for="receipt-cost"
                     [required]="true"
                     [error]="shown()['cost']"
@@ -229,7 +217,6 @@ export class StockReceivePage {
 
   protected readonly describedBy = describedBy
   protected readonly base = baseUnitLabel
-  protected readonly entered = enteredUnitLabel
   protected readonly costHint = 'Theo chứng từ nhập. Chỉ ghi vào phiếu nhập, chưa dùng để tính giá vốn.'
   protected readonly branches = injectBranches()
   private readonly ingredientList = injectQuery(() => ({ method: InventoryService.method.listIngredients, input: {} }))
@@ -255,7 +242,8 @@ export class StockReceivePage {
   protected readonly branchCode = computed(() => this.branches.branches().find((b) => b.id === this.branchId())?.code)
   protected readonly ingredientId = signal('')
   protected readonly quantity = signal('')
-  protected readonly unit = signal<EnteredUnit>(EnteredUnit.UNSPECIFIED)
+  /** The chosen `ReceiptUnit`'s key. */
+  protected readonly unitKey = signal('')
   protected readonly cost = signal('')
   protected readonly now = signal(localInputValue(new Date()))
   /** The time the future-time check compares with, refreshed on each submit (`Date.now()` alone is not a signal). */
@@ -267,22 +255,23 @@ export class StockReceivePage {
   private readonly submitted = signal(false)
 
   private readonly ingredient = computed(() => this.ingredients().find((i) => i.id === this.ingredientId()))
-  protected readonly units = computed(() => {
-    const ingredient = this.ingredient()
-    return ingredient ? enteredUnitsFor(ingredient.baseUnit) : []
-  })
-  /** "1,25 kg = 1.250 g": the entry in the unit stock is kept in. */
+  protected readonly units = computed(() => receiptUnits(this.ingredient()))
+  protected readonly selectedUnit = computed(() => this.units().find((u) => u.key === this.unitKey()))
+  /** "1,25 kg = 1.250 g", or the conversion of a pack: the entry in the unit stock is kept in. */
   protected readonly summary = computed(() => {
     const ingredient = this.ingredient()
+    const unit = this.selectedUnit()
     const milli = parseQuantity(this.quantity())
-    if (!ingredient || milli === null || !this.units().includes(this.unit())) return undefined
-    return `${formatMilli(milli)} ${enteredUnitLabel(this.unit())} = ${formatQuantity(toBaseMilli(milli, this.unit()), ingredient.baseUnit)}`
+    return ingredient && unit && milli !== null ? receiptSummary(milli, unit, ingredient) : undefined
   })
   private readonly errors = computed(() => {
     const errors: Record<string, string> = {}
     if (!this.activeBranches().some((b) => b.id === this.branchId())) errors['branch'] = 'Chọn chi nhánh.'
     if (!this.ingredient()) errors['ingredient'] = 'Chọn nguyên liệu.'
-    if (parseQuantity(this.quantity()) === null) errors['quantity'] = QUANTITY_ERROR
+    const milli = parseQuantity(this.quantity())
+    const unit = this.selectedUnit()
+    if (milli === null) errors['quantity'] = QUANTITY_ERROR
+    else if (unit && receiptBaseMilli(milli, unit) === null) errors['quantity'] = 'Số lượng quy về đơn vị cơ bản có quá 3 chữ số thập phân.'
     if (parseUnitCost(this.cost()) === null) errors['cost'] = 'Nhập đơn giá từ 0, ví dụ 250.000 hoặc 12,5.'
     const at = new Date(this.receivedAt())
     if (Number.isNaN(at.getTime())) errors['at'] = 'Chọn thời điểm nhận hàng.'
@@ -305,19 +294,21 @@ export class StockReceivePage {
   protected setIngredient(id: string): void {
     this.ingredientId.set(id)
     const units = this.units()
-    if (!units.includes(this.unit())) this.unit.set(units[0] ?? EnteredUnit.UNSPECIFIED)
+    if (!units.some((u) => u.key === this.unitKey())) this.unitKey.set(units[0]?.key ?? '')
   }
 
   protected async save(): Promise<void> {
     this.submitted.set(true)
     this.now.set(localInputValue(new Date()))
     this.clock.set(Date.now())
-    if (Object.keys(this.errors()).length > 0 || this.saving()) return
+    const unit = this.selectedUnit()
+    if (!unit || Object.keys(this.errors()).length > 0 || this.saving()) return
     const input = {
       branchId: this.branchId(),
       ingredientId: this.ingredientId(),
       quantity: { milli: parseQuantity(this.quantity()) ?? 0n },
-      unit: this.unit(),
+      unit: unit.unit,
+      packUnitId: unit.pack?.id ?? '',
       unitCost: { microVnd: parseUnitCost(this.cost()) ?? 0n },
       receivedAt: timestampFromDate(new Date(this.receivedAt())),
       reference: this.reference().trim(),

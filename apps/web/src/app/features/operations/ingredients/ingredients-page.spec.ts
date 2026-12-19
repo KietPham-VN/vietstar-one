@@ -1,0 +1,242 @@
+import type { MessageInitShape } from '@bufbuild/protobuf'
+import { Code, ConnectError } from '@connectrpc/connect'
+import { AuthService } from '@vietstar/api-client/identity/auth'
+import { type IngredientSchema, IngredientKind, InventoryService } from '@vietstar/api-client/operations/inventory'
+import { BaseUnit } from '@vietstar/api-client/operations/values'
+import { SystemService } from '@vietstar/api-client/system'
+import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  alertDialog,
+  allByText,
+  byText,
+  click,
+  currentUser,
+  fieldByLabel,
+  findBy,
+  hasText,
+  preloadApp,
+  PRELOAD_TIMEOUT_MS,
+  renderApp,
+  type RenderedApp,
+  tableByCaption,
+  type,
+} from '../../../../testing/render-app'
+import { P } from '../../../core/identity/permissions'
+import { checkPackUnits } from './ingredient-pack-units-dialog'
+
+beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
+
+type IngredientInit = MessageInitShape<typeof IngredientSchema>
+const SUGAR: IngredientInit = {
+  id: 'g-1',
+  name: 'Đường',
+  baseUnit: BaseUnit.GRAM,
+  kind: IngredientKind.RAW,
+  active: true,
+  version: 3n,
+  packUnits: [
+    { id: 'p-1', name: 'Bao', factor: { milli: 50_000_000n }, active: true },
+    { id: 'p-2', name: 'Gói', factor: { milli: 500_000n }, active: false },
+  ],
+}
+const SYRUP: IngredientInit = {
+  id: 'g-2',
+  name: 'Siro',
+  baseUnit: BaseUnit.MILLILITRE,
+  kind: IngredientKind.SEMI_FINISHED,
+  active: false,
+  version: 1n,
+}
+
+/** Every request the page sent, by method. */
+type Sent = Record<string, Record<string, unknown>[]>
+
+async function page(codes: string[], fail: Partial<Record<string, ConnectError>> = {}) {
+  const sent: Sent = {}
+  const record = (method: string, request: object, response: object) => {
+    sent[method] = [...(sent[method] ?? []), request as Record<string, unknown>]
+    const failure = fail[method]
+    if (failure) throw failure
+    return response
+  }
+  const app = await renderApp('/operations/ingredients', (router) => {
+    router.service(AuthService, { getCurrentUser: () => currentUser(codes) })
+    router.service(SystemService, { ping: () => ({ message: 'pong', version: '0.1.0' }) })
+    router.service(InventoryService, {
+      listIngredients: () => ({ ingredients: [SUGAR, SYRUP] }),
+      createIngredient: (request) => record('create', request, { ingredient: { id: 'g-9', name: request.name } }),
+      updateIngredient: (request) => record('update', request, { ingredient: SUGAR }),
+      setIngredientPackUnits: (request) => record('packs', request, { ingredient: SUGAR }),
+      setIngredientActive: (request) => record('active', request, { ingredient: SUGAR }),
+      getIngredientUse: (request) =>
+        request.ingredientId === 'g-1' ? { used: true, currentRecipes: ['Cà phê sữa M', 'Trân châu (Q1)'] } : { used: false },
+    })
+  })
+  await findBy(app, () => tableByCaption(app.root, 'Nguyên liệu'))
+  return { app, sent }
+}
+
+const MANAGER = [P.ingredientsRead, P.ingredientsManage]
+
+/** Picks an option of a native select as a browser does. */
+async function choose(app: RenderedApp, label: string, value: string): Promise<void> {
+  const select = fieldByLabel(document.body, label) as HTMLSelectElement
+  select.value = value
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  await app.stable()
+}
+
+/** A button of the open dialog (rendered in the CDK overlay, outside the page). */
+const button = (name: string) => byText(document.querySelector('.cdk-overlay-container') ?? document.body, 'button', name)
+
+describe('IngredientsPage', () => {
+  it('lists kind, base unit and pack units, read-only without the manage permission', async () => {
+    const { app } = await page([P.ingredientsRead])
+    const table = tableByCaption(app.root, 'Nguyên liệu')
+    expect(hasText(table, 'Bán thành phẩm')).toBe(true)
+    expect(hasText(table, 'Bao = 50.000 g')).toBe(true)
+    expect(hasText(table, 'Gói = 500 g (ngừng dùng)')).toBe(true)
+    expect(hasText(table, 'Không có')).toBe(true)
+    expect(app.root.querySelector('button[aria-label="Sửa Đường"]')).toBeNull()
+    expect(hasText(app.root, 'Thêm nguyên liệu')).toBe(false)
+  })
+
+  it('adds an ingredient with its kind, after the name is checked', async () => {
+    const { app, sent } = await page(MANAGER)
+    await click(app, byText(app.root, 'button', 'Thêm nguyên liệu'))
+    await findBy(app, () => fieldByLabel(document.body, 'Tên nguyên liệu'))
+    await click(app, button('Thêm nguyên liệu'))
+    expect(hasText(document.body, 'Vui lòng nhập trường này.')).toBe(true)
+    await type(app, fieldByLabel(document.body, 'Tên nguyên liệu'), ' Trân châu ')
+    await choose(app, 'Loại', String(IngredientKind.SEMI_FINISHED))
+    await choose(app, 'Đơn vị cơ bản', String(BaseUnit.PIECE))
+    await click(app, button('Thêm nguyên liệu'))
+    await findBy(app, () => {
+      expect(sent['create']).toEqual([
+        expect.objectContaining({ name: 'Trân châu', kind: IngredientKind.SEMI_FINISHED, baseUnit: BaseUnit.PIECE }),
+      ])
+      expect(document.querySelector('#ingredient-name')).toBeNull()
+    })
+  })
+
+  it('locks the base unit of an ingredient already used', async () => {
+    const { app } = await page(MANAGER)
+    await click(app, byText(app.root, 'button', 'Sửa Đường'))
+    await findBy(app, () => {
+      expect((fieldByLabel(document.body, 'Đơn vị cơ bản') as HTMLSelectElement).disabled).toBe(true)
+      expect(hasText(document.body, 'Đã khóa: nguyên liệu đã có tồn kho, công thức hoặc đơn vị đóng gói dùng đơn vị này.')).toBe(true)
+    })
+  })
+
+  it('edits name, kind and base unit from the version shown, and explains a refused base unit change', async () => {
+    const refused = new ConnectError('the base unit is in use by stock, recipes or pack units', Code.FailedPrecondition)
+    const { app, sent } = await page(MANAGER, { update: refused })
+    await click(app, byText(app.root, 'button', 'Sửa Siro'))
+    const name = await findBy(app, () => fieldByLabel(document.body, 'Tên nguyên liệu') as HTMLInputElement)
+    expect(name.value).toBe('Siro')
+    await type(app, name, 'Siro đường')
+    await findBy(app, () => {
+      expect((fieldByLabel(document.body, 'Đơn vị cơ bản') as HTMLSelectElement).disabled).toBe(false)
+    })
+    await choose(app, 'Đơn vị cơ bản', String(BaseUnit.GRAM))
+    await click(app, button('Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Không đổi được đơn vị cơ bản')).toBe(true)
+    })
+    expect(sent['update']).toEqual([
+      expect.objectContaining({
+        ingredientId: 'g-2',
+        name: 'Siro đường',
+        kind: IngredientKind.SEMI_FINISHED,
+        baseUnit: BaseUnit.GRAM,
+        expectedVersion: 1n,
+      }),
+    ])
+  })
+
+  it('sends every existing pack unit with the new one', async () => {
+    const { app, sent } = await page(MANAGER)
+    await click(app, byText(app.root, 'button', 'Đơn vị đóng gói của Đường'))
+    const factor = await findBy(app, () => fieldByLabel(document.body, 'Quy đổi (g) 1') as HTMLInputElement)
+    expect(factor.value).toBe('50000')
+    await click(app, button('Thêm đơn vị đóng gói'))
+    await click(app, button('Lưu đơn vị đóng gói'))
+    expect(hasText(document.body, 'Vui lòng nhập trường này.')).toBe(true)
+    expect(sent['packs']).toBeUndefined()
+    await type(app, fieldByLabel(document.body, 'Tên 3'), 'Hộp')
+    await type(app, fieldByLabel(document.body, 'Quy đổi (g) 3'), '1000,5')
+    const reuse = allByText(document.body, 'label[nz-checkbox]', 'Đang dùng')[1]?.querySelector('input')
+    if (!reuse) throw new Error('no checkbox for the second pack unit')
+    await click(app, reuse)
+    await click(app, button('Lưu đơn vị đóng gói'))
+    await findBy(app, () => {
+      expect(sent['packs']).toMatchObject([
+        {
+          ingredientId: 'g-1',
+          expectedVersion: 3n,
+          packUnits: [
+            { id: 'p-1', name: 'Bao', factor: { milli: 50_000_000n }, active: true },
+            { id: 'p-2', name: 'Gói', active: true },
+            { id: '', name: 'Hộp', factor: { milli: 1_000_500n }, active: true },
+          ],
+        },
+      ])
+    })
+  })
+
+  it('lets a new pack unit be dropped before saving, and shows a refused change', async () => {
+    const { app, sent } = await page(MANAGER, { packs: new ConnectError('pack unit names are distinct', Code.InvalidArgument) })
+    await click(app, byText(app.root, 'button', 'Đơn vị đóng gói của Siro'))
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Chưa có đơn vị đóng gói nào.')).toBe(true)
+    })
+    await click(app, button('Thêm đơn vị đóng gói'))
+    await click(app, button('Bỏ đơn vị đóng gói 1'))
+    expect(hasText(document.body, 'Chưa có đơn vị đóng gói nào.')).toBe(true)
+    await click(app, button('Lưu đơn vị đóng gói'))
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Tên đơn vị đóng gói bị trùng hoặc quy đổi không hợp lệ.')).toBe(true)
+    })
+    expect(sent['packs']).toEqual([expect.objectContaining({ ingredientId: 'g-2', packUnits: [] })])
+  })
+
+  it('names the recipes that block a deactivation', async () => {
+    const { app, sent } = await page(MANAGER, { active: new ConnectError('in use', Code.FailedPrecondition) })
+    await click(app, byText(app.root, 'button', 'Ngừng dùng Đường'))
+    const dialog = await findBy(app, alertDialog)
+    expect(hasText(dialog, 'Ngừng dùng Đường?')).toBe(true)
+    await findBy(app, () => {
+      expect([...alertDialog().querySelectorAll('li')].map((li) => li.textContent.trim())).toEqual(['Cà phê sữa M', 'Trân châu (Q1)'])
+    })
+    expect(dialog.querySelector('[role="alert"]')).toBeNull()
+    await click(app, byText(dialog, 'button', 'Ngừng dùng'))
+    await findBy(app, () => {
+      expect(alertDialog().querySelector('[role="alert"]')?.textContent).toContain('Không ngừng dùng được.')
+    })
+    expect(sent['active']).toEqual([expect.objectContaining({ ingredientId: 'g-1', active: false, expectedVersion: 3n })])
+  })
+
+  it('reactivates an ingredient after confirmation', async () => {
+    const { app, sent } = await page(MANAGER)
+    await click(app, byText(app.root, 'button', 'Dùng lại Siro'))
+    const dialog = await findBy(app, alertDialog)
+    await click(app, byText(dialog, 'button', 'Dùng lại'))
+    await findBy(app, () => {
+      expect(sent['active']).toEqual([expect.objectContaining({ ingredientId: 'g-2', active: true, expectedVersion: 1n })])
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+  })
+})
+
+describe('pack unit check', () => {
+  it('refuses a repeated name and a factor out of range', () => {
+    const { errors, units } = checkPackUnits([
+      { key: 0, id: 'p-1', name: 'Hộp', factor: '50', active: true },
+      { key: 1, id: '', name: ' Hộp ', factor: '0', active: true },
+      { key: 2, id: '', name: 'Thùng', factor: '1000001', active: true },
+    ])
+    expect(Object.keys(errors)).toEqual(['name-1', 'factor-1', 'factor-2'])
+    expect(errors['name-1']).toBe('Tên đơn vị đóng gói bị trùng.')
+    expect(units).toEqual([{ id: 'p-1', name: 'Hộp', factor: { milli: 50_000n }, active: true }])
+  })
+})

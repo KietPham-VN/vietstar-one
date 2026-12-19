@@ -19,6 +19,7 @@ import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches, injectRecipes } from '../shared/operations-data'
 import { BranchSettings } from './branch-settings'
+import { BranchTables } from './branch-tables'
 
 /** One company item at the branch: sold there, ready to list, or which size still lacks a recipe. */
 interface ItemRow {
@@ -47,6 +48,7 @@ interface ItemRow {
     QueryState,
     EmptyState,
     BranchSettings,
+    BranchTables,
   ],
   template: `
     <vs-query-state [query]="branches.query">
@@ -69,8 +71,9 @@ interface ItemRow {
           @if (canReadMenu()) {
             <vs-panel
               title="Thực đơn tại chi nhánh"
-              description="Món chỉ bán được tại chi nhánh khi mọi cỡ của món đã có công thức. Giá bán là giá mặc định của món."
+              description="Món chỉ bán được tại chi nhánh khi mọi cỡ của món đã có công thức. Giá bán là giá riêng của chi nhánh nếu có, nếu không là giá mặc định."
             >
+              <a vsActions nz-button nzSize="small" [routerLink]="['/operations/branches', branch.code, 'menu']">Giá và món hết hàng</a>
               @if (list.error()) {
                 <vs-error-alert class="block px-4 pt-3" [error]="list.error()" [overrides]="listOverrides" />
               }
@@ -91,7 +94,7 @@ interface ItemRow {
                       <tr>
                         <th>Món</th>
                         <th>Danh mục</th>
-                        <th>Cỡ và giá (VND)</th>
+                        <th>Cỡ và giá mặc định (VND)</th>
                         <th>Tại chi nhánh</th>
                       </tr>
                     </thead>
@@ -141,6 +144,9 @@ interface ItemRow {
               </vs-query-state>
             </vs-panel>
           }
+          @if (canReadTables()) {
+            <vs-branch-tables class="mt-4 block" [branch]="branch" />
+          }
         } @else {
           <vs-empty-state title="Không tìm thấy chi nhánh" description="Chi nhánh này không tồn tại hoặc bạn không có quyền xem." />
         }
@@ -174,6 +180,7 @@ export class BranchDetailPage {
   protected readonly canList = computed(() => this.holdsHere(P.branchMenuManage))
   protected readonly canSell = computed(() => !!this.branch()?.active && this.holdsHere(P.ordersCreate))
   protected readonly canReadMenu = computed(() => this.holdsHere(P.menuRead))
+  protected readonly canReadTables = computed(() => this.holdsHere(P.branchesRead))
   /** Company-wide: held at Global only. */
   protected readonly canManage = computed(() => this.currentUser.can(P.branchesManage))
 

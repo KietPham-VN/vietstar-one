@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core'
 import { LucideBanknote, LucideChevronDown, LucideChevronUp } from '@lucide/angular'
-import { type Order, PaymentStatus } from '@vietstar/api-client/operations/orders'
+import { type Order, type OrderLine, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { orderNumber } from '../../core/operations/status'
 import { formatVnd } from '../../core/operations/values'
 import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
@@ -53,6 +53,9 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
           <li class="flex justify-between gap-3 px-4 py-3">
             <div class="min-w-0">
               <p>{{ line.quantity }} × {{ line.itemName }}{{ line.variantName ? ' · ' + line.variantName : '' }}</p>
+              @if (line.modifiers.length > 0) {
+                <p class="text-body-sm text-muted">{{ modifierNames(line) }}</p>
+              }
               @if (line.note) {
                 <p class="text-body-sm text-muted">Ghi chú: {{ line.note }}</p>
               }
@@ -107,6 +110,10 @@ export class OrderPanel {
   protected readonly count = computed(() => (this.order()?.lines ?? []).reduce((sum, line) => sum + line.quantity, 0))
   protected readonly paid = computed(() => this.order()?.paymentStatus === PaymentStatus.PAID)
   protected readonly payable = computed(() => !!this.order() && !this.paid() && (this.order()?.lines.length ?? 0) > 0)
+
+  protected modifierNames(line: OrderLine): string {
+    return line.modifiers.map((modifier) => modifier.name).join(', ')
+  }
 
   protected code(number: bigint): string {
     return orderNumber(this.branchCode(), number)

@@ -1,0 +1,151 @@
+import { Code } from '@connectrpc/connect'
+import { MenuService } from '@vietstar/api-client/operations/menu'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { dialogNamed, menuFixture, recorder, refused, renderStaff, rowTexts } from '../../../../testing/operations-menu'
+import {
+  byText,
+  click,
+  fieldByLabel,
+  findBy,
+  hasText,
+  PRELOAD_TIMEOUT_MS,
+  preloadApp,
+  tableByCaption,
+  texts,
+  type,
+} from '../../../../testing/render-app'
+import { P, type PermissionCode } from '../../../core/identity/permissions'
+
+beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
+
+const MANAGER = { global: [P.menuRead, P.menuManage] }
+
+/** The menu page with `commands` added to MenuService; GetMenu answers `menus` in turn (the last one repeats). */
+async function menuPage(grants: { global: readonly PermissionCode[] }, commands: object = {}, menus = [menuFixture()]) {
+  let loads = 0
+  const app = await renderStaff('/operations/menu', grants, (router) => {
+    router.service(MenuService, {
+      getMenu: () => menus[Math.min(loads++, menus.length - 1)] ?? menuFixture(),
+      ...commands,
+    })
+  })
+  await findBy(app, () => {
+    expect(hasText(app.root, 'Cà phê sữa')).toBe(true)
+  })
+  return app
+}
+
+describe('MenuPage', () => {
+  it('lists categories in order with their items, sizes, statuses and the modifier groups', async () => {
+    const app = await menuPage(MANAGER)
+    expect(texts(app.root, 'main h2, vs-panel h2, section h2')).toEqual(['Cà phê', 'Trà', 'Nhóm tùy chọn'])
+    const coffee = tableByCaption(app.root, 'Cà phê')
+    expect(rowTexts(coffee)).toEqual([
+      'Cà phê sữa | M | 29.000 | Đang bán',
+      ' | L | 35.000 | Ngừng bán',
+      'Bạc xỉu | Một cỡ | 30.000 | Ngừng bán',
+    ])
+    expect(byText(coffee, 'a', 'Cà phê sữa').getAttribute('href')).toBe('/operations/menu/items/i-1')
+    const groups = tableByCaption(app.root, 'Nhóm tùy chọn')
+    expect(rowTexts(groups)).toEqual([
+      'Topping | Không bắt buộc, tối đa 2 | Trân châu 5.000 · Thạch 6.000 (ngừng bán) | Đang bán',
+      'Đường | Chọn đúng 1 | Ít đường 0 | Ngừng bán',
+    ])
+    expect(hasText(app.root, 'Danh mục chưa có món')).toBe(true)
+    expect(byText(app.root, 'a', 'Thêm nhóm tùy chọn').getAttribute('href')).toBe('/operations/menu/modifier-groups/new')
+  })
+
+  it('offers no change to a user who only reads the menu', async () => {
+    const app = await menuPage({ global: [P.menuRead] })
+    expect(hasText(app.root, 'Thêm danh mục')).toBe(false)
+    expect(hasText(app.root, 'Thêm món')).toBe(false)
+    expect(app.root.querySelectorAll('vs-status-toggle')).toHaveLength(0)
+  })
+
+  it('adds a category once its name is valid', async () => {
+    const { sent, answer } = recorder()
+    const app = await menuPage(MANAGER, { createMenuCategory: answer('create', { category: { id: 'c-3', name: 'Bánh' } }) })
+    await click(app, byText(app.root, 'button', 'Thêm danh mục'))
+    const dialog = await dialogNamed(app, 'Thêm danh mục')
+    expect(dialog.querySelector('#category-position')).toBeNull()
+    await click(app, byText(dialog, 'button', 'Thêm danh mục'))
+    expect(hasText(dialog, 'Vui lòng nhập trường này.')).toBe(true)
+    await type(app, fieldByLabel(dialog, 'Tên danh mục'), ' Bánh ')
+    await click(app, byText(dialog, 'button', 'Thêm danh mục'))
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã thêm danh mục.')).toBe(true)
+    })
+    expect(sent['create']).toEqual([expect.objectContaining({ name: 'Bánh' })])
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('renames and moves a category on the version read', async () => {
+    const { sent, answer } = recorder()
+    const app = await menuPage(MANAGER, { updateMenuCategory: answer('update', { category: { id: 'c-1' } }) })
+    await click(app, byText(app.root, 'button', 'Sửa danh mục Cà phê'))
+    const dialog = await dialogNamed(app, 'Sửa danh mục')
+    const position = fieldByLabel(dialog, 'Thứ tự') as HTMLInputElement
+    expect(position.value).toBe('1')
+    await type(app, position, '0')
+    await click(app, byText(dialog, 'button', 'Lưu thay đổi'))
+    expect(hasText(dialog, 'Nhập số từ 1 đến 1000.')).toBe(true)
+    await type(app, position, '5')
+    await type(app, fieldByLabel(dialog, 'Tên danh mục'), 'Cà phê phin')
+    await click(app, byText(dialog, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(sent['update']).toEqual([
+        expect.objectContaining({ categoryId: 'c-1', name: 'Cà phê phin', position: 5, expectedVersion: 3n }),
+      ])
+    })
+  })
+
+  it('keeps the edit and says so when the category changed elsewhere', async () => {
+    const changed = menuFixture()
+    changed.categories[1] = { id: 'c-1', name: 'Cà phê Việt', position: 1, active: true, version: 4n }
+    const { sent, answer } = recorder()
+    const app = await menuPage(MANAGER, { updateMenuCategory: answer('update', refused(Code.Aborted)) }, [menuFixture(), changed])
+    await click(app, byText(app.root, 'button', 'Sửa danh mục Cà phê'))
+    const dialog = await dialogNamed(app, 'Sửa danh mục')
+    await type(app, fieldByLabel(dialog, 'Tên danh mục'), 'Cà phê pha phin')
+    await click(app, byText(dialog, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(hasText(dialog, 'Đã được người khác thay đổi')).toBe(true)
+    })
+    expect(hasText(dialog, 'Thực đơn vừa được thay đổi ở nơi khác.')).toBe(true)
+    expect(sent['update']).toHaveLength(1)
+    await click(app, byText(dialog, 'button', 'Bỏ thay đổi của tôi'))
+    expect((fieldByLabel(dialog, 'Tên danh mục') as HTMLInputElement).value).toBe('Cà phê Việt')
+    await click(app, byText(dialog, 'button', 'Hủy'))
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('stops and resumes a category after confirmation, showing a refusal in the dialog', async () => {
+    let refuse = true
+    const { sent, answer } = recorder()
+    const app = await menuPage(MANAGER, {
+      setMenuCategoryActive: answer('status', () => {
+        if (refuse) refused(Code.FailedPrecondition)()
+        return { category: { id: 'c-1' } }
+      }),
+    })
+    await click(app, byText(app.root, 'button', 'Ngừng bán danh mục Cà phê'))
+    const dialog = await dialogNamed(app, 'Ngừng bán danh mục Cà phê?', 'alertdialog')
+    await click(app, byText(dialog, 'button', 'Ngừng bán'))
+    await findBy(app, () => {
+      expect(hasText(dialog, 'Không thể thực hiện thao tác ở trạng thái hiện tại.')).toBe(true)
+    })
+    refuse = false
+    await click(app, byText(dialog, 'button', 'Ngừng bán'))
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã ngừng bán danh mục.')).toBe(true)
+    })
+    expect(sent['status']).toEqual([
+      expect.objectContaining({ categoryId: 'c-1', active: false, expectedVersion: 3n }),
+      expect.objectContaining({ categoryId: 'c-1', active: false, expectedVersion: 3n }),
+    ])
+    await click(app, byText(app.root, 'button', 'Bán lại danh mục Trà'))
+    const resume = await dialogNamed(app, 'Bán lại danh mục Trà?', 'alertdialog')
+    await click(app, byText(resume, 'button', 'Hủy'))
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  })
+})

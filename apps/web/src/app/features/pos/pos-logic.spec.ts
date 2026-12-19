@@ -1,9 +1,10 @@
 import { create } from '@bufbuild/protobuf'
-import { BranchMenuItemSchema } from '@vietstar/api-client/operations/menu'
+import { BranchMenuItemSchema, BranchMenuModifierGroupSchema } from '@vietstar/api-client/operations/menu'
 import { LineStatus, type Order, OrderSchema, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { describe, expect, it } from 'vitest'
 import { initialSize } from './add-item-dialog'
 import { digitsValue, expectedChange, pressKey, quickAmounts } from './cash'
+import { choiceProblem, choiceRule, previewUnitPrice, toggleModifier } from './modifier-choice'
 import { matches, newerOrder, orderAtBranch } from './order-screen'
 import { applyOrder, freshBoard, mergeBoard, waitingMinutes } from './prep-board'
 
@@ -49,6 +50,42 @@ describe('add-item defaults', () => {
     expect(matches('Cà phê sữa đá', 'SUA DA')).toBe(true)
     expect(matches('Cà phê sữa đá', 'trà')).toBe(false)
     expect(matches('Trà đào', '')).toBe(true)
+  })
+})
+
+describe('modifier choice', () => {
+  const group = (groupId: string, minSelected: number, maxSelected: number, ...prices: bigint[]) =>
+    create(BranchMenuModifierGroupSchema, {
+      groupId,
+      name: groupId,
+      minSelected,
+      maxSelected,
+      modifiers: prices.map((priceVnd, i) => ({ modifierId: `${groupId}-${i}`, name: `${groupId} ${i}`, priceVnd })),
+    })
+  const sugar = group('sugar', 1, 1, 0n, 0n)
+  const topping = group('topping', 0, 2, 5_000n, 6_000n, 7_000n)
+
+  it('states the limits of each group', () => {
+    expect(choiceRule({ minSelected: 0, maxSelected: 1 })).toBe('Không bắt buộc, chọn 1')
+    expect(choiceRule({ minSelected: 0, maxSelected: 3 })).toBe('Không bắt buộc, tối đa 3')
+    expect(choiceRule({ minSelected: 2, maxSelected: 2 })).toBe('Bắt buộc, chọn 2')
+    expect(choiceRule({ minSelected: 1, maxSelected: 3 })).toBe('Chọn từ 1 đến 3')
+  })
+
+  it('replaces the choice of a group of one and keeps a group of several within its maximum', () => {
+    expect(toggleModifier(['topping-0'], sugar, 'sugar-0')).toEqual(['topping-0', 'sugar-0'])
+    expect(toggleModifier(['sugar-0', 'topping-0'], sugar, 'sugar-1')).toEqual(['topping-0', 'sugar-1'])
+    expect(toggleModifier(['sugar-1'], sugar, 'sugar-1')).toEqual(['sugar-1'])
+    expect(toggleModifier(['topping-0'], topping, 'topping-1')).toEqual(['topping-0', 'topping-1'])
+    expect(toggleModifier(['topping-0', 'topping-1'], topping, 'topping-2')).toEqual(['topping-0', 'topping-1'])
+    expect(toggleModifier(['topping-0', 'topping-1'], topping, 'topping-0')).toEqual(['topping-1'])
+  })
+
+  it('names the first group below its minimum and previews the unit price in whole dong', () => {
+    expect(choiceProblem([topping, sugar], [])).toBe('Chọn sugar: ít nhất 1.')
+    expect(choiceProblem([topping, sugar], ['sugar-1'])).toBeUndefined()
+    expect(previewUnitPrice(29_000n, [sugar, topping], ['sugar-0', 'topping-0', 'topping-2'])).toBe(41_000n)
+    expect(previewUnitPrice(29_000n, [], ['gone'])).toBe(29_000n)
   })
 })
 
