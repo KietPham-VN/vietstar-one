@@ -81,6 +81,7 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
                       fieldId="branch-line"
                       [target]="'branch:' + current.id + ':' + subject().case + ':' + subject().value"
                       [start]="effective() ?? null"
+                      [series]="{ branchId: current.id, newest: nextVersion() - 1 }"
                       [send]="send"
                       [overrides]="overrides"
                       [submitLabel]="'Ban hành phiên bản riêng ' + nextVersion()"

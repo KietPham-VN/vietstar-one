@@ -245,6 +245,37 @@ describe('RecipeBranchPanel', () => {
     })
   })
 
+  it.each([
+    ['names no version', {}],
+    ['names the version published', { recipe: { id: 'r-b2', variantId: 'v-1', branchId: 'b-1', version: 2, lines: [LINE] } }],
+  ])('waits for the branch version, not a new company version in force there, when the answer %s', async (_, answer) => {
+    const own: RecipeInit = { id: 'r-b2', variantId: 'v-1', branchId: 'b-1', version: 2, lines: [LINE] }
+    const company2: RecipeInit = { ...COMPANY, id: 'r-3', version: 3, lines: [{ ...LINE, quantity: { milli: 30_000n } }] }
+    // In force before: the company's version 2 (the branch's own version 1 withdrawn). The read after publishing shows
+    // the company's version 3 instead, still without the branch's version 2; the read asked for again shows it.
+    const reads = [
+      { versions: [WITHDRAWN], effective: COMPANY },
+      { versions: [WITHDRAWN], effective: company2 },
+    ]
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      publishAnswer: answer,
+      reads: (_branch, call) => reads[call] ?? { versions: [own, WITHDRAWN], effective: own },
+    })
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Ban hành phiên bản riêng 2')))
+    await findBy(app, () => {
+      expect(sent['read']).toHaveLength(2)
+      expect(hasText(panel, 'Đang chờ tải phiên bản vừa ban hành')).toBe(true)
+      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 2') as HTMLButtonElement).disabled).toBe(true)
+    })
+    // The draft is not replaced by the company's new version.
+    expect(panel.querySelector<HTMLInputElement>('#branch-line-quantity-0')?.value).toBe('18')
+    await click(app, byText(panel, 'button', 'Tải lại'))
+    await findBy(app, () => {
+      expect(sent['read']).toHaveLength(3)
+      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 3') as HTMLButtonElement).disabled).toBe(false)
+    })
+  })
+
   it('lets a transient failure be retried at once', async () => {
     const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
       withdrawFailures: (call) => (call === 0 ? new ConnectError('down', Code.Unavailable) : undefined),

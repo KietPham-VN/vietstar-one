@@ -20,10 +20,23 @@ export type SendRecipe = (lines: LineInput[], idempotencyKey: string) => Promise
 /** The message for lines the server refused. */
 export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng không hợp lệ hoặc hình thức phục vụ bị trùng. Vui lòng kiểm tra lại.'
 
-/** A published version the next one waits for: the recipe in force before, and the one the answer named, if any. */
+/**
+ * The series a target's versions are published in: the company's (`branchId` empty) or a branch's own, with the newest
+ * version in it. A branch's recipe in force can be the company's, which says nothing about the branch's own series.
+ */
+export interface RecipeSeries {
+  readonly branchId: string
+  readonly newest: number
+}
+
+/** A published version the next one waits for: the series before the publish, and the version the answer named, if any. */
 export interface PublishWait {
-  readonly before?: string
+  readonly series: RecipeSeries
   readonly published?: Recipe
+}
+
+function newerIn(series: RecipeSeries, recipe: Recipe): boolean {
+  return recipe.branchId === series.branchId && recipe.version > series.newest
 }
 
 /**
@@ -40,9 +53,12 @@ export class RecipePublishWaits {
     return wait?.generation === this.queryClient.generation() ? wait : undefined
   }
 
-  /** Whether `recipe` is past the wait: a version, other than the one in force before. */
+  /**
+   * Whether `recipe` is past the wait: the version the answer named, or a newer one of the same series (`branchId`
+   * tells a branch's own version from the company's).
+   */
   static confirms(wait: PublishWait, recipe: Recipe | null): boolean {
-    return !!recipe && recipe.id !== wait.before
+    return !!recipe && (recipe.id === wait.published?.id || newerIn(wait.series, recipe))
   }
 
   set(target: string, wait: PublishWait | undefined): void {
@@ -121,6 +137,8 @@ export class RecipePublishForm {
   readonly fieldId = input('line')
   /** The version the draft starts from; `null` starts empty, `undefined` waits for it to load. */
   readonly start = input<Recipe | null>()
+  /** The series published in; the company's, with `start` its newest version, unless given. */
+  readonly series = input<RecipeSeries>()
   readonly submitLabel = input.required<string>()
   readonly send = input.required<SendRecipe>()
   readonly overrides = input<Partial<Record<Code, string>>>({ [Code.InvalidArgument]: INVALID_LINES })
@@ -166,9 +184,11 @@ export class RecipePublishForm {
       untracked(() => {
         const waiting = this.waits.get(target)
         if (waiting && !RecipePublishWaits.confirms(waiting, start)) {
-          // A read from before the publish keeps the lock; the draft starts from the version published, if known.
+          // A read from before the publish keeps the lock and the draft, which starts from the version published if
+          // known, or from what is read only when the form has none yet (it came back after a failed read).
           this.staleRead.set(true)
-          this.startFrom(target, waiting.published ?? start)
+          if (waiting.published) this.startFrom(target, waiting.published)
+          else if (this.startedFrom === undefined) this.startFrom(target, start)
           return
         }
         this.waits.set(target, undefined)
@@ -198,13 +218,13 @@ export class RecipePublishForm {
     this.saving.set(true)
     this.error.set(undefined)
     const target = this.target()
-    const before = this.start()?.id
+    const series = this.series() ?? { branchId: '', newest: this.start()?.version ?? 0 }
     try {
       const recipe = await this.idempotency.run(fingerprintOf({ target: this.target(), lines }), (key) => this.send()(lines, key))
       // The published version is the next draft's baseline at once; its reload then changes nothing.
       if (recipe) this.startFrom(target, recipe)
       this.staleRead.set(false)
-      this.waits.set(target, { before, published: recipe })
+      this.waits.set(target, { series, published: recipe })
       this.queryClient.invalidate(RecipeService, MenuService)
       this.notify.success(`Đã ban hành phiên bản ${recipe?.version ?? ''}.`)
     } catch (failure) {
