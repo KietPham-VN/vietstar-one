@@ -2,6 +2,7 @@ using Grpc.Core;
 using Mediator;
 using Vietstar.Identity.Features.GetCurrentUser;
 using Vietstar.Identity.Features.Logout;
+using Vietstar.Identity.Features.UpdateMyProfile;
 using Vietstar.Identity.Sessions;
 using Vietstar.Identity.V1;
 
@@ -48,5 +49,12 @@ public sealed class AuthGrpcService(CallerAuthenticator auth, ISender sender, We
         response.Permissions.AddRange(current.Grants.Select(IdentityProto.Effective));
         IdentityProto.NoStore(context);
         return response;
+    }
+
+    public override async Task<UpdateMyProfileResponse> UpdateMyProfile(UpdateMyProfileRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
+        var user = await sender.Send(new UpdateMyProfile(request.ExpectedVersion, request.DisplayName), context.CancellationToken).ConfigureAwait(false);
+        return new UpdateMyProfileResponse { User = IdentityProto.User(user) };
     }
 }

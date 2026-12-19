@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
-import { LucideKeyRound } from '@lucide/angular'
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DOCUMENT, inject, Injector, signal } from '@angular/core'
+import { LucideKeyRound, LucidePencil } from '@lucide/angular'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { userStatusColor, userStatusLabel } from '../../../core/identity/labels'
@@ -9,32 +9,55 @@ import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { EffectivePermissionsTable } from '../shared/access'
 import { initials } from '../../../core/format/format'
+import { ProfileNameForm } from './profile-name-form'
 
 /**
- * The signed-in user's account. Passwords live in Keycloak: "Đổi mật khẩu"
- * goes to the identity provider's own page through the BFF and comes back here.
+ * The signed-in user's account. Users rename themselves here ("Sửa tên hiển
+ * thị"); the email address is changed by an administrator. Passwords live in
+ * Keycloak: "Đổi mật khẩu" goes to the identity provider's own page through the
+ * BFF and comes back here.
  */
 @Component({
   selector: 'vs-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideKeyRound, NzButtonModule, NzTagModule, DateTime, PageHeader, Panel, EffectivePermissionsTable],
+  imports: [
+    LucideKeyRound,
+    LucidePencil,
+    NzButtonModule,
+    ProfileNameForm,
+    NzTagModule,
+    DateTime,
+    PageHeader,
+    Panel,
+    EffectivePermissionsTable,
+  ],
   template: `
     <vs-page-header title="Hồ sơ của tôi" />
     @if (current.user(); as user) {
       <div class="grid gap-4 lg:grid-cols-2">
         <vs-panel title="Thông tin tài khoản">
+          @if (!editing()) {
+            <!-- -my-1.5 centres the 32 px button on the 20 px panel title. -->
+            <button vsActions id="profile-edit-name" class="-my-1.5" nz-button nzSize="small" type="button" (click)="edit()">
+              <svg lucidePencil class="size-4" aria-hidden="true"></svg>Sửa tên hiển thị
+            </button>
+          }
           <div class="space-y-5 p-4">
-            <div class="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                class="inline-flex size-10 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary"
-                >{{ initials() }}</span
-              >
-              <div class="min-w-0">
-                <p class="truncate text-headline-sm text-foreground">{{ name() }}</p>
-                <p class="truncate text-body-md text-muted">{{ user.email }}</p>
+            @if (editing()) {
+              <vs-profile-name-form [user]="user" (closed)="close()" />
+            } @else {
+              <div class="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  class="inline-flex size-10 items-center justify-center rounded-md bg-primary text-label-lg text-on-primary"
+                  >{{ initials() }}</span
+                >
+                <div class="min-w-0">
+                  <p class="truncate text-headline-sm text-foreground">{{ name() }}</p>
+                  <p class="truncate text-body-md text-muted">{{ user.email }}</p>
+                </div>
               </div>
-            </div>
+            }
             <dl class="grid gap-3 lg:grid-cols-2">
               <div>
                 <dt class="text-label-md text-muted">Tên đăng nhập</dt>
@@ -42,7 +65,10 @@ import { initials } from '../../../core/format/format'
               </div>
               <div>
                 <dt class="text-label-md text-muted">Email</dt>
-                <dd><code class="font-mono text-mono-sm">{{ user.email }}</code></dd>
+                <dd>
+                  <code class="font-mono text-mono-sm break-all">{{ user.email }}</code>
+                  <p class="text-body-sm text-muted">Liên hệ quản trị viên để đổi email.</p>
+                </dd>
               </div>
               <div>
                 <dt class="text-label-md text-muted">Trạng thái</dt>
@@ -89,4 +115,22 @@ export class ProfilePage {
     return user ? user.displayName || user.username : ''
   })
   protected readonly initials = computed(() => initials(this.name()))
+  protected readonly editing = signal(false)
+  private readonly document = inject(DOCUMENT)
+  private readonly injector = inject(Injector)
+
+  protected edit(): void {
+    this.editing.set(true)
+    this.focusAfterRender('profile-display-name')
+  }
+
+  /** Leaves the form and gives the focus back to the button that opened it. */
+  protected close(): void {
+    this.editing.set(false)
+    this.focusAfterRender('profile-edit-name')
+  }
+
+  private focusAfterRender(id: string): void {
+    afterNextRender(() => this.document.getElementById(id)?.focus(), { injector: this.injector })
+  }
 }
