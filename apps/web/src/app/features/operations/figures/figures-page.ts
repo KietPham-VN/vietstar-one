@@ -32,7 +32,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
     <vs-query-state [query]="branches.query">
       <ng-template>
         <div class="mb-4 flex flex-wrap items-start gap-4">
-          <vs-branch-choice id="figures-branch" purpose="xem doanh thu" [choice]="choice()" (changed)="go({ branch: $event })" />
+          <vs-branch-choice controlId="figures-branch" purpose="xem doanh thu" [choice]="choice()" (changed)="go({ branch: $event })" />
           @if (selectedBranch()) {
             <div class="flex items-center gap-2">
               <label for="figures-date" class="text-label-md text-muted">Ngày kinh doanh</label>

@@ -46,7 +46,7 @@ import { StockMovements } from './stock-movements'
     </vs-page-header>
     <vs-query-state [query]="branches.query">
       <ng-template>
-        <vs-branch-choice class="mb-4" id="stock-branch" purpose="xem tồn kho" [choice]="choice()" (changed)="choose($event)" />
+        <vs-branch-choice class="mb-4" controlId="stock-branch" purpose="xem tồn kho" [choice]="choice()" (changed)="choose($event)" />
         @if (selectedBranch(); as current) {
           <div class="space-y-4">
             <vs-panel title="Tồn kho hiện tại">

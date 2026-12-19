@@ -84,7 +84,7 @@ export class BranchPicker {
     @if (choice().options.length === 0) {
       <vs-empty-state title="Không có chi nhánh để làm việc" [description]="noBranch()" />
     } @else {
-      <vs-branch-picker [id]="id()" [branches]="choice().options" [value]="choice().branch?.code" (changed)="changed.emit($event)" />
+      <vs-branch-picker [id]="controlId()" [branches]="choice().options" [value]="choice().branch?.code" (changed)="changed.emit($event)" />
       @if (!choice().branch && !choice().unavailable) {
         <vs-empty-state title="Chọn chi nhánh làm việc" [description]="'Chọn chi nhánh để ' + purpose() + '.'" />
       }
@@ -92,7 +92,8 @@ export class BranchPicker {
   `,
 })
 export class BranchChoicePanel {
-  readonly id = input('branch-picker')
+  /** The select's id. Not `id`: a static `id` on the host would duplicate it and take the label away from the select. */
+  readonly controlId = input('branch-picker')
   readonly choice = input.required<BranchChoice>()
   /** What the page does at the branch, after "Chọn chi nhánh để": "xem tồn kho". */
   readonly purpose = input.required<string>()

@@ -79,6 +79,10 @@ describe('the working branch', () => {
       expect(requested).toContain('b-2')
     })
     expect(requested).not.toContain('b-1')
+    // The label names the select itself (one element with the id).
+    const label = view.root.querySelector<HTMLLabelElement>('label[for="stock-branch"]')
+    expect(label?.control?.tagName).toBe('SELECT')
+    expect(view.root.querySelectorAll('#stock-branch')).toHaveLength(1)
   })
 })
 
