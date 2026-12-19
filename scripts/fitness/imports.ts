@@ -35,7 +35,7 @@ const RULES: [RegExp, RegExp, string, boolean?][] = [
   [/^apps\/web\/src\/app\/core\//, /\/features\//, 'core/ is infrastructure and never imports features/'],
   [/^apps\/web\/src\/app\/shared\//, /\/features\//, 'shared/ is presentation only and never imports features/'],
   [/^apps\/web\/src\/app\/shared\//, /^@vietstar\/api-client/, 'shared UI gets its data through inputs, never from the API client'],
-  [/^packages\//, /^@vietstar\/web\b|apps\/web\//, 'the shared packages never import the application'],
+  [/^packages\//, /(?:^@vietstar\/web\b)|(?:apps\/web\/)/, 'the shared packages never import the application'],
   [
     /^apps\/web\/src\/app\/(app\.routes|app\.config|app)\.ts$/,
     /(^|\/)(staff\.routes|features\/(shell|identity|operations|pos|catalog\/(?!index)))/,

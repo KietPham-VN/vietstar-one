@@ -18,7 +18,10 @@ namespace Vietstar.Identity.Tests;
 /// <summary>Provisioning through the outbox and the Keycloak Admin REST API, with the least-privileged service account.</summary>
 public sealed class ProvisioningTests
 {
+    // S2068: the synthetic password of a user this test creates in a throwaway Keycloak realm.
+#pragma warning disable S2068
     private const string Password = "Mật khẩu thử nghiệm 2026";
+#pragma warning restore S2068
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

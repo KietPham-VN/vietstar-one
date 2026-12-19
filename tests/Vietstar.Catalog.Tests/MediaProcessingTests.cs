@@ -178,7 +178,7 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
         using var process = Process.GetCurrentProcess();
         process.Refresh();
         var baseline = process.WorkingSet64;
-        long peak = baseline;
+        var peak = baseline;
         using var sampling = new CancellationTokenSource();
         var sampler = Task.Run(async () =>
         {

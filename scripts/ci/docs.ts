@@ -5,15 +5,16 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, posix } from 'node:path'
 
-const INLINE = /!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g
-const REFERENCE = /^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+"[^"]*")?\s*$/gm
+// No two adjacent quantifiers match the same characters, so a long run of spaces cannot backtrack.
+const INLINE = /!?\[[^\][]*\]\([ \t]*<?([^)\s>]+)>?[ \t]*(?:"[^"]*"[ \t]*)?\)/g
+const REFERENCE = /^[ \t]*\[[^\]]+\]:[ \t]*<?([^\s>]+)>?[ \t]*(?:"[^"]*"[ \t]*)?$/gm
 const EXTERNAL = /^([a-z][a-z0-9+.-]*:|\/\/|#)/i
 
 /** Relative link targets in Markdown, without anchors; code spans and fences are ignored. */
 export function relativeLinks(markdown: string): string[] {
   const prose = markdown.replace(/^(```|~~~)[\s\S]*?^\1/gm, '').replace(/`[^`\n]*`/g, '')
   const targets = [...prose.matchAll(INLINE), ...prose.matchAll(REFERENCE)].map((m) => m[1])
-  return targets.filter((t) => !EXTERNAL.test(t)).map((t) => decodeURIComponent(t.replace(/[#?].*$/, ''))).filter(Boolean)
+  return targets.filter((t) => !EXTERNAL.test(t)).map((t) => decodeURIComponent(t.split(/[#?]/, 1)[0])).filter(Boolean)
 }
 
 export function brokenLinks(files: string[], exists: (path: string) => boolean, read: (path: string) => string): string[] {

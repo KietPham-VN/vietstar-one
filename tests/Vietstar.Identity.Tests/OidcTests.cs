@@ -17,7 +17,10 @@ namespace Vietstar.Identity.Tests;
 /// <summary>The Keycloak backend-for-frontend against a real Keycloak (see <see cref="Harness.KeycloakServer"/>).</summary>
 public sealed partial class OidcTests
 {
+    // S2068: the synthetic password of a user this test creates in a throwaway Keycloak realm.
+#pragma warning disable S2068
     private const string Password = "Mật khẩu thử nghiệm 2026";
+#pragma warning restore S2068
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -235,9 +238,9 @@ public sealed partial class OidcTests
         var forged = parts[0] + "." + parts[1] + "." + parts[2][..^4] + "AAAA";
         foreach (var content in new HttpContent[]
         {
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["logout_token"] = forged }),
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["logout_token"] = "not-a-jwt" }),
-            new FormUrlEncodedContent(new Dictionary<string, string>()),
+            new FormUrlEncodedContent([new("logout_token", forged)]),
+            new FormUrlEncodedContent([new("logout_token", "not-a-jwt")]),
+            new FormUrlEncodedContent([]),
             new StringContent(token),
         })
         {
@@ -344,7 +347,10 @@ public sealed partial class OidcTests
         {
             Assert.Equal(HttpStatusCode.Forbidden, forged.StatusCode);
         }
+        // S5332: a foreign origin the server must refuse; nothing is contacted.
+#pragma warning disable S5332
         using (var crossSite = await browser.PostFormAsync(logout, new Dictionary<string, string> { ["csrf"] = user.Token.CsrfToken() }, "http://evil.example", Ct))
+#pragma warning restore S5332
         {
             Assert.Equal(HttpStatusCode.Forbidden, crossSite.StatusCode);
         }

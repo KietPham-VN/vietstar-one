@@ -20,13 +20,14 @@ const tracked = trackedFiles()
 const projects = tracked
   .map((f) => f.match(/^src\/([^/]+)\/\1\.csproj$/)?.[1])
   .filter((name): name is string => !!name)
-  .sort()
+  .sort((a, b) => (a < b ? -1 : Number(a > b)))
 // Hand-written sources of a project; EF Core migrations are generated and the
 // Contracts project generates its code from contracts/proto at build time.
 const sources = (project: string) =>
   tracked.filter((f) => f.startsWith(`src/${project}/`) && f.endsWith('.cs') && !/\/Migrations\//.test(f.slice(project.length + 5)))
 
-const PUBLIC_TYPE = /^\s*public\s+(?:(?:sealed|static|abstract|partial|readonly|ref|unsafe|required|new)\s+)*(?:class|record(?:\s+(?:class|struct))?|struct|interface|enum|delegate)\b/gm
+// Spaces and tabs only: a declaration line never wraps, and \s under the m flag backtracks across blank lines.
+const PUBLIC_TYPE = /^[ \t]*public[ \t]+(?:(?:sealed|static|abstract|partial|readonly|ref|unsafe|required|new)[ \t]+)*(?:class|record(?:[ \t]+(?:class|struct))?|struct|interface|enum|delegate)\b/gm
 lines.push('| Project | Public types | Recorded | Change |', '|---|---|---|---|')
 for (const project of projects) {
   const count = sources(project).reduce((n, f) => n + (read(f).match(PUBLIC_TYPE)?.length ?? 0), 0)
@@ -72,7 +73,8 @@ for (const project of projects) {
   const manifest = read(`src/${project}/${project}.csproj`)
   const code = sources(project).map(read).join('\n')
   for (const [, path] of manifest.matchAll(/<ProjectReference Include="([^"]+)"/g)) {
-    const name = path.replaceAll('\\', '/').match(/([^/]+)\.csproj$/)?.[1]
+    const file = path.replaceAll('\\', '/').split('/').at(-1) ?? ''
+    const name = file.endsWith('.csproj') ? file.slice(0, -'.csproj'.length) : undefined
     if (name && !(PROJECT_EVIDENCE[name] ?? new RegExp(`\\b${name.replaceAll('.', '\\.')}\\b`)).test(code)) {
       problems.push(`${project}: project reference \`${name}\` is not used in src/${project}`)
     }

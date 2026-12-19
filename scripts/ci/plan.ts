@@ -35,9 +35,9 @@ const FULL_EVENTS: Record<string, string> = {
   schedule: 'scheduled full regression run',
 }
 
-/** Both sides of a rename or copy count: a file moved out of a component changes it too. */
+/** Both sides of a rename or copy count: a file moved out of a component changes it too. Sorted in code-unit order. */
 export function touchedPaths(changes: Change[]): string[] {
-  return [...new Set(changes.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])))].sort()
+  return [...new Set(changes.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])))].sort((a, b) => (a < b ? -1 : Number(a > b)))
 }
 
 /** Parses `git diff --name-status -z` output (`R100\0old\0new\0M\0path\0`). */

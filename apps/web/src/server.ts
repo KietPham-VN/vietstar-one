@@ -2,7 +2,7 @@ import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResp
 import express from 'express'
 import { join } from 'node:path'
 import { apiInternalUrl } from './app/core/api/server-transport'
-import { trimTrailing } from './app/core/format/text'
+import { canonicalAddress } from './canonical-address'
 import { contentSecurityPolicy } from './csp'
 import { PageCache, type RenderedPage } from './page-cache'
 
@@ -39,18 +39,7 @@ app.get('/healthz', (_req, res) => {
   res.type('text/plain').send('ok')
 })
 
-// One address per page, as the Rust server had: `/products/abc/?ref=x` moves to `/products/abc?ref=x`. Leading
-// slashes and backslashes collapse to one, so a path such as `//evil.example/` never becomes an off-site redirect.
-app.use((req, res, next) => {
-  if (req.path.length <= 1 || !req.path.endsWith('/')) {
-    next()
-    return
-  }
-  const path = (trimTrailing(req.path, '/') || '/').replace(/^[/\\]+/, '/')
-  const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''
-  res.setHeader('Cache-Control', 'no-cache')
-  res.redirect(301, path + query)
-})
+app.use(canonicalAddress)
 
 // Build output; robots, sitemaps, /media and /api are served by the backend behind Caddy. Content-hashed files
 // (`chunk-BT_7bJSX.js`) never change and are cached for a year; the rest (favicon) for an hour.

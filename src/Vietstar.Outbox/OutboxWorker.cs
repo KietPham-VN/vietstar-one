@@ -244,10 +244,12 @@ public sealed partial class OutboxWorker
             code = "database_error";
             sqlState = DatabaseErrors.Postgres(error)?.SqlState;
         }
+#pragma warning disable CA1031 // Any other failure of a consumer is classified as retryable, never lost.
         catch (Exception)
         {
             code = "handler_retryable";
         }
+#pragma warning restore CA1031
         LogDeliveryFailed(identity, code, sqlState);
         return code;
     }
@@ -292,10 +294,12 @@ public sealed partial class OutboxWorker
             {
                 await consumer.HandleAsync(claim.Event, delivery, lease.Token).ConfigureAwait(false);
             }
+#pragma warning disable CA1031 // Kept and rethrown (or wrapped) below, after the commit fence is checked on every outcome.
             catch (Exception error)
             {
                 handlerError = error;
             }
+#pragma warning restore CA1031
         }
         // Checked on every outcome: effects committed early must never be retried as if they had rolled back.
         var escaped = !await SafeSameTransactionAsync(connection, transaction, transactionId).ConfigureAwait(false);

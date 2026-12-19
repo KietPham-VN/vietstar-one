@@ -332,7 +332,7 @@ function Invoke-Rollback {
     $standby = Get-OtherSlot $state.active
     $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'
     $entry = if ($Image -or $instant) { $null } else {
-        @(@(Get-History) | Where-Object { $_['images'] -and $_['release'] -cne $current }) | Select-Object -Last 1
+        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current }) | Select-Object -Last 1
     }
     if (-not $Image -and -not $instant -and -not $entry) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
     $release = if ($Image) { $Image } elseif ($instant) { $state.slots[$standby].release } else { $entry['release'] }

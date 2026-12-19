@@ -20,7 +20,10 @@ namespace Vietstar.Identity.Tests;
 /// </summary>
 public sealed partial class OidcHardeningTests
 {
+    // S2068: the synthetic password of a user this test creates in a throwaway Keycloak realm.
+#pragma warning disable S2068
     private const string Password = "Mật khẩu thử nghiệm 2026";
+#pragma warning restore S2068
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

@@ -42,6 +42,7 @@ using var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("vietstar.worker");
 var source = host.Services.GetRequiredService<NpgsqlDataSource>();
 var worker = host.Services.GetRequiredService<OutboxWorker>();
+#pragma warning disable CA1848 // One log line per operator command: LoggerMessage delegates save nothing here.
 try
 {
     switch (command.Mode)
@@ -107,3 +108,4 @@ catch (Exception error) when (DatabaseErrors.IsDatabaseFailure(error))
     await Console.Error.WriteLineAsync("outbox database unavailable; check the local database and migrations").ConfigureAwait(false);
     return 1;
 }
+#pragma warning restore CA1848

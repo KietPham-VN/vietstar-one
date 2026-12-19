@@ -28,7 +28,9 @@ jobs:
           # comes with the runner image; Terraform applies the candidate root.
           install_args: bun node terraform
           cache_save: ${{ github.ref == 'refs/heads/main' }}
-      - run: bun install --frozen-lockfile
+      # --ignore-scripts: no dependency runs code at install time. The native packages
+      # (esbuild, lmdb, msgpackr-extract) come as prebuilt optional packages.
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Point the candidate state at the runner's temporary directory
         run: echo "VIETSTAR_CANDIDATE_STATE_DIR=$RUNNER_TEMP/candidate-state" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -44,7 +46,7 @@ jobs:
       - name: Load the images and start the candidate stack while Chromium installs
         shell: bash
         run: |
-          (cd apps/web && bun x playwright install --with-deps chromium) > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
+          bun run --cwd apps/web e2e:browsers > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
           install_pid=$!
           trap 'kill "$install_pid" 2> /dev/null || true' EXIT
           echo "::group::Load the backend, web and Keycloak images"

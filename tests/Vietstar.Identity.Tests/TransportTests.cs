@@ -46,7 +46,10 @@ public sealed class TransportTests
         {
             Headers(("origin", h.Origin), ("cookie", cookie)),
             Headers(("origin", h.Origin), ("cookie", cookie), ("x-vietstar-csrf", "forged")),
+            // S5332: a foreign origin the server must refuse; nothing is contacted.
+#pragma warning disable S5332
             Headers(("origin", "http://evil.example"), ("cookie", cookie), ("x-vietstar-csrf", csrf)),
+#pragma warning restore S5332
         })
         {
             Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(sessions.ListSessionsAsync(new ListSessionsRequest(), headers, cancellationToken: Ct)));
