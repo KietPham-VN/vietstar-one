@@ -106,7 +106,7 @@ public sealed class TransportTests
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
         using var grpc = new GrpcClients(h);
-        Assert.Equal(["Logout", "LogoutAll", "GetCurrentUser"], AuthService.Descriptor.Methods.Select(static m => m.Name));
+        Assert.Equal(["Logout", "LogoutAll", "GetCurrentUser", "UpdateMyProfile"], AuthService.Descriptor.Methods.Select(static m => m.Name));
         Assert.Equal([SessionKind.Unspecified, SessionKind.Browser], global::System.Enum.GetValues<SessionKind>());
         // An old client calling a removed method gets UNIMPLEMENTED on either transport.
         var marshaller = Marshallers.Create(static (Empty m) => m.ToByteArray(), Empty.Parser.ParseFrom);
@@ -169,6 +169,29 @@ public sealed class TransportTests
         Assert.Equal("root.admin", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(h.Admin), cancellationToken: Ct)).User.Username);
         Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(auth.LogoutAllAsync(new LogoutAllRequest(),
             Headers(("origin", h.Origin), ("cookie", $"__Host-vietstar_session={h.Admin.Token.Value}")), cancellationToken: Ct)));
+    }
+
+    [Fact]
+    public async Task Users_rename_themselves_over_grpc_web()
+    {
+        await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
+        using var grpc = new GrpcClients(h);
+        var kim = await h.UserAsync("kim.do", cancellationToken: Ct);
+        var auth = new AuthService.AuthServiceClient(grpc.Web);
+        var version = (await h.ViewAsync(kim.Id)).Version;
+
+        // A cookie without the CSRF token is refused, and nobody signed in gets UNAUTHENTICATED.
+        Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(auth.UpdateMyProfileAsync(
+            new UpdateMyProfileRequest { ExpectedVersion = version, DisplayName = "Đỗ Kim" },
+            Headers(("origin", h.Origin), ("cookie", $"__Host-vietstar_session={kim.Token.Value}")), cancellationToken: Ct)));
+        Assert.Equal(StatusCode.Unauthenticated, await CodeAsync(auth.UpdateMyProfileAsync(
+            new UpdateMyProfileRequest { ExpectedVersion = version, DisplayName = "Đỗ Kim" }, Headers(("origin", h.Origin)), cancellationToken: Ct)));
+        var renamed = await auth.UpdateMyProfileAsync(
+            new UpdateMyProfileRequest { ExpectedVersion = version, DisplayName = "Đỗ Kim" }, grpc.Browser(kim), cancellationToken: Ct);
+        Assert.Equal((kim.Id.ToString(), "Đỗ Kim", version + 1), (renamed.User.Id, renamed.User.DisplayName, renamed.User.Version));
+        Assert.Equal("Đỗ Kim", (await auth.GetCurrentUserAsync(new GetCurrentUserRequest(), grpc.Browser(kim), cancellationToken: Ct)).User.DisplayName);
+        Assert.Equal(StatusCode.Aborted, await CodeAsync(auth.UpdateMyProfileAsync(
+            new UpdateMyProfileRequest { ExpectedVersion = version, DisplayName = "Kim" }, grpc.Browser(kim), cancellationToken: Ct)));
     }
 
     [Fact]

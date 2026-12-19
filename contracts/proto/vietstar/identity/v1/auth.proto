@@ -21,6 +21,10 @@ service AuthService {
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc LogoutAll(LogoutAllRequest) returns (LogoutAllResponse);
   rpc GetCurrentUser(GetCurrentUserRequest) returns (GetCurrentUserResponse);
+  // Changes the caller's own display name; no permission is needed. The email
+  // address stays with the administrators (UserService.UpdateUser) until a
+  // verified change through the identity provider exists.
+  rpc UpdateMyProfile(UpdateMyProfileRequest) returns (UpdateMyProfileResponse);
 }
 
 message LogoutRequest {}
@@ -53,4 +57,14 @@ message SessionLifetime {
   google.protobuf.Duration idle_timeout = 1;
   // Time left until the session ends regardless of activity.
   google.protobuf.Duration absolute_remaining = 2;
+}
+
+message UpdateMyProfileRequest {
+  // The caller's account version the edit started from (optimistic concurrency).
+  int64 expected_version = 1;
+  string display_name = 2;
+}
+
+message UpdateMyProfileResponse {
+  User user = 1;
 }

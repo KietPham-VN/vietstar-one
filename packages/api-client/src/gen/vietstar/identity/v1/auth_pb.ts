@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/identity/v1/auth.proto.
  */
 export const file_vietstar_identity_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QizgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkSNgoHc2Vzc2lvbhgEIAEoCzIlLnZpZXRzdGFyLmlkZW50aXR5LnYxLlNlc3Npb25MaWZldGltZSJ5Cg9TZXNzaW9uTGlmZXRpbWUSLwoMaWRsZV90aW1lb3V0GAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjUKEmFic29sdXRlX3JlbWFpbmluZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbjKtAgoLQXV0aFNlcnZpY2USUwoGTG9nb3V0EiMudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVxdWVzdBokLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dFJlc3BvbnNlElwKCUxvZ291dEFsbBImLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlcXVlc3QaJy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRBbGxSZXNwb25zZRJrCg5HZXRDdXJyZW50VXNlchIrLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVxdWVzdBosLnZpZXRzdGFyLmlkZW50aXR5LnYxLkdldEN1cnJlbnRVc2VyUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_vietstar_identity_v1_identity]);
+  fileDesc("Ch92aWV0c3Rhci9pZGVudGl0eS92MS9hdXRoLnByb3RvEhR2aWV0c3Rhci5pZGVudGl0eS52MSIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhIKEExvZ291dEFsbFJlcXVlc3QiLQoRTG9nb3V0QWxsUmVzcG9uc2USGAoQcmV2b2tlZF9zZXNzaW9ucxgBIAEoAyIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QizgEKFkdldEN1cnJlbnRVc2VyUmVzcG9uc2USKAoEdXNlchgBIAEoCzIaLnZpZXRzdGFyLmlkZW50aXR5LnYxLlVzZXISPgoLcGVybWlzc2lvbnMYAiADKAsyKS52aWV0c3Rhci5pZGVudGl0eS52MS5FZmZlY3RpdmVQZXJtaXNzaW9uEhIKCmNzcmZfdG9rZW4YAyABKAkSNgoHc2Vzc2lvbhgEIAEoCzIlLnZpZXRzdGFyLmlkZW50aXR5LnYxLlNlc3Npb25MaWZldGltZSJ5Cg9TZXNzaW9uTGlmZXRpbWUSLwoMaWRsZV90aW1lb3V0GAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjUKEmFic29sdXRlX3JlbWFpbmluZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJIChZVcGRhdGVNeVByb2ZpbGVSZXF1ZXN0EhgKEGV4cGVjdGVkX3ZlcnNpb24YASABKAMSFAoMZGlzcGxheV9uYW1lGAIgASgJIkMKF1VwZGF0ZU15UHJvZmlsZVJlc3BvbnNlEigKBHVzZXIYASABKAsyGi52aWV0c3Rhci5pZGVudGl0eS52MS5Vc2VyMp0DCgtBdXRoU2VydmljZRJTCgZMb2dvdXQSIy52aWV0c3Rhci5pZGVudGl0eS52MS5Mb2dvdXRSZXF1ZXN0GiQudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0UmVzcG9uc2USXAoJTG9nb3V0QWxsEiYudmlldHN0YXIuaWRlbnRpdHkudjEuTG9nb3V0QWxsUmVxdWVzdBonLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxvZ291dEFsbFJlc3BvbnNlEmsKDkdldEN1cnJlbnRVc2VyEisudmlldHN0YXIuaWRlbnRpdHkudjEuR2V0Q3VycmVudFVzZXJSZXF1ZXN0GiwudmlldHN0YXIuaWRlbnRpdHkudjEuR2V0Q3VycmVudFVzZXJSZXNwb25zZRJuCg9VcGRhdGVNeVByb2ZpbGUSLC52aWV0c3Rhci5pZGVudGl0eS52MS5VcGRhdGVNeVByb2ZpbGVSZXF1ZXN0Gi0udmlldHN0YXIuaWRlbnRpdHkudjEuVXBkYXRlTXlQcm9maWxlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_vietstar_identity_v1_identity]);
 
 /**
  * @generated from message vietstar.identity.v1.LogoutRequest
@@ -153,6 +153,47 @@ export const SessionLifetimeSchema: GenMessage<SessionLifetime> = /*@__PURE__*/
   messageDesc(file_vietstar_identity_v1_auth, 6);
 
 /**
+ * @generated from message vietstar.identity.v1.UpdateMyProfileRequest
+ */
+export type UpdateMyProfileRequest = Message<"vietstar.identity.v1.UpdateMyProfileRequest"> & {
+  /**
+   * The caller's account version the edit started from (optimistic concurrency).
+   *
+   * @generated from field: int64 expected_version = 1;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string display_name = 2;
+   */
+  displayName: string;
+};
+
+/**
+ * Describes the message vietstar.identity.v1.UpdateMyProfileRequest.
+ * Use `create(UpdateMyProfileRequestSchema)` to create a new message.
+ */
+export const UpdateMyProfileRequestSchema: GenMessage<UpdateMyProfileRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_identity_v1_auth, 7);
+
+/**
+ * @generated from message vietstar.identity.v1.UpdateMyProfileResponse
+ */
+export type UpdateMyProfileResponse = Message<"vietstar.identity.v1.UpdateMyProfileResponse"> & {
+  /**
+   * @generated from field: vietstar.identity.v1.User user = 1;
+   */
+  user?: User | undefined;
+};
+
+/**
+ * Describes the message vietstar.identity.v1.UpdateMyProfileResponse.
+ * Use `create(UpdateMyProfileResponseSchema)` to create a new message.
+ */
+export const UpdateMyProfileResponseSchema: GenMessage<UpdateMyProfileResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_identity_v1_auth, 8);
+
+/**
  * Session-level RPCs for the browser session.
  *
  * Sign-in, passwords, activation and resets are handled by the identity
@@ -192,6 +233,18 @@ export const AuthService: GenService<{
     methodKind: "unary";
     input: typeof GetCurrentUserRequestSchema;
     output: typeof GetCurrentUserResponseSchema;
+  },
+  /**
+   * Changes the caller's own display name; no permission is needed. The email
+   * address stays with the administrators (UserService.UpdateUser) until a
+   * verified change through the identity provider exists.
+   *
+   * @generated from rpc vietstar.identity.v1.AuthService.UpdateMyProfile
+   */
+  updateMyProfile: {
+    methodKind: "unary";
+    input: typeof UpdateMyProfileRequestSchema;
+    output: typeof UpdateMyProfileResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_vietstar_identity_v1_auth, 0);

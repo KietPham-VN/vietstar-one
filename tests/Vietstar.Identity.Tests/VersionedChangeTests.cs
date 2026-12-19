@@ -2,6 +2,7 @@ using Vietstar.Identity.Domain;
 using Vietstar.Identity.Features.DeleteRole;
 using Vietstar.Identity.Features.GetRole;
 using Vietstar.Identity.Features.SetUserEnabled;
+using Vietstar.Identity.Features.UpdateMyProfile;
 using Vietstar.Identity.Features.UpdateRole;
 using Vietstar.Identity.Features.UpdateUser;
 using Vietstar.Identity.Tests.Harness;
@@ -41,6 +42,29 @@ public sealed class VersionedChangeTests
         Assert.Equal(0L, await h.ScalarAsync<long>(
             "SELECT count(*) FROM identity_sessions WHERE user_id = $1 AND revoked_at IS NULL", Ct, tuan.Id));
         Assert.Equal(UserStatus.Active, (await h.ViewAsync(other.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Users_rename_themselves_without_a_permission()
+    {
+        await using var h = await IdentityHost.StartAsync(Ct);
+        var lan = await h.UserAsync("lan.ngo", cancellationToken: Ct);
+        var other = await h.UserAsync("binh.ly", cancellationToken: Ct);
+        var before = await h.ViewAsync(lan.Id);
+        var otherBefore = await h.ViewAsync(other.Id);
+
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<UserView>(new UpdateMyProfile(before.Version, "   "), lan, Ct));
+        Assert.Equal(ErrorCode.ConcurrencyConflict, await h.FailureAsync<UserView>(new UpdateMyProfile(before.Version + 1, "Lan"), lan, Ct));
+        var renamed = await h.SendAsync<UserView>(new UpdateMyProfile(before.Version, "  Ngô Thị Lan "), lan, Ct);
+        Assert.Equal((before.Version + 1, "Ngô Thị Lan", before.Email, before.Username), (renamed.Version, renamed.DisplayName, renamed.Email, renamed.Username));
+        Assert.Equal(renamed, await h.ViewAsync(lan.Id));
+        Assert.Equal(otherBefore, await h.ViewAsync(other.Id));
+        // Audited as the user's own change, and mirrored to the identity provider like an administrator's edit.
+        Assert.Equal(1L, await h.ScalarAsync<long>(
+            "SELECT count(*) FROM audit_records WHERE action = 'identity.user.updated' AND resource_id = $1 AND actor_id = $1", Ct, lan.Id));
+        Assert.Equal(1L, await h.ScalarAsync<long>(
+            "SELECT count(*) FROM outbox_events WHERE event_type = 'identity.user.updated' AND aggregate_id = $1", Ct, lan.Id));
+        Assert.Equal(ErrorCode.ConcurrencyConflict, await h.FailureAsync<UserView>(new UpdateMyProfile(before.Version, "Lan"), lan, Ct));
     }
 
     [Fact]
