@@ -49,9 +49,12 @@ public sealed record SetTableActive(Guid TableId, bool Active, long ExpectedVers
 }
 
 /// <summary>The tables of a branch by code, inactive ones included.</summary>
-public sealed record ListTables(Guid BranchId) : IAppQuery<IReadOnlyList<TableView>>, IBranchRequest
+/// <summary>A branch's tables by code, a page at a time (keyset, <see cref="NamePages"/>).</summary>
+public sealed record ListTables(Guid BranchId, int PageSize = 0, string PageToken = "") : IAppQuery<Page<TableView>>, IBranchRequest
 {
-    static string IAppQuery<IReadOnlyList<TableView>>.Name => "operations.table.list";
+    static string IAppQuery<Page<TableView>>.Name => "operations.table.list";
+
+    internal string Scope => $"tables-v1:{BranchId:D}";
 }
 
 /// <summary>Audit detail of a new table.</summary>
@@ -71,6 +74,12 @@ internal static class TableCodes
 internal sealed class CreateTableValidator : AbstractValidator<CreateTable>
 {
     public CreateTableValidator() => RuleFor(x => x.Code).Must(TableCodes.Valid).WithMessage("a code of 1 to 10 characters");
+}
+
+internal sealed class ListTablesValidator : AbstractValidator<ListTables>
+{
+    public ListTablesValidator() =>
+        RuleFor(x => x).Must(x => NamePages.Valid(x.PageSize, x.PageToken, x.Scope)).WithMessage("a page size of 1 to 200 and a token of this list");
 }
 
 internal sealed class UpdateTableValidator : AbstractValidator<UpdateTable>
@@ -179,14 +188,21 @@ internal sealed class SetTableActiveHandler(DatabaseSession session, AuditLog au
     }
 }
 
-internal sealed class ListTablesHandler(DatabaseSession session) : IQueryHandler<ListTables, IReadOnlyList<TableView>>
+internal sealed class ListTablesHandler(DatabaseSession session) : IQueryHandler<ListTables, Page<TableView>>
 {
-    public async ValueTask<IReadOnlyList<TableView>> Handle(ListTables query, CancellationToken cancellationToken)
+    public async ValueTask<Page<TableView>> Handle(ListTables query, CancellationToken cancellationToken)
     {
         await BranchDirectory.RequireExistingAsync(session, query.BranchId, cancellationToken).ConfigureAwait(false);
-        var rows = await session.Db<OperationsDbContext>().Set<TableRow>().AsNoTracking()
-            .Where(x => x.BranchId == query.BranchId).OrderBy(x => x.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(Tables.Of)];
+        var size = NamePages.Size(query.PageSize);
+        // The branch filter comes from the authorized request; the token can only move along it.
+        var tables = session.Db<OperationsDbContext>().Set<TableRow>().AsNoTracking().Where(x => x.BranchId == query.BranchId);
+        if (NamePages.After(query.PageToken, query.Scope) is { } after)
+        {
+            var (code, id) = (after.SortKey, after.TieBreaker);
+            tables = tables.Where(x => EF.Functions.GreaterThan(ValueTuple.Create(x.Code, x.Id), ValueTuple.Create(code, id)));
+        }
+        var rows = await tables.OrderBy(x => x.Code).ThenBy(x => x.Id).Take(size.FetchLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return NamePages.Of(rows, size, x => x.Code, x => x.Id, query.Scope, Tables.Of);
     }
 }
 

@@ -185,13 +185,29 @@ const PAGES: Readonly<Record<string, string>> = {
   '/operations/figures': 'Doanh thu trong ngày',
   '/operations/audit': 'Nhật ký vận hành',
 }
-const SECTIONS: readonly { to: string; label: string; create: string; detail: string; createPath?: string }[] = [
+/** A section's list page, its create page and its detail pages; `details` names detail pages under a sub-path. */
+interface Section {
+  to: string
+  label: string
+  create: string
+  detail: string
+  createPath?: string
+  details?: Readonly<Record<string, string>>
+}
+
+const SECTIONS: readonly Section[] = [
   { to: '/admin/users', label: 'Người dùng', create: 'Thêm người dùng', detail: 'Chi tiết người dùng' },
   { to: '/admin/roles', label: 'Vai trò & phân quyền', create: 'Thêm vai trò', detail: 'Ma trận phân quyền' },
   { to: '/admin/products', label: 'Sản phẩm', create: 'Thêm sản phẩm', detail: 'Thông tin' },
   { to: '/operations/branches', label: 'Chi nhánh', create: 'Thêm chi nhánh', detail: 'Chi tiết chi nhánh' },
   { to: '/operations/menu', label: 'Thực đơn', create: 'Thêm món', detail: 'Thực đơn', createPath: '/operations/menu/items/new' },
-  { to: '/operations/recipes', label: 'Công thức', create: 'Công thức', detail: 'Công thức của cỡ món' },
+  {
+    to: '/operations/recipes',
+    label: 'Công thức',
+    create: 'Công thức',
+    detail: 'Công thức của cỡ món',
+    details: { '/operations/recipes/modifiers/': 'Công thức của tùy chọn' },
+  },
   { to: '/operations/stock', label: 'Tồn kho', create: 'Nhập kho', detail: 'Tồn kho', createPath: '/operations/stock/receive' },
 ]
 
@@ -204,7 +220,9 @@ export function breadcrumbTrail(pathname: string): Crumb[] {
     if (pathname === section.to) return [HOME, { label: section.label }]
     const parent: Crumb = { label: section.label, to: section.to }
     if (pathname === (section.createPath ?? `${section.to}/new`)) return [HOME, parent, { label: section.create }]
-    if (pathname.startsWith(`${section.to}/`)) return [HOME, parent, { label: section.detail }]
+    if (!pathname.startsWith(`${section.to}/`)) continue
+    const sub = Object.entries(section.details ?? {}).find(([prefix]) => pathname.startsWith(prefix))
+    return [HOME, parent, { label: sub?.[1] ?? section.detail }]
   }
   return [HOME]
 }

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/operations/v1/menu.proto.
  */
 export const file_vietstar_operations_v1_menu: GenFile = /*@__PURE__*/
-  fileDesc("CiF2aWV0c3Rhci9vcGVyYXRpb25zL3YxL21lbnUucHJvdG8SFnZpZXRzdGFyLm9wZXJhdGlvbnMudjEiWwoMTWVudUNhdGVnb3J5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIcG9zaXRpb24YAyABKAUSDgoGYWN0aXZlGAQgASgIEg8KB3ZlcnNpb24YBSABKAMiRgoHVmFyaWFudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiqQEKCE1lbnVJdGVtEgoKAmlkGAEgASgJEhMKC2NhdGVnb3J5X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDgoGYWN0aXZlGAQgASgIEg8KB3ZlcnNpb24YBSABKAMSMQoIdmFyaWFudHMYBiADKAsyHy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlZhcmlhbnQSGgoSbW9kaWZpZXJfZ3JvdXBfaWRzGAcgAygJIi8KDFZhcmlhbnRJbnB1dBIMCgRuYW1lGAEgASgJEhEKCXByaWNlX3ZuZBgCIAEoAyJMCg1WYXJpYW50Q2hhbmdlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJcHJpY2Vfdm5kGAMgASgDEg4KBmFjdGl2ZRgEIAEoCCJHCghNb2RpZmllchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiqwEKDU1vZGlmaWVyR3JvdXASCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIUCgxtaW5fc2VsZWN0ZWQYAyABKAUSFAoMbWF4X3NlbGVjdGVkGAQgASgFEg4KBmFjdGl2ZRgFIAEoCBIPCgd2ZXJzaW9uGAYgASgDEjMKCW1vZGlmaWVycxgHIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXIiMAoNTW9kaWZpZXJJbnB1dBIMCgRuYW1lGAEgASgJEhEKCXByaWNlX3ZuZBgCIAEoAyJNCg5Nb2RpZmllckNoYW5nZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiXwoKQnJhbmNoTWVudRIRCglicmFuY2hfaWQYASABKAkSPgoKY2F0ZWdvcmllcxgCIAMoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudUNhdGVnb3J5Im4KEkJyYW5jaE1lbnVDYXRlZ29yeRITCgtjYXRlZ29yeV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjUKBWl0ZW1zGAMgAygLMiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51SXRlbSLIAQoOQnJhbmNoTWVudUl0ZW0SDwoHaXRlbV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjsKCHZhcmlhbnRzGAMgAygLMikudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51VmFyaWFudBIQCghzb2xkX291dBgEIAEoCBJICg9tb2RpZmllcl9ncm91cHMYBSADKAsyLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVNb2RpZmllckdyb3VwIkgKEUJyYW5jaE1lbnVWYXJpYW50EhIKCnZhcmlhbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwcmljZV92bmQYAyABKAMipAEKF0JyYW5jaE1lbnVNb2RpZmllckdyb3VwEhAKCGdyb3VwX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMbWluX3NlbGVjdGVkGAMgASgFEhQKDG1heF9zZWxlY3RlZBgEIAEoBRI9Cgltb2RpZmllcnMYBSADKAsyKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVNb2RpZmllciJcChJCcmFuY2hNZW51TW9kaWZpZXISEwoLbW9kaWZpZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwcmljZV92bmQYAyABKAMSEAoIc29sZF9vdXQYBCABKAgisQEKEkJyYW5jaE1lbnVTZXR0aW5ncxIRCglicmFuY2hfaWQYASABKAkSNAoFaXRlbXMYAiADKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaExpc3RpbmcSMwoGcHJpY2VzGAMgAygLMiMudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hQcmljZRIdChVzb2xkX291dF9tb2RpZmllcl9pZHMYBCADKAkiMgoNQnJhbmNoTGlzdGluZxIPCgdpdGVtX2lkGAEgASgJEhAKCHNvbGRfb3V0GAIgASgIIjQKC0JyYW5jaFByaWNlEhIKCnZhcmlhbnRfaWQYASABKAkSEQoJcHJpY2Vfdm5kGAIgASgDIkIKGUNyZWF0ZU1lbnVDYXRlZ29yeVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAiABKAkiVAoaQ3JlYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USNgoIY2F0ZWdvcnkYASABKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeSKLAQoVQ3JlYXRlTWVudUl0ZW1SZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSNgoIdmFyaWFudHMYAyADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlZhcmlhbnRJbnB1dBIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiSAoWQ3JlYXRlTWVudUl0ZW1SZXNwb25zZRIuCgRpdGVtGAEgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5NZW51SXRlbSIQCg5HZXRNZW51UmVxdWVzdCK8AQoPR2V0TWVudVJlc3BvbnNlEjgKCmNhdGVnb3JpZXMYASADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeRIvCgVpdGVtcxgCIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0SPgoPbW9kaWZpZXJfZ3JvdXBzGAMgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllckdyb3VwIlgKGUxpc3RCcmFuY2hNZW51SXRlbVJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEg8KB2l0ZW1faWQYAiABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAMgASgJIk4KGkxpc3RCcmFuY2hNZW51SXRlbVJlc3BvbnNlEjAKBG1lbnUYASABKAsyIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnUiKQoUR2V0QnJhbmNoTWVudVJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJIkkKFUdldEJyYW5jaE1lbnVSZXNwb25zZRIwCgRtZW51GAEgASgLMiIudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51IoMBChlVcGRhdGVNZW51Q2F0ZWdvcnlSZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIcG9zaXRpb24YAyABKAUSGAoQZXhwZWN0ZWRfdmVyc2lvbhgEIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiVAoaVXBkYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USNgoIY2F0ZWdvcnkYASABKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeSJ2ChxTZXRNZW51Q2F0ZWdvcnlBY3RpdmVSZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEg4KBmFjdGl2ZRgCIAEoCBIYChBleHBlY3RlZF92ZXJzaW9uGAMgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJXCh1TZXRNZW51Q2F0ZWdvcnlBY3RpdmVSZXNwb25zZRI2CghjYXRlZ29yeRgBIAEoCzIkLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUNhdGVnb3J5IrcBChVVcGRhdGVNZW51SXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRITCgtjYXRlZ29yeV9pZBgCIAEoCRIMCgRuYW1lGAMgASgJEjcKCHZhcmlhbnRzGAQgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5WYXJpYW50Q2hhbmdlEhgKEGV4cGVjdGVkX3ZlcnNpb24YBSABKAMSFwoPaWRlbXBvdGVuY3lfa2V5GAYgASgJIkgKFlVwZGF0ZU1lbnVJdGVtUmVzcG9uc2USLgoEaXRlbRgBIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0ibgoYU2V0TWVudUl0ZW1BY3RpdmVSZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSDgoGYWN0aXZlGAIgASgIEhgKEGV4cGVjdGVkX3ZlcnNpb24YAyABKAMSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIksKGVNldE1lbnVJdGVtQWN0aXZlUmVzcG9uc2USLgoEaXRlbRgBIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0iqQEKGkNyZWF0ZU1vZGlmaWVyR3JvdXBSZXF1ZXN0EgwKBG5hbWUYASABKAkSFAoMbWluX3NlbGVjdGVkGAIgASgFEhQKDG1heF9zZWxlY3RlZBgDIAEoBRI4Cgltb2RpZmllcnMYBCADKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1vZGlmaWVySW5wdXQSFwoPaWRlbXBvdGVuY3lfa2V5GAUgASgJIlMKG0NyZWF0ZU1vZGlmaWVyR3JvdXBSZXNwb25zZRI0CgVncm91cBgBIAEoCzIlLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXJHcm91cCLWAQoaVXBkYXRlTW9kaWZpZXJHcm91cFJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIUCgxtaW5fc2VsZWN0ZWQYAyABKAUSFAoMbWF4X3NlbGVjdGVkGAQgASgFEjkKCW1vZGlmaWVycxgFIAMoCzImLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXJDaGFuZ2USGAoQZXhwZWN0ZWRfdmVyc2lvbhgGIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkiUwobVXBkYXRlTW9kaWZpZXJHcm91cFJlc3BvbnNlEjQKBWdyb3VwGAEgASgLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllckdyb3VwInQKHVNldE1vZGlmaWVyR3JvdXBBY3RpdmVSZXF1ZXN0EhAKCGdyb3VwX2lkGAEgASgJEg4KBmFjdGl2ZRgCIAEoCBIYChBleHBlY3RlZF92ZXJzaW9uGAMgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJWCh5TZXRNb2RpZmllckdyb3VwQWN0aXZlUmVzcG9uc2USNAoFZ3JvdXAYASABKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1vZGlmaWVyR3JvdXAidQocU2V0SXRlbU1vZGlmaWVyR3JvdXBzUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEhEKCWdyb3VwX2lkcxgCIAMoCRIYChBleHBlY3RlZF92ZXJzaW9uGAMgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJPCh1TZXRJdGVtTW9kaWZpZXJHcm91cHNSZXNwb25zZRIuCgRpdGVtGAEgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5NZW51SXRlbSKEAQocU2V0QnJhbmNoVmFyaWFudFByaWNlUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSEgoKdmFyaWFudF9pZBgCIAEoCRIWCglwcmljZV92bmQYAyABKANIAIgBARIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAlCDAoKX3ByaWNlX3ZuZCJdCh1TZXRCcmFuY2hWYXJpYW50UHJpY2VSZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzImwKG1NldEJyYW5jaEl0ZW1Tb2xkT3V0UmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRIQCghzb2xkX291dBgDIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiXAocU2V0QnJhbmNoSXRlbVNvbGRPdXRSZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzInQKH1NldEJyYW5jaE1vZGlmaWVyU29sZE91dFJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEhMKC21vZGlmaWVyX2lkGAIgASgJEhAKCHNvbGRfb3V0GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJgCiBTZXRCcmFuY2hNb2RpZmllclNvbGRPdXRSZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzIloKG1VubGlzdEJyYW5jaE1lbnVJdGVtUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiXAocVW5saXN0QnJhbmNoTWVudUl0ZW1SZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzIjEKHEdldEJyYW5jaE1lbnVTZXR0aW5nc1JlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJIl0KHUdldEJyYW5jaE1lbnVTZXR0aW5nc1Jlc3BvbnNlEjwKCHNldHRpbmdzGAEgASgLMioudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51U2V0dGluZ3My6BEKC01lbnVTZXJ2aWNlEnsKEkNyZWF0ZU1lbnVDYXRlZ29yeRIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USbwoOQ3JlYXRlTWVudUl0ZW0SLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZU1lbnVJdGVtUmVxdWVzdBouLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUl0ZW1SZXNwb25zZRJaCgdHZXRNZW51EiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRNZW51UmVxdWVzdBonLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0TWVudVJlc3BvbnNlEnsKEkxpc3RCcmFuY2hNZW51SXRlbRIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1lbnVJdGVtUmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1lbnVJdGVtUmVzcG9uc2USbAoNR2V0QnJhbmNoTWVudRIsLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0QnJhbmNoTWVudVJlcXVlc3QaLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaE1lbnVSZXNwb25zZRJ7ChJVcGRhdGVNZW51Q2F0ZWdvcnkSMS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1lbnVDYXRlZ29yeVJlcXVlc3QaMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1lbnVDYXRlZ29yeVJlc3BvbnNlEoQBChVTZXRNZW51Q2F0ZWdvcnlBY3RpdmUSNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1lbnVDYXRlZ29yeUFjdGl2ZVJlcXVlc3QaNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1lbnVDYXRlZ29yeUFjdGl2ZVJlc3BvbnNlEm8KDlVwZGF0ZU1lbnVJdGVtEi0udmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNZW51SXRlbVJlcXVlc3QaLi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1lbnVJdGVtUmVzcG9uc2USeAoRU2V0TWVudUl0ZW1BY3RpdmUSMC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1lbnVJdGVtQWN0aXZlUmVxdWVzdBoxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0TWVudUl0ZW1BY3RpdmVSZXNwb25zZRJ+ChNDcmVhdGVNb2RpZmllckdyb3VwEjIudmlldHN0YXIub3BlcmF0aW9ucy52MS5DcmVhdGVNb2RpZmllckdyb3VwUmVxdWVzdBozLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTW9kaWZpZXJHcm91cFJlc3BvbnNlEn4KE1VwZGF0ZU1vZGlmaWVyR3JvdXASMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1vZGlmaWVyR3JvdXBSZXF1ZXN0GjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNb2RpZmllckdyb3VwUmVzcG9uc2UShwEKFlNldE1vZGlmaWVyR3JvdXBBY3RpdmUSNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1vZGlmaWVyR3JvdXBBY3RpdmVSZXF1ZXN0GjYudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRNb2RpZmllckdyb3VwQWN0aXZlUmVzcG9uc2UShAEKFVNldEl0ZW1Nb2RpZmllckdyb3VwcxI0LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0SXRlbU1vZGlmaWVyR3JvdXBzUmVxdWVzdBo1LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0SXRlbU1vZGlmaWVyR3JvdXBzUmVzcG9uc2UShAEKFVNldEJyYW5jaFZhcmlhbnRQcmljZRI0LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoVmFyaWFudFByaWNlUmVxdWVzdBo1LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoVmFyaWFudFByaWNlUmVzcG9uc2USgQEKFFNldEJyYW5jaEl0ZW1Tb2xkT3V0EjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRCcmFuY2hJdGVtU29sZE91dFJlcXVlc3QaNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEJyYW5jaEl0ZW1Tb2xkT3V0UmVzcG9uc2USjQEKGFNldEJyYW5jaE1vZGlmaWVyU29sZE91dBI3LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoTW9kaWZpZXJTb2xkT3V0UmVxdWVzdBo4LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoTW9kaWZpZXJTb2xkT3V0UmVzcG9uc2USgQEKFFVubGlzdEJyYW5jaE1lbnVJdGVtEjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5Vbmxpc3RCcmFuY2hNZW51SXRlbVJlcXVlc3QaNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVubGlzdEJyYW5jaE1lbnVJdGVtUmVzcG9uc2UShAEKFUdldEJyYW5jaE1lbnVTZXR0aW5ncxI0LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0QnJhbmNoTWVudVNldHRpbmdzUmVxdWVzdBo1LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0QnJhbmNoTWVudVNldHRpbmdzUmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("CiF2aWV0c3Rhci9vcGVyYXRpb25zL3YxL21lbnUucHJvdG8SFnZpZXRzdGFyLm9wZXJhdGlvbnMudjEiWwoMTWVudUNhdGVnb3J5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIcG9zaXRpb24YAyABKAUSDgoGYWN0aXZlGAQgASgIEg8KB3ZlcnNpb24YBSABKAMiRgoHVmFyaWFudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiqQEKCE1lbnVJdGVtEgoKAmlkGAEgASgJEhMKC2NhdGVnb3J5X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDgoGYWN0aXZlGAQgASgIEg8KB3ZlcnNpb24YBSABKAMSMQoIdmFyaWFudHMYBiADKAsyHy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlZhcmlhbnQSGgoSbW9kaWZpZXJfZ3JvdXBfaWRzGAcgAygJIi8KDFZhcmlhbnRJbnB1dBIMCgRuYW1lGAEgASgJEhEKCXByaWNlX3ZuZBgCIAEoAyJMCg1WYXJpYW50Q2hhbmdlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJcHJpY2Vfdm5kGAMgASgDEg4KBmFjdGl2ZRgEIAEoCCJHCghNb2RpZmllchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiqwEKDU1vZGlmaWVyR3JvdXASCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIUCgxtaW5fc2VsZWN0ZWQYAyABKAUSFAoMbWF4X3NlbGVjdGVkGAQgASgFEg4KBmFjdGl2ZRgFIAEoCBIPCgd2ZXJzaW9uGAYgASgDEjMKCW1vZGlmaWVycxgHIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXIiMAoNTW9kaWZpZXJJbnB1dBIMCgRuYW1lGAEgASgJEhEKCXByaWNlX3ZuZBgCIAEoAyJNCg5Nb2RpZmllckNoYW5nZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiXwoKQnJhbmNoTWVudRIRCglicmFuY2hfaWQYASABKAkSPgoKY2F0ZWdvcmllcxgCIAMoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudUNhdGVnb3J5Im4KEkJyYW5jaE1lbnVDYXRlZ29yeRITCgtjYXRlZ29yeV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjUKBWl0ZW1zGAMgAygLMiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51SXRlbSLIAQoOQnJhbmNoTWVudUl0ZW0SDwoHaXRlbV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjsKCHZhcmlhbnRzGAMgAygLMikudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51VmFyaWFudBIQCghzb2xkX291dBgEIAEoCBJICg9tb2RpZmllcl9ncm91cHMYBSADKAsyLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVNb2RpZmllckdyb3VwIkgKEUJyYW5jaE1lbnVWYXJpYW50EhIKCnZhcmlhbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwcmljZV92bmQYAyABKAMipAEKF0JyYW5jaE1lbnVNb2RpZmllckdyb3VwEhAKCGdyb3VwX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMbWluX3NlbGVjdGVkGAMgASgFEhQKDG1heF9zZWxlY3RlZBgEIAEoBRI9Cgltb2RpZmllcnMYBSADKAsyKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVNb2RpZmllciJcChJCcmFuY2hNZW51TW9kaWZpZXISEwoLbW9kaWZpZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwcmljZV92bmQYAyABKAMSEAoIc29sZF9vdXQYBCABKAgisQEKEkJyYW5jaE1lbnVTZXR0aW5ncxIRCglicmFuY2hfaWQYASABKAkSNAoFaXRlbXMYAiADKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaExpc3RpbmcSMwoGcHJpY2VzGAMgAygLMiMudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hQcmljZRIdChVzb2xkX291dF9tb2RpZmllcl9pZHMYBCADKAkiqQEKEUJyYW5jaE1lbnVMaXN0aW5nEg8KB2l0ZW1faWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1jYXRlZ29yeV9uYW1lGAMgASgJEg4KBmFjdGl2ZRgEIAEoCBIQCghzb2xkX291dBgFIAEoCBI8CgVzaXplcxgGIAMoCzItLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudUxpc3RpbmdTaXplIpgBChVCcmFuY2hNZW51TGlzdGluZ1NpemUSEgoKdmFyaWFudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmFjdGl2ZRgDIAEoCBIZChFkZWZhdWx0X3ByaWNlX3ZuZBgEIAEoAxIdChBicmFuY2hfcHJpY2Vfdm5kGAUgASgDSACIAQFCEwoRX2JyYW5jaF9wcmljZV92bmQiMgoNQnJhbmNoTGlzdGluZxIPCgdpdGVtX2lkGAEgASgJEhAKCHNvbGRfb3V0GAIgASgIIjQKC0JyYW5jaFByaWNlEhIKCnZhcmlhbnRfaWQYASABKAkSEQoJcHJpY2Vfdm5kGAIgASgDIkIKGUNyZWF0ZU1lbnVDYXRlZ29yeVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAiABKAkiVAoaQ3JlYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USNgoIY2F0ZWdvcnkYASABKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeSKLAQoVQ3JlYXRlTWVudUl0ZW1SZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSNgoIdmFyaWFudHMYAyADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlZhcmlhbnRJbnB1dBIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiSAoWQ3JlYXRlTWVudUl0ZW1SZXNwb25zZRIuCgRpdGVtGAEgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5NZW51SXRlbSIQCg5HZXRNZW51UmVxdWVzdCK8AQoPR2V0TWVudVJlc3BvbnNlEjgKCmNhdGVnb3JpZXMYASADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeRIvCgVpdGVtcxgCIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0SPgoPbW9kaWZpZXJfZ3JvdXBzGAMgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllckdyb3VwImcKFExpc3RNZW51SXRlbXNSZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEhMKC2FjdGl2ZV9vbmx5GAIgASgIEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJImEKFUxpc3RNZW51SXRlbXNSZXNwb25zZRIvCgVpdGVtcxgBIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIlcKGUxpc3RNb2RpZmllckdyb3Vwc1JlcXVlc3QSEwoLYWN0aXZlX29ubHkYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkidQoaTGlzdE1vZGlmaWVyR3JvdXBzUmVzcG9uc2USPgoPbW9kaWZpZXJfZ3JvdXBzGAEgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllckdyb3VwEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJYChlMaXN0QnJhbmNoTWVudUl0ZW1SZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgDIAEoCSJOChpMaXN0QnJhbmNoTWVudUl0ZW1SZXNwb25zZRIwCgRtZW51GAEgASgLMiIudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51IikKFEdldEJyYW5jaE1lbnVSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCSJJChVHZXRCcmFuY2hNZW51UmVzcG9uc2USMAoEbWVudRgBIAEoCzIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudSKDAQoZVXBkYXRlTWVudUNhdGVnb3J5UmVxdWVzdBITCgtjYXRlZ29yeV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHBvc2l0aW9uGAMgASgFEhgKEGV4cGVjdGVkX3ZlcnNpb24YBCABKAMSFwoPaWRlbXBvdGVuY3lfa2V5GAUgASgJIlQKGlVwZGF0ZU1lbnVDYXRlZ29yeVJlc3BvbnNlEjYKCGNhdGVnb3J5GAEgASgLMiQudmlldHN0YXIub3BlcmF0aW9ucy52MS5NZW51Q2F0ZWdvcnkidgocU2V0TWVudUNhdGVnb3J5QWN0aXZlUmVxdWVzdBITCgtjYXRlZ29yeV9pZBgBIAEoCRIOCgZhY3RpdmUYAiABKAgSGAoQZXhwZWN0ZWRfdmVyc2lvbhgDIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiVwodU2V0TWVudUNhdGVnb3J5QWN0aXZlUmVzcG9uc2USNgoIY2F0ZWdvcnkYASABKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeSK3AQoVVXBkYXRlTWVudUl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSEwoLY2F0ZWdvcnlfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRI3Cgh2YXJpYW50cxgEIAMoCzIlLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVmFyaWFudENoYW5nZRIYChBleHBlY3RlZF92ZXJzaW9uGAUgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgGIAEoCSJIChZVcGRhdGVNZW51SXRlbVJlc3BvbnNlEi4KBGl0ZW0YASABKAsyIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVJdGVtIm4KGFNldE1lbnVJdGVtQWN0aXZlUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEg4KBmFjdGl2ZRgCIAEoCBIYChBleHBlY3RlZF92ZXJzaW9uGAMgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJLChlTZXRNZW51SXRlbUFjdGl2ZVJlc3BvbnNlEi4KBGl0ZW0YASABKAsyIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVJdGVtIqkBChpDcmVhdGVNb2RpZmllckdyb3VwUmVxdWVzdBIMCgRuYW1lGAEgASgJEhQKDG1pbl9zZWxlY3RlZBgCIAEoBRIUCgxtYXhfc2VsZWN0ZWQYAyABKAUSOAoJbW9kaWZpZXJzGAQgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllcklucHV0EhcKD2lkZW1wb3RlbmN5X2tleRgFIAEoCSJTChtDcmVhdGVNb2RpZmllckdyb3VwUmVzcG9uc2USNAoFZ3JvdXAYASABKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1vZGlmaWVyR3JvdXAi1gEKGlVwZGF0ZU1vZGlmaWVyR3JvdXBSZXF1ZXN0EhAKCGdyb3VwX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMbWluX3NlbGVjdGVkGAMgASgFEhQKDG1heF9zZWxlY3RlZBgEIAEoBRI5Cgltb2RpZmllcnMYBSADKAsyJi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1vZGlmaWVyQ2hhbmdlEhgKEGV4cGVjdGVkX3ZlcnNpb24YBiABKAMSFwoPaWRlbXBvdGVuY3lfa2V5GAcgASgJIlMKG1VwZGF0ZU1vZGlmaWVyR3JvdXBSZXNwb25zZRI0CgVncm91cBgBIAEoCzIlLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXJHcm91cCJ0Ch1TZXRNb2RpZmllckdyb3VwQWN0aXZlUmVxdWVzdBIQCghncm91cF9pZBgBIAEoCRIOCgZhY3RpdmUYAiABKAgSGAoQZXhwZWN0ZWRfdmVyc2lvbhgDIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiVgoeU2V0TW9kaWZpZXJHcm91cEFjdGl2ZVJlc3BvbnNlEjQKBWdyb3VwGAEgASgLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllckdyb3VwInUKHFNldEl0ZW1Nb2RpZmllckdyb3Vwc1JlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRIRCglncm91cF9pZHMYAiADKAkSGAoQZXhwZWN0ZWRfdmVyc2lvbhgDIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiTwodU2V0SXRlbU1vZGlmaWVyR3JvdXBzUmVzcG9uc2USLgoEaXRlbRgBIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0ihAEKHFNldEJyYW5jaFZhcmlhbnRQcmljZVJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEhIKCnZhcmlhbnRfaWQYAiABKAkSFgoJcHJpY2Vfdm5kGAMgASgDSACIAQESFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJQgwKCl9wcmljZV92bmQiXQodU2V0QnJhbmNoVmFyaWFudFByaWNlUmVzcG9uc2USPAoIc2V0dGluZ3MYASABKAsyKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVTZXR0aW5ncyJsChtTZXRCcmFuY2hJdGVtU29sZE91dFJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEg8KB2l0ZW1faWQYAiABKAkSEAoIc29sZF9vdXQYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIlwKHFNldEJyYW5jaEl0ZW1Tb2xkT3V0UmVzcG9uc2USPAoIc2V0dGluZ3MYASABKAsyKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVTZXR0aW5ncyJ0Ch9TZXRCcmFuY2hNb2RpZmllclNvbGRPdXRSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRITCgttb2RpZmllcl9pZBgCIAEoCRIQCghzb2xkX291dBgDIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiYAogU2V0QnJhbmNoTW9kaWZpZXJTb2xkT3V0UmVzcG9uc2USPAoIc2V0dGluZ3MYASABKAsyKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVTZXR0aW5ncyJaChtVbmxpc3RCcmFuY2hNZW51SXRlbVJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEg8KB2l0ZW1faWQYAiABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAMgASgJIlwKHFVubGlzdEJyYW5jaE1lbnVJdGVtUmVzcG9uc2USPAoIc2V0dGluZ3MYASABKAsyKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVTZXR0aW5ncyIxChxHZXRCcmFuY2hNZW51U2V0dGluZ3NSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCSJdCh1HZXRCcmFuY2hNZW51U2V0dGluZ3NSZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzIlYKGkxpc3RCcmFuY2hNZW51SXRlbXNSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJwChtMaXN0QnJhbmNoTWVudUl0ZW1zUmVzcG9uc2USOAoFaXRlbXMYASADKAsyKS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVMaXN0aW5nEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJbCh9MaXN0QnJhbmNoTW9kaWZpZXJHcm91cHNSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSKFAQogTGlzdEJyYW5jaE1vZGlmaWVyR3JvdXBzUmVzcG9uc2USSAoPbW9kaWZpZXJfZ3JvdXBzGAEgAygLMi8udmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51TW9kaWZpZXJHcm91cBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAky4xUKC01lbnVTZXJ2aWNlEnsKEkNyZWF0ZU1lbnVDYXRlZ29yeRIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USbwoOQ3JlYXRlTWVudUl0ZW0SLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZU1lbnVJdGVtUmVxdWVzdBouLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUl0ZW1SZXNwb25zZRJaCgdHZXRNZW51EiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRNZW51UmVxdWVzdBonLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0TWVudVJlc3BvbnNlEmwKDUxpc3RNZW51SXRlbXMSLC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RNZW51SXRlbXNSZXF1ZXN0Gi0udmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0TWVudUl0ZW1zUmVzcG9uc2USewoSTGlzdE1vZGlmaWVyR3JvdXBzEjEudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0TW9kaWZpZXJHcm91cHNSZXF1ZXN0GjIudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0TW9kaWZpZXJHcm91cHNSZXNwb25zZRJ7ChJMaXN0QnJhbmNoTWVudUl0ZW0SMS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RCcmFuY2hNZW51SXRlbVJlcXVlc3QaMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RCcmFuY2hNZW51SXRlbVJlc3BvbnNlEmwKDUdldEJyYW5jaE1lbnUSLC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaE1lbnVSZXF1ZXN0Gi0udmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRCcmFuY2hNZW51UmVzcG9uc2USewoSVXBkYXRlTWVudUNhdGVnb3J5EjEudmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNZW51Q2F0ZWdvcnlSZXF1ZXN0GjIudmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNZW51Q2F0ZWdvcnlSZXNwb25zZRKEAQoVU2V0TWVudUNhdGVnb3J5QWN0aXZlEjQudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRNZW51Q2F0ZWdvcnlBY3RpdmVSZXF1ZXN0GjUudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRNZW51Q2F0ZWdvcnlBY3RpdmVSZXNwb25zZRJvCg5VcGRhdGVNZW51SXRlbRItLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVXBkYXRlTWVudUl0ZW1SZXF1ZXN0Gi4udmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNZW51SXRlbVJlc3BvbnNlEngKEVNldE1lbnVJdGVtQWN0aXZlEjAudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRNZW51SXRlbUFjdGl2ZVJlcXVlc3QaMS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1lbnVJdGVtQWN0aXZlUmVzcG9uc2USfgoTQ3JlYXRlTW9kaWZpZXJHcm91cBIyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTW9kaWZpZXJHcm91cFJlcXVlc3QaMy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZU1vZGlmaWVyR3JvdXBSZXNwb25zZRJ+ChNVcGRhdGVNb2RpZmllckdyb3VwEjIudmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNb2RpZmllckdyb3VwUmVxdWVzdBozLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVXBkYXRlTW9kaWZpZXJHcm91cFJlc3BvbnNlEocBChZTZXRNb2RpZmllckdyb3VwQWN0aXZlEjUudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRNb2RpZmllckdyb3VwQWN0aXZlUmVxdWVzdBo2LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0TW9kaWZpZXJHcm91cEFjdGl2ZVJlc3BvbnNlEoQBChVTZXRJdGVtTW9kaWZpZXJHcm91cHMSNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEl0ZW1Nb2RpZmllckdyb3Vwc1JlcXVlc3QaNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEl0ZW1Nb2RpZmllckdyb3Vwc1Jlc3BvbnNlEoQBChVTZXRCcmFuY2hWYXJpYW50UHJpY2USNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEJyYW5jaFZhcmlhbnRQcmljZVJlcXVlc3QaNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEJyYW5jaFZhcmlhbnRQcmljZVJlc3BvbnNlEoEBChRTZXRCcmFuY2hJdGVtU29sZE91dBIzLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoSXRlbVNvbGRPdXRSZXF1ZXN0GjQudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRCcmFuY2hJdGVtU29sZE91dFJlc3BvbnNlEo0BChhTZXRCcmFuY2hNb2RpZmllclNvbGRPdXQSNy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEJyYW5jaE1vZGlmaWVyU29sZE91dFJlcXVlc3QaOC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEJyYW5jaE1vZGlmaWVyU29sZE91dFJlc3BvbnNlEoEBChRVbmxpc3RCcmFuY2hNZW51SXRlbRIzLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVW5saXN0QnJhbmNoTWVudUl0ZW1SZXF1ZXN0GjQudmlldHN0YXIub3BlcmF0aW9ucy52MS5Vbmxpc3RCcmFuY2hNZW51SXRlbVJlc3BvbnNlEoQBChVHZXRCcmFuY2hNZW51U2V0dGluZ3MSNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaE1lbnVTZXR0aW5nc1JlcXVlc3QaNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaE1lbnVTZXR0aW5nc1Jlc3BvbnNlEn4KE0xpc3RCcmFuY2hNZW51SXRlbXMSMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RCcmFuY2hNZW51SXRlbXNSZXF1ZXN0GjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0QnJhbmNoTWVudUl0ZW1zUmVzcG9uc2USjQEKGExpc3RCcmFuY2hNb2RpZmllckdyb3VwcxI3LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1vZGlmaWVyR3JvdXBzUmVxdWVzdBo4LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1vZGlmaWVyR3JvdXBzUmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message vietstar.operations.v1.MenuCategory
@@ -549,6 +549,91 @@ export const BranchMenuSettingsSchema: GenMessage<BranchMenuSettings> = /*@__PUR
   messageDesc(file_vietstar_operations_v1_menu, 15);
 
 /**
+ * An item listed at a branch with the branch's values, for its menu settings list (PBD-01).
+ *
+ * @generated from message vietstar.operations.v1.BranchMenuListing
+ */
+export type BranchMenuListing = Message<"vietstar.operations.v1.BranchMenuListing"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string category_name = 3;
+   */
+  categoryName: string;
+
+  /**
+   * False once the company stopped selling the item.
+   *
+   * @generated from field: bool active = 4;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: bool sold_out = 5;
+   */
+  soldOut: boolean;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.BranchMenuListingSize sizes = 6;
+   */
+  sizes: BranchMenuListingSize[];
+};
+
+/**
+ * Describes the message vietstar.operations.v1.BranchMenuListing.
+ * Use `create(BranchMenuListingSchema)` to create a new message.
+ */
+export const BranchMenuListingSchema: GenMessage<BranchMenuListing> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 16);
+
+/**
+ * @generated from message vietstar.operations.v1.BranchMenuListingSize
+ */
+export type BranchMenuListingSize = Message<"vietstar.operations.v1.BranchMenuListingSize"> & {
+  /**
+   * @generated from field: string variant_id = 1;
+   */
+  variantId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: bool active = 3;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: int64 default_price_vnd = 4;
+   */
+  defaultPriceVnd: bigint;
+
+  /**
+   * The branch's own price; absent while the default applies.
+   *
+   * @generated from field: optional int64 branch_price_vnd = 5;
+   */
+  branchPriceVnd?: bigint | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.BranchMenuListingSize.
+ * Use `create(BranchMenuListingSizeSchema)` to create a new message.
+ */
+export const BranchMenuListingSizeSchema: GenMessage<BranchMenuListingSize> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 17);
+
+/**
  * @generated from message vietstar.operations.v1.BranchListing
  */
 export type BranchListing = Message<"vietstar.operations.v1.BranchListing"> & {
@@ -568,7 +653,7 @@ export type BranchListing = Message<"vietstar.operations.v1.BranchListing"> & {
  * Use `create(BranchListingSchema)` to create a new message.
  */
 export const BranchListingSchema: GenMessage<BranchListing> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 16);
+  messageDesc(file_vietstar_operations_v1_menu, 18);
 
 /**
  * @generated from message vietstar.operations.v1.BranchPrice
@@ -590,7 +675,7 @@ export type BranchPrice = Message<"vietstar.operations.v1.BranchPrice"> & {
  * Use `create(BranchPriceSchema)` to create a new message.
  */
 export const BranchPriceSchema: GenMessage<BranchPrice> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 17);
+  messageDesc(file_vietstar_operations_v1_menu, 19);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuCategoryRequest
@@ -612,7 +697,7 @@ export type CreateMenuCategoryRequest = Message<"vietstar.operations.v1.CreateMe
  * Use `create(CreateMenuCategoryRequestSchema)` to create a new message.
  */
 export const CreateMenuCategoryRequestSchema: GenMessage<CreateMenuCategoryRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 18);
+  messageDesc(file_vietstar_operations_v1_menu, 20);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuCategoryResponse
@@ -629,7 +714,7 @@ export type CreateMenuCategoryResponse = Message<"vietstar.operations.v1.CreateM
  * Use `create(CreateMenuCategoryResponseSchema)` to create a new message.
  */
 export const CreateMenuCategoryResponseSchema: GenMessage<CreateMenuCategoryResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 19);
+  messageDesc(file_vietstar_operations_v1_menu, 21);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuItemRequest
@@ -661,7 +746,7 @@ export type CreateMenuItemRequest = Message<"vietstar.operations.v1.CreateMenuIt
  * Use `create(CreateMenuItemRequestSchema)` to create a new message.
  */
 export const CreateMenuItemRequestSchema: GenMessage<CreateMenuItemRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 20);
+  messageDesc(file_vietstar_operations_v1_menu, 22);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuItemResponse
@@ -678,7 +763,7 @@ export type CreateMenuItemResponse = Message<"vietstar.operations.v1.CreateMenuI
  * Use `create(CreateMenuItemResponseSchema)` to create a new message.
  */
 export const CreateMenuItemResponseSchema: GenMessage<CreateMenuItemResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 21);
+  messageDesc(file_vietstar_operations_v1_menu, 23);
 
 /**
  * @generated from message vietstar.operations.v1.GetMenuRequest
@@ -691,7 +776,7 @@ export type GetMenuRequest = Message<"vietstar.operations.v1.GetMenuRequest"> & 
  * Use `create(GetMenuRequestSchema)` to create a new message.
  */
 export const GetMenuRequestSchema: GenMessage<GetMenuRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 22);
+  messageDesc(file_vietstar_operations_v1_menu, 24);
 
 /**
  * @generated from message vietstar.operations.v1.GetMenuResponse
@@ -718,7 +803,119 @@ export type GetMenuResponse = Message<"vietstar.operations.v1.GetMenuResponse"> 
  * Use `create(GetMenuResponseSchema)` to create a new message.
  */
 export const GetMenuResponseSchema: GenMessage<GetMenuResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 23);
+  messageDesc(file_vietstar_operations_v1_menu, 25);
+
+/**
+ * Page sizes are 1 to 200, 50 when unset; a page_token is the next_page_token of the page before, with the same
+ * filters (INVALID_ARGUMENT otherwise). An empty next_page_token means the last page.
+ *
+ * @generated from message vietstar.operations.v1.ListMenuItemsRequest
+ */
+export type ListMenuItemsRequest = Message<"vietstar.operations.v1.ListMenuItemsRequest"> & {
+  /**
+   * Only this category's items; empty for every category.
+   *
+   * @generated from field: string category_id = 1;
+   */
+  categoryId: string;
+
+  /**
+   * Only the items on sale.
+   *
+   * @generated from field: bool active_only = 2;
+   */
+  activeOnly: boolean;
+
+  /**
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: string page_token = 4;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListMenuItemsRequest.
+ * Use `create(ListMenuItemsRequestSchema)` to create a new message.
+ */
+export const ListMenuItemsRequestSchema: GenMessage<ListMenuItemsRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 26);
+
+/**
+ * @generated from message vietstar.operations.v1.ListMenuItemsResponse
+ */
+export type ListMenuItemsResponse = Message<"vietstar.operations.v1.ListMenuItemsResponse"> & {
+  /**
+   * @generated from field: repeated vietstar.operations.v1.MenuItem items = 1;
+   */
+  items: MenuItem[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListMenuItemsResponse.
+ * Use `create(ListMenuItemsResponseSchema)` to create a new message.
+ */
+export const ListMenuItemsResponseSchema: GenMessage<ListMenuItemsResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 27);
+
+/**
+ * @generated from message vietstar.operations.v1.ListModifierGroupsRequest
+ */
+export type ListModifierGroupsRequest = Message<"vietstar.operations.v1.ListModifierGroupsRequest"> & {
+  /**
+   * Only the groups on sale; their modifiers are all included.
+   *
+   * @generated from field: bool active_only = 1;
+   */
+  activeOnly: boolean;
+
+  /**
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListModifierGroupsRequest.
+ * Use `create(ListModifierGroupsRequestSchema)` to create a new message.
+ */
+export const ListModifierGroupsRequestSchema: GenMessage<ListModifierGroupsRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 28);
+
+/**
+ * @generated from message vietstar.operations.v1.ListModifierGroupsResponse
+ */
+export type ListModifierGroupsResponse = Message<"vietstar.operations.v1.ListModifierGroupsResponse"> & {
+  /**
+   * @generated from field: repeated vietstar.operations.v1.ModifierGroup modifier_groups = 1;
+   */
+  modifierGroups: ModifierGroup[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListModifierGroupsResponse.
+ * Use `create(ListModifierGroupsResponseSchema)` to create a new message.
+ */
+export const ListModifierGroupsResponseSchema: GenMessage<ListModifierGroupsResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 29);
 
 /**
  * @generated from message vietstar.operations.v1.ListBranchMenuItemRequest
@@ -745,7 +942,7 @@ export type ListBranchMenuItemRequest = Message<"vietstar.operations.v1.ListBran
  * Use `create(ListBranchMenuItemRequestSchema)` to create a new message.
  */
 export const ListBranchMenuItemRequestSchema: GenMessage<ListBranchMenuItemRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 24);
+  messageDesc(file_vietstar_operations_v1_menu, 30);
 
 /**
  * @generated from message vietstar.operations.v1.ListBranchMenuItemResponse
@@ -762,7 +959,7 @@ export type ListBranchMenuItemResponse = Message<"vietstar.operations.v1.ListBra
  * Use `create(ListBranchMenuItemResponseSchema)` to create a new message.
  */
 export const ListBranchMenuItemResponseSchema: GenMessage<ListBranchMenuItemResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 25);
+  messageDesc(file_vietstar_operations_v1_menu, 31);
 
 /**
  * @generated from message vietstar.operations.v1.GetBranchMenuRequest
@@ -779,7 +976,7 @@ export type GetBranchMenuRequest = Message<"vietstar.operations.v1.GetBranchMenu
  * Use `create(GetBranchMenuRequestSchema)` to create a new message.
  */
 export const GetBranchMenuRequestSchema: GenMessage<GetBranchMenuRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 26);
+  messageDesc(file_vietstar_operations_v1_menu, 32);
 
 /**
  * @generated from message vietstar.operations.v1.GetBranchMenuResponse
@@ -796,7 +993,7 @@ export type GetBranchMenuResponse = Message<"vietstar.operations.v1.GetBranchMen
  * Use `create(GetBranchMenuResponseSchema)` to create a new message.
  */
 export const GetBranchMenuResponseSchema: GenMessage<GetBranchMenuResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 27);
+  messageDesc(file_vietstar_operations_v1_menu, 33);
 
 /**
  * @generated from message vietstar.operations.v1.UpdateMenuCategoryRequest
@@ -833,7 +1030,7 @@ export type UpdateMenuCategoryRequest = Message<"vietstar.operations.v1.UpdateMe
  * Use `create(UpdateMenuCategoryRequestSchema)` to create a new message.
  */
 export const UpdateMenuCategoryRequestSchema: GenMessage<UpdateMenuCategoryRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 28);
+  messageDesc(file_vietstar_operations_v1_menu, 34);
 
 /**
  * @generated from message vietstar.operations.v1.UpdateMenuCategoryResponse
@@ -850,7 +1047,7 @@ export type UpdateMenuCategoryResponse = Message<"vietstar.operations.v1.UpdateM
  * Use `create(UpdateMenuCategoryResponseSchema)` to create a new message.
  */
 export const UpdateMenuCategoryResponseSchema: GenMessage<UpdateMenuCategoryResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 29);
+  messageDesc(file_vietstar_operations_v1_menu, 35);
 
 /**
  * @generated from message vietstar.operations.v1.SetMenuCategoryActiveRequest
@@ -882,7 +1079,7 @@ export type SetMenuCategoryActiveRequest = Message<"vietstar.operations.v1.SetMe
  * Use `create(SetMenuCategoryActiveRequestSchema)` to create a new message.
  */
 export const SetMenuCategoryActiveRequestSchema: GenMessage<SetMenuCategoryActiveRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 30);
+  messageDesc(file_vietstar_operations_v1_menu, 36);
 
 /**
  * @generated from message vietstar.operations.v1.SetMenuCategoryActiveResponse
@@ -899,7 +1096,7 @@ export type SetMenuCategoryActiveResponse = Message<"vietstar.operations.v1.SetM
  * Use `create(SetMenuCategoryActiveResponseSchema)` to create a new message.
  */
 export const SetMenuCategoryActiveResponseSchema: GenMessage<SetMenuCategoryActiveResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 31);
+  messageDesc(file_vietstar_operations_v1_menu, 37);
 
 /**
  * @generated from message vietstar.operations.v1.UpdateMenuItemRequest
@@ -941,7 +1138,7 @@ export type UpdateMenuItemRequest = Message<"vietstar.operations.v1.UpdateMenuIt
  * Use `create(UpdateMenuItemRequestSchema)` to create a new message.
  */
 export const UpdateMenuItemRequestSchema: GenMessage<UpdateMenuItemRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 32);
+  messageDesc(file_vietstar_operations_v1_menu, 38);
 
 /**
  * @generated from message vietstar.operations.v1.UpdateMenuItemResponse
@@ -958,7 +1155,7 @@ export type UpdateMenuItemResponse = Message<"vietstar.operations.v1.UpdateMenuI
  * Use `create(UpdateMenuItemResponseSchema)` to create a new message.
  */
 export const UpdateMenuItemResponseSchema: GenMessage<UpdateMenuItemResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 33);
+  messageDesc(file_vietstar_operations_v1_menu, 39);
 
 /**
  * @generated from message vietstar.operations.v1.SetMenuItemActiveRequest
@@ -990,7 +1187,7 @@ export type SetMenuItemActiveRequest = Message<"vietstar.operations.v1.SetMenuIt
  * Use `create(SetMenuItemActiveRequestSchema)` to create a new message.
  */
 export const SetMenuItemActiveRequestSchema: GenMessage<SetMenuItemActiveRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 34);
+  messageDesc(file_vietstar_operations_v1_menu, 40);
 
 /**
  * @generated from message vietstar.operations.v1.SetMenuItemActiveResponse
@@ -1007,7 +1204,7 @@ export type SetMenuItemActiveResponse = Message<"vietstar.operations.v1.SetMenuI
  * Use `create(SetMenuItemActiveResponseSchema)` to create a new message.
  */
 export const SetMenuItemActiveResponseSchema: GenMessage<SetMenuItemActiveResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 35);
+  messageDesc(file_vietstar_operations_v1_menu, 41);
 
 /**
  * @generated from message vietstar.operations.v1.CreateModifierGroupRequest
@@ -1044,7 +1241,7 @@ export type CreateModifierGroupRequest = Message<"vietstar.operations.v1.CreateM
  * Use `create(CreateModifierGroupRequestSchema)` to create a new message.
  */
 export const CreateModifierGroupRequestSchema: GenMessage<CreateModifierGroupRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 36);
+  messageDesc(file_vietstar_operations_v1_menu, 42);
 
 /**
  * @generated from message vietstar.operations.v1.CreateModifierGroupResponse
@@ -1061,7 +1258,7 @@ export type CreateModifierGroupResponse = Message<"vietstar.operations.v1.Create
  * Use `create(CreateModifierGroupResponseSchema)` to create a new message.
  */
 export const CreateModifierGroupResponseSchema: GenMessage<CreateModifierGroupResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 37);
+  messageDesc(file_vietstar_operations_v1_menu, 43);
 
 /**
  * @generated from message vietstar.operations.v1.UpdateModifierGroupRequest
@@ -1108,7 +1305,7 @@ export type UpdateModifierGroupRequest = Message<"vietstar.operations.v1.UpdateM
  * Use `create(UpdateModifierGroupRequestSchema)` to create a new message.
  */
 export const UpdateModifierGroupRequestSchema: GenMessage<UpdateModifierGroupRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 38);
+  messageDesc(file_vietstar_operations_v1_menu, 44);
 
 /**
  * @generated from message vietstar.operations.v1.UpdateModifierGroupResponse
@@ -1125,7 +1322,7 @@ export type UpdateModifierGroupResponse = Message<"vietstar.operations.v1.Update
  * Use `create(UpdateModifierGroupResponseSchema)` to create a new message.
  */
 export const UpdateModifierGroupResponseSchema: GenMessage<UpdateModifierGroupResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 39);
+  messageDesc(file_vietstar_operations_v1_menu, 45);
 
 /**
  * @generated from message vietstar.operations.v1.SetModifierGroupActiveRequest
@@ -1157,7 +1354,7 @@ export type SetModifierGroupActiveRequest = Message<"vietstar.operations.v1.SetM
  * Use `create(SetModifierGroupActiveRequestSchema)` to create a new message.
  */
 export const SetModifierGroupActiveRequestSchema: GenMessage<SetModifierGroupActiveRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 40);
+  messageDesc(file_vietstar_operations_v1_menu, 46);
 
 /**
  * @generated from message vietstar.operations.v1.SetModifierGroupActiveResponse
@@ -1174,7 +1371,7 @@ export type SetModifierGroupActiveResponse = Message<"vietstar.operations.v1.Set
  * Use `create(SetModifierGroupActiveResponseSchema)` to create a new message.
  */
 export const SetModifierGroupActiveResponseSchema: GenMessage<SetModifierGroupActiveResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 41);
+  messageDesc(file_vietstar_operations_v1_menu, 47);
 
 /**
  * @generated from message vietstar.operations.v1.SetItemModifierGroupsRequest
@@ -1206,7 +1403,7 @@ export type SetItemModifierGroupsRequest = Message<"vietstar.operations.v1.SetIt
  * Use `create(SetItemModifierGroupsRequestSchema)` to create a new message.
  */
 export const SetItemModifierGroupsRequestSchema: GenMessage<SetItemModifierGroupsRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 42);
+  messageDesc(file_vietstar_operations_v1_menu, 48);
 
 /**
  * @generated from message vietstar.operations.v1.SetItemModifierGroupsResponse
@@ -1223,7 +1420,7 @@ export type SetItemModifierGroupsResponse = Message<"vietstar.operations.v1.SetI
  * Use `create(SetItemModifierGroupsResponseSchema)` to create a new message.
  */
 export const SetItemModifierGroupsResponseSchema: GenMessage<SetItemModifierGroupsResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 43);
+  messageDesc(file_vietstar_operations_v1_menu, 49);
 
 /**
  * @generated from message vietstar.operations.v1.SetBranchVariantPriceRequest
@@ -1255,7 +1452,7 @@ export type SetBranchVariantPriceRequest = Message<"vietstar.operations.v1.SetBr
  * Use `create(SetBranchVariantPriceRequestSchema)` to create a new message.
  */
 export const SetBranchVariantPriceRequestSchema: GenMessage<SetBranchVariantPriceRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 44);
+  messageDesc(file_vietstar_operations_v1_menu, 50);
 
 /**
  * @generated from message vietstar.operations.v1.SetBranchVariantPriceResponse
@@ -1272,7 +1469,7 @@ export type SetBranchVariantPriceResponse = Message<"vietstar.operations.v1.SetB
  * Use `create(SetBranchVariantPriceResponseSchema)` to create a new message.
  */
 export const SetBranchVariantPriceResponseSchema: GenMessage<SetBranchVariantPriceResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 45);
+  messageDesc(file_vietstar_operations_v1_menu, 51);
 
 /**
  * @generated from message vietstar.operations.v1.SetBranchItemSoldOutRequest
@@ -1304,7 +1501,7 @@ export type SetBranchItemSoldOutRequest = Message<"vietstar.operations.v1.SetBra
  * Use `create(SetBranchItemSoldOutRequestSchema)` to create a new message.
  */
 export const SetBranchItemSoldOutRequestSchema: GenMessage<SetBranchItemSoldOutRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 46);
+  messageDesc(file_vietstar_operations_v1_menu, 52);
 
 /**
  * @generated from message vietstar.operations.v1.SetBranchItemSoldOutResponse
@@ -1321,7 +1518,7 @@ export type SetBranchItemSoldOutResponse = Message<"vietstar.operations.v1.SetBr
  * Use `create(SetBranchItemSoldOutResponseSchema)` to create a new message.
  */
 export const SetBranchItemSoldOutResponseSchema: GenMessage<SetBranchItemSoldOutResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 47);
+  messageDesc(file_vietstar_operations_v1_menu, 53);
 
 /**
  * @generated from message vietstar.operations.v1.SetBranchModifierSoldOutRequest
@@ -1353,7 +1550,7 @@ export type SetBranchModifierSoldOutRequest = Message<"vietstar.operations.v1.Se
  * Use `create(SetBranchModifierSoldOutRequestSchema)` to create a new message.
  */
 export const SetBranchModifierSoldOutRequestSchema: GenMessage<SetBranchModifierSoldOutRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 48);
+  messageDesc(file_vietstar_operations_v1_menu, 54);
 
 /**
  * @generated from message vietstar.operations.v1.SetBranchModifierSoldOutResponse
@@ -1370,7 +1567,7 @@ export type SetBranchModifierSoldOutResponse = Message<"vietstar.operations.v1.S
  * Use `create(SetBranchModifierSoldOutResponseSchema)` to create a new message.
  */
 export const SetBranchModifierSoldOutResponseSchema: GenMessage<SetBranchModifierSoldOutResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 49);
+  messageDesc(file_vietstar_operations_v1_menu, 55);
 
 /**
  * @generated from message vietstar.operations.v1.UnlistBranchMenuItemRequest
@@ -1397,7 +1594,7 @@ export type UnlistBranchMenuItemRequest = Message<"vietstar.operations.v1.Unlist
  * Use `create(UnlistBranchMenuItemRequestSchema)` to create a new message.
  */
 export const UnlistBranchMenuItemRequestSchema: GenMessage<UnlistBranchMenuItemRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 50);
+  messageDesc(file_vietstar_operations_v1_menu, 56);
 
 /**
  * @generated from message vietstar.operations.v1.UnlistBranchMenuItemResponse
@@ -1414,7 +1611,7 @@ export type UnlistBranchMenuItemResponse = Message<"vietstar.operations.v1.Unlis
  * Use `create(UnlistBranchMenuItemResponseSchema)` to create a new message.
  */
 export const UnlistBranchMenuItemResponseSchema: GenMessage<UnlistBranchMenuItemResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 51);
+  messageDesc(file_vietstar_operations_v1_menu, 57);
 
 /**
  * @generated from message vietstar.operations.v1.GetBranchMenuSettingsRequest
@@ -1431,7 +1628,7 @@ export type GetBranchMenuSettingsRequest = Message<"vietstar.operations.v1.GetBr
  * Use `create(GetBranchMenuSettingsRequestSchema)` to create a new message.
  */
 export const GetBranchMenuSettingsRequestSchema: GenMessage<GetBranchMenuSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 52);
+  messageDesc(file_vietstar_operations_v1_menu, 58);
 
 /**
  * @generated from message vietstar.operations.v1.GetBranchMenuSettingsResponse
@@ -1448,7 +1645,105 @@ export type GetBranchMenuSettingsResponse = Message<"vietstar.operations.v1.GetB
  * Use `create(GetBranchMenuSettingsResponseSchema)` to create a new message.
  */
 export const GetBranchMenuSettingsResponseSchema: GenMessage<GetBranchMenuSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 53);
+  messageDesc(file_vietstar_operations_v1_menu, 59);
+
+/**
+ * @generated from message vietstar.operations.v1.ListBranchMenuItemsRequest
+ */
+export type ListBranchMenuItemsRequest = Message<"vietstar.operations.v1.ListBranchMenuItemsRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListBranchMenuItemsRequest.
+ * Use `create(ListBranchMenuItemsRequestSchema)` to create a new message.
+ */
+export const ListBranchMenuItemsRequestSchema: GenMessage<ListBranchMenuItemsRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 60);
+
+/**
+ * @generated from message vietstar.operations.v1.ListBranchMenuItemsResponse
+ */
+export type ListBranchMenuItemsResponse = Message<"vietstar.operations.v1.ListBranchMenuItemsResponse"> & {
+  /**
+   * @generated from field: repeated vietstar.operations.v1.BranchMenuListing items = 1;
+   */
+  items: BranchMenuListing[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListBranchMenuItemsResponse.
+ * Use `create(ListBranchMenuItemsResponseSchema)` to create a new message.
+ */
+export const ListBranchMenuItemsResponseSchema: GenMessage<ListBranchMenuItemsResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 61);
+
+/**
+ * @generated from message vietstar.operations.v1.ListBranchModifierGroupsRequest
+ */
+export type ListBranchModifierGroupsRequest = Message<"vietstar.operations.v1.ListBranchModifierGroupsRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListBranchModifierGroupsRequest.
+ * Use `create(ListBranchModifierGroupsRequestSchema)` to create a new message.
+ */
+export const ListBranchModifierGroupsRequestSchema: GenMessage<ListBranchModifierGroupsRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 62);
+
+/**
+ * @generated from message vietstar.operations.v1.ListBranchModifierGroupsResponse
+ */
+export type ListBranchModifierGroupsResponse = Message<"vietstar.operations.v1.ListBranchModifierGroupsResponse"> & {
+  /**
+   * @generated from field: repeated vietstar.operations.v1.BranchMenuModifierGroup modifier_groups = 1;
+   */
+  modifierGroups: BranchMenuModifierGroup[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ListBranchModifierGroupsResponse.
+ * Use `create(ListBranchModifierGroupsResponseSchema)` to create a new message.
+ */
+export const ListBranchModifierGroupsResponseSchema: GenMessage<ListBranchModifierGroupsResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 63);
 
 /**
  * The company menu and the branch menus. Company menu changes need operations.menu.manage at Global; a branch's
@@ -1476,12 +1771,34 @@ export const MenuService: GenService<{
     output: typeof CreateMenuItemResponseSchema;
   },
   /**
+   * The whole company menu, for the pickers and screens that need all of it.
+   *
    * @generated from rpc vietstar.operations.v1.MenuService.GetMenu
    */
   getMenu: {
     methodKind: "unary";
     input: typeof GetMenuRequestSchema;
     output: typeof GetMenuResponseSchema;
+  },
+  /**
+   * The company's items by name, a page at a time (keyset).
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.ListMenuItems
+   */
+  listMenuItems: {
+    methodKind: "unary";
+    input: typeof ListMenuItemsRequestSchema;
+    output: typeof ListMenuItemsResponseSchema;
+  },
+  /**
+   * The company's modifier groups by name with their modifiers, a page of groups at a time.
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.ListModifierGroups
+   */
+  listModifierGroups: {
+    methodKind: "unary";
+    input: typeof ListModifierGroupsRequestSchema;
+    output: typeof ListModifierGroupsResponseSchema;
   },
   /**
    * Lists an item at a branch at its default prices; refused while a size has no recipe.
@@ -1612,6 +1929,28 @@ export const MenuService: GenService<{
     methodKind: "unary";
     input: typeof GetBranchMenuSettingsRequestSchema;
     output: typeof GetBranchMenuSettingsResponseSchema;
+  },
+  /**
+   * The items listed at the branch by name with its prices and sold-out marks, a page at a time. Needs
+   * operations.menu.read at the branch.
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.ListBranchMenuItems
+   */
+  listBranchMenuItems: {
+    methodKind: "unary";
+    input: typeof ListBranchMenuItemsRequestSchema;
+    output: typeof ListBranchMenuItemsResponseSchema;
+  },
+  /**
+   * The active modifier groups offered with the items listed at the branch, by name, with their active modifiers and
+   * the branch's sold-out marks, a page of groups at a time. Needs operations.menu.read at the branch.
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.ListBranchModifierGroups
+   */
+  listBranchModifierGroups: {
+    methodKind: "unary";
+    input: typeof ListBranchModifierGroupsRequestSchema;
+    output: typeof ListBranchModifierGroupsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_vietstar_operations_v1_menu, 0);

@@ -9,7 +9,7 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { enteredUnitLabel, formatMilli, formatQuantity, formatUnitCost, baseUnitLabel } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
-import { injectCursorPages } from '../../../core/query/query'
+import { injectCursorPages, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DateTime } from '../../../shared/ui/form-field'
@@ -25,12 +25,15 @@ const TYPES = [
   { value: StockMovementType.SALE_CONSUMPTION, label: 'Pha chế' },
 ] as const
 
-/** What a movement entered: `1,25 kg · 250 ₫/g` on a receipt, the order line it was deducted for otherwise. */
-export function movementDetail(movement: StockMovement, unit: BaseUnit): string {
+/**
+ * What a movement entered: `1,25 kg · 250 ₫/g` on a receipt, `3 Hộp × 50 g · …` on a receipt in a pack unit (named by
+ * `packName`, with the factor the receipt kept), the order line it was deducted for otherwise.
+ */
+export function movementDetail(movement: StockMovement, unit: BaseUnit, packName = 'gói'): string {
   if (movement.type === StockMovementType.RECEIPT) {
-    const entered = movement.enteredQuantity
-      ? `${formatMilli(movement.enteredQuantity.milli)} ${enteredUnitLabel(movement.enteredUnit)}`
-      : ''
+    const quantity = movement.enteredQuantity ? formatMilli(movement.enteredQuantity.milli) : ''
+    const packed = movement.packUnitId ? `${packName} × ${formatQuantity(movement.packFactor?.milli, unit)}` : ''
+    const entered = quantity && `${quantity} ${packed || enteredUnitLabel(movement.enteredUnit)}`
     const cost = movement.unitCost ? `${formatUnitCost(movement.unitCost.microVnd)} ₫/${baseUnitLabel(unit)}` : ''
     return [entered, cost, movement.reference].filter(Boolean).join(' · ')
   }
@@ -207,6 +210,16 @@ export class StockMovements {
   }))
 
   private readonly byIngredient = computed(() => new Map(this.balances().map((balance) => [balance.ingredientId, balance])))
+  /** Pack unit names, for receipts entered in one; the list needs `operations.ingredients.read`. */
+  private readonly ingredientList = injectQuery(() =>
+    this.currentUser.can(P.ingredientsRead) ? { method: InventoryService.method.listIngredients, input: {} } : null,
+  )
+  private readonly packNames = computed(
+    () =>
+      new Map(
+        (this.ingredientList.data()?.ingredients ?? []).flatMap((ingredient) => ingredient.packUnits.map((pack) => [pack.id, pack.name])),
+      ),
+  )
   protected readonly rows = computed(() =>
     (this.pages.page()?.movements ?? []).map((movement) => {
       const balance = this.byIngredient().get(movement.ingredientId)
@@ -218,7 +231,7 @@ export class StockMovements {
         receipt: movement.type === StockMovementType.RECEIPT,
         quantity: `${quantity > 0n ? '+' : ''}${formatQuantity(quantity, unit)}`,
         balance: formatQuantity(movement.balanceAfter?.milli ?? 0n, unit),
-        detail: movementDetail(movement, unit),
+        detail: movementDetail(movement, unit, this.packNames().get(movement.packUnitId)),
       }
     }),
   )

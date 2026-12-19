@@ -137,8 +137,13 @@ message SetTableActiveResponse {
 
 message ListTablesRequest {
   string branch_id = 1;
+  // Tables by code, 1 to 200 a page, 50 when unset.
+  int32 page_size = 2;
+  // The next_page_token of the page before.
+  string page_token = 3;
 }
 
 message ListTablesResponse {
   repeated Table tables = 1;
+  string next_page_token = 2;
 }

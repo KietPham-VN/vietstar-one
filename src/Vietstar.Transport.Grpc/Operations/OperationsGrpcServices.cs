@@ -95,10 +95,10 @@ public sealed class BranchGrpcService(CallerAuthenticator auth, ISender sender) 
     public override async Task<V1.ListTablesResponse> ListTables(V1.ListTablesRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required);
-        var tables = await sender.Send(new ListTables(Id(request.BranchId)), context.CancellationToken);
+        var page = await sender.Send(new ListTables(Id(request.BranchId), Conversions.PageSize(request.PageSize), request.PageToken), context.CancellationToken);
         OperationsGrpcExtensions.NoStore(context);
-        var response = new V1.ListTablesResponse();
-        response.Tables.AddRange(tables.Select(Table));
+        var response = new V1.ListTablesResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.Tables.AddRange(page.Rows.Select(Table));
         return response;
     }
 }

@@ -34,6 +34,17 @@ public sealed class MenuEditingTests
     }
 
     [Fact]
+    public async Task A_category_is_not_created_past_the_last_position()
+    {
+        await using var h = await OperationsHost.StartAsync();
+        var tea = await h.SendAsync<MenuCategoryView>(new CreateMenuCategory("Trà"));
+        await h.SendAsync<MenuCategoryView>(new UpdateMenuCategory(tea.Id, tea.Name, 1000, tea.Version));
+
+        Assert.Equal(ErrorCode.FailedPrecondition, await h.FailureAsync<MenuCategoryView>(new CreateMenuCategory("Sinh tố")));
+        Assert.Equal(1, await h.CountAsync("SELECT count(*) FROM operations_menu_categories"));
+    }
+
+    [Fact]
     public async Task An_item_is_renamed_moved_and_given_a_new_size()
     {
         await using var h = await OperationsHost.StartAsync();

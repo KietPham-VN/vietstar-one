@@ -75,9 +75,24 @@ internal sealed class CreateIngredientHandler(DatabaseSession session, AuditLog 
 }
 
 /// <summary>Every ingredient, by name.</summary>
-public sealed record ListIngredients : IAppQuery<IReadOnlyList<IngredientView>>, IAnyBranchRequest
+/// <summary>
+/// The ingredients by name, a page at a time (keyset, <see cref="NamePages"/>); a <paramref name="PageSize"/> of 0
+/// lists all of them at once, for the pickers of the recipe and stock forms.
+/// </summary>
+public sealed record ListIngredients(int PageSize = 0, string PageToken = "") : IAppQuery<Page<IngredientView>>, IAnyBranchRequest
 {
-    static string IAppQuery<IReadOnlyList<IngredientView>>.Name => "operations.ingredient.list";
+    static string IAppQuery<Page<IngredientView>>.Name => "operations.ingredient.list";
+
+    internal const string Scope = "ingredients-v1";
+
+    internal bool All => PageSize == 0;
+}
+
+internal sealed class ListIngredientsValidator : AbstractValidator<ListIngredients>
+{
+    public ListIngredientsValidator() =>
+        RuleFor(x => x).Must(x => x.All ? string.IsNullOrEmpty(x.PageToken) : NamePages.Valid(x.PageSize, x.PageToken, ListIngredients.Scope))
+            .WithMessage("a page size of 0 (every ingredient) or 1 to 200 and a token of this list");
 }
 
 internal sealed class ListIngredientsAuthorizer(IAccessControl access, DatabaseSession session) : IRequestAuthorizer<ListIngredients>
@@ -87,15 +102,31 @@ internal sealed class ListIngredientsAuthorizer(IAccessControl access, DatabaseS
         OperationsAccess.RequireAtActiveBranchAsync(access, session, context, OperationsPermissions.IngredientsRead, cancellationToken);
 }
 
-internal sealed class ListIngredientsHandler(DatabaseSession session) : IQueryHandler<ListIngredients, IReadOnlyList<IngredientView>>
+internal sealed class ListIngredientsHandler(DatabaseSession session) : IQueryHandler<ListIngredients, Page<IngredientView>>
 {
-    public async ValueTask<IReadOnlyList<IngredientView>> Handle(ListIngredients query, CancellationToken cancellationToken)
+    public async ValueTask<Page<IngredientView>> Handle(ListIngredients query, CancellationToken cancellationToken)
     {
         var db = session.Db<OperationsDbContext>();
-        var rows = await db.Set<IngredientRow>().AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var packs = (await db.Set<PackUnitRow>().AsNoTracking().OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).ToListAsync(cancellationToken).ConfigureAwait(false))
-            .ToLookup(x => x.IngredientId);
-        return [.. rows.Select(row => IngredientViews.Of(row, packs[row.Id]))];
+        var ingredients = db.Set<IngredientRow>().AsNoTracking();
+        var size = query.All ? (PageSize?)null : NamePages.Size(query.PageSize);
+        if (!query.All && NamePages.After(query.PageToken, ListIngredients.Scope) is { } after)
+        {
+            var (name, id) = (after.SortKey, after.TieBreaker);
+            ingredients = ingredients.Where(x => EF.Functions.GreaterThan(ValueTuple.Create(x.Name, x.Id), ValueTuple.Create(name, id)));
+        }
+        ingredients = ingredients.OrderBy(x => x.Name).ThenBy(x => x.Id);
+        if (size is { } limit)
+        {
+            ingredients = ingredients.Take(limit.FetchLimit);
+        }
+        var rows = await ingredients.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var ids = rows.Select(x => x.Id).ToList();
+        var packs = (await db.Set<PackUnitRow>().AsNoTracking().Where(x => ids.Contains(x.IngredientId)).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).ToLookup(x => x.IngredientId);
+        IngredientView View(IngredientRow row) => IngredientViews.Of(row, packs[row.Id]);
+        return size is { } pageSize
+            ? NamePages.Of(rows, pageSize, x => x.Name, x => x.Id, ListIngredients.Scope, View)
+            : new Page<IngredientView>([.. rows.Select(View)], null);
     }
 }
 

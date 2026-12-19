@@ -31,6 +31,11 @@ describe('breadcrumbTrail', () => {
     expect(labels('/operations/branches/Q1')).toEqual(['Trang chủ>/dashboard', 'Chi nhánh>/operations/branches', 'Chi tiết chi nhánh'])
     expect(labels('/operations/menu/items/new')).toEqual(['Trang chủ>/dashboard', 'Thực đơn>/operations/menu', 'Thêm món'])
     expect(labels('/operations/recipes/0190')).toEqual(['Trang chủ>/dashboard', 'Công thức>/operations/recipes', 'Công thức của cỡ món'])
+    expect(labels('/operations/recipes/modifiers/0190')).toEqual([
+      'Trang chủ>/dashboard',
+      'Công thức>/operations/recipes',
+      'Công thức của tùy chọn',
+    ])
     expect(labels('/operations/stock/receive')).toEqual(['Trang chủ>/dashboard', 'Tồn kho>/operations/stock', 'Nhập kho'])
   })
 

@@ -95,6 +95,17 @@ internal sealed class SetIngredientPackUnitsHandler(DatabaseSession session, Aud
             }
         }
         (ingredient.Version, ingredient.UpdatedAt) = (ingredient.Version + 1, now);
+        // Two units may swap names in one save: the names are staged (Renames), a duplicate final name is still refused.
+        await Renames.SaveRenamedAsync(db, existing, SaveAsync, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.ingredient.pack_units_set", "operations.ingredient", ingredient.Id)
+        {
+            Detail = new PackUnitsSetDetail(added, changed, new(activeBefore, command.PackUnits.Count(u => u.Active))),
+        }, cancellationToken).ConfigureAwait(false);
+        return await IngredientViews.LoadAsync(session, ingredient.Id, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task SaveAsync(OperationsDbContext db, CancellationToken cancellationToken)
+    {
         try
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -103,10 +114,5 @@ internal sealed class SetIngredientPackUnitsHandler(DatabaseSession session, Aud
         {
             throw new VietstarException(ErrorCode.InvalidInput, "pack unit names are distinct");
         }
-        await audit.AppendAsync(new AuditEntry("operations.ingredient.pack_units_set", "operations.ingredient", ingredient.Id)
-        {
-            Detail = new PackUnitsSetDetail(added, changed, new(activeBefore, command.PackUnits.Count(u => u.Active))),
-        }, cancellationToken).ConfigureAwait(false);
-        return await IngredientViews.LoadAsync(session, ingredient.Id, cancellationToken).ConfigureAwait(false);
     }
 }

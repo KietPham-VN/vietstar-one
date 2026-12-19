@@ -39,10 +39,13 @@ public sealed record MenuCategoryUpdatedDetail(Change<AuditText>? Name, Change<i
 
 internal sealed class UpdateMenuCategoryValidator : AbstractValidator<UpdateMenuCategory>
 {
+    /// <summary>The last position a category can hold, on creation as on change.</summary>
+    public const int MaxPosition = 1000;
+
     public UpdateMenuCategoryValidator()
     {
         RuleFor(x => x.Name).Must(name => Text.Fits(name, 60));
-        RuleFor(x => x.Position).InclusiveBetween(1, 1000);
+        RuleFor(x => x.Position).InclusiveBetween(1, MaxPosition);
         RuleFor(x => x.ExpectedVersion).GreaterThan(0);
     }
 }
