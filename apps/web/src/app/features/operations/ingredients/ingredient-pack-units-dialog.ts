@@ -79,7 +79,13 @@ export function checkPackUnits(rows: readonly PackUnitRow[]) {
           }
           @for (row of rows(); track row.key; let i = $index) {
             <div class="flex flex-wrap items-start gap-3" role="group" [attr.aria-label]="'Đơn vị đóng gói ' + (i + 1)">
-              <vs-form-field class="min-w-40 flex-1" [label]="'Tên ' + (i + 1)" [for]="'pack-name-' + i" [error]="shown()['name-' + i]">
+              <vs-form-field
+                class="min-w-40 flex-1"
+                [label]="'Tên ' + (i + 1)"
+                [for]="'pack-name-' + i"
+                [required]="true"
+                [error]="shown()['name-' + i]"
+              >
                 <input
                   nz-input
                   autocomplete="off"
@@ -96,6 +102,7 @@ export function checkPackUnits(rows: readonly PackUnitRow[]) {
                 class="w-40"
                 [label]="'Quy đổi (' + unit() + ') ' + (i + 1)"
                 [for]="'pack-factor-' + i"
+                [required]="true"
                 [error]="shown()['factor-' + i]"
               >
                 <input

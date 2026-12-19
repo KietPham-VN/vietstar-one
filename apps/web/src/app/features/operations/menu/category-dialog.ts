@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
+import { Code } from '@connectrpc/connect'
 import { type MenuCategory, MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
@@ -18,6 +19,11 @@ export function injectCategoryCommands() {
 }
 
 export type CategoryCommands = ReturnType<typeof injectCategoryCommands>
+
+const CREATE_ERRORS: Partial<Record<Code, string>> = {
+  ...MENU_ERRORS,
+  [Code.FailedPrecondition]: 'Danh mục đã dùng hết vị trí (tối đa 1000). Hãy đổi vị trí một danh mục trước khi thêm mới.',
+}
 
 interface CategoryDraft {
   name: string
@@ -54,7 +60,7 @@ export function categoryErrors(draft: CategoryDraft, editing: boolean): Record<s
       <form id="category-form" novalidate (submit)="$event.preventDefault(); save()" class="space-y-4">
         <vs-changed-elsewhere-alert [baseline]="baseline" />
         @if (command().mutation.error()) {
-          <vs-error-alert [error]="command().mutation.error()" [overrides]="errorTexts" />
+          <vs-error-alert [error]="command().mutation.error()" [overrides]="errorTexts()" />
         }
         @if (unavailable()) {
           <p class="text-body-sm text-error" role="alert">Chưa đọc lại được danh mục này. Đóng hộp thoại, tải lại trang rồi sửa lại.</p>
@@ -108,7 +114,8 @@ export class CategoryDialog {
   readonly category = input<MenuCategory>()
   readonly closed = output()
   protected readonly describedBy = describedBy
-  protected readonly errorTexts = MENU_ERRORS
+  /** Adding refuses a category once position 1000, the last one an edit can reach, is taken. */
+  protected readonly errorTexts = computed(() => (this.editing() ? MENU_ERRORS : CREATE_ERRORS))
   /** The page's commands: their idempotency keys outlive the dialog, so a retry from a reopened dialog keeps its key. */
   readonly commands = input.required<CategoryCommands>()
   protected readonly editing = computed(() => this.categoryId() !== null)
@@ -117,7 +124,7 @@ export class CategoryDialog {
   protected readonly command = computed(() => (this.editing() ? this.commands().update : this.commands().create))
   protected readonly draft = signal<CategoryDraft>({ name: '', position: '' })
   protected readonly saving = signal(false)
-  protected readonly baseline = injectDraftBaseline(this.draft, this.saving, () => {
+  protected readonly baseline = injectDraftBaseline(this.draft, () => {
     const category = this.category()
     return category && { values: { name: category.name, position: String(category.position) }, version: category.version }
   })

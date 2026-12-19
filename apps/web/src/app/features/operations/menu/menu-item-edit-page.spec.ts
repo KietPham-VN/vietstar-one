@@ -1,4 +1,4 @@
-import { Code } from '@connectrpc/connect'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -240,6 +240,67 @@ describe('MenuItemEditPage', () => {
     expect(app.root.querySelector('ol[aria-label="Nhóm tùy chọn của món"]')).toBe(groups)
     expect(groups.querySelectorAll('li')).toHaveLength(0)
     expect((byText(app.root, 'button', 'Lưu nhóm tùy chọn') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('keeps the draft when a refresh during the save carries another change and the save is refused', async () => {
+    const saved = menuFixture().items[0]
+    const changed = menuFixture()
+    changed.items = changed.items.map((item) =>
+      item.id === 'i-1' ? { ...item, name: 'Bạc xỉu', version: 6n, modifierGroupIds: [] } : item,
+    )
+    let refuse = (): void => undefined
+    const app = await itemPage(
+      MANAGER,
+      {
+        updateMenuItem: () =>
+          new Promise((_, reject) => {
+            refuse = () => {
+              reject(new ConnectError('refused', Code.Aborted))
+            }
+          }),
+        setItemModifierGroups: () => ({ item: { ...saved, modifierGroupIds: [], version: 5n } }),
+      },
+      [menuFixture(), changed],
+    )
+    await type(app, input(app, 'Tên món'), 'Cà phê sữa đá')
+    await click(app, byText(app.root, 'button', 'Lưu thay đổi'))
+    // While the save is in flight, saving the groups refreshes the menu with someone else's rename.
+    await click(app, byText(app.root, 'button', 'Bỏ nhóm Topping'))
+    await click(app, byText(app.root, 'button', 'Lưu nhóm tùy chọn'))
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Bạc xỉu')).toBe(true)
+    })
+    refuse()
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Thực đơn vừa được thay đổi ở nơi khác.')).toBe(true)
+    })
+    expect(input(app, 'Tên món').value).toBe('Cà phê sữa đá')
+    expect(hasText(app.root, 'Đã được người khác thay đổi')).toBe(true)
+  })
+
+  it('offers no save after a saved rename whose refresh fails', async () => {
+    let failing = false
+    const saved = menuFixture().items[0]
+    const app = await renderStaff('/operations/menu/items/i-1', { global: MANAGER }, (router) => {
+      router.service(MenuService, {
+        getMenu: () => {
+          if (failing) refused(Code.Internal)()
+          return menuFixture()
+        },
+        updateMenuItem: () => {
+          failing = true
+          return { item: { ...saved, name: 'Cà phê sữa đá', version: 5n } }
+        },
+      })
+    })
+    await findBy(app, () => byText(app.root, 'button', 'Lưu thay đổi'))
+    await type(app, input(app, 'Tên món'), 'Cà phê sữa đá')
+    await click(app, byText(app.root, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Thử lại')).toBe(true)
+    })
+    expect(input(app, 'Tên món').value).toBe('Cà phê sữa đá')
+    expect((byText(app.root, 'button', 'Lưu thay đổi') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('is read-only without operations.menu.manage', async () => {

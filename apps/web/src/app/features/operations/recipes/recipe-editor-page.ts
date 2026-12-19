@@ -156,15 +156,15 @@ export class RecipeEditorPage {
   protected readonly canSeeBranches = computed(() => this.currentUser.can(P.branchesRead))
 
   private readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
-  private readonly history = injectQuery(() => ({
-    method: RecipeService.method.getRecipeHistory,
-    input: { subject: { subject: this.subject() } },
-  }))
+  protected readonly target = computed(() => findTarget(this.menu.data(), this.variantId(), this.modifierId()))
+  /** Read once the menu has the size or modifier: an address naming neither is not sent to the server. */
+  private readonly history = injectQuery(() =>
+    this.target() ? { method: RecipeService.method.getRecipeHistory, input: { subject: { subject: this.subject() } } } : null,
+  )
   private readonly publishVariant = injectMutation(RecipeService.method.publishRecipe)
   private readonly publishModifier = injectMutation(RecipeService.method.publishModifierRecipe)
   protected readonly loading = combineQueries(this.menu, this.history)
 
-  protected readonly target = computed(() => findTarget(this.menu.data(), this.variantId(), this.modifierId()))
   /** The version in force: `null` without one, `undefined` until the history has loaded. */
   protected readonly current = computed(() => {
     const history = this.history.data()

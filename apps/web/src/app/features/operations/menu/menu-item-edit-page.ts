@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { RouterLink } from '@angular/router'
 import { type GetMenuResponse, type MenuItem, MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
-import { fingerprintOf } from '../../../core/forms/idempotency'
 import { P } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
@@ -154,17 +153,15 @@ export class MenuItemEditPage {
 
   protected readonly draft = signal<ItemDraft>({ category: '', name: '', sizes: [] })
   protected readonly saving = signal(false)
-  protected readonly baseline = injectDraftBaseline(this.draft, this.saving, () => {
+  protected readonly baseline = injectDraftBaseline(this.draft, () => {
     const item = this.item()
     return item && { values: draftOf(item), version: item.version }
   })
   private readonly submitted = signal(false)
   private readonly errors = computed(() => itemEditErrors(this.draft()))
   protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
-  protected readonly dirty = computed(() => {
-    const item = this.item()
-    return !!item && fingerprintOf(this.draft()) !== fingerprintOf(draftOf(item))
-  })
+  /** Against the values last accepted: the item shown may be stale when the read after a save failed. */
+  protected readonly dirty = this.baseline.dirty
 
   protected readonly applyStatus = async (active: boolean): Promise<boolean> => {
     const item = this.item()
@@ -188,7 +185,7 @@ export class MenuItemEditPage {
     try {
       const response = await this.update.run(input, 'Đã lưu món.')
       if (response?.item) {
-        this.baseline.sync(draftOf(response.item), response.item.version)
+        this.baseline.accept(draftOf(response.item), response.item.version)
         this.submitted.set(false)
       }
     } finally {

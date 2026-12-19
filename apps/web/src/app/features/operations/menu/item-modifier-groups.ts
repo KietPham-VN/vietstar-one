@@ -143,14 +143,14 @@ export class ItemModifierGroups {
   protected readonly draft = signal<string[]>([])
   protected readonly saving = signal(false)
   protected readonly adding = signal('')
-  protected readonly baseline = injectDraftBaseline(this.draft, this.saving, () => ({
+  protected readonly baseline = injectDraftBaseline(this.draft, () => ({
     values: this.item().modifierGroupIds,
     version: this.item().version,
   }))
   private readonly byId = computed(() => new Map(this.groups().map((group) => [group.id, group])))
   /** Active groups the item does not offer yet. */
   protected readonly available = computed(() => this.groups().filter((group) => group.active && !this.draft().includes(group.id)))
-  protected readonly dirty = computed(() => this.draft().join() !== this.item().modifierGroupIds.join())
+  protected readonly dirty = this.baseline.dirty
 
   protected name(id: string): string {
     return this.byId().get(id)?.name ?? id
@@ -177,7 +177,7 @@ export class ItemModifierGroups {
     try {
       const input = { itemId: item.id, groupIds: this.draft(), expectedVersion: this.baseline.version() }
       const response = await this.save.run(input, 'Đã lưu nhóm tùy chọn của món.')
-      if (response?.item) this.baseline.sync(response.item.modifierGroupIds, response.item.version)
+      if (response?.item) this.baseline.accept(response.item.modifierGroupIds, response.item.version)
     } finally {
       this.saving.set(false)
     }

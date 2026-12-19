@@ -29,7 +29,8 @@ const CODE_LENGTH = 10
 /** The answers a table change can get, in the words of the screen. */
 const OVERRIDES = {
   [Code.AlreadyExists]: 'Chi nhánh đã có bàn với mã này.',
-  [Code.Aborted]: 'Bàn vừa được thay đổi ở nơi khác. Danh sách đã được tải lại; hãy kiểm tra rồi làm lại.',
+  // The list is asked for again, but may not have arrived (or may fail): no claim that it reloaded.
+  [Code.Aborted]: 'Bàn vừa được thay đổi ở nơi khác. Hãy kiểm tra danh sách bàn khi đã tải lại rồi làm lại.',
 }
 
 /**
@@ -154,16 +155,19 @@ const OVERRIDES = {
         @if (update.error()) {
           <vs-error-alert [error]="update.error()" [overrides]="overrides" />
         }
-        <vs-form-field label="Mã bàn" for="table-rename-code" [required]="true" [error]="renameError()">
-          <input
-            nz-input
-            id="table-rename-code"
-            autocomplete="off"
-            [formField]="renameModel.code"
-            [attr.aria-invalid]="!!renameError()"
-            [attr.aria-describedby]="describedBy('table-rename-code', renameError())"
-          />
-        </vs-form-field>
+        <!-- Locked while saving: the dialog closes on success, over anything typed meanwhile. -->
+        <fieldset [disabled]="renameModel().submitting()">
+          <vs-form-field label="Mã bàn" for="table-rename-code" [required]="true" [error]="renameError()">
+            <input
+              nz-input
+              id="table-rename-code"
+              autocomplete="off"
+              [formField]="renameModel.code"
+              [attr.aria-invalid]="!!renameError()"
+              [attr.aria-describedby]="describedBy('table-rename-code', renameError())"
+            />
+          </vs-form-field>
+        </fieldset>
       </form>
       <ng-container vsDialogActions>
         <button nz-button type="button" (click)="renameDialog.close()">Hủy</button>
@@ -211,7 +215,9 @@ export class BranchTables {
    * so their changes stay closed until the reloaded rows replace them. Only a new first page clears it (a reload starts
    * again from page one); moving between pages already loaded shows the same refused rows.
    */
-  protected readonly stale = linkedSignal({ source: () => this.pages.pages()[0], computation: () => false })
+  /** The first page as an object: a computed, so loading a further page (a new array, the same first page) is no change. */
+  private readonly firstPage = computed(() => this.pages.pages()[0])
+  protected readonly stale = linkedSignal({ source: this.firstPage, computation: () => false })
   protected readonly canManage = computed(() => this.currentUser.canAt(P.tablesManage, this.branch().id))
   protected readonly create = injectMutation(BranchService.method.createTable)
   protected readonly update = injectMutation(BranchService.method.updateTable)

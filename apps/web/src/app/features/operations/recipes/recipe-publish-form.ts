@@ -1,79 +1,25 @@
-import { ChangeDetectionStrategy, Component, computed, effect, Injectable, inject, input, signal, untracked } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
 import { Code } from '@connectrpc/connect'
 import { InventoryService } from '@vietstar/api-client/operations/inventory'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { type Recipe, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzMessageService } from 'ng-zorro-antd/message'
-import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { fingerprintOf } from '../../../core/forms/idempotency'
 import { injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { checkDraft, type DraftLine, draftFrom, type LineInput } from './recipe-draft'
+import { checkDraft, draftFrom, type LineInput } from './recipe-draft'
 import { RecipeLinesEditor } from './recipe-lines-editor'
+import { confirmsWait, type PublishTarget, RecipePublishState, type RecipeSeries } from './recipe-publish-state'
 
 /** Sends the lines of a new version with the attempt's idempotency key; answers the published version. */
 export type SendRecipe = (lines: LineInput[], idempotencyKey: string) => Promise<Recipe | undefined>
 
 /** The message for lines the server refused. */
 export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng không hợp lệ hoặc hình thức phục vụ bị trùng. Vui lòng kiểm tra lại.'
-
-/**
- * The series a target's versions are published in: the company's (`branchId` empty) or a branch's own, with the newest
- * version in it. A branch's recipe in force can be the company's, which says nothing about the branch's own series.
- */
-export interface RecipeSeries {
-  readonly branchId: string
-  readonly newest: number
-}
-
-/** A published version the next one waits for: the series before the publish, and the version the answer named, if any. */
-export interface PublishWait {
-  readonly series: RecipeSeries
-  readonly published?: Recipe
-}
-
-function newerIn(series: RecipeSeries, recipe: Recipe): boolean {
-  return recipe.branchId === series.branchId && recipe.version > series.newest
-}
-
-/**
- * The versions waited for, by target, outside the form: a failed read of the history removes the form, and the read
- * that brings it back may still show the version before. The session's end drops them.
- */
-@Injectable({ providedIn: 'root' })
-export class RecipePublishWaits {
-  private readonly queryClient = inject(QueryClient)
-  private readonly waits = signal(new Map<string, PublishWait & { generation: number }>())
-
-  get(target: string): PublishWait | undefined {
-    const wait = this.waits().get(target)
-    return wait?.generation === this.queryClient.generation() ? wait : undefined
-  }
-
-  /**
-   * Whether `recipe` is past the wait: the version the answer named or a newer one of its series, else (no version
-   * named) one newer than the series before the publish. `branchId` tells a branch's own version from the company's;
-   * a version published meanwhile by someone else, older than the one named, does not count.
-   */
-  static confirms(wait: PublishWait, recipe: Recipe | null): boolean {
-    if (!recipe) return false
-    const published = wait.published
-    if (!published) return newerIn(wait.series, recipe)
-    return recipe.id === published.id || newerIn({ branchId: published.branchId, newest: published.version }, recipe)
-  }
-
-  set(target: string, wait: PublishWait | undefined): void {
-    this.waits.update((waits) => {
-      const next = new Map(waits)
-      if (wait) next.set(target, { ...wait, generation: this.queryClient.generation() })
-      else next.delete(target)
-      return next
-    })
-  }
-}
 
 /**
  * Publishing the next version of a recipe (company, modifier or branch): the lines start from `start`, are checked
@@ -112,7 +58,8 @@ export class RecipePublishWaits {
             <vs-recipe-lines-editor
               [fieldId]="fieldId()"
               [disabled]="locked()"
-              [(lines)]="draft"
+              [lines]="state().draft()"
+              (linesChange)="state().draft.set($event)"
               [ingredients]="ingredients()"
               [errors]="shown()"
             />
@@ -128,12 +75,8 @@ export class RecipePublishWaits {
 })
 export class RecipePublishForm {
   private readonly queryClient = inject(QueryClient)
-  private readonly waits = inject(RecipePublishWaits)
+  private readonly publishState = inject(RecipePublishState)
   private readonly notify = inject(NzMessageService)
-  private readonly idempotency = new IdempotencyKey()
-  private nextKey = 0
-  /** The target and version the draft last started from: a reload of the same version keeps the draft. */
-  private startedFrom: string | undefined
 
   /** What the version is for (`variant:…`, `branch:…:modifier:…`): part of the attempt's fingerprint. */
   readonly target = input.required<string>()
@@ -143,6 +86,11 @@ export class RecipePublishForm {
   readonly start = input<Recipe | null>()
   /** The series published in; the company's, with `start` its newest version, unless given. */
   readonly series = input<RecipeSeries>()
+  /**
+   * The newest version of the series, withdrawn or not, which confirms a publish: `start` unless given (at a branch,
+   * the recipe in force can be the company's, or none once the version published was withdrawn).
+   */
+  readonly latest = input<Recipe | null>()
   readonly submitLabel = input.required<string>()
   readonly send = input.required<SendRecipe>()
   readonly overrides = input<Partial<Record<Code, string>>>({ [Code.InvalidArgument]: INVALID_LINES })
@@ -153,13 +101,10 @@ export class RecipePublishForm {
   )
   private readonly byId = computed(() => new Map(this.ingredients().map((ingredient) => [ingredient.id, ingredient])))
 
-  protected readonly draft = signal<DraftLine[]>([])
-  protected readonly saving = signal(false)
-  /**
-   * After publishing, the next version waits for a read showing a version other than the one before, so it is not
-   * published under the label of the history before.
-   */
-  private readonly waiting = computed(() => this.waits.get(this.target()))
+  /** The target's draft, publish and wait, which outlast this form. */
+  protected readonly state = computed(() => this.publishState.of(this.target()))
+  protected readonly saving = computed(() => this.state().sending())
+  private readonly waiting = computed(() => this.state().wait())
   protected readonly awaitingRead = computed(() => this.waiting() !== undefined)
   /** A read came back still showing the version before: it can be read again. */
   protected readonly staleRead = signal(false)
@@ -175,7 +120,7 @@ export class RecipePublishForm {
   )
   protected readonly error = signal<unknown>(undefined)
   private readonly submitted = signal(false)
-  private readonly checked = computed(() => checkDraft(this.draft(), this.byId()))
+  private readonly checked = computed(() => checkDraft(this.state().draft(), this.byId()))
   protected readonly shown = computed(() => (this.submitted() ? this.checked().errors : {}))
 
   constructor() {
@@ -183,31 +128,32 @@ export class RecipePublishForm {
     // form publishes; not when the same version reloads (another command invalidating the recipes).
     effect(() => {
       const start = this.start()
-      const target = this.target()
+      const latest = this.latest()
+      const state = this.state()
       if (start === undefined) return
       untracked(() => {
-        const waiting = this.waits.get(target)
-        if (waiting && !RecipePublishWaits.confirms(waiting, start)) {
+        const waiting = state.wait()
+        if (waiting && !confirmsWait(waiting, latest === undefined ? start : latest)) {
           // A read from before the publish keeps the lock and the draft, which starts from the version published if
-          // known, or from what is read only when the form has none yet (it came back after a failed read).
+          // known, or from what is read only when there is none yet.
           this.staleRead.set(true)
-          if (waiting.published) this.startFrom(target, waiting.published)
-          else if (this.startedFrom === undefined) this.startFrom(target, start)
+          if (waiting.published) this.startFrom(state, waiting.published)
+          else if (state.startedFrom === undefined) this.startFrom(state, start)
           return
         }
-        this.waits.set(target, undefined)
+        state.wait.set(undefined)
         this.staleRead.set(false)
-        this.startFrom(target, start)
+        this.startFrom(state, start)
       })
     })
   }
 
   /** Starts the draft from `recipe`, unless it already started from that version. */
-  private startFrom(target: string, recipe: Recipe | null): void {
-    const from = [target, recipe?.id ?? 'none', recipe?.version ?? 0].join('|')
-    if (from === this.startedFrom) return
-    this.startedFrom = from
-    this.draft.set(draftFrom(recipe, () => this.nextKey++))
+  private startFrom(state: PublishTarget, recipe: Recipe | null): void {
+    const from = [recipe?.id ?? 'none', recipe?.version ?? 0].join('|')
+    if (from === state.startedFrom) return
+    state.startedFrom = from
+    state.draft.set(draftFrom(recipe, () => state.nextKey++))
     this.submitted.set(false)
   }
 
@@ -218,23 +164,28 @@ export class RecipePublishForm {
   protected async submit(): Promise<void> {
     this.submitted.set(true)
     const { errors, lines } = this.checked()
-    if (Object.keys(errors).length > 0 || this.saving() || this.awaitingRead()) return
-    this.saving.set(true)
+    const state = this.state()
+    if (Object.keys(errors).length > 0 || state.sending() || state.wait()) return
+    // Recorded before sending, so a form that comes back meanwhile does not send another version.
+    state.sending.set(true)
     this.error.set(undefined)
     const target = this.target()
     const series = this.series() ?? { branchId: '', newest: this.start()?.version ?? 0 }
+    const generation = this.queryClient.generation()
     try {
-      const recipe = await this.idempotency.run(fingerprintOf({ target: this.target(), lines }), (key) => this.send()(lines, key))
+      const recipe = await state.idempotency.run(fingerprintOf({ target, lines }), (key) => this.send()(lines, key))
+      // The session ended meanwhile: the next one starts again, without this answer.
+      if (this.queryClient.generation() !== generation) return
       // The published version is the next draft's baseline at once; its reload then changes nothing.
-      if (recipe) this.startFrom(target, recipe)
+      if (recipe) this.startFrom(state, recipe)
       this.staleRead.set(false)
-      this.waits.set(target, { series, published: recipe })
+      state.wait.set({ series, published: recipe })
       this.queryClient.invalidate(RecipeService, MenuService)
       this.notify.success(`Đã ban hành phiên bản ${recipe?.version ?? ''}.`)
     } catch (failure) {
-      this.error.set(failure)
+      if (this.queryClient.generation() === generation) this.error.set(failure)
     } finally {
-      this.saving.set(false)
+      state.sending.set(false)
     }
   }
 }

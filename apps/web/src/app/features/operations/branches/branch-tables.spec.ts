@@ -37,6 +37,8 @@ interface Backend {
   pages?: Record<string, { tables: TableInit[]; nextPageToken: string }>
   /** Holds every reload of the tables, after the first load, until it settles. */
   reload?: Promise<void>
+  /** Holds only the reloads of the first page, so a page not loaded yet can load meanwhile. */
+  reloadFirstPageOnly?: boolean
   createTable?: (request: { branchId: string; code: string; idempotencyKey: string }) => object
   updateTable?: (request: { tableId: string; code: string; expectedVersion: bigint }) => object
   setTableActive?: (request: { tableId: string; active: boolean; expectedVersion: bigint }) => object
@@ -57,7 +59,7 @@ function branchPage(codes: string[], backend: Backend = {}) {
     router.service(BranchService, {
       listBranches: () => ({ branches: [Q1] }),
       listTables: async (request) => {
-        if (listed > 0) await backend.reload
+        if (listed > 0 && (!backend.reloadFirstPageOnly || request.pageToken === '')) await backend.reload
         listed++
         requests.push({ pageSize: request.pageSize, pageToken: request.pageToken })
         return backend.pages?.[request.pageToken] ?? { tables: backend.tables ?? [B1, B2] }
@@ -71,6 +73,13 @@ function branchPage(codes: string[], backend: Backend = {}) {
     router.service(RecipeService, {})
   })
   return { app, listed: () => listed, requests }
+}
+
+/** The cursor footer of the tables. */
+function footerOf(root: HTMLElement): HTMLElement {
+  const nav = root.querySelector<HTMLElement>('vs-branch-tables nav[aria-label="Phân trang"]')
+  if (!nav) throw new Error('no cursor footer')
+  return nav
 }
 
 const READER = [P.branchesRead, P.menuRead]
@@ -344,11 +353,7 @@ describe('BranchTables', () => {
         setTableActive: refuse,
       }
       const { app } = await shown(MANAGER, backend)
-      const footer = () => {
-        const nav = app.root.querySelector<HTMLElement>('vs-branch-tables nav[aria-label="Phân trang"]')
-        if (!nav) throw new Error('no cursor footer')
-        return nav
-      }
+      const footer = () => footerOf(app.root)
       const rename = () => byText(app.root, 'button', 'Đổi mã bàn B3') as HTMLButtonElement
       const stop = () => byText(app.root, 'button', 'Ngừng sử dụng bàn B3') as HTMLButtonElement
       await click(app, byText(footer(), 'button', 'Sau'))
@@ -387,4 +392,65 @@ describe('BranchTables', () => {
       })
     })
   }
+
+  it('keeps a refused row closed when a page not loaded yet arrives before the first page reloads', async () => {
+    const B3: TableInit = { id: 't-3', branchId: 'b-1', code: 'B3', active: true, version: 1n }
+    let release = (): void => undefined
+    const backend: Backend = {
+      pages: { '': { tables: [B1, B2], nextPageToken: 'after-b2' }, 'after-b2': { tables: [B3], nextPageToken: '' } },
+      reloadFirstPageOnly: true,
+      setTableActive: () => {
+        throw new ConnectError('changed', Code.Aborted)
+      },
+    }
+    const { app } = await shown(MANAGER, backend)
+    const footer = () => footerOf(app.root)
+    backend.reload = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await click(app, byText(app.root, 'button', 'Ngừng sử dụng bàn B2'))
+    byText(await findBy(app, alertDialog), 'button', 'Ngừng sử dụng').click()
+    const stop = () => byText(app.root, 'button', 'Ngừng sử dụng bàn B2') as HTMLButtonElement
+    await vi.waitFor(() => {
+      expect(stop().disabled).toBe(true)
+    })
+    byText(footer(), 'button', 'Sau').click()
+    await vi.waitFor(() => {
+      expect(hasText(app.root, 'B3')).toBe(true)
+    })
+    byText(footer(), 'button', 'Trước').click()
+    await vi.waitFor(() => {
+      expect(hasText(footer(), 'Trang 1')).toBe(true)
+      expect(stop().disabled).toBe(true)
+    })
+    release()
+    await findBy(app, () => {
+      expect(stop().disabled).toBe(false)
+    })
+  })
+
+  it('locks the new code while the rename is saved', async () => {
+    let answer = (): void => undefined
+    const saved = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const { app } = await shown(MANAGER, {
+      updateTable: async (request) => {
+        await saved
+        return { table: { ...B2, code: request.code, version: 4n } }
+      },
+    })
+    await click(app, byText(app.root, 'button', 'Đổi mã bàn B2'))
+    const dialog = await findBy(app, () => document.querySelector<HTMLElement>('[role="dialog"]') ?? undefined)
+    if (!dialog) throw new Error('no dialog')
+    await type(app, fieldByLabel(dialog, /Mã bàn/), 'B20')
+    byText(dialog, 'button', 'Lưu mã bàn').click()
+    await vi.waitFor(() => {
+      expect(dialog.querySelector('fieldset')?.disabled).toBe(true)
+    })
+    answer()
+    await findBy(app, () => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+  })
 })

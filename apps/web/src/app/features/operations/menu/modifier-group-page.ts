@@ -4,7 +4,6 @@ import { Router, RouterLink } from '@angular/router'
 import { MenuService, type ModifierGroup } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { fingerprintOf } from '../../../core/forms/idempotency'
 import { P } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
@@ -211,17 +210,15 @@ export class ModifierGroupPage {
     modifiers: [{ key: 0, name: '', price: '0', active: true }],
   })
   protected readonly saving = signal(false)
-  protected readonly baseline = injectDraftBaseline(this.draft, this.saving, () => {
+  protected readonly baseline = injectDraftBaseline(this.draft, () => {
     const group = this.group()
     return group && { values: draftOf(group), version: group.version }
   })
   private readonly submitted = signal(false)
   private readonly errors = computed(() => modifierGroupErrors(this.draft()))
   protected readonly shown = computed(() => (this.submitted() ? this.errors() : {}))
-  protected readonly dirty = computed(() => {
-    const group = this.group()
-    return !group || fingerprintOf(this.draft()) !== fingerprintOf(draftOf(group))
-  })
+  /** A new group can always be sent; an edited one against the values last accepted. */
+  protected readonly dirty = computed(() => !this.group() || this.baseline.dirty())
 
   protected readonly applyStatus = async (active: boolean): Promise<boolean> => {
     const group = this.group()
@@ -247,7 +244,7 @@ export class ModifierGroupPage {
         const input = { groupId: group.id, ...values, modifiers, expectedVersion: this.baseline.version() }
         const response = await this.update.run(input, 'Đã lưu nhóm tùy chọn.')
         if (response?.group) {
-          this.baseline.sync(draftOf(response.group), response.group.version)
+          this.baseline.accept(draftOf(response.group), response.group.version)
           this.submitted.set(false)
         }
       } else {

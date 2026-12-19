@@ -82,6 +82,7 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
                       [target]="'branch:' + current.id + ':' + subject().case + ':' + subject().value"
                       [start]="effective() ?? null"
                       [series]="{ branchId: current.id, newest: nextVersion() - 1 }"
+                      [latest]="versions()[0] ?? null"
                       [send]="send"
                       [overrides]="overrides"
                       [submitLabel]="'Ban hành phiên bản riêng ' + nextVersion()"
@@ -204,6 +205,7 @@ export class RecipeBranchPanel {
   protected readonly rereading = computed(() => this.awaitingReread() && !this.branchRecipe.isError())
   protected readonly withdrawOverrides = {
     [Code.Aborted]: 'Công thức riêng vừa được thay đổi ở nơi khác. Đang tải lại công thức tại chi nhánh.',
+    [Code.FailedPrecondition]: 'Công thức riêng đã được rút ở nơi khác. Đang tải lại công thức tại chi nhánh.',
   }
 
   constructor() {
@@ -248,8 +250,10 @@ export class RecipeBranchPanel {
       // What applies now is for the reloaded panel to say.
       this.notify.success('Đã rút công thức riêng của chi nhánh.')
     } catch (failure) {
-      // Changed meanwhile: read the branch recipe again before another attempt. Other failures may be retried as they are.
-      if (connectCode(failure) === Code.Aborted) {
+      // Changed or already withdrawn elsewhere: read the branch recipe again before another attempt (a read without the
+      // version closes this). Other failures may be retried as they are.
+      const code = connectCode(failure)
+      if (code === Code.Aborted || code === Code.FailedPrecondition) {
         this.staleRead.set(this.branchRecipe.data())
         this.branchRecipe.refetch()
       }

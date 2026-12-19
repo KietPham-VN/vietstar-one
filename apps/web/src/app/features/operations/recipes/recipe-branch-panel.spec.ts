@@ -302,6 +302,39 @@ describe('RecipeBranchPanel', () => {
     })
   })
 
+  it('takes the version published as read when it was withdrawn before the read', async () => {
+    const published: RecipeInit = { ...OWN, id: 'r-b3', version: 3 }
+    const withdrawn = { ...published, withdrawnAt: timestampFromDate(new Date(2026, 11, 19, 9, 0)) }
+    const { app, panel } = await branchRecipe('/operations/recipes/v-1', {
+      publishAnswer: { recipe: published },
+      // Withdrawn by another manager before the read: the branch is back on the company's recipe.
+      reads: (_branch, call) => (call === 0 ? { versions: [OWN], effective: OWN } : { versions: [withdrawn, OWN], effective: COMPANY }),
+    })
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Ban hành phiên bản riêng 3')))
+    await findBy(app, () => {
+      expect(hasText(panel, 'Đang chờ tải phiên bản vừa ban hành')).toBe(false)
+      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 4') as HTMLButtonElement).disabled).toBe(false)
+      // The draft starts from the recipe in force there.
+      expect(panel.querySelector<HTMLInputElement>('#branch-line-quantity-0')?.value).toBe('18')
+    })
+  })
+
+  it('reads the branch recipe again after a withdrawal refused as already withdrawn, and closes when it is gone', async () => {
+    const gone = { ...OWN, withdrawnAt: timestampFromDate(new Date(2026, 11, 19, 9, 0)) }
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      reads: (_branch, call) => (call === 0 ? { versions: [OWN], effective: OWN } : { versions: [gone], effective: COMPANY }),
+      withdrawFailures: () => new ConnectError('already withdrawn', Code.FailedPrecondition),
+    })
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
+    await click(app, confirmButton())
+    await findBy(app, () => {
+      expect(sent['read']).toHaveLength(2)
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+      expect(hasText(panel, 'Rút công thức riêng')).toBe(false)
+    })
+    expect(sent['withdraw']).toHaveLength(1)
+  })
+
   it('lets a transient failure be retried at once', async () => {
     const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
       withdrawFailures: (call) => (call === 0 ? new ConnectError('down', Code.Unavailable) : undefined),

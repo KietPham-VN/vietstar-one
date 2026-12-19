@@ -3,9 +3,10 @@ import { check } from './a11y'
 import { expect, pageTo, test } from './support'
 
 // The 06.3 demonstration S3 through the production screens: the company menu with sizes and a modifier group, the
-// branch menu with its own price and sold-out marks, and a sale with a topping at the POS. Selling needs a recipe for
-// every size (BR-POS-015), so the item gets ingredients, recipes and stock as in the 06.1 demonstration. Every name
-// carries a run suffix, so the spec runs on a stack that already holds data.
+// branch menu with its own price and sold-out marks, and a takeaway sale with a topping at the POS, paid in cash and
+// prepared. Selling needs a recipe for every size (BR-POS-015), so the item gets ingredients, recipes (the cup for
+// takeaway only) and stock as in the 06.1 demonstration. Every name carries a run suffix, so the spec runs on a stack
+// that already holds data.
 
 const suffix = Math.random().toString(36).slice(2, 7).toUpperCase()
 const CODE = `M${suffix}`
@@ -146,6 +147,11 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
       await page.getByLabel(`Định lượng ${i + 1}`).fill(quantity)
       await page.getByLabel(`Đơn vị ${i + 1}`).selectOption({ label: unit })
     }
+    // The cup is takeaway packaging (PBD-10): it is used only when the order is taken away.
+    const cup = page.getByRole('group', { name: 'Dòng 2', exact: true })
+    await cup.getByRole('checkbox', { name: 'Tại chỗ' }).uncheck()
+    await cup.getByRole('checkbox', { name: 'Giao hàng' }).uncheck()
+    await expect(cup.getByRole('checkbox', { name: 'Mang đi' })).toBeChecked()
     await page.getByRole('button', { name: 'Ban hành phiên bản 1' }).click()
     await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   }
@@ -239,4 +245,29 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
   await expect(line).toContainText('40.000')
   await expect(page.getByTestId('order-total')).toHaveText('40.000')
   await check(page, 'pos-order-modifiers')
+
+  // 9. The takeaway order is paid in cash and prepared: preparation deducts the M recipe, its tea and the takeaway
+  // cup. The topping has no recipe and uses no stock.
+  await page.getByRole('button', { name: 'Thu tiền mặt' }).click()
+  const cash = page.getByRole('dialog', { name: 'Thu tiền mặt' })
+  await expect(cash.getByTestId('amount-due')).toHaveText('40.000')
+  await cash.getByRole('button', { name: '50.000', exact: true }).click()
+  await cash.getByRole('button', { name: 'Xác nhận đã thu' }).click()
+  const paid = page.getByRole('dialog', { name: 'Đã thu tiền' })
+  await expect(paid.getByTestId('server-change')).toHaveText('10.000')
+  await paid.getByRole('button', { name: 'Xong, sang đơn mới' }).click()
+  await expect(paid).toHaveCount(0)
+
+  await page.goto(`/pos/${CODE}/preparation`)
+  const card = page.getByRole('listitem', { name: new RegExp(`1 ${ITEM}`) })
+  await card.getByRole('button', { name: 'Bắt đầu pha' }).click()
+  await expect(card.getByText('Đang pha')).toBeVisible()
+
+  await page.goto(`/operations/stock?branch=${CODE}`)
+  const balance = (name: string) => page.getByRole('table').first().getByRole('row').filter({ hasText: name })
+  await expect(balance(TEA)).toContainText('1.800 ml')
+  await expect(balance(CUPS)).toContainText('49 cái')
+  await page.getByRole('button', { name: `Xem lịch sử kho của ${CUPS}` }).click()
+  const history = page.getByRole('table', { name: 'Lịch sử kho' })
+  await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toContainText('-1 cái')
 })

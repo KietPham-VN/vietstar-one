@@ -235,6 +235,33 @@ describe('MenuPage', () => {
     expect(sent['create']).toBeUndefined()
   })
 
+  it('claims no reload when a refused category save cannot read the menu again', async () => {
+    const app = await menuPage(MANAGER, { updateMenuCategory: refused(Code.Aborted) })
+    unreadable = true
+    await click(app, byText(app.root, 'button', 'Sửa danh mục Cà phê'))
+    const dialog = await dialogNamed(app, 'Sửa danh mục')
+    await type(app, fieldByLabel(dialog, 'Tên danh mục'), 'Cà phê phin')
+    await click(app, byText(dialog, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(hasText(dialog, 'Chưa đọc lại được danh mục này.')).toBe(true)
+    })
+    expect(hasText(dialog, 'Thực đơn vừa được thay đổi ở nơi khác.')).toBe(true)
+    expect(hasText(dialog, 'tải lại:')).toBe(false)
+    expect(hasText(dialog, 'đã được tải lại')).toBe(false)
+  })
+
+  it('says so when every category position is taken', async () => {
+    const app = await menuPage(MANAGER, { createMenuCategory: refused(Code.FailedPrecondition) })
+    await click(app, byText(app.root, 'button', 'Thêm danh mục'))
+    const dialog = await dialogNamed(app, 'Thêm danh mục')
+    await type(app, fieldByLabel(dialog, 'Tên danh mục'), 'Bánh')
+    await click(app, byText(dialog, 'button', 'Thêm danh mục'))
+    await findBy(app, () => {
+      expect(hasText(dialog, 'Danh mục đã dùng hết vị trí (tối đa 1000).')).toBe(true)
+    })
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  })
+
   it('closes the confirmation once the refreshed category already has the status asked for', async () => {
     const stopped = menuFixture()
     stopped.categories[1] = { ...stopped.categories[1], active: false, version: 4n } as (typeof stopped.categories)[1]

@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, linkedSignal, type ResourceRef, type Signal, signal } from '@angular/core'
 import { NgTemplateOutlet } from '@angular/common'
 import { RouterLink } from '@angular/router'
+import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { hasCode } from '../../../core/errors'
 import { injectCursorPages } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
@@ -27,6 +29,8 @@ interface PagedRecipes {
   readonly map: Signal<RecipeMap | undefined>
   readonly failed: Signal<boolean>
   readonly error: Signal<unknown>
+  /** Whether reading again can help: not when the recipes may not be read. */
+  readonly retryable: Signal<boolean>
   /** Reads the recipes of the rows shown again, and only them. */
   readonly retry: () => void
 }
@@ -43,6 +47,7 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
     }),
     failed: computed(() => recipes.status() === 'error'),
     error: computed(() => recipes.error()),
+    retryable: computed(() => !hasCode(recipes.error(), Code.PermissionDenied)),
     retry: () => {
       recipes.reload()
     },
@@ -195,7 +200,9 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
       @if (recipes.failed()) {
         <div class="flex flex-wrap items-start gap-3 border-b border-border px-4 py-3">
           <vs-error-alert class="min-w-64 flex-1" [error]="recipes.error()" />
-          <button nz-button nzSize="small" type="button" (click)="recipes.retry()">Thử lại</button>
+          @if (recipes.retryable()) {
+            <button nz-button nzSize="small" type="button" (click)="recipes.retry()">Thử lại</button>
+          }
         </div>
       }
     </ng-template>

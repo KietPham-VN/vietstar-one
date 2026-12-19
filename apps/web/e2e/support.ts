@@ -246,8 +246,11 @@ export async function pageTo(scope: Page | Locator, row: Locator): Promise<void>
   const footer = scope.getByRole('navigation', { name: 'Phân trang' })
   const shown = footer.getByText(/^Trang \d+$/)
   const next = footer.getByRole('button', { name: 'Sau' })
+  // toPass does not cancel its callback at the deadline: the loop stops at its next step once toPass has settled.
+  let settled = false
   await expect(async () => {
     for (;;) {
+      if (settled) throw new Error('pageTo stopped after its deadline')
       await expect(shown).toBeVisible()
       if ((await row.count()) > 0) return
       if (await next.isDisabled()) throw new Error('the row is on none of the pages shown yet')
@@ -255,6 +258,10 @@ export async function pageTo(scope: Page | Locator, row: Locator): Promise<void>
       await next.click()
       await expect(shown).not.toHaveText(before ?? '')
     }
-  }).toPass({ timeout: 30_000 })
+  })
+    .toPass({ timeout: 30_000 })
+    .finally(() => {
+      settled = true
+    })
   await expect(row).toBeVisible()
 }

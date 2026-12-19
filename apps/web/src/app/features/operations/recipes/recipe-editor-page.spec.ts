@@ -6,6 +6,8 @@ import { MenuService } from '@vietstar/api-client/operations/menu'
 import { ServiceMode } from '@vietstar/api-client/operations/orders'
 import { type RecipeSchema, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
+import { TestBed } from '@angular/core/testing'
+import { Router } from '@angular/router'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -24,6 +26,8 @@ import {
   HELD_WAIT,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
+import { QueryClient } from '../../../core/query/query-client'
+import { CurrentUser } from '../../../core/session/current-user'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -86,6 +90,8 @@ async function editor(path: string, options: Options = {}) {
     })
     router.service(RecipeService, {
       getRecipeHistory: (request) => {
+        // As the server: an id that is not a UUID is refused (only the menu's ids stand for them here).
+        if (!['v-1', 'm-1'].includes(request.subject?.subject.value ?? '')) throw new ConnectError('not a UUID', Code.InvalidArgument)
         reads.push({ ...request })
         if (options.reads) return options.reads(reads.length - 1)
         return options.history ?? { versions: [V2, V1], effective: V2 }
@@ -373,13 +379,102 @@ describe('RecipeEditorPage', () => {
     })
   })
 
+  it('keeps the draft written after publishing when a failed read removes the form', async () => {
+    const reload = gate()
+    const { app, reads } = await editor('/operations/recipes/v-1', {
+      publishAnswer: { recipe: V3 },
+      reads: async (call) => {
+        if (call === 1) {
+          await reload.promise
+          throw new ConnectError('down', Code.Internal)
+        }
+        return call === 0 ? { versions: [V2, V1], effective: V2 } : { versions: [V3, V2, V1], effective: V3 }
+      },
+    })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    // The held read keeps the application busy: wait for the screen without waiting for it to settle.
+    byText(app.root, 'button', 'Ban hành phiên bản 3').click()
+    const quantity = () => fieldByLabel(app.root, 'Định lượng 1') as HTMLInputElement
+    await vi.waitFor(() => {
+      expect(reads).toHaveLength(2)
+      expect(app.root.querySelector('#line-quantity-1')).toBeNull()
+    }, HELD_WAIT)
+    quantity().value = '27'
+    quantity().dispatchEvent(new Event('input', { bubbles: true }))
+    reload.open()
+    await click(app, await findBy(app, () => byText(app.root, 'button', 'Thử lại')))
+    await findBy(app, () => {
+      expect(reads).toHaveLength(3)
+      expect(quantity().value).toBe('27')
+    })
+  })
+
+  it('sends no other version from a form that comes back while the publish is being sent', async () => {
+    const held: { release?: () => void } = {}
+    const publishHeld = new Promise<void>((resolve) => {
+      held.release = resolve
+    })
+    const { app, published, reads } = await editor('/operations/recipes/v-1', {
+      publishHeld,
+      reads: (call) => {
+        if (call === 1) throw new ConnectError('down', Code.Internal)
+        return { versions: [V2, V1], effective: V2 }
+      },
+    })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await findBy(app, () => {
+      expect(published).toHaveLength(1)
+    })
+    TestBed.inject(QueryClient).invalidate(RecipeService)
+    await click(app, await findBy(app, () => byText(app.root, 'button', 'Thử lại')))
+    const submit = await findBy(app, () => {
+      expect(reads).toHaveLength(3)
+      return byText(app.root, 'button', 'Ban hành phiên bản 3')
+    })
+    await click(app, submit)
+    expect(published).toHaveLength(1)
+    held.release?.()
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã ban hành phiên bản 3.')).toBe(true)
+    })
+  })
+
+  it('drops the answer of a publish sent before the session ended', async () => {
+    const held: { release?: () => void } = {}
+    const publishHeld = new Promise<void>((resolve) => {
+      held.release = resolve
+    })
+    const { app, published } = await editor('/operations/recipes/v-1', { publishHeld, publishAnswer: { recipe: V3 } })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await findBy(app, () => {
+      expect(published).toHaveLength(1)
+    })
+    // The session ends (the application leaves the page), then the answer arrives; the next session opens the page again.
+    TestBed.inject(QueryClient).clear()
+    await app.stable()
+    held.release?.()
+    await publishHeld
+    await app.stable()
+    await TestBed.inject(CurrentUser).load()
+    await TestBed.inject(Router).navigateByUrl('/operations/recipes/v-1')
+    await findBy(app, () => {
+      expect(fieldByLabel(app.root, 'Nguyên liệu 2')).toBeTruthy()
+      expectLocked(app, false)
+    })
+    expect(hasText(document.body, 'Đã ban hành phiên bản 3.')).toBe(false)
+  })
+
   it.each([
     ['/operations/recipes/v-9', 'Không tìm thấy cỡ món'],
     ['/operations/recipes/modifiers/m-9', 'Không tìm thấy tùy chọn'],
   ])('says when %s is not on the menu', async (path, message) => {
-    const { app } = await editor(path, { codes: READER })
+    const { app, reads } = await editor(path, { codes: READER })
     await findBy(app, () => {
       expect(hasText(app.root, message)).toBe(true)
     })
+    // The history is not asked for a subject the menu does not have.
+    expect(reads).toHaveLength(0)
   })
 })

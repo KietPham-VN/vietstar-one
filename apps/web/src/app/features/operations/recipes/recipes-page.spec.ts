@@ -194,6 +194,20 @@ describe('RecipesPage', () => {
     expect(sent.recipes.filter((id) => id === 'v-9')).toHaveLength(2)
   })
 
+  it('offers no retry for a recipe lookup refused as not permitted', async () => {
+    const { app } = await recipesPage({
+      getRecipe: () => {
+        throw new ConnectError('denied', Code.PermissionDenied)
+      },
+    })
+    const panel = await findBy(app, () => {
+      const found = panelOf(app.root, 'Công thức theo cỡ món')
+      expect(found.querySelector('vs-error-alert')).not.toBeNull()
+      return found
+    })
+    expect([...panel.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Thử lại')).toBe(false)
+  })
+
   it('says when a page of modifier groups has no modifier on sale', async () => {
     const { app } = await recipesPage({
       groups: {
