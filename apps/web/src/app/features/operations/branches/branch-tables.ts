@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core'
 import { form, FormField, submit, validate } from '@angular/forms/signals'
 import { Code } from '@connectrpc/connect'
 import { type Branch, BranchService, type Table } from '@vietstar/api-client/operations/branches'
@@ -111,6 +111,7 @@ const OVERRIDES = {
                           nzSize="small"
                           type="button"
                           [attr.aria-label]="'Đổi mã bàn ' + row.code"
+                          [disabled]="stale()"
                           (click)="openRename(row)"
                         >
                           Đổi mã
@@ -121,6 +122,7 @@ const OVERRIDES = {
                           type="button"
                           [nzDanger]="row.active"
                           [attr.aria-label]="(row.active ? 'Ngừng sử dụng bàn ' : 'Dùng lại bàn ') + row.code"
+                          [disabled]="stale()"
                           (click)="status.reset(); confirming.set(row)"
                         >
                           {{ row.active ? 'Ngừng sử dụng' : 'Dùng lại' }}
@@ -204,6 +206,11 @@ export class BranchTables {
     nextPageToken: (page) => page.nextPageToken,
   }))
   protected readonly rows = computed(() => this.pages.page()?.tables ?? [])
+  /**
+   * True from a conflict until the tables have loaded again: the rows shown hold the versions the conflict refused,
+   * so their changes stay closed until the reloaded rows replace them.
+   */
+  protected readonly stale = linkedSignal({ source: () => this.pages.page(), computation: () => false })
   protected readonly canManage = computed(() => this.currentUser.canAt(P.tablesManage, this.branch().id))
   protected readonly create = injectMutation(BranchService.method.createTable)
   protected readonly update = injectMutation(BranchService.method.updateTable)
@@ -277,6 +284,7 @@ export class BranchTables {
       await key.run(fingerprintOf(input), mutate)
     } catch (error) {
       if (connectCode(error) !== Code.Aborted) return 'refused'
+      this.stale.set(true)
       this.queryClient.invalidate(BranchService)
       return 'conflict'
     }

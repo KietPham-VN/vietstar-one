@@ -5,7 +5,7 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { BranchService, type TableSchema } from '@vietstar/api-client/operations/branches'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { RecipeService } from '@vietstar/api-client/operations/recipes'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   alertDialog,
   byText,
@@ -35,6 +35,8 @@ interface Backend {
   tables?: TableInit[]
   /** Pages by the token that asks for them ('' for the first). */
   pages?: Record<string, { tables: TableInit[]; nextPageToken: string }>
+  /** Holds every reload of the tables, after the first load, until it settles. */
+  reload?: Promise<void>
   createTable?: (request: { branchId: string; code: string; idempotencyKey: string }) => object
   updateTable?: (request: { tableId: string; code: string; expectedVersion: bigint }) => object
   setTableActive?: (request: { tableId: string; active: boolean; expectedVersion: bigint }) => object
@@ -54,7 +56,8 @@ function branchPage(codes: string[], backend: Backend = {}) {
     })
     router.service(BranchService, {
       listBranches: () => ({ branches: [Q1] }),
-      listTables: (request) => {
+      listTables: async (request) => {
+        if (listed > 0) await backend.reload
         listed++
         requests.push({ pageSize: request.pageSize, pageToken: request.pageToken })
         return backend.pages?.[request.pageToken] ?? { tables: backend.tables ?? [B1, B2] }
@@ -244,4 +247,64 @@ describe('BranchTables', () => {
     })
     expect(hasText(app.root, 'Bàn vừa được thay đổi ở nơi khác.')).toBe(true)
   })
+
+  for (const action of ['Đổi mã', 'Ngừng sử dụng'] as const) {
+    it(`keeps "${action}" closed while the tables reload after a conflict, then uses the reloaded version`, async () => {
+      let release = (): void => undefined
+      const reload = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const sent: bigint[] = []
+      const tables = [B1, B2]
+      const refuseStale = (version: bigint): void => {
+        sent.push(version)
+        if (version !== 5n) throw new ConnectError('changed', Code.Aborted)
+      }
+      const { app } = await shown(MANAGER, {
+        tables,
+        reload,
+        updateTable: (request) => {
+          refuseStale(request.expectedVersion)
+          return { table: { ...B2, code: request.code, version: 6n } }
+        },
+        setTableActive: (request) => {
+          refuseStale(request.expectedVersion)
+          return { table: { ...B2, active: request.active, version: 6n } }
+        },
+      })
+      tables[1] = { ...B2, version: 5n }
+      const rename = () => byText(app.root, 'button', 'Đổi mã bàn B2') as HTMLButtonElement
+      const stop = () => byText(app.root, 'button', 'Ngừng sử dụng bàn B2') as HTMLButtonElement
+      // The last click of an attempt does not wait for the application to settle: the reload it starts is held.
+      const attempt = async (): Promise<void> => {
+        if (action === 'Đổi mã') {
+          await click(app, rename())
+          const dialog = await findBy(app, () => document.querySelector<HTMLElement>('[role="dialog"]') ?? undefined)
+          if (!dialog) throw new Error('no dialog')
+          await type(app, fieldByLabel(dialog, /Mã bàn/), 'B20')
+          byText(dialog, 'button', 'Lưu mã bàn').click()
+        } else {
+          await click(app, stop())
+          byText(await findBy(app, alertDialog), 'button', 'Ngừng sử dụng').click()
+        }
+      }
+
+      await attempt()
+      // While the reload is held the application cannot settle, so this waits without settling it.
+      await vi.waitFor(() => {
+        expect(sent).toEqual([3n])
+        expect(rename().disabled).toBe(true)
+        expect(stop().disabled).toBe(true)
+      })
+      release()
+      await findBy(app, () => {
+        expect(rename().disabled).toBe(false)
+        expect(stop().disabled).toBe(false)
+      })
+      await attempt()
+      await findBy(app, () => {
+        expect(sent).toEqual([3n, 5n])
+      })
+    })
+  }
 })
