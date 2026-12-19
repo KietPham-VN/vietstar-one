@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Database.Persistence;
 using Vietstar.Identity.Persistence;
@@ -7,19 +6,6 @@ using Vietstar.Identity.Views;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Identity.Features;
-
-/// <summary>Confirms that a non-global scope names a real branch, warehouse or resource (legacy <c>ScopeRegistry</c>).</summary>
-public interface IScopeRegistry
-{
-    Task<bool> ContainsAsync(DatabaseSession session, AccessScope scope, CancellationToken cancellationToken);
-}
-
-/// <summary>No branch, warehouse or resource registry exists yet: only the global scope is accepted.</summary>
-public sealed class GlobalScopeOnly : IScopeRegistry
-{
-    public Task<bool> ContainsAsync(DatabaseSession session, AccessScope scope, CancellationToken cancellationToken) =>
-        Task.FromResult(scope is AccessScope.GlobalScope);
-}
 
 /// <summary>Input rules shared by the identity validators (legacy <c>admin/mod.rs</c>).</summary>
 internal static class Rules

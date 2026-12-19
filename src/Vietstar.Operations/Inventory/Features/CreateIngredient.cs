@@ -65,15 +65,16 @@ internal sealed class CreateIngredientHandler(DatabaseSession session, AuditLog 
 }
 
 /// <summary>Every ingredient, by name.</summary>
-public sealed record ListIngredients : IAppQuery<IReadOnlyList<IngredientView>>, ICompanyRequest
+public sealed record ListIngredients : IAppQuery<IReadOnlyList<IngredientView>>, IAnyBranchRequest
 {
     static string IAppQuery<IReadOnlyList<IngredientView>>.Name => "operations.ingredient.list";
 }
 
-internal sealed class ListIngredientsAuthorizer(IAccessControl access) : IRequestAuthorizer<ListIngredients>
+internal sealed class ListIngredientsAuthorizer(IAccessControl access, DatabaseSession session) : IRequestAuthorizer<ListIngredients>
 {
+    // Company master data, the same for every branch: read by its holders at any active branch, managed at Global.
     public ValueTask AuthorizeAsync(ListIngredients request, OperationContext context, CancellationToken cancellationToken) =>
-        OperationsAccess.RequireCompanyAsync(access, context, OperationsPermissions.IngredientsRead, GrantLock.None, cancellationToken);
+        OperationsAccess.RequireAtActiveBranchAsync(access, session, context, OperationsPermissions.IngredientsRead, cancellationToken);
 }
 
 internal sealed class ListIngredientsHandler(DatabaseSession session) : IQueryHandler<ListIngredients, IReadOnlyList<IngredientView>>

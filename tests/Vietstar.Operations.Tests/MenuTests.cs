@@ -85,9 +85,10 @@ public sealed class MenuTests
         var b = await Demo.BuildAsync(h, listed: false, code: "QB");
         var managerA = await h.StaffAsync("manager.a", AccessScope.Branch(a.Branch.Id), OperationsPermissions.BranchMenuManage, OperationsPermissions.MenuRead, OperationsPermissions.MenuManage);
 
-        // Company master data needs Global, even for a holder at a branch (BR-POS-006).
+        // Managing company master data needs Global, even for a holder at a branch (BR-POS-006); reading it does not
+        // (implementation plan 06.2, section 3, point 2).
         Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<MenuCategoryView>(new CreateMenuCategory("X"), managerA));
-        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<MenuView>(new GetMenu(), managerA));
+        Assert.Equal(2, (await h.SendAsync<MenuView>(new GetMenu(), managerA)).Items.Count);
         // Branch listing is checked at the named branch: A yes, B no.
         await h.SendAsync<BranchMenuView>(new ListBranchMenuItem(a.Branch.Id, a.Coffee.Id), managerA);
         Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<BranchMenuView>(new ListBranchMenuItem(b.Branch.Id, b.Coffee.Id), managerA));

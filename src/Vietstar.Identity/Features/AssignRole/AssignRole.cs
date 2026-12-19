@@ -29,7 +29,7 @@ internal sealed class AssignRoleValidator : AbstractValidator<AssignRole>
     }
 }
 
-internal sealed class AssignRoleAuthorizer(IdentityAccess access, IScopeRegistry scopes) : IRequestAuthorizer<AssignRole>
+internal sealed class AssignRoleAuthorizer(IdentityAccess access, IEnumerable<IScopeRegistry> scopes) : IRequestAuthorizer<AssignRole>
 {
     public async ValueTask AuthorizeAsync(AssignRole request, OperationContext context, CancellationToken cancellationToken)
     {
@@ -54,7 +54,7 @@ internal sealed class AssignRoleAuthorizer(IdentityAccess access, IScopeRegistry
         {
             throw new VietstarException(ErrorCode.InvalidInput);
         }
-        if (!await scopes.ContainsAsync(access.Session, request.Scope, cancellationToken).ConfigureAwait(false))
+        if (!await ScopeRegistries.AcceptAsync(scopes, access.Session, request.Scope, [.. IdentityViews.CodesOf(role).Select(static p => p.Code)], cancellationToken).ConfigureAwait(false))
         {
             throw new VietstarException(ErrorCode.InvalidInput);
         }

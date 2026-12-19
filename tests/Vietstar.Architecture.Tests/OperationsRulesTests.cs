@@ -18,7 +18,7 @@ public sealed class OperationsRulesTests
     private static readonly string[] Areas = ["Branches", "Menu", "Inventory", "Recipes", "Shifts", "Sales", "Payments", "Reporting"];
 
     private static readonly string[] ScopeMarkers =
-        [Prefix + "IBranchRequest", Prefix + "IBranchResourceRequest", Prefix + "ICompanyRequest"];
+        [Prefix + "IBranchRequest", Prefix + "IBranchResourceRequest", Prefix + "ICompanyRequest", Prefix + "IAnyBranchRequest"];
 
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 

@@ -100,28 +100,65 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
-    public async Task A_grant_at_another_branch_reaches_nothing_and_a_branch_grant_no_company_lookup()
+    public async Task Every_request_stays_inside_the_branches_of_its_grants()
     {
-        // Global grants only until 06.2 (implementation plan 06.1, section 6): a grant at branch B never reaches a request
-        // about branch A, and the company-wide lookups (the branch, menu and ingredient lists) need a Global grant, so a
-        // Branch grant loads none of them even at its own branch. Branch-filtered lookups arrive with DISC-10.
+        // The isolation harness (ADR 0014; AC-US-POS-005-01, 005-02, 005-06; scenario 25). Each request is run by a holder
+        // of every permission at another branch and by one at the request's own branch: a branch or resource request is
+        // refused at the other branch and passes the check at its own; a company request needs Global and is refused to
+        // both; an any-branch request serves both, its lists filtered to their branches. Nothing of the fixture changes.
         await using var h = await OperationsHost.StartAsync();
         var f = await FixtureAsync(h);
         var other = await h.SendAsync<BranchView>(new CreateBranch("Q2", "Vietstar Quận 2", "1 Nguyễn Huệ"));
         var atOther = await h.StaffAsync("staff.other", AccessScope.Branch(other.Id), [.. OperationsPermissions.All]);
         var atOwn = await h.StaffAsync("staff.own", AccessScope.Branch(f.Branch), [.. OperationsPermissions.All]);
-        foreach (var (permission, request) in Cases(f, h.Clock.UtcNow))
+        var cases = Cases(f, h.Clock.UtcNow);
+        // At the other branch first: nothing of the fixture may change.
+        foreach (var (permission, request) in cases)
         {
             var name = request.GetType().Name;
-            var code = await h.FailureOfAsync(request, atOther);
-            Assert.True(code == ErrorCode.PermissionDenied, $"{name} with {permission} at another branch: {code}");
-            if (request is ICompanyRequest)
-            {
-                code = await h.FailureOfAsync(request, atOwn);
-                Assert.True(code == ErrorCode.PermissionDenied, $"{name} with {permission} at the branch: {code}");
-            }
+            var outcome = await Outcome(h, request, atOther);
+            var expected = request is IAnyBranchRequest ? (ErrorCode?)null : ErrorCode.PermissionDenied;
+            Assert.True(outcome == expected, $"{name} with {permission} at another branch: {outcome}");
         }
         Assert.Equal(f.Order, await h.SendAsync<OrderView>(new GetOrder(f.Order.Id)));
+        Assert.Equal([other.Id], (await h.SendAsync<IReadOnlyList<BranchView>>(new ListBranches(), atOther)).Select(b => b.Id));
+        // At the request's own branch: past the check, unless the request is company administration.
+        foreach (var (permission, request) in cases)
+        {
+            var name = request.GetType().Name;
+            var outcome = await Outcome(h, request, atOwn);
+            switch (request)
+            {
+                case IBranchRequest or IBranchResourceRequest or IAnyBranchRequest:
+                    Assert.True(outcome != ErrorCode.PermissionDenied, $"{name} with {permission} at its own branch: {outcome}");
+                    break;
+                case ICompanyRequest:
+                    Assert.True(outcome == ErrorCode.PermissionDenied, $"{name} with {permission} at its own branch: {outcome}");
+                    break;
+                default:
+                    Assert.Fail($"{name} declares no scope");
+                    break;
+            }
+        }
+        Assert.Equal([f.Branch], (await h.SendAsync<IReadOnlyList<BranchView>>(new ListBranches(), atOwn)).Select(b => b.Id));
+    }
+
+    /// <summary>The error a request ends with, or null when it succeeds.</summary>
+    private static async Task<ErrorCode?> Outcome(OperationsHost h, IMessage request, Actor actor)
+    {
+        try
+        {
+            var response = request.GetType().GetInterfaces()
+                .Single(i => i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(IAppCommand<>) || i.GetGenericTypeDefinition() == typeof(IAppQuery<>)))
+                .GetGenericArguments()[0];
+            var send = typeof(OperationsHost).GetMethods().Single(m => m.Name == nameof(OperationsHost.SendAsync) && m.GetParameters().Length == 3);
+            await (Task)send.MakeGenericMethod(response).Invoke(h, [request, actor, null])!;
+            return null;
+        }
+        catch (VietstarException error)
+        {
+            return error.Code;
+        }
     }
 
     [Fact]

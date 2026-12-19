@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Identity.Domain;
-using Vietstar.Identity.Features;
 using Vietstar.Identity.Features.CreatePermissionGrant;
 using Vietstar.Identity.Features.GetEffectivePermissions;
 using Vietstar.Identity.Features.ListUsers;
@@ -24,7 +23,7 @@ public sealed class ScopedGrantsTests
     /// <summary>A registry that knows the branches of a fixture table (the legacy <c>FixtureBranches</c>).</summary>
     private sealed class FixtureBranches : IScopeRegistry
     {
-        public async Task<bool> ContainsAsync(DatabaseSession session, AccessScope scope, CancellationToken cancellationToken)
+        public async Task<bool> AcceptsAsync(DatabaseSession session, AccessScope scope, IReadOnlyCollection<string> permissions, CancellationToken cancellationToken)
         {
             switch (scope)
             {
@@ -82,11 +81,19 @@ public sealed class ScopedGrantsTests
         // A branch grant does not authorize global identity administration.
         Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<Page<UserView>>(new ListUsers(), ivan, Ct));
 
-        // Production accepts only the global scope until scope registries exist.
+        // Production (ADR 0014): the only registry is the operations module's, for branches; a branch it does not know is
+        // refused, and Warehouse and Resource scopes have no registry at all. Its accepted branches are tested with the
+        // module (Vietstar.Operations.Tests, BranchAccessTests).
         await using var production = await IdentityHost.StartAsync(Ct);
         var lena = await production.UserAsync("lena.ha", cancellationToken: Ct);
-        Assert.IsType<GlobalScopeOnly>(production.Services.GetRequiredService<IScopeRegistry>());
-        Assert.Equal(ErrorCode.InvalidInput, await production.FailureAsync<GrantView>(
-            new CreatePermissionGrant(lena.Id, Permissions.RolesRead.Code, AccessScope.Branch(branchA), null), production.Admin, Ct));
+        Assert.Equal(["Vietstar.Operations.Branches.BranchScopeRegistry"],
+            production.Services.GetServices<IScopeRegistry>().Select(static r => r.GetType().FullName));
+        foreach (var scope in new[] { AccessScope.Branch(branchA), AccessScope.Warehouse(branchA), AccessScope.Resource("catalog.product", branchA) })
+        {
+            Assert.Equal(ErrorCode.InvalidInput, await production.FailureAsync<GrantView>(
+                new CreatePermissionGrant(lena.Id, Permissions.RolesRead.Code, scope, null), production.Admin, Ct));
+        }
+        // Global grants are accepted without any registry, as before.
+        await production.SendAsync<GrantView>(new CreatePermissionGrant(lena.Id, Permissions.RolesRead.Code, AccessScope.Global, null), production.Admin, Ct);
     }
 }
