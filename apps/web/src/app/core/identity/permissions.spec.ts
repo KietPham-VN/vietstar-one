@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { compareCodeUnits } from '../format/text'
 import { P, permissionLabel } from './permissions'
 
 describe('permissionLabel', () => {
@@ -9,7 +10,7 @@ describe('permissionLabel', () => {
 
   it('names the 19 operations permissions of the server catalog (OperationsPermissions.cs)', () => {
     const operations = Object.values(P).filter((code) => code.startsWith('operations.'))
-    expect(operations.toSorted()).toEqual(
+    expect(operations.toSorted(compareCodeUnits)).toEqual(
       [
         'operations.branches.read',
         'operations.branches.manage',
@@ -30,7 +31,7 @@ describe('permissionLabel', () => {
         'operations.shifts.open',
         'operations.reports.sales',
         'operations.audit.read',
-      ].toSorted(),
+      ].toSorted(compareCodeUnits),
     )
     expect(permissionLabel('operations.orders.prepare')).toBe('Pha chế và giao món (trừ nguyên liệu)')
     expect(new Set(operations.map(permissionLabel)).size).toBe(19)

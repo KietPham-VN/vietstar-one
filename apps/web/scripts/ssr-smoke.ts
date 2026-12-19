@@ -4,19 +4,17 @@
 // pages, the client-only staff pages and the 503 on a catalog failure.
 //
 //   bun run build && bun run smoke:ssr
-import { createHash } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 import { startPublicStack } from './public-stack.ts'
 
 const PUBLIC_URL = 'https://vietstar.example'
-const failures: string[] = []
-let passed = 0
+const results: { name: string; passed: boolean; detail: string }[] = []
 
-function check(name: string, condition: boolean, detail = ''): void {
-  if (condition) passed++
-  else failures.push(`${name}${detail ? `: ${detail}` : ''}`)
+function check(name: string, passed: boolean, detail = ''): void {
+  results.push({ name, passed, detail })
 }
 
-const stack = await startPublicStack({ port: 4300 + Math.floor(Math.random() * 500), publicUrl: PUBLIC_URL })
+const stack = await startPublicStack({ port: randomInt(4300, 4800), publicUrl: PUBLIC_URL })
 const { backend, base } = stack
 
 async function page(path: string) {
@@ -198,6 +196,7 @@ try {
   }
 }
 
-console.log(`SSR smoke: ${passed} passed, ${failures.length} failed`)
+const failures = results.filter((result) => !result.passed).map(({ name, detail }) => (detail ? `${name}: ${detail}` : name))
+console.log(`SSR smoke: ${results.length - failures.length} passed, ${failures.length} failed`)
 for (const failure of failures) console.error(`  FAIL ${failure}`)
 process.exit(failures.length === 0 ? 0 : 1)

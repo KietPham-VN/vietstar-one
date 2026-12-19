@@ -33,11 +33,15 @@ async function sessionStatus(page: Page): Promise<number> {
 
 /** Milliseconds from `started` until the page's session is refused; fails after `limitMs`. */
 async function untilRevoked(page: Page, started: number, limitMs: number): Promise<number> {
-  for (;;) {
-    if ((await sessionStatus(page)) === UNAUTHENTICATED) return Date.now() - started
-    if (Date.now() - started > limitMs) throw new Error(`session still valid after ${limitMs} ms`)
-    await page.waitForTimeout(50)
-  }
+  await expect
+    .poll(() => sessionStatus(page), {
+      message: `session still valid after ${limitMs} ms`,
+      // At least 1 ms: a zero timeout would poll forever.
+      timeout: Math.max(1, started + limitMs - Date.now()),
+      intervals: [50],
+    })
+    .toBe(UNAUTHENTICATED)
+  return Date.now() - started
 }
 
 function record(name: string, milliseconds: number): void {

@@ -2,6 +2,7 @@ import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResp
 import express from 'express'
 import { join } from 'node:path'
 import { apiInternalUrl } from './app/core/api/server-transport'
+import { trimTrailing } from './app/core/format/text'
 import { contentSecurityPolicy } from './csp'
 import { PageCache, type RenderedPage } from './page-cache'
 
@@ -45,7 +46,7 @@ app.use((req, res, next) => {
     next()
     return
   }
-  const path = (req.path.replace(/\/+$/, '') || '/').replace(/^[/\\]+/, '/')
+  const path = (trimTrailing(req.path, '/') || '/').replace(/^[/\\]+/, '/')
   const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''
   res.setHeader('Cache-Control', 'no-cache')
   res.redirect(301, path + query)

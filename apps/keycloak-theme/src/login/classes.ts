@@ -19,8 +19,11 @@ export const classes = {
   kcInputHelperTextBeforeClass: 'vs-hint',
   kcInputHelperTextAfterClass: 'vs-hint',
   kcInputGroup: 'vs-input-group',
+  // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- Keycloak class key mapped to a CSS class name, not a credential
   kcFormPasswordVisibilityButtonClass: 'vs-input-group__toggle',
+  // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- Keycloak class key mapped to a CSS class name, not a credential
   kcFormPasswordVisibilityIconShow: 'vs-icon-eye',
+  // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- Keycloak class key mapped to a CSS class name, not a credential
   kcFormPasswordVisibilityIconHide: 'vs-icon-eye-off',
   kcFormOptionsClass: 'vs-options',
   kcFormButtonsClass: 'vs-actions',

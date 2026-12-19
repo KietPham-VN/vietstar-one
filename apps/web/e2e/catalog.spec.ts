@@ -158,7 +158,8 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   await setContactNumbers(page, { phone: '0901 234 567', zalo: '0901 234 568' })
   try {
     // Visitors find it without typing accents and see the photograph.
-    await visitorPage.goto(`/products?q=${encodeURIComponent(`may xay e2e ${suffix}`)}`)
+    const query = encodeURIComponent(`may xay e2e ${suffix}`)
+    await visitorPage.goto(`/products?q=${query}`)
     await visitorPage.getByRole('link', { name: new RegExp(name) }).click()
     await expect(visitorPage).toHaveURL(new RegExp(`/products/${slug}$`))
     await expect(visitorPage.getByRole('heading', { level: 1, name })).toBeVisible()

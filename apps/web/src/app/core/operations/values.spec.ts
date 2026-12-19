@@ -38,6 +38,10 @@ describe('decimal quantities (ADR 0013)', () => {
     expect(formatDecimal(1250500n, 3)).toBe('1.250,5')
     expect(formatDecimal(-36000n, 3)).toBe('-36')
     expect(formatDecimal(0n, 3)).toBe('0')
+    expect(formatDecimal(123n, 0)).toBe('123')
+    expect(formatDecimal(1234n, 0)).toBe('1.234')
+    expect(formatDecimal(-1234567n, 0)).toBe('-1.234.567')
+    expect(formatDecimal(123456789012345678901n, 6)).toBe('123.456.789.012.345,678901')
   })
 
   it('round-trips every entered quantity exactly', () => {

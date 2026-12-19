@@ -1,6 +1,7 @@
 // @ts-check
 import js from '@eslint/js'
 import angular from 'angular-eslint'
+import sonarjs from 'eslint-plugin-sonarjs'
 import tseslint from 'typescript-eslint'
 
 const FEATURES = ['site', 'auth', 'errors', 'shell', 'identity', 'catalog', 'operations', 'pos']
@@ -25,6 +26,8 @@ export default tseslint.config(
       ...tseslint.configs.strictTypeChecked,
       ...tseslint.configs.stylisticTypeChecked,
       ...angular.configs.tsRecommended,
+      // SonarJS's recommended rules: the same checks SonarQube for IDE shows.
+      sonarjs.configs.recommended,
     ],
     languageOptions: {
       parserOptions: {

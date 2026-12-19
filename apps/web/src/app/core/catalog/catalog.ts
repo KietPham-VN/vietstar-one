@@ -10,6 +10,7 @@ import {
   STATUS_KEYS,
   type StatusCode,
 } from './catalog-codes'
+import { trimTrailing } from '../format/text'
 
 export type { CategoryCode, ConditionCode, StatusCode }
 
@@ -80,15 +81,14 @@ export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as
 
 /** Suggests a slug from a product name: Vietnamese diacritics removed, words joined by hyphens. */
 export function slugify(name: string): string {
-  return name
+  const words = name
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[đĐ]/g, 'd')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 120)
-    .replace(/-+$/, '')
+    .replace(/^-+/, '')
+  return trimTrailing(trimTrailing(words, '-').slice(0, 120), '-')
 }
 
 /** Parses a whole-VND price field; `null` means invalid, `undefined` means empty. */

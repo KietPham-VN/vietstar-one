@@ -1,4 +1,5 @@
 import { inject, type Provider, REQUEST } from '@angular/core'
+import { trimTrailing } from '../format/text'
 import { PUBLIC_ORIGIN } from './document-meta'
 
 /**
@@ -11,7 +12,7 @@ export function providePublicOrigin(): Provider {
     provide: PUBLIC_ORIGIN,
     useFactory: () => {
       const configured = process.env['VIETSTAR_PUBLIC_URL']?.trim()
-      if (configured) return configured.replace(/\/+$/, '')
+      if (configured) return trimTrailing(configured, '/')
       const request = inject(REQUEST, { optional: true })
       return request ? new URL(request.url).origin : 'http://localhost'
     },

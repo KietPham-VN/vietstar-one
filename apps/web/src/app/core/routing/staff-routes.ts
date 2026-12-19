@@ -77,7 +77,7 @@ export function matchStaffRoute(pathname: string): StaffRoute | undefined {
     return pattern.length === segments.length && pattern.every((part, index) => part.startsWith(':') || part === segments[index])
   })
   // The most literal match wins, as the router orders its routes.
-  return candidates.sort(
+  return candidates.toSorted(
     (a, b) =>
       b.path.split('/').filter((part) => !part.startsWith(':')).length - a.path.split('/').filter((part) => !part.startsWith(':')).length,
   )[0]

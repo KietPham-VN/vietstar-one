@@ -5,6 +5,7 @@ import { type EffectivePermission, ScopeKind } from '@vietstar/api-client/identi
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { compareCodeUnits } from '../../../core/format/text'
 import { permissionLabel } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
 import { Expiry } from '../../../shared/ui/form-field'
@@ -66,7 +67,7 @@ export class PermissionInspector {
   protected readonly permissionLabel = permissionLabel
   protected readonly codes = computed(() => {
     const catalog = this.catalog.data()
-    return catalog ? catalog.permissions.map((p) => p.code) : [...new Set(this.permissions().map((p) => p.code))].sort()
+    return catalog ? catalog.permissions.map((p) => p.code) : [...new Set(this.permissions().map((p) => p.code))].toSorted(compareCodeUnits)
   })
   protected readonly matches = computed(() => this.permissions().filter((p) => p.code === this.code()))
   protected readonly allowed = computed(() => this.matches().some((p) => p.scope?.kind === ScopeKind.GLOBAL))

@@ -2,6 +2,7 @@ import type { Product, SiteContact } from '@vietstar/api-client/catalog'
 import { ProductCondition } from '@vietstar/api-client/catalog'
 import { CATEGORY_LABELS, type CategoryCode } from '../../core/catalog/catalog-codes'
 import { categoryLabel, conditionLabel } from '../../core/catalog/catalog'
+import { trimTrailing } from '../../core/format/text'
 import type { PageMeta } from '../../core/seo/document-meta'
 
 // Page metadata of the public website, the same titles, descriptions,
@@ -29,7 +30,7 @@ export function excerpt(text: string, limit: number): string {
   const space = cut.lastIndexOf(' ')
   const spaceByte = space < 0 ? -1 : new TextEncoder().encode(cut.slice(0, space)).length
   const trimmed = space >= 0 && spaceByte > Math.floor(limit / 2) ? cut.slice(0, space) : cut
-  return `${trimmed.replace(/[,.;: ]+$/, '')}…`
+  return `${trimTrailing(trimmed, ',.;: ')}…`
 }
 
 /** "12.500.000 ₫", or the price-on-request label (the renderer's `price_label`). */
@@ -86,12 +87,13 @@ export function homeMeta(contact: SiteContact | undefined, cover: PageMeta['imag
 export function productsMeta(contact: SiteContact | undefined, category: CategoryCode | undefined, searching: boolean): PageMeta {
   const name = siteNameOf(contact)
   const label = category ? CATEGORY_LABELS[category] : undefined
+  const listPath = category ? `/products?category=${category}` : '/products'
   return {
     title: `${label ?? 'Danh mục sản phẩm'} | ${name}`,
     description: label
       ? `${label} tại ${name}: hình ảnh, thông số, tình trạng và giá.`
       : `Thiết bị và phụ kiện pha chế cà phê tại ${name}: hình ảnh, thông số, tình trạng và giá.`,
-    canonicalPath: searching ? null : category ? `/products?category=${category}` : '/products',
+    canonicalPath: searching ? null : listPath,
     siteName: name,
   }
 }

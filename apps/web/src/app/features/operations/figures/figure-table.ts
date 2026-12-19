@@ -20,12 +20,15 @@ interface Row {
 /** The rows a total adds up, in the order the server returned them; orders are numbered as on the POS (`Q1-0042`). */
 export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: string): Row[] {
   const order = (n: bigint) => orderNumber(branchCode, n)
-  const line = (l: DailyFigures['servedLines'][number]): Row => ({
-    key: l.lineId,
-    order: order(l.orderNumber),
-    text: `${l.quantity} × ${l.itemName}${l.variantName ? ` · ${l.variantName}` : ''} (${lineStatusLabel(l.status)})`,
-    amount: l.amountVnd,
-  })
+  const line = (l: DailyFigures['servedLines'][number]): Row => {
+    const variant = l.variantName ? ` · ${l.variantName}` : ''
+    return {
+      key: l.lineId,
+      order: order(l.orderNumber),
+      text: `${l.quantity} × ${l.itemName}${variant} (${lineStatusLabel(l.status)})`,
+      amount: l.amountVnd,
+    }
+  }
   switch (kind) {
     case 'bookings':
       return figures.bookings.map((b) => ({

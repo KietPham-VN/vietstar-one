@@ -15,7 +15,7 @@ function textOf(rendered: RenderedPage | undefined): string {
 }
 
 function deferred<T>() {
-  let resolve: (value: T) => void = () => undefined
+  let resolve!: (value: T) => void
   const promise = new Promise<T>((r) => (resolve = r))
   return {
     promise,

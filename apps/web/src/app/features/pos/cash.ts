@@ -26,7 +26,7 @@ export function quickAmounts(total: bigint): bigint[] {
     const rounded = ((total + step - 1n) / step) * step
     if (rounded > total) amounts.add(rounded)
   }
-  return [...amounts].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 3)
+  return [...amounts].sort((a, b) => Number(a - b)).slice(0, 3)
 }
 
 /** The change to expect before the server confirms it, or `null` while the cash received does not cover the total. */

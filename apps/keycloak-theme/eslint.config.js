@@ -1,6 +1,7 @@
 // @ts-check
 import eslint from '@eslint/js'
 import angular from 'angular-eslint'
+import sonarjs from 'eslint-plugin-sonarjs'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
@@ -10,6 +11,7 @@ export default tseslint.config(
       'dist_keycloak/',
       'build_keycloak/',
       '.angular/',
+      'out-tsc/',
       'node_modules/',
       'src/kc.gen.ts',
       'public/keycloakify-dev-resources/',
@@ -17,7 +19,13 @@ export default tseslint.config(
   },
   {
     files: ['**/*.ts'],
-    extends: [eslint.configs.recommended, ...tseslint.configs.recommended, ...angular.configs.tsRecommended],
+    extends: [
+      eslint.configs.recommended,
+      ...tseslint.configs.recommended,
+      ...angular.configs.tsRecommended,
+      // SonarJS's recommended rules: the same checks SonarQube for IDE shows.
+      sonarjs.configs.recommended,
+    ],
     processor: angular.processInlineTemplates,
     rules: {
       '@angular-eslint/component-selector': ['error', { type: 'element', prefix: ['vs', 'kc'], style: 'kebab-case' }],

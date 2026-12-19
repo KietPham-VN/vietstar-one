@@ -9,7 +9,7 @@ import { mockPages } from './mocks'
 /** English default messages that differ from their Vietnamese text, as fragments between placeholders. */
 const englishFragments = Object.entries(english as Record<string, string>)
   .filter(([key, value]) => value !== (vietnamese as Record<string, string>)[key])
-  .flatMap(([, value]) => value.replace(/<[^>]+>/g, ' ').split(/\{\d+\}/))
+  .flatMap(([, value]) => value.replace(/<[^<>]+>/g, ' ').split(/\{\d+\}/))
   .map((fragment) => fragment.trim())
   // Single words such as "OTP" or "Email" are shared with Vietnamese; check phrases.
   .filter((fragment) => fragment.length >= 12 && /\s/.test(fragment))
@@ -162,7 +162,7 @@ describe('Keycloak form contract (presentation only)', () => {
     page.destroy()
 
     page = await renderPage('login-otp.ftl', 'invalid')
-    expect(page.root.querySelectorAll('input[type=radio][name=selectedCredentialId]').length).toBe(2)
+    expect(page.root.querySelectorAll('input[type=radio][name=selectedCredentialId]')).toHaveLength(2)
     expect(page.root.querySelector('#otp')?.getAttribute('aria-describedby')).toBe('input-error-otp-code')
   })
 

@@ -141,6 +141,7 @@ export function holdsAt(permissions: readonly EffectivePermission[], code: Permi
 /** Where the permission is held: every branch (a Global grant), or the identifiers of the branches named by grants. */
 export type BranchReach = 'all' | ReadonlySet<string>
 
+// eslint-disable-next-line sonarjs/function-return-type -- BranchReach is a deliberate union: 'all' for a Global grant, else the branch ids
 export function branchesWith(permissions: readonly EffectivePermission[], code: PermissionCode): BranchReach {
   if (permissions.some((p) => p.code === code && p.scope?.kind === ScopeKind.GLOBAL)) return 'all'
   return new Set(permissions.filter((p) => counts(p, code) && p.scope?.kind === ScopeKind.BRANCH).map((p) => p.scope?.resourceId ?? ''))

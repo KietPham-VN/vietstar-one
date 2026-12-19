@@ -37,8 +37,11 @@ const splitPages: ReadonlySet<KcContext['pageId']> = new Set(['login.ftl', 'logi
 const pageIcons: Partial<Record<KcContext['pageId'], IconName>> = {
   'login.ftl': 'key-round',
   'login-username.ftl': 'key-round',
+  // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- Keycloak page id mapped to an icon name, not a credential
   'login-password.ftl': 'key-round',
+  // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- Keycloak page id mapped to an icon name, not a credential
   'login-reset-password.ftl': 'key-round',
+  // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- Keycloak page id mapped to an icon name, not a credential
   'login-update-password.ftl': 'key-round',
   'login-verify-email.ftl': 'mail',
   'update-email.ftl': 'mail',

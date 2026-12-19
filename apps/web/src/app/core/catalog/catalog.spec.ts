@@ -7,6 +7,10 @@ describe('catalog helpers', () => {
     expect(slugify('Máy pha Espresso La Marzocco Linea Mini')).toBe('may-pha-espresso-la-marzocco-linea-mini')
     expect(slugify('Bộ lọc nước Đức  BWT — 2 cấp')).toBe('bo-loc-nuoc-duc-bwt-2-cap')
     expect(slugify('  --  ')).toBe('')
+    expect(slugify('-- Máy --')).toBe('may')
+    // Cut at 120 characters without a dangling hyphen.
+    expect(slugify(`${'a'.repeat(119)} b`)).toBe('a'.repeat(119))
+    expect(slugify(`${'-'.repeat(50_000)}x`)).toBe('x')
     expect(SLUG_PATTERN.test(slugify('Máy xay Mahlkönig E65S GbW'))).toBe(true)
   })
 

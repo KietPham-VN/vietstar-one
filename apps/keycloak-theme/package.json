@@ -11,7 +11,7 @@
     "start": "node scripts/update-kc-gen.mjs && ng serve",
     "build-keycloak-theme": "node scripts/build-theme.mjs",
     "test": "ng test --watch=false && node --test scripts/contrast.test.mjs",
-    "lint": "eslint .",
+    "lint": "eslint --max-warnings=0 .",
     "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.spec.json",
     "format": "oxfmt",
     "format:check": "oxfmt --check"
@@ -50,6 +50,7 @@
     "angular-eslint": "22.8.0",
     "axe-core": "4.14.1",
     "eslint": "10.17.0",
+    "eslint-plugin-sonarjs": "4.2.3",
     "jsdom": "31.3.0",
     "oxfmt": "0.82.0",
     "typescript": "6.0.3",
