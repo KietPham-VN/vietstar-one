@@ -18,7 +18,7 @@ public sealed class ServerCompositionTests
         IServiceCollection? services = null;
         WithEnvironment(new()
         {
-            ["DATABASE_URL"] = "postgres://nobody:unused@127.0.0.1:1/none",
+            ["DATABASE_URL"] = "postgres://nobody@127.0.0.1:1/none",
             ["VIETSTAR_GRPC_ADDR"] = "127.0.0.1:59001",
             ["VIETSTAR_HTTP_ADDR"] = "127.0.0.1:59002",
             // Synthetic object storage: composition only, nothing is contacted.

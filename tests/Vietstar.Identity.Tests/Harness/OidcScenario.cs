@@ -12,7 +12,10 @@ using Vietstar.Server.Identity;
 namespace Vietstar.Identity.Tests.Harness;
 
 /// <summary>A test realm on the real Keycloak plus a listening server bound to it.</summary>
+// S3453: the private constructor is reached through the static async factory below.
+#pragma warning disable S3453
 public sealed class OidcScenario : IAsyncDisposable
+#pragma warning restore S3453
 {
     private OidcScenario(KeycloakRealm realm, IdentityHost host, KeycloakFault fault, LogoutTokenRecorder recorder)
     {

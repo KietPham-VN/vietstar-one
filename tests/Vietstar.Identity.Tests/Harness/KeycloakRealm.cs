@@ -52,7 +52,10 @@ public sealed partial class KeycloakRealm : IAsyncDisposable
             ["VIETSTAR_SMTP_AUTH"] = "false",
             ["VIETSTAR_OIDC_CLIENT_SECRET"] = realm.WebClientSecret,
             ["VIETSTAR_KEYCLOAK_PROVISIONER_SECRET"] = realm.ProvisionerSecret,
+            // S5332: the test server listens on loopback without TLS.
+#pragma warning disable S5332
             ["VIETSTAR_PUBLIC_URL"] = $"http://127.0.0.1:{realm.AppPort}",
+#pragma warning restore S5332
             ["VIETSTAR_BACKCHANNEL_LOGOUT_URL"] = $"http://{KeycloakServer.Current.HostAlias}:{realm.AppPort}/api/auth/backchannel-logout",
         };
         var json = Fill(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "realm", "vietstar.json"), cancellationToken), values);
