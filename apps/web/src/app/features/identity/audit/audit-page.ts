@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Router, RouterLink } from '@angular/router'
@@ -13,7 +12,9 @@ import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
+import { Identifier, shortId } from '../../../shared/ui/identifier'
 import { EmptyState } from '../../../shared/ui/states'
+import { auditActionLabel, auditResourceTypeLabel } from './audit-labels'
 
 const PAGE_SIZE = 50
 
@@ -21,7 +22,6 @@ const PAGE_SIZE = 50
   selector: 'vs-audit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    NgTemplateOutlet,
     FormsModule,
     RouterLink,
     LucideSearch,
@@ -34,6 +34,7 @@ const PAGE_SIZE = 50
     PageHeader,
     QueryState,
     EmptyState,
+    Identifier,
   ],
   template: `
     <vs-page-header title="Nhật ký kiểm tra" description="Các sự kiện bảo mật được ghi lại bởi hệ thống." />
@@ -62,51 +63,80 @@ const PAGE_SIZE = 50
     <vs-query-state [query]="pages" [skeleton]="{ columns: 5, rows: 8 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
-          <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
+          <nz-table
+            #table
+            [nzData]="rows()"
+            [nzFrontPagination]="false"
+            [nzShowPagination]="false"
+            [nzNoResult]="empty"
+            [nzScroll]="{ x: '960px' }"
+            nzSize="middle"
+          >
             <caption class="sr-only">
               Nhật ký kiểm tra
             </caption>
             <thead>
               <tr>
-                <th>Thời điểm</th>
+                <th nzWidth="168px">Thời điểm</th>
                 <th>Hành động</th>
                 <th>Đối tượng</th>
-                <th>Người thực hiện</th>
-                <th>Mã yêu cầu</th>
+                <th nzWidth="200px">Người thực hiện</th>
+                <th nzWidth="152px">Mã yêu cầu</th>
               </tr>
             </thead>
             <tbody>
               @for (record of table.data; track record.id) {
                 <tr>
-                  <td><vs-date-time [value]="record.occurredAt" /></td>
-                  <td><ng-container [ngTemplateOutlet]="mono" [ngTemplateOutletContext]="{ $implicit: record.action }" /></td>
+                  <td class="whitespace-nowrap"><vs-date-time [value]="record.occurredAt" /></td>
                   <td>
-                    <div class="min-w-0">
-                      <ng-container [ngTemplateOutlet]="mono" [ngTemplateOutletContext]="{ $implicit: record.resourceType }" />
-                      @if (record.resourceId) {
+                    @if (actionLabel(record.action); as label) {
+                      <div class="text-label-lg text-foreground">{{ label }}</div>
+                      <code class="font-mono text-mono-sm break-all text-muted">{{ record.action }}</code>
+                    } @else {
+                      <code class="font-mono text-mono-sm break-all">{{ record.action }}</code>
+                    }
+                  </td>
+                  <td>
+                    @if (resourceTypeLabel(record.resourceType); as label) {
+                      <div class="text-body-md text-foreground" [attr.title]="record.resourceType">{{ label }}</div>
+                    } @else {
+                      <code class="block font-mono text-mono-sm break-all">{{ record.resourceType }}</code>
+                    }
+                    @if (record.resourceId) {
+                      <vs-identifier [value]="record.resourceId" label="mã đối tượng">
                         <a
                           routerLink="/admin/audit"
                           [queryParams]="{ resourceId: record.resourceId }"
-                          class="block font-mono text-mono-sm text-muted hover:text-primary hover:underline"
-                          >{{ record.resourceId }}</a
+                          class="font-mono text-mono-sm text-muted hover:text-primary hover:underline"
+                          >{{ shortId(record.resourceId) }}<span class="sr-only"> (lọc theo đối tượng này)</span></a
                         >
-                      }
-                    </div>
+                      </vs-identifier>
+                    }
                   </td>
-                  <td><ng-container [ngTemplateOutlet]="mono" [ngTemplateOutletContext]="{ $implicit: record.actorId }" /></td>
-                  <td><ng-container [ngTemplateOutlet]="mono" [ngTemplateOutletContext]="{ $implicit: record.requestId }" /></td>
+                  <td>
+                    @if (record.actorId) {
+                      @if (record.actorName) {
+                        <span class="text-body-md text-foreground" [attr.title]="record.actorId">{{ record.actorName }}</span>
+                      } @else {
+                        <span class="text-body-md text-muted" [attr.title]="record.actorId">Không rõ người dùng</span>
+                      }
+                    } @else {
+                      <div class="text-label-lg text-foreground">Hệ thống</div>
+                      <div class="text-body-sm text-muted">Không ghi nhận người thực hiện</div>
+                    }
+                  </td>
+                  <td>
+                    @if (record.requestId) {
+                      <vs-identifier [value]="record.requestId" label="mã yêu cầu" />
+                    } @else {
+                      <span class="text-faint">—</span>
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
           </nz-table>
           <ng-template #empty><vs-empty-state title="Không có bản ghi nào." /></ng-template>
-          <ng-template #mono let-value>
-            @if (value) {
-              <code class="font-mono text-mono-sm break-all">{{ value }}</code>
-            } @else {
-              <span class="text-faint">—</span>
-            }
-          </ng-template>
           <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize" [sizable]="false" />
         </div>
       </ng-template>
@@ -119,6 +149,9 @@ export class AuditPage {
   protected readonly resource = computed(() => optionalString(this.resourceId(), 200)?.trim() || undefined)
   protected readonly draft = linkedSignal(() => this.resource() ?? '')
   protected readonly pageSize = PAGE_SIZE
+  protected readonly actionLabel = auditActionLabel
+  protected readonly resourceTypeLabel = auditResourceTypeLabel
+  protected readonly shortId = shortId
   protected readonly pages = injectCursorPages(() => ({
     method: AuditService.method.listAuditRecords,
     input: (pageToken) => ({ pageSize: PAGE_SIZE, pageToken, resourceId: this.resource() ?? '' }),

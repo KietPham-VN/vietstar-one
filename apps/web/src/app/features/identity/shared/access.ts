@@ -10,7 +10,7 @@ import { BranchService } from '@vietstar/api-client/operations/branches'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
-import { grantSourceLabel, scopeKindLabel } from '../../../core/identity/labels'
+import { grantSourceLabel, roleNameLabel, scopeKindLabel } from '../../../core/identity/labels'
 import { P, permissionLabel } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
@@ -150,8 +150,8 @@ export class ScopeLabel {
   host: { class: 'inline-flex flex-wrap items-center gap-1.5' },
   template: `
     <nz-tag [nzColor]="source() === role ? 'green' : 'blue'">{{ label(source()) }}</nz-tag>
-    @if (name()) {
-      <span class="text-body-sm text-muted">{{ name() }}</span>
+    @if (displayName()) {
+      <span class="text-body-sm text-muted">{{ displayName() }}</span>
     }
   `,
 })
@@ -160,6 +160,11 @@ export class SourceBadge {
   readonly name = input<string>()
   protected readonly role = GrantSource.ROLE
   protected readonly label = grantSourceLabel
+  /** A role grant names its role (the built-in one in Vietnamese); the name of any other source shows as it is. */
+  protected readonly displayName = computed(() => {
+    const name = this.name() ?? ''
+    return this.source() === GrantSource.ROLE ? roleNameLabel(name) : name
+  })
 }
 
 /** Effective permissions with their scope and the grant that conferred them. */
