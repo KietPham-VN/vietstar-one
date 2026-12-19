@@ -54,8 +54,9 @@ public sealed partial class CommandTransactionBehavior<TMessage, TResponse>(
                 }
                 if (logger.IsEnabled(LogLevel.Debug))
                 {
-                    var reason = (error as VietstarException)?.Code.Wire() ?? error.GetType().Name;
-                    LogRejected(logger, TMessage.Name, reason);
+#pragma warning disable CA1873 // Already inside the IsEnabled(Debug) guard: the reason is computed only when it is logged.
+                    LogRejected(logger, TMessage.Name, (error as VietstarException)?.Code.Wire() ?? error.GetType().Name);
+#pragma warning restore CA1873
                 }
                 throw Translate(error);
             }
