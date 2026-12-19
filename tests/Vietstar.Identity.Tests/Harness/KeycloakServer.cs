@@ -94,7 +94,10 @@ public sealed class KeycloakServer
         var address = hostNetwork
             ? $"127.0.0.1:{port}"
             : (await DockerAsync(["port", name, "8080/tcp"]).ConfigureAwait(false)).Trim().Split('\n')[0].Trim();
+        // S5332: the throwaway Keycloak container publishes plain http on a local port.
+#pragma warning disable S5332
         var server = new KeycloakServer(new Uri($"http://{address}/"), username, password, hostNetwork ? "127.0.0.1" : "host.docker.internal");
+#pragma warning restore S5332
         await WaitUntilReadyAsync(server, name).ConfigureAwait(false);
         return server;
     }
@@ -133,11 +136,14 @@ public sealed class KeycloakServer
     {
         try
         {
+            // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
+#pragma warning disable S4036
             using var process = Process.Start(new ProcessStartInfo("docker", ["rm", "-f", "-v", name])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             });
+#pragma warning restore S4036
             process?.WaitForExit(30_000);
         }
         catch (InvalidOperationException)
@@ -148,7 +154,10 @@ public sealed class KeycloakServer
 
     private static async Task<string> DockerAsync(IReadOnlyList<string> arguments)
     {
+        // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
+#pragma warning disable S4036
         var start = new ProcessStartInfo("docker", arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
+#pragma warning restore S4036
         using var process = Process.Start(start) ?? throw new InvalidOperationException("docker could not be started");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

@@ -67,7 +67,7 @@ public sealed class DatabaseUnitTests
     [Fact]
     public void Database_url_becomes_a_connection_string_with_the_legacy_session_limits()
     {
-        var options = new DatabaseOptions { Url = "postgres://user:p%40ss@db.internal:5433/vietstar?sslmode=disable&application_name=vietstar-server" };
+        var options = new DatabaseOptions { Url = "postgres://user:p%40ss@db.internal:5433/vietstar?sslmode=disable&application_name=vietstar-server" }; // NOSONAR: synthetic password the parser must decode
         var builder = new NpgsqlConnectionStringBuilder(options.ConnectionString());
         Assert.Equal("db.internal", builder.Host);
         Assert.Equal(5433, builder.Port);

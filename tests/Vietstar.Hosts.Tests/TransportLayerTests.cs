@@ -231,6 +231,8 @@ public sealed class TransportLayerTests
     [Fact]
     public void Forwarded_addresses_are_read_only_from_trusted_proxies()
     {
+        // S1313: the addresses are test vectors (the DEMO proxy subnet and a Tailscale client), not configuration.
+#pragma warning disable S1313
         var caddy = IPAddress.Parse("172.31.250.10");
         var web = new WebSecurity(["https://demo.example.ts.net"], CookieMode.Secure, TrustedProxies.Parse(["172.31.250.10/32"]));
         IPAddress? Resolve(IPAddress? peer, params string[] headers) => web.ClientAddress(peer, headers);
@@ -255,6 +257,7 @@ public sealed class TransportLayerTests
         // Without trusted proxies nothing is ever forwarded.
         var none = new WebSecurity(["https://demo.example.ts.net"], CookieMode.Secure, []);
         Assert.Equal(caddy, none.ClientAddress(caddy, ["100.101.102.103"]));
+#pragma warning restore S1313
     }
 
     [Fact]

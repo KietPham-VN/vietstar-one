@@ -97,7 +97,7 @@ loopback origins, `*.localhost` included, and the candidate keeps that rule. No 
 the name to 127.0.0.1, for example `curl --resolve candidate.vietstar.test:18443:127.0.0.1` or Chromium's
 `--host-resolver-rules="MAP candidate.vietstar.test 127.0.0.1"` (the Playwright run sets it). Containers never resolve
 it; they use the internal aliases. The certificate comes from the TLS front's internal CA, recreated with the
-container; clients accept it explicitly (`curl -k`, Playwright `ignoreHTTPSErrors`). The test mailbox shows Keycloak's mail (activation, password reset).
+container; `scripts/ci/e2e.sh` checks it against that CA (`--cacert`, read from the container), Playwright accepts it explicitly (`ignoreHTTPSErrors`). The test mailbox shows Keycloak's mail (activation, password reset).
 
 Private files live in `$VIETSTAR_CANDIDATE_STATE_DIR` or, when it is not set, in a `candidate` directory next to the
 DEMO state directory (`VIETSTAR_DEMO_STATE_DIR`, e.g. `D:\State\vietstar-one\candidate`), owner-only:

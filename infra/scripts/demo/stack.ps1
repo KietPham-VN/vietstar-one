@@ -163,7 +163,7 @@ function Wait-Realm([int] $Seconds = 180) {
 # come from Doppler, docs/security/secrets-management.md).
 function New-StackSecrets {
     [ordered] @{
-        keycloak_db_password = New-HexSecret
+        keycloak_db_password = New-HexSecret # NOSONAR: generated at random on this machine
         oidc_client_secret = New-HexSecret
         provisioner_secret = New-HexSecret
         data_protection_key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))

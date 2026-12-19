@@ -13,7 +13,7 @@ tasks:
     desc: Install the theme's locked dependencies (apps/keycloak-theme/bun.lock)
     dir: "{{.THEME_DIR}}"
     cmds:
-      - bun install --frozen-lockfile
+      - bun install --frozen-lockfile --ignore-scripts
 
   dev:
     desc: "Serve the theme with mock Keycloak contexts on http://127.0.0.1:4210 (?page=login.ftl&variant=invalid)"

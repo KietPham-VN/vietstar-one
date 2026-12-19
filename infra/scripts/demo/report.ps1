@@ -140,7 +140,7 @@ function Restore-ReleaseImages($Images) {
 # none of the last three deploys or rollbacks needs. Docker refuses images
 # another instance still uses; those stay.
 function Remove-UnusedReleaseImages {
-    $history = @(Get-History | Where-Object { $_['images'] })
+    $history = @(Get-DemoHistory | Where-Object { $_['images'] })
     $keep = [Collections.Generic.HashSet[string]]::new()
     foreach ($entry in @($history | Select-Object -Last 3)) { foreach ($value in $entry['images'].Values) { $null = $keep.Add($value) } }
     $state = Get-SlotState

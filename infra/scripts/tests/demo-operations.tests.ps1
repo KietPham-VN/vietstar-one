@@ -44,8 +44,10 @@ try {
 
     Test-Case 'credential shapes are masked and ordinary text is kept' {
         $redact = New-LogRedactor @()
+        # A synthetic password, kept out of the URL literal so that no URL in the code carries a credential.
+        $password = 'hunter2hunter2'
         $cases = [ordered] @{
-            'postgresql://vietstar_demo:hunter2hunter2@vietstar-one-demo-postgres:5432/db' = 'postgresql://vietstar_demo:[redacted]@vietstar-one-demo-postgres:5432/db'
+            "postgresql://vietstar_demo:$password@vietstar-one-demo-postgres:5432/db" = 'postgresql://vietstar_demo:[redacted]@vietstar-one-demo-postgres:5432/db'
             'authorization: Bearer abc.DEF-123_~+/=' = 'authorization: Bearer [redacted]'
             'cookie: __Host-vietstar_session=s3ss10n; theme=light' = 'cookie: __Host-vietstar_session=[redacted]; theme=light'
             'PGPASSWORD=topsecret garage token: "tok-1" api_key=k' = 'PGPASSWORD=[redacted] garage token: "[redacted]" api_key=[redacted]'

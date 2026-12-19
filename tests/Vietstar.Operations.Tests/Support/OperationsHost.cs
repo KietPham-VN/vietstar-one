@@ -33,7 +33,10 @@ public sealed class TestClock : IClock
 /// identity module's policy replaced by <see cref="ScopedAccessControl"/> unless <c>realPolicy</c> is set, and a
 /// <see cref="TestClock"/>. Requests are sent through the container as one inbound RPC would send them.
 /// </summary>
+// S3453: the private constructor is reached through the static async factory below.
+#pragma warning disable S3453
 public sealed class OperationsHost : IAsyncDisposable
+#pragma warning restore S3453
 {
     private static readonly SemaphoreSlim BuildGate = new(1, 1);
 

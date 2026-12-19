@@ -10,6 +10,9 @@ namespace Vietstar.Identity.Tests.Harness;
 /// </summary>
 public sealed class SmtpSink : IAsyncDisposable
 {
+    // Far above any message Keycloak sends to the test realm; a longer message ends the session.
+    private const int MaxMessageLines = 10_000;
+
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
     private readonly List<string> _messages = [];
@@ -77,8 +80,14 @@ public sealed class SmtpSink : IAsyncDisposable
                     case "DATA":
                         await Send("354 end with .");
                         var body = new StringBuilder();
+                        var lines = 0;
                         while (await reader.ReadLineAsync(_stop.Token) is { } data && data != ".")
                         {
+                            if (++lines > MaxMessageLines)
+                            {
+                                await Send("552 message too long");
+                                return;
+                            }
                             body.AppendLine(data.StartsWith("..", StringComparison.Ordinal) ? data[1..] : data);
                         }
                         lock (_messages)

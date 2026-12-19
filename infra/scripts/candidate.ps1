@@ -78,8 +78,8 @@ function Initialize-State {
     if (-not (Test-Path -LiteralPath $secretsFile)) {
         # Synthetic, generated on this machine for the candidate only.
         Write-PrivateJson $secretsFile ([ordered] @{
-                postgres_password = New-HexSecret
-                keycloak_db_password = New-HexSecret
+                postgres_password = New-HexSecret # NOSONAR: generated at random on this machine
+                keycloak_db_password = New-HexSecret # NOSONAR: generated at random on this machine
                 garage_rpc_secret = New-HexSecret
                 garage_admin_token = New-HexSecret
                 garage_access_key = 'GK' + (New-HexSecret 16)

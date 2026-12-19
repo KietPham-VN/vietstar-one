@@ -74,6 +74,6 @@ Until then the `sonar` job fails and with it `CI status`.
    - TypeScript: `// eslint-disable-next-line sonarjs/<rule> -- reason`.
    - CodeQL: dismiss a false positive in code scanning with a reason, or exclude its query in `.github/codeql/codeql-config.yml` with a reason;
    - zizmor: `# zizmor: ignore[<audit>]` on that line, with the reason in a comment above;
-   - SonarQube Cloud: a finding the build does not report is marked False positive in SonarQube Cloud with a reason;
+   - SonarQube Cloud: a finding the build does not report (secrets in any file, workflows, shell and PowerShell scripts) takes `NOSONAR` on the flagged line followed by the reason; C# keeps `#pragma` as above. CSS has no in-line suppression, and the legacy SQL migrations are embedded byte for byte and never edited: those are marked False positive in SonarQube Cloud with a reason;
    - OSV-Scanner: upgrade the package; an advisory that does not apply goes in an `osv-scanner.toml` `[[IgnoredVulns]]` entry with a reason and an `ignoreUntil` date.
    Never suppress a rule for a whole project to make a change pass. Turning a rule off belongs in `.editorconfig` or `eslint.config.js` with its reason, in a reviewed change.

@@ -9,13 +9,22 @@
 # settings of docs/deployment/candidate.md.
 set -eo pipefail
 
-E2E_ADMIN_PASSWORD="e2e-$(openssl rand -hex 16)"
+E2E_ADMIN_PASSWORD="e2e-$(openssl rand -hex 16)" # NOSONAR: generated at random for this run, never stored
 # Masks the password in the GitHub Actions log; elsewhere the line would print it.
-if [ "${GITHUB_ACTIONS:-}" = "true" ]; then echo "::add-mask::$E2E_ADMIN_PASSWORD"; fi
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then echo "::add-mask::$E2E_ADMIN_PASSWORD"; fi
 export E2E_ADMIN_PASSWORD
 # The password reaches candidate.ps1 (and vietstar-admin --password-stdin) on stdin, never as an argument.
 printf '%s\n' "$E2E_ADMIN_PASSWORD" | pwsh -NoProfile -File infra/scripts/candidate.ps1 e2e-admin \
   -Username "$E2E_ADMIN_IDENTIFIER" -Email "$E2E_ADMIN_IDENTIFIER@example.test"
-curl --fail --silent --show-error --retry 20 --retry-all-errors --max-time 5 \
-  --resolve candidate.vietstar.test:18443:127.0.0.1 --insecure https://candidate.vietstar.test:18443/api/healthz > /dev/null
+# The TLS front's certificate is checked against its own internal CA, which is
+# recreated with the container. --ssl-no-revoke: a private CA has no revocation
+# list, which Schannel (curl on Windows) would otherwise require; OpenSSL ignores it.
+ca="$(mktemp)"
+trap 'rm -f "$ca"' EXIT
+for _ in {1..20}; do
+  docker exec vietstar-candidate-tls cat /data/caddy/pki/authorities/local/root.crt > "$ca" 2> /dev/null && break
+  sleep 1
+done
+curl --fail --silent --show-error --retry 20 --retry-all-errors --max-time 5 --ssl-no-revoke --cacert "$ca" \
+  --resolve candidate.vietstar.test:18443:127.0.0.1 https://candidate.vietstar.test:18443/api/healthz > /dev/null
 CI=1 bun run --filter @vietstar/web test:e2e
