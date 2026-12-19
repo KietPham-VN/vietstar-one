@@ -1,8 +1,8 @@
 # EPIC-POS-001 — Increment 06.2 implementation plan
 
-**Status** Implemented, in review, started 2026-12-19 after increment 06.1 closed (section 1). The backend is in pull
-request #71 (`claude/operations-06.2-branch-access`), the frontend in a pull request stacked on it
-(`claude/operations-06.2-frontend`, section 2). Section 12 traces the acceptance criteria. Scope is the 06.2 row of the [implementation roadmap](implementation-roadmap.md), section 8: branch scope
+**Status** Complete. Started 2026-12-19 after increment 06.1 closed (section 1); the backend was merged in pull
+request #71 and the frontend in pull request #72 on 2026-12-19, and the owner closed the increment the same day
+([06.3 plan](implementation-plan-06.3.md), section 1). Section 12 traces the acceptance criteria. Scope is the 06.2 row of the [implementation roadmap](implementation-roadmap.md), section 8: branch scope
 registry, branch-scoped role assignment, working-branch selection, branch-filtered lookups with per-branch checks in
 the web application, audit detail and the operational audit view, branch management and the complete isolation
 harness. Stories US-POS-001 to 006, 068 and 069; decisions PTD-02, 03, 07 and PBD-33. Design rules come from

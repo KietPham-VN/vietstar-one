@@ -111,6 +111,18 @@ Only the owner can settle these. None has been assumed; where a document needs a
 | 17 | Who prepares go-live data and the opening count | OQ-13 | Go-live |
 | 18 | Lower-impact questions with a stated default | OQ-04, 07, 08, 10, 14 | — |
 
+## Owner's direction for increment 06.3, 2026-12-19
+
+Pull requests #69 to #73 merged; the owner closed increment 06.2 and started 06.3 (menu, ingredients and recipes)
+with the decisions below. The decisions the plan took within them are in the [06.3 plan](implementation-plan-06.3.md),
+section 3.
+
+| Subject | Outcome |
+| --- | --- |
+| Branch differences (PBD-01) | **Approved**: company-wide master data and defaults; authorized branch-specific overrides; no duplication of menus or recipes; deterministic effective-value resolution |
+| Packaging by service mode (PBD-10) | **Approved**: recipe lines may state the service modes they apply to, so dine-in, takeaway and delivery consume different ingredients and packaging without a second recipe |
+| Scope | Modifiers and toppings; branch prices; branch availability and sold-out; pack units and exact conversion; ingredient lifecycle and the semi-finished definition; modifier recipes; service-mode lines; branch recipes; recipe versions and history; branch tables. Historical prices, recipe references and movements are preserved. Table-service ordering, production batches and costing stay in later increments |
+
 ## Decisions that block implementation
 
 An increment cannot start, or cannot finish, without the decisions in its row. Everything else (entries whose "Blocks" is "—") can be settled inside its increment.
@@ -120,7 +132,7 @@ An increment cannot start, or cannot finish, without the decisions in its row. E
 | 06.0 Discovery | Started with the owner's approval of 2026-12-18. Closes when the owner has accepted or returned the proposals listed above |
 | 06.1 First vertical slice | PTD-01, PTD-04, PTD-05, PTD-06, PTD-13; PBD-02, 04, 05 (approved), 09, 15, 16, 30, 31, 32 |
 | 06.2 Branch and access | PTD-02, PTD-03, PTD-07; PBD-33 |
-| 06.3 Menu, ingredients, recipes | PBD-01, PBD-10 |
+| 06.3 Menu, ingredients, recipes | ~~PBD-01, PBD-10~~ Approved 2026-12-19 |
 | 06.4 Inventory, production, costing | PBD-11, 12, 14 |
 | 06.5 POS completion | PBD-06 (approved), PBD-08; PTD-12, PTD-17 |
 | 06.6a Cash and shift closing | PBD-07, 17, 18, 36 |
@@ -170,7 +182,7 @@ Each needs the owner's approval unless its status says "Approved". "Recommendati
 
 | ID | Question | Options and trade-offs | Recommendation | Blocks | Status |
 | --- | --- | --- | --- | --- | --- |
-| PBD-01 | How do branches differ from the company configuration? | (a) Company default with optional branch override for price, listing, recipe, threshold. (b) Every branch owns a full copy of menu and recipes: flexible, but each change is repeated per branch and reports cannot compare items. (c) No branch differences: simplest, contradicts the brief | (a). Validated against the code: nothing existing conflicts; it needs only "effective value" resolution (BR-POS-011) | 06.3 | Proposed |
+| PBD-01 | How do branches differ from the company configuration? | (a) Company default with optional branch override for price, listing, recipe, threshold. (b) Every branch owns a full copy of menu and recipes: flexible, but each change is repeated per branch and reports cannot compare items. (c) No branch differences: simplest, contradicts the brief | (a). Validated against the code: nothing existing conflicts; it needs only "effective value" resolution (BR-POS-011) | 06.3 | **Approved** 2026-12-19 |
 | PBD-02 | May a variant be sold without a recipe? | (a) No: a published recipe with at least one line is required. (b) Yes, with a warning: faster start, silent zero consumption and zero cost | (a) (BR-POS-015, 039) | 06.1 | Proposed |
 | PBD-03 | How does an unavailable item appear? | (a) Not listed at the branch: hidden; temporarily sold out: shown disabled. (b) Always hidden: staff cannot tell "not sold here" from "sold out" | (a) (BR-POS-016) | — | Proposed |
 | PBD-04 | How are orders identified without customer data? | (a) Branch-unique order number + ticket number restarting each business date + optional 40-character label + table. (b) Ticket number only. (c) Customer name required: contradicts CBD-10 | (a) (BR-POS-072, 073) | 06.1 | Proposed |
@@ -179,7 +191,7 @@ Each needs the owner's approval unless its status says "Approved". "Recommendati
 | PBD-07 | How is the cashier-barista workflow shortened? | (a) Branch setting "quick service": payment starts preparation, one action completes prepared and served, transitions still recorded. (b) Skip statuses entirely: loses the preparation moment that drives consumption. (c) No shortcut | (a) (BR-POS-086). Consumption is still at preparation start, which here coincides with payment | 06.6a | Proposed |
 | PBD-08 | Must a dine-in order have a table, and how is occupancy known? | (a) Table optional; occupancy derived from open orders. (b) Table mandatory and occupancy set by hand: extra steps, stale states | (a) (BR-POS-071, 092) | 06.5 | Proposed |
 | PBD-09 | Recipe versioning or transaction snapshot? | (a) Both, minimally: immutable recipe versions, and each consumption movement stores the version and the actual quantities. (b) Versions only: history depends on joining old versions. (c) Snapshot only: no readable recipe history. Resolution moment: order creation or preparation start | (a), resolved at preparation start (BR-POS-032, 033, 036), because that is when consumption happens | 06.1 | Proposed |
-| PBD-10 | How do dine-in and takeaway packaging differ? | (a) Each recipe line states the service modes it applies to. (b) Separate recipes per service mode: duplicates every recipe. (c) Packaging added by a branch-wide rule: hidden logic | (a) (BR-POS-034) | 06.3 | Proposed |
+| PBD-10 | How do dine-in and takeaway packaging differ? | (a) Each recipe line states the service modes it applies to. (b) Separate recipes per service mode: duplicates every recipe. (c) Packaging added by a branch-wide rule: hidden logic | (a) (BR-POS-034) | 06.3 | **Approved** 2026-12-19 |
 | PBD-11 | Against which balance is a count compared? | (a) The theoretical balance at the moment of posting. (b) A balance frozen when counting starts: needs sales to stop or movements to be replayed | (a) (BR-POS-052); counts are best posted when the shop is quiet, and the draft shows when each line was counted | 06.4 | Proposed |
 | PBD-12 | Production with insufficient inputs or different actual use | (a) Allowed, like sales (CBD-07 by analogy); actual input quantities may be edited before posting. (b) Blocked: forces counts before every batch | (a) (BR-POS-045, 061) | 06.4 | Proposed |
 | PBD-13 | How are stock alerts delivered? | (a) In the application only (alert list, badge on stock screens). (b) Also e-mail or chat: needs a notification channel that does not exist | (a) for the MVP (OQ-10) | — | Proposed |

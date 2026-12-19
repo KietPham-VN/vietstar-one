@@ -12,10 +12,10 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/operations/v1/orders.proto.
  */
 export const file_vietstar_operations_v1_orders: GenFile = /*@__PURE__*/
-  fileDesc("CiN2aWV0c3Rhci9vcGVyYXRpb25zL3YxL29yZGVycy5wcm90bxIWdmlldHN0YXIub3BlcmF0aW9ucy52MSLtAwoJT3JkZXJMaW5lEgoKAmlkGAEgASgJEg8KB2xpbmVfbm8YAiABKAUSEgoKdmFyaWFudF9pZBgDIAEoCRIRCglpdGVtX25hbWUYBCABKAkSFAoMdmFyaWFudF9uYW1lGAUgASgJEhYKDnVuaXRfcHJpY2Vfdm5kGAYgASgDEhAKCHF1YW50aXR5GAcgASgFEhIKCmFtb3VudF92bmQYCCABKAMSDAoEbm90ZRgJIAEoCRIyCgZzdGF0dXMYCiABKA4yIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpbmVTdGF0dXMSEQoJcmVjaXBlX2lkGAsgASgJEjoKFnByZXBhcmF0aW9uX3N0YXJ0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh4KFnByZXBhcmF0aW9uX3N0YXJ0ZWRfYnkYDSABKAkSLwoLcHJlcGFyZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3ByZXBhcmVkX2J5GA8gASgJEi0KCXNlcnZlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc2VydmVkX2J5GBEgASgJEg8KB3ZlcnNpb24YEiABKAMi0gMKBU9yZGVyEgoKAmlkGAEgASgJEhEKCWJyYW5jaF9pZBgCIAEoCRIOCgZudW1iZXIYAyABKAMSFQoNYnVzaW5lc3NfZGF0ZRgEIAEoCRIOCgZ0aWNrZXQYBSABKAUSOQoMc2VydmljZV9tb2RlGAYgASgOMiMudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXJ2aWNlTW9kZRINCgVsYWJlbBgHIAEoCRI9Cg5wYXltZW50X3N0YXR1cxgIIAEoDjIlLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUGF5bWVudFN0YXR1cxI+ChJmdWxmaWxsbWVudF9zdGF0dXMYCSABKA4yIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpbmVTdGF0dXMSEQoJdG90YWxfdm5kGAogASgDEhAKCHNoaWZ0X2lkGAsgASgJEhIKCmNyZWF0ZWRfYnkYDCABKAkSLgoKY3JlYXRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHdmVyc2lvbhgOIAEoAxIwCgVsaW5lcxgPIAMoCzIhLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuT3JkZXJMaW5lIk8KEkNyZWF0ZU9yZGVyUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDQoFbGFiZWwYAiABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAMgASgJIkMKE0NyZWF0ZU9yZGVyUmVzcG9uc2USLAoFb3JkZXIYASABKAsyHS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9yZGVyInQKE0FkZE9yZGVyTGluZVJlcXVlc3QSEAoIb3JkZXJfaWQYASABKAkSEgoKdmFyaWFudF9pZBgCIAEoCRIQCghxdWFudGl0eRgDIAEoBRIMCgRub3RlGAQgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgFIAEoCSJEChRBZGRPcmRlckxpbmVSZXNwb25zZRIsCgVvcmRlchgBIAEoCzIdLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuT3JkZXIiRwobU3RhcnRMaW5lUHJlcGFyYXRpb25SZXF1ZXN0Eg8KB2xpbmVfaWQYASABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAIgASgJIkwKHFN0YXJ0TGluZVByZXBhcmF0aW9uUmVzcG9uc2USLAoFb3JkZXIYASABKAsyHS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9yZGVyIkMKF01hcmtMaW5lUHJlcGFyZWRSZXF1ZXN0Eg8KB2xpbmVfaWQYASABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAIgASgJIkgKGE1hcmtMaW5lUHJlcGFyZWRSZXNwb25zZRIsCgVvcmRlchgBIAEoCzIdLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuT3JkZXIiQQoVTWFya0xpbmVTZXJ2ZWRSZXF1ZXN0Eg8KB2xpbmVfaWQYASABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAIgASgJIkYKFk1hcmtMaW5lU2VydmVkUmVzcG9uc2USLAoFb3JkZXIYASABKAsyHS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9yZGVyIiMKD0dldE9yZGVyUmVxdWVzdBIQCghvcmRlcl9pZBgBIAEoCSJAChBHZXRPcmRlclJlc3BvbnNlEiwKBW9yZGVyGAEgASgLMh0udmlldHN0YXIub3BlcmF0aW9ucy52MS5PcmRlciIsChdMaXN0QWN0aXZlT3JkZXJzUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkiSQoYTGlzdEFjdGl2ZU9yZGVyc1Jlc3BvbnNlEi0KBm9yZGVycxgBIAMoCzIdLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuT3JkZXIqjwEKCkxpbmVTdGF0dXMSGwoXTElORV9TVEFUVVNfVU5TUEVDSUZJRUQQABIXChNMSU5FX1NUQVRVU19DUkVBVEVEEAESGQoVTElORV9TVEFUVVNfUFJFUEFSSU5HEAISGAoUTElORV9TVEFUVVNfUFJFUEFSRUQQAxIWChJMSU5FX1NUQVRVU19TRVJWRUQQBCpjCg1QYXltZW50U3RhdHVzEh4KGlBBWU1FTlRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVUEFZTUVOVF9TVEFUVVNfVU5QQUlEEAESFwoTUEFZTUVOVF9TVEFUVVNfUEFJRBACKkYKC1NlcnZpY2VNb2RlEhwKGFNFUlZJQ0VfTU9ERV9VTlNQRUNJRklFRBAAEhkKFVNFUlZJQ0VfTU9ERV9UQUtFQVdBWRABMqMGCgxPcmRlclNlcnZpY2USZgoLQ3JlYXRlT3JkZXISKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZU9yZGVyUmVxdWVzdBorLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlT3JkZXJSZXNwb25zZRJpCgxBZGRPcmRlckxpbmUSKy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkFkZE9yZGVyTGluZVJlcXVlc3QaLC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkFkZE9yZGVyTGluZVJlc3BvbnNlEoEBChRTdGFydExpbmVQcmVwYXJhdGlvbhIzLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU3RhcnRMaW5lUHJlcGFyYXRpb25SZXF1ZXN0GjQudmlldHN0YXIub3BlcmF0aW9ucy52MS5TdGFydExpbmVQcmVwYXJhdGlvblJlc3BvbnNlEnUKEE1hcmtMaW5lUHJlcGFyZWQSLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1hcmtMaW5lUHJlcGFyZWRSZXF1ZXN0GjAudmlldHN0YXIub3BlcmF0aW9ucy52MS5NYXJrTGluZVByZXBhcmVkUmVzcG9uc2USbwoOTWFya0xpbmVTZXJ2ZWQSLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1hcmtMaW5lU2VydmVkUmVxdWVzdBouLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWFya0xpbmVTZXJ2ZWRSZXNwb25zZRJdCghHZXRPcmRlchInLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0T3JkZXJSZXF1ZXN0GigudmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRPcmRlclJlc3BvbnNlEnUKEExpc3RBY3RpdmVPcmRlcnMSLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RBY3RpdmVPcmRlcnNSZXF1ZXN0GjAudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0QWN0aXZlT3JkZXJzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("CiN2aWV0c3Rhci9vcGVyYXRpb25zL3YxL29yZGVycy5wcm90bxIWdmlldHN0YXIub3BlcmF0aW9ucy52MSKrBAoJT3JkZXJMaW5lEgoKAmlkGAEgASgJEg8KB2xpbmVfbm8YAiABKAUSEgoKdmFyaWFudF9pZBgDIAEoCRIRCglpdGVtX25hbWUYBCABKAkSFAoMdmFyaWFudF9uYW1lGAUgASgJEhYKDnVuaXRfcHJpY2Vfdm5kGAYgASgDEhAKCHF1YW50aXR5GAcgASgFEhIKCmFtb3VudF92bmQYCCABKAMSDAoEbm90ZRgJIAEoCRIyCgZzdGF0dXMYCiABKA4yIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpbmVTdGF0dXMSEQoJcmVjaXBlX2lkGAsgASgJEjoKFnByZXBhcmF0aW9uX3N0YXJ0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh4KFnByZXBhcmF0aW9uX3N0YXJ0ZWRfYnkYDSABKAkSLwoLcHJlcGFyZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3ByZXBhcmVkX2J5GA8gASgJEi0KCXNlcnZlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc2VydmVkX2J5GBEgASgJEg8KB3ZlcnNpb24YEiABKAMSPAoJbW9kaWZpZXJzGBMgAygLMikudmlldHN0YXIub3BlcmF0aW9ucy52MS5PcmRlckxpbmVNb2RpZmllciJJChFPcmRlckxpbmVNb2RpZmllchITCgttb2RpZmllcl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAyLSAwoFT3JkZXISCgoCaWQYASABKAkSEQoJYnJhbmNoX2lkGAIgASgJEg4KBm51bWJlchgDIAEoAxIVCg1idXNpbmVzc19kYXRlGAQgASgJEg4KBnRpY2tldBgFIAEoBRI5CgxzZXJ2aWNlX21vZGUYBiABKA4yIy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNlcnZpY2VNb2RlEg0KBWxhYmVsGAcgASgJEj0KDnBheW1lbnRfc3RhdHVzGAggASgOMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5QYXltZW50U3RhdHVzEj4KEmZ1bGZpbGxtZW50X3N0YXR1cxgJIAEoDjIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGluZVN0YXR1cxIRCgl0b3RhbF92bmQYCiABKAMSEAoIc2hpZnRfaWQYCyABKAkSEgoKY3JlYXRlZF9ieRgMIAEoCRIuCgpjcmVhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgd2ZXJzaW9uGA4gASgDEjAKBWxpbmVzGA8gAygLMiEudmlldHN0YXIub3BlcmF0aW9ucy52MS5PcmRlckxpbmUiTwoSQ3JlYXRlT3JkZXJSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRINCgVsYWJlbBgCIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiQwoTQ3JlYXRlT3JkZXJSZXNwb25zZRIsCgVvcmRlchgBIAEoCzIdLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuT3JkZXIiigEKE0FkZE9yZGVyTGluZVJlcXVlc3QSEAoIb3JkZXJfaWQYASABKAkSEgoKdmFyaWFudF9pZBgCIAEoCRIQCghxdWFudGl0eRgDIAEoBRIMCgRub3RlGAQgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgFIAEoCRIUCgxtb2RpZmllcl9pZHMYBiADKAkiRAoUQWRkT3JkZXJMaW5lUmVzcG9uc2USLAoFb3JkZXIYASABKAsyHS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9yZGVyIkcKG1N0YXJ0TGluZVByZXBhcmF0aW9uUmVxdWVzdBIPCgdsaW5lX2lkGAEgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgCIAEoCSJMChxTdGFydExpbmVQcmVwYXJhdGlvblJlc3BvbnNlEiwKBW9yZGVyGAEgASgLMh0udmlldHN0YXIub3BlcmF0aW9ucy52MS5PcmRlciJDChdNYXJrTGluZVByZXBhcmVkUmVxdWVzdBIPCgdsaW5lX2lkGAEgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgCIAEoCSJIChhNYXJrTGluZVByZXBhcmVkUmVzcG9uc2USLAoFb3JkZXIYASABKAsyHS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9yZGVyIkEKFU1hcmtMaW5lU2VydmVkUmVxdWVzdBIPCgdsaW5lX2lkGAEgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgCIAEoCSJGChZNYXJrTGluZVNlcnZlZFJlc3BvbnNlEiwKBW9yZGVyGAEgASgLMh0udmlldHN0YXIub3BlcmF0aW9ucy52MS5PcmRlciIjCg9HZXRPcmRlclJlcXVlc3QSEAoIb3JkZXJfaWQYASABKAkiQAoQR2V0T3JkZXJSZXNwb25zZRIsCgVvcmRlchgBIAEoCzIdLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuT3JkZXIiLAoXTGlzdEFjdGl2ZU9yZGVyc1JlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJIkkKGExpc3RBY3RpdmVPcmRlcnNSZXNwb25zZRItCgZvcmRlcnMYASADKAsyHS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9yZGVyKo8BCgpMaW5lU3RhdHVzEhsKF0xJTkVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFwoTTElORV9TVEFUVVNfQ1JFQVRFRBABEhkKFUxJTkVfU1RBVFVTX1BSRVBBUklORxACEhgKFExJTkVfU1RBVFVTX1BSRVBBUkVEEAMSFgoSTElORV9TVEFUVVNfU0VSVkVEEAQqYwoNUGF5bWVudFN0YXR1cxIeChpQQVlNRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEhkKFVBBWU1FTlRfU1RBVFVTX1VOUEFJRBABEhcKE1BBWU1FTlRfU1RBVFVTX1BBSUQQAip7CgtTZXJ2aWNlTW9kZRIcChhTRVJWSUNFX01PREVfVU5TUEVDSUZJRUQQABIZChVTRVJWSUNFX01PREVfVEFLRUFXQVkQARIYChRTRVJWSUNFX01PREVfRElORV9JThACEhkKFVNFUlZJQ0VfTU9ERV9ERUxJVkVSWRADMqMGCgxPcmRlclNlcnZpY2USZgoLQ3JlYXRlT3JkZXISKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZU9yZGVyUmVxdWVzdBorLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlT3JkZXJSZXNwb25zZRJpCgxBZGRPcmRlckxpbmUSKy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkFkZE9yZGVyTGluZVJlcXVlc3QaLC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkFkZE9yZGVyTGluZVJlc3BvbnNlEoEBChRTdGFydExpbmVQcmVwYXJhdGlvbhIzLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU3RhcnRMaW5lUHJlcGFyYXRpb25SZXF1ZXN0GjQudmlldHN0YXIub3BlcmF0aW9ucy52MS5TdGFydExpbmVQcmVwYXJhdGlvblJlc3BvbnNlEnUKEE1hcmtMaW5lUHJlcGFyZWQSLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1hcmtMaW5lUHJlcGFyZWRSZXF1ZXN0GjAudmlldHN0YXIub3BlcmF0aW9ucy52MS5NYXJrTGluZVByZXBhcmVkUmVzcG9uc2USbwoOTWFya0xpbmVTZXJ2ZWQSLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1hcmtMaW5lU2VydmVkUmVxdWVzdBouLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWFya0xpbmVTZXJ2ZWRSZXNwb25zZRJdCghHZXRPcmRlchInLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0T3JkZXJSZXF1ZXN0GigudmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRPcmRlclJlc3BvbnNlEnUKEExpc3RBY3RpdmVPcmRlcnMSLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RBY3RpdmVPcmRlcnNSZXF1ZXN0GjAudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0QWN0aXZlT3JkZXJzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
- * A line with the names and price stored when it was added.
+ * A line with the names, modifiers and price stored when it was added; the unit price includes the modifiers.
  *
  * @generated from message vietstar.operations.v1.OrderLine
  */
@@ -109,6 +109,11 @@ export type OrderLine = Message<"vietstar.operations.v1.OrderLine"> & {
    * @generated from field: int64 version = 18;
    */
   version: bigint;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.OrderLineModifier modifiers = 19;
+   */
+  modifiers: OrderLineModifier[];
 };
 
 /**
@@ -117,6 +122,35 @@ export type OrderLine = Message<"vietstar.operations.v1.OrderLine"> & {
  */
 export const OrderLineSchema: GenMessage<OrderLine> = /*@__PURE__*/
   messageDesc(file_vietstar_operations_v1_orders, 0);
+
+/**
+ * A modifier of a line with the name and price, whole VND, stored when the line was added.
+ *
+ * @generated from message vietstar.operations.v1.OrderLineModifier
+ */
+export type OrderLineModifier = Message<"vietstar.operations.v1.OrderLineModifier"> & {
+  /**
+   * @generated from field: string modifier_id = 1;
+   */
+  modifierId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int64 price_vnd = 3;
+   */
+  priceVnd: bigint;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.OrderLineModifier.
+ * Use `create(OrderLineModifierSchema)` to create a new message.
+ */
+export const OrderLineModifierSchema: GenMessage<OrderLineModifier> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_orders, 1);
 
 /**
  * @generated from message vietstar.operations.v1.Order
@@ -211,7 +245,7 @@ export type Order = Message<"vietstar.operations.v1.Order"> & {
  * Use `create(OrderSchema)` to create a new message.
  */
 export const OrderSchema: GenMessage<Order> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 1);
+  messageDesc(file_vietstar_operations_v1_orders, 2);
 
 /**
  * @generated from message vietstar.operations.v1.CreateOrderRequest
@@ -240,7 +274,7 @@ export type CreateOrderRequest = Message<"vietstar.operations.v1.CreateOrderRequ
  * Use `create(CreateOrderRequestSchema)` to create a new message.
  */
 export const CreateOrderRequestSchema: GenMessage<CreateOrderRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 2);
+  messageDesc(file_vietstar_operations_v1_orders, 3);
 
 /**
  * @generated from message vietstar.operations.v1.CreateOrderResponse
@@ -257,7 +291,7 @@ export type CreateOrderResponse = Message<"vietstar.operations.v1.CreateOrderRes
  * Use `create(CreateOrderResponseSchema)` to create a new message.
  */
 export const CreateOrderResponseSchema: GenMessage<CreateOrderResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 3);
+  messageDesc(file_vietstar_operations_v1_orders, 4);
 
 /**
  * @generated from message vietstar.operations.v1.AddOrderLineRequest
@@ -287,6 +321,13 @@ export type AddOrderLineRequest = Message<"vietstar.operations.v1.AddOrderLineRe
    * @generated from field: string idempotency_key = 5;
    */
   idempotencyKey: string;
+
+  /**
+   * Modifiers offered with the item, within each group's limits.
+   *
+   * @generated from field: repeated string modifier_ids = 6;
+   */
+  modifierIds: string[];
 };
 
 /**
@@ -294,7 +335,7 @@ export type AddOrderLineRequest = Message<"vietstar.operations.v1.AddOrderLineRe
  * Use `create(AddOrderLineRequestSchema)` to create a new message.
  */
 export const AddOrderLineRequestSchema: GenMessage<AddOrderLineRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 4);
+  messageDesc(file_vietstar_operations_v1_orders, 5);
 
 /**
  * @generated from message vietstar.operations.v1.AddOrderLineResponse
@@ -311,7 +352,7 @@ export type AddOrderLineResponse = Message<"vietstar.operations.v1.AddOrderLineR
  * Use `create(AddOrderLineResponseSchema)` to create a new message.
  */
 export const AddOrderLineResponseSchema: GenMessage<AddOrderLineResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 5);
+  messageDesc(file_vietstar_operations_v1_orders, 6);
 
 /**
  * @generated from message vietstar.operations.v1.StartLinePreparationRequest
@@ -333,7 +374,7 @@ export type StartLinePreparationRequest = Message<"vietstar.operations.v1.StartL
  * Use `create(StartLinePreparationRequestSchema)` to create a new message.
  */
 export const StartLinePreparationRequestSchema: GenMessage<StartLinePreparationRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 6);
+  messageDesc(file_vietstar_operations_v1_orders, 7);
 
 /**
  * @generated from message vietstar.operations.v1.StartLinePreparationResponse
@@ -350,7 +391,7 @@ export type StartLinePreparationResponse = Message<"vietstar.operations.v1.Start
  * Use `create(StartLinePreparationResponseSchema)` to create a new message.
  */
 export const StartLinePreparationResponseSchema: GenMessage<StartLinePreparationResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 7);
+  messageDesc(file_vietstar_operations_v1_orders, 8);
 
 /**
  * @generated from message vietstar.operations.v1.MarkLinePreparedRequest
@@ -372,7 +413,7 @@ export type MarkLinePreparedRequest = Message<"vietstar.operations.v1.MarkLinePr
  * Use `create(MarkLinePreparedRequestSchema)` to create a new message.
  */
 export const MarkLinePreparedRequestSchema: GenMessage<MarkLinePreparedRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 8);
+  messageDesc(file_vietstar_operations_v1_orders, 9);
 
 /**
  * @generated from message vietstar.operations.v1.MarkLinePreparedResponse
@@ -389,7 +430,7 @@ export type MarkLinePreparedResponse = Message<"vietstar.operations.v1.MarkLineP
  * Use `create(MarkLinePreparedResponseSchema)` to create a new message.
  */
 export const MarkLinePreparedResponseSchema: GenMessage<MarkLinePreparedResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 9);
+  messageDesc(file_vietstar_operations_v1_orders, 10);
 
 /**
  * @generated from message vietstar.operations.v1.MarkLineServedRequest
@@ -411,7 +452,7 @@ export type MarkLineServedRequest = Message<"vietstar.operations.v1.MarkLineServ
  * Use `create(MarkLineServedRequestSchema)` to create a new message.
  */
 export const MarkLineServedRequestSchema: GenMessage<MarkLineServedRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 10);
+  messageDesc(file_vietstar_operations_v1_orders, 11);
 
 /**
  * @generated from message vietstar.operations.v1.MarkLineServedResponse
@@ -428,7 +469,7 @@ export type MarkLineServedResponse = Message<"vietstar.operations.v1.MarkLineSer
  * Use `create(MarkLineServedResponseSchema)` to create a new message.
  */
 export const MarkLineServedResponseSchema: GenMessage<MarkLineServedResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 11);
+  messageDesc(file_vietstar_operations_v1_orders, 12);
 
 /**
  * @generated from message vietstar.operations.v1.GetOrderRequest
@@ -445,7 +486,7 @@ export type GetOrderRequest = Message<"vietstar.operations.v1.GetOrderRequest"> 
  * Use `create(GetOrderRequestSchema)` to create a new message.
  */
 export const GetOrderRequestSchema: GenMessage<GetOrderRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 12);
+  messageDesc(file_vietstar_operations_v1_orders, 13);
 
 /**
  * @generated from message vietstar.operations.v1.GetOrderResponse
@@ -462,7 +503,7 @@ export type GetOrderResponse = Message<"vietstar.operations.v1.GetOrderResponse"
  * Use `create(GetOrderResponseSchema)` to create a new message.
  */
 export const GetOrderResponseSchema: GenMessage<GetOrderResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 13);
+  messageDesc(file_vietstar_operations_v1_orders, 14);
 
 /**
  * @generated from message vietstar.operations.v1.ListActiveOrdersRequest
@@ -479,7 +520,7 @@ export type ListActiveOrdersRequest = Message<"vietstar.operations.v1.ListActive
  * Use `create(ListActiveOrdersRequestSchema)` to create a new message.
  */
 export const ListActiveOrdersRequestSchema: GenMessage<ListActiveOrdersRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 14);
+  messageDesc(file_vietstar_operations_v1_orders, 15);
 
 /**
  * @generated from message vietstar.operations.v1.ListActiveOrdersResponse
@@ -496,7 +537,7 @@ export type ListActiveOrdersResponse = Message<"vietstar.operations.v1.ListActiv
  * Use `create(ListActiveOrdersResponseSchema)` to create a new message.
  */
 export const ListActiveOrdersResponseSchema: GenMessage<ListActiveOrdersResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_orders, 15);
+  messageDesc(file_vietstar_operations_v1_orders, 16);
 
 /**
  * @generated from enum vietstar.operations.v1.LineStatus
@@ -561,6 +602,8 @@ export const PaymentStatusSchema: GenEnum<PaymentStatus> = /*@__PURE__*/
   enumDesc(file_vietstar_operations_v1_orders, 1);
 
 /**
+ * How an order is served; a recipe line names the modes it applies to (PBD-10). Orders are takeaway until 06.5.
+ *
  * @generated from enum vietstar.operations.v1.ServiceMode
  */
 export enum ServiceMode {
@@ -573,6 +616,16 @@ export enum ServiceMode {
    * @generated from enum value: SERVICE_MODE_TAKEAWAY = 1;
    */
   TAKEAWAY = 1,
+
+  /**
+   * @generated from enum value: SERVICE_MODE_DINE_IN = 2;
+   */
+  DINE_IN = 2,
+
+  /**
+   * @generated from enum value: SERVICE_MODE_DELIVERY = 3;
+   */
+  DELIVERY = 3,
 }
 
 /**

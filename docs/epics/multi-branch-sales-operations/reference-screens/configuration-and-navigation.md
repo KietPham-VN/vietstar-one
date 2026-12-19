@@ -111,13 +111,14 @@ input, not a computed cost.
 | --- | --- |
 | `operations.branches.read` | Xem chi nhánh |
 | `operations.branches.manage` | Tạo và quản lý chi nhánh |
+| `operations.tables.manage` | Quản lý bàn của chi nhánh |
 | `operations.menu.read` | Xem thực đơn chung và thực đơn chi nhánh |
-| `operations.menu.manage` | Quản lý danh mục, món, cỡ và giá mặc định |
-| `operations.branch_menu.manage` | Đưa món lên thực đơn chi nhánh |
+| `operations.menu.manage` | Quản lý danh mục, món, cỡ, giá mặc định và tùy chọn |
+| `operations.branch_menu.manage` | Quản lý thực đơn, giá và món hết của chi nhánh |
 | `operations.ingredients.read` | Xem nguyên liệu |
 | `operations.ingredients.manage` | Quản lý danh sách nguyên liệu |
 | `operations.recipes.read` | Xem công thức |
-| `operations.recipes.manage` | Ban hành công thức |
+| `operations.recipes.manage` | Ban hành công thức của công ty hoặc của chi nhánh |
 | `operations.stock.read` | Xem tồn kho và lịch sử kho |
 | `operations.stock.receive` | Ghi nhận nhập kho |
 | `operations.orders.read` | Xem đơn hàng |

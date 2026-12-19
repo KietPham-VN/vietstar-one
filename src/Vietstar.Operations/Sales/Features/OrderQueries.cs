@@ -59,8 +59,10 @@ internal sealed class ListActiveOrdersHandler(DatabaseSession session) : IQueryH
             .OrderBy(o => o.Number).Take(Limit)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = orders.Select(o => o.Id).ToList();
-        var byOrder = (await lines.AsNoTracking().Where(l => ids.Contains(l.OrderId)).OrderBy(l => l.LineNo)
-            .ToListAsync(cancellationToken).ConfigureAwait(false)).ToLookup(l => l.OrderId);
-        return [.. orders.Select(o => SalesBook.Of(o, [.. byOrder[o.Id]]))];
+        var all = await lines.AsNoTracking().Where(l => ids.Contains(l.OrderId)).OrderBy(l => l.LineNo)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var modifiers = await SalesBook.ModifiersAsync(session, all, cancellationToken).ConfigureAwait(false);
+        var byOrder = all.ToLookup(l => l.OrderId);
+        return [.. orders.Select(o => SalesBook.Of(o, [.. byOrder[o.Id]], modifiers))];
     }
 }

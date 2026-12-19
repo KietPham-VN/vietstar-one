@@ -18,6 +18,7 @@ Each requirement has one authoritative location; the other documents refer to it
 | [Discovery results](discovery) | One paper per workstream of Phase 06.0: findings read from the code, a throwaway spike, a simulation, and research with every statement marked verified or unverified. Indexed in the decision register |
 | [Proposed ADRs](adr) | ADR 0015 to 0019 as proposals. An ADR moves to `docs/adr/` when the owner accepts it; ADR 0012 to 0014 were accepted on 2026-12-18 and are there |
 | [Increment 06.1 plan](implementation-plan-06.1.md) | Scope, design, test list and order of work of the first vertical slice; the approved POS reference screens, the production frontend and the acceptance traceability |
+| [Increment 06.2 plan](implementation-plan-06.2.md), [increment 06.3 plan](implementation-plan-06.3.md) | Scope, decisions, test list and acceptance traceability of branch access (complete) and of menu, ingredients and recipes (in progress) |
 | [Decision register](decision-register.md) | Confirmed (`CBD-*`), proposed business (`PBD-*`), proposed technical (`PTD-*`), open questions (`OQ-*`), deferred capabilities (`DEF-*`), the status of each, the owner decisions still outstanding, and which of them block implementation |
 
 ## Size of the specification

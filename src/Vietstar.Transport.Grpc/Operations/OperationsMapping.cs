@@ -82,6 +82,32 @@ internal static class OperationsMapping
         _ => V1.EnteredUnit.Unspecified,
     };
 
+    public static IngredientKind Kind(V1.IngredientKind value) => value switch
+    {
+        V1.IngredientKind.Raw => IngredientKind.Raw,
+        V1.IngredientKind.SemiFinished => IngredientKind.SemiFinished,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static V1.IngredientKind Kind(IngredientKind value) =>
+        value == IngredientKind.SemiFinished ? V1.IngredientKind.SemiFinished : V1.IngredientKind.Raw;
+
+    /// <summary>The service modes a recipe line names; none means every mode.</summary>
+    public static ServiceModes Modes(IEnumerable<V1.ServiceMode> modes) =>
+        modes.Aggregate(ServiceModes.None, (set, mode) => set | mode switch
+        {
+            V1.ServiceMode.DineIn => ServiceModes.DineIn,
+            V1.ServiceMode.Takeaway => ServiceModes.Takeaway,
+            V1.ServiceMode.Delivery => ServiceModes.Delivery,
+            _ => throw GrpcErrors.Invalid(),
+        }) is var set && set == ServiceModes.None ? ServiceModes.All : set;
+
+    public static IEnumerable<V1.ServiceMode> Modes(ServiceModes modes) =>
+        modes == ServiceModes.All
+            ? []
+            : new[] { (ServiceModes.DineIn, V1.ServiceMode.DineIn), (ServiceModes.Takeaway, V1.ServiceMode.Takeaway), (ServiceModes.Delivery, V1.ServiceMode.Delivery) }
+                .Where(pair => modes.HasFlag(pair.Item1)).Select(pair => pair.Item2);
+
     public static string? MovementType(V1.StockMovementType value) => value switch
     {
         V1.StockMovementType.Unspecified => null,
@@ -112,12 +138,40 @@ internal static class OperationsMapping
         Version = b.Version,
     };
 
-    public static V1.MenuCategory Category(MenuCategoryView c) => new() { Id = c.Id.ToString(), Name = c.Name, Position = c.Position, Active = c.Active };
+    public static V1.MenuCategory Category(MenuCategoryView c) =>
+        new() { Id = c.Id.ToString(), Name = c.Name, Position = c.Position, Active = c.Active, Version = c.Version };
+
+    public static V1.Table Table(TableView t) => new() { Id = t.Id.ToString(), BranchId = t.BranchId.ToString(), Code = t.Code, Active = t.Active, Version = t.Version };
+
+    public static V1.ModifierGroup Group(ModifierGroupView g)
+    {
+        var group = new V1.ModifierGroup
+        {
+            Id = g.Id.ToString(),
+            Name = g.Name,
+            MinSelected = g.MinSelected,
+            MaxSelected = g.MaxSelected,
+            Active = g.Active,
+            Version = g.Version,
+        };
+        group.Modifiers.AddRange(g.Modifiers.Select(m => new V1.Modifier { Id = m.Id.ToString(), Name = m.Name, PriceVnd = m.Price, Active = m.Active }));
+        return group;
+    }
+
+    public static V1.BranchMenuSettings Settings(BranchMenuSettingsView s)
+    {
+        var settings = new V1.BranchMenuSettings { BranchId = s.BranchId.ToString() };
+        settings.Items.AddRange(s.Items.Select(i => new V1.BranchListing { ItemId = i.ItemId.ToString(), SoldOut = i.SoldOut }));
+        settings.Prices.AddRange(s.Prices.Select(p => new V1.BranchPrice { VariantId = p.VariantId.ToString(), PriceVnd = p.Price }));
+        settings.SoldOutModifierIds.AddRange(s.SoldOutModifiers.Select(m => m.ToString()));
+        return settings;
+    }
 
     public static V1.MenuItem Item(MenuItemView i)
     {
         var item = new V1.MenuItem { Id = i.Id.ToString(), CategoryId = i.CategoryId.ToString(), Name = i.Name, Active = i.Active, Version = i.Version };
         item.Variants.AddRange(i.Variants.Select(v => new V1.Variant { Id = v.Id.ToString(), Name = v.Name, PriceVnd = v.Price, Active = v.Active }));
+        item.ModifierGroupIds.AddRange(i.ModifierGroupIds.Select(g => g.ToString()));
         return item;
     }
 
@@ -129,8 +183,9 @@ internal static class OperationsMapping
             var category = new V1.BranchMenuCategory { CategoryId = c.CategoryId.ToString(), Name = c.Name };
             foreach (var i in c.Items)
             {
-                var item = new V1.BranchMenuItem { ItemId = i.ItemId.ToString(), Name = i.Name };
+                var item = new V1.BranchMenuItem { ItemId = i.ItemId.ToString(), Name = i.Name, SoldOut = i.SoldOut };
                 item.Variants.AddRange(i.Variants.Select(v => new V1.BranchMenuVariant { VariantId = v.VariantId.ToString(), Name = v.Name, PriceVnd = v.Price }));
+                item.ModifierGroups.AddRange(i.ModifierGroups.Select(ModifierGroup));
                 category.Items.Add(item);
             }
             menu.Categories.Add(category);
@@ -138,8 +193,19 @@ internal static class OperationsMapping
         return menu;
     }
 
-    public static V1.Ingredient Ingredient(IngredientView i) =>
-        new() { Id = i.Id.ToString(), Name = i.Name, BaseUnit = Unit(i.BaseUnit), Active = i.Active, Version = i.Version };
+    private static V1.BranchMenuModifierGroup ModifierGroup(BranchMenuModifierGroup g)
+    {
+        var group = new V1.BranchMenuModifierGroup { GroupId = g.GroupId.ToString(), Name = g.Name, MinSelected = g.MinSelected, MaxSelected = g.MaxSelected };
+        group.Modifiers.AddRange(g.Modifiers.Select(m => new V1.BranchMenuModifier { ModifierId = m.ModifierId.ToString(), Name = m.Name, PriceVnd = m.Price, SoldOut = m.SoldOut }));
+        return group;
+    }
+
+    public static V1.Ingredient Ingredient(IngredientView i)
+    {
+        var ingredient = new V1.Ingredient { Id = i.Id.ToString(), Name = i.Name, BaseUnit = Unit(i.BaseUnit), Active = i.Active, Version = i.Version, Kind = Kind(i.Kind) };
+        ingredient.PackUnits.AddRange(i.PackUnits.Select(u => new V1.PackUnit { Id = u.Id.ToString(), Name = u.Name, Factor = Quantity(u.FactorMilli), Active = u.Active }));
+        return ingredient;
+    }
 
     public static V1.StockMovement Movement(StockMovementView m) => new()
     {
@@ -161,6 +227,8 @@ internal static class OperationsMapping
         ActorId = m.ActorId.ToString(),
         Reference = m.Reference ?? string.Empty,
         Note = m.Note ?? string.Empty,
+        PackUnitId = Text(m.PackUnitId),
+        PackFactor = m.PackFactorMilli is { } factor ? Quantity(factor) : null,
     };
 
     public static V1.StockBalance Balance(StockBalanceView b) => new()
@@ -177,17 +245,19 @@ internal static class OperationsMapping
         var recipe = new V1.Recipe
         {
             Id = r.Id.ToString(),
-            VariantId = r.VariantId.ToString(),
+            VariantId = Text(r.VariantId),
+            ModifierId = Text(r.ModifierId),
+            BranchId = Text(r.BranchId),
             Version = r.Version,
             PublishedAt = Conversions.ToTimestamp(r.PublishedAt),
+            WithdrawnAt = r.WithdrawnAt is { } withdrawn ? Conversions.ToTimestamp(withdrawn) : null,
         };
-        recipe.Lines.AddRange(r.Lines.Select(l => new V1.RecipeLine
+        foreach (var l in r.Lines)
         {
-            IngredientId = l.IngredientId.ToString(),
-            IngredientName = l.IngredientName,
-            BaseUnit = Unit(l.BaseUnit),
-            Quantity = Quantity(l.QuantityMilli),
-        }));
+            var line = new V1.RecipeLine { IngredientId = l.IngredientId.ToString(), IngredientName = l.IngredientName, BaseUnit = Unit(l.BaseUnit), Quantity = Quantity(l.QuantityMilli) };
+            line.ServiceModes.AddRange(Modes(l.Modes));
+            recipe.Lines.Add(line);
+        }
         return recipe;
     }
 
@@ -228,7 +298,13 @@ internal static class OperationsMapping
             CreatedAt = Conversions.ToTimestamp(o.CreatedAt),
             Version = o.Version,
         };
-        order.Lines.AddRange(o.Lines.Select(l => new V1.OrderLine
+        order.Lines.AddRange(o.Lines.Select(OrderLine));
+        return order;
+    }
+
+    private static V1.OrderLine OrderLine(OrderLineView l)
+    {
+        var line = new V1.OrderLine
         {
             Id = l.Id.ToString(),
             LineNo = l.LineNo,
@@ -248,8 +324,9 @@ internal static class OperationsMapping
             ServedAt = Conversions.ToTimestamp(l.ServedAt),
             ServedBy = Text(l.ServedBy),
             Version = l.Version,
-        }));
-        return order;
+        };
+        line.Modifiers.AddRange(l.Modifiers.Select(m => new V1.OrderLineModifier { ModifierId = m.ModifierId.ToString(), Name = m.Name, PriceVnd = m.Price }));
+        return line;
     }
 
     public static V1.Payment Payment(PaymentView p) => new()

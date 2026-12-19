@@ -232,6 +232,9 @@ public sealed class OperationsHost : IAsyncDisposable
         return error.Code;
     }
 
+    /// <summary>The refusal itself, for tests that read its message.</summary>
+    public Task<VietstarException> ErrorAsync<TResponse>(IMessage request) => Assert.ThrowsAsync<VietstarException>(() => SendAsync<TResponse>(request));
+
     /// <summary><see cref="FailureAsync{TResponse}"/> for a request whose response type the caller does not name.</summary>
     public Task<ErrorCode> FailureOfAsync(IMessage request, Actor actor, Guid? session = null)
     {

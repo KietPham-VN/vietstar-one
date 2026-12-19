@@ -90,17 +90,8 @@ internal sealed class CreateMenuItemHandler(DatabaseSession session, AuditLog au
         {
             Detail = new MenuItemCreatedDetail(item.CategoryId, new(item.Name), variants.Count),
         }, cancellationToken).ConfigureAwait(false);
-        return MenuViews.Of(item, variants);
+        return MenuViews.Of(item, variants, []);
     }
-}
-
-internal static class MenuViews
-{
-    public static MenuCategoryView Of(CategoryRow row) => new(row.Id, row.Name, row.Position, row.Status == MenuStatus.Active);
-
-    public static MenuItemView Of(ItemRow item, IEnumerable<VariantRow> variants) => new(
-        item.Id, item.CategoryId, item.Name, item.Status == MenuStatus.Active, item.Version,
-        [.. variants.OrderBy(v => v.Position).Select(v => new VariantView(v.Id, v.Name, v.DefaultPrice, v.Status == MenuStatus.Active))]);
 }
 
 /// <summary>Audit detail of a new menu item (ADR 0015).</summary>

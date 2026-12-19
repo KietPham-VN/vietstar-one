@@ -59,6 +59,16 @@ internal sealed class OrderLineRow
     public long Version { get; set; }
 }
 
+/// <summary>A modifier on an order line, with the name and price stored when the line was added (BR-POS-017).</summary>
+internal sealed class OrderLineModifierRow
+{
+    public Guid OrderLineId { get; set; }
+    public int Position { get; set; }
+    public Guid ModifierId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public long Price { get; set; }
+}
+
 internal static class LineStatuses
 {
     public const string Created = "created";
@@ -121,6 +131,26 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasConstraintName("operations_order_lines_branch_id_fkey").OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<VariantRow>().WithMany().HasForeignKey(x => x.VariantId)
             .HasConstraintName("operations_order_lines_variant_id_fkey").OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class OrderLineModifierConfiguration : IEntityTypeConfiguration<OrderLineModifierRow>
+{
+    public void Configure(EntityTypeBuilder<OrderLineModifierRow> builder)
+    {
+        builder.ToTable("operations_order_line_modifiers", t =>
+        {
+            t.HasCheckConstraint("operations_order_line_modifiers_name_check", "char_length(name) BETWEEN 1 AND 60");
+            t.HasCheckConstraint("operations_order_line_modifiers_price_check", "price BETWEEN 0 AND 100000000");
+            t.HasCheckConstraint("operations_order_line_modifiers_position_check", "position >= 1");
+        });
+        builder.HasKey(x => new { x.OrderLineId, x.Position });
+        builder.HasIndex(x => new { x.OrderLineId, x.ModifierId }).IsUnique().HasDatabaseName("operations_order_line_modifiers_modifier_key");
+        builder.HasIndex(x => x.ModifierId).HasDatabaseName("operations_order_line_modifiers_modifier");
+        builder.HasOne<OrderLineRow>().WithMany().HasForeignKey(x => x.OrderLineId)
+            .HasConstraintName("operations_order_line_modifiers_order_line_id_fkey").OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ModifierRow>().WithMany().HasForeignKey(x => x.ModifierId)
+            .HasConstraintName("operations_order_line_modifiers_modifier_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }
 

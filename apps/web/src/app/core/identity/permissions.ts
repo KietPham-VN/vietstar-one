@@ -24,6 +24,7 @@ export const P = {
   siteUpdate: 'catalog.site.update',
   branchesRead: 'operations.branches.read',
   branchesManage: 'operations.branches.manage',
+  tablesManage: 'operations.tables.manage',
   menuRead: 'operations.menu.read',
   menuManage: 'operations.menu.manage',
   branchMenuManage: 'operations.branch_menu.manage',
@@ -70,13 +71,14 @@ const PERMISSION_LABELS: Readonly<Record<PermissionCode, string>> = {
   [P.siteUpdate]: 'Sửa thông tin liên hệ trên website',
   [P.branchesRead]: 'Xem chi nhánh',
   [P.branchesManage]: 'Tạo và quản lý chi nhánh',
+  [P.tablesManage]: 'Quản lý bàn của chi nhánh',
   [P.menuRead]: 'Xem thực đơn chung và thực đơn chi nhánh',
-  [P.menuManage]: 'Quản lý danh mục, món, cỡ và giá mặc định',
-  [P.branchMenuManage]: 'Đưa món lên thực đơn chi nhánh',
+  [P.menuManage]: 'Quản lý danh mục, món, cỡ, giá mặc định và tùy chọn',
+  [P.branchMenuManage]: 'Quản lý thực đơn, giá và món hết của chi nhánh',
   [P.ingredientsRead]: 'Xem nguyên liệu',
   [P.ingredientsManage]: 'Quản lý danh sách nguyên liệu',
   [P.recipesRead]: 'Xem công thức',
-  [P.recipesManage]: 'Ban hành công thức',
+  [P.recipesManage]: 'Ban hành công thức của công ty hoặc của chi nhánh',
   [P.stockRead]: 'Xem tồn kho và lịch sử kho',
   [P.stockReceive]: 'Ghi nhận nhập kho',
   [P.ordersRead]: 'Xem đơn hàng',
@@ -103,10 +105,11 @@ export function hasGlobalPermission(permissions: readonly EffectivePermission[],
 }
 
 /**
- * The operations permissions a branch grant may carry (ADR 0014): `operations.*` except the four the server checks
- * company-wide only. Every other code counts only at Global here, as on the server.
+ * The operations permissions a branch grant may carry (ADR 0014): `operations.*` except the three the server checks
+ * company-wide only. Every other code counts only at Global here, as on the server. Recipes became branchable in 06.3:
+ * a branch grant manages that branch's own recipes.
  */
-const COMPANY_ONLY: ReadonlySet<string> = new Set([P.branchesManage, P.menuManage, P.ingredientsManage, P.recipesManage])
+const COMPANY_ONLY: ReadonlySet<string> = new Set([P.branchesManage, P.menuManage, P.ingredientsManage])
 
 /** Whether a grant of the code may name a branch (the server's branch registry decides the same). */
 export function branchable(code: string): boolean {

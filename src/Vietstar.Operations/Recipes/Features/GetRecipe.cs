@@ -1,7 +1,7 @@
+using FluentValidation;
 using Mediator;
 using Vietstar.Application;
 using Vietstar.Database;
-using Vietstar.Operations.Inventory;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Operations.Recipes.Features;
@@ -12,6 +12,17 @@ public sealed record GetRecipe(Guid VariantId) : IAppQuery<RecipeView>, IAnyBran
     static string IAppQuery<RecipeView>.Name => "operations.recipe.get";
 }
 
+/// <summary>Every company version of a variant's or a modifier's recipe, newest first, with the current one (US-POS-016).</summary>
+public sealed record GetRecipeHistory(RecipeSubject Subject) : IAppQuery<RecipeHistoryView>, IAnyBranchRequest
+{
+    static string IAppQuery<RecipeHistoryView>.Name => "operations.recipe.history";
+}
+
+internal sealed class GetRecipeHistoryValidator : AbstractValidator<GetRecipeHistory>
+{
+    public GetRecipeHistoryValidator() => RuleFor(x => x.Subject).Must(s => s is { IsValid: true }).WithMessage("a variant or a modifier");
+}
+
 internal sealed class GetRecipeAuthorizer(IAccessControl access, DatabaseSession session) : IRequestAuthorizer<GetRecipe>
 {
     // Company master data, the same for every branch: read by its holders at any active branch, managed at Global.
@@ -19,23 +30,28 @@ internal sealed class GetRecipeAuthorizer(IAccessControl access, DatabaseSession
         OperationsAccess.RequireAtActiveBranchAsync(access, session, context, OperationsPermissions.RecipesRead, cancellationToken);
 }
 
+internal sealed class GetRecipeHistoryAuthorizer(IAccessControl access, DatabaseSession session) : IRequestAuthorizer<GetRecipeHistory>
+{
+    public ValueTask AuthorizeAsync(GetRecipeHistory request, OperationContext context, CancellationToken cancellationToken) =>
+        OperationsAccess.RequireAtActiveBranchAsync(access, session, context, OperationsPermissions.RecipesRead, cancellationToken);
+}
+
 internal sealed class GetRecipeHandler(DatabaseSession session) : IQueryHandler<GetRecipe, RecipeView>
 {
     public async ValueTask<RecipeView> Handle(GetRecipe query, CancellationToken cancellationToken)
     {
-        var recipe = await RecipeBook.CurrentAsync(session, query.VariantId, cancellationToken).ConfigureAwait(false)
+        var recipe = await RecipeBook.LatestAsync(session, RecipeSubject.Variant(query.VariantId), null, cancellationToken).ConfigureAwait(false)
             ?? throw new VietstarException(ErrorCode.NotFound);
-        DateTimeOffset publishedAt;
-        await using (var command = session.Sql("SELECT published_at FROM operations_recipes WHERE id = $1").With(recipe.Id))
-        {
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            publishedAt = reader.GetFieldValue<DateTimeOffset>(0);
-        }
-        var ingredients = await IngredientCatalog.FindAsync(session, [.. recipe.Lines.Select(l => l.IngredientId)], cancellationToken).ConfigureAwait(false);
-        return new RecipeView(recipe.Id, query.VariantId, recipe.Version, publishedAt,
-        [
-            .. recipe.Lines.Select(l => new RecipeLineView(l.IngredientId, ingredients[l.IngredientId].Name, ingredients[l.IngredientId].BaseUnit, l.Quantity.Milli)),
-        ]);
+        return (await RecipeBook.ViewsAsync(session, [recipe], cancellationToken).ConfigureAwait(false))[0];
+    }
+}
+
+internal sealed class GetRecipeHistoryHandler(DatabaseSession session) : IQueryHandler<GetRecipeHistory, RecipeHistoryView>
+{
+    public async ValueTask<RecipeHistoryView> Handle(GetRecipeHistory query, CancellationToken cancellationToken)
+    {
+        var versions = await RecipeBook.ViewsAsync(session,
+            await RecipeBook.HistoryAsync(session, query.Subject, null, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        return new RecipeHistoryView(versions, versions.FirstOrDefault());
     }
 }

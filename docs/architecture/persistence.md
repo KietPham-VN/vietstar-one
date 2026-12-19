@@ -194,6 +194,27 @@ the last section).
 | `Vietstar.Identity/Views/IdentityViews.cs` | 50 | Assignment views | 2 | LINQ join |
 | `Vietstar.Identity/Views/IdentityViews.cs` | 57 | Grant views | 2 | LINQ, `EF.Functions.Collate(code, "C")` |
 
+## Operations, increment 06.3 (menu, tables, ingredients and recipes)
+
+The statements increment 06.3 adds or extends in `Vietstar.Operations`; its ordinary reads and writes (branch menu
+settings, sold-out updates, unlisting, a table's branch, ingredients and pack units, recipe versions and their
+history, the effective recipe, where an ingredient is used, the order's service mode and line modifiers) use EF Core.
+Row locks share `RowLocks` (`VersionAsync`, `ExistingAsync`), which runs the statement the caller gives it.
+
+| File | Line | Statement | Class | Why it stays SQL |
+|---|---|---|---|---|
+| `Vietstar.Operations/Menu/MenuRecords.cs` | 32, 35, 38 | Lock a category, item or modifier group and read its version | 3 | `FOR UPDATE` plus version check, as the rule above |
+| `Vietstar.Operations/Branches/Features/Tables.cs` | 205 | Lock a table and read its version | 3 | `FOR UPDATE` plus version check |
+| `Vietstar.Operations/RowLocks.cs` | 41 | Lock a modifier | 3 | `FOR UPDATE` orders sold-out marks and numbers a modifier's recipe versions one at a time |
+| `Vietstar.Operations/RowLocks.cs` | 45 | Lock an ingredient and read its version | 3 | `FOR UPDATE` plus version check (edit, status, pack units) |
+| `Vietstar.Operations/Menu/MenuCatalog.cs` | 29 | Sellable variant at its effective price (`coalesce` of the branch price and the default), not sold out | 2 | extends the 06.1 statement; one round trip on every line added |
+| `Vietstar.Operations/Menu/MenuCatalog.cs` | 115 | Lock a variant | 3 | `FOR UPDATE` numbers recipe versions one at a time (06.1) |
+| `Vietstar.Operations/Menu/Features/GetBranchMenu.cs` | 43 | The POS menu at effective prices with sold-out marks | 2 | extends the 06.1 statement (four joins and a `LEFT JOIN`) |
+| `Vietstar.Operations/Menu/Features/BranchMenuValues.cs` | 124 | Lock the variant and read the branch price | 3 | `FOR UPDATE OF v` orders two price changes at a branch, so each audit record has the right value before |
+| `Vietstar.Operations/Menu/Features/BranchMenuValues.cs` | 143 | Set the branch price | 3 | `ON CONFLICT … DO UPDATE` |
+| `Vietstar.Operations/Menu/Features/BranchMenuValues.cs` | 172 | Lock the listing and read its sold-out mark | 3 | `FOR UPDATE` |
+| `Vietstar.Operations/Menu/Features/BranchMenuValues.cs` | 204 | Mark a modifier sold out | 3 | `ON CONFLICT DO NOTHING`, its row count decides the audit record |
+
 ## Removed or moved in B5
 
 The legacy tables and columns these statements used were dropped by the `RetireRustCompatibility` migration.

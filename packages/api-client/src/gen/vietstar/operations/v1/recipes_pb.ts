@@ -6,6 +6,8 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { ServiceMode } from "./orders_pb";
+import { file_vietstar_operations_v1_orders } from "./orders_pb";
 import type { BaseUnit, EnteredUnit, Quantity } from "./values_pb";
 import { file_vietstar_operations_v1_values } from "./values_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -14,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/operations/v1/recipes.proto.
  */
 export const file_vietstar_operations_v1_recipes: GenFile = /*@__PURE__*/
-  fileDesc("CiR2aWV0c3Rhci9vcGVyYXRpb25zL3YxL3JlY2lwZXMucHJvdG8SFnZpZXRzdGFyLm9wZXJhdGlvbnMudjEipQEKClJlY2lwZUxpbmUSFQoNaW5ncmVkaWVudF9pZBgBIAEoCRIXCg9pbmdyZWRpZW50X25hbWUYAiABKAkSMwoJYmFzZV91bml0GAMgASgOMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5CYXNlVW5pdBIyCghxdWFudGl0eRgEIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkingEKBlJlY2lwZRIKCgJpZBgBIAEoCRISCgp2YXJpYW50X2lkGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSMAoMcHVibGlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCgVsaW5lcxgFIAMoCzIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUmVjaXBlTGluZSKPAQoPUmVjaXBlTGluZUlucHV0EhUKDWluZ3JlZGllbnRfaWQYASABKAkSMgoIcXVhbnRpdHkYAiABKAsyIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlF1YW50aXR5EjEKBHVuaXQYAyABKA4yIy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkVudGVyZWRVbml0InsKFFB1Ymxpc2hSZWNpcGVSZXF1ZXN0EhIKCnZhcmlhbnRfaWQYASABKAkSNgoFbGluZXMYAiADKAsyJy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlJlY2lwZUxpbmVJbnB1dBIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiRwoVUHVibGlzaFJlY2lwZVJlc3BvbnNlEi4KBnJlY2lwZRgBIAEoCzIeLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUmVjaXBlIiYKEEdldFJlY2lwZVJlcXVlc3QSEgoKdmFyaWFudF9pZBgBIAEoCSJDChFHZXRSZWNpcGVSZXNwb25zZRIuCgZyZWNpcGUYASABKAsyHi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlJlY2lwZTLfAQoNUmVjaXBlU2VydmljZRJsCg1QdWJsaXNoUmVjaXBlEiwudmlldHN0YXIub3BlcmF0aW9ucy52MS5QdWJsaXNoUmVjaXBlUmVxdWVzdBotLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUHVibGlzaFJlY2lwZVJlc3BvbnNlEmAKCUdldFJlY2lwZRIoLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0UmVjaXBlUmVxdWVzdBopLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0UmVjaXBlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp, file_vietstar_operations_v1_values]);
+  fileDesc("CiR2aWV0c3Rhci9vcGVyYXRpb25zL3YxL3JlY2lwZXMucHJvdG8SFnZpZXRzdGFyLm9wZXJhdGlvbnMudjEi4QEKClJlY2lwZUxpbmUSFQoNaW5ncmVkaWVudF9pZBgBIAEoCRIXCg9pbmdyZWRpZW50X25hbWUYAiABKAkSMwoJYmFzZV91bml0GAMgASgOMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5CYXNlVW5pdBIyCghxdWFudGl0eRgEIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkSOgoNc2VydmljZV9tb2RlcxgFIAMoDjIjLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2VydmljZU1vZGUi+AEKBlJlY2lwZRIKCgJpZBgBIAEoCRISCgp2YXJpYW50X2lkGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSMAoMcHVibGlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCgVsaW5lcxgFIAMoCzIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUmVjaXBlTGluZRITCgttb2RpZmllcl9pZBgGIAEoCRIRCglicmFuY2hfaWQYByABKAkSMAoMd2l0aGRyYXduX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLLAQoPUmVjaXBlTGluZUlucHV0EhUKDWluZ3JlZGllbnRfaWQYASABKAkSMgoIcXVhbnRpdHkYAiABKAsyIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlF1YW50aXR5EjEKBHVuaXQYAyABKA4yIy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkVudGVyZWRVbml0EjoKDXNlcnZpY2VfbW9kZXMYBCADKA4yIy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNlcnZpY2VNb2RlIkcKDVJlY2lwZVN1YmplY3QSFAoKdmFyaWFudF9pZBgBIAEoCUgAEhUKC21vZGlmaWVyX2lkGAIgASgJSABCCQoHc3ViamVjdCJ7ChRQdWJsaXNoUmVjaXBlUmVxdWVzdBISCgp2YXJpYW50X2lkGAEgASgJEjYKBWxpbmVzGAIgAygLMicudmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGVMaW5lSW5wdXQSFwoPaWRlbXBvdGVuY3lfa2V5GAMgASgJIkcKFVB1Ymxpc2hSZWNpcGVSZXNwb25zZRIuCgZyZWNpcGUYASABKAsyHi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlJlY2lwZSImChBHZXRSZWNpcGVSZXF1ZXN0EhIKCnZhcmlhbnRfaWQYASABKAkiQwoRR2V0UmVjaXBlUmVzcG9uc2USLgoGcmVjaXBlGAEgASgLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGUihAEKHFB1Ymxpc2hNb2RpZmllclJlY2lwZVJlcXVlc3QSEwoLbW9kaWZpZXJfaWQYASABKAkSNgoFbGluZXMYAiADKAsyJy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlJlY2lwZUxpbmVJbnB1dBIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiTwodUHVibGlzaE1vZGlmaWVyUmVjaXBlUmVzcG9uc2USLgoGcmVjaXBlGAEgASgLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGUiuAEKGlB1Ymxpc2hCcmFuY2hSZWNpcGVSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRI2CgdzdWJqZWN0GAIgASgLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGVTdWJqZWN0EjYKBWxpbmVzGAMgAygLMicudmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGVMaW5lSW5wdXQSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIk0KG1B1Ymxpc2hCcmFuY2hSZWNpcGVSZXNwb25zZRIuCgZyZWNpcGUYASABKAsyHi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlJlY2lwZSKbAQobV2l0aGRyYXdCcmFuY2hSZWNpcGVSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRI2CgdzdWJqZWN0GAIgASgLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGVTdWJqZWN0EhgKEGV4cGVjdGVkX3ZlcnNpb24YAyABKAUSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIk4KHFdpdGhkcmF3QnJhbmNoUmVjaXBlUmVzcG9uc2USLgoGcmVjaXBlGAEgASgLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGUiUQoXR2V0UmVjaXBlSGlzdG9yeVJlcXVlc3QSNgoHc3ViamVjdBgBIAEoCzIlLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUmVjaXBlU3ViamVjdCJ/ChhHZXRSZWNpcGVIaXN0b3J5UmVzcG9uc2USMAoIdmVyc2lvbnMYASADKAsyHi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlJlY2lwZRIxCgllZmZlY3RpdmUYAiABKAsyHi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlJlY2lwZSJjChZHZXRCcmFuY2hSZWNpcGVSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRI2CgdzdWJqZWN0GAIgASgLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGVTdWJqZWN0In4KF0dldEJyYW5jaFJlY2lwZVJlc3BvbnNlEjAKCHZlcnNpb25zGAEgAygLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGUSMQoJZWZmZWN0aXZlGAIgASgLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNpcGUy1QYKDVJlY2lwZVNlcnZpY2USbAoNUHVibGlzaFJlY2lwZRIsLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUHVibGlzaFJlY2lwZVJlcXVlc3QaLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlB1Ymxpc2hSZWNpcGVSZXNwb25zZRJgCglHZXRSZWNpcGUSKC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldFJlY2lwZVJlcXVlc3QaKS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldFJlY2lwZVJlc3BvbnNlEoQBChVQdWJsaXNoTW9kaWZpZXJSZWNpcGUSNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlB1Ymxpc2hNb2RpZmllclJlY2lwZVJlcXVlc3QaNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlB1Ymxpc2hNb2RpZmllclJlY2lwZVJlc3BvbnNlEn4KE1B1Ymxpc2hCcmFuY2hSZWNpcGUSMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlB1Ymxpc2hCcmFuY2hSZWNpcGVSZXF1ZXN0GjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5QdWJsaXNoQnJhbmNoUmVjaXBlUmVzcG9uc2USgQEKFFdpdGhkcmF3QnJhbmNoUmVjaXBlEjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5XaXRoZHJhd0JyYW5jaFJlY2lwZVJlcXVlc3QaNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLldpdGhkcmF3QnJhbmNoUmVjaXBlUmVzcG9uc2USdQoQR2V0UmVjaXBlSGlzdG9yeRIvLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0UmVjaXBlSGlzdG9yeVJlcXVlc3QaMC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldFJlY2lwZUhpc3RvcnlSZXNwb25zZRJyCg9HZXRCcmFuY2hSZWNpcGUSLi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaFJlY2lwZVJlcXVlc3QaLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaFJlY2lwZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp, file_vietstar_operations_v1_orders, file_vietstar_operations_v1_values]);
 
 /**
  * @generated from message vietstar.operations.v1.RecipeLine
@@ -41,6 +43,13 @@ export type RecipeLine = Message<"vietstar.operations.v1.RecipeLine"> & {
    * @generated from field: vietstar.operations.v1.Quantity quantity = 4;
    */
   quantity?: Quantity | undefined;
+
+  /**
+   * The service modes the line applies to; every mode when empty.
+   *
+   * @generated from field: repeated vietstar.operations.v1.ServiceMode service_modes = 5;
+   */
+  serviceModes: ServiceMode[];
 };
 
 /**
@@ -51,7 +60,7 @@ export const RecipeLineSchema: GenMessage<RecipeLine> = /*@__PURE__*/
   messageDesc(file_vietstar_operations_v1_recipes, 0);
 
 /**
- * An immutable version of a variant's company recipe.
+ * An immutable version of a variant's or a modifier's recipe, for the company (no branch) or one branch.
  *
  * @generated from message vietstar.operations.v1.Recipe
  */
@@ -62,6 +71,8 @@ export type Recipe = Message<"vietstar.operations.v1.Recipe"> & {
   id: string;
 
   /**
+   * Exactly one of variant_id and modifier_id is set.
+   *
    * @generated from field: string variant_id = 2;
    */
   variantId: string;
@@ -80,6 +91,25 @@ export type Recipe = Message<"vietstar.operations.v1.Recipe"> & {
    * @generated from field: repeated vietstar.operations.v1.RecipeLine lines = 5;
    */
   lines: RecipeLine[];
+
+  /**
+   * @generated from field: string modifier_id = 6;
+   */
+  modifierId: string;
+
+  /**
+   * Empty for a company recipe.
+   *
+   * @generated from field: string branch_id = 7;
+   */
+  branchId: string;
+
+  /**
+   * Set on a withdrawn branch version.
+   *
+   * @generated from field: google.protobuf.Timestamp withdrawn_at = 8;
+   */
+  withdrawnAt?: Timestamp | undefined;
 };
 
 /**
@@ -109,6 +139,13 @@ export type RecipeLineInput = Message<"vietstar.operations.v1.RecipeLineInput"> 
    * @generated from field: vietstar.operations.v1.EnteredUnit unit = 3;
    */
   unit: EnteredUnit;
+
+  /**
+   * Every mode when empty; an ingredient appears twice only for different modes.
+   *
+   * @generated from field: repeated vietstar.operations.v1.ServiceMode service_modes = 4;
+   */
+  serviceModes: ServiceMode[];
 };
 
 /**
@@ -117,6 +154,35 @@ export type RecipeLineInput = Message<"vietstar.operations.v1.RecipeLineInput"> 
  */
 export const RecipeLineInputSchema: GenMessage<RecipeLineInput> = /*@__PURE__*/
   messageDesc(file_vietstar_operations_v1_recipes, 2);
+
+/**
+ * @generated from message vietstar.operations.v1.RecipeSubject
+ */
+export type RecipeSubject = Message<"vietstar.operations.v1.RecipeSubject"> & {
+  /**
+   * @generated from oneof vietstar.operations.v1.RecipeSubject.subject
+   */
+  subject: {
+    /**
+     * @generated from field: string variant_id = 1;
+     */
+    value: string;
+    case: "variantId";
+  } | {
+    /**
+     * @generated from field: string modifier_id = 2;
+     */
+    value: string;
+    case: "modifierId";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message vietstar.operations.v1.RecipeSubject.
+ * Use `create(RecipeSubjectSchema)` to create a new message.
+ */
+export const RecipeSubjectSchema: GenMessage<RecipeSubject> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 3);
 
 /**
  * @generated from message vietstar.operations.v1.PublishRecipeRequest
@@ -143,7 +209,7 @@ export type PublishRecipeRequest = Message<"vietstar.operations.v1.PublishRecipe
  * Use `create(PublishRecipeRequestSchema)` to create a new message.
  */
 export const PublishRecipeRequestSchema: GenMessage<PublishRecipeRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_recipes, 3);
+  messageDesc(file_vietstar_operations_v1_recipes, 4);
 
 /**
  * @generated from message vietstar.operations.v1.PublishRecipeResponse
@@ -160,7 +226,7 @@ export type PublishRecipeResponse = Message<"vietstar.operations.v1.PublishRecip
  * Use `create(PublishRecipeResponseSchema)` to create a new message.
  */
 export const PublishRecipeResponseSchema: GenMessage<PublishRecipeResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_recipes, 4);
+  messageDesc(file_vietstar_operations_v1_recipes, 5);
 
 /**
  * @generated from message vietstar.operations.v1.GetRecipeRequest
@@ -177,7 +243,7 @@ export type GetRecipeRequest = Message<"vietstar.operations.v1.GetRecipeRequest"
  * Use `create(GetRecipeRequestSchema)` to create a new message.
  */
 export const GetRecipeRequestSchema: GenMessage<GetRecipeRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_recipes, 5);
+  messageDesc(file_vietstar_operations_v1_recipes, 6);
 
 /**
  * @generated from message vietstar.operations.v1.GetRecipeResponse
@@ -194,10 +260,237 @@ export type GetRecipeResponse = Message<"vietstar.operations.v1.GetRecipeRespons
  * Use `create(GetRecipeResponseSchema)` to create a new message.
  */
 export const GetRecipeResponseSchema: GenMessage<GetRecipeResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_recipes, 6);
+  messageDesc(file_vietstar_operations_v1_recipes, 7);
 
 /**
- * Company recipes.
+ * @generated from message vietstar.operations.v1.PublishModifierRecipeRequest
+ */
+export type PublishModifierRecipeRequest = Message<"vietstar.operations.v1.PublishModifierRecipeRequest"> & {
+  /**
+   * @generated from field: string modifier_id = 1;
+   */
+  modifierId: string;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.RecipeLineInput lines = 2;
+   */
+  lines: RecipeLineInput[];
+
+  /**
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.PublishModifierRecipeRequest.
+ * Use `create(PublishModifierRecipeRequestSchema)` to create a new message.
+ */
+export const PublishModifierRecipeRequestSchema: GenMessage<PublishModifierRecipeRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 8);
+
+/**
+ * @generated from message vietstar.operations.v1.PublishModifierRecipeResponse
+ */
+export type PublishModifierRecipeResponse = Message<"vietstar.operations.v1.PublishModifierRecipeResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Recipe recipe = 1;
+   */
+  recipe?: Recipe | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.PublishModifierRecipeResponse.
+ * Use `create(PublishModifierRecipeResponseSchema)` to create a new message.
+ */
+export const PublishModifierRecipeResponseSchema: GenMessage<PublishModifierRecipeResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 9);
+
+/**
+ * @generated from message vietstar.operations.v1.PublishBranchRecipeRequest
+ */
+export type PublishBranchRecipeRequest = Message<"vietstar.operations.v1.PublishBranchRecipeRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.RecipeSubject subject = 2;
+   */
+  subject?: RecipeSubject | undefined;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.RecipeLineInput lines = 3;
+   */
+  lines: RecipeLineInput[];
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.PublishBranchRecipeRequest.
+ * Use `create(PublishBranchRecipeRequestSchema)` to create a new message.
+ */
+export const PublishBranchRecipeRequestSchema: GenMessage<PublishBranchRecipeRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 10);
+
+/**
+ * @generated from message vietstar.operations.v1.PublishBranchRecipeResponse
+ */
+export type PublishBranchRecipeResponse = Message<"vietstar.operations.v1.PublishBranchRecipeResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Recipe recipe = 1;
+   */
+  recipe?: Recipe | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.PublishBranchRecipeResponse.
+ * Use `create(PublishBranchRecipeResponseSchema)` to create a new message.
+ */
+export const PublishBranchRecipeResponseSchema: GenMessage<PublishBranchRecipeResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 11);
+
+/**
+ * @generated from message vietstar.operations.v1.WithdrawBranchRecipeRequest
+ */
+export type WithdrawBranchRecipeRequest = Message<"vietstar.operations.v1.WithdrawBranchRecipeRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.RecipeSubject subject = 2;
+   */
+  subject?: RecipeSubject | undefined;
+
+  /**
+   * The branch's current version.
+   *
+   * @generated from field: int32 expected_version = 3;
+   */
+  expectedVersion: number;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.WithdrawBranchRecipeRequest.
+ * Use `create(WithdrawBranchRecipeRequestSchema)` to create a new message.
+ */
+export const WithdrawBranchRecipeRequestSchema: GenMessage<WithdrawBranchRecipeRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 12);
+
+/**
+ * @generated from message vietstar.operations.v1.WithdrawBranchRecipeResponse
+ */
+export type WithdrawBranchRecipeResponse = Message<"vietstar.operations.v1.WithdrawBranchRecipeResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Recipe recipe = 1;
+   */
+  recipe?: Recipe | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.WithdrawBranchRecipeResponse.
+ * Use `create(WithdrawBranchRecipeResponseSchema)` to create a new message.
+ */
+export const WithdrawBranchRecipeResponseSchema: GenMessage<WithdrawBranchRecipeResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 13);
+
+/**
+ * @generated from message vietstar.operations.v1.GetRecipeHistoryRequest
+ */
+export type GetRecipeHistoryRequest = Message<"vietstar.operations.v1.GetRecipeHistoryRequest"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.RecipeSubject subject = 1;
+   */
+  subject?: RecipeSubject | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetRecipeHistoryRequest.
+ * Use `create(GetRecipeHistoryRequestSchema)` to create a new message.
+ */
+export const GetRecipeHistoryRequestSchema: GenMessage<GetRecipeHistoryRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 14);
+
+/**
+ * @generated from message vietstar.operations.v1.GetRecipeHistoryResponse
+ */
+export type GetRecipeHistoryResponse = Message<"vietstar.operations.v1.GetRecipeHistoryResponse"> & {
+  /**
+   * @generated from field: repeated vietstar.operations.v1.Recipe versions = 1;
+   */
+  versions: Recipe[];
+
+  /**
+   * @generated from field: vietstar.operations.v1.Recipe effective = 2;
+   */
+  effective?: Recipe | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetRecipeHistoryResponse.
+ * Use `create(GetRecipeHistoryResponseSchema)` to create a new message.
+ */
+export const GetRecipeHistoryResponseSchema: GenMessage<GetRecipeHistoryResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 15);
+
+/**
+ * @generated from message vietstar.operations.v1.GetBranchRecipeRequest
+ */
+export type GetBranchRecipeRequest = Message<"vietstar.operations.v1.GetBranchRecipeRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.RecipeSubject subject = 2;
+   */
+  subject?: RecipeSubject | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetBranchRecipeRequest.
+ * Use `create(GetBranchRecipeRequestSchema)` to create a new message.
+ */
+export const GetBranchRecipeRequestSchema: GenMessage<GetBranchRecipeRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 16);
+
+/**
+ * @generated from message vietstar.operations.v1.GetBranchRecipeResponse
+ */
+export type GetBranchRecipeResponse = Message<"vietstar.operations.v1.GetBranchRecipeResponse"> & {
+  /**
+   * @generated from field: repeated vietstar.operations.v1.Recipe versions = 1;
+   */
+  versions: Recipe[];
+
+  /**
+   * @generated from field: vietstar.operations.v1.Recipe effective = 2;
+   */
+  effective?: Recipe | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetBranchRecipeResponse.
+ * Use `create(GetBranchRecipeResponseSchema)` to create a new message.
+ */
+export const GetBranchRecipeResponseSchema: GenMessage<GetBranchRecipeResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_recipes, 17);
+
+/**
+ * Recipes of the company and of branches; versions are immutable.
  *
  * @generated from service vietstar.operations.v1.RecipeService
  */
@@ -217,6 +510,54 @@ export const RecipeService: GenService<{
     methodKind: "unary";
     input: typeof GetRecipeRequestSchema;
     output: typeof GetRecipeResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.RecipeService.PublishModifierRecipe
+   */
+  publishModifierRecipe: {
+    methodKind: "unary";
+    input: typeof PublishModifierRecipeRequestSchema;
+    output: typeof PublishModifierRecipeResponseSchema;
+  },
+  /**
+   * A branch's own version; a variant needs its company recipe first.
+   *
+   * @generated from rpc vietstar.operations.v1.RecipeService.PublishBranchRecipe
+   */
+  publishBranchRecipe: {
+    methodKind: "unary";
+    input: typeof PublishBranchRecipeRequestSchema;
+    output: typeof PublishBranchRecipeResponseSchema;
+  },
+  /**
+   * The company recipe applies again at the branch.
+   *
+   * @generated from rpc vietstar.operations.v1.RecipeService.WithdrawBranchRecipe
+   */
+  withdrawBranchRecipe: {
+    methodKind: "unary";
+    input: typeof WithdrawBranchRecipeRequestSchema;
+    output: typeof WithdrawBranchRecipeResponseSchema;
+  },
+  /**
+   * Company versions, newest first.
+   *
+   * @generated from rpc vietstar.operations.v1.RecipeService.GetRecipeHistory
+   */
+  getRecipeHistory: {
+    methodKind: "unary";
+    input: typeof GetRecipeHistoryRequestSchema;
+    output: typeof GetRecipeHistoryResponseSchema;
+  },
+  /**
+   * The branch's own versions, newest first, and the recipe that applies there.
+   *
+   * @generated from rpc vietstar.operations.v1.RecipeService.GetBranchRecipe
+   */
+  getBranchRecipe: {
+    methodKind: "unary";
+    input: typeof GetBranchRecipeRequestSchema;
+    output: typeof GetBranchRecipeResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_vietstar_operations_v1_recipes, 0);

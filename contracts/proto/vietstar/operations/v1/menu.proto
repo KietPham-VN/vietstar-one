@@ -7,6 +7,7 @@ message MenuCategory {
   string name = 2;
   int32 position = 3;
   bool active = 4;
+  int64 version = 5;
 }
 
 // A size of a menu item. The only size of an item without sizes has an empty name.
@@ -25,6 +26,8 @@ message MenuItem {
   bool active = 4;
   int64 version = 5;
   repeated Variant variants = 6;
+  // The modifier groups the item offers, in order.
+  repeated string modifier_group_ids = 7;
 }
 
 message VariantInput {
@@ -32,7 +35,48 @@ message VariantInput {
   int64 price_vnd = 2;
 }
 
-// What a branch's POS may sell now: listed, active, priced and with a recipe.
+// A size in an item edit: an existing size by id, or a new one with an empty id.
+message VariantChange {
+  string id = 1;
+  string name = 2;
+  int64 price_vnd = 3;
+  bool active = 4;
+}
+
+// A modifier (a topping, an ice level). Its price, whole VND, is added to the line's unit price.
+message Modifier {
+  string id = 1;
+  string name = 2;
+  int64 price_vnd = 3;
+  bool active = 4;
+}
+
+// A group of modifiers: a line carries between min_selected and max_selected of them.
+message ModifierGroup {
+  string id = 1;
+  string name = 2;
+  int32 min_selected = 3;
+  int32 max_selected = 4;
+  bool active = 5;
+  int64 version = 6;
+  repeated Modifier modifiers = 7;
+}
+
+message ModifierInput {
+  string name = 1;
+  int64 price_vnd = 2;
+}
+
+// A modifier in a group edit: an existing modifier by id, or a new one with an empty id.
+message ModifierChange {
+  string id = 1;
+  string name = 2;
+  int64 price_vnd = 3;
+  bool active = 4;
+}
+
+// What a branch's POS offers now: listed, active items with a recipe at their effective prices (the branch's price,
+// otherwise the default). An item or modifier sold out at the branch is included with sold_out set.
 message BranchMenu {
   string branch_id = 1;
   repeated BranchMenuCategory categories = 2;
@@ -48,6 +92,8 @@ message BranchMenuItem {
   string item_id = 1;
   string name = 2;
   repeated BranchMenuVariant variants = 3;
+  bool sold_out = 4;
+  repeated BranchMenuModifierGroup modifier_groups = 5;
 }
 
 message BranchMenuVariant {
@@ -56,7 +102,43 @@ message BranchMenuVariant {
   int64 price_vnd = 3;
 }
 
-// The company menu and the branch menus.
+message BranchMenuModifierGroup {
+  string group_id = 1;
+  string name = 2;
+  int32 min_selected = 3;
+  int32 max_selected = 4;
+  repeated BranchMenuModifier modifiers = 5;
+}
+
+message BranchMenuModifier {
+  string modifier_id = 1;
+  string name = 2;
+  int64 price_vnd = 3;
+  bool sold_out = 4;
+}
+
+// A branch's own menu values: its listed items with their sold-out marks, its prices and its sold-out modifiers.
+message BranchMenuSettings {
+  string branch_id = 1;
+  repeated BranchListing items = 2;
+  repeated BranchPrice prices = 3;
+  repeated string sold_out_modifier_ids = 4;
+}
+
+message BranchListing {
+  string item_id = 1;
+  bool sold_out = 2;
+}
+
+message BranchPrice {
+  string variant_id = 1;
+  int64 price_vnd = 2;
+}
+
+// The company menu and the branch menus. Company menu changes need operations.menu.manage at Global; a branch's
+// listing, sold-out marks and prices need operations.branch_menu.manage at that branch. Company menu edits carry the
+// version the caller read (ABORTED when stale). A branch's values carry none: each sets one value to what it sends,
+// and the response is the branch's settings after it. Menu records are deactivated, never deleted.
 service MenuService {
   rpc CreateMenuCategory(CreateMenuCategoryRequest) returns (CreateMenuCategoryResponse);
   rpc CreateMenuItem(CreateMenuItemRequest) returns (CreateMenuItemResponse);
@@ -64,6 +146,23 @@ service MenuService {
   // Lists an item at a branch at its default prices; refused while a size has no recipe.
   rpc ListBranchMenuItem(ListBranchMenuItemRequest) returns (ListBranchMenuItemResponse);
   rpc GetBranchMenu(GetBranchMenuRequest) returns (GetBranchMenuResponse);
+  rpc UpdateMenuCategory(UpdateMenuCategoryRequest) returns (UpdateMenuCategoryResponse);
+  rpc SetMenuCategoryActive(SetMenuCategoryActiveRequest) returns (SetMenuCategoryActiveResponse);
+  // Every existing size is sent by id; a size without an id is added. At least one stays active.
+  rpc UpdateMenuItem(UpdateMenuItemRequest) returns (UpdateMenuItemResponse);
+  rpc SetMenuItemActive(SetMenuItemActiveRequest) returns (SetMenuItemActiveResponse);
+  rpc CreateModifierGroup(CreateModifierGroupRequest) returns (CreateModifierGroupResponse);
+  // Every existing modifier is sent by id; a modifier without an id is added.
+  rpc UpdateModifierGroup(UpdateModifierGroupRequest) returns (UpdateModifierGroupResponse);
+  rpc SetModifierGroupActive(SetModifierGroupActiveRequest) returns (SetModifierGroupActiveResponse);
+  rpc SetItemModifierGroups(SetItemModifierGroupsRequest) returns (SetItemModifierGroupsResponse);
+  // Sets the branch's price of a size; without price_vnd the default applies again.
+  rpc SetBranchVariantPrice(SetBranchVariantPriceRequest) returns (SetBranchVariantPriceResponse);
+  rpc SetBranchItemSoldOut(SetBranchItemSoldOutRequest) returns (SetBranchItemSoldOutResponse);
+  rpc SetBranchModifierSoldOut(SetBranchModifierSoldOutRequest) returns (SetBranchModifierSoldOutResponse);
+  rpc UnlistBranchMenuItem(UnlistBranchMenuItemRequest) returns (UnlistBranchMenuItemResponse);
+  // Needs operations.menu.read at the branch.
+  rpc GetBranchMenuSettings(GetBranchMenuSettingsRequest) returns (GetBranchMenuSettingsResponse);
 }
 
 message CreateMenuCategoryRequest {
@@ -91,6 +190,7 @@ message GetMenuRequest {}
 message GetMenuResponse {
   repeated MenuCategory categories = 1;
   repeated MenuItem items = 2;
+  repeated ModifierGroup modifier_groups = 3;
 }
 
 message ListBranchMenuItemRequest {
@@ -109,4 +209,150 @@ message GetBranchMenuRequest {
 
 message GetBranchMenuResponse {
   BranchMenu menu = 1;
+}
+
+message UpdateMenuCategoryRequest {
+  string category_id = 1;
+  string name = 2;
+  int32 position = 3;
+  int64 expected_version = 4;
+  string idempotency_key = 5;
+}
+
+message UpdateMenuCategoryResponse {
+  MenuCategory category = 1;
+}
+
+message SetMenuCategoryActiveRequest {
+  string category_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetMenuCategoryActiveResponse {
+  MenuCategory category = 1;
+}
+
+message UpdateMenuItemRequest {
+  string item_id = 1;
+  string category_id = 2;
+  string name = 3;
+  repeated VariantChange variants = 4;
+  int64 expected_version = 5;
+  string idempotency_key = 6;
+}
+
+message UpdateMenuItemResponse {
+  MenuItem item = 1;
+}
+
+message SetMenuItemActiveRequest {
+  string item_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetMenuItemActiveResponse {
+  MenuItem item = 1;
+}
+
+message CreateModifierGroupRequest {
+  string name = 1;
+  int32 min_selected = 2;
+  int32 max_selected = 3;
+  repeated ModifierInput modifiers = 4;
+  string idempotency_key = 5;
+}
+
+message CreateModifierGroupResponse {
+  ModifierGroup group = 1;
+}
+
+message UpdateModifierGroupRequest {
+  string group_id = 1;
+  string name = 2;
+  int32 min_selected = 3;
+  int32 max_selected = 4;
+  repeated ModifierChange modifiers = 5;
+  int64 expected_version = 6;
+  string idempotency_key = 7;
+}
+
+message UpdateModifierGroupResponse {
+  ModifierGroup group = 1;
+}
+
+message SetModifierGroupActiveRequest {
+  string group_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetModifierGroupActiveResponse {
+  ModifierGroup group = 1;
+}
+
+message SetItemModifierGroupsRequest {
+  string item_id = 1;
+  repeated string group_ids = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetItemModifierGroupsResponse {
+  MenuItem item = 1;
+}
+
+message SetBranchVariantPriceRequest {
+  string branch_id = 1;
+  string variant_id = 2;
+  optional int64 price_vnd = 3;
+  string idempotency_key = 4;
+}
+
+message SetBranchVariantPriceResponse {
+  BranchMenuSettings settings = 1;
+}
+
+message SetBranchItemSoldOutRequest {
+  string branch_id = 1;
+  string item_id = 2;
+  bool sold_out = 3;
+  string idempotency_key = 4;
+}
+
+message SetBranchItemSoldOutResponse {
+  BranchMenuSettings settings = 1;
+}
+
+message SetBranchModifierSoldOutRequest {
+  string branch_id = 1;
+  string modifier_id = 2;
+  bool sold_out = 3;
+  string idempotency_key = 4;
+}
+
+message SetBranchModifierSoldOutResponse {
+  BranchMenuSettings settings = 1;
+}
+
+message UnlistBranchMenuItemRequest {
+  string branch_id = 1;
+  string item_id = 2;
+  string idempotency_key = 3;
+}
+
+message UnlistBranchMenuItemResponse {
+  BranchMenuSettings settings = 1;
+}
+
+message GetBranchMenuSettingsRequest {
+  string branch_id = 1;
+}
+
+message GetBranchMenuSettingsResponse {
+  BranchMenuSettings settings = 1;
 }
