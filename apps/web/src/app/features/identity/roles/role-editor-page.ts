@@ -27,6 +27,7 @@ import { QueryState } from '../../../shared/ui/query-state'
 import { LoadingState } from '../../../shared/ui/states'
 import { PermissionMatrix } from './permission-matrix'
 import { extraPermissionCodes, roleReadOnly } from './role-access'
+import { ROLE_TEMPLATES, type RoleTemplate, templateCodes } from './role-templates'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 
@@ -87,6 +88,27 @@ interface RoleValues {
       <vs-changed-elsewhere-alert [baseline]="baseline" />
       @if (mutationError()) {
         <vs-error-alert [error]="mutationError()" />
+      }
+      @if (!role() && catalog.data(); as data) {
+        <vs-panel
+          title="Bắt đầu từ mẫu"
+          description="Mẫu điền sẵn tên, mô tả và quyền tối thiểu của từng công việc. Xem lại trước khi tạo. Chủ cửa hàng gán toàn hệ thống; các vai trò khác gán theo chi nhánh."
+        >
+          <div class="flex flex-wrap gap-2 p-4" role="group" aria-label="Mẫu vai trò">
+            @for (template of templates; track template.id) {
+              <button
+                nz-button
+                nzSize="small"
+                type="button"
+                [attr.aria-pressed]="appliedTemplate() === template.id"
+                [nzType]="appliedTemplate() === template.id ? 'primary' : 'default'"
+                (click)="applyTemplate(template, data.permissions)"
+              >
+                {{ template.name }}
+              </button>
+            }
+          </div>
+        </vs-panel>
       }
       <vs-panel title="Thông tin vai trò">
         <div class="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -214,6 +236,21 @@ export class RoleForm {
         )
       })
     })
+  }
+
+  protected readonly templates = ROLE_TEMPLATES
+  protected readonly appliedTemplate = signal<string | null>(null)
+
+  /** Fills the new role's form from a template (PBD-33); nothing is saved until "Tạo vai trò". */
+  protected applyTemplate(template: RoleTemplate, catalog: readonly { code: string }[]): void {
+    const permissionCodes = templateCodes(
+      template,
+      catalog.map((permission) => permission.code),
+    )
+    this.values.set({ name: template.name, description: template.description, permissionCodes })
+    this.model.name().markAsDirty()
+    this.model.permissionCodes().markAsDirty()
+    this.appliedTemplate.set(template.id)
   }
 
   protected setCodes(codes: string[]): void {

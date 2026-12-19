@@ -78,6 +78,7 @@ describe('navigation table', () => {
       '/pos',
       '/operations/figures',
       '/operations/stock',
+      '/operations/audit',
       '/operations/branches',
       '/operations/menu',
       '/operations/ingredients',

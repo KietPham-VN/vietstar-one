@@ -15,11 +15,14 @@ import { Code, createClient } from '@connectrpc/connect'
 import type { Branch } from '@vietstar/api-client/operations/branches'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { type Recipe, RecipeService } from '@vietstar/api-client/operations/recipes'
+import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { API_TRANSPORT } from '../../../core/api/api-transport'
 import { connectCode } from '../../../core/errors'
 import { injectQuery } from '../../../core/query/query'
+import type { BranchChoice } from '../../../core/operations/working-branch'
 import { QueryClient } from '../../../core/query/query-client'
 import type { QueryLike } from '../../../shared/ui/query-state'
+import { EmptyState } from '../../../shared/ui/states'
 
 /** The company's branches (ListBranches), active ones first, then by code. */
 export function injectBranches(injector: Injector = inject(Injector)) {
@@ -30,17 +33,9 @@ export function injectBranches(injector: Injector = inject(Injector)) {
   return { query, branches }
 }
 
-/** The branch a page works on: the one named by the `branch` query parameter (its code), else the first active one. */
-export function chosenBranch(branches: Signal<readonly Branch[]>, code: Signal<string | undefined>): Signal<Branch | undefined> {
-  return computed(() => {
-    const list = branches()
-    return list.find((branch) => branch.code === code()) ?? list.find((branch) => branch.active)
-  })
-}
-
 /**
  * The branch a page shows, as a native select (the staff application's simple choice control). Emits the chosen
- * branch's code, which the page keeps in its address.
+ * branch's code, which the page keeps in its address. Without a value it asks for a choice.
  */
 @Component({
   selector: 'vs-branch-picker',
@@ -49,9 +44,12 @@ export function chosenBranch(branches: Signal<readonly Branch[]>, code: Signal<s
   host: { class: 'flex items-center gap-2' },
   template: `
     <label [for]="id()" class="text-label-md text-muted">Chi nhánh</label>
-    <select [id]="id()" class="vs-native-select w-56" [ngModel]="value()" (ngModelChange)="changed.emit($event)">
+    <select [id]="id()" class="vs-native-select w-56" [ngModel]="value() ?? ''" (ngModelChange)="changed.emit($event)">
+      @if (!value()) {
+        <option value="" disabled>Chọn chi nhánh</option>
+      }
       @for (branch of branches(); track branch.id) {
-        <option [value]="branch.code">{{ branch.code }} · {{ branch.name }}</option>
+        <option [value]="branch.code">{{ branch.code }} · {{ branch.name }}{{ branch.active ? '' : ' (ngừng hoạt động)' }}</option>
       }
     </select>
   `,
@@ -60,6 +58,45 @@ export class BranchPicker {
   readonly id = input('branch-picker')
   readonly branches = input.required<readonly Branch[]>()
   readonly value = input<string>()
+  readonly changed = output<string>()
+}
+
+/**
+ * The working-branch control of a branch page (`workingBranch`): the picker over the branches the user may work at
+ * for the page's purpose, a notice when the address names a branch they cannot use, and the states without a
+ * branch. The page renders its content only once `choice().branch` is set.
+ */
+@Component({
+  selector: 'vs-branch-choice',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [NzAlertModule, BranchPicker, EmptyState],
+  host: { class: 'block space-y-4' },
+  template: `
+    @if (choice().unavailable; as code) {
+      <nz-alert
+        nzType="warning"
+        nzShowIcon
+        [nzMessage]="'Không thể làm việc tại chi nhánh ' + code"
+        nzDescription="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền này tại đó. Chọn một chi nhánh khác."
+        role="alert"
+      />
+    }
+    @if (choice().options.length === 0) {
+      <vs-empty-state title="Không có chi nhánh để làm việc" [description]="noBranch()" />
+    } @else {
+      <vs-branch-picker [id]="id()" [branches]="choice().options" [value]="choice().branch?.code" (changed)="changed.emit($event)" />
+      @if (!choice().branch && !choice().unavailable) {
+        <vs-empty-state title="Chọn chi nhánh làm việc" [description]="'Chọn chi nhánh để ' + purpose() + '.'" />
+      }
+    }
+  `,
+})
+export class BranchChoicePanel {
+  readonly id = input('branch-picker')
+  readonly choice = input.required<BranchChoice>()
+  /** What the page does at the branch, after "Chọn chi nhánh để": "xem tồn kho". */
+  readonly purpose = input.required<string>()
+  readonly noBranch = input('Bạn chưa được giao quyền này tại chi nhánh nào. Liên hệ quản trị viên để được phân quyền.')
   readonly changed = output<string>()
 }
 

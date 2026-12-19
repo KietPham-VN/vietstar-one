@@ -40,6 +40,7 @@ export const P = {
   shiftsRead: 'operations.shifts.read',
   shiftsOpen: 'operations.shifts.open',
   reportsSales: 'operations.reports.sales',
+  operationsAuditRead: 'operations.audit.read',
 } as const
 
 export type PermissionCode = (typeof P)[keyof typeof P]
@@ -85,6 +86,7 @@ const PERMISSION_LABELS: Readonly<Record<PermissionCode, string>> = {
   [P.shiftsRead]: 'Xem ca và két tiền',
   [P.shiftsOpen]: 'Mở ca',
   [P.reportsSales]: 'Xem doanh thu và số thu trong ngày',
+  [P.operationsAuditRead]: 'Xem nhật ký vận hành',
 }
 
 /** The Vietnamese name of a permission; a code the application does not know is shown as is. */
@@ -98,4 +100,53 @@ export function permissionLabel(code: string): string {
  */
 export function hasGlobalPermission(permissions: readonly EffectivePermission[], code: PermissionCode): boolean {
   return permissions.some((p) => p.code === code && p.scope?.kind === ScopeKind.GLOBAL)
+}
+
+/**
+ * The operations permissions a branch grant may carry (ADR 0014): `operations.*` except the four the server checks
+ * company-wide only. Every other code counts only at Global here, as on the server.
+ */
+const COMPANY_ONLY: ReadonlySet<string> = new Set([P.branchesManage, P.menuManage, P.ingredientsManage, P.recipesManage])
+
+/** Whether a grant of the code may name a branch (the server's branch registry decides the same). */
+export function branchable(code: string): boolean {
+  return code.startsWith('operations.') && !COMPANY_ONLY.has(code)
+}
+
+/** Whether a grant of `code` at this scope counts at `branchId` (any branch when omitted). */
+function counts(grant: EffectivePermission, code: string, branchId?: string): boolean {
+  if (grant.code !== code) return false
+  if (grant.scope?.kind === ScopeKind.GLOBAL) return true
+  return (
+    branchable(code) &&
+    grant.scope?.kind === ScopeKind.BRANCH &&
+    !!grant.scope.resourceId &&
+    (branchId === undefined || grant.scope.resourceId === branchId)
+  )
+}
+
+/**
+ * Whether the permission is held at Global or at one branch or more: what opens a page or a navigation item. The page
+ * then works at a branch where it is held (`holdsAt`). UX only.
+ */
+export function holdsSomewhere(permissions: readonly EffectivePermission[], code: PermissionCode): boolean {
+  return permissions.some((p) => counts(p, code))
+}
+
+/** Whether the permission is held at `branchId`: a Global grant, or a grant at that branch. UX only. */
+export function holdsAt(permissions: readonly EffectivePermission[], code: PermissionCode, branchId: string): boolean {
+  return permissions.some((p) => counts(p, code, branchId))
+}
+
+/** Where the permission is held: every branch (a Global grant), or the identifiers of the branches named by grants. */
+export type BranchReach = 'all' | ReadonlySet<string>
+
+export function branchesWith(permissions: readonly EffectivePermission[], code: PermissionCode): BranchReach {
+  if (permissions.some((p) => p.code === code && p.scope?.kind === ScopeKind.GLOBAL)) return 'all'
+  return new Set(permissions.filter((p) => counts(p, code) && p.scope?.kind === ScopeKind.BRANCH).map((p) => p.scope?.resourceId ?? ''))
+}
+
+/** Whether a reach includes a branch. */
+export function reaches(reach: BranchReach, branchId: string): boolean {
+  return reach === 'all' || reach.has(branchId)
 }

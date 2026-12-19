@@ -77,6 +77,7 @@ const GROUP_LABELS: ReadonlyMap<string, string> = new Map(
     'operations.payments': 'Thanh toán',
     'operations.shifts': 'Ca làm việc',
     'operations.reports': 'Báo cáo',
+    'operations.audit': 'Nhật ký vận hành',
   }),
 )
 

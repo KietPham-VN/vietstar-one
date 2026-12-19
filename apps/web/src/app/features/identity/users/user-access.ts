@@ -9,7 +9,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { timestampFromLocalInput } from '../../../core/format/format'
 import { requiredError } from '../../../core/format/validation'
-import { P, permissionLabel } from '../../../core/identity/permissions'
+import { branchable, P, permissionLabel } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
@@ -18,31 +18,53 @@ import { DateTime, describedBy, Expiry, FormFieldFrame, shownError } from '../..
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { ExpiresField, GLOBAL_SCOPE, injectRefreshAccess, ScopeLabel } from '../shared/access'
+import { ExpiresField, injectRefreshAccess, SCOPE_REFUSED, type ScopeChoice, ScopeField, ScopeLabel, scopeOf } from '../shared/access'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 
-/** One assign-role or grant-permission form: a required choice and an optional expiry, in the system-wide scope. */
+const EMPTY = { choice: '', expiresAt: '', scope: 'global' as ScopeChoice, branchId: '' }
+
+/**
+ * One assign-role or grant-permission form: a required choice, its scope (system-wide or one active branch, ADR 0014)
+ * and an optional expiry.
+ */
 abstract class GrantForm {
-  private readonly values = signal({ choice: '', expiresAt: '' })
+  private readonly values = signal({ ...EMPTY })
   protected readonly model = form(this.values, (path) => {
     validate(path.choice, ({ value }) => message(requiredError(value())))
     disabled(path.choice, { when: () => this.optionsLoading() })
+    validate(path.branchId, ({ value, valueOf }) => message(valueOf(path.scope) === 'branch' ? requiredError(value()) : undefined))
+    validate(path.scope, ({ value, valueOf }) =>
+      message(
+        value() === 'branch' && !this.branchAllowed(valueOf(path.choice))
+          ? 'Vai trò hoặc quyền này chỉ cấp được toàn hệ thống.'
+          : undefined,
+      ),
+    )
   })
   protected readonly choiceError = () => shownError(this.model.choice())
+  protected readonly branchError = () => shownError(this.model.branchId()) ?? shownError(this.model.scope())
   protected readonly describedBy = describedBy
+  protected readonly scopeRefused = SCOPE_REFUSED
+  /** Whether the choice made so far may be granted at a branch. */
+  protected readonly choiceBranchable = computed(() => this.branchAllowed(this.values().choice))
 
   /** While the choices load, the choice is disabled. */
   protected abstract optionsLoading(): boolean
 
+  /** Whether the chosen role or permission can be granted at a branch (an empty choice can). */
+  protected abstract branchAllowed(choice: string): boolean
+
   /** Validates (errors show once submitted), then runs `send` once at a time; a success empties the form. */
-  protected submitWith(send: (choice: string, rest: { scope: typeof GLOBAL_SCOPE; expiresAt?: Timestamp }) => Promise<boolean>): void {
+  protected submitWith(
+    send: (choice: string, rest: { scope: ReturnType<typeof scopeOf>; expiresAt?: Timestamp }) => Promise<boolean>,
+  ): void {
     // A disabled field counts as valid: nothing can be chosen before the choices arrive.
     if (this.optionsLoading()) return
     void submit(this.model, async () => {
-      const { choice, expiresAt } = this.values()
-      if (await send(choice, { scope: GLOBAL_SCOPE, expiresAt: timestampFromLocalInput(expiresAt) })) {
-        this.model().reset({ choice: '', expiresAt: '' })
+      const { choice, expiresAt, scope, branchId } = this.values()
+      if (await send(choice, { scope: scopeOf(scope, branchId), expiresAt: timestampFromLocalInput(expiresAt) })) {
+        this.model().reset({ ...EMPTY })
       }
       return undefined
     })
@@ -52,17 +74,17 @@ abstract class GrantForm {
 @Component({
   selector: 'vs-assign-role-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, NzButtonModule, ErrorAlert, ExpiresField, FormFieldFrame],
+  imports: [FormField, NzButtonModule, ErrorAlert, ExpiresField, FormFieldFrame, ScopeField],
   template: `
     <form novalidate class="space-y-3 p-4" (submit)="$event.preventDefault(); save()">
       <h3 class="text-headline-sm text-foreground">Gán vai trò</h3>
       @if (assign.error()) {
-        <vs-error-alert [error]="assign.error()" />
+        <vs-error-alert [error]="assign.error()" [overrides]="scopeRefused" />
       }
       @if (roles.error()) {
         <vs-error-alert [error]="roles.error()" />
       }
-      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
+      <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
         <vs-form-field label="Vai trò" for="assign-role" [required]="true" [error]="choiceError()">
           <select
             id="assign-role"
@@ -77,8 +99,15 @@ abstract class GrantForm {
             }
           </select>
         </vs-form-field>
+        <vs-scope-field
+          id="assign"
+          [scope]="model.scope"
+          [branch]="model.branchId"
+          [branchError]="branchError()"
+          [branchAllowed]="choiceBranchable()"
+        />
         <vs-expires-field id="assign-expires" [field]="model.expiresAt" />
-        <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="model().submitting()">Gán vai trò</button>
+        <button nz-button nzType="primary" type="submit" class="xl:mt-[22px]" [nzLoading]="model().submitting()">Gán vai trò</button>
       </div>
     </form>
   `,
@@ -92,6 +121,11 @@ export class AssignRoleForm extends GrantForm {
 
   protected optionsLoading(): boolean {
     return this.roles.isPending()
+  }
+
+  protected branchAllowed(roleId: string): boolean {
+    const role = this.roles.data()?.roles.find((candidate) => candidate.id === roleId)
+    return !role || role.permissionCodes.every(branchable)
   }
 
   protected save(): void {
@@ -111,17 +145,17 @@ export class AssignRoleForm extends GrantForm {
 @Component({
   selector: 'vs-grant-permission-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, NzButtonModule, ErrorAlert, ExpiresField, FormFieldFrame],
+  imports: [FormField, NzButtonModule, ErrorAlert, ExpiresField, FormFieldFrame, ScopeField],
   template: `
     <form novalidate class="space-y-3 p-4" (submit)="$event.preventDefault(); save()">
       <h3 class="text-headline-sm text-foreground">Cấp quyền</h3>
       @if (grant.error()) {
-        <vs-error-alert [error]="grant.error()" />
+        <vs-error-alert [error]="grant.error()" [overrides]="scopeRefused" />
       }
       @if (catalog.error()) {
         <vs-error-alert [error]="catalog.error()" />
       }
-      <div class="grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
+      <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
         <vs-form-field label="Quyền" for="grant-code" [required]="true" [error]="choiceError()">
           <select
             id="grant-code"
@@ -136,8 +170,15 @@ export class AssignRoleForm extends GrantForm {
             }
           </select>
         </vs-form-field>
+        <vs-scope-field
+          id="grant"
+          [scope]="model.scope"
+          [branch]="model.branchId"
+          [branchError]="branchError()"
+          [branchAllowed]="choiceBranchable()"
+        />
         <vs-expires-field id="grant-expires" [field]="model.expiresAt" />
-        <button nz-button nzType="primary" type="submit" class="md:mt-[22px]" [nzLoading]="model().submitting()">Cấp quyền</button>
+        <button nz-button nzType="primary" type="submit" class="xl:mt-[22px]" [nzLoading]="model().submitting()">Cấp quyền</button>
       </div>
     </form>
   `,
@@ -152,6 +193,10 @@ export class GrantPermissionForm extends GrantForm {
 
   protected optionsLoading(): boolean {
     return this.catalog.isPending()
+  }
+
+  protected branchAllowed(code: string): boolean {
+    return !code || branchable(code)
   }
 
   protected save(): void {

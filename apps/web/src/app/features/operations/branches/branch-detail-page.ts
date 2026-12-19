@@ -8,7 +8,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
-import { P } from '../../../core/identity/permissions'
+import { P, type PermissionCode } from '../../../core/identity/permissions'
 import { formatVnd } from '../../../core/operations/values'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
@@ -18,6 +18,7 @@ import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches, injectRecipes } from '../shared/operations-data'
+import { BranchSettings } from './branch-settings'
 
 /** One company item at the branch: sold there, ready to list, or which size still lacks a recipe. */
 interface ItemRow {
@@ -34,7 +35,19 @@ interface ItemRow {
 @Component({
   selector: 'vs-branch-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideStore, NzButtonModule, NzTableModule, NzTagModule, ErrorAlert, PageHeader, Panel, QueryState, EmptyState],
+  imports: [
+    RouterLink,
+    LucideStore,
+    NzButtonModule,
+    NzTableModule,
+    NzTagModule,
+    ErrorAlert,
+    PageHeader,
+    Panel,
+    QueryState,
+    EmptyState,
+    BranchSettings,
+  ],
   template: `
     <vs-query-state [query]="branches.query">
       <ng-template>
@@ -50,81 +63,86 @@ interface ItemRow {
               >
             }
           </vs-page-header>
-          <vs-panel
-            title="Thực đơn tại chi nhánh"
-            description="Món chỉ bán được tại chi nhánh khi mọi cỡ của món đã có công thức. Giá bán là giá mặc định của món."
-          >
-            @if (list.error()) {
-              <vs-error-alert class="block px-4 pt-3" [error]="list.error()" [overrides]="listOverrides" />
-            }
-            <vs-query-state [query]="menu" [skeleton]="{ columns: 4 }">
-              <ng-template>
-                <nz-table
-                  #table
-                  [nzData]="rows()"
-                  [nzFrontPagination]="false"
-                  [nzShowPagination]="false"
-                  [nzNoResult]="empty"
-                  nzSize="middle"
-                >
-                  <caption class="sr-only">
-                    Thực đơn tại chi nhánh
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th>Món</th>
-                      <th>Danh mục</th>
-                      <th>Cỡ và giá (VND)</th>
-                      <th>Tại chi nhánh</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of table.data; track row.id) {
+          @if (canManage()) {
+            <vs-branch-settings class="mb-4" [branch]="branch" />
+          }
+          @if (canReadMenu()) {
+            <vs-panel
+              title="Thực đơn tại chi nhánh"
+              description="Món chỉ bán được tại chi nhánh khi mọi cỡ của món đã có công thức. Giá bán là giá mặc định của món."
+            >
+              @if (list.error()) {
+                <vs-error-alert class="block px-4 pt-3" [error]="list.error()" [overrides]="listOverrides" />
+              }
+              <vs-query-state [query]="menu" [skeleton]="{ columns: 4 }">
+                <ng-template>
+                  <nz-table
+                    #table
+                    [nzData]="rows()"
+                    [nzFrontPagination]="false"
+                    [nzShowPagination]="false"
+                    [nzNoResult]="empty"
+                    nzSize="middle"
+                  >
+                    <caption class="sr-only">
+                      Thực đơn tại chi nhánh
+                    </caption>
+                    <thead>
                       <tr>
-                        <td class="text-label-lg">{{ row.name }}</td>
-                        <td>{{ row.category }}</td>
-                        <td class="tabular-nums">{{ row.sizes }}</td>
-                        <td>
-                          @if (row.sold) {
-                            <nz-tag nzColor="success">Đang bán</nz-tag>
-                          } @else {
-                            <div class="flex flex-wrap items-center gap-2">
-                              <nz-tag>Chưa bán</nz-tag>
-                              @if (canList()) {
-                                <button
-                                  nz-button
-                                  nzSize="small"
-                                  type="button"
-                                  [disabled]="!!row.missing || (pending() !== null && pending() !== row.id)"
-                                  [nzLoading]="pending() === row.id"
-                                  (click)="listItem(branch.id, row.id)"
-                                >
-                                  Bán tại chi nhánh
-                                </button>
-                              }
-                              @if (row.missing; as missing) {
-                                <span class="text-body-sm text-muted">
-                                  {{ missing.name ? 'Cỡ ' + missing.name : 'Món' }} chưa có công thức.
-                                  <a class="text-primary hover:underline" [routerLink]="['/operations/recipes', missing.variantId]"
-                                    >Ban hành công thức</a
-                                  >
-                                </span>
-                              }
-                            </div>
-                          }
-                        </td>
+                        <th>Món</th>
+                        <th>Danh mục</th>
+                        <th>Cỡ và giá (VND)</th>
+                        <th>Tại chi nhánh</th>
                       </tr>
-                    }
-                  </tbody>
-                </nz-table>
-                <ng-template #empty
-                  ><vs-empty-state title="Thực đơn chung chưa có món nào" description="Thêm món tại trang Thực đơn trước."
-                /></ng-template>
-              </ng-template>
-            </vs-query-state>
-          </vs-panel>
+                    </thead>
+                    <tbody>
+                      @for (row of table.data; track row.id) {
+                        <tr>
+                          <td class="text-label-lg">{{ row.name }}</td>
+                          <td>{{ row.category }}</td>
+                          <td class="tabular-nums">{{ row.sizes }}</td>
+                          <td>
+                            @if (row.sold) {
+                              <nz-tag nzColor="success">Đang bán</nz-tag>
+                            } @else {
+                              <div class="flex flex-wrap items-center gap-2">
+                                <nz-tag>Chưa bán</nz-tag>
+                                @if (canList()) {
+                                  <button
+                                    nz-button
+                                    nzSize="small"
+                                    type="button"
+                                    [disabled]="!!row.missing || (pending() !== null && pending() !== row.id)"
+                                    [nzLoading]="pending() === row.id"
+                                    (click)="listItem(branch.id, row.id)"
+                                  >
+                                    Bán tại chi nhánh
+                                  </button>
+                                }
+                                @if (row.missing; as missing) {
+                                  <span class="text-body-sm text-muted">
+                                    {{ missing.name ? 'Cỡ ' + missing.name : 'Món' }} chưa có công thức.
+                                    <a class="text-primary hover:underline" [routerLink]="['/operations/recipes', missing.variantId]"
+                                      >Ban hành công thức</a
+                                    >
+                                  </span>
+                                }
+                              </div>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </nz-table>
+                  <ng-template #empty
+                    ><vs-empty-state title="Thực đơn chung chưa có món nào" description="Thêm món tại trang Thực đơn trước."
+                  /></ng-template>
+                </ng-template>
+              </vs-query-state>
+            </vs-panel>
+          }
         } @else {
-          <vs-empty-state title="Không tìm thấy chi nhánh" description="Chi nhánh này không tồn tại." />
+          <vs-empty-state title="Không tìm thấy chi nhánh" description="Chi nhánh này không tồn tại hoặc bạn không có quyền xem." />
         }
       </ng-template>
     </vs-query-state>
@@ -139,10 +157,10 @@ export class BranchDetailPage {
 
   protected readonly branches = injectBranches()
   protected readonly branch = computed(() => this.branches.branches().find((branch) => branch.code === this.code()))
-  private readonly company = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
+  private readonly company = injectQuery(() => (this.canReadMenu() ? { method: MenuService.method.getMenu, input: {} } : null))
   private readonly branchMenu = injectQuery(() => {
     const branch = this.branch()
-    return branch ? { method: MenuService.method.getBranchMenu, input: { branchId: branch.id } } : null
+    return branch && this.canReadMenu() ? { method: MenuService.method.getBranchMenu, input: { branchId: branch.id } } : null
   })
   private readonly variantIds = computed(() => (this.company.data()?.items ?? []).flatMap((item) => item.variants.map((v) => v.id)))
   private readonly recipes = injectRecipes(this.variantIds)
@@ -152,8 +170,12 @@ export class BranchDetailPage {
     [Code.FailedPrecondition]: 'Mỗi cỡ của món cần có công thức trước khi bán tại chi nhánh.',
     [Code.AlreadyExists]: 'Món này đã có trong thực đơn của chi nhánh.',
   }
-  protected readonly canList = computed(() => this.currentUser.can(P.branchMenuManage))
-  protected readonly canSell = computed(() => this.currentUser.can(P.ordersCreate))
+  /** Per-branch checks (ADR 0014): what the user holds at this branch, not anywhere. */
+  protected readonly canList = computed(() => this.holdsHere(P.branchMenuManage))
+  protected readonly canSell = computed(() => !!this.branch()?.active && this.holdsHere(P.ordersCreate))
+  protected readonly canReadMenu = computed(() => this.holdsHere(P.menuRead))
+  /** Company-wide: held at Global only. */
+  protected readonly canManage = computed(() => this.currentUser.can(P.branchesManage))
 
   /** Both menus must load; the recipes only decide whether "Bán tại chi nhánh" is offered. */
   protected readonly menu = {
@@ -185,6 +207,11 @@ export class BranchDetailPage {
         }
       })
   })
+
+  private holdsHere(code: PermissionCode): boolean {
+    const branch = this.branch()
+    return !!branch && this.currentUser.canAt(code, branch.id)
+  }
 
   protected async listItem(branchId: string, itemId: string): Promise<void> {
     if (this.pending() !== null) return

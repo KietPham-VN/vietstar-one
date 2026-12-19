@@ -6,7 +6,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { initials } from '../../core/format/format'
 import { userStatusColor, userStatusLabel } from '../../core/identity/labels'
-import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
+import { holdsSomewhere, type PermissionCode } from '../../core/identity/permissions'
 import { injectQuery } from '../../core/query/query'
 import { CurrentUser } from '../../core/session/current-user'
 import { PageHeader, Panel } from '../../shared/ui/page-header'
@@ -102,7 +102,7 @@ export class DashboardPage {
   protected readonly permissionCount = computed(() => this.currentUser.permissions().length)
   protected readonly links = computed(() => {
     const permissions = this.currentUser.permissions()
-    return visible(DASHBOARD_LINKS, (code: PermissionCode) => hasGlobalPermission(permissions, code))
+    return visible(DASHBOARD_LINKS, (code: PermissionCode) => holdsSomewhere(permissions, code))
   })
   protected readonly ping = injectQuery(() => ({ method: SystemService.method.ping, input: {} }))
   protected readonly statusLabel = userStatusLabel

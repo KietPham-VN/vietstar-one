@@ -3,6 +3,7 @@
 export { BranchCreatePage } from './branches/branch-create-page'
 export { BranchDetailPage } from './branches/branch-detail-page'
 export { BranchesPage } from './branches/branches-page'
+export { OperationalAuditPage } from './audit/operations-audit-page'
 export { FiguresPage } from './figures/figures-page'
 export { IngredientsPage } from './ingredients/ingredients-page'
 export { MenuItemCreatePage } from './menu/menu-item-create-page'

@@ -204,7 +204,7 @@ export class OrderScreen {
       .pipe(map((state) => state.matches)),
     { initialValue: true },
   )
-  protected readonly canCollect = computed(() => this.currentUser.can(P.paymentsCollect))
+  protected readonly canCollect = computed(() => this.currentUser.canAt(P.paymentsCollect, this.branch().id))
   /** A payment of the shown order has no answer yet (the POS session keeps it). */
   protected readonly recoverable = computed(() => {
     const order = this.order()

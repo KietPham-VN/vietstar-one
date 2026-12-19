@@ -7,7 +7,7 @@ describe('permissionLabel', () => {
     expect(permissionLabel(P.photosManage)).toBe('Quản lý ảnh sản phẩm')
   })
 
-  it('names the 18 operations permissions of the server catalog (OperationsPermissions.cs)', () => {
+  it('names the 19 operations permissions of the server catalog (OperationsPermissions.cs)', () => {
     const operations = Object.values(P).filter((code) => code.startsWith('operations.'))
     expect(operations.toSorted()).toEqual(
       [
@@ -29,10 +29,11 @@ describe('permissionLabel', () => {
         'operations.shifts.read',
         'operations.shifts.open',
         'operations.reports.sales',
+        'operations.audit.read',
       ].toSorted(),
     )
     expect(permissionLabel('operations.orders.prepare')).toBe('Pha chế và giao món (trừ nguyên liệu)')
-    expect(new Set(operations.map(permissionLabel)).size).toBe(18)
+    expect(new Set(operations.map(permissionLabel)).size).toBe(19)
   })
 
   it('shows an unknown code as is, including names an object inherits', () => {

@@ -5,7 +5,7 @@ import type { EffectivePermission, User } from '@vietstar/api-client/identity'
 import { AuthService, type SessionLifetime } from '@vietstar/api-client/identity/auth'
 import { API_TRANSPORT } from '../api/api-transport'
 import { hasCode } from '../errors'
-import { hasGlobalPermission, type PermissionCode } from '../identity/permissions'
+import { type BranchReach, branchesWith, holdsAt, holdsSomewhere, type PermissionCode } from '../identity/permissions'
 import { QueryClient } from '../query/query-client'
 import { sessionDeadlines, watchSessionExpiry } from './session-expiry-watch'
 
@@ -69,8 +69,22 @@ export class CurrentUser {
     })
   }
 
+  /**
+   * Whether the user holds the permission at Global or at some branch: what opens a page, a navigation item or a
+   * company-wide action (company-wide permissions are held at Global only). Actions on one branch use `canAt`.
+   */
   can(code: PermissionCode): boolean {
-    return hasGlobalPermission(this.permissions(), code)
+    return holdsSomewhere(this.permissions(), code)
+  }
+
+  /** Whether the user holds the permission at the branch: a Global grant or a grant at that branch. */
+  canAt(code: PermissionCode, branchId: string): boolean {
+    return holdsAt(this.permissions(), code, branchId)
+  }
+
+  /** The branches where the user holds the permission: all of them, or a set of identifiers. */
+  branchesWith(code: PermissionCode): BranchReach {
+    return branchesWith(this.permissions(), code)
   }
 
   /** The user, loading it unless known. */

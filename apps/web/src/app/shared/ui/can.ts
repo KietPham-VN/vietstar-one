@@ -3,8 +3,9 @@ import { CurrentUser } from '../../core/session/current-user'
 import type { PermissionCode } from '../../core/identity/permissions'
 
 /**
- * Renders its content only when the signed-in user holds `permission`
- * globally: `<button *vsCan="P.usersWrite">`. UX only; the server authorizes
+ * Renders its content only when the signed-in user holds `permission` (at
+ * Global, or at some branch for a branch permission; see `CurrentUser.can`):
+ * `<button *vsCan="P.usersWrite">`. UX only; the server authorizes
  * every call, and an action the user may not take is hidden, never shown as
  * working.
  */
