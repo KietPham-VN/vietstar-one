@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Vietstar.Operations.Persistence;
 
 namespace Vietstar.Operations.Branches.Persistence;
 
@@ -26,10 +27,8 @@ internal sealed class TableConfiguration : IEntityTypeConfiguration<TableRow>
             t.HasCheckConstraint("operations_tables_code_check", "char_length(code) BETWEEN 1 AND 10");
             t.HasCheckConstraint("operations_tables_status_check", "status IN ('active', 'inactive')");
         });
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
+        RowConventions.KeyedVersioned(builder);
         builder.Property(x => x.Code).UseCollation("C");
-        builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasIndex(x => new { x.BranchId, x.Code }).IsUnique().HasDatabaseName(CodeKey);
         builder.HasOne<BranchRow>().WithMany().HasForeignKey(x => x.BranchId)
             .HasConstraintName("operations_tables_branch_id_fkey").OnDelete(DeleteBehavior.Restrict);

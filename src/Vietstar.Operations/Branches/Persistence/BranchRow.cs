@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Vietstar.Operations.Persistence;
 
 namespace Vietstar.Operations.Branches.Persistence;
 
@@ -38,10 +39,8 @@ internal sealed class BranchConfiguration : IEntityTypeConfiguration<BranchRow>
             t.HasCheckConstraint("operations_branches_status_check", "status IN ('active', 'inactive')");
             t.HasCheckConstraint("operations_branches_last_order_number_check", "last_order_number >= 0");
         });
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
+        RowConventions.KeyedVersioned(builder);
         builder.Property(x => x.Code).UseCollation("C");
-        builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasIndex(x => x.Code).IsUnique().HasDatabaseName(CodeKey);
     }
 }

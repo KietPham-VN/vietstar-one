@@ -20,29 +20,14 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$images = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../config/images.json') -Raw | ConvertFrom-Json -AsHashtable
-$caddyImage = $images.caddy
-$bunImage = $images.bun
-$tag = "vietstar-proxy-test-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
-$label = "io.vietstar-one.disposable=$tag"
-$subnet = '172.31.248'
-$forwarderIp, $caddyIp, $directIp = "$subnet.2", "$subnet.10", "$subnet.3"
-$publicHost = 'demo.example.ts.net'
-$work = Join-Path ([IO.Path]::GetTempPath()) $tag
-$failures = [Collections.Generic.List[string]]::new()
-$passed = 0
-
-function Test-Case([string] $Name, [scriptblock] $Body) {
-    try { & $Body; $script:passed++; Write-Host "  ok    $Name" }
-    catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "  FAIL  $Name - $($_.Exception.Message)" }
-}
+. (Join-Path $PSScriptRoot 'edge-template.ps1')
+Initialize-EdgeTest 'proxy-test' '172.31.248' 'demo.example.ts.net'
+$directIp = "$subnet.3"
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
 
 function Assert-Equal($Actual, $Expected, [string] $What) {
     if ("$Actual" -cne "$Expected") { throw "$What was '$Actual', expected '$Expected'" }
 }
-
-. (Join-Path $PSScriptRoot 'edge-template.ps1')
 
 # The Caddyfile as Terraform renders it for the DEMO, with test addresses; every upstream is the echo.
 function Get-RenderedCaddyfile {
@@ -111,5 +96,4 @@ try {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "$passed passed, $($failures.Count) failed."
-if ($failures.Count) { $failures | ForEach-Object { Write-Host "  $_" }; exit 1 }
+Complete-TestRun

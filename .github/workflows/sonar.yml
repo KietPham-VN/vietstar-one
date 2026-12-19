@@ -89,7 +89,8 @@ jobs:
           WEB_RESULT: ${{ inputs.web }}
           EXCLUSIONS: packages/api-client/src/gen/**,**/*.Designer.cs,**/*ModelSnapshot.cs,artifacts/**,**/coverage/**
           # EF Core scaffolds every migration's CreateTable blocks alike; they are still analysed and their coverage counted.
-          CPD_EXCLUSIONS: src/Vietstar.Migrations/Migrations/**
+          # The legacy SQL migrations are never edited; the Keycloak message dictionary's lines all look alike.
+          CPD_EXCLUSIONS: src/Vietstar.Migrations/Migrations/**,src/Vietstar.Migrations/Legacy/**,apps/keycloak-theme/src/login/i18n/**
           COVERAGE_EXCLUSIONS: tests/**,apps/keycloak-theme/**,apps/web/*,apps/web/e2e/**,apps/web/scripts/**,apps/web/src/**/*.spec.ts,apps/web/src/testing/**,packages/**,scripts/**,infra/**
         run: |
           SONARQUBE_SCANNER_PARAMS=$(jq -cn --arg token "$SONAR_TOKEN" '{"sonar.token": $token}')
