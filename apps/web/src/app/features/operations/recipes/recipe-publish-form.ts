@@ -55,7 +55,7 @@ export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng
           </fieldset>
           <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
             <ng-content />
-            <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">{{ submitLabel() }}</button>
+            <button nz-button nzType="primary" type="submit" [disabled]="awaitingRead()" [nzLoading]="saving()">{{ submitLabel() }}</button>
           </div>
         </form>
       </ng-template>
@@ -88,6 +88,8 @@ export class RecipePublishForm {
 
   protected readonly draft = signal<DraftLine[]>([])
   protected readonly saving = signal(false)
+  /** Published without the version in the answer: the next one waits for a read of the recipe. */
+  protected readonly awaitingRead = signal(false)
   protected readonly error = signal<unknown>(undefined)
   private readonly submitted = signal(false)
   private readonly checked = computed(() => checkDraft(this.draft(), this.byId()))
@@ -98,26 +100,39 @@ export class RecipePublishForm {
     // form publishes; not when the same version reloads (another command invalidating the recipes).
     effect(() => {
       const start = this.start()
+      const target = this.target()
       if (start === undefined) return
-      const from = [this.target(), start?.id ?? 'none', start?.version ?? 0].join('|')
-      if (from === this.startedFrom) return
-      this.startedFrom = from
       untracked(() => {
-        this.draft.set(draftFrom(start, () => this.nextKey++))
-        this.submitted.set(false)
+        this.startFrom(target, start)
       })
     })
+  }
+
+  /** Starts the draft from `recipe`, unless it already started from that version. */
+  private startFrom(target: string, recipe: Recipe | null): void {
+    const from = [target, recipe?.id ?? 'none', recipe?.version ?? 0].join('|')
+    this.awaitingRead.set(false)
+    if (from === this.startedFrom) return
+    this.startedFrom = from
+    this.draft.set(draftFrom(recipe, () => this.nextKey++))
+    this.submitted.set(false)
   }
 
   protected async submit(): Promise<void> {
     this.submitted.set(true)
     const { errors, lines } = this.checked()
-    if (Object.keys(errors).length > 0 || this.saving()) return
+    if (Object.keys(errors).length > 0 || this.saving() || this.awaitingRead()) return
     this.saving.set(true)
     this.error.set(undefined)
     try {
       const recipe = await this.idempotency.run(fingerprintOf({ target: this.target(), lines }), (key) => this.send()(lines, key))
-      this.startedFrom = undefined
+      // The published version is the next draft's baseline at once; its reload then changes nothing.
+      if (recipe) {
+        this.startFrom(this.target(), recipe)
+      } else {
+        this.startedFrom = undefined
+        this.awaitingRead.set(true)
+      }
       this.queryClient.invalidate(RecipeService, MenuService)
       this.notify.success(`Đã ban hành phiên bản ${recipe?.version ?? ''}.`)
     } catch (failure) {

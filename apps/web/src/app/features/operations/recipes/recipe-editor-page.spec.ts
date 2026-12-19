@@ -7,7 +7,7 @@ import { ServiceMode } from '@vietstar/api-client/operations/orders'
 import { type RecipeSchema, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   byText,
   click,
@@ -20,6 +20,8 @@ import {
   renderApp,
   type RenderedApp,
   type,
+  gate,
+  HELD_WAIT,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
@@ -49,16 +51,21 @@ interface Options {
   publishFails?: ConnectError
   /** Holds the publish answer until it settles. */
   publishHeld?: Promise<void>
+  /** The publish answer, instead of version 3 without lines. */
+  publishAnswer?: object
+  /** The answer to the `call`-th history read (from 0), instead of `history`. */
+  reads?: (call: number) => object | Promise<object>
 }
 
 /** The recipe page at `path`, its backend recording what was published. */
 async function editor(path: string, options: Options = {}) {
   const published: { method: string; request: Record<string, unknown> }[] = []
+  const reads: Record<string, unknown>[] = []
   const publish = (method: string) => async (request: object) => {
     published.push({ method, request: request as Record<string, unknown> })
     await options.publishHeld
     if (options.publishFails) throw options.publishFails
-    return { recipe: { id: 'r-3', version: 3 } }
+    return options.publishAnswer ?? { recipe: { id: 'r-3', version: 3 } }
   }
   const app = await renderApp(path, (router) => {
     router.service(AuthService, { getCurrentUser: () => currentUser(options.codes ?? PUBLISHER) })
@@ -70,7 +77,11 @@ async function editor(path: string, options: Options = {}) {
       }),
     })
     router.service(RecipeService, {
-      getRecipeHistory: () => options.history ?? { versions: [V2, V1], effective: V2 },
+      getRecipeHistory: (request) => {
+        reads.push({ ...request })
+        if (options.reads) return options.reads(reads.length - 1)
+        return options.history ?? { versions: [V2, V1], effective: V2 }
+      },
       publishRecipe: publish('variant'),
       publishModifierRecipe: publish('modifier'),
     })
@@ -85,7 +96,7 @@ async function editor(path: string, options: Options = {}) {
         })),
     })
   })
-  return { app, published }
+  return { app, published, reads }
 }
 
 /** The service-mode checkbox `mode` of line `line` (1-based). */
@@ -217,7 +228,7 @@ describe('RecipeEditorPage', () => {
     const { app, published } = await editor('/operations/recipes/modifiers/m-1', { history: { versions: [] } })
     await findBy(app, () => {
       expect(hasText(app.root, 'Công thức tùy chọn: Topping · Trân châu')).toBe(true)
-      expect(hasText(app.root, 'Tùy chọn chưa có công thức vẫn bán được và không trừ nguyên liệu nào khi pha.')).toBe(true)
+      expect(hasText(app.root, 'Chưa có công thức công ty. Tùy chọn vẫn bán được')).toBe(true)
     })
     expect(hasText(app.root, 'Lịch sử phiên bản')).toBe(false)
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 1'))
@@ -242,6 +253,70 @@ describe('RecipeEditorPage', () => {
     const { app } = await editor('/operations/recipes/v-1', { listIngredients: () => ({ ingredients: [] }) })
     await findBy(app, () => {
       expect(hasText(app.root, 'Thêm nguyên liệu tại trang Nguyên liệu trước.')).toBe(true)
+    })
+  })
+
+  it('stays on the size when its address carries a modifierId query parameter', async () => {
+    const { app, reads } = await editor('/operations/recipes/v-1?modifierId=m-1', { codes: READER })
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Công thức: Cà phê sữa · M')).toBe(true)
+    })
+    expect(hasText(app.root, 'Công thức tùy chọn')).toBe(false)
+    expect(reads).toMatchObject([{ subject: { subject: { case: 'variantId', value: 'v-1' } } }])
+  })
+
+  it('starts the next draft from the published version, and its reload keeps a draft being written', async () => {
+    const reload = gate()
+    const V3: RecipeInit = { id: 'r-3', variantId: 'v-1', version: 3, lines: [{ ...BEANS, quantity: { milli: 25_000n } }] }
+    const { app, published } = await editor('/operations/recipes/v-1', {
+      publishAnswer: { recipe: V3 },
+      reads: async (call) => {
+        if (call === 0) return { versions: [V2, V1], effective: V2 }
+        await reload.promise
+        return { versions: [V3, V2, V1], effective: V3 }
+      },
+    })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    await click(app, byText(app.root, 'button', 'Bỏ dòng 2'))
+    await type(app, fieldByLabel(app.root, 'Định lượng 1'), '25')
+    // The held reload keeps the application busy: wait for the screen without waiting for it to settle.
+    byText(app.root, 'button', 'Ban hành phiên bản 3').click()
+    const quantity = await vi.waitFor(() => {
+      expect(published).toHaveLength(1)
+      expect(hasText(document.body, 'Đã ban hành phiên bản 3.')).toBe(true)
+      // The draft now starts from version 3 (one line of 25 g), before the history has reloaded.
+      expect(app.root.querySelector('#line-quantity-1')).toBeNull()
+      const field = app.root.querySelector<HTMLInputElement>('#line-quantity-0')
+      if (!field) throw new Error('no draft')
+      expect(field.value).toBe('25')
+      return field
+    }, HELD_WAIT)
+    quantity.value = '30'
+    quantity.dispatchEvent(new Event('input', { bubbles: true }))
+    reload.open()
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Phiên bản hiện hành 3')).toBe(true)
+    })
+    expect(app.root.querySelector<HTMLInputElement>('#line-quantity-0')?.value).toBe('30')
+  })
+
+  it('waits for a read before the next version when the answer names no version', async () => {
+    const reload = gate()
+    const { app } = await editor('/operations/recipes/v-1', {
+      publishAnswer: {},
+      reads: async (call) => {
+        if (call > 0) await reload.promise
+        return { versions: [V2, V1], effective: V2 }
+      },
+    })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    byText(app.root, 'button', 'Ban hành phiên bản 3').click()
+    await vi.waitFor(() => {
+      expect((byText(app.root, 'button', 'Ban hành phiên bản 3') as HTMLButtonElement).disabled).toBe(true)
+    }, HELD_WAIT)
+    reload.open()
+    await findBy(app, () => {
+      expect((byText(app.root, 'button', 'Ban hành phiên bản 3') as HTMLButtonElement).disabled).toBe(false)
     })
   })
 

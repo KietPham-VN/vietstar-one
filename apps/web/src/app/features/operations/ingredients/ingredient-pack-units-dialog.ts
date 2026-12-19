@@ -8,6 +8,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
+import { connectCode } from '../../../core/errors'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
 import { baseUnitLabel, formatMilli, parseQuantity } from '../../../core/operations/values'
 import { injectMutation } from '../../../core/query/query'
@@ -162,6 +163,7 @@ export class IngredientPackUnitsDialog {
   protected readonly max = MAX_PACK_UNITS
   protected readonly overrides = {
     [Code.InvalidArgument]: 'Tên đơn vị đóng gói bị trùng hoặc quy đổi không hợp lệ. Vui lòng kiểm tra lại.',
+    [Code.Aborted]: 'Nguyên liệu vừa được thay đổi ở nơi khác. Đóng hộp thoại và mở lại sau khi danh sách tải lại để sửa từ bản mới.',
   }
   private readonly setPackUnits = injectMutation(InventoryService.method.setIngredientPackUnits)
 
@@ -227,6 +229,9 @@ export class IngredientPackUnitsDialog {
     } catch (failure) {
       this.error.set(failure)
       this.saving.set(false)
+      // Changed elsewhere: reload the list, and keep this draft and the version it was made from; it is never sent
+      // again against the new version without the user reopening the dialog.
+      if (connectCode(failure) === Code.Aborted) this.queryClient.invalidate(InventoryService)
     }
   }
 }

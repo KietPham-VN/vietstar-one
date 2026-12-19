@@ -59,35 +59,38 @@ export function categoryErrors(draft: CategoryDraft, editing: boolean): Record<s
         @if (unavailable()) {
           <p class="text-body-sm text-error" role="alert">Chưa đọc lại được danh mục này. Đóng hộp thoại, tải lại trang rồi sửa lại.</p>
         }
-        <vs-form-field label="Tên danh mục" for="category-name" [required]="true" [error]="shown()['name']">
-          <input
-            nz-input
-            id="category-name"
-            name="name"
-            autocomplete="off"
-            maxlength="60"
-            [ngModel]="draft().name"
-            (ngModelChange)="draft.set({ name: $event, position: draft().position })"
-            [attr.aria-invalid]="!!shown()['name']"
-            [attr.aria-describedby]="describedBy('category-name', shown()['name'])"
-          />
-        </vs-form-field>
-        @if (editing()) {
-          <vs-form-field label="Thứ tự" for="category-position" [required]="true" [error]="shown()['position']">
+        <!-- Locked while saving: the dialog closes on success, over anything typed meanwhile. -->
+        <fieldset class="space-y-4" [disabled]="saving()">
+          <vs-form-field label="Tên danh mục" for="category-name" [required]="true" [error]="shown()['name']">
             <input
               nz-input
-              id="category-position"
-              name="position"
-              inputmode="numeric"
+              id="category-name"
+              name="name"
               autocomplete="off"
-              class="w-32 tabular-nums"
-              [ngModel]="draft().position"
-              (ngModelChange)="draft.set({ name: draft().name, position: $event })"
-              [attr.aria-invalid]="!!shown()['position']"
-              [attr.aria-describedby]="describedBy('category-position', shown()['position'])"
+              maxlength="60"
+              [ngModel]="draft().name"
+              (ngModelChange)="draft.set({ name: $event, position: draft().position })"
+              [attr.aria-invalid]="!!shown()['name']"
+              [attr.aria-describedby]="describedBy('category-name', shown()['name'])"
             />
           </vs-form-field>
-        }
+          @if (editing()) {
+            <vs-form-field label="Thứ tự" for="category-position" [required]="true" [error]="shown()['position']">
+              <input
+                nz-input
+                id="category-position"
+                name="position"
+                inputmode="numeric"
+                autocomplete="off"
+                class="w-32 tabular-nums"
+                [ngModel]="draft().position"
+                (ngModelChange)="draft.set({ name: draft().name, position: $event })"
+                [attr.aria-invalid]="!!shown()['position']"
+                [attr.aria-describedby]="describedBy('category-position', shown()['position'])"
+              />
+            </vs-form-field>
+          }
+        </fieldset>
       </form>
       <ng-container vsDialogActions>
         <button nz-button type="button" (click)="dialog.close()">Hủy</button>

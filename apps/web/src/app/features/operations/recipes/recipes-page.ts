@@ -1,45 +1,50 @@
 import { ChangeDetectionStrategy, Component, computed, linkedSignal, type ResourceRef, type Signal, signal } from '@angular/core'
+import { NgTemplateOutlet } from '@angular/common'
 import { RouterLink } from '@angular/router'
 import { MenuService } from '@vietstar/api-client/operations/menu'
+import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { injectCursorPages } from '../../../core/query/query'
+import { ErrorAlert } from '../../../shared/ui/alerts'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
-import { type QueryLike, QueryState } from '../../../shared/ui/query-state'
+import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectModifierRecipes, injectRecipes, type RecipeMap } from '../shared/operations-data'
 
 /** A row of either table: the subject, whether its recipe has loaded, and its current company version. */
-function recipeRow(id: string, recipes: RecipeMap | undefined) {
-  const recipe = recipes?.get(id)
-  return { id, loaded: recipes?.has(id) ?? false, version: recipe?.version, publishedAt: recipe?.publishedAt }
+function recipeRow(id: string, recipes: PagedRecipes) {
+  const map = recipes.map()
+  const recipe = map?.get(id)
+  return { id, loaded: map?.has(id) ?? false, failed: recipes.failed(), version: recipe?.version, publishedAt: recipe?.publishedAt }
+}
+
+/** The recipes of the rows shown, with their own failure and retry, apart from the page of the table. */
+interface PagedRecipes {
+  /** The recipes loaded last: those of the page before stay until the next page's arrive. */
+  readonly map: Signal<RecipeMap | undefined>
+  readonly failed: Signal<boolean>
+  readonly error: Signal<unknown>
+  /** Reads the recipes of the rows shown again, and only them. */
+  readonly retry: () => void
 }
 
 /**
- * The recipes of the rows shown, and one loading and error state for a paged table and them. The recipes of the page
- * before stay until the next page's arrive, so a page change keeps the table (and the footer's focus) on screen.
+ * A page change keeps the table (and the footer's focus) on screen while the recipes of its rows load, and a failed
+ * lookup is shown above the table, which keeps its page.
  */
-function pagedRecipes(
-  pages: QueryLike,
-  recipes: ResourceRef<RecipeMap | undefined>,
-): { map: Signal<RecipeMap | undefined>; state: QueryLike } {
-  const map = linkedSignal<RecipeMap | undefined, RecipeMap | undefined>({
-    source: () => (recipes.hasValue() ? recipes.value() : undefined),
-    computation: (next, previous) => next ?? previous?.value,
-  })
-  const failed = computed(() => recipes.status() === 'error')
+function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes {
   return {
-    map,
-    state: {
-      isPending: computed(() => pages.isPending() || (map() === undefined && !failed())),
-      isError: computed(() => pages.isError() || failed()),
-      error: computed(() => (pages.isError() ? pages.error() : recipes.error())),
-      refetch: () => {
-        pages.refetch()
-        recipes.reload()
-      },
+    map: linkedSignal<RecipeMap | undefined, RecipeMap | undefined>({
+      source: () => (recipes.hasValue() ? recipes.value() : undefined),
+      computation: (next, previous) => next ?? previous?.value,
+    }),
+    failed: computed(() => recipes.status() === 'error'),
+    error: computed(() => recipes.error()),
+    retry: () => {
+      recipes.reload()
     },
   }
 }
@@ -52,7 +57,20 @@ function pagedRecipes(
 @Component({
   selector: 'vs-recipes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzTableModule, NzTagModule, CursorFooter, DateTime, PageHeader, Panel, QueryState, EmptyState],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    NzButtonModule,
+    NzTableModule,
+    NzTagModule,
+    ErrorAlert,
+    CursorFooter,
+    DateTime,
+    PageHeader,
+    Panel,
+    QueryState,
+    EmptyState,
+  ],
   template: `
     <vs-page-header
       title="Công thức"
@@ -60,8 +78,9 @@ function pagedRecipes(
     />
     <div class="space-y-4">
       <vs-panel title="Món">
-        <vs-query-state [query]="items.state" [skeleton]="{ columns: 4 }">
+        <vs-query-state [query]="itemPages" [skeleton]="{ columns: 4 }">
           <ng-template>
+            <ng-container *ngTemplateOutlet="recipeError; context: { $implicit: items }" />
             <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItem" nzSize="middle">
               <caption class="sr-only">
                 Công thức theo cỡ món
@@ -87,7 +106,7 @@ function pagedRecipes(
                     <td>{{ row.size || 'Một cỡ' }}</td>
                     <td>
                       @if (!row.loaded) {
-                        <span class="text-muted">Đang tải…</span>
+                        <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
                       } @else if (row.version) {
                         <nz-tag nzColor="success">Phiên bản {{ row.version }}</nz-tag>
                       } @else {
@@ -114,8 +133,9 @@ function pagedRecipes(
         title="Tùy chọn"
         description="Công thức của công ty theo từng tùy chọn; chi nhánh có thể có công thức riêng. Tùy chọn không có công thức áp dụng tại chi nhánh thì không trừ nguyên liệu khi pha."
       >
-        <vs-query-state [query]="modifiers.state" [skeleton]="{ columns: 4 }">
+        <vs-query-state [query]="groupPages" [skeleton]="{ columns: 4 }">
           <ng-template>
+            <ng-container *ngTemplateOutlet="recipeError; context: { $implicit: modifiers }" />
             <nz-table
               #modifierTable
               [nzData]="modifierRows()"
@@ -148,7 +168,7 @@ function pagedRecipes(
                     <td>{{ row.group }}</td>
                     <td>
                       @if (!row.loaded) {
-                        <span class="text-muted">Đang tải…</span>
+                        <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
                       } @else if (row.version) {
                         <nz-tag nzColor="success">Phiên bản {{ row.version }}</nz-tag>
                       } @else {
@@ -160,7 +180,7 @@ function pagedRecipes(
                 }
               </tbody>
             </nz-table>
-            <ng-template #noModifier><vs-empty-state title="Thực đơn chưa có tùy chọn nào đang bán" /></ng-template>
+            <ng-template #noModifier><vs-empty-state title="Trang này không có tùy chọn đang bán" /></ng-template>
             <vs-cursor-footer
               [pages]="groupPages"
               [rowCount]="modifierRows().length"
@@ -171,6 +191,14 @@ function pagedRecipes(
         </vs-query-state>
       </vs-panel>
     </div>
+    <ng-template #recipeError let-recipes>
+      @if (recipes.failed()) {
+        <div class="flex flex-wrap items-start gap-3 border-b border-border px-4 py-3">
+          <vs-error-alert class="min-w-64 flex-1" [error]="recipes.error()" />
+          <button nz-button nzSize="small" type="button" (click)="recipes.retry()">Thử lại</button>
+        </div>
+      }
+    </ng-template>
   `,
 })
 export class RecipesPage {
@@ -195,17 +223,14 @@ export class RecipesPage {
       group.modifiers.filter((modifier) => modifier.active).map((modifier) => ({ group, modifier })),
     ),
   )
-  protected readonly items = pagedRecipes(this.itemPages, injectRecipes(computed(() => this.variants().map(({ variant }) => variant.id))))
-  protected readonly modifiers = pagedRecipes(
-    this.groupPages,
-    injectModifierRecipes(computed(() => this.modifierList().map(({ modifier }) => modifier.id))),
-  )
+  protected readonly items = pagedRecipes(injectRecipes(computed(() => this.variants().map(({ variant }) => variant.id))))
+  protected readonly modifiers = pagedRecipes(injectModifierRecipes(computed(() => this.modifierList().map(({ modifier }) => modifier.id))))
   protected readonly rows = computed(() =>
-    this.variants().map(({ item, variant }) => ({ ...recipeRow(variant.id, this.items.map()), item: item.name, size: variant.name })),
+    this.variants().map(({ item, variant }) => ({ ...recipeRow(variant.id, this.items), item: item.name, size: variant.name })),
   )
   protected readonly modifierRows = computed(() =>
     this.modifierList().map(({ group, modifier }) => ({
-      ...recipeRow(modifier.id, this.modifiers.map()),
+      ...recipeRow(modifier.id, this.modifiers),
       name: modifier.name,
       group: group.name,
     })),

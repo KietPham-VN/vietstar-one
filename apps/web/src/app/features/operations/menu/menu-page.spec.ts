@@ -3,6 +3,8 @@ import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   dialogNamed,
+  fieldsetOf,
+  held,
   menuFixture,
   menuLists,
   nextPage,
@@ -135,6 +137,38 @@ describe('MenuPage', () => {
     })
     expect(sent['create']).toEqual([expect.objectContaining({ name: 'Bánh' })])
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('locks the name and position while a category is added or saved', async () => {
+    const added = held({ category: { id: 'c-3', name: 'Bánh' } })
+    const saved = held({ category: { id: 'c-1' } })
+    const app = await menuPage(MANAGER, { createMenuCategory: added.answer, updateMenuCategory: saved.answer })
+    await click(app, byText(app.root, 'button', 'Thêm danh mục'))
+    const creating = await dialogNamed(app, 'Thêm danh mục')
+    const name = fieldByLabel(creating, 'Tên danh mục')
+    await type(app, name, 'Bánh')
+    await click(app, byText(creating, 'button', 'Thêm danh mục'))
+    await findBy(app, () => {
+      expect(fieldsetOf(name).disabled).toBe(true)
+    })
+    added.release()
+    await findBy(app, () => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+
+    await click(app, byText(app.root, 'button', 'Sửa danh mục Cà phê'))
+    const editing = await dialogNamed(app, 'Sửa danh mục')
+    const position = fieldByLabel(editing, 'Thứ tự')
+    await type(app, position, '2')
+    await click(app, byText(editing, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(fieldsetOf(position).disabled).toBe(true)
+    })
+    expect(fieldsetOf(fieldByLabel(editing, 'Tên danh mục'))).toBe(fieldsetOf(position))
+    saved.release()
+    await findBy(app, () => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
   })
 
   it('renames and moves a category on the version read', async () => {

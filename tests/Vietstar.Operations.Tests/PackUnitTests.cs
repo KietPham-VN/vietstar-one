@@ -45,6 +45,21 @@ public sealed class PackUnitTests
     }
 
     [Fact]
+    public async Task Two_pack_units_swap_names_in_one_save()
+    {
+        // The unique name index is checked row by row: the swap is staged, and the final names must still differ.
+        await using var h = await OperationsHost.StartAsync();
+        var (_, straw, box) = await StrawsAsync(h);
+        straw = await h.SendAsync<IngredientView>(new SetIngredientPackUnits(straw.Id, [new(box.Id, "Hộp", 50_000), new(null, "Gói", 10_000)], straw.Version));
+        var bag = straw.PackUnits.Single(u => u.Name == "Gói");
+
+        straw = await h.SendAsync<IngredientView>(new SetIngredientPackUnits(straw.Id, [new(box.Id, "Gói", 50_000), new(bag.Id, "Hộp", 10_000)], straw.Version));
+        Assert.Equal([(box.Id, "Gói"), (bag.Id, "Hộp")], straw.PackUnits.Select(u => (u.Id, u.Name)).OrderBy(u => u.Name, StringComparer.Ordinal));
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<IngredientView>(
+            new SetIngredientPackUnits(straw.Id, [new(box.Id, "Hộp", 50_000), new(bag.Id, "Hộp", 10_000)], straw.Version)));
+    }
+
+    [Fact]
     public async Task Standard_units_convert_exactly()
     {
         // AC-US-POS-012-01, 012-03 and 012-05.

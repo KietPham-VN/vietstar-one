@@ -1,7 +1,17 @@
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { choose, dialogNamed, fieldsetOf, held, menuFixture, recorder, refused, renderStaff } from '../../../../testing/operations-menu'
+import {
+  choose,
+  dialogNamed,
+  fieldsetOf,
+  held,
+  menuFixture,
+  part,
+  recorder,
+  refused,
+  renderStaff,
+} from '../../../../testing/operations-menu'
 import {
   byText,
   click,
@@ -190,6 +200,46 @@ describe('MenuItemEditPage', () => {
       expect(hasText(document.body, 'Đã lưu nhóm tùy chọn của món.')).toBe(true)
     })
     expect(groups.disabled).toBe(false)
+  })
+
+  it('keeps the unsaved group order when the menu cannot be read again, and after a retry', async () => {
+    let failing = false
+    let loads = 0
+    const saved = menuFixture().items[0]
+    const app = await renderStaff('/operations/menu/items/i-1', { global: MANAGER }, (router) => {
+      router.service(MenuService, {
+        getMenu: () => {
+          loads++
+          if (failing) refused(Code.Internal)()
+          return menuFixture()
+        },
+        updateMenuItem: () => {
+          // The details are saved; the refresh that follows fails.
+          failing = true
+          return { item: { ...saved, name: 'Cà phê sữa đá', version: 5n } }
+        },
+      })
+    })
+    await findBy(app, () => byText(app.root, 'button', 'Bỏ nhóm Topping'))
+    await click(app, byText(app.root, 'button', 'Bỏ nhóm Topping'))
+    await type(app, input(app, 'Tên món'), 'Cà phê sữa đá')
+    await click(app, byText(app.root, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Thử lại')).toBe(true)
+    })
+    const groups = part(app.root, 'ol[aria-label="Nhóm tùy chọn của món"]')
+    expect(groups.querySelectorAll('li')).toHaveLength(0)
+    expect((byText(app.root, 'button', 'Lưu nhóm tùy chọn') as HTMLButtonElement).disabled).toBe(false)
+    failing = false
+    const before = loads
+    await click(app, byText(app.root, 'button', 'Thử lại'))
+    await findBy(app, () => {
+      expect(loads).toBeGreaterThan(before)
+      expect(hasText(app.root, 'Thử lại')).toBe(false)
+    })
+    expect(app.root.querySelector('ol[aria-label="Nhóm tùy chọn của món"]')).toBe(groups)
+    expect(groups.querySelectorAll('li')).toHaveLength(0)
+    expect((byText(app.root, 'button', 'Lưu nhóm tùy chọn') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('is read-only without operations.menu.manage', async () => {

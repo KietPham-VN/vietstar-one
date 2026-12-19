@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { check } from './a11y'
-import { expect, test } from './support'
+import { expect, pageTo, test } from './support'
 
 // The 06.3 demonstration S3 through the production screens: the company menu with sizes and a modifier group, the
 // branch menu with its own price and sold-out marks, and a sale with a topping at the POS. Selling needs a recipe for
@@ -18,8 +18,8 @@ const TEA = `Trà đen ${suffix}`
 const CUPS = `Ly giấy ${suffix}`
 
 /** The row of the item's `size` in a table with the size in a cell of its own (the recipes, the branch menu). */
-function sizeRow(page: Page, size: string) {
-  return page
+function sizeRow(page: Page, size: string, scope: Page | Locator = page) {
+  return scope
     .getByRole('row')
     .filter({ hasText: ITEM })
     .filter({ has: page.getByRole('cell', { name: size, exact: true }) })
@@ -122,7 +122,7 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
     await dialog.getByLabel('Đơn vị cơ bản').selectOption({ label: unit })
     await dialog.getByRole('button', { name: 'Thêm nguyên liệu' }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByRole('cell', { name, exact: true })).toBeVisible()
+    await pageTo(page, page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) }))
   }
 
   for (const [size, tea] of [
@@ -130,7 +130,10 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
     ['L', '300'],
   ] as const) {
     await page.goto('/operations/recipes')
-    await sizeRow(page, size).getByRole('link', { name: ITEM }).click()
+    const items = page.locator('vs-panel').filter({ has: page.getByRole('heading', { name: 'Món', exact: true }) })
+    const recipe = sizeRow(page, size, items)
+    await pageTo(items, recipe)
+    await recipe.getByRole('link', { name: ITEM }).click()
     await expect(page.getByRole('heading', { name: 'Ban hành phiên bản mới' })).toBeVisible()
     for (const [i, [ingredient, quantity, unit]] of (
       [

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { RouterLink } from '@angular/router'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { ActivatedRoute, RouterLink } from '@angular/router'
 import type { GetMenuResponse } from '@vietstar/api-client/operations/menu'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { type RecipeSubject, RecipeService } from '@vietstar/api-client/operations/recipes'
@@ -30,7 +31,7 @@ const VARIANT_TEXT = {
 }
 const MODIFIER_TEXT = {
   description: 'Định lượng trừ thêm mỗi lần tùy chọn được chọn, cộng với công thức của món.',
-  none: 'Tùy chọn chưa có công thức vẫn bán được và không trừ nguyên liệu nào khi pha.',
+  none: 'Chưa có công thức công ty. Tùy chọn vẫn bán được; khi pha chỉ trừ nguyên liệu theo công thức riêng của chi nhánh, nếu có.',
 }
 
 /** The size or the modifier the page is for, looked up in the company menu. */
@@ -131,10 +132,15 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
 })
 export class RecipeEditorPage {
   private readonly currentUser = inject(CurrentUser)
+  /**
+   * The route's parameters, not bound inputs: input binding also binds query parameters, so `?modifierId=` on a size's
+   * address would switch the page to a modifier.
+   */
+  private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true })
   /** The size, at `operations/recipes/:variantId`. */
-  readonly variantId = input<string>()
+  protected readonly variantId = computed(() => this.params().get('variantId') ?? undefined)
   /** The modifier, at `operations/recipes/modifiers/:modifierId`. */
-  readonly modifierId = input<string>()
+  protected readonly modifierId = computed(() => this.params().get('modifierId') ?? undefined)
   /** The `branch` query parameter: the branch whose recipe is shown below. */
   readonly branch = input<string>()
 

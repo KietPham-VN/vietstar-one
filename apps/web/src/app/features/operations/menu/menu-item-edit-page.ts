@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { type MenuItem, MenuService } from '@vietstar/api-client/operations/menu'
+import { type GetMenuResponse, type MenuItem, MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { fingerprintOf } from '../../../core/forms/idempotency'
 import { P } from '../../../core/identity/permissions'
@@ -8,8 +8,8 @@ import { injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
-import { QueryState } from '../../../shared/ui/query-state'
-import { EmptyState } from '../../../shared/ui/states'
+import { type QueryLike, QueryState } from '../../../shared/ui/query-state'
+import { EmptyState, ErrorState } from '../../../shared/ui/states'
 import { ItemModifierGroups } from './item-modifier-groups'
 import { injectDraftBaseline, injectMenuCommand, MENU_ERRORS } from './menu-command'
 import { type ItemDraft, MenuItemFields, menuItemErrors } from './menu-item-fields'
@@ -45,14 +45,18 @@ export function itemEditErrors(draft: ItemDraft): Record<string, string> {
     Panel,
     QueryState,
     EmptyState,
+    ErrorState,
     ItemModifierGroups,
     MenuItemFields,
     MenuStatus,
     StatusToggle,
   ],
   template: `
-    <vs-query-state [query]="menu">
+    <vs-query-state [query]="firstLoad">
       <ng-template>
+        @if (menu.isError()) {
+          <vs-error-state class="mb-4 block" [error]="menu.error()" [compact]="true" (retry)="menu.refetch()" />
+        }
         @if (item(); as item) {
           <vs-page-header
             [title]="item.name"
@@ -120,11 +124,28 @@ export class MenuItemEditPage {
   protected readonly errorTexts = MENU_ERRORS
   protected readonly canManage = computed(() => this.currentUser.can(P.menuManage))
   protected readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
-  protected readonly item = computed(() => this.menu.data()?.items.find((item) => item.id === this.itemId()))
-  protected readonly groups = computed(() => this.menu.data()?.modifierGroups ?? [])
+  /**
+   * The menu last loaded. A refresh that fails (after a save, say) keeps it, so the editors and their unsaved drafts
+   * stay; the failure shows above them with a retry.
+   */
+  private readonly loaded = linkedSignal<GetMenuResponse | undefined, GetMenuResponse | undefined>({
+    source: () => this.menu.data(),
+    computation: (next, previous) => next ?? previous?.value,
+  })
+  /** The loading and error states until the menu first loads; afterwards the content stays. */
+  protected readonly firstLoad: QueryLike = {
+    isPending: computed(() => !this.loaded() && this.menu.isPending()),
+    isError: computed(() => !this.loaded() && this.menu.isError()),
+    error: this.menu.error,
+    refetch: () => {
+      this.menu.refetch()
+    },
+  }
+  protected readonly item = computed(() => this.loaded()?.items.find((item) => item.id === this.itemId()))
+  protected readonly groups = computed(() => this.loaded()?.modifierGroups ?? [])
   /** Active categories, and the item's own even when it is no longer active. */
   protected readonly categories = computed(() =>
-    (this.menu.data()?.categories ?? [])
+    (this.loaded()?.categories ?? [])
       .filter((category) => category.active || category.id === this.item()?.categoryId)
       .toSorted((a, b) => a.position - b.position),
   )

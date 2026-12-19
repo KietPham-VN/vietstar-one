@@ -8,7 +8,8 @@ import { InventoryService } from '@vietstar/api-client/operations/inventory'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { type RecipeSchema, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { BaseUnit } from '@vietstar/api-client/operations/values'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { TestBed } from '@angular/core/testing'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   alertDialog,
   byText,
@@ -21,10 +22,14 @@ import {
   PRELOAD_TIMEOUT_MS,
   renderApp,
   type,
+  gate,
+  HELD_WAIT,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
+import { QueryClient } from '../../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
+
 beforeEach(() => {
   localStorage.clear()
 })
@@ -45,8 +50,15 @@ interface Options {
   codes?: string[]
   company?: RecipeInit[]
   branch?: { versions: RecipeInit[]; effective?: RecipeInit }
+  /** The answer to the `call`-th read (from 0) of the branch recipe at `branchId`, instead of `branch`. */
+  reads?: (branchId: string, call: number) => object | Promise<object>
   withdrawFails?: ConnectError
+  /** The failure of the `call`-th withdrawal (from 0), if any, instead of `withdrawFails`. */
+  withdrawFailures?: (call: number) => ConnectError | undefined
 }
+
+/** The confirm button of the open withdrawal dialog. */
+const confirmButton = () => byText(alertDialog(), 'button', 'Rút công thức riêng')
 
 async function branchRecipe(path: string, options: Options = {}) {
   const sent: Record<string, Record<string, unknown>[]> = { read: [], publish: [], withdraw: [], history: [] }
@@ -80,6 +92,7 @@ async function branchRecipe(path: string, options: Options = {}) {
       },
       getBranchRecipe: (request) => {
         keep('read', request)
+        if (options.reads) return options.reads(request.branchId, (sent['read']?.length ?? 1) - 1)
         return options.branch ?? { versions: [OWN], effective: OWN }
       },
       publishBranchRecipe: (request) => {
@@ -88,7 +101,8 @@ async function branchRecipe(path: string, options: Options = {}) {
       },
       withdrawBranchRecipe: (request) => {
         keep('withdraw', request)
-        if (options.withdrawFails) throw options.withdrawFails
+        const failure = options.withdrawFailures?.((sent['withdraw']?.length ?? 1) - 1) ?? options.withdrawFails
+        if (failure) throw failure
         return { recipe: OWN }
       },
     })
@@ -136,18 +150,78 @@ describe('RecipeBranchPanel', () => {
         { branchId: 'b-1', subject: { subject: { case: 'variantId', value: 'v-1' } }, expectedVersion: 2 },
       ])
       expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+      // Only what was done: the reloaded panel says what applies now.
+      expect(hasText(document.body, 'Đã rút công thức riêng của chi nhánh.')).toBe(true)
     })
   })
 
-  it('keeps the dialog open with the refusal when the version changed meanwhile', async () => {
-    const { app, panel } = await branchRecipe('/operations/recipes/v-1', { withdrawFails: new ConnectError('changed', Code.Aborted) })
-    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
-    await click(app, byText(await findBy(app, alertDialog), 'button', 'Rút công thức riêng'))
-    await findBy(app, () => {
-      expect(hasText(alertDialog(), 'Dữ liệu vừa được người khác thay đổi.')).toBe(true)
+  it('reads the branch recipe again after a refused withdrawal, and waits for it before another attempt', async () => {
+    const reread = gate()
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      reads: async (_, call) => {
+        if (call > 0) await reread.promise
+        return { versions: [OWN], effective: OWN }
+      },
+      withdrawFailures: (call) => (call === 0 ? new ConnectError('changed', Code.Aborted) : undefined),
     })
-    await click(app, byText(alertDialog(), 'button', 'Hủy'))
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
+    await findBy(app, alertDialog)
+    // The held read keeps the application busy: wait for the screen without waiting for it to settle.
+    confirmButton().click()
+    await vi.waitFor(() => {
+      expect(hasText(alertDialog(), 'Công thức riêng vừa được thay đổi ở nơi khác.')).toBe(true)
+      expect(sent['read']).toHaveLength(2)
+      expect(confirmButton().classList).toContain('ant-btn-loading')
+    }, HELD_WAIT)
+    confirmButton().click()
+    expect(sent['withdraw']).toHaveLength(1)
+    reread.open()
+    await findBy(app, () => {
+      expect(confirmButton().classList).not.toContain('ant-btn-loading')
+    })
+    await click(app, confirmButton())
+    await findBy(app, () => {
+      expect(sent['withdraw']).toMatchObject([{ expectedVersion: 2 }, { expectedVersion: 2 }])
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+  })
+
+  it('lets a transient failure be retried at once', async () => {
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      withdrawFailures: (call) => (call === 0 ? new ConnectError('down', Code.Unavailable) : undefined),
+    })
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
+    await click(app, confirmButton())
+    await findBy(app, () => {
+      expect(alertDialog().querySelector('vs-error-alert')).not.toBeNull()
+    })
+    expect(sent['read']).toHaveLength(1)
+    await click(app, confirmButton())
+    await findBy(app, () => {
+      expect(sent['withdraw']).toHaveLength(2)
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+  })
+
+  it('closes the confirmation when the own version changes while it is open, and confirms the version shown', async () => {
+    const NEWER: RecipeInit = { ...OWN, id: 'r-b3', version: 3 }
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
+      reads: (_, call) => (call === 0 ? { versions: [OWN], effective: OWN } : { versions: [NEWER, OWN], effective: NEWER }),
+    })
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
+    expect(hasText(await findBy(app, alertDialog), 'Phiên bản riêng 2')).toBe(true)
+    // Another screen published version 3 meanwhile.
+    TestBed.inject(QueryClient).invalidate(RecipeService)
+    await findBy(app, () => {
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+    expect(sent['withdraw']).toEqual([])
+    await click(app, byText(panel, 'button', 'Rút công thức riêng'))
+    expect(hasText(await findBy(app, alertDialog), 'Phiên bản riêng 3')).toBe(true)
+    await click(app, confirmButton())
+    await findBy(app, () => {
+      expect(sent['withdraw']).toMatchObject([{ branchId: 'b-1', expectedVersion: 3 }])
+    })
   })
 
   it('falls back to the company recipe after a withdrawal, with the withdrawn version kept', async () => {
@@ -184,7 +258,7 @@ describe('RecipeBranchPanel', () => {
     expect(hasText(dialog, 'dùng công thức của công ty')).toBe(false)
     await click(app, byText(dialog, 'button', 'Rút công thức riêng'))
     await findBy(app, () => {
-      expect(hasText(document.body, 'Đã rút công thức riêng. Chi nhánh không còn công thức nào áp dụng.')).toBe(true)
+      expect(hasText(document.body, 'Đã rút công thức riêng của chi nhánh.')).toBe(true)
     })
   })
 
@@ -216,16 +290,18 @@ describe('RecipeBranchPanel', () => {
   })
 
   it('reads another branch once chosen, without managing it for a reader', async () => {
+    const AT_Q2: RecipeInit = { ...OWN, id: 'r-q2', branchId: 'b-2', version: 5 }
     const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', {
       scope: ScopeKind.GLOBAL,
       codes: [P.branchesRead, P.menuRead, P.recipesRead],
+      reads: (branchId) => (branchId === 'b-2' ? { versions: [AT_Q2], effective: AT_Q2 } : { versions: [OWN], effective: OWN }),
     })
     const select = await findBy(app, () => fieldByLabel(panel, 'Chi nhánh') as HTMLSelectElement)
     select.value = 'Q2'
     select.dispatchEvent(new Event('change', { bubbles: true }))
     await findBy(app, () => {
       expect(sent['read']).toMatchObject([{ branchId: 'b-2' }])
-      expect(hasText(panel, 'Đang áp dụng công thức riêng của chi nhánh, phiên bản 2.')).toBe(true)
+      expect(hasText(panel, 'Đang áp dụng công thức riêng của chi nhánh, phiên bản 5.')).toBe(true)
     })
     expect(hasText(panel, 'Rút công thức riêng')).toBe(false)
     expect(panel.querySelector('vs-recipe-publish-form')).toBeNull()

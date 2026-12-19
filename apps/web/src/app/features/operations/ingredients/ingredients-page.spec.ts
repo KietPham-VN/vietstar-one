@@ -20,6 +20,8 @@ import {
   type RenderedApp,
   tableByCaption,
   type,
+  gate,
+  HELD_WAIT,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 import { checkPackUnits } from './ingredient-pack-units-dialog'
@@ -62,15 +64,6 @@ interface Extra {
 
 const USE: NonNullable<Extra['use']> = (ingredientId) =>
   ingredientId === 'g-1' ? { used: true, currentRecipes: ['Cà phê sữa M', 'Trân châu (Q1)'] } : { used: false }
-
-/** A promise to hold a request with, and the function that lets it through. */
-function gate(): { promise: Promise<void>; open: () => void } {
-  const held: { release?: () => void } = {}
-  const promise = new Promise<void>((resolve) => {
-    held.release = resolve
-  })
-  return { promise, open: () => held.release?.() }
-}
 
 async function page(codes: string[], fail: Partial<Record<string, ConnectError>> = {}, extra: Extra = {}) {
   const sent: Sent = {}
@@ -197,7 +190,7 @@ describe('IngredientsPage', () => {
       expect(select.disabled).toBe(true)
       expect(hasText(document.body, 'Đang kiểm tra nguyên liệu đã được dùng chưa.')).toBe(true)
       return select
-    })
+    }, HELD_WAIT)
     check.open()
     await findBy(app, () => {
       expect(unit.disabled).toBe(false)
@@ -320,6 +313,21 @@ describe('IngredientsPage', () => {
     await findBy(app, () => {
       expect(document.querySelector('#pack-name-0')).toBeNull()
     })
+  })
+
+  it('reloads the list after a pack unit change refused as changed elsewhere, keeping the draft open', async () => {
+    const { app, sent } = await page(MANAGER, { packs: new ConnectError('changed', Code.Aborted) })
+    await click(app, byText(app.root, 'button', 'Đơn vị đóng gói của Đường'))
+    const name = await findBy(app, () => fieldByLabel(document.body, 'Tên 1') as HTMLInputElement)
+    await type(app, name, 'Bao lớn')
+    await click(app, button('Lưu đơn vị đóng gói'))
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đóng hộp thoại và mở lại sau khi danh sách tải lại để sửa từ bản mới.')).toBe(true)
+      expect(sent['list']).toHaveLength(2)
+    })
+    // Still open on the draft, made from the version first shown; nothing is sent again by itself.
+    expect((fieldByLabel(document.body, 'Tên 1') as HTMLInputElement).value).toBe('Bao lớn')
+    expect(sent['packs']).toMatchObject([{ ingredientId: 'g-1', expectedVersion: 3n }])
   })
 
   it('lets a new pack unit be dropped before saving, and shows a refused change', async () => {

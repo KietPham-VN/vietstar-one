@@ -208,9 +208,10 @@ export class BranchTables {
   protected readonly rows = computed(() => this.pages.page()?.tables ?? [])
   /**
    * True from a conflict until the tables have loaded again: the rows shown hold the versions the conflict refused,
-   * so their changes stay closed until the reloaded rows replace them.
+   * so their changes stay closed until the reloaded rows replace them. Only a new first page clears it (a reload starts
+   * again from page one); moving between pages already loaded shows the same refused rows.
    */
-  protected readonly stale = linkedSignal({ source: () => this.pages.page(), computation: () => false })
+  protected readonly stale = linkedSignal({ source: () => this.pages.pages()[0], computation: () => false })
   protected readonly canManage = computed(() => this.currentUser.canAt(P.tablesManage, this.branch().id))
   protected readonly create = injectMutation(BranchService.method.createTable)
   protected readonly update = injectMutation(BranchService.method.updateTable)
@@ -235,7 +236,8 @@ export class BranchTables {
       const input = { branchId: this.branch().id, code: this.addValues().code.trim() }
       if ((await this.send(this.keys.create, input, (key) => this.create.mutate({ ...input, idempotencyKey: key }))) !== 'done')
         return undefined
-      this.addModel().reset({ code: '' })
+      // Text typed while the table was added stays: only the code just added is cleared.
+      if (this.addValues().code.trim() === input.code) this.addModel().reset({ code: '' })
       this.notify.success(`Đã thêm bàn ${input.code}.`)
       return undefined
     })

@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
 import { Router } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import { type RecipeSubject, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzMessageService } from 'ng-zorro-antd/message'
+import { connectCode } from '../../../core/errors'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
 import { P } from '../../../core/identity/permissions'
 import { workingBranch } from '../../../core/operations/working-branch'
@@ -17,12 +18,21 @@ import { BranchChoicePanel, injectBranches } from '../shared/operations-data'
 import { INVALID_LINES, RecipePublishForm, type SendRecipe } from './recipe-publish-form'
 import { RecipeLines, RecipeVersions } from './recipe-version'
 
+/** A withdrawal as confirmed: the branch, the subject and the own version shown when the dialog opened. */
+interface Withdrawal {
+  branchId: string
+  code: string
+  subject: RecipeSubject['subject']
+  ownId: string
+  expectedVersion: number
+}
+
 const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban hành công thức của công ty trước khi chi nhánh có công thức riêng.'
 
 /**
  * The recipe of a size or a modifier at the working branch (GetBranchRecipe): the one that applies there, the branch's
  * own versions, publishing the next one (PublishBranchRecipe) and withdrawing it (WithdrawBranchRecipe), after which
- * the company recipe applies again. Managing needs `operations.recipes.manage` at that branch.
+ * the company recipe, if there is one, applies again. Managing needs `operations.recipes.manage` at that branch.
  */
 @Component({
   selector: 'vs-recipe-branch-panel',
@@ -61,7 +71,7 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
                 </div>
               }
               @if (canWithdraw() && own()) {
-                <button nz-button nzDanger type="button" (click)="confirming.set(true)">Rút công thức riêng</button>
+                <button nz-button nzDanger type="button" (click)="openWithdrawal(current)">Rút công thức riêng</button>
               }
               @if (canPublish()) {
                 <h3 class="text-headline-sm text-foreground">Ban hành công thức riêng của chi nhánh</h3>
@@ -82,17 +92,25 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
               }
             </ng-template>
           </vs-query-state>
+        }
+        @if (confirming(); as confirmed) {
           <vs-confirm-dialog
-            [open]="confirming()"
+            [open]="true"
             title="Rút công thức riêng của chi nhánh?"
             [description]="
-              'Từ lần pha tiếp theo, chi nhánh ' + current.code + afterWithdrawal() + ' Phiên bản riêng vẫn được giữ trong lịch sử.'
+              'Từ lần pha tiếp theo, chi nhánh ' +
+              confirmed.code +
+              afterWithdrawal() +
+              ' Phiên bản riêng ' +
+              confirmed.expectedVersion +
+              ' vẫn được giữ trong lịch sử.'
             "
             confirmLabel="Rút công thức riêng"
             [destructive]="true"
-            [pending]="withdrawing.isPending()"
+            [pending]="withdrawing.isPending() || rereading()"
             [error]="withdrawing.error()"
-            (confirm)="withdraw(current.id)"
+            [overrides]="withdrawOverrides"
+            (confirm)="withdraw()"
             (closed)="closeConfirm()"
           />
         }
@@ -164,7 +182,29 @@ export class RecipeBranchPanel {
       ? `Đang áp dụng công thức riêng của chi nhánh, phiên bản ${recipe.version}.`
       : `Đang áp dụng công thức của công ty, phiên bản ${recipe.version}.`
   })
-  protected readonly confirming = signal(false)
+  /** The withdrawal being confirmed, as it was when the dialog opened: the branch, the subject and the own version. */
+  protected readonly confirming = signal<Withdrawal | undefined>(undefined)
+  /** The read of the branch recipe a refused withdrawal (changed meanwhile) waits for before it can be confirmed again. */
+  private readonly staleRead = signal<unknown>(undefined)
+  protected readonly rereading = computed(
+    () => this.staleRead() !== undefined && this.branchRecipe.data() === this.staleRead() && !this.branchRecipe.isError(),
+  )
+  protected readonly withdrawOverrides = {
+    [Code.Aborted]: 'Công thức riêng vừa được thay đổi ở nơi khác. Đang tải lại công thức tại chi nhánh.',
+  }
+
+  constructor() {
+    // The confirmation is for the version shown when it opened: another own version, or another branch, needs a new one.
+    effect(() => {
+      const own = this.own()
+      const branch = this.choice().branch
+      untracked(() => {
+        const confirmed = this.confirming()
+        if (!confirmed || this.withdrawing.isPending()) return
+        if (own?.id !== confirmed.ownId || branch?.id !== confirmed.branchId) this.closeConfirm()
+      })
+    })
+  }
 
   protected readonly send: SendRecipe = async (lines, idempotencyKey) => {
     const branchId = this.choice().branch?.id ?? ''
@@ -175,26 +215,36 @@ export class RecipeBranchPanel {
     void this.router.navigate([], { queryParams: { branch: code }, queryParamsHandling: 'merge', replaceUrl: true })
   }
 
-  protected async withdraw(branchId: string): Promise<void> {
+  protected openWithdrawal(branch: { id: string; code: string }): void {
     const own = this.own()
-    if (!own || this.withdrawing.isPending()) return
-    const input = { branchId, subject: { subject: this.subject() }, expectedVersion: own.version }
+    if (!own) return
+    this.withdrawing.reset()
+    this.staleRead.set(undefined)
+    this.confirming.set({ branchId: branch.id, code: branch.code, subject: this.subject(), ownId: own.id, expectedVersion: own.version })
+  }
+
+  protected async withdraw(): Promise<void> {
+    const confirmed = this.confirming()
+    if (!confirmed || this.withdrawing.isPending() || this.rereading()) return
+    const input = { branchId: confirmed.branchId, subject: { subject: confirmed.subject }, expectedVersion: confirmed.expectedVersion }
     try {
       await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.withdrawing.mutate({ ...input, idempotencyKey }))
+      this.confirming.set(undefined)
       this.queryClient.invalidate(RecipeService)
-      this.notify.success(
-        this.companyRecipe()
-          ? 'Đã rút công thức riêng. Chi nhánh dùng công thức của công ty.'
-          : 'Đã rút công thức riêng. Chi nhánh không còn công thức nào áp dụng.',
-      )
-      this.confirming.set(false)
-    } catch {
-      // The dialog shows the server's answer.
+      // What applies now is for the reloaded panel to say.
+      this.notify.success('Đã rút công thức riêng của chi nhánh.')
+    } catch (failure) {
+      // Changed meanwhile: read the branch recipe again before another attempt. Other failures may be retried as they are.
+      if (connectCode(failure) === Code.Aborted) {
+        this.staleRead.set(this.branchRecipe.data())
+        this.branchRecipe.refetch()
+      }
     }
   }
 
   protected closeConfirm(): void {
-    this.confirming.set(false)
+    this.confirming.set(undefined)
+    this.staleRead.set(undefined)
     this.withdrawing.reset()
   }
 }

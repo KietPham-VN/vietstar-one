@@ -307,4 +307,84 @@ describe('BranchTables', () => {
       })
     })
   }
+
+  it('keeps a code typed while the table before it is added', async () => {
+    let answer = (): void => undefined
+    const added = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const { app } = await shown(MANAGER, {
+      createTable: async (request) => {
+        await added
+        return { table: { id: 't-9', branchId: 'b-1', code: request.code, active: true, version: 1n } }
+      },
+    })
+    const field = fieldByLabel(app.root, /Mã bàn mới/) as HTMLInputElement
+    await type(app, field, 'B5')
+    byText(app.root, 'button', 'Thêm bàn').click()
+    field.value = 'B6'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    answer()
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã thêm bàn B5.')).toBe(true)
+    })
+    expect(field.value).toBe('B6')
+  })
+
+  for (const action of ['Đổi mã', 'Ngừng sử dụng'] as const) {
+    it(`keeps "${action}" closed on a refused page when the user moves to a loaded page and back`, async () => {
+      const B3: TableInit = { id: 't-3', branchId: 'b-1', code: 'B3', active: true, version: 1n }
+      let release = (): void => undefined
+      const refuse = (): never => {
+        throw new ConnectError('changed', Code.Aborted)
+      }
+      const backend: Backend = {
+        pages: { '': { tables: [B1, B2], nextPageToken: 'after-b2' }, 'after-b2': { tables: [B3], nextPageToken: '' } },
+        updateTable: refuse,
+        setTableActive: refuse,
+      }
+      const { app } = await shown(MANAGER, backend)
+      const footer = () => {
+        const nav = app.root.querySelector<HTMLElement>('vs-branch-tables nav[aria-label="Phân trang"]')
+        if (!nav) throw new Error('no cursor footer')
+        return nav
+      }
+      const rename = () => byText(app.root, 'button', 'Đổi mã bàn B3') as HTMLButtonElement
+      const stop = () => byText(app.root, 'button', 'Ngừng sử dụng bàn B3') as HTMLButtonElement
+      await click(app, byText(footer(), 'button', 'Sau'))
+      await findBy(app, stop)
+      backend.reload = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      // The last click does not wait for the application to settle: the reload it starts is held.
+      if (action === 'Đổi mã') {
+        await click(app, rename())
+        const dialog = await findBy(app, () => document.querySelector<HTMLElement>('[role="dialog"]') ?? undefined)
+        if (!dialog) throw new Error('no dialog')
+        await type(app, fieldByLabel(dialog, /Mã bàn/), 'B30')
+        byText(dialog, 'button', 'Lưu mã bàn').click()
+      } else {
+        await click(app, stop())
+        byText(await findBy(app, alertDialog), 'button', 'Ngừng sử dụng').click()
+      }
+      await vi.waitFor(() => {
+        expect(rename().disabled).toBe(true)
+        expect(stop().disabled).toBe(true)
+      })
+      byText(footer(), 'button', 'Trước').click()
+      await vi.waitFor(() => {
+        expect(hasText(footer(), 'Trang 1')).toBe(true)
+      })
+      byText(footer(), 'button', 'Sau').click()
+      await vi.waitFor(() => {
+        expect(hasText(footer(), 'Trang 2')).toBe(true)
+        expect(rename().disabled).toBe(true)
+        expect(stop().disabled).toBe(true)
+      })
+      release()
+      await findBy(app, () => {
+        expect(hasText(footer(), 'Trang 1')).toBe(true)
+      })
+    })
+  }
 })

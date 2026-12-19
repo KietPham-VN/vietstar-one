@@ -157,21 +157,51 @@ describe('RecipesPage', () => {
     expect(sent.items).toHaveLength(1)
   })
 
-  it('shows a failed recipe load with a retry that loads them again', async () => {
-    let calls = 0
-    const { app } = await recipesPage({
-      items: { '': { items: [{ id: 'i-1', name: 'Bạc xỉu', active: true, variants: [{ id: 'v-1', name: '' }] }] } },
-      getRecipe: () => {
-        calls++
-        if (calls === 1) throw new ConnectError('down', Code.Internal)
-        return { recipe: { id: 'r-1', variantId: 'v-1', version: 1 } }
+  it('shows a failed recipe lookup above the table, which keeps its page, and retries only that lookup', async () => {
+    let failing = true
+    const { app, sent } = await recipesPage({
+      items: {
+        '': { items: [COFFEE], nextPageToken: 'items-2' },
+        'items-2': { items: [{ id: 'i-2', name: 'Bạc xỉu', active: true, variants: [{ id: 'v-9', name: '' }] }] },
+      },
+      getRecipe: (variantId) => {
+        if (variantId === 'v-9' && failing) throw new ConnectError('down', Code.Internal)
+        return { recipe: { id: `r-${variantId}`, variantId, version: 1 } }
       },
     })
-    await click(app, await findBy(app, () => byText(app.root, 'button', 'Thử lại')))
+    const panel = await findBy(app, () => {
+      expect(texts(tableByCaption(app.root, 'Công thức theo cỡ món'), 'tbody tr')).toHaveLength(2)
+      return panelOf(app.root, 'Công thức theo cỡ món')
+    })
+    await click(app, byText(panel, 'button', 'Sau'))
+    await findBy(app, () => {
+      expect(panel.querySelector('vs-error-alert')).not.toBeNull()
+      expect(texts(tableByCaption(app.root, 'Công thức theo cỡ món'), 'tbody tr')).toEqual([
+        expect.stringMatching(/^Bạc xỉuMột cỡChưa tải được/),
+      ])
+      expect(hasPage(panel, 2)).toBe(true)
+    })
+    failing = false
+    await click(app, byText(panel, 'button', 'Thử lại'))
     await findBy(app, () => {
       expect(texts(tableByCaption(app.root, 'Công thức theo cỡ món'), 'tbody tr')).toEqual([
         expect.stringMatching(/^Bạc xỉuMột cỡPhiên bản 1/),
       ])
+    })
+    expect(hasPage(panel, 2)).toBe(true)
+    expect(panel.querySelector('vs-error-alert')).toBeNull()
+    expect(sent.items).toHaveLength(2)
+    expect(sent.recipes.filter((id) => id === 'v-9')).toHaveLength(2)
+  })
+
+  it('says when a page of modifier groups has no modifier on sale', async () => {
+    const { app } = await recipesPage({
+      groups: {
+        '': { modifierGroups: [{ id: 'mg-3', name: 'Cũ', active: true, modifiers: [{ id: 'm-9', name: 'Hết bán', active: false }] }] },
+      },
+    })
+    await findBy(app, () => {
+      expect(panelOf(app.root, 'Công thức theo tùy chọn').textContent).toContain('Trang này không có tùy chọn đang bán')
     })
   })
 })

@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { test as base, type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page } from '@playwright/test'
+import {
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  expect,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 
 export { expect }
 
@@ -226,4 +234,20 @@ export async function createActivatedUser(adminPage: Page, browser: Browser, pre
     await context.close()
   }
   return { id, username, email, password }
+}
+
+/**
+ * Pages a list (by name, a page at a time; the stack holds earlier runs) forward with the cursor footer in `scope`
+ * until `row` is shown.
+ */
+export async function pageTo(scope: Page | Locator, row: Locator): Promise<void> {
+  const footer = scope.getByRole('navigation', { name: 'Phân trang' })
+  for (let n = 1; ; n++) {
+    await expect(footer.getByText(`Trang ${n}`, { exact: true })).toBeVisible()
+    if ((await row.count()) > 0) break
+    const next = footer.getByRole('button', { name: 'Sau' })
+    if (await next.isDisabled()) break
+    await next.click()
+  }
+  await expect(row).toBeVisible()
 }

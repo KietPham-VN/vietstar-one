@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { check } from './a11y'
-import { expect, test } from './support'
+import { expect, pageTo, test } from './support'
 
 // The 06.3 screens: ingredients with a kind, pack units and a status; a company recipe whose packaging applies to
 // takeaway only (PBD-10, AC-US-POS-013) and its history; modifier and branch recipes; stock received in packs; a takeaway
@@ -52,19 +52,6 @@ async function takeawayOnly(scope: Locator, n: number): Promise<void> {
 /** The row of an ingredient on the ingredients page. */
 function ingredientRow(page: Page, name: string): Locator {
   return page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
-}
-
-/** Pages a list (by name, a page at a time; the stack holds earlier runs) forward until `row` is shown. */
-async function pageTo(scope: Page | Locator, row: Locator): Promise<void> {
-  const footer = scope.getByRole('navigation', { name: 'Phân trang' })
-  for (let n = 1; ; n++) {
-    await expect(footer.getByText(`Trang ${n}`, { exact: true })).toBeVisible()
-    if ((await row.count()) > 0) break
-    const next = footer.getByRole('button', { name: 'Sau' })
-    if (await next.isDisabled()) break
-    await next.click()
-  }
-  await expect(row).toBeVisible()
 }
 
 /** Opens the ingredients list afresh, at the page that shows `name`. */
@@ -268,7 +255,7 @@ test('a modifier has its own recipe, and a branch its own until withdrawn', asyn
   await toppingRow.getByRole('link', { name: TOPPING, exact: true }).click()
   await expect(page).toHaveURL(/\/operations\/recipes\/modifiers\/[^/?]+/)
   await expect(page.getByRole('heading', { level: 1, name: `Công thức tùy chọn: ${GROUP} · ${TOPPING}` })).toBeVisible()
-  await expect(page.getByText('Tùy chọn chưa có công thức vẫn bán được và không trừ nguyên liệu nào khi pha.')).toBeVisible()
+  await expect(page.getByText('Chưa có công thức công ty. Tùy chọn vẫn bán được')).toBeVisible()
   const form = panel(page, 'Ban hành phiên bản mới')
   await fillLine(form, 1, PEARLS, '30', 'g')
   await check(page, 'recipes-modifier')
@@ -314,7 +301,7 @@ test('a modifier has its own recipe, and a branch its own until withdrawn', asyn
   await check(page, 'recipes-branch-withdraw')
   await confirm.getByRole('button', { name: 'Rút công thức riêng' }).click()
   await expect(confirm).toHaveCount(0)
-  await expect(page.getByText('Đã rút công thức riêng. Chi nhánh dùng công thức của công ty.')).toBeVisible()
+  await expect(page.getByText('Đã rút công thức riêng của chi nhánh.')).toBeVisible()
   await expect(branch.getByText('Đang áp dụng công thức của công ty, phiên bản 2.')).toBeVisible()
   await expect(own.getByRole('listitem').filter({ hasText: 'Phiên bản 1' })).toContainText('Đã rút lúc')
   await expect(branch.getByRole('button', { name: 'Rút công thức riêng' })).toHaveCount(0)
