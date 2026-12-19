@@ -88,6 +88,8 @@ jobs:
           DOTNET_RESULT: ${{ inputs.dotnet }}
           WEB_RESULT: ${{ inputs.web }}
           EXCLUSIONS: packages/api-client/src/gen/**,**/*.Designer.cs,**/*ModelSnapshot.cs,artifacts/**,**/coverage/**
+          # EF Core scaffolds every migration's CreateTable blocks alike; they are still analysed and their coverage counted.
+          CPD_EXCLUSIONS: src/Vietstar.Migrations/Migrations/**
           COVERAGE_EXCLUSIONS: tests/**,apps/keycloak-theme/**,apps/web/*,apps/web/e2e/**,apps/web/scripts/**,apps/web/src/**/*.spec.ts,apps/web/src/testing/**,packages/**,scripts/**,infra/**
         run: |
           SONARQUBE_SCANNER_PARAMS=$(jq -cn --arg token "$SONAR_TOKEN" '{"sonar.token": $token}')
@@ -107,7 +109,8 @@ jobs:
           fi
           dotnet tool run dotnet-sonarscanner begin /k:"$SONAR_PROJECT_KEY" /o:"$SONAR_ORGANIZATION" \
             /d:sonar.host.url=https://sonarcloud.io /d:sonar.qualitygate.wait=true /d:sonar.qualitygate.timeout=300 \
-            /d:sonar.exclusions="$EXCLUSIONS" /d:sonar.coverage.exclusions="$COVERAGE_EXCLUSIONS" "${coverage[@]}"
+            /d:sonar.exclusions="$EXCLUSIONS" /d:sonar.coverage.exclusions="$COVERAGE_EXCLUSIONS" \
+            /d:sonar.cpd.exclusions="$CPD_EXCLUSIONS" "${coverage[@]}"
           dotnet build Vietstar.slnx -c Release
           dotnet tool run dotnet-sonarscanner end
       - name: New code gate (coverage, duplication, hotspots, issues)
