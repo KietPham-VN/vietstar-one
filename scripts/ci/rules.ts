@@ -11,6 +11,7 @@ export const JOB_IDS = [
   'keycloak-theme',
   'web',
   'supply-chain',
+  'codeql',
   'contracts',
   'images',
   'image-scan',
@@ -46,6 +47,7 @@ export type Category =
   | 'docs'
   | 'database'
   | 'dotnet-dependencies'
+  | 'keycloak-theme-dependencies'
   | 'keycloak-theme'
   | 'web-dependencies'
   | 'contracts'
@@ -85,6 +87,7 @@ export const RULES: Rule[] = [
       '.github/workflows/blue-green.yml',
       '.github/workflows/images.yml',
       '.github/workflows/image-scan.yml',
+      '.github/workflows/codeql.yml',
       'scripts/ci/**',
     ],
     jobs: ALL,
@@ -92,9 +95,9 @@ export const RULES: Rule[] = [
   },
   {
     category: 'workflows',
-    patterns: ['.github/workflows/**'],
-    jobs: ['workflows', 'architecture'],
-    why: 'other workflows (release) are linted and size-checked; they do not run in CI',
+    patterns: ['.github/workflows/**', '.github/zizmor.yml', '.github/codeql/**'],
+    jobs: ['workflows', 'architecture', 'codeql'],
+    why: 'other workflows (release) are linted, audited (zizmor, CodeQL) and size-checked; they do not run in CI',
   },
   {
     category: 'docs',
@@ -105,7 +108,7 @@ export const RULES: Rule[] = [
   {
     category: 'database',
     patterns: ['src/Vietstar.Migrations/**'],
-    jobs: ['architecture', 'dotnet', ...IMAGES, 'blue-green', 'infrastructure'],
+    jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES, 'blue-green', 'infrastructure'],
     why: 'migrations run in the PostgreSQL tests, on the candidate stack (web-e2e), in the backup restore check (infrastructure) and are classified for blue-green deploys (blue-green)',
   },
   {
@@ -115,9 +118,15 @@ export const RULES: Rule[] = [
     why: 'the NuGet dependency graph and the SDK change every .NET build, the advisory check and the backend image',
   },
   {
+    category: 'keycloak-theme-dependencies',
+    patterns: ['apps/keycloak-theme/package.json', 'apps/keycloak-theme/bun.lock'],
+    jobs: ['architecture', 'keycloak-theme', 'supply-chain', ...IMAGES],
+    why: 'the theme has its own Bun lock file, checked for known vulnerabilities and packaged into the Keycloak image',
+  },
+  {
     category: 'keycloak-theme',
     patterns: ['apps/keycloak-theme/**', 'docker/keycloak.Dockerfile', 'docker/keycloak.Dockerfile.dockerignore'],
-    jobs: ['architecture', 'keycloak-theme', ...IMAGES],
+    jobs: ['architecture', 'keycloak-theme', 'codeql', ...IMAGES],
     why: 'the Keycloak theme is a standalone Angular project packaged into the Keycloak image the browser suite signs in on',
   },
   {
@@ -129,8 +138,8 @@ export const RULES: Rule[] = [
   {
     category: 'web-dependencies',
     patterns: ['package.json', 'bun.lock', '.oxfmtrc.json', '**/package.json', 'tsconfig*.json'],
-    jobs: ['architecture', 'contracts', 'web', ...IMAGES],
-    why: 'the Bun workspace is installed by the web, contracts and browser jobs and built into the web image',
+    jobs: ['architecture', 'contracts', 'web', 'supply-chain', ...IMAGES],
+    why: 'the Bun workspace is installed by the web, contracts and browser jobs, checked for known vulnerabilities and built into the web image',
   },
   {
     category: 'contracts',
@@ -141,13 +150,13 @@ export const RULES: Rule[] = [
   {
     category: 'frontend',
     patterns: ['apps/web/**', 'docker/web.Dockerfile', 'docker/web.Dockerfile.dockerignore'],
-    jobs: ['architecture', 'web', ...IMAGES],
+    jobs: ['architecture', 'web', 'codeql', ...IMAGES],
     why: 'the Angular frontend is linted, tested, built with its bundle budget, packaged into the web image and exercised in the browser suite',
   },
   {
     category: 'dotnet-tests',
     patterns: ['tests/**'],
-    jobs: ['architecture', 'dotnet'],
+    jobs: ['architecture', 'dotnet', 'codeql'],
     why: 'the .NET test projects run in the dotnet job only; they are not part of any image',
   },
   {
@@ -161,7 +170,7 @@ export const RULES: Rule[] = [
       'docker/backend.Dockerfile',
       'docker/backend.Dockerfile.dockerignore',
     ],
-    jobs: ['architecture', 'dotnet', ...IMAGES],
+    jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES],
     why: 'the .NET server, worker and admin tool are built and tested directly and serve the browser suite',
   },
   {
@@ -230,7 +239,7 @@ export const RULES: Rule[] = [
   {
     category: 'architecture',
     patterns: ['scripts/fitness/**'],
-    jobs: ['architecture'],
+    jobs: ['architecture', 'codeql'],
     why: 'the architecture fitness checks themselves',
   },
   {

@@ -50,18 +50,19 @@ Deleted files are classified by their old path.
 
 | Category | Paths | Jobs |
 |---|---|---|
-| ci | `.github/workflows/ci.yml` and the workflows it calls, `scripts/ci/**` | all |
-| workflows | other `.github/workflows/**` (release) | workflows, architecture |
+| ci | `.github/workflows/ci.yml` and the workflows it calls (`codeql.yml` included), `scripts/ci/**` | all |
+| workflows | other `.github/workflows/**` (release), `.github/zizmor.yml`, `.github/codeql/**` | workflows, architecture, codeql |
 | docs | `docs/**`, any `*.md` | docs |
-| database | `src/Vietstar.Migrations/**` | architecture, dotnet, images, image-scan, web-e2e, blue-green, infrastructure |
+| database | `src/Vietstar.Migrations/**` | architecture, dotnet, codeql, images, image-scan, web-e2e, blue-green, infrastructure |
 | dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, images, image-scan, web-e2e |
-| keycloak-theme | `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, images, image-scan, web-e2e |
+| keycloak-theme-dependencies | `apps/keycloak-theme/package.json`, `apps/keycloak-theme/bun.lock` | architecture, keycloak-theme, supply-chain, images, image-scan, web-e2e |
+| keycloak-theme | other `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, codeql, images, image-scan, web-e2e |
 | design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, images, image-scan, web-e2e |
-| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, images, image-scan, web-e2e |
+| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, supply-chain, images, image-scan, web-e2e |
 | contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, images, image-scan, web-e2e |
-| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, images, image-scan, web-e2e |
-| dotnet-tests | `tests/**` | architecture, dotnet |
-| backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, images, image-scan, web-e2e |
+| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, codeql, images, image-scan, web-e2e |
+| dotnet-tests | `tests/**` | architecture, dotnet, codeql |
+| backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, codeql, images, image-scan, web-e2e |
 | toolchain | `mise.toml`, `Taskfile.yml`, `infra/tasks/**`, `.gitattributes` | all |
 | test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, images, image-scan, web-e2e |
 | identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, images, image-scan, web-e2e |
@@ -70,7 +71,7 @@ Deleted files are classified by their old path.
 | operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts |
 | infrastructure | other `infra/**` (Caddy) | architecture, infrastructure |
 | container | `.dockerignore` (deny-all fallback) | architecture |
-| architecture | `scripts/fitness/**` | architecture |
+| architecture | `scripts/fitness/**` | architecture, codeql |
 | repository | `.gitignore`, `.graphifyignore`, `.claude/**`, `.codex/**` | architecture |
 | *(no rule)* | anything else | all |
 
@@ -119,11 +120,12 @@ runs checks outside its own directory:
 | `changes` | Classifies the changed files, writes the plan to the job summary |
 | `architecture` | `task check:architecture`: file-size ratchet, frontend imports, public surface and unused .NET dependencies, duplicates, image pins |
 | `docs` | Relative Markdown links resolve to tracked files (`scripts/ci/docs.ts`) |
-| `workflows` | `task test:ci`: actionlint, plus tests of the change detection, the status decision and the workflow wiring |
+| `workflows` | `task test:ci`: actionlint, the zizmor security audit of the workflows (`.github/zizmor.yml`; its online audits use the job's read-only token), plus tests of the change detection, the status decision and the workflow wiring |
 | `dotnet` | Locked restore with NuGet audit, Release build with warnings as errors, `dotnet format`, architecture, host and PostgreSQL integration and security tests with code coverage (`coverage-dotnet` artifact, see [Code coverage](#code-coverage)) |
 | `web` | Oxfmt, ESLint, `tsc`, unit tests with code coverage (`coverage-web` artifact), production SSR build, bundle budget, SSR smoke test (`web.yml`) |
 | `contracts` | Buf lint and build, `buf generate`, and no drift in `packages/api-client/src/gen` |
-| `supply-chain` | NuGet packages with known vulnerabilities, direct and transitive (`bun scripts/ci/nuget-audit.ts`, `task verify:deps`); also weekly |
+| `supply-chain` | Known vulnerabilities in the NuGet packages, direct and transitive (`bun scripts/ci/nuget-audit.ts`), and in every lock file, the Bun ones included (OSV-Scanner, which sends package names and versions to osv.dev, never source code); `task verify:deps`; also weekly |
+| `codeql` | `codeql.yml`: CodeQL's default security queries for C#, JavaScript and TypeScript, and GitHub Actions, from the sources (no build). Results go to code scanning; the job fails on high and critical findings (security severity 7.0 or more, `scripts/ci/codeql-gate.ts`) |
 | `keycloak-theme` | Theme lint and tests |
 | `images` | `images.yml`: builds the backend, web and Keycloak images of this commit once, in parallel, with the release's build (Buildx reading the release's `gha` layer cache for the web and Keycloak images, never writing it; the backend image is built without a layer cache, as in the release, because the cache cost more than it saved ([audit, F-02](../audits/ci-cd-performance-findings.md)); the Keycloak image builds the theme JAR). Each image is exported to a tar archive, not loaded, and passed on as a one-day workflow artifact; nothing is pushed |
 | `image-scan` | `image-scan.yml`: loads each image and scans it with Grype (fixable high and critical; critical only for Keycloak, as in the release) and writes its SPDX SBOM as an artifact. It runs beside `web-e2e`, not before it |

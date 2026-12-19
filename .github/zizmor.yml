@@ -1,0 +1,6 @@
+# zizmor (task test:ci, CI job workflows): security audit of the GitHub Actions workflows.
+rules:
+  # Local reusable workflows stay `./.github/workflows/...`: actionlint 1.7.12 rejects the `$/` form this audit
+  # suggests, and `./` already runs the caller's own commit.
+  self-repository:
+    disable: true

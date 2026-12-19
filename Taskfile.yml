@@ -150,9 +150,11 @@ tasks:
       - task: test
 
   verify:deps:
-    desc: Known vulnerabilities in the NuGet packages, direct and transitive (the build also fails on them through NuGet audit). Container images are scanned with Grype in CI
+    desc: Known vulnerabilities in the NuGet packages, direct and transitive (the build also fails on them through NuGet audit), and in every lock file, Bun included (OSV-Scanner). Container images are scanned with Grype in CI
     cmds:
       - bun scripts/ci/nuget-audit.ts
+      # Sends package names and versions to osv.dev, never source code.
+      - osv-scanner scan source --recursive .
 
   verify:contracts:
     desc: Buf lint and build, then check that generated clients are current
@@ -289,9 +291,10 @@ tasks:
       - bun scripts/ci/changes.ts {{.CLI_ARGS}}
 
   test:ci:
-    desc: Lint the workflows (actionlint) and the CI step scripts (ShellCheck), and test the CI change detection and status decisions
+    desc: Lint the workflows (actionlint), audit their security (zizmor; online audits with GH_TOKEN), lint the CI step scripts (ShellCheck), and test the CI change detection and status decisions
     cmds:
       - actionlint
+      - zizmor --format plain .github/workflows
       - shellcheck scripts/ci/*.sh
       - bun test scripts/ci
 

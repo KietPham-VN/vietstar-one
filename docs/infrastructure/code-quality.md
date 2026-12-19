@@ -1,4 +1,4 @@
-# Code quality analyzers
+# Code quality analyzers and security scanning
 
 The editor and the build report the same findings. SonarQube for IDE shows SonarQube's rules in the editor. The same rules run in every build and every lint, so a finding the editor shows fails CI too: nobody, person or agent, can let one pass unnoticed. A rule that is only in the editor is invisible to the build, CI and agents, so a rule worth keeping belongs in the build configuration.
 
@@ -20,6 +20,26 @@ The editor and the build report the same findings. SonarQube for IDE shows Sonar
 - Lint runs with `--max-warnings=0`.
 - `typecheck` compiles into the git-ignored `out-tsc` folder instead of `--noEmit`. TypeScript reports some configuration errors only when it emits; one example is TS5011, a missing `rootDir` next to `outDir`.
 
+## Security scanning
+
+Three scanners cover what the analyzers above do not. Each runs locally and in CI, and each fails the build on a finding:
+
+| Scanner | What it finds | Where it runs | Fails on |
+|---|---|---|---|
+| CodeQL | Data-flow vulnerabilities: user input reaching SQL, file paths, redirects, HTML or commands, in C#, JavaScript and TypeScript, and in the GitHub Actions workflows | CI job `codeql` (`.github/workflows/codeql.yml`, configuration `.github/codeql/codeql-config.yml`); results in the repository's code scanning and as pull request annotations | security severity 7.0 or more (high, critical), `scripts/ci/codeql-gate.ts` |
+| OSV-Scanner | Known vulnerabilities in every lock file: `bun.lock`, the theme's `bun.lock` and the NuGet `packages.lock.json` files. Grype covers what is inside the images | `task verify:deps`, CI job `supply-chain`, also weekly | any known vulnerability |
+| zizmor | Workflow weaknesses: script injection through `${{ }}`, broad token permissions, credentials persisted by checkout, unpinned or known-vulnerable actions, dangerous triggers | `task test:ci`, CI job `workflows` (configuration `.github/zizmor.yml`) | any finding |
+
+What leaves the machine:
+- OSV-Scanner sends package names and versions to osv.dev, never source code.
+- zizmor's online audits query the GitHub API about the actions the workflows use.
+- CodeQL runs on GitHub's runners and uploads its results to this repository's code scanning.
+
+Choices:
+- Snyk is not used. Its dependency scan repeats NuGet audit, OSV-Scanner, Grype and Dependabot, and it needs an external account and token.
+- Local reusable workflows keep the `./.github/workflows/...` form: actionlint rejects the `$/` form zizmor's `self-repository` audit suggests, so that audit is off.
+- The release workflow's `workflow_run` trigger is reviewed and annotated in place: it accepts only a successful push run on main and builds that commit, never pull-request code.
+
 ## When a rule fires
 
 1. Fix the code without changing behaviour. A method above the complexity threshold is split into named steps. The usual moves are a row reader, a validation step or a retry loop.
@@ -27,4 +47,7 @@ The editor and the build report the same findings. SonarQube for IDE shows Sonar
 3. When a finding is a false positive, suppress that one place with a reason:
    - C#: `#pragma warning disable Sxxxx // reason` and `restore`, or `[SuppressMessage(..., Justification = "...")]`;
    - TypeScript: `// eslint-disable-next-line sonarjs/<rule> -- reason`.
+   - CodeQL: dismiss a false positive in code scanning with a reason, or exclude its query in `.github/codeql/codeql-config.yml` with a reason;
+   - zizmor: `# zizmor: ignore[<audit>]` on that line, with the reason in a comment above;
+   - OSV-Scanner: upgrade the package; an advisory that does not apply goes in an `osv-scanner.toml` `[[IgnoredVulns]]` entry with a reason and an `ignoreUntil` date.
    Never suppress a rule for a whole project to make a change pass. Turning a rule off belongs in `.editorconfig` or `eslint.config.js` with its reason, in a reviewed change.
