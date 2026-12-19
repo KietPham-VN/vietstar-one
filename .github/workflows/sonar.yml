@@ -85,15 +85,21 @@ jobs:
       - name: Analysis and quality gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          DOTNET_RESULT: ${{ inputs.dotnet }}
+          WEB_RESULT: ${{ inputs.web }}
           EXCLUSIONS: packages/api-client/src/gen/**,**/*.Designer.cs,**/*ModelSnapshot.cs,artifacts/**,**/coverage/**
           COVERAGE_EXCLUSIONS: tests/**,apps/keycloak-theme/**,apps/web/*,apps/web/e2e/**,apps/web/scripts/**,apps/web/src/**/*.spec.ts,apps/web/src/testing/**,packages/**,scripts/**,infra/**
         run: |
           SONARQUBE_SCANNER_PARAMS=$(jq -cn --arg token "$SONAR_TOKEN" '{"sonar.token": $token}')
           export SONARQUBE_SCANNER_PARAMS
           dotnet tool restore
-          reports=(artifacts/coverage/dotnet/projects/*.cobertura.xml apps/web/coverage/web/cobertura-coverage.xml)
+          # A coverage job that succeeded must have left its report: a missing one fails here, not silently.
           found=()
-          for report in "${reports[@]}"; do [ -f "$report" ] && found+=("$report"); done
+          if [ "$DOTNET_RESULT" = success ]; then found+=(artifacts/coverage/dotnet/projects/*.cobertura.xml); fi
+          if [ "$WEB_RESULT" = success ]; then found+=(apps/web/coverage/web/cobertura-coverage.xml); fi
+          for report in "${found[@]}"; do
+            [ -f "$report" ] || { echo "::error::Coverage report $report is missing." && exit 1; }
+          done
           coverage=()
           if [ ${#found[@]} -gt 0 ]; then
             dotnet tool run reportgenerator "-reports:$(IFS=';'; echo "${found[*]}")" -targetdir:artifacts/coverage/sonar -reporttypes:SonarQube

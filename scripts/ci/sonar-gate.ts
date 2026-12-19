@@ -96,7 +96,8 @@ if (import.meta.main) {
   const linesToCover = measure(list, 'new_lines_to_cover') ?? 0
   const verdict = evaluate(
     {
-      coverage: linesToCover === 0 ? null : measure(list, 'new_coverage'),
+      // A measured coverage always counts; only new code without one has nothing to cover.
+      coverage: measure(list, 'new_coverage'),
       linesToCover,
       duplication: measure(list, 'new_duplicated_lines_density') ?? 0,
       issues: issues.paging?.total ?? issues.total,
