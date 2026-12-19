@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/operations/v1/branches.proto.
  */
 export const file_vietstar_operations_v1_branches: GenFile = /*@__PURE__*/
-  fileDesc("CiV2aWV0c3Rhci9vcGVyYXRpb25zL3YxL2JyYW5jaGVzLnByb3RvEhZ2aWV0c3Rhci5vcGVyYXRpb25zLnYxInUKBkJyYW5jaBIKCgJpZBgBIAEoCRIMCgRjb2RlGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHYWRkcmVzcxgEIAEoCRIRCgl0aW1lX3pvbmUYBSABKAkSDgoGYWN0aXZlGAYgASgIEg8KB3ZlcnNpb24YByABKAMiWwoTQ3JlYXRlQnJhbmNoUmVxdWVzdBIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHYWRkcmVzcxgDIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiRgoUQ3JlYXRlQnJhbmNoUmVzcG9uc2USLgoGYnJhbmNoGAEgASgLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2giFQoTTGlzdEJyYW5jaGVzUmVxdWVzdCJIChRMaXN0QnJhbmNoZXNSZXNwb25zZRIwCghicmFuY2hlcxgBIAMoCzIeLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoMuUBCg1CcmFuY2hTZXJ2aWNlEmkKDENyZWF0ZUJyYW5jaBIrLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlQnJhbmNoUmVxdWVzdBosLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlQnJhbmNoUmVzcG9uc2USaQoMTGlzdEJyYW5jaGVzEisudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0QnJhbmNoZXNSZXF1ZXN0GiwudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0QnJhbmNoZXNSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("CiV2aWV0c3Rhci9vcGVyYXRpb25zL3YxL2JyYW5jaGVzLnByb3RvEhZ2aWV0c3Rhci5vcGVyYXRpb25zLnYxInUKBkJyYW5jaBIKCgJpZBgBIAEoCRIMCgRjb2RlGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHYWRkcmVzcxgEIAEoCRIRCgl0aW1lX3pvbmUYBSABKAkSDgoGYWN0aXZlGAYgASgIEg8KB3ZlcnNpb24YByABKAMiWwoTQ3JlYXRlQnJhbmNoUmVxdWVzdBIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHYWRkcmVzcxgDIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiRgoUQ3JlYXRlQnJhbmNoUmVzcG9uc2USLgoGYnJhbmNoGAEgASgLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2giFQoTTGlzdEJyYW5jaGVzUmVxdWVzdCJIChRMaXN0QnJhbmNoZXNSZXNwb25zZRIwCghicmFuY2hlcxgBIAMoCzIeLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoInoKE1VwZGF0ZUJyYW5jaFJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHYWRkcmVzcxgDIAEoCRIYChBleHBlY3RlZF92ZXJzaW9uGAQgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgFIAEoCSJGChRVcGRhdGVCcmFuY2hSZXNwb25zZRIuCgZicmFuY2gYASABKAsyHi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaCJfChdEZWFjdGl2YXRlQnJhbmNoUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSGAoQZXhwZWN0ZWRfdmVyc2lvbhgCIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiSgoYRGVhY3RpdmF0ZUJyYW5jaFJlc3BvbnNlEi4KBmJyYW5jaBgBIAEoCzIeLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoIl8KF1JlYWN0aXZhdGVCcmFuY2hSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRIYChBleHBlY3RlZF92ZXJzaW9uGAIgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgDIAEoCSJKChhSZWFjdGl2YXRlQnJhbmNoUmVzcG9uc2USLgoGYnJhbmNoGAEgASgLMh4udmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2giLQoYR2V0QnJhbmNoQWN0aXZpdHlSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCSJKChlHZXRCcmFuY2hBY3Rpdml0eVJlc3BvbnNlEhIKCm9wZW5fc2hpZnQYASABKAgSGQoRdW5maW5pc2hlZF9vcmRlcnMYAiABKAUyuAUKDUJyYW5jaFNlcnZpY2USaQoMQ3JlYXRlQnJhbmNoEisudmlldHN0YXIub3BlcmF0aW9ucy52MS5DcmVhdGVCcmFuY2hSZXF1ZXN0GiwudmlldHN0YXIub3BlcmF0aW9ucy52MS5DcmVhdGVCcmFuY2hSZXNwb25zZRJpCgxMaXN0QnJhbmNoZXMSKy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RCcmFuY2hlc1JlcXVlc3QaLC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RCcmFuY2hlc1Jlc3BvbnNlEmkKDFVwZGF0ZUJyYW5jaBIrLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVXBkYXRlQnJhbmNoUmVxdWVzdBosLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVXBkYXRlQnJhbmNoUmVzcG9uc2USdQoQRGVhY3RpdmF0ZUJyYW5jaBIvLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuRGVhY3RpdmF0ZUJyYW5jaFJlcXVlc3QaMC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkRlYWN0aXZhdGVCcmFuY2hSZXNwb25zZRJ1ChBSZWFjdGl2YXRlQnJhbmNoEi8udmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWFjdGl2YXRlQnJhbmNoUmVxdWVzdBowLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUmVhY3RpdmF0ZUJyYW5jaFJlc3BvbnNlEngKEUdldEJyYW5jaEFjdGl2aXR5EjAudmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRCcmFuY2hBY3Rpdml0eVJlcXVlc3QaMS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaEFjdGl2aXR5UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * A branch of the coffee chain. Every operations record belongs to one.
@@ -145,7 +145,192 @@ export const ListBranchesResponseSchema: GenMessage<ListBranchesResponse> = /*@_
   messageDesc(file_vietstar_operations_v1_branches, 4);
 
 /**
- * Company branches. Needs operations.branches.read or operations.branches.manage at Global scope.
+ * @generated from message vietstar.operations.v1.UpdateBranchRequest
+ */
+export type UpdateBranchRequest = Message<"vietstar.operations.v1.UpdateBranchRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string address = 3;
+   */
+  address: string;
+
+  /**
+   * @generated from field: int64 expected_version = 4;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 5;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateBranchRequest.
+ * Use `create(UpdateBranchRequestSchema)` to create a new message.
+ */
+export const UpdateBranchRequestSchema: GenMessage<UpdateBranchRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 5);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateBranchResponse
+ */
+export type UpdateBranchResponse = Message<"vietstar.operations.v1.UpdateBranchResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Branch branch = 1;
+   */
+  branch?: Branch | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateBranchResponse.
+ * Use `create(UpdateBranchResponseSchema)` to create a new message.
+ */
+export const UpdateBranchResponseSchema: GenMessage<UpdateBranchResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 6);
+
+/**
+ * @generated from message vietstar.operations.v1.DeactivateBranchRequest
+ */
+export type DeactivateBranchRequest = Message<"vietstar.operations.v1.DeactivateBranchRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: int64 expected_version = 2;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.DeactivateBranchRequest.
+ * Use `create(DeactivateBranchRequestSchema)` to create a new message.
+ */
+export const DeactivateBranchRequestSchema: GenMessage<DeactivateBranchRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 7);
+
+/**
+ * @generated from message vietstar.operations.v1.DeactivateBranchResponse
+ */
+export type DeactivateBranchResponse = Message<"vietstar.operations.v1.DeactivateBranchResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Branch branch = 1;
+   */
+  branch?: Branch | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.DeactivateBranchResponse.
+ * Use `create(DeactivateBranchResponseSchema)` to create a new message.
+ */
+export const DeactivateBranchResponseSchema: GenMessage<DeactivateBranchResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 8);
+
+/**
+ * @generated from message vietstar.operations.v1.ReactivateBranchRequest
+ */
+export type ReactivateBranchRequest = Message<"vietstar.operations.v1.ReactivateBranchRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: int64 expected_version = 2;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ReactivateBranchRequest.
+ * Use `create(ReactivateBranchRequestSchema)` to create a new message.
+ */
+export const ReactivateBranchRequestSchema: GenMessage<ReactivateBranchRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 9);
+
+/**
+ * @generated from message vietstar.operations.v1.ReactivateBranchResponse
+ */
+export type ReactivateBranchResponse = Message<"vietstar.operations.v1.ReactivateBranchResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Branch branch = 1;
+   */
+  branch?: Branch | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ReactivateBranchResponse.
+ * Use `create(ReactivateBranchResponseSchema)` to create a new message.
+ */
+export const ReactivateBranchResponseSchema: GenMessage<ReactivateBranchResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 10);
+
+/**
+ * @generated from message vietstar.operations.v1.GetBranchActivityRequest
+ */
+export type GetBranchActivityRequest = Message<"vietstar.operations.v1.GetBranchActivityRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetBranchActivityRequest.
+ * Use `create(GetBranchActivityRequestSchema)` to create a new message.
+ */
+export const GetBranchActivityRequestSchema: GenMessage<GetBranchActivityRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 11);
+
+/**
+ * @generated from message vietstar.operations.v1.GetBranchActivityResponse
+ */
+export type GetBranchActivityResponse = Message<"vietstar.operations.v1.GetBranchActivityResponse"> & {
+  /**
+   * @generated from field: bool open_shift = 1;
+   */
+  openShift: boolean;
+
+  /**
+   * Orders with lines that are unpaid or have a line not served.
+   *
+   * @generated from field: int32 unfinished_orders = 2;
+   */
+  unfinishedOrders: number;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetBranchActivityResponse.
+ * Use `create(GetBranchActivityResponseSchema)` to create a new message.
+ */
+export const GetBranchActivityResponseSchema: GenMessage<GetBranchActivityResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_branches, 12);
+
+/**
+ * Company branches. Creating, editing, deactivating and reactivating need operations.branches.manage at Global
+ * scope. ListBranches returns the branches where the caller holds operations.branches.read: every branch for a Global
+ * holder. A deactivated branch keeps its data readable and accepts no new work (FAILED_PRECONDITION).
  *
  * @generated from service vietstar.operations.v1.BranchService
  */
@@ -165,6 +350,44 @@ export const BranchService: GenService<{
     methodKind: "unary";
     input: typeof ListBranchesRequestSchema;
     output: typeof ListBranchesResponseSchema;
+  },
+  /**
+   * Changes the name and address from the version the caller read (ABORTED when another change came first).
+   *
+   * @generated from rpc vietstar.operations.v1.BranchService.UpdateBranch
+   */
+  updateBranch: {
+    methodKind: "unary";
+    input: typeof UpdateBranchRequestSchema;
+    output: typeof UpdateBranchResponseSchema;
+  },
+  /**
+   * FAILED_PRECONDITION while the branch has an open shift or an order with lines that is unpaid or not served.
+   *
+   * @generated from rpc vietstar.operations.v1.BranchService.DeactivateBranch
+   */
+  deactivateBranch: {
+    methodKind: "unary";
+    input: typeof DeactivateBranchRequestSchema;
+    output: typeof DeactivateBranchResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.BranchService.ReactivateBranch
+   */
+  reactivateBranch: {
+    methodKind: "unary";
+    input: typeof ReactivateBranchRequestSchema;
+    output: typeof ReactivateBranchResponseSchema;
+  },
+  /**
+   * What would keep the branch from being deactivated.
+   *
+   * @generated from rpc vietstar.operations.v1.BranchService.GetBranchActivity
+   */
+  getBranchActivity: {
+    methodKind: "unary";
+    input: typeof GetBranchActivityRequestSchema;
+    output: typeof GetBranchActivityResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_vietstar_operations_v1_branches, 0);

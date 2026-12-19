@@ -1,5 +1,6 @@
 using System.Globalization;
 using Vietstar.Operations;
+using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches;
 using Vietstar.Operations.Inventory;
 using Vietstar.Operations.Menu;
@@ -19,6 +20,23 @@ namespace Vietstar.Transport.Grpc.Operations;
 internal static class OperationsMapping
 {
     public static Guid Id(string value) => Conversions.Uuid(value);
+
+    public static V1.OperationalAuditRecord AuditRecord(OperationalAuditView record) => new()
+    {
+        Id = record.Id.ToString(),
+        OccurredAt = Conversions.ToTimestamp(record.OccurredAt),
+        Action = record.Action,
+        ResourceType = record.ResourceType,
+        ResourceId = record.ResourceId.ToString(),
+        BranchId = record.BranchId?.ToString() ?? string.Empty,
+        ActorId = record.ActorId?.ToString() ?? string.Empty,
+        ActorName = record.ActorName ?? string.Empty,
+        Outcome = record.Outcome,
+        ReasonCode = record.ReasonCode ?? string.Empty,
+        Note = record.Note ?? string.Empty,
+        DetailJson = record.Detail ?? string.Empty,
+        CorrelationId = record.CorrelationId.ToString(),
+    };
 
     public static DateOnly Date(string value) =>
         DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : throw GrpcErrors.Invalid();
