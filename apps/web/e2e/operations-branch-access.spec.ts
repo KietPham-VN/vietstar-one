@@ -98,7 +98,11 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   // Removing the assignment ends the access on the employee's next request.
   await page.goto(`/admin/users/${user.id}`)
   await page.getByRole('tab', { name: 'Vai trò & quyền trực tiếp' }).click()
-  await page.getByRole('row').filter({ has: page.getByRole('link', { name: roleName }) }).getByRole('button', { name: 'Gỡ' }).click()
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: roleName }) })
+    .getByRole('button', { name: 'Gỡ' })
+    .click()
   const confirm = page.getByRole('alertdialog')
   await confirm.getByRole('button', { name: 'Gỡ' }).click()
   await expect(confirm).toHaveCount(0)
