@@ -5,6 +5,8 @@ import { filter } from 'rxjs'
 import { LucideMenu, LucideX } from '@lucide/angular'
 import { SiteFooter } from './site-footer'
 import { STAFF_HOME } from '../../core/routing/public-paths'
+import { AuthFlow, signInUrl } from '../../core/session/auth-flow'
+import { CurrentUser } from '../../core/session/current-user'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { SiteContact } from './site-data'
 
@@ -14,15 +16,25 @@ const NAV = [
   { to: '/contact', label: 'Liên hệ', exact: false },
 ] as const
 
+/** A click the browser should handle itself: another button, or a modifier that opens a new tab or window. */
+function opensElsewhere(event: MouseEvent): boolean {
+  return event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+}
+
 /**
  * Public website top bar: brand, navigation and the sign-in link. One row from 1024 px; below, a panel the menu button
  * opens. Below 640 px the sign-in link moves into that panel.
+ *
+ * The sign-in link leaves straight for Keycloak (`AuthFlow.signIn`) instead of passing through the staff guard and the
+ * `/login` interstitial; its `href` is the same address, so it also works before hydration and in a new tab. A tab that
+ * already holds the signed-in user goes to the staff area without leaving. The staff guard and the server still check
+ * the session on arrival.
  */
 @Component({
   selector: 'vs-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RouterLinkActive, LucideMenu, LucideX],
-  host: { class: 'block', '(keydown.escape)': 'closeMenu(true)' },
+  host: { class: 'block', '(keydown.escape)': 'closeMenu(true)', '(window:pageshow)': 'leaving = false' },
   styles: `
     .site-header {
       --header-text: var(--on-primary);
@@ -72,7 +84,7 @@ const NAV = [
           />
         </a>
         <div class="ml-auto flex h-site-bar shrink-0 items-center gap-1 lg:order-last lg:ml-0 lg:justify-self-end lg:gap-3">
-          <a [routerLink]="staffHome" class="site-sign-in vs-button vs-button-secondary max-sm:hidden">Đăng nhập</a>
+          <a [href]="signInHref" (click)="signIn($event)" class="site-sign-in vs-button vs-button-secondary max-sm:hidden">Đăng nhập</a>
           <button
             #toggle
             type="button"
@@ -115,8 +127,8 @@ const NAV = [
           </nav>
           <!-- Phones keep the bar to the brand and the menu button; staff sign in from the panel. -->
           <a
-            [routerLink]="staffHome"
-            (click)="closeMenu(false)"
+            [href]="signInHref"
+            (click)="closeMenu(false); signIn($event)"
             class="site-nav-link mt-2 flex h-control items-center rounded-sm border-t border-on-primary/20 px-3 text-label-lg focus-visible:outline-2 focus-visible:-outline-offset-2 sm:hidden"
             >Đăng nhập</a
           >
@@ -127,9 +139,26 @@ const NAV = [
 })
 export class SiteHeader {
   protected readonly nav = NAV
-  protected readonly staffHome = STAFF_HOME
+  protected readonly signInHref = signInUrl(STAFF_HOME)
   protected readonly open = signal(false)
   private readonly toggle = viewChild.required<ElementRef<HTMLButtonElement>>('toggle')
+  private readonly auth = inject(AuthFlow)
+  private readonly currentUser = inject(CurrentUser)
+  private readonly router = inject(Router)
+  /** Set once this page started leaving for Keycloak, so repeated clicks do not start more sign-ins; a page restored from the back-forward cache clears it. */
+  protected leaving = false
+
+  protected signIn(event: MouseEvent): void {
+    if (opensElsewhere(event)) return
+    event.preventDefault()
+    if (this.currentUser.value()) {
+      void this.router.navigateByUrl(STAFF_HOME)
+      return
+    }
+    if (this.leaving) return
+    this.leaving = true
+    this.auth.signIn(STAFF_HOME)
+  }
 
   protected closeMenu(returnFocus: boolean): void {
     if (!this.open()) return

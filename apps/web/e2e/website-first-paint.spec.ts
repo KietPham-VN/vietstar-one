@@ -62,7 +62,7 @@ function measureFrame(page: Page) {
     const main = root.querySelector('main')
     const mainBox = box(main)
     const theme = header?.querySelector('select') ?? null
-    const staff = header?.querySelector('a[href="/dashboard"]') ?? null
+    const staff = header?.querySelector('a.site-sign-in') ?? null
     const menu = header?.querySelector('button[aria-label="Menu điều hướng"]') ?? null
     return {
       pageBackground: getComputedStyle(frame).backgroundColor,
@@ -75,7 +75,12 @@ function measureFrame(page: Page) {
         colors: `${getComputedStyle(theme).color} on ${getComputedStyle(theme).backgroundColor}, border ${getComputedStyle(theme).borderColor}`,
         chevron: `${getComputedStyle(theme).backgroundImage} at ${getComputedStyle(theme).backgroundPosition}, ${getComputedStyle(theme).backgroundSize}`,
       },
-      staff: staff && { box: box(staff), text: (staff as HTMLElement).innerText.trim(), color: getComputedStyle(staff).color },
+      staff: staff && {
+        href: staff.getAttribute('href'),
+        box: box(staff),
+        text: (staff as HTMLElement).innerText.trim(),
+        color: getComputedStyle(staff).color,
+      },
       menu: menu && { box: box(menu), color: getComputedStyle(menu).color },
       links: [...(nav?.querySelectorAll('a') ?? [])].map((link) => ({
         text: link.textContent.trim(),
@@ -125,6 +130,7 @@ test.describe('website first paint', { tag: '@website' }, () => {
           expect(server.links.find((link) => link.current === 'page')?.text, `${path} marks its section`).toBe(section)
           expect(application.theme, 'the fixed-light header has no theme selector').toBeNull()
           expect(server.theme, 'the server document has no theme selector').toBeNull()
+          expect(server.staff?.href, 'sign-in leaves for Keycloak even before hydration').toBe('/api/auth/login?returnUrl=%2Fdashboard')
           expect(server, `${path}: the server document's frame matches the application's`).toEqual(application)
         }
       })

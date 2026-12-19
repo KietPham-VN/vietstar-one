@@ -51,3 +51,27 @@ test('admin signs in with an HttpOnly session cookie and signs out cleanly', asy
   await page.goto('/admin/users')
   await expectKeycloakSignIn(page)
 })
+
+test("the website's sign-in link goes straight to Keycloak and back to the dashboard", async ({ page }) => {
+  const admin = adminCredentials()
+  const visited: string[] = []
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) visited.push(new URL(frame.url()).pathname)
+  })
+  let sessionChecks = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/GetCurrentUser')) sessionChecks++
+  })
+
+  await page.goto('/')
+  await expect(page.locator('vs-root[ngh]'), 'the website has hydrated').toHaveCount(0)
+  sessionChecks = 0
+  await page.locator('a.site-sign-in').click()
+  await expectKeycloakSignIn(page)
+  expect(visited, 'no /login interstitial on the way').not.toContain('/login')
+  expect(sessionChecks, 'no session check before leaving').toBe(0)
+
+  await signIn(page, admin.identifier, admin.password, { from: 'current' })
+  await expectDashboard(page)
+  await logout(page)
+})
