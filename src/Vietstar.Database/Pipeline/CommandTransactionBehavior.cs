@@ -54,7 +54,8 @@ public sealed partial class CommandTransactionBehavior<TMessage, TResponse>(
                 }
                 if (logger.IsEnabled(LogLevel.Debug))
                 {
-                    LogRejected(logger, TMessage.Name, (error as VietstarException)?.Code.Wire() ?? error.GetType().Name);
+                    var reason = (error as VietstarException)?.Code.Wire() ?? error.GetType().Name;
+                    LogRejected(logger, TMessage.Name, reason);
                 }
                 throw Translate(error);
             }

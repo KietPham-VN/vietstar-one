@@ -71,8 +71,8 @@ public sealed class FailureTests : OutboxTestBase
         Assert.Equal(0, (await worker.RunOnceAsync(Ct)).Claimed);
 
         var dead = await OutboxOperations.DeadLettersAsync(Host.Source, 10, Ct);
-        Assert.Single(dead);
-        Assert.Equal((1L, "handler_permanent"), (dead[0].AggregateVersion, dead[0].LastFailure));
+        var letter = Assert.Single(dead);
+        Assert.Equal((1L, "handler_permanent"), (letter.AggregateVersion, letter.LastFailure));
         var blocked = await Host.EventIdAsync(id, 2);
         await AssertNotDeadAsync(OutboxOperations.ReplayDeadAsync(Host.Source, blocked, "operator check", Ct));
         await AssertReasonRefusedAsync(OutboxOperations.ReplayDeadAsync(Host.Source, dead[0].EventId, "  ", Ct));

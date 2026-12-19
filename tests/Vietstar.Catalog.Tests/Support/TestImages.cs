@@ -44,7 +44,7 @@ public static class TestImages
     /// </summary>
     public static byte[] PhotoPng(int width, int height)
     {
-        uint seed = 2463534242;
+        var seed = 2463534242u;
         return Encode(width, height, alpha: false, (row, y) =>
         {
             for (var x = 0; x < width; x++)

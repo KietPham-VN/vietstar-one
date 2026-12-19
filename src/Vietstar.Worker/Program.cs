@@ -56,10 +56,10 @@ try
             }
             if (registration.Outcome == RegistrationOutcome.Registered)
             {
-                logger.LogInformation("outbox subscriber registry recorded");
+                WorkerLog.RegistryRecorded(logger);
             }
             await host.RunAsync().ConfigureAwait(false);
-            logger.LogInformation("outbox worker stopped");
+            WorkerLog.Stopped(logger);
             return 0;
         case WorkerMode.Status:
             var counts = await OutboxOperations.StatusAsync(source, CancellationToken.None).ConfigureAwait(false);
@@ -77,17 +77,17 @@ try
             return 0;
         case WorkerMode.Replay:
             await OutboxOperations.ReplayDeadAsync(source, command.EventId, command.Reason, CancellationToken.None).ConfigureAwait(false);
-            logger.LogWarning("dead outbox event {EventId} returned to the queue by an operator", command.EventId);
+            WorkerLog.Replayed(logger, command.EventId);
             Console.WriteLine($"replayed {command.EventId}");
             return 0;
         case WorkerMode.Skip:
             await OutboxOperations.SkipDeadAsync(source, command.EventId, command.Reason, CancellationToken.None).ConfigureAwait(false);
-            logger.LogWarning("dead outbox event {EventId} skipped by an operator", command.EventId);
+            WorkerLog.Skipped(logger, command.EventId);
             Console.WriteLine($"skipped {command.EventId}; subscribers that had not processed it never will");
             return 0;
         case WorkerMode.AdoptRegistry:
             var generation = await worker.AdoptRegistryAsync(CancellationToken.None).ConfigureAwait(false);
-            logger.LogWarning("outbox subscriber registry adopted by an operator (generation {Generation})", generation);
+            WorkerLog.RegistryAdopted(logger, generation);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"registry generation {generation} is now in force"));
             return 0;
         default:
@@ -102,7 +102,7 @@ catch (RecoveryRefusedException refused)
 catch (Exception error) when (DatabaseErrors.IsDatabaseFailure(error))
 {
 #pragma warning disable S6667 // Only the SQLSTATE is logged: the exception can carry connection details.
-    logger.LogError("outbox database check failed (sqlstate {SqlState})", DatabaseErrors.Postgres(error)?.SqlState);
+    WorkerLog.DatabaseCheckFailed(logger, DatabaseErrors.Postgres(error)?.SqlState);
 #pragma warning restore S6667
     await Console.Error.WriteLineAsync("outbox database unavailable; check the local database and migrations").ConfigureAwait(false);
     return 1;

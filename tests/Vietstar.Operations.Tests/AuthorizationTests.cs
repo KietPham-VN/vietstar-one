@@ -92,7 +92,7 @@ public sealed class AuthorizationTests
         // The branch registry refuses these codes at a branch; that is right only while no branch request needs them.
         await using var h = await OperationsHost.StartAsync();
         var cases = Cases(await FixtureAsync(h), h.Clock.UtcNow);
-        Assert.All(cases.Where(c => OperationsPermissions.CompanyOnly.Contains(c.Permission)), c => Assert.IsAssignableFrom<ICompanyRequest>(c.Request));
+        Assert.All(cases.Where(c => OperationsPermissions.CompanyOnly.Contains(c.Permission)), c => Assert.IsType<ICompanyRequest>(c.Request, exactMatch: false));
         Assert.All(cases.Where(c => c.Request is not ICompanyRequest), c => Assert.True(OperationsPermissions.Branchable(c.Permission), c.Permission));
     }
 

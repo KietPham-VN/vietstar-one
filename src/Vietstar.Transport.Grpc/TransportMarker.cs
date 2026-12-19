@@ -70,8 +70,8 @@ internal static class GrpcReplies
         var contentType = context.Request.ContentType;
         response.ContentType = contentType is not null && contentType.StartsWith("application/grpc", StringComparison.Ordinal)
             ? contentType : "application/grpc";
-        response.Headers["grpc-status"] = ((int)code).ToString(global::System.Globalization.CultureInfo.InvariantCulture);
-        response.Headers["grpc-message"] = Uri.EscapeDataString(message);
+        response.Headers.GrpcStatus = ((int)code).ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+        response.Headers.GrpcMessage = Uri.EscapeDataString(message);
         if (errorCode is not null)
         {
             response.Headers["vietstar-error-code"] = errorCode;

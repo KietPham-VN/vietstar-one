@@ -50,7 +50,10 @@ public static class PostgresUrl
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         if (!url.StartsWith("postgres://", StringComparison.Ordinal) && !url.StartsWith("postgresql://", StringComparison.Ordinal))
         {
+            // IDE0028 offers [with(url)]: the constructor parses a connection string, which the collection expression hides.
+#pragma warning disable IDE0028
             return new NpgsqlConnectionStringBuilder(url);
+#pragma warning restore IDE0028
         }
         var uri = new Uri(url);
         var builder = new NpgsqlConnectionStringBuilder

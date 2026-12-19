@@ -238,9 +238,9 @@ public sealed partial class OidcTests
         var forged = parts[0] + "." + parts[1] + "." + parts[2][..^4] + "AAAA";
         foreach (var content in new HttpContent[]
         {
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["logout_token"] = forged }),
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["logout_token"] = "not-a-jwt" }),
-            new FormUrlEncodedContent(new Dictionary<string, string>()),
+            new FormUrlEncodedContent([new("logout_token", forged)]),
+            new FormUrlEncodedContent([new("logout_token", "not-a-jwt")]),
+            new FormUrlEncodedContent([]),
             new StringContent(token),
         })
         {
