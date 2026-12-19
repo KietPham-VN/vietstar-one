@@ -1,4 +1,4 @@
-# Code quality analyzers and security scanning
+# Code quality analyzers, SonarQube Cloud and security scanning
 
 The editor and the build report the same findings. SonarQube for IDE shows SonarQube's rules in the editor. The same rules run in every build and every lint, so a finding the editor shows fails CI too: nobody, person or agent, can let one pass unnoticed. A rule that is only in the editor is invisible to the build, CI and agents, so a rule worth keeping belongs in the build configuration.
 
@@ -40,6 +40,31 @@ Choices:
 - Local reusable workflows keep the `./.github/workflows/...` form: actionlint rejects the `$/` form zizmor's `self-repository` audit suggests, so that audit is off.
 - The release workflow's `workflow_run` trigger is reviewed and annotated in place: it accepts only a successful push run on main and builds that commit, never pull-request code.
 
+## SonarQube Cloud
+
+The `sonar` CI job (`.github/workflows/sonar.yml`) analyses the repository in SonarQube Cloud and enforces the coverage of new code.
+
+- **Scanner.** The SonarScanner for .NET, pinned as a local tool in `.config/dotnet-tools.json`, because the generic scanner cannot analyse C#. It builds `Vietstar.slnx` between `begin` and `end`. For that build only, it replaces the `SonarAnalyzer.CSharp` package with the server's analyzer and turns warnings as errors off; the `dotnet` job still builds with them. It analyses the TypeScript, workflows, Dockerfiles and Terraform beside the C#. Generated code (`packages/api-client/src/gen`, EF Core designer files and model snapshot) is excluded.
+- **Coverage.** The job downloads the Cobertura reports of the `dotnet` and `web` jobs that ran and converts them with ReportGenerator into SonarQube's generic coverage format. It measures what those jobs measure ([Code coverage](ci-pipeline.md#code-coverage)): the C# under `src/` and `apps/web/src` without specs and test support. Everything else (tests, the Keycloak theme, end-to-end specs, scripts, packages, infrastructure) is excluded from coverage, so a change to it never counts as uncovered.
+- **Gate.** The job waits for the quality gate (`sonar.qualitygate.wait`). The free plan offers only the built-in Sonar way gate: on new code, A ratings, no more than 3 % duplication, every security hotspot reviewed and at least 80 % coverage. `scripts/ci/sonar-gate.ts` then holds a pull request's new code to a stricter bar and fails it unless it has:
+  - at least **90 %** coverage (a pull request with no new line to cover passes);
+  - **0 %** duplicated lines;
+  - **no** security hotspot still to review: review each one in SonarQube Cloud (Safe, with a reason, or Fixed);
+  - **no** open or confirmed issue: fix it, or mark a false positive as such with a reason.
+
+  It writes the four values to the job summary. On `main`, a manual or a scheduled run it only reports: `main`'s new code is the baseline pull requests are compared with.
+- **What leaves the machine.** The analysis uploads the source code to SonarQube Cloud. The repository is public; the project is public too.
+- **Token.** `SONAR_TOKEN` is a GitHub Actions repository secret, outside Doppler like every CI credential. It reaches the scanner through the `SONARQUBE_SCANNER_PARAMS` environment variable, never its arguments. Pull requests from forks cannot read it, so the job fails for them: push the branch to this repository instead.
+
+Setting it up (the owner, once):
+
+1. Sign in to [SonarQube Cloud](https://sonarcloud.io) with GitHub and import the `KietPham-VN` account as an organization, key `kietpham-vn`.
+2. Analyze the `vietstar-one` repository; its project key is `KietPham-VN_vietstar-one`. Other keys go in `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` in `sonar.yml`.
+3. In the project's Administration → Analysis Method, turn Automatic Analysis off: CI analyses instead.
+4. Create a token (My Account → Security) and store it as the repository secret `SONAR_TOKEN`.
+
+Until then the `sonar` job fails and with it `CI status`.
+
 ## When a rule fires
 
 1. Fix the code without changing behaviour. A method above the complexity threshold is split into named steps. The usual moves are a row reader, a validation step or a retry loop.
@@ -49,5 +74,6 @@ Choices:
    - TypeScript: `// eslint-disable-next-line sonarjs/<rule> -- reason`.
    - CodeQL: dismiss a false positive in code scanning with a reason, or exclude its query in `.github/codeql/codeql-config.yml` with a reason;
    - zizmor: `# zizmor: ignore[<audit>]` on that line, with the reason in a comment above;
+   - SonarQube Cloud: a finding the build does not report is marked False positive in SonarQube Cloud with a reason;
    - OSV-Scanner: upgrade the package; an advisory that does not apply goes in an `osv-scanner.toml` `[[IgnoredVulns]]` entry with a reason and an `ignoreUntil` date.
    Never suppress a rule for a whole project to make a change pass. Turning a rule off belongs in `.editorconfig` or `eslint.config.js` with its reason, in a reviewed change.
