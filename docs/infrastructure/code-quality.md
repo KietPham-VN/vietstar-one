@@ -26,14 +26,14 @@ Three scanners cover what the analyzers above do not. Each runs locally and in C
 
 | Scanner | What it finds | Where it runs | Fails on |
 |---|---|---|---|
-| CodeQL | Data-flow vulnerabilities: user input reaching SQL, file paths, redirects, HTML or commands, in C#, JavaScript and TypeScript, and in the GitHub Actions workflows | CI job `codeql` (`.github/workflows/codeql.yml`, configuration `.github/codeql/codeql-config.yml`); results in the repository's code scanning and as pull request annotations | security severity 7.0 or more (high, critical), `scripts/ci/codeql-gate.ts` |
+| CodeQL | Data-flow vulnerabilities: user input reaching SQL, file paths, redirects, HTML or commands, in C#, JavaScript and TypeScript, and in the GitHub Actions workflows | CI job `codeql` (`.github/workflows/codeql.yml`, configuration `.github/codeql/codeql-config.yml`) as the gate; the repository's CodeQL default setup fills code scanning and the pull request annotations | security severity 7.0 or more (high, critical), `scripts/ci/codeql-gate.ts` |
 | OSV-Scanner | Known vulnerabilities in every lock file: `bun.lock`, the theme's `bun.lock` and the NuGet `packages.lock.json` files. Grype covers what is inside the images | `task verify:deps`, CI job `supply-chain`, also weekly | any known vulnerability |
 | zizmor | Workflow weaknesses: script injection through `${{ }}`, broad token permissions, credentials persisted by checkout, unpinned or known-vulnerable actions, dangerous triggers | `task test:ci`, CI job `workflows` (configuration `.github/zizmor.yml`) | any finding |
 
 What leaves the machine:
 - OSV-Scanner sends package names and versions to osv.dev, never source code.
 - zizmor's online audits query the GitHub API about the actions the workflows use.
-- CodeQL runs on GitHub's runners and uploads its results to this repository's code scanning.
+- CodeQL runs on GitHub's runners. The CI job uploads nothing: GitHub refuses a second configuration's results while the default setup is enabled, so the default setup owns code scanning and the job only gates CI status.
 
 Choices:
 - Snyk is not used. Its dependency scan repeats NuGet audit, OSV-Scanner, Grype and Dependabot, and it needs an external account and token.

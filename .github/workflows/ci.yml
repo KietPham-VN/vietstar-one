@@ -156,9 +156,6 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.jobs), 'codeql')
     # CodeQL security analysis of C#, TypeScript and the workflows; fails on
     # high and critical findings (reusable workflow).
-    permissions:
-      contents: read
-      security-events: write
     uses: ./.github/workflows/codeql.yml
 
   contracts:
