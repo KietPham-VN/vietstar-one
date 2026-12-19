@@ -39,6 +39,8 @@ app.get('/healthz', (_req, res) => {
   res.type('text/plain').send('ok')
 })
 
+const SAME_ORIGIN = 'https://same-origin.invalid'
+
 // One address per page, as the Rust server had: `/products/abc/?ref=x` moves to `/products/abc?ref=x`. Leading
 // slashes and backslashes collapse to one, so a path such as `//evil.example/` never becomes an off-site redirect.
 app.use((req, res, next) => {
@@ -48,8 +50,14 @@ app.use((req, res, next) => {
   }
   const path = (trimTrailing(req.path, '/') || '/').replace(/^[/\\]+/, '/')
   const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''
+  // Resolved against a fixed origin: anything that would leave it is not redirected at all.
+  const target = new URL(path + query, SAME_ORIGIN)
+  if (target.origin !== SAME_ORIGIN) {
+    next()
+    return
+  }
   res.setHeader('Cache-Control', 'no-cache')
-  res.redirect(301, path + query)
+  res.redirect(301, target.pathname + target.search)
 })
 
 // Build output; robots, sitemaps, /media and /api are served by the backend behind Caddy. Content-hashed files

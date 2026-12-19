@@ -3,7 +3,7 @@
 // exits non-zero when a result's rule has a security severity of 7.0 or more,
 // the threshold GitHub labels high. Lower findings stay in code scanning.
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 
 export const HIGH = 7
 
@@ -53,8 +53,11 @@ export function blocking(sarif: Sarif): Finding[] {
 }
 
 if (import.meta.main) {
-  const directory = process.argv[2]
-  if (!directory) throw new Error('usage: bun scripts/ci/codeql-gate.ts <sarif directory>')
+  if (!process.argv[2]) throw new Error('usage: bun scripts/ci/codeql-gate.ts <sarif directory>')
+  // The SARIF directory must be inside the runner's temporary directory or the checkout.
+  const directory = resolve(process.argv[2])
+  const roots = [process.env['RUNNER_TEMP'], process.cwd()].filter((root): root is string => !!root).map((root) => resolve(root) + sep)
+  if (!roots.some((root) => (directory + sep).startsWith(root))) throw new Error(`${directory} is outside ${roots.join(' and ')}`)
   const files = readdirSync(directory).filter((name) => name.endsWith('.sarif'))
   if (files.length === 0) throw new Error(`no SARIF file in ${directory}`)
   const findings = files.flatMap((name) => blocking(JSON.parse(readFileSync(join(directory, name), 'utf8')) as Sarif))
