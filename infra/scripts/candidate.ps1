@@ -14,12 +14,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('build', 'up', 'seed', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'backup', 'restore-verify', 'remove')]
+    [ValidateSet('build', 'up', 'seed', 'status', 'logs', 'stop', 'start', 'bootstrap-admin', 'recover-admin', 'e2e-admin', 'backup', 'restore-verify', 'remove')]
     [string] $Action,
     # logs: one service (server, worker, keycloak, web, caddy, tls, postgres, garage, mailpit).
     [string] $Service,
-    # bootstrap-admin: the first administrator; recover-admin: an existing account made administrator again.
-    # Both read the temporary Keycloak password from standard input.
+    # bootstrap-admin: the first administrator; recover-admin: an existing account made administrator again;
+    # e2e-admin: the Playwright administrator, either of the two as the database requires.
+    # All three read the temporary Keycloak password from standard input.
     [string] $Username,
     [string] $Email,
     # restore-verify: a sealed candidate backup (.tar.age) from backup.
@@ -299,6 +300,59 @@ function Invoke-Seed {
     Write-Host "Sign in at $publicUrl as '$($account.username)' with the first password in $accountsFile. Test mailbox: http://127.0.0.1:18026."
 }
 
+# The Playwright administrator for this run's password (scripts/ci/e2e.sh). An empty database (a new or recreated
+# stack) gets it as the first administrator. A stack that kept its database already has one: the named account is then
+# made administrator again with this run's password, signing it out everywhere. Nothing keeps the password between
+# runs, so no surviving file can disagree with a recreated database.
+function Invoke-E2eAdmin([string] $Password) {
+    $output = Invoke-Admin @('bootstrap-admin', '--username', $Username, '--email', $Email, '--password-stdin') $Password -PassThru
+    if (($output -join "`n") -notmatch 'already exists') { return }
+    $since = Get-CandidateClock
+    try { Invoke-Admin @('recover-admin', '--username', $Username, '--confirm', '--password-stdin') $Password }
+    catch {
+        throw "An administrator exists but '$Username' could not be reset: $($_.Exception.Message) Use the administrator's own name as E2E_ADMIN_IDENTIFIER, or recreate the stack (remove -Confirm, then up)."
+    }
+    Wait-IdentityOutbox $since
+}
+
+function Invoke-CandidatePsql([string] $Sql, [hashtable] $Variables = @{}) {
+    $secrets = Read-Json $secretsFile
+    Invoke-Psql "$prefix-postgres" 'vietstar_candidate' $secrets.postgres_password 'vietstar_candidate' $Sql $Variables
+}
+
+# The database's clock, so events can be compared with the moment a recovery started.
+function Get-CandidateClock {
+    $rows = Invoke-CandidatePsql "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD`"T`"HH24:MI:SS.US`"Z`"');"
+    [string] $rows[0]
+}
+
+# recover-admin signs the account out everywhere through the outbox: the worker calls Keycloak's user logout a moment
+# later, and that call would also end a sign-in the suite made in between. So the run starts only once that sign-out
+# (an identity event recorded since $Since) has completed, that is, reached Keycloak, and no identity event is pending
+# or processing. The run fails if an event of this recovery is dead (a replay could end the suite's session) or
+# skipped (an operator skipped it, so it never reached Keycloak). Dead events from earlier runs do not block it.
+function Wait-IdentityOutbox([string] $Since, [int] $TimeoutSeconds = 120) {
+    $sql = @"
+SELECT count(*) FILTER (WHERE state IN ('pending', 'processing')),
+       count(*) FILTER (WHERE state IN ('dead', 'skipped') AND created_at >= :'since'::timestamptz),
+       count(*) FILTER (WHERE event_type = 'identity.user.sessions_revoked' AND created_at >= :'since'::timestamptz
+                          AND state = 'completed')
+FROM outbox_events WHERE event_type LIKE 'identity.%';
+"@
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ($true) {
+        $unfinished, $failed, $delivered = ([string] (Invoke-CandidatePsql $sql @{ since = $Since })[0]).Split('|') | ForEach-Object { [int] $_ }
+        if ($failed -gt 0) {
+            throw "The administrator's sign-out did not reach Keycloak (a dead or skipped outbox event); see task candidate:logs -- -Service worker, or recreate the stack (remove -Confirm, then up)."
+        }
+        if ($unfinished -eq 0 -and $delivered -gt 0) { return }
+        if ((Get-Date) -gt $deadline) {
+            throw "The worker has not delivered the administrator's sign-out within $TimeoutSeconds s; see task candidate:logs -- -Service worker."
+        }
+        Start-Sleep -Seconds 1
+    }
+}
+
 function Invoke-Remove {
     if (-not $Confirm) { throw 'remove deletes the candidate containers, volumes, network and state (synthetic data only); repeat with -Confirm.' }
     $filter = 'label=io.vietstar-one.environment=candidate'
@@ -347,6 +401,12 @@ switch ($Action) {
         $password = [Console]::In.ReadLine()
         if (-not $password) { throw 'Pipe the temporary password on standard input.' }
         Invoke-Admin @('recover-admin', '--username', $Username, '--confirm', '--password-stdin') $password
+    }
+    'e2e-admin' {
+        if (-not $Username -or -not $Email) { throw 'Pass -Username and -Email; the password is read from standard input.' }
+        $password = [Console]::In.ReadLine()
+        if (-not $password) { throw 'Pipe the password on standard input.' }
+        Invoke-E2eAdmin $password
     }
     'backup' { $null = Invoke-Backup }
     'restore-verify' { Invoke-RestoreVerify }
