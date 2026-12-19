@@ -38,32 +38,42 @@ internal static class AdminIdentityCommands
                 Console.WriteLine($"permission catalog synchronized: {report.Upserted} upserted, {report.Deprecated} deprecated");
                 return 0;
             case "bootstrap-admin":
-                var username = options.Username ?? throw new ArgumentException("--username is required");
-                var email = options.Email ?? throw new ArgumentException("--email is required");
-                if (await IdentityMaintenance.ActiveAdministratorsAsync(services, cancellation).ConfigureAwait(false) > 0)
-                {
-                    Console.WriteLine("an active administrator already exists; nothing changed");
-                    return 0;
-                }
-                var outcome = await IdentityMaintenance.BootstrapAdminAsync(
-                    services, username, email, options.DisplayName ?? username, options.PasswordStdin ? Console.In : null, cancellation).ConfigureAwait(false);
-                Console.WriteLine(outcome.CreatedUserId is { } created
-                    ? $"administrator {username} created ({created}){NextStep(options)}"
-                    : "an active administrator already exists; nothing changed");
-                return 0;
+                return await BootstrapAsync(services, options, cancellation).ConfigureAwait(false);
             case "recover-admin":
-                if (!options.Confirm)
-                {
-                    throw new ArgumentException(
-                        "recover-admin signs the account out everywhere, makes it a global administrator and, with --password-stdin, sets a temporary Keycloak password; repeat with --confirm");
-                }
-                var account = options.Username ?? throw new ArgumentException("--username is required");
-                var id = await IdentityMaintenance.RecoverAdminAsync(services, account, options.PasswordStdin ? Console.In : null, cancellation).ConfigureAwait(false);
-                Console.WriteLine($"administrator {account} recovered ({id}){NextStep(options)}");
-                return 0;
+                return await RecoverAsync(services, options, cancellation).ConfigureAwait(false);
             default:
                 return await ReconcileAsync(services, cancellation).ConfigureAwait(false);
         }
+    }
+
+    private static async Task<int> BootstrapAsync(IServiceProvider services, AdminOptions options, CancellationToken cancellation)
+    {
+        var username = options.Username ?? throw new ArgumentException("--username is required");
+        var email = options.Email ?? throw new ArgumentException("--email is required");
+        if (await IdentityMaintenance.ActiveAdministratorsAsync(services, cancellation).ConfigureAwait(false) > 0)
+        {
+            Console.WriteLine("an active administrator already exists; nothing changed");
+            return 0;
+        }
+        var outcome = await IdentityMaintenance.BootstrapAdminAsync(
+            services, username, email, options.DisplayName ?? username, options.PasswordStdin ? Console.In : null, cancellation).ConfigureAwait(false);
+        Console.WriteLine(outcome.CreatedUserId is { } created
+            ? $"administrator {username} created ({created}){NextStep(options)}"
+            : "an active administrator already exists; nothing changed");
+        return 0;
+    }
+
+    private static async Task<int> RecoverAsync(IServiceProvider services, AdminOptions options, CancellationToken cancellation)
+    {
+        if (!options.Confirm)
+        {
+            throw new ArgumentException(
+                "recover-admin signs the account out everywhere, makes it a global administrator and, with --password-stdin, sets a temporary Keycloak password; repeat with --confirm");
+        }
+        var account = options.Username ?? throw new ArgumentException("--username is required");
+        var id = await IdentityMaintenance.RecoverAdminAsync(services, account, options.PasswordStdin ? Console.In : null, cancellation).ConfigureAwait(false);
+        Console.WriteLine($"administrator {account} recovered ({id}){NextStep(options)}");
+        return 0;
     }
 
     /// <summary>The pipeline and the identity module as the server composes them, without the web host.</summary>
@@ -105,7 +115,7 @@ internal static class AdminIdentityCommands
     {
         int checkedCount = 0, provisioned = 0, failed = 0;
         Guid? after = null;
-        IReadOnlyList<string> orphans = [];
+        IReadOnlyList<string> orphans;
         do
         {
             var report = await IdentityMaintenance.ReconcileKeycloakAsync(services, 200, after, cancellationToken).ConfigureAwait(false);

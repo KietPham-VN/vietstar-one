@@ -29,21 +29,24 @@ public abstract record Actor
     public static Actor Service(PrincipalId id) => new ServiceActor(id);
 
     /// <summary>The acting principal for a signed-in user; null for anonymous and service actors.</summary>
-    public PrincipalId? PrincipalIdOrNull => this is PrincipalActor principal ? principal.Id : null;
+    public virtual PrincipalId? PrincipalIdOrNull => null;
 
     /// <summary>The audited actor id: a principal or service, null when anonymous.</summary>
-    public Guid? AuditActorId => this switch
-    {
-        PrincipalActor principal => principal.Id.Value,
-        ServiceActor service => service.Id.Value,
-        _ => null,
-    };
+    public virtual Guid? AuditActorId => null;
 
     public sealed record AnonymousActor : Actor;
 
-    public sealed record PrincipalActor(PrincipalId Id) : Actor;
+    public sealed record PrincipalActor(PrincipalId Id) : Actor
+    {
+        public override PrincipalId? PrincipalIdOrNull => Id;
 
-    public sealed record ServiceActor(PrincipalId Id) : Actor;
+        public override Guid? AuditActorId => Id.Value;
+    }
+
+    public sealed record ServiceActor(PrincipalId Id) : Actor
+    {
+        public override Guid? AuditActorId => Id.Value;
+    }
 }
 
 /// <summary>Request-scoped identity and tracing data every command and query receives.</summary>

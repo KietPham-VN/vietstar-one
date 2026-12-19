@@ -69,6 +69,21 @@ dotnet_diagnostic.CA1307.severity = error
 dotnet_diagnostic.CA1309.severity = error
 dotnet_diagnostic.CA1031.severity = suggestion
 
+# Code quality, the same rules SonarQube for IDE shows (docs/development/code-quality.md): SonarAnalyzer.CSharp's
+# default rules fail the build through TreatWarningsAsErrors; these add unused code and cognitive complexity.
+dotnet_diagnostic.IDE0051.severity = error
+dotnet_diagnostic.IDE0052.severity = error
+dotnet_diagnostic.IDE0059.severity = error
+dotnet_diagnostic.IDE0060.severity = error
+dotnet_diagnostic.S1144.severity = error
+dotnet_diagnostic.S1172.severity = error
+dotnet_diagnostic.S1481.severity = error
+dotnet_diagnostic.S3776.severity = error
+# Npgsql composes array types as NpgsqlDbType.Array | element, its documented API, though the enum has no [Flags].
+dotnet_diagnostic.S3265.severity = none
+# URL paths always use '/', and the addresses themselves come from configuration.
+dotnet_diagnostic.S1075.severity = none
+
 [**/Migrations/**.cs]
 generated_code = true
 

@@ -43,6 +43,10 @@
     <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />
     <PackageVersion Include="Magick.NET-Q8-AnyCPU" Version="15.1.2" />
   </ItemGroup>
+  <ItemGroup Label="Analyzers">
+    <!-- SonarQube's C# rules run in every build, the same rules SonarQube for IDE shows; .editorconfig chooses which ones fail the build. -->
+    <GlobalPackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
+  </ItemGroup>
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />

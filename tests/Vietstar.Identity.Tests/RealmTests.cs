@@ -76,11 +76,12 @@ public sealed class RealmTests
         // Keycloak records failures asynchronously; once the lockout (30 s, doubling to 15 min) is in place even the
         // correct password is refused.
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        JsonNode status;
-        while (!(status = await StatusAsync())["disabled"]!.GetValue<bool>())
+        var status = await StatusAsync();
+        while (!status["disabled"]!.GetValue<bool>())
         {
             Assert.True(DateTime.UtcNow < deadline, "no lockout after five failures");
             await Task.Delay(100, Ct);
+            status = await StatusAsync();
         }
         Assert.Equal(5, status["numFailures"]!.GetValue<int>());
         Assert.False(await LoginAsync(realm, "argon.locked", StablePassword));

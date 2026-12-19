@@ -82,7 +82,7 @@ public sealed partial record AuditEntry(string Action, string ResourceType, Guid
     internal string? CheckedReasonCode() =>
         ReasonCode is null || ReasonCodePattern().IsMatch(ReasonCode)
             ? ReasonCode
-            : throw new ArgumentException("a reason code is lower-case letters, digits and underscores", nameof(ReasonCode));
+            : throw new InvalidOperationException($"the reason code of {Action} must be lower-case letters, digits and underscores");
 
     /// <summary>The detail as JSON; a detail beyond 4 kB is a programming error.</summary>
     internal string? SerializedDetail()

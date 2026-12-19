@@ -21,23 +21,27 @@ public sealed record ListUsers(int PageSize = 0, string PageToken = "", string S
 
     static string IAppQuery<Page<UserView>>.Name => "identity.users.list";
 
-    internal string? StatusFilter => Status is "" ? null : UserStatuses.Parse(Status) is not null ? Status : throw new VietstarException(ErrorCode.InvalidInput);
-
-    internal string? Pattern
+    internal string? StatusFilter()
     {
-        get
+        if (Status is "")
         {
-            var search = (Search ?? string.Empty).Trim().ToLowerInvariant();
-            if (DisplayName.CharCount(search) > MaxSearchChars)
-            {
-                throw new VietstarException(ErrorCode.InvalidInput);
-            }
-            return search.Length == 0 ? null : "%" + search.Replace("\\", "\\\\", StringComparison.Ordinal)
-                .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            return null;
         }
+        return UserStatuses.Parse(Status) is not null ? Status : throw new VietstarException(ErrorCode.InvalidInput);
     }
 
-    internal string CursorScope => CursorScopeOf(StatusFilter, Pattern);
+    internal string? Pattern()
+    {
+        var search = (Search ?? string.Empty).Trim().ToLowerInvariant();
+        if (DisplayName.CharCount(search) > MaxSearchChars)
+        {
+            throw new VietstarException(ErrorCode.InvalidInput);
+        }
+        return search.Length == 0 ? null : "%" + search.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+    }
+
+    internal string CursorScope => CursorScopeOf(StatusFilter(), Pattern());
 
     internal static string CursorScopeOf(string? status, string? pattern)
     {
@@ -90,7 +94,7 @@ internal sealed class ListUsersHandler(DatabaseSession session) : Mediator.IQuer
               AND ($3::text IS NULL OR (username, id) > ($3, $4))
             ORDER BY username, id LIMIT $5
             """)
-            .With(query.StatusFilter, NpgsqlDbType.Text).With(query.Pattern, NpgsqlDbType.Text)
+            .With(query.StatusFilter(), NpgsqlDbType.Text).With(query.Pattern(), NpgsqlDbType.Text)
             .With(after?.SortKey, NpgsqlDbType.Text).With(after?.TieBreaker, NpgsqlDbType.Uuid).With(size.FetchLimit);
         var rows = new List<UserView>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))

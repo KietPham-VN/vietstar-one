@@ -63,9 +63,14 @@ public sealed partial class KeycloakRealm : IAsyncDisposable
 
     /// <summary>Keycloak's own placeholder syntax: <c>${NAME}</c> or <c>${NAME:default}</c>, upper-case names only.</summary>
     public static string Fill(string json, IReadOnlyDictionary<string, string> values) =>
-        Placeholder().Replace(json, match => values.TryGetValue(match.Groups[1].Value, out var value)
-            ? JsonEncodedText.Encode(value).ToString()
-            : match.Groups[2].Success ? match.Groups[2].Value : throw new InvalidOperationException($"no value for {match.Groups[1].Value}"));
+        Placeholder().Replace(json, match =>
+        {
+            if (values.TryGetValue(match.Groups[1].Value, out var value))
+            {
+                return JsonEncodedText.Encode(value).ToString();
+            }
+            return match.Groups[2].Success ? match.Groups[2].Value : throw new InvalidOperationException($"no value for {match.Groups[1].Value}");
+        });
 
     [GeneratedRegex(@"\$\{([A-Z][A-Z0-9_]*)(?::([^}]*))?\}")]
     private static partial Regex Placeholder();

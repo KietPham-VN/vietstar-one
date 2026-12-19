@@ -30,14 +30,6 @@ public static class Units
         _ => throw new ArgumentOutOfRangeException(nameof(unit)),
     };
 
-    public static BaseUnit ParseBase(string code) => code switch
-    {
-        "g" => BaseUnit.Gram,
-        "ml" => BaseUnit.Millilitre,
-        "piece" => BaseUnit.Piece,
-        _ => throw new VietstarException(ErrorCode.Internal, "unknown base unit"),
-    };
-
     public static string Code(this EnteredUnit unit) => unit switch
     {
         EnteredUnit.Gram => "g",
@@ -46,6 +38,14 @@ public static class Units
         EnteredUnit.Litre => "l",
         EnteredUnit.Piece => "piece",
         _ => throw new ArgumentOutOfRangeException(nameof(unit)),
+    };
+
+    public static BaseUnit ParseBase(string code) => code switch
+    {
+        "g" => BaseUnit.Gram,
+        "ml" => BaseUnit.Millilitre,
+        "piece" => BaseUnit.Piece,
+        _ => throw new VietstarException(ErrorCode.Internal, "unknown base unit"),
     };
 
     /// <summary>How many base units one entered unit is. Fixed factors only; pack units arrive in 06.3.</summary>

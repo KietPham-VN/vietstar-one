@@ -110,6 +110,7 @@ public sealed class KeycloakAdminClient(HttpClient http, KeycloakAdminOptions op
         }
         catch (KeycloakException error) when (error.Status == HttpStatusCode.NotFound)
         {
+            // The session has already ended.
         }
     }
 
@@ -149,7 +150,8 @@ public sealed class KeycloakAdminClient(HttpClient http, KeycloakAdminOptions op
 
     private async Task<HttpResponseMessage> RawAsync(HttpMethod method, string relative, object? body, CancellationToken cancellationToken)
     {
-        for (var attempt = 0; ; attempt++)
+        var renewed = false;
+        while (true)
         {
             using var request = new HttpRequestMessage(method, options.Admin(relative));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await TokenAsync(cancellationToken).ConfigureAwait(false));
@@ -166,11 +168,12 @@ public sealed class KeycloakAdminClient(HttpClient http, KeycloakAdminOptions op
             {
                 throw new KeycloakException("Keycloak is unreachable", null, retryable: true, error);
             }
-            if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
+            if (response.StatusCode == HttpStatusCode.Unauthorized && !renewed)
             {
                 // The cached service-account token expired early or was revoked: fetch a new one once.
                 response.Dispose();
                 _token = null;
+                renewed = true;
                 continue;
             }
             if (response.IsSuccessStatusCode)

@@ -200,6 +200,7 @@ public sealed partial class OidcTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "giang.ho", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var user = await s.SessionOfAsync(browser, userId, Ct);
         var sid = (await s.Realm.SessionsAsync(subject, Ct)).Single()!["id"]!.GetValue<string>();
@@ -255,6 +256,7 @@ public sealed partial class OidcTests
         using (await one.SignInAsync(s.Host, "hai.do", Password, Ct))
         using (await two.SignInAsync(s.Host, "hai.do", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         await s.Realm.AdminSendAsync(HttpMethod.Post, $"users/{subject}/logout", null, Ct);
         var deadline = DateTime.UtcNow.AddSeconds(15);
@@ -273,6 +275,7 @@ public sealed partial class OidcTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "khanh.lam", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var user = await s.SessionOfAsync(browser, userId, Ct);
         using var grpc = new GrpcClients(s.Host);
@@ -305,6 +308,7 @@ public sealed partial class OidcTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "lan.mai", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var user = await s.SessionOfAsync(browser, userId, Ct);
         using var grpc = new GrpcClients(s.Host);
@@ -331,6 +335,7 @@ public sealed partial class OidcTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "minh.ta", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var user = await s.SessionOfAsync(browser, userId, Ct);
         var logout = new Uri(s.Host.PublicUrl, "/api/auth/logout");
@@ -380,6 +385,7 @@ public sealed partial class OidcTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "tuan.vo", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var user = await s.SessionOfAsync(browser, userId, Ct);
         // Keycloak cannot be reached and the session is due for revalidation: requests fail closed...
@@ -419,6 +425,7 @@ public sealed partial class OidcTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "ngoc.vu", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         using var change = await browser.GetAsync(new Uri(s.Host.PublicUrl, "/api/auth/change-password?returnUrl=/account"), Ct);
         Assert.Equal(HttpStatusCode.Found, change.StatusCode);

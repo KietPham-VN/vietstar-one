@@ -50,9 +50,9 @@ public sealed class ProvisioningTests
 
         // Redelivery after success, and after Keycloak succeeded but the link was lost, never duplicates the account.
         var consumer = s.Host.Services.GetServices<IOutboxConsumer>().Single(static c => c.Subscription.EventType == "identity.user.created");
-        await s.Host.DeliverAsync(consumer, created!, Ct);
+        await s.Host.DeliverAsync(consumer, created, Ct);
         await s.Host.ExecuteAsync("DELETE FROM identity_external_identities WHERE user_id = $1", Ct, user.Id);
-        await s.Host.DeliverAsync(consumer, created!, Ct);
+        await s.Host.DeliverAsync(consumer, created, Ct);
         Assert.Equal(subject, await s.SubjectAsync(user.Id, Ct));
         var matches = (await s.Realm.AdminJsonAsync($"users?q=vietstar_user_id:{user.Id}&exact=true", Ct))!.AsArray();
         Assert.Single(matches);
@@ -99,6 +99,7 @@ public sealed class ProvisioningTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "phuc.ngo", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var view = await s.Host.ViewAsync(userId);
         view = await s.Host.SendAsync<UserView>(new UpdateUser(userId, view.Version, "phuc.moi@example.vn", "Phúc Ngô"), s.Host.Admin, Ct);

@@ -213,6 +213,7 @@ public sealed partial class MediaSweepService(MediaSweep sweep, ILogger<MediaSwe
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown was requested: stop quietly.
         }
     }
 

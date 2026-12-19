@@ -33,7 +33,7 @@ public sealed class SchemaCompatibilityTests
     [Fact]
     public void Additive_operations_are_an_undeclared_expansion()
     {
-        var phase = Classify<Undeclared>(
+        var phase = Classify<IUndeclared>(
             new CreateTableOperation { Name = "catalog_tags" },
             new AddPrimaryKeyOperation { Table = "catalog_tags", Name = "pk_catalog_tags", Columns = ["id"] },
             new CreateIndexOperation { Table = "catalog_tags", Name = "ux_catalog_tags_name", Columns = ["name"], IsUnique = true },
@@ -61,7 +61,7 @@ public sealed class SchemaCompatibilityTests
             _ => new DropTableOperation { Name = "catalog_tags" },
         };
 
-        var undeclared = Classify<Undeclared>(operation);
+        var undeclared = Classify<IUndeclared>(operation);
         var declared = Classify<DeclaredContract>(operation);
         var claimedExpand = Classify<DeclaredExpand>(operation);
 
@@ -77,8 +77,8 @@ public sealed class SchemaCompatibilityTests
     [Fact]
     public void Raw_sql_and_constraints_on_existing_tables_need_a_declaration()
     {
-        var sql = Classify<Undeclared>(new SqlOperation { Sql = "UPDATE catalog_products SET rank = 1" });
-        var unique = Classify<Undeclared>(new CreateIndexOperation { Table = "catalog_products", Name = "ux", Columns = ["slug"], IsUnique = true });
+        var sql = Classify<IUndeclared>(new SqlOperation { Sql = "UPDATE catalog_products SET rank = 1" });
+        var unique = Classify<IUndeclared>(new CreateIndexOperation { Table = "catalog_products", Name = "ux", Columns = ["slug"], IsUnique = true });
         var declared = Classify<DeclaredExpand>(new SqlOperation { Sql = "ALTER TABLE t DROP CONSTRAINT c" });
 
         Assert.Equal(SchemaPhase.Contract, sql.Phase);
@@ -113,7 +113,7 @@ public sealed class SchemaCompatibilityTests
     private static MigrationPhase Classify<T>(params MigrationOperation[] operations) =>
         SchemaCompatibility.Classify("20990101000000_Test", typeof(T).GetTypeInfo(), operations);
 
-    private sealed class Undeclared;
+    private interface IUndeclared;
 
     [SchemaPhase(SchemaPhase.Contract, "test contraction")]
     private sealed class DeclaredContract;

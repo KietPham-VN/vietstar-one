@@ -34,7 +34,7 @@ public sealed class SmtpSink : IAsyncDisposable
             {
                 return message;
             }
-            await Task.Delay(100);
+            await Task.Delay(100, _stop.Token);
         }
         throw new TimeoutException("no matching email arrived");
     }
@@ -63,18 +63,19 @@ public sealed class SmtpSink : IAsyncDisposable
             var stream = client.GetStream();
             using var reader = new StreamReader(stream, Encoding.UTF8);
             await using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\r\n", AutoFlush = true };
-            await writer.WriteLineAsync("220 sink ESMTP");
+            Task Send(string reply) => writer.WriteLineAsync(reply.AsMemory(), _stop.Token);
+            await Send("220 sink ESMTP");
             while (await reader.ReadLineAsync(_stop.Token) is { } line)
             {
                 var verb = line.Split(' ', 2)[0].ToUpperInvariant();
                 switch (verb)
                 {
                     case "EHLO":
-                        await writer.WriteLineAsync("250-sink");
-                        await writer.WriteLineAsync("250 8BITMIME");
+                        await Send("250-sink");
+                        await Send("250 8BITMIME");
                         break;
                     case "DATA":
-                        await writer.WriteLineAsync("354 end with .");
+                        await Send("354 end with .");
                         var body = new StringBuilder();
                         while (await reader.ReadLineAsync(_stop.Token) is { } data && data != ".")
                         {
@@ -84,13 +85,13 @@ public sealed class SmtpSink : IAsyncDisposable
                         {
                             _messages.Add(body.ToString());
                         }
-                        await writer.WriteLineAsync("250 queued");
+                        await Send("250 queued");
                         break;
                     case "QUIT":
-                        await writer.WriteLineAsync("221 bye");
+                        await Send("221 bye");
                         return;
                     default:
-                        await writer.WriteLineAsync("250 ok");
+                        await Send("250 ok");
                         break;
                 }
             }
@@ -107,6 +108,7 @@ public sealed class SmtpSink : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
+            // The loop ends by cancellation.
         }
         _stop.Dispose();
     }

@@ -95,6 +95,12 @@ public sealed class KeycloakServer
             ? $"127.0.0.1:{port}"
             : (await DockerAsync(["port", name, "8080/tcp"]).ConfigureAwait(false)).Trim().Split('\n')[0].Trim();
         var server = new KeycloakServer(new Uri($"http://{address}/"), username, password, hostNetwork ? "127.0.0.1" : "host.docker.internal");
+        await WaitUntilReadyAsync(server, name).ConfigureAwait(false);
+        return server;
+    }
+
+    private static async Task WaitUntilReadyAsync(KeycloakServer server, string name)
+    {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         var deadline = DateTime.UtcNow.AddMinutes(3);
         while (true)
@@ -104,14 +110,16 @@ public sealed class KeycloakServer
                 using var response = await http.GetAsync(new Uri(server.Url, "realms/master/.well-known/openid-configuration")).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
-                    return server;
+                    return;
                 }
             }
             catch (HttpRequestException)
             {
+                // Not listening yet: retry until the deadline.
             }
             catch (TaskCanceledException)
             {
+                // Not answering yet: retry until the deadline.
             }
             if (DateTime.UtcNow > deadline)
             {
@@ -134,6 +142,7 @@ public sealed class KeycloakServer
         }
         catch (InvalidOperationException)
         {
+            // Docker is not available: nothing to remove.
         }
     }
 

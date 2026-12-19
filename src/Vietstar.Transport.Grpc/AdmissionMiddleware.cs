@@ -55,7 +55,7 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
             bodySize.MaxRequestBodySize = limit;
         }
 
-        if (!_handlers.Wait(0))
+        if (!await _handlers.WaitAsync(0, context.RequestAborted).ConfigureAwait(false))
         {
             await RefuseAsync(context, StatusCode.ResourceExhausted, "server busy; try again shortly", "busy").ConfigureAwait(false);
             return;
@@ -82,7 +82,7 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
                 await RefuseAsync(context, refused.StatusCode, refused.Status.Detail, refused.Trailers.GetValue(GrpcErrors.ErrorCodeTrailer) ?? "refused").ConfigureAwait(false);
                 return;
             }
-            if (!_uploads.Wait(0))
+            if (!await _uploads.WaitAsync(0, context.RequestAborted).ConfigureAwait(false))
             {
                 await RefuseAsync(context, StatusCode.ResourceExhausted, "too many uploads in progress; try again shortly", "uploads_busy").ConfigureAwait(false);
                 return;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mediator;
 using Vietstar.Application;
 using Vietstar.Database;
@@ -29,6 +30,6 @@ internal sealed class GetPublicRevisionHandler(DatabaseSession session) : IQuery
             """);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        return FormattableString.Invariant($"{reader.GetInt64(0)}.{reader.GetInt64(1)}.{reader.GetInt64(2)}");
+        return string.Create(CultureInfo.InvariantCulture, $"{reader.GetInt64(0)}.{reader.GetInt64(1)}.{reader.GetInt64(2)}");
     }
 }
