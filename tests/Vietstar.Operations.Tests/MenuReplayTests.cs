@@ -1,3 +1,7 @@
+using Vietstar.Operations.Recipes.Features;
+using Vietstar.Operations.Recipes;
+using Vietstar.Operations.Inventory.Features;
+using Vietstar.Operations.Inventory;
 using Mediator;
 using Vietstar.Operations.Branches;
 using Vietstar.Operations.Branches.Features;
@@ -66,5 +70,38 @@ public sealed class MenuReplayTests
         var table = await ReplayAsync<TableView>(h, new CreateTable(demo.Branch.Id, "B1", "table-1"));
         table = await ReplayAsync<TableView>(h, new UpdateTable(table.Id, "B2", table.Version, "table-2"));
         await ReplayAsync<TableView>(h, new SetTableActive(table.Id, false, table.Version, "table-3"));
+    }
+
+    [Fact]
+    public async Task Ingredient_and_recipe_commands_replay()
+    {
+        await using var h = await OperationsHost.StartAsync();
+        var demo = await Demo.BuildAsync(h);
+        var group = await h.SendAsync<ModifierGroupView>(new CreateModifierGroup("Topping", 0, 2, [new("Trân châu", 7_000)]));
+        var mix = await ReplayAsync<IngredientView>(h, new CreateIngredient("Trân châu nấu", BaseUnit.Gram, "ingredient-1", IngredientKind.SemiFinished));
+        mix = await ReplayAsync<IngredientView>(h, new UpdateIngredient(mix.Id, "Trân châu đen", IngredientKind.SemiFinished, BaseUnit.Gram, mix.Version, "ingredient-2"));
+        mix = await ReplayAsync<IngredientView>(h, new SetIngredientPackUnits(mix.Id, [new(null, "Túi", 1_000_000)], mix.Version, "ingredient-3"));
+        await ReplayAsync<StockMovementView>(h, new ReceiveStock(demo.Branch.Id, mix.Id, 2_000, EnteredUnit.Gram, 0, h.Clock.UtcNow, null, null, "receive-1", mix.PackUnits[0].Id));
+        await ReplayAsync<RecipeView>(h, new PublishRecipe(demo.Medium.Id,
+            [new(demo.Beans.Id, 18_000, EnteredUnit.Gram), new(demo.Cup.Id, 1_000, EnteredUnit.Piece, ServiceModes.Takeaway | ServiceModes.Delivery)], "recipe-1"));
+        await ReplayAsync<RecipeView>(h, new PublishModifierRecipe(group.Modifiers[0].Id, [new(mix.Id, 40_000, EnteredUnit.Gram)], "recipe-2"));
+        var subject = RecipeSubject.Variant(demo.Medium.Id);
+        var own = await ReplayAsync<RecipeView>(h, new PublishBranchRecipe(demo.Branch.Id, subject, [new(demo.Beans.Id, 20_000, EnteredUnit.Gram)], "recipe-3"));
+        await ReplayAsync<RecipeView>(h, new WithdrawBranchRecipe(demo.Branch.Id, subject, own.Version, "recipe-4"));
+        var straw = await h.SendAsync<IngredientView>(new CreateIngredient("Ống hút", BaseUnit.Piece));
+        await ReplayAsync<IngredientView>(h, new SetIngredientActive(straw.Id, false, straw.Version, "ingredient-4"));
+        Assert.Equal(ErrorCode.Conflict, await h.FailureAsync<RecipeView>(new PublishRecipe(demo.Medium.Id, [new(demo.Beans.Id, 19_000, EnteredUnit.Gram)], "recipe-1")));
+    }
+
+    [Fact]
+    public void Requests_without_the_new_inputs_keep_their_canonical_form()
+    {
+        // Receipts stored before 06.3 keep their fingerprints: a recipe line for every service mode is written as in 06.1.
+        var variant = Guid.Parse("018f0000-0000-7000-8000-000000000001");
+        var ingredient = Guid.Parse("018f0000-0000-7000-8000-000000000002");
+        Assert.Equal($"[\"{variant}\",[[\"{ingredient}\",18000,\"g\"]]]",
+            global::System.Text.Encoding.UTF8.GetString(new PublishRecipe(variant, [new(ingredient, 18_000, EnteredUnit.Gram)]).CanonicalRequest()));
+        Assert.Equal($"[\"{variant}\",[[\"{ingredient}\",18000,\"g\",2]]]",
+            global::System.Text.Encoding.UTF8.GetString(new PublishRecipe(variant, [new(ingredient, 18_000, EnteredUnit.Gram, ServiceModes.Takeaway)]).CanonicalRequest()));
     }
 }

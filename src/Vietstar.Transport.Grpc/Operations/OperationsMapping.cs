@@ -82,6 +82,32 @@ internal static class OperationsMapping
         _ => V1.EnteredUnit.Unspecified,
     };
 
+    public static IngredientKind Kind(V1.IngredientKind value) => value switch
+    {
+        V1.IngredientKind.Raw => IngredientKind.Raw,
+        V1.IngredientKind.SemiFinished => IngredientKind.SemiFinished,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static V1.IngredientKind Kind(IngredientKind value) =>
+        value == IngredientKind.SemiFinished ? V1.IngredientKind.SemiFinished : V1.IngredientKind.Raw;
+
+    /// <summary>The service modes a recipe line names; none means every mode.</summary>
+    public static ServiceModes Modes(IEnumerable<V1.ServiceMode> modes) =>
+        modes.Aggregate(ServiceModes.None, (set, mode) => set | mode switch
+        {
+            V1.ServiceMode.DineIn => ServiceModes.DineIn,
+            V1.ServiceMode.Takeaway => ServiceModes.Takeaway,
+            V1.ServiceMode.Delivery => ServiceModes.Delivery,
+            _ => throw GrpcErrors.Invalid(),
+        }) is var set && set == ServiceModes.None ? ServiceModes.All : set;
+
+    public static IEnumerable<V1.ServiceMode> Modes(ServiceModes modes) =>
+        modes == ServiceModes.All
+            ? []
+            : new[] { (ServiceModes.DineIn, V1.ServiceMode.DineIn), (ServiceModes.Takeaway, V1.ServiceMode.Takeaway), (ServiceModes.Delivery, V1.ServiceMode.Delivery) }
+                .Where(pair => modes.HasFlag(pair.Item1)).Select(pair => pair.Item2);
+
     public static string? MovementType(V1.StockMovementType value) => value switch
     {
         V1.StockMovementType.Unspecified => null,
@@ -174,8 +200,12 @@ internal static class OperationsMapping
         return group;
     }
 
-    public static V1.Ingredient Ingredient(IngredientView i) =>
-        new() { Id = i.Id.ToString(), Name = i.Name, BaseUnit = Unit(i.BaseUnit), Active = i.Active, Version = i.Version };
+    public static V1.Ingredient Ingredient(IngredientView i)
+    {
+        var ingredient = new V1.Ingredient { Id = i.Id.ToString(), Name = i.Name, BaseUnit = Unit(i.BaseUnit), Active = i.Active, Version = i.Version, Kind = Kind(i.Kind) };
+        ingredient.PackUnits.AddRange(i.PackUnits.Select(u => new V1.PackUnit { Id = u.Id.ToString(), Name = u.Name, Factor = Quantity(u.FactorMilli), Active = u.Active }));
+        return ingredient;
+    }
 
     public static V1.StockMovement Movement(StockMovementView m) => new()
     {
@@ -197,6 +227,8 @@ internal static class OperationsMapping
         ActorId = m.ActorId.ToString(),
         Reference = m.Reference ?? string.Empty,
         Note = m.Note ?? string.Empty,
+        PackUnitId = Text(m.PackUnitId),
+        PackFactor = m.PackFactorMilli is { } factor ? Quantity(factor) : null,
     };
 
     public static V1.StockBalance Balance(StockBalanceView b) => new()
@@ -213,17 +245,19 @@ internal static class OperationsMapping
         var recipe = new V1.Recipe
         {
             Id = r.Id.ToString(),
-            VariantId = r.VariantId.ToString(),
+            VariantId = Text(r.VariantId),
+            ModifierId = Text(r.ModifierId),
+            BranchId = Text(r.BranchId),
             Version = r.Version,
             PublishedAt = Conversions.ToTimestamp(r.PublishedAt),
+            WithdrawnAt = r.WithdrawnAt is { } withdrawn ? Conversions.ToTimestamp(withdrawn) : null,
         };
-        recipe.Lines.AddRange(r.Lines.Select(l => new V1.RecipeLine
+        foreach (var l in r.Lines)
         {
-            IngredientId = l.IngredientId.ToString(),
-            IngredientName = l.IngredientName,
-            BaseUnit = Unit(l.BaseUnit),
-            Quantity = Quantity(l.QuantityMilli),
-        }));
+            var line = new V1.RecipeLine { IngredientId = l.IngredientId.ToString(), IngredientName = l.IngredientName, BaseUnit = Unit(l.BaseUnit), Quantity = Quantity(l.QuantityMilli) };
+            line.ServiceModes.AddRange(Modes(l.Modes));
+            recipe.Lines.Add(line);
+        }
         return recipe;
     }
 

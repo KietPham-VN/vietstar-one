@@ -11,6 +11,31 @@ message Ingredient {
   BaseUnit base_unit = 3;
   bool active = 4;
   int64 version = 5;
+  IngredientKind kind = 6;
+  // Active and inactive, in the order they were added.
+  repeated PackUnit pack_units = 7;
+}
+
+enum IngredientKind {
+  INGREDIENT_KIND_UNSPECIFIED = 0;
+  INGREDIENT_KIND_RAW = 1;
+  INGREDIENT_KIND_SEMI_FINISHED = 2;
+}
+
+// A named pack of an ingredient; its factor is in the ingredient's base unit.
+message PackUnit {
+  string id = 1;
+  string name = 2;
+  Quantity factor = 3;
+  bool active = 4;
+}
+
+// A pack unit to keep (with its id) or add (empty id); every existing pack unit is sent.
+message PackUnitChange {
+  string id = 1;
+  string name = 2;
+  Quantity factor = 3;
+  bool active = 4;
 }
 
 enum StockMovementType {
@@ -43,6 +68,9 @@ message StockMovement {
   string actor_id = 16;
   string reference = 17;
   string note = 18;
+  // Set on a receipt entered in a pack unit: the entered quantity counts packs of this factor; entered_unit is unset.
+  string pack_unit_id = 19;
+  Quantity pack_factor = 20;
 }
 
 // Negative balances are reported as they are.
@@ -58,6 +86,10 @@ message StockBalance {
 service InventoryService {
   rpc CreateIngredient(CreateIngredientRequest) returns (CreateIngredientResponse);
   rpc ListIngredients(ListIngredientsRequest) returns (ListIngredientsResponse);
+  rpc UpdateIngredient(UpdateIngredientRequest) returns (UpdateIngredientResponse);
+  // Deactivation is refused while a current recipe uses the ingredient.
+  rpc SetIngredientActive(SetIngredientActiveRequest) returns (SetIngredientActiveResponse);
+  rpc SetIngredientPackUnits(SetIngredientPackUnitsRequest) returns (SetIngredientPackUnitsResponse);
   rpc ReceiveStock(ReceiveStockRequest) returns (ReceiveStockResponse);
   rpc ListStockBalances(ListStockBalancesRequest) returns (ListStockBalancesResponse);
   rpc ListStockMovements(ListStockMovementsRequest) returns (ListStockMovementsResponse);
@@ -67,9 +99,47 @@ message CreateIngredientRequest {
   string name = 1;
   BaseUnit base_unit = 2;
   string idempotency_key = 3;
+  // Unspecified is raw.
+  IngredientKind kind = 4;
 }
 
 message CreateIngredientResponse {
+  Ingredient ingredient = 1;
+}
+
+message UpdateIngredientRequest {
+  string ingredient_id = 1;
+  string name = 2;
+  IngredientKind kind = 3;
+  // Refused once stock, a recipe or a pack unit uses the ingredient.
+  BaseUnit base_unit = 4;
+  int64 expected_version = 5;
+  string idempotency_key = 6;
+}
+
+message UpdateIngredientResponse {
+  Ingredient ingredient = 1;
+}
+
+message SetIngredientActiveRequest {
+  string ingredient_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetIngredientActiveResponse {
+  Ingredient ingredient = 1;
+}
+
+message SetIngredientPackUnitsRequest {
+  string ingredient_id = 1;
+  repeated PackUnitChange pack_units = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetIngredientPackUnitsResponse {
   Ingredient ingredient = 1;
 }
 
@@ -91,6 +161,8 @@ message ReceiveStockRequest {
   string reference = 7;
   string note = 8;
   string idempotency_key = 9;
+  // A pack unit of the ingredient: the quantity and the cost are per pack and the unit is the base unit.
+  string pack_unit_id = 10;
 }
 
 message ReceiveStockResponse {

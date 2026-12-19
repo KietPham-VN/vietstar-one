@@ -196,13 +196,7 @@ internal sealed class SetBranchModifierSoldOutHandler(DatabaseSession session, A
     public async ValueTask<BranchMenuSettingsView> Handle(SetBranchModifierSoldOut command, CancellationToken cancellationToken)
     {
         await BranchDirectory.RequireActiveAsync(session, command.BranchId, cancellationToken).ConfigureAwait(false);
-        await using (var find = session.Sql("SELECT 1 FROM operations_modifiers WHERE id = $1 FOR UPDATE").With(command.ModifierId))
-        {
-            if (await find.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
-            {
-                throw new VietstarException(ErrorCode.NotFound);
-            }
-        }
+        await RowLocks.ModifierAsync(session, command.ModifierId, cancellationToken).ConfigureAwait(false);
         int changed;
         if (command.SoldOut)
         {

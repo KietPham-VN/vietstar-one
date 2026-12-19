@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Vietstar.Database;
 using Vietstar.Operations.Menu.Persistence;
 using Vietstar.Operations.Persistence;
-using Vietstar.SharedKernel;
 
 namespace Vietstar.Operations.Menu;
 
@@ -30,13 +29,13 @@ internal static class MenuViews
 internal static class MenuRecords
 {
     public static Task LockCategoryAsync(DatabaseSession session, Guid category, long expectedVersion, CancellationToken cancellationToken) =>
-        LockAsync(session.Sql("SELECT version FROM operations_menu_categories WHERE id = $1 FOR UPDATE").With(category), expectedVersion, cancellationToken);
+        RowLocks.VersionAsync(session.Sql("SELECT version FROM operations_menu_categories WHERE id = $1 FOR UPDATE").With(category), expectedVersion, cancellationToken);
 
     public static Task LockItemAsync(DatabaseSession session, Guid item, long expectedVersion, CancellationToken cancellationToken) =>
-        LockAsync(session.Sql("SELECT version FROM operations_menu_items WHERE id = $1 FOR UPDATE").With(item), expectedVersion, cancellationToken);
+        RowLocks.VersionAsync(session.Sql("SELECT version FROM operations_menu_items WHERE id = $1 FOR UPDATE").With(item), expectedVersion, cancellationToken);
 
     public static Task LockGroupAsync(DatabaseSession session, Guid group, long expectedVersion, CancellationToken cancellationToken) =>
-        LockAsync(session.Sql("SELECT version FROM operations_modifier_groups WHERE id = $1 FOR UPDATE").With(group), expectedVersion, cancellationToken);
+        RowLocks.VersionAsync(session.Sql("SELECT version FROM operations_modifier_groups WHERE id = $1 FOR UPDATE").With(group), expectedVersion, cancellationToken);
 
     /// <summary>The item as stored, with its sizes and groups.</summary>
     public static async Task<MenuItemView> ItemAsync(DatabaseSession session, Guid item, CancellationToken cancellationToken)
@@ -57,16 +56,4 @@ internal static class MenuRecords
         return MenuViews.Of(row, modifiers);
     }
 
-    private static async Task LockAsync(Npgsql.NpgsqlCommand command, long expectedVersion, CancellationToken cancellationToken)
-    {
-        await using (command)
-        {
-            var version = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as long?
-                ?? throw new VietstarException(ErrorCode.NotFound);
-            if (version != expectedVersion)
-            {
-                throw new VietstarException(ErrorCode.ConcurrencyConflict);
-            }
-        }
-    }
 }

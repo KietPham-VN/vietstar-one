@@ -202,15 +202,8 @@ internal static class Tables
     /// <summary>Locks the table (<c>FOR UPDATE</c>), checks the caller's version and returns it tracked.</summary>
     public static async Task<TableRow> LockAsync(DatabaseSession session, Guid table, long expectedVersion, CancellationToken cancellationToken)
     {
-        await using (var command = session.Sql("SELECT version FROM operations_tables WHERE id = $1 FOR UPDATE").With(table))
-        {
-            var version = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as long?
-                ?? throw new VietstarException(ErrorCode.NotFound);
-            if (version != expectedVersion)
-            {
-                throw new VietstarException(ErrorCode.ConcurrencyConflict);
-            }
-        }
+        await RowLocks.VersionAsync(session.Sql("SELECT version FROM operations_tables WHERE id = $1 FOR UPDATE").With(table), expectedVersion, cancellationToken)
+            .ConfigureAwait(false);
         return await session.Db<OperationsDbContext>().Set<TableRow>().SingleAsync(x => x.Id == table, cancellationToken).ConfigureAwait(false);
     }
 

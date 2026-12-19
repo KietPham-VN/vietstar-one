@@ -4,7 +4,7 @@ using Vietstar.Operations.Branches.Persistence;
 
 namespace Vietstar.Operations.Inventory.Persistence;
 
-/// <summary>A company ingredient counted in one base unit (BR-POS-023, 024). Only raw ingredients exist in 06.1.</summary>
+/// <summary>A company ingredient counted in one base unit (BR-POS-023, 024), raw or semi-finished (BR-POS-028).</summary>
 internal sealed class IngredientRow
 {
     public Guid Id { get; set; }
@@ -36,11 +36,28 @@ internal sealed class StockMovementRow
     public Guid SourceId { get; set; }
     public Guid? SourceLineId { get; set; }
     public Guid? RecipeId { get; set; }
+    public Guid? PackUnitId { get; set; }
+    public decimal? PackFactor { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
     public DateTimeOffset RecordedAt { get; set; }
     public Guid ActorId { get; set; }
     public string? Reference { get; set; }
     public string? Note { get; set; }
+}
+
+/// <summary>
+/// A named pack of an ingredient, such as a box of 50 straws (BR-POS-025): its factor in base units, three decimals.
+/// Removed by deactivation; a receipt keeps the factor it was entered with.
+/// </summary>
+internal sealed class PackUnitRow
+{
+    public Guid Id { get; set; }
+    public Guid IngredientId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public decimal Factor { get; set; }
+    public string Status { get; set; } = "active";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>The sum of a branch's movements of one ingredient, changed in the same transaction as each (BR-POS-042).</summary>
@@ -62,7 +79,7 @@ internal sealed class IngredientConfiguration : IEntityTypeConfiguration<Ingredi
         {
             t.HasCheckConstraint("operations_ingredients_name_check", "char_length(name) BETWEEN 1 AND 80");
             t.HasCheckConstraint("operations_ingredients_base_unit_check", "base_unit IN ('g', 'ml', 'piece')");
-            t.HasCheckConstraint("operations_ingredients_kind_check", "kind IN ('raw')");
+            t.HasCheckConstraint("operations_ingredients_kind_check", "kind IN ('raw', 'semi_finished')");
             t.HasCheckConstraint("operations_ingredients_status_check", "status IN ('active', 'inactive')");
         });
         builder.HasKey(x => x.Id);
@@ -80,8 +97,11 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         {
             t.HasCheckConstraint("operations_stock_movements_type_check", "movement_type IN ('receipt', 'sale_consumption')");
             t.HasCheckConstraint("operations_stock_movements_quantity_check", "quantity <> 0 AND abs(quantity) <= 1000000000000");
-            t.HasCheckConstraint("operations_stock_movements_receipt_check",
-                "movement_type <> 'receipt' OR (quantity > 0 AND entered_quantity > 0 AND entered_unit IS NOT NULL AND unit_cost >= 0)");
+            // A receipt names either a standard unit or a pack unit with its factor in force (BR-POS-025).
+            t.HasCheckConstraint("operations_stock_movements_receipt_entry_check",
+                "movement_type <> 'receipt' OR (quantity > 0 AND entered_quantity > 0 AND unit_cost >= 0 AND (entered_unit IS NULL) <> (pack_unit_id IS NULL))");
+            t.HasCheckConstraint("operations_stock_movements_pack_check",
+                "(pack_unit_id IS NULL AND pack_factor IS NULL) OR (pack_unit_id IS NOT NULL AND pack_factor > 0)");
             t.HasCheckConstraint("operations_stock_movements_unit_cost_check", "unit_cost IS NULL OR unit_cost BETWEEN 0 AND 1000000000");
             t.HasCheckConstraint("operations_stock_movements_text_check",
                 "(reference IS NULL OR char_length(reference) <= 60) AND (note IS NULL OR char_length(note) <= 200)");
@@ -92,14 +112,39 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         builder.Property(x => x.BalanceAfter).HasPrecision(18, 3);
         builder.Property(x => x.EnteredQuantity).HasPrecision(18, 3);
         builder.Property(x => x.UnitCost).HasPrecision(18, 6);
+        builder.Property(x => x.PackFactor).HasPrecision(18, 3);
         builder.HasIndex(x => new { x.BranchId, x.IngredientId, x.Id }).IsDescending(false, false, true)
             .HasDatabaseName("operations_stock_movements_history");
-        builder.HasIndex(x => new { x.SourceLineId, x.IngredientId }).IsUnique().HasFilter("(movement_type = 'sale_consumption'::text)")
-            .HasDatabaseName("operations_stock_movements_consumption_key");
+        // One movement per line, ingredient and recipe: a drink and its modifiers may use the same ingredient (06.3).
+        builder.HasIndex(x => new { x.SourceLineId, x.IngredientId, x.RecipeId }).IsUnique().HasFilter("(movement_type = 'sale_consumption'::text)")
+            .HasDatabaseName("operations_stock_movements_consumption_recipe_key");
         builder.HasOne<BranchRow>().WithMany().HasForeignKey(x => x.BranchId)
             .HasConstraintName("operations_stock_movements_branch_id_fkey").OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<IngredientRow>().WithMany().HasForeignKey(x => x.IngredientId)
             .HasConstraintName("operations_stock_movements_ingredient_id_fkey").OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<PackUnitRow>().WithMany().HasForeignKey(x => x.PackUnitId)
+            .HasConstraintName("operations_stock_movements_pack_unit_id_fkey").OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class PackUnitConfiguration : IEntityTypeConfiguration<PackUnitRow>
+{
+    public const string NameKey = "operations_ingredient_pack_units_name_key";
+
+    public void Configure(EntityTypeBuilder<PackUnitRow> builder)
+    {
+        builder.ToTable("operations_ingredient_pack_units", t =>
+        {
+            t.HasCheckConstraint("operations_ingredient_pack_units_name_check", "char_length(name) BETWEEN 1 AND 40");
+            t.HasCheckConstraint("operations_ingredient_pack_units_factor_check", "factor > 0 AND factor <= 1000000");
+            t.HasCheckConstraint("operations_ingredient_pack_units_status_check", "status IN ('active', 'inactive')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Factor).HasPrecision(18, 3);
+        builder.HasIndex(x => new { x.IngredientId, x.Name }).IsUnique().HasDatabaseName(NameKey);
+        builder.HasOne<IngredientRow>().WithMany().HasForeignKey(x => x.IngredientId)
+            .HasConstraintName("operations_ingredient_pack_units_ingredient_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }
 

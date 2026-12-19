@@ -21,6 +21,8 @@ internal sealed record MovementDraft(
     public Quantity? Entered { get; init; }
     public EnteredUnit? EnteredUnit { get; init; }
     public UnitCost? UnitCost { get; init; }
+    public Guid? PackUnitId { get; init; }
+    public decimal? PackFactor { get; init; }
     public string? Reference { get; init; }
     public string? Note { get; init; }
 }
@@ -65,6 +67,8 @@ internal static class StockLedger
                 SourceId = draft.SourceId,
                 SourceLineId = draft.SourceLineId,
                 RecipeId = draft.RecipeId,
+                PackUnitId = draft.PackUnitId,
+                PackFactor = draft.PackFactor,
                 OccurredAt = draft.OccurredAt,
                 RecordedAt = recordedAt,
                 ActorId = draft.ActorId,

@@ -118,7 +118,7 @@ input, not a computed cost.
 | `operations.ingredients.read` | Xem nguyên liệu |
 | `operations.ingredients.manage` | Quản lý danh sách nguyên liệu |
 | `operations.recipes.read` | Xem công thức |
-| `operations.recipes.manage` | Ban hành công thức |
+| `operations.recipes.manage` | Ban hành công thức của công ty hoặc của chi nhánh |
 | `operations.stock.read` | Xem tồn kho và lịch sử kho |
 | `operations.stock.receive` | Ghi nhận nhập kho |
 | `operations.orders.read` | Xem đơn hàng |

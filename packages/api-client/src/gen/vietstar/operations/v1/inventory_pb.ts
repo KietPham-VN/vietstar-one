@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/operations/v1/inventory.proto.
  */
 export const file_vietstar_operations_v1_inventory: GenFile = /*@__PURE__*/
-  fileDesc("CiZ2aWV0c3Rhci9vcGVyYXRpb25zL3YxL2ludmVudG9yeS5wcm90bxIWdmlldHN0YXIub3BlcmF0aW9ucy52MSJ8CgpJbmdyZWRpZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSMwoJYmFzZV91bml0GAMgASgOMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5CYXNlVW5pdBIOCgZhY3RpdmUYBCABKAgSDwoHdmVyc2lvbhgFIAEoAyL/BAoNU3RvY2tNb3ZlbWVudBIKCgJpZBgBIAEoCRIRCglicmFuY2hfaWQYAiABKAkSFQoNaW5ncmVkaWVudF9pZBgDIAEoCRI3CgR0eXBlGAQgASgOMikudmlldHN0YXIub3BlcmF0aW9ucy52MS5TdG9ja01vdmVtZW50VHlwZRIyCghxdWFudGl0eRgFIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkSNwoNYmFsYW5jZV9hZnRlchgGIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkSOgoQZW50ZXJlZF9xdWFudGl0eRgHIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkSOQoMZW50ZXJlZF91bml0GAggASgOMiMudmlldHN0YXIub3BlcmF0aW9ucy52MS5FbnRlcmVkVW5pdBIzCgl1bml0X2Nvc3QYCSABKAsyIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVuaXRDb3N0EhMKC3NvdXJjZV90eXBlGAogASgJEhEKCXNvdXJjZV9pZBgLIAEoCRIWCg5zb3VyY2VfbGluZV9pZBgMIAEoCRIRCglyZWNpcGVfaWQYDSABKAkSLwoLb2NjdXJyZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3JlY29yZGVkX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghhY3Rvcl9pZBgQIAEoCRIRCglyZWZlcmVuY2UYESABKAkSDAoEbm90ZRgSIAEoCSK5AQoMU3RvY2tCYWxhbmNlEhUKDWluZ3JlZGllbnRfaWQYASABKAkSFwoPaW5ncmVkaWVudF9uYW1lGAIgASgJEjMKCWJhc2VfdW5pdBgDIAEoDjIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQmFzZVVuaXQSMgoIcXVhbnRpdHkYBCABKAsyIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlF1YW50aXR5EhAKCG5lZ2F0aXZlGAUgASgIInUKF0NyZWF0ZUluZ3JlZGllbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkSMwoJYmFzZV91bml0GAIgASgOMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5CYXNlVW5pdBIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiUgoYQ3JlYXRlSW5ncmVkaWVudFJlc3BvbnNlEjYKCmluZ3JlZGllbnQYASABKAsyIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkluZ3JlZGllbnQiGAoWTGlzdEluZ3JlZGllbnRzUmVxdWVzdCJSChdMaXN0SW5ncmVkaWVudHNSZXNwb25zZRI3CgtpbmdyZWRpZW50cxgBIAMoCzIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuSW5ncmVkaWVudCLGAgoTUmVjZWl2ZVN0b2NrUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSFQoNaW5ncmVkaWVudF9pZBgCIAEoCRIyCghxdWFudGl0eRgDIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkSMQoEdW5pdBgEIAEoDjIjLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuRW50ZXJlZFVuaXQSMwoJdW5pdF9jb3N0GAUgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5Vbml0Q29zdBIvCgtyZWNlaXZlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcmVmZXJlbmNlGAcgASgJEgwKBG5vdGUYCCABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAkgASgJIk8KFFJlY2VpdmVTdG9ja1Jlc3BvbnNlEjcKCG1vdmVtZW50GAEgASgLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5TdG9ja01vdmVtZW50Ii0KGExpc3RTdG9ja0JhbGFuY2VzUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkiUwoZTGlzdFN0b2NrQmFsYW5jZXNSZXNwb25zZRI2CghiYWxhbmNlcxgBIAMoCzIkLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU3RvY2tCYWxhbmNlIvcBChlMaXN0U3RvY2tNb3ZlbWVudHNSZXF1ZXN0EhEKCWJyYW5jaF9pZBgBIAEoCRIVCg1pbmdyZWRpZW50X2lkGAIgASgJEjcKBHR5cGUYAyABKA4yKS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlN0b2NrTW92ZW1lbnRUeXBlEigKBGZyb20YBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwYWdlX3NpemUYBiABKAUSEgoKcGFnZV90b2tlbhgHIAEoCSJvChpMaXN0U3RvY2tNb3ZlbWVudHNSZXNwb25zZRI4Cgltb3ZlbWVudHMYASADKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlN0b2NrTW92ZW1lbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKoMBChFTdG9ja01vdmVtZW50VHlwZRIjCh9TVE9DS19NT1ZFTUVOVF9UWVBFX1VOU1BFQ0lGSUVEEAASHwobU1RPQ0tfTU9WRU1FTlRfVFlQRV9SRUNFSVBUEAESKAokU1RPQ0tfTU9WRU1FTlRfVFlQRV9TQUxFX0NPTlNVTVBUSU9OEAIy3wQKEEludmVudG9yeVNlcnZpY2USdQoQQ3JlYXRlSW5ncmVkaWVudBIvLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlSW5ncmVkaWVudFJlcXVlc3QaMC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZUluZ3JlZGllbnRSZXNwb25zZRJyCg9MaXN0SW5ncmVkaWVudHMSLi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RJbmdyZWRpZW50c1JlcXVlc3QaLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RJbmdyZWRpZW50c1Jlc3BvbnNlEmkKDFJlY2VpdmVTdG9jaxIrLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUmVjZWl2ZVN0b2NrUmVxdWVzdBosLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUmVjZWl2ZVN0b2NrUmVzcG9uc2USeAoRTGlzdFN0b2NrQmFsYW5jZXMSMC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RTdG9ja0JhbGFuY2VzUmVxdWVzdBoxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdFN0b2NrQmFsYW5jZXNSZXNwb25zZRJ7ChJMaXN0U3RvY2tNb3ZlbWVudHMSMS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RTdG9ja01vdmVtZW50c1JlcXVlc3QaMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RTdG9ja01vdmVtZW50c1Jlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp, file_vietstar_operations_v1_values]);
+  fileDesc("CiZ2aWV0c3Rhci9vcGVyYXRpb25zL3YxL2ludmVudG9yeS5wcm90bxIWdmlldHN0YXIub3BlcmF0aW9ucy52MSLoAQoKSW5ncmVkaWVudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEjMKCWJhc2VfdW5pdBgDIAEoDjIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQmFzZVVuaXQSDgoGYWN0aXZlGAQgASgIEg8KB3ZlcnNpb24YBSABKAMSNAoEa2luZBgGIAEoDjImLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuSW5ncmVkaWVudEtpbmQSNAoKcGFja191bml0cxgHIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUGFja1VuaXQiZgoIUGFja1VuaXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIwCgZmYWN0b3IYAyABKAsyIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlF1YW50aXR5Eg4KBmFjdGl2ZRgEIAEoCCJsCg5QYWNrVW5pdENoYW5nZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEjAKBmZhY3RvchgDIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkSDgoGYWN0aXZlGAQgASgIIswFCg1TdG9ja01vdmVtZW50EgoKAmlkGAEgASgJEhEKCWJyYW5jaF9pZBgCIAEoCRIVCg1pbmdyZWRpZW50X2lkGAMgASgJEjcKBHR5cGUYBCABKA4yKS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlN0b2NrTW92ZW1lbnRUeXBlEjIKCHF1YW50aXR5GAUgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5RdWFudGl0eRI3Cg1iYWxhbmNlX2FmdGVyGAYgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5RdWFudGl0eRI6ChBlbnRlcmVkX3F1YW50aXR5GAcgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5RdWFudGl0eRI5CgxlbnRlcmVkX3VuaXQYCCABKA4yIy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkVudGVyZWRVbml0EjMKCXVuaXRfY29zdBgJIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVW5pdENvc3QSEwoLc291cmNlX3R5cGUYCiABKAkSEQoJc291cmNlX2lkGAsgASgJEhYKDnNvdXJjZV9saW5lX2lkGAwgASgJEhEKCXJlY2lwZV9pZBgNIAEoCRIvCgtvY2N1cnJlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLcmVjb3JkZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGFjdG9yX2lkGBAgASgJEhEKCXJlZmVyZW5jZRgRIAEoCRIMCgRub3RlGBIgASgJEhQKDHBhY2tfdW5pdF9pZBgTIAEoCRI1CgtwYWNrX2ZhY3RvchgUIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkiuQEKDFN0b2NrQmFsYW5jZRIVCg1pbmdyZWRpZW50X2lkGAEgASgJEhcKD2luZ3JlZGllbnRfbmFtZRgCIAEoCRIzCgliYXNlX3VuaXQYAyABKA4yIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJhc2VVbml0EjIKCHF1YW50aXR5GAQgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5RdWFudGl0eRIQCghuZWdhdGl2ZRgFIAEoCCKrAQoXQ3JlYXRlSW5ncmVkaWVudFJlcXVlc3QSDAoEbmFtZRgBIAEoCRIzCgliYXNlX3VuaXQYAiABKA4yIC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJhc2VVbml0EhcKD2lkZW1wb3RlbmN5X2tleRgDIAEoCRI0CgRraW5kGAQgASgOMiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5JbmdyZWRpZW50S2luZCJSChhDcmVhdGVJbmdyZWRpZW50UmVzcG9uc2USNgoKaW5ncmVkaWVudBgBIAEoCzIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuSW5ncmVkaWVudCLcAQoXVXBkYXRlSW5ncmVkaWVudFJlcXVlc3QSFQoNaW5ncmVkaWVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjQKBGtpbmQYAyABKA4yJi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkluZ3JlZGllbnRLaW5kEjMKCWJhc2VfdW5pdBgEIAEoDjIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQmFzZVVuaXQSGAoQZXhwZWN0ZWRfdmVyc2lvbhgFIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBiABKAkiUgoYVXBkYXRlSW5ncmVkaWVudFJlc3BvbnNlEjYKCmluZ3JlZGllbnQYASABKAsyIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkluZ3JlZGllbnQidgoaU2V0SW5ncmVkaWVudEFjdGl2ZVJlcXVlc3QSFQoNaW5ncmVkaWVudF9pZBgBIAEoCRIOCgZhY3RpdmUYAiABKAgSGAoQZXhwZWN0ZWRfdmVyc2lvbhgDIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiVQobU2V0SW5ncmVkaWVudEFjdGl2ZVJlc3BvbnNlEjYKCmluZ3JlZGllbnQYASABKAsyIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkluZ3JlZGllbnQipQEKHVNldEluZ3JlZGllbnRQYWNrVW5pdHNSZXF1ZXN0EhUKDWluZ3JlZGllbnRfaWQYASABKAkSOgoKcGFja191bml0cxgCIAMoCzImLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUGFja1VuaXRDaGFuZ2USGAoQZXhwZWN0ZWRfdmVyc2lvbhgDIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiWAoeU2V0SW5ncmVkaWVudFBhY2tVbml0c1Jlc3BvbnNlEjYKCmluZ3JlZGllbnQYASABKAsyIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkluZ3JlZGllbnQiGAoWTGlzdEluZ3JlZGllbnRzUmVxdWVzdCJSChdMaXN0SW5ncmVkaWVudHNSZXNwb25zZRI3CgtpbmdyZWRpZW50cxgBIAMoCzIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuSW5ncmVkaWVudCLcAgoTUmVjZWl2ZVN0b2NrUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSFQoNaW5ncmVkaWVudF9pZBgCIAEoCRIyCghxdWFudGl0eRgDIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuUXVhbnRpdHkSMQoEdW5pdBgEIAEoDjIjLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuRW50ZXJlZFVuaXQSMwoJdW5pdF9jb3N0GAUgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5Vbml0Q29zdBIvCgtyZWNlaXZlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcmVmZXJlbmNlGAcgASgJEgwKBG5vdGUYCCABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAkgASgJEhQKDHBhY2tfdW5pdF9pZBgKIAEoCSJPChRSZWNlaXZlU3RvY2tSZXNwb25zZRI3Cghtb3ZlbWVudBgBIAEoCzIlLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU3RvY2tNb3ZlbWVudCItChhMaXN0U3RvY2tCYWxhbmNlc1JlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJIlMKGUxpc3RTdG9ja0JhbGFuY2VzUmVzcG9uc2USNgoIYmFsYW5jZXMYASADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlN0b2NrQmFsYW5jZSL3AQoZTGlzdFN0b2NrTW92ZW1lbnRzUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSFQoNaW5ncmVkaWVudF9pZBgCIAEoCRI3CgR0eXBlGAMgASgOMikudmlldHN0YXIub3BlcmF0aW9ucy52MS5TdG9ja01vdmVtZW50VHlwZRIoCgRmcm9tGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgJ0bxgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcGFnZV9zaXplGAYgASgFEhIKCnBhZ2VfdG9rZW4YByABKAkibwoaTGlzdFN0b2NrTW92ZW1lbnRzUmVzcG9uc2USOAoJbW92ZW1lbnRzGAEgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5TdG9ja01vdmVtZW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSptCg5JbmdyZWRpZW50S2luZBIfChtJTkdSRURJRU5UX0tJTkRfVU5TUEVDSUZJRUQQABIXChNJTkdSRURJRU5UX0tJTkRfUkFXEAESIQodSU5HUkVESUVOVF9LSU5EX1NFTUlfRklOSVNIRUQQAiqDAQoRU3RvY2tNb3ZlbWVudFR5cGUSIwofU1RPQ0tfTU9WRU1FTlRfVFlQRV9VTlNQRUNJRklFRBAAEh8KG1NUT0NLX01PVkVNRU5UX1RZUEVfUkVDRUlQVBABEigKJFNUT0NLX01PVkVNRU5UX1RZUEVfU0FMRV9DT05TVU1QVElPThACMuAHChBJbnZlbnRvcnlTZXJ2aWNlEnUKEENyZWF0ZUluZ3JlZGllbnQSLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZUluZ3JlZGllbnRSZXF1ZXN0GjAudmlldHN0YXIub3BlcmF0aW9ucy52MS5DcmVhdGVJbmdyZWRpZW50UmVzcG9uc2UScgoPTGlzdEluZ3JlZGllbnRzEi4udmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0SW5ncmVkaWVudHNSZXF1ZXN0Gi8udmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0SW5ncmVkaWVudHNSZXNwb25zZRJ1ChBVcGRhdGVJbmdyZWRpZW50Ei8udmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVJbmdyZWRpZW50UmVxdWVzdBowLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuVXBkYXRlSW5ncmVkaWVudFJlc3BvbnNlEn4KE1NldEluZ3JlZGllbnRBY3RpdmUSMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEluZ3JlZGllbnRBY3RpdmVSZXF1ZXN0GjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRJbmdyZWRpZW50QWN0aXZlUmVzcG9uc2UShwEKFlNldEluZ3JlZGllbnRQYWNrVW5pdHMSNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEluZ3JlZGllbnRQYWNrVW5pdHNSZXF1ZXN0GjYudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRJbmdyZWRpZW50UGFja1VuaXRzUmVzcG9uc2USaQoMUmVjZWl2ZVN0b2NrEisudmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNlaXZlU3RvY2tSZXF1ZXN0GiwudmlldHN0YXIub3BlcmF0aW9ucy52MS5SZWNlaXZlU3RvY2tSZXNwb25zZRJ4ChFMaXN0U3RvY2tCYWxhbmNlcxIwLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdFN0b2NrQmFsYW5jZXNSZXF1ZXN0GjEudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0U3RvY2tCYWxhbmNlc1Jlc3BvbnNlEnsKEkxpc3RTdG9ja01vdmVtZW50cxIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdFN0b2NrTW92ZW1lbnRzUmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdFN0b2NrTW92ZW1lbnRzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp, file_vietstar_operations_v1_values]);
 
 /**
  * @generated from message vietstar.operations.v1.Ingredient
@@ -44,6 +44,18 @@ export type Ingredient = Message<"vietstar.operations.v1.Ingredient"> & {
    * @generated from field: int64 version = 5;
    */
   version: bigint;
+
+  /**
+   * @generated from field: vietstar.operations.v1.IngredientKind kind = 6;
+   */
+  kind: IngredientKind;
+
+  /**
+   * Active and inactive, in the order they were added.
+   *
+   * @generated from field: repeated vietstar.operations.v1.PackUnit pack_units = 7;
+   */
+  packUnits: PackUnit[];
 };
 
 /**
@@ -52,6 +64,74 @@ export type Ingredient = Message<"vietstar.operations.v1.Ingredient"> & {
  */
 export const IngredientSchema: GenMessage<Ingredient> = /*@__PURE__*/
   messageDesc(file_vietstar_operations_v1_inventory, 0);
+
+/**
+ * A named pack of an ingredient; its factor is in the ingredient's base unit.
+ *
+ * @generated from message vietstar.operations.v1.PackUnit
+ */
+export type PackUnit = Message<"vietstar.operations.v1.PackUnit"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.Quantity factor = 3;
+   */
+  factor?: Quantity | undefined;
+
+  /**
+   * @generated from field: bool active = 4;
+   */
+  active: boolean;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.PackUnit.
+ * Use `create(PackUnitSchema)` to create a new message.
+ */
+export const PackUnitSchema: GenMessage<PackUnit> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 1);
+
+/**
+ * A pack unit to keep (with its id) or add (empty id); every existing pack unit is sent.
+ *
+ * @generated from message vietstar.operations.v1.PackUnitChange
+ */
+export type PackUnitChange = Message<"vietstar.operations.v1.PackUnitChange"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.Quantity factor = 3;
+   */
+  factor?: Quantity | undefined;
+
+  /**
+   * @generated from field: bool active = 4;
+   */
+  active: boolean;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.PackUnitChange.
+ * Use `create(PackUnitChangeSchema)` to create a new message.
+ */
+export const PackUnitChangeSchema: GenMessage<PackUnitChange> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 2);
 
 /**
  * One change of a branch's stock, in the ingredient's base unit, with the balance it left.
@@ -156,6 +236,18 @@ export type StockMovement = Message<"vietstar.operations.v1.StockMovement"> & {
    * @generated from field: string note = 18;
    */
   note: string;
+
+  /**
+   * Set on a receipt entered in a pack unit: the entered quantity counts packs of this factor; entered_unit is unset.
+   *
+   * @generated from field: string pack_unit_id = 19;
+   */
+  packUnitId: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.Quantity pack_factor = 20;
+   */
+  packFactor?: Quantity | undefined;
 };
 
 /**
@@ -163,7 +255,7 @@ export type StockMovement = Message<"vietstar.operations.v1.StockMovement"> & {
  * Use `create(StockMovementSchema)` to create a new message.
  */
 export const StockMovementSchema: GenMessage<StockMovement> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 1);
+  messageDesc(file_vietstar_operations_v1_inventory, 3);
 
 /**
  * Negative balances are reported as they are.
@@ -202,7 +294,7 @@ export type StockBalance = Message<"vietstar.operations.v1.StockBalance"> & {
  * Use `create(StockBalanceSchema)` to create a new message.
  */
 export const StockBalanceSchema: GenMessage<StockBalance> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 2);
+  messageDesc(file_vietstar_operations_v1_inventory, 4);
 
 /**
  * @generated from message vietstar.operations.v1.CreateIngredientRequest
@@ -222,6 +314,13 @@ export type CreateIngredientRequest = Message<"vietstar.operations.v1.CreateIngr
    * @generated from field: string idempotency_key = 3;
    */
   idempotencyKey: string;
+
+  /**
+   * Unspecified is raw.
+   *
+   * @generated from field: vietstar.operations.v1.IngredientKind kind = 4;
+   */
+  kind: IngredientKind;
 };
 
 /**
@@ -229,7 +328,7 @@ export type CreateIngredientRequest = Message<"vietstar.operations.v1.CreateIngr
  * Use `create(CreateIngredientRequestSchema)` to create a new message.
  */
 export const CreateIngredientRequestSchema: GenMessage<CreateIngredientRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 3);
+  messageDesc(file_vietstar_operations_v1_inventory, 5);
 
 /**
  * @generated from message vietstar.operations.v1.CreateIngredientResponse
@@ -246,7 +345,166 @@ export type CreateIngredientResponse = Message<"vietstar.operations.v1.CreateIng
  * Use `create(CreateIngredientResponseSchema)` to create a new message.
  */
 export const CreateIngredientResponseSchema: GenMessage<CreateIngredientResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 4);
+  messageDesc(file_vietstar_operations_v1_inventory, 6);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateIngredientRequest
+ */
+export type UpdateIngredientRequest = Message<"vietstar.operations.v1.UpdateIngredientRequest"> & {
+  /**
+   * @generated from field: string ingredient_id = 1;
+   */
+  ingredientId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.IngredientKind kind = 3;
+   */
+  kind: IngredientKind;
+
+  /**
+   * Refused once stock, a recipe or a pack unit uses the ingredient.
+   *
+   * @generated from field: vietstar.operations.v1.BaseUnit base_unit = 4;
+   */
+  baseUnit: BaseUnit;
+
+  /**
+   * @generated from field: int64 expected_version = 5;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 6;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateIngredientRequest.
+ * Use `create(UpdateIngredientRequestSchema)` to create a new message.
+ */
+export const UpdateIngredientRequestSchema: GenMessage<UpdateIngredientRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 7);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateIngredientResponse
+ */
+export type UpdateIngredientResponse = Message<"vietstar.operations.v1.UpdateIngredientResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Ingredient ingredient = 1;
+   */
+  ingredient?: Ingredient | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateIngredientResponse.
+ * Use `create(UpdateIngredientResponseSchema)` to create a new message.
+ */
+export const UpdateIngredientResponseSchema: GenMessage<UpdateIngredientResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 8);
+
+/**
+ * @generated from message vietstar.operations.v1.SetIngredientActiveRequest
+ */
+export type SetIngredientActiveRequest = Message<"vietstar.operations.v1.SetIngredientActiveRequest"> & {
+  /**
+   * @generated from field: string ingredient_id = 1;
+   */
+  ingredientId: string;
+
+  /**
+   * @generated from field: bool active = 2;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: int64 expected_version = 3;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetIngredientActiveRequest.
+ * Use `create(SetIngredientActiveRequestSchema)` to create a new message.
+ */
+export const SetIngredientActiveRequestSchema: GenMessage<SetIngredientActiveRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 9);
+
+/**
+ * @generated from message vietstar.operations.v1.SetIngredientActiveResponse
+ */
+export type SetIngredientActiveResponse = Message<"vietstar.operations.v1.SetIngredientActiveResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Ingredient ingredient = 1;
+   */
+  ingredient?: Ingredient | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetIngredientActiveResponse.
+ * Use `create(SetIngredientActiveResponseSchema)` to create a new message.
+ */
+export const SetIngredientActiveResponseSchema: GenMessage<SetIngredientActiveResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 10);
+
+/**
+ * @generated from message vietstar.operations.v1.SetIngredientPackUnitsRequest
+ */
+export type SetIngredientPackUnitsRequest = Message<"vietstar.operations.v1.SetIngredientPackUnitsRequest"> & {
+  /**
+   * @generated from field: string ingredient_id = 1;
+   */
+  ingredientId: string;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.PackUnitChange pack_units = 2;
+   */
+  packUnits: PackUnitChange[];
+
+  /**
+   * @generated from field: int64 expected_version = 3;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetIngredientPackUnitsRequest.
+ * Use `create(SetIngredientPackUnitsRequestSchema)` to create a new message.
+ */
+export const SetIngredientPackUnitsRequestSchema: GenMessage<SetIngredientPackUnitsRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 11);
+
+/**
+ * @generated from message vietstar.operations.v1.SetIngredientPackUnitsResponse
+ */
+export type SetIngredientPackUnitsResponse = Message<"vietstar.operations.v1.SetIngredientPackUnitsResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.Ingredient ingredient = 1;
+   */
+  ingredient?: Ingredient | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetIngredientPackUnitsResponse.
+ * Use `create(SetIngredientPackUnitsResponseSchema)` to create a new message.
+ */
+export const SetIngredientPackUnitsResponseSchema: GenMessage<SetIngredientPackUnitsResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_inventory, 12);
 
 /**
  * @generated from message vietstar.operations.v1.ListIngredientsRequest
@@ -259,7 +517,7 @@ export type ListIngredientsRequest = Message<"vietstar.operations.v1.ListIngredi
  * Use `create(ListIngredientsRequestSchema)` to create a new message.
  */
 export const ListIngredientsRequestSchema: GenMessage<ListIngredientsRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 5);
+  messageDesc(file_vietstar_operations_v1_inventory, 13);
 
 /**
  * @generated from message vietstar.operations.v1.ListIngredientsResponse
@@ -276,7 +534,7 @@ export type ListIngredientsResponse = Message<"vietstar.operations.v1.ListIngred
  * Use `create(ListIngredientsResponseSchema)` to create a new message.
  */
 export const ListIngredientsResponseSchema: GenMessage<ListIngredientsResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 6);
+  messageDesc(file_vietstar_operations_v1_inventory, 14);
 
 /**
  * @generated from message vietstar.operations.v1.ReceiveStockRequest
@@ -330,6 +588,13 @@ export type ReceiveStockRequest = Message<"vietstar.operations.v1.ReceiveStockRe
    * @generated from field: string idempotency_key = 9;
    */
   idempotencyKey: string;
+
+  /**
+   * A pack unit of the ingredient: the quantity and the cost are per pack and the unit is the base unit.
+   *
+   * @generated from field: string pack_unit_id = 10;
+   */
+  packUnitId: string;
 };
 
 /**
@@ -337,7 +602,7 @@ export type ReceiveStockRequest = Message<"vietstar.operations.v1.ReceiveStockRe
  * Use `create(ReceiveStockRequestSchema)` to create a new message.
  */
 export const ReceiveStockRequestSchema: GenMessage<ReceiveStockRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 7);
+  messageDesc(file_vietstar_operations_v1_inventory, 15);
 
 /**
  * @generated from message vietstar.operations.v1.ReceiveStockResponse
@@ -354,7 +619,7 @@ export type ReceiveStockResponse = Message<"vietstar.operations.v1.ReceiveStockR
  * Use `create(ReceiveStockResponseSchema)` to create a new message.
  */
 export const ReceiveStockResponseSchema: GenMessage<ReceiveStockResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 8);
+  messageDesc(file_vietstar_operations_v1_inventory, 16);
 
 /**
  * @generated from message vietstar.operations.v1.ListStockBalancesRequest
@@ -371,7 +636,7 @@ export type ListStockBalancesRequest = Message<"vietstar.operations.v1.ListStock
  * Use `create(ListStockBalancesRequestSchema)` to create a new message.
  */
 export const ListStockBalancesRequestSchema: GenMessage<ListStockBalancesRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 9);
+  messageDesc(file_vietstar_operations_v1_inventory, 17);
 
 /**
  * @generated from message vietstar.operations.v1.ListStockBalancesResponse
@@ -388,7 +653,7 @@ export type ListStockBalancesResponse = Message<"vietstar.operations.v1.ListStoc
  * Use `create(ListStockBalancesResponseSchema)` to create a new message.
  */
 export const ListStockBalancesResponseSchema: GenMessage<ListStockBalancesResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 10);
+  messageDesc(file_vietstar_operations_v1_inventory, 18);
 
 /**
  * @generated from message vietstar.operations.v1.ListStockMovementsRequest
@@ -437,7 +702,7 @@ export type ListStockMovementsRequest = Message<"vietstar.operations.v1.ListStoc
  * Use `create(ListStockMovementsRequestSchema)` to create a new message.
  */
 export const ListStockMovementsRequestSchema: GenMessage<ListStockMovementsRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 11);
+  messageDesc(file_vietstar_operations_v1_inventory, 19);
 
 /**
  * @generated from message vietstar.operations.v1.ListStockMovementsResponse
@@ -459,7 +724,33 @@ export type ListStockMovementsResponse = Message<"vietstar.operations.v1.ListSto
  * Use `create(ListStockMovementsResponseSchema)` to create a new message.
  */
 export const ListStockMovementsResponseSchema: GenMessage<ListStockMovementsResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_inventory, 12);
+  messageDesc(file_vietstar_operations_v1_inventory, 20);
+
+/**
+ * @generated from enum vietstar.operations.v1.IngredientKind
+ */
+export enum IngredientKind {
+  /**
+   * @generated from enum value: INGREDIENT_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: INGREDIENT_KIND_RAW = 1;
+   */
+  RAW = 1,
+
+  /**
+   * @generated from enum value: INGREDIENT_KIND_SEMI_FINISHED = 2;
+   */
+  SEMI_FINISHED = 2,
+}
+
+/**
+ * Describes the enum vietstar.operations.v1.IngredientKind.
+ */
+export const IngredientKindSchema: GenEnum<IngredientKind> = /*@__PURE__*/
+  enumDesc(file_vietstar_operations_v1_inventory, 0);
 
 /**
  * @generated from enum vietstar.operations.v1.StockMovementType
@@ -485,7 +776,7 @@ export enum StockMovementType {
  * Describes the enum vietstar.operations.v1.StockMovementType.
  */
 export const StockMovementTypeSchema: GenEnum<StockMovementType> = /*@__PURE__*/
-  enumDesc(file_vietstar_operations_v1_inventory, 0);
+  enumDesc(file_vietstar_operations_v1_inventory, 1);
 
 /**
  * Ingredients and branch stock.
@@ -508,6 +799,32 @@ export const InventoryService: GenService<{
     methodKind: "unary";
     input: typeof ListIngredientsRequestSchema;
     output: typeof ListIngredientsResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.InventoryService.UpdateIngredient
+   */
+  updateIngredient: {
+    methodKind: "unary";
+    input: typeof UpdateIngredientRequestSchema;
+    output: typeof UpdateIngredientResponseSchema;
+  },
+  /**
+   * Deactivation is refused while a current recipe uses the ingredient.
+   *
+   * @generated from rpc vietstar.operations.v1.InventoryService.SetIngredientActive
+   */
+  setIngredientActive: {
+    methodKind: "unary";
+    input: typeof SetIngredientActiveRequestSchema;
+    output: typeof SetIngredientActiveResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.InventoryService.SetIngredientPackUnits
+   */
+  setIngredientPackUnits: {
+    methodKind: "unary";
+    input: typeof SetIngredientPackUnitsRequestSchema;
+    output: typeof SetIngredientPackUnitsResponseSchema;
   },
   /**
    * @generated from rpc vietstar.operations.v1.InventoryService.ReceiveStock

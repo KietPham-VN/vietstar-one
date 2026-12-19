@@ -4,10 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches.Features;
-using Vietstar.Operations.Inventory.Features;
 using Vietstar.Operations.Payments.Features;
-using Vietstar.Operations.Recipes;
-using Vietstar.Operations.Recipes.Features;
 using Vietstar.Operations.Reporting.Features;
 using Vietstar.Operations.Sales;
 using Vietstar.Operations.Sales.Features;
@@ -119,81 +116,6 @@ public sealed class OperationalAuditGrpcService(CallerAuthenticator auth, ISende
         var response = new V1.ListOperationalAuditResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Records.AddRange(page.Rows.Select(AuditRecord));
         return response;
-    }
-}
-
-public sealed class InventoryGrpcService(CallerAuthenticator auth, ISender sender) : V1.InventoryService.InventoryServiceBase
-{
-    public override async Task<V1.CreateIngredientResponse> CreateIngredient(V1.CreateIngredientRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var ingredient = await sender.Send(new CreateIngredient(request.Name, Unit(request.BaseUnit), Conversions.NonEmpty(request.IdempotencyKey)),
-            context.CancellationToken);
-        return new() { Ingredient = Ingredient(ingredient) };
-    }
-
-    public override async Task<V1.ListIngredientsResponse> ListIngredients(V1.ListIngredientsRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var ingredients = await sender.Send(new ListIngredients(), context.CancellationToken);
-        OperationsGrpcExtensions.NoStore(context);
-        var response = new V1.ListIngredientsResponse();
-        response.Ingredients.AddRange(ingredients.Select(Ingredient));
-        return response;
-    }
-
-    public override async Task<V1.ReceiveStockResponse> ReceiveStock(V1.ReceiveStockRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var movement = await sender.Send(new ReceiveStock(
-            Id(request.BranchId), Id(request.IngredientId), Milli(request.Quantity), Entered(request.Unit),
-            request.UnitCost?.MicroVnd ?? throw GrpcErrors.Invalid(), Conversions.FromTimestamp(request.ReceivedAt) ?? throw GrpcErrors.Invalid(),
-            Conversions.NonEmpty(request.Reference), Conversions.NonEmpty(request.Note), Conversions.NonEmpty(request.IdempotencyKey)),
-            context.CancellationToken);
-        return new() { Movement = Movement(movement) };
-    }
-
-    public override async Task<V1.ListStockBalancesResponse> ListStockBalances(V1.ListStockBalancesRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var balances = await sender.Send(new ListStockBalances(Id(request.BranchId)), context.CancellationToken);
-        OperationsGrpcExtensions.NoStore(context);
-        var response = new V1.ListStockBalancesResponse();
-        response.Balances.AddRange(balances.Select(Balance));
-        return response;
-    }
-
-    public override async Task<V1.ListStockMovementsResponse> ListStockMovements(V1.ListStockMovementsRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var size = Conversions.PageSize(request.PageSize);
-        var page = await sender.Send(new ListStockMovements(
-            Id(request.BranchId), Id(request.IngredientId), MovementType(request.Type), Conversions.FromTimestamp(request.From),
-            Conversions.FromTimestamp(request.To), size == 0 ? 50 : size, Conversions.OptionalUuid(request.PageToken)), context.CancellationToken);
-        OperationsGrpcExtensions.NoStore(context);
-        var response = new V1.ListStockMovementsResponse { NextPageToken = page.Next?.ToString() ?? string.Empty };
-        response.Movements.AddRange(page.Movements.Select(Movement));
-        return response;
-    }
-}
-
-public sealed class RecipeGrpcService(CallerAuthenticator auth, ISender sender) : V1.RecipeService.RecipeServiceBase
-{
-    public override async Task<V1.PublishRecipeResponse> PublishRecipe(V1.PublishRecipeRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var recipe = await sender.Send(new PublishRecipe(Id(request.VariantId),
-            [.. request.Lines.Select(l => new RecipeLineInput(Id(l.IngredientId), Milli(l.Quantity), Entered(l.Unit)))],
-            Conversions.NonEmpty(request.IdempotencyKey)), context.CancellationToken);
-        return new() { Recipe = Recipe(recipe) };
-    }
-
-    public override async Task<V1.GetRecipeResponse> GetRecipe(V1.GetRecipeRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var recipe = await sender.Send(new GetRecipe(Id(request.VariantId)), context.CancellationToken);
-        OperationsGrpcExtensions.NoStore(context);
-        return new() { Recipe = Recipe(recipe) };
     }
 }
 
