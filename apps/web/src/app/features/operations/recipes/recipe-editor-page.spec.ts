@@ -105,8 +105,11 @@ async function pick(app: RenderedApp, label: string, value: string): Promise<voi
 
 describe('RecipeEditorPage', () => {
   it('locks the service modes while a version is published', async () => {
-    let release = () => {}
-    const publishHeld = new Promise<void>((resolve) => (release = resolve))
+    const held: { release?: () => void } = {}
+    const publishHeld = new Promise<void>((resolve) => {
+      held.release = resolve
+    })
+    const release = () => held.release?.()
     const { app, published } = await editor('/operations/recipes/v-1', { publishHeld })
     await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
     expect(modeBox(1, 'Tại chỗ').disabled).toBe(false)

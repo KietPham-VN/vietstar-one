@@ -31,7 +31,10 @@ const B2: TableInit = { id: 't-2', branchId: 'b-1', code: 'B2', active: true, ve
 const B1: TableInit = { id: 't-1', branchId: 'b-1', code: 'B1', active: false, version: 1n }
 
 interface Backend {
+  /** The one page of tables, in the server's order (by code). */
   tables?: TableInit[]
+  /** Pages by the token that asks for them ('' for the first). */
+  pages?: Record<string, { tables: TableInit[]; nextPageToken: string }>
   createTable?: (request: { branchId: string; code: string; idempotencyKey: string }) => object
   updateTable?: (request: { tableId: string; code: string; expectedVersion: bigint }) => object
   setTableActive?: (request: { tableId: string; active: boolean; expectedVersion: bigint }) => object
@@ -40,6 +43,7 @@ interface Backend {
 /** The branch page of Q1, with the given permissions held at the branch. */
 function branchPage(codes: string[], backend: Backend = {}) {
   let listed = 0
+  const requests: { pageSize: number; pageToken: string }[] = []
   const app = renderApp('/operations/branches/Q1', (router) => {
     router.service(AuthService, {
       getCurrentUser: () => ({
@@ -50,9 +54,10 @@ function branchPage(codes: string[], backend: Backend = {}) {
     })
     router.service(BranchService, {
       listBranches: () => ({ branches: [Q1] }),
-      listTables: () => {
+      listTables: (request) => {
         listed++
-        return { tables: backend.tables ?? [B2, B1] }
+        requests.push({ pageSize: request.pageSize, pageToken: request.pageToken })
+        return backend.pages?.[request.pageToken] ?? { tables: backend.tables ?? [B1, B2] }
       },
       createTable: (request) =>
         backend.createTable?.(request) ?? { table: { id: 't-9', branchId: 'b-1', code: request.code, active: true, version: 1n } },
@@ -62,7 +67,7 @@ function branchPage(codes: string[], backend: Backend = {}) {
     router.service(MenuService, { getMenu: () => ({}), getBranchMenu: () => ({ menu: { branchId: 'b-1', categories: [] } }) })
     router.service(RecipeService, {})
   })
-  return { app, listed: () => listed }
+  return { app, listed: () => listed, requests }
 }
 
 const READER = [P.branchesRead, P.menuRead]
@@ -72,7 +77,7 @@ async function shown(codes: string[], backend?: Backend) {
   const page = branchPage(codes, backend)
   const app = await page.app
   await findBy(app, () => tableByCaption(app.root, 'Bàn của chi nhánh'))
-  return { app, listed: page.listed }
+  return { app, listed: page.listed, requests: page.requests }
 }
 
 describe('BranchTables', () => {
@@ -82,6 +87,22 @@ describe('BranchTables', () => {
     expect(rows).toEqual(['B1Ngừng sử dụng', 'B2Đang dùng'])
     expect(app.root.querySelector('#table-code')).toBeNull()
     expect(hasText(app.root, 'Đổi mã')).toBe(false)
+  })
+
+  it('pages through the tables with the token of the page before', async () => {
+    const B3: TableInit = { id: 't-3', branchId: 'b-1', code: 'B3', active: true, version: 1n }
+    const { app, requests } = await shown(READER, {
+      pages: { '': { tables: [B1, B2], nextPageToken: 'after-b2' }, 'after-b2': { tables: [B3], nextPageToken: '' } },
+    })
+    expect(requests).toEqual([{ pageSize: 25, pageToken: '' }])
+    const footer = app.root.querySelector<HTMLElement>('vs-branch-tables nav[aria-label="Phân trang"]')
+    if (!footer) throw new Error('no cursor footer')
+    await click(app, byText(footer, 'button', 'Sau'))
+    await findBy(app, () => {
+      expect(texts(tableByCaption(app.root, 'Bàn của chi nhánh'), 'tbody tr')).toEqual(['B3Đang dùng'])
+    })
+    expect(requests.at(-1)).toEqual({ pageSize: 25, pageToken: 'after-b2' })
+    expect(hasText(footer, 'Trang 2')).toBe(true)
   })
 
   it('shows the empty state, with a hint for a manager', async () => {

@@ -1,7 +1,18 @@
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { dialogNamed, menuFixture, recorder, refused, renderStaff, rowTexts } from '../../../../testing/operations-menu'
+import {
+  dialogNamed,
+  menuFixture,
+  menuLists,
+  nextPage,
+  pagedAnswer,
+  part,
+  recorder,
+  refused,
+  renderStaff,
+  rowTexts,
+} from '../../../../testing/operations-menu'
 import {
   byText,
   click,
@@ -29,12 +40,16 @@ beforeEach(() => {
 /** The menu page with `commands` added to MenuService; GetMenu answers `menus` in turn (the last one repeats). */
 async function menuPage(grants: { global: readonly PermissionCode[] }, commands: object = {}, menus = [menuFixture()]) {
   let loads = 0
+  // The lists follow the menu GetMenu answered last.
+  let current = menus[0] ?? menuFixture()
   const app = await renderStaff('/operations/menu', grants, (router) => {
     router.service(MenuService, {
       getMenu: () => {
         if (unreadable && loads > 0) refused(Code.Internal)()
-        return menus[Math.min(loads++, menus.length - 1)] ?? menuFixture()
+        current = menus[Math.min(loads++, menus.length - 1)] ?? menuFixture()
+        return current
       },
+      ...menuLists(() => current),
       ...commands,
     })
   })
@@ -62,6 +77,40 @@ describe('MenuPage', () => {
     ])
     expect(hasText(app.root, 'Danh mục chưa có món')).toBe(true)
     expect(byText(app.root, 'a', 'Thêm nhóm tùy chọn').getAttribute('href')).toBe('/operations/menu/modifier-groups/new')
+  })
+
+  it("pages through a category's items with the token of the page before", async () => {
+    const [milk, bacXiu] = menuFixture().items
+    const items = pagedAnswer([{ items: [milk] }, { items: [bacXiu] }])
+    const app = await menuPage(MANAGER, { listMenuItems: items.answer })
+    const coffee = part(app.root, 'section[aria-labelledby="category-c-1"]')
+    expect(coffee.querySelector('nav[aria-label="Phân trang"]')).not.toBeNull()
+    expect(hasText(coffee, 'Bạc xỉu')).toBe(false)
+    await nextPage(app, coffee)
+    await findBy(app, () => {
+      expect(hasText(coffee, 'Bạc xỉu')).toBe(true)
+    })
+    expect(hasText(coffee, 'Cà phê sữa')).toBe(false)
+    expect(hasText(coffee, 'Trang 2')).toBe(true)
+    expect(items.requests.filter((request) => request.pageToken === 'page-1')).toEqual([{ pageToken: 'page-1', pageSize: 25 }])
+  })
+
+  it('pages through the modifier groups with the token of the page before', async () => {
+    const [topping, sugar] = menuFixture().modifierGroups
+    const groups = pagedAnswer([{ modifierGroups: [topping] }, { modifierGroups: [sugar] }])
+    const app = await menuPage(MANAGER, { listModifierGroups: groups.answer })
+    const panel = part(app.root, 'vs-modifier-groups-panel')
+    await findBy(app, () => {
+      expect(hasText(panel, 'Topping')).toBe(true)
+    })
+    await nextPage(app, panel)
+    await findBy(app, () => {
+      expect(rowTexts(tableByCaption(panel, 'Nhóm tùy chọn'))).toEqual(['Đường | Chọn đúng 1 | Ít đường 0 | Ngừng bán'])
+    })
+    expect(groups.requests).toEqual([
+      { pageToken: '', pageSize: 25 },
+      { pageToken: 'page-1', pageSize: 25 },
+    ])
   })
 
   it('offers no change to a user who only reads the menu', async () => {

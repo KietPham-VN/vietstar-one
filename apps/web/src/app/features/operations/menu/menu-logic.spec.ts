@@ -1,8 +1,7 @@
 import { create } from '@bufbuild/protobuf'
-import { GetMenuResponseSchema } from '@vietstar/api-client/operations/menu'
+import { BranchMenuListingSizeSchema } from '@vietstar/api-client/operations/menu'
 import { describe, expect, it } from 'vitest'
-import { menuFixture } from '../../../../testing/operations-menu'
-import { listedRows } from '../branches/branch-menu-page'
+import { priceTarget } from '../branches/branch-menu-items'
 import { categoryErrors } from './category-dialog'
 import { moved } from './item-modifier-groups'
 import { itemEditErrors } from './menu-item-edit-page'
@@ -63,21 +62,16 @@ describe('menu drafts', () => {
 })
 
 describe('branch menu values', () => {
-  it('prices each listed size at the branch price, otherwise the default, and skips unknown items', () => {
-    const menu = create(GetMenuResponseSchema, menuFixture())
-    const rows = listedRows(menu, {
-      items: [
-        { itemId: 'i-1', soldOut: true },
-        { itemId: 'gone', soldOut: false },
-      ],
-      prices: [{ variantId: 'v-2', priceVnd: 37_000n }],
+  it('prices a size at the branch price when it has one, and names the size with its item', () => {
+    const size = { variantId: 'v-1', name: 'M', active: true, defaultPriceVnd: 29_000n, branchPriceVnd: 32_000n }
+    expect(priceTarget('b-1', 'Cà phê sữa', create(BranchMenuListingSizeSchema, size))).toEqual({
+      branchId: 'b-1',
+      variantId: 'v-1',
+      label: 'Cà phê sữa · M',
+      defaultVnd: 29_000n,
+      branchVnd: 32_000n,
     })
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ id: 'i-1', category: 'Cà phê', soldOut: true, active: true })
-    expect(rows[0]?.sizes.map((size) => [size.id, size.effectiveVnd, size.branchVnd])).toEqual([
-      ['v-1', 29_000n, undefined],
-      ['v-2', 37_000n, 37_000n],
-    ])
-    expect(listedRows(undefined, { items: [{ itemId: 'i-1', soldOut: false }], prices: [] })).toEqual([])
+    const only = create(BranchMenuListingSizeSchema, { variantId: 'v-3', name: '', active: true, defaultPriceVnd: 30_000n })
+    expect(priceTarget('b-1', 'Bạc xỉu', only)).toMatchObject({ label: 'Bạc xỉu', branchVnd: undefined })
   })
 })

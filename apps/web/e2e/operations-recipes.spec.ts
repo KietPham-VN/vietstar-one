@@ -2,10 +2,9 @@ import type { Locator, Page } from '@playwright/test'
 import { check } from './a11y'
 import { expect, test } from './support'
 
-// The 06.3 screens (implementation-plan-06.3.md): ingredients with a kind, pack units and a status; a company recipe
-// whose packaging lines apply to takeaway only (PBD-10, AC-US-POS-013) and its version history; a modifier recipe; a
-// branch's own recipe, published and withdrawn; stock received in packs; and a takeaway sale that consumes the
-// packaging (scenarios 19 and 20). Every name carries a run suffix, so the spec runs on a stack that already holds data.
+// The 06.3 screens: ingredients with a kind, pack units and a status; a company recipe whose packaging applies to
+// takeaway only (PBD-10, AC-US-POS-013) and its history; modifier and branch recipes; stock received in packs; a takeaway
+// sale consuming the packaging (scenarios 19, 20). Names carry a run suffix: the stack may already hold data.
 
 /** One random suffix per run: branch codes are 2 to 10 capital letters or digits. */
 const suffix = Math.random().toString(36).slice(2, 7).toUpperCase()
@@ -55,10 +54,39 @@ function ingredientRow(page: Page, name: string): Locator {
   return page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
 }
 
+/** Pages a list (by name, a page at a time; the stack holds earlier runs) forward until `row` is shown. */
+async function pageTo(scope: Page | Locator, row: Locator): Promise<void> {
+  const footer = scope.getByRole('navigation', { name: 'Phân trang' })
+  for (let n = 1; ; n++) {
+    await expect(footer.getByText(`Trang ${n}`, { exact: true })).toBeVisible()
+    if ((await row.count()) > 0) break
+    const next = footer.getByRole('button', { name: 'Sau' })
+    if (await next.isDisabled()) break
+    await next.click()
+  }
+  await expect(row).toBeVisible()
+}
+
+/** Opens the ingredients list afresh, at the page that shows `name`. */
+async function showIngredient(page: Page, name: string): Promise<Locator> {
+  await page.goto('/operations/ingredients')
+  const row = ingredientRow(page, name)
+  await pageTo(page, row)
+  return row
+}
+
+/** The row of a size or a modifier in a panel of the recipes list, paged to. */
+async function recipeRow(page: Page, title: 'Món' | 'Tùy chọn', name: string): Promise<Locator> {
+  const list = panel(page, title)
+  const row = list.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })
+  await pageTo(list, row)
+  return row
+}
+
 /** Opens the recipe of the item's only size from the recipes list. */
 async function openItemRecipe(page: Page): Promise<void> {
   await page.goto('/operations/recipes')
-  await page.getByRole('row').filter({ hasText: ITEM }).getByRole('link', { name: ITEM }).click()
+  await (await recipeRow(page, 'Món', ITEM)).getByRole('link', { name: ITEM, exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: `Công thức: ${ITEM} · M` })).toBeVisible()
 }
 
@@ -84,10 +112,11 @@ test('ingredients have a kind, pack units and a status', async ({ adminPage: pag
     if (name === PEARLS) await check(page, 'recipes-ingredient-create')
     await dialog.getByRole('button', { name: 'Thêm nguyên liệu' }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(ingredientRow(page, name)).toContainText(kind)
+    await expect(await showIngredient(page, name)).toContainText(kind)
   }
 
   // An unused ingredient: its name and base unit can change.
+  await showIngredient(page, SUGAR)
   await page.getByRole('button', { name: `Sửa ${SUGAR}` }).click()
   const edit = page.getByRole('dialog', { name: 'Sửa nguyên liệu' })
   await expect(edit.getByLabel('Đơn vị cơ bản')).toBeEnabled()
@@ -95,14 +124,14 @@ test('ingredients have a kind, pack units and a status', async ({ adminPage: pag
   await edit.getByRole('button', { name: 'Lưu thay đổi' }).click()
   await expect(edit).toHaveCount(0)
   await expect(page.getByText('Đã lưu nguyên liệu.')).toBeVisible()
-  await expect(ingredientRow(page, CANE_SUGAR)).toBeVisible()
-  await expect(ingredientRow(page, SUGAR)).toHaveCount(0)
+  await showIngredient(page, CANE_SUGAR)
 
   // Pack units: a crate of 50 cups and a 1 kg bag of beans.
   for (const [name, unit, pack, factor, shown] of [
     [CUPS, 'cái', 'Thùng', '50', 'Thùng = 50 cái'],
     [BEANS, 'g', 'Bao', '1000', 'Bao = 1.000 g'],
   ] as const) {
+    await showIngredient(page, name)
     await page.getByRole('button', { name: `Đơn vị đóng gói của ${name}` }).click()
     const dialog = page.getByRole('dialog', { name: `Đơn vị đóng gói: ${name}` })
     await expect(dialog.getByText('Chưa có đơn vị đóng gói nào.')).toBeVisible()
@@ -112,10 +141,11 @@ test('ingredients have a kind, pack units and a status', async ({ adminPage: pag
     if (name === CUPS) await check(page, 'recipes-pack-units')
     await dialog.getByRole('button', { name: 'Lưu đơn vị đóng gói' }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(ingredientRow(page, name)).toContainText(shown)
+    await expect(await showIngredient(page, name)).toContainText(shown)
   }
 
   // A pack unit uses the base unit: it no longer changes.
+  await showIngredient(page, CUPS)
   await page.getByRole('button', { name: `Sửa ${CUPS}` }).click()
   await expect(edit.getByLabel('Đơn vị cơ bản')).toBeDisabled()
   await expect(edit.getByText('Đã khóa: nguyên liệu đã có tồn kho, công thức hoặc đơn vị đóng gói dùng đơn vị này.')).toBeVisible()
@@ -124,17 +154,19 @@ test('ingredients have a kind, pack units and a status', async ({ adminPage: pag
   await expect(edit).toHaveCount(0)
 
   // An unused ingredient is deactivated, then used again.
+  await showIngredient(page, CANE_SUGAR)
   await page.getByRole('button', { name: `Ngừng dùng ${CANE_SUGAR}` }).click()
   const confirm = page.getByRole('alertdialog')
   await expect(confirm.getByRole('heading', { name: `Ngừng dùng ${CANE_SUGAR}?` })).toBeVisible()
   await confirm.getByRole('button', { name: 'Ngừng dùng' }).click()
   await expect(confirm).toHaveCount(0)
   await expect(page.getByText('Đã ngừng dùng nguyên liệu.')).toBeVisible()
-  await expect(ingredientRow(page, CANE_SUGAR).getByText('Ngừng dùng', { exact: true })).toBeVisible()
+  await expect((await showIngredient(page, CANE_SUGAR)).getByText('Ngừng dùng', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: `Dùng lại ${CANE_SUGAR}` }).click()
   await confirm.getByRole('button', { name: 'Dùng lại' }).click()
   await expect(confirm).toHaveCount(0)
   await expect(page.getByText('Đã dùng lại nguyên liệu.')).toBeVisible()
+  await showIngredient(page, CANE_SUGAR)
   await expect(page.getByRole('button', { name: `Ngừng dùng ${CANE_SUGAR}` })).toBeVisible()
   await check(page, 'recipes-ingredients')
 })
@@ -206,7 +238,7 @@ test('a company recipe applies packaging to takeaway only and keeps its versions
   await check(page, 'recipes-history')
 
   // An ingredient a current recipe uses cannot be deactivated: the confirmation and the refusal name the recipe.
-  await page.goto('/operations/ingredients')
+  await showIngredient(page, CUPS)
   await page.getByRole('button', { name: `Ngừng dùng ${CUPS}` }).click()
   const confirm = page.getByRole('alertdialog')
   await expect(confirm.getByRole('list', { name: 'Công thức đang dùng nguyên liệu' })).toContainText(ITEM)
@@ -230,7 +262,7 @@ test('a modifier has its own recipe, and a branch its own until withdrawn', asyn
 
   // A modifier without a company recipe still sells; its recipe is published like a size's.
   await page.goto('/operations/recipes')
-  const toppingRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: TOPPING, exact: true }) })
+  const toppingRow = await recipeRow(page, 'Tùy chọn', TOPPING)
   await expect(toppingRow).toContainText('Chưa có công thức công ty')
   await check(page, 'recipes-list')
   await toppingRow.getByRole('link', { name: TOPPING, exact: true }).click()
@@ -244,7 +276,7 @@ test('a modifier has its own recipe, and a branch its own until withdrawn', asyn
   await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   await expect(page.getByRole('table', { name: 'Phiên bản hiện hành', exact: true })).toContainText('30 g')
   await page.goto('/operations/recipes')
-  await expect(toppingRow).toContainText('Phiên bản 1')
+  await expect(await recipeRow(page, 'Tùy chọn', TOPPING)).toContainText('Phiên bản 1')
 
   await page.goto('/operations/branches/new')
   await page.getByLabel('Mã chi nhánh').fill(CODE)

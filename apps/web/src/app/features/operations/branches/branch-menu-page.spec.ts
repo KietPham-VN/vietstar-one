@@ -1,7 +1,7 @@
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dialogNamed, menuFixture, recorder, refused, renderStaff, rowTexts } from '../../../../testing/operations-menu'
+import { dialogNamed, nextPage, pagedAnswer, part, recorder, refused, renderStaff, rowTexts } from '../../../../testing/operations-menu'
 import {
   byText,
   click,
@@ -20,20 +20,44 @@ beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 const MANAGER = [P.branchesRead, P.menuRead, P.branchMenuManage]
 
 /** Q1 sells Cà phê sữa (its M at 32.000 there, sold out) and Bạc xỉu (stopped company-wide); Trân châu is sold out. */
-function settings() {
-  return {
-    settings: {
-      branchId: 'b-1',
-      items: [
-        { itemId: 'i-1', soldOut: true },
-        { itemId: 'i-2', soldOut: false },
-        { itemId: 'gone', soldOut: false },
+function listings() {
+  return [
+    {
+      itemId: 'i-1',
+      name: 'Cà phê sữa',
+      categoryName: 'Cà phê',
+      active: true,
+      soldOut: true,
+      sizes: [
+        { variantId: 'v-1', name: 'M', active: true, defaultPriceVnd: 29_000n, branchPriceVnd: 32_000n },
+        { variantId: 'v-2', name: 'L', active: false, defaultPriceVnd: 35_000n },
       ],
-      prices: [{ variantId: 'v-1', priceVnd: 32_000n }],
-      soldOutModifierIds: ['m-1'],
     },
-  }
+    {
+      itemId: 'i-2',
+      name: 'Bạc xỉu',
+      categoryName: 'Cà phê',
+      active: false,
+      soldOut: false,
+      sizes: [{ variantId: 'v-3', name: '', active: true, defaultPriceVnd: 30_000n }],
+    },
+  ]
 }
+
+function toppings() {
+  return [
+    {
+      groupId: 'g-1',
+      name: 'Topping',
+      minSelected: 0,
+      maxSelected: 2,
+      modifiers: [{ modifierId: 'm-1', name: 'Trân châu', priceVnd: 5_000n, soldOut: true }],
+    },
+  ]
+}
+
+/** What a branch command answers: the branch's settings after it, which the page does not read. */
+const SETTINGS = { settings: { branchId: 'b-1' } }
 
 async function branchMenu(
   atBranch: readonly PermissionCode[],
@@ -42,7 +66,11 @@ async function branchMenu(
   elsewhere: readonly PermissionCode[] = [],
 ) {
   const app = await renderStaff(`/operations/branches/${code}/menu`, { atBranch, elsewhere }, (router) => {
-    router.service(MenuService, { getMenu: () => menuFixture(), getBranchMenuSettings: () => settings(), ...commands })
+    router.service(MenuService, {
+      listBranchMenuItems: () => ({ items: listings() }),
+      listBranchModifierGroups: () => ({ modifierGroups: toppings() }),
+      ...commands,
+    })
   })
   await findBy(app, () => {
     expect(app.root.querySelector('vs-page-header, vs-empty-state, vs-permission-denied-state')).not.toBeNull()
@@ -70,7 +98,7 @@ describe('BranchMenuPage', () => {
 
   it('sets a branch price, refusing an invalid one, and returns a size to its default price', async () => {
     const { sent, answer } = recorder()
-    const app = await branchMenu(MANAGER, { setBranchVariantPrice: answer('price', { settings: settings().settings }) })
+    const app = await branchMenu(MANAGER, { setBranchVariantPrice: answer('price', SETTINGS) })
     await findBy(app, () => items())
     await click(app, byText(app.root, 'button', 'Đặt giá Cà phê sữa L'))
     const dialog = await dialogNamed(app, 'Giá tại chi nhánh: Cà phê sữa · L')
@@ -105,7 +133,7 @@ describe('BranchMenuPage', () => {
     const { sent, answer } = recorder()
     const app = await branchMenu(MANAGER, {
       setBranchItemSoldOut: answer('item', refused(Code.FailedPrecondition)),
-      setBranchModifierSoldOut: answer('modifier', { settings: settings().settings }),
+      setBranchModifierSoldOut: answer('modifier', SETTINGS),
     })
     await findBy(app, () => items())
     await click(app, byText(app.root, 'button', 'Báo hết hàng Bạc xỉu'))
@@ -123,8 +151,8 @@ describe('BranchMenuPage', () => {
   it('unlists an item after confirmation', async () => {
     const { sent, answer } = recorder()
     const app = await branchMenu(MANAGER, {
-      setBranchItemSoldOut: answer('item', { settings: settings().settings }),
-      unlistBranchMenuItem: answer('unlist', { settings: settings().settings }),
+      setBranchItemSoldOut: answer('item', SETTINGS),
+      unlistBranchMenuItem: answer('unlist', SETTINGS),
     })
     await findBy(app, () => items())
     await click(app, byText(app.root, 'button', 'Có hàng lại Cà phê sữa'))
@@ -139,6 +167,33 @@ describe('BranchMenuPage', () => {
     })
     expect(sent['unlist']).toEqual([expect.objectContaining({ branchId: 'b-1', itemId: 'i-1' })])
     expect(sent['item']).toEqual([expect.objectContaining({ itemId: 'i-1', soldOut: false })])
+  })
+
+  it('pages through the items and the modifier groups with the token of the page before', async () => {
+    const [milk, bacXiu] = listings()
+    const itemPages = pagedAnswer([{ items: [milk] }, { items: [bacXiu] }])
+    const groups = pagedAnswer([{ modifierGroups: toppings() }, { modifierGroups: [{ ...toppings()[0], groupId: 'g-4', name: 'Đá' }] }])
+    const app = await branchMenu(MANAGER, { listBranchMenuItems: itemPages.answer, listBranchModifierGroups: groups.answer })
+    await findBy(app, () => items())
+    const listed = part(app.root, 'vs-branch-menu-items')
+    const modifiers = part(app.root, 'vs-branch-modifiers-panel')
+    expect(hasText(listed, 'Bạc xỉu')).toBe(false)
+    await nextPage(app, listed)
+    await findBy(app, () => {
+      expect(hasText(listed, 'Bạc xỉu')).toBe(true)
+    })
+    expect(hasText(listed, 'Trang 2')).toBe(true)
+    await nextPage(app, modifiers)
+    await findBy(app, () => {
+      expect(rowTexts(tableByCaption(modifiers, 'Tùy chọn tại chi nhánh'))).toEqual([
+        'Đá | Trân châu | 5.000 | Hết hàng Có hàng lại Trân châu',
+      ])
+    })
+    expect(itemPages.requests).toEqual([
+      { pageToken: '', pageSize: 25 },
+      { pageToken: 'page-1', pageSize: 25 },
+    ])
+    expect(groups.requests.at(-1)).toEqual({ pageToken: 'page-1', pageSize: 25 })
   })
 
   it('is read-only with operations.menu.read alone at the branch', async () => {

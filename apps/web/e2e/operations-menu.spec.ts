@@ -72,8 +72,8 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
   await page.getByRole('button', { name: 'Thêm nhóm', exact: true }).click()
   await expect(page.getByText('Đã thêm nhóm tùy chọn.')).toBeVisible()
   await expect(page).toHaveURL(/\/operations\/menu$/)
-  const groups = page.getByRole('table', { name: 'Nhóm tùy chọn', exact: true })
-  await expect(groups.getByRole('row').filter({ hasText: TOPPING })).toContainText('Không bắt buộc, tối đa 2')
+  // The groups panel pages by name, so on a stack with earlier runs the new group may be on a later page: it is
+  // checked where the item offers it, and its limits at the POS.
 
   // 3. The category is stopped, then sold again; nothing is deleted.
   const category = page.getByRole('region', { name: CATEGORY, exact: true })

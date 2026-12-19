@@ -69,6 +69,49 @@ export function menuFixture() {
   }
 }
 
+/** The company lists (ListMenuItems by category, ListModifierGroups) over `current()`, in one page each. */
+export function menuLists(current: () => ReturnType<typeof menuFixture> = menuFixture) {
+  return {
+    listMenuItems: (request: { categoryId: string }) => ({
+      items: current().items.filter((item) => request.categoryId === '' || item.categoryId === request.categoryId),
+    }),
+    listModifierGroups: () => ({ modifierGroups: current().modifierGroups }),
+  }
+}
+
+/**
+ * A list answered in `pages`: the first page for an empty token, page i for "page-i", each with the token of the page
+ * after it (empty on the last). `requests` holds what each call asked for.
+ */
+export function pagedAnswer<T extends object>(pages: readonly T[]) {
+  const requests: { pageToken: string; pageSize: number }[] = []
+  const answer = (request: { pageToken: string; pageSize: number }) => {
+    requests.push({ pageToken: request.pageToken, pageSize: request.pageSize })
+    const index = request.pageToken === '' ? 0 : Number(request.pageToken.slice('page-'.length))
+    const page = pages[index]
+    if (!page) throw new ConnectError('no such page', Code.InvalidArgument)
+    return { ...page, nextPageToken: index < pages.length - 1 ? `page-${index + 1}` : '' }
+  }
+  return { requests, answer }
+}
+
+/** The one element matching `selector` under `root`. */
+export function part(root: ParentNode, selector: string): HTMLElement {
+  const found = root.querySelector<HTMLElement>(selector)
+  if (!found) throw new Error(`nothing matches ${selector}`)
+  return found
+}
+
+/** Opens the next page from the cursor footer inside `scope`. */
+export async function nextPage(app: RenderedApp, scope: Element): Promise<void> {
+  const footer = scope.querySelector('nav[aria-label="Phân trang"]')
+  if (!footer) throw new Error('no cursor footer')
+  const next = [...footer.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Sau')
+  if (!next) throw new Error('no next-page button')
+  next.click()
+  await app.stable()
+}
+
 export const Q1 = { id: 'b-1', code: 'Q1', name: 'Quận 1', address: '1 Lê Lợi', timeZone: 'Asia/Ho_Chi_Minh', active: true, version: 1n }
 
 /** The requests each RPC received, by method name, and handlers that record them. */

@@ -7,9 +7,10 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { baseUnitLabel, formatQuantity } from '../../../core/operations/values'
-import { injectQuery } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { Can } from '../../../shared/ui/can'
+import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -23,8 +24,8 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
 }
 
 /**
- * The company's ingredients (ListIngredients) with their kind and pack units; adding and editing one, its pack units,
- * and deactivating or reactivating it for holders of `operations.ingredients.manage`.
+ * The company's ingredients (ListIngredients, a page at a time by name) with their kind and pack units; adding and
+ * editing one, its pack units, and deactivating or reactivating it for holders of `operations.ingredients.manage`.
  */
 @Component({
   selector: 'vs-ingredients-page',
@@ -35,6 +36,7 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
     NzTableModule,
     NzTagModule,
     Can,
+    CursorFooter,
     PageHeader,
     QueryState,
     EmptyState,
@@ -51,7 +53,7 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
         <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nguyên liệu
       </button>
     </vs-page-header>
-    <vs-query-state [query]="ingredients" [skeleton]="{ columns: 5 }">
+    <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -127,6 +129,7 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
             </tbody>
           </nz-table>
           <ng-template #empty><vs-empty-state title="Chưa có nguyên liệu nào" /></ng-template>
+          <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
         </div>
       </ng-template>
     </vs-query-state>
@@ -143,10 +146,14 @@ export class IngredientsPage {
   protected readonly kind = ingredientKindLabel
   protected readonly packText = packUnitText
   protected readonly canManage = computed(() => this.currentUser.can(P.ingredientsManage))
-  protected readonly ingredients = injectQuery(() => ({ method: InventoryService.method.listIngredients, input: {} }))
-  protected readonly rows = computed(() =>
-    (this.ingredients.data()?.ingredients ?? []).toSorted((a, b) => a.name.localeCompare(b.name, 'vi')),
-  )
+  protected readonly pageSize = signal(25)
+  /** A page at a time, by name, as the server sorts them; a change reloads from the first page. */
+  protected readonly pages = injectCursorPages(() => ({
+    method: InventoryService.method.listIngredients,
+    input: (pageToken) => ({ pageSize: this.pageSize(), pageToken }),
+    nextPageToken: (page) => page.nextPageToken,
+  }))
+  protected readonly rows = computed(() => this.pages.page()?.ingredients ?? [])
 
   protected readonly formOpen = signal(false)
   /** The ingredient the form edits; none adds one. */

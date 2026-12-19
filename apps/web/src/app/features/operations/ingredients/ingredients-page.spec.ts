@@ -56,6 +56,8 @@ interface Extra {
   hold?: Partial<Record<string, Promise<unknown>>>
   /** The usage check's answer to its `call`-th request (from 0). */
   use?: (ingredientId: string, call: number) => { used: boolean; currentRecipes?: string[] }
+  /** The pages of the list, by page token ('' for the first). */
+  list?: Record<string, { ingredients: IngredientInit[]; nextPageToken?: string }>
 }
 
 const USE: NonNullable<Extra['use']> = (ingredientId) =>
@@ -84,7 +86,10 @@ async function page(codes: string[], fail: Partial<Record<string, ConnectError>>
     router.service(AuthService, { getCurrentUser: () => currentUser(codes) })
     router.service(SystemService, { ping: () => ({ message: 'pong', version: '0.1.0' }) })
     router.service(InventoryService, {
-      listIngredients: () => ({ ingredients: [SUGAR, SYRUP] }),
+      listIngredients: (request) => {
+        sent['list'] = [...(sent['list'] ?? []), { ...request }]
+        return (extra.list ?? { '': { ingredients: [SUGAR, SYRUP] } })[request.pageToken] ?? { ingredients: [] }
+      },
       createIngredient: (request) => record('create', request, { ingredient: { id: 'g-9', name: request.name } }),
       updateIngredient: (request) => record('update', request, { ingredient: SUGAR }),
       setIngredientPackUnits: (request) => record('packs', request, { ingredient: SUGAR }),
@@ -119,6 +124,40 @@ describe('IngredientsPage', () => {
     expect(hasText(table, 'Không có')).toBe(true)
     expect(app.root.querySelector('button[aria-label="Sửa Đường"]')).toBeNull()
     expect(hasText(app.root, 'Thêm nguyên liệu')).toBe(false)
+  })
+
+  it('requests the next page with the first page token, and manages the ingredients shown there', async () => {
+    const { app, sent } = await page(
+      MANAGER,
+      {},
+      {
+        list: {
+          '': { ingredients: [SUGAR], nextPageToken: 'after-sugar' },
+          'after-sugar': { ingredients: [SYRUP] },
+        },
+      },
+    )
+    expect(sent['list']).toMatchObject([{ pageSize: 25, pageToken: '' }])
+    const footer = await findBy(app, () => {
+      const nav = app.root.querySelector<HTMLElement>('nav[aria-label="Phân trang"]')
+      if (!nav) throw new Error('no footer')
+      expect(nav.textContent).toContain('Trang 1')
+      return nav
+    })
+    expect(hasText(tableByCaption(app.root, 'Nguyên liệu'), 'Siro')).toBe(false)
+    await click(app, byText(footer, 'button', 'Sau'))
+    await findBy(app, () => {
+      expect(hasText(tableByCaption(app.root, 'Nguyên liệu'), 'Siro')).toBe(true)
+      expect(footer.textContent).toContain('Trang 2')
+    })
+    expect(hasText(tableByCaption(app.root, 'Nguyên liệu'), 'Đường')).toBe(false)
+    expect(sent['list']).toMatchObject([{ pageToken: '' }, { pageSize: 25, pageToken: 'after-sugar' }])
+    // The actions work on the page shown.
+    await click(app, byText(app.root, 'button', 'Dùng lại Siro'))
+    await click(app, byText(await findBy(app, alertDialog), 'button', 'Dùng lại'))
+    await findBy(app, () => {
+      expect(sent['active']).toEqual([expect.objectContaining({ ingredientId: 'g-2', active: true })])
+    })
   })
 
   it('adds an ingredient with its kind, after the name is checked', async () => {

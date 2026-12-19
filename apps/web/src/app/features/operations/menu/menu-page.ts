@@ -3,9 +3,7 @@ import { RouterLink } from '@angular/router'
 import { LucidePlus } from '@lucide/angular'
 import { type MenuCategory, MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
-import { NzTableModule } from 'ng-zorro-antd/table'
 import { P } from '../../../core/identity/permissions'
-import { formatVnd } from '../../../core/operations/values'
 import { injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { Can } from '../../../shared/ui/can'
@@ -13,13 +11,15 @@ import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { CategoryDialog, injectCategoryCommands } from './category-dialog'
+import { CategoryItems } from './category-items'
 import { injectMenuCommand } from './menu-command'
 import { ModifierGroupsPanel } from './modifier-groups-panel'
 import { MenuStatus, StatusToggle } from './status-toggle'
 
 /**
- * The company menu (GetMenu): categories in order, each with its items, sizes and default prices, then the modifier
- * groups. Inactive records stay listed with their status; nothing is deleted. Editing needs `operations.menu.manage`.
+ * The company menu: its categories in order (GetMenu), each with its items, sizes and default prices a page at a time
+ * (ListMenuItems), then the modifier groups (ListModifierGroups). Inactive records stay listed with their status;
+ * nothing is deleted. Editing needs `operations.menu.manage`.
  */
 @Component({
   selector: 'vs-menu-page',
@@ -28,12 +28,12 @@ import { MenuStatus, StatusToggle } from './status-toggle'
     RouterLink,
     LucidePlus,
     NzButtonModule,
-    NzTableModule,
     Can,
     PageHeader,
     QueryState,
     EmptyState,
     CategoryDialog,
+    CategoryItems,
     MenuStatus,
     ModifierGroupsPanel,
     StatusToggle,
@@ -87,51 +87,11 @@ import { MenuStatus, StatusToggle } from './status-toggle'
                   </div>
                 }
               </div>
-              <nz-table
-                #table
-                [nzData]="group.items"
-                [nzFrontPagination]="false"
-                [nzShowPagination]="false"
-                [nzNoResult]="noItems"
-                nzSize="middle"
-              >
-                <caption class="sr-only">
-                  {{ group.category.name }}
-                </caption>
-                <thead>
-                  <tr>
-                    <th>Món</th>
-                    <th>Cỡ</th>
-                    <th class="text-right">Giá mặc định (VND)</th>
-                    <th>Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (item of table.data; track item.id) {
-                    @for (variant of item.variants; track variant.id; let first = $first) {
-                      <tr>
-                        <td class="text-label-lg">
-                          @if (first) {
-                            <a class="text-primary hover:underline" [routerLink]="['/operations/menu/items', item.id]">{{ item.name }}</a>
-                          }
-                        </td>
-                        <td>{{ variant.name || 'Một cỡ' }}</td>
-                        <td class="text-right tabular-nums">{{ vnd(variant.priceVnd) }}</td>
-                        <td>
-                          @if (first || !variant.active) {
-                            <vs-menu-status [active]="item.active && variant.active" />
-                          }
-                        </td>
-                      </tr>
-                    }
-                  }
-                </tbody>
-              </nz-table>
+              <vs-category-items [categoryId]="group.category.id" [categoryName]="group.category.name" />
             </section>
           }
-          <vs-modifier-groups-panel [groups]="modifierGroups()" />
+          <vs-modifier-groups-panel />
         </div>
-        <ng-template #noItems><vs-empty-state title="Danh mục chưa có món" /></ng-template>
       </ng-template>
     </vs-query-state>
 
@@ -148,7 +108,6 @@ import { MenuStatus, StatusToggle } from './status-toggle'
 export class MenuPage {
   private readonly currentUser = inject(CurrentUser)
   protected readonly P = P
-  protected readonly vnd = formatVnd
   protected readonly canManage = computed(() => this.currentUser.can(P.menuManage))
   protected readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
   protected readonly categoryCommands = injectCategoryCommands()
@@ -160,12 +119,10 @@ export class MenuPage {
     return id ? this.menu.data()?.categories.find((category) => category.id === id) : undefined
   })
 
-  protected readonly groups = computed(() => {
-    const data = this.menu.data()
-    const categories = (data?.categories ?? []).toSorted((a, b) => a.position - b.position)
-    return categories.map((category) => ({ category, items: (data?.items ?? []).filter((item) => item.categoryId === category.id) }))
-  })
-  protected readonly modifierGroups = computed(() => this.menu.data()?.modifierGroups ?? [])
+  /** The categories in order; each pages through its own items. */
+  protected readonly groups = computed(() =>
+    (this.menu.data()?.categories ?? []).toSorted((a, b) => a.position - b.position).map((category) => ({ category })),
+  )
 
   protected openCategory(id: string | null): void {
     this.categoryCommands.create.mutation.reset()

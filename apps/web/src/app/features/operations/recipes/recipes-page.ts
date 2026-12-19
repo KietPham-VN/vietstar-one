@@ -1,39 +1,68 @@
-import { ChangeDetectionStrategy, Component, computed } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, linkedSignal, type ResourceRef, type Signal, signal } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
-import { injectQuery } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/query'
+import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
-import { QueryState } from '../../../shared/ui/query-state'
+import { type QueryLike, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { combineQueries, injectModifierRecipes, injectRecipes, type RecipeMap, resourceQuery } from '../shared/operations-data'
+import { injectModifierRecipes, injectRecipes, type RecipeMap } from '../shared/operations-data'
 
-/** A row of either table: the subject, its link and its current company version. */
+/** A row of either table: the subject, whether its recipe has loaded, and its current company version. */
 function recipeRow(id: string, recipes: RecipeMap | undefined) {
   const recipe = recipes?.get(id)
-  return { id, version: recipe?.version, publishedAt: recipe?.publishedAt }
+  return { id, loaded: recipes?.has(id) ?? false, version: recipe?.version, publishedAt: recipe?.publishedAt }
 }
 
 /**
- * Every size of the company menu and every modifier with its current company recipe version (GetRecipe per size,
+ * The recipes of the rows shown, and one loading and error state for a paged table and them. The recipes of the page
+ * before stay until the next page's arrive, so a page change keeps the table (and the footer's focus) on screen.
+ */
+function pagedRecipes(
+  pages: QueryLike,
+  recipes: ResourceRef<RecipeMap | undefined>,
+): { map: Signal<RecipeMap | undefined>; state: QueryLike } {
+  const map = linkedSignal<RecipeMap | undefined, RecipeMap | undefined>({
+    source: () => (recipes.hasValue() ? recipes.value() : undefined),
+    computation: (next, previous) => next ?? previous?.value,
+  })
+  const failed = computed(() => recipes.status() === 'error')
+  return {
+    map,
+    state: {
+      isPending: computed(() => pages.isPending() || (map() === undefined && !failed())),
+      isError: computed(() => pages.isError() || failed()),
+      error: computed(() => (pages.isError() ? pages.error() : recipes.error())),
+      refetch: () => {
+        pages.refetch()
+        recipes.reload()
+      },
+    },
+  }
+}
+
+/**
+ * The sizes of the items on sale and the modifiers of the groups on sale, each a page at a time by name (ListMenuItems,
+ * ListModifierGroups), with the current company recipe version of the rows shown (GetRecipe per size,
  * GetRecipeHistory per modifier).
  */
 @Component({
   selector: 'vs-recipes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzTableModule, NzTagModule, DateTime, PageHeader, Panel, QueryState, EmptyState],
+  imports: [RouterLink, NzTableModule, NzTagModule, CursorFooter, DateTime, PageHeader, Panel, QueryState, EmptyState],
   template: `
     <vs-page-header
       title="Công thức"
       description="Định lượng nguyên liệu cho một ly của từng cỡ và cho từng tùy chọn. Khi pha, hệ thống trừ kho theo phiên bản công thức đang áp dụng."
     />
-    <vs-query-state [query]="loading" [skeleton]="{ columns: 4 }">
-      <ng-template>
-        <div class="space-y-4">
-          <vs-panel title="Món">
-            <nz-table #items [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItem" nzSize="middle">
+    <div class="space-y-4">
+      <vs-panel title="Món">
+        <vs-query-state [query]="items.state" [skeleton]="{ columns: 4 }">
+          <ng-template>
+            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItem" nzSize="middle">
               <caption class="sr-only">
                 Công thức theo cỡ món
               </caption>
@@ -46,7 +75,7 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
                 </tr>
               </thead>
               <tbody>
-                @for (row of items.data; track row.id) {
+                @for (row of table.data; track row.id) {
                   <tr>
                     <td>
                       <a
@@ -57,7 +86,9 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
                     </td>
                     <td>{{ row.size || 'Một cỡ' }}</td>
                     <td>
-                      @if (row.version) {
+                      @if (!row.loaded) {
+                        <span class="text-muted">Đang tải…</span>
+                      } @else if (row.version) {
                         <nz-tag nzColor="success">Phiên bản {{ row.version }}</nz-tag>
                       } @else {
                         <nz-tag nzColor="warning">Chưa có</nz-tag>
@@ -68,15 +99,25 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
                 }
               </tbody>
             </nz-table>
-            <ng-template #noItem><vs-empty-state title="Thực đơn chưa có món nào" /></ng-template>
-          </vs-panel>
+            <ng-template #noItem><vs-empty-state title="Thực đơn chưa có món nào đang bán" /></ng-template>
+            <vs-cursor-footer
+              [pages]="itemPages"
+              [rowCount]="rows().length"
+              [pageSize]="itemPageSize()"
+              (pageSizeChange)="itemPageSize.set($event)"
+            />
+          </ng-template>
+        </vs-query-state>
+      </vs-panel>
 
-          <vs-panel
-            title="Tùy chọn"
-            description="Công thức của công ty theo từng tùy chọn; chi nhánh có thể có công thức riêng. Tùy chọn không có công thức áp dụng tại chi nhánh thì không trừ nguyên liệu khi pha."
-          >
+      <vs-panel
+        title="Tùy chọn"
+        description="Công thức của công ty theo từng tùy chọn; chi nhánh có thể có công thức riêng. Tùy chọn không có công thức áp dụng tại chi nhánh thì không trừ nguyên liệu khi pha."
+      >
+        <vs-query-state [query]="modifiers.state" [skeleton]="{ columns: 4 }">
+          <ng-template>
             <nz-table
-              #modifiers
+              #modifierTable
               [nzData]="modifierRows()"
               [nzFrontPagination]="false"
               [nzShowPagination]="false"
@@ -95,7 +136,7 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
                 </tr>
               </thead>
               <tbody>
-                @for (row of modifiers.data; track row.id) {
+                @for (row of modifierTable.data; track row.id) {
                   <tr>
                     <td>
                       <a
@@ -106,7 +147,9 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
                     </td>
                     <td>{{ row.group }}</td>
                     <td>
-                      @if (row.version) {
+                      @if (!row.loaded) {
+                        <span class="text-muted">Đang tải…</span>
+                      } @else if (row.version) {
                         <nz-tag nzColor="success">Phiên bản {{ row.version }}</nz-tag>
                       } @else {
                         <nz-tag>Chưa có công thức công ty</nz-tag>
@@ -117,33 +160,54 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
                 }
               </tbody>
             </nz-table>
-            <ng-template #noModifier><vs-empty-state title="Thực đơn chưa có tùy chọn nào" /></ng-template>
-          </vs-panel>
-        </div>
-      </ng-template>
-    </vs-query-state>
+            <ng-template #noModifier><vs-empty-state title="Thực đơn chưa có tùy chọn nào đang bán" /></ng-template>
+            <vs-cursor-footer
+              [pages]="groupPages"
+              [rowCount]="modifierRows().length"
+              [pageSize]="groupPageSize()"
+              (pageSizeChange)="groupPageSize.set($event)"
+            />
+          </ng-template>
+        </vs-query-state>
+      </vs-panel>
+    </div>
   `,
 })
 export class RecipesPage {
-  protected readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
+  protected readonly itemPageSize = signal(25)
+  protected readonly groupPageSize = signal(25)
+  protected readonly itemPages = injectCursorPages(() => ({
+    method: MenuService.method.listMenuItems,
+    input: (pageToken) => ({ activeOnly: true, pageSize: this.itemPageSize(), pageToken }),
+    nextPageToken: (page) => page.nextPageToken,
+  }))
+  protected readonly groupPages = injectCursorPages(() => ({
+    method: MenuService.method.listModifierGroups,
+    input: (pageToken) => ({ activeOnly: true, pageSize: this.groupPageSize(), pageToken }),
+    nextPageToken: (page) => page.nextPageToken,
+  }))
   private readonly variants = computed(() =>
-    (this.menu.data()?.items ?? []).filter((item) => item.active).flatMap((item) => item.variants.map((variant) => ({ item, variant }))),
+    (this.itemPages.page()?.items ?? []).flatMap((item) => item.variants.map((variant) => ({ item, variant }))),
   )
-  /** Active modifiers of active groups: what the POS offers. */
-  private readonly modifiers = computed(() =>
-    (this.menu.data()?.modifierGroups ?? [])
-      .filter((group) => group.active)
-      .flatMap((group) => group.modifiers.filter((modifier) => modifier.active).map((modifier) => ({ group, modifier }))),
+  /** The active modifiers of the groups on the page: what the POS offers. */
+  private readonly modifierList = computed(() =>
+    (this.groupPages.page()?.modifierGroups ?? []).flatMap((group) =>
+      group.modifiers.filter((modifier) => modifier.active).map((modifier) => ({ group, modifier })),
+    ),
   )
-  private readonly recipes = injectRecipes(computed(() => this.variants().map(({ variant }) => variant.id)))
-  private readonly modifierRecipes = injectModifierRecipes(computed(() => this.modifiers().map(({ modifier }) => modifier.id)))
-  protected readonly loading = combineQueries(this.menu, resourceQuery(this.recipes), resourceQuery(this.modifierRecipes))
-  protected readonly rows = computed(() => {
-    const recipes = this.recipes.hasValue() ? this.recipes.value() : undefined
-    return this.variants().map(({ item, variant }) => ({ ...recipeRow(variant.id, recipes), item: item.name, size: variant.name }))
-  })
-  protected readonly modifierRows = computed(() => {
-    const recipes = this.modifierRecipes.hasValue() ? this.modifierRecipes.value() : undefined
-    return this.modifiers().map(({ group, modifier }) => ({ ...recipeRow(modifier.id, recipes), name: modifier.name, group: group.name }))
-  })
+  protected readonly items = pagedRecipes(this.itemPages, injectRecipes(computed(() => this.variants().map(({ variant }) => variant.id))))
+  protected readonly modifiers = pagedRecipes(
+    this.groupPages,
+    injectModifierRecipes(computed(() => this.modifierList().map(({ modifier }) => modifier.id))),
+  )
+  protected readonly rows = computed(() =>
+    this.variants().map(({ item, variant }) => ({ ...recipeRow(variant.id, this.items.map()), item: item.name, size: variant.name })),
+  )
+  protected readonly modifierRows = computed(() =>
+    this.modifierList().map(({ group, modifier }) => ({
+      ...recipeRow(modifier.id, this.modifiers.map()),
+      name: modifier.name,
+      group: group.name,
+    })),
+  )
 }

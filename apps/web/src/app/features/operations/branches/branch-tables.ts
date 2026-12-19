@@ -10,11 +10,12 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { connectCode } from '../../../core/errors'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
 import { P } from '../../../core/identity/permissions'
-import { injectMutation, injectQuery } from '../../../core/query/query'
+import { injectCursorPages, injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog'
+import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { Dialog } from '../../../shared/ui/dialog'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
@@ -47,6 +48,7 @@ const OVERRIDES = {
     NzTagModule,
     ErrorAlert,
     ConfirmDialog,
+    CursorFooter,
     Dialog,
     FormFieldFrame,
     Panel,
@@ -79,7 +81,7 @@ const OVERRIDES = {
       @if (update.error() && !renaming()) {
         <vs-error-alert class="block px-4 pt-3" [error]="update.error()" [overrides]="overrides" />
       }
-      <vs-query-state [query]="tables" [skeleton]="{ columns: 3 }">
+      <vs-query-state [query]="pages" [skeleton]="{ columns: 3 }">
         <ng-template>
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
             <caption class="sr-only">
@@ -130,6 +132,7 @@ const OVERRIDES = {
               }
             </tbody>
           </nz-table>
+          <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
           <ng-template #empty>
             <vs-empty-state title="Chi nhánh chưa có bàn" [description]="canManage() ? 'Thêm bàn bằng mã bàn, ví dụ B1.' : ''" />
           </ng-template>
@@ -193,8 +196,14 @@ export class BranchTables {
   protected readonly describedBy = describedBy
   protected readonly overrides = OVERRIDES
 
-  protected readonly tables = injectQuery(() => ({ method: BranchService.method.listTables, input: { branchId: this.branch().id } }))
-  protected readonly rows = computed(() => (this.tables.data()?.tables ?? []).toSorted((a, b) => a.code.localeCompare(b.code, 'vi')))
+  protected readonly pageSize = signal(25)
+  /** The branch's tables by code, a page at a time (keyset, on the server). */
+  protected readonly pages = injectCursorPages(() => ({
+    method: BranchService.method.listTables,
+    input: (pageToken) => ({ branchId: this.branch().id, pageSize: this.pageSize(), pageToken }),
+    nextPageToken: (page) => page.nextPageToken,
+  }))
+  protected readonly rows = computed(() => this.pages.page()?.tables ?? [])
   protected readonly canManage = computed(() => this.currentUser.canAt(P.tablesManage, this.branch().id))
   protected readonly create = injectMutation(BranchService.method.createTable)
   protected readonly update = injectMutation(BranchService.method.updateTable)
