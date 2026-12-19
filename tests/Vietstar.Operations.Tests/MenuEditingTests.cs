@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Vietstar.Database.Pipeline;
 using Vietstar.Operations.Menu;
 using Vietstar.Operations.Menu.Features;
 using Vietstar.Operations.Sales;
@@ -45,6 +46,39 @@ public sealed class MenuEditingTests
         Assert.Equal("Cà phê sữa đá đặc biệt", changed.Name);
         Assert.Equal(["M", "L", "XL"], changed.Variants.Select(v => v.Name));
         Assert.Equal(1, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action = 'operations.menu_variant.added'"));
+    }
+
+    [Fact]
+    public async Task Two_sizes_or_two_modifiers_swap_names_in_one_edit()
+    {
+        // The unique name indexes are checked row by row, so a swap goes through temporary names.
+        await using var h = await OperationsHost.StartAsync();
+        var demo = await Demo.BuildAsync(h);
+        var item = await h.SendAsync<MenuItemView>(new UpdateMenuItem(demo.Coffee.Id, demo.Coffee.CategoryId, demo.Coffee.Name,
+            [new(demo.Medium.Id, "L", 29_000, true), new(demo.Large.Id, "M", 35_000, true)], demo.Coffee.Version));
+        Assert.Equal(["L", "M"], item.Variants.Select(v => v.Name));
+
+        var group = await h.SendAsync<ModifierGroupView>(new CreateModifierGroup("Đá", 0, 1, [new("Ít đá", 0), new("Nhiều đá", 0)]));
+        var (little, much) = (group.Modifiers[0], group.Modifiers[1]);
+        var swapped = await h.SendAsync<ModifierGroupView>(new UpdateModifierGroup(group.Id, "Đá", 0, 1,
+            [new(little.Id, "Nhiều đá", 0, true), new(much.Id, "Ít đá", 0, true)], group.Version));
+        Assert.Equal([(little.Id, "Nhiều đá"), (much.Id, "Ít đá")], swapped.Modifiers.Select(m => (m.Id, m.Name)));
+        Assert.Equal(2, await h.CountAsync("SELECT count(*) FROM audit_records WHERE action = 'operations.modifier.updated'"));
+    }
+
+    [Fact]
+    public void A_receipt_stored_before_modifiers_replays_with_empty_lists()
+    {
+        // A receipt keeps the response shape of its time (AGENTS.md, persistence): fields added since read as empty.
+        var item = ReceiptJson.Decode<MenuItemView>(
+            """{"id":"0190f1a0-0000-7000-8000-000000000001","categoryId":"0190f1a0-0000-7000-8000-000000000002","name":"Cà phê","active":true,"version":1,"variants":[]}""");
+        Assert.Empty(item.ModifierGroupIds);
+        Assert.Equal(item, item with { });
+        var category = ReceiptJson.Decode<MenuCategoryView>("""{"id":"0190f1a0-0000-7000-8000-000000000002","name":"Cà phê","position":1,"active":true}""");
+        Assert.Equal(0, category.Version);
+        var line = ReceiptJson.Decode<OrderLineView>(
+            """{"id":"0190f1a0-0000-7000-8000-000000000003","lineNo":1,"variantId":"0190f1a0-0000-7000-8000-000000000004","itemName":"Cà phê","variantName":"M","unitPrice":29000,"quantity":1,"amount":29000,"status":"ordered","version":1}""");
+        Assert.Empty(line.Modifiers);
     }
 
     [Fact]

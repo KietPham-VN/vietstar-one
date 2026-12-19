@@ -24,7 +24,8 @@ public sealed record AddOrderLine(Guid OrderId, Guid VariantId, int Quantity, st
 
     string? IIdempotentCommand.IdempotencyKey => string.IsNullOrEmpty(IdempotencyKey) ? null : IdempotencyKey;
 
-    public const int MaxModifiers = 20;
+    /// <summary>Every modifier an item can offer: ten groups (SetItemModifierGroups) of at most ten selected each.</summary>
+    public const int MaxModifiers = 100;
 
     /// <summary>
     /// A line without modifiers keeps the canonical form of increment 06.1, so that stored receipts keep their
@@ -47,7 +48,7 @@ internal sealed class AddOrderLineValidator : AbstractValidator<AddOrderLine>
     {
         RuleFor(x => x.Quantity).InclusiveBetween(1, 99);
         RuleFor(x => x.Note).Must(note => Text.FitsOptional(note, 140));
-        RuleFor(x => x.Modifiers).Must(m => m is null || m.Count <= AddOrderLine.MaxModifiers).WithMessage("at most twenty modifiers");
+        RuleFor(x => x.Modifiers).Must(m => m is null || m.Count <= AddOrderLine.MaxModifiers).WithMessage("at most one hundred modifiers");
     }
 }
 

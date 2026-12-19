@@ -136,8 +136,9 @@ message BranchPrice {
 }
 
 // The company menu and the branch menus. Company menu changes need operations.menu.manage at Global; a branch's
-// listing, sold-out marks and prices need operations.branch_menu.manage at that branch. Changes carry the version the
-// caller read (ABORTED when stale); menu records are deactivated, never deleted.
+// listing, sold-out marks and prices need operations.branch_menu.manage at that branch. Company menu edits carry the
+// version the caller read (ABORTED when stale). A branch's values carry none: each sets one value to what it sends,
+// and the response is the branch's settings after it. Menu records are deactivated, never deleted.
 service MenuService {
   rpc CreateMenuCategory(CreateMenuCategoryRequest) returns (CreateMenuCategoryResponse);
   rpc CreateMenuItem(CreateMenuItemRequest) returns (CreateMenuItemResponse);

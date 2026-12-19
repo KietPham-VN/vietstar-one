@@ -1,5 +1,9 @@
 namespace Vietstar.Operations.Menu;
 
+/// <summary>
+/// A menu category. A receipt stored before increment 06.3 replays with <paramref name="Version"/> 0, which no edit
+/// accepts: the caller reads the menu again, as after any stale version.
+/// </summary>
 public sealed record MenuCategoryView(Guid Id, string Name, int Position, bool Active, long Version);
 
 /// <summary>A size and its default price in whole VND; the size of an item without sizes is named "".</summary>
@@ -9,6 +13,9 @@ public sealed record VariantView(Guid Id, string Name, long Price, bool Active);
 public sealed record MenuItemView(
     Guid Id, Guid CategoryId, string Name, bool Active, long Version, IReadOnlyList<VariantView> Variants, IReadOnlyList<Guid> ModifierGroupIds)
 {
+    /// <summary>Empty, not null, in a receipt stored before increment 06.3, which has no modifier groups.</summary>
+    public IReadOnlyList<Guid> ModifierGroupIds { get; init; } = ModifierGroupIds ?? [];
+
     public bool Equals(MenuItemView? other) =>
         other is not null && Id == other.Id && CategoryId == other.CategoryId && Name == other.Name && Active == other.Active
         && Version == other.Version && Variants.SequenceEqual(other.Variants) && ModifierGroupIds.SequenceEqual(other.ModifierGroupIds);
@@ -42,7 +49,11 @@ public sealed record BranchMenuView(Guid BranchId, IReadOnlyList<BranchMenuCateg
 public sealed record BranchMenuCategory(Guid CategoryId, string Name, IReadOnlyList<BranchMenuItem> Items);
 
 public sealed record BranchMenuItem(
-    Guid ItemId, string Name, bool SoldOut, IReadOnlyList<BranchMenuVariant> Variants, IReadOnlyList<BranchMenuModifierGroup> ModifierGroups);
+    Guid ItemId, string Name, bool SoldOut, IReadOnlyList<BranchMenuVariant> Variants, IReadOnlyList<BranchMenuModifierGroup> ModifierGroups)
+{
+    /// <summary>Empty, not null, in a response stored before increment 06.3, which has no modifier groups.</summary>
+    public IReadOnlyList<BranchMenuModifierGroup> ModifierGroups { get; init; } = ModifierGroups ?? [];
+}
 
 /// <summary>A size at its effective price: the branch's price when it has one, otherwise the default (BR-POS-011).</summary>
 public sealed record BranchMenuVariant(Guid VariantId, string Name, long Price);

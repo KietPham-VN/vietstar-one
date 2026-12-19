@@ -136,18 +136,7 @@ internal sealed class UpdateMenuItemHandler(DatabaseSession session, AuditLog au
             var existing = change.Id is { } id ? variants.Single(v => v.Id == id) : null;
             entries.AddRange(existing is null ? [Add(db, item.Id, change, ++position)] : Change(existing, change));
         }
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception error) when (DatabaseErrors.IsUniqueViolation(error, ItemConfiguration.NameKey))
-        {
-            throw new VietstarException(ErrorCode.Conflict, "an item with this name exists");
-        }
-        catch (Exception error) when (DatabaseErrors.IsUniqueViolation(error, VariantConfiguration.NameKey))
-        {
-            throw new VietstarException(ErrorCode.Conflict, "two sizes of the item share a name");
-        }
+        await MenuRecords.SaveRenamedAsync(db, variants, SaveAsync, cancellationToken).ConfigureAwait(false);
         foreach (var entry in entries)
         {
             await audit.AppendAsync(entry, cancellationToken).ConfigureAwait(false);
@@ -171,6 +160,22 @@ internal sealed class UpdateMenuItemHandler(DatabaseSession session, AuditLog au
         {
             Detail = new MenuVariantAddedDetail(item, new(row.Name), row.DefaultPrice),
         };
+    }
+
+    private static async Task SaveAsync(OperationsDbContext db, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (DatabaseErrors.IsUniqueViolation(error, ItemConfiguration.NameKey))
+        {
+            throw new VietstarException(ErrorCode.Conflict, "an item with this name exists");
+        }
+        catch (Exception error) when (DatabaseErrors.IsUniqueViolation(error, VariantConfiguration.NameKey))
+        {
+            throw new VietstarException(ErrorCode.Conflict, "two sizes of the item share a name");
+        }
     }
 
     private static IEnumerable<AuditEntry> Change(VariantRow row, VariantChange change)

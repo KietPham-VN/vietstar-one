@@ -53,6 +53,9 @@ public sealed record OrderLineView(
     long Version,
     IReadOnlyList<OrderLineModifierView> Modifiers)
 {
+    /// <summary>Empty, not null, in a receipt stored before increment 06.3, whose lines have no modifiers.</summary>
+    public IReadOnlyList<OrderLineModifierView> Modifiers { get; init; } = Modifiers ?? [];
+
     public bool Equals(OrderLineView? other) =>
         other is not null && Id == other.Id && LineNo == other.LineNo && VariantId == other.VariantId && ItemName == other.ItemName
         && VariantName == other.VariantName && UnitPrice == other.UnitPrice && Quantity == other.Quantity && Amount == other.Amount

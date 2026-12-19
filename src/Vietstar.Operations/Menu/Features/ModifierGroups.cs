@@ -222,7 +222,7 @@ internal sealed class UpdateModifierGroupHandler(DatabaseSession session, AuditL
             var existing = change.Id is { } id ? modifiers.Single(m => m.Id == id) : null;
             entries.AddRange(existing is null ? [Add(db, group.Id, change, ++position)] : Change(existing, change));
         }
-        await ModifierGroupSaving.SaveAsync(db, cancellationToken).ConfigureAwait(false);
+        await MenuRecords.SaveRenamedAsync(db, modifiers, ModifierGroupSaving.SaveAsync, cancellationToken).ConfigureAwait(false);
         foreach (var entry in entries)
         {
             await audit.AppendAsync(entry, cancellationToken).ConfigureAwait(false);

@@ -117,24 +117,15 @@ internal sealed class SetBranchVariantPriceHandler(DatabaseSession session, Audi
     public async ValueTask<BranchMenuSettingsView> Handle(SetBranchVariantPrice command, CancellationToken cancellationToken)
     {
         await BranchDirectory.RequireActiveAsync(session, command.BranchId, cancellationToken).ConfigureAwait(false);
-        // The variant row is locked so that two changes of its price at the branch are audited in order.
-        long defaultPrice;
-        long? before;
-        await using (var read = session.Sql(
-            """
-            SELECT v.default_price, p.price
-            FROM operations_menu_variants v
-            LEFT JOIN operations_branch_variant_prices p ON p.branch_id = $1 AND p.variant_id = v.id
-            WHERE v.id = $2 FOR UPDATE OF v
-            """).With(command.BranchId).With(command.VariantId))
-        {
-            await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                throw new VietstarException(ErrorCode.NotFound);
-            }
-            (defaultPrice, before) = (reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetInt64(1));
-        }
+        // The variant row is locked so that two changes of its price at the branch are audited in order. The prices
+        // are read by a later statement, once the lock is held: a statement that waited for the lock would still see
+        // the branch price as it was when it started, before the change it waited for.
+        await MenuCatalog.LockVariantAsync(session, command.VariantId, cancellationToken).ConfigureAwait(false);
+        var db = session.Db<OperationsDbContext>();
+        var defaultPrice = await db.Set<VariantRow>().Where(x => x.Id == command.VariantId).Select(x => x.DefaultPrice)
+            .SingleAsync(cancellationToken).ConfigureAwait(false);
+        var before = await db.Set<BranchVariantPriceRow>().Where(x => x.BranchId == command.BranchId && x.VariantId == command.VariantId)
+            .Select(x => (long?)x.Price).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (before != command.Price)
         {
             if (command.Price is { } price)
@@ -148,7 +139,7 @@ internal sealed class SetBranchVariantPriceHandler(DatabaseSession session, Audi
             }
             else
             {
-                await session.Db<OperationsDbContext>().Set<BranchVariantPriceRow>()
+                await db.Set<BranchVariantPriceRow>()
                     .Where(x => x.BranchId == command.BranchId && x.VariantId == command.VariantId)
                     .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
             }
