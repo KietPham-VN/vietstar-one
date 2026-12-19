@@ -15,7 +15,7 @@ namespace Vietstar.Operations.Tests;
 /// The slice over the real gRPC-Web listener, as the browser application calls it: session cookie and CSRF token,
 /// the identity module's own policy and sessions, PostgreSQL. Quantities travel as scaled integers (ADR 0013).
 /// </summary>
-public sealed class TransportTests
+public sealed partial class TransportTests
 {
     private const string Origin = "http://localhost:4200";
 
