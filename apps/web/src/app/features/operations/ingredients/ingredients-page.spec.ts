@@ -4,7 +4,7 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { type IngredientSchema, IngredientKind, InventoryService } from '@vietstar/api-client/operations/inventory'
 import { BaseUnit } from '@vietstar/api-client/operations/values'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   alertDialog,
   allByText,
@@ -51,10 +51,31 @@ const SYRUP: IngredientInit = {
 /** Every request the page sent, by method. */
 type Sent = Record<string, Record<string, unknown>[]>
 
-async function page(codes: string[], fail: Partial<Record<string, ConnectError>> = {}) {
+interface Extra {
+  /** Requests answered only once the promise settles. */
+  hold?: Partial<Record<string, Promise<unknown>>>
+  /** The usage check's answer to its `call`-th request (from 0). */
+  use?: (ingredientId: string, call: number) => { used: boolean; currentRecipes?: string[] }
+}
+
+const USE: NonNullable<Extra['use']> = (ingredientId) =>
+  ingredientId === 'g-1' ? { used: true, currentRecipes: ['Cà phê sữa M', 'Trân châu (Q1)'] } : { used: false }
+
+/** A promise to hold a request with, and the function that lets it through. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  const held: { release?: () => void } = {}
+  const promise = new Promise<void>((resolve) => {
+    held.release = resolve
+  })
+  return { promise, open: () => held.release?.() }
+}
+
+async function page(codes: string[], fail: Partial<Record<string, ConnectError>> = {}, extra: Extra = {}) {
   const sent: Sent = {}
-  const record = (method: string, request: object, response: object) => {
+  let useCalls = 0
+  const record = async (method: string, request: object, response: object) => {
     sent[method] = [...(sent[method] ?? []), request as Record<string, unknown>]
+    await extra.hold?.[method]
     const failure = fail[method]
     if (failure) throw failure
     return response
@@ -68,8 +89,7 @@ async function page(codes: string[], fail: Partial<Record<string, ConnectError>>
       updateIngredient: (request) => record('update', request, { ingredient: SUGAR }),
       setIngredientPackUnits: (request) => record('packs', request, { ingredient: SUGAR }),
       setIngredientActive: (request) => record('active', request, { ingredient: SUGAR }),
-      getIngredientUse: (request) =>
-        request.ingredientId === 'g-1' ? { used: true, currentRecipes: ['Cà phê sữa M', 'Trân châu (Q1)'] } : { used: false },
+      getIngredientUse: (request) => record('use', request, (extra.use ?? USE)(request.ingredientId, useCalls++)),
     })
   })
   await findBy(app, () => tableByCaption(app.root, 'Nguyên liệu'))
@@ -128,6 +148,63 @@ describe('IngredientsPage', () => {
     })
   })
 
+  it('keeps the base unit locked until the usage check answers', async () => {
+    const check = gate()
+    const { app } = await page(MANAGER, {}, { hold: { use: check.promise } })
+    // The held check keeps the application busy: wait for the screen without waiting for it to settle.
+    byText(app.root, 'button', 'Sửa Siro').click()
+    const unit = await vi.waitFor(() => {
+      const select = fieldByLabel(document.body, 'Đơn vị cơ bản') as HTMLSelectElement
+      expect(select.disabled).toBe(true)
+      expect(hasText(document.body, 'Đang kiểm tra nguyên liệu đã được dùng chưa.')).toBe(true)
+      return select
+    })
+    check.open()
+    await findBy(app, () => {
+      expect(unit.disabled).toBe(false)
+    })
+    expect(hasText(document.body, 'Đang kiểm tra nguyên liệu đã được dùng chưa.')).toBe(false)
+  })
+
+  it('puts the stored base unit back when a later check finds the ingredient used', async () => {
+    const { app, sent } = await page(
+      MANAGER,
+      { update: new ConnectError('changed', Code.Aborted) },
+      { use: (_, call) => ({ used: call > 0 }) },
+    )
+    await click(app, byText(app.root, 'button', 'Sửa Siro'))
+    const unit = await findBy(app, () => {
+      const select = fieldByLabel(document.body, 'Đơn vị cơ bản') as HTMLSelectElement
+      expect(select.disabled).toBe(false)
+      return select
+    })
+    await choose(app, 'Đơn vị cơ bản', String(BaseUnit.GRAM))
+    // The refused save reloads the ingredients and the check, which now says used.
+    await click(app, button('Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(sent['use']).toHaveLength(2)
+      expect(unit.disabled).toBe(true)
+      expect(unit.value).toBe(String(BaseUnit.MILLILITRE))
+    })
+  })
+
+  it('locks the form while the change is saved', async () => {
+    const saved = gate()
+    const { app } = await page(MANAGER, {}, { hold: { update: saved.promise } })
+    await click(app, byText(app.root, 'button', 'Sửa Siro'))
+    const name = await findBy(app, () => fieldByLabel(document.body, 'Tên nguyên liệu') as HTMLInputElement)
+    await type(app, name, 'Siro đường')
+    await click(app, button('Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(name.matches(':disabled')).toBe(true)
+      expect(fieldByLabel(document.body, 'Loại').matches(':disabled')).toBe(true)
+    })
+    saved.open()
+    await findBy(app, () => {
+      expect(document.querySelector('#ingredient-name')).toBeNull()
+    })
+  })
+
   it('edits name, kind and base unit from the version shown, and explains a refused base unit change', async () => {
     const refused = new ConnectError('the base unit is in use by stock, recipes or pack units', Code.FailedPrecondition)
     const { app, sent } = await page(MANAGER, { update: refused })
@@ -181,6 +258,28 @@ describe('IngredientsPage', () => {
           ],
         },
       ])
+    })
+  })
+
+  it('locks the pack units while they are saved', async () => {
+    const saved = gate()
+    const { app, sent } = await page(MANAGER, {}, { hold: { packs: saved.promise } })
+    await click(app, byText(app.root, 'button', 'Đơn vị đóng gói của Đường'))
+    const name = await findBy(app, () => fieldByLabel(document.body, 'Tên 1') as HTMLInputElement)
+    await click(app, button('Lưu đơn vị đóng gói'))
+    const active = allByText(document.body, 'label[nz-checkbox]', 'Đang dùng')[0]
+    if (!active) throw new Error('no checkbox for the first pack unit')
+    await findBy(app, () => {
+      expect(sent['packs']).toHaveLength(1)
+      expect(name.matches(':disabled')).toBe(true)
+      expect(button('Thêm đơn vị đóng gói').matches(':disabled')).toBe(true)
+      expect(active.classList).toContain('ant-checkbox-wrapper-disabled')
+    })
+    await click(app, active)
+    expect(active.querySelector('input')?.checked).toBe(true)
+    saved.open()
+    await findBy(app, () => {
+      expect(document.querySelector('#pack-name-0')).toBeNull()
     })
   })
 

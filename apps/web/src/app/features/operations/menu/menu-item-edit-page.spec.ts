@@ -1,7 +1,7 @@
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { choose, dialogNamed, menuFixture, recorder, refused, renderStaff } from '../../../../testing/operations-menu'
+import { choose, dialogNamed, fieldsetOf, held, menuFixture, recorder, refused, renderStaff } from '../../../../testing/operations-menu'
 import {
   byText,
   click,
@@ -155,6 +155,41 @@ describe('MenuItemEditPage', () => {
       expect(hasText(document.body, 'Đã lưu nhóm tùy chọn của món.')).toBe(true)
     })
     expect(sent['groups']).toEqual([expect.objectContaining({ itemId: 'i-1', groupIds: ['g-3', 'g-1'], expectedVersion: 4n })])
+  })
+
+  it('locks the fields while the item is saved, so nothing typed meanwhile is lost', async () => {
+    const { answer } = recorder()
+    const saved = held({ item: { ...menuFixture().items[0], name: 'Cà phê sữa đá', version: 5n } })
+    const app = await itemPage(MANAGER, { updateMenuItem: answer('update', saved.answer) })
+    const fields = fieldsetOf(input(app, 'Tên món'))
+    await type(app, input(app, 'Tên món'), 'Cà phê sữa đá')
+    await click(app, byText(app.root, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(fields.disabled).toBe(true)
+    })
+    saved.release()
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã lưu món.')).toBe(true)
+    })
+    expect(fields.disabled).toBe(false)
+  })
+
+  it('locks adding, removing and ordering groups while they are saved', async () => {
+    const { answer } = recorder()
+    const saved = held({ item: { ...menuFixture().items[0], modifierGroupIds: [], version: 5n } })
+    const app = await itemPage(MANAGER, { setItemModifierGroups: answer('groups', saved.answer) })
+    const groups = fieldsetOf(byText(app.root, 'button', 'Bỏ nhóm Topping'))
+    await click(app, byText(app.root, 'button', 'Bỏ nhóm Topping'))
+    await click(app, byText(app.root, 'button', 'Lưu nhóm tùy chọn'))
+    await findBy(app, () => {
+      expect(groups.disabled).toBe(true)
+    })
+    expect(groups.contains(fieldByLabel(app.root, 'Nhóm tùy chọn để thêm'))).toBe(true)
+    saved.release()
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã lưu nhóm tùy chọn của món.')).toBe(true)
+    })
+    expect(groups.disabled).toBe(false)
   })
 
   it('is read-only without operations.menu.manage', async () => {

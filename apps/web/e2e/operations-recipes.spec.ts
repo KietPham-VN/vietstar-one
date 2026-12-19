@@ -228,10 +228,10 @@ test('a modifier has its own recipe, and a branch its own until withdrawn', asyn
   await page.getByRole('button', { name: 'Thêm nhóm' }).click()
   await expect(page).toHaveURL(/\/operations\/menu$/)
 
-  // A modifier without a recipe still sells and deducts nothing; its recipe is published like a size's.
+  // A modifier without a company recipe still sells; its recipe is published like a size's.
   await page.goto('/operations/recipes')
   const toppingRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: TOPPING, exact: true }) })
-  await expect(toppingRow).toContainText('Không trừ nguyên liệu')
+  await expect(toppingRow).toContainText('Chưa có công thức công ty')
   await check(page, 'recipes-list')
   await toppingRow.getByRole('link', { name: TOPPING, exact: true }).click()
   await expect(page).toHaveURL(/\/operations\/recipes\/modifiers\/[^/?]+/)

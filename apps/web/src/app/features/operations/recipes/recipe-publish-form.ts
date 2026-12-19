@@ -45,7 +45,13 @@ export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng
             @if (ingredients().length === 0) {
               <vs-empty-state title="Chưa có nguyên liệu nào" description="Thêm nguyên liệu tại trang Nguyên liệu trước." />
             }
-            <vs-recipe-lines-editor [fieldId]="fieldId()" [(lines)]="draft" [ingredients]="ingredients()" [errors]="shown()" />
+            <vs-recipe-lines-editor
+              [fieldId]="fieldId()"
+              [disabled]="saving()"
+              [(lines)]="draft"
+              [ingredients]="ingredients()"
+              [errors]="shown()"
+            />
           </fieldset>
           <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
             <ng-content />
@@ -61,6 +67,8 @@ export class RecipePublishForm {
   private readonly notify = inject(NzMessageService)
   private readonly idempotency = new IdempotencyKey()
   private nextKey = 0
+  /** The target and version the draft last started from: a reload of the same version keeps the draft. */
+  private startedFrom: string | undefined
 
   /** What the version is for (`variant:…`, `branch:…:modifier:…`): part of the attempt's fingerprint. */
   readonly target = input.required<string>()
@@ -86,10 +94,14 @@ export class RecipePublishForm {
   protected readonly shown = computed(() => (this.submitted() ? this.checked().errors : {}))
 
   constructor() {
-    // Start the draft from the version given once it is known, and again after publishing one.
+    // Start the draft from the version given once it is known, when the target or the version changes, and after this
+    // form publishes; not when the same version reloads (another command invalidating the recipes).
     effect(() => {
       const start = this.start()
       if (start === undefined) return
+      const from = [this.target(), start?.id ?? 'none', start?.version ?? 0].join('|')
+      if (from === this.startedFrom) return
+      this.startedFrom = from
       untracked(() => {
         this.draft.set(draftFrom(start, () => this.nextKey++))
         this.submitted.set(false)
@@ -105,6 +117,7 @@ export class RecipePublishForm {
     this.error.set(undefined)
     try {
       const recipe = await this.idempotency.run(fingerprintOf({ target: this.target(), lines }), (key) => this.send()(lines, key))
+      this.startedFrom = undefined
       this.queryClient.invalidate(RecipeService, MenuService)
       this.notify.success(`Đã ban hành phiên bản ${recipe?.version ?? ''}.`)
     } catch (failure) {

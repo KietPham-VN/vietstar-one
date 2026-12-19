@@ -63,7 +63,7 @@ export function itemEditErrors(draft: ItemDraft): Record<string, string> {
           <div class="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
             <vs-panel title="Thông tin món">
               <form novalidate (submit)="$event.preventDefault(); save(item)">
-                <fieldset class="space-y-4 p-4" [disabled]="!canManage()">
+                <fieldset class="space-y-4 p-4" [disabled]="!canManage() || saving()">
                   <legend class="sr-only">Thông tin món</legend>
                   <vs-changed-elsewhere-alert [baseline]="baseline" />
                   @if (update.mutation.error()) {

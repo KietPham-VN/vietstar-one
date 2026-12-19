@@ -20,6 +20,7 @@ import {
   preloadApp,
   PRELOAD_TIMEOUT_MS,
   renderApp,
+  type,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
@@ -48,7 +49,7 @@ interface Options {
 }
 
 async function branchRecipe(path: string, options: Options = {}) {
-  const sent: Record<string, Record<string, unknown>[]> = { read: [], publish: [], withdraw: [] }
+  const sent: Record<string, Record<string, unknown>[]> = { read: [], publish: [], withdraw: [], history: [] }
   const keep = (kind: string, request: object) => sent[kind]?.push(request as Record<string, unknown>)
   const company = options.company ?? [COMPANY]
   const codes = options.codes ?? AT_Q1
@@ -64,13 +65,19 @@ async function branchRecipe(path: string, options: Options = {}) {
     })
     router.service(BranchService, { listBranches: () => ({ branches: [Q1, Q2] }) })
     router.service(MenuService, {
-      getMenu: () => ({ items: [{ id: 'i-1', name: 'Cà phê sữa', active: true, variants: [{ id: 'v-1', name: 'M' }] }] }),
+      getMenu: () => ({
+        items: [{ id: 'i-1', name: 'Cà phê sữa', active: true, variants: [{ id: 'v-1', name: 'M' }] }],
+        modifierGroups: [{ id: 'mg-1', name: 'Topping', active: true, modifiers: [{ id: 'm-1', name: 'Trân châu', active: true }] }],
+      }),
     })
     router.service(InventoryService, {
       listIngredients: () => ({ ingredients: [{ id: 'g-1', name: 'Cà phê hạt', baseUnit: BaseUnit.GRAM, active: true }] }),
     })
     router.service(RecipeService, {
-      getRecipeHistory: () => ({ versions: company, effective: company[0] }),
+      getRecipeHistory: (request) => {
+        keep('history', request)
+        return { versions: company, effective: company[0] }
+      },
       getBranchRecipe: (request) => {
         keep('read', request)
         return options.branch ?? { versions: [OWN], effective: OWN }
@@ -159,6 +166,53 @@ describe('RecipeBranchPanel', () => {
     })
     expect(hasText(panel, 'Ban hành công thức của công ty trước khi chi nhánh có công thức riêng.')).toBe(true)
     expect(panel.querySelector('vs-recipe-publish-form')).toBeNull()
+  })
+
+  it('says nothing applies after withdrawing the own recipe of a modifier without a company recipe', async () => {
+    const own = { ...OWN, variantId: undefined, modifierId: 'm-1' }
+    const { app, panel } = await branchRecipe('/operations/recipes/modifiers/m-1', {
+      company: [],
+      branch: { versions: [own], effective: own },
+    })
+    await findBy(app, () => {
+      expect(hasText(panel, 'Công ty chưa có công thức: khi rút công thức riêng, chi nhánh không còn công thức nào áp dụng.')).toBe(true)
+    })
+    expect(hasText(panel, 'chi nhánh dùng lại công thức của công ty')).toBe(false)
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
+    const dialog = await findBy(app, alertDialog)
+    expect(hasText(dialog, 'chi nhánh Q1 không còn công thức nào áp dụng.')).toBe(true)
+    expect(hasText(dialog, 'dùng công thức của công ty')).toBe(false)
+    await click(app, byText(dialog, 'button', 'Rút công thức riêng'))
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã rút công thức riêng. Chi nhánh không còn công thức nào áp dụng.')).toBe(true)
+    })
+  })
+
+  it('offers the withdrawal without the ingredient list, which only publishing needs', async () => {
+    const { app, panel } = await branchRecipe('/operations/recipes/v-1', { codes: AT_Q1.filter((code) => code !== P.ingredientsRead) })
+    await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng'))
+    expect(panel.querySelector('vs-recipe-publish-form')).toBeNull()
+    expect(hasText(panel, 'Ban hành công thức riêng của chi nhánh')).toBe(false)
+  })
+
+  it('keeps a company draft being written when a branch withdrawal reloads the recipes', async () => {
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1?branch=Q1', { scope: ScopeKind.GLOBAL })
+    const quantity = await findBy(app, () => {
+      const field = document.querySelector<HTMLInputElement>('#line-quantity-0')
+      if (!field) throw new Error('no company draft')
+      expect(field.value).toBe('18')
+      return field
+    })
+    await type(app, quantity, '25')
+    await click(app, await findBy(app, () => byText(panel, 'button', 'Rút công thức riêng')))
+    await click(app, byText(await findBy(app, alertDialog), 'button', 'Rút công thức riêng'))
+    await findBy(app, () => {
+      expect(sent['withdraw']).toHaveLength(1)
+      expect(sent['history']?.length).toBeGreaterThan(1)
+    })
+    await app.stable()
+    // Looked up again: a draft started over would render new fields.
+    expect(document.querySelector<HTMLInputElement>('#line-quantity-0')?.value).toBe('25')
   })
 
   it('reads another branch once chosen, without managing it for a reader', async () => {

@@ -67,69 +67,79 @@ export function checkPackUnits(rows: readonly PackUnitRow[]) {
       [busy]="saving()"
       (closed)="closed.emit()"
     >
-      <form id="pack-units-form" novalidate (submit)="$event.preventDefault(); save()" class="space-y-3">
-        @if (error()) {
-          <vs-error-alert [error]="error()" [overrides]="overrides" />
-        }
-        @if (rows().length === 0) {
-          <p class="text-body-md text-muted">Chưa có đơn vị đóng gói nào.</p>
-        }
-        @for (row of rows(); track row.key; let i = $index) {
-          <div class="flex flex-wrap items-start gap-3" role="group" [attr.aria-label]="'Đơn vị đóng gói ' + (i + 1)">
-            <vs-form-field class="min-w-40 flex-1" [label]="'Tên ' + (i + 1)" [for]="'pack-name-' + i" [error]="shown()['name-' + i]">
-              <input
-                nz-input
-                autocomplete="off"
-                maxlength="40"
-                [id]="'pack-name-' + i"
-                [name]="'pack-name-' + i"
-                [ngModel]="row.name"
-                (ngModelChange)="update(i, { name: $event })"
-                [attr.aria-invalid]="!!shown()['name-' + i]"
-                [attr.aria-describedby]="describedBy('pack-name-' + i, shown()['name-' + i])"
-              />
-            </vs-form-field>
-            <vs-form-field
-              class="w-40"
-              [label]="'Quy đổi (' + unit() + ') ' + (i + 1)"
-              [for]="'pack-factor-' + i"
-              [error]="shown()['factor-' + i]"
-            >
-              <input
-                nz-input
-                class="text-right tabular-nums"
-                inputmode="decimal"
-                autocomplete="off"
-                [id]="'pack-factor-' + i"
-                [name]="'pack-factor-' + i"
-                [ngModel]="row.factor"
-                (ngModelChange)="update(i, { factor: $event })"
-                [attr.aria-invalid]="!!shown()['factor-' + i]"
-                [attr.aria-describedby]="describedBy('pack-factor-' + i, shown()['factor-' + i])"
-              />
-            </vs-form-field>
-            @if (row.id) {
-              <label nz-checkbox class="mt-8" [nzChecked]="row.active" (nzCheckedChange)="update(i, { active: $event })">Đang dùng</label>
-            } @else {
-              <button
-                nz-button
-                nzType="text"
-                type="button"
-                class="mt-6"
-                [attr.aria-label]="'Bỏ đơn vị đóng gói ' + (i + 1)"
-                (click)="remove(i)"
+      <form id="pack-units-form" novalidate (submit)="$event.preventDefault(); save()">
+        <!-- Locked while saving: the request is the rows as they were, and success closes the dialog. -->
+        <fieldset class="space-y-3" [disabled]="saving()">
+          @if (error()) {
+            <vs-error-alert [error]="error()" [overrides]="overrides" />
+          }
+          @if (rows().length === 0) {
+            <p class="text-body-md text-muted">Chưa có đơn vị đóng gói nào.</p>
+          }
+          @for (row of rows(); track row.key; let i = $index) {
+            <div class="flex flex-wrap items-start gap-3" role="group" [attr.aria-label]="'Đơn vị đóng gói ' + (i + 1)">
+              <vs-form-field class="min-w-40 flex-1" [label]="'Tên ' + (i + 1)" [for]="'pack-name-' + i" [error]="shown()['name-' + i]">
+                <input
+                  nz-input
+                  autocomplete="off"
+                  maxlength="40"
+                  [id]="'pack-name-' + i"
+                  [name]="'pack-name-' + i"
+                  [ngModel]="row.name"
+                  (ngModelChange)="update(i, { name: $event })"
+                  [attr.aria-invalid]="!!shown()['name-' + i]"
+                  [attr.aria-describedby]="describedBy('pack-name-' + i, shown()['name-' + i])"
+                />
+              </vs-form-field>
+              <vs-form-field
+                class="w-40"
+                [label]="'Quy đổi (' + unit() + ') ' + (i + 1)"
+                [for]="'pack-factor-' + i"
+                [error]="shown()['factor-' + i]"
               >
-                <svg lucideX class="size-4" aria-hidden="true"></svg>
-              </button>
-            }
-          </div>
-        }
-        <button nz-button type="button" [disabled]="rows().length >= max" (click)="add()">
-          <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm đơn vị đóng gói
-        </button>
-        @if (rows().length >= max) {
-          <p class="text-body-sm text-muted">Mỗi nguyên liệu có tối đa {{ max }} đơn vị đóng gói.</p>
-        }
+                <input
+                  nz-input
+                  class="text-right tabular-nums"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [id]="'pack-factor-' + i"
+                  [name]="'pack-factor-' + i"
+                  [ngModel]="row.factor"
+                  (ngModelChange)="update(i, { factor: $event })"
+                  [attr.aria-invalid]="!!shown()['factor-' + i]"
+                  [attr.aria-describedby]="describedBy('pack-factor-' + i, shown()['factor-' + i])"
+                />
+              </vs-form-field>
+              @if (row.id) {
+                <label
+                  nz-checkbox
+                  class="mt-8"
+                  [nzDisabled]="saving()"
+                  [nzChecked]="row.active"
+                  (nzCheckedChange)="update(i, { active: $event })"
+                  >Đang dùng</label
+                >
+              } @else {
+                <button
+                  nz-button
+                  nzType="text"
+                  type="button"
+                  class="mt-6"
+                  [attr.aria-label]="'Bỏ đơn vị đóng gói ' + (i + 1)"
+                  (click)="remove(i)"
+                >
+                  <svg lucideX class="size-4" aria-hidden="true"></svg>
+                </button>
+              }
+            </div>
+          }
+          <button nz-button type="button" [disabled]="rows().length >= max" (click)="add()">
+            <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm đơn vị đóng gói
+          </button>
+          @if (rows().length >= max) {
+            <p class="text-body-sm text-muted">Mỗi nguyên liệu có tối đa {{ max }} đơn vị đóng gói.</p>
+          }
+        </fieldset>
       </form>
       <ng-container vsDialogActions>
         <button nz-button type="button" (click)="dialog.close()">Hủy</button>

@@ -80,9 +80,13 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
           <legend class="mb-1 text-label-md text-foreground">Áp dụng cho<span class="sr-only"> dòng {{ i + 1 }}</span></legend>
           <div class="flex h-9 flex-wrap items-center gap-x-3">
             @for (option of modes; track option.mode) {
-              <label nz-checkbox [nzChecked]="line.modes.includes(option.mode)" (nzCheckedChange)="toggle(i, option.mode, $event)">{{
-                option.label
-              }}</label>
+              <label
+                nz-checkbox
+                [nzChecked]="line.modes.includes(option.mode)"
+                [nzDisabled]="disabled()"
+                (nzCheckedChange)="toggle(i, option.mode, $event)"
+                >{{ option.label }}</label
+              >
             }
           </div>
           @if (errors()['modes-' + i]; as modesError) {
@@ -103,6 +107,8 @@ export class RecipeLinesEditor {
   readonly lines = model.required<DraftLine[]>()
   /** The start of the fields' ids, unique on the page (`line` gives `line-ingredient-0`). */
   readonly fieldId = input('line')
+  /** NG-ZORRO's checkbox ignores a disabled fieldset, so the form passes its saving state too. */
+  readonly disabled = input(false)
   /** The active ingredients a line may use. */
   readonly ingredients = input.required<readonly Ingredient[]>()
   /** The problems to show, by field (`checkDraft`). */

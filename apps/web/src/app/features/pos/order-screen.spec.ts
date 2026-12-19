@@ -1,8 +1,9 @@
+import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { OrderService } from '@vietstar/api-client/operations/orders'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dialogNamed, recorder, renderStaff } from '../../../testing/operations-menu'
+import { dialogNamed, recorder, refused, renderStaff } from '../../../testing/operations-menu'
 import { byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, type RenderedApp } from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
 
@@ -92,7 +93,7 @@ function box(dialog: HTMLElement, name: RegExp): HTMLInputElement {
   return input
 }
 
-async function counter() {
+async function counter(line: typeof ORDER | (() => typeof ORDER) = ORDER) {
   const { sent, answer } = recorder()
   const app = await renderStaff('/pos/Q1', { global: CASHIER }, (router) => {
     router.service(ShiftService, {
@@ -101,7 +102,7 @@ async function counter() {
     router.service(MenuService, { getBranchMenu: () => BRANCH_MENU })
     router.service(OrderService, {
       createOrder: answer('order', { order: { id: 'o-1', branchId: 'b-1', ticket: 7, version: 1n } }),
-      addOrderLine: answer('line', ORDER),
+      addOrderLine: answer('line', line),
       getOrder: () => ORDER,
     })
   })
@@ -162,7 +163,7 @@ describe('the order screen with modifiers and sold-out items', () => {
     await click(app, byText(dialog.parentElement ?? dialog, 'button', 'Thêm 1 × Cà phê sữa · M'))
     await findBy(app, () => {
       expect(sent['line']).toEqual([
-        expect.objectContaining({ orderId: 'o-1', variantId: 'v-1', quantity: 1, modifierIds: ['m-3', 'm-1'] }),
+        expect.objectContaining({ orderId: 'o-1', variantId: 'v-1', quantity: 1, modifierIds: ['m-1', 'm-3'] }),
       ])
     })
     const expand = app.root.querySelector<HTMLElement>('button[aria-controls="order-lines"]')
@@ -170,5 +171,38 @@ describe('the order screen with modifiers and sold-out items', () => {
     await findBy(app, () => {
       expect(hasText(app.root, 'Ít đường, Trân châu')).toBe(true)
     })
+  })
+
+  it('sends a choice in one order whatever the taps, so a retry after a lost answer keeps its key', async () => {
+    let lost = true
+    const { app, sent } = await counter(() => {
+      if (lost) {
+        lost = false
+        refused(Code.Unavailable)()
+      }
+      return ORDER
+    })
+    const dialog = await openCoffee(app)
+    const submit = () => click(app, byText(dialog.parentElement ?? dialog, 'button', 'Thêm 1 × Cà phê sữa · M'))
+    await click(app, box(dialog, /^Ít đường/))
+    await click(app, box(dialog, /^Thạch/))
+    await click(app, box(dialog, /^Trân châu/))
+    await submit()
+    await findBy(app, () => {
+      expect(sent['line']).toHaveLength(1)
+    })
+    // The cashier taps the same toppings again, the other way round, and adds once more.
+    await click(app, box(dialog, /^Thạch/))
+    await click(app, box(dialog, /^Trân châu/))
+    await click(app, box(dialog, /^Trân châu/))
+    await click(app, box(dialog, /^Thạch/))
+    await submit()
+    await findBy(app, () => {
+      expect(sent['line']).toHaveLength(2)
+    })
+    const [first, retry] = sent['line'] as { idempotencyKey: string; modifierIds: string[] }[]
+    expect(first?.modifierIds).toEqual(['m-1', 'm-2', 'm-3'])
+    expect(retry?.modifierIds).toEqual(['m-1', 'm-2', 'm-3'])
+    expect(retry?.idempotencyKey).toBe(first?.idempotencyKey)
   })
 })

@@ -47,13 +47,16 @@ interface Options {
   history?: { versions: RecipeInit[]; effective?: RecipeInit }
   listIngredients?: () => object
   publishFails?: ConnectError
+  /** Holds the publish answer until it settles. */
+  publishHeld?: Promise<void>
 }
 
 /** The recipe page at `path`, its backend recording what was published. */
 async function editor(path: string, options: Options = {}) {
   const published: { method: string; request: Record<string, unknown> }[] = []
-  const publish = (method: string) => (request: object) => {
+  const publish = (method: string) => async (request: object) => {
     published.push({ method, request: request as Record<string, unknown> })
+    await options.publishHeld
     if (options.publishFails) throw options.publishFails
     return { recipe: { id: 'r-3', version: 3 } }
   }
@@ -101,6 +104,23 @@ async function pick(app: RenderedApp, label: string, value: string): Promise<voi
 }
 
 describe('RecipeEditorPage', () => {
+  it('locks the service modes while a version is published', async () => {
+    let release = () => {}
+    const publishHeld = new Promise<void>((resolve) => (release = resolve))
+    const { app, published } = await editor('/operations/recipes/v-1', { publishHeld })
+    await findBy(app, () => fieldByLabel(app.root, 'Nguyên liệu 2'))
+    expect(modeBox(1, 'Tại chỗ').disabled).toBe(false)
+    await click(app, byText(app.root, 'button', 'Ban hành phiên bản 3'))
+    await findBy(app, () => {
+      expect(published).toHaveLength(1)
+      expect(modeBox(1, 'Tại chỗ').disabled).toBe(true)
+    })
+    release()
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã ban hành phiên bản 3.')).toBe(true)
+    })
+  })
+
   it('shows the current version with its service modes and every earlier version, read-only for a reader', async () => {
     const { app } = await editor('/operations/recipes/v-1', { codes: READER })
     await findBy(app, () => {

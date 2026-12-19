@@ -1,7 +1,7 @@
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dialogNamed, menuFixture, recorder, refused, renderStaff } from '../../../../testing/operations-menu'
+import { dialogNamed, fieldsetOf, held, menuFixture, recorder, refused, renderStaff } from '../../../../testing/operations-menu'
 import {
   byText,
   click,
@@ -148,6 +148,40 @@ describe('ModifierGroupPage', () => {
       expect(hasText(document.body, 'Đã bán lại nhóm tùy chọn.')).toBe(true)
     })
     expect(sent['status']).toEqual([expect.objectContaining({ groupId: 'g-2', active: true, expectedVersion: 1n })])
+  })
+
+  it('locks the fields while an edited group is saved', async () => {
+    const { answer } = recorder()
+    const saved = held({ group: { ...menuFixture().modifierGroups[0], name: 'Topping mới', version: 3n } })
+    const app = await groupPage('g-1', { updateModifierGroup: answer('update', saved.answer) })
+    const fields = fieldsetOf(field(app, 'Tên nhóm'))
+    await type(app, field(app, 'Tên nhóm'), 'Topping mới')
+    await click(app, byText(app.root, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(fields.disabled).toBe(true)
+    })
+    saved.release()
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã lưu nhóm tùy chọn.')).toBe(true)
+    })
+    expect(fields.disabled).toBe(false)
+  })
+
+  it('locks the fields while a new group is added', async () => {
+    const { answer } = recorder()
+    const added = held({ group: { id: 'g-9' } })
+    const app = await groupPage('new', { createModifierGroup: answer('create', added.answer) })
+    const fields = fieldsetOf(field(app, 'Tên nhóm'))
+    await type(app, field(app, 'Tên nhóm'), 'Mức đá')
+    await type(app, field(app, 'Tên tùy chọn 1'), 'Ít đá')
+    await click(app, byText(app.root, 'button', 'Thêm nhóm'))
+    await findBy(app, () => {
+      expect(fields.disabled).toBe(true)
+    })
+    added.release()
+    await findBy(app, () => {
+      expect(hasText(document.body, 'Đã thêm nhóm tùy chọn.')).toBe(true)
+    })
   })
 
   it('is read-only without operations.menu.manage', async () => {

@@ -71,7 +71,10 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
             <ng-template #noItem><vs-empty-state title="Thực đơn chưa có món nào" /></ng-template>
           </vs-panel>
 
-          <vs-panel title="Tùy chọn" description="Tùy chọn chưa có công thức không trừ nguyên liệu nào khi pha.">
+          <vs-panel
+            title="Tùy chọn"
+            description="Công thức của công ty theo từng tùy chọn; chi nhánh có thể có công thức riêng. Tùy chọn không có công thức áp dụng tại chi nhánh thì không trừ nguyên liệu khi pha."
+          >
             <nz-table
               #modifiers
               [nzData]="modifierRows()"
@@ -106,7 +109,7 @@ function recipeRow(id: string, recipes: RecipeMap | undefined) {
                       @if (row.version) {
                         <nz-tag nzColor="success">Phiên bản {{ row.version }}</nz-tag>
                       } @else {
-                        <nz-tag>Không trừ nguyên liệu</nz-tag>
+                        <nz-tag>Chưa có công thức công ty</nz-tag>
                       }
                     </td>
                     <td><vs-date-time [value]="row.publishedAt" /></td>

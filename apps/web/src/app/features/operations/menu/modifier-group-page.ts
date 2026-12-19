@@ -98,7 +98,7 @@ export function modifierGroupErrors(draft: GroupDraft): Record<string, string> {
           <div class="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
             <vs-panel title="Thông tin nhóm">
               <form novalidate (submit)="$event.preventDefault(); save()">
-                <fieldset class="space-y-4 p-4" [disabled]="!canManage()">
+                <fieldset class="space-y-4 p-4" [disabled]="!canManage() || saving()">
                   <legend class="sr-only">Thông tin nhóm</legend>
                   <vs-changed-elsewhere-alert [baseline]="baseline" />
                   @if (command().mutation.error()) {

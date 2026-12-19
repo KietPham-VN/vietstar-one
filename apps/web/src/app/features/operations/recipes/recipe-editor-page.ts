@@ -111,7 +111,12 @@ function findTarget(menu: GetMenuResponse | undefined, variantId: string | undef
             }
 
             @if (canSeeBranches()) {
-              <vs-recipe-branch-panel [subject]="subject()" [branch]="branch()" [companyRecipe]="!!current() || !!modifierId()" />
+              <vs-recipe-branch-panel
+                [subject]="subject()"
+                [branch]="branch()"
+                [companyRecipe]="!!current()"
+                [mayDiffer]="!!current() || !!modifierId()"
+              />
             }
           </div>
         } @else {

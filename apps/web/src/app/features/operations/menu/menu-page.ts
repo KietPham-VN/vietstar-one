@@ -136,7 +136,12 @@ import { MenuStatus, StatusToggle } from './status-toggle'
     </vs-query-state>
 
     @if (categoryTarget()) {
-      <vs-category-dialog [category]="editedCategory()" [commands]="categoryCommands" (closed)="categoryTarget.set(null)" />
+      <vs-category-dialog
+        [categoryId]="categoryTarget()?.id ?? null"
+        [category]="editedCategory()"
+        [commands]="categoryCommands"
+        (closed)="categoryTarget.set(null)"
+      />
     }
   `,
 })

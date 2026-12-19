@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, type Signal, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, input, type Signal, signal, untracked } from '@angular/core'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog'
@@ -25,16 +25,16 @@ export class MenuStatus {
   imports: [NzButtonModule, ConfirmDialog],
   host: { class: 'inline-flex' },
   template: `
-    <button nz-button nzSize="small" type="button" [nzDanger]="active()" (click)="confirming.set(true)">
+    <button nz-button nzSize="small" type="button" [nzDanger]="active()" (click)="wanted.set(!active())">
       {{ active() ? 'Ngừng bán' : 'Bán lại' }}<span class="sr-only"> {{ subject() }}</span>
     </button>
     @if (confirming()) {
       <vs-confirm-dialog
         [open]="true"
-        [title]="(active() ? 'Ngừng bán ' : 'Bán lại ') + subject() + '?'"
-        [description]="active() ? stopping() : resuming()"
-        [confirmLabel]="active() ? 'Ngừng bán' : 'Bán lại'"
-        [destructive]="active()"
+        [title]="(stops() ? 'Ngừng bán ' : 'Bán lại ') + subject() + '?'"
+        [description]="stops() ? stopping() : resuming()"
+        [confirmLabel]="stops() ? 'Ngừng bán' : 'Bán lại'"
+        [destructive]="stops()"
         [pending]="state().isPending()"
         [error]="state().error()"
         (confirm)="confirm()"
@@ -52,14 +52,31 @@ export class StatusToggle {
   /** The command's progress and error (a MenuCommand's mutation). */
   readonly state = input.required<{ isPending: Signal<boolean>; error: Signal<unknown>; reset: () => void }>()
   readonly apply = input.required<(active: boolean) => Promise<boolean>>()
-  protected readonly confirming = signal(false)
+  /**
+   * The status the open confirmation asks for, fixed when it opens: data refreshed meanwhile (a change whose answer
+   * was lost, or made elsewhere) never turns it into the inverse.
+   */
+  protected readonly wanted = signal<boolean | undefined>(undefined)
+  protected readonly confirming = computed(() => this.wanted() !== undefined)
+  protected readonly stops = computed(() => this.wanted() === false)
+
+  constructor() {
+    // The record already has the status asked for: the change is done, so the confirmation closes.
+    effect(() => {
+      if (this.wanted() !== undefined && this.active() === this.wanted())
+        untracked(() => {
+          this.close()
+        })
+    })
+  }
 
   protected async confirm(): Promise<void> {
-    if (await this.apply()(!this.active())) this.close()
+    const wanted = this.wanted()
+    if (wanted !== undefined && (await this.apply()(wanted))) this.close()
   }
 
   protected close(): void {
-    this.confirming.set(false)
+    this.wanted.set(undefined)
     this.state().reset()
   }
 }

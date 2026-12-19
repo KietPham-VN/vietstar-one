@@ -69,7 +69,7 @@ describe('RecipesPage', () => {
     })
     expect(texts(modifiers, 'tbody tr')).toEqual([
       expect.stringMatching(/^Trân châuToppingPhiên bản 2/),
-      expect.stringMatching(/^ThạchToppingKhông trừ nguyên liệu/),
+      expect.stringMatching(/^ThạchToppingChưa có công thức công ty/),
     ])
     expect(modifiers.querySelector('a')?.getAttribute('href')).toBe('/operations/recipes/modifiers/m-1')
     expect(texts(tableByCaption(app.root, 'Công thức theo cỡ món'), 'tbody tr')).toEqual([

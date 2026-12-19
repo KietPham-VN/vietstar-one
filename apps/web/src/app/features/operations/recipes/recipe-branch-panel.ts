@@ -29,10 +29,7 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NzButtonModule, ConfirmDialog, Panel, QueryState, BranchChoicePanel, RecipeLines, RecipePublishForm, RecipeVersions],
   template: `
-    <vs-panel
-      title="Công thức tại chi nhánh"
-      description="Chi nhánh có thể có công thức riêng khác công thức của công ty. Khi rút công thức riêng, chi nhánh dùng lại công thức của công ty."
-    >
+    <vs-panel title="Công thức tại chi nhánh" [description]="description()">
       <div class="space-y-4 p-4">
         <vs-query-state [query]="branches.query" [compact]="true">
           <ng-template>
@@ -63,12 +60,12 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
                   />
                 </div>
               }
-              @if (canManage()) {
-                @if (own()) {
-                  <button nz-button nzDanger type="button" (click)="confirming.set(true)">Rút công thức riêng</button>
-                }
+              @if (canWithdraw() && own()) {
+                <button nz-button nzDanger type="button" (click)="confirming.set(true)">Rút công thức riêng</button>
+              }
+              @if (canPublish()) {
                 <h3 class="text-headline-sm text-foreground">Ban hành công thức riêng của chi nhánh</h3>
-                @if (companyRecipe()) {
+                @if (mayDiffer()) {
                   <div class="rounded-md border border-border">
                     <vs-recipe-publish-form
                       fieldId="branch-line"
@@ -89,7 +86,7 @@ const NO_COMPANY_RECIPE = 'Cỡ món chưa có công thức của công ty. Ban 
             [open]="confirming()"
             title="Rút công thức riêng của chi nhánh?"
             [description]="
-              'Từ lần pha tiếp theo, chi nhánh ' + current.code + ' dùng công thức của công ty. Phiên bản riêng vẫn được giữ trong lịch sử.'
+              'Từ lần pha tiếp theo, chi nhánh ' + current.code + afterWithdrawal() + ' Phiên bản riêng vẫn được giữ trong lịch sử.'
             "
             confirmLabel="Rút công thức riêng"
             [destructive]="true"
@@ -113,8 +110,10 @@ export class RecipeBranchPanel {
   readonly subject = input.required<RecipeSubject['subject']>()
   /** The branch code named in the address, if any. */
   readonly branch = input<string>()
-  /** Whether the subject has a company recipe; a size needs one before a branch may differ from it. */
+  /** Whether the subject has a company recipe now: withdrawing the branch's own goes back to it, or to none. */
   readonly companyRecipe = input.required<boolean>()
+  /** Whether the branch may publish its own recipe: a size needs a company recipe first, a modifier does not. */
+  readonly mayDiffer = input.required<boolean>()
 
   protected readonly noCompanyRecipe = NO_COMPANY_RECIPE
   protected readonly overrides = {
@@ -140,10 +139,24 @@ export class RecipeBranchPanel {
     return newest && !newest.withdrawnAt ? newest : undefined
   })
   protected readonly nextVersion = computed(() => (this.versions()[0]?.version ?? 0) + 1)
-  protected readonly canManage = computed(() => {
+  /** Withdrawing needs `operations.recipes.manage` at the branch only (WithdrawBranchRecipe). */
+  protected readonly canWithdraw = computed(() => {
     const branch = this.choice().branch
-    return !!branch && this.currentUser.canAt(P.recipesManage, branch.id) && this.currentUser.can(P.ingredientsRead)
+    return !!branch && this.currentUser.canAt(P.recipesManage, branch.id)
   })
+  /** Publishing also lists the ingredients to choose from. */
+  protected readonly canPublish = computed(() => this.canWithdraw() && this.currentUser.can(P.ingredientsRead))
+  protected readonly description = computed(
+    () =>
+      'Chi nhánh có thể có công thức riêng khác công thức của công ty. ' +
+      (this.companyRecipe()
+        ? 'Khi rút công thức riêng, chi nhánh dùng lại công thức của công ty.'
+        : 'Công ty chưa có công thức: khi rút công thức riêng, chi nhánh không còn công thức nào áp dụng.'),
+  )
+  /** What applies at the branch once its own recipe is withdrawn, after "chi nhánh <code>". */
+  protected readonly afterWithdrawal = computed(() =>
+    this.companyRecipe() ? ' dùng công thức của công ty.' : ' không còn công thức nào áp dụng.',
+  )
   protected readonly applies = computed(() => {
     const recipe = this.effective()
     if (!recipe) return 'Chưa có công thức áp dụng tại chi nhánh này.'
@@ -169,7 +182,11 @@ export class RecipeBranchPanel {
     try {
       await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.withdrawing.mutate({ ...input, idempotencyKey }))
       this.queryClient.invalidate(RecipeService)
-      this.notify.success('Đã rút công thức riêng. Chi nhánh dùng công thức của công ty.')
+      this.notify.success(
+        this.companyRecipe()
+          ? 'Đã rút công thức riêng. Chi nhánh dùng công thức của công ty.'
+          : 'Đã rút công thức riêng. Chi nhánh không còn công thức nào áp dụng.',
+      )
       this.confirming.set(false)
     } catch {
       // The dialog shows the server's answer.

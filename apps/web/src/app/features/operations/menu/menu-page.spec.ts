@@ -1,6 +1,6 @@
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { dialogNamed, menuFixture, recorder, refused, renderStaff, rowTexts } from '../../../../testing/operations-menu'
 import {
   byText,
@@ -20,12 +20,21 @@ beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
 const MANAGER = { global: [P.menuRead, P.menuManage] }
 
+/** Set by a test: GetMenu fails after the first answer. Reset before each test. */
+let unreadable = false
+beforeEach(() => {
+  unreadable = false
+})
+
 /** The menu page with `commands` added to MenuService; GetMenu answers `menus` in turn (the last one repeats). */
 async function menuPage(grants: { global: readonly PermissionCode[] }, commands: object = {}, menus = [menuFixture()]) {
   let loads = 0
   const app = await renderStaff('/operations/menu', grants, (router) => {
     router.service(MenuService, {
-      getMenu: () => menus[Math.min(loads++, menus.length - 1)] ?? menuFixture(),
+      getMenu: () => {
+        if (unreadable && loads > 0) refused(Code.Internal)()
+        return menus[Math.min(loads++, menus.length - 1)] ?? menuFixture()
+      },
       ...commands,
     })
   })
@@ -117,6 +126,46 @@ describe('MenuPage', () => {
     expect((fieldByLabel(dialog, 'Tên danh mục') as HTMLInputElement).value).toBe('Cà phê Việt')
     await click(app, byText(dialog, 'button', 'Hủy'))
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('keeps editing a category the menu cannot read again, instead of adding one', async () => {
+    const { sent, answer } = recorder()
+    const app = await menuPage(MANAGER, {
+      updateMenuCategory: answer('update', refused(Code.Unavailable)),
+      createMenuCategory: answer('create', { category: { id: 'c-9' } }),
+    })
+    // The refresh after the failed update fails too: the category is no longer in the page's data.
+    unreadable = true
+    await click(app, byText(app.root, 'button', 'Sửa danh mục Cà phê'))
+    const dialog = await dialogNamed(app, 'Sửa danh mục')
+    await type(app, fieldByLabel(dialog, 'Tên danh mục'), 'Cà phê phin')
+    await click(app, byText(dialog, 'button', 'Lưu thay đổi'))
+    await findBy(app, () => {
+      expect(hasText(dialog, 'Chưa đọc lại được danh mục này.')).toBe(true)
+    })
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Sửa danh mục')
+    const submit = byText(dialog, 'button', 'Lưu thay đổi') as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    dialog.querySelector('form')?.requestSubmit()
+    await app.stable()
+    expect(sent['update']).toHaveLength(1)
+    expect(sent['create']).toBeUndefined()
+  })
+
+  it('closes the confirmation once the refreshed category already has the status asked for', async () => {
+    const stopped = menuFixture()
+    stopped.categories[1] = { ...stopped.categories[1], active: false, version: 4n } as (typeof stopped.categories)[1]
+    const { sent, answer } = recorder()
+    // The stop is committed but its answer is lost; the refresh shows the category stopped.
+    const app = await menuPage(MANAGER, { setMenuCategoryActive: answer('status', refused(Code.Unavailable)) }, [menuFixture(), stopped])
+    await click(app, byText(app.root, 'button', 'Ngừng bán danh mục Cà phê'))
+    const dialog = await dialogNamed(app, 'Ngừng bán danh mục Cà phê?', 'alertdialog')
+    await click(app, byText(dialog, 'button', 'Ngừng bán'))
+    await findBy(app, () => {
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+    expect(byText(app.root, 'button', 'Bán lại danh mục Cà phê')).toBeTruthy()
+    expect(sent['status']).toEqual([expect.objectContaining({ categoryId: 'c-1', active: false })])
   })
 
   it('stops and resumes a category after confirmation, showing a refusal in the dialog', async () => {

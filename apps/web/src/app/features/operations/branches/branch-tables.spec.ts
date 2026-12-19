@@ -179,18 +179,48 @@ describe('BranchTables', () => {
     })
   })
 
-  it('reloads the tables when a change raced another one', async () => {
+  it('closes a status change that raced another one, so the next attempt uses the reloaded version', async () => {
+    const sent: bigint[] = []
+    const tables = [B2, B1]
     const { app, listed } = await shown(MANAGER, {
-      setTableActive: () => {
-        throw new ConnectError('changed', Code.Aborted)
+      tables,
+      setTableActive: (request) => {
+        sent.push(request.expectedVersion)
+        if (request.expectedVersion !== 5n) throw new ConnectError('changed', Code.Aborted)
+        return { table: { ...B2, active: request.active, version: 6n } }
       },
     })
+    tables[0] = { ...B2, version: 5n }
     const before = listed()
     await click(app, byText(app.root, 'button', 'Ngừng sử dụng bàn B2'))
     await click(app, byText(await findBy(app, alertDialog), 'button', 'Ngừng sử dụng'))
     await findBy(app, () => {
       expect(listed()).toBeGreaterThan(before)
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull()
     })
-    expect(hasText(alertDialog(), 'Bàn vừa được thay đổi ở nơi khác.')).toBe(true)
+    expect(hasText(app.root, 'Bàn vừa được thay đổi ở nơi khác.')).toBe(true)
+
+    await click(app, byText(app.root, 'button', 'Ngừng sử dụng bàn B2'))
+    await click(app, byText(await findBy(app, alertDialog), 'button', 'Ngừng sử dụng'))
+    await findBy(app, () => {
+      expect(sent).toEqual([3n, 5n])
+    })
+  })
+
+  it('closes a rename that raced another one and says why on the panel', async () => {
+    const { app } = await shown(MANAGER, {
+      updateTable: () => {
+        throw new ConnectError('changed', Code.Aborted)
+      },
+    })
+    await click(app, byText(app.root, 'button', 'Đổi mã bàn B2'))
+    const dialog = await findBy(app, () => document.querySelector<HTMLElement>('[role="dialog"]') ?? undefined)
+    if (!dialog) throw new Error('no dialog')
+    await type(app, fieldByLabel(dialog, /Mã bàn/), 'B20')
+    await click(app, byText(dialog, 'button', 'Lưu mã bàn'))
+    await findBy(app, () => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    expect(hasText(app.root, 'Bàn vừa được thay đổi ở nơi khác.')).toBe(true)
   })
 })

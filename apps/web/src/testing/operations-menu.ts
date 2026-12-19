@@ -93,6 +93,29 @@ export function refused(code: Code = Code.Aborted): () => never {
   }
 }
 
+/** An answer held back until `release`, to look at a screen while its command is in flight. */
+export function held<T>(response: T): { answer: () => Promise<T>; release: () => void } {
+  let release = (): void => undefined
+  const answer = new Promise<T>((resolve) => {
+    release = () => {
+      resolve(response)
+    }
+  })
+  return {
+    answer: () => answer,
+    release: () => {
+      release()
+    },
+  }
+}
+
+/** The fieldset around `element`: the part of a form a save locks. */
+export function fieldsetOf(element: Element): HTMLFieldSetElement {
+  const fieldset = element.closest('fieldset')
+  if (!fieldset) throw new Error('no fieldset around the element')
+  return fieldset
+}
+
 /**
  * Renders `url` for a user holding `global` codes at Global, `atBranch` codes at branch Q1 and `elsewhere` codes at
  * another branch, with `backend` mocked.

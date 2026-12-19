@@ -306,7 +306,9 @@ export class OrderScreen {
     this.addError.set(undefined)
     try {
       const orderId = this.orderId() ?? (await this.newOrder())
-      const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note, modifierIds: item.modifierIds }
+      // In one order whatever the order of the taps, so a retry of the same choice keeps its idempotency key.
+      const modifierIds = item.modifierIds.toSorted((a, b) => a.localeCompare(b))
+      const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note, modifierIds }
       const response = await this.lineKey.run(fingerprintOf(input), (idempotencyKey) => this.addLine.mutate({ ...input, idempotencyKey }))
       this.remember(response.order)
       this.session.report(undefined)

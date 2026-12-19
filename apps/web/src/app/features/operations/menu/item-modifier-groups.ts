@@ -48,76 +48,79 @@ export function moved(ids: readonly string[], index: number, by: number): string
         @if (draft().length === 0) {
           <p class="text-body-md text-muted">Món chưa có nhóm tùy chọn nào.</p>
         }
-        <ol class="space-y-2" aria-label="Nhóm tùy chọn của món">
-          @for (id of draft(); track id; let i = $index; let last = $last) {
-            <li class="flex items-center justify-between gap-2 rounded-sm border border-border px-3 py-2">
-              <span class="flex min-w-0 flex-wrap items-center gap-2">
-                <a class="text-primary hover:underline" [routerLink]="['/operations/menu/modifier-groups', id]">{{ name(id) }}</a>
-                @if (!isActive(id)) {
-                  <vs-menu-status [active]="false" />
-                }
-              </span>
-              @if (canManage()) {
-                <span class="flex shrink-0 gap-1">
-                  <button
-                    nz-button
-                    nzType="text"
-                    nzSize="small"
-                    type="button"
-                    [disabled]="i === 0"
-                    [attr.aria-label]="'Đưa ' + name(id) + ' lên trước'"
-                    (click)="draft.set(moved(draft(), i, -1))"
-                  >
-                    <svg lucideArrowUp class="size-4" aria-hidden="true"></svg>
-                  </button>
-                  <button
-                    nz-button
-                    nzType="text"
-                    nzSize="small"
-                    type="button"
-                    [disabled]="last"
-                    [attr.aria-label]="'Đưa ' + name(id) + ' xuống sau'"
-                    (click)="draft.set(moved(draft(), i, 1))"
-                  >
-                    <svg lucideArrowDown class="size-4" aria-hidden="true"></svg>
-                  </button>
-                  <button
-                    nz-button
-                    nzType="text"
-                    nzSize="small"
-                    type="button"
-                    [attr.aria-label]="'Bỏ nhóm ' + name(id)"
-                    (click)="remove(id)"
-                  >
-                    <svg lucideX class="size-4" aria-hidden="true"></svg>
-                  </button>
+        <!-- Locked while saving: the saved answer replaces the draft, so a change made meanwhile would be lost. -->
+        <fieldset class="space-y-3" [disabled]="saving()">
+          <ol class="space-y-2" aria-label="Nhóm tùy chọn của món">
+            @for (id of draft(); track id; let i = $index; let last = $last) {
+              <li class="flex items-center justify-between gap-2 rounded-sm border border-border px-3 py-2">
+                <span class="flex min-w-0 flex-wrap items-center gap-2">
+                  <a class="text-primary hover:underline" [routerLink]="['/operations/menu/modifier-groups', id]">{{ name(id) }}</a>
+                  @if (!isActive(id)) {
+                    <vs-menu-status [active]="false" />
+                  }
                 </span>
-              }
-            </li>
-          }
-        </ol>
-        @if (canManage() && draft().length < maxGroups) {
-          <div class="flex flex-wrap items-end gap-2">
-            <span class="flex min-w-0 flex-1 flex-col gap-1.5">
-              <label for="item-group-add" class="text-label-lg text-foreground">Nhóm tùy chọn để thêm</label>
-              <select
-                id="item-group-add"
-                name="group"
-                class="vs-native-select w-full"
-                [ngModel]="adding()"
-                (ngModelChange)="adding.set($event)"
-              >
-                <option value="">Chọn nhóm</option>
-                @for (group of available(); track group.id) {
-                  <option [value]="group.id">{{ group.name }}</option>
+                @if (canManage()) {
+                  <span class="flex shrink-0 gap-1">
+                    <button
+                      nz-button
+                      nzType="text"
+                      nzSize="small"
+                      type="button"
+                      [disabled]="i === 0"
+                      [attr.aria-label]="'Đưa ' + name(id) + ' lên trước'"
+                      (click)="draft.set(moved(draft(), i, -1))"
+                    >
+                      <svg lucideArrowUp class="size-4" aria-hidden="true"></svg>
+                    </button>
+                    <button
+                      nz-button
+                      nzType="text"
+                      nzSize="small"
+                      type="button"
+                      [disabled]="last"
+                      [attr.aria-label]="'Đưa ' + name(id) + ' xuống sau'"
+                      (click)="draft.set(moved(draft(), i, 1))"
+                    >
+                      <svg lucideArrowDown class="size-4" aria-hidden="true"></svg>
+                    </button>
+                    <button
+                      nz-button
+                      nzType="text"
+                      nzSize="small"
+                      type="button"
+                      [attr.aria-label]="'Bỏ nhóm ' + name(id)"
+                      (click)="remove(id)"
+                    >
+                      <svg lucideX class="size-4" aria-hidden="true"></svg>
+                    </button>
+                  </span>
                 }
-              </select>
-            </span>
-            <button nz-button type="button" [disabled]="!adding()" (click)="add()">
-              <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nhóm
-            </button>
-          </div>
-        }
+              </li>
+            }
+          </ol>
+          @if (canManage() && draft().length < maxGroups) {
+            <div class="flex flex-wrap items-end gap-2">
+              <span class="flex min-w-0 flex-1 flex-col gap-1.5">
+                <label for="item-group-add" class="text-label-lg text-foreground">Nhóm tùy chọn để thêm</label>
+                <select
+                  id="item-group-add"
+                  name="group"
+                  class="vs-native-select w-full"
+                  [ngModel]="adding()"
+                  (ngModelChange)="adding.set($event)"
+                >
+                  <option value="">Chọn nhóm</option>
+                  @for (group of available(); track group.id) {
+                    <option [value]="group.id">{{ group.name }}</option>
+                  }
+                </select>
+              </span>
+              <button nz-button type="button" [disabled]="!adding()" (click)="add()">
+                <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nhóm
+              </button>
+            </div>
+          }
+        </fieldset>
       </div>
       @if (canManage()) {
         <div class="flex justify-end border-t border-border bg-surface-subtle px-4 py-3">

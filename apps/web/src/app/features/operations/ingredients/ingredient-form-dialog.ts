@@ -43,45 +43,48 @@ export function ingredientKindLabel(kind: IngredientKind): string {
       [busy]="saving()"
       (closed)="closed.emit()"
     >
-      <form id="ingredient-form" novalidate (submit)="$event.preventDefault(); save()" class="space-y-4">
-        @if (error()) {
-          <vs-error-alert [error]="error()" [overrides]="overrides" />
-        }
-        <vs-form-field label="Tên nguyên liệu" for="ingredient-name" [required]="true" [error]="nameError()">
-          <input
-            nz-input
-            id="ingredient-name"
-            name="name"
-            autocomplete="off"
-            maxlength="80"
-            [ngModel]="name()"
-            (ngModelChange)="name.set($event)"
-            [attr.aria-invalid]="!!nameError()"
-            [attr.aria-describedby]="describedBy('ingredient-name', nameError())"
-          />
-        </vs-form-field>
-        <vs-form-field label="Loại" for="ingredient-kind" [required]="true">
-          <select id="ingredient-kind" name="kind" class="vs-native-select w-full" [ngModel]="kind()" (ngModelChange)="kind.set(+$event)">
-            @for (k of kinds; track k.kind) {
-              <option [value]="k.kind">{{ k.label }}</option>
-            }
-          </select>
-        </vs-form-field>
-        <vs-form-field label="Đơn vị cơ bản" for="ingredient-unit" [required]="true" [hint]="unitLocked() ? lockedHint : undefined">
-          <select
-            id="ingredient-unit"
-            name="unit"
-            class="vs-native-select w-full"
-            [disabled]="unitLocked()"
-            [ngModel]="baseUnit()"
-            (ngModelChange)="baseUnit.set(+$event)"
-            [attr.aria-describedby]="unitLocked() ? 'ingredient-unit-hint' : null"
-          >
-            @for (u of units; track u) {
-              <option [value]="u">{{ unitName(u) }}</option>
-            }
-          </select>
-        </vs-form-field>
+      <form id="ingredient-form" novalidate (submit)="$event.preventDefault(); save()">
+        <!-- Locked while saving: the request is the form as it was, and success closes the dialog. -->
+        <fieldset class="space-y-4" [disabled]="saving()">
+          @if (error()) {
+            <vs-error-alert [error]="error()" [overrides]="overrides" />
+          }
+          <vs-form-field label="Tên nguyên liệu" for="ingredient-name" [required]="true" [error]="nameError()">
+            <input
+              nz-input
+              id="ingredient-name"
+              name="name"
+              autocomplete="off"
+              maxlength="80"
+              [ngModel]="name()"
+              (ngModelChange)="name.set($event)"
+              [attr.aria-invalid]="!!nameError()"
+              [attr.aria-describedby]="describedBy('ingredient-name', nameError())"
+            />
+          </vs-form-field>
+          <vs-form-field label="Loại" for="ingredient-kind" [required]="true">
+            <select id="ingredient-kind" name="kind" class="vs-native-select w-full" [ngModel]="kind()" (ngModelChange)="kind.set(+$event)">
+              @for (k of kinds; track k.kind) {
+                <option [value]="k.kind">{{ k.label }}</option>
+              }
+            </select>
+          </vs-form-field>
+          <vs-form-field label="Đơn vị cơ bản" for="ingredient-unit" [required]="true" [hint]="unitHintNow()">
+            <select
+              id="ingredient-unit"
+              name="unit"
+              class="vs-native-select w-full"
+              [disabled]="unitLocked()"
+              [ngModel]="baseUnit()"
+              (ngModelChange)="baseUnit.set(+$event)"
+              [attr.aria-describedby]="unitHintNow() ? 'ingredient-unit-hint' : null"
+            >
+              @for (u of units; track u) {
+                <option [value]="u">{{ unitName(u) }}</option>
+              }
+            </select>
+          </vs-form-field>
+        </fieldset>
       </form>
       <ng-container vsDialogActions>
         <button nz-button type="button" (click)="dialog.close()">Hủy</button>
@@ -121,7 +124,15 @@ export class IngredientFormDialog {
     const ingredient = this.ingredient()
     return this.open() && ingredient ? { method: InventoryService.method.getIngredientUse, input: { ingredientId: ingredient.id } } : null
   })
-  protected readonly unitLocked = computed(() => this.use.data()?.used ?? false)
+  /** Locked while the usage check has not answered (or failed): the server would refuse a change of a used unit. */
+  protected readonly unitLocked = computed(() => this.editing() && (this.use.data()?.used ?? true))
+  protected readonly unitHintNow = computed(() => {
+    if (!this.unitLocked()) return undefined
+    if (this.use.data()?.used) return this.lockedHint
+    return this.use.isError() ? this.uncheckedHint : this.checkingHint
+  })
+  protected readonly checkingHint = 'Đang kiểm tra nguyên liệu đã được dùng chưa.'
+  protected readonly uncheckedHint = 'Chưa kiểm tra được nguyên liệu đã được dùng chưa, nên tạm khóa đơn vị cơ bản.'
 
   /** The ingredient as it was when the dialog opened. */
   private opened: Ingredient | undefined
@@ -148,6 +159,13 @@ export class IngredientFormDialog {
         this.baseUnit.set(ingredient?.baseUnit ?? BaseUnit.GRAM)
         this.submitted.set(false)
         this.error.set(undefined)
+      })
+    })
+    // A check answering "used" after the unit was changed (a reload after a refused save) puts the stored unit back.
+    effect(() => {
+      if (!this.use.data()?.used) return
+      untracked(() => {
+        if (this.opened) this.baseUnit.set(this.opened.baseUnit)
       })
     })
   }

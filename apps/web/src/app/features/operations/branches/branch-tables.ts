@@ -76,6 +76,9 @@ const OVERRIDES = {
       @if (status.error() && !confirming()) {
         <vs-error-alert class="block px-4 pt-3" [error]="status.error()" [overrides]="overrides" />
       }
+      @if (update.error() && !renaming()) {
+        <vs-error-alert class="block px-4 pt-3" [error]="update.error()" [overrides]="overrides" />
+      }
       <vs-query-state [query]="tables" [skeleton]="{ columns: 3 }">
         <ng-template>
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -214,7 +217,8 @@ export class BranchTables {
   protected add(): void {
     void submit(this.addModel, async () => {
       const input = { branchId: this.branch().id, code: this.addValues().code.trim() }
-      if (!(await this.send(this.keys.create, input, (key) => this.create.mutate({ ...input, idempotencyKey: key })))) return undefined
+      if ((await this.send(this.keys.create, input, (key) => this.create.mutate({ ...input, idempotencyKey: key }))) !== 'done')
+        return undefined
       this.addModel().reset({ code: '' })
       this.notify.success(`Đã thêm bàn ${input.code}.`)
       return undefined
@@ -232,7 +236,9 @@ export class BranchTables {
     if (!table) return
     void submit(this.renameModel, async () => {
       const input = { tableId: table.id, code: this.renameValues().code.trim(), expectedVersion: table.version }
-      if (!(await this.send(this.keys.update, input, (key) => this.update.mutate({ ...input, idempotencyKey: key })))) return undefined
+      const sent = await this.send(this.keys.update, input, (key) => this.update.mutate({ ...input, idempotencyKey: key }))
+      if (sent === 'conflict') this.renaming.set(null)
+      if (sent !== 'done') return undefined
       this.renaming.set(null)
       this.notify.success(`Đã đổi mã bàn thành ${input.code}.`)
       return undefined
@@ -241,23 +247,31 @@ export class BranchTables {
 
   protected async setActive(table: Table): Promise<void> {
     const input = { tableId: table.id, active: !table.active, expectedVersion: table.version }
-    if (!(await this.send(this.keys.status, input, (key) => this.status.mutate({ ...input, idempotencyKey: key })))) return
+    const sent = await this.send(this.keys.status, input, (key) => this.status.mutate({ ...input, idempotencyKey: key }))
+    if (sent === 'conflict') this.confirming.set(null)
+    if (sent !== 'done') return
     this.confirming.set(null)
     this.notify.success(input.active ? `Đã dùng lại bàn ${table.code}.` : `Đã ngừng sử dụng bàn ${table.code}.`)
   }
 
   /**
-   * Sends a change with its idempotency key and reloads the tables. A refused change keeps its error on screen; a
-   * conflict (changed elsewhere) also reloads, so the next attempt starts from the stored version.
+   * Sends a change with its idempotency key and reloads the tables. A refused change keeps its error on screen. A
+   * conflict (changed elsewhere) also reloads, and its caller closes the dialog holding the old version: the change is
+   * made again from the reloaded row, after the user has seen it.
    */
-  private async send(key: IdempotencyKey, input: object, mutate: (idempotencyKey: string) => Promise<unknown>): Promise<boolean> {
+  private async send(
+    key: IdempotencyKey,
+    input: object,
+    mutate: (idempotencyKey: string) => Promise<unknown>,
+  ): Promise<'done' | 'refused' | 'conflict'> {
     try {
       await key.run(fingerprintOf(input), mutate)
     } catch (error) {
-      if (connectCode(error) === Code.Aborted) this.queryClient.invalidate(BranchService)
-      return false
+      if (connectCode(error) !== Code.Aborted) return 'refused'
+      this.queryClient.invalidate(BranchService)
+      return 'conflict'
     }
     this.queryClient.invalidate(BranchService)
-    return true
+    return 'done'
   }
 }
