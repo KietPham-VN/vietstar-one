@@ -350,7 +350,7 @@ test('operations screens follow the permissions of the signed-in user', async ({
   await userPage.goto('/dashboard')
   await expect(userPage.getByRole('link', { name: 'Bán hàng & pha chế' }).first()).toBeVisible()
   await userPage.goto('/pos')
-  await expect(userPage.getByText('Tài khoản của bạn chưa có quyền bán hàng hoặc pha chế.')).toBeVisible()
+  await expect(userPage.getByText('Không có chi nhánh để bán hàng hoặc pha chế')).toBeVisible()
   await userPage.goto(`/pos/${CODE}`)
   await expect(userPage.getByTestId('permission-denied')).toBeVisible()
   await userPage.goto('/operations/branches/new')

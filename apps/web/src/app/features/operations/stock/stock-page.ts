@@ -7,12 +7,13 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { formatQuantity } from '../../../core/operations/values'
+import { workingBranch } from '../../../core/operations/working-branch'
+import { CurrentUser } from '../../../core/session/current-user'
 import { injectQuery } from '../../../core/query/query'
-import { Can } from '../../../shared/ui/can'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { BranchPicker, chosenBranch, injectBranches } from '../shared/operations-data'
+import { BranchChoicePanel, injectBranches } from '../shared/operations-data'
 import { StockMovements } from './stock-movements'
 
 /**
@@ -28,36 +29,25 @@ import { StockMovements } from './stock-movements'
     NzButtonModule,
     NzTableModule,
     NzTagModule,
-    Can,
     PageHeader,
     Panel,
     QueryState,
     EmptyState,
-    BranchPicker,
+    BranchChoicePanel,
     StockMovements,
   ],
   template: `
     <vs-page-header title="Tồn kho" description="Tồn kho theo đơn vị cơ bản và lịch sử nhập kho, pha chế của chi nhánh.">
-      <a
-        vsActions
-        *vsCan="P.stockReceive"
-        nz-button
-        nzType="primary"
-        routerLink="/operations/stock/receive"
-        [queryParams]="{ branch: selectedBranch()?.code }"
-        ><svg lucidePackagePlus class="size-4" aria-hidden="true"></svg>Nhập kho</a
-      >
+      @if (canReceive()) {
+        <a vsActions nz-button nzType="primary" routerLink="/operations/stock/receive" [queryParams]="{ branch: selectedBranch()?.code }"
+          ><svg lucidePackagePlus class="size-4" aria-hidden="true"></svg>Nhập kho</a
+        >
+      }
     </vs-page-header>
     <vs-query-state [query]="branches.query">
       <ng-template>
+        <vs-branch-choice class="mb-4" controlId="stock-branch" purpose="xem tồn kho" [choice]="choice()" (changed)="choose($event)" />
         @if (selectedBranch(); as current) {
-          <vs-branch-picker
-            class="mb-4"
-            id="stock-branch"
-            [branches]="branches.branches()"
-            [value]="current.code"
-            (changed)="choose($event)"
-          />
           <div class="space-y-4">
             <vs-panel title="Tồn kho hiện tại">
               <vs-query-state [query]="balances" [skeleton]="{ columns: 3 }">
@@ -125,8 +115,6 @@ import { StockMovements } from './stock-movements'
               </section>
             }
           </div>
-        } @else {
-          <vs-empty-state title="Chưa có chi nhánh nào" description="Thêm chi nhánh tại trang Chi nhánh trước." />
         }
       </ng-template>
     </vs-query-state>
@@ -134,12 +122,17 @@ import { StockMovements } from './stock-movements'
 })
 export class StockPage {
   private readonly router = inject(Router)
-  protected readonly P = P
   protected readonly quantity = formatQuantity
   /** The `branch` query parameter: a branch code. */
   readonly branch = input<string>()
   protected readonly branches = injectBranches()
-  protected readonly selectedBranch = chosenBranch(this.branches.branches, this.branch)
+  private readonly currentUser = inject(CurrentUser)
+  protected readonly choice = workingBranch(this.branches.branches, P.stockRead, this.branch)
+  protected readonly selectedBranch = computed(() => this.choice().branch)
+  protected readonly canReceive = computed(() => {
+    const branch = this.selectedBranch()
+    return !!branch?.active && this.currentUser.canAt(P.stockReceive, branch.id)
+  })
   protected readonly balances = injectQuery(() => {
     const branch = this.selectedBranch()
     return branch ? { method: InventoryService.method.listStockBalances, input: { branchId: branch.id } } : null

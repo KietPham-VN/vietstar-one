@@ -29,7 +29,7 @@ import {
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { filter, map } from 'rxjs'
 import { initials } from '../../core/format/format'
-import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
+import { holdsSomewhere, type PermissionCode } from '../../core/identity/permissions'
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
@@ -97,7 +97,7 @@ export class AppShell {
   protected readonly name = computed(() => this.user()?.displayName || this.user()?.username || '')
   protected readonly initials = computed(() => initials(this.name()))
 
-  private readonly can = (code: PermissionCode) => hasGlobalPermission(this.currentUser.permissions(), code)
+  private readonly can = (code: PermissionCode) => holdsSomewhere(this.currentUser.permissions(), code)
   protected readonly sections = computed(() => {
     this.currentUser.permissions()
     return NAV_SECTIONS.map((section) => ({ ...section, items: visible(section.items, this.can) })).filter((s) => s.items.length > 0)

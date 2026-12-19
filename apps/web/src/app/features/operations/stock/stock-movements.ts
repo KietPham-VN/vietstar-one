@@ -185,7 +185,7 @@ export class StockMovements {
   protected readonly pageSize = signal(25)
   protected readonly fromDay = signal('')
   protected readonly toDay = signal('')
-  protected readonly canReadOrders = computed(() => this.currentUser.can(P.ordersRead))
+  protected readonly canReadOrders = computed(() => this.currentUser.canAt(P.ordersRead, this.branchId()))
   /** The consumption whose order is shown. */
   protected readonly source = signal<StockMovement | undefined>(undefined)
 

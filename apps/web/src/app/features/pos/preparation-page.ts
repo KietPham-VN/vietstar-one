@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { Code } from '@connectrpc/connect'
 import { LucideClock, LucideInfo } from '@lucide/angular'
 import { LineStatus, type Order, OrderService } from '@vietstar/api-client/operations/orders'
+import { RouterLink } from '@angular/router'
 import { connectCode } from '../../core/errors'
+import { P } from '../../core/identity/permissions'
 import { fingerprintOf } from '../../core/forms/idempotency'
 import { injectMutation, injectQuery } from '../../core/query/query'
 import { ErrorAlert } from '../../shared/ui/alerts'
@@ -29,91 +31,103 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
 @Component({
   selector: 'vs-preparation-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideClock, LucideInfo, ErrorAlert, QueryState, EmptyState, PaymentTag, PreparationTag],
+  imports: [RouterLink, LucideClock, LucideInfo, ErrorAlert, QueryState, EmptyState, PaymentTag, PreparationTag],
   host: { class: 'flex min-h-0 flex-1 flex-col gap-pos-gap p-4' },
   template: `
     <h1 class="sr-only">Pha chế</h1>
-    <div class="flex flex-wrap items-center gap-pos-gap">
-      <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Lọc theo trạng thái">
-        @for (f of filters; track f.id) {
-          <button
-            type="button"
-            class="vs-button border"
-            [class]="
-              filter() === f.id ? 'border-primary bg-primary-container text-on-primary-container' : 'border-border-strong bg-surface'
-            "
-            [attr.aria-pressed]="filter() === f.id"
-            (click)="filter.set(f.id)"
-          >
-            {{ f.label }} ({{ count(f.id) }})
-          </button>
-        }
+    @if (unavailable()) {
+      <div class="mx-auto max-w-lg space-y-4 p-8">
+        <vs-empty-state
+          title="Không pha chế được tại chi nhánh này"
+          description="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền pha chế tại đó."
+        />
+        <a class="vs-button vs-button-secondary" routerLink="/pos">Chọn chi nhánh khác</a>
       </div>
-      <span class="ml-auto text-body-sm text-muted tabular-nums" aria-live="polite">Cập nhật {{ refreshedAt() }}</span>
-      <button type="button" class="vs-button vs-button-secondary" (click)="refresh()">Làm mới</button>
-    </div>
-    @if (actionError()) {
-      <vs-error-alert [error]="actionError()" [overrides]="overrides" />
-    }
-    <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="active">
-      <ng-template>
-        @if (shown().length === 0) {
-          <vs-empty-state title="Không có món nào cần pha" description="Món mới sẽ hiện ở đây khi quầy thêm vào đơn." />
-        }
-        <ul
-          class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] content-start gap-pos-gap overflow-y-auto"
-          aria-label="Món cần pha"
-        >
-          @for (card of shown(); track card.lineId) {
-            <li
-              class="flex flex-col gap-3 rounded-md border bg-surface p-4"
-              [class]="card.changedElsewhere ? 'border-info' : 'border-border'"
-              [attr.aria-label]="'Vé ' + card.ticket + ', ' + card.quantity + ' ' + card.item"
+    } @else {
+      <div class="flex flex-wrap items-center gap-pos-gap">
+        <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Lọc theo trạng thái">
+          @for (f of filters; track f.id) {
+            <button
+              type="button"
+              class="vs-button border"
+              [class]="
+                filter() === f.id ? 'border-primary bg-primary-container text-on-primary-container' : 'border-border-strong bg-surface'
+              "
+              [attr.aria-pressed]="filter() === f.id"
+              (click)="filter.set(f.id)"
             >
-              <div class="flex items-baseline justify-between gap-2">
-                <span class="text-headline-md">Vé {{ card.ticket }}</span>
-                <span class="flex items-center gap-1 text-body-sm text-muted tabular-nums">
-                  <svg lucideClock class="size-4" aria-hidden="true"></svg>{{ waiting(card) }} phút
-                </span>
-              </div>
-              <p class="text-label-lg">{{ card.quantity }} × {{ card.item }}{{ card.variant ? ' · ' + card.variant : '' }}</p>
-              @if (card.note) {
-                <p class="text-body-sm text-muted">Ghi chú: {{ card.note }}</p>
-              }
-              <div class="flex flex-wrap gap-2">
-                <vs-payment-tag [status]="card.payment" />
-                <vs-preparation-tag [status]="card.status" />
-              </div>
-              @if (card.changedElsewhere) {
-                <p class="flex items-start gap-2 text-body-sm text-on-info-container">
-                  <svg lucideInfo class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>Một nhân viên khác vừa cập nhật món này. Làm mới
-                  để xem.
-                </p>
-              }
-              @if (action(card); as a) {
-                <button
-                  type="button"
-                  class="vs-button vs-button-primary mt-auto w-full"
-                  [disabled]="busy() !== null || card.changedElsewhere"
-                  [attr.aria-busy]="busy() === card.lineId"
-                  (click)="act(card, a.method)"
-                >
-                  @if (busy() === card.lineId) {
-                    <span class="vs-spinner" aria-hidden="true"></span>
-                  }
-                  {{ a.label }}
-                </button>
-              }
-            </li>
+              {{ f.label }} ({{ count(f.id) }})
+            </button>
           }
-        </ul>
-      </ng-template>
-    </vs-query-state>
+        </div>
+        <span class="ml-auto text-body-sm text-muted tabular-nums" aria-live="polite">Cập nhật {{ refreshedAt() }}</span>
+        <button type="button" class="vs-button vs-button-secondary" (click)="refresh()">Làm mới</button>
+      </div>
+      @if (actionError()) {
+        <vs-error-alert [error]="actionError()" [overrides]="overrides" />
+      }
+      <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="active">
+        <ng-template>
+          @if (shown().length === 0) {
+            <vs-empty-state title="Không có món nào cần pha" description="Món mới sẽ hiện ở đây khi quầy thêm vào đơn." />
+          }
+          <ul
+            class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] content-start gap-pos-gap overflow-y-auto"
+            aria-label="Món cần pha"
+          >
+            @for (card of shown(); track card.lineId) {
+              <li
+                class="flex flex-col gap-3 rounded-md border bg-surface p-4"
+                [class]="card.changedElsewhere ? 'border-info' : 'border-border'"
+                [attr.aria-label]="'Vé ' + card.ticket + ', ' + card.quantity + ' ' + card.item"
+              >
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="text-headline-md">Vé {{ card.ticket }}</span>
+                  <span class="flex items-center gap-1 text-body-sm text-muted tabular-nums">
+                    <svg lucideClock class="size-4" aria-hidden="true"></svg>{{ waiting(card) }} phút
+                  </span>
+                </div>
+                <p class="text-label-lg">{{ card.quantity }} × {{ card.item }}{{ card.variant ? ' · ' + card.variant : '' }}</p>
+                @if (card.note) {
+                  <p class="text-body-sm text-muted">Ghi chú: {{ card.note }}</p>
+                }
+                <div class="flex flex-wrap gap-2">
+                  <vs-payment-tag [status]="card.payment" />
+                  <vs-preparation-tag [status]="card.status" />
+                </div>
+                @if (card.changedElsewhere) {
+                  <p class="flex items-start gap-2 text-body-sm text-on-info-container">
+                    <svg lucideInfo class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>Một nhân viên khác vừa cập nhật món này. Làm mới
+                    để xem.
+                  </p>
+                }
+                @if (action(card); as a) {
+                  <button
+                    type="button"
+                    class="vs-button vs-button-primary mt-auto w-full"
+                    [disabled]="busy() !== null || card.changedElsewhere"
+                    [attr.aria-busy]="busy() === card.lineId"
+                    (click)="act(card, a.method)"
+                  >
+                    @if (busy() === card.lineId) {
+                      <span class="vs-spinner" aria-hidden="true"></span>
+                    }
+                    {{ a.label }}
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        </ng-template>
+      </vs-query-state>
+    }
   `,
 })
 export class PreparationPage {
   protected readonly session = inject(PosSession)
   readonly branch = input.required<string>()
+  /** The branch list answered and the address names no branch the user may prepare at. */
+  protected readonly unavailable = computed(() => this.session.branchesQuery.data() !== undefined && !this.session.branch())
 
   protected readonly filters = PREP_FILTERS
   protected readonly overrides = {
@@ -142,6 +156,7 @@ export class PreparationPage {
   constructor() {
     effect(() => {
       this.session.branchCode.set(this.branch())
+      this.session.permission.set(P.ordersPrepare)
     })
     effect(() => {
       const orders = this.active.data()?.orders

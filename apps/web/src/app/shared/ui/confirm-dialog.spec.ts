@@ -29,6 +29,20 @@ class Host {
   closed = 0
 }
 
+/** A page that removes the dialog with @if once its command succeeded (branch settings, product status). */
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ConfirmDialog],
+  template: `
+    @if (shown()) {
+      <vs-confirm-dialog [open]="true" title="Deactivate" description="Deactivate it?" confirmLabel="Deactivate" [pending]="true" />
+    }
+  `,
+})
+class RemovingHost {
+  readonly shown = signal(true)
+}
+
 function button(name: string): HTMLButtonElement {
   const found = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
     (candidate) => candidate.textContent.trim() === name,
@@ -69,6 +83,20 @@ describe('ConfirmDialog', () => {
     expect(dialog).not.toBeNull()
     expect(dialog?.getAttribute('aria-modal')).toBe('true')
     expect(dialog?.querySelector('[role="alert"]')).toBeNull()
+    TestBed.resetTestingModule()
+  })
+})
+
+describe('ConfirmDialog removed by its page', () => {
+  it('closes its dialog when it is destroyed', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] })
+    const fixture = TestBed.createComponent(RemovingHost)
+    await fixture.whenStable()
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull()
+
+    fixture.componentInstance.shown.set(false)
+    await fixture.whenStable()
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
     TestBed.resetTestingModule()
   })
 })

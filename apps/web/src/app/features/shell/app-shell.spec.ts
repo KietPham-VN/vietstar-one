@@ -127,7 +127,7 @@ describe('direct addresses outside a role (implementation plan 06.1, section 6)'
     ['inventory staff', '/operations/figures', inventory, P.reportsSales, ScopeKind.GLOBAL],
     ['a cashier', '/operations/stock/receive', cashier, P.stockReceive, ScopeKind.GLOBAL],
     ['a barista', '/operations/menu/items/new', barista, P.menuManage, ScopeKind.GLOBAL],
-    // Global grants only until 06.2: the same set granted at a branch opens nothing (fail closed).
+    // A branch grant that names no branch counts nowhere (fail closed); operations/branch-access.spec.ts covers grants at a branch.
     ['a cashier granted at a branch', '/pos/Q1', cashier, P.ordersCreate, ScopeKind.BRANCH],
     ['inventory staff granted at a branch', '/operations/stock', inventory, P.stockRead, ScopeKind.BRANCH],
   ])('refuses %s at %s', async (_who, path, codes, missing, kind) => {
@@ -190,7 +190,7 @@ describe('staff route guards', () => {
     fail = false
     await click(app, retry)
     await findBy(app, () => {
-      expect(hasText(app.root, 'Chưa có chi nhánh nào đang hoạt động')).toBe(true)
+      expect(hasText(app.root, 'Không có chi nhánh để bán hàng hoặc pha chế')).toBe(true)
     })
     expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
   })

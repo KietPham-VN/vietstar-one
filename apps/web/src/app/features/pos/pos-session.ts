@@ -5,6 +5,8 @@ import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { connectCode } from '../../core/errors'
 import { IdempotencyKey } from '../../core/forms/idempotency'
 import { injectQuery } from '../../core/query/query'
+import type { PermissionCode } from '../../core/identity/permissions'
+import { WorkingBranch } from '../../core/operations/working-branch'
 import { CurrentUser } from '../../core/session/current-user'
 
 /** Failures that mean the server was not reached, or did not answer in time: nothing can be known to be saved. */
@@ -24,9 +26,20 @@ export class PosSession {
   private readonly currentUser = inject(CurrentUser)
   /** The branch code of the page shown (`/pos/:branch`), set by that page. */
   readonly branchCode = signal<string | undefined>(undefined)
+  /** The permission the page shown works under (selling or preparation), set by that page with its branch. */
+  readonly permission = signal<PermissionCode | undefined>(undefined)
   readonly branchesQuery = injectQuery(() => ({ method: BranchService.method.listBranches, input: {} }))
   readonly branches = computed(() => (this.branchesQuery.data()?.branches ?? []).filter((branch) => branch.active))
-  readonly branch = computed(() => this.branches().find((branch) => branch.code === this.branchCode()))
+  /**
+   * The branch the address names, when it is active and the user holds the page's permission there (ADR 0014): a
+   * branch they cannot work at is treated as not found, and nothing of it is loaded.
+   */
+  readonly branch = computed(() => {
+    const permission = this.permission()
+    return this.branches().find(
+      (branch) => branch.code === this.branchCode() && !!permission && this.currentUser.canAt(permission, branch.id),
+    )
+  })
   readonly shiftQuery = injectQuery(() => {
     const branch = this.branch()
     return branch ? { method: ShiftService.method.getCurrentShift, input: { branchId: branch.id } } : null
@@ -76,6 +89,15 @@ export class PosSession {
   }
 
   constructor() {
+    const working = inject(WorkingBranch)
+    effect(() => {
+      const branch = this.branch()
+      if (branch) {
+        untracked(() => {
+          working.select(branch.id)
+        })
+      }
+    })
     const timer = setInterval(() => {
       this.now.set(Date.now())
     }, 15_000)

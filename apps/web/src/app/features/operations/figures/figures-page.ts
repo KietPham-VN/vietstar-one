@@ -3,12 +3,14 @@ import { FormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
 import { ReportService } from '@vietstar/api-client/operations/reports'
 import { NzInputModule } from 'ng-zorro-antd/input'
+import { P } from '../../../core/identity/permissions'
 import { businessDate, formatBusinessDate, formatQuantity, formatVnd } from '../../../core/operations/values'
+import { workingBranch } from '../../../core/operations/working-branch'
 import { injectQuery } from '../../../core/query/query'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { BranchPicker, chosenBranch, injectBranches } from '../shared/operations-data'
+import { BranchChoicePanel, injectBranches } from '../shared/operations-data'
 import { FigureTable } from './figure-table'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -21,7 +23,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 @Component({
   selector: 'vs-figures-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzInputModule, PageHeader, Panel, QueryState, EmptyState, BranchPicker, FigureTable],
+  imports: [FormsModule, NzInputModule, PageHeader, Panel, QueryState, EmptyState, BranchChoicePanel, FigureTable],
   template: `
     <vs-page-header
       title="Doanh thu trong ngày"
@@ -29,19 +31,16 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
     />
     <vs-query-state [query]="branches.query">
       <ng-template>
-        @if (selectedBranch(); as current) {
-          <div class="mb-4 flex flex-wrap items-center gap-4">
-            <vs-branch-picker
-              id="figures-branch"
-              [branches]="branches.branches()"
-              [value]="current.code"
-              (changed)="go({ branch: $event })"
-            />
+        <div class="mb-4 flex flex-wrap items-start gap-4">
+          <vs-branch-choice controlId="figures-branch" purpose="xem doanh thu" [choice]="choice()" (changed)="go({ branch: $event })" />
+          @if (selectedBranch()) {
             <div class="flex items-center gap-2">
               <label for="figures-date" class="text-label-md text-muted">Ngày kinh doanh</label>
               <input nz-input id="figures-date" type="date" class="w-44" [ngModel]="day()" (ngModelChange)="go({ date: $event })" />
             </div>
-          </div>
+          }
+        </div>
+        @if (selectedBranch(); as current) {
           <vs-query-state [query]="figures" [skeleton]="{ columns: 4 }">
             <ng-template>
               @if (figures.data()?.figures; as f) {
@@ -105,8 +104,6 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
               }
             </ng-template>
           </vs-query-state>
-        } @else {
-          <vs-empty-state title="Chưa có chi nhánh nào" />
         }
       </ng-template>
     </vs-query-state>
@@ -122,7 +119,8 @@ export class FiguresPage {
   protected readonly quantity = formatQuantity
   protected readonly dateText = formatBusinessDate
   protected readonly branches = injectBranches()
-  protected readonly selectedBranch = chosenBranch(this.branches.branches, this.branch)
+  protected readonly choice = workingBranch(this.branches.branches, P.reportsSales, this.branch)
+  protected readonly selectedBranch = computed(() => this.choice().branch)
   protected readonly day = computed(() => {
     const param = this.date()
     return param && DATE_PATTERN.test(param) ? param : businessDate(this.selectedBranch()?.timeZone || 'Asia/Ho_Chi_Minh')

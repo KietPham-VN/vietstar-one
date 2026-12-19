@@ -1,7 +1,8 @@
 # EPIC-POS-001 — Increment 06.2 implementation plan
 
-**Status** In progress, started 2026-12-19 after increment 06.1 closed (section 1). The backend is complete on
-`claude/operations-06.2-branch-access`; the frontend follows on a stacked branch (section 2). Scope is the 06.2 row of the [implementation roadmap](implementation-roadmap.md), section 8: branch scope
+**Status** Implemented, in review, started 2026-12-19 after increment 06.1 closed (section 1). The backend is in pull
+request #71 (`claude/operations-06.2-branch-access`), the frontend in a pull request stacked on it
+(`claude/operations-06.2-frontend`, section 2). Section 12 traces the acceptance criteria. Scope is the 06.2 row of the [implementation roadmap](implementation-roadmap.md), section 8: branch scope
 registry, branch-scoped role assignment, working-branch selection, branch-filtered lookups with per-branch checks in
 the web application, audit detail and the operational audit view, branch management and the complete isolation
 harness. Stories US-POS-001 to 006, 068 and 069; decisions PTD-02, 03, 07 and PBD-33. Design rules come from
@@ -133,10 +134,13 @@ administration stays with the Owner and Global administrators (OQ-07); no templa
 - `CurrentUser` keeps `can(code)` with its Global meaning and gains `canAt(code, branchId)` and
   `branchesWith(code)` (all, or a set of branch identifiers). Navigation and route guards of Operations pages open
   when the page's permissions are held at Global or at one branch; each page checks at its working branch.
-- **Working branch** A shell control lists the active branches where the user holds a permission of the current
-  page. One branch is selected automatically; with several, the user chooses, and the choice is kept for the user in
-  the browser. It is revalidated whenever permissions or the branch list change; a revoked, inactive or unknown
-  branch is dropped and the user chooses again (AC-US-POS-006-04). The server never stores it.
+- **Working branch** Each branch page (stock, stock receipt, figures, the POS) has a branch control listing the
+  branches where the user holds that page's permission (active ones only where the page writes). One branch is
+  selected automatically; with several, the user chooses, and the choice is kept per user in the browser
+  (`core/operations/working-branch.ts`). It is revalidated on every use against the permissions and the branch list;
+  a revoked, inactive or unknown branch shows a notice and the user chooses among the remaining ones
+  (AC-US-POS-006-04). The server never stores it and checks every request itself. As built, the control sits on the
+  page rather than in the shell: a page's branches depend on that page's permission.
 - **Access forms** "Toàn hệ thống" or "Chi nhánh" with a branch picker, for roles and direct grants; Warehouse and
   Resource are not offered. The forms say that a Global grant covers every branch, including future ones.
 - **Branch detail** gains editing, deactivation and reactivation for Global managers.
@@ -175,3 +179,33 @@ administration stays with the Owner and Global administrators (OQ-07); no templa
 - AC-US-POS-001-04 (a code change is refused) holds by contract: no request carries a code, so none can change it.
 - Price changes with values before and after (AC-US-POS-068-03) arrive with menu editing in 06.3; 06.2 proves the
   mechanism on branch changes.
+
+## 12. Acceptance traceability
+
+PostgreSQL tests are in `tests/Vietstar.Operations.Tests` unless named otherwise; web unit tests in
+`apps/web/src/app/features/operations/branch-access.spec.ts` and `features/shell/role-permissions.spec.ts`; the E2E
+flow S2 is `apps/web/e2e/operations-branch-access.spec.ts` (OIDC sign-in, axe on every screen it visits).
+
+| Criteria | PostgreSQL and transport | Web and E2E |
+| --- | --- | --- |
+| AC-US-POS-001-01, 001-02 | `BranchLifecycleTests.An_edit_stores_the_name_and_address_and_audits_them_before_and_after`, `TransportTests.Branch_changes_and_their_audit_over_the_wire` | S2: rename, then the audit page shows the name before and after |
+| AC-US-POS-001-03, 001-05 | 06.1 tests (unchanged); `BranchLifecycleTests.Managing_a_branch_needs_the_permission_at_Global`, `AuthorizationTests.Company_only_permissions_guard_company_requests_only` | S2: the branch employee is refused `/operations/branches/new` |
+| AC-US-POS-001-04 | By contract: no request carries a code (section 11) | The settings form has no code field |
+| AC-US-POS-001-06 | `BranchLifecycleTests.An_edit_from_an_old_version_is_a_concurrency_conflict` | Settings form with the changed-elsewhere notice |
+| AC-US-POS-003-01, 003-04 | `BranchLifecycleTests.A_deactivated_branch_accepts_no_new_work_keeps_its_history_and_can_be_reactivated`, `No_line_is_added_to_an_order_of_an_inactive_branch` | S2: deactivate and reactivate branch B |
+| AC-US-POS-003-02, 003-03 | `BranchLifecycleTests.Deactivation_waits_for_the_open_shift_and_unfinished_orders` | The status panel lists the open shift and the number of open orders |
+| AC-US-POS-004-01 | `BranchAccessTests.A_role_assigned_at_a_branch_works_there_and_nowhere_else` | S2: assignment at branch A shown as "A · name" |
+| AC-US-POS-004-02, 004-03 | `BranchAccessTests.Roles_at_one_branch_add_up_and_a_role_at_two_branches_reaches_both` | — |
+| AC-US-POS-004-04, 004-05 | `BranchAccessTests.A_grant_needs_an_active_known_branch_and_an_operations_permission`; Identity `ScopedGrantsTests` | Access forms offer Global and active branches only |
+| AC-US-POS-004-06 | `BranchAccessTests.Only_what_is_held_at_a_branch_can_be_passed_on_there` | — |
+| AC-US-POS-004-07 | `BranchAccessTests.A_revoked_assignment_stops_the_next_request` | S2: after removal the employee's next page is refused |
+| AC-US-POS-005-01 to 005-06 | `AuthorizationTests` (isolation harness over every request), `OperationalAuditTests.A_page_token_carries_no_access`, `BranchAccessTests.Global_grants_keep_their_meaning` | `branch-access.spec.ts`: POS and stock at another branch; S2: branch B by address |
+| AC-US-POS-006-01 | — (UX only) | `branch-access.spec.ts`: the only reachable branch is chosen; S2 |
+| AC-US-POS-006-02 | — | The branch control lists exactly the reachable branches; the POS frame names the branch |
+| AC-US-POS-006-03 | 06.1 route guards | `app-shell.spec.ts` POS route guards |
+| AC-US-POS-006-04 | `BranchAccessTests.A_revoked_assignment_stops_the_next_request` | The unavailable-branch notice; S2 revocation |
+| AC-US-POS-068-01, 068-02 | `OperationalAuditTests.Each_operation_records_its_branch_outcome_and_typed_detail`; `AuditRecordTests` (every handler appends) | — |
+| AC-US-POS-068-03 | Branch changes: `BranchLifecycleTests` (prices arrive in 06.3, section 11) | S2 audit page |
+| AC-US-POS-068-06 | `OperationalAuditTests.The_trail_holds_no_free_text_typed_at_the_counter`, `OperationsRulesTests.Audit_detail_holds_no_free_text` | — |
+| AC-US-POS-068-08 | `OperationalAuditTests.A_branch_reader_sees_its_branches_only`, `Pages_follow_each_other_and_filters_bind_the_token` | `branch-access.spec.ts`: the audit page offers own branches and names another as not found |
+| PBD-33 role templates | — | `role-permissions.spec.ts` (each template opens exactly its pages, at Global and at a branch); S2 creates a role from "Nhân viên kho" |

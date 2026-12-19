@@ -75,6 +75,7 @@ export const STAFF_ROUTES: Routes = [
       staff('operations/stock', 'Tồn kho', () => operations().then((m) => m.StockPage)),
       staff('operations/stock/receive', 'Nhập kho', () => operations().then((m) => m.StockReceivePage)),
       staff('operations/figures', 'Doanh thu trong ngày', () => operations().then((m) => m.FiguresPage)),
+      staff('operations/audit', 'Nhật ký vận hành', () => operations().then((m) => m.OperationalAuditPage)),
       { path: '**', title: 'Không có quyền truy cập', component: DeniedPage },
     ],
   },

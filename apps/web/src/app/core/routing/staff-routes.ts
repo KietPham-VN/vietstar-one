@@ -1,5 +1,5 @@
 import type { EffectivePermission } from '@vietstar/api-client/identity'
-import { hasGlobalPermission, P, type PermissionCode } from '../identity/permissions'
+import { holdsSomewhere, P, type PermissionCode } from '../identity/permissions'
 import { safeRedirectTarget, STAFF_HOME } from './public-paths'
 
 /**
@@ -44,6 +44,7 @@ export const STAFF_ROUTES: readonly StaffRoute[] = [
   { path: 'operations/stock', permission: P.stockRead, needs: [P.branchesRead] },
   { path: 'operations/stock/receive', permission: P.stockReceive, needs: [P.branchesRead, P.ingredientsRead] },
   { path: 'operations/figures', permission: P.reportsSales, needs: [P.branchesRead] },
+  { path: 'operations/audit', permission: P.operationsAuditRead, needs: [P.branchesRead] },
   // The POS frame (features/pos), outside the shell.
   { path: 'pos', permission: P.ordersRead, needs: [P.branchesRead] },
   { path: 'pos/:branch', permission: P.ordersCreate, needs: [P.branchesRead, P.shiftsRead, P.menuRead, P.ordersRead] },
@@ -96,6 +97,6 @@ export function postLoginTarget(redirect: string | undefined, permissions?: read
   const pathname = target.split(/[?#]/, 1)[0] ?? ''
   const route = matchStaffRoute(pathname)
   if (!route) return STAFF_HOME
-  if (permissions && !routePermissions(route).every((code) => hasGlobalPermission(permissions, code))) return STAFF_HOME
+  if (permissions && !routePermissions(route).every((code) => holdsSomewhere(permissions, code))) return STAFF_HOME
   return target
 }

@@ -2,11 +2,18 @@ import { create } from '@bufbuild/protobuf'
 import { type EffectivePermission, EffectivePermissionSchema, ScopeKind } from '@vietstar/api-client/identity'
 import { describe, expect, it } from 'vitest'
 import { NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
-import { hasGlobalPermission, P, type PermissionCode } from '../../core/identity/permissions'
+import { holdsSomewhere, P, type PermissionCode } from '../../core/identity/permissions'
 import { canOpenStaffPath, postLoginTarget, routePermissions, STAFF_ROUTES } from '../../core/routing/staff-routes'
+import { ROLE_TEMPLATES } from '../identity'
 
-// The minimum permission sets of docs/epics/multi-branch-sales-operations/implementation-plan-06.1.md, section 6.
-// Until 06.2 only Global grants exist, and the web application counts Global grants only.
+// The role templates of PBD-33 (implementation-plan-06.2.md, section 7). Since 06.2 a branchable operations code
+// counts at a branch too (ADR 0014): it opens the page, and the page then works at the branches that grant it.
+
+const template = (id: string) => {
+  const codes = ROLE_TEMPLATES.find((candidate) => candidate.id === id)?.codes
+  if (!codes || codes === 'operations') throw new Error(`no template ${id}`)
+  return codes
+}
 
 interface Role {
   readonly codes: readonly PermissionCode[]
@@ -18,24 +25,36 @@ interface Role {
 
 const ROLES: Record<string, Role> = {
   cashier: {
-    codes: [P.branchesRead, P.menuRead, P.shiftsRead, P.shiftsOpen, P.ordersRead, P.ordersCreate, P.paymentsCollect],
+    codes: template('cashier'),
     pages: ['/pos', '/pos/Q1', '/operations/branches', '/operations/branches/Q1', '/operations/menu'],
     actions: [P.shiftsOpen, P.paymentsCollect],
   },
   barista: {
-    codes: [P.branchesRead, P.ordersRead, P.ordersPrepare],
+    codes: template('barista'),
     pages: ['/pos', '/pos/Q1/preparation', '/operations/branches'],
     actions: [],
   },
   inventory: {
-    codes: [P.branchesRead, P.ingredientsRead, P.stockRead, P.stockReceive],
+    codes: template('inventory'),
     pages: ['/operations/branches', '/operations/ingredients', '/operations/stock', '/operations/stock/receive'],
     actions: [],
   },
   manager: {
-    codes: [P.branchesRead, P.menuRead, P.branchMenuManage, P.stockRead, P.ordersRead, P.reportsSales],
-    pages: ['/pos', '/operations/branches', '/operations/branches/Q1', '/operations/menu', '/operations/stock', '/operations/figures'],
-    actions: [P.branchMenuManage],
+    codes: template('branch-manager'),
+    pages: [
+      '/pos',
+      '/pos/Q1',
+      '/pos/Q1/preparation',
+      '/operations/branches',
+      '/operations/branches/Q1',
+      '/operations/menu',
+      '/operations/ingredients',
+      '/operations/stock',
+      '/operations/stock/receive',
+      '/operations/figures',
+      '/operations/audit',
+    ],
+    actions: [P.branchMenuManage, P.shiftsOpen, P.paymentsCollect],
   },
 }
 
@@ -55,12 +74,13 @@ const OPERATIONS_PAGES = [
   '/operations/stock',
   '/operations/stock/receive',
   '/operations/figures',
+  '/operations/audit',
 ]
 
 const grants = (codes: readonly string[], kind = ScopeKind.GLOBAL): EffectivePermission[] =>
   codes.map((code) => create(EffectivePermissionSchema, { code, scope: { kind, resourceId: kind === ScopeKind.GLOBAL ? '' : 'b-1' } }))
 
-const holding = (permissions: readonly EffectivePermission[]) => (code: PermissionCode) => hasGlobalPermission(permissions, code)
+const holding = (permissions: readonly EffectivePermission[]) => (code: PermissionCode) => holdsSomewhere(permissions, code)
 
 const openable = (permissions: readonly EffectivePermission[]) =>
   OPERATIONS_PAGES.filter((path) => canOpenStaffPath(path, holding(permissions)))
@@ -114,10 +134,29 @@ describe.each(Object.entries(ROLES))('the %s role', (_name, role) => {
     }
   })
 
-  it('opens nothing with the same codes granted at a branch (Global grants only until 06.2)', () => {
+  it('opens the same pages with the codes granted at a branch, without any Global grant (ADR 0014)', () => {
     const atBranch = grants(role.codes, ScopeKind.BRANCH)
-    expect(openable(atBranch)).toEqual([])
-    expect(operationsLinks(atBranch)).toEqual([])
-    for (const path of role.pages) expect(postLoginTarget(path, atBranch)).toBe('/dashboard')
+    expect(openable(atBranch)).toEqual(role.pages)
+    for (const to of operationsLinks(atBranch)) expect(role.pages).toContain(to)
+    for (const path of OPERATIONS_PAGES) {
+      expect(postLoginTarget(path, atBranch)).toBe(role.pages.includes(path) ? path : '/dashboard')
+    }
+  })
+})
+
+describe('company-wide codes', () => {
+  it('open nothing when granted at a branch: they count at Global only', () => {
+    const atBranch = grants(
+      [P.branchesManage, P.menuManage, P.ingredientsManage, P.recipesManage, P.branchesRead, P.menuRead],
+      ScopeKind.BRANCH,
+    )
+    expect(openable(atBranch)).not.toContain('/operations/branches/new')
+    expect(openable(atBranch)).not.toContain('/operations/menu/items/new')
+    expect(canOpenStaffPath('/admin/users', holding(grants([P.usersRead], ScopeKind.BRANCH)))).toBe(false)
+  })
+
+  it('gives the Owner template every operations page at Global', () => {
+    const owner = grants(Object.values(P).filter((code) => code.startsWith('operations.')))
+    expect(openable(owner)).toEqual(OPERATIONS_PAGES)
   })
 })

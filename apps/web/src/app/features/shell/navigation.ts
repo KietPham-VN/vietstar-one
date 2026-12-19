@@ -94,6 +94,13 @@ const stock = {
   permission: P.stockRead,
   hint: 'Tồn kho, nhập kho và lịch sử kho của chi nhánh.',
 }
+const operationsAudit = {
+  to: '/operations/audit',
+  label: 'Nhật ký vận hành',
+  icon: LucideRotateCcwClock,
+  permission: P.operationsAuditRead,
+  hint: 'Ai đã thay đổi gì tại chi nhánh nào.',
+}
 const branches = {
   to: '/operations/branches',
   label: 'Chi nhánh',
@@ -120,7 +127,7 @@ const recipes = {
 /** Sidebar sections in order; a section whose items are all hidden is left out. */
 export const NAV_SECTIONS: readonly { title: string; items: readonly Destination[] }[] = [
   { title: 'Không gian làm việc', items: [dashboard, profile, sessions] },
-  { title: 'Bán hàng & vận hành', items: [pos, figures, stock] },
+  { title: 'Bán hàng & vận hành', items: [pos, figures, stock, operationsAudit] },
   { title: 'Thiết lập cửa hàng', items: [branches, menu, ingredients, recipes] },
   { title: 'Website & sản phẩm', items: [products, site, website] },
   { title: 'Quản trị truy cập (IAM)', items: [users, roles, audit] },
@@ -131,6 +138,7 @@ export const DASHBOARD_LINKS: readonly (Destination & { hint: string })[] = [
   pos,
   figures,
   stock,
+  operationsAudit,
   branches,
   menu,
   ingredients,
@@ -175,6 +183,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/admin/site': 'Thông tin liên hệ',
   '/operations/ingredients': 'Nguyên liệu',
   '/operations/figures': 'Doanh thu trong ngày',
+  '/operations/audit': 'Nhật ký vận hành',
 }
 const SECTIONS: readonly { to: string; label: string; create: string; detail: string; createPath?: string }[] = [
   { to: '/admin/users', label: 'Người dùng', create: 'Thêm người dùng', detail: 'Chi tiết người dùng' },

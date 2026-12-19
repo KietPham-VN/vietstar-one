@@ -4,6 +4,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { Router, RouterLink } from '@angular/router'
 import { InventoryService } from '@vietstar/api-client/operations/inventory'
 import { EnteredUnit } from '@vietstar/api-client/operations/values'
+import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
@@ -18,6 +19,8 @@ import {
   parseUnitCost,
   toBaseMilli,
 } from '../../../core/operations/values'
+import { P } from '../../../core/identity/permissions'
+import { workingBranch } from '../../../core/operations/working-branch'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
@@ -25,7 +28,7 @@ import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { chosenBranch, injectBranches } from '../shared/operations-data'
+import { injectBranches } from '../shared/operations-data'
 import { optionalTextError, QUANTITY_ERROR } from '../shared/validation'
 
 /** `2026-12-18T09:30` for a `datetime-local` input, in the browser's local time. */
@@ -38,13 +41,40 @@ function localInputValue(date: Date): string {
 @Component({
   selector: 'vs-stock-receive-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, PageHeader, Panel, QueryState, EmptyState],
+  imports: [
+    FormsModule,
+    RouterLink,
+    NzAlertModule,
+    NzButtonModule,
+    NzInputModule,
+    ErrorAlert,
+    FormFieldFrame,
+    PageHeader,
+    Panel,
+    QueryState,
+    EmptyState,
+  ],
   template: `
     <vs-page-header title="Nhập kho" description="Ghi nhận hàng nhận vào kho của chi nhánh theo chứng từ của nhà cung cấp." />
     <vs-query-state [query]="loading">
       <ng-template>
-        @if (branches.branches().length === 0 || ingredients().length === 0) {
-          <vs-empty-state title="Chưa nhập kho được" description="Cần có ít nhất một chi nhánh và một nguyên liệu đang dùng." />
+        @if (choice().unavailable; as code) {
+          <nz-alert
+            class="mb-4 block max-w-3xl"
+            nzType="warning"
+            nzShowIcon
+            [nzMessage]="'Không thể nhập kho tại chi nhánh ' + code"
+            nzDescription="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền nhập kho tại đó. Chọn chi nhánh khác bên dưới."
+            role="alert"
+          />
+        }
+        @if (activeBranches().length === 0) {
+          <vs-empty-state
+            title="Không có chi nhánh để nhập kho"
+            description="Bạn chưa có quyền nhập kho tại chi nhánh nào đang hoạt động. Liên hệ quản trị viên để được phân quyền."
+          />
+        } @else if (ingredients().length === 0) {
+          <vs-empty-state title="Chưa nhập kho được" description="Cần có ít nhất một nguyên liệu đang dùng." />
         } @else {
           <vs-panel title="Phiếu nhập" class="max-w-3xl">
             <form novalidate (submit)="$event.preventDefault(); save()">
@@ -53,14 +83,17 @@ function localInputValue(date: Date): string {
                   <vs-error-alert [error]="receive.error()" />
                 }
                 <div class="grid gap-4 sm:grid-cols-2">
-                  <vs-form-field label="Chi nhánh" for="receipt-branch" [required]="true">
+                  <vs-form-field label="Chi nhánh" for="receipt-branch" [required]="true" [error]="shown()['branch']">
                     <select
                       id="receipt-branch"
                       name="branch"
                       class="vs-native-select w-full"
                       [ngModel]="branchId()"
                       (ngModelChange)="branchId.set($event)"
+                      [attr.aria-invalid]="!!shown()['branch']"
+                      [attr.aria-describedby]="describedBy('receipt-branch', shown()['branch'])"
                     >
+                      <option value="" disabled>Chọn chi nhánh</option>
                       @for (b of activeBranches(); track b.id) {
                         <option [value]="b.id">{{ b.code }} · {{ b.name }}</option>
                       }
@@ -210,12 +243,14 @@ export class StockReceivePage {
       this.ingredientList.refetch()
     },
   }
-  protected readonly activeBranches = computed(() => this.branches.branches().filter((b) => b.active))
+  /** The active branches where the user may receive stock (ADR 0014); the server checks the branch again. */
+  protected readonly choice = workingBranch(this.branches.branches, P.stockReceive, this.branch, { activeOnly: true })
+  protected readonly activeBranches = computed(() => this.choice().options)
   protected readonly ingredients = computed(() =>
     (this.ingredientList.data()?.ingredients ?? []).filter((i) => i.active).toSorted((a, b) => a.name.localeCompare(b.name, 'vi')),
   )
 
-  private readonly initial = chosenBranch(this.branches.branches, this.branch)
+  private readonly initial = computed(() => this.choice().branch)
   protected readonly branchId = signal('')
   protected readonly branchCode = computed(() => this.branches.branches().find((b) => b.id === this.branchId())?.code)
   protected readonly ingredientId = signal('')
@@ -245,6 +280,7 @@ export class StockReceivePage {
   })
   private readonly errors = computed(() => {
     const errors: Record<string, string> = {}
+    if (!this.activeBranches().some((b) => b.id === this.branchId())) errors['branch'] = 'Chọn chi nhánh.'
     if (!this.ingredient()) errors['ingredient'] = 'Chọn nguyên liệu.'
     if (parseQuantity(this.quantity()) === null) errors['quantity'] = QUANTITY_ERROR
     if (parseUnitCost(this.cost()) === null) errors['cost'] = 'Nhập đơn giá từ 0, ví dụ 250.000 hoặc 12,5.'

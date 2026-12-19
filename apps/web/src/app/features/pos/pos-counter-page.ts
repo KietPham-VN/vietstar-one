@@ -45,7 +45,10 @@ import { PosSession } from './pos-session'
           </vs-query-state>
         } @else {
           <div class="mx-auto max-w-lg space-y-4 p-8">
-            <vs-empty-state title="Không tìm thấy chi nhánh" description="Chi nhánh này không tồn tại hoặc đã ngừng hoạt động." />
+            <vs-empty-state
+              title="Không bán hàng được tại chi nhánh này"
+              description="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền bán hàng tại đó."
+            />
             <a class="vs-button vs-button-secondary" routerLink="/pos">Chọn chi nhánh khác</a>
           </div>
         }
@@ -60,11 +63,15 @@ export class PosCounterPage {
   readonly branch = input.required<string>()
   /** The `order` query parameter: the order being taken. */
   readonly order = input<string>()
-  protected readonly canOpen = computed(() => this.currentUser.can(P.shiftsOpen))
+  protected readonly canOpen = computed(() => {
+    const branch = this.session.branch()
+    return !!branch && this.currentUser.canAt(P.shiftsOpen, branch.id)
+  })
 
   constructor() {
     effect(() => {
       this.session.branchCode.set(this.branch())
+      this.session.permission.set(P.ordersCreate)
     })
   }
 }
