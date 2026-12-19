@@ -183,6 +183,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/admin/site': 'Thông tin liên hệ',
   '/operations/ingredients': 'Nguyên liệu',
   '/operations/figures': 'Doanh thu trong ngày',
+  '/operations/audit': 'Nhật ký vận hành',
 }
 const SECTIONS: readonly { to: string; label: string; create: string; detail: string; createPath?: string }[] = [
   { to: '/admin/users', label: 'Người dùng', create: 'Thêm người dùng', detail: 'Chi tiết người dùng' },

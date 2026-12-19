@@ -26,6 +26,7 @@ describe('breadcrumbTrail', () => {
   it('places the operations pages under their section', () => {
     expect(labels('/operations/figures')).toEqual(['Trang chủ>/dashboard', 'Doanh thu trong ngày'])
     expect(labels('/operations/ingredients')).toEqual(['Trang chủ>/dashboard', 'Nguyên liệu'])
+    expect(labels('/operations/audit')).toEqual(['Trang chủ>/dashboard', 'Nhật ký vận hành'])
     expect(labels('/operations/branches/new')).toEqual(['Trang chủ>/dashboard', 'Chi nhánh>/operations/branches', 'Thêm chi nhánh'])
     expect(labels('/operations/branches/Q1')).toEqual(['Trang chủ>/dashboard', 'Chi nhánh>/operations/branches', 'Chi tiết chi nhánh'])
     expect(labels('/operations/menu/items/new')).toEqual(['Trang chủ>/dashboard', 'Thực đơn>/operations/menu', 'Thêm món'])
