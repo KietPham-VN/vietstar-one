@@ -35,6 +35,11 @@ export class IdempotencyKey {
       throw error
     }
   }
+
+  /** Whether `fingerprint`'s submission is unresolved (its outcome unknown, or still in flight) and keeps its key. */
+  unresolved(fingerprint: string): boolean {
+    return this.attempt?.fingerprint === fingerprint
+  }
 }
 
 /** Stable fingerprint of a submission (bigint-safe). */

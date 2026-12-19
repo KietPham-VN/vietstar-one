@@ -1,0 +1,48 @@
+/*
+ * The POS scale (DESIGN.md "POS screens", W8): the counter screens use the larger reading tokens for touch, the way
+ * the public website does. Staff configuration screens keep the compact scale. Only sizes change here: colors, fonts,
+ * radii, shadows and motion are the shared ones.
+ */
+.vs-pos {
+  --text-headline-lg: var(--text-reading-headline-lg);
+  --text-headline-lg--line-height: var(--text-reading-headline-lg--line-height);
+  --text-headline-md: var(--text-reading-headline-md);
+  --text-headline-md--line-height: var(--text-reading-headline-md--line-height);
+  --text-headline-sm: var(--text-reading-headline-sm);
+  --text-headline-sm--line-height: var(--text-reading-headline-sm--line-height);
+  --text-body-md: var(--text-reading-body-sm);
+  --text-body-md--line-height: var(--text-reading-body-sm--line-height);
+  --text-body-sm: var(--text-reading-label-sm);
+  --text-body-sm--line-height: var(--text-reading-label-sm--line-height);
+  --text-label-lg: var(--text-reading-label-md);
+  --text-label-lg--line-height: var(--text-reading-label-md--line-height);
+  --text-label-md: var(--text-reading-label-md);
+  --text-label-md--line-height: var(--text-reading-label-md--line-height);
+  --text-label-sm: var(--text-reading-label-sm);
+  --text-label-sm--line-height: var(--text-reading-label-sm--line-height);
+  --size-control: var(--size-reading-control);
+  --size-control-sm: var(--size-reading-control-sm);
+  --spacing-control: var(--size-reading-control);
+  --spacing-control-sm: var(--size-reading-control-sm);
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+}
+
+/* A button's icon is the POS icon size (24 px, stroke 1.75). */
+.vs-pos .vs-button svg {
+  width: var(--size-reading-icon);
+  height: var(--size-reading-icon);
+  stroke-width: 1.75;
+}
+
+/* A tap shows at once (W8 §4): the pressed state is the hover color. Disabled is 45 % opacity, as in DESIGN.md. */
+.vs-pos .vs-button:active:not(:disabled) {
+  background: var(--surface-subtle);
+}
+.vs-pos .vs-button-primary:active:not(:disabled) {
+  background: var(--primary-hover);
+}
+.vs-pos .vs-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}

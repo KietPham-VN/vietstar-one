@@ -8,24 +8,30 @@
 <style>
   .center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 16px; overflow: auto; }
 
-  .open-shift { display: grid; grid-template-columns: 1fr 320px; gap: 24px; width: 760px; max-width: 100%; padding: 24px; }
+  /* Reading and keyboard order: facts, amount, then the action; on wide screens the amount sits on the right. */
+  .open-shift {
+    display: grid; grid-template-columns: 1fr 320px; grid-template-areas: 'info amount' 'actions amount';
+    grid-template-rows: auto 1fr; gap: 24px; width: 760px; max-width: 100%; padding: 24px;
+  }
+
+  .info { grid-area: info; }
+
+  .right { grid-area: amount; }
+
+  .actions { grid-area: actions; align-self: end; display: grid; gap: 12px; }
 
   .open-shift h1 { font-size: var(--text-reading-headline-md); line-height: var(--text-reading-headline-md--line-height); }
 
-  .facts { display: grid; gap: 12px; margin: 16px 0 24px; }
+  .facts { display: grid; gap: 12px; margin: 16px 0 0; }
 
   .facts div { display: grid; gap: 2px; }
 
   .facts dd { margin: 0; font-weight: 500; }
 
-  .left { display: flex; flex-direction: column; }
-
-  .left .actions { margin-top: auto; display: grid; gap: 12px; }
-
   .right { display: grid; gap: 12px; align-content: start; }
 
   @media (max-width: 1023px) {
-    .open-shift { grid-template-columns: 1fr; width: 480px; }
+    .open-shift { grid-template-columns: 1fr; grid-template-areas: 'info' 'amount' 'actions'; grid-template-rows: none; width: 480px; }
   }
 </style>
 </head>
@@ -43,7 +49,7 @@
 
 <main class="center">
   <form class="panel open-shift" aria-labelledby="open-title" onsubmit="return false">
-    <div class="left">
+    <div class="info">
       <h1 id="open-title">Mở ca bán hàng</h1>
       <p class="hint">Chi nhánh chưa có ca nào đang mở. Cần mở ca trước khi tạo đơn và thu tiền.</p>
       <dl class="facts">
@@ -51,10 +57,6 @@
         <div><dt class="label">Ngày kinh doanh</dt><dd class="num">18/12/2026</dd></div>
         <div><dt class="label">Người mở ca</dt><dd>Nguyễn Minh Anh</dd></div>
       </dl>
-      <div class="actions">
-        <p class="hint">Mỗi chi nhánh chỉ có một ca mở cùng lúc. Tiền đầu ca được ghi vào sổ quỹ của ca.</p>
-        <button class="btn btn-primary btn-block" type="submit">Mở ca với 500.000 tiền đầu ca</button>
-      </div>
     </div>
     <div class="right">
       <label class="field">
@@ -71,6 +73,10 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></svg>
         </button>
       </div>
+    </div>
+    <div class="actions">
+      <p class="hint">Mỗi chi nhánh chỉ có một ca mở cùng lúc. Tiền đầu ca được ghi vào sổ quỹ của ca.</p>
+      <button class="btn btn-primary btn-block" type="submit">Mở ca với 500.000 tiền đầu ca</button>
     </div>
   </form>
 </main>

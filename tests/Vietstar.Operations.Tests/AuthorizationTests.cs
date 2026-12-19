@@ -1,5 +1,6 @@
 using Mediator;
 using Vietstar.Application;
+using Vietstar.Operations.Branches;
 using Vietstar.Operations.Branches.Features;
 using Vietstar.Operations.Inventory.Features;
 using Vietstar.Operations.Menu.Features;
@@ -94,6 +95,31 @@ public sealed class AuthorizationTests
         {
             var code = await h.FailureOfAsync(request, lacking[permission]);
             Assert.True(code == ErrorCode.PermissionDenied, $"{request.GetType().Name} without {permission}: {code}");
+        }
+        Assert.Equal(f.Order, await h.SendAsync<OrderView>(new GetOrder(f.Order.Id)));
+    }
+
+    [Fact]
+    public async Task A_grant_at_another_branch_reaches_nothing_and_a_branch_grant_no_company_lookup()
+    {
+        // Global grants only until 06.2 (implementation plan 06.1, section 6): a grant at branch B never reaches a request
+        // about branch A, and the company-wide lookups (the branch, menu and ingredient lists) need a Global grant, so a
+        // Branch grant loads none of them even at its own branch. Branch-filtered lookups arrive with DISC-10.
+        await using var h = await OperationsHost.StartAsync();
+        var f = await FixtureAsync(h);
+        var other = await h.SendAsync<BranchView>(new CreateBranch("Q2", "Vietstar Quận 2", "1 Nguyễn Huệ"));
+        var atOther = await h.StaffAsync("staff.other", AccessScope.Branch(other.Id), [.. OperationsPermissions.All]);
+        var atOwn = await h.StaffAsync("staff.own", AccessScope.Branch(f.Branch), [.. OperationsPermissions.All]);
+        foreach (var (permission, request) in Cases(f, h.Clock.UtcNow))
+        {
+            var name = request.GetType().Name;
+            var code = await h.FailureOfAsync(request, atOther);
+            Assert.True(code == ErrorCode.PermissionDenied, $"{name} with {permission} at another branch: {code}");
+            if (request is ICompanyRequest)
+            {
+                code = await h.FailureOfAsync(request, atOwn);
+                Assert.True(code == ErrorCode.PermissionDenied, $"{name} with {permission} at the branch: {code}");
+            }
         }
         Assert.Equal(f.Order, await h.SendAsync<OrderView>(new GetOrder(f.Order.Id)));
     }

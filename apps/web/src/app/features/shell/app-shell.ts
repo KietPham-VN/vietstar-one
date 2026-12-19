@@ -13,7 +13,6 @@ import {
   Injector,
   signal,
   type TemplateRef,
-  untracked,
   viewChild,
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
@@ -27,13 +26,13 @@ import {
   LucideUserRound,
   LucideX,
 } from '@lucide/angular'
-import type { EffectivePermission } from '@vietstar/api-client/identity'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { filter, map } from 'rxjs'
 import { initials } from '../../core/format/format'
 import { hasGlobalPermission, type PermissionCode } from '../../core/identity/permissions'
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
+import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { ErrorState, LoadingState } from '../../shared/ui/states'
 import { breadcrumbTrail, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
@@ -136,18 +135,7 @@ export class AppShell {
   )
 
   constructor() {
-    // Different permissions (an access change, a successful retry after an error): match the address again, so
-    // the page's guard decides anew. A reload that returns the same permissions (after creating a role, say) must
-    // not, or it would cancel the navigation the page has just started. Without a user (the session ended) the
-    // expiry handling leads to sign-in instead.
-    let known = untracked(() => permissionKey(this.currentUser.value()?.permissions))
-    effect(() => {
-      const state = this.currentUser.value()
-      const key = permissionKey(state?.permissions)
-      if (!state || key === known) return
-      known = key
-      untracked(() => void this.router.navigateByUrl(this.router.url, { onSameUrlNavigation: 'reload', replaceUrl: true }))
-    })
+    rematchOnPermissionChange()
     effect(() => {
       if (this.desktop()) this.closeDrawer()
     })
@@ -192,12 +180,4 @@ export class AppShell {
   protected signOut(): void {
     this.auth.signOut()
   }
-}
-
-/** The permissions as a comparable value: code and scope, in a stable order. */
-function permissionKey(permissions: readonly EffectivePermission[] | undefined): string | undefined {
-  return permissions
-    ?.map((p) => `${p.code} ${p.scope?.kind ?? ''} ${p.scope?.resourceType ?? ''} ${p.scope?.resourceId ?? ''}`)
-    .sort()
-    .join('\n')
 }

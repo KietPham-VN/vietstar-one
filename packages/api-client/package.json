@@ -18,6 +18,15 @@
     "./catalog": "./src/gen/vietstar/catalog/v1/catalog_pb.ts",
     "./catalog/public": "./src/gen/vietstar/catalog/v1/public_pb.ts",
     "./catalog/products": "./src/gen/vietstar/catalog/v1/products_pb.ts",
-    "./catalog/site": "./src/gen/vietstar/catalog/v1/site_pb.ts"
+    "./catalog/site": "./src/gen/vietstar/catalog/v1/site_pb.ts",
+    "./operations/values": "./src/gen/vietstar/operations/v1/values_pb.ts",
+    "./operations/branches": "./src/gen/vietstar/operations/v1/branches_pb.ts",
+    "./operations/menu": "./src/gen/vietstar/operations/v1/menu_pb.ts",
+    "./operations/inventory": "./src/gen/vietstar/operations/v1/inventory_pb.ts",
+    "./operations/recipes": "./src/gen/vietstar/operations/v1/recipes_pb.ts",
+    "./operations/shifts": "./src/gen/vietstar/operations/v1/shifts_pb.ts",
+    "./operations/orders": "./src/gen/vietstar/operations/v1/orders_pb.ts",
+    "./operations/payments": "./src/gen/vietstar/operations/v1/payments_pb.ts",
+    "./operations/reports": "./src/gen/vietstar/operations/v1/reports_pb.ts"
   }
 }

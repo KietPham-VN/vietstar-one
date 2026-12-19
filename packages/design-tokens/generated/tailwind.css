@@ -125,4 +125,7 @@
   --spacing-reading-control-sm: 44px;
   --spacing-reading-icon: 24px;
   --spacing-reading-site-bar: 72px;
+  --spacing-pos-gap: 8px;
+  --spacing-pos-tile: 96px;
+  --spacing-pos-key: 64px;
 }

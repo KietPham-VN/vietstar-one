@@ -50,7 +50,7 @@
 
   .ticket { font-size: var(--text-reading-headline-md); line-height: var(--text-reading-headline-md--line-height); font-weight: 600; }
 
-  .code { font-family: var(--font-mono); font-size: var(--text-mono-sm); color: var(--muted); }
+  .code { font-family: var(--font-mono); font-size: var(--text-reading-label-sm); line-height: var(--text-reading-label-sm--line-height); color: var(--muted); }
 
   .tags { display: flex; gap: var(--pos-gap); flex-wrap: wrap; }
 
@@ -68,15 +68,18 @@
 
   .order-bar { display: none; }
 
+  /* Below 1280 px the search becomes an icon button so every category tab stays visible. */
+  @media (max-width: 1279px) {
+    .search { width: var(--size-reading-control); justify-content: center; }
+
+    .search span, .search kbd { display: none; }
+  }
+
   /* Portrait tablet (768 x 1024): the order collapses into a bar fixed at the bottom. */
   @media (max-width: 1023px) {
     .order-screen { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
 
     .order { display: none; }
-
-    .search { width: 48px; justify-content: center; }
-
-    .search span, .search kbd { display: none; }
 
     .order-bar {
       display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; padding: 12px 16px;
@@ -111,6 +114,20 @@
   .change dd { color: var(--on-success-container); }
 
   .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--pos-gap); }
+
+  .choice { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--pos-gap); }
+
+  .choice .btn { flex-direction: column; gap: 0; min-height: var(--pos-tile); }
+
+  .choice .btn[aria-pressed='true'] { background: var(--primary-container); color: var(--on-primary-container); border-color: var(--primary); }
+
+  .stepper { display: grid; grid-template-columns: var(--pos-key) 1fr var(--pos-key); gap: var(--pos-gap); align-items: center; }
+
+  .stepper output { text-align: center; }
+
+  .field input.text { text-align: left; font-size: var(--text-reading-body-sm); }
+
+  .dialog-actions { display: grid; grid-template-columns: auto 1fr; gap: var(--pos-gap); }
 </style>
 </head>
 <body>
@@ -168,7 +185,7 @@
       </div>
     </div>
     <ol class="lines">
-      <li><span>2 × Cà phê sữa đá · M</span><span class="num">58.000</span><span class="note">Ít đá</span></li>
+      <li><span>2 × Cà phê sữa đá · M</span><span class="num">58.000</span><span class="note">Ghi chú: ít đá</span></li>
       <li><span>1 × Trà vải</span><span class="num">45.000</span></li>
     </ol>
     <div class="order-foot">
@@ -221,7 +238,38 @@
       </button>
     </div>
     <button class="btn btn-primary btn-block">Xác nhận đã thu 103.000</button>
-    <p class="hint">Tổng tiền do máy chủ tính. Đơn chỉ được ghi nhận đã thanh toán sau khi máy chủ xác nhận.</p>
+    <p class="hint">Tiền thối hiển thị để đối chiếu; số tiền thu và tiền thối do máy chủ xác nhận. Đơn chỉ được ghi nhận đã thanh toán sau khi máy chủ xác nhận.</p>
+  </section>
+</div>
+<div class="scrim" id="them-mon">
+  <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <div class="dialog-head">
+      <h2 id="add-title">Cà phê sữa đá</h2>
+      <a class="btn btn-ghost btn-sm" href="#" aria-label="Đóng">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </a>
+    </div>
+    <div class="choice" role="group" aria-label="Cỡ">
+      <button class="btn btn-secondary" aria-pressed="true"><b>M</b><span class="num">29.000</span></button>
+      <button class="btn btn-secondary" aria-pressed="false"><b>L</b><span class="num">35.000</span></button>
+    </div>
+    <div class="field">
+      <span class="label" id="qty-label">Số lượng</span>
+      <div class="stepper" role="group" aria-labelledby="qty-label">
+        <button class="key" aria-label="Bớt một"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <output class="amount-lg" aria-live="polite">2</output>
+        <button class="key" aria-label="Thêm một"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+      </div>
+    </div>
+    <label class="field">
+      <span class="label">Ghi chú (không bắt buộc, tối đa 140 ký tự)</span>
+      <input class="text" maxlength="140" value="ít đá">
+    </label>
+    <p class="hint">Kiểm tra trước khi thêm: món đã thêm vào đơn chưa sửa hay xóa được.</p>
+    <div class="dialog-actions">
+      <a class="btn btn-secondary" href="#">Hủy</a>
+      <button class="btn btn-primary">Thêm 2 × Cà phê sữa đá · M</button>
+    </div>
   </section>
 </div>
 </body>

@@ -13,6 +13,7 @@
 @import 'tailwindcss';
 @import '@vietstar/design-tokens/tailwind.css';
 @import './storefront.css';
+@import './pos.css';
 
 @keyframes vs-pulse {
   50% {

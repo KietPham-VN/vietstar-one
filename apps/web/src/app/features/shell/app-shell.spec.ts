@@ -4,6 +4,7 @@ import { Code, ConnectError } from '@connectrpc/connect'
 import { ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { UserService } from '@vietstar/api-client/identity/users'
+import { BranchService } from '@vietstar/api-client/operations/branches'
 import { SystemService } from '@vietstar/api-client/system'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -57,12 +58,59 @@ describe('AppShell navigation', () => {
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
   })
 
+  it('refuses the branch form to a reader instead of opening "new" as a branch', async () => {
+    const app = await appWith('/operations/branches/new', [P.branchesRead])
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(hasText(app.root, P.branchesManage)).toBe(true)
+  })
+
   it('shows the permission-denied state on a gated route', async () => {
     const app = await appWith('/admin/users', [])
     await findBy(app, () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
     expect(hasText(app.root, 'Không có quyền truy cập')).toBe(true)
+  })
+})
+
+describe('POS route guards', () => {
+  it.each([
+    ['/pos', P.ordersRead],
+    ['/pos/Q1', P.ordersCreate],
+    ['/pos/Q1/preparation', P.ordersPrepare],
+  ])('shows the permission-denied state at %s inside the POS frame, naming %s', async (path, code) => {
+    const app = await appWith(path, [])
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(hasText(app.root, 'Thoát POS')).toBe(true)
+    expect(hasText(app.root, code)).toBe(true)
+  })
+})
+
+describe('direct addresses outside a role (implementation plan 06.1, section 6)', () => {
+  const cashier = [P.branchesRead, P.menuRead, P.shiftsRead, P.shiftsOpen, P.ordersRead, P.ordersCreate, P.paymentsCollect]
+  const barista = [P.branchesRead, P.ordersRead, P.ordersPrepare]
+  const inventory = [P.branchesRead, P.ingredientsRead, P.stockRead, P.stockReceive]
+  const manager = [P.branchesRead, P.menuRead, P.branchMenuManage, P.stockRead, P.ordersRead, P.reportsSales]
+
+  it.each([
+    ['a barista', '/pos/Q1', barista, P.ordersCreate, ScopeKind.GLOBAL],
+    ['a branch manager', '/pos/Q1/preparation', manager, P.ordersPrepare, ScopeKind.GLOBAL],
+    ['inventory staff', '/operations/figures', inventory, P.reportsSales, ScopeKind.GLOBAL],
+    ['a cashier', '/operations/stock/receive', cashier, P.stockReceive, ScopeKind.GLOBAL],
+    ['a barista', '/operations/menu/items/new', barista, P.menuManage, ScopeKind.GLOBAL],
+    // Global grants only until 06.2: the same set granted at a branch opens nothing (fail closed).
+    ['a cashier granted at a branch', '/pos/Q1', cashier, P.ordersCreate, ScopeKind.BRANCH],
+    ['inventory staff granted at a branch', '/operations/stock', inventory, P.stockRead, ScopeKind.BRANCH],
+  ])('refuses %s at %s', async (_who, path, codes, missing, kind) => {
+    const app = await appWith(path, codes, kind)
+    await findBy(app, () => {
+      expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
+    })
+    expect(hasText(app.root, missing)).toBe(true)
   })
 })
 
@@ -99,6 +147,26 @@ describe('staff route guards', () => {
     fail = false
     await click(app, retry)
     await findBy(app, () => byText(app.root, 'h1', 'Người dùng'))
+    expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
+  })
+
+  it('opens a POS page after a successful retry of the user, without another navigation', async () => {
+    let fail = true
+    const app = await renderApp('/pos', (router) => {
+      router.service(AuthService, {
+        getCurrentUser: () => {
+          if (fail) throw new ConnectError('broken', Code.Internal)
+          return currentUser([P.ordersRead, P.branchesRead])
+        },
+      })
+      router.service(BranchService, { listBranches: () => ({ branches: [] }) })
+    })
+    const retry = await findBy(app, () => byText(app.root, 'button', 'Thử lại'))
+    fail = false
+    await click(app, retry)
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Chưa có chi nhánh nào đang hoạt động')).toBe(true)
+    })
     expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
   })
 
