@@ -2,6 +2,7 @@ import { Dialog, type DialogRef } from '@angular/cdk/dialog'
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -75,6 +76,11 @@ export class ConfirmDialog {
   protected readonly descriptionId = `vs-confirm-description-${nextId++}`
 
   constructor() {
+    // The dialog lives in the CDK overlay, outside this component: a page that removes the component (with @if, once
+    // its command succeeded) must not leave the dialog on screen.
+    inject(DestroyRef).onDestroy(() => {
+      this.hide()
+    })
     effect(() => {
       const open = this.open()
       untracked(() => {
