@@ -51,6 +51,7 @@ describe('classification', () => {
     ['.github/workflows/web-e2e.yml', 'ci'],
     ['.github/workflows/images.yml', 'ci'],
     ['.github/workflows/image-scan.yml', 'ci'],
+    ['.github/workflows/sonar.yml', 'ci'],
     ['scripts/ci/rules.ts', 'ci'],
     ['.github/workflows/release.yml', 'workflows'],
     ['scripts/fitness/size.ts', 'architecture'],
@@ -78,30 +79,30 @@ describe('pull request decisions', () => {
 
   test('frontend only does not run the backend checks', () => {
     const jobs = pr(modified('apps/web/src/app/app.routes.ts'))
-    expect(jobs).toEqual(['architecture', 'web', 'codeql', 'images', 'image-scan', 'web-e2e'])
+    expect(jobs).toEqual(['architecture', 'web', 'codeql', 'images', 'image-scan', 'web-e2e', 'sonar'])
     expect(jobs).not.toContain('dotnet')
     expect(jobs).not.toContain('supply-chain')
   })
 
   test('backend only does not run the frontend checks', () => {
     const jobs = pr(modified('src/Vietstar.Catalog/CatalogModule.cs'))
-    expect(jobs).toEqual(['architecture', 'dotnet', 'codeql', 'images', 'image-scan', 'web-e2e'])
+    expect(jobs).toEqual(['architecture', 'dotnet', 'codeql', 'images', 'image-scan', 'web-e2e', 'sonar'])
     expect(jobs).not.toContain('web')
   })
 
   test('.NET tests run the dotnet job only, not the browser suite', () => {
-    expect(pr(modified('tests/Vietstar.Outbox.Tests/OutboxTestBase.cs'))).toEqual(['architecture', 'dotnet', 'codeql'])
+    expect(pr(modified('tests/Vietstar.Outbox.Tests/OutboxTestBase.cs'))).toEqual(['architecture', 'dotnet', 'codeql', 'sonar'])
   })
 
   test('shared dependencies run every affected component', () => {
-    expect(pr(modified('Directory.Packages.props'))).toEqual(['architecture', 'dotnet', 'supply-chain', 'images', 'image-scan', 'web-e2e'])
-    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'web', 'supply-chain', 'contracts', 'images', 'image-scan', 'web-e2e'])
-    expect(pr(modified('apps/keycloak-theme/bun.lock'))).toEqual(['architecture', 'keycloak-theme', 'supply-chain', 'images', 'image-scan', 'web-e2e'])
+    expect(pr(modified('Directory.Packages.props'))).toEqual(['architecture', 'dotnet', 'supply-chain', 'images', 'image-scan', 'web-e2e', 'sonar'])
+    expect(pr(modified('bun.lock'))).toEqual(['architecture', 'web', 'supply-chain', 'contracts', 'images', 'image-scan', 'web-e2e', 'sonar'])
+    expect(pr(modified('apps/keycloak-theme/bun.lock'))).toEqual(['architecture', 'keycloak-theme', 'supply-chain', 'images', 'image-scan', 'web-e2e', 'sonar'])
     expect(pr(modified('mise.toml'))).toEqual([...JOB_IDS])
   })
 
   test('contracts run the C# and TypeScript sides', () => {
-    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'dotnet', 'web', 'contracts', 'images', 'image-scan', 'web-e2e'])
+    expect(pr(modified('contracts/proto/vietstar/system/v1/system.proto'))).toEqual(['architecture', 'dotnet', 'web', 'contracts', 'images', 'image-scan', 'web-e2e', 'sonar'])
   })
 
   test('migrations run the database, integration, browser and restore checks', () => {
@@ -114,25 +115,26 @@ describe('pull request decisions', () => {
       'web-e2e',
       'blue-green',
       'infrastructure',
+      'sonar',
     ])
   })
 
   test('the Keycloak theme and the realm reach the browser suite', () => {
-    expect(pr(modified('apps/keycloak-theme/src/login/KcPage.ts'))).toEqual(['architecture', 'keycloak-theme', 'codeql', 'images', 'image-scan', 'web-e2e'])
+    expect(pr(modified('apps/keycloak-theme/src/login/KcPage.ts'))).toEqual(['architecture', 'keycloak-theme', 'codeql', 'images', 'image-scan', 'web-e2e', 'sonar'])
     expect(pr(modified('infra/keycloak/realm/vietstar.json'))).toEqual(['architecture', 'dotnet', 'images', 'image-scan', 'web-e2e', 'infrastructure'])
   })
 
   test('operator scripts run the Linux and Windows infrastructure checks', () => {
-    expect(pr(modified('infra/scripts/local.ps1'))).toEqual(['architecture', 'infrastructure', 'windows-scripts'])
+    expect(pr(modified('infra/scripts/local.ps1'))).toEqual(['architecture', 'infrastructure', 'windows-scripts', 'sonar'])
   })
 
   test('the candidate stack scripts also run the browser suite', () => {
-    expect(pr(modified('infra/scripts/candidate.ps1'))).toEqual(['architecture', 'images', 'image-scan', 'web-e2e', 'blue-green', 'infrastructure', 'windows-scripts'])
+    expect(pr(modified('infra/scripts/candidate.ps1'))).toEqual(['architecture', 'images', 'image-scan', 'web-e2e', 'blue-green', 'infrastructure', 'windows-scripts', 'sonar'])
   })
 
   test('the DEMO deployment scripts rehearse blue-green with this commit\'s images, without the browser suite', () => {
     const jobs = pr(modified('infra/scripts/demo/slots.ps1'))
-    expect(jobs).toEqual(['architecture', 'images', 'image-scan', 'blue-green', 'infrastructure', 'windows-scripts'])
+    expect(jobs).toEqual(['architecture', 'images', 'image-scan', 'blue-green', 'infrastructure', 'windows-scripts', 'sonar'])
     expect(jobs).not.toContain('web-e2e')
   })
 
@@ -146,12 +148,13 @@ describe('pull request decisions', () => {
       'images',
       'image-scan',
       'web-e2e',
+      'sonar',
     ])
   })
 
   test('the CI pipeline itself runs everything', () => {
     expect(pr(modified('scripts/ci/rules.ts'))).toEqual([...JOB_IDS])
-    expect(pr(modified('.github/workflows/release.yml'))).toEqual(['architecture', 'workflows', 'codeql'])
+    expect(pr(modified('.github/workflows/release.yml'))).toEqual(['architecture', 'workflows', 'codeql', 'sonar'])
   })
 
   test('unknown changes run the full pipeline', () => {
@@ -168,12 +171,12 @@ describe('pull request decisions', () => {
   })
 
   test('a deleted file is classified by its path', () => {
-    expect(pr([{ status: 'D', path: 'src/Vietstar.Outbox/Retention.cs' }])).toEqual(['architecture', 'dotnet', 'codeql', 'images', 'image-scan', 'web-e2e'])
+    expect(pr([{ status: 'D', path: 'src/Vietstar.Outbox/Retention.cs' }])).toEqual(['architecture', 'dotnet', 'codeql', 'images', 'image-scan', 'web-e2e', 'sonar'])
   })
 
   test('a renamed file counts for both its old and its new component', () => {
     const jobs = pr([{ status: 'R', from: 'docs/notes.md', path: 'apps/web/src/notes.ts' }])
-    expect(jobs).toEqual(['architecture', 'docs', 'web', 'codeql', 'images', 'image-scan', 'web-e2e'])
+    expect(jobs).toEqual(['architecture', 'docs', 'web', 'codeql', 'images', 'image-scan', 'web-e2e', 'sonar'])
   })
 
   test('every job that runs on built images comes with the images job, and every image built is scanned', () => {

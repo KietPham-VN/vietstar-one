@@ -19,6 +19,7 @@ export const JOB_IDS = [
   'blue-green',
   'infrastructure',
   'windows-scripts',
+  'sonar',
 ] as const
 export type Job = (typeof JOB_IDS)[number]
 
@@ -37,6 +38,14 @@ export const NOT_FORCED_ON_MAIN: readonly Job[] = ['windows-scripts']
  * Every rule that plans a job also plans what it needs (plan.test.ts checks).
  */
 export const NEEDS: Partial<Record<Job, readonly Job[]>> = { 'web-e2e': ['images'], 'blue-green': ['images'], 'image-scan': ['images'] }
+
+/**
+ * Jobs that wait for other jobs when those run, and use their output when there
+ * is one, without needing them planned: sonar imports the coverage of whichever
+ * of the dotnet and web jobs ran. ci.yml gates such a job on `!cancelled()`, and
+ * the job itself fails when a job it waits for did not succeed (workflow.test.ts checks the wiring).
+ */
+export const AFTER: Partial<Record<Job, readonly Job[]>> = { sonar: ['dotnet', 'web'] }
 
 /** The images of this commit: built once, scanned, and run by the browser suite. */
 const IMAGES: readonly Job[] = ['images', 'image-scan', 'web-e2e']
@@ -88,6 +97,7 @@ export const RULES: Rule[] = [
       '.github/workflows/images.yml',
       '.github/workflows/image-scan.yml',
       '.github/workflows/codeql.yml',
+      '.github/workflows/sonar.yml',
       'scripts/ci/**',
     ],
     jobs: ALL,
@@ -96,7 +106,7 @@ export const RULES: Rule[] = [
   {
     category: 'workflows',
     patterns: ['.github/workflows/**', '.github/zizmor.yml', '.github/codeql/**'],
-    jobs: ['workflows', 'architecture', 'codeql'],
+    jobs: ['workflows', 'architecture', 'codeql', 'sonar'],
     why: 'other workflows (release) are linted, audited (zizmor, CodeQL) and size-checked; they do not run in CI',
   },
   {
@@ -108,55 +118,55 @@ export const RULES: Rule[] = [
   {
     category: 'database',
     patterns: ['src/Vietstar.Migrations/**'],
-    jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES, 'blue-green', 'infrastructure'],
+    jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES, 'blue-green', 'infrastructure', 'sonar'],
     why: 'migrations run in the PostgreSQL tests, on the candidate stack (web-e2e), in the backup restore check (infrastructure) and are classified for blue-green deploys (blue-green)',
   },
   {
     category: 'dotnet-dependencies',
     patterns: ['Directory.Packages.props', '**/packages.lock.json', 'global.json', 'nuget.config', '.config/dotnet-tools.json'],
-    jobs: ['architecture', 'dotnet', 'supply-chain', ...IMAGES],
+    jobs: ['architecture', 'dotnet', 'supply-chain', ...IMAGES, 'sonar'],
     why: 'the NuGet dependency graph and the SDK change every .NET build, the advisory check and the backend image',
   },
   {
     category: 'keycloak-theme-dependencies',
     patterns: ['apps/keycloak-theme/package.json', 'apps/keycloak-theme/bun.lock'],
-    jobs: ['architecture', 'keycloak-theme', 'supply-chain', ...IMAGES],
+    jobs: ['architecture', 'keycloak-theme', 'supply-chain', ...IMAGES, 'sonar'],
     why: 'the theme has its own Bun lock file, checked for known vulnerabilities and packaged into the Keycloak image',
   },
   {
     category: 'keycloak-theme',
     patterns: ['apps/keycloak-theme/**', 'docker/keycloak.Dockerfile', 'docker/keycloak.Dockerfile.dockerignore'],
-    jobs: ['architecture', 'keycloak-theme', 'codeql', ...IMAGES],
+    jobs: ['architecture', 'keycloak-theme', 'codeql', ...IMAGES, 'sonar'],
     why: 'the Keycloak theme is a standalone Angular project packaged into the Keycloak image the browser suite signs in on',
   },
   {
     category: 'design-tokens',
     patterns: ['packages/design-tokens/**'],
-    jobs: ['architecture', 'web', 'keycloak-theme', ...IMAGES],
+    jobs: ['architecture', 'web', 'keycloak-theme', ...IMAGES, 'sonar'],
     why: 'the shared design tokens style the frontend and the Keycloak theme',
   },
   {
     category: 'web-dependencies',
     patterns: ['package.json', 'bun.lock', '.oxfmtrc.json', '**/package.json', 'tsconfig*.json'],
-    jobs: ['architecture', 'contracts', 'web', 'supply-chain', ...IMAGES],
+    jobs: ['architecture', 'contracts', 'web', 'supply-chain', ...IMAGES, 'sonar'],
     why: 'the Bun workspace is installed by the web, contracts and browser jobs, checked for known vulnerabilities and built into the web image',
   },
   {
     category: 'contracts',
     patterns: ['contracts/**', 'buf.yaml', 'buf.gen.yaml', 'buf.lock', 'packages/api-client/**'],
-    jobs: ['architecture', 'contracts', 'dotnet', 'web', ...IMAGES],
+    jobs: ['architecture', 'contracts', 'dotnet', 'web', ...IMAGES, 'sonar'],
     why: 'the Protobuf contracts generate the C# services and the TypeScript client',
   },
   {
     category: 'frontend',
     patterns: ['apps/web/**', 'docker/web.Dockerfile', 'docker/web.Dockerfile.dockerignore'],
-    jobs: ['architecture', 'web', 'codeql', ...IMAGES],
+    jobs: ['architecture', 'web', 'codeql', ...IMAGES, 'sonar'],
     why: 'the Angular frontend is linted, tested, built with its bundle budget, packaged into the web image and exercised in the browser suite',
   },
   {
     category: 'dotnet-tests',
     patterns: ['tests/**'],
-    jobs: ['architecture', 'dotnet', 'codeql'],
+    jobs: ['architecture', 'dotnet', 'codeql', 'sonar'],
     why: 'the .NET test projects run in the dotnet job only; they are not part of any image',
   },
   {
@@ -170,7 +180,7 @@ export const RULES: Rule[] = [
       'docker/backend.Dockerfile',
       'docker/backend.Dockerfile.dockerignore',
     ],
-    jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES],
+    jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES, 'sonar'],
     why: 'the .NET server, worker and admin tool are built and tested directly and serve the browser suite',
   },
   {
@@ -201,7 +211,7 @@ export const RULES: Rule[] = [
       'infra/scripts/tests/session-client.ts',
       'infra/terraform/environments/demo/**',
     ],
-    jobs: ['architecture', 'infrastructure', 'windows-scripts', 'images', 'image-scan', 'blue-green'],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', 'images', 'image-scan', 'blue-green', 'sonar'],
     why: 'the DEMO deploy, rollback and cleanup are rehearsed blue-green on a disposable instance with this commit\'s images',
   },
   {
@@ -215,13 +225,13 @@ export const RULES: Rule[] = [
       'infra/terraform/modules/**',
       'infra/config/caddy/Caddyfile.candidate*',
     ],
-    jobs: ['architecture', 'infrastructure', 'windows-scripts', ...IMAGES, 'blue-green'],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', ...IMAGES, 'blue-green', 'sonar'],
     why: 'the browser suite runs on the candidate stack these scripts, modules and edge configuration provision; the DEMO deploys with the same modules and edge',
   },
   {
     category: 'operator-scripts',
     patterns: ['infra/scripts/**', 'infra/terraform/**', 'infra/config/secrets.json'],
-    jobs: ['architecture', 'infrastructure', 'windows-scripts'],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', 'sonar'],
     why: 'the operator scripts and Terraform roots run on Linux and on the Windows hosts',
   },
   {
@@ -239,7 +249,7 @@ export const RULES: Rule[] = [
   {
     category: 'architecture',
     patterns: ['scripts/fitness/**'],
-    jobs: ['architecture', 'codeql'],
+    jobs: ['architecture', 'codeql', 'sonar'],
     why: 'the architecture fitness checks themselves',
   },
   {

@@ -51,27 +51,27 @@ Deleted files are classified by their old path.
 | Category | Paths | Jobs |
 |---|---|---|
 | ci | `.github/workflows/ci.yml` and the workflows it calls (`codeql.yml` included), `scripts/ci/**` | all |
-| workflows | other `.github/workflows/**` (release), `.github/zizmor.yml`, `.github/codeql/**` | workflows, architecture, codeql |
+| workflows | other `.github/workflows/**` (release), `.github/zizmor.yml`, `.github/codeql/**` | workflows, architecture, codeql, sonar |
 | docs | `docs/**`, any `*.md` | docs |
-| database | `src/Vietstar.Migrations/**` | architecture, dotnet, codeql, images, image-scan, web-e2e, blue-green, infrastructure |
-| dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, images, image-scan, web-e2e |
-| keycloak-theme-dependencies | `apps/keycloak-theme/package.json`, `apps/keycloak-theme/bun.lock` | architecture, keycloak-theme, supply-chain, images, image-scan, web-e2e |
-| keycloak-theme | other `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, codeql, images, image-scan, web-e2e |
-| design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, images, image-scan, web-e2e |
-| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, supply-chain, images, image-scan, web-e2e |
-| contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, images, image-scan, web-e2e |
-| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, codeql, images, image-scan, web-e2e |
-| dotnet-tests | `tests/**` | architecture, dotnet, codeql |
-| backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, codeql, images, image-scan, web-e2e |
+| database | `src/Vietstar.Migrations/**` | architecture, dotnet, codeql, images, image-scan, web-e2e, blue-green, infrastructure, sonar |
+| dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, images, image-scan, web-e2e, sonar |
+| keycloak-theme-dependencies | `apps/keycloak-theme/package.json`, `apps/keycloak-theme/bun.lock` | architecture, keycloak-theme, supply-chain, images, image-scan, web-e2e, sonar |
+| keycloak-theme | other `apps/keycloak-theme/**`, `docker/keycloak.Dockerfile*` | architecture, keycloak-theme, codeql, images, image-scan, web-e2e, sonar |
+| design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, images, image-scan, web-e2e, sonar |
+| web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, supply-chain, images, image-scan, web-e2e, sonar |
+| contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, images, image-scan, web-e2e, sonar |
+| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, codeql, images, image-scan, web-e2e, sonar |
+| dotnet-tests | `tests/**` | architecture, dotnet, codeql, sonar |
+| backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, codeql, images, image-scan, web-e2e, sonar |
 | toolchain | `mise.toml`, `Taskfile.yml`, `infra/tasks/**`, `.gitattributes` | all |
 | test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, images, image-scan, web-e2e |
 | identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, images, image-scan, web-e2e |
-| demo-deployment | `infra/scripts/demo.ps1`, `infra/scripts/demo/**`, `infra/terraform/environments/demo/**`, the rehearsal and its probes in `infra/scripts/tests/` | architecture, infrastructure, windows-scripts, images, image-scan, blue-green |
-| candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, images, image-scan, web-e2e, blue-green |
-| operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts |
+| demo-deployment | `infra/scripts/demo.ps1`, `infra/scripts/demo/**`, `infra/terraform/environments/demo/**`, the rehearsal and its probes in `infra/scripts/tests/` | architecture, infrastructure, windows-scripts, images, image-scan, blue-green, sonar |
+| candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, images, image-scan, web-e2e, blue-green, sonar |
+| operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts, sonar |
 | infrastructure | other `infra/**` (Caddy) | architecture, infrastructure |
 | container | `.dockerignore` (deny-all fallback) | architecture |
-| architecture | `scripts/fitness/**` | architecture, codeql |
+| architecture | `scripts/fitness/**` | architecture, codeql, sonar |
 | repository | `.gitignore`, `.graphifyignore`, `.claude/**`, `.codex/**` | architecture |
 | *(no rule)* | anything else | all |
 
@@ -110,6 +110,13 @@ runs checks outside its own directory:
 - **Garage configuration and image pins → browser suite.** `web-e2e` starts
   Garage from `infra/config/garage/garage.toml`.
 - **Operator scripts → Windows.** The DEV and DEMO hosts run Windows.
+- **Coverage → SonarQube Cloud.** `sonar` imports the coverage reports of
+  `dotnet` and `web`. It waits for both (`AFTER` in `rules.ts`) without
+  needing them planned: ci.yml gates it on `!cancelled()`, it imports the
+  reports of the jobs that ran and fails when one of them failed. SonarQube
+  Cloud analyses C#, TypeScript, workflows, Dockerfiles and Terraform, so every
+  category with such files runs it; documentation, the realm, Garage and Caddy
+  configuration and ignore files do not.
 - **Architecture fitness** measures every authored file type except
   Markdown, so every category except `docs` runs it.
 
@@ -133,6 +140,7 @@ runs checks outside its own directory:
 | `blue-green` | `blue-green.yml`: loads the images the `images` job built, labels a copy as a second release, and runs `infra/scripts/tests/blue-green-rehearsal.ps1` on a disposable DEMO instance under `$RUNNER_TEMP` (`scripts/ci/blue-green.sh`): a deploy that fails validation, one that fails while live and rolls back automatically, a successful deploy, an instant rollback and cleanup, while a load probe and a signed-in session must see no failure ([Blue-green deployment](../deployment/blue-green.md)) |
 | `infrastructure` | Terraform, script tests, proxy chain and blue-green edge, provisioning, backup and restore, drift |
 | `windows-scripts` | Script parsing and tests on Windows |
+| `sonar` | `sonar.yml`: SonarQube Cloud analysis with the SonarScanner for .NET (builds the solution; also analyses TypeScript, workflows, Dockerfiles and Terraform), importing the coverage of `dotnet` and `web`; waits for the quality gate, then fails a pull request whose new code is less than 90 % covered, has duplicated lines, a security hotspot to review or an open issue (`scripts/ci/sonar-gate.ts`, [Code quality](code-quality.md#sonarqube-cloud)) |
 | `CI status` | Aggregate verdict |
 
 The long shell steps live in `scripts/ci/*.sh`, which keeps `ci.yml` under the
@@ -142,8 +150,10 @@ of them runs the full pipeline.
 ## Code coverage
 
 The `dotnet` and `web` jobs collect coverage in their existing test run (no
-second run) and write a table to the job summary. Coverage is reported only: no
-threshold fails a job, and no hosted coverage service or badge is used.
+second run), write a table to the job summary and upload the reports. They set
+no threshold themselves: the `sonar` job imports both reports into SonarQube
+Cloud, whose quality gate and a stricter check (90 % coverage of new code)
+fail a pull request whose new code is not covered enough ([Code quality](code-quality.md#sonarqube-cloud)).
 
 - **.NET**: every test project references `Microsoft.Testing.Extensions.CodeCoverage`
   (`Directory.Build.targets`), and the test loop passes `--coverage` with
@@ -202,7 +212,10 @@ rule is separate and unchanged.
   Until then, the file runs the full pipeline.
 - Adding a CI job: add its id to `JOB_IDS`, gate it with
   `contains(fromJSON(needs.changes.outputs.jobs), '<id>')`, and add it to the
-  `status` job's `needs`. `workflow.test.ts` checks all three.
+  `status` job's `needs`. `workflow.test.ts` checks all three. A job that
+  uses another job's output lists it in `NEEDS`; one that only waits for
+  other jobs when they run, like `sonar`, lists them in `AFTER` and is gated
+  with `${{ !cancelled() && contains(...) }}`.
 
 ## Cost
 

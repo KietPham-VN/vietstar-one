@@ -99,6 +99,7 @@ Outside Doppler, on purpose:
 | Doppler personal login and the stg service token | Windows Credential Manager, written by the Doppler CLI; `~/.doppler/.doppler.yaml` holds references only | Bootstrap credentials for Doppler itself |
 | GHCR read token | Docker Desktop credential store | Owner's login, `read:packages` only |
 | CI `GITHUB_TOKEN` | Issued by GitHub per run | No stored secret |
+| CI `SONAR_TOKEN` | GitHub Actions repository secret | Analysis token of the SonarQube Cloud project, read only by the `sonar` job ([Code quality](../infrastructure/code-quality.md#sonarqube-cloud)) |
 | Tailscale device key | Tailscale client | Managed by Tailscale |
 | DEMO first administrator password | Prompted by `bootstrap-admin`, never stored | One-time human credential |
 | Sessions, reset and activation tokens | PostgreSQL, hashed (after cutover: application sessions hashed, Keycloak tokens encrypted in tickets; reset and activation are Keycloak action tokens) | Data, covered by backups |

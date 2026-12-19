@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { brokenLinks, relativeLinks } from './docs'
-import { JOB_IDS, NEEDS } from './rules'
+import { AFTER, JOB_IDS, NEEDS } from './rules'
 
 interface WorkflowJob {
   needs?: string | string[]
@@ -48,9 +48,16 @@ describe('ci.yml', () => {
 
   test.each([...JOB_IDS])('%s waits for change detection (and the jobs it needs) and is gated on its own id', (job) => {
     const definition = workflow.jobs[job]
-    const needs = NEEDS[job]
+    const needs = NEEDS[job] ?? AFTER[job]
     expect(definition.needs).toEqual(needs ? ['changes', ...needs] : 'changes')
-    expect(definition.if).toBe(`contains(fromJSON(needs.changes.outputs.jobs), '${job}')`)
+    const gate = `contains(fromJSON(needs.changes.outputs.jobs), '${job}')`
+    // A job that only waits for others still runs when they were skipped.
+    expect(definition.if).toBe(AFTER[job] ? `\${{ !cancelled() && ${gate} }}` : gate)
+  })
+
+  test.each(Object.entries(AFTER))('%s is told the result of every job it waits for', (job, after) => {
+    const definition = workflow.jobs[job] as WorkflowJob & { with?: Record<string, string> }
+    for (const waited of after ?? []) expect(definition.with?.[waited]).toBe(`\${{ needs.${waited}.result }}`)
   })
 
   test('the status job needs every job and always runs', () => {
