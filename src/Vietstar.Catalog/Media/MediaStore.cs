@@ -163,6 +163,7 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
             }
             catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound)
             {
+                // Already gone: deleting an object is idempotent.
             }
             catch (Exception error) when (IsStorageFailure(error))
             {

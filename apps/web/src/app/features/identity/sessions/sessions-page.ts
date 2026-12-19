@@ -16,12 +16,7 @@ import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 
 function sessionKindLabel(kind: SessionKind) {
-  switch (kind) {
-    case SessionKind.BROWSER:
-      return 'Trình duyệt' as const
-    default:
-      return 'Không xác định' as const
-  }
+  return kind === SessionKind.BROWSER ? ('Trình duyệt' as const) : ('Không xác định' as const)
 }
 
 function deviceLabel(session: Session): string {

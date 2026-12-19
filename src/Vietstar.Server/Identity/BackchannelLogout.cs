@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Mediator;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -21,6 +22,7 @@ namespace Vietstar.Server.Identity;
 internal sealed partial class BackchannelLogout(
     IOptionsMonitor<OpenIdConnectOptions> handler, OidcOptions oidc, IServiceScopeFactory scopes, IClock clock, ILogger<BackchannelLogout> logger)
 {
+    [SuppressMessage("Security", "S5332", Justification = "The OpenID Connect event type is a name the specification fixes, not an address anything connects to.")]
     public const string LogoutEvent = "http://schemas.openid.net/event/backchannel-logout";
     private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
     private readonly JsonWebTokenHandler _tokens = new() { MapInboundClaims = false };
@@ -85,25 +87,9 @@ internal sealed partial class BackchannelLogout(
         {
             return null;
         }
-        var now = clock.UtcNow;
-        if (!token.TryGetPayloadValue<long>("iat", out var iatSeconds))
+        if (ExpiresAt(token, clock.UtcNow, parameters.ClockSkew) is not { } expiresAt)
         {
             return null;
-        }
-        var issuedAt = DateTimeOffset.FromUnixTimeSeconds(iatSeconds);
-        if (issuedAt > now + parameters.ClockSkew || issuedAt < now - MaxAge)
-        {
-            return null;
-        }
-        var expiresAt = issuedAt + MaxAge;
-        if (token.TryGetPayloadValue<long>("exp", out var expSeconds))
-        {
-            var exp = DateTimeOffset.FromUnixTimeSeconds(expSeconds);
-            if (exp + parameters.ClockSkew < now)
-            {
-                return null;
-            }
-            expiresAt = exp > expiresAt ? exp : expiresAt;
         }
         if (token.TryGetPayloadValue<object>("nonce", out _) || !HasLogoutEvent(token))
         {
@@ -117,6 +103,31 @@ internal sealed partial class BackchannelLogout(
             return null;
         }
         return new EndProviderSession(oidc.Issuer, jti, expiresAt, sid, sub);
+    }
+
+    /// <summary>When the token's replay record may expire; null when it was issued in the future, too long ago, or has expired.</summary>
+    private static DateTimeOffset? ExpiresAt(JsonWebToken token, DateTimeOffset now, TimeSpan skew)
+    {
+        if (!token.TryGetPayloadValue<long>("iat", out var iatSeconds))
+        {
+            return null;
+        }
+        var issuedAt = DateTimeOffset.FromUnixTimeSeconds(iatSeconds);
+        if (issuedAt > now + skew || issuedAt < now - MaxAge)
+        {
+            return null;
+        }
+        var expiresAt = issuedAt + MaxAge;
+        if (!token.TryGetPayloadValue<long>("exp", out var expSeconds))
+        {
+            return expiresAt;
+        }
+        var exp = DateTimeOffset.FromUnixTimeSeconds(expSeconds);
+        if (exp + skew < now)
+        {
+            return null;
+        }
+        return exp > expiresAt ? exp : expiresAt;
     }
 
     private static bool HasLogoutEvent(JsonWebToken token)

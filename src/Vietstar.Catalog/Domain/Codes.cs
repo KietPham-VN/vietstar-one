@@ -82,11 +82,11 @@ public static class CatalogCodes
 
     private static bool TryParse<T>(string? code, IReadOnlyList<T> values, Func<T, string> codeOf, out T parsed) where T : struct, Enum
     {
-        foreach (var value in values)
+        for (var i = 0; i < values.Count; i++)
         {
-            if (string.Equals(codeOf(value), code, StringComparison.Ordinal))
+            if (string.Equals(codeOf(values[i]), code, StringComparison.Ordinal))
             {
-                parsed = value;
+                parsed = values[i];
                 return true;
             }
         }

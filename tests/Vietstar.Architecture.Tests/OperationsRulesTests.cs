@@ -41,8 +41,7 @@ public sealed class OperationsRulesTests
             {
                 continue;
             }
-            var mapping = part == "Persistence" && type.GetInterfaces().Any(i => i.IsGenericType
-                && i.GetGenericTypeDefinition().FullName == "Microsoft.EntityFrameworkCore.IEntityTypeConfiguration`1");
+            var mapping = part == "Persistence" && IsMapping(type);
             foreach (var used in References(type).Distinct())
             {
                 var (usedArea, usedPart) = Place(used);
@@ -61,6 +60,9 @@ public sealed class OperationsRulesTests
         var found = problems.Distinct().Order(StringComparer.Ordinal).ToArray();
         Assert.True(found.Length == 0, string.Join(Environment.NewLine, found));
     }
+
+    private static bool IsMapping(Type type) => type.GetInterfaces().Any(i => i.IsGenericType
+        && i.GetGenericTypeDefinition().FullName == "Microsoft.EntityFrameworkCore.IEntityTypeConfiguration`1");
 
     [Fact]
     public void Every_request_declares_exactly_one_scope()
@@ -148,7 +150,11 @@ public sealed class OperationsRulesTests
             return (null, null);
         }
         var parts = name[Prefix.Length..].Split('.');
-        return Areas.Contains(parts[0]) ? (parts[0], parts.Length > 1 ? parts[1] : null) : (null, null);
+        if (!Areas.Contains(parts[0]))
+        {
+            return (null, null);
+        }
+        return (parts[0], parts.Length > 1 ? parts[1] : null);
     }
 
     /// <summary>Every type a type names: its signatures, members, locals and the operands of its IL.</summary>
@@ -202,29 +208,25 @@ public sealed class OperationsRulesTests
             var code = OpCodesByValue[value];
             if (code.OperandType is OperandType.InlineMethod or OperandType.InlineField or OperandType.InlineType or OperandType.InlineTok)
             {
-                MemberInfo? member = null;
-                try
-                {
-                    member = method.Module.ResolveMember(BitConverter.ToInt32(il, position), typeArgs, methodArgs);
-                }
-                catch (Exception error) when (error is ArgumentException or TypeLoadException or FileNotFoundException or BadImageFormatException)
-                {
-                    member = null;
-                }
-                foreach (var used in Named(member))
+                foreach (var used in Named(Member(method, BitConverter.ToInt32(il, position), typeArgs, methodArgs)))
                 {
                     yield return used;
                 }
             }
-            position += code.OperandType switch
-            {
-                OperandType.InlineNone => 0,
-                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-                OperandType.InlineVar => 2,
-                OperandType.InlineI8 or OperandType.InlineR => 8,
-                OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, position)),
-                _ => 4,
-            };
+            position += IlCalls.OperandSize(code, il, position);
+        }
+    }
+
+    /// <summary>The member a token names; null when it cannot be loaded here.</summary>
+    private static MemberInfo? Member(MethodBase method, int token, Type[]? typeArgs, Type[]? methodArgs)
+    {
+        try
+        {
+            return method.Module.ResolveMember(token, typeArgs, methodArgs);
+        }
+        catch (Exception error) when (error is ArgumentException or TypeLoadException or FileNotFoundException or BadImageFormatException)
+        {
+            return null;
         }
     }
 

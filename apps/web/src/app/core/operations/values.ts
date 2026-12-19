@@ -1,4 +1,5 @@
 import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
+import { trimTrailing } from '../format/text'
 
 // Values of the operations contracts (ADR 0013): money is whole VND in bigint, quantities are thousandths and unit
 // costs millionths, all scaled integers. Text is converted by string arithmetic only, never through a JavaScript
@@ -30,9 +31,16 @@ export function formatDecimal(value: bigint, scale: number): string {
   const negative = value < 0n
   const digits = (negative ? -value : value).toString().padStart(scale + 1, '0')
   const whole = digits.slice(0, digits.length - scale)
-  const fraction = digits.slice(digits.length - scale).replace(/0+$/, '')
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  return `${negative ? '-' : ''}${grouped}${fraction ? `,${fraction}` : ''}`
+  const fraction = trimTrailing(digits.slice(digits.length - scale), '0')
+  const decimals = fraction ? `,${fraction}` : ''
+  return `${negative ? '-' : ''}${groupThousands(whole)}${decimals}`
+}
+
+/** `1234567` as `1.234.567`. */
+function groupThousands(digits: string): string {
+  const groups: string[] = []
+  for (let end = digits.length; end > 0; end -= 3) groups.unshift(digits.slice(Math.max(0, end - 3), end))
+  return groups.join('.')
 }
 
 /** Thousandths as text (`0,018`). */

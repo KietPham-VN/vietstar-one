@@ -68,7 +68,7 @@ public static class KeysetCursor
         {
             throw new VietstarException(ErrorCode.InvalidInput, "Malformed page token.", error);
         }
-        if (envelope is null || envelope.Version != Version || !string.Equals(envelope.Scope, expectedScope, StringComparison.Ordinal)
+        if (envelope is null || envelope.FormatVersion != Version || !string.Equals(envelope.Scope, expectedScope, StringComparison.Ordinal)
             || envelope.Cursor is null)
         {
             throw new VietstarException(ErrorCode.InvalidInput);
@@ -77,7 +77,7 @@ public static class KeysetCursor
     }
 
     private sealed record Envelope<TSortKey, TTieBreaker>(
-        [property: JsonPropertyName("version")] int Version,
+        [property: JsonPropertyName("version")] int FormatVersion,
         [property: JsonPropertyName("scope")] string Scope,
         [property: JsonPropertyName("cursor")] KeysetCursor<TSortKey, TTieBreaker>? Cursor);
 }

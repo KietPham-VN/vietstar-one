@@ -157,10 +157,20 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
 /// <summary>Parses the proxies setting: CIDR ranges or single addresses.</summary>
 public static class TrustedProxies
 {
-    public static IReadOnlyList<IPNetwork> Parse(IEnumerable<string> values) =>
-        values.Select(static v => v.Contains('/', StringComparison.Ordinal)
-                ? IPNetwork.TryParse(v, out var network) ? network : throw new InvalidOperationException("VIETSTAR_TRUSTED_PROXIES must list addresses or CIDR ranges")
-                : IPAddress.TryParse(v, out var address) ? new IPNetwork(address, address.AddressFamily == global::System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128)
-                : throw new InvalidOperationException("VIETSTAR_TRUSTED_PROXIES must list addresses or CIDR ranges"))
-            .ToList();
+    public static IReadOnlyList<IPNetwork> Parse(IEnumerable<string> values) => values.Select(ParseOne).ToList();
+
+    private static IPNetwork ParseOne(string value)
+    {
+        if (value.Contains('/', StringComparison.Ordinal))
+        {
+            return IPNetwork.TryParse(value, out var network) ? network : throw Invalid();
+        }
+        if (!IPAddress.TryParse(value, out var address))
+        {
+            throw Invalid();
+        }
+        return new IPNetwork(address, address.AddressFamily == global::System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
+    }
+
+    private static InvalidOperationException Invalid() => new("VIETSTAR_TRUSTED_PROXIES must list addresses or CIDR ranges");
 }

@@ -130,9 +130,10 @@ export class AppShell {
   )
   protected readonly collapsed = signal(typeof localStorage !== 'undefined' && localStorage.getItem(COLLAPSE_KEY) === '1')
   protected readonly railCollapsed = computed(() => this.desktop() && this.collapsed())
-  protected readonly toggleLabel = computed(() =>
-    this.desktop() ? (this.collapsed() ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng') : 'Mở menu điều hướng',
-  )
+  protected readonly toggleLabel = computed(() => {
+    if (!this.desktop()) return 'Mở menu điều hướng'
+    return this.collapsed() ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'
+  })
 
   constructor() {
     rematchOnPermissionChange()

@@ -46,7 +46,8 @@ for (const theme of THEMES) {
       await expect(page.getByRole('heading', { level: 1, name: 'Danh mục sản phẩm' })).toBeVisible()
       await check(page, `${theme}-site-products`)
 
-      await page.goto(`/products?q=${encodeURIComponent(`no-match-${Date.now()}`)}`)
+      const noMatch = encodeURIComponent(`no-match-${Date.now()}`)
+      await page.goto(`/products?q=${noMatch}`)
       await expect(page.getByText('Không có sản phẩm phù hợp')).toBeVisible()
       await check(page, `${theme}-site-products-empty`)
 

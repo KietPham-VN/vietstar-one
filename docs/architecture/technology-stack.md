@@ -26,6 +26,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | AWSSDK.S3 | 4.1.4.3 | Apache-2.0 | Garage, path-style | https://www.nuget.org/packages/AWSSDK.S3 |
 | Magick.NET-Q8-AnyCPU | 15.1.2 | Apache-2.0 | image decoding and JPEG renditions | https://www.nuget.org/packages/Magick.NET-Q8-AnyCPU |
 | xunit.v3 | 4.0.4 | Apache-2.0 | Microsoft Testing Platform runner | https://www.nuget.org/packages/xunit.v3 |
+| SonarAnalyzer.CSharp | 10.38.0.16364 | Sonar Source-Available License v1.0 | build-time analyzer only, never shipped; [code quality](../infrastructure/code-quality.md) | https://www.nuget.org/packages/SonarAnalyzer.CSharp |
 
 ## Identity
 
@@ -44,6 +45,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | @angular/cli, @angular/build, @angular/ssr | 22.3.1 | MIT | CLI owns the Vite dev server and esbuild build | |
 | TypeScript | 6.0.x | Apache-2.0 | **exception:** npm `latest` is 7.0.2, outside Angular 22's `>=6.0 <6.1` | https://angular.dev/reference/versions |
 | angular-eslint | 22.8.0 | MIT | flat config, template and accessibility rules | https://github.com/angular-eslint/angular-eslint |
+| eslint-plugin-sonarjs | 4.2.3 | LGPL-3.0-only | lint only, never bundled; [code quality](../infrastructure/code-quality.md) | https://www.npmjs.com/package/eslint-plugin-sonarjs |
 | ng-zorro-antd | 22.2.1 | MIT | Angular ^22, zoneless, SSR, `vi_VN` locale | https://ng.ant.design/docs/introduce/en |
 | @lucide/angular | 1.91.0 | ISC | **exception:** `lucide-angular` is deprecated and stops at Angular 21 | https://registry.npmjs.org/@lucide/angular/latest |
 | Tailwind CSS | 4.3.5 | MIT | | |
@@ -61,6 +63,7 @@ exactly (`Directory.Packages.props`, `global.json`, `mise.toml`, `package.json` 
 | Caddy, Garage, Mailpit | unchanged pins in `infra/config/images.json` | |
 | Backend image | `mcr.microsoft.com/dotnet/sdk:11.0.101` build, `mcr.microsoft.com/dotnet/aspnet:11.0.1-azurelinux3.0-distroless` runtime, by digest | `docker/backend.Dockerfile`; the Ubuntu resolute chiseled image carried a fixable high glibc CVE; ImageMagick kept for the target platform only (290 MB) |
 | Web image | `node:26.15.0-trixie-slim` build, `gcr.io/distroless/nodejs26-debian13:nonroot` runtime, by digest | `docker/web.Dockerfile`; server bundle without `node_modules` |
+| Security scanning in CI | CodeQL (github/codeql-action 4.39.7), OSV-Scanner 2.8.0 (Apache-2.0), zizmor 1.33.1 (MIT) | CI and local checks only, nothing shipped; [code quality and security scanning](../infrastructure/code-quality.md). Snyk not adopted: its dependency scan repeats NuGet audit, OSV-Scanner and Grype, and it needs an external account and token |
 | Keycloak image | Keycloak 26.8.2 with the theme JAR built on Node 26.15.0 plus Temurin 21 and Maven 3.9.16 copied from `maven:3.9.16-eclipse-temurin-21`, by digest | `docker/keycloak.Dockerfile`; `--config-file` credentials, local cache |
 
 ## Rejected

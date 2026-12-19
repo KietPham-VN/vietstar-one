@@ -1,4 +1,5 @@
 import { DOCUMENT, inject, Injectable, InjectionToken } from '@angular/core'
+import { compareCodeUnits } from '../format/text'
 
 /**
  * Title, link-preview tags and structured data of a website page, the same
@@ -35,7 +36,7 @@ export function scriptJson(value: unknown): string {
     if (input && typeof input === 'object') {
       return Object.fromEntries(
         Object.entries(input)
-          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .sort(([a], [b]) => compareCodeUnits(a, b))
           .map(([key, nested]) => [key, sorted(nested)]),
       )
     }

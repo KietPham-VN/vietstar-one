@@ -23,10 +23,11 @@ internal sealed record AdminOptions(string Command, string? Username, string? Em
         }
         string? username = null, email = null, displayName = null;
         bool passwordStdin = false, confirm = false;
-        for (var i = 1; i < args.Count; i++)
+        var i = 1;
+        while (i < args.Count)
         {
-            var flag = args[i];
-            string Value() => i + 1 < args.Count ? args[++i] : throw new ArgumentException($"{flag} needs a value");
+            var flag = args[i++];
+            string Value() => i < args.Count ? args[i++] : throw new ArgumentException($"{flag} needs a value");
             switch (flag)
             {
                 case "--username": username = Value(); break;

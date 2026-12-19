@@ -172,7 +172,9 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
         }
         Assert.True(source.Length <= ImageProcessor.MaxUploadBytes, source.Length.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
         ImageProcessor.Process(TestImages.Png(640, 480));
+#pragma warning disable S1215 // The memory test measures from a collected baseline.
         GC.Collect();
+#pragma warning restore S1215
         using var process = Process.GetCurrentProcess();
         process.Refresh();
         var baseline = process.WorkingSet64;
@@ -191,7 +193,7 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
         var started = Stopwatch.StartNew();
         var processed = ImageProcessor.Process(source);
         var elapsed = started.Elapsed;
-        sampling.Cancel();
+        await sampling.CancelAsync();
         await sampler;
         Assert.Equal((1600, fittedHeight), (processed.Width, processed.Height));
         output.WriteLine(

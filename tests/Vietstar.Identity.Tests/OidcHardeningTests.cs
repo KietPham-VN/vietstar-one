@@ -46,6 +46,7 @@ public sealed partial class OidcHardeningTests
         using (await here.SignInAsync(s.Host, "binh.change", Password, Ct))
         using (await elsewhere.SignInAsync(s.Host, "binh.change", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var other = await s.SessionOfAsync(elsewhere, userId, Ct);
 
@@ -68,7 +69,7 @@ public sealed partial class OidcHardeningTests
         }, null, Ct);
         Assert.Equal(HttpStatusCode.Found, submitted.StatusCode);
         Assert.StartsWith(s.Host.PublicUrl.AbsoluteUri + "api/auth/callback", submitted.Headers.Location!.AbsoluteUri, StringComparison.Ordinal);
-        using (var back = await here.GetAsync(submitted.Headers.Location!, Ct))
+        using (var back = await here.GetAsync(submitted.Headers.Location, Ct))
         {
             Assert.Equal("/profile", back.Headers.Location!.OriginalString);
         }
@@ -106,6 +107,7 @@ public sealed partial class OidcHardeningTests
         using var other = new Browser();
         using ((await other.FollowAsync(new Uri(s.Host.PublicUrl, "/api/auth/login"), Ct)).Response)
         {
+            // Only the cookies this redirect sets matter.
         }
         var site = s.Host.PublicUrl;
         foreach (var name in victim.CookieNames(site).Where(IsNonce))
@@ -131,6 +133,7 @@ public sealed partial class OidcHardeningTests
         using var browser = new Browser();
         using (await browser.SignInAsync(s.Host, "dung.token", Password, Ct))
         {
+            // Only the sign-in matters: its response is released at once.
         }
         var sid = (await s.Realm.SessionsAsync(subject, Ct)).Single()!["id"]!.GetValue<string>();
         await s.Realm.AdminSendAsync(HttpMethod.Delete, $"sessions/{sid}", null, Ct);

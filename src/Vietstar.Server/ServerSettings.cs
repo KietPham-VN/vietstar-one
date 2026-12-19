@@ -31,6 +31,24 @@ public sealed record ServerSettings(
         var http = HostSettings.Address("VIETSTAR_HTTP_ADDR", 8000);
 
         var cookie = HostSettings.Switch("VIETSTAR_INSECURE_DEV_COOKIES") ? CookieMode.InsecureLoopbackDevelopment : CookieMode.Secure;
+        var web = WebSecurityFromEnvironment(environment, grpc, cookie);
+        if (cookie == CookieMode.InsecureLoopbackDevelopment && (!IPAddress.IsLoopback(grpc.Address) || !IPAddress.IsLoopback(http.Address)))
+        {
+            throw new InvalidOperationException("insecure development cookies require a loopback listener");
+        }
+
+        var url = Settings.Read("DATABASE_URL");
+        var database = url is null ? null : new DatabaseOptions
+        {
+            Url = url,
+            MaxPoolSize = HostSettings.Number("VIETSTAR_DATABASE_POOL_SIZE", 16, 1, 256),
+            ApplicationName = "vietstar-server",
+        };
+        return new ServerSettings(environment, grpc, http, reflection, web, database, Settings.Read("VIETSTAR_PUBLIC_URL"));
+    }
+
+    private static WebSecurity WebSecurityFromEnvironment(HostEnvironment environment, IPEndPoint grpc, CookieMode cookie)
+    {
         var origins = HostSettings.List("VIETSTAR_TRUSTED_ORIGINS");
         if (origins.Count == 0 && environment == HostEnvironment.Production)
         {
@@ -56,18 +74,6 @@ public sealed record ServerSettings(
         {
             web.RequireProduction();
         }
-        if (cookie == CookieMode.InsecureLoopbackDevelopment && (!IPAddress.IsLoopback(grpc.Address) || !IPAddress.IsLoopback(http.Address)))
-        {
-            throw new InvalidOperationException("insecure development cookies require a loopback listener");
-        }
-
-        var url = Settings.Read("DATABASE_URL");
-        var database = url is null ? null : new DatabaseOptions
-        {
-            Url = url,
-            MaxPoolSize = HostSettings.Number("VIETSTAR_DATABASE_POOL_SIZE", 16, 1, 256),
-            ApplicationName = "vietstar-server",
-        };
-        return new ServerSettings(environment, grpc, http, reflection, web, database, Settings.Read("VIETSTAR_PUBLIC_URL"));
+        return web;
     }
 }

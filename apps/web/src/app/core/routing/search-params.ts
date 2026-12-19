@@ -30,8 +30,7 @@ export function definedOnly<T extends object>(search: T): Partial<Record<keyof T
   const result: Partial<Record<keyof T, string | boolean>> = {}
   for (const key of Object.keys(search) as (keyof T)[]) {
     const value: unknown = search[key]
-    if (typeof value === 'string' && value !== '') result[key] = value
-    else if (typeof value === 'boolean') result[key] = value
+    if ((typeof value === 'string' && value !== '') || typeof value === 'boolean') result[key] = value
   }
   return result
 }

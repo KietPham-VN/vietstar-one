@@ -14,7 +14,9 @@ name: Release images
 run-name: Release ${{ github.event.workflow_run.head_sha || inputs.sha }}
 
 on:
-  workflow_run:
+  # workflow_run runs with the base repository's permissions, but nothing from the triggering run is trusted: the verify
+  # job accepts only a successful push run on main and hands the image job that commit, never pull-request code.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [CI]
     types: [completed]
     branches: [main]

@@ -31,9 +31,14 @@ public sealed class MediaEndpointTests
     }
 
     /// <summary>A header exactly as sent (not re-formatted by the client's parser).</summary>
-    private static string? Header(HttpResponseMessage response, string name) =>
-        response.Headers.NonValidated.TryGetValues(name, out var values) ? string.Join(", ", values)
-        : response.Content.Headers.NonValidated.TryGetValues(name, out var content) ? string.Join(", ", content) : null;
+    private static string? Header(HttpResponseMessage response, string name)
+    {
+        if (response.Headers.NonValidated.TryGetValues(name, out var values))
+        {
+            return string.Join(", ", values);
+        }
+        return response.Content.Headers.NonValidated.TryGetValues(name, out var content) ? string.Join(", ", content) : null;
+    }
 
     [Fact]
     public async Task published_photographs_are_public_and_revalidated_from_the_database()

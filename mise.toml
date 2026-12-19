@@ -21,6 +21,10 @@ terraform = "1.17.3"
 # GitHub Actions workflow lint and the shell linter it and task test:ci use (CI job workflows).
 actionlint = "1.7.12"
 shellcheck = "0.11.0"
+# Security static analysis of the GitHub Actions workflows (CI job workflows, task test:ci).
+zizmor = "1.33.1"
+# Known vulnerabilities in every lock file: NuGet and Bun (CI job supply-chain, task verify:deps).
+osv-scanner = "2.8.0"
 # Backup encryption (task backup:seal / backup:open); keys never live in the repository.
 age = "1.4.0"
 # JDK and Maven for `keycloakify build`, which packages the Keycloak theme JAR

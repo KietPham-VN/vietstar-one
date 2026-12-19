@@ -27,12 +27,16 @@ public sealed record SessionOptions
         AbsoluteTimeout = TimeSpan.FromHours(Number("VIETSTAR_SESSION_ABSOLUTE_HOURS", 12)),
     }.Validate();
 
-    internal static int Number(string name, int fallback) =>
-        Settings.Read(name) is not { } raw
-            ? fallback
-            : int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0
-                ? value
-                : throw new InvalidOperationException($"{name} must be a positive whole number");
+    internal static int Number(string name, int fallback)
+    {
+        if (Settings.Read(name) is not { } raw)
+        {
+            return fallback;
+        }
+        return int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0
+            ? value
+            : throw new InvalidOperationException($"{name} must be a positive whole number");
+    }
 }
 
 /// <summary>

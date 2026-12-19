@@ -138,6 +138,7 @@ public sealed partial class OutboxWorker
             }
             catch (OperationCanceledException)
             {
+                // Shutdown was requested: stop quietly.
             }
             return;
         }
@@ -187,36 +188,16 @@ public sealed partial class OutboxWorker
         string? failure = null;
         for (var index = 0; index < _consumers.Length; index++)
         {
-            if (!string.Equals(_routes.EventTypes[index], e.EventType, StringComparison.Ordinal) || _routes.SchemaVersions[index] != e.SchemaVersion)
+            if (!Subscribes(index, e))
             {
                 continue;
             }
-            var identity = _routes.Consumers[index];
-            string code;
-            string? sqlState = null;
-            try
+            var code = await DeliverToAsync(index, claim, leaseDeadline).ConfigureAwait(false);
+            if (code == LeaseLostCode)
             {
-                if (!await DeliverAsync(_consumers[index], identity, claim, leaseDeadline).ConfigureAwait(false))
-                {
-                    return Outcome.LeaseLost;
-                }
-                continue;
+                return Outcome.LeaseLost;
             }
-            catch (PermanentConsumerException)
-            {
-                code = "handler_permanent";
-            }
-            catch (Exception error) when (DatabaseErrors.IsDatabaseFailure(error))
-            {
-                code = "database_error";
-                sqlState = DatabaseErrors.Postgres(error)?.SqlState;
-            }
-            catch (Exception)
-            {
-                code = "handler_retryable";
-            }
-            LogDeliveryFailed(identity, code, sqlState);
-            if (failure != "handler_permanent")
+            if (code is not null && failure != "handler_permanent")
             {
                 failure = code;
             }
@@ -238,6 +219,39 @@ public sealed partial class OutboxWorker
         return outcome;
     }
 
+    /// <summary>Never stored: <see cref="DeliverToAsync"/> returns it when the claim's lease was lost.</summary>
+    private const string LeaseLostCode = "lease_lost";
+
+    private bool Subscribes(int index, ClaimedEvent e) =>
+        string.Equals(_routes.EventTypes[index], e.EventType, StringComparison.Ordinal) && _routes.SchemaVersions[index] == e.SchemaVersion;
+
+    /// <summary>Delivers to one consumer: null when committed, <see cref="LeaseLostCode"/>, or the failure code it logged.</summary>
+    private async Task<string?> DeliverToAsync(int index, Claim claim, DateTime leaseDeadline)
+    {
+        var identity = _routes.Consumers[index];
+        string code;
+        string? sqlState = null;
+        try
+        {
+            return await DeliverAsync(_consumers[index], identity, claim, leaseDeadline).ConfigureAwait(false) ? null : LeaseLostCode;
+        }
+        catch (PermanentConsumerException)
+        {
+            code = "handler_permanent";
+        }
+        catch (Exception error) when (DatabaseErrors.IsDatabaseFailure(error))
+        {
+            code = "database_error";
+            sqlState = DatabaseErrors.Postgres(error)?.SqlState;
+        }
+        catch (Exception)
+        {
+            code = "handler_retryable";
+        }
+        LogDeliveryFailed(identity, code, sqlState);
+        return code;
+    }
+
     /// <summary>True when committed (or already received); false when the lease was lost.</summary>
     private async Task<bool> DeliverAsync(IOutboxConsumer consumer, string identity, Claim claim, DateTime leaseDeadline)
     {
@@ -252,39 +266,7 @@ public sealed partial class OutboxWorker
         var transactionId = await OutboxStore.BeginDeliveryAsync(connection, transaction, claim, identity, CancellationToken.None).ConfigureAwait(false);
         if (transactionId is not null)
         {
-            var delivery = new DeliveryTransaction(connection, transaction);
-            Exception? handlerError = null;
-            var left = leaseDeadline - DateTime.UtcNow;
-            // Bound every subscriber by the claim's lease, not a fresh timeout each.
-            using (var lease = new CancellationTokenSource(left > TimeSpan.Zero ? left : TimeSpan.FromMilliseconds(1)))
-            {
-                try
-                {
-                    await consumer.HandleAsync(claim.Event, delivery, lease.Token).ConfigureAwait(false);
-                }
-                catch (Exception error)
-                {
-                    handlerError = error;
-                }
-            }
-            // Checked on every outcome: effects committed early must never be retried as if they had rolled back.
-            var escaped = !await SafeSameTransactionAsync(connection, transaction, transactionId).ConfigureAwait(false);
-            if (delivery.Misused || escaped)
-            {
-                LogMisuse(identity, escaped);
-                await SafeRollbackAsync(transaction).ConfigureAwait(false);
-                throw new PermanentConsumerException("consumer tried to control its delivery transaction");
-            }
-            if (handlerError is not null)
-            {
-                await SafeRollbackAsync(transaction).ConfigureAwait(false);
-                if (handlerError is PermanentConsumerException or RetryableConsumerException || DatabaseErrors.IsDatabaseFailure(handlerError))
-                {
-                    throw handlerError;
-                }
-                throw new RetryableConsumerException("consumer failed", handlerError);
-            }
-            await OutboxStore.ResetSessionAsync(connection, transaction, CancellationToken.None).ConfigureAwait(false);
+            await HandleAsync(consumer, identity, claim, leaseDeadline, connection, transaction, transactionId).ConfigureAwait(false);
         }
         if (!await OutboxStore.FenceDeliveryAsync(connection, transaction, claim, _routes, CancellationToken.None).ConfigureAwait(false))
         {
@@ -293,6 +275,46 @@ public sealed partial class OutboxWorker
         }
         await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>Runs the consumer inside the delivery transaction; throws the failure to classify.</summary>
+    private async Task HandleAsync(
+        IOutboxConsumer consumer, string identity, Claim claim, DateTime leaseDeadline,
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string transactionId)
+    {
+        var delivery = new DeliveryTransaction(connection, transaction);
+        Exception? handlerError = null;
+        var left = leaseDeadline - DateTime.UtcNow;
+        // Bound every subscriber by the claim's lease, not a fresh timeout each.
+        using (var lease = new CancellationTokenSource(left > TimeSpan.Zero ? left : TimeSpan.FromMilliseconds(1)))
+        {
+            try
+            {
+                await consumer.HandleAsync(claim.Event, delivery, lease.Token).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                handlerError = error;
+            }
+        }
+        // Checked on every outcome: effects committed early must never be retried as if they had rolled back.
+        var escaped = !await SafeSameTransactionAsync(connection, transaction, transactionId).ConfigureAwait(false);
+        if (delivery.Misused || escaped)
+        {
+            LogMisuse(identity, escaped);
+            await SafeRollbackAsync(transaction).ConfigureAwait(false);
+            throw new PermanentConsumerException("consumer tried to control its delivery transaction");
+        }
+        if (handlerError is not null)
+        {
+            await SafeRollbackAsync(transaction).ConfigureAwait(false);
+            if (handlerError is PermanentConsumerException or RetryableConsumerException || DatabaseErrors.IsDatabaseFailure(handlerError))
+            {
+                throw handlerError;
+            }
+            throw new RetryableConsumerException("consumer failed", handlerError);
+        }
+        await OutboxStore.ResetSessionAsync(connection, transaction, CancellationToken.None).ConfigureAwait(false);
     }
 
     private static async Task<bool> SafeSameTransactionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string transactionId)

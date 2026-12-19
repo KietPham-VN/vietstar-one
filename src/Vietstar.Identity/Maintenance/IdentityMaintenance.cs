@@ -108,6 +108,14 @@ public static class IdentityMaintenance
                 failed++;
             }
         }
+        var orphans = await OrphansAsync(provisioner, store, cancellationToken).ConfigureAwait(false);
+        return new ReconcileReport(ids.Count, provisioned, failed, ids.Count == batch ? ids[^1] : null, orphans);
+    }
+
+    /// <summary>Keycloak accounts whose <c>vietstar_user_id</c> names no business account (the first 10 000 accounts).</summary>
+    private static async Task<List<string>> OrphansAsync(
+        KeycloakProvisioner provisioner, ConnectionProvisioningStore store, CancellationToken cancellationToken)
+    {
         var orphans = new List<string>();
         for (var first = 0; first < 10_000; first += 100)
         {
@@ -125,7 +133,7 @@ public static class IdentityMaintenance
                 break;
             }
         }
-        return new ReconcileReport(ids.Count, provisioned, failed, ids.Count == batch ? ids[^1] : null, orphans);
+        return orphans;
     }
 
     private static async Task SetTemporaryPasswordAsync(IServiceProvider services, Guid user, TextReader input, CancellationToken cancellationToken)

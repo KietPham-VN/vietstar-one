@@ -12,6 +12,7 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { hasCode } from '../../../core/errors'
+import { compareCodeUnits } from '../../../core/format/text'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
@@ -266,7 +267,11 @@ export class RoleForm {
     const expectedVersion = this.baseline.version()
     void submit(this.model, async () => {
       const value = this.values()
-      const input = { name: value.name.trim(), description: value.description.trim(), permissionCodes: [...value.permissionCodes].sort() }
+      const input = {
+        name: value.name.trim(),
+        description: value.description.trim(),
+        permissionCodes: value.permissionCodes.toSorted(compareCodeUnits),
+      }
       const role = this.role()
       if (!role) {
         let roleId: string | undefined

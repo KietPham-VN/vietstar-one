@@ -4,6 +4,7 @@ import { RecipeSchema } from '@vietstar/api-client/operations/recipes'
 import { DailyFiguresSchema } from '@vietstar/api-client/operations/reports'
 import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
 import { describe, expect, it } from 'vitest'
+import { compareCodeUnits } from '../../core/format/text'
 import { figureRows } from './figures/figure-table'
 import { menuItemErrors } from './menu/menu-item-create-page'
 import { periodBounds } from './stock/stock-movements'
@@ -21,7 +22,7 @@ describe('menu item form', () => {
 
   it('names what is missing, duplicated or out of range', () => {
     const errors = menuItemErrors({ category: '', name: ' ', single: false, sizes: sizes(['M', '29.000'], ['m', '100.000.001']) })
-    expect(Object.keys(errors).sort()).toEqual(['category', 'name', 'size-name-1', 'size-price-1'])
+    expect(Object.keys(errors).toSorted(compareCodeUnits)).toEqual(['category', 'name', 'size-name-1', 'size-price-1'])
     expect(errors['size-name-1']).toBe('Tên cỡ bị trùng.')
   })
 })
@@ -58,7 +59,7 @@ describe('recipe draft', () => {
       ],
       byId,
     )
-    expect(Object.keys(errors).sort()).toEqual(['ingredient-1', 'quantity-1', 'quantity-2'])
+    expect(Object.keys(errors).toSorted(compareCodeUnits)).toEqual(['ingredient-1', 'quantity-1', 'quantity-2'])
     expect(lines).toHaveLength(1)
   })
 

@@ -124,7 +124,7 @@ public sealed class TransportTests
         // A direct grant of catalog.products.publish allows the change; revoking it denies the very next request.
         host.Access.Grant(writerActor.PrincipalIdOrNull!.Value, P.ProductsPublish);
         var changed = (await products.UpdateProductAsync(Update(live.Version), writer, cancellationToken: TestContext.Current.CancellationToken)).Product;
-        host.Access.Revoke(writerActor.PrincipalIdOrNull!.Value, P.ProductsPublish);
+        host.Access.Revoke(writerActor.PrincipalIdOrNull.Value, P.ProductsPublish);
         Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(async () => await products.UpdateProductAsync(Update(changed.Version), writer, cancellationToken: TestContext.Current.CancellationToken)));
 
         // Archived products leave the public catalog.

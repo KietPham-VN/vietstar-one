@@ -87,8 +87,9 @@ jobs:
       - run: bun scripts/ci/docs.ts
 
   workflows:
-    # Workflow syntax and expressions (actionlint), and the tests of the change
-    # detection and status decisions.
+    # Workflow syntax and expressions (actionlint), their security audit
+    # (zizmor, .github/zizmor.yml), and the tests of the change detection and
+    # status decisions.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'workflows')
     runs-on: ubuntu-24.04
@@ -100,9 +101,12 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: bun actionlint shellcheck task
+          install_args: bun actionlint shellcheck task zizmor
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: task test:ci
+        env:
+          # Read-only: zizmor's online audits (known-vulnerable and impostor actions) query the GitHub API.
+          GH_TOKEN: ${{ github.token }}
 
   dotnet:
     needs: changes
@@ -123,10 +127,11 @@ jobs:
     uses: ./.github/workflows/web.yml
 
   supply-chain:
-    # Known vulnerabilities in the NuGet packages, direct and transitive
-    # (task verify:deps). The build fails on them too (NuGet audit); this job
-    # also runs on the weekly schedule, so a new advisory surfaces without a
-    # code change. Images are scanned with Grype in their own jobs.
+    # Known vulnerabilities in the NuGet packages, direct and transitive, and in
+    # every lock file, the Bun ones included (task verify:deps: NuGet audit and
+    # OSV-Scanner). The build fails on NuGet advisories too; this job also runs
+    # on the weekly schedule, so a new advisory surfaces without a code change.
+    # Images are scanned with Grype in their own jobs.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'supply-chain')
     runs-on: ubuntu-24.04
@@ -141,10 +146,17 @@ jobs:
       - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
         with:
           version: 2026.12.0
-          install_args: dotnet bun
+          install_args: dotnet bun task osv-scanner
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: dotnet restore Vietstar.slnx # locked (CI=true)
-      - run: bun scripts/ci/nuget-audit.ts
+      - run: task verify:deps
+
+  codeql:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'codeql')
+    # CodeQL security analysis of C#, TypeScript and the workflows; fails on
+    # high and critical findings (reusable workflow).
+    uses: ./.github/workflows/codeql.yml
 
   contracts:
     # Buf lint and build, and the generated TypeScript client must be current.
@@ -301,7 +313,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, contracts, images, image-scan, web-e2e, blue-green, infrastructure, windows-scripts]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, web-e2e, blue-green, infrastructure, windows-scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

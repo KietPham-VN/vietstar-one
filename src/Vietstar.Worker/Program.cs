@@ -101,7 +101,9 @@ catch (RecoveryRefusedException refused)
 }
 catch (Exception error) when (DatabaseErrors.IsDatabaseFailure(error))
 {
+#pragma warning disable S6667 // Only the SQLSTATE is logged: the exception can carry connection details.
     logger.LogError("outbox database check failed (sqlstate {SqlState})", DatabaseErrors.Postgres(error)?.SqlState);
+#pragma warning restore S6667
     await Console.Error.WriteLineAsync("outbox database unavailable; check the local database and migrations").ConfigureAwait(false);
     return 1;
 }

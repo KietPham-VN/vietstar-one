@@ -113,7 +113,7 @@ export function injectQuery<I extends DescMessage, O extends DescMessage>(
   return {
     data,
     error: computed(() => loaded.error()),
-    isPending: computed(() => request() !== undefined && data() === undefined && !(loaded.status() === 'error')),
+    isPending: computed(() => request() !== undefined && data() === undefined && loaded.status() !== 'error'),
     isError: computed(() => loaded.status() === 'error'),
     isFetching: computed(() => loaded.isLoading()),
     refetch: () => {

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using FluentValidation;
 using Mediator;
@@ -109,11 +110,7 @@ internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAcce
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                rows.Add(new OperationalAuditView(
-                    reader.GetGuid(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetString(2), reader.GetString(3), reader.GetGuid(4),
-                    reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetGuid(6), null, reader.GetString(7),
-                    reader.IsDBNull(8) ? null : reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9),
-                    reader.IsDBNull(10) ? null : reader.GetString(10), reader.GetGuid(11)));
+                rows.Add(Row(reader));
             }
         }
         string? next = null;
@@ -128,4 +125,10 @@ internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAcce
         return new Page<OperationalAuditView>(
             [.. rows.Select(r => r.ActorId is { } actor && names.TryGetValue(actor, out var name) ? r with { ActorName = name } : r)], next);
     }
+
+    private static OperationalAuditView Row(DbDataReader reader) => new(
+        reader.GetGuid(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetString(2), reader.GetString(3), reader.GetGuid(4),
+        reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetGuid(6), null, reader.GetString(7),
+        reader.IsDBNull(8) ? null : reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9),
+        reader.IsDBNull(10) ? null : reader.GetString(10), reader.GetGuid(11));
 }

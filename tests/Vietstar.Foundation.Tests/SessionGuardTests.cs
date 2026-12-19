@@ -34,5 +34,5 @@ public sealed class SessionGuardTests
     [InlineData("SELECT 1")]
     [InlineData("INSERT INTO t VALUES ($1)")]
     [InlineData("WITH x AS (SELECT 1) SELECT * FROM x")]
-    public void Ordinary_sql_is_allowed(string sql) => SqlGuard.EnsureNoTransactionControl(sql);
+    public void Ordinary_sql_is_allowed(string sql) => Assert.Null(Record.Exception(() => SqlGuard.EnsureNoTransactionControl(sql)));
 }

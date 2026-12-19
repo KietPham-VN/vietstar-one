@@ -19,7 +19,8 @@ describe('URL codes', () => {
       [STATUS_CODES, ProductStatus],
       [USER_STATUS_FILTERS, UserStatus],
     ] as const) {
-      expect(Object.values(codes).sort()).toEqual(values(e).sort())
+      const byValue = (a: number, b: number) => a - b
+      expect(Object.values<number>(codes).toSorted(byValue)).toEqual(values(e).toSorted(byValue))
     }
   })
 })

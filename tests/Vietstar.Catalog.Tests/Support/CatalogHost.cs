@@ -178,6 +178,9 @@ public sealed class CatalogHost : IAsyncDisposable
             .UploadAsync(product, expectedVersion, content, alt, key, CancellationToken.None).ConfigureAwait(false);
     }
 
+    public async Task<ProductView> UploadAsync(ProductView product, string alt) =>
+        (await UploadAsync(Admin, product.Id, product.Version, TestImages.Png(), alt).ConfigureAwait(false)).Product;
+
     public async Task<ProductView> DeleteImageAsync(Actor actor, Guid product, long expectedVersion, Guid image)
     {
         await using var scope = Services.CreateAsyncScope();
@@ -188,8 +191,6 @@ public sealed class CatalogHost : IAsyncDisposable
 
     public Task<ProductView> CreateAsync(string slug) => SendAsync<ProductView>(new CreateProduct(Fixtures.Input(slug)), Admin);
 
-    public async Task<ProductView> UploadAsync(ProductView product, string alt) =>
-        (await UploadAsync(Admin, product.Id, product.Version, TestImages.Png(), alt).ConfigureAwait(false)).Product;
 
     public Task<ProductView> TransitionAsync(ProductView product, Transition transition) =>
         SendAsync<ProductView>(new ChangeProductStatus(product.Id, product.Version, transition), Admin);

@@ -118,17 +118,18 @@ public sealed class Garage
 
     private static async Task<T> RetryAsync<T>(Func<Task<T>> attempt)
     {
-        for (var tries = 0; ; tries++)
+        for (var tries = 0; tries < 40; tries++)
         {
             try
             {
                 return await attempt().ConfigureAwait(false);
             }
-            catch (Exception) when (tries < 40)
+            catch (Exception)
             {
                 await Task.Delay(250).ConfigureAwait(false);
             }
         }
+        return await attempt().ConfigureAwait(false);
     }
 
     private static void Remove(string name)
@@ -144,6 +145,7 @@ public sealed class Garage
         }
         catch (InvalidOperationException)
         {
+            // Docker is not available: nothing to remove.
         }
     }
 

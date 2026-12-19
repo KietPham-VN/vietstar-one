@@ -58,29 +58,29 @@ internal static class IlCalls
                 value = unchecked((short)(0xFE00 | il[position++]));
             }
             var code = Codes[value];
-            if (code.OperandType == OperandType.InlineMethod)
+            if (code.OperandType == OperandType.InlineMethod && Target(method, BitConverter.ToInt32(il, position), typeArgs, methodArgs) is { } name)
             {
-                var token = BitConverter.ToInt32(il, position);
-                string? name = null;
-                try
-                {
-                    var target = method.Module.ResolveMethod(token, typeArgs, methodArgs);
-                    name = target is null ? null : $"{target.DeclaringType?.FullName ?? target.DeclaringType?.Name}::{target.Name}";
-                }
-                catch (Exception error) when (error is ArgumentException or TypeLoadException or FileNotFoundException or BadImageFormatException)
-                {
-                    name = null;
-                }
-                if (name is not null)
-                {
-                    yield return name;
-                }
+                yield return name;
             }
             position += OperandSize(code, il, position);
         }
     }
 
-    private static int OperandSize(OpCode code, byte[] il, int position) => code.OperandType switch
+    /// <summary>The called method as <c>Type::Name</c>; null when it cannot be loaded here.</summary>
+    private static string? Target(MethodBase method, int token, Type[]? typeArgs, Type[]? methodArgs)
+    {
+        try
+        {
+            var target = method.Module.ResolveMethod(token, typeArgs, methodArgs);
+            return target is null ? null : $"{target.DeclaringType?.FullName ?? target.DeclaringType?.Name}::{target.Name}";
+        }
+        catch (Exception error) when (error is ArgumentException or TypeLoadException or FileNotFoundException or BadImageFormatException)
+        {
+            return null;
+        }
+    }
+
+    internal static int OperandSize(OpCode code, byte[] il, int position) => code.OperandType switch
     {
         OperandType.InlineNone => 0,
         OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,

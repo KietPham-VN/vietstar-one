@@ -3,6 +3,7 @@ using FluentValidation;
 using NpgsqlTypes;
 using Vietstar.Application;
 using Vietstar.Database;
+using Vietstar.Database.Pipeline;
 using Vietstar.Identity.Access;
 using Vietstar.Identity.Domain;
 using Vietstar.Identity.Views;
@@ -45,16 +46,7 @@ public sealed record ListAuditRecords(int PageSize = 0, string PageToken = "", G
     }
 
     /// <summary>chrono's RFC 3339 form: <c>Z</c> and 0, 3, 6 or 9 fraction digits.</summary>
-    internal static string SortKey(DateTimeOffset at)
-    {
-        var utc = at.ToUniversalTime();
-        var ticks = utc.Ticks % TimeSpan.TicksPerSecond;
-        var fraction = ticks == 0 ? string.Empty
-            : ticks % 10_000 == 0 ? "." + (ticks / 10_000).ToString("D3", CultureInfo.InvariantCulture)
-            : ticks % 10 == 0 ? "." + (ticks / 10).ToString("D6", CultureInfo.InvariantCulture)
-            : "." + (ticks * 100).ToString("D9", CultureInfo.InvariantCulture);
-        return utc.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture) + fraction + "Z";
-    }
+    internal static string SortKey(DateTimeOffset at) => Rfc3339Converter.Format(at);
 }
 
 internal sealed class ListAuditRecordsValidator : AbstractValidator<ListAuditRecords>

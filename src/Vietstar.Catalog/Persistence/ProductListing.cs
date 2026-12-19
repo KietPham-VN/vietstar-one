@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using NpgsqlTypes;
 using Vietstar.Application;
@@ -131,25 +132,7 @@ internal static class ProductListing
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                ImageView? cover = reader.IsDBNull(14) || reader.IsDBNull(15) || reader.IsDBNull(16) || reader.IsDBNull(17)
-                    ? null
-                    : new ImageView(reader.GetGuid(14), 0, reader.GetString(15), reader.GetInt32(16), reader.GetInt32(17));
-                rows.Add(new ProductSummary(
-                    reader.GetGuid(0),
-                    reader.GetString(1),
-                    reader.GetString(2),
-                    reader.GetString(3),
-                    reader.GetString(4),
-                    CatalogCodes.StoredCategory(reader.GetString(5)),
-                    CatalogCodes.StoredCondition(reader.GetString(6)),
-                    reader.GetString(7),
-                    reader.IsDBNull(8) ? null : reader.GetInt64(8),
-                    CatalogCodes.StoredStatus(reader.GetString(9)),
-                    reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
-                    reader.GetInt64(11),
-                    reader.GetFieldValue<DateTimeOffset>(12),
-                    cover,
-                    reader.GetInt64(13)));
+                rows.Add(Summary(reader));
             }
         }
         var hasMore = rows.Count > size.Value;
@@ -165,6 +148,29 @@ internal static class ProductListing
             next = KeysetCursor.Encode(new KeysetCursor<DateTimeOffset, Guid>(sortKey, last.Id), scope);
         }
         return new ProductPage(rows, next);
+    }
+
+    private static ProductSummary Summary(DbDataReader reader)
+    {
+        ImageView? cover = reader.IsDBNull(14) || reader.IsDBNull(15) || reader.IsDBNull(16) || reader.IsDBNull(17)
+            ? null
+            : new ImageView(reader.GetGuid(14), 0, reader.GetString(15), reader.GetInt32(16), reader.GetInt32(17));
+        return new ProductSummary(
+            reader.GetGuid(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            CatalogCodes.StoredCategory(reader.GetString(5)),
+            CatalogCodes.StoredCondition(reader.GetString(6)),
+            reader.GetString(7),
+            reader.IsDBNull(8) ? null : reader.GetInt64(8),
+            CatalogCodes.StoredStatus(reader.GetString(9)),
+            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
+            reader.GetInt64(11),
+            reader.GetFieldValue<DateTimeOffset>(12),
+            cover,
+            reader.GetInt64(13));
     }
 
     private static int CatalogTextLength(string value) => Domain.CatalogText.Length(value);

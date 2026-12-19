@@ -155,7 +155,8 @@ export class AddItemDialog {
     const item = this.item()
     const variant = item?.variants.find((v) => v.variantId === this.size())
     if (!item || !variant) return 'Chọn cỡ để thêm'
-    return `Thêm ${this.quantity()} × ${item.name}${variant.name ? ` · ${variant.name}` : ''}`
+    const sizeName = variant.name ? ` · ${variant.name}` : ''
+    return `Thêm ${this.quantity()} × ${item.name}${sizeName}`
   })
 
   constructor() {

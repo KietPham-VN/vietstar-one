@@ -43,7 +43,10 @@ export function groupRows(matrix: PermissionMatrix, selected: ReadonlySet<string
   return matrix.groups.map((group) => {
     const codes = matrix.actions.map((a) => matrix.cells.get(`${group}|${a}`)).filter((c): c is string => Boolean(c))
     const held = codes.filter((c) => selected.has(c)).length
-    return { group, codes, state: held === 0 ? false : held === codes.length ? true : 'indeterminate' }
+    let state: GroupRow['state'] = 'indeterminate'
+    if (held === 0) state = false
+    else if (held === codes.length) state = true
+    return { group, codes, state }
   })
 }
 

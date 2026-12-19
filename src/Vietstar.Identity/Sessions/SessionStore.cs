@@ -52,9 +52,11 @@ internal static class SessionStore
             SELECT o.issuer, o.idp_session_id FROM revoked LEFT JOIN identity_oidc_sessions o ON o.session_id = revoked.id
             """).With(sessionId).With(user).With(reason.Code());
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? (true, reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1))
-            : (false, null, null);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return (false, null, null);
+        }
+        return (true, reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1));
     }
 
     /// <summary>Revokes every live session of the user, optionally keeping one.</summary>
