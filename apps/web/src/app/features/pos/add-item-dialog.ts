@@ -6,6 +6,7 @@ import type { BranchMenuItem } from '@vietstar/api-client/operations/menu'
 import { formatVnd } from '../../core/operations/values'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { Dialog } from '../../shared/ui/dialog'
+import { choiceProblem, ModifierPicker, previewUnitPrice } from './modifier-choice'
 
 export const MAX_LINE_QUANTITY = 99
 export const MAX_NOTE = 140
@@ -15,6 +16,7 @@ export interface AddItem {
   variantId: string
   quantity: number
   note: string
+  modifierIds: string[]
 }
 
 /**
@@ -27,14 +29,15 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
 }
 
 /**
- * Adding an item to the order: size, quantity (1 by default, 1 to 99) and an optional note, confirmed before the line
- * is sent, because a line cannot be changed or removed yet (06.5). With the size known, the add button has focus, so
- * a routine sale is one more tap or Enter.
+ * Adding an item to the order: size, modifiers within each group's limits, quantity (1 by default, 1 to 99) and an
+ * optional note, confirmed before the line is sent, because a line cannot be changed or removed yet (06.5). With the
+ * size known and no choice required, the add button has focus, so a routine sale is one more tap or Enter. The unit
+ * price shown with modifiers is a preview; the server prices the line.
  */
 @Component({
   selector: 'vs-add-item-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucideMinus, LucidePlus, Dialog, ErrorAlert],
+  imports: [FormsModule, LucideMinus, LucidePlus, Dialog, ErrorAlert, ModifierPicker],
   template: `
     <vs-dialog
       #dialog
@@ -42,7 +45,7 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
       [title]="item()?.name ?? ''"
       scope="vs-pos"
       [busy]="pending()"
-      [autoFocus]="size() ? '#add-item-submit' : 'first-tabbable'"
+      [autoFocus]="size() && !problem() ? '#add-item-submit' : 'first-tabbable'"
       width="w-[min(36rem,calc(100vw-2rem))]"
       (closed)="closed.emit()"
     >
@@ -69,6 +72,9 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
                 }
               </div>
             </fieldset>
+          }
+          @if (current.modifierGroups.length > 0) {
+            <vs-modifier-picker [groups]="current.modifierGroups" [(chosen)]="chosen" />
           }
           <div>
             <span id="add-item-quantity-label" class="mb-2 block text-label-lg">Số lượng</span>
@@ -107,6 +113,11 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
               (ngModelChange)="note.set($event)"
             />
           </div>
+          @if (preview() !== undefined) {
+            <p class="text-label-lg tabular-nums" data-testid="unit-preview">
+              Đơn giá tạm tính: {{ vnd(preview()) }} <span class="font-normal text-muted">(giá cuối cùng do hệ thống tính khi thêm)</span>
+            </p>
+          }
           <p class="text-body-sm text-muted">Kiểm tra trước khi thêm: món đã thêm vào đơn chưa sửa hay xóa được.</p>
           @if (error()) {
             <vs-error-alert [error]="error()" [overrides]="overrides" />
@@ -114,14 +125,18 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
         </form>
       }
       <ng-container vsDialogActions>
+        @if (problem(); as reason) {
+          <p id="add-item-reason" class="mr-auto self-center text-body-sm text-muted">{{ reason }}</p>
+        }
         <button type="button" class="vs-button vs-button-secondary" (click)="dialog.close()">Hủy</button>
         <button
           id="add-item-submit"
           type="submit"
           form="add-item-form"
           class="vs-button vs-button-primary"
-          [disabled]="!size() || pending()"
+          [disabled]="!size() || !!problem() || pending()"
           [attr.aria-busy]="pending()"
+          [attr.aria-describedby]="problem() ? 'add-item-reason' : null"
         >
           @if (pending()) {
             <span class="vs-spinner" aria-hidden="true"></span>
@@ -146,11 +161,21 @@ export class AddItemDialog {
   protected readonly max = MAX_LINE_QUANTITY
   protected readonly maxNote = MAX_NOTE
   protected readonly overrides = {
-    [Code.FailedPrecondition]: 'Không thêm được: đơn đã thanh toán, món không còn bán tại chi nhánh, hoặc ca đã thay đổi.',
+    [Code.FailedPrecondition]: 'Không thêm được: đơn đã thanh toán, món hoặc tùy chọn đã hết hàng hay không còn bán, hoặc ca đã thay đổi.',
   }
   protected readonly size = signal<string | undefined>(undefined)
   protected readonly quantity = signal(1)
   protected readonly note = signal('')
+  protected readonly chosen = signal<string[]>([])
+  /** Why the line cannot be added yet: a group below its minimum. */
+  protected readonly problem = computed(() => choiceProblem(this.item()?.modifierGroups ?? [], this.chosen()))
+  /** The unit price with the chosen modifiers, once a size is chosen; shown only for an item that has modifiers. */
+  protected readonly preview = computed(() => {
+    const item = this.item()
+    const variant = item?.variants.find((v) => v.variantId === this.size())
+    if (!item || !variant || item.modifierGroups.length === 0) return undefined
+    return previewUnitPrice(variant.priceVnd, item.modifierGroups, this.chosen())
+  })
   protected readonly submitLabel = computed(() => {
     const item = this.item()
     const variant = item?.variants.find((v) => v.variantId === this.size())
@@ -170,6 +195,7 @@ export class AddItemDialog {
         this.size.set(initialSize(item, tapped))
         this.quantity.set(1)
         this.note.set('')
+        this.chosen.set([])
       })
     })
   }
@@ -180,7 +206,8 @@ export class AddItemDialog {
 
   protected submit(): void {
     const variantId = this.size()
-    if (!variantId || this.pending()) return
-    this.added.emit({ variantId, quantity: this.quantity(), note: this.note().trim().slice(0, MAX_NOTE) })
+    if (!variantId || this.problem() || this.pending()) return
+    const note = this.note().trim().slice(0, MAX_NOTE)
+    this.added.emit({ variantId, quantity: this.quantity(), note, modifierIds: this.chosen() })
   }
 }

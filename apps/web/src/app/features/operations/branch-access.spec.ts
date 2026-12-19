@@ -40,6 +40,7 @@ function app(path: string, grants: readonly Grant[], more?: (router: ConnectRout
     // The server lists only the branches the user may read; both are listed here to show the client checks its own.
     router.service(BranchService, {
       listBranches: () => ({ branches: [Q1, Q2] }),
+      listTables: () => ({ tables: [] }),
       getBranchActivity: () => ({ openShift: false, unfinishedOrders: 0 }),
     })
     more?.(router)

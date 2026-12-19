@@ -1,302 +1,182 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
-import { FormsModule } from '@angular/forms'
-import { RouterLink } from '@angular/router'
-import { Code } from '@connectrpc/connect'
-import { LucidePlus, LucideX } from '@lucide/angular'
-import { InventoryService } from '@vietstar/api-client/operations/inventory'
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { ActivatedRoute, RouterLink } from '@angular/router'
+import type { GetMenuResponse } from '@vietstar/api-client/operations/menu'
 import { MenuService } from '@vietstar/api-client/operations/menu'
-import { RecipeService } from '@vietstar/api-client/operations/recipes'
-import { EnteredUnit } from '@vietstar/api-client/operations/values'
+import { type RecipeSubject, RecipeService } from '@vietstar/api-client/operations/recipes'
 import { NzButtonModule } from 'ng-zorro-antd/button'
-import { NzInputModule } from 'ng-zorro-antd/input'
-import { NzMessageService } from 'ng-zorro-antd/message'
-import { NzTableModule } from 'ng-zorro-antd/table'
-import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
-import { P } from '../../../core/identity/permissions'
-import { enteredUnitLabel, enteredUnitsFor, formatQuantity } from '../../../core/operations/values'
+import { hasGlobalPermission, P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
-import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
-import { ErrorAlert } from '../../../shared/ui/alerts'
-import { DateTime, describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
+import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
-import { injectRecipes, resourceQuery } from '../shared/operations-data'
-import { checkDraft, type DraftLine, draftFrom, unitFor } from './recipe-draft'
+import { combineQueries } from '../shared/operations-data'
+import { RecipeBranchPanel } from './recipe-branch-panel'
+import { RecipePublishForm, type SendRecipe } from './recipe-publish-form'
+import { RecipeLines, RecipeVersions } from './recipe-version'
+
+/** What the page says about its subject: a size of an item, or a modifier. */
+interface Target {
+  title: string
+  description: string
+  /** Shown while the subject has no company recipe. */
+  none: string
+}
+
+const VARIANT_TEXT = {
+  description: 'Định lượng cho một ly, theo đơn vị cơ bản của nguyên liệu.',
+  none: 'Cỡ món này chưa bán được tại chi nhánh cho đến khi có công thức.',
+}
+const MODIFIER_TEXT = {
+  description: 'Định lượng trừ thêm mỗi lần tùy chọn được chọn, cộng với công thức của món.',
+  none: 'Chưa có công thức công ty. Tùy chọn vẫn bán được; khi pha chỉ trừ nguyên liệu theo công thức riêng của chi nhánh, nếu có.',
+}
+
+/** The size or the modifier the page is for, looked up in the company menu. */
+function findTarget(menu: GetMenuResponse | undefined, variantId: string | undefined, modifierId: string | undefined): Target | undefined {
+  if (modifierId) {
+    for (const group of menu?.modifierGroups ?? []) {
+      const modifier = group.modifiers.find((m) => m.id === modifierId)
+      if (modifier) return { title: `Công thức tùy chọn: ${group.name} · ${modifier.name}`, ...MODIFIER_TEXT }
+    }
+    return undefined
+  }
+  for (const item of menu?.items ?? []) {
+    const variant = item.variants.find((v) => v.id === variantId)
+    if (variant) return { title: `Công thức: ${[item.name, variant.name].filter(Boolean).join(' · ')}`, ...VARIANT_TEXT }
+  }
+  return undefined
+}
 
 /**
- * One size's recipe: the current version, read-only, and publishing the next one (PublishRecipe). A version never
+ * The company recipe of a size or a modifier: the current version, read-only, publishing the next one (PublishRecipe,
+ * PublishModifierRecipe), every earlier version (GetRecipeHistory) and the recipe at a branch. A version never
  * changes; preparation from then on deducts the new one, and earlier consumption keeps the version it used.
  */
 @Component({
   selector: 'vs-recipe-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FormsModule,
     RouterLink,
-    LucidePlus,
-    LucideX,
     NzButtonModule,
-    NzInputModule,
-    NzTableModule,
-    ErrorAlert,
     DateTime,
-    FormFieldFrame,
     PageHeader,
     Panel,
     QueryState,
     EmptyState,
+    RecipeBranchPanel,
+    RecipeLines,
+    RecipePublishForm,
+    RecipeVersions,
   ],
   template: `
     <vs-query-state [query]="loading">
       <ng-template>
         @if (target(); as t) {
-          <vs-page-header [title]="'Công thức: ' + t.title" description="Định lượng cho một ly, theo đơn vị cơ bản của nguyên liệu." />
+          <vs-page-header [title]="t.title" [description]="t.description">
+            <a vsActions nz-button routerLink="/operations/recipes">Quay lại</a>
+          </vs-page-header>
           <div class="space-y-4">
             <vs-panel [title]="current() ? 'Phiên bản hiện hành ' + current()?.version : 'Chưa có công thức'">
               @if (current(); as recipe) {
                 <p class="px-4 pt-3 text-body-sm text-muted">Ban hành lúc <vs-date-time [value]="recipe.publishedAt" /></p>
-                <nz-table #lines [nzData]="recipe.lines" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="middle">
-                  <caption class="sr-only">
-                    Phiên bản hiện hành
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th>Nguyên liệu</th>
-                      <th class="text-right">Định lượng</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (line of lines.data; track line.ingredientId) {
-                      <tr>
-                        <td>{{ line.ingredientName }}</td>
-                        <td class="text-right tabular-nums">{{ quantity(line.quantity?.milli, line.baseUnit) }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </nz-table>
+                <vs-recipe-lines [recipe]="recipe" caption="Phiên bản hiện hành" />
               } @else {
-                <p class="p-4 text-body-md text-muted">Cỡ món này chưa bán được tại chi nhánh cho đến khi có công thức.</p>
+                <p class="p-4 text-body-md text-muted">{{ t.none }}</p>
               }
             </vs-panel>
 
             @if (canPublish()) {
               <vs-panel
                 title="Ban hành phiên bản mới"
-                description="Áp dụng từ lần pha tiếp theo. Nhập số thập phân bằng dấu phẩy, ví dụ 0,018 kg."
+                description="Áp dụng từ lần pha tiếp theo. Nhập số thập phân bằng dấu phẩy, ví dụ 0,018 kg. Bỏ chọn một hình thức phục vụ để dòng không áp dụng cho hình thức đó."
               >
-                <!-- The ingredient list loads (and fails) here, so the current version above stays readable. -->
-                <vs-query-state [query]="ingredientList">
-                  <ng-template>
-                    <form novalidate (submit)="$event.preventDefault(); publish()">
-                      <!-- Locked while publishing, so an edit cannot be lost when the published version reloads the draft. -->
-                      <fieldset class="space-y-3 p-4" [disabled]="saving()">
-                        @if (publishing.error()) {
-                          <vs-error-alert [error]="publishing.error()" [overrides]="overrides" />
-                        }
-                        @if (shown()['lines']; as linesError) {
-                          <p role="alert" class="text-body-sm text-error">{{ linesError }}</p>
-                        }
-                        @if (ingredients().length === 0) {
-                          <vs-empty-state title="Chưa có nguyên liệu nào" description="Thêm nguyên liệu tại trang Nguyên liệu trước." />
-                        }
-                        @for (line of draft(); track line.key; let i = $index) {
-                          <div class="flex flex-wrap items-start gap-3">
-                            <vs-form-field
-                              class="min-w-56 flex-1"
-                              [label]="'Nguyên liệu ' + (i + 1)"
-                              [for]="'line-ingredient-' + i"
-                              [error]="shown()['ingredient-' + i]"
-                            >
-                              <select
-                                class="vs-native-select w-full"
-                                [id]="'line-ingredient-' + i"
-                                [name]="'line-ingredient-' + i"
-                                [ngModel]="line.ingredientId"
-                                (ngModelChange)="setIngredient(i, $event)"
-                                [attr.aria-invalid]="!!shown()['ingredient-' + i]"
-                                [attr.aria-describedby]="describedBy('line-ingredient-' + i, shown()['ingredient-' + i])"
-                              >
-                                <option value="">Chọn nguyên liệu</option>
-                                @for (ingredient of ingredients(); track ingredient.id) {
-                                  <option [value]="ingredient.id">{{ ingredient.name }}</option>
-                                }
-                              </select>
-                            </vs-form-field>
-                            <vs-form-field
-                              class="w-40"
-                              [label]="'Định lượng ' + (i + 1)"
-                              [for]="'line-quantity-' + i"
-                              [error]="shown()['quantity-' + i]"
-                            >
-                              <input
-                                nz-input
-                                class="text-right tabular-nums"
-                                inputmode="decimal"
-                                autocomplete="off"
-                                [id]="'line-quantity-' + i"
-                                [name]="'line-quantity-' + i"
-                                [ngModel]="line.quantity"
-                                (ngModelChange)="update(i, { quantity: $event })"
-                                [attr.aria-invalid]="!!shown()['quantity-' + i]"
-                                [attr.aria-describedby]="describedBy('line-quantity-' + i, shown()['quantity-' + i])"
-                              />
-                            </vs-form-field>
-                            <vs-form-field class="w-28" [label]="'Đơn vị ' + (i + 1)" [for]="'line-unit-' + i">
-                              <select
-                                class="vs-native-select w-full"
-                                [id]="'line-unit-' + i"
-                                [name]="'line-unit-' + i"
-                                [ngModel]="line.unit"
-                                (ngModelChange)="update(i, { unit: +$event })"
-                              >
-                                @for (unit of unitsOf(line.ingredientId); track unit) {
-                                  <option [value]="unit">{{ unitLabel(unit) }}</option>
-                                }
-                              </select>
-                            </vs-form-field>
-                            @if (draft().length > 1) {
-                              <button
-                                nz-button
-                                nzType="text"
-                                type="button"
-                                class="mt-6"
-                                [attr.aria-label]="'Bỏ dòng ' + (i + 1)"
-                                (click)="remove(i)"
-                              >
-                                <svg lucideX class="size-4" aria-hidden="true"></svg>
-                              </button>
-                            }
-                          </div>
-                        }
-                        <button nz-button type="button" (click)="add()">
-                          <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nguyên liệu
-                        </button>
-                      </fieldset>
-                      <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
-                        <a nz-button routerLink="/operations/recipes">Quay lại</a>
-                        <button nz-button nzType="primary" type="submit" [nzLoading]="saving()">
-                          Ban hành phiên bản {{ (current()?.version ?? 0) + 1 }}
-                        </button>
-                      </div>
-                    </form>
-                  </ng-template>
-                </vs-query-state>
+                <vs-recipe-publish-form
+                  [target]="targetKey()"
+                  [start]="current()"
+                  [send]="send"
+                  [submitLabel]="'Ban hành phiên bản ' + ((current()?.version ?? 0) + 1)"
+                />
               </vs-panel>
+            }
+
+            @if (versions().length > 0) {
+              <vs-panel
+                title="Lịch sử phiên bản"
+                description="Phiên bản đã ban hành không thay đổi. Lần pha đã trừ kho giữ phiên bản đã dùng."
+              >
+                <vs-recipe-versions [versions]="versions()" [effectiveId]="current()?.id" label="Phiên bản của công ty" />
+              </vs-panel>
+            }
+
+            @if (canSeeBranches()) {
+              <vs-recipe-branch-panel
+                [subject]="subject()"
+                [branch]="branch()"
+                [companyRecipe]="!!current()"
+                [mayDiffer]="!!current() || !!modifierId()"
+              />
             }
           </div>
         } @else {
-          <vs-empty-state title="Không tìm thấy cỡ món" description="Cỡ món này không có trong thực đơn." />
+          <vs-empty-state
+            [title]="modifierId() ? 'Không tìm thấy tùy chọn' : 'Không tìm thấy cỡ món'"
+            description="Không có trong thực đơn của công ty."
+          />
         }
       </ng-template>
     </vs-query-state>
   `,
 })
 export class RecipeEditorPage {
-  private readonly queryClient = inject(QueryClient)
   private readonly currentUser = inject(CurrentUser)
-  private readonly notify = inject(NzMessageService)
-  private readonly idempotency = new IdempotencyKey()
-  private nextKey = 0
-  readonly variantId = input.required<string>()
+  /**
+   * The route's parameters, not bound inputs: input binding also binds query parameters, so `?modifierId=` on a size's
+   * address would switch the page to a modifier.
+   */
+  private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true })
+  /** The size, at `operations/recipes/:variantId`. */
+  protected readonly variantId = computed(() => this.params().get('variantId') ?? undefined)
+  /** The modifier, at `operations/recipes/modifiers/:modifierId`. */
+  protected readonly modifierId = computed(() => this.params().get('modifierId') ?? undefined)
+  /** The `branch` query parameter: the branch whose recipe is shown below. */
+  readonly branch = input<string>()
 
-  protected readonly describedBy = describedBy
-  protected readonly quantity = formatQuantity
-  protected readonly unitLabel = enteredUnitLabel
-  protected readonly overrides = {
-    [Code.InvalidArgument]: 'Nguyên liệu không còn dùng hoặc định lượng không hợp lệ. Vui lòng kiểm tra lại.',
-  }
-  protected readonly canPublish = computed(() => this.currentUser.can(P.recipesManage) && this.currentUser.can(P.ingredientsRead))
-  private readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
-  // Only the publishing form needs the ingredient list; the current version carries its own names.
-  protected readonly ingredientList = injectQuery(() =>
-    this.canPublish() ? { method: InventoryService.method.listIngredients, input: {} } : null,
-  )
-  private readonly recipes = injectRecipes(computed(() => [this.variantId()]))
-  protected readonly publishing = injectMutation(RecipeService.method.publishRecipe)
-
-  private readonly recipeState = resourceQuery(this.recipes)
-  protected readonly loading = {
-    isPending: computed(() => this.menu.isPending() || this.recipeState.isPending()),
-    isError: computed(() => this.menu.isError() || this.recipeState.isError()),
-    error: computed(() => this.menu.error() ?? this.recipeState.error()),
-    refetch: () => {
-      this.menu.refetch()
-      this.recipeState.refetch()
-    },
-  }
-
-  protected readonly target = computed(() => {
-    for (const item of this.menu.data()?.items ?? []) {
-      const variant = item.variants.find((v) => v.id === this.variantId())
-      if (variant) return { title: variant.name ? `${item.name} · ${variant.name}` : item.name }
-    }
-    return undefined
+  protected readonly subject = computed((): RecipeSubject['subject'] => {
+    const modifierId = this.modifierId()
+    return modifierId ? { case: 'modifierId', value: modifierId } : { case: 'variantId', value: this.variantId() ?? '' }
   })
-  protected readonly current = computed(() => (this.recipes.hasValue() ? this.recipes.value().get(this.variantId()) : undefined))
-  protected readonly ingredients = computed(() =>
-    (this.ingredientList.data()?.ingredients ?? []).filter((i) => i.active).toSorted((a, b) => a.name.localeCompare(b.name, 'vi')),
+  protected readonly targetKey = computed(() => `${this.subject().case}:${this.subject().value}`)
+  /** Company recipes are published at Global (`operations.recipes.manage` held at a branch is for its own recipes). */
+  protected readonly canPublish = computed(
+    () => hasGlobalPermission(this.currentUser.permissions(), P.recipesManage) && this.currentUser.can(P.ingredientsRead),
   )
-  private readonly byId = computed(() => new Map(this.ingredients().map((ingredient) => [ingredient.id, ingredient])))
+  protected readonly canSeeBranches = computed(() => this.currentUser.can(P.branchesRead))
 
-  protected readonly draft = signal<DraftLine[]>([])
-  protected readonly saving = signal(false)
-  private readonly submitted = signal(false)
-  private readonly checked = computed(() => checkDraft(this.draft(), this.byId()))
-  protected readonly shown = computed(() => (this.submitted() ? this.checked().errors : {}))
+  private readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
+  protected readonly target = computed(() => findTarget(this.menu.data(), this.variantId(), this.modifierId()))
+  /** Read once the menu has the size or modifier: an address naming neither is not sent to the server. */
+  private readonly history = injectQuery(() =>
+    this.target() ? { method: RecipeService.method.getRecipeHistory, input: { subject: { subject: this.subject() } } } : null,
+  )
+  private readonly publishVariant = injectMutation(RecipeService.method.publishRecipe)
+  private readonly publishModifier = injectMutation(RecipeService.method.publishModifierRecipe)
+  protected readonly loading = combineQueries(this.menu, this.history)
 
-  constructor() {
-    // Start the draft from the current version once it is known (and again after publishing one).
-    effect(() => {
-      const recipe = this.current()
-      if (!this.recipes.hasValue()) return
-      untracked(() => {
-        this.draft.set(draftFrom(recipe, () => this.nextKey++))
-        this.submitted.set(false)
-      })
-    })
-  }
+  /** The version in force: `null` without one, `undefined` until the history has loaded. */
+  protected readonly current = computed(() => {
+    const history = this.history.data()
+    return history ? (history.effective ?? null) : undefined
+  })
+  protected readonly versions = computed(() => this.history.data()?.versions ?? [])
 
-  protected unitsOf(ingredientId: string): EnteredUnit[] {
-    const ingredient = this.byId().get(ingredientId)
-    return ingredient ? enteredUnitsFor(ingredient.baseUnit) : []
-  }
-
-  protected setIngredient(index: number, ingredientId: string): void {
-    this.draft.update((lines) =>
-      lines.map((line, i) => (i === index ? { ...line, ingredientId, unit: unitFor(this.byId().get(ingredientId), line.unit) } : line)),
-    )
-  }
-
-  protected update(index: number, change: Partial<DraftLine>): void {
-    this.draft.update((lines) => lines.map((line, i) => (i === index ? { ...line, ...change } : line)))
-  }
-
-  protected add(): void {
-    this.draft.update((lines) => [...lines, { key: this.nextKey++, ingredientId: '', quantity: '', unit: EnteredUnit.UNSPECIFIED }])
-  }
-
-  protected remove(index: number): void {
-    this.draft.update((lines) => lines.filter((_, i) => i !== index))
-  }
-
-  protected async publish(): Promise<void> {
-    this.submitted.set(true)
-    const { errors, lines } = this.checked()
-    if (Object.keys(errors).length > 0 || this.saving()) return
-    const input = { variantId: this.variantId(), lines }
-    this.saving.set(true)
-    try {
-      const response = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) =>
-        this.publishing.mutate({ ...input, idempotencyKey }),
-      )
-      this.queryClient.invalidate(RecipeService, MenuService)
-      this.notify.success(`Đã ban hành phiên bản ${response.recipe?.version ?? ''}.`)
-    } catch {
-      // The error alert shows the server's answer.
-    } finally {
-      this.saving.set(false)
-    }
+  protected readonly send: SendRecipe = async (lines, idempotencyKey) => {
+    const modifierId = this.modifierId()
+    const response = modifierId
+      ? await this.publishModifier.mutate({ modifierId, lines, idempotencyKey })
+      : await this.publishVariant.mutate({ variantId: this.variantId() ?? '', lines, idempotencyKey })
+    return response.recipe
   }
 }

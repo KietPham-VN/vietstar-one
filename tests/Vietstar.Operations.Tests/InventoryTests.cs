@@ -15,7 +15,7 @@ public sealed class InventoryTests
         await using var h = await OperationsHost.StartAsync();
         var beans = await h.SendAsync<IngredientView>(new CreateIngredient("Cà phê hạt", BaseUnit.Gram));
         Assert.Equal(BaseUnit.Gram, beans.BaseUnit);
-        Assert.Equal(beans, Assert.Single(await h.SendAsync<IReadOnlyList<IngredientView>>(new ListIngredients())));
+        Assert.Equal(beans, Assert.Single((await h.SendAsync<Page<IngredientView>>(new ListIngredients())).Rows));
         Assert.Equal(ErrorCode.Conflict, await h.FailureAsync<IngredientView>(new CreateIngredient("Cà phê hạt", BaseUnit.Millilitre)));
     }
 

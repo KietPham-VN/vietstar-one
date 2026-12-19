@@ -185,3 +185,15 @@ export function checkboxNamed(root: ParentNode, name: string | RegExp): HTMLInpu
   if (!input) throw new Error(`checkbox ${String(name)} has no input`)
   return input
 }
+
+/** How long a test waits, without settling the application, for a change made while an answer is held. */
+export const HELD_WAIT = { timeout: 3_000, interval: 20 }
+
+/** A promise a fake backend awaits to hold its answer, and the function that lets it through. */
+export function gate(): { promise: Promise<void>; open: () => void } {
+  const held: { release?: () => void } = {}
+  const promise = new Promise<void>((resolve) => {
+    held.release = resolve
+  })
+  return { promise, open: () => held.release?.() }
+}

@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core'
+import type { Code } from '@connectrpc/connect'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { ErrorAlert } from './alerts'
 
@@ -36,7 +37,7 @@ let nextId = 0
           <p [id]="descriptionId" class="text-body-md text-muted">{{ description() }}</p>
           <ng-content />
           @if (error() !== undefined && error() !== null) {
-            <vs-error-alert class="mt-3" [error]="error()" />
+            <vs-error-alert class="mt-3" [error]="error()" [overrides]="overrides()" />
           }
         </div>
         <div class="flex justify-end gap-2 border-t border-border px-5 py-3">
@@ -69,6 +70,8 @@ export class ConfirmDialog {
   readonly destructive = input(false)
   readonly pending = input(false)
   readonly error = input<unknown>()
+  /** Messages for error codes the command gives a meaning to, as on `vs-error-alert`. */
+  readonly overrides = input<Partial<Record<Code, string>>>({})
   readonly confirm = output()
   readonly closed = output()
 

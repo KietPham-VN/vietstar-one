@@ -39,6 +39,11 @@ internal sealed class CreateMenuCategoryHandler(DatabaseSession session, AuditLo
     {
         var db = session.Db<OperationsDbContext>();
         var last = await db.Set<CategoryRow>().MaxAsync(x => (int?)x.Position, cancellationToken).ConfigureAwait(false);
+        // A new category goes last; past the last position it could not be changed afterwards (UpdateMenuCategory).
+        if (last >= UpdateMenuCategoryValidator.MaxPosition)
+        {
+            throw new VietstarException(ErrorCode.FailedPrecondition, "the last category position is taken; move a category first");
+        }
         var row = new CategoryRow
         {
             Id = UuidV7.New(),

@@ -23,10 +23,10 @@ public sealed class InventoryGrpcService(CallerAuthenticator auth, ISender sende
     public override async Task<V1.ListIngredientsResponse> ListIngredients(V1.ListIngredientsRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required);
-        var ingredients = await sender.Send(new ListIngredients(), context.CancellationToken);
+        var page = await sender.Send(new ListIngredients(Conversions.PageSize(request.PageSize), request.PageToken), context.CancellationToken);
         OperationsGrpcExtensions.NoStore(context);
-        var response = new V1.ListIngredientsResponse();
-        response.Ingredients.AddRange(ingredients.Select(Ingredient));
+        var response = new V1.ListIngredientsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.Ingredients.AddRange(page.Rows.Select(Ingredient));
         return response;
     }
 

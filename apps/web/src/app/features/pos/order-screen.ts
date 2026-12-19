@@ -30,6 +30,7 @@ import { type AddItem, AddItemDialog } from './add-item-dialog'
 import { CashDialog } from './cash-dialog'
 import { OrderPanel } from './order-panel'
 import { PosSession } from './pos-session'
+import { PosTag } from './pos-tags'
 
 /** Items whose name contains every word typed, ignoring case and Vietnamese diacritics. */
 export function matches(name: string, search: string): boolean {
@@ -64,7 +65,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
 @Component({
   selector: 'vs-order-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucideSearch, QueryState, EmptyState, AddItemDialog, CashDialog, OrderPanel],
+  imports: [FormsModule, LucideSearch, QueryState, EmptyState, AddItemDialog, CashDialog, OrderPanel, PosTag],
   host: { class: 'flex min-h-0 flex-1', '(document:keydown)': 'shortcut($event)' },
   template: `
     <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-pos-gap p-4" [class.pb-44]="!wide()" aria-label="Thực đơn">
@@ -123,20 +124,32 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
                 @if (item.variants.length === 1) {
                   <button
                     type="button"
-                    class="flex flex-1 flex-col justify-between rounded-md border border-border bg-surface p-3 text-left hover:border-border-strong active:bg-surface-subtle"
+                    class="flex flex-1 flex-col justify-between rounded-md border border-border bg-surface p-3 text-left enabled:hover:border-border-strong enabled:active:bg-surface-subtle disabled:opacity-45"
+                    [disabled]="item.soldOut"
                     (click)="choose(item, item.variants[0]?.variantId)"
                   >
                     <span class="text-label-lg">{{ item.name }}{{ item.variants[0]?.name ? ' · ' + item.variants[0]?.name : '' }}</span>
-                    <span class="text-muted tabular-nums">{{ vnd(item.variants[0]?.priceVnd) }}</span>
+                    <span class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-muted tabular-nums">{{ vnd(item.variants[0]?.priceVnd) }}</span>
+                      @if (item.soldOut) {
+                        <vs-pos-tag text="Hết hàng" tone="warning" icon="alert" />
+                      }
+                    </span>
                   </button>
                 } @else {
                   <div class="flex flex-1 flex-col justify-between gap-2 rounded-md border border-border bg-surface p-3">
-                    <span class="text-label-lg">{{ item.name }}</span>
+                    <span class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-label-lg">{{ item.name }}</span>
+                      @if (item.soldOut) {
+                        <vs-pos-tag text="Hết hàng" tone="warning" icon="alert" />
+                      }
+                    </span>
                     <div class="flex flex-wrap gap-pos-gap">
                       @for (variant of item.variants; track variant.variantId) {
                         <button
                           type="button"
                           class="vs-button vs-button-secondary vs-button-sm min-w-[5.5rem] px-3 tabular-nums"
+                          [disabled]="item.soldOut"
                           [attr.aria-label]="item.name + ' cỡ ' + variant.name + ', ' + vnd(variant.priceVnd) + ' đồng'"
                           (click)="choose(item, variant.variantId)"
                         >
@@ -278,6 +291,8 @@ export class OrderScreen {
   }
 
   protected choose(item: BranchMenuItem, variantId?: string): void {
+    // Sold out at the branch: shown, but the server would refuse the line.
+    if (item.soldOut) return
     // A paid order takes no more lines: the next item starts a new order.
     if (this.order()?.paymentStatus === PaymentStatus.PAID) this.startNew()
     else if (this.orderId() && !this.order()) return
@@ -291,7 +306,9 @@ export class OrderScreen {
     this.addError.set(undefined)
     try {
       const orderId = this.orderId() ?? (await this.newOrder())
-      const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note }
+      // In one order whatever the order of the taps, so a retry of the same choice keeps its idempotency key.
+      const modifierIds = item.modifierIds.toSorted((a, b) => a.localeCompare(b))
+      const input = { orderId, variantId: item.variantId, quantity: item.quantity, note: item.note, modifierIds }
       const response = await this.lineKey.run(fingerprintOf(input), (idempotencyKey) => this.addLine.mutate({ ...input, idempotencyKey }))
       this.remember(response.order)
       this.session.report(undefined)

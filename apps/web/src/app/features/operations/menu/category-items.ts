@@ -1,0 +1,74 @@
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core'
+import { RouterLink } from '@angular/router'
+import { MenuService } from '@vietstar/api-client/operations/menu'
+import { NzTableModule } from 'ng-zorro-antd/table'
+import { formatVnd } from '../../../core/operations/values'
+import { injectCursorPages } from '../../../core/query/query'
+import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { QueryState } from '../../../shared/ui/query-state'
+import { EmptyState } from '../../../shared/ui/states'
+import { MenuStatus } from './status-toggle'
+
+/**
+ * The items of one category (ListMenuItems), by name, a page at a time with the cursor footer: one row per size with
+ * its default price, and the status of the item and of a stopped size.
+ */
+@Component({
+  selector: 'vs-category-items',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, NzTableModule, CursorFooter, QueryState, EmptyState, MenuStatus],
+  template: `
+    <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 4, rows: 3 }">
+      <ng-template>
+        <nz-table #table [nzData]="items()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItems" nzSize="middle">
+          <caption class="sr-only">
+            {{ categoryName() }}
+          </caption>
+          <thead>
+            <tr>
+              <th>Món</th>
+              <th>Cỡ</th>
+              <th class="text-right">Giá mặc định (VND)</th>
+              <th>Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of table.data; track item.id) {
+              @for (variant of item.variants; track variant.id; let first = $first) {
+                <tr>
+                  <td class="text-label-lg">
+                    @if (first) {
+                      <a class="text-primary hover:underline" [routerLink]="['/operations/menu/items', item.id]">{{ item.name }}</a>
+                    }
+                  </td>
+                  <td>{{ variant.name || 'Một cỡ' }}</td>
+                  <td class="text-right tabular-nums">{{ vnd(variant.priceVnd) }}</td>
+                  <td>
+                    @if (first || !variant.active) {
+                      <vs-menu-status [active]="item.active && variant.active" />
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </nz-table>
+        <ng-template #noItems><vs-empty-state title="Danh mục chưa có món" /></ng-template>
+        <vs-cursor-footer [pages]="pages" [rowCount]="items().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
+      </ng-template>
+    </vs-query-state>
+  `,
+})
+export class CategoryItems {
+  readonly categoryId = input.required<string>()
+  /** The table's caption. */
+  readonly categoryName = input.required<string>()
+  protected readonly vnd = formatVnd
+  protected readonly pageSize = signal(25)
+  protected readonly pages = injectCursorPages(() => ({
+    method: MenuService.method.listMenuItems,
+    input: (pageToken) => ({ categoryId: this.categoryId(), pageSize: this.pageSize(), pageToken }),
+    nextPageToken: (page) => page.nextPageToken,
+  }))
+  protected readonly items = computed(() => this.pages.page()?.items ?? [])
+}

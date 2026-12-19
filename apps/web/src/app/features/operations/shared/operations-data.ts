@@ -104,32 +104,64 @@ export class BranchChoicePanel {
 /** The current recipe of each size (GetRecipe), `null` for a size without one. */
 export type RecipeMap = ReadonlyMap<string, Recipe | null>
 
-/**
- * The current recipe of every size in `variantIds`, loaded together. A size without a recipe answers NotFound, which
- * is `null` here; any other failure is the resource's error. Publishing a recipe (invalidating RecipeService) loads
- * them again.
- */
-export function injectRecipes(variantIds: Signal<readonly string[]>, injector: Injector = inject(Injector)) {
+type RecipeClient = ReturnType<typeof createClient<typeof RecipeService>>
+
+/** The recipe of every id in `ids`, loaded together by `load`; publishing a recipe (invalidating RecipeService) loads them again. */
+function injectRecipeMap(
+  ids: Signal<readonly string[]>,
+  injector: Injector,
+  load: (client: RecipeClient, id: string, signal: AbortSignal) => Promise<Recipe | null>,
+) {
   const client = createClient(RecipeService, injector.get(API_TRANSPORT))
   const queries = injector.get(QueryClient)
   return resource({
-    params: () => ({ ids: variantIds(), revision: queries.revision(RecipeService), generation: queries.generation() }),
-    loader: async ({ params, abortSignal }) => {
+    params: () => ({ ids: ids(), revision: queries.revision(RecipeService), generation: queries.generation() }),
+    loader: async ({ params, abortSignal }): Promise<RecipeMap> => {
       const entries = await Promise.all(
-        params.ids.map(async (id): Promise<[string, Recipe | null]> => {
-          try {
-            const response = await queries.load((signal) => client.getRecipe({ variantId: id }, { signal }), abortSignal)
-            return [id, response.recipe ?? null]
-          } catch (error) {
-            if (connectCode(error) === Code.NotFound) return [id, null]
-            throw error
-          }
-        }),
+        params.ids.map(async (id): Promise<[string, Recipe | null]> => [
+          id,
+          await queries.load((signal) => load(client, id, signal), abortSignal),
+        ]),
       )
       return new Map(entries)
     },
     injector,
   })
+}
+
+/**
+ * The current company recipe of every size in `variantIds`. A size without a recipe answers NotFound, which is `null`
+ * here; any other failure is the resource's error.
+ */
+export function injectRecipes(variantIds: Signal<readonly string[]>, injector: Injector = inject(Injector)) {
+  return injectRecipeMap(variantIds, injector, async (client, variantId, signal) => {
+    try {
+      return (await client.getRecipe({ variantId }, { signal })).recipe ?? null
+    } catch (error) {
+      if (connectCode(error) === Code.NotFound) return null
+      throw error
+    }
+  })
+}
+
+/** The current company recipe of every modifier in `modifierIds` (GetRecipeHistory), `null` for one without a recipe. */
+export function injectModifierRecipes(modifierIds: Signal<readonly string[]>, injector: Injector = inject(Injector)) {
+  return injectRecipeMap(modifierIds, injector, async (client, value, signal) => {
+    const history = await client.getRecipeHistory({ subject: { subject: { case: 'modifierId', value } } }, { signal })
+    return history.effective ?? null
+  })
+}
+
+/** Several queries as one loading and error state: pending or failed while any one is. */
+export function combineQueries(...queries: readonly QueryLike[]): QueryLike {
+  return {
+    isPending: computed(() => queries.some((query) => query.isPending())),
+    isError: computed(() => queries.some((query) => query.isError())),
+    error: computed(() => queries.find((query) => query.isError())?.error()),
+    refetch: () => {
+      for (const query of queries) query.refetch()
+    },
+  }
 }
 
 /** A resource as the loading and error states read a query (`vs-query-state`). */

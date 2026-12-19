@@ -136,7 +136,7 @@ internal sealed class UpdateMenuItemHandler(DatabaseSession session, AuditLog au
             var existing = change.Id is { } id ? variants.Single(v => v.Id == id) : null;
             entries.AddRange(existing is null ? [Add(db, item.Id, change, ++position)] : Change(existing, change));
         }
-        await MenuRecords.SaveRenamedAsync(db, variants, SaveAsync, cancellationToken).ConfigureAwait(false);
+        await Renames.SaveRenamedAsync(db, variants, SaveAsync, cancellationToken).ConfigureAwait(false);
         foreach (var entry in entries)
         {
             await audit.AppendAsync(entry, cancellationToken).ConfigureAwait(false);

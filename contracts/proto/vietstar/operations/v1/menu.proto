@@ -125,6 +125,26 @@ message BranchMenuSettings {
   repeated string sold_out_modifier_ids = 4;
 }
 
+// An item listed at a branch with the branch's values, for its menu settings list (PBD-01).
+message BranchMenuListing {
+  string item_id = 1;
+  string name = 2;
+  string category_name = 3;
+  // False once the company stopped selling the item.
+  bool active = 4;
+  bool sold_out = 5;
+  repeated BranchMenuListingSize sizes = 6;
+}
+
+message BranchMenuListingSize {
+  string variant_id = 1;
+  string name = 2;
+  bool active = 3;
+  int64 default_price_vnd = 4;
+  // The branch's own price; absent while the default applies.
+  optional int64 branch_price_vnd = 5;
+}
+
 message BranchListing {
   string item_id = 1;
   bool sold_out = 2;
@@ -142,7 +162,12 @@ message BranchPrice {
 service MenuService {
   rpc CreateMenuCategory(CreateMenuCategoryRequest) returns (CreateMenuCategoryResponse);
   rpc CreateMenuItem(CreateMenuItemRequest) returns (CreateMenuItemResponse);
+  // The whole company menu, for the pickers and screens that need all of it.
   rpc GetMenu(GetMenuRequest) returns (GetMenuResponse);
+  // The company's items by name, a page at a time (keyset).
+  rpc ListMenuItems(ListMenuItemsRequest) returns (ListMenuItemsResponse);
+  // The company's modifier groups by name with their modifiers, a page of groups at a time.
+  rpc ListModifierGroups(ListModifierGroupsRequest) returns (ListModifierGroupsResponse);
   // Lists an item at a branch at its default prices; refused while a size has no recipe.
   rpc ListBranchMenuItem(ListBranchMenuItemRequest) returns (ListBranchMenuItemResponse);
   rpc GetBranchMenu(GetBranchMenuRequest) returns (GetBranchMenuResponse);
@@ -163,6 +188,12 @@ service MenuService {
   rpc UnlistBranchMenuItem(UnlistBranchMenuItemRequest) returns (UnlistBranchMenuItemResponse);
   // Needs operations.menu.read at the branch.
   rpc GetBranchMenuSettings(GetBranchMenuSettingsRequest) returns (GetBranchMenuSettingsResponse);
+  // The items listed at the branch by name with its prices and sold-out marks, a page at a time. Needs
+  // operations.menu.read at the branch.
+  rpc ListBranchMenuItems(ListBranchMenuItemsRequest) returns (ListBranchMenuItemsResponse);
+  // The active modifier groups offered with the items listed at the branch, by name, with their active modifiers and
+  // the branch's sold-out marks, a page of groups at a time. Needs operations.menu.read at the branch.
+  rpc ListBranchModifierGroups(ListBranchModifierGroupsRequest) returns (ListBranchModifierGroupsResponse);
 }
 
 message CreateMenuCategoryRequest {
@@ -191,6 +222,34 @@ message GetMenuResponse {
   repeated MenuCategory categories = 1;
   repeated MenuItem items = 2;
   repeated ModifierGroup modifier_groups = 3;
+}
+
+// Page sizes are 1 to 200, 50 when unset; a page_token is the next_page_token of the page before, with the same
+// filters (INVALID_ARGUMENT otherwise). An empty next_page_token means the last page.
+message ListMenuItemsRequest {
+  // Only this category's items; empty for every category.
+  string category_id = 1;
+  // Only the items on sale.
+  bool active_only = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListMenuItemsResponse {
+  repeated MenuItem items = 1;
+  string next_page_token = 2;
+}
+
+message ListModifierGroupsRequest {
+  // Only the groups on sale; their modifiers are all included.
+  bool active_only = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListModifierGroupsResponse {
+  repeated ModifierGroup modifier_groups = 1;
+  string next_page_token = 2;
 }
 
 message ListBranchMenuItemRequest {
@@ -355,4 +414,26 @@ message GetBranchMenuSettingsRequest {
 
 message GetBranchMenuSettingsResponse {
   BranchMenuSettings settings = 1;
+}
+
+message ListBranchMenuItemsRequest {
+  string branch_id = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListBranchMenuItemsResponse {
+  repeated BranchMenuListing items = 1;
+  string next_page_token = 2;
+}
+
+message ListBranchModifierGroupsRequest {
+  string branch_id = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListBranchModifierGroupsResponse {
+  repeated BranchMenuModifierGroup modifier_groups = 1;
+  string next_page_token = 2;
 }

@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { test as base, type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page } from '@playwright/test'
+import {
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  expect,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 
 export { expect }
 
@@ -226,4 +234,34 @@ export async function createActivatedUser(adminPage: Page, browser: Browser, pre
     await context.close()
   }
   return { id, username, email, password }
+}
+
+/**
+ * Pages a list (by name, a page at a time; the stack holds earlier runs) forward with the cursor footer in `scope`
+ * until `row` is shown. A list that reloads after a change may still show its old pages, whose last "Sau" is disabled:
+ * reaching the end without the row starts again from the page then shown (a reload goes back to page 1), until the
+ * time runs out.
+ */
+export async function pageTo(scope: Page | Locator, row: Locator): Promise<void> {
+  const footer = scope.getByRole('navigation', { name: 'Phân trang' })
+  const shown = footer.getByText(/^Trang \d+$/)
+  const next = footer.getByRole('button', { name: 'Sau' })
+  // toPass does not cancel its callback at the deadline: the loop stops at its next step once toPass has settled.
+  let settled = false
+  await expect(async () => {
+    for (;;) {
+      if (settled) throw new Error('pageTo stopped after its deadline')
+      await expect(shown).toBeVisible()
+      if ((await row.count()) > 0) return
+      if (await next.isDisabled()) throw new Error('the row is on none of the pages shown yet')
+      const before = await shown.textContent()
+      await next.click()
+      await expect(shown).not.toHaveText(before ?? '')
+    }
+  })
+    .toPass({ timeout: 30_000 })
+    .finally(() => {
+      settled = true
+    })
+  await expect(row).toBeVisible()
 }

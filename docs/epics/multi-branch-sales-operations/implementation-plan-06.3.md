@@ -175,42 +175,43 @@ requires.
 
 ## 13. Acceptance traceability
 
-Tests in `tests/Vietstar.Operations.Tests` run on PostgreSQL; the transport tests call the real gRPC-Web listener. The
-web and E2E column is filled by the frontend pull request.
+Tests in `tests/Vietstar.Operations.Tests` run on PostgreSQL; the transport tests call the real gRPC-Web listener. Web
+specs are in `apps/web/src/app/features` (named without `.spec.ts`); the E2E specs in `apps/web/e2e` run with axe
+(WCAG 2.1 AA) on the candidate stack, as do the 06.1 and 06.2 specs.
 
 | Criterion | PostgreSQL and transport tests | Web and E2E |
 | --- | --- | --- |
-| AC-US-POS-007-01, 007-02, 007-04 | 06.1 `MenuTests`; editing: `MenuEditingTests.Editing_from_an_old_version_or_dropping_a_size_is_refused` | |
-| AC-US-POS-007-03 | `MenuEditingTests.A_deactivated_item_is_not_sold_and_past_lines_keep_it` | |
-| AC-US-POS-007-05 | No request deletes a menu item, size, modifier or group (contract); `MenuEditingTests.Editing_from_an_old_version_or_dropping_a_size_is_refused` | |
-| AC-US-POS-007-06 | The catalog suites (`Vietstar.Catalog.Tests`) run unchanged | |
-| AC-US-POS-007-07, 068-03 | `MenuEditingTests.A_default_price_change_is_audited_before_and_after` | |
-| AC-US-POS-008-01 | `ModifierTests.An_attached_group_is_offered_and_a_line_with_modifiers_is_priced_and_stored`, `TransportTests.Menu_branch_values_and_tables_over_the_wire` | |
-| AC-US-POS-008-02, 008-03 | `ModifierTests.Group_limits_are_enforced` | |
-| AC-US-POS-008-04 | `ModifierTests.A_deactivated_modifier_is_not_offered_and_past_lines_keep_it` | |
-| AC-US-POS-009-01, 009-07 | 06.1 `MenuTests` | |
-| AC-US-POS-009-02 | `BranchMenuTests.A_branch_price_applies_at_its_branch_only` | |
-| AC-US-POS-009-03, 009-04 (scenario 19) | `BranchMenuTests.A_price_change_leaves_open_lines_and_past_orders_unchanged` | |
-| AC-US-POS-009-05 | `BranchMenuTests.A_sold_out_item_is_shown_disabled_and_refused_until_the_mark_is_removed` | |
-| AC-US-POS-009-06 | `BranchMenuTests.A_manager_of_one_branch_cannot_set_another_branch_s_values`, `AuthorizationTests` | |
-| AC-US-POS-010-01, 010-04 | 06.1 `MenuTests`; sold-out and modifiers: `BranchMenuTests`, `ModifierTests` | |
-| AC-US-POS-010-03 | `BranchMenuTests.An_item_removed_from_the_list_is_refused_from_a_stale_screen` | |
-| AC-US-POS-038-01, 038-02 | `TableTests.A_table_belongs_to_its_branch_with_a_code_unique_there`, `TableTests.Tables_are_managed_at_their_own_branch_only` | |
-| AC-US-POS-038-03, 038-04 | Deactivation and reactivation: `TableTests.A_table_is_renamed_deactivated_and_reactivated_never_deleted`; the open-order check and past orders with 06.5 (section 12) | |
-| AC-US-POS-011-01, 011-02 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited`, `TransportTests.Ingredients_and_recipes_over_the_wire`; output of a production recipe with 06.4 (section 12) | |
-| AC-US-POS-011-03 | `IngredientLifecycleTests.The_base_unit_is_locked_once_the_ingredient_is_used` | |
-| AC-US-POS-011-04, 011-05 | `IngredientLifecycleTests.Deactivation_is_refused_while_a_current_recipe_uses_the_ingredient`; the screen reads the blocking recipes with `GetIngredientUse`: `TransportTests.Ingredients_and_recipes_over_the_wire` | |
-| AC-US-POS-011-06 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited` | |
-| AC-US-POS-012-01, 012-03, 012-05 | `PackUnitTests.Standard_units_convert_exactly`; 06.1 `InventoryTests` | |
-| AC-US-POS-012-02, 012-04 | `PackUnitTests.A_receipt_in_a_pack_unit_adds_its_base_quantity_and_keeps_the_factor`, `TransportTests.Ingredients_and_recipes_over_the_wire` | |
-| AC-US-POS-012-06 | `PackUnitTests.Invalid_pack_units_and_pack_receipts_are_refused`; 06.1 `InventoryTests.Invalid_receipts_are_refused` | |
-| AC-US-POS-013-01, 013-02, 013-03 | `RecipeScopeTests.A_line_applies_to_its_service_modes_only` (takeaway orders; dine-in and delivery orders with 06.5, section 12) | |
-| AC-US-POS-013-04, 013-05 | 06.1 `RecipeTests.Invalid_recipe_lines_are_refused` | |
-| AC-US-POS-013-06 | `RecipeScopeTests.Overlapping_or_empty_service_modes_are_refused` | |
-| AC-US-POS-014-01, 014-02, 014-03 | `RecipeScopeTests.Modifier_recipes_are_deducted_per_unit_besides_the_drink` | |
-| AC-US-POS-015-01, 015-02 | `RecipeScopeTests.A_branch_recipe_applies_at_its_branch_until_withdrawn`, `RecipeScopeTests.A_branch_recipe_needs_the_company_recipe_of_its_variant` | |
-| AC-US-POS-015-03 | `RecipeScopeTests.Branch_recipes_are_managed_at_their_branch_only`, `AuthorizationTests` | |
-| AC-US-POS-016-01, 016-02, 016-03 (scenario 20) | `RecipeHistoryTests.A_new_version_leaves_earlier_consumption_unchanged` | |
-| AC-US-POS-016-04 | No request changes a published version's lines (contract); `RecipeHistoryTests.A_new_version_leaves_earlier_consumption_unchanged` | |
-| AC-US-POS-016-05 | `RecipeHistoryTests.Each_version_is_audited_with_its_subject_scope_and_versions` | |
-| Every new command (roadmap section 13) | One authorizer and scope: `AuthorizationTests` (registered, refused without the permission, outside the branch, to anonymous callers and services); replay: `MenuReplayTests` (including the ingredient and recipe commands and the canonical forms of requests without the new inputs) | |
+| AC-US-POS-007-01, 007-02, 007-04 | 06.1 `MenuTests`; editing: `MenuEditingTests.Editing_from_an_old_version_or_dropping_a_size_is_refused` | `menu-item-edit-page`, `menu-item-create-page`; `operations-menu` (E2E) |
+| AC-US-POS-007-03 | `MenuEditingTests.A_deactivated_item_is_not_sold_and_past_lines_keep_it` | `menu-item-edit-page`, `menu-page`; `operations-menu` (E2E) (a category stopped and resumed) |
+| AC-US-POS-007-05 | No request deletes a menu item, size, modifier or group (contract); `MenuEditingTests.Editing_from_an_old_version_or_dropping_a_size_is_refused` | `menu-page`, `menu-item-edit-page`: deactivation only, no delete action |
+| AC-US-POS-007-06 | The catalog suites (`Vietstar.Catalog.Tests`) run unchanged | The catalog specs run unchanged |
+| AC-US-POS-007-07, 068-03 | `MenuEditingTests.A_default_price_change_is_audited_before_and_after` | `menu-item-edit-page`; `operations-menu` (E2E) (a size price changed) |
+| AC-US-POS-008-01 | `ModifierTests.An_attached_group_is_offered_and_a_line_with_modifiers_is_priced_and_stored`, `TransportTests.Menu_branch_values_and_tables_over_the_wire` | `modifier-group-page`, `order-screen`; `operations-menu` (E2E) (a topping sold on the POS) |
+| AC-US-POS-008-02, 008-03 | `ModifierTests.Group_limits_are_enforced` | `modifier-group-page`, `pos-logic`; `operations-menu` (E2E) |
+| AC-US-POS-008-04 | `ModifierTests.A_deactivated_modifier_is_not_offered_and_past_lines_keep_it` | `modifier-group-page` |
+| AC-US-POS-009-01, 009-07 | 06.1 `MenuTests` | 06.1 `operations-sales` (E2E) |
+| AC-US-POS-009-02 | `BranchMenuTests.A_branch_price_applies_at_its_branch_only` | `branch-menu-page`; `operations-menu` (E2E) (a branch price set and removed) |
+| AC-US-POS-009-03, 009-04 (scenario 19) | `BranchMenuTests.A_price_change_leaves_open_lines_and_past_orders_unchanged` | Server rule only: the screens show the effective price |
+| AC-US-POS-009-05 | `BranchMenuTests.A_sold_out_item_is_shown_disabled_and_refused_until_the_mark_is_removed` | `branch-menu-page`, `order-screen`; `operations-menu` (E2E) (an item and a topping sold out) |
+| AC-US-POS-009-06 | `BranchMenuTests.A_manager_of_one_branch_cannot_set_another_branch_s_values`, `AuthorizationTests` | `branch-menu-page` (actions only with the permission at the branch) |
+| AC-US-POS-010-01, 010-04 | 06.1 `MenuTests`; sold-out and modifiers: `BranchMenuTests`, `ModifierTests` | `order-screen`; 06.1 `operations-sales` (E2E) |
+| AC-US-POS-010-03 | `BranchMenuTests.An_item_removed_from_the_list_is_refused_from_a_stale_screen` | `branch-menu-page` |
+| AC-US-POS-038-01, 038-02 | `TableTests.A_table_belongs_to_its_branch_with_a_code_unique_there`, `TableTests.Tables_are_managed_at_their_own_branch_only` | `branch-tables` |
+| AC-US-POS-038-03, 038-04 | Deactivation and reactivation: `TableTests.A_table_is_renamed_deactivated_and_reactivated_never_deleted`; the open-order check and past orders with 06.5 (section 12) | `branch-tables` |
+| AC-US-POS-011-01, 011-02 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited`, `TransportTests.Ingredients_and_recipes_over_the_wire`; output of a production recipe with 06.4 (section 12) | `ingredients-page`; `operations-recipes` (E2E) |
+| AC-US-POS-011-03 | `IngredientLifecycleTests.The_base_unit_is_locked_once_the_ingredient_is_used` | `ingredients-page`; `operations-recipes` (E2E) (base unit locked) |
+| AC-US-POS-011-04, 011-05 | `IngredientLifecycleTests.Deactivation_is_refused_while_a_current_recipe_uses_the_ingredient`; the screen reads the blocking recipes with `GetIngredientUse`: `TransportTests.Ingredients_and_recipes_over_the_wire` | `ingredients-page`; `operations-recipes` (E2E) (deactivation refused, naming the recipe) |
+| AC-US-POS-011-06 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited` | `ingredients-page`; `operations-recipes` (E2E) |
+| AC-US-POS-012-01, 012-03, 012-05 | `PackUnitTests.Standard_units_convert_exactly`; 06.1 `InventoryTests` | `receipt-unit`; 06.1 `operations-sales` (E2E) |
+| AC-US-POS-012-02, 012-04 | `PackUnitTests.A_receipt_in_a_pack_unit_adds_its_base_quantity_and_keeps_the_factor`, `TransportTests.Ingredients_and_recipes_over_the_wire` | `receipt-unit`, `stock-packs`; `operations-recipes` (E2E) (a receipt in packs) |
+| AC-US-POS-012-06 | `PackUnitTests.Invalid_pack_units_and_pack_receipts_are_refused`; 06.1 `InventoryTests.Invalid_receipts_are_refused` | `receipt-unit` |
+| AC-US-POS-013-01, 013-02, 013-03 | `RecipeScopeTests.A_line_applies_to_its_service_modes_only` (takeaway orders; dine-in and delivery orders with 06.5, section 12) | `recipe-draft`, `recipe-editor-page`; `operations-recipes` (E2E) (takeaway packaging consumed) |
+| AC-US-POS-013-04, 013-05 | 06.1 `RecipeTests.Invalid_recipe_lines_are_refused` | `recipe-draft` |
+| AC-US-POS-013-06 | `RecipeScopeTests.Overlapping_or_empty_service_modes_are_refused` | `recipe-draft`; `operations-recipes` (E2E) |
+| AC-US-POS-014-01, 014-02, 014-03 | `RecipeScopeTests.Modifier_recipes_are_deducted_per_unit_besides_the_drink` | `recipe-editor-page`, `recipes-page`; `operations-recipes` (E2E) (a topping recipe) |
+| AC-US-POS-015-01, 015-02 | `RecipeScopeTests.A_branch_recipe_applies_at_its_branch_until_withdrawn`, `RecipeScopeTests.A_branch_recipe_needs_the_company_recipe_of_its_variant` | `recipe-branch-panel`; `operations-recipes` (E2E) (a branch recipe and its withdrawal) |
+| AC-US-POS-015-03 | `RecipeScopeTests.Branch_recipes_are_managed_at_their_branch_only`, `AuthorizationTests` | `recipe-branch-panel` |
+| AC-US-POS-016-01, 016-02, 016-03 (scenario 20) | `RecipeHistoryTests.A_new_version_leaves_earlier_consumption_unchanged` | `recipe-editor-page`; `operations-recipes` (E2E) (two versions and their history) |
+| AC-US-POS-016-04 | No request changes a published version's lines (contract); `RecipeHistoryTests.A_new_version_leaves_earlier_consumption_unchanged` | `recipe-editor-page`: versions are shown read-only |
+| AC-US-POS-016-05 | `RecipeHistoryTests.Each_version_is_audited_with_its_subject_scope_and_versions` | Server rule only |
+| Every new command (roadmap section 13) | One authorizer and scope: `AuthorizationTests` (registered, refused without the permission, outside the branch, to anonymous callers and services); replay: `MenuReplayTests` (including the ingredient and recipe commands and the canonical forms of requests without the new inputs) | Every command screen sends an idempotency key and, for edits, the version read: the specs above check the requests |
