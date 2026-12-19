@@ -1,0 +1,112 @@
+# SonarQube Cloud (docs/infrastructure/code-quality.md): one analysis of the
+# repository with the SonarScanner for .NET, which builds the solution for the
+# C# analysis and analyses the TypeScript, workflows, Dockerfiles and Terraform
+# beside it. It imports the coverage of the dotnet and web jobs that ran, waits
+# for the quality gate, then requires of a pull request's new code at least
+# 90 % coverage, no duplication, no security hotspot to review and no open
+# issue (scripts/ci/sonar-gate.ts). Called by ci.yml after the dotnet and web
+# jobs; it needs the SONAR_TOKEN repository secret.
+name: sonar
+
+on:
+  workflow_call:
+    inputs:
+      dotnet:
+        description: Result of the dotnet job (success, skipped, failure or cancelled)
+        type: string
+        required: true
+      web:
+        description: Result of the web job (success, skipped, failure or cancelled)
+        type: string
+        required: true
+    secrets:
+      SONAR_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      SONAR_ORGANIZATION: kietpham-vn
+      SONAR_PROJECT_KEY: KietPham-VN_vietstar-one
+    steps:
+      # A coverage job that failed would make the new code look uncovered, and a
+      # pull request from a fork cannot read the token.
+      - name: Check the coverage jobs and the token
+        env:
+          DOTNET_RESULT: ${{ inputs.dotnet }}
+          WEB_RESULT: ${{ inputs.web }}
+          HAS_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+        run: |
+          for result in "dotnet=$DOTNET_RESULT" "web=$WEB_RESULT"; do
+            case "${result#*=}" in
+              success | skipped) ;;
+              *) echo "::error::The ${result%%=*} job finished with result ${result#*=}: its coverage is missing." && exit 1 ;;
+            esac
+          done
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::error::SONAR_TOKEN is not available. Pull requests from forks cannot read repository secrets: push the branch to this repository and open the pull request from it."
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # blame and the new code of a pull request
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: dotnet bun
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+      - name: Restore NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - if: inputs.dotnet == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-dotnet
+          path: artifacts/coverage/dotnet
+      - if: inputs.web == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-web
+          path: apps/web/coverage/web
+      # The token reaches the scanner through its environment, never its arguments.
+      # Coverage counts only what the dotnet and web jobs measure: the C# under src/
+      # and apps/web/src without its specs and test support (ci-pipeline.md, Code coverage).
+      - name: Analysis and quality gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          EXCLUSIONS: packages/api-client/src/gen/**,**/*.Designer.cs,**/*ModelSnapshot.cs,artifacts/**,**/coverage/**
+          COVERAGE_EXCLUSIONS: tests/**,apps/keycloak-theme/**,apps/web/*,apps/web/e2e/**,apps/web/scripts/**,apps/web/src/**/*.spec.ts,apps/web/src/testing/**,packages/**,scripts/**,infra/**
+        run: |
+          SONARQUBE_SCANNER_PARAMS=$(jq -cn --arg token "$SONAR_TOKEN" '{"sonar.token": $token}')
+          export SONARQUBE_SCANNER_PARAMS
+          dotnet tool restore
+          reports=(artifacts/coverage/dotnet/projects/*.cobertura.xml apps/web/coverage/web/cobertura-coverage.xml)
+          found=()
+          for report in "${reports[@]}"; do [ -f "$report" ] && found+=("$report"); done
+          coverage=()
+          if [ ${#found[@]} -gt 0 ]; then
+            dotnet tool run reportgenerator "-reports:$(IFS=';'; echo "${found[*]}")" -targetdir:artifacts/coverage/sonar -reporttypes:SonarQube
+            coverage=(/d:sonar.coverageReportPaths=artifacts/coverage/sonar/SonarQube.xml)
+          fi
+          dotnet tool run dotnet-sonarscanner begin /k:"$SONAR_PROJECT_KEY" /o:"$SONAR_ORGANIZATION" \
+            /d:sonar.host.url=https://sonarcloud.io /d:sonar.qualitygate.wait=true /d:sonar.qualitygate.timeout=300 \
+            /d:sonar.exclusions="$EXCLUSIONS" /d:sonar.coverage.exclusions="$COVERAGE_EXCLUSIONS" "${coverage[@]}"
+          dotnet build Vietstar.slnx -c Release
+          dotnet tool run dotnet-sonarscanner end
+      - name: New code gate (coverage, duplication, hotspots, issues)
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.ref_name }}
+        run: bun scripts/ci/sonar-gate.ts "$SONAR_PROJECT_KEY"

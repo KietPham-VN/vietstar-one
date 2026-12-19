@@ -307,13 +307,26 @@ jobs:
           (Get-Command tar).Source
           task test:scripts
 
+  sonar:
+    # SonarQube Cloud analysis, quality gate and the stricter new-code gate
+    # (reusable workflow). It waits for the dotnet and web jobs, runs
+    # whether they ran or were skipped, and imports the coverage of those that ran.
+    needs: [changes, dotnet, web]
+    if: ${{ !cancelled() && contains(fromJSON(needs.changes.outputs.jobs), 'sonar') }}
+    uses: ./.github/workflows/sonar.yml
+    with:
+      dotnet: ${{ needs.dotnet.result }}
+      web: ${{ needs.web.result }}
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
   status:
     # The one check to require in branch protection. It runs even when jobs
     # fail or are cancelled (a skipped required check would count as passed)
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, web-e2e, blue-green, infrastructure, windows-scripts]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
