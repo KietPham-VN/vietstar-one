@@ -24,6 +24,7 @@ public sealed class AuditGrpcService(CallerAuthenticator auth, ISender sender) :
             RequestId = r.RequestId.ToString(),
             CorrelationId = r.CorrelationId.ToString(),
             OccurredAt = Conversions.ToTimestamp(r.OccurredAt),
+            ActorName = r.ActorName ?? string.Empty,
         }));
         return response;
     }
