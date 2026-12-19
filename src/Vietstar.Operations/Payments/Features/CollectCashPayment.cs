@@ -89,8 +89,15 @@ internal sealed class CollectCashPaymentHandler(DatabaseSession session, AuditLo
         }
         await CashLedger.RecordSaleAsync(session, order.BranchId, shift, payment.Id, order.Total, cashier, now, cancellationToken).ConfigureAwait(false);
         await SalesBook.MarkPaidAsync(session, order.Id, now, cancellationToken).ConfigureAwait(false);
-        await audit.AppendAsync("operations.payment.cash_collected", "operations.payment", payment.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.payment.cash_collected", "operations.payment", payment.Id)
+        {
+            BranchId = order.BranchId,
+            Detail = new CashPaymentDetail(order.Id, payment.Amount, payment.Received, payment.Change),
+        }, cancellationToken).ConfigureAwait(false);
         return new PaymentView(payment.Id, payment.OrderId, payment.BranchId, payment.Method, payment.Amount, payment.Received, payment.Change,
             payment.ShiftId, payment.CashierId, payment.BusinessDate, payment.SucceededAt);
     }
 }
+
+/// <summary>Audit detail of a cash payment in whole VND (ADR 0015).</summary>
+public sealed record CashPaymentDetail(Guid OrderId, long Amount, long Received, long Change) : IAuditDetail;

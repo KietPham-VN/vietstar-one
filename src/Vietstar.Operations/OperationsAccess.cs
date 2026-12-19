@@ -1,9 +1,10 @@
 using Vietstar.Application;
+using Vietstar.Database;
 using Vietstar.SharedKernel;
 
 namespace Vietstar.Operations;
 
-// ADR 0014, point 4: every request of the module declares its scope with exactly one of these markers, and its
+// ADR 0014, points 3 and 4: every request of the module declares its scope with exactly one of these markers, and its
 // authorizer checks there. An architecture test enforces one marker per request.
 
 /// <summary>A request that names its branch; checked at that branch.</summary>
@@ -18,8 +19,15 @@ public interface IBranchRequest
 /// </summary>
 public interface IBranchResourceRequest;
 
-/// <summary>A company-wide request (company master data); checked at Global.</summary>
+/// <summary>A company-wide request (managing company master data or branches); checked at Global.</summary>
 public interface ICompanyRequest;
+
+/// <summary>
+/// A request served to whoever holds its permission at Global or at one or more branches (ADR 0014, point 3): a list
+/// that spans branches, filtered in SQL to the caller's branches, or a read of company master data, which every branch
+/// uses and which holds no branch data.
+/// </summary>
+public interface IAnyBranchRequest;
 
 /// <summary>The authorizer side of ADR 0014: staff principals only, checks at the branch, fail closed.</summary>
 internal static class OperationsAccess
@@ -50,6 +58,34 @@ internal static class OperationsAccess
         Staff(context);
         var scope = branch is { } id ? AccessScope.Branch(id) : AccessScope.Global;
         await access.RequireAsync(context, permission, scope, grantLock, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The branches in which the caller holds the permission; PERMISSION_DENIED when none (any-branch lists).</summary>
+    public static async ValueTask<BranchAccess> BranchesAsync(
+        IAccessControl access, OperationContext context, string permission, CancellationToken cancellationToken)
+    {
+        Staff(context);
+        return await access.BranchesAsync(context, permission, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A read of company master data: the permission at Global, or at one or more branches of which one is active. An
+    /// employee whose branches are all deactivated reads nothing (ADR 0014, point 9).
+    /// </summary>
+    public static async ValueTask RequireAtActiveBranchAsync(
+        IAccessControl access, DatabaseSession session, OperationContext context, string permission, CancellationToken cancellationToken)
+    {
+        var branches = await BranchesAsync(access, context, permission, cancellationToken).ConfigureAwait(false);
+        if (branches.All)
+        {
+            return;
+        }
+        await using var command = session.Sql("SELECT EXISTS (SELECT 1 FROM operations_branches WHERE id = ANY($1) AND status = 'active')")
+            .With(branches.Branches.ToArray());
+        if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
+        {
+            throw new VietstarException(ErrorCode.PermissionDenied);
+        }
     }
 
     public static async ValueTask RequireCompanyAsync(

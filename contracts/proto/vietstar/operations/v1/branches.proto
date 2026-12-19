@@ -15,10 +15,19 @@ message Branch {
   int64 version = 7;
 }
 
-// Company branches. Needs operations.branches.read or operations.branches.manage at Global scope.
+// Company branches. Creating, editing, deactivating and reactivating need operations.branches.manage at Global
+// scope. ListBranches returns the branches where the caller holds operations.branches.read: every branch for a Global
+// holder. A deactivated branch keeps its data readable and accepts no new work (FAILED_PRECONDITION).
 service BranchService {
   rpc CreateBranch(CreateBranchRequest) returns (CreateBranchResponse);
   rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse);
+  // Changes the name and address from the version the caller read (ABORTED when another change came first).
+  rpc UpdateBranch(UpdateBranchRequest) returns (UpdateBranchResponse);
+  // FAILED_PRECONDITION while the branch has an open shift or an order with lines that is unpaid or not served.
+  rpc DeactivateBranch(DeactivateBranchRequest) returns (DeactivateBranchResponse);
+  rpc ReactivateBranch(ReactivateBranchRequest) returns (ReactivateBranchResponse);
+  // What would keep the branch from being deactivated.
+  rpc GetBranchActivity(GetBranchActivityRequest) returns (GetBranchActivityResponse);
 }
 
 message CreateBranchRequest {
@@ -36,4 +45,46 @@ message ListBranchesRequest {}
 
 message ListBranchesResponse {
   repeated Branch branches = 1;
+}
+
+message UpdateBranchRequest {
+  string branch_id = 1;
+  string name = 2;
+  string address = 3;
+  int64 expected_version = 4;
+  string idempotency_key = 5;
+}
+
+message UpdateBranchResponse {
+  Branch branch = 1;
+}
+
+message DeactivateBranchRequest {
+  string branch_id = 1;
+  int64 expected_version = 2;
+  string idempotency_key = 3;
+}
+
+message DeactivateBranchResponse {
+  Branch branch = 1;
+}
+
+message ReactivateBranchRequest {
+  string branch_id = 1;
+  int64 expected_version = 2;
+  string idempotency_key = 3;
+}
+
+message ReactivateBranchResponse {
+  Branch branch = 1;
+}
+
+message GetBranchActivityRequest {
+  string branch_id = 1;
+}
+
+message GetBranchActivityResponse {
+  bool open_shift = 1;
+  // Orders with lines that are unpaid or have a line not served.
+  int32 unfinished_orders = 2;
 }

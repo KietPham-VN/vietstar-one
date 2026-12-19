@@ -8,17 +8,17 @@ namespace Vietstar.Architecture.Tests;
 /// <summary>
 /// The rules of the operations module (ADR 0012 points 2 and 3, ADR 0013, ADR 0014 point 4): areas reach each other
 /// only through the area's root namespace, every request declares one scope, every permission code is in the central
-/// list, and no binary floating point exists in the module.
+/// list, no binary floating point exists in the module and audit detail holds no free text (ADR 0015).
 /// </summary>
 public sealed class OperationsRulesTests
 {
     private const string ModuleName = "Vietstar.Operations";
     private const string Prefix = ModuleName + ".";
 
-    private static readonly string[] Areas = ["Branches", "Menu", "Inventory", "Recipes", "Shifts", "Sales", "Payments", "Reporting"];
+    private static readonly string[] Areas = ["Branches", "Menu", "Inventory", "Recipes", "Shifts", "Sales", "Payments", "Reporting", "Audit"];
 
     private static readonly string[] ScopeMarkers =
-        [Prefix + "IBranchRequest", Prefix + "IBranchResourceRequest", Prefix + "ICompanyRequest"];
+        [Prefix + "IBranchRequest", Prefix + "IBranchResourceRequest", Prefix + "ICompanyRequest", Prefix + "IAnyBranchRequest"];
 
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
@@ -82,13 +82,38 @@ public sealed class OperationsRulesTests
         var module = Codes(Prefix + "OperationsPermissions", entry => (string)entry!);
         var central = Codes("Vietstar.Identity.Domain.Permissions",
             entry => (string)entry!.GetType().GetProperty("Code")!.GetValue(entry)!);
-        Assert.Equal(18, module.Count);
+        Assert.Equal(19, module.Count);
         Assert.All(module, code => Assert.StartsWith("operations.", code, StringComparison.Ordinal));
         Assert.Empty(module.Except(central));
         // Every constant of the class is in its All list, so a new constant cannot be forgotten there.
         var constants = Production.Types().Single(t => t.FullName == Prefix + "OperationsPermissions")
             .GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!);
         Assert.Equal(constants.Order(StringComparer.Ordinal), module.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Audit_detail_holds_no_free_text()
+    {
+        // ADR 0015 point 4: detail is built from identifiers, numbers, flags, enumerations and bounded master-data labels
+        // (AuditText); a string property could carry what staff type at the counter or a credential.
+        var details = Production.Types().Where(t => typeof(Vietstar.Database.Pipeline.IAuditDetail).IsAssignableFrom(t) && t.IsClass).ToList();
+        Assert.NotEmpty(details);
+        var strings = details.SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            .Where(p => Unwrapped(p.PropertyType).Any(x => x == typeof(string) || x == typeof(object) || typeof(IEnumerable).IsAssignableFrom(x)))
+            .Select(p => $"{p.DeclaringType!.FullName}.{p.Name}");
+        Assert.Empty(strings);
+
+        static IEnumerable<Type> Unwrapped(Type type)
+        {
+            yield return type;
+            foreach (var argument in type.IsGenericType ? type.GetGenericArguments() : [])
+            {
+                foreach (var inner in Unwrapped(argument))
+                {
+                    yield return inner;
+                }
+            }
+        }
     }
 
     [Fact]

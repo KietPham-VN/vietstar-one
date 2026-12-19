@@ -28,7 +28,7 @@ internal sealed class CreatePermissionGrantValidator : AbstractValidator<CreateP
     }
 }
 
-internal sealed class CreatePermissionGrantAuthorizer(IdentityAccess access, IScopeRegistry scopes) : IRequestAuthorizer<CreatePermissionGrant>
+internal sealed class CreatePermissionGrantAuthorizer(IdentityAccess access, IEnumerable<IScopeRegistry> scopes) : IRequestAuthorizer<CreatePermissionGrant>
 {
     public async ValueTask AuthorizeAsync(CreatePermissionGrant request, OperationContext context, CancellationToken cancellationToken)
     {
@@ -36,7 +36,7 @@ internal sealed class CreatePermissionGrantAuthorizer(IdentityAccess access, ISc
         IdentityAccess.Require(grants, Permissions.PermissionsGrant, request.Scope);
         IdentityAccess.RequireOther(principal, request.UserId);
         IdentityAccess.RequireDelegable(grants, request.Permission, request.Scope, request.ExpiresAt);
-        if (!await scopes.ContainsAsync(access.Session, request.Scope, cancellationToken).ConfigureAwait(false))
+        if (!await ScopeRegistries.AcceptAsync(scopes, access.Session, request.Scope, [request.Permission.Code], cancellationToken).ConfigureAwait(false))
         {
             throw new VietstarException(ErrorCode.InvalidInput);
         }

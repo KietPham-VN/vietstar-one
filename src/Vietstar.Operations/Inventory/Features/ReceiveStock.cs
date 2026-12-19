@@ -81,7 +81,14 @@ internal sealed class ReceiveStockHandler(DatabaseSession session, AuditLog audi
             Note = Text.Optional(command.Note),
         };
         var movement = (await StockLedger.PostAsync(session, [draft], clock.UtcNow, cancellationToken).ConfigureAwait(false))[0];
-        await audit.AppendAsync("operations.stock.received", "operations.stock_movement", movement.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.stock.received", "operations.stock_movement", movement.Id)
+        {
+            BranchId = command.BranchId,
+            Detail = new StockReceivedDetail(command.IngredientId, quantity.Value, unitCost.Value),
+        }, cancellationToken).ConfigureAwait(false);
         return movement;
     }
 }
+
+/// <summary>Audit detail of a receipt: the ingredient, the quantity in its base unit and the cost per base unit (ADR 0015).</summary>
+public sealed record StockReceivedDetail(Guid IngredientId, decimal Quantity, decimal UnitCost) : IAuditDetail;

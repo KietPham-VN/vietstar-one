@@ -7,15 +7,16 @@ using Vietstar.SharedKernel;
 namespace Vietstar.Operations.Recipes.Features;
 
 /// <summary>A variant's current company recipe; NOT_FOUND when it has none.</summary>
-public sealed record GetRecipe(Guid VariantId) : IAppQuery<RecipeView>, ICompanyRequest
+public sealed record GetRecipe(Guid VariantId) : IAppQuery<RecipeView>, IAnyBranchRequest
 {
     static string IAppQuery<RecipeView>.Name => "operations.recipe.get";
 }
 
-internal sealed class GetRecipeAuthorizer(IAccessControl access) : IRequestAuthorizer<GetRecipe>
+internal sealed class GetRecipeAuthorizer(IAccessControl access, DatabaseSession session) : IRequestAuthorizer<GetRecipe>
 {
+    // Company master data, the same for every branch: read by its holders at any active branch, managed at Global.
     public ValueTask AuthorizeAsync(GetRecipe request, OperationContext context, CancellationToken cancellationToken) =>
-        OperationsAccess.RequireCompanyAsync(access, context, OperationsPermissions.RecipesRead, GrantLock.None, cancellationToken);
+        OperationsAccess.RequireAtActiveBranchAsync(access, session, context, OperationsPermissions.RecipesRead, cancellationToken);
 }
 
 internal sealed class GetRecipeHandler(DatabaseSession session) : IQueryHandler<GetRecipe, RecipeView>

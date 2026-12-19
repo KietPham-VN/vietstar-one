@@ -2,6 +2,7 @@ using Grpc.Core;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
+using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches.Features;
 using Vietstar.Operations.Inventory.Features;
 using Vietstar.Operations.Menu;
@@ -38,6 +39,54 @@ public sealed class BranchGrpcService(CallerAuthenticator auth, ISender sender) 
         OperationsGrpcExtensions.NoStore(context);
         var response = new V1.ListBranchesResponse();
         response.Branches.AddRange(branches.Select(Branch));
+        return response;
+    }
+
+    public override async Task<V1.UpdateBranchResponse> UpdateBranch(V1.UpdateBranchRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var branch = await sender.Send(new UpdateBranch(Id(request.BranchId), request.Name, request.Address, request.ExpectedVersion,
+            Conversions.NonEmpty(request.IdempotencyKey)), context.CancellationToken);
+        return new() { Branch = Branch(branch) };
+    }
+
+    public override async Task<V1.DeactivateBranchResponse> DeactivateBranch(V1.DeactivateBranchRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var branch = await sender.Send(new DeactivateBranch(Id(request.BranchId), request.ExpectedVersion, Conversions.NonEmpty(request.IdempotencyKey)),
+            context.CancellationToken);
+        return new() { Branch = Branch(branch) };
+    }
+
+    public override async Task<V1.ReactivateBranchResponse> ReactivateBranch(V1.ReactivateBranchRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var branch = await sender.Send(new ReactivateBranch(Id(request.BranchId), request.ExpectedVersion, Conversions.NonEmpty(request.IdempotencyKey)),
+            context.CancellationToken);
+        return new() { Branch = Branch(branch) };
+    }
+
+    public override async Task<V1.GetBranchActivityResponse> GetBranchActivity(V1.GetBranchActivityRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var activity = await sender.Send(new GetBranchActivity(Id(request.BranchId)), context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        return new() { OpenShift = activity.OpenShift, UnfinishedOrders = activity.UnfinishedOrders };
+    }
+}
+
+public sealed class OperationalAuditGrpcService(CallerAuthenticator auth, ISender sender) : V1.OperationalAuditService.OperationalAuditServiceBase
+{
+    public override async Task<V1.ListOperationalAuditResponse> ListOperationalAudit(V1.ListOperationalAuditRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var page = await sender.Send(new ListOperationalAudit(
+            Conversions.OptionalUuid(request.BranchId), Conversions.NonEmpty(request.Action),
+            string.IsNullOrEmpty(request.FromDate) ? null : Date(request.FromDate), string.IsNullOrEmpty(request.ToDate) ? null : Date(request.ToDate),
+            Conversions.PageSize(request.PageSize), request.PageToken), context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        var response = new V1.ListOperationalAuditResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.Records.AddRange(page.Rows.Select(AuditRecord));
         return response;
     }
 }
@@ -263,6 +312,7 @@ public static class OperationsGrpcExtensions
         endpoints.MapGrpcService<OrderGrpcService>();
         endpoints.MapGrpcService<PaymentGrpcService>();
         endpoints.MapGrpcService<ReportGrpcService>();
+        endpoints.MapGrpcService<OperationalAuditGrpcService>();
         return endpoints;
     }
 

@@ -59,21 +59,25 @@ internal sealed class CreateIngredientHandler(DatabaseSession session, AuditLog 
         {
             throw new VietstarException(ErrorCode.Conflict, "an ingredient with this name exists");
         }
-        await audit.AppendAsync("operations.ingredient.created", "operations.ingredient", row.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.ingredient.created", "operations.ingredient", row.Id)
+        {
+            Detail = new IngredientCreatedDetail(new(row.Name), Units.ParseBase(row.BaseUnit)),
+        }, cancellationToken).ConfigureAwait(false);
         return IngredientViews.Of(row);
     }
 }
 
 /// <summary>Every ingredient, by name.</summary>
-public sealed record ListIngredients : IAppQuery<IReadOnlyList<IngredientView>>, ICompanyRequest
+public sealed record ListIngredients : IAppQuery<IReadOnlyList<IngredientView>>, IAnyBranchRequest
 {
     static string IAppQuery<IReadOnlyList<IngredientView>>.Name => "operations.ingredient.list";
 }
 
-internal sealed class ListIngredientsAuthorizer(IAccessControl access) : IRequestAuthorizer<ListIngredients>
+internal sealed class ListIngredientsAuthorizer(IAccessControl access, DatabaseSession session) : IRequestAuthorizer<ListIngredients>
 {
+    // Company master data, the same for every branch: read by its holders at any active branch, managed at Global.
     public ValueTask AuthorizeAsync(ListIngredients request, OperationContext context, CancellationToken cancellationToken) =>
-        OperationsAccess.RequireCompanyAsync(access, context, OperationsPermissions.IngredientsRead, GrantLock.None, cancellationToken);
+        OperationsAccess.RequireAtActiveBranchAsync(access, session, context, OperationsPermissions.IngredientsRead, cancellationToken);
 }
 
 internal sealed class ListIngredientsHandler(DatabaseSession session) : IQueryHandler<ListIngredients, IReadOnlyList<IngredientView>>
@@ -89,3 +93,6 @@ internal static class IngredientViews
 {
     public static IngredientView Of(IngredientRow row) => new(row.Id, row.Name, Units.ParseBase(row.BaseUnit), row.Status == "active", row.Version);
 }
+
+/// <summary>Audit detail of a new ingredient (ADR 0015).</summary>
+public sealed record IngredientCreatedDetail(AuditText Name, BaseUnit BaseUnit) : IAuditDetail;

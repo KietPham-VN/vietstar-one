@@ -64,7 +64,7 @@ the last section).
 | File | Line | Statement | Class | Why it stays SQL |
 |---|---|---|---|---|
 | `Vietstar.Database/DatabaseSession.cs` | 100 | Query snapshot `SET TRANSACTION READ ONLY` | 4 | transaction setup by the session itself |
-| `Vietstar.Database/Pipeline/AuditLog.cs` | 22 | Insert the audit row | 1 | runs in every command; `SaveChanges` would add change tracking and a savepoint round trip |
+| `Vietstar.Database/Pipeline/AuditLog.cs` | 24, 55 | Insert the audit row; the second adds branch, reason, note and typed detail (ADR 0015) | 1 | runs in every command; `SaveChanges` would add change tracking and a savepoint round trip |
 | `Vietstar.Database/Pipeline/OutboxWriter.cs` | 16 | Insert the recorded events | 4 | outbox rows commit with the change; payload bytes are a contract |
 | `Vietstar.Database/Pipeline/Receipts.cs` | 75 | Load a receipt | 4 | idempotency receipt; file changes in PR #26 (B6) |
 | `Vietstar.Database/Pipeline/Receipts.cs` | 105 | Store a receipt (`ON CONFLICT … DO UPDATE`) | 4 | idempotency receipt; file changes in PR #26 (B6) |

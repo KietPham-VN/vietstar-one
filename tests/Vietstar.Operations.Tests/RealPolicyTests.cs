@@ -14,7 +14,7 @@ namespace Vietstar.Operations.Tests;
 /// <summary>
 /// The module under the identity module's own policy (not <see cref="ScopedAccessControl"/>): the operations codes
 /// are in the synchronized catalog, the administrator's Global grant covers every branch, and a principal without a
-/// grant or without a live session is refused (ADR 0014; roadmap section 9.1: until 06.2 only Global grants exist).
+/// grant or without a live session is refused (ADR 0014). Branch grants under the same policy: <see cref="BranchAccessTests"/>.
 /// </summary>
 public sealed class RealPolicyTests
 {

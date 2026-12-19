@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package vietstar.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// One record of the operational audit trail (ADR 0015).
+message OperationalAuditRecord {
+  string id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  // operations.<resource>.<event>, for example operations.payment.cash_collected.
+  string action = 3;
+  string resource_type = 4;
+  string resource_id = 5;
+  // Empty for company records (menu, ingredients, recipes).
+  string branch_id = 6;
+  // Empty when the system acted.
+  string actor_id = 7;
+  string actor_name = 8;
+  // succeeded; refused records come with Phase 06.6b.
+  string outcome = 9;
+  string reason_code = 10;
+  string note = 11;
+  // The typed detail as a JSON object: identifiers, amounts in whole VND, quantities in base units, flags and
+  // master-data labels, with before and after values for changes. Empty when the record has none.
+  string detail_json = 12;
+  string correlation_id = 13;
+}
+
+// The operational audit trail. Needs operations.audit.read: at Global for every record, at branches for theirs.
+service OperationalAuditService {
+  rpc ListOperationalAudit(ListOperationalAuditRequest) returns (ListOperationalAuditResponse);
+}
+
+message ListOperationalAuditRequest {
+  // Empty for every branch the caller may read; a branch outside them is PERMISSION_DENIED.
+  string branch_id = 1;
+  // An exact action, or empty for all.
+  string action = 2;
+  // Business dates (YYYY-MM-DD, Asia/Ho_Chi_Minh), inclusive; empty for no bound.
+  string from_date = 3;
+  string to_date = 4;
+  int32 page_size = 5;
+  string page_token = 6;
+}
+
+message ListOperationalAuditResponse {
+  repeated OperationalAuditRecord records = 1;
+  string next_page_token = 2;
+}

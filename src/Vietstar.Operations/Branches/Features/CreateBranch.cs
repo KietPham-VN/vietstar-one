@@ -61,7 +61,11 @@ internal sealed class CreateBranchHandler(DatabaseSession session, AuditLog audi
         {
             throw new VietstarException(ErrorCode.Conflict, "a branch with this code exists");
         }
-        await audit.AppendAsync("operations.branch.created", "operations.branch", row.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.branch.created", "operations.branch", row.Id)
+        {
+            BranchId = row.Id,
+            Detail = new BranchCreatedDetail(new(row.Code), new(row.Name), new(row.Address)),
+        }, cancellationToken).ConfigureAwait(false);
         return BranchViews.Of(row);
     }
 }

@@ -12,6 +12,21 @@ public sealed class AuditRecordRow
     public string ResourceType { get; set; } = string.Empty;
     public Guid ResourceId { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
+
+    /// <summary>The branch the action belongs to (ADR 0015); null for company-wide work and earlier records.</summary>
+    public Guid? BranchId { get; set; }
+
+    /// <summary><c>succeeded</c>, or <c>denied</c> for a recorded refusal (ADR 0015, point 6).</summary>
+    public string Outcome { get; set; } = "succeeded";
+
+    /// <summary>A code from the action's closed list of reasons.</summary>
+    public string? ReasonCode { get; set; }
+
+    /// <summary>A short note entered by the actor where the reason codes cannot cover the case.</summary>
+    public string? Note { get; set; }
+
+    /// <summary>Typed business values of the action, such as values before and after (JSON).</summary>
+    public string? Detail { get; set; }
 }
 
 /// <summary>Row of <c>command_idempotency</c>. Accessed through <see cref="Pipeline.ReceiptStore"/> only.</summary>

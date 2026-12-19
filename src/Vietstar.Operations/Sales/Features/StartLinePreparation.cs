@@ -55,7 +55,11 @@ internal sealed class StartLinePreparationHandler(DatabaseSession session, Audit
             RecipeId = recipe.Id,
         }).ToList();
         await StockLedger.PostAsync(session, drafts, now, cancellationToken).ConfigureAwait(false);
-        await audit.AppendAsync("operations.order_line.preparation_started", "operations.order_line", command.LineId, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.order_line.preparation_started", "operations.order_line", command.LineId)
+        {
+            BranchId = started.BranchId,
+            Detail = new LineMovedDetail(started.OrderId, drafts.Count),
+        }, cancellationToken).ConfigureAwait(false);
         return await SalesBook.ViewAsync(session, started.OrderId, cancellationToken).ConfigureAwait(false);
     }
 }
@@ -103,3 +107,6 @@ internal static class LineTransitions
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }
+
+/// <summary>Audit detail of a line transition: its order and the stock movements it wrote (ADR 0015).</summary>
+public sealed record LineMovedDetail(Guid OrderId, int StockMovements) : IAuditDetail;

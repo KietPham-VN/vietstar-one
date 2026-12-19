@@ -90,6 +90,15 @@ public sealed class TestAccessControl : IAccessControl
         };
     }
 
+    /// <summary>The catalog has Global grants only: every branch, or denied.</summary>
+    public ValueTask<BranchAccess> BranchesAsync(OperationContext context, string permission, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Check(context, permission, AccessScope.Global, GrantLock.None) is { } error
+            ? ValueTask.FromException<BranchAccess>(new VietstarException(error))
+            : ValueTask.FromResult(BranchAccess.Everywhere);
+    }
+
     private ErrorCode? Check(OperationContext context, string permission, AccessScope scope, GrantLock grantLock)
     {
         var principal = context.Actor.PrincipalIdOrNull;

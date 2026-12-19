@@ -78,7 +78,14 @@ internal sealed class CreateOrderHandler(DatabaseSession session, AuditLog audit
         var db = session.Db<OperationsDbContext>();
         db.Add(order);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await audit.AppendAsync("operations.order.created", "operations.order", order.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.order.created", "operations.order", order.Id)
+        {
+            BranchId = order.BranchId,
+            Detail = new OrderCreatedDetail(order.Number),
+        }, cancellationToken).ConfigureAwait(false);
         return SalesBook.Of(order, []);
     }
 }
+
+/// <summary>Audit detail of a new order: its branch-unique number (ADR 0015).</summary>
+public sealed record OrderCreatedDetail(long Number) : IAuditDetail;

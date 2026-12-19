@@ -30,8 +30,8 @@ public enum GrantLock
 }
 
 /// <summary>
-/// Where a permission applies. Only <see cref="Global"/> is registered today; other scopes are refused by
-/// the identity module, as in the legacy implementation.
+/// Where a permission applies. Global and Branch are accepted (a Branch through the registry of the module that owns
+/// branches, ADR 0014); Warehouse and Resource have no registry and are refused when a grant is created.
 /// </summary>
 public abstract record AccessScope
 {
@@ -69,4 +69,52 @@ public interface IAccessControl
 
     /// <summary>True when the actor holds the permission; never throws for a missing grant.</summary>
     ValueTask<bool> HoldsAsync(OperationContext context, string permission, AccessScope scope, GrantLock grantLock, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The branches in which the actor holds the permission (ADR 0014, point 3): every branch for a Global grant, else
+    /// the branches of its Branch grants. Throws <see cref="ErrorCode.PermissionDenied"/> when there is none. For
+    /// queries: it reads without locking.
+    /// </summary>
+    ValueTask<BranchAccess> BranchesAsync(OperationContext context, string permission, CancellationToken cancellationToken);
+}
+
+/// <summary>The branches a permission reaches: every branch (<see cref="All"/>), or the listed ones.</summary>
+public sealed record BranchAccess
+{
+    private BranchAccess(bool all, IReadOnlyList<Guid> branches)
+    {
+        All = all;
+        Branches = branches;
+    }
+
+    public static readonly BranchAccess Everywhere = new(true, []);
+
+    /// <summary>The listed branches; denies when the list is empty.</summary>
+    public static BranchAccess At(IEnumerable<Guid> branches)
+    {
+        Guid[] list = [.. (branches ?? throw new ArgumentNullException(nameof(branches))).Distinct().Order()];
+        return list.Length == 0 ? throw new VietstarException(ErrorCode.PermissionDenied) : new BranchAccess(false, list);
+    }
+
+    /// <summary>A Global grant: every branch, current and future.</summary>
+    public bool All { get; }
+
+    /// <summary>The branches of Branch grants; empty when <see cref="All"/>.</summary>
+    public IReadOnlyList<Guid> Branches { get; }
+
+    public bool Covers(Guid branch) => All || Branches.Contains(branch);
+
+    public bool Equals(BranchAccess? other) => other is not null && All == other.All && Branches.SequenceEqual(other.Branches);
+
+    public override int GetHashCode() => HashCode.Combine(All, Branches.Count);
+}
+
+/// <summary>
+/// Display names of staff for screens of other modules (audit trails, shift reports), implemented by Identity (ADR
+/// 0012). Names only: no other personal data leaves the identity module this way.
+/// </summary>
+public interface IStaffDirectory
+{
+    /// <summary>The display name of each known user among <paramref name="users"/>; unknown identifiers are absent.</summary>
+    ValueTask<IReadOnlyDictionary<Guid, string>> DisplayNamesAsync(IReadOnlyCollection<Guid> users, CancellationToken cancellationToken);
 }

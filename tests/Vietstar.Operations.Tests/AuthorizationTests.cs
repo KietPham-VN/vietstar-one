@@ -1,6 +1,7 @@
 using Mediator;
 using Vietstar.Application;
 using Vietstar.Operations.Branches;
+using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches.Features;
 using Vietstar.Operations.Inventory.Features;
 using Vietstar.Operations.Menu.Features;
@@ -34,6 +35,10 @@ public sealed class AuthorizationTests
     [
         (P.BranchesManage, new CreateBranch("Q9", "Vietstar Q9", "1 Lê Lợi")),
         (P.BranchesRead, new ListBranches()),
+        (P.BranchesManage, new UpdateBranch(f.Branch, "Vietstar Q1", "12 Lê Lợi", f.Demo.Branch.Version)),
+        (P.BranchesManage, new DeactivateBranch(f.Branch, f.Demo.Branch.Version)),
+        (P.BranchesManage, new ReactivateBranch(f.Branch, f.Demo.Branch.Version)),
+        (P.BranchesManage, new GetBranchActivity(f.Branch)),
         (P.MenuManage, new CreateMenuCategory("Trà")),
         (P.MenuManage, new CreateMenuItem(Guid.NewGuid(), "Trà đào", [new("M", 30_000)])),
         (P.MenuRead, new GetMenu()),
@@ -41,6 +46,7 @@ public sealed class AuthorizationTests
         (P.MenuRead, new GetBranchMenu(f.Branch)),
         (P.IngredientsManage, new CreateIngredient("Đường", BaseUnit.Gram)),
         (P.IngredientsRead, new ListIngredients()),
+        (P.AuditRead, new ListOperationalAudit()),
         (P.StockReceive, new ReceiveStock(f.Branch, f.Demo.Beans.Id, 1_000, EnteredUnit.Gram, 0, now, null, null)),
         (P.StockRead, new ListStockBalances(f.Branch)),
         (P.StockRead, new ListStockMovements(f.Branch, f.Demo.Beans.Id)),
@@ -81,6 +87,16 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
+    public async Task Company_only_permissions_guard_company_requests_only()
+    {
+        // The branch registry refuses these codes at a branch; that is right only while no branch request needs them.
+        await using var h = await OperationsHost.StartAsync();
+        var cases = Cases(await FixtureAsync(h), h.Clock.UtcNow);
+        Assert.All(cases.Where(c => OperationsPermissions.CompanyOnly.Contains(c.Permission)), c => Assert.IsAssignableFrom<ICompanyRequest>(c.Request));
+        Assert.All(cases.Where(c => c.Request is not ICompanyRequest), c => Assert.True(OperationsPermissions.Branchable(c.Permission), c.Permission));
+    }
+
+    [Fact]
     public async Task Every_request_is_refused_without_its_own_permission()
     {
         await using var h = await OperationsHost.StartAsync();
@@ -100,28 +116,65 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
-    public async Task A_grant_at_another_branch_reaches_nothing_and_a_branch_grant_no_company_lookup()
+    public async Task Every_request_stays_inside_the_branches_of_its_grants()
     {
-        // Global grants only until 06.2 (implementation plan 06.1, section 6): a grant at branch B never reaches a request
-        // about branch A, and the company-wide lookups (the branch, menu and ingredient lists) need a Global grant, so a
-        // Branch grant loads none of them even at its own branch. Branch-filtered lookups arrive with DISC-10.
+        // The isolation harness (ADR 0014; AC-US-POS-005-01, 005-02, 005-06; scenario 25). Each request is run by a holder
+        // of every permission at another branch and by one at the request's own branch: a branch or resource request is
+        // refused at the other branch and passes the check at its own; a company request needs Global and is refused to
+        // both; an any-branch request serves both, its lists filtered to their branches. Nothing of the fixture changes.
         await using var h = await OperationsHost.StartAsync();
         var f = await FixtureAsync(h);
         var other = await h.SendAsync<BranchView>(new CreateBranch("Q2", "Vietstar Quận 2", "1 Nguyễn Huệ"));
         var atOther = await h.StaffAsync("staff.other", AccessScope.Branch(other.Id), [.. OperationsPermissions.All]);
         var atOwn = await h.StaffAsync("staff.own", AccessScope.Branch(f.Branch), [.. OperationsPermissions.All]);
-        foreach (var (permission, request) in Cases(f, h.Clock.UtcNow))
+        var cases = Cases(f, h.Clock.UtcNow);
+        // At the other branch first: nothing of the fixture may change.
+        foreach (var (permission, request) in cases)
         {
             var name = request.GetType().Name;
-            var code = await h.FailureOfAsync(request, atOther);
-            Assert.True(code == ErrorCode.PermissionDenied, $"{name} with {permission} at another branch: {code}");
-            if (request is ICompanyRequest)
-            {
-                code = await h.FailureOfAsync(request, atOwn);
-                Assert.True(code == ErrorCode.PermissionDenied, $"{name} with {permission} at the branch: {code}");
-            }
+            var outcome = await Outcome(h, request, atOther);
+            var expected = request is IAnyBranchRequest ? (ErrorCode?)null : ErrorCode.PermissionDenied;
+            Assert.True(outcome == expected, $"{name} with {permission} at another branch: {outcome}");
         }
         Assert.Equal(f.Order, await h.SendAsync<OrderView>(new GetOrder(f.Order.Id)));
+        Assert.Equal([other.Id], (await h.SendAsync<IReadOnlyList<BranchView>>(new ListBranches(), atOther)).Select(b => b.Id));
+        // At the request's own branch: past the check, unless the request is company administration.
+        foreach (var (permission, request) in cases)
+        {
+            var name = request.GetType().Name;
+            var outcome = await Outcome(h, request, atOwn);
+            switch (request)
+            {
+                case IBranchRequest or IBranchResourceRequest or IAnyBranchRequest:
+                    Assert.True(outcome != ErrorCode.PermissionDenied, $"{name} with {permission} at its own branch: {outcome}");
+                    break;
+                case ICompanyRequest:
+                    Assert.True(outcome == ErrorCode.PermissionDenied, $"{name} with {permission} at its own branch: {outcome}");
+                    break;
+                default:
+                    Assert.Fail($"{name} declares no scope");
+                    break;
+            }
+        }
+        Assert.Equal([f.Branch], (await h.SendAsync<IReadOnlyList<BranchView>>(new ListBranches(), atOwn)).Select(b => b.Id));
+    }
+
+    /// <summary>The error a request ends with, or null when it succeeds.</summary>
+    private static async Task<ErrorCode?> Outcome(OperationsHost h, IMessage request, Actor actor)
+    {
+        try
+        {
+            var response = request.GetType().GetInterfaces()
+                .Single(i => i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(IAppCommand<>) || i.GetGenericTypeDefinition() == typeof(IAppQuery<>)))
+                .GetGenericArguments()[0];
+            var send = typeof(OperationsHost).GetMethods().Single(m => m.Name == nameof(OperationsHost.SendAsync) && m.GetParameters().Length == 3);
+            await (Task)send.MakeGenericMethod(response).Invoke(h, [request, actor, null])!;
+            return null;
+        }
+        catch (VietstarException error)
+        {
+            return error.Code;
+        }
     }
 
     [Fact]

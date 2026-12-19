@@ -1,8 +1,8 @@
 # EPIC-POS-001 — Increment 06.1 implementation plan
 
-**Status** Approved for the backend on 2026-12-18 (merged in pull request #67). The owner approved the reference
-screens, the POS conventions and the configuration and navigation proposal on 2026-12-18; the production frontend is
-built on `claude/operations-06.1-frontend` (section 11) and traced to the criteria in section 12. Scope is section 9 of the [implementation roadmap](implementation-roadmap.md); this plan does not
+**Status** Complete, 2026-12-19. The backend was merged in pull request #67 and the production frontend in pull
+request #68 (`a03dd1c`); the owner closed the increment when starting 06.2. The criteria are traced in section 12;
+the limits it leaves are listed in section 1 of the [06.2 plan](implementation-plan-06.2.md). Scope is section 9 of the [implementation roadmap](implementation-roadmap.md); this plan does not
 widen it. Design rules come from [ADR 0012](../../adr/0012-operations-module-boundary.md),
 [ADR 0013](../../adr/0013-decimal-quantities-and-costs.md) and [ADR 0014](../../adr/0014-branch-scoped-authorization.md).
 

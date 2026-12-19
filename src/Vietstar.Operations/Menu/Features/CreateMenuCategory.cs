@@ -57,7 +57,13 @@ internal sealed class CreateMenuCategoryHandler(DatabaseSession session, AuditLo
         {
             throw new VietstarException(ErrorCode.Conflict, "a category with this name exists");
         }
-        await audit.AppendAsync("operations.menu_category.created", "operations.menu_category", row.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.menu_category.created", "operations.menu_category", row.Id)
+        {
+            Detail = new MenuCategoryCreatedDetail(new(row.Name)),
+        }, cancellationToken).ConfigureAwait(false);
         return MenuViews.Of(row);
     }
 }
+
+/// <summary>Audit detail of a new menu category (ADR 0015).</summary>
+public sealed record MenuCategoryCreatedDetail(AuditText Name) : IAuditDetail;

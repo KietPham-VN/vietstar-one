@@ -34,7 +34,11 @@ internal sealed class MarkLinePreparedHandler(DatabaseSession session, AuditLog 
     {
         var moved = await LineTransitions.MoveAsync(session, command.LineId, "prepared", "preparing", "prepared_at = $3, prepared_by = $4",
             clock.UtcNow, OperationsAccess.Staff(request.Current), cancellationToken).ConfigureAwait(false);
-        await audit.AppendAsync("operations.order_line.prepared", "operations.order_line", command.LineId, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.order_line.prepared", "operations.order_line", command.LineId)
+        {
+            BranchId = moved.BranchId,
+            Detail = new LineMovedDetail(moved.OrderId, 0),
+        }, cancellationToken).ConfigureAwait(false);
         return await SalesBook.ViewAsync(session, moved.OrderId, cancellationToken).ConfigureAwait(false);
     }
 }
@@ -72,7 +76,11 @@ internal sealed class MarkLineServedHandler(DatabaseSession session, AuditLog au
         var moved = await LineTransitions.MoveAsync(session, command.LineId, "served", "prepared",
             "served_at = $3, served_by = $4, served_business_date = $5", now, OperationsAccess.Staff(request.Current), cancellationToken,
             BusinessDate.Of(now)).ConfigureAwait(false);
-        await audit.AppendAsync("operations.order_line.served", "operations.order_line", command.LineId, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.order_line.served", "operations.order_line", command.LineId)
+        {
+            BranchId = moved.BranchId,
+            Detail = new LineMovedDetail(moved.OrderId, 0),
+        }, cancellationToken).ConfigureAwait(false);
         return await SalesBook.ViewAsync(session, moved.OrderId, cancellationToken).ConfigureAwait(false);
     }
 }
