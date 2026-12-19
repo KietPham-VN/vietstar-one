@@ -87,7 +87,11 @@ internal sealed class OpenShiftHandler(DatabaseSession session, AuditLog audit, 
         {
             throw new VietstarException(ErrorCode.Conflict, "the branch already has an open shift");
         }
-        await audit.AppendAsync("operations.shift.opened", "operations.shift", shift.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.shift.opened", "operations.shift", shift.Id)
+        {
+            BranchId = command.BranchId,
+            Detail = new ShiftOpenedDetail(shift.OpeningCash),
+        }, cancellationToken).ConfigureAwait(false);
         return (await ShiftViews.OpenAsync(session, command.BranchId, cancellationToken).ConfigureAwait(false))!;
     }
 }
@@ -149,3 +153,6 @@ internal static class ShiftViews
         return view with { Participants = participants };
     }
 }
+
+/// <summary>Audit detail of a new shift: the counted opening cash in whole VND (ADR 0015).</summary>
+public sealed record ShiftOpenedDetail(long OpeningCash) : IAuditDetail;

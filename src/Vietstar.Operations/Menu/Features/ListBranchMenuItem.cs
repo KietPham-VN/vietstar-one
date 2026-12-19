@@ -79,7 +79,14 @@ internal sealed class ListBranchMenuItemHandler(DatabaseSession session, AuditLo
         {
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        await audit.AppendAsync("operations.branch_menu.item_listed", "operations.menu_item", command.ItemId, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.branch_menu.item_listed", "operations.menu_item", command.ItemId)
+        {
+            BranchId = command.BranchId,
+            Detail = new BranchMenuItemListedDetail(command.ItemId),
+        }, cancellationToken).ConfigureAwait(false);
         return await BranchMenus.LoadAsync(session, command.BranchId, cancellationToken).ConfigureAwait(false);
     }
 }
+
+/// <summary>Audit detail of listing an item on a branch menu (ADR 0015).</summary>
+public sealed record BranchMenuItemListedDetail(Guid ItemId) : IAuditDetail;

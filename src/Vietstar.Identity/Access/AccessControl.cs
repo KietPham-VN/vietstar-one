@@ -30,6 +30,18 @@ internal sealed class AccessControl(IdentityAccess access) : IAccessControl
         await access.RequireAllAsync(context, known!, ResourceScopes.Of(scope), grantLock, cancellationToken).ConfigureAwait(false);
     }
 
+    public async ValueTask<BranchAccess> BranchesAsync(OperationContext context, string permission, CancellationToken cancellationToken)
+    {
+        if (Permissions.Parse(permission) is not { } known)
+        {
+            await access.VerifyPrincipalAsync(Principal.FromContext(context), GrantLock.None, cancellationToken).ConfigureAwait(false);
+            throw new VietstarException(ErrorCode.PermissionDenied);
+        }
+        var (_, allowed) = await access.AllowedScopesAsync(context, known, cancellationToken).ConfigureAwait(false);
+        // Warehouse and Resource grants reach no branch: with neither a Global nor a Branch grant, this denies.
+        return allowed.Global ? BranchAccess.Everywhere : BranchAccess.At(allowed.Branches);
+    }
+
     public async ValueTask<bool> HoldsAsync(OperationContext context, string permission, AccessScope scope, GrantLock grantLock, CancellationToken cancellationToken)
     {
         try

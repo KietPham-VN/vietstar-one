@@ -5,7 +5,7 @@ using Vietstar.SharedKernel;
 namespace Vietstar.Operations.Tests.Support;
 
 /// <summary>One permission check an authorizer made.</summary>
-public sealed record Demand(Guid? Principal, string Permission, AccessScope Scope);
+public sealed record Demand(Guid? Principal, string Permission, AccessScope? Scope);
 
 /// <summary>
 /// Stands in for the identity module's PBAC with the same coverage rule (<c>Grants.Covers</c>): a Global grant covers
@@ -61,6 +61,23 @@ public sealed class ScopedAccessControl : IAccessControl
             ErrorCode.PermissionDenied => ValueTask.FromResult(false),
             { } error => ValueTask.FromException<bool>(new VietstarException(error)),
         };
+
+    public ValueTask<BranchAccess> BranchesAsync(OperationContext context, string permission, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _demands.Enqueue(new Demand(context.Actor.PrincipalIdOrNull?.Value, permission, null));
+        return context.Actor switch
+        {
+            Actor.PrincipalActor p when _grants.TryGetValue(p.Id.Value, out var grants) =>
+                grants.ContainsKey((permission, AccessScope.Global))
+                    ? ValueTask.FromResult(BranchAccess.Everywhere)
+                    : ValueTask.FromResult(BranchAccess.At(grants.Keys
+                        .Where(k => k.Item1 == permission && k.Item2 is AccessScope.BranchScope)
+                        .Select(k => ((AccessScope.BranchScope)k.Item2).Id))),
+            Actor.ServiceActor => ValueTask.FromException<BranchAccess>(new VietstarException(ErrorCode.PermissionDenied)),
+            _ => ValueTask.FromException<BranchAccess>(new VietstarException(ErrorCode.Unauthenticated)),
+        };
+    }
 
     private ErrorCode? Check(OperationContext context, string permission, AccessScope scope)
     {

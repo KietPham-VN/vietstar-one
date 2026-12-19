@@ -13,4 +13,7 @@ public static class BusinessDate
     private static readonly TimeSpan Offset = TimeSpan.FromHours(7);
 
     public static DateOnly Of(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(Offset).DateTime);
+
+    /// <summary>The instant a business date begins (midnight at the branch time zone), in UTC.</summary>
+    public static DateTimeOffset Start(DateOnly date) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), Offset).ToUniversalTime();
 }

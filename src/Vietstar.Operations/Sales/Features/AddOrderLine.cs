@@ -3,6 +3,7 @@ using Mediator;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Database.Pipeline;
+using Vietstar.Operations.Branches;
 using Vietstar.Operations.Menu;
 using Vietstar.Operations.Persistence;
 using Vietstar.Operations.Sales.Persistence;
@@ -54,6 +55,8 @@ internal sealed class AddOrderLineHandler(DatabaseSession session, AuditLog audi
         {
             throw new VietstarException(ErrorCode.FailedPrecondition, "the order is paid");
         }
+        // An order without lines does not keep its branch from being deactivated (BR-POS-009); none is added afterwards.
+        await BranchDirectory.RequireActiveAsync(session, order.BranchId, cancellationToken).ConfigureAwait(false);
         var variant = await MenuCatalog.SellableAsync(session, order.BranchId, command.VariantId, cancellationToken).ConfigureAwait(false)
             ?? throw new VietstarException(ErrorCode.FailedPrecondition, "the variant is not sold at this branch");
         var now = clock.UtcNow;
@@ -83,7 +86,14 @@ internal sealed class AddOrderLineHandler(DatabaseSession session, AuditLog audi
         {
             await total.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        await audit.AppendAsync("operations.order_line.added", "operations.order_line", line.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.order_line.added", "operations.order_line", line.Id)
+        {
+            BranchId = order.BranchId,
+            Detail = new OrderLineAddedDetail(order.Id, line.VariantId, line.Quantity, line.UnitPrice),
+        }, cancellationToken).ConfigureAwait(false);
         return await SalesBook.ViewAsync(session, order.Id, cancellationToken).ConfigureAwait(false);
     }
 }
+
+/// <summary>Audit detail of a new order line, prices in whole VND (ADR 0015).</summary>
+public sealed record OrderLineAddedDetail(Guid OrderId, Guid VariantId, int Quantity, long UnitPrice) : IAuditDetail;

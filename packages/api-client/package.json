@@ -27,6 +27,7 @@
     "./operations/shifts": "./src/gen/vietstar/operations/v1/shifts_pb.ts",
     "./operations/orders": "./src/gen/vietstar/operations/v1/orders_pb.ts",
     "./operations/payments": "./src/gen/vietstar/operations/v1/payments_pb.ts",
-    "./operations/reports": "./src/gen/vietstar/operations/v1/reports_pb.ts"
+    "./operations/reports": "./src/gen/vietstar/operations/v1/reports_pb.ts",
+    "./operations/audit": "./src/gen/vietstar/operations/v1/audit_pb.ts"
   }
 }

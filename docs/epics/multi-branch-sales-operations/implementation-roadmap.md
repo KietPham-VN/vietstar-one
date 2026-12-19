@@ -176,7 +176,7 @@ flowchart LR
 
 The smallest end-to-end path that proves the epic's central claim: a sale is recorded once, and stock and figures follow from it. It is real code on the real pipeline (contract, handlers, migration, tests, screens, permissions, audit), not a prototype; later increments extend it and discard nothing.
 
-**Delivery** The backend was merged in pull request #67. The production screens and the automated demonstration of 9.2 are on `claude/operations-06.1-frontend`, traced criterion by criterion in [section 12 of the 06.1 plan](implementation-plan-06.1.md#12-acceptance-traceability). Before any operational rollout, order lines must become editable and removable (US-POS-029, increment 06.5): in 06.1 a line cannot be changed once added.
+**Delivery** Complete: the backend was merged in pull request #67, the production screens and the automated demonstration of 9.2 in pull request #68, traced criterion by criterion in [section 12 of the 06.1 plan](implementation-plan-06.1.md#12-acceptance-traceability). Before any operational rollout, order lines must become editable and removable (US-POS-029, increment 06.5): in 06.1 a line cannot be changed once added.
 
 ### 9.1 What the slice does
 
@@ -227,7 +227,7 @@ Each later increment is also usable and verifiable on the candidate stack by its
 
 | Slice | Demonstrates |
 | --- | --- |
-| S2 (06.2) | The owner assigns a branch-scoped role; a user of branch A is refused at branch B; a price change shows its values before and after in the audit trail |
+| S2 (06.2) | The owner assigns a branch-scoped role; a user of branch A is refused at branch B; a branch change shows its values before and after in the audit trail (price changes arrive with menu editing in 06.3) |
 | S3 (06.3) | An item with two sizes, a topping, a branch price and takeaway packaging is sold; a new recipe version leaves earlier consumption unchanged |
 | S4 (06.4) | A count posts a difference; a production batch moves raw stock into semi-finished stock; a negative balance raises an alert; costs follow the costing ADR |
 | S5 (06.5) | A table order receives later items; a line is canceled before and another after preparation; two devices show the same state |

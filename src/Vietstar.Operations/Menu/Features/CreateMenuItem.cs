@@ -86,7 +86,10 @@ internal sealed class CreateMenuItemHandler(DatabaseSession session, AuditLog au
         {
             throw new VietstarException(ErrorCode.Conflict, "an item with this name exists");
         }
-        await audit.AppendAsync("operations.menu_item.created", "operations.menu_item", item.Id, cancellationToken).ConfigureAwait(false);
+        await audit.AppendAsync(new AuditEntry("operations.menu_item.created", "operations.menu_item", item.Id)
+        {
+            Detail = new MenuItemCreatedDetail(item.CategoryId, new(item.Name), variants.Count),
+        }, cancellationToken).ConfigureAwait(false);
         return MenuViews.Of(item, variants);
     }
 }
@@ -99,3 +102,6 @@ internal static class MenuViews
         item.Id, item.CategoryId, item.Name, item.Status == MenuStatus.Active, item.Version,
         [.. variants.OrderBy(v => v.Position).Select(v => new VariantView(v.Id, v.Name, v.DefaultPrice, v.Status == MenuStatus.Active))]);
 }
+
+/// <summary>Audit detail of a new menu item (ADR 0015).</summary>
+public sealed record MenuItemCreatedDetail(Guid CategoryId, AuditText Name, int Variants) : IAuditDetail;

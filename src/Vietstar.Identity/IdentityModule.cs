@@ -1,9 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Identity.Access;
-using Vietstar.Identity.Features;
 using Vietstar.Identity.Persistence;
 using Vietstar.Identity.Sessions;
 
@@ -23,9 +21,9 @@ public static class IdentityModule
         services.AddModuleDbContext<IdentityDbContext>();
         services.AddApplicationModule(typeof(IdentityModule).Assembly);
         services.AddSingleton(sessions.Validate());
-        services.TryAddSingleton<IScopeRegistry, GlobalScopeOnly>();
         services.AddScoped<IdentityAccess>();
         services.AddScoped<IAccessControl, AccessControl>();
+        services.AddScoped<IStaffDirectory, StaffDirectory>();
         services.AddSingleton<ProviderSessionStore>();
         services.AddSingleton<ISessionAuthenticator>(sp => new SessionAuthenticator(
             sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), sp.GetRequiredService<SessionOptions>(), sp.GetService<IIdentityProviderSessions>()));

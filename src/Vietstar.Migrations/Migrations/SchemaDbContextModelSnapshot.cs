@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218142955_OperationsSlice";
+    public override string LastMigrationId => "20261219041404_OperationsBranchAccess";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -332,6 +332,10 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("actor_id");
 
+                b.Property<Guid?>("BranchId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("branch_id");
+
                 b.Property<Guid?>("CausationId")
                     .HasColumnType("uuid")
                     .HasColumnName("causation_id");
@@ -340,9 +344,30 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("correlation_id");
 
+                b.Property<string>("Detail")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("detail");
+
+                b.Property<string>("Note")
+                    .HasColumnType("text")
+                    .HasColumnName("note");
+
                 b.Property<DateTimeOffset>("OccurredAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("occurred_at");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("succeeded")
+                    .HasColumnName("outcome")
+                    .UseCollation("C");
+
+                b.Property<string>("ReasonCode")
+                    .HasColumnType("text")
+                    .HasColumnName("reason_code")
+                    .UseCollation("C");
 
                 b.Property<Guid>("RequestId")
                     .HasColumnType("uuid")
@@ -364,6 +389,11 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .IsDescending()
                     .HasDatabaseName("audit_records_recent");
 
+                b.HasIndex("BranchId", "OccurredAt", "Id")
+                    .IsDescending(false, true, true)
+                    .HasDatabaseName("audit_records_branch_recent")
+                    .HasFilter("branch_id IS NOT NULL");
+
                 b.HasIndex("RequestId", "OccurredAt", "Id")
                     .HasDatabaseName("audit_records_request_history");
 
@@ -371,7 +401,16 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .IsDescending(false, false, true, true)
                     .HasDatabaseName("audit_records_resource_history");
 
-                b.ToTable("audit_records");
+                b.ToTable("audit_records", t =>
+                    {
+                        t.HasCheckConstraint("audit_records_detail_check", "jsonb_typeof(detail) = 'object' AND octet_length(detail::text) <= 4096");
+
+                        t.HasCheckConstraint("audit_records_note_check", "char_length(note) BETWEEN 1 AND 200");
+
+                        t.HasCheckConstraint("audit_records_outcome_check", "outcome IN ('succeeded', 'denied')");
+
+                        t.HasCheckConstraint("audit_records_reason_code_check", "reason_code ~ '^[a-z][a-z0-9_]{0,49}$'");
+                    });
             });
 
         modelBuilder.Entity("Vietstar.Database.Persistence.CommandReceiptRow", b =>

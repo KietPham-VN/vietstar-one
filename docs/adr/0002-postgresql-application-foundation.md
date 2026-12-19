@@ -70,3 +70,5 @@ Not guaranteed: exactly-once delivery, global ordering, atomic external side eff
 ## Observability and audit
 
 Trace requests, commands, transactions, and worker deliveries through request, correlation, causation, and event IDs. Operational logs report safe failure categories and SQLSTATE where available. gRPC maps application failures to status codes and a stable `vietstar-error-code` metadata value. Audit records are explicit and separate from delivery events. They store identifiers, action and resource labels, and a timestamp. Request bodies, responses, credentials, and raw SQL errors are excluded.
+
+*Amended by [ADR 0015](../epics/multi-branch-sales-operations/adr/0015-audit-record-detail.md) (2026-12-19):* audit records store identifiers, action and resource labels, a timestamp, and optionally the branch, the outcome, a structured reason code with a short note entered by the actor, and a typed detail of non-secret business values. Request bodies, responses, credentials, tokens, one-time codes, payment-provider payloads, customer personal data and raw SQL errors are excluded.

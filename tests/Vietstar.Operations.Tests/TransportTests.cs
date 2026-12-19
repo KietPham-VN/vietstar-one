@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 using Grpc.Net.Client;
@@ -44,6 +45,52 @@ public sealed class TransportTests
             }
             return headers;
         }));
+    }
+
+    [Fact]
+    public async Task Branch_changes_and_their_audit_over_the_wire()
+    {
+        await using var h = await OperationsHost.StartAsync(realPolicy: true, listen: true);
+        var (channel, browser) = Connect(h);
+        using var _ = channel;
+        var admin = Session(h.AdminToken!);
+        var branches = new BranchService.BranchServiceClient(browser);
+        var audit = new OperationalAuditService.OperationalAuditServiceClient(browser);
+
+        var branch = (await branches.CreateBranchAsync(new CreateBranchRequest { Code = "Q1", Name = "Vietstar Q1", Address = "12 Lê Lợi" }, admin, cancellationToken: Ct)).Branch;
+        var edited = (await branches.UpdateBranchAsync(new UpdateBranchRequest
+        {
+            BranchId = branch.Id,
+            Name = "Vietstar Bến Thành",
+            Address = "12 Lê Lợi",
+            ExpectedVersion = branch.Version,
+        }, admin, cancellationToken: Ct)).Branch;
+        Assert.Equal(("Vietstar Bến Thành", branch.Version + 1), (edited.Name, edited.Version));
+        // A stale version is ABORTED, a second deactivation FAILED_PRECONDITION.
+        Assert.Equal(StatusCode.Aborted, await CodeAsync(async () => await branches.UpdateBranchAsync(new UpdateBranchRequest
+        {
+            BranchId = branch.Id,
+            Name = "Khác",
+            Address = "12 Lê Lợi",
+            ExpectedVersion = branch.Version,
+        }, admin, cancellationToken: Ct)));
+        var activity = await branches.GetBranchActivityAsync(new GetBranchActivityRequest { BranchId = branch.Id }, admin, cancellationToken: Ct);
+        Assert.Equal((false, 0), (activity.OpenShift, activity.UnfinishedOrders));
+        var inactive = (await branches.DeactivateBranchAsync(new DeactivateBranchRequest { BranchId = branch.Id, ExpectedVersion = edited.Version }, admin, cancellationToken: Ct)).Branch;
+        Assert.False(inactive.Active);
+        Assert.Equal(StatusCode.FailedPrecondition, await CodeAsync(async () => await branches.DeactivateBranchAsync(
+            new DeactivateBranchRequest { BranchId = branch.Id, ExpectedVersion = inactive.Version }, admin, cancellationToken: Ct)));
+        Assert.True((await branches.ReactivateBranchAsync(new ReactivateBranchRequest { BranchId = branch.Id, ExpectedVersion = inactive.Version }, admin, cancellationToken: Ct)).Branch.Active);
+
+        var page = await audit.ListOperationalAuditAsync(new ListOperationalAuditRequest { BranchId = branch.Id, PageSize = 2 }, admin, cancellationToken: Ct);
+        Assert.Equal(["operations.branch.reactivated", "operations.branch.deactivated"], page.Records.Select(r => r.Action));
+        Assert.Equal(("Root Admin", "succeeded", branch.Id), (page.Records[0].ActorName, page.Records[0].Outcome, page.Records[0].BranchId));
+        Assert.NotEmpty(page.NextPageToken);
+        var rest = await audit.ListOperationalAuditAsync(new ListOperationalAuditRequest { BranchId = branch.Id, PageSize = 2, PageToken = page.NextPageToken }, admin, cancellationToken: Ct);
+        Assert.Equal(["operations.branch.updated", "operations.branch.created"], rest.Records.Select(r => r.Action));
+        Assert.Equal("Vietstar Q1", JsonElement.Parse(rest.Records[0].DetailJson).GetProperty("name").GetProperty("before").GetString());
+        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await audit.ListOperationalAuditAsync(
+            new ListOperationalAuditRequest { FromDate = "19-12-2026" }, admin, cancellationToken: Ct)));
     }
 
     [Fact]

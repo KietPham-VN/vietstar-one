@@ -71,9 +71,10 @@ export const UserSchema: GenMessage<User> = /*@__PURE__*/
   messageDesc(file_vietstar_identity_v1_identity, 0);
 
 /**
- * A grant's scope. Branch, warehouse and resource scopes must name a resource
- * that the server can validate; until those registries exist the server
- * rejects them.
+ * A grant's scope. A branch scope must name an active branch, and every
+ * permission granted there must be an operations permission (ADR 0014);
+ * anything else is INVALID_ARGUMENT. Warehouse and resource scopes have no
+ * registry yet, so the server rejects them.
  *
  * @generated from message vietstar.identity.v1.Scope
  */
