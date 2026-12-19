@@ -75,7 +75,7 @@ if (import.meta.main) {
   const token = process.env.SONAR_TOKEN
   const pullRequest = process.env.PULL_REQUEST
   const branch = process.env.BRANCH
-  if (!project || !token || (!pullRequest && !branch)) {
+  if (!project || !token || (!pullRequest && !branch) || (pullRequest && !/^\d+$/.test(pullRequest))) {
     console.error('usage: SONAR_TOKEN=... PULL_REQUEST=<number> | BRANCH=<name> bun scripts/ci/sonar-gate.ts <project key>')
     process.exit(2)
   }
@@ -103,7 +103,8 @@ if (import.meta.main) {
       issues: issues.paging?.total ?? issues.total,
       hotspots: hotspots.paging.total,
     },
-    pullRequest ? `pull request ${pullRequest}` : `branch ${branch}`,
+    // Only a number from the environment reaches the log (Sonar S5145, log injection).
+    pullRequest ? `pull request ${Number(pullRequest)}` : 'this branch',
     !!pullRequest,
   )
   console.log(verdict.text)
