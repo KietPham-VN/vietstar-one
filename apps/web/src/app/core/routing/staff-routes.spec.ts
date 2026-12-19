@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf'
 import { type EffectivePermission, EffectivePermissionSchema, ScopeKind } from '@vietstar/api-client/identity'
 import { describe, expect, it } from 'vitest'
 import { P } from '../identity/permissions'
-import { postLoginTarget } from './staff-routes'
+import { canOpenStaffPath, postLoginTarget } from './staff-routes'
 
 // Ported from 213da57:apps/web/src/auth/post-login-target.test.ts. The legacy helper
 // matched against the TanStack router; this one matches the staff route
@@ -10,6 +10,25 @@ import { postLoginTarget } from './staff-routes'
 
 const grants = (...codes: string[]): EffectivePermission[] =>
   codes.map((code) => create(EffectivePermissionSchema, { code, scope: { kind: ScopeKind.GLOBAL } }))
+
+describe('canOpenStaffPath', () => {
+  it('needs the lookups a page makes as well as its own permission', () => {
+    const holding =
+      (...codes: string[]) =>
+      (code: string) =>
+        codes.includes(code)
+    expect(canOpenStaffPath('/operations/recipes', holding(P.recipesRead))).toBe(false)
+    expect(canOpenStaffPath('/operations/recipes', holding(P.recipesRead, P.menuRead))).toBe(true)
+    expect(canOpenStaffPath('/operations/stock/receive', holding(P.stockReceive, P.branchesRead))).toBe(false)
+    expect(canOpenStaffPath('/pos/Q1', holding(P.ordersCreate, P.branchesRead, P.shiftsRead, P.menuRead, P.ordersRead))).toBe(true)
+    expect(canOpenStaffPath('/', holding())).toBe(true)
+  })
+
+  it('sends a user back to the home page for a page whose lookups they lack', () => {
+    expect(postLoginTarget('/operations/figures', grants(P.reportsSales))).toBe('/dashboard')
+    expect(postLoginTarget('/operations/figures', grants(P.reportsSales, P.branchesRead))).toBe('/operations/figures')
+  })
+})
 
 describe('postLoginTarget', () => {
   it('returns to the preserved page with its query string and fragment', () => {

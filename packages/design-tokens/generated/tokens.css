@@ -123,4 +123,7 @@
   --size-reading-control-sm: 44px;
   --size-reading-icon: 24px;
   --size-reading-site-bar: 72px;
+  --size-pos-gap: 8px;
+  --size-pos-tile: 96px;
+  --size-pos-key: 64px;
 }

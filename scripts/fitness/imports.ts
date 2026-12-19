@@ -38,7 +38,7 @@ const RULES: [RegExp, RegExp, string, boolean?][] = [
   [/^packages\//, /^@vietstar\/web\b|apps\/web\//, 'the shared packages never import the application'],
   [
     /^apps\/web\/src\/app\/(app\.routes|app\.config|app)\.ts$/,
-    /(^|\/)(staff\.routes|features\/(shell|identity|catalog\/(?!index)))/,
+    /(^|\/)(staff\.routes|features\/(shell|identity|operations|pos|catalog\/(?!index)))/,
     'staff code stays out of the public entry chunk (load it with import())',
     true,
   ],

@@ -28,8 +28,9 @@ export const requireSession: CanMatchFn = async () => {
   return target ? router.parseUrl(target) : true
 }
 
-/** A staff page whose route data names a permission matches only for a user who holds it. */
+/** A staff page whose route data lists permissions matches only for a user who holds all of them. */
 export const requirePermission: CanMatchFn = (route) => {
-  const permission: unknown = route.data?.['permission']
-  return typeof permission !== 'string' || inject(CurrentUser).can(permission as PermissionCode)
+  const permissions: unknown = route.data?.['permissions']
+  const currentUser = inject(CurrentUser)
+  return !Array.isArray(permissions) || permissions.every((code) => currentUser.can(code as PermissionCode))
 }

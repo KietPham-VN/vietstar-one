@@ -17,7 +17,7 @@ Each requirement has one authoritative location; the other documents refer to it
 | [Phase 06.0 discovery plan](discovery-plan.md) | Workstreams, methods, owner inputs, deliverables and exit criteria of the discovery increment |
 | [Discovery results](discovery) | One paper per workstream of Phase 06.0: findings read from the code, a throwaway spike, a simulation, and research with every statement marked verified or unverified. Indexed in the decision register |
 | [Proposed ADRs](adr) | ADR 0015 to 0019 as proposals. An ADR moves to `docs/adr/` when the owner accepts it; ADR 0012 to 0014 were accepted on 2026-12-18 and are there |
-| [Increment 06.1 plan](implementation-plan-06.1.md) | Scope, design, test list and order of work of the first vertical slice; the POS reference screens awaiting the owner's review |
+| [Increment 06.1 plan](implementation-plan-06.1.md) | Scope, design, test list and order of work of the first vertical slice; the approved POS reference screens, the production frontend and the acceptance traceability |
 | [Decision register](decision-register.md) | Confirmed (`CBD-*`), proposed business (`PBD-*`), proposed technical (`PTD-*`), open questions (`OQ-*`), deferred capabilities (`DEF-*`), the status of each, the owner decisions still outstanding, and which of them block implementation |
 
 ## Size of the specification

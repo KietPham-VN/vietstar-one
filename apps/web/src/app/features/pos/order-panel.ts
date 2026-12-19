@@ -1,0 +1,114 @@
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core'
+import { LucideBanknote, LucideChevronDown, LucideChevronUp } from '@lucide/angular'
+import { type Order, PaymentStatus } from '@vietstar/api-client/operations/orders'
+import { orderNumber } from '../../core/operations/status'
+import { formatVnd } from '../../core/operations/values'
+import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
+
+/**
+ * The order being taken: its ticket, the two status tags, its lines and the server's total. From 1024 px it is a
+ * column beside the menu; on a portrait tablet it is a bar at the bottom (count, total, payment) that opens the lines.
+ */
+@Component({
+  selector: 'vs-order-panel',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [LucideBanknote, LucideChevronDown, LucideChevronUp, PaymentTag, PosTag, PreparationTag],
+  host: { class: 'flex min-h-0 flex-col bg-surface' },
+  template: `
+    <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+      <div class="min-w-0 space-y-2">
+        <div class="flex items-baseline gap-3">
+          <h2 class="text-headline-md">{{ order() ? 'Vé ' + order()?.ticket : 'Đơn mới' }}</h2>
+          @if (order(); as o) {
+            <code class="font-mono text-label-sm text-muted">{{ code(o.number) }}</code>
+          }
+        </div>
+        @if (order(); as o) {
+          <div class="flex flex-wrap gap-2">
+            <vs-pos-tag text="Mang đi" />
+            <vs-payment-tag [status]="o.paymentStatus" />
+            <vs-preparation-tag [status]="o.fulfillmentStatus" />
+          </div>
+        }
+      </div>
+      @if (!wide()) {
+        <button
+          type="button"
+          class="vs-button vs-button-ghost vs-button-sm"
+          [attr.aria-expanded]="expanded()"
+          aria-controls="order-lines"
+          (click)="expanded.set(!expanded())"
+        >
+          @if (expanded()) {
+            <svg lucideChevronDown aria-hidden="true"></svg>Thu gọn
+          } @else {
+            <svg lucideChevronUp aria-hidden="true"></svg>Xem đơn
+          }
+        </button>
+      }
+    </div>
+    @if (wide() || expanded()) {
+      <ul id="order-lines" class="min-h-0 flex-1 divide-y divide-border overflow-y-auto" aria-label="Các món trong đơn">
+        @for (line of order()?.lines ?? []; track line.id) {
+          <li class="flex justify-between gap-3 px-4 py-3">
+            <div class="min-w-0">
+              <p>{{ line.quantity }} × {{ line.itemName }}{{ line.variantName ? ' · ' + line.variantName : '' }}</p>
+              @if (line.note) {
+                <p class="text-body-sm text-muted">Ghi chú: {{ line.note }}</p>
+              }
+            </div>
+            <span class="tabular-nums">{{ vnd(line.amountVnd) }}</span>
+          </li>
+        } @empty {
+          <li class="px-4 py-6 text-center text-muted">
+            <p class="text-label-lg text-foreground">Chưa có món nào trong đơn</p>
+            <p class="text-body-sm">Chọn món trong thực đơn để bắt đầu.</p>
+          </li>
+        }
+      </ul>
+    }
+    <div class="mt-auto space-y-3 border-t border-border px-4 py-3">
+      <div class="flex items-baseline justify-between gap-3">
+        <span class="text-body-sm text-muted">Tổng cộng · {{ count() }} món</span>
+        <span class="text-headline-lg tabular-nums" data-testid="order-total">{{ vnd(order()?.totalVnd) }}</span>
+      </div>
+      <div class="flex gap-pos-gap">
+        <button type="button" class="vs-button vs-button-secondary" [disabled]="busy()" (click)="startNew.emit()">Đơn mới</button>
+        @if (canCollect()) {
+          <button
+            type="button"
+            class="vs-button vs-button-primary flex-1"
+            [disabled]="!(payable() || (paid() && recoverable())) || busy()"
+            (click)="pay.emit()"
+          >
+            <svg lucideBanknote aria-hidden="true"></svg
+            >{{ paid() ? (recoverable() ? 'Xem lại lần thu tiền' : 'Đã thanh toán') : 'Thu tiền mặt' }}
+          </button>
+        }
+      </div>
+    </div>
+  `,
+})
+export class OrderPanel {
+  readonly order = input<Order>()
+  readonly branchCode = input.required<string>()
+  readonly canCollect = input(false)
+  /** A payment of this order has no answer yet: even paid, it can be confirmed again to see the server's change. */
+  readonly recoverable = input(false)
+  /** A command is running: no new order or payment until it has an answer. */
+  readonly busy = input(false)
+  /** From 1024 px: the panel is a column and its lines always show. */
+  readonly wide = input(true)
+  readonly startNew = output()
+  readonly pay = output()
+
+  protected readonly expanded = signal(false)
+  protected readonly vnd = formatVnd
+  protected readonly count = computed(() => (this.order()?.lines ?? []).reduce((sum, line) => sum + line.quantity, 0))
+  protected readonly paid = computed(() => this.order()?.paymentStatus === PaymentStatus.PAID)
+  protected readonly payable = computed(() => !!this.order() && !this.paid() && (this.order()?.lines.length ?? 0) > 0)
+
+  protected code(number: bigint): string {
+    return orderNumber(this.branchCode(), number)
+  }
+}

@@ -134,7 +134,7 @@ Auditing, authorization, branch isolation, idempotency and tests are part of eve
 | --- | --- | --- | --- |
 | 06.0 Discovery and decisions | The [discovery plan](discovery-plan.md): DISC-01 to 12; the ADRs it names; the `DESIGN.md` POS section and references | — | Owner approval to start |
 | 06.1 First vertical slice | Section 9: one beverage with its recipe, a stock receipt, a shift, a cash sale, consumption on preparation, and a view of sales and stock | First criteria of US-POS-001, 007, 009 to 013, 018, 022, 027, 028, 030, 031, 041, 050, 062, 063, 066, 068 to 070 | PTD-01, 04, 05, 06, 13; PBD-02, 04, 05, 09, 15, 16, 30, 31, 32 |
-| 06.2 Branch and access | Branch scope registry; branch-scoped role assignment; working-branch selection; audit detail and the operational audit view; branch settings; the isolation harness complete | US-POS-001 to 006, 068, 069 | PTD-02, 03, 07; PBD-33 |
+| 06.2 Branch and access | Branch scope registry; branch-scoped role assignment; working-branch selection; branch-filtered lookups (the branch list, and how branch staff read company master data such as ingredients) with per-branch checks in the web application; audit detail and the operational audit view; branch settings; the isolation harness complete | US-POS-001 to 006, 068, 069 | PTD-02, 03, 07; PBD-33 |
 | 06.3 Menu, ingredients, recipes | Modifiers; branch prices, listing rules and sold-out; pack units; modifier recipes, service-mode lines, recipe versions and history; table configuration | US-POS-007 to 016, 038 | PBD-01, 10 |
 | 06.4 Inventory, production and costing | Opening stock, receipt reversal, adjustments, counts, waste; thresholds and alerts; production recipes and batches; costing as the costing ADR defines it | US-POS-017 to 025 | PBD-11, 12, 14 |
 | 06.5 POS completion | Joining a shift; dine-in and delivery; editing, adding and canceling lines; active orders; tables view; beverages with semi-finished ingredients; outage behaviour | US-POS-051, 026 to 034, 036, 039, 070 | PBD-06, 08; PTD-12, 17 |
@@ -175,6 +175,8 @@ flowchart LR
 ## 9. First vertical slice (06.1)
 
 The smallest end-to-end path that proves the epic's central claim: a sale is recorded once, and stock and figures follow from it. It is real code on the real pipeline (contract, handlers, migration, tests, screens, permissions, audit), not a prototype; later increments extend it and discard nothing.
+
+**Delivery** The backend was merged in pull request #67. The production screens and the automated demonstration of 9.2 are on `claude/operations-06.1-frontend`, traced criterion by criterion in [section 12 of the 06.1 plan](implementation-plan-06.1.md#12-acceptance-traceability). Before any operational rollout, order lines must become editable and removable (US-POS-029, increment 06.5): in 06.1 a line cannot be changed once added.
 
 ### 9.1 What the slice does
 
