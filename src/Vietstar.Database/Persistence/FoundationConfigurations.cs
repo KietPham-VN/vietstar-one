@@ -10,8 +10,17 @@ internal sealed class AuditRecordConfiguration : IEntityTypeConfiguration<AuditR
 {
     public void Configure(EntityTypeBuilder<AuditRecordRow> builder)
     {
-        builder.ToTable("audit_records");
+        builder.ToTable("audit_records", t =>
+        {
+            t.HasCheckConstraint("audit_records_outcome_check", "outcome IN ('succeeded', 'denied')");
+            t.HasCheckConstraint("audit_records_reason_code_check", "reason_code ~ '^[a-z][a-z0-9_]{0,49}$'");
+            t.HasCheckConstraint("audit_records_note_check", "char_length(note) BETWEEN 1 AND 200");
+            t.HasCheckConstraint("audit_records_detail_check", "jsonb_typeof(detail) = 'object' AND octet_length(detail::text) <= 4096");
+        });
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.Outcome).UseCollation("C").HasDefaultValue("succeeded");
+        builder.Property(x => x.ReasonCode).UseCollation("C");
+        builder.Property(x => x.Detail).HasColumnType("jsonb");
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Action).UseCollation("C");
         builder.Property(x => x.ResourceType).UseCollation("C");
@@ -19,6 +28,8 @@ internal sealed class AuditRecordConfiguration : IEntityTypeConfiguration<AuditR
             .HasDatabaseName("audit_records_resource_history").IsDescending(false, false, true, true);
         builder.HasIndex(x => new { x.RequestId, x.OccurredAt, x.Id }).HasDatabaseName("audit_records_request_history");
         builder.HasIndex(x => new { x.OccurredAt, x.Id }).HasDatabaseName("audit_records_recent").IsDescending(true, true);
+        builder.HasIndex(x => new { x.BranchId, x.OccurredAt, x.Id }).HasDatabaseName("audit_records_branch_recent")
+            .IsDescending(false, true, true).HasFilter("branch_id IS NOT NULL");
     }
 }
 

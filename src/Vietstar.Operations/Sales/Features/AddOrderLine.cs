@@ -3,6 +3,7 @@ using Mediator;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Database.Pipeline;
+using Vietstar.Operations.Branches;
 using Vietstar.Operations.Menu;
 using Vietstar.Operations.Persistence;
 using Vietstar.Operations.Sales.Persistence;
@@ -54,6 +55,8 @@ internal sealed class AddOrderLineHandler(DatabaseSession session, AuditLog audi
         {
             throw new VietstarException(ErrorCode.FailedPrecondition, "the order is paid");
         }
+        // An order without lines does not keep its branch from being deactivated (BR-POS-009); none is added afterwards.
+        await BranchDirectory.RequireActiveAsync(session, order.BranchId, cancellationToken).ConfigureAwait(false);
         var variant = await MenuCatalog.SellableAsync(session, order.BranchId, command.VariantId, cancellationToken).ConfigureAwait(false)
             ?? throw new VietstarException(ErrorCode.FailedPrecondition, "the variant is not sold at this branch");
         var now = clock.UtcNow;

@@ -34,6 +34,10 @@ public sealed class AuthorizationTests
     [
         (P.BranchesManage, new CreateBranch("Q9", "Vietstar Q9", "1 Lê Lợi")),
         (P.BranchesRead, new ListBranches()),
+        (P.BranchesManage, new UpdateBranch(f.Branch, "Vietstar Q1", "12 Lê Lợi", f.Demo.Branch.Version)),
+        (P.BranchesManage, new DeactivateBranch(f.Branch, f.Demo.Branch.Version)),
+        (P.BranchesManage, new ReactivateBranch(f.Branch, f.Demo.Branch.Version)),
+        (P.BranchesManage, new GetBranchActivity(f.Branch)),
         (P.MenuManage, new CreateMenuCategory("Trà")),
         (P.MenuManage, new CreateMenuItem(Guid.NewGuid(), "Trà đào", [new("M", 30_000)])),
         (P.MenuRead, new GetMenu()),
