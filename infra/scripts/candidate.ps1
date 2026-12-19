@@ -328,22 +328,22 @@ function Get-CandidateClock {
 
 # recover-admin signs the account out everywhere through the outbox: the worker calls Keycloak's user logout a moment
 # later, and that call would also end a sign-in the suite made in between. So the run starts only once that sign-out
-# (an identity event recorded since $Since) has completed and no identity event is pending or processing. The run
-# fails if an event of this recovery is dead: a replay could then end the suite's session. Dead events from earlier
-# runs do not block it.
+# (an identity event recorded since $Since) has completed, that is, reached Keycloak, and no identity event is pending
+# or processing. The run fails if an event of this recovery is dead (a replay could end the suite's session) or
+# skipped (an operator skipped it, so it never reached Keycloak). Dead events from earlier runs do not block it.
 function Wait-IdentityOutbox([string] $Since, [int] $TimeoutSeconds = 120) {
     $sql = @"
 SELECT count(*) FILTER (WHERE state IN ('pending', 'processing')),
-       count(*) FILTER (WHERE state = 'dead' AND created_at >= :'since'::timestamptz),
+       count(*) FILTER (WHERE state IN ('dead', 'skipped') AND created_at >= :'since'::timestamptz),
        count(*) FILTER (WHERE event_type = 'identity.user.sessions_revoked' AND created_at >= :'since'::timestamptz
-                          AND state IN ('completed', 'skipped'))
+                          AND state = 'completed')
 FROM outbox_events WHERE event_type LIKE 'identity.%';
 "@
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ($true) {
-        $unfinished, $dead, $delivered = ([string] (Invoke-CandidatePsql $sql @{ since = $Since })[0]).Split('|') | ForEach-Object { [int] $_ }
-        if ($dead -gt 0) {
-            throw "The worker could not deliver the administrator's sign-out (dead outbox event); see task candidate:logs -- -Service worker, or recreate the stack (remove -Confirm, then up)."
+        $unfinished, $failed, $delivered = ([string] (Invoke-CandidatePsql $sql @{ since = $Since })[0]).Split('|') | ForEach-Object { [int] $_ }
+        if ($failed -gt 0) {
+            throw "The administrator's sign-out did not reach Keycloak (a dead or skipped outbox event); see task candidate:logs -- -Service worker, or recreate the stack (remove -Confirm, then up)."
         }
         if ($unfinished -eq 0 -and $delivered -gt 0) { return }
         if ((Get-Date) -gt $deadline) {
