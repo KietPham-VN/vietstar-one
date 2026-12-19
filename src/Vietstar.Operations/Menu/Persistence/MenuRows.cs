@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Vietstar.Operations.Branches.Persistence;
+using Vietstar.Operations.Persistence;
 
 namespace Vietstar.Operations.Menu.Persistence;
 
@@ -115,10 +116,7 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<CategoryR
             t.HasCheckConstraint("operations_menu_categories_name_check", "char_length(name) BETWEEN 1 AND 60");
             t.HasCheckConstraint("operations_menu_categories_status_check", "status IN ('active', 'inactive')");
         });
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.Version).IsConcurrencyToken();
-        builder.HasIndex(x => x.Name).IsUnique().HasDatabaseName(NameKey);
+        RowConventions.KeyedVersionedNamed(builder, NameKey);
     }
 }
 
@@ -133,10 +131,7 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<ItemRow>
             t.HasCheckConstraint("operations_menu_items_name_check", "char_length(name) BETWEEN 1 AND 80");
             t.HasCheckConstraint("operations_menu_items_status_check", "status IN ('active', 'inactive')");
         });
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.Version).IsConcurrencyToken();
-        builder.HasIndex(x => x.Name).IsUnique().HasDatabaseName(NameKey);
+        RowConventions.KeyedVersionedNamed(builder, NameKey);
         builder.HasOne<CategoryRow>().WithMany().HasForeignKey(x => x.CategoryId)
             .HasConstraintName("operations_menu_items_category_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
@@ -188,10 +183,7 @@ internal sealed class ModifierGroupConfiguration : IEntityTypeConfiguration<Modi
             t.HasCheckConstraint("operations_modifier_groups_selection_check", "min_selected >= 0 AND max_selected BETWEEN 1 AND 10 AND min_selected <= max_selected");
             t.HasCheckConstraint("operations_modifier_groups_status_check", "status IN ('active', 'inactive')");
         });
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.Version).IsConcurrencyToken();
-        builder.HasIndex(x => x.Name).IsUnique().HasDatabaseName(NameKey);
+        RowConventions.KeyedVersionedNamed(builder, NameKey);
     }
 }
 

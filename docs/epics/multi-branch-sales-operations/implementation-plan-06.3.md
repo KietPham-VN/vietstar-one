@@ -199,7 +199,7 @@ web and E2E column is filled by the frontend pull request.
 | AC-US-POS-038-03, 038-04 | Deactivation and reactivation: `TableTests.A_table_is_renamed_deactivated_and_reactivated_never_deleted`; the open-order check and past orders with 06.5 (section 12) | |
 | AC-US-POS-011-01, 011-02 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited`, `TransportTests.Ingredients_and_recipes_over_the_wire`; output of a production recipe with 06.4 (section 12) | |
 | AC-US-POS-011-03 | `IngredientLifecycleTests.The_base_unit_is_locked_once_the_ingredient_is_used` | |
-| AC-US-POS-011-04, 011-05 | `IngredientLifecycleTests.Deactivation_is_refused_while_a_current_recipe_uses_the_ingredient` | |
+| AC-US-POS-011-04, 011-05 | `IngredientLifecycleTests.Deactivation_is_refused_while_a_current_recipe_uses_the_ingredient`; the screen reads the blocking recipes with `GetIngredientUse`: `TransportTests.Ingredients_and_recipes_over_the_wire` | |
 | AC-US-POS-011-06 | `IngredientLifecycleTests.Raw_and_semi_finished_ingredients_are_created_and_edited` | |
 | AC-US-POS-012-01, 012-03, 012-05 | `PackUnitTests.Standard_units_convert_exactly`; 06.1 `InventoryTests` | |
 | AC-US-POS-012-02, 012-04 | `PackUnitTests.A_receipt_in_a_pack_unit_adds_its_base_quantity_and_keeps_the_factor`, `TransportTests.Ingredients_and_recipes_over_the_wire` | |

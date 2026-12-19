@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Vietstar.Operations.Branches.Persistence;
+using Vietstar.Operations.Persistence;
 
 namespace Vietstar.Operations.Inventory.Persistence;
 
@@ -82,10 +83,7 @@ internal sealed class IngredientConfiguration : IEntityTypeConfiguration<Ingredi
             t.HasCheckConstraint("operations_ingredients_kind_check", "kind IN ('raw', 'semi_finished')");
             t.HasCheckConstraint("operations_ingredients_status_check", "status IN ('active', 'inactive')");
         });
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.Version).IsConcurrencyToken();
-        builder.HasIndex(x => x.Name).IsUnique().HasDatabaseName(NameKey);
+        RowConventions.KeyedVersionedNamed(builder, NameKey);
     }
 }
 

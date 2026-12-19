@@ -55,6 +55,14 @@ public sealed class InventoryGrpcService(CallerAuthenticator auth, ISender sende
         return new() { Ingredient = Ingredient(ingredient) };
     }
 
+    public override async Task<V1.GetIngredientUseResponse> GetIngredientUse(V1.GetIngredientUseRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var use = await sender.Send(new GetIngredientUse(Id(request.IngredientId)), context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        return new() { Used = use.Used, CurrentRecipes = { use.CurrentRecipes } };
+    }
+
     public override async Task<V1.ReceiveStockResponse> ReceiveStock(V1.ReceiveStockRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required);

@@ -72,6 +72,7 @@ public sealed class AuthorizationTests
         (P.IngredientsManage, new SetIngredientActive(f.Demo.Beans.Id, false, f.Demo.Beans.Version)),
         (P.IngredientsManage, new SetIngredientPackUnits(f.Demo.Beans.Id, [new(null, "Túi", 1_000_000)], f.Demo.Beans.Version)),
         (P.IngredientsRead, new ListIngredients()),
+        (P.IngredientsRead, new GetIngredientUse(f.Demo.Beans.Id)),
         (P.AuditRead, new ListOperationalAudit()),
         (P.StockReceive, new ReceiveStock(f.Branch, f.Demo.Beans.Id, 1_000, EnteredUnit.Gram, 0, now, null, null)),
         (P.StockRead, new ListStockBalances(f.Branch)),

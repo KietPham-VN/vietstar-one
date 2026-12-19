@@ -246,6 +246,24 @@ public sealed partial class TransportTests
             Kind = V1.IngredientKind.SemiFinished,
         }, admin, cancellationToken: Ct)).Ingredient;
         Assert.Equal(V1.IngredientKind.SemiFinished, syrup.Kind);
+        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await inventory.UpdateIngredientAsync(new UpdateIngredientRequest
+        {
+            IngredientId = syrup.Id,
+            Name = syrup.Name,
+            BaseUnit = V1.BaseUnit.Millilitre,
+            ExpectedVersion = syrup.Version,
+        }, admin, cancellationToken: Ct)));
+        syrup = (await inventory.UpdateIngredientAsync(new UpdateIngredientRequest
+        {
+            IngredientId = syrup.Id,
+            Name = "Siro đường nâu",
+            Kind = V1.IngredientKind.SemiFinished,
+            BaseUnit = V1.BaseUnit.Millilitre,
+            ExpectedVersion = syrup.Version,
+        }, admin, cancellationToken: Ct)).Ingredient;
+        var raw = (await inventory.CreateIngredientAsync(new CreateIngredientRequest { Name = "Ống hút", BaseUnit = V1.BaseUnit.Piece, Kind = V1.IngredientKind.Raw },
+            admin, cancellationToken: Ct)).Ingredient;
+        Assert.Equal(V1.IngredientKind.Raw, raw.Kind);
         syrup = (await inventory.SetIngredientPackUnitsAsync(new SetIngredientPackUnitsRequest
         {
             IngredientId = syrup.Id,
@@ -263,6 +281,11 @@ public sealed partial class TransportTests
             PackUnitId = syrup.PackUnits[0].Id,
         }, admin, cancellationToken: Ct)).Movement;
         Assert.Equal((1_500_000L, 750_000L, V1.EnteredUnit.Unspecified), (movement.Quantity.Milli, movement.PackFactor.Milli, movement.EnteredUnit));
+        var listed = (await inventory.ListIngredientsAsync(new ListIngredientsRequest(), admin, cancellationToken: Ct)).Ingredients.Single(i => i.Id == syrup.Id);
+        Assert.Equal(("Siro đường nâu", "Chai"), (listed.Name, listed.PackUnits.Single().Name));
+        var movements = (await inventory.ListStockMovementsAsync(new ListStockMovementsRequest { BranchId = branch, IngredientId = syrup.Id },
+            admin, cancellationToken: Ct)).Movements;
+        Assert.Equal(syrup.PackUnits[0].Id, movements.Single().PackUnitId);
 
         var recipe = (await recipes.PublishRecipeAsync(new PublishRecipeRequest
         {
@@ -277,8 +300,30 @@ public sealed partial class TransportTests
                     Unit = V1.EnteredUnit.Piece,
                     ServiceModes = { V1.ServiceMode.Takeaway, V1.ServiceMode.Delivery },
                 },
+                new V1.RecipeLineInput
+                {
+                    IngredientId = demo.Milk.Id.ToString(),
+                    Quantity = new V1.Quantity { Milli = 30_000 },
+                    Unit = V1.EnteredUnit.Millilitre,
+                    ServiceModes = { V1.ServiceMode.DineIn },
+                },
             },
         }, admin, cancellationToken: Ct)).Recipe;
+        Assert.Equal(recipe.Id, (await recipes.GetRecipeAsync(new GetRecipeRequest { VariantId = medium }, admin, cancellationToken: Ct)).Recipe.Id);
+        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await recipes.PublishRecipeAsync(new PublishRecipeRequest
+        {
+            VariantId = medium,
+            Lines =
+            {
+                new V1.RecipeLineInput
+                {
+                    IngredientId = demo.Beans.Id.ToString(),
+                    Quantity = new V1.Quantity { Milli = 18_000 },
+                    Unit = V1.EnteredUnit.Gram,
+                    ServiceModes = { V1.ServiceMode.Unspecified },
+                },
+            },
+        }, admin, cancellationToken: Ct)));
         Assert.Empty(recipe.Lines[0].ServiceModes);
         Assert.Equal([V1.ServiceMode.Takeaway, V1.ServiceMode.Delivery], recipe.Lines[1].ServiceModes);
 
@@ -294,6 +339,9 @@ public sealed partial class TransportTests
             Lines = { new V1.RecipeLineInput { IngredientId = syrup.Id, Quantity = new V1.Quantity { Milli = 15_000 }, Unit = V1.EnteredUnit.Millilitre } },
         }, admin, cancellationToken: Ct)).Recipe;
         Assert.Equal((group.Modifiers[0].Id, string.Empty), (modifierRecipe.ModifierId, modifierRecipe.VariantId));
+        var byModifier = await recipes.GetRecipeHistoryAsync(new GetRecipeHistoryRequest { Subject = new V1.RecipeSubject { ModifierId = group.Modifiers[0].Id } },
+            admin, cancellationToken: Ct);
+        Assert.Equal(modifierRecipe.Id, byModifier.Effective.Id);
 
         var subject = new V1.RecipeSubject { VariantId = medium };
         var own = (await recipes.PublishBranchRecipeAsync(new PublishBranchRecipeRequest
@@ -305,6 +353,14 @@ public sealed partial class TransportTests
         Assert.Equal((branch, 1), (own.BranchId, own.Version));
         var atBranch = await recipes.GetBranchRecipeAsync(new GetBranchRecipeRequest { BranchId = branch, Subject = subject }, admin, cancellationToken: Ct);
         Assert.Equal((own.Id, own.Id), (atBranch.Versions.Single().Id, atBranch.Effective.Id));
+        // AC-US-POS-011-04: the screen names the current recipes that keep an ingredient active.
+        var use = await inventory.GetIngredientUseAsync(new GetIngredientUseRequest { IngredientId = demo.Beans.Id.ToString() }, admin, cancellationToken: Ct);
+        Assert.True(use.Used);
+        Assert.Contains($"{demo.Coffee.Name} M ({demo.Branch.Code})", use.CurrentRecipes);
+        Assert.Contains("Thêm siro", (await inventory.GetIngredientUseAsync(new GetIngredientUseRequest { IngredientId = syrup.Id }, admin, cancellationToken: Ct))
+            .CurrentRecipes);
+        Assert.Equal(StatusCode.NotFound, await CodeAsync(async () =>
+            await inventory.GetIngredientUseAsync(new GetIngredientUseRequest { IngredientId = Guid.NewGuid().ToString() }, admin, cancellationToken: Ct)));
         var withdrawn = (await recipes.WithdrawBranchRecipeAsync(new WithdrawBranchRecipeRequest { BranchId = branch, Subject = subject, ExpectedVersion = 1 },
             admin, cancellationToken: Ct)).Recipe;
         Assert.NotNull(withdrawn.WithdrawnAt);
@@ -315,6 +371,10 @@ public sealed partial class TransportTests
             await recipes.GetRecipeHistoryAsync(new GetRecipeHistoryRequest(), admin, cancellationToken: Ct)));
         Assert.Equal(StatusCode.FailedPrecondition, await CodeAsync(async () => await inventory.SetIngredientActiveAsync(
             new SetIngredientActiveRequest { IngredientId = demo.Beans.Id.ToString(), ExpectedVersion = demo.Beans.Version }, admin, cancellationToken: Ct)));
+        // Activating an active ingredient changes nothing.
+        var unchanged = (await inventory.SetIngredientActiveAsync(
+            new SetIngredientActiveRequest { IngredientId = raw.Id, Active = true, ExpectedVersion = raw.Version }, admin, cancellationToken: Ct)).Ingredient;
+        Assert.Equal(raw.Version, unchanged.Version);
     }
 
     [Fact]

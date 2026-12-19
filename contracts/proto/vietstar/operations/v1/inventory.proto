@@ -90,6 +90,8 @@ service InventoryService {
   // Deactivation is refused while a current recipe uses the ingredient.
   rpc SetIngredientActive(SetIngredientActiveRequest) returns (SetIngredientActiveResponse);
   rpc SetIngredientPackUnits(SetIngredientPackUnitsRequest) returns (SetIngredientPackUnitsResponse);
+  // Whether the base unit is locked by use, and the current recipe versions that keep the ingredient active.
+  rpc GetIngredientUse(GetIngredientUseRequest) returns (GetIngredientUseResponse);
   rpc ReceiveStock(ReceiveStockRequest) returns (ReceiveStockResponse);
   rpc ListStockBalances(ListStockBalancesRequest) returns (ListStockBalancesResponse);
   rpc ListStockMovements(ListStockMovementsRequest) returns (ListStockMovementsResponse);
@@ -141,6 +143,17 @@ message SetIngredientPackUnitsRequest {
 
 message SetIngredientPackUnitsResponse {
   Ingredient ingredient = 1;
+}
+
+message GetIngredientUseRequest {
+  string ingredient_id = 1;
+}
+
+message GetIngredientUseResponse {
+  // A stock movement, a recipe line of any version or a pack unit uses the ingredient: its base unit cannot change.
+  bool used = 1;
+  // The variant ("Item Size") or modifier of each current recipe version using it; a branch's ends with "(code)".
+  repeated string current_recipes = 2;
 }
 
 message ListIngredientsRequest {}
