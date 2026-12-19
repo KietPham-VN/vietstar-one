@@ -65,7 +65,8 @@ bash scripts/ci/e2e.sh
 `scripts/ci/e2e.sh` gives the E2E administrator a new random password for each run, on standard input only, through
 `candidate.ps1 e2e-admin`. On an empty database (a new stack, or one recreated with `remove` and `up`) it creates
 the administrator. On a stack that kept its database it resets that account to the run's password and signs it out
-everywhere. No password is stored between runs, so a surviving local file can never disagree with a recreated
+everywhere, then waits until the worker has delivered that sign-out to Keycloak, so it cannot end the session the
+suite signs in with next. No password is stored between runs, so a surviving local file can never disagree with a recreated
 database. When another administrator exists (for example `admin` from `candidate:seed`) and `e2e.admin` does not,
 `e2e-admin` stops and says so: set `E2E_ADMIN_IDENTIFIER` to that administrator, or recreate the stack. It acts on the
 candidate only and never touches DEV or DEMO credentials.

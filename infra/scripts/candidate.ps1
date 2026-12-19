@@ -311,6 +311,24 @@ function Invoke-E2eAdmin([string] $Password) {
     catch {
         throw "An administrator exists but '$Username' could not be reset: $($_.Exception.Message) Use the administrator's own name as E2E_ADMIN_IDENTIFIER, or recreate the stack (remove -Confirm, then up)."
     }
+    Wait-IdentityOutbox
+}
+
+# recover-admin signs the account out everywhere through the outbox: the worker calls Keycloak's user logout a moment
+# later, and that call would also end a sign-in the suite made in between. So the run starts only once the worker has
+# delivered every identity event (pending or processing ones; a dead event from an earlier run does not block it).
+function Wait-IdentityOutbox([int] $TimeoutSeconds = 120) {
+    $secrets = Read-Json $secretsFile
+    $sql = "SELECT count(*) FROM outbox_events WHERE event_type LIKE 'identity.%' AND state IN ('pending', 'processing');"
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ($true) {
+        $rows = Invoke-Psql "$prefix-postgres" 'vietstar_candidate' $secrets.postgres_password 'vietstar_candidate' $sql
+        if ([int] $rows[0] -eq 0) { return }
+        if ((Get-Date) -gt $deadline) {
+            throw "The worker has not delivered the administrator's sign-out within $TimeoutSeconds s; see task candidate:logs -- -Service worker."
+        }
+        Start-Sleep -Seconds 1
+    }
 }
 
 function Invoke-Remove {
