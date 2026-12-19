@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/operations/v1/menu.proto.
  */
 export const file_vietstar_operations_v1_menu: GenFile = /*@__PURE__*/
-  fileDesc("CiF2aWV0c3Rhci9vcGVyYXRpb25zL3YxL21lbnUucHJvdG8SFnZpZXRzdGFyLm9wZXJhdGlvbnMudjEiSgoMTWVudUNhdGVnb3J5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIcG9zaXRpb24YAyABKAUSDgoGYWN0aXZlGAQgASgIIkYKB1ZhcmlhbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwcmljZV92bmQYAyABKAMSDgoGYWN0aXZlGAQgASgIIo0BCghNZW51SXRlbRIKCgJpZBgBIAEoCRITCgtjYXRlZ29yeV9pZBgCIAEoCRIMCgRuYW1lGAMgASgJEg4KBmFjdGl2ZRgEIAEoCBIPCgd2ZXJzaW9uGAUgASgDEjEKCHZhcmlhbnRzGAYgAygLMh8udmlldHN0YXIub3BlcmF0aW9ucy52MS5WYXJpYW50Ii8KDFZhcmlhbnRJbnB1dBIMCgRuYW1lGAEgASgJEhEKCXByaWNlX3ZuZBgCIAEoAyJfCgpCcmFuY2hNZW51EhEKCWJyYW5jaF9pZBgBIAEoCRI+CgpjYXRlZ29yaWVzGAIgAygLMioudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51Q2F0ZWdvcnkibgoSQnJhbmNoTWVudUNhdGVnb3J5EhMKC2NhdGVnb3J5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSNQoFaXRlbXMYAyADKAsyJi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVJdGVtImwKDkJyYW5jaE1lbnVJdGVtEg8KB2l0ZW1faWQYASABKAkSDAoEbmFtZRgCIAEoCRI7Cgh2YXJpYW50cxgDIAMoCzIpLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVZhcmlhbnQiSAoRQnJhbmNoTWVudVZhcmlhbnQSEgoKdmFyaWFudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAyJCChlDcmVhdGVNZW51Q2F0ZWdvcnlSZXF1ZXN0EgwKBG5hbWUYASABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAIgASgJIlQKGkNyZWF0ZU1lbnVDYXRlZ29yeVJlc3BvbnNlEjYKCGNhdGVnb3J5GAEgASgLMiQudmlldHN0YXIub3BlcmF0aW9ucy52MS5NZW51Q2F0ZWdvcnkiiwEKFUNyZWF0ZU1lbnVJdGVtUmVxdWVzdBITCgtjYXRlZ29yeV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjYKCHZhcmlhbnRzGAMgAygLMiQudmlldHN0YXIub3BlcmF0aW9ucy52MS5WYXJpYW50SW5wdXQSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIkgKFkNyZWF0ZU1lbnVJdGVtUmVzcG9uc2USLgoEaXRlbRgBIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0iEAoOR2V0TWVudVJlcXVlc3QifAoPR2V0TWVudVJlc3BvbnNlEjgKCmNhdGVnb3JpZXMYASADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeRIvCgVpdGVtcxgCIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0iWAoZTGlzdEJyYW5jaE1lbnVJdGVtUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiTgoaTGlzdEJyYW5jaE1lbnVJdGVtUmVzcG9uc2USMAoEbWVudRgBIAEoCzIiLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudSIpChRHZXRCcmFuY2hNZW51UmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkiSQoVR2V0QnJhbmNoTWVudVJlc3BvbnNlEjAKBG1lbnUYASABKAsyIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnUywgQKC01lbnVTZXJ2aWNlEnsKEkNyZWF0ZU1lbnVDYXRlZ29yeRIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USbwoOQ3JlYXRlTWVudUl0ZW0SLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZU1lbnVJdGVtUmVxdWVzdBouLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUl0ZW1SZXNwb25zZRJaCgdHZXRNZW51EiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRNZW51UmVxdWVzdBonLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0TWVudVJlc3BvbnNlEnsKEkxpc3RCcmFuY2hNZW51SXRlbRIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1lbnVJdGVtUmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1lbnVJdGVtUmVzcG9uc2USbAoNR2V0QnJhbmNoTWVudRIsLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0QnJhbmNoTWVudVJlcXVlc3QaLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaE1lbnVSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("CiF2aWV0c3Rhci9vcGVyYXRpb25zL3YxL21lbnUucHJvdG8SFnZpZXRzdGFyLm9wZXJhdGlvbnMudjEiWwoMTWVudUNhdGVnb3J5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIcG9zaXRpb24YAyABKAUSDgoGYWN0aXZlGAQgASgIEg8KB3ZlcnNpb24YBSABKAMiRgoHVmFyaWFudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiqQEKCE1lbnVJdGVtEgoKAmlkGAEgASgJEhMKC2NhdGVnb3J5X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDgoGYWN0aXZlGAQgASgIEg8KB3ZlcnNpb24YBSABKAMSMQoIdmFyaWFudHMYBiADKAsyHy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlZhcmlhbnQSGgoSbW9kaWZpZXJfZ3JvdXBfaWRzGAcgAygJIi8KDFZhcmlhbnRJbnB1dBIMCgRuYW1lGAEgASgJEhEKCXByaWNlX3ZuZBgCIAEoAyJMCg1WYXJpYW50Q2hhbmdlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJcHJpY2Vfdm5kGAMgASgDEg4KBmFjdGl2ZRgEIAEoCCJHCghNb2RpZmllchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiqwEKDU1vZGlmaWVyR3JvdXASCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIUCgxtaW5fc2VsZWN0ZWQYAyABKAUSFAoMbWF4X3NlbGVjdGVkGAQgASgFEg4KBmFjdGl2ZRgFIAEoCBIPCgd2ZXJzaW9uGAYgASgDEjMKCW1vZGlmaWVycxgHIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXIiMAoNTW9kaWZpZXJJbnB1dBIMCgRuYW1lGAEgASgJEhEKCXByaWNlX3ZuZBgCIAEoAyJNCg5Nb2RpZmllckNoYW5nZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXByaWNlX3ZuZBgDIAEoAxIOCgZhY3RpdmUYBCABKAgiXwoKQnJhbmNoTWVudRIRCglicmFuY2hfaWQYASABKAkSPgoKY2F0ZWdvcmllcxgCIAMoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudUNhdGVnb3J5Im4KEkJyYW5jaE1lbnVDYXRlZ29yeRITCgtjYXRlZ29yeV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjUKBWl0ZW1zGAMgAygLMiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51SXRlbSLIAQoOQnJhbmNoTWVudUl0ZW0SDwoHaXRlbV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjsKCHZhcmlhbnRzGAMgAygLMikudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51VmFyaWFudBIQCghzb2xkX291dBgEIAEoCBJICg9tb2RpZmllcl9ncm91cHMYBSADKAsyLy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVNb2RpZmllckdyb3VwIkgKEUJyYW5jaE1lbnVWYXJpYW50EhIKCnZhcmlhbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwcmljZV92bmQYAyABKAMipAEKF0JyYW5jaE1lbnVNb2RpZmllckdyb3VwEhAKCGdyb3VwX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMbWluX3NlbGVjdGVkGAMgASgFEhQKDG1heF9zZWxlY3RlZBgEIAEoBRI9Cgltb2RpZmllcnMYBSADKAsyKi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnVNb2RpZmllciJcChJCcmFuY2hNZW51TW9kaWZpZXISEwoLbW9kaWZpZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglwcmljZV92bmQYAyABKAMSEAoIc29sZF9vdXQYBCABKAgisQEKEkJyYW5jaE1lbnVTZXR0aW5ncxIRCglicmFuY2hfaWQYASABKAkSNAoFaXRlbXMYAiADKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaExpc3RpbmcSMwoGcHJpY2VzGAMgAygLMiMudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hQcmljZRIdChVzb2xkX291dF9tb2RpZmllcl9pZHMYBCADKAkiMgoNQnJhbmNoTGlzdGluZxIPCgdpdGVtX2lkGAEgASgJEhAKCHNvbGRfb3V0GAIgASgIIjQKC0JyYW5jaFByaWNlEhIKCnZhcmlhbnRfaWQYASABKAkSEQoJcHJpY2Vfdm5kGAIgASgDIkIKGUNyZWF0ZU1lbnVDYXRlZ29yeVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAiABKAkiVAoaQ3JlYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USNgoIY2F0ZWdvcnkYASABKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeSKLAQoVQ3JlYXRlTWVudUl0ZW1SZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSNgoIdmFyaWFudHMYAyADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlZhcmlhbnRJbnB1dBIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiSAoWQ3JlYXRlTWVudUl0ZW1SZXNwb25zZRIuCgRpdGVtGAEgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5NZW51SXRlbSIQCg5HZXRNZW51UmVxdWVzdCK8AQoPR2V0TWVudVJlc3BvbnNlEjgKCmNhdGVnb3JpZXMYASADKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeRIvCgVpdGVtcxgCIAMoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0SPgoPbW9kaWZpZXJfZ3JvdXBzGAMgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllckdyb3VwIlgKGUxpc3RCcmFuY2hNZW51SXRlbVJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEg8KB2l0ZW1faWQYAiABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAMgASgJIk4KGkxpc3RCcmFuY2hNZW51SXRlbVJlc3BvbnNlEjAKBG1lbnUYASABKAsyIi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkJyYW5jaE1lbnUiKQoUR2V0QnJhbmNoTWVudVJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJIkkKFUdldEJyYW5jaE1lbnVSZXNwb25zZRIwCgRtZW51GAEgASgLMiIudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51IoMBChlVcGRhdGVNZW51Q2F0ZWdvcnlSZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIcG9zaXRpb24YAyABKAUSGAoQZXhwZWN0ZWRfdmVyc2lvbhgEIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiVAoaVXBkYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USNgoIY2F0ZWdvcnkYASABKAsyJC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1lbnVDYXRlZ29yeSJ2ChxTZXRNZW51Q2F0ZWdvcnlBY3RpdmVSZXF1ZXN0EhMKC2NhdGVnb3J5X2lkGAEgASgJEg4KBmFjdGl2ZRgCIAEoCBIYChBleHBlY3RlZF92ZXJzaW9uGAMgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJXCh1TZXRNZW51Q2F0ZWdvcnlBY3RpdmVSZXNwb25zZRI2CghjYXRlZ29yeRgBIAEoCzIkLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUNhdGVnb3J5IrcBChVVcGRhdGVNZW51SXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRITCgtjYXRlZ29yeV9pZBgCIAEoCRIMCgRuYW1lGAMgASgJEjcKCHZhcmlhbnRzGAQgAygLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5WYXJpYW50Q2hhbmdlEhgKEGV4cGVjdGVkX3ZlcnNpb24YBSABKAMSFwoPaWRlbXBvdGVuY3lfa2V5GAYgASgJIkgKFlVwZGF0ZU1lbnVJdGVtUmVzcG9uc2USLgoEaXRlbRgBIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0ibgoYU2V0TWVudUl0ZW1BY3RpdmVSZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSDgoGYWN0aXZlGAIgASgIEhgKEGV4cGVjdGVkX3ZlcnNpb24YAyABKAMSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIksKGVNldE1lbnVJdGVtQWN0aXZlUmVzcG9uc2USLgoEaXRlbRgBIAEoCzIgLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTWVudUl0ZW0iqQEKGkNyZWF0ZU1vZGlmaWVyR3JvdXBSZXF1ZXN0EgwKBG5hbWUYASABKAkSFAoMbWluX3NlbGVjdGVkGAIgASgFEhQKDG1heF9zZWxlY3RlZBgDIAEoBRI4Cgltb2RpZmllcnMYBCADKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1vZGlmaWVySW5wdXQSFwoPaWRlbXBvdGVuY3lfa2V5GAUgASgJIlMKG0NyZWF0ZU1vZGlmaWVyR3JvdXBSZXNwb25zZRI0CgVncm91cBgBIAEoCzIlLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXJHcm91cCLWAQoaVXBkYXRlTW9kaWZpZXJHcm91cFJlcXVlc3QSEAoIZ3JvdXBfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIUCgxtaW5fc2VsZWN0ZWQYAyABKAUSFAoMbWF4X3NlbGVjdGVkGAQgASgFEjkKCW1vZGlmaWVycxgFIAMoCzImLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTW9kaWZpZXJDaGFuZ2USGAoQZXhwZWN0ZWRfdmVyc2lvbhgGIAEoAxIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkiUwobVXBkYXRlTW9kaWZpZXJHcm91cFJlc3BvbnNlEjQKBWdyb3VwGAEgASgLMiUudmlldHN0YXIub3BlcmF0aW9ucy52MS5Nb2RpZmllckdyb3VwInQKHVNldE1vZGlmaWVyR3JvdXBBY3RpdmVSZXF1ZXN0EhAKCGdyb3VwX2lkGAEgASgJEg4KBmFjdGl2ZRgCIAEoCBIYChBleHBlY3RlZF92ZXJzaW9uGAMgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJWCh5TZXRNb2RpZmllckdyb3VwQWN0aXZlUmVzcG9uc2USNAoFZ3JvdXAYASABKAsyJS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk1vZGlmaWVyR3JvdXAidQocU2V0SXRlbU1vZGlmaWVyR3JvdXBzUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEhEKCWdyb3VwX2lkcxgCIAMoCRIYChBleHBlY3RlZF92ZXJzaW9uGAMgASgDEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJPCh1TZXRJdGVtTW9kaWZpZXJHcm91cHNSZXNwb25zZRIuCgRpdGVtGAEgASgLMiAudmlldHN0YXIub3BlcmF0aW9ucy52MS5NZW51SXRlbSKEAQocU2V0QnJhbmNoVmFyaWFudFByaWNlUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSEgoKdmFyaWFudF9pZBgCIAEoCRIWCglwcmljZV92bmQYAyABKANIAIgBARIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAlCDAoKX3ByaWNlX3ZuZCJdCh1TZXRCcmFuY2hWYXJpYW50UHJpY2VSZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzImwKG1NldEJyYW5jaEl0ZW1Tb2xkT3V0UmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRIQCghzb2xkX291dBgDIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiXAocU2V0QnJhbmNoSXRlbVNvbGRPdXRSZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzInQKH1NldEJyYW5jaE1vZGlmaWVyU29sZE91dFJlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJEhMKC21vZGlmaWVyX2lkGAIgASgJEhAKCHNvbGRfb3V0GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJgCiBTZXRCcmFuY2hNb2RpZmllclNvbGRPdXRSZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzIloKG1VubGlzdEJyYW5jaE1lbnVJdGVtUmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiXAocVW5saXN0QnJhbmNoTWVudUl0ZW1SZXNwb25zZRI8CghzZXR0aW5ncxgBIAEoCzIqLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQnJhbmNoTWVudVNldHRpbmdzIjEKHEdldEJyYW5jaE1lbnVTZXR0aW5nc1JlcXVlc3QSEQoJYnJhbmNoX2lkGAEgASgJIl0KHUdldEJyYW5jaE1lbnVTZXR0aW5nc1Jlc3BvbnNlEjwKCHNldHRpbmdzGAEgASgLMioudmlldHN0YXIub3BlcmF0aW9ucy52MS5CcmFuY2hNZW51U2V0dGluZ3My6BEKC01lbnVTZXJ2aWNlEnsKEkNyZWF0ZU1lbnVDYXRlZ29yeRIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUNhdGVnb3J5UmVzcG9uc2USbwoOQ3JlYXRlTWVudUl0ZW0SLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkNyZWF0ZU1lbnVJdGVtUmVxdWVzdBouLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTWVudUl0ZW1SZXNwb25zZRJaCgdHZXRNZW51EiYudmlldHN0YXIub3BlcmF0aW9ucy52MS5HZXRNZW51UmVxdWVzdBonLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0TWVudVJlc3BvbnNlEnsKEkxpc3RCcmFuY2hNZW51SXRlbRIxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1lbnVJdGVtUmVxdWVzdBoyLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdEJyYW5jaE1lbnVJdGVtUmVzcG9uc2USbAoNR2V0QnJhbmNoTWVudRIsLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0QnJhbmNoTWVudVJlcXVlc3QaLS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkdldEJyYW5jaE1lbnVSZXNwb25zZRJ7ChJVcGRhdGVNZW51Q2F0ZWdvcnkSMS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1lbnVDYXRlZ29yeVJlcXVlc3QaMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1lbnVDYXRlZ29yeVJlc3BvbnNlEoQBChVTZXRNZW51Q2F0ZWdvcnlBY3RpdmUSNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1lbnVDYXRlZ29yeUFjdGl2ZVJlcXVlc3QaNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1lbnVDYXRlZ29yeUFjdGl2ZVJlc3BvbnNlEm8KDlVwZGF0ZU1lbnVJdGVtEi0udmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNZW51SXRlbVJlcXVlc3QaLi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1lbnVJdGVtUmVzcG9uc2USeAoRU2V0TWVudUl0ZW1BY3RpdmUSMC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1lbnVJdGVtQWN0aXZlUmVxdWVzdBoxLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0TWVudUl0ZW1BY3RpdmVSZXNwb25zZRJ+ChNDcmVhdGVNb2RpZmllckdyb3VwEjIudmlldHN0YXIub3BlcmF0aW9ucy52MS5DcmVhdGVNb2RpZmllckdyb3VwUmVxdWVzdBozLnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuQ3JlYXRlTW9kaWZpZXJHcm91cFJlc3BvbnNlEn4KE1VwZGF0ZU1vZGlmaWVyR3JvdXASMi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVwZGF0ZU1vZGlmaWVyR3JvdXBSZXF1ZXN0GjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5VcGRhdGVNb2RpZmllckdyb3VwUmVzcG9uc2UShwEKFlNldE1vZGlmaWVyR3JvdXBBY3RpdmUSNS52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldE1vZGlmaWVyR3JvdXBBY3RpdmVSZXF1ZXN0GjYudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRNb2RpZmllckdyb3VwQWN0aXZlUmVzcG9uc2UShAEKFVNldEl0ZW1Nb2RpZmllckdyb3VwcxI0LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0SXRlbU1vZGlmaWVyR3JvdXBzUmVxdWVzdBo1LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0SXRlbU1vZGlmaWVyR3JvdXBzUmVzcG9uc2UShAEKFVNldEJyYW5jaFZhcmlhbnRQcmljZRI0LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoVmFyaWFudFByaWNlUmVxdWVzdBo1LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoVmFyaWFudFByaWNlUmVzcG9uc2USgQEKFFNldEJyYW5jaEl0ZW1Tb2xkT3V0EjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5TZXRCcmFuY2hJdGVtU29sZE91dFJlcXVlc3QaNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlNldEJyYW5jaEl0ZW1Tb2xkT3V0UmVzcG9uc2USjQEKGFNldEJyYW5jaE1vZGlmaWVyU29sZE91dBI3LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoTW9kaWZpZXJTb2xkT3V0UmVxdWVzdBo4LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuU2V0QnJhbmNoTW9kaWZpZXJTb2xkT3V0UmVzcG9uc2USgQEKFFVubGlzdEJyYW5jaE1lbnVJdGVtEjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5Vbmxpc3RCcmFuY2hNZW51SXRlbVJlcXVlc3QaNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLlVubGlzdEJyYW5jaE1lbnVJdGVtUmVzcG9uc2UShAEKFUdldEJyYW5jaE1lbnVTZXR0aW5ncxI0LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0QnJhbmNoTWVudVNldHRpbmdzUmVxdWVzdBo1LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuR2V0QnJhbmNoTWVudVNldHRpbmdzUmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message vietstar.operations.v1.MenuCategory
@@ -35,6 +35,11 @@ export type MenuCategory = Message<"vietstar.operations.v1.MenuCategory"> & {
    * @generated from field: bool active = 4;
    */
   active: boolean;
+
+  /**
+   * @generated from field: int64 version = 5;
+   */
+  version: bigint;
 };
 
 /**
@@ -113,6 +118,13 @@ export type MenuItem = Message<"vietstar.operations.v1.MenuItem"> & {
    * @generated from field: repeated vietstar.operations.v1.Variant variants = 6;
    */
   variants: Variant[];
+
+  /**
+   * The modifier groups the item offers, in order.
+   *
+   * @generated from field: repeated string modifier_group_ids = 7;
+   */
+  modifierGroupIds: string[];
 };
 
 /**
@@ -145,7 +157,181 @@ export const VariantInputSchema: GenMessage<VariantInput> = /*@__PURE__*/
   messageDesc(file_vietstar_operations_v1_menu, 3);
 
 /**
- * What a branch's POS may sell now: listed, active, priced and with a recipe.
+ * A size in an item edit: an existing size by id, or a new one with an empty id.
+ *
+ * @generated from message vietstar.operations.v1.VariantChange
+ */
+export type VariantChange = Message<"vietstar.operations.v1.VariantChange"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int64 price_vnd = 3;
+   */
+  priceVnd: bigint;
+
+  /**
+   * @generated from field: bool active = 4;
+   */
+  active: boolean;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.VariantChange.
+ * Use `create(VariantChangeSchema)` to create a new message.
+ */
+export const VariantChangeSchema: GenMessage<VariantChange> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 4);
+
+/**
+ * A modifier (a topping, an ice level). Its price, whole VND, is added to the line's unit price.
+ *
+ * @generated from message vietstar.operations.v1.Modifier
+ */
+export type Modifier = Message<"vietstar.operations.v1.Modifier"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int64 price_vnd = 3;
+   */
+  priceVnd: bigint;
+
+  /**
+   * @generated from field: bool active = 4;
+   */
+  active: boolean;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.Modifier.
+ * Use `create(ModifierSchema)` to create a new message.
+ */
+export const ModifierSchema: GenMessage<Modifier> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 5);
+
+/**
+ * A group of modifiers: a line carries between min_selected and max_selected of them.
+ *
+ * @generated from message vietstar.operations.v1.ModifierGroup
+ */
+export type ModifierGroup = Message<"vietstar.operations.v1.ModifierGroup"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int32 min_selected = 3;
+   */
+  minSelected: number;
+
+  /**
+   * @generated from field: int32 max_selected = 4;
+   */
+  maxSelected: number;
+
+  /**
+   * @generated from field: bool active = 5;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: int64 version = 6;
+   */
+  version: bigint;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.Modifier modifiers = 7;
+   */
+  modifiers: Modifier[];
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ModifierGroup.
+ * Use `create(ModifierGroupSchema)` to create a new message.
+ */
+export const ModifierGroupSchema: GenMessage<ModifierGroup> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 6);
+
+/**
+ * @generated from message vietstar.operations.v1.ModifierInput
+ */
+export type ModifierInput = Message<"vietstar.operations.v1.ModifierInput"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int64 price_vnd = 2;
+   */
+  priceVnd: bigint;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ModifierInput.
+ * Use `create(ModifierInputSchema)` to create a new message.
+ */
+export const ModifierInputSchema: GenMessage<ModifierInput> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 7);
+
+/**
+ * A modifier in a group edit: an existing modifier by id, or a new one with an empty id.
+ *
+ * @generated from message vietstar.operations.v1.ModifierChange
+ */
+export type ModifierChange = Message<"vietstar.operations.v1.ModifierChange"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int64 price_vnd = 3;
+   */
+  priceVnd: bigint;
+
+  /**
+   * @generated from field: bool active = 4;
+   */
+  active: boolean;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.ModifierChange.
+ * Use `create(ModifierChangeSchema)` to create a new message.
+ */
+export const ModifierChangeSchema: GenMessage<ModifierChange> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 8);
+
+/**
+ * What a branch's POS offers now: listed, active items with a recipe at their effective prices (the branch's price,
+ * otherwise the default). An item or modifier sold out at the branch is included with sold_out set.
  *
  * @generated from message vietstar.operations.v1.BranchMenu
  */
@@ -166,7 +352,7 @@ export type BranchMenu = Message<"vietstar.operations.v1.BranchMenu"> & {
  * Use `create(BranchMenuSchema)` to create a new message.
  */
 export const BranchMenuSchema: GenMessage<BranchMenu> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 4);
+  messageDesc(file_vietstar_operations_v1_menu, 9);
 
 /**
  * @generated from message vietstar.operations.v1.BranchMenuCategory
@@ -193,7 +379,7 @@ export type BranchMenuCategory = Message<"vietstar.operations.v1.BranchMenuCateg
  * Use `create(BranchMenuCategorySchema)` to create a new message.
  */
 export const BranchMenuCategorySchema: GenMessage<BranchMenuCategory> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 5);
+  messageDesc(file_vietstar_operations_v1_menu, 10);
 
 /**
  * @generated from message vietstar.operations.v1.BranchMenuItem
@@ -213,6 +399,16 @@ export type BranchMenuItem = Message<"vietstar.operations.v1.BranchMenuItem"> & 
    * @generated from field: repeated vietstar.operations.v1.BranchMenuVariant variants = 3;
    */
   variants: BranchMenuVariant[];
+
+  /**
+   * @generated from field: bool sold_out = 4;
+   */
+  soldOut: boolean;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.BranchMenuModifierGroup modifier_groups = 5;
+   */
+  modifierGroups: BranchMenuModifierGroup[];
 };
 
 /**
@@ -220,7 +416,7 @@ export type BranchMenuItem = Message<"vietstar.operations.v1.BranchMenuItem"> & 
  * Use `create(BranchMenuItemSchema)` to create a new message.
  */
 export const BranchMenuItemSchema: GenMessage<BranchMenuItem> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 6);
+  messageDesc(file_vietstar_operations_v1_menu, 11);
 
 /**
  * @generated from message vietstar.operations.v1.BranchMenuVariant
@@ -247,7 +443,154 @@ export type BranchMenuVariant = Message<"vietstar.operations.v1.BranchMenuVarian
  * Use `create(BranchMenuVariantSchema)` to create a new message.
  */
 export const BranchMenuVariantSchema: GenMessage<BranchMenuVariant> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 7);
+  messageDesc(file_vietstar_operations_v1_menu, 12);
+
+/**
+ * @generated from message vietstar.operations.v1.BranchMenuModifierGroup
+ */
+export type BranchMenuModifierGroup = Message<"vietstar.operations.v1.BranchMenuModifierGroup"> & {
+  /**
+   * @generated from field: string group_id = 1;
+   */
+  groupId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int32 min_selected = 3;
+   */
+  minSelected: number;
+
+  /**
+   * @generated from field: int32 max_selected = 4;
+   */
+  maxSelected: number;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.BranchMenuModifier modifiers = 5;
+   */
+  modifiers: BranchMenuModifier[];
+};
+
+/**
+ * Describes the message vietstar.operations.v1.BranchMenuModifierGroup.
+ * Use `create(BranchMenuModifierGroupSchema)` to create a new message.
+ */
+export const BranchMenuModifierGroupSchema: GenMessage<BranchMenuModifierGroup> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 13);
+
+/**
+ * @generated from message vietstar.operations.v1.BranchMenuModifier
+ */
+export type BranchMenuModifier = Message<"vietstar.operations.v1.BranchMenuModifier"> & {
+  /**
+   * @generated from field: string modifier_id = 1;
+   */
+  modifierId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int64 price_vnd = 3;
+   */
+  priceVnd: bigint;
+
+  /**
+   * @generated from field: bool sold_out = 4;
+   */
+  soldOut: boolean;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.BranchMenuModifier.
+ * Use `create(BranchMenuModifierSchema)` to create a new message.
+ */
+export const BranchMenuModifierSchema: GenMessage<BranchMenuModifier> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 14);
+
+/**
+ * A branch's own menu values: its listed items with their sold-out marks, its prices and its sold-out modifiers.
+ *
+ * @generated from message vietstar.operations.v1.BranchMenuSettings
+ */
+export type BranchMenuSettings = Message<"vietstar.operations.v1.BranchMenuSettings"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.BranchListing items = 2;
+   */
+  items: BranchListing[];
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.BranchPrice prices = 3;
+   */
+  prices: BranchPrice[];
+
+  /**
+   * @generated from field: repeated string sold_out_modifier_ids = 4;
+   */
+  soldOutModifierIds: string[];
+};
+
+/**
+ * Describes the message vietstar.operations.v1.BranchMenuSettings.
+ * Use `create(BranchMenuSettingsSchema)` to create a new message.
+ */
+export const BranchMenuSettingsSchema: GenMessage<BranchMenuSettings> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 15);
+
+/**
+ * @generated from message vietstar.operations.v1.BranchListing
+ */
+export type BranchListing = Message<"vietstar.operations.v1.BranchListing"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: bool sold_out = 2;
+   */
+  soldOut: boolean;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.BranchListing.
+ * Use `create(BranchListingSchema)` to create a new message.
+ */
+export const BranchListingSchema: GenMessage<BranchListing> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 16);
+
+/**
+ * @generated from message vietstar.operations.v1.BranchPrice
+ */
+export type BranchPrice = Message<"vietstar.operations.v1.BranchPrice"> & {
+  /**
+   * @generated from field: string variant_id = 1;
+   */
+  variantId: string;
+
+  /**
+   * @generated from field: int64 price_vnd = 2;
+   */
+  priceVnd: bigint;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.BranchPrice.
+ * Use `create(BranchPriceSchema)` to create a new message.
+ */
+export const BranchPriceSchema: GenMessage<BranchPrice> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 17);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuCategoryRequest
@@ -269,7 +612,7 @@ export type CreateMenuCategoryRequest = Message<"vietstar.operations.v1.CreateMe
  * Use `create(CreateMenuCategoryRequestSchema)` to create a new message.
  */
 export const CreateMenuCategoryRequestSchema: GenMessage<CreateMenuCategoryRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 8);
+  messageDesc(file_vietstar_operations_v1_menu, 18);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuCategoryResponse
@@ -286,7 +629,7 @@ export type CreateMenuCategoryResponse = Message<"vietstar.operations.v1.CreateM
  * Use `create(CreateMenuCategoryResponseSchema)` to create a new message.
  */
 export const CreateMenuCategoryResponseSchema: GenMessage<CreateMenuCategoryResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 9);
+  messageDesc(file_vietstar_operations_v1_menu, 19);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuItemRequest
@@ -318,7 +661,7 @@ export type CreateMenuItemRequest = Message<"vietstar.operations.v1.CreateMenuIt
  * Use `create(CreateMenuItemRequestSchema)` to create a new message.
  */
 export const CreateMenuItemRequestSchema: GenMessage<CreateMenuItemRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 10);
+  messageDesc(file_vietstar_operations_v1_menu, 20);
 
 /**
  * @generated from message vietstar.operations.v1.CreateMenuItemResponse
@@ -335,7 +678,7 @@ export type CreateMenuItemResponse = Message<"vietstar.operations.v1.CreateMenuI
  * Use `create(CreateMenuItemResponseSchema)` to create a new message.
  */
 export const CreateMenuItemResponseSchema: GenMessage<CreateMenuItemResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 11);
+  messageDesc(file_vietstar_operations_v1_menu, 21);
 
 /**
  * @generated from message vietstar.operations.v1.GetMenuRequest
@@ -348,7 +691,7 @@ export type GetMenuRequest = Message<"vietstar.operations.v1.GetMenuRequest"> & 
  * Use `create(GetMenuRequestSchema)` to create a new message.
  */
 export const GetMenuRequestSchema: GenMessage<GetMenuRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 12);
+  messageDesc(file_vietstar_operations_v1_menu, 22);
 
 /**
  * @generated from message vietstar.operations.v1.GetMenuResponse
@@ -363,6 +706,11 @@ export type GetMenuResponse = Message<"vietstar.operations.v1.GetMenuResponse"> 
    * @generated from field: repeated vietstar.operations.v1.MenuItem items = 2;
    */
   items: MenuItem[];
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.ModifierGroup modifier_groups = 3;
+   */
+  modifierGroups: ModifierGroup[];
 };
 
 /**
@@ -370,7 +718,7 @@ export type GetMenuResponse = Message<"vietstar.operations.v1.GetMenuResponse"> 
  * Use `create(GetMenuResponseSchema)` to create a new message.
  */
 export const GetMenuResponseSchema: GenMessage<GetMenuResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 13);
+  messageDesc(file_vietstar_operations_v1_menu, 23);
 
 /**
  * @generated from message vietstar.operations.v1.ListBranchMenuItemRequest
@@ -397,7 +745,7 @@ export type ListBranchMenuItemRequest = Message<"vietstar.operations.v1.ListBran
  * Use `create(ListBranchMenuItemRequestSchema)` to create a new message.
  */
 export const ListBranchMenuItemRequestSchema: GenMessage<ListBranchMenuItemRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 14);
+  messageDesc(file_vietstar_operations_v1_menu, 24);
 
 /**
  * @generated from message vietstar.operations.v1.ListBranchMenuItemResponse
@@ -414,7 +762,7 @@ export type ListBranchMenuItemResponse = Message<"vietstar.operations.v1.ListBra
  * Use `create(ListBranchMenuItemResponseSchema)` to create a new message.
  */
 export const ListBranchMenuItemResponseSchema: GenMessage<ListBranchMenuItemResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 15);
+  messageDesc(file_vietstar_operations_v1_menu, 25);
 
 /**
  * @generated from message vietstar.operations.v1.GetBranchMenuRequest
@@ -431,7 +779,7 @@ export type GetBranchMenuRequest = Message<"vietstar.operations.v1.GetBranchMenu
  * Use `create(GetBranchMenuRequestSchema)` to create a new message.
  */
 export const GetBranchMenuRequestSchema: GenMessage<GetBranchMenuRequest> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 16);
+  messageDesc(file_vietstar_operations_v1_menu, 26);
 
 /**
  * @generated from message vietstar.operations.v1.GetBranchMenuResponse
@@ -448,10 +796,664 @@ export type GetBranchMenuResponse = Message<"vietstar.operations.v1.GetBranchMen
  * Use `create(GetBranchMenuResponseSchema)` to create a new message.
  */
 export const GetBranchMenuResponseSchema: GenMessage<GetBranchMenuResponse> = /*@__PURE__*/
-  messageDesc(file_vietstar_operations_v1_menu, 17);
+  messageDesc(file_vietstar_operations_v1_menu, 27);
 
 /**
- * The company menu and the branch menus.
+ * @generated from message vietstar.operations.v1.UpdateMenuCategoryRequest
+ */
+export type UpdateMenuCategoryRequest = Message<"vietstar.operations.v1.UpdateMenuCategoryRequest"> & {
+  /**
+   * @generated from field: string category_id = 1;
+   */
+  categoryId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int32 position = 3;
+   */
+  position: number;
+
+  /**
+   * @generated from field: int64 expected_version = 4;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 5;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateMenuCategoryRequest.
+ * Use `create(UpdateMenuCategoryRequestSchema)` to create a new message.
+ */
+export const UpdateMenuCategoryRequestSchema: GenMessage<UpdateMenuCategoryRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 28);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateMenuCategoryResponse
+ */
+export type UpdateMenuCategoryResponse = Message<"vietstar.operations.v1.UpdateMenuCategoryResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.MenuCategory category = 1;
+   */
+  category?: MenuCategory | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateMenuCategoryResponse.
+ * Use `create(UpdateMenuCategoryResponseSchema)` to create a new message.
+ */
+export const UpdateMenuCategoryResponseSchema: GenMessage<UpdateMenuCategoryResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 29);
+
+/**
+ * @generated from message vietstar.operations.v1.SetMenuCategoryActiveRequest
+ */
+export type SetMenuCategoryActiveRequest = Message<"vietstar.operations.v1.SetMenuCategoryActiveRequest"> & {
+  /**
+   * @generated from field: string category_id = 1;
+   */
+  categoryId: string;
+
+  /**
+   * @generated from field: bool active = 2;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: int64 expected_version = 3;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetMenuCategoryActiveRequest.
+ * Use `create(SetMenuCategoryActiveRequestSchema)` to create a new message.
+ */
+export const SetMenuCategoryActiveRequestSchema: GenMessage<SetMenuCategoryActiveRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 30);
+
+/**
+ * @generated from message vietstar.operations.v1.SetMenuCategoryActiveResponse
+ */
+export type SetMenuCategoryActiveResponse = Message<"vietstar.operations.v1.SetMenuCategoryActiveResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.MenuCategory category = 1;
+   */
+  category?: MenuCategory | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetMenuCategoryActiveResponse.
+ * Use `create(SetMenuCategoryActiveResponseSchema)` to create a new message.
+ */
+export const SetMenuCategoryActiveResponseSchema: GenMessage<SetMenuCategoryActiveResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 31);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateMenuItemRequest
+ */
+export type UpdateMenuItemRequest = Message<"vietstar.operations.v1.UpdateMenuItemRequest"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: string category_id = 2;
+   */
+  categoryId: string;
+
+  /**
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.VariantChange variants = 4;
+   */
+  variants: VariantChange[];
+
+  /**
+   * @generated from field: int64 expected_version = 5;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 6;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateMenuItemRequest.
+ * Use `create(UpdateMenuItemRequestSchema)` to create a new message.
+ */
+export const UpdateMenuItemRequestSchema: GenMessage<UpdateMenuItemRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 32);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateMenuItemResponse
+ */
+export type UpdateMenuItemResponse = Message<"vietstar.operations.v1.UpdateMenuItemResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.MenuItem item = 1;
+   */
+  item?: MenuItem | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateMenuItemResponse.
+ * Use `create(UpdateMenuItemResponseSchema)` to create a new message.
+ */
+export const UpdateMenuItemResponseSchema: GenMessage<UpdateMenuItemResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 33);
+
+/**
+ * @generated from message vietstar.operations.v1.SetMenuItemActiveRequest
+ */
+export type SetMenuItemActiveRequest = Message<"vietstar.operations.v1.SetMenuItemActiveRequest"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: bool active = 2;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: int64 expected_version = 3;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetMenuItemActiveRequest.
+ * Use `create(SetMenuItemActiveRequestSchema)` to create a new message.
+ */
+export const SetMenuItemActiveRequestSchema: GenMessage<SetMenuItemActiveRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 34);
+
+/**
+ * @generated from message vietstar.operations.v1.SetMenuItemActiveResponse
+ */
+export type SetMenuItemActiveResponse = Message<"vietstar.operations.v1.SetMenuItemActiveResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.MenuItem item = 1;
+   */
+  item?: MenuItem | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetMenuItemActiveResponse.
+ * Use `create(SetMenuItemActiveResponseSchema)` to create a new message.
+ */
+export const SetMenuItemActiveResponseSchema: GenMessage<SetMenuItemActiveResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 35);
+
+/**
+ * @generated from message vietstar.operations.v1.CreateModifierGroupRequest
+ */
+export type CreateModifierGroupRequest = Message<"vietstar.operations.v1.CreateModifierGroupRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int32 min_selected = 2;
+   */
+  minSelected: number;
+
+  /**
+   * @generated from field: int32 max_selected = 3;
+   */
+  maxSelected: number;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.ModifierInput modifiers = 4;
+   */
+  modifiers: ModifierInput[];
+
+  /**
+   * @generated from field: string idempotency_key = 5;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.CreateModifierGroupRequest.
+ * Use `create(CreateModifierGroupRequestSchema)` to create a new message.
+ */
+export const CreateModifierGroupRequestSchema: GenMessage<CreateModifierGroupRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 36);
+
+/**
+ * @generated from message vietstar.operations.v1.CreateModifierGroupResponse
+ */
+export type CreateModifierGroupResponse = Message<"vietstar.operations.v1.CreateModifierGroupResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.ModifierGroup group = 1;
+   */
+  group?: ModifierGroup | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.CreateModifierGroupResponse.
+ * Use `create(CreateModifierGroupResponseSchema)` to create a new message.
+ */
+export const CreateModifierGroupResponseSchema: GenMessage<CreateModifierGroupResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 37);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateModifierGroupRequest
+ */
+export type UpdateModifierGroupRequest = Message<"vietstar.operations.v1.UpdateModifierGroupRequest"> & {
+  /**
+   * @generated from field: string group_id = 1;
+   */
+  groupId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int32 min_selected = 3;
+   */
+  minSelected: number;
+
+  /**
+   * @generated from field: int32 max_selected = 4;
+   */
+  maxSelected: number;
+
+  /**
+   * @generated from field: repeated vietstar.operations.v1.ModifierChange modifiers = 5;
+   */
+  modifiers: ModifierChange[];
+
+  /**
+   * @generated from field: int64 expected_version = 6;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 7;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateModifierGroupRequest.
+ * Use `create(UpdateModifierGroupRequestSchema)` to create a new message.
+ */
+export const UpdateModifierGroupRequestSchema: GenMessage<UpdateModifierGroupRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 38);
+
+/**
+ * @generated from message vietstar.operations.v1.UpdateModifierGroupResponse
+ */
+export type UpdateModifierGroupResponse = Message<"vietstar.operations.v1.UpdateModifierGroupResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.ModifierGroup group = 1;
+   */
+  group?: ModifierGroup | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UpdateModifierGroupResponse.
+ * Use `create(UpdateModifierGroupResponseSchema)` to create a new message.
+ */
+export const UpdateModifierGroupResponseSchema: GenMessage<UpdateModifierGroupResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 39);
+
+/**
+ * @generated from message vietstar.operations.v1.SetModifierGroupActiveRequest
+ */
+export type SetModifierGroupActiveRequest = Message<"vietstar.operations.v1.SetModifierGroupActiveRequest"> & {
+  /**
+   * @generated from field: string group_id = 1;
+   */
+  groupId: string;
+
+  /**
+   * @generated from field: bool active = 2;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: int64 expected_version = 3;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetModifierGroupActiveRequest.
+ * Use `create(SetModifierGroupActiveRequestSchema)` to create a new message.
+ */
+export const SetModifierGroupActiveRequestSchema: GenMessage<SetModifierGroupActiveRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 40);
+
+/**
+ * @generated from message vietstar.operations.v1.SetModifierGroupActiveResponse
+ */
+export type SetModifierGroupActiveResponse = Message<"vietstar.operations.v1.SetModifierGroupActiveResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.ModifierGroup group = 1;
+   */
+  group?: ModifierGroup | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetModifierGroupActiveResponse.
+ * Use `create(SetModifierGroupActiveResponseSchema)` to create a new message.
+ */
+export const SetModifierGroupActiveResponseSchema: GenMessage<SetModifierGroupActiveResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 41);
+
+/**
+ * @generated from message vietstar.operations.v1.SetItemModifierGroupsRequest
+ */
+export type SetItemModifierGroupsRequest = Message<"vietstar.operations.v1.SetItemModifierGroupsRequest"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: repeated string group_ids = 2;
+   */
+  groupIds: string[];
+
+  /**
+   * @generated from field: int64 expected_version = 3;
+   */
+  expectedVersion: bigint;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetItemModifierGroupsRequest.
+ * Use `create(SetItemModifierGroupsRequestSchema)` to create a new message.
+ */
+export const SetItemModifierGroupsRequestSchema: GenMessage<SetItemModifierGroupsRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 42);
+
+/**
+ * @generated from message vietstar.operations.v1.SetItemModifierGroupsResponse
+ */
+export type SetItemModifierGroupsResponse = Message<"vietstar.operations.v1.SetItemModifierGroupsResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.MenuItem item = 1;
+   */
+  item?: MenuItem | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetItemModifierGroupsResponse.
+ * Use `create(SetItemModifierGroupsResponseSchema)` to create a new message.
+ */
+export const SetItemModifierGroupsResponseSchema: GenMessage<SetItemModifierGroupsResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 43);
+
+/**
+ * @generated from message vietstar.operations.v1.SetBranchVariantPriceRequest
+ */
+export type SetBranchVariantPriceRequest = Message<"vietstar.operations.v1.SetBranchVariantPriceRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: string variant_id = 2;
+   */
+  variantId: string;
+
+  /**
+   * @generated from field: optional int64 price_vnd = 3;
+   */
+  priceVnd?: bigint | undefined;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetBranchVariantPriceRequest.
+ * Use `create(SetBranchVariantPriceRequestSchema)` to create a new message.
+ */
+export const SetBranchVariantPriceRequestSchema: GenMessage<SetBranchVariantPriceRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 44);
+
+/**
+ * @generated from message vietstar.operations.v1.SetBranchVariantPriceResponse
+ */
+export type SetBranchVariantPriceResponse = Message<"vietstar.operations.v1.SetBranchVariantPriceResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.BranchMenuSettings settings = 1;
+   */
+  settings?: BranchMenuSettings | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetBranchVariantPriceResponse.
+ * Use `create(SetBranchVariantPriceResponseSchema)` to create a new message.
+ */
+export const SetBranchVariantPriceResponseSchema: GenMessage<SetBranchVariantPriceResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 45);
+
+/**
+ * @generated from message vietstar.operations.v1.SetBranchItemSoldOutRequest
+ */
+export type SetBranchItemSoldOutRequest = Message<"vietstar.operations.v1.SetBranchItemSoldOutRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: bool sold_out = 3;
+   */
+  soldOut: boolean;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetBranchItemSoldOutRequest.
+ * Use `create(SetBranchItemSoldOutRequestSchema)` to create a new message.
+ */
+export const SetBranchItemSoldOutRequestSchema: GenMessage<SetBranchItemSoldOutRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 46);
+
+/**
+ * @generated from message vietstar.operations.v1.SetBranchItemSoldOutResponse
+ */
+export type SetBranchItemSoldOutResponse = Message<"vietstar.operations.v1.SetBranchItemSoldOutResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.BranchMenuSettings settings = 1;
+   */
+  settings?: BranchMenuSettings | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetBranchItemSoldOutResponse.
+ * Use `create(SetBranchItemSoldOutResponseSchema)` to create a new message.
+ */
+export const SetBranchItemSoldOutResponseSchema: GenMessage<SetBranchItemSoldOutResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 47);
+
+/**
+ * @generated from message vietstar.operations.v1.SetBranchModifierSoldOutRequest
+ */
+export type SetBranchModifierSoldOutRequest = Message<"vietstar.operations.v1.SetBranchModifierSoldOutRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: string modifier_id = 2;
+   */
+  modifierId: string;
+
+  /**
+   * @generated from field: bool sold_out = 3;
+   */
+  soldOut: boolean;
+
+  /**
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetBranchModifierSoldOutRequest.
+ * Use `create(SetBranchModifierSoldOutRequestSchema)` to create a new message.
+ */
+export const SetBranchModifierSoldOutRequestSchema: GenMessage<SetBranchModifierSoldOutRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 48);
+
+/**
+ * @generated from message vietstar.operations.v1.SetBranchModifierSoldOutResponse
+ */
+export type SetBranchModifierSoldOutResponse = Message<"vietstar.operations.v1.SetBranchModifierSoldOutResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.BranchMenuSettings settings = 1;
+   */
+  settings?: BranchMenuSettings | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.SetBranchModifierSoldOutResponse.
+ * Use `create(SetBranchModifierSoldOutResponseSchema)` to create a new message.
+ */
+export const SetBranchModifierSoldOutResponseSchema: GenMessage<SetBranchModifierSoldOutResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 49);
+
+/**
+ * @generated from message vietstar.operations.v1.UnlistBranchMenuItemRequest
+ */
+export type UnlistBranchMenuItemRequest = Message<"vietstar.operations.v1.UnlistBranchMenuItemRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+
+  /**
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UnlistBranchMenuItemRequest.
+ * Use `create(UnlistBranchMenuItemRequestSchema)` to create a new message.
+ */
+export const UnlistBranchMenuItemRequestSchema: GenMessage<UnlistBranchMenuItemRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 50);
+
+/**
+ * @generated from message vietstar.operations.v1.UnlistBranchMenuItemResponse
+ */
+export type UnlistBranchMenuItemResponse = Message<"vietstar.operations.v1.UnlistBranchMenuItemResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.BranchMenuSettings settings = 1;
+   */
+  settings?: BranchMenuSettings | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.UnlistBranchMenuItemResponse.
+ * Use `create(UnlistBranchMenuItemResponseSchema)` to create a new message.
+ */
+export const UnlistBranchMenuItemResponseSchema: GenMessage<UnlistBranchMenuItemResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 51);
+
+/**
+ * @generated from message vietstar.operations.v1.GetBranchMenuSettingsRequest
+ */
+export type GetBranchMenuSettingsRequest = Message<"vietstar.operations.v1.GetBranchMenuSettingsRequest"> & {
+  /**
+   * @generated from field: string branch_id = 1;
+   */
+  branchId: string;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetBranchMenuSettingsRequest.
+ * Use `create(GetBranchMenuSettingsRequestSchema)` to create a new message.
+ */
+export const GetBranchMenuSettingsRequestSchema: GenMessage<GetBranchMenuSettingsRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 52);
+
+/**
+ * @generated from message vietstar.operations.v1.GetBranchMenuSettingsResponse
+ */
+export type GetBranchMenuSettingsResponse = Message<"vietstar.operations.v1.GetBranchMenuSettingsResponse"> & {
+  /**
+   * @generated from field: vietstar.operations.v1.BranchMenuSettings settings = 1;
+   */
+  settings?: BranchMenuSettings | undefined;
+};
+
+/**
+ * Describes the message vietstar.operations.v1.GetBranchMenuSettingsResponse.
+ * Use `create(GetBranchMenuSettingsResponseSchema)` to create a new message.
+ */
+export const GetBranchMenuSettingsResponseSchema: GenMessage<GetBranchMenuSettingsResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_operations_v1_menu, 53);
+
+/**
+ * The company menu and the branch menus. Company menu changes need operations.menu.manage at Global; a branch's
+ * listing, sold-out marks and prices need operations.branch_menu.manage at that branch. Changes carry the version the
+ * caller read (ABORTED when stale); menu records are deactivated, never deleted.
  *
  * @generated from service vietstar.operations.v1.MenuService
  */
@@ -497,6 +1499,118 @@ export const MenuService: GenService<{
     methodKind: "unary";
     input: typeof GetBranchMenuRequestSchema;
     output: typeof GetBranchMenuResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.UpdateMenuCategory
+   */
+  updateMenuCategory: {
+    methodKind: "unary";
+    input: typeof UpdateMenuCategoryRequestSchema;
+    output: typeof UpdateMenuCategoryResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.SetMenuCategoryActive
+   */
+  setMenuCategoryActive: {
+    methodKind: "unary";
+    input: typeof SetMenuCategoryActiveRequestSchema;
+    output: typeof SetMenuCategoryActiveResponseSchema;
+  },
+  /**
+   * Every existing size is sent by id; a size without an id is added. At least one stays active.
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.UpdateMenuItem
+   */
+  updateMenuItem: {
+    methodKind: "unary";
+    input: typeof UpdateMenuItemRequestSchema;
+    output: typeof UpdateMenuItemResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.SetMenuItemActive
+   */
+  setMenuItemActive: {
+    methodKind: "unary";
+    input: typeof SetMenuItemActiveRequestSchema;
+    output: typeof SetMenuItemActiveResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.CreateModifierGroup
+   */
+  createModifierGroup: {
+    methodKind: "unary";
+    input: typeof CreateModifierGroupRequestSchema;
+    output: typeof CreateModifierGroupResponseSchema;
+  },
+  /**
+   * Every existing modifier is sent by id; a modifier without an id is added.
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.UpdateModifierGroup
+   */
+  updateModifierGroup: {
+    methodKind: "unary";
+    input: typeof UpdateModifierGroupRequestSchema;
+    output: typeof UpdateModifierGroupResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.SetModifierGroupActive
+   */
+  setModifierGroupActive: {
+    methodKind: "unary";
+    input: typeof SetModifierGroupActiveRequestSchema;
+    output: typeof SetModifierGroupActiveResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.SetItemModifierGroups
+   */
+  setItemModifierGroups: {
+    methodKind: "unary";
+    input: typeof SetItemModifierGroupsRequestSchema;
+    output: typeof SetItemModifierGroupsResponseSchema;
+  },
+  /**
+   * Sets the branch's price of a size; without price_vnd the default applies again.
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.SetBranchVariantPrice
+   */
+  setBranchVariantPrice: {
+    methodKind: "unary";
+    input: typeof SetBranchVariantPriceRequestSchema;
+    output: typeof SetBranchVariantPriceResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.SetBranchItemSoldOut
+   */
+  setBranchItemSoldOut: {
+    methodKind: "unary";
+    input: typeof SetBranchItemSoldOutRequestSchema;
+    output: typeof SetBranchItemSoldOutResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.SetBranchModifierSoldOut
+   */
+  setBranchModifierSoldOut: {
+    methodKind: "unary";
+    input: typeof SetBranchModifierSoldOutRequestSchema;
+    output: typeof SetBranchModifierSoldOutResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.operations.v1.MenuService.UnlistBranchMenuItem
+   */
+  unlistBranchMenuItem: {
+    methodKind: "unary";
+    input: typeof UnlistBranchMenuItemRequestSchema;
+    output: typeof UnlistBranchMenuItemResponseSchema;
+  },
+  /**
+   * Needs operations.menu.read at the branch.
+   *
+   * @generated from rpc vietstar.operations.v1.MenuService.GetBranchMenuSettings
+   */
+  getBranchMenuSettings: {
+    methodKind: "unary";
+    input: typeof GetBranchMenuSettingsRequestSchema;
+    output: typeof GetBranchMenuSettingsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_vietstar_operations_v1_menu, 0);

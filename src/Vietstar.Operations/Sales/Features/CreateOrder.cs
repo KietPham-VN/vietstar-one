@@ -83,7 +83,7 @@ internal sealed class CreateOrderHandler(DatabaseSession session, AuditLog audit
             BranchId = order.BranchId,
             Detail = new OrderCreatedDetail(order.Number),
         }, cancellationToken).ConfigureAwait(false);
-        return SalesBook.Of(order, []);
+        return SalesBook.Of(order, [], Array.Empty<OrderLineModifierRow>().ToLookup(m => m.OrderLineId));
     }
 }
 

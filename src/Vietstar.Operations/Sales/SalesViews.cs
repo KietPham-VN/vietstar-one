@@ -31,7 +31,7 @@ public sealed record OrderView(
     public override int GetHashCode() => HashCode.Combine(Id, Version);
 }
 
-/// <summary>A line with the names and price stored when it was added (BR-POS-017) and its preparation state.</summary>
+/// <summary>A line with the names, modifiers and price stored when it was added (BR-POS-017) and its preparation state.</summary>
 public sealed record OrderLineView(
     Guid Id,
     int LineNo,
@@ -50,4 +50,18 @@ public sealed record OrderLineView(
     Guid? PreparedBy,
     DateTimeOffset? ServedAt,
     Guid? ServedBy,
-    long Version);
+    long Version,
+    IReadOnlyList<OrderLineModifierView> Modifiers)
+{
+    public bool Equals(OrderLineView? other) =>
+        other is not null && Id == other.Id && LineNo == other.LineNo && VariantId == other.VariantId && ItemName == other.ItemName
+        && VariantName == other.VariantName && UnitPrice == other.UnitPrice && Quantity == other.Quantity && Amount == other.Amount
+        && Note == other.Note && Status == other.Status && RecipeId == other.RecipeId && PreparationStartedAt == other.PreparationStartedAt
+        && PreparationStartedBy == other.PreparationStartedBy && PreparedAt == other.PreparedAt && PreparedBy == other.PreparedBy
+        && ServedAt == other.ServedAt && ServedBy == other.ServedBy && Version == other.Version && Modifiers.SequenceEqual(other.Modifiers);
+
+    public override int GetHashCode() => HashCode.Combine(Id, Version);
+}
+
+/// <summary>A modifier of a line with the name and price stored when the line was added; the unit price includes it.</summary>
+public sealed record OrderLineModifierView(Guid ModifierId, string Name, long Price);

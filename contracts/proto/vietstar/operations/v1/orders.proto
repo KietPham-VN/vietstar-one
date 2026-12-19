@@ -23,7 +23,7 @@ enum ServiceMode {
   SERVICE_MODE_TAKEAWAY = 1;
 }
 
-// A line with the names and price stored when it was added.
+// A line with the names, modifiers and price stored when it was added; the unit price includes the modifiers.
 message OrderLine {
   string id = 1;
   int32 line_no = 2;
@@ -43,6 +43,14 @@ message OrderLine {
   google.protobuf.Timestamp served_at = 16;
   string served_by = 17;
   int64 version = 18;
+  repeated OrderLineModifier modifiers = 19;
+}
+
+// A modifier of a line with the name and price, whole VND, stored when the line was added.
+message OrderLineModifier {
+  string modifier_id = 1;
+  string name = 2;
+  int64 price_vnd = 3;
 }
 
 message Order {
@@ -97,6 +105,8 @@ message AddOrderLineRequest {
   int32 quantity = 3;
   string note = 4;
   string idempotency_key = 5;
+  // Modifiers offered with the item, within each group's limits.
+  repeated string modifier_ids = 6;
 }
 
 message AddOrderLineResponse {

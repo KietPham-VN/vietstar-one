@@ -5,8 +5,6 @@ using Microsoft.AspNetCore.Routing;
 using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches.Features;
 using Vietstar.Operations.Inventory.Features;
-using Vietstar.Operations.Menu;
-using Vietstar.Operations.Menu.Features;
 using Vietstar.Operations.Payments.Features;
 using Vietstar.Operations.Recipes;
 using Vietstar.Operations.Recipes.Features;
@@ -73,6 +71,39 @@ public sealed class BranchGrpcService(CallerAuthenticator auth, ISender sender) 
         OperationsGrpcExtensions.NoStore(context);
         return new() { OpenShift = activity.OpenShift, UnfinishedOrders = activity.UnfinishedOrders };
     }
+
+    public override async Task<V1.CreateTableResponse> CreateTable(V1.CreateTableRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var table = await sender.Send(new CreateTable(Id(request.BranchId), request.Code, Conversions.NonEmpty(request.IdempotencyKey)), context.CancellationToken);
+        return new() { Table = Table(table) };
+    }
+
+    public override async Task<V1.UpdateTableResponse> UpdateTable(V1.UpdateTableRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var table = await sender.Send(new UpdateTable(Id(request.TableId), request.Code, request.ExpectedVersion, Conversions.NonEmpty(request.IdempotencyKey)),
+            context.CancellationToken);
+        return new() { Table = Table(table) };
+    }
+
+    public override async Task<V1.SetTableActiveResponse> SetTableActive(V1.SetTableActiveRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var table = await sender.Send(new SetTableActive(Id(request.TableId), request.Active, request.ExpectedVersion, Conversions.NonEmpty(request.IdempotencyKey)),
+            context.CancellationToken);
+        return new() { Table = Table(table) };
+    }
+
+    public override async Task<V1.ListTablesResponse> ListTables(V1.ListTablesRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var tables = await sender.Send(new ListTables(Id(request.BranchId)), context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        var response = new V1.ListTablesResponse();
+        response.Tables.AddRange(tables.Select(Table));
+        return response;
+    }
 }
 
 public sealed class OperationalAuditGrpcService(CallerAuthenticator auth, ISender sender) : V1.OperationalAuditService.OperationalAuditServiceBase
@@ -88,51 +119,6 @@ public sealed class OperationalAuditGrpcService(CallerAuthenticator auth, ISende
         var response = new V1.ListOperationalAuditResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Records.AddRange(page.Rows.Select(AuditRecord));
         return response;
-    }
-}
-
-public sealed class MenuGrpcService(CallerAuthenticator auth, ISender sender) : V1.MenuService.MenuServiceBase
-{
-    public override async Task<V1.CreateMenuCategoryResponse> CreateMenuCategory(V1.CreateMenuCategoryRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var category = await sender.Send(new CreateMenuCategory(request.Name, Conversions.NonEmpty(request.IdempotencyKey)), context.CancellationToken);
-        return new() { Category = Category(category) };
-    }
-
-    public override async Task<V1.CreateMenuItemResponse> CreateMenuItem(V1.CreateMenuItemRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var item = await sender.Send(new CreateMenuItem(Id(request.CategoryId), request.Name,
-            [.. request.Variants.Select(v => new VariantInput(v.Name, v.PriceVnd))], Conversions.NonEmpty(request.IdempotencyKey)), context.CancellationToken);
-        return new() { Item = Item(item) };
-    }
-
-    public override async Task<V1.GetMenuResponse> GetMenu(V1.GetMenuRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var menu = await sender.Send(new GetMenu(), context.CancellationToken);
-        OperationsGrpcExtensions.NoStore(context);
-        var response = new V1.GetMenuResponse();
-        response.Categories.AddRange(menu.Categories.Select(Category));
-        response.Items.AddRange(menu.Items.Select(Item));
-        return response;
-    }
-
-    public override async Task<V1.ListBranchMenuItemResponse> ListBranchMenuItem(V1.ListBranchMenuItemRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var menu = await sender.Send(new ListBranchMenuItem(Id(request.BranchId), Id(request.ItemId), Conversions.NonEmpty(request.IdempotencyKey)),
-            context.CancellationToken);
-        return new() { Menu = BranchMenu(menu) };
-    }
-
-    public override async Task<V1.GetBranchMenuResponse> GetBranchMenu(V1.GetBranchMenuRequest request, ServerCallContext context)
-    {
-        await auth.CallerAsync(context, Csrf.Required);
-        var menu = await sender.Send(new GetBranchMenu(Id(request.BranchId)), context.CancellationToken);
-        OperationsGrpcExtensions.NoStore(context);
-        return new() { Menu = BranchMenu(menu) };
     }
 }
 
@@ -239,7 +225,7 @@ public sealed class OrderGrpcService(CallerAuthenticator auth, ISender sender) :
         new()
         {
             Order = await SendAsync(context, new AddOrderLine(Id(request.OrderId), Id(request.VariantId), request.Quantity,
-                Conversions.NonEmpty(request.Note), Key(request.IdempotencyKey))),
+                Conversions.NonEmpty(request.Note), Key(request.IdempotencyKey), [.. request.ModifierIds.Select(Id)])),
         };
 
     public override async Task<V1.StartLinePreparationResponse> StartLinePreparation(V1.StartLinePreparationRequest request, ServerCallContext context) =>

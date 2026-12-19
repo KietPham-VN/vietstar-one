@@ -175,4 +175,26 @@ requires.
 
 ## 13. Acceptance traceability
 
-Completed as the pull requests land.
+Tests in `tests/Vietstar.Operations.Tests` run on PostgreSQL; the transport test calls the real gRPC-Web listener. Rows
+for ingredients, recipes and the screens are added by the later pull requests.
+
+| Criterion | PostgreSQL and transport tests | Web and E2E |
+| --- | --- | --- |
+| AC-US-POS-007-01, 007-02, 007-04 | 06.1 `MenuTests`; editing: `MenuEditingTests.Editing_from_an_old_version_or_dropping_a_size_is_refused` | |
+| AC-US-POS-007-03 | `MenuEditingTests.A_deactivated_item_is_not_sold_and_past_lines_keep_it` | |
+| AC-US-POS-007-05 | No request deletes a menu item, size, modifier or group (contract); `MenuEditingTests.Editing_from_an_old_version_or_dropping_a_size_is_refused` | |
+| AC-US-POS-007-06 | The catalog suites (`Vietstar.Catalog.Tests`) run unchanged | |
+| AC-US-POS-007-07, 068-03 | `MenuEditingTests.A_default_price_change_is_audited_before_and_after` | |
+| AC-US-POS-008-01 | `ModifierTests.An_attached_group_is_offered_and_a_line_with_modifiers_is_priced_and_stored`, `TransportTests.Menu_branch_values_and_tables_over_the_wire` | |
+| AC-US-POS-008-02, 008-03 | `ModifierTests.Group_limits_are_enforced` | |
+| AC-US-POS-008-04 | `ModifierTests.A_deactivated_modifier_is_not_offered_and_past_lines_keep_it` | |
+| AC-US-POS-009-01, 009-07 | 06.1 `MenuTests` | |
+| AC-US-POS-009-02 | `BranchMenuTests.A_branch_price_applies_at_its_branch_only` | |
+| AC-US-POS-009-03, 009-04 (scenario 19) | `BranchMenuTests.A_price_change_leaves_open_lines_and_past_orders_unchanged` | |
+| AC-US-POS-009-05 | `BranchMenuTests.A_sold_out_item_is_shown_disabled_and_refused_until_the_mark_is_removed` | |
+| AC-US-POS-009-06 | `BranchMenuTests.A_manager_of_one_branch_cannot_set_another_branch_s_values`, `AuthorizationTests` | |
+| AC-US-POS-010-01, 010-04 | 06.1 `MenuTests`; sold-out and modifiers: `BranchMenuTests`, `ModifierTests` | |
+| AC-US-POS-010-03 | `BranchMenuTests.An_item_removed_from_the_list_is_refused_from_a_stale_screen` | |
+| AC-US-POS-038-01, 038-02 | `TableTests.A_table_belongs_to_its_branch_with_a_code_unique_there`, `TableTests.Tables_are_managed_at_their_own_branch_only` | |
+| AC-US-POS-038-03, 038-04 | Deactivation and reactivation: `TableTests.A_table_is_renamed_deactivated_and_reactivated_never_deleted`; the open-order check and past orders with 06.5 (section 12) | |
+| Every new command (roadmap section 13) | One authorizer and scope: `AuthorizationTests` (registered, refused without the permission, outside the branch, to anonymous callers and services); replay: `MenuReplayTests` | |

@@ -84,7 +84,7 @@ public sealed class OperationsRulesTests
         var module = Codes(Prefix + "OperationsPermissions", entry => (string)entry!);
         var central = Codes("Vietstar.Identity.Domain.Permissions",
             entry => (string)entry!.GetType().GetProperty("Code")!.GetValue(entry)!);
-        Assert.Equal(19, module.Count);
+        Assert.Equal(20, module.Count);
         Assert.All(module, code => Assert.StartsWith("operations.", code, StringComparison.Ordinal));
         Assert.Empty(module.Except(central));
         // Every constant of the class is in its All list, so a new constant cannot be forgotten there.

@@ -61,16 +61,26 @@ internal static class SalesBook
             ?? throw new VietstarException(ErrorCode.NotFound);
         var lines = await db.Set<OrderLineRow>().AsNoTracking().Where(x => x.OrderId == order).OrderBy(x => x.LineNo)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return Of(row, lines);
+        return Of(row, lines, await ModifiersAsync(session, lines, cancellationToken).ConfigureAwait(false));
     }
 
-    public static OrderView Of(OrderRow row, IReadOnlyList<OrderLineRow> lines) => new(
+    /// <summary>The modifiers stored on the lines, by line, in their order.</summary>
+    public static async Task<ILookup<Guid, OrderLineModifierRow>> ModifiersAsync(
+        DatabaseSession session, IReadOnlyCollection<OrderLineRow> lines, CancellationToken cancellationToken)
+    {
+        var ids = lines.Select(l => l.Id).ToList();
+        return (await session.Db<OperationsDbContext>().Set<OrderLineModifierRow>().AsNoTracking()
+            .Where(m => ids.Contains(m.OrderLineId)).OrderBy(m => m.Position)
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).ToLookup(m => m.OrderLineId);
+    }
+
+    public static OrderView Of(OrderRow row, IReadOnlyList<OrderLineRow> lines, ILookup<Guid, OrderLineModifierRow> modifiers) => new(
         row.Id, row.BranchId, row.Number, row.BusinessDate, row.Ticket, row.ServiceMode, row.Label, row.PaymentStatus,
         Fulfillment(lines), row.Total, row.ShiftId, row.CreatedBy, row.CreatedAt, row.Version,
         [
             .. lines.Select(l => new OrderLineView(l.Id, l.LineNo, l.VariantId, l.ItemName, l.VariantName, l.UnitPrice, l.Quantity, l.Amount,
                 l.Note, l.Status, l.RecipeId, l.PreparationStartedAt, l.PreparationStartedBy, l.PreparedAt, l.PreparedBy, l.ServedAt,
-                l.ServedBy, l.Version)),
+                l.ServedBy, l.Version, [.. modifiers[l.Id].Select(m => new OrderLineModifierView(m.ModifierId, m.Name, m.Price))])),
         ]);
 
     private static string Fulfillment(IReadOnlyList<OrderLineRow> lines)

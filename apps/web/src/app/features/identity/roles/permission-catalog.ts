@@ -71,6 +71,7 @@ const GROUP_LABELS: ReadonlyMap<string, string> = new Map(
     'catalog.photos': 'Ảnh sản phẩm',
     'catalog.site': 'Thông tin website',
     'operations.branches': 'Chi nhánh',
+    'operations.tables': 'Bàn',
     'operations.menu': 'Thực đơn',
     'operations.branch_menu': 'Thực đơn chi nhánh',
     'operations.ingredients': 'Nguyên liệu',

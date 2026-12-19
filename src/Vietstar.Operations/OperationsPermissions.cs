@@ -9,6 +9,7 @@ public static class OperationsPermissions
 {
     public const string BranchesRead = "operations.branches.read"; // Branch; company-wide lists at Global
     public const string BranchesManage = "operations.branches.manage"; // Global
+    public const string TablesManage = "operations.tables.manage"; // Branch
     public const string MenuRead = "operations.menu.read"; // Branch; the company menu at Global
     public const string MenuManage = "operations.menu.manage"; // Global
     public const string BranchMenuManage = "operations.branch_menu.manage"; // Branch
@@ -29,7 +30,7 @@ public static class OperationsPermissions
 
     public static readonly IReadOnlyList<string> All =
     [
-        BranchesRead, BranchesManage, MenuRead, MenuManage, BranchMenuManage, IngredientsRead, IngredientsManage,
+        BranchesRead, BranchesManage, TablesManage, MenuRead, MenuManage, BranchMenuManage, IngredientsRead, IngredientsManage,
         RecipesRead, RecipesManage, StockRead, StockReceive, OrdersRead, OrdersCreate, OrdersPrepare, PaymentsCollect,
         ShiftsRead, ShiftsOpen, ReportsSales, AuditRead,
     ];

@@ -4,6 +4,7 @@ using Vietstar.Operations.Branches;
 using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches.Features;
 using Vietstar.Operations.Inventory.Features;
+using Vietstar.Operations.Menu;
 using Vietstar.Operations.Menu.Features;
 using Vietstar.Operations.Payments.Features;
 using Vietstar.Operations.Recipes.Features;
@@ -24,10 +25,12 @@ namespace Vietstar.Operations.Tests;
 /// </summary>
 public sealed class AuthorizationTests
 {
-    private sealed record Fixture(Demo Demo, OrderView Order, DateOnly Date)
+    private sealed record Fixture(Demo Demo, OrderView Order, DateOnly Date, ModifierGroupView Group, TableView Table)
     {
         public Guid Branch => Demo.Branch.Id;
         public Guid Line => Order.Lines[0].Id;
+        public Guid Category => Demo.Coffee.CategoryId;
+        public Guid Modifier => Group.Modifiers[0].Id;
     }
 
     /// <summary>Each request of the module, valid as input, with the one permission it needs.</summary>
@@ -41,9 +44,27 @@ public sealed class AuthorizationTests
         (P.BranchesManage, new GetBranchActivity(f.Branch)),
         (P.MenuManage, new CreateMenuCategory("Trà")),
         (P.MenuManage, new CreateMenuItem(Guid.NewGuid(), "Trà đào", [new("M", 30_000)])),
+        (P.MenuManage, new UpdateMenuCategory(f.Category, "Cà phê", 1, 1)),
+        (P.MenuManage, new SetMenuCategoryActive(f.Category, false, 1)),
+        (P.MenuManage, new UpdateMenuItem(f.Demo.Coffee.Id, f.Category, "Cà phê", [new(f.Demo.Medium.Id, "M", 1, true), new(f.Demo.Large.Id, "L", 1, true)],
+            f.Demo.Coffee.Version)),
+        (P.MenuManage, new SetMenuItemActive(f.Demo.Coffee.Id, false, f.Demo.Coffee.Version)),
+        (P.MenuManage, new CreateModifierGroup("Đá", 1, 1, [new("Ít đá", 0)])),
+        (P.MenuManage, new UpdateModifierGroup(f.Group.Id, "Topping", 0, 1, [new(f.Modifier, "Trân châu", 1, true)], f.Group.Version)),
+        (P.MenuManage, new SetModifierGroupActive(f.Group.Id, false, f.Group.Version)),
+        (P.MenuManage, new SetItemModifierGroups(f.Demo.Coffee.Id, [f.Group.Id], f.Demo.Coffee.Version)),
         (P.MenuRead, new GetMenu()),
         (P.BranchMenuManage, new ListBranchMenuItem(f.Branch, f.Demo.Coffee.Id)),
+        (P.BranchMenuManage, new SetBranchVariantPrice(f.Branch, f.Demo.Medium.Id, 30_000)),
+        (P.BranchMenuManage, new SetBranchItemSoldOut(f.Branch, f.Demo.Coffee.Id, true)),
+        (P.BranchMenuManage, new SetBranchModifierSoldOut(f.Branch, f.Modifier, true)),
+        (P.BranchMenuManage, new UnlistBranchMenuItem(f.Branch, f.Demo.Coffee.Id)),
+        (P.MenuRead, new GetBranchMenuSettings(f.Branch)),
         (P.MenuRead, new GetBranchMenu(f.Branch)),
+        (P.TablesManage, new CreateTable(f.Branch, "B2")),
+        (P.TablesManage, new UpdateTable(f.Table.Id, "B3", f.Table.Version)),
+        (P.TablesManage, new SetTableActive(f.Table.Id, false, f.Table.Version)),
+        (P.BranchesRead, new ListTables(f.Branch)),
         (P.IngredientsManage, new CreateIngredient("Đường", BaseUnit.Gram)),
         (P.IngredientsRead, new ListIngredients()),
         (P.AuditRead, new ListOperationalAudit()),
@@ -71,7 +92,9 @@ public sealed class AuthorizationTests
         await h.SendAsync<ShiftView>(new OpenShift(demo.Branch.Id, 0));
         var order = await h.SendAsync<OrderView>(new CreateOrder(demo.Branch.Id, null));
         order = await h.SendAsync<OrderView>(new AddOrderLine(order.Id, demo.Medium.Id, 1, null));
-        return new Fixture(demo, order, BusinessDate.Of(h.Clock.UtcNow));
+        var group = await h.SendAsync<ModifierGroupView>(new CreateModifierGroup("Topping", 0, 1, [new("Trân châu", 7_000)]));
+        var table = await h.SendAsync<TableView>(new CreateTable(demo.Branch.Id, "B1"));
+        return new Fixture(demo, order, BusinessDate.Of(h.Clock.UtcNow), group, table);
     }
 
     [Fact]

@@ -15,6 +15,15 @@ message Branch {
   int64 version = 7;
 }
 
+// A table of a branch; its code (1 to 10 characters) is unique within the branch. Deactivated, never deleted.
+message Table {
+  string id = 1;
+  string branch_id = 2;
+  string code = 3;
+  bool active = 4;
+  int64 version = 5;
+}
+
 // Company branches. Creating, editing, deactivating and reactivating need operations.branches.manage at Global
 // scope. ListBranches returns the branches where the caller holds operations.branches.read: every branch for a Global
 // holder. A deactivated branch keeps its data readable and accepts no new work (FAILED_PRECONDITION).
@@ -28,6 +37,11 @@ service BranchService {
   rpc ReactivateBranch(ReactivateBranchRequest) returns (ReactivateBranchResponse);
   // What would keep the branch from being deactivated.
   rpc GetBranchActivity(GetBranchActivityRequest) returns (GetBranchActivityResponse);
+  // A branch's tables need operations.tables.manage at that branch; listing them needs operations.branches.read there.
+  rpc CreateTable(CreateTableRequest) returns (CreateTableResponse);
+  rpc UpdateTable(UpdateTableRequest) returns (UpdateTableResponse);
+  rpc SetTableActive(SetTableActiveRequest) returns (SetTableActiveResponse);
+  rpc ListTables(ListTablesRequest) returns (ListTablesResponse);
 }
 
 message CreateBranchRequest {
@@ -87,4 +101,44 @@ message GetBranchActivityResponse {
   bool open_shift = 1;
   // Orders with lines that are unpaid or have a line not served.
   int32 unfinished_orders = 2;
+}
+
+message CreateTableRequest {
+  string branch_id = 1;
+  string code = 2;
+  string idempotency_key = 3;
+}
+
+message CreateTableResponse {
+  Table table = 1;
+}
+
+message UpdateTableRequest {
+  string table_id = 1;
+  string code = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message UpdateTableResponse {
+  Table table = 1;
+}
+
+message SetTableActiveRequest {
+  string table_id = 1;
+  bool active = 2;
+  int64 expected_version = 3;
+  string idempotency_key = 4;
+}
+
+message SetTableActiveResponse {
+  Table table = 1;
+}
+
+message ListTablesRequest {
+  string branch_id = 1;
+}
+
+message ListTablesResponse {
+  repeated Table tables = 1;
 }

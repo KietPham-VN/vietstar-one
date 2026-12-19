@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219041404_OperationsBranchAccess";
+    public override string LastMigrationId => "20261219075940_OperationsMenuAndTables";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1165,6 +1165,54 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Vietstar.Operations.Branches.Persistence.TableRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("branch_id");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("code")
+                    .UseCollation("C");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BranchId", "Code")
+                    .IsUnique()
+                    .HasDatabaseName("operations_tables_branch_code_key");
+
+                b.ToTable("operations_tables", t =>
+                    {
+                        t.HasCheckConstraint("operations_tables_code_check", "char_length(code) BETWEEN 1 AND 10");
+
+                        t.HasCheckConstraint("operations_tables_status_check", "status IN ('active', 'inactive')");
+                    });
+            });
+
         modelBuilder.Entity("Vietstar.Operations.Inventory.Persistence.IngredientRow", b =>
             {
                 b.Property<Guid>("Id")
@@ -1376,11 +1424,74 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("listed_by");
 
+                b.Property<bool>("SoldOut")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasColumnName("sold_out")
+                    .HasDefaultValueSql("false");
+
                 b.HasKey("BranchId", "ItemId");
 
                 b.HasIndex("ItemId");
 
                 b.ToTable("operations_branch_menu_items");
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.BranchModifierRow", b =>
+            {
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("branch_id");
+
+                b.Property<Guid>("ModifierId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("modifier_id");
+
+                b.Property<DateTimeOffset>("MarkedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("marked_at");
+
+                b.Property<Guid>("MarkedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("marked_by");
+
+                b.HasKey("BranchId", "ModifierId");
+
+                b.HasIndex("ModifierId");
+
+                b.ToTable("operations_branch_sold_out_modifiers");
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.BranchVariantPriceRow", b =>
+            {
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("branch_id");
+
+                b.Property<Guid>("VariantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("variant_id");
+
+                b.Property<long>("Price")
+                    .HasColumnType("bigint")
+                    .HasColumnName("price");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid>("UpdatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("BranchId", "VariantId");
+
+                b.HasIndex("VariantId");
+
+                b.ToTable("operations_branch_variant_prices", t =>
+                    {
+                        t.HasCheckConstraint("operations_branch_variant_prices_price_check", "price BETWEEN 0 AND 100000000");
+                    });
             });
 
         modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.CategoryRow", b =>
@@ -1430,6 +1541,27 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.ItemModifierGroupRow", b =>
+            {
+                b.Property<Guid>("ItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("item_id");
+
+                b.Property<Guid>("GroupId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("group_id");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.HasKey("ItemId", "GroupId");
+
+                b.HasIndex("GroupId");
+
+                b.ToTable("operations_menu_item_modifier_groups");
+            });
+
         modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.ItemRow", b =>
             {
                 b.Property<Guid>("Id")
@@ -1476,6 +1608,103 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("operations_menu_items_name_check", "char_length(name) BETWEEN 1 AND 80");
 
                         t.HasCheckConstraint("operations_menu_items_status_check", "status IN ('active', 'inactive')");
+                    });
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.ModifierGroupRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<int>("MaxSelected")
+                    .HasColumnType("integer")
+                    .HasColumnName("max_selected");
+
+                b.Property<int>("MinSelected")
+                    .HasColumnType("integer")
+                    .HasColumnName("min_selected");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique()
+                    .HasDatabaseName("operations_modifier_groups_name_key");
+
+                b.ToTable("operations_modifier_groups", t =>
+                    {
+                        t.HasCheckConstraint("operations_modifier_groups_name_check", "char_length(name) BETWEEN 1 AND 60");
+
+                        t.HasCheckConstraint("operations_modifier_groups_selection_check", "min_selected >= 0 AND max_selected BETWEEN 1 AND 10 AND min_selected <= max_selected");
+
+                        t.HasCheckConstraint("operations_modifier_groups_status_check", "status IN ('active', 'inactive')");
+                    });
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.ModifierRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("GroupId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("group_id");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.Property<long>("Price")
+                    .HasColumnType("bigint")
+                    .HasColumnName("price");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GroupId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("operations_modifiers_group_name_key");
+
+                b.ToTable("operations_modifiers", t =>
+                    {
+                        t.HasCheckConstraint("operations_modifiers_name_check", "char_length(name) BETWEEN 1 AND 60");
+
+                        t.HasCheckConstraint("operations_modifiers_price_check", "price BETWEEN 0 AND 100000000");
+
+                        t.HasCheckConstraint("operations_modifiers_status_check", "status IN ('active', 'inactive')");
                     });
             });
 
@@ -1681,6 +1910,48 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("BranchId", "BusinessDate");
 
                 b.ToTable("operations_order_counters");
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Sales.Persistence.OrderLineModifierRow", b =>
+            {
+                b.Property<Guid>("OrderLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("order_line_id");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.Property<Guid>("ModifierId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("modifier_id");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<long>("Price")
+                    .HasColumnType("bigint")
+                    .HasColumnName("price");
+
+                b.HasKey("OrderLineId", "Position");
+
+                b.HasIndex("ModifierId")
+                    .HasDatabaseName("operations_order_line_modifiers_modifier");
+
+                b.HasIndex("OrderLineId", "ModifierId")
+                    .IsUnique()
+                    .HasDatabaseName("operations_order_line_modifiers_modifier_key");
+
+                b.ToTable("operations_order_line_modifiers", t =>
+                    {
+                        t.HasCheckConstraint("operations_order_line_modifiers_name_check", "char_length(name) BETWEEN 1 AND 60");
+
+                        t.HasCheckConstraint("operations_order_line_modifiers_position_check", "position >= 1");
+
+                        t.HasCheckConstraint("operations_order_line_modifiers_price_check", "price BETWEEN 0 AND 100000000");
+                    });
             });
 
         modelBuilder.Entity("Vietstar.Operations.Sales.Persistence.OrderLineRow", b =>
@@ -2141,6 +2412,16 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("identity_sessions_user_id_fkey");
             });
 
+        modelBuilder.Entity("Vietstar.Operations.Branches.Persistence.TableRow", b =>
+            {
+                b.HasOne("Vietstar.Operations.Branches.Persistence.BranchRow", null)
+                    .WithMany()
+                    .HasForeignKey("BranchId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_tables_branch_id_fkey");
+            });
+
         modelBuilder.Entity("Vietstar.Operations.Inventory.Persistence.StockBalanceRow", b =>
             {
                 b.HasOne("Vietstar.Operations.Branches.Persistence.BranchRow", null)
@@ -2192,6 +2473,57 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("operations_branch_menu_items_item_id_fkey");
             });
 
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.BranchModifierRow", b =>
+            {
+                b.HasOne("Vietstar.Operations.Branches.Persistence.BranchRow", null)
+                    .WithMany()
+                    .HasForeignKey("BranchId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_branch_sold_out_modifiers_branch_id_fkey");
+
+                b.HasOne("Vietstar.Operations.Menu.Persistence.ModifierRow", null)
+                    .WithMany()
+                    .HasForeignKey("ModifierId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_branch_sold_out_modifiers_modifier_id_fkey");
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.BranchVariantPriceRow", b =>
+            {
+                b.HasOne("Vietstar.Operations.Branches.Persistence.BranchRow", null)
+                    .WithMany()
+                    .HasForeignKey("BranchId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_branch_variant_prices_branch_id_fkey");
+
+                b.HasOne("Vietstar.Operations.Menu.Persistence.VariantRow", null)
+                    .WithMany()
+                    .HasForeignKey("VariantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_branch_variant_prices_variant_id_fkey");
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.ItemModifierGroupRow", b =>
+            {
+                b.HasOne("Vietstar.Operations.Menu.Persistence.ModifierGroupRow", null)
+                    .WithMany()
+                    .HasForeignKey("GroupId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_menu_item_modifier_groups_group_id_fkey");
+
+                b.HasOne("Vietstar.Operations.Menu.Persistence.ItemRow", null)
+                    .WithMany()
+                    .HasForeignKey("ItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_menu_item_modifier_groups_item_id_fkey");
+            });
+
         modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.ItemRow", b =>
             {
                 b.HasOne("Vietstar.Operations.Menu.Persistence.CategoryRow", null)
@@ -2200,6 +2532,16 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("operations_menu_items_category_id_fkey");
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.ModifierRow", b =>
+            {
+                b.HasOne("Vietstar.Operations.Menu.Persistence.ModifierGroupRow", null)
+                    .WithMany()
+                    .HasForeignKey("GroupId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_modifiers_group_id_fkey");
             });
 
         modelBuilder.Entity("Vietstar.Operations.Menu.Persistence.VariantRow", b =>
@@ -2271,6 +2613,23 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("operations_order_counters_branch_id_fkey");
+            });
+
+        modelBuilder.Entity("Vietstar.Operations.Sales.Persistence.OrderLineModifierRow", b =>
+            {
+                b.HasOne("Vietstar.Operations.Menu.Persistence.ModifierRow", null)
+                    .WithMany()
+                    .HasForeignKey("ModifierId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_order_line_modifiers_modifier_id_fkey");
+
+                b.HasOne("Vietstar.Operations.Sales.Persistence.OrderLineRow", null)
+                    .WithMany()
+                    .HasForeignKey("OrderLineId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("operations_order_line_modifiers_order_line_id_fkey");
             });
 
         modelBuilder.Entity("Vietstar.Operations.Sales.Persistence.OrderLineRow", b =>

@@ -165,6 +165,67 @@ public sealed class TransportTests
     }
 
     [Fact]
+    public async Task Menu_branch_values_and_tables_over_the_wire()
+    {
+        // Increment 06.3: modifiers, a branch price (set, then removed with an absent price_vnd), sold-out marks, a line
+        // with a modifier and tables.
+        await using var h = await OperationsHost.StartAsync(realPolicy: true, listen: true);
+        var (channel, browser) = Connect(h);
+        using var _ = channel;
+        var admin = Session(h.AdminToken!);
+        var demo = await Demo.BuildAsync(h);
+        var (branch, medium) = (demo.Branch.Id.ToString(), demo.Medium.Id.ToString());
+        var menu = new MenuService.MenuServiceClient(browser);
+        var branches = new BranchService.BranchServiceClient(browser);
+        var orders = new OrderService.OrderServiceClient(browser);
+
+        var group = (await menu.CreateModifierGroupAsync(new CreateModifierGroupRequest
+        {
+            Name = "Topping",
+            MaxSelected = 2,
+            Modifiers = { new ModifierInput { Name = "Trân châu", PriceVnd = 7_000 } },
+        }, admin, cancellationToken: Ct)).Group;
+        var item = (await menu.SetItemModifierGroupsAsync(new SetItemModifierGroupsRequest
+        {
+            ItemId = demo.Coffee.Id.ToString(),
+            GroupIds = { group.Id },
+            ExpectedVersion = demo.Coffee.Version,
+        }, admin, cancellationToken: Ct)).Item;
+        Assert.Equal([group.Id], item.ModifierGroupIds);
+        var settings = (await menu.SetBranchVariantPriceAsync(new SetBranchVariantPriceRequest { BranchId = branch, VariantId = medium, PriceVnd = 31_000 },
+            admin, cancellationToken: Ct)).Settings;
+        Assert.Equal(31_000, Assert.Single(settings.Prices).PriceVnd);
+        var posItem = (await menu.GetBranchMenuAsync(new GetBranchMenuRequest { BranchId = branch }, admin, cancellationToken: Ct)).Menu.Categories[0].Items[0];
+        Assert.Equal((31_000L, "Trân châu", false), (posItem.Variants[0].PriceVnd, posItem.ModifierGroups[0].Modifiers[0].Name, posItem.SoldOut));
+
+        await new ShiftService.ShiftServiceClient(browser).OpenShiftAsync(new OpenShiftRequest { BranchId = branch }, admin, cancellationToken: Ct);
+        var order = (await orders.CreateOrderAsync(new CreateOrderRequest { BranchId = branch }, admin, cancellationToken: Ct)).Order;
+        order = (await orders.AddOrderLineAsync(new AddOrderLineRequest
+        {
+            OrderId = order.Id,
+            VariantId = medium,
+            Quantity = 1,
+            ModifierIds = { group.Modifiers[0].Id },
+        }, admin, cancellationToken: Ct)).Order;
+        Assert.Equal((38_000L, "Trân châu"), (order.Lines[0].UnitPriceVnd, order.Lines[0].Modifiers[0].Name));
+
+        settings = (await menu.SetBranchVariantPriceAsync(new SetBranchVariantPriceRequest { BranchId = branch, VariantId = medium }, admin, cancellationToken: Ct)).Settings;
+        Assert.Empty(settings.Prices);
+        settings = (await menu.SetBranchItemSoldOutAsync(new SetBranchItemSoldOutRequest { BranchId = branch, ItemId = item.Id, SoldOut = true },
+            admin, cancellationToken: Ct)).Settings;
+        Assert.True(settings.Items[0].SoldOut);
+        Assert.Equal(StatusCode.FailedPrecondition, await CodeAsync(async () => await orders.AddOrderLineAsync(
+            new AddOrderLineRequest { OrderId = order.Id, VariantId = medium, Quantity = 1 }, admin, cancellationToken: Ct)));
+
+        var table = (await branches.CreateTableAsync(new CreateTableRequest { BranchId = branch, Code = "B4" }, admin, cancellationToken: Ct)).Table;
+        Assert.Equal(StatusCode.AlreadyExists, await CodeAsync(async () =>
+            await branches.CreateTableAsync(new CreateTableRequest { BranchId = branch, Code = "B4" }, admin, cancellationToken: Ct)));
+        await branches.SetTableActiveAsync(new SetTableActiveRequest { TableId = table.Id, ExpectedVersion = table.Version }, admin, cancellationToken: Ct);
+        var tables = (await branches.ListTablesAsync(new ListTablesRequest { BranchId = branch }, admin, cancellationToken: Ct)).Tables;
+        Assert.Equal(("B4", false), (tables.Single().Code, tables.Single().Active));
+    }
+
+    [Fact]
     public async Task What_the_contract_cannot_mean_is_invalid()
     {
         await using var h = await OperationsHost.StartAsync(realPolicy: true, listen: true);

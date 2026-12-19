@@ -112,12 +112,40 @@ internal static class OperationsMapping
         Version = b.Version,
     };
 
-    public static V1.MenuCategory Category(MenuCategoryView c) => new() { Id = c.Id.ToString(), Name = c.Name, Position = c.Position, Active = c.Active };
+    public static V1.MenuCategory Category(MenuCategoryView c) =>
+        new() { Id = c.Id.ToString(), Name = c.Name, Position = c.Position, Active = c.Active, Version = c.Version };
+
+    public static V1.Table Table(TableView t) => new() { Id = t.Id.ToString(), BranchId = t.BranchId.ToString(), Code = t.Code, Active = t.Active, Version = t.Version };
+
+    public static V1.ModifierGroup Group(ModifierGroupView g)
+    {
+        var group = new V1.ModifierGroup
+        {
+            Id = g.Id.ToString(),
+            Name = g.Name,
+            MinSelected = g.MinSelected,
+            MaxSelected = g.MaxSelected,
+            Active = g.Active,
+            Version = g.Version,
+        };
+        group.Modifiers.AddRange(g.Modifiers.Select(m => new V1.Modifier { Id = m.Id.ToString(), Name = m.Name, PriceVnd = m.Price, Active = m.Active }));
+        return group;
+    }
+
+    public static V1.BranchMenuSettings Settings(BranchMenuSettingsView s)
+    {
+        var settings = new V1.BranchMenuSettings { BranchId = s.BranchId.ToString() };
+        settings.Items.AddRange(s.Items.Select(i => new V1.BranchListing { ItemId = i.ItemId.ToString(), SoldOut = i.SoldOut }));
+        settings.Prices.AddRange(s.Prices.Select(p => new V1.BranchPrice { VariantId = p.VariantId.ToString(), PriceVnd = p.Price }));
+        settings.SoldOutModifierIds.AddRange(s.SoldOutModifiers.Select(m => m.ToString()));
+        return settings;
+    }
 
     public static V1.MenuItem Item(MenuItemView i)
     {
         var item = new V1.MenuItem { Id = i.Id.ToString(), CategoryId = i.CategoryId.ToString(), Name = i.Name, Active = i.Active, Version = i.Version };
         item.Variants.AddRange(i.Variants.Select(v => new V1.Variant { Id = v.Id.ToString(), Name = v.Name, PriceVnd = v.Price, Active = v.Active }));
+        item.ModifierGroupIds.AddRange(i.ModifierGroupIds.Select(g => g.ToString()));
         return item;
     }
 
@@ -129,13 +157,21 @@ internal static class OperationsMapping
             var category = new V1.BranchMenuCategory { CategoryId = c.CategoryId.ToString(), Name = c.Name };
             foreach (var i in c.Items)
             {
-                var item = new V1.BranchMenuItem { ItemId = i.ItemId.ToString(), Name = i.Name };
+                var item = new V1.BranchMenuItem { ItemId = i.ItemId.ToString(), Name = i.Name, SoldOut = i.SoldOut };
                 item.Variants.AddRange(i.Variants.Select(v => new V1.BranchMenuVariant { VariantId = v.VariantId.ToString(), Name = v.Name, PriceVnd = v.Price }));
+                item.ModifierGroups.AddRange(i.ModifierGroups.Select(ModifierGroup));
                 category.Items.Add(item);
             }
             menu.Categories.Add(category);
         }
         return menu;
+    }
+
+    private static V1.BranchMenuModifierGroup ModifierGroup(BranchMenuModifierGroup g)
+    {
+        var group = new V1.BranchMenuModifierGroup { GroupId = g.GroupId.ToString(), Name = g.Name, MinSelected = g.MinSelected, MaxSelected = g.MaxSelected };
+        group.Modifiers.AddRange(g.Modifiers.Select(m => new V1.BranchMenuModifier { ModifierId = m.ModifierId.ToString(), Name = m.Name, PriceVnd = m.Price, SoldOut = m.SoldOut }));
+        return group;
     }
 
     public static V1.Ingredient Ingredient(IngredientView i) =>
@@ -228,7 +264,13 @@ internal static class OperationsMapping
             CreatedAt = Conversions.ToTimestamp(o.CreatedAt),
             Version = o.Version,
         };
-        order.Lines.AddRange(o.Lines.Select(l => new V1.OrderLine
+        order.Lines.AddRange(o.Lines.Select(OrderLine));
+        return order;
+    }
+
+    private static V1.OrderLine OrderLine(OrderLineView l)
+    {
+        var line = new V1.OrderLine
         {
             Id = l.Id.ToString(),
             LineNo = l.LineNo,
@@ -248,8 +290,9 @@ internal static class OperationsMapping
             ServedAt = Conversions.ToTimestamp(l.ServedAt),
             ServedBy = Text(l.ServedBy),
             Version = l.Version,
-        }));
-        return order;
+        };
+        line.Modifiers.AddRange(l.Modifiers.Select(m => new V1.OrderLineModifier { ModifierId = m.ModifierId.ToString(), Name = m.Name, PriceVnd = m.Price }));
+        return line;
     }
 
     public static V1.Payment Payment(PaymentView p) => new()

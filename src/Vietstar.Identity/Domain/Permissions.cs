@@ -40,9 +40,10 @@ public static class Permissions
     // Operations (ADR 0012); repeated as constants in Vietstar.Operations.OperationsPermissions
     public static readonly PermissionEntry OperationsBranchesRead = new("operations.branches.read", "View branches");
     public static readonly PermissionEntry OperationsBranchesManage = new("operations.branches.manage", "Create, edit and deactivate branches");
+    public static readonly PermissionEntry OperationsTablesManage = new("operations.tables.manage", "Manage a branch's tables");
     public static readonly PermissionEntry OperationsMenuRead = new("operations.menu.read", "View the sales menu and a branch's menu");
-    public static readonly PermissionEntry OperationsMenuManage = new("operations.menu.manage", "Manage menu categories, items, sizes and default prices");
-    public static readonly PermissionEntry OperationsBranchMenuManage = new("operations.branch_menu.manage", "List menu items at a branch");
+    public static readonly PermissionEntry OperationsMenuManage = new("operations.menu.manage", "Manage menu categories, items, sizes, default prices and modifiers");
+    public static readonly PermissionEntry OperationsBranchMenuManage = new("operations.branch_menu.manage", "List menu items at a branch, mark them sold out and set the branch's prices");
     public static readonly PermissionEntry OperationsIngredientsRead = new("operations.ingredients.read", "View ingredients");
     public static readonly PermissionEntry OperationsIngredientsManage = new("operations.ingredients.manage", "Manage the ingredient list");
     public static readonly PermissionEntry OperationsRecipesRead = new("operations.recipes.read", "View recipes");
@@ -65,7 +66,7 @@ public static class Permissions
         PermissionsRead, PermissionsGrant, PermissionsRevoke, SessionsRevoke, AuditRead,
         CatalogProductsRead, CatalogProductsCreate, CatalogProductsUpdate, CatalogProductsPublish, CatalogProductsArchive,
         CatalogPhotosManage, CatalogSiteUpdate,
-        OperationsBranchesRead, OperationsBranchesManage, OperationsMenuRead, OperationsMenuManage, OperationsBranchMenuManage, OperationsIngredientsRead,
+        OperationsBranchesRead, OperationsBranchesManage, OperationsTablesManage, OperationsMenuRead, OperationsMenuManage, OperationsBranchMenuManage, OperationsIngredientsRead,
         OperationsIngredientsManage, OperationsRecipesRead, OperationsRecipesManage, OperationsStockRead, OperationsStockReceive, OperationsOrdersRead,
         OperationsOrdersCreate, OperationsOrdersPrepare, OperationsPaymentsCollect, OperationsShiftsRead, OperationsShiftsOpen, OperationsReportsSales,
         OperationsAuditRead,
