@@ -174,7 +174,11 @@ describe('website sign-in link', () => {
     })
     expect(calls.getCurrentUser).toBe(0)
     expect(TestBed.inject(Router).url).toBe('/contact')
-    expect(byText(app.root, 'button', 'Menu điều hướng').getAttribute('aria-expanded')).toBe('false')
+    const menuButton = byText(app.root, 'button', 'Menu điều hướng')
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false')
+    // The panel is closed, so the menu button carries the pending state on phones.
+    expect(panelLink.getAttribute('aria-busy')).toBe('true')
+    expect(menuButton.querySelector('.vs-spinner')?.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('goes straight to the staff area when this tab already holds the signed-in user', async () => {

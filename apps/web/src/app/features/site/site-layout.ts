@@ -104,11 +104,17 @@ function opensElsewhere(event: MouseEvent): boolean {
             aria-controls="site-navigation-panel"
             (click)="open.set(!open())"
           >
-            @if (open()) {
-              <svg lucideX></svg>
-            } @else {
-              <svg lucideMenu></svg>
+            <!-- Phones sign in from the panel, which closes on the click: the pending state shows here instead. -->
+            @if (leaving()) {
+              <span class="vs-spinner sm:hidden" aria-hidden="true"></span>
             }
+            <span class="contents" [class]="leaving() ? 'max-sm:hidden' : ''">
+              @if (open()) {
+                <svg lucideX></svg>
+              } @else {
+                <svg lucideMenu></svg>
+              }
+            </span>
           </button>
         </div>
         <!-- hidden is also static: hydrating this lazy route writes the static classes one change detection before the
@@ -140,13 +146,9 @@ function opensElsewhere(event: MouseEvent): boolean {
             [href]="signInHref"
             (click)="closeMenu(false); signIn($event)"
             [attr.aria-busy]="leaving() || null"
-            class="site-nav-link mt-2 flex h-control items-center gap-2 rounded-sm border-t border-on-primary/20 px-3 text-label-lg focus-visible:outline-2 focus-visible:-outline-offset-2 sm:hidden"
+            class="site-nav-link mt-2 flex h-control items-center rounded-sm border-t border-on-primary/20 px-3 text-label-lg focus-visible:outline-2 focus-visible:-outline-offset-2 sm:hidden"
+            >Đăng nhập</a
           >
-            @if (leaving()) {
-              <span class="vs-spinner" aria-hidden="true"></span>
-            }
-            Đăng nhập
-          </a>
         </div>
       </div>
     </header>
