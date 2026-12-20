@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core'
-import { form, FormField, maxLength, submit, validate } from '@angular/forms/signals'
+import { ChangeDetectionStrategy, Component, computed, effect, input, signal, untracked } from '@angular/core'
+import { disabled, form, FormField, maxLength, readonly, submit, validate } from '@angular/forms/signals'
 import { Code } from '@connectrpc/connect'
 import { LeadSource } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
@@ -119,7 +119,12 @@ const EMPTY: LeadValues = { name: '', phone: '', note: '', consent: false, websi
             <p [id]="id('consent') + '-error'" role="alert" class="text-body-sm text-error">{{ text }}</p>
           }
         </div>
-        <button type="submit" class="vs-button vs-button-primary" [disabled]="model().submitting()" [attr.aria-busy]="model().submitting()">
+        <button
+          type="submit"
+          class="vs-button vs-button-primary"
+          [disabled]="model().submitting() || consent.isFetching()"
+          [attr.aria-busy]="model().submitting()"
+        >
           @if (model().submitting()) {
             <span class="vs-spinner" aria-hidden="true"></span>
             Đang gửi…
@@ -154,8 +159,15 @@ export class LeadForm {
     return errorMessage(error)
   })
 
+  /** True while a request is on its way: the fields are read-only, so the reset after it loses nothing typed meanwhile. */
+  private readonly sending = signal(false)
   private readonly values = signal<LeadValues>({ ...EMPTY })
   protected readonly model = form(this.values, (path) => {
+    readonly(path.name, { when: () => this.sending() })
+    readonly(path.phone, { when: () => this.sending() })
+    readonly(path.note, { when: () => this.sending() })
+    // Consent is given to the wording on screen: never while a new wording is loading.
+    disabled(path.consent, { when: () => this.sending() || this.consent.isFetching() })
     maxLength(path.name, NAME_MAX)
     maxLength(path.note, NOTE_MAX)
     validate(path.name, ({ value }) => invalid(requiredError(value()) ?? tooLong(value(), NAME_MAX)))
@@ -170,16 +182,32 @@ export class LeadForm {
     consent: () => shownError(this.model.consent()),
   }
 
+  constructor() {
+    // A different wording (after a refresh) has not been accepted yet, whatever the box showed before.
+    let shown: string | undefined
+    effect(() => {
+      const version = this.consent.data()?.consent?.version
+      if (shown !== undefined && version !== shown) {
+        untracked(() => {
+          this.values.update((current) => ({ ...current, consent: false }))
+        })
+      }
+      shown = version
+    })
+  }
+
   protected id(field: string): string {
     return `lead-${this.placement()}-${field}`
   }
 
   protected send(consentVersion: string): void {
+    if (this.consent.isFetching()) return
     this.sent.set(false)
     this.error.set(undefined)
     this.wordingChanged.set(false)
     void submit(this.model, async () => {
       const v = this.values()
+      this.sending.set(true)
       try {
         await this.submitLead.mutate({
           name: v.name.trim(),
@@ -201,6 +229,8 @@ export class LeadForm {
         } else {
           this.error.set(failure)
         }
+      } finally {
+        this.sending.set(false)
       }
       return undefined
     })

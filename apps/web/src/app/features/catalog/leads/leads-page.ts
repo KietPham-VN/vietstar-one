@@ -300,7 +300,18 @@ export class LeadsPage {
     },
     nextPageToken: (page) => page.nextPageToken,
   }))
-  protected readonly rows = computed(() => this.pages.page()?.leads ?? [])
+  /**
+   * Leads as the last update returned them, until the list reloads with that version or a newer one: the next action
+   * on a row sends its current version, not the one the list showed before the reload.
+   */
+  private readonly updated = signal<ReadonlyMap<string, Lead>>(new Map())
+  protected readonly rows = computed(() => {
+    const updated = this.updated()
+    return (this.pages.page()?.leads ?? []).map((lead) => {
+      const latest = updated.get(lead.id)
+      return latest && latest.version > lead.version ? latest : lead
+    })
+  })
 
   protected zaloColor(status: ZaloStatus): string {
     if (status === ZaloStatus.FOUND) return 'success'
@@ -316,7 +327,8 @@ export class LeadsPage {
   protected async mark(lead: Lead, zalo: ZaloStatus, contacted: boolean): Promise<void> {
     this.busy.set(lead.id)
     try {
-      await this.update.mutate({ id: lead.id, expectedVersion: lead.version, zalo, contacted })
+      const { lead: latest } = await this.update.mutate({ id: lead.id, expectedVersion: lead.version, zalo, contacted })
+      if (latest) this.updated.update((current) => new Map(current).set(latest.id, latest))
     } catch {
       // Shown by the error alert; the list reloads to show the current state.
     } finally {

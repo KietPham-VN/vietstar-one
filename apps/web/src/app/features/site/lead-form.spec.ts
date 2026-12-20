@@ -1,7 +1,7 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 import { LeadSource } from '@vietstar/api-client/catalog'
 import { PublicCatalogService, type SubmitLeadRequest } from '@vietstar/api-client/catalog/public'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { byText, click, fieldByLabel, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, renderApp, type } from '../../../testing/render-app'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
@@ -107,6 +107,69 @@ describe('lead form', () => {
       expect(app.root.querySelector('[role="status"]')).not.toBeNull()
     })
     expect(submitted.map((request) => request.consentVersion)).toEqual([FIRST.version, SECOND.version])
+  })
+
+  it('keeps the fields read-only while a request is on its way, so the reset loses nothing typed', async () => {
+    const submitted: SubmitLeadRequest[] = []
+    let answer: ((value: object) => void) | undefined
+    const app = await backend(submitted, () => new Promise<object>((resolve) => (answer = resolve)))
+    await findBy(app, () => fieldByLabel(app.root, FIRST.text))
+    await type(app, fieldByLabel(app.root, 'Họ tên'), 'An')
+    await type(app, fieldByLabel(app.root, 'Số điện thoại'), '0901234567')
+    await click(app, fieldByLabel(app.root, FIRST.text))
+    await click(app, byText(app.root, 'button', 'Gửi yêu cầu'))
+
+    await findBy(app, () => {
+      expect((fieldByLabel(app.root, 'Số điện thoại') as HTMLInputElement).readOnly).toBe(true)
+    })
+    expect((fieldByLabel(app.root, 'Nhu cầu của bạn') as HTMLTextAreaElement).readOnly).toBe(true)
+    expect((fieldByLabel(app.root, FIRST.text) as HTMLInputElement).disabled).toBe(true)
+    answer?.({})
+    await findBy(app, () => {
+      expect(app.root.querySelector('[role="status"]')).not.toBeNull()
+    })
+    expect((fieldByLabel(app.root, 'Số điện thoại') as HTMLInputElement).readOnly).toBe(false)
+    expect(submitted).toHaveLength(1)
+  })
+
+  it('accepts no wording while a new one loads, and drops an acceptance given to an older one', async () => {
+    let calls = 0
+    let release: () => void = () => undefined
+    const app = await renderApp('/contact', (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({}),
+        getLeadConsent: async () => {
+          calls += 1
+          if (calls === 1) return { consent: FIRST }
+          await new Promise<void>((resolve) => (release = resolve))
+          return { consent: SECOND }
+        },
+        submitLead: () => {
+          throw new ConnectError('consent changed', Code.FailedPrecondition)
+        },
+      }),
+    )
+    await findBy(app, () => fieldByLabel(app.root, FIRST.text))
+    await type(app, fieldByLabel(app.root, 'Họ tên'), 'An')
+    await type(app, fieldByLabel(app.root, 'Số điện thoại'), '0901234567')
+    await click(app, fieldByLabel(app.root, FIRST.text))
+    // The refresh is a pending task, so the page is not stable until it ends: look without waiting for that.
+    byText(app.root, 'button', 'Gửi yêu cầu').click()
+
+    // The old wording stays on screen while the new one loads, but cannot be accepted or sent.
+    await vi.waitFor(() => {
+      app.harness.fixture.detectChanges()
+      expect(hasText(app.root, 'Nội dung đồng ý vừa được cập nhật')).toBe(true)
+      expect(hasText(app.root, 'Đang gửi')).toBe(false)
+    })
+    expect((fieldByLabel(app.root, FIRST.text) as HTMLInputElement).disabled).toBe(true)
+    expect((byText(app.root, 'button', 'Gửi yêu cầu') as HTMLButtonElement).disabled).toBe(true)
+    release()
+    const box = await findBy(app, () => fieldByLabel(app.root, SECOND.text) as HTMLInputElement)
+    await findBy(app, () => {
+      expect(box.disabled).toBe(false)
+    })
+    expect(box.checked).toBe(false)
   })
 
   it('tells the visitor to call when too many requests arrive', async () => {

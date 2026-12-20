@@ -73,6 +73,28 @@ describe('leads page', () => {
     expect(updates[1]).toEqual(expect.objectContaining({ zalo: ZaloStatus.FOUND, contacted: true, expectedVersion: 2n }))
   })
 
+  it('sends the version an update returned, even before the list reloads', async () => {
+    const updates: UpdateLeadRequest[] = []
+    // The list keeps answering with the first version, as a reload still on its way would.
+    const stale = [lead('l-1', 'Lê Cường')]
+    const app = await renderStaff('/admin/leads', { global: [P.leadsRead, P.leadsManage] }, (router) =>
+      router.service(LeadService, {
+        listLeads: () => ({ leads: stale }),
+        updateLead: (request) => {
+          updates.push(request)
+          return { lead: lead('l-1', 'Lê Cường', { zalo: request.zalo, version: request.expectedVersion + 1n }) }
+        },
+      }),
+    )
+    await findBy(app, () => byText(app.root, 'button', 'Có Zalo: Lê Cường'))
+    await click(app, byText(app.root, 'button', 'Có Zalo: Lê Cường'))
+    await findBy(app, () => {
+      expect(byText(app.root, 'button', 'Có Zalo: Lê Cường').getAttribute('aria-pressed')).toBe('true')
+    })
+    await click(app, byText(app.root, 'button', 'Đánh dấu đã liên hệ: Lê Cường'))
+    expect(updates.map((request) => request.expectedVersion)).toEqual([1n, 2n])
+  })
+
   it('filters on the server through the address bar', async () => {
     const requests: ListLeadsRequest[] = []
     const app = await renderStaff('/admin/leads?zalo=not_found&contacted=no', { global: [P.leadsRead] }, (router) =>
