@@ -153,7 +153,7 @@ export class ItemModifierGroups {
   protected readonly dirty = this.baseline.dirty
 
   protected name(id: string): string {
-    return this.byId().get(id)?.name ?? id
+    return this.byId().get(id)?.name ?? 'Nhóm không còn tồn tại'
   }
 
   protected isActive(id: string): boolean {

@@ -120,17 +120,20 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
                     <td><vs-date-time [value]="record.occurredAt" /></td>
                     <td>
                       <div class="text-label-lg">{{ actionLabel(record.action) }}</div>
+                      @if (resourceName(record); as name) {
+                        <div class="text-body-sm text-muted">{{ name }}</div>
+                      }
                       @if (record.outcome && record.outcome !== 'succeeded') {
                         <nz-tag nzColor="error">Bị từ chối</nz-tag>
                       }
                     </td>
                     <td>{{ branchLabel(record.branchId) }}</td>
-                    <td>{{ record.actorName || (record.actorId ? 'Người dùng ' + record.actorId.slice(0, 8) : 'Hệ thống') }}</td>
+                    <td>{{ record.actorName || (record.actorId ? 'Không rõ người dùng' : 'Hệ thống') }}</td>
                     <td>
                       <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-body-sm">
-                        @for (field of detailFields(record.detailJson); track $index) {
+                        @for (field of detailFields(record.detailJson, names()); track $index) {
                           <dt class="text-muted">{{ field.label }}</dt>
-                          <dd [class]="field.id ? 'font-mono text-mono-sm' : 'tabular-nums'">{{ field.value }}</dd>
+                          <dd class="tabular-nums">{{ field.value }}</dd>
                         }
                       </dl>
                       @if (record.note) {
@@ -200,11 +203,18 @@ export class OperationalAuditPage {
     }
   })
   protected readonly rows = computed(() => this.pages.page()?.records ?? [])
+  /** What the page's identifiers are called now; the server sends them with the records. */
+  protected readonly names = computed(() => this.pages.page()?.names ?? {})
 
   protected branchLabel(branchId: string): string {
     if (!branchId) return 'Dữ liệu chung'
     const branch = this.branches.branches().find((b) => b.id === branchId)
-    return branch ? `${branch.code} · ${branch.name}` : branchId.slice(0, 8)
+    return branch ? `${branch.code} · ${branch.name}` : 'Không rõ chi nhánh'
+  }
+
+  /** What the record is about, by name; a branch's own records name it in the branch column already. */
+  protected resourceName(record: { resourceType: string; resourceId: string }): string {
+    return record.resourceType === 'operations.branch' ? '' : (this.names()[record.resourceId] ?? '')
   }
 
   protected go(change: { branch?: string; action?: string; from?: string; to?: string }): void {

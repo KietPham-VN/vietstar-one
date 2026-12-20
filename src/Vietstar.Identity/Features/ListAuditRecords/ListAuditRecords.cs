@@ -13,18 +13,29 @@ namespace Vietstar.Identity.Features.ListAuditRecords;
 
 /// <summary>
 /// Identity audit records, newest first, keyset-paged (legacy cursor scope <c>["audit-v1", resource]</c>; the sort
-/// key is the RFC 3339 timestamp exactly as the legacy release wrote it).
+/// key is the RFC 3339 timestamp exactly as the legacy release wrote it). <c>Search</c> keeps the records whose actor,
+/// resource name or resource detail contains the text; a page token of a search carries the pattern as a third element.
 /// </summary>
-public sealed record ListAuditRecords(int PageSize = 0, string PageToken = "", Guid? ResourceId = null) : IAppQuery<Page<AuditView>>
+public sealed record ListAuditRecords(int PageSize = 0, string PageToken = "", Guid? ResourceId = null, string? Search = null)
+    : IAppQuery<Page<AuditView>>
 {
     static string IAppQuery<Page<AuditView>>.Name => "identity.audit.list";
+
+    /// <summary>
+    /// What the staff interface calls the built-in role, in lower case: its stored name is <c>Administrator</c> (role
+    /// names are unique, case ignored), and a search for the name staff see must find its records too.
+    /// </summary>
+    internal const string AdministratorShownAs = "quản trị viên";
+
+    internal string? Pattern => ListUsers.ListUsers.PatternOf(Search);
 
     internal string CursorScope
     {
         get
         {
             var json = CanonicalJson.Array().Text("audit-v1");
-            return (ResourceId is { } id ? json.Text(id.ToString()) : json.Null()).EndArray().ToString();
+            json = ResourceId is { } id ? json.Text(id.ToString()) : json.Null();
+            return (Pattern is { } pattern ? json.Text(pattern) : json).EndArray().ToString();
         }
     }
 
@@ -57,6 +68,7 @@ internal sealed class ListAuditRecordsValidator : AbstractValidator<ListAuditRec
             try
             {
                 _ = query.Size;
+                _ = query.Pattern;
                 _ = query.After;
                 return true;
             }
@@ -79,17 +91,42 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
     {
         var size = query.Size;
         var after = query.After;
+        // The names are read as they are now: a role keeps its row when deleted and a grant when revoked, so only a
+        // session that was cleaned up has none.
         await using var command = session.Sql("""
-            SELECT a.id, a.action, a.resource_type, a.resource_id, a.actor_id, a.request_id, a.correlation_id, a.occurred_at, u.display_name
-            FROM audit_records a
-            LEFT JOIN identity_users u ON u.id = a.actor_id
-            WHERE a.resource_type LIKE 'identity.%'
-              AND ($1::uuid IS NULL OR a.resource_id = $1)
-              AND ($2::timestamptz IS NULL OR (a.occurred_at, a.id) < ($2, $3))
-            ORDER BY a.occurred_at DESC, a.id DESC LIMIT $4
+            SELECT r.id, r.action, r.resource_type, r.resource_id, r.actor_id, r.request_id, r.correlation_id, r.occurred_at,
+                   r.actor_name, r.resource_name, r.resource_detail
+            FROM (
+                SELECT a.id, a.action, a.resource_type, a.resource_id, a.actor_id, a.request_id, a.correlation_id, a.occurred_at,
+                       u.display_name AS actor_name,
+                       CASE a.resource_type
+                           WHEN 'identity.user' THEN (SELECT t.display_name FROM identity_users t WHERE t.id = a.resource_id)
+                           WHEN 'identity.role' THEN (SELECT t.name FROM identity_roles t WHERE t.id = a.resource_id)
+                           WHEN 'identity.session' THEN (
+                               SELECT t.display_name FROM identity_sessions s JOIN identity_users t ON t.id = s.user_id WHERE s.id = a.resource_id)
+                           WHEN 'identity.role_assignment' THEN (
+                               SELECT t.display_name FROM identity_role_assignments g JOIN identity_users t ON t.id = g.user_id WHERE g.id = a.resource_id)
+                           WHEN 'identity.permission_grant' THEN (
+                               SELECT t.display_name FROM identity_permission_grants g JOIN identity_users t ON t.id = g.user_id WHERE g.id = a.resource_id)
+                       END AS resource_name,
+                       CASE a.resource_type
+                           WHEN 'identity.role_assignment' THEN (
+                               SELECT t.name FROM identity_role_assignments g JOIN identity_roles t ON t.id = g.role_id WHERE g.id = a.resource_id)
+                           WHEN 'identity.permission_grant' THEN (SELECT g.permission_code FROM identity_permission_grants g WHERE g.id = a.resource_id)
+                       END AS resource_detail
+                FROM audit_records a
+                LEFT JOIN identity_users u ON u.id = a.actor_id
+                WHERE a.resource_type LIKE 'identity.%'
+                  AND ($1::uuid IS NULL OR a.resource_id = $1)
+                  AND ($2::timestamptz IS NULL OR (a.occurred_at, a.id) < ($2, $3))
+            ) r
+            WHERE $5::text IS NULL OR lower(r.actor_name) LIKE $5 OR lower(r.resource_name) LIKE $5 OR lower(r.resource_detail) LIKE $5
+               OR ($6 LIKE $5 AND 'Administrator' = CASE r.resource_type
+                       WHEN 'identity.role' THEN r.resource_name WHEN 'identity.role_assignment' THEN r.resource_detail END)
+            ORDER BY r.occurred_at DESC, r.id DESC LIMIT $4
             """)
             .With(query.ResourceId, NpgsqlDbType.Uuid).With(after?.At, NpgsqlDbType.TimestampTz).With(after?.Id, NpgsqlDbType.Uuid)
-            .With(size.FetchLimit);
+            .With(size.FetchLimit).With(query.Pattern, NpgsqlDbType.Text).With(ListAuditRecords.AdministratorShownAs);
         var rows = new List<AuditView>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -97,7 +134,7 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
             {
                 rows.Add(new AuditView(
                     reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3), IdentityAccess.NullableGuid(reader, 4),
-                    reader.GetGuid(5), reader.GetGuid(6), reader.GetFieldValue<DateTimeOffset>(7), reader.IsDBNull(8) ? null : reader.GetString(8)));
+                    reader.GetGuid(5), reader.GetGuid(6), reader.GetFieldValue<DateTimeOffset>(7), Text(reader, 8), Text(reader, 9), Text(reader, 10)));
             }
         }
         string? next = null;
@@ -108,4 +145,6 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
         }
         return new Page<AuditView>(rows, next);
     }
+
+    private static string? Text(Npgsql.NpgsqlDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 }

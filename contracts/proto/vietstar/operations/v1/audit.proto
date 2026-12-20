@@ -47,4 +47,8 @@ message ListOperationalAuditRequest {
 message ListOperationalAuditResponse {
   repeated OperationalAuditRecord records = 1;
   string next_page_token = 2;
+  // What the identifiers in the records' resource_id and detail_json are called now, by identifier: a menu item,
+  // size, category, modifier or ingredient by its name, an order by its number, a branch by its code and name. An
+  // identifier that names nothing readable (a payment, a shift) is absent.
+  map<string, string> names = 3;
 }

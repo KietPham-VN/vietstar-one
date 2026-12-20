@@ -4,10 +4,10 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
-  allByText,
   byText,
   click,
   currentUser,
+  fieldByLabel,
   findBy,
   hasText,
   preloadApp,
@@ -15,9 +15,10 @@ import {
   renderApp,
   tableByCaption,
   texts,
+  type,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
-import { auditActionLabel, auditResourceTypeLabel } from './audit-labels'
+import { auditActionLabel, auditResourceName, auditResourceTypeLabel } from './audit-labels'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -31,6 +32,7 @@ const RECORDS: MessageInitShape<typeof AuditRecordSchema>[] = [
     action: 'identity.login.succeeded',
     resourceType: 'identity.session',
     resourceId: SESSION,
+    resourceName: 'Nguyễn Lan',
     actorId: USER,
     actorName: 'Nguyễn Lan',
     requestId: REQUEST,
@@ -76,55 +78,53 @@ afterEach(() => {
 })
 
 describe('audit labels', () => {
-  it('names known actions and resource types in Vietnamese and leaves unknown ones alone', () => {
+  it('names known actions and resource types in Vietnamese and has no name for unknown ones', () => {
     expect(auditActionLabel('identity.login.succeeded')).toBe('Đăng nhập thành công')
     expect(auditActionLabel('identity.role.assigned')).toBe('Gán vai trò')
     expect(auditActionLabel('identity.future.thing')).toBeUndefined()
     expect(auditResourceTypeLabel('identity.permission_grant')).toBe('Quyền cấp trực tiếp')
     expect(auditResourceTypeLabel('identity.future')).toBeUndefined()
   })
+
+  it('names what a record is about, and says so when it is no longer found', () => {
+    const of = (resourceType: string, resourceName = '', resourceDetail = '') =>
+      auditResourceName({ resourceType, resourceName, resourceDetail })
+    expect(of('identity.user', 'Nguyễn Lan')).toBe('Nguyễn Lan')
+    expect(of('identity.user')).toBe('Người dùng không còn tồn tại')
+    expect(of('identity.role', 'Administrator')).toBe('Quản trị viên')
+    expect(of('identity.session', 'Nguyễn Lan')).toBe('Phiên của Nguyễn Lan')
+    expect(of('identity.session')).toBe('Phiên đã bị dọn khỏi hệ thống')
+    expect(of('identity.role_assignment', 'Nguyễn Lan', 'Thu ngân')).toBe('Thu ngân cho Nguyễn Lan')
+    expect(of('identity.permission_grant', 'Nguyễn Lan', P.auditRead)).toBe('Xem nhật ký bảo mật cho Nguyễn Lan')
+    expect(of('identity.permission_grant')).toBe('Lần cấp quyền không còn tồn tại')
+    // A permission that left the catalogue: its recorded code is not shown.
+    expect(of('identity.permission_grant', 'Nguyễn Lan', 'identity.users.everything')).toBe('Quyền không còn trong danh mục cho Nguyễn Lan')
+    expect(of('identity.role_assignment', '', 'Thu ngân')).toBe('Thu ngân')
+    expect(of('identity.role_assignment')).toBe('Lần gán vai trò không còn tồn tại')
+    expect(of('identity.role')).toBe('Vai trò không còn tồn tại')
+    expect(of('identity.future')).toBe('')
+  })
 })
 
 describe('audit page', () => {
-  it('shows actions and resource types in words, with the recorded values kept', async () => {
+  it('shows actions and resources in words, never a recorded code or an identifier', async () => {
     const { table } = await backend()
     const login = rowOf(table, 'Đăng nhập thành công')
-    expect(hasText(cellOf(login, 1), 'identity.login.succeeded')).toBe(true)
-    // The resource cell, on its own: the action's code must not satisfy these checks.
-    const resource = cellOf(login, 2)
-    expect(texts(resource, 'div, code').slice(0, 2)).toEqual(['Phiên đăng nhập', 'identity.session'])
-    // Unknown action and type: shown as recorded.
-    const unknown = rowOf(table, 'identity.future.thing')
-    expect(texts(cellOf(unknown, 2), 'code').at(0)).toBe('identity.future')
+    expect(texts(cellOf(login, 2), 'div, a')).toEqual(['Phiên đăng nhập', 'Phiên của Nguyễn Lan (lọc theo đối tượng này)'])
+    // A user the server no longer finds.
+    expect(hasText(cellOf(rowOf(table, 'Tạo quản trị viên đầu tiên'), 2), 'Người dùng không còn tồn tại')).toBe(true)
+    // Unknown action and type.
+    const unknown = rowOf(table, 'Hành động khác')
+    expect(texts(cellOf(unknown, 2), 'div')).toEqual(['Đối tượng khác'])
+    for (const hidden of ['identity.', 'c0ffee', REQUEST, SESSION, USER]) {
+      expect(hasText(table, hidden)).toBe(false)
+    }
   })
 
-  it('shows long identifiers short, with the full value on hover and in the copy button', async () => {
+  it('names the actor, or says the user is not found', async () => {
     const { table } = await backend()
-    const login = rowOf(table, 'Đăng nhập thành công')
-    expect(hasText(login, '…c0ffee03')).toBe(true)
-    expect(hasText(login, REQUEST)).toBe(false)
-    expect(login.querySelector(`[title="${REQUEST}"]`)).not.toBeNull()
-    expect(allByText(login, 'button', `Sao chép mã yêu cầu ${REQUEST}`)).toHaveLength(1)
-    expect(allByText(login, 'button', `Sao chép mã đối tượng ${SESSION}`)).toHaveLength(1)
-  })
-
-  it('copies the full identifier exactly', async () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
-    const { app, table } = await backend()
-    await click(app, byText(rowOf(table, 'Đăng nhập thành công'), 'button', `Sao chép mã yêu cầu ${REQUEST}`))
-    expect(writeText).toHaveBeenCalledWith(REQUEST)
-  })
-
-  it('names the actor instead of showing an identifier', async () => {
-    const { table } = await backend()
-    const login = rowOf(table, 'Đăng nhập thành công')
-    expect(hasText(login, 'Nguyễn Lan')).toBe(true)
-    expect(hasText(login, '…c0ffee01')).toBe(false)
-    expect(login.querySelector(`[title="${USER}"]`)?.textContent.trim()).toBe('Nguyễn Lan')
-    // The user is not found: no name, and still no identifier.
-    const unknown = rowOf(table, 'identity.future.thing')
-    expect(hasText(unknown, 'Không rõ người dùng')).toBe(true)
+    expect(cellOf(rowOf(table, 'Đăng nhập thành công'), 3).textContent.trim()).toBe('Nguyễn Lan')
+    expect(hasText(rowOf(table, 'Hành động khác'), 'Không rõ người dùng')).toBe(true)
   })
 
   it('says when no actor is recorded', async () => {
@@ -135,12 +135,38 @@ describe('audit page', () => {
     expect(hasText(rowOf(table, 'Đăng nhập thành công'), 'Hệ thống')).toBe(false)
   })
 
-  it('filters by the full resource identifier from the short link', async () => {
+  it('filters by a resource from its name, and says which one', async () => {
     const { app, table, requests } = await backend()
-    const link = byText(rowOf(table, 'Đăng nhập thành công'), 'a', '…c0ffee02 (lọc theo đối tượng này)')
-    await click(app, link)
+    await click(app, byText(rowOf(table, 'Đăng nhập thành công'), 'a', 'Phiên của Nguyễn Lan (lọc theo đối tượng này)'))
     await findBy(app, () => {
       expect(requests.at(-1)?.resourceId).toBe(SESSION)
+      expect(hasText(app.root, 'Đang xem các bản ghi của một đối tượng: Phiên của Nguyễn Lan.')).toBe(true)
+    })
+  })
+
+  it('searches by name on the server', async () => {
+    const { app, requests } = await backend('/admin/audit?q=lan')
+    expect(requests.at(-1)?.search).toBe('lan')
+    expect(requests.at(-1)?.resourceId).toBe('')
+    // A new search from the box, then none.
+    const box = fieldByLabel(app.root, 'Tìm theo tên người dùng hoặc vai trò')
+    await type(app, box, ' Thu ngân ')
+    await click(app, byText(app.root, 'button', 'Tìm kiếm'))
+    await findBy(app, () => {
+      expect(requests.at(-1)?.search).toBe('Thu ngân')
+    })
+    await click(app, byText(app.root, 'a', 'Xóa bộ lọc'))
+    await findBy(app, () => {
+      expect(requests.at(-1)?.search).toBe('')
+    })
+  })
+
+  it('keeps the resource filter when a name is searched within it', async () => {
+    const { app, requests } = await backend(`/admin/audit?resourceId=${SESSION}`)
+    await type(app, fieldByLabel(app.root, 'Tìm theo tên người dùng hoặc vai trò'), 'lan')
+    await click(app, byText(app.root, 'button', 'Tìm kiếm'))
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ resourceId: SESSION, search: 'lan' })
     })
   })
 })

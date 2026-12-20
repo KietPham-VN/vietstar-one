@@ -21,6 +21,11 @@ message AuditRecord {
   google.protobuf.Timestamp occurred_at = 8;
   // The actor's display name; empty when the system acted or the user is not found.
   string actor_name = 9;
+  // Who or what the record is about, as it is named now: the user's display name (for a session its owner, for a role
+  // assignment or permission grant the user who received it) or the role's name. Empty when it is no longer found.
+  string resource_name = 10;
+  // What a role assignment or permission grant gave: the role's name or the permission's code. Empty otherwise.
+  string resource_detail = 11;
 }
 
 message ListAuditRecordsRequest {
@@ -28,6 +33,9 @@ message ListAuditRecordsRequest {
   string page_token = 2;
   // Optional filter.
   string resource_id = 3;
+  // Optional filter: part of the actor's name, resource_name or resource_detail, case ignored; at most 100 characters.
+  // The built-in role, stored as "Administrator", is also found by the name the staff interface shows, "Quản trị viên".
+  string search = 4;
 }
 
 message ListAuditRecordsResponse {

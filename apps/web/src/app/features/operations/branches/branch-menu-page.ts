@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { NzButtonModule } from 'ng-zorro-antd/button'
-import { P, type PermissionCode } from '../../../core/identity/permissions'
+import { P, type PermissionCode, permissionLabel } from '../../../core/identity/permissions'
 import { CurrentUser } from '../../../core/session/current-user'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -24,7 +24,7 @@ import { BranchMenuItems } from './branch-menu-items'
       <ng-template>
         @if (branch(); as branch) {
           @if (!canRead()) {
-            <vs-permission-denied-state [code]="P.menuRead" />
+            <vs-permission-denied-state [needed]="menuRead" />
           } @else {
             <vs-page-header
               [title]="'Thực đơn chi nhánh ' + branch.code"
@@ -47,7 +47,7 @@ import { BranchMenuItems } from './branch-menu-items'
 export class BranchMenuPage {
   private readonly currentUser = inject(CurrentUser)
   readonly code = input.required<string>()
-  protected readonly P = P
+  protected readonly menuRead = permissionLabel(P.menuRead)
   protected readonly branches = injectBranches()
   protected readonly branch = computed(() => this.branches.branches().find((branch) => branch.code === this.code()))
   /** Per-branch checks (ADR 0014): what the user holds at this branch. */

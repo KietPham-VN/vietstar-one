@@ -115,6 +115,10 @@ public sealed class OperationalAuditGrpcService(CallerAuthenticator auth, ISende
         OperationsGrpcExtensions.NoStore(context);
         var response = new V1.ListOperationalAuditResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Records.AddRange(page.Rows.Select(AuditRecord));
+        foreach (var (id, name) in page.Names)
+        {
+            response.Names[id.ToString()] = name;
+        }
         return response;
     }
 }

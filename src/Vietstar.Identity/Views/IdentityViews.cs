@@ -29,10 +29,15 @@ public sealed record AssignmentView(
 
 public sealed record GrantView(Guid Id, Guid UserId, string Code, AccessScope Scope, DateTimeOffset GrantedAt, DateTimeOffset? ExpiresAt);
 
-/// <summary>An audit record; <c>ActorName</c> is the actor's display name, null when the system acted or the user is not found.</summary>
+/// <summary>
+/// An audit record; <c>ActorName</c> is the actor's display name, null when the system acted or the user is not found.
+/// <c>ResourceName</c> is what the record is about as it is named now (a user's display name, for a session its owner,
+/// for an assignment or grant its receiver; a role's name) and <c>ResourceDetail</c> what an assignment or grant gave
+/// (the role's name, the permission's code); both are read when the trail is listed, never stored in it.
+/// </summary>
 public sealed record AuditView(
     Guid Id, string Action, string ResourceType, Guid ResourceId, Guid? ActorId, Guid RequestId, Guid CorrelationId, DateTimeOffset OccurredAt,
-    string? ActorName);
+    string? ActorName, string? ResourceName = null, string? ResourceDetail = null);
 
 public sealed record SessionView(
     Guid Id, string Kind, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset IdleExpiresAt, DateTimeOffset AbsoluteExpiresAt, string UserAgent);

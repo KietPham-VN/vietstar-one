@@ -115,6 +115,57 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
+    public async Task Audit_records_name_what_they_are_about_and_are_found_by_name()
+    {
+        await using var h = await IdentityHost.StartAsync(Ct);
+        var lan = await h.UserAsync("lan.vo", cancellationToken: Ct);
+        var cashiers = await h.RoleAsync("Thu ngân", Permissions.UsersRead);
+        var assignment = await h.AssignAsync(lan, cashiers);
+        var grant = await h.GrantAsync(lan, Permissions.AuditRead);
+        const string lanName = "lan.vo";
+
+        async Task<AuditView> OneAsync(Guid resource) =>
+            Assert.Single((await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10, ResourceId: resource), lan, Ct)).Rows);
+
+        // The receiver and what was given, read from the grant and the assignment.
+        var granted = await OneAsync(grant);
+        Assert.Equal((lanName, Permissions.AuditRead.Code), (granted.ResourceName, granted.ResourceDetail));
+        var assigned = await OneAsync(assignment);
+        Assert.Equal((lanName, "Thu ngân"), (assigned.ResourceName, assigned.ResourceDetail));
+        Assert.Equal(("Thu ngân", null), ((await OneAsync(cashiers)).ResourceName, (await OneAsync(cashiers)).ResourceDetail));
+        var created = Assert.Single(
+            (await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10, ResourceId: lan.Id), lan, Ct)).Rows, static r => r.Action == "identity.user.created");
+        Assert.Equal(lanName, created.ResourceName);
+
+        // A revoked grant keeps its row, so its records still say who had what.
+        await h.SendAsync<Mediator.Unit>(new RemoveRoleAssignment(assignment), h.Admin, Ct);
+        var forAssignment = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(10, ResourceId: assignment), lan, Ct);
+        Assert.Equal(["identity.role.unassigned", "identity.role.assigned"], forAssignment.Rows.Select(static r => r.Action));
+        Assert.All(forAssignment.Rows, r => Assert.Equal((lanName, "Thu ngân"), (r.ResourceName, r.ResourceDetail)));
+
+        // Search: part of a name, case ignored, over the actor, the resource and what was given; wildcards are literal.
+        var byRole = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: " thu NGÂN "), lan, Ct);
+        Assert.Equal(3, byRole.Rows.Count);
+        Assert.All(byRole.Rows, static r => Assert.Contains("Thu ngân", new[] { r.ResourceName, r.ResourceDetail }));
+        Assert.Empty((await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "%"), lan, Ct)).Rows);
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(50, Search: new string('a', 101)), lan, Ct));
+
+        // The built-in role is stored as "Administrator" and shown as "Quản trị viên": both find its records, a custom
+        // role only by its own name.
+        var administrators = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "administrator"), lan, Ct);
+        Assert.NotEmpty(administrators.Rows);
+        Assert.Equal(administrators.Rows, (await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "Quản trị"), lan, Ct)).Rows);
+        Assert.Empty((await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "quản trị viên cấp cao"), lan, Ct)).Rows);
+
+        // A search pages on its own token, which no other search accepts.
+        var first = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(1, Search: "thu ngân"), lan, Ct);
+        var rest = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, first.NextPageToken!, Search: "thu ngân"), lan, Ct);
+        Assert.Equal(byRole.Rows, [.. first.Rows, .. rest.Rows]);
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(50, first.NextPageToken!, Search: "lan"), lan, Ct));
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(50, first.NextPageToken!), lan, Ct));
+    }
+
+    [Fact]
     public async Task Idempotent_replay_revalidates_authorization()
     {
         await using var h = await IdentityHost.StartAsync(Ct);

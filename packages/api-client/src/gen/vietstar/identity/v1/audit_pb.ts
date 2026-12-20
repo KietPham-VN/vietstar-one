@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/identity/v1/audit.proto.
  */
 export const file_vietstar_identity_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("CiB2aWV0c3Rhci9pZGVudGl0eS92MS9hdWRpdC5wcm90bxIUdmlldHN0YXIuaWRlbnRpdHkudjEi2AEKC0F1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEg4KBmFjdGlvbhgCIAEoCRIVCg1yZXNvdXJjZV90eXBlGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCGFjdG9yX2lkGAUgASgJEhIKCnJlcXVlc3RfaWQYBiABKAkSFgoOY29ycmVsYXRpb25faWQYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmFjdG9yX25hbWUYCSABKAkiVQoXTGlzdEF1ZGl0UmVjb3Jkc1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSEwoLcmVzb3VyY2VfaWQYAyABKAkiZwoYTGlzdEF1ZGl0UmVjb3Jkc1Jlc3BvbnNlEjIKB3JlY29yZHMYASADKAsyIS52aWV0c3Rhci5pZGVudGl0eS52MS5BdWRpdFJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkygQEKDEF1ZGl0U2VydmljZRJxChBMaXN0QXVkaXRSZWNvcmRzEi0udmlldHN0YXIuaWRlbnRpdHkudjEuTGlzdEF1ZGl0UmVjb3Jkc1JlcXVlc3QaLi52aWV0c3Rhci5pZGVudGl0eS52MS5MaXN0QXVkaXRSZWNvcmRzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("CiB2aWV0c3Rhci9pZGVudGl0eS92MS9hdWRpdC5wcm90bxIUdmlldHN0YXIuaWRlbnRpdHkudjEiiAIKC0F1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEg4KBmFjdGlvbhgCIAEoCRIVCg1yZXNvdXJjZV90eXBlGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCGFjdG9yX2lkGAUgASgJEhIKCnJlcXVlc3RfaWQYBiABKAkSFgoOY29ycmVsYXRpb25faWQYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmFjdG9yX25hbWUYCSABKAkSFQoNcmVzb3VyY2VfbmFtZRgKIAEoCRIXCg9yZXNvdXJjZV9kZXRhaWwYCyABKAkiZQoXTGlzdEF1ZGl0UmVjb3Jkc1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSEwoLcmVzb3VyY2VfaWQYAyABKAkSDgoGc2VhcmNoGAQgASgJImcKGExpc3RBdWRpdFJlY29yZHNSZXNwb25zZRIyCgdyZWNvcmRzGAEgAygLMiEudmlldHN0YXIuaWRlbnRpdHkudjEuQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJMoEBCgxBdWRpdFNlcnZpY2UScQoQTGlzdEF1ZGl0UmVjb3JkcxItLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxpc3RBdWRpdFJlY29yZHNSZXF1ZXN0Gi4udmlldHN0YXIuaWRlbnRpdHkudjEuTGlzdEF1ZGl0UmVjb3Jkc1Jlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message vietstar.identity.v1.AuditRecord
@@ -66,6 +66,21 @@ export type AuditRecord = Message<"vietstar.identity.v1.AuditRecord"> & {
    * @generated from field: string actor_name = 9;
    */
   actorName: string;
+
+  /**
+   * Who or what the record is about, as it is named now: the user's display name (for a session its owner, for a role
+   * assignment or permission grant the user who received it) or the role's name. Empty when it is no longer found.
+   *
+   * @generated from field: string resource_name = 10;
+   */
+  resourceName: string;
+
+  /**
+   * What a role assignment or permission grant gave: the role's name or the permission's code. Empty otherwise.
+   *
+   * @generated from field: string resource_detail = 11;
+   */
+  resourceDetail: string;
 };
 
 /**
@@ -95,6 +110,14 @@ export type ListAuditRecordsRequest = Message<"vietstar.identity.v1.ListAuditRec
    * @generated from field: string resource_id = 3;
    */
   resourceId: string;
+
+  /**
+   * Optional filter: part of the actor's name, resource_name or resource_detail, case ignored; at most 100 characters.
+   * The built-in role, stored as "Administrator", is also found by the name the staff interface shows, "Quản trị viên".
+   *
+   * @generated from field: string search = 4;
+   */
+  search: string;
 };
 
 /**

@@ -9,6 +9,7 @@ import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { timestampFromLocalInput } from '../../../core/format/format'
 import { requiredError } from '../../../core/format/validation'
+import { roleNameLabel } from '../../../core/identity/labels'
 import { branchable, P, permissionLabel } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
@@ -266,7 +267,7 @@ export class GrantPermissionForm extends GrantForm {
                       <a
                         [routerLink]="['/admin/roles', assignment.roleId]"
                         class="text-label-lg text-foreground hover:text-primary hover:underline"
-                        >{{ assignment.roleName || assignment.roleId }}</a
+                        >{{ assignment.roleName ? roleName(assignment.roleName) : 'Vai trò không rõ tên' }}</a
                       >
                     </td>
                     <td><vs-scope-label [scope]="assignment.scope" /></td>
@@ -344,7 +345,7 @@ export class GrantPermissionForm extends GrantForm {
     <vs-confirm-dialog
       [open]="removing.isOpen()"
       title="Gỡ vai trò?"
-      [description]="'Người dùng sẽ mất các quyền đến từ vai trò ' + (removing.target()?.roleName ?? '') + '.'"
+      [description]="'Người dùng sẽ mất các quyền đến từ vai trò ' + roleName(removing.target()?.roleName ?? '') + '.'"
       confirmLabel="Gỡ"
       [destructive]="true"
       [pending]="remove.isPending()"
@@ -373,6 +374,7 @@ export class UserAccess {
   protected readonly canRevoke = computed(() => this.current.can(P.permissionsRevoke))
   protected readonly canGrant = computed(() => this.current.can(P.permissionsGrant))
   protected readonly permissionLabel = permissionLabel
+  protected readonly roleName = roleNameLabel
   protected readonly assignments = injectQuery(() => ({ method: RoleService.method.listRoleAssignments, input: { userId: this.userId() } }))
   protected readonly grants = injectQuery(() => ({
     method: PermissionService.method.listPermissionGrants,

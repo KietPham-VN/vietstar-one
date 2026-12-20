@@ -134,7 +134,7 @@ describe('cursor pagination', () => {
       })
     })
 
-    await failThenRetry(app, 'identity.user.created', 'identity.user.disabled')
+    await failThenRetry(app, 'Tạo người dùng', 'Vô hiệu hóa tài khoản')
     expect(backend.calls).toEqual(['', 'cursor-2', 'cursor-2'])
   })
 })

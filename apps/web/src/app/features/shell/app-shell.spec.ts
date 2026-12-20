@@ -20,7 +20,7 @@ import {
   preloadApp,
   PRELOAD_TIMEOUT_MS,
 } from '../../../testing/render-app'
-import { P } from '../../core/identity/permissions'
+import { P, permissionLabel } from '../../core/identity/permissions'
 import { QueryClient } from '../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
@@ -65,7 +65,7 @@ describe('AppShell navigation', () => {
     await findBy(app, () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
-    expect(hasText(app.root, P.branchesManage)).toBe(true)
+    expect(hasText(app.root, `Quyền cần có: ${permissionLabel(P.branchesManage)}.`)).toBe(true)
   })
 
   it.each([
@@ -87,7 +87,7 @@ describe('AppShell navigation', () => {
     await findBy(app, () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
-    expect(hasText(app.root, create)).toBe(true)
+    expect(hasText(app.root, `Quyền cần có: ${permissionLabel(create)}.`)).toBe(true)
     expect(lookups).toEqual([])
   })
 
@@ -111,7 +111,9 @@ describe('POS route guards', () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
     expect(hasText(app.root, 'Thoát POS')).toBe(true)
-    expect(hasText(app.root, code)).toBe(true)
+    // The missing permission is named in words, never by its code.
+    expect(hasText(app.root, `Quyền cần có: ${permissionLabel(code)}.`)).toBe(true)
+    expect(hasText(app.root, code)).toBe(false)
   })
 })
 
@@ -135,7 +137,7 @@ describe('direct addresses outside a role (implementation plan 06.1, section 6)'
     await findBy(app, () => {
       expect(app.root.querySelector('[data-testid="permission-denied"]')).not.toBeNull()
     })
-    expect(hasText(app.root, missing)).toBe(true)
+    expect(hasText(app.root, `Quyền cần có: ${permissionLabel(missing)}.`)).toBe(true)
   })
 })
 
