@@ -116,6 +116,24 @@ describe('website sign-in link', () => {
     expect(pendingSignIn(sessionStorage, Date.now())?.target).toBe('/dashboard')
   })
 
+  it('shows the link busy from the click until the page is restored from the back-forward cache', async () => {
+    const { serve } = backend(false)
+    const app = await renderApp('/contact', serve)
+    const link = await findBy(app, () => signInLink(app))
+    expect(link.hasAttribute('aria-busy')).toBe(false)
+    expect(link.querySelector('.vs-spinner')).toBeNull()
+
+    await press(app, link)
+    expect(link.getAttribute('aria-busy')).toBe('true')
+    expect(link.querySelector('.vs-spinner')?.getAttribute('aria-hidden')).toBe('true')
+    expect(signInLink(app)).toBe(link)
+
+    window.dispatchEvent(new Event('pageshow'))
+    await app.stable()
+    expect(link.hasAttribute('aria-busy')).toBe(false)
+    expect(link.querySelector('.vs-spinner')).toBeNull()
+  })
+
   it('starts one sign-in however often it is clicked, and again after the page is restored from the back-forward cache', async () => {
     const { serve } = backend(false)
     const app = await renderApp('/contact', serve)
