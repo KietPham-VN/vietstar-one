@@ -32,7 +32,7 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await page.goto('/admin/roles/new')
   await page.getByRole('button', { name: 'Nhân viên kho' }).click()
   await expect(page.getByLabel('Xem tồn kho và lịch sử kho', { exact: true })).toBeChecked()
-  await expect(page.getByLabel('Tạo và quản lý chi nhánh', { exact: true })).not.toBeChecked()
+  await expect(page.getByLabel('Quản lý: Tạo và quản lý chi nhánh', { exact: true })).not.toBeChecked()
   await page.getByLabel('Tên', { exact: true }).fill(roleName)
   await check(page, 'operations-role-template')
   await page.getByRole('button', { name: 'Tạo vai trò' }).click()
