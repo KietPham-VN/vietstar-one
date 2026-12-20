@@ -6,6 +6,7 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { Can } from '../../../shared/ui/can'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -15,14 +16,14 @@ import { injectBranches } from '../shared/operations-data'
 @Component({
   selector: 'vs-branches-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucidePlus, NzButtonModule, NzTableModule, NzTagModule, Can, PageHeader, QueryState, EmptyState],
+  imports: [RouterLink, LucidePlus, NzButtonModule, NzTableModule, NzTagModule, Can, DetailLink, PageHeader, QueryState, EmptyState],
   template: `
     <vs-page-header title="Chi nhánh" description="Chi nhánh của chuỗi và thực đơn bán tại từng chi nhánh.">
       <a vsActions *vsCan="P.branchesManage" nz-button nzType="primary" routerLink="/operations/branches/new"
         ><svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm chi nhánh</a
       >
     </vs-page-header>
-    <vs-query-state [query]="data.query" [skeleton]="{ columns: 4 }">
+    <vs-query-state [query]="data.query" [skeleton]="{ columns: 5 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table
@@ -42,6 +43,7 @@ import { injectBranches } from '../shared/operations-data'
                 <th>Tên chi nhánh</th>
                 <th>Địa chỉ</th>
                 <th>Trạng thái</th>
+                <th><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
@@ -59,6 +61,7 @@ import { injectBranches } from '../shared/operations-data'
                       branch.active ? 'Đang hoạt động' : 'Ngừng hoạt động'
                     }}</nz-tag>
                   </td>
+                  <td class="text-right"><vs-detail-link [link]="['/operations/branches', branch.code]" [name]="branch.name" /></td>
                 </tr>
               }
             </tbody>

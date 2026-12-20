@@ -5,6 +5,7 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { formatVnd } from '../../../core/operations/values'
 import { injectCursorPages } from '../../../core/query/query'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { MenuStatus } from './status-toggle'
@@ -16,9 +17,9 @@ import { MenuStatus } from './status-toggle'
 @Component({
   selector: 'vs-category-items',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzTableModule, CursorFooter, QueryState, EmptyState, MenuStatus],
+  imports: [RouterLink, NzTableModule, CursorFooter, DetailLink, QueryState, EmptyState, MenuStatus],
   template: `
-    <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 4, rows: 3 }">
+    <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 5, rows: 3 }">
       <ng-template>
         <nz-table #table [nzData]="items()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItems" nzSize="middle">
           <caption class="sr-only">
@@ -30,6 +31,7 @@ import { MenuStatus } from './status-toggle'
               <th>Cỡ</th>
               <th class="text-right">Giá mặc định (VND)</th>
               <th>Trạng thái</th>
+              <th><span class="sr-only">Thao tác</span></th>
             </tr>
           </thead>
           <tbody>
@@ -46,6 +48,11 @@ import { MenuStatus } from './status-toggle'
                   <td>
                     @if (first || !variant.active) {
                       <vs-menu-status [active]="item.active && variant.active" />
+                    }
+                  </td>
+                  <td class="text-right">
+                    @if (first) {
+                      <vs-detail-link [link]="['/operations/menu/items', item.id]" [name]="item.name" />
                     }
                   </td>
                 </tr>

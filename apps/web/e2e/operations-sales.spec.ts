@@ -65,7 +65,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await check(page, 'operations-menu-item')
   await page.getByRole('button', { name: 'Thêm món' }).click()
   await expect(page).toHaveURL(/\/operations\/menu$/)
-  await expect(page.getByRole('cell', { name: ITEM })).toBeVisible()
+  await expect(page.getByRole('cell', { name: ITEM, exact: true })).toBeVisible()
   await check(page, 'operations-menu')
 
   await page.goto('/operations/ingredients')
@@ -87,7 +87,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
 
   // 18 g is entered as 0,018 kg: the decimal travels to the database and back exactly.
   await page.goto('/operations/recipes')
-  await page.getByRole('row').filter({ hasText: ITEM }).getByRole('link', { name: ITEM }).click()
+  await page.getByRole('row').filter({ hasText: ITEM }).getByRole('link', { name: ITEM, exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Ban hành phiên bản mới' })).toBeVisible()
   const recipe = [
     [BEANS, '0,018', 'kg'],

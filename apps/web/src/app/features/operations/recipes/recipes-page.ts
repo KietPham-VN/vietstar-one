@@ -10,6 +10,7 @@ import { hasCode } from '../../../core/errors'
 import { injectCursorPages } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -71,6 +72,7 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
     ErrorAlert,
     CursorFooter,
     DateTime,
+    DetailLink,
     PageHeader,
     Panel,
     QueryState,
@@ -83,7 +85,7 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
     />
     <div class="space-y-4">
       <vs-panel title="Món">
-        <vs-query-state [query]="itemPages" [skeleton]="{ columns: 4 }">
+        <vs-query-state [query]="itemPages" [skeleton]="{ columns: 5 }">
           <ng-template>
             <ng-container *ngTemplateOutlet="recipeError; context: { $implicit: items }" />
             <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItem" nzSize="middle">
@@ -96,17 +98,16 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
                   <th>Cỡ</th>
                   <th>Công thức</th>
                   <th>Ban hành lúc</th>
+                  <th><span class="sr-only">Thao tác</span></th>
                 </tr>
               </thead>
               <tbody>
                 @for (row of table.data; track row.id) {
                   <tr>
                     <td>
-                      <a
-                        [routerLink]="['/operations/recipes', row.id]"
-                        class="text-label-lg text-foreground hover:text-primary hover:underline"
-                        >{{ row.item }}</a
-                      >
+                      <a [routerLink]="['/operations/recipes', row.id]" class="text-label-lg text-primary hover:underline">{{
+                        row.item
+                      }}</a>
                     </td>
                     <td>{{ row.size || 'Một cỡ' }}</td>
                     <td>
@@ -119,6 +120,9 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
                       }
                     </td>
                     <td><vs-date-time [value]="row.publishedAt" /></td>
+                    <td class="text-right">
+                      <vs-detail-link [link]="['/operations/recipes', row.id]" [name]="row.item + ' cỡ ' + (row.size || 'Một cỡ')" />
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -138,7 +142,7 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
         title="Tùy chọn"
         description="Công thức của công ty theo từng tùy chọn; chi nhánh có thể có công thức riêng. Tùy chọn không có công thức áp dụng tại chi nhánh thì không trừ nguyên liệu khi pha."
       >
-        <vs-query-state [query]="groupPages" [skeleton]="{ columns: 4 }">
+        <vs-query-state [query]="groupPages" [skeleton]="{ columns: 5 }">
           <ng-template>
             <ng-container *ngTemplateOutlet="recipeError; context: { $implicit: modifiers }" />
             <nz-table
@@ -158,17 +162,16 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
                   <th>Nhóm</th>
                   <th>Công thức</th>
                   <th>Ban hành lúc</th>
+                  <th><span class="sr-only">Thao tác</span></th>
                 </tr>
               </thead>
               <tbody>
                 @for (row of modifierTable.data; track row.id) {
                   <tr>
                     <td>
-                      <a
-                        [routerLink]="['/operations/recipes/modifiers', row.id]"
-                        class="text-label-lg text-foreground hover:text-primary hover:underline"
-                        >{{ row.name }}</a
-                      >
+                      <a [routerLink]="['/operations/recipes/modifiers', row.id]" class="text-label-lg text-primary hover:underline">{{
+                        row.name
+                      }}</a>
                     </td>
                     <td>{{ row.group }}</td>
                     <td>
@@ -181,6 +184,7 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
                       }
                     </td>
                     <td><vs-date-time [value]="row.publishedAt" /></td>
+                    <td class="text-right"><vs-detail-link [link]="['/operations/recipes/modifiers', row.id]" [name]="row.name" /></td>
                   </tr>
                 }
               </tbody>

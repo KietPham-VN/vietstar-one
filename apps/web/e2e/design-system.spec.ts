@@ -97,7 +97,7 @@ for (const theme of THEMES) {
         .getByRole('table', { name: 'Người dùng' })
         .getByRole('row')
         .filter({ has: page.getByText(admin.identifier, { exact: true }) })
-        .getByRole('link')
+        .getByRole('link', { name: /^Xem chi tiết / })
         .click()
       await expect(page.getByRole('tab', { name: 'Hồ sơ' })).toBeVisible()
       await check(page, `${theme}-user-detail-profile`)

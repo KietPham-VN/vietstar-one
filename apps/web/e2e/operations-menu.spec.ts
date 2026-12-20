@@ -134,7 +134,7 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
     const items = page.locator('vs-panel').filter({ has: page.getByRole('heading', { name: 'Món', exact: true }) })
     const recipe = sizeRow(page, size, items)
     await pageTo(items, recipe)
-    await recipe.getByRole('link', { name: ITEM }).click()
+    await recipe.getByRole('link', { name: ITEM, exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Ban hành phiên bản mới' })).toBeVisible()
     for (const [i, [ingredient, quantity, unit]] of (
       [

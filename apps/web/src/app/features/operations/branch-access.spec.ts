@@ -118,6 +118,19 @@ describe('the operational audit', () => {
   })
 })
 
+describe('the branch list', () => {
+  it('shows each branch as openable: its code and a detail link lead to the branch', async () => {
+    const view = await app('/operations/branches', [global(P.branchesRead)])
+    const detail = await findBy(view, () => {
+      const link = view.root.querySelector('a[aria-label="Xem chi tiết Quận 1"]')
+      expect(link).not.toBeNull()
+      return link
+    })
+    expect(detail?.getAttribute('href')).toBe('/operations/branches/Q1')
+    expect(view.root.querySelector('a[aria-label="Xem chi tiết Quận 2"]')?.getAttribute('href')).toBe('/operations/branches/Q2')
+  })
+})
+
 describe('branch settings', () => {
   const menu = (router: ConnectRouter) => {
     router.service(MenuService, {

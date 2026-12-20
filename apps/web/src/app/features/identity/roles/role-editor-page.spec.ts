@@ -156,3 +156,16 @@ describe('role editor (characterization)', () => {
     await findBy(app, () => byText(app.root, 'h1', 'Vai trò'))
   })
 })
+
+describe('roles list', () => {
+  it('shows each role as openable: its name and a detail link lead to the role', async () => {
+    const { app } = await backend('/admin/roles', [role('r-1', 'Thu ngân', false)])
+    const detail = await findBy(app, () => {
+      const link = app.root.querySelector('a[aria-label="Xem chi tiết Thu ngân"]')
+      expect(link).not.toBeNull()
+      return link
+    })
+    expect(detail?.getAttribute('href')).toBe('/admin/roles/r-1')
+    expect(byText(app.root, 'a', 'Thu ngân').getAttribute('href')).toBe('/admin/roles/r-1')
+  })
+})

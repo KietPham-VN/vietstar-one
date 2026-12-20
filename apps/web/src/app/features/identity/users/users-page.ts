@@ -16,6 +16,7 @@ import { injectCursorPages } from '../../../core/query/query'
 import { definedOnly, optionalEnum, optionalString } from '../../../core/routing/search-params'
 import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -38,6 +39,7 @@ import { EmptyState } from '../../../shared/ui/states'
     Can,
     CursorFooter,
     DateTime,
+    DetailLink,
     PageHeader,
     QueryState,
     EmptyState,
@@ -85,7 +87,7 @@ import { EmptyState } from '../../../shared/ui/states'
       </div>
     </form>
 
-    <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
+    <vs-query-state [query]="pages" [skeleton]="{ columns: 6 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -99,6 +101,7 @@ import { EmptyState } from '../../../shared/ui/states'
                 <th>Trạng thái</th>
                 <th>Ngày tạo</th>
                 <th>Cập nhật lần cuối</th>
+                <th><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
@@ -112,11 +115,9 @@ import { EmptyState } from '../../../shared/ui/states'
                         >{{ initials(user.displayName || user.username) }}</span
                       >
                       <div class="min-w-0">
-                        <a
-                          [routerLink]="['/admin/users', user.id]"
-                          class="block truncate text-label-lg text-foreground hover:text-primary hover:underline"
-                          >{{ user.displayName || user.username }}</a
-                        >
+                        <a [routerLink]="['/admin/users', user.id]" class="block truncate text-label-lg text-primary hover:underline">{{
+                          user.displayName || user.username
+                        }}</a>
                         <code class="font-mono text-mono-sm text-muted">{{ user.username }}</code>
                       </div>
                     </div>
@@ -125,6 +126,9 @@ import { EmptyState } from '../../../shared/ui/states'
                   <td><nz-tag [nzColor]="statusColor(user.status)">{{ statusLabel(user.status) }}</nz-tag></td>
                   <td><vs-date-time [value]="user.createdAt" /></td>
                   <td><vs-date-time [value]="user.updatedAt" /></td>
+                  <td class="text-right">
+                    <vs-detail-link [link]="['/admin/users', user.id]" [name]="user.displayName || user.username" />
+                  </td>
                 </tr>
               }
             </tbody>

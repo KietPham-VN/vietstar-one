@@ -67,15 +67,15 @@ describe('MenuPage', () => {
     expect(texts(app.root, 'main h2, vs-panel h2, section h2')).toEqual(['Cà phê', 'Trà', 'Nhóm tùy chọn'])
     const coffee = tableByCaption(app.root, 'Cà phê')
     expect(rowTexts(coffee)).toEqual([
-      'Cà phê sữa | M | 29.000 | Đang bán',
-      ' | L | 35.000 | Ngừng bán',
-      'Bạc xỉu | Một cỡ | 30.000 | Ngừng bán',
+      'Cà phê sữa | M | 29.000 | Đang bán | Chi tiết',
+      ' | L | 35.000 | Ngừng bán | ',
+      'Bạc xỉu | Một cỡ | 30.000 | Ngừng bán | Chi tiết',
     ])
     expect(byText(coffee, 'a', 'Cà phê sữa').getAttribute('href')).toBe('/operations/menu/items/i-1')
     const groups = tableByCaption(app.root, 'Nhóm tùy chọn')
     expect(rowTexts(groups)).toEqual([
-      'Topping | Không bắt buộc, tối đa 2 | Trân châu 5.000 · Thạch 6.000 (ngừng bán) | Đang bán',
-      'Đường | Chọn đúng 1 | Ít đường 0 | Ngừng bán',
+      'Topping | Không bắt buộc, tối đa 2 | Trân châu 5.000 · Thạch 6.000 (ngừng bán) | Đang bán | Chi tiết',
+      'Đường | Chọn đúng 1 | Ít đường 0 | Ngừng bán | Chi tiết',
     ])
     expect(hasText(app.root, 'Danh mục chưa có món')).toBe(true)
     expect(byText(app.root, 'a', 'Thêm nhóm tùy chọn').getAttribute('href')).toBe('/operations/menu/modifier-groups/new')
@@ -107,7 +107,7 @@ describe('MenuPage', () => {
     })
     await nextPage(app, panel)
     await findBy(app, () => {
-      expect(rowTexts(tableByCaption(panel, 'Nhóm tùy chọn'))).toEqual(['Đường | Chọn đúng 1 | Ít đường 0 | Ngừng bán'])
+      expect(rowTexts(tableByCaption(panel, 'Nhóm tùy chọn'))).toEqual(['Đường | Chọn đúng 1 | Ít đường 0 | Ngừng bán | Chi tiết'])
     })
     expect(groups.requests).toEqual([
       { pageToken: '', pageSize: 25 },
