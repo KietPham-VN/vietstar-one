@@ -11,6 +11,8 @@ public static class GrpcTransportExtensions
     {
         services.AddSingleton(web);
         services.AddScoped<CallerAuthenticator>();
+        services.AddMetrics();
+        services.AddSingleton<RpcMetrics>();
         services.AddGrpc(options =>
         {
             options.Interceptors.Add<GrpcErrorInterceptor>();
@@ -28,11 +30,13 @@ public static class GrpcTransportExtensions
     }
 
     /// <summary>
-    /// The transport middleware in its required order: the marker sees the request before gRPC-Web
-    /// translation, admission bounds bodies and handlers before anything is buffered.
+    /// The transport middleware in its required order: telemetry names the request before anything can refuse
+    /// it, the marker sees the request before gRPC-Web translation, admission bounds bodies and handlers before
+    /// anything is buffered.
     /// </summary>
     public static IApplicationBuilder UseVietstarGrpcTransport(this IApplicationBuilder app)
     {
+        app.UseMiddleware<RpcTelemetryMiddleware>();
         app.UseMiddleware<TransportMarkerMiddleware>();
         app.UseMiddleware<AdmissionMiddleware>();
         app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });

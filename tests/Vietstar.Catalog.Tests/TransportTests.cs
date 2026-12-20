@@ -250,4 +250,47 @@ public sealed class TransportTests
         Assert.Equal(StatusCode.Unauthenticated,
             await CodeAsync(async () => await sites.UpdateSiteContactAsync(new UpdateSiteContactRequest { ExpectedVersion = 1 }, cancellationToken: TestContext.Current.CancellationToken)));
     }
+
+    /// <summary>The server-generated request ID of a reply, as the browser reads it.</summary>
+    private static async Task<Guid> RequestIdAsync<T>(AsyncUnaryCall<T> call)
+    {
+        var id = Guid.Parse(Assert.Single((await call.ResponseHeadersAsync).GetAll("x-request-id")).Value);
+        Assert.True(UuidV7.IsValid(id));
+        return id;
+    }
+
+    [Fact]
+    public async Task the_request_id_of_a_reply_is_the_one_in_its_audit_rows()
+    {
+        await using var host = await CatalogHost.StartAsync(listen: true);
+        using var channel = Channel(host);
+        var products = new ProductService.ProductServiceClient(Browser(channel));
+        var admin = Session(Token(host, host.Admin));
+        const string Audited = "SELECT count(*) FROM audit_records WHERE request_id = $1";
+
+        using var create = products.CreateProductAsync(new CreateProductRequest { Fields = Fields("request-id") }, admin, cancellationToken: TestContext.Current.CancellationToken);
+        var created = (await create).Product;
+        var createId = await RequestIdAsync(create);
+        Assert.Equal(1, await host.CountAsync(Audited, createId));
+
+        // An upload is authenticated twice (admission, then the service): one request, one ID.
+        using var upload = products.UploadProductImageAsync(new UploadProductImageRequest
+        {
+            ProductId = created.Id,
+            ExpectedVersion = created.Version,
+            Content = ByteString.CopyFrom(TestImages.Png(400, 300)),
+        }, admin, cancellationToken: TestContext.Current.CancellationToken);
+        await upload;
+        var uploadId = await RequestIdAsync(upload);
+        Assert.NotEqual(createId, uploadId);
+        Assert.True(await host.CountAsync(Audited, uploadId) >= 1);
+
+        // A refused call names its request too, and wrote nothing under it.
+        var reader = Session(Token(host, await host.StaffAsync("request.reader", P.ProductsRead)));
+        using var denied = products.CreateProductAsync(new CreateProductRequest { Fields = Fields("request-denied") }, reader, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(StatusCode.PermissionDenied, await CodeAsync(async () => await denied));
+        var deniedId = await RequestIdAsync(denied);
+        Assert.NotEqual(uploadId, deniedId);
+        Assert.Equal(0, await host.CountAsync(Audited, deniedId));
+    }
 }

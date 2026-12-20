@@ -332,7 +332,7 @@ public sealed class TransportLayerTests
         }
     }
 
-    private sealed class RunningServer(WebApplication app, int grpcPort, int httpPort) : IAsyncDisposable
+    internal sealed class RunningServer(WebApplication app, int grpcPort, int httpPort) : IAsyncDisposable
     {
         public int GrpcPort { get; } = grpcPort;
 
@@ -346,7 +346,7 @@ public sealed class TransportLayerTests
     }
 
     /// <summary>The server without a database: the system, health and (optionally) reflection services only.</summary>
-    private static async Task<RunningServer> StartServerAsync(bool reflection, Action<WebApplicationBuilder>? configure = null)
+    internal static async Task<RunningServer> StartServerAsync(bool reflection, Action<WebApplicationBuilder>? configure = null)
     {
         var (grpc, http) = (FreePort(), FreePort());
         WebApplication? app = null;

@@ -77,6 +77,93 @@ interface, with its local process making the native calls server-side. The
 browser gRPC-Web path is covered by the web unit tests and the end-to-end suite
 and does not rely on reflection.
 
+## Request IDs, the call log and metrics
+
+Every gRPC request gets a server-generated request ID before anything can
+refuse it (`RpcTelemetryMiddleware`, the outermost transport middleware). The
+same UUID is:
+
+- the `x-request-id` response header, on successes, errors and refusals alike
+  (a request ID the caller sends is never read);
+- the `RequestId` of the request's operation context, so the `request_id` of
+  its audit rows;
+- a log scope, so every line the request writes carries it.
+
+The server writes one line per call when it ends:
+
+```text
+rpc vietstar.catalog.v1.ProductService/GetProduct OK in 4.2 ms, request 43 B, response 912 B, aborted False, id 019b3a52-…
+```
+
+The method is the matched gRPC method (`unknown` for a path that matches
+none, so a caller cannot put text into the log), the status is the gRPC
+status (`NONE` for an HTTP 415), `aborted` says the caller left before the
+reply, and the sizes are the declared request body and the response message.
+No message, header, cookie or identity is logged. Health and reflection calls
+log at `Debug`. A deadline that ran out is logged as `DeadlineExceeded`
+although the reply stays `Cancelled`.
+
+The same facts are System.Diagnostics.Metrics instruments on the meter
+`Vietstar.Transport.Grpc`: `vietstar.rpc.server.duration` (seconds, tagged
+with `rpc.method`, `rpc.grpc.status_code` and `vietstar.rpc.aborted`),
+`vietstar.rpc.server.request.size` and `vietstar.rpc.server.response.size`
+(bytes, tagged with `rpc.method`). They cost nothing until something listens.
+Nothing exports them: read them from a process you can attach to with
+`dotnet-counters monitor --counters Vietstar.Transport.Grpc`, next to
+ASP.NET Core's own `Microsoft.AspNetCore.Hosting` meter
+(`http.server.request.duration`, whose `http.route` is the gRPC method). In
+DEMO the log line is the record: latency percentiles and error rates are
+computed from it. No `ActivitySource` was added: ASP.NET Core already starts
+an activity per request when something listens, Grpc.AspNetCore tags it with
+the method and status, and the middleware adds `vietstar.request_id`.
+
+### The browser's call log (development only)
+
+`ng serve` logs every call of the browser application to the console
+(`apps/web/src/app/core/api/rpc-debug.ts`):
+
+```text
+[rpc] vietstar.catalog.v1.ProductService/GetProduct ok 12.3 ms id=019b3a52-…
+[rpc] vietstar.identity.v1.AuthService/Logout Unauthenticated 8.1 ms id=019b3a53-… error=unauthenticated
+```
+
+The `id` is the server's request ID: search the server log or
+`audit_records.request_id` for it. Choose the mode in the browser console; it
+applies from the next call:
+
+```js
+localStorage.setItem('vietstar:rpc-debug', 'payload') // or 'metadata' (the default), 'off'
+```
+
+| Mode | Logs |
+| --- | --- |
+| `off` | Nothing |
+| `metadata` | Method, gRPC status, duration, request ID, the server's error category |
+| `payload` | The above plus the request and response, built from the schema |
+
+In `payload` mode only the public, unauthenticated reads listed in
+`PAYLOAD_VALUE_ALLOWLIST` show field values. Every other method shows the
+shape of its messages only (`<string 12>`, `<number>`, `<3 items>`), so staff
+data, personal data and business figures never reach the console. In every
+method `bytes` fields are replaced with their length before anything is
+serialized, and fields named like a credential, token, cursor or contact
+detail are `<redacted>` at any depth. Headers are never logged.
+
+The module is imported behind Angular's `ngDevMode`, so a production build
+does not contain it; `check:bundle` fails the build if it does.
+
+### What gRPC-Web cannot do in a browser
+
+- Every call is a `POST`: the browser's HTTP cache, a CDN, `ETag`/`304` and
+  a service worker's data cache never apply to an RPC. Public pages are cached
+  by the renderer (`apps/web/src/page-cache.ts`), media by its `ETag`.
+- No client streaming and no bidirectional streaming; the contracts are unary.
+- `fetch` reports no upload progress.
+- Bodies are binary Protobuf, unreadable in the network panel: use the call
+  log above, or `grpcurl` for the public services.
+- gRPC's own response compression is off (`ResponseCompressionLevel`); whether
+  a proxy compresses the responses has not been measured on the wire yet.
+
 ## Proxy and verification
 
 The optional Caddy routes of the local stack predate the .NET server; see the
@@ -92,7 +179,8 @@ task test:e2e
 ```
 
 `task test` runs the host tests, which exercise the gRPC transport (content
-types, browser headers, admission limits and error mapping) without a database.
+types, browser headers, admission limits, error mapping, request IDs and the
+call telemetry) without a database.
 The frontend tests check the generated clients and the transport
 (`apps/web/src/app/core/api/transport.ts`). `task test:e2e` drives the running
 candidate through the browser, gRPC-Web included.
