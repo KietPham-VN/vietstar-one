@@ -11,12 +11,16 @@
     <p class="vs-text">{{ i18n.msgStr('vsRequiredActions') }} <strong>{{ requiredActions }}</strong></p>
   }
   @if (!skipLink) {
-    @if (pageRedirectUri) {
-      <a class="vs-btn vs-btn--primary vs-btn--block" [href]="pageRedirectUri">{{ i18n.msgStr('backToApplication') }}</a>
-    } @else if (actionUri) {
+    @if (!pageRedirectUri && actionUri) {
       <a class="vs-btn vs-btn--primary vs-btn--block" [href]="actionUri">{{ i18n.msgStr('proceedWithAction') }}</a>
-    } @else if (client.baseUrl) {
-      <a class="vs-btn vs-btn--secondary vs-btn--block" [href]="client.baseUrl">{{ i18n.msgStr('backToApplication') }}</a>
+    } @else if (pageRedirectUri || client.baseUrl) {
+      <a
+        class="vs-btn vs-btn--block"
+        [class.vs-btn--primary]="pageRedirectUri"
+        [class.vs-btn--secondary]="!pageRedirectUri"
+        [href]="pageRedirectUri || client.baseUrl"
+        >{{ i18n.msgStr('backToApplication') }}</a
+      >
     }
   }
 </div>
