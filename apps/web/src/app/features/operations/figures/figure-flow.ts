@@ -62,5 +62,9 @@ export class FigureFlow {
   readonly figures = input.required<DailyFigures>()
   protected readonly vnd = formatVnd
   protected readonly bars = computed(() => flowBars(this.figures()))
-  protected readonly empty = computed(() => this.bars().every((bar) => bar.amount === 0n))
+  /** Judged by the transactions, not the totals: an order of zero-priced items is still an order. */
+  protected readonly empty = computed(() => {
+    const f = this.figures()
+    return f.bookings.length === 0 && f.servedLines.length === 0 && f.collections.length === 0
+  })
 }
