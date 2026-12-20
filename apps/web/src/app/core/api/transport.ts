@@ -119,3 +119,16 @@ export function originInterceptor(origin: string): Interceptor {
 
 /** Same-origin only: the HttpOnly session cookie is sent by the browser and is never readable by this code. */
 export const sameOriginFetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, { ...init, credentials: 'same-origin' })
+
+/**
+ * An interceptor whose code is loaded on first use, so a module only some
+ * builds need (the development call log) is not part of the others. Calls
+ * made before it loaded wait for it.
+ */
+export function lazyInterceptor(load: () => Promise<Interceptor>): Interceptor {
+  let loaded: Promise<Interceptor> | undefined
+  return (next) => async (req) => {
+    loaded ??= load()
+    return (await loaded)(next)(req)
+  }
+}

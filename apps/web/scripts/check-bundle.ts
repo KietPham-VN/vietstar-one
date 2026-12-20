@@ -4,7 +4,9 @@
 //   INITIAL_JS_GZIP_BUDGET bytes gzipped (level 9);
 // - the JavaScript a public page loads (the initial chunks plus each site route
 //   and their static imports) must not contain NG-ZORRO (its table, form and
-//   dropdown included) nor any staff feature code.
+//   dropdown included) nor any staff feature code;
+// - no JavaScript file at all may contain the development call log
+//   (src/app/core/api/rpc-debug.ts, loaded behind ngDevMode).
 // Never raise the budget to make a change pass: report and shrink instead.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -61,6 +63,17 @@ for (const file of publicFiles) {
   }
 }
 
+// Development-only code, by its source file and by a string only it contains.
+const DEV_ONLY_SOURCE = /^src\/app\/core\/api\/rpc-debug\.ts$/
+const DEV_ONLY_MARKER = 'vietstar:rpc-debug'
+const debugCode: string[] = []
+for (const [file, output] of outputs) {
+  const sources = Object.keys(output.inputs ?? {}).map((input) => input.replaceAll('\\', '/'))
+  if (sources.some((source) => DEV_ONLY_SOURCE.test(source)) || readFileSync(join(browser, file), 'utf8').includes(DEV_ONLY_MARKER)) {
+    debugCode.push(file)
+  }
+}
+
 console.log(`Initial JS (${initial.size} files): ${initialBytes} B gzip; budget ${INITIAL_JS_GZIP_BUDGET} B`)
 console.log(`Public page JS (${publicFiles.size} files, all site routes): ${publicBytes} B gzip`)
 let failed = false
@@ -71,6 +84,10 @@ if (initialBytes > INITIAL_JS_GZIP_BUDGET) {
 if (violations.length > 0) {
   console.error('FAIL staff or NG-ZORRO code reaches the public website:')
   for (const violation of violations) console.error(`  ${violation}`)
+  failed = true
+}
+if (debugCode.length > 0) {
+  console.error(`FAIL the development call log is in the production build: ${debugCode.join(', ')}`)
   failed = true
 }
 if (!failed) console.log('Bundle check passed.')
