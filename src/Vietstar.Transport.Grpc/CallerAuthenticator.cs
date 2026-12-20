@@ -141,14 +141,15 @@ public sealed class CallerAuthenticator(WebSecurity web, ISessionAuthenticator s
 
     /// <summary>
     /// A new request context. An <c>x-correlation-id</c> is kept only when a trusted proxy is the direct peer: a client
-    /// cannot choose the correlation recorded in its audit rows.
+    /// cannot choose the correlation recorded in its audit rows. The request ID is the one the telemetry middleware
+    /// generated and returned as <c>x-request-id</c>, so the response, the log lines and the audit rows agree.
     /// </summary>
     private OperationContext NewContext(HttpContext http, Actor actor)
     {
         var correlation = web.IsFromTrustedProxy(http.Connection.RemoteIpAddress) && Guid.TryParse(http.Request.Headers["x-correlation-id"].FirstOrDefault(), out var id) && UuidV7.IsValid(id)
             ? CorrelationId.From(id)
             : CorrelationId.Generate();
-        return new OperationContext(RequestId.Generate(), correlation, null, actor);
+        return new OperationContext(http.Features.Get<RpcCallFeature>()?.RequestId ?? RequestId.Generate(), correlation, null, actor);
     }
 
     private static RpcException Fail(ErrorCode code) => GrpcErrors.ToRpcException(code);

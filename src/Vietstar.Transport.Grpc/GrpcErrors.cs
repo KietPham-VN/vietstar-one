@@ -1,3 +1,4 @@
+using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 using Microsoft.Extensions.Logging;
@@ -43,28 +44,55 @@ public sealed partial class GrpcErrorInterceptor(ILogger<GrpcErrorInterceptor> l
     {
         ArgumentNullException.ThrowIfNull(continuation);
         ArgumentNullException.ThrowIfNull(context);
+        var call = context.GetHttpContext().Features.Get<RpcCallFeature>();
         try
         {
-            return await continuation(request, context).ConfigureAwait(false);
+            var response = await continuation(request, context).ConfigureAwait(false);
+            if (call is not null)
+            {
+                // A handler that outlived its deadline (a commit cannot be cancelled) still returns: the caller
+                // was already answered DEADLINE_EXCEEDED, and the telemetry says so.
+                call.Status = Expired(context) ? StatusCode.DeadlineExceeded : StatusCode.OK;
+                // The size the serializer is about to compute anyway: a walk over the message, no serialization.
+                call.ResponseBytes = call.MeasureSizes && response is IMessage message ? message.CalculateSize() : null;
+            }
+            return response;
         }
         catch (VietstarException error)
         {
-            throw GrpcErrors.ToRpcException(error.Code);
+            throw Observed(call, GrpcErrors.ToRpcException(error.Code));
         }
-        catch (RpcException)
+        catch (RpcException error)
         {
+            Observed(call, error);
             throw;
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
         {
             // The caller left or the deadline passed; the handler itself ran on the server lifetime token.
+            // The reply is unchanged; the telemetry tells the two apart.
+            if (call is not null)
+            {
+                call.Status = Expired(context) ? StatusCode.DeadlineExceeded : StatusCode.Cancelled;
+            }
             throw new RpcException(new Status(StatusCode.Cancelled, "cancelled"));
         }
         catch (Exception error)
         {
             LogUnexpected(logger, context.Method, error);
-            throw GrpcErrors.ToRpcException(ErrorCode.Internal);
+            throw Observed(call, GrpcErrors.ToRpcException(ErrorCode.Internal));
         }
+    }
+
+    private static bool Expired(ServerCallContext context) => context.Deadline <= DateTime.UtcNow;
+
+    private static RpcException Observed(RpcCallFeature? call, RpcException error)
+    {
+        if (call is not null)
+        {
+            call.Status = error.StatusCode;
+        }
+        return error;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "unexpected failure in {Method}")]

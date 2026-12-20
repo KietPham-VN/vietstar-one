@@ -119,3 +119,39 @@ export function originInterceptor(origin: string): Interceptor {
 
 /** Same-origin only: the HttpOnly session cookie is sent by the browser and is never readable by this code. */
 export const sameOriginFetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, { ...init, credentials: 'same-origin' })
+
+/** `pending`, or a rejection with the signal's reason as soon as `signal` aborts; `pending` itself is left running. */
+function unlessAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => {
+      reject(signal.reason as Error)
+    }
+    if (signal.aborted) {
+      abort()
+      return
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    pending.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', abort)
+    })
+  })
+}
+
+/**
+ * An optional interceptor whose code is loaded on first use, so a module only
+ * some builds need (the development call log) is not part of the others.
+ * Calls made before it loaded wait for it, but no longer than their own
+ * signal allows. A load that fails never fails a call: the call goes on
+ * without the interceptor and the next call tries the load again.
+ */
+export function lazyInterceptor(load: () => Promise<Interceptor>): Interceptor {
+  let loaded: Promise<Interceptor | undefined> | undefined
+  return (next) => async (req) => {
+    loaded ??= load().catch(() => {
+      loaded = undefined
+      return undefined
+    })
+    const interceptor = await unlessAborted(loaded, req.signal)
+    return interceptor ? interceptor(next)(req) : next(req)
+  }
+}
