@@ -129,7 +129,7 @@ interface RoleValues {
       </vs-panel>
       <vs-panel
         title="Ma trận phân quyền"
-        description="Mỗi ô là một mã quyền trong danh mục do máy chủ quản lý. Ô trống nghĩa là thao tác không tồn tại cho nhóm đó."
+        description="Mỗi ô là một mã quyền trong danh mục do máy chủ quản lý. Ô mờ không tích được nghĩa là thao tác không tồn tại cho nhóm đó; thao tác riêng của từng nhóm nằm ở cột cuối."
       >
         @if (catalog.data(); as data) {
           <nz-tag vsActions nzColor="green" class="tabular-nums"

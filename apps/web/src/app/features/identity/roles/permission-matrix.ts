@@ -3,12 +3,14 @@ import type { Permission } from '@vietstar/api-client/identity'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { permissionLabel } from '../../../core/identity/permissions'
-import { actionLabel, buildMatrix, groupLabel, groupRows, toggleCodes } from './permission-catalog'
+import { actionLabel, buildMatrix, CRUD_ACTIONS, groupLabel, groupRows, toggleCodes } from './permission-catalog'
 
 /**
- * Groups × actions grid derived from the catalog (`identity.users.read` →
- * row "identity.users", column "read"). Each checkbox is labelled with its
- * permission code; a cell without a code is not applicable.
+ * One row per group of the catalog (`identity.users.read` → row
+ * "identity.users"), with a column for each of read, create, update and
+ * delete and one last column listing the group's other actions by name.
+ * Each checkbox is labelled with its permission; a cell without a code
+ * shows a disabled, unchecked box.
  */
 @Component({
   selector: 'vs-permission-matrix',
@@ -23,9 +25,10 @@ import { actionLabel, buildMatrix, groupLabel, groupRows, toggleCodes } from './
         <thead>
           <tr>
             <th class="min-w-56">Nhóm quyền</th>
-            @for (action of matrix().actions; track action) {
-              <th class="text-center">{{ actionLabel(action) }}</th>
+            @for (action of crudActions; track action) {
+              <th class="w-20 text-center">{{ actionLabel(action) }}</th>
             }
+            <th class="min-w-64">Thao tác khác</th>
           </tr>
         </thead>
         <tbody>
@@ -46,7 +49,7 @@ import { actionLabel, buildMatrix, groupLabel, groupRows, toggleCodes } from './
                   </div>
                 </div>
               </td>
-              @for (action of matrix().actions; track action) {
+              @for (action of crudActions; track action) {
                 <td class="text-center">
                   @if (cell(row.group, action); as code) {
                     <label
@@ -58,10 +61,30 @@ import { actionLabel, buildMatrix, groupLabel, groupRows, toggleCodes } from './
                       ><span class="sr-only">{{ permissionLabel(code) }}</span></label
                     >
                   } @else {
-                    <span aria-hidden="true" class="text-faint">—</span>
+                    <label nz-checkbox nzDisabled title="Nhóm này không có thao tác này" [nzChecked]="false"
+                      ><span class="sr-only">Nhóm {{ groupLabel(row.group) }} không có quyền {{ actionLabel(action) }}</span></label
+                    >
                   }
                 </td>
               }
+              <td>
+                @if (row.others.length > 0) {
+                  <ul class="flex flex-wrap gap-x-4 gap-y-1">
+                    @for (other of row.others; track other.code) {
+                      <li>
+                        <label
+                          nz-checkbox
+                          [title]="permissionLabel(other.code)"
+                          [nzChecked]="selected().has(other.code)"
+                          [nzDisabled]="readOnly()"
+                          (nzCheckedChange)="toggle([other.code], $event)"
+                          >{{ actionLabel(other.action) }}<span class="sr-only">: {{ permissionLabel(other.code) }}</span></label
+                        >
+                      </li>
+                    }
+                  </ul>
+                }
+              </td>
             </tr>
           }
         </tbody>
@@ -91,6 +114,7 @@ export class PermissionMatrix {
   readonly readOnly = input(false)
   readonly valueChange = output<string[]>()
   protected readonly actionLabel = actionLabel
+  protected readonly crudActions = CRUD_ACTIONS
   protected readonly groupLabel = groupLabel
   protected readonly matrix = computed(() => buildMatrix(this.permissions().map((p) => p.code)))
   protected readonly permissionLabel = permissionLabel
