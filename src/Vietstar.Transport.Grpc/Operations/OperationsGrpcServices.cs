@@ -181,6 +181,24 @@ public sealed class OrderGrpcService(CallerAuthenticator auth, ISender sender) :
         return response;
     }
 
+    public override async Task<V1.ListOrdersResponse> ListOrders(V1.ListOrdersRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var status = request.PaymentStatus switch
+        {
+            V1.PaymentStatus.Unspecified => null,
+            V1.PaymentStatus.Unpaid => "unpaid",
+            V1.PaymentStatus.Paid => "paid",
+            _ => throw GrpcErrors.Invalid(),
+        };
+        var page = await sender.Send(new ListOrders(Id(request.BranchId), string.IsNullOrEmpty(request.BusinessDate) ? null : Date(request.BusinessDate),
+            status, Conversions.PageSize(request.PageSize), request.PageToken), context.CancellationToken);
+        OperationsGrpcExtensions.NoStore(context);
+        var response = new V1.ListOrdersResponse { NextPageToken = page.NextPageToken ?? string.Empty };
+        response.Orders.AddRange(page.Rows.Select(Order));
+        return response;
+    }
+
     private static string? Key(string value) => Conversions.NonEmpty(value);
 
     private async Task<V1.Order> SendAsync(ServerCallContext context, Application.IAppCommand<OrderView> command)

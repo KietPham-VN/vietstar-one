@@ -89,6 +89,8 @@ service OrderService {
   rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
   // Orders still unpaid or with a line not yet served, oldest first.
   rpc ListActiveOrders(ListActiveOrdersRequest) returns (ListActiveOrdersResponse);
+  // Every order of the branch, paid and served ones included, newest first, a page at a time.
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
 }
 
 message CreateOrderRequest {
@@ -157,4 +159,21 @@ message ListActiveOrdersRequest {
 
 message ListActiveOrdersResponse {
   repeated Order orders = 1;
+}
+
+message ListOrdersRequest {
+  string branch_id = 1;
+  // Optional ISO 8601 calendar date (YYYY-MM-DD): only the orders of this business date.
+  string business_date = 2;
+  // Optional: only the orders with this payment status.
+  PaymentStatus payment_status = 3;
+  // 1 to 200; 50 when zero.
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListOrdersResponse {
+  repeated Order orders = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
 }
