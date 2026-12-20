@@ -31,22 +31,34 @@ export function buildMatrix(codes: readonly string[]): PermissionMatrix {
   return { groups, actions, cells }
 }
 
+/** The actions every group may have; each gets its own column. */
+export const CRUD_ACTIONS: readonly string[] = ['read', 'create', 'update', 'delete']
+
 /** One matrix row: the group's codes and how many of them `selected` holds. */
 export interface GroupRow {
   group: string
   codes: string[]
+  /** The group's actions outside `CRUD_ACTIONS`, in catalog order. */
+  others: { action: string; code: string }[]
   /** The group checkbox: all, none, or some of its codes. */
   state: boolean | 'indeterminate'
 }
 
 export function groupRows(matrix: PermissionMatrix, selected: ReadonlySet<string>): GroupRow[] {
   return matrix.groups.map((group) => {
-    const codes = matrix.actions.map((a) => matrix.cells.get(`${group}|${a}`)).filter((c): c is string => Boolean(c))
+    const codes: string[] = []
+    const others: GroupRow['others'] = []
+    for (const action of matrix.actions) {
+      const code = matrix.cells.get(`${group}|${action}`)
+      if (!code) continue
+      codes.push(code)
+      if (!CRUD_ACTIONS.includes(action)) others.push({ action, code })
+    }
     const held = codes.filter((c) => selected.has(c)).length
     let state: GroupRow['state'] = 'indeterminate'
     if (held === 0) state = false
     else if (held === codes.length) state = true
-    return { group, codes, state }
+    return { group, codes, others, state }
   })
 }
 

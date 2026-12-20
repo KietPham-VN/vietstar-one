@@ -28,6 +28,17 @@ describe('permission catalog', () => {
     ])
   })
 
+  it('lists the actions outside read, create, update and delete separately', () => {
+    const rows = groupRows(buildMatrix([...CODES, 'identity.users.update', 'identity.users.delete', 'identity.users.disable']), new Set())
+    expect(rows.map((r) => r.others)).toEqual([
+      [{ action: 'disable', code: 'identity.users.disable' }],
+      [],
+      [{ action: 'publish', code: 'catalog.products.publish' }],
+      [{ action: 'standalone', code: 'standalone' }],
+    ])
+    expect(rows.map((r) => r.codes.length)).toEqual([5, 1, 1, 1])
+  })
+
   it('toggles codes without duplicates and keeps unrelated ones', () => {
     expect(toggleCodes(['a', 'b'], ['b', 'c'], true)).toEqual(['a', 'b', 'c'])
     expect(toggleCodes(['a', 'b', 'c'], ['a', 'c'], false)).toEqual(['b'])
