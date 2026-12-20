@@ -5,6 +5,7 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { formatVnd } from '../../../core/operations/values'
 import { injectCursorPages } from '../../../core/query/query'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -23,10 +24,10 @@ export function selectionRule(min: number, max: number): string {
 @Component({
   selector: 'vs-modifier-groups-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzTableModule, CursorFooter, Panel, QueryState, EmptyState, MenuStatus],
+  imports: [RouterLink, NzTableModule, CursorFooter, DetailLink, Panel, QueryState, EmptyState, MenuStatus],
   template: `
     <vs-panel title="Nhóm tùy chọn" description="Topping, mức đá và các lựa chọn khác; giá tùy chọn được cộng vào đơn giá của món.">
-      <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 4, rows: 3 }">
+      <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 5, rows: 3 }">
         <ng-template>
           <nz-table #table [nzData]="groups()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="none" nzSize="middle">
             <caption class="sr-only">
@@ -38,6 +39,7 @@ export function selectionRule(min: number, max: number): string {
                 <th>Số lựa chọn</th>
                 <th>Tùy chọn (VND)</th>
                 <th>Trạng thái</th>
+                <th><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
@@ -57,6 +59,7 @@ export function selectionRule(min: number, max: number): string {
                     }
                   </td>
                   <td><vs-menu-status [active]="group.active" /></td>
+                  <td class="text-right"><vs-detail-link [link]="['/operations/menu/modifier-groups', group.id]" [name]="group.name" /></td>
                 </tr>
               }
             </tbody>

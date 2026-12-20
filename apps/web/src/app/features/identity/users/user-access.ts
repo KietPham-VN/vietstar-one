@@ -15,6 +15,7 @@ import { injectMutation, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime, describedBy, Expiry, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -224,6 +225,7 @@ export class GrantPermissionForm extends GrantForm {
     NzTableModule,
     ConfirmDialog,
     DateTime,
+    DetailLink,
     Expiry,
     Panel,
     QueryState,
@@ -235,7 +237,7 @@ export class GrantPermissionForm extends GrantForm {
   host: { class: 'block space-y-4' },
   template: `
     <vs-panel title="Vai trò được gán">
-      <vs-query-state [query]="assignments" [compact]="true" [skeleton]="{ columns: 4, rows: 2 }">
+      <vs-query-state [query]="assignments" [compact]="true" [skeleton]="{ columns: 5, rows: 2 }">
         <ng-template>
           <div>
             <nz-table
@@ -255,29 +257,31 @@ export class GrantPermissionForm extends GrantForm {
                   <th>Phạm vi</th>
                   <th>Ngày cấp</th>
                   <th>Hết hạn</th>
-                  @if (canAssign()) {
-                    <th class="text-right"><span class="sr-only">Thao tác</span></th>
-                  }
+                  <th class="text-right"><span class="sr-only">Thao tác</span></th>
                 </tr>
               </thead>
               <tbody>
                 @for (assignment of roles.data; track assignment.id) {
                   <tr>
                     <td>
-                      <a
-                        [routerLink]="['/admin/roles', assignment.roleId]"
-                        class="text-label-lg text-foreground hover:text-primary hover:underline"
-                        >{{ assignment.roleName ? roleName(assignment.roleName) : 'Vai trò không rõ tên' }}</a
-                      >
+                      <a [routerLink]="['/admin/roles', assignment.roleId]" class="text-label-lg text-primary hover:underline">{{
+                        assignment.roleName ? roleName(assignment.roleName) : 'Vai trò không rõ tên'
+                      }}</a>
                     </td>
                     <td><vs-scope-label [scope]="assignment.scope" /></td>
                     <td><vs-date-time [value]="assignment.grantedAt" /></td>
                     <td><vs-expiry [value]="assignment.expiresAt" /></td>
-                    @if (canAssign()) {
-                      <td class="text-right">
-                        <button nz-button nzDanger nzSize="small" type="button" (click)="removing.open(assignment)">Gỡ</button>
-                      </td>
-                    }
+                    <td class="text-right">
+                      <div class="flex items-center justify-end gap-2">
+                        <vs-detail-link
+                          [link]="['/admin/roles', assignment.roleId]"
+                          [name]="assignment.roleName ? roleName(assignment.roleName) : 'vai trò không rõ tên'"
+                        />
+                        @if (canAssign()) {
+                          <button nz-button nzDanger nzSize="small" type="button" (click)="removing.open(assignment)">Gỡ</button>
+                        }
+                      </div>
+                    </td>
                   </tr>
                 }
               </tbody>

@@ -136,7 +136,11 @@ Below 1024 px navigation moves into the menu to keep enlarged labels readable.
 - **Tables** (`nz-table`): 40 px sticky header on
   `surface-subtle`, 44 px rows, 1 px row dividers, horizontal scroll on narrow
   screens, server-side cursor pagination (`CursorFooter`, 10/25/50 rows).
-  A filter toolbar with a search input and selects sits above.
+  A filter toolbar with a search input and selects sits above. A row that
+  opens a detail page shows it without hovering: its name in the first column
+  is a `text-primary` link, and its last column holds `DetailLink`
+  (`Chi tiết ›`, named `Xem chi tiết <tên>`). The row itself is not a click
+  target.
 - **Forms** (Angular forms + `FormFieldFrame`): labels on top in `label-md`,
   required `*`, 36 px controls with a 1 px `border-strong` border, inline
   errors with `role="alert"`, two columns from 640 px, verb-based submit

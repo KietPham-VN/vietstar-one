@@ -23,6 +23,7 @@ import { injectCursorPages } from '../../../core/query/query'
 import { definedOnly, optionalEnum, optionalString } from '../../../core/routing/search-params'
 import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -47,6 +48,7 @@ import { productStatusColor } from './store-product'
     Can,
     CursorFooter,
     DateTime,
+    DetailLink,
     PageHeader,
     QueryState,
     EmptyState,
@@ -106,7 +108,7 @@ import { productStatusColor } from './store-product'
         }
       </div>
     </form>
-    <vs-query-state [query]="pages" [skeleton]="{ columns: 6 }">
+    <vs-query-state [query]="pages" [skeleton]="{ columns: 7 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -121,6 +123,7 @@ import { productStatusColor } from './store-product'
                 <th>Giá tham khảo (VND)</th>
                 <th>Ảnh</th>
                 <th>Cập nhật lần cuối</th>
+                <th><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
@@ -140,7 +143,7 @@ import { productStatusColor } from './store-product'
                       <div class="min-w-0">
                         <a
                           [routerLink]="['/admin/products', product.id]"
-                          class="block truncate text-label-lg text-foreground hover:text-primary hover:underline"
+                          class="block truncate text-label-lg text-primary hover:underline"
                           >{{ product.name }}</a
                         >
                         <code class="font-mono text-mono-sm text-muted">{{ product.slug }}</code>
@@ -152,6 +155,7 @@ import { productStatusColor } from './store-product'
                   <td class="tabular-nums">{{ price(product.priceVnd) }}</td>
                   <td><nz-tag [nzColor]="product.imageCount > 0 ? 'default' : 'warning'">{{ product.imageCount }}</nz-tag></td>
                   <td><vs-date-time [value]="product.updatedAt" /></td>
+                  <td class="text-right"><vs-detail-link [link]="['/admin/products', product.id]" [name]="product.name" /></td>
                 </tr>
               }
             </tbody>

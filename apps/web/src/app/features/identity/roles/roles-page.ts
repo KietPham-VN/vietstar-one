@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
-import { LucideChevronRight, LucideLock, LucidePlus } from '@lucide/angular'
+import { LucideLock, LucidePlus } from '@lucide/angular'
 import { RoleService } from '@vietstar/api-client/identity/roles'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
@@ -10,6 +10,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
 import { Can } from '../../../shared/ui/can'
+import { DetailLink } from '../../../shared/ui/detail-link'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -20,7 +21,6 @@ import { EmptyState } from '../../../shared/ui/states'
   imports: [
     FormsModule,
     RouterLink,
-    LucideChevronRight,
     LucideLock,
     LucidePlus,
     NzButtonModule,
@@ -28,6 +28,7 @@ import { EmptyState } from '../../../shared/ui/states'
     NzTableModule,
     NzTagModule,
     Can,
+    DetailLink,
     PageHeader,
     QueryState,
     EmptyState,
@@ -53,7 +54,7 @@ import { EmptyState } from '../../../shared/ui/states'
         <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }}/{{ all().length }}</span>
       }
     </div>
-    <vs-query-state [query]="roles" [skeleton]="{ columns: 3 }">
+    <vs-query-state [query]="roles" [skeleton]="{ columns: 4 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -65,7 +66,7 @@ import { EmptyState } from '../../../shared/ui/states'
                 <th>Tên</th>
                 <th class="text-right">Số quyền</th>
                 <th>Loại</th>
-                <th class="w-10 text-right"><span class="sr-only">Thao tác</span></th>
+                <th><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
@@ -73,11 +74,7 @@ import { EmptyState } from '../../../shared/ui/states'
                 <tr>
                   <td>
                     <div class="min-w-0">
-                      <a
-                        [routerLink]="['/admin/roles', role.id]"
-                        class="text-label-lg text-foreground hover:text-primary hover:underline"
-                        >{{ role.name }}</a
-                      >
+                      <a [routerLink]="['/admin/roles', role.id]" class="text-label-lg text-primary hover:underline">{{ role.name }}</a>
                       @if (role.description) {
                         <p class="max-w-xl truncate text-body-sm text-muted">{{ role.description }}</p>
                       }
@@ -91,7 +88,7 @@ import { EmptyState } from '../../../shared/ui/states'
                       <nz-tag>Tùy chỉnh</nz-tag>
                     }
                   </td>
-                  <td class="text-right"><svg lucideChevronRight class="ml-auto size-4 text-faint" aria-hidden="true"></svg></td>
+                  <td class="text-right"><vs-detail-link [link]="['/admin/roles', role.id]" [name]="role.name" /></td>
                 </tr>
               }
             </tbody>

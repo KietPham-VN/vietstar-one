@@ -20,7 +20,7 @@ test('assigning a role grants access and removing it revokes access on the next 
   await page.getByLabel('Vai trò', { exact: true }).selectOption({ label: roleName })
   await page.getByRole('button', { name: 'Gán vai trò' }).click()
   await expect(page.getByText('Đã gán vai trò.')).toBeVisible()
-  await expect(page.getByRole('link', { name: roleName })).toBeVisible()
+  await expect(page.getByRole('link', { name: roleName, exact: true })).toBeVisible()
 
   // The user now sees the user administration.
   const userContext = await browser.newContext()
