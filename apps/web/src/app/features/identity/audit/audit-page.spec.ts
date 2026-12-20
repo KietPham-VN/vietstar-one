@@ -7,6 +7,7 @@ import {
   byText,
   click,
   currentUser,
+  fieldByLabel,
   findBy,
   hasText,
   preloadApp,
@@ -14,6 +15,7 @@ import {
   renderApp,
   tableByCaption,
   texts,
+  type,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 import { auditActionLabel, auditResourceName, auditResourceTypeLabel } from './audit-labels'
@@ -95,6 +97,11 @@ describe('audit labels', () => {
     expect(of('identity.role_assignment', 'Nguyễn Lan', 'Thu ngân')).toBe('Thu ngân cho Nguyễn Lan')
     expect(of('identity.permission_grant', 'Nguyễn Lan', P.auditRead)).toBe('Xem nhật ký bảo mật cho Nguyễn Lan')
     expect(of('identity.permission_grant')).toBe('Lần cấp quyền không còn tồn tại')
+    // A permission that left the catalogue: its recorded code is not shown.
+    expect(of('identity.permission_grant', 'Nguyễn Lan', 'identity.users.everything')).toBe('Quyền không còn trong danh mục cho Nguyễn Lan')
+    expect(of('identity.role_assignment', '', 'Thu ngân')).toBe('Thu ngân')
+    expect(of('identity.role_assignment')).toBe('Lần gán vai trò không còn tồn tại')
+    expect(of('identity.role')).toBe('Vai trò không còn tồn tại')
     expect(of('identity.future')).toBe('')
   })
 })
@@ -138,8 +145,28 @@ describe('audit page', () => {
   })
 
   it('searches by name on the server', async () => {
-    const { requests } = await backend('/admin/audit?q=lan')
+    const { app, requests } = await backend('/admin/audit?q=lan')
     expect(requests.at(-1)?.search).toBe('lan')
     expect(requests.at(-1)?.resourceId).toBe('')
+    // A new search from the box, then none.
+    const box = fieldByLabel(app.root, 'Tìm theo tên người dùng hoặc vai trò')
+    await type(app, box, ' Thu ngân ')
+    await click(app, byText(app.root, 'button', 'Tìm kiếm'))
+    await findBy(app, () => {
+      expect(requests.at(-1)?.search).toBe('Thu ngân')
+    })
+    await click(app, byText(app.root, 'a', 'Xóa bộ lọc'))
+    await findBy(app, () => {
+      expect(requests.at(-1)?.search).toBe('')
+    })
+  })
+
+  it('keeps the resource filter when a name is searched within it', async () => {
+    const { app, requests } = await backend(`/admin/audit?resourceId=${SESSION}`)
+    await type(app, fieldByLabel(app.root, 'Tìm theo tên người dùng hoặc vai trò'), 'lan')
+    await click(app, byText(app.root, 'button', 'Tìm kiếm'))
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ resourceId: SESSION, search: 'lan' })
+    })
   })
 })

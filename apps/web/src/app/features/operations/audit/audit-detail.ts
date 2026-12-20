@@ -145,8 +145,10 @@ export function detailFields(json: string, names: AuditNames = {}): DetailField[
     const field = FIELDS[key]
     const kind = field?.kind
     const label = field?.label ?? 'Thông tin khác'
-    if (value && typeof value === 'object' && 'before' in value && 'after' in value) {
-      return { label, value: `${show(value.before, kind, names)} → ${show(value.after, kind, names)}` }
+    // A change; the server leaves out a side that was empty (a branch price set for the first time has no "before").
+    if (value && typeof value === 'object' && ('before' in value || 'after' in value)) {
+      const change = value as { before?: unknown; after?: unknown }
+      return { label, value: `${show(change.before, kind, names)} → ${show(change.after, kind, names)}` }
     }
     return { label, value: show(value, kind, names) }
   })

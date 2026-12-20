@@ -21,6 +21,12 @@ public sealed record ListAuditRecords(int PageSize = 0, string PageToken = "", G
 {
     static string IAppQuery<Page<AuditView>>.Name => "identity.audit.list";
 
+    /// <summary>
+    /// What the staff interface calls the built-in role, in lower case: its stored name is <c>Administrator</c> (role
+    /// names are unique, case ignored), and a search for the name staff see must find its records too.
+    /// </summary>
+    internal const string AdministratorShownAs = "quản trị viên";
+
     internal string? Pattern => ListUsers.ListUsers.PatternOf(Search);
 
     internal string CursorScope
@@ -115,10 +121,12 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
                   AND ($2::timestamptz IS NULL OR (a.occurred_at, a.id) < ($2, $3))
             ) r
             WHERE $5::text IS NULL OR lower(r.actor_name) LIKE $5 OR lower(r.resource_name) LIKE $5 OR lower(r.resource_detail) LIKE $5
+               OR ($6 LIKE $5 AND 'Administrator' = CASE r.resource_type
+                       WHEN 'identity.role' THEN r.resource_name WHEN 'identity.role_assignment' THEN r.resource_detail END)
             ORDER BY r.occurred_at DESC, r.id DESC LIMIT $4
             """)
             .With(query.ResourceId, NpgsqlDbType.Uuid).With(after?.At, NpgsqlDbType.TimestampTz).With(after?.Id, NpgsqlDbType.Uuid)
-            .With(size.FetchLimit).With(query.Pattern, NpgsqlDbType.Text);
+            .With(size.FetchLimit).With(query.Pattern, NpgsqlDbType.Text).With(ListAuditRecords.AdministratorShownAs);
         var rows = new List<AuditView>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {

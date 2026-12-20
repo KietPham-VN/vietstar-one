@@ -124,6 +124,24 @@ public sealed class TransportTests
     }
 
     [Fact]
+    public async Task The_audit_service_names_resources_and_searches_by_name()
+    {
+        await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);
+        using var grpc = new GrpcClients(h);
+        var carol = await h.UserAsync("carol.nguyen", cancellationToken: Ct);
+        var grant = await h.GrantAsync(carol, Permissions.AuditRead);
+        var audit = new AuditService.AuditServiceClient(grpc.Web);
+
+        var forGrant = await audit.ListAuditRecordsAsync(new ListAuditRecordsRequest { ResourceId = grant.ToString() }, grpc.Browser(carol), cancellationToken: Ct);
+        var granted = Assert.Single(forGrant.Records);
+        Assert.Equal(("carol.nguyen", Permissions.AuditRead.Code, "Root Admin"), (granted.ResourceName, granted.ResourceDetail, granted.ActorName));
+        var found = await audit.ListAuditRecordsAsync(new ListAuditRecordsRequest { Search = "CAROL" }, grpc.Browser(carol), cancellationToken: Ct);
+        Assert.Contains(found.Records, r => r.Id == granted.Id);
+        Assert.All(found.Records, static r => Assert.Contains("carol.nguyen", new[] { r.ResourceName, r.ActorName }));
+        Assert.Empty((await audit.ListAuditRecordsAsync(new ListAuditRecordsRequest { Search = "nobody by this name" }, grpc.Browser(carol), cancellationToken: Ct)).Records);
+    }
+
+    [Fact]
     public async Task Local_disable_or_permission_change_takes_effect_on_the_next_request()
     {
         await using var h = await IdentityHost.StartAsync(null, null, Ct, listen: true);

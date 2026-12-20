@@ -71,10 +71,16 @@ export function auditResourceName(record: AuditedResource): string {
     case 'identity.role_assignment':
       return given(record.resourceDetail && roleNameLabel(record.resourceDetail), name, 'Lần gán vai trò không còn tồn tại')
     case 'identity.permission_grant':
-      return given(record.resourceDetail && permissionLabel(record.resourceDetail), name, 'Lần cấp quyền không còn tồn tại')
+      return given(grantedPermission(record.resourceDetail), name, 'Lần cấp quyền không còn tồn tại')
     default:
       return name
   }
+}
+
+/** A granted permission in words; a code that left the catalogue has no name, and is never shown as recorded. */
+function grantedPermission(code: string): string {
+  const label = permissionLabel(code)
+  return label === code && code ? 'Quyền không còn trong danh mục' : label
 }
 
 function given(what: string, receiver: string, missing: string): string {

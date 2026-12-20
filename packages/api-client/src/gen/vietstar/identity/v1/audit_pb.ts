@@ -113,6 +113,7 @@ export type ListAuditRecordsRequest = Message<"vietstar.identity.v1.ListAuditRec
 
   /**
    * Optional filter: part of the actor's name, resource_name or resource_detail, case ignored; at most 100 characters.
+   * The built-in role, stored as "Administrator", is also found by the name the staff interface shows, "Quản trị viên".
    *
    * @generated from field: string search = 4;
    */

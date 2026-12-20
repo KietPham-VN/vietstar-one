@@ -33,7 +33,17 @@ describe('operational audit detail', () => {
       { label: 'Đơn vị', value: 'ml' },
       { label: 'Loại', value: 'Bán thành phẩm' },
     ])
-    expect(detailFields(JSON.stringify({ price: { before: null, after: 45000 } }))).toEqual([{ label: 'Giá', value: '— → 45.000 ₫' }])
+    // The server leaves out the empty side of a change: a branch price set for the first time, then removed.
+    expect(detailFields(JSON.stringify({ price: { after: 45000 } }))).toEqual([{ label: 'Giá', value: '— → 45.000 ₫' }])
+    expect(detailFields(JSON.stringify({ price: { before: 45000 } }))).toEqual([{ label: 'Giá', value: '45.000 ₫ → —' }])
+    expect(detailFields(JSON.stringify({ active: true, quantity: 1500, name: 'Cà phê sữa', code: null, baseUnit: 'future' }))).toEqual([
+      { label: 'Hoạt động', value: 'Có' },
+      { label: 'Số lượng', value: '1.500' },
+      { label: 'Tên', value: 'Cà phê sữa' },
+      { label: 'Mã', value: '—' },
+      { label: 'Đơn vị', value: 'Khác' },
+    ])
+    expect(detailFields('[1]')).toEqual([])
   })
 
   it('never shows a field name it does not know, and nothing for unreadable detail', () => {

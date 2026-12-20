@@ -150,6 +150,13 @@ public sealed class AuthorizationTests
         Assert.Empty((await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "%"), lan, Ct)).Rows);
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(50, Search: new string('a', 101)), lan, Ct));
 
+        // The built-in role is stored as "Administrator" and shown as "Quản trị viên": both find its records, a custom
+        // role only by its own name.
+        var administrators = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "administrator"), lan, Ct);
+        Assert.NotEmpty(administrators.Rows);
+        Assert.Equal(administrators.Rows, (await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "Quản trị"), lan, Ct)).Rows);
+        Assert.Empty((await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, Search: "quản trị viên cấp cao"), lan, Ct)).Rows);
+
         // A search pages on its own token, which no other search accepts.
         var first = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(1, Search: "thu ngân"), lan, Ct);
         var rest = await h.SendAsync<Page<AuditView>>(new ListAuditRecords(50, first.NextPageToken!, Search: "thu ngân"), lan, Ct);
