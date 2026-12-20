@@ -65,7 +65,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await check(page, 'operations-menu-item')
   await page.getByRole('button', { name: 'Thêm món' }).click()
   await expect(page).toHaveURL(/\/operations\/menu$/)
-  await expect(page.getByRole('cell', { name: ITEM })).toBeVisible()
+  await expect(page.getByRole('cell', { name: ITEM, exact: true })).toBeVisible()
   await check(page, 'operations-menu')
 
   await page.goto('/operations/ingredients')
