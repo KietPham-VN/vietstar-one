@@ -180,7 +180,9 @@ export function createRpcDebugInterceptor(options: RpcDebugOptions = {}): Interc
     if (current === 'off') return next(req)
     const name = `${req.service.typeName}/${req.method.name}`
     const reveal = PAYLOAD_VALUE_ALLOWLIST.has(name)
-    const started = now()
+    // A clock that throws must not stop the call either; the duration is then unknown.
+    let started = Number.NaN
+    quietly(() => (started = now()))
     const line = (status: string, id: string | null, detail = '') =>
       `[rpc] ${name} ${status} ${(now() - started).toFixed(1)} ms id=${id ?? '-'}${detail}`
     const request = () =>

@@ -137,7 +137,7 @@ describe('call log modes', () => {
     const fail = () => {
       throw new Error('console unavailable')
     }
-    for (const options of [{ mode: () => 'payload' as const, log: fail }, { mode: fail }]) {
+    for (const options of [{ mode: () => 'payload' as const, log: fail }, { mode: fail }, { mode: () => 'metadata' as const, now: fail }]) {
       const transport = broken(options)
       await expect(createClient(SystemService, transport).ping({})).resolves.toMatchObject({ message: 'pong' })
       await expect(createClient(AuthService, transport).logout({})).rejects.toMatchObject({ code: Code.Unauthenticated })
