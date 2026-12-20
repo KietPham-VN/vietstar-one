@@ -246,7 +246,9 @@ export class OrderHistoryPage {
       }
     })
     effect(() => {
-      // A further page that fails leaves the first page's query untouched, so both are read.
+      // A further page that fails leaves the first page's query untouched, so both are read. Asking for it again
+      // clears its error at once: nothing is reported until that request ends, so the banner stays meanwhile.
+      if (this.pages.busy()) return
       const error = this.pages.error() ?? this.pages.nextError()
       const answered = this.pages.page() !== undefined
       if (error !== undefined || answered) {

@@ -3,9 +3,19 @@ import { Router } from '@angular/router'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { Code } from '@connectrpc/connect'
 import { LineStatus, type ListOrdersRequest, OrderService, PaymentStatus } from '@vietstar/api-client/operations/orders'
-import { beforeAll, describe, expect, it } from 'vitest'
-import { refused, renderStaff } from '../../../testing/operations-menu'
-import { byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, type RenderedApp, texts } from '../../../testing/render-app'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { held, refused, renderStaff } from '../../../testing/operations-menu'
+import {
+  byText,
+  click,
+  findBy,
+  hasText,
+  HELD_WAIT,
+  PRELOAD_TIMEOUT_MS,
+  preloadApp,
+  type RenderedApp,
+  texts,
+} from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
 import { QueryClient } from '../../core/query/query-client'
 import { businessDate } from '../../core/operations/values'
@@ -163,12 +173,13 @@ describe('the POS order history', () => {
 
   it('shows the unreachable banner when a further page does not load, and clears it once it does', async () => {
     let down = true
+    const second = held({ orders: [order(1, true, true)], nextPageToken: '' })
     const app = await renderStaff('/pos/Q1/orders', { global: CASHIER }, (router) => {
       router.service(OrderService, {
         listOrders: (request) => {
           if (request.pageToken === '') return { orders: [order(2, false, false)], nextPageToken: '1' }
           if (down) return refused(Code.Unavailable)()
-          return { orders: [order(1, true, true)], nextPageToken: '' }
+          return second.answer()
         },
       })
     })
@@ -180,7 +191,14 @@ describe('the POS order history', () => {
     })
     expect(rows(app)[0]).toContain('Vé 2')
     down = false
-    await click(app, byText(app.root, 'button', 'Sau'))
+    byText(app.root, 'button', 'Sau').click()
+    // The retry is under way and unanswered: the banner stays.
+    await vi.waitFor(() => {
+      app.harness.detectChanges()
+      expect(byText(app.root, 'button', 'Sau').getAttribute('aria-busy')).toBe('true')
+    }, HELD_WAIT)
+    expect(hasText(app.root, 'Mất kết nối máy chủ.')).toBe(true)
+    second.release()
     await findBy(app, () => {
       expect(rows(app)[0]).toContain('Vé 1')
     })
