@@ -37,6 +37,8 @@ the end-to-end tests. The theme makes no API calls and holds no ERP logic.
   - the bundle: all 470 Keycloakify keys translated, with placeholders intact.
 - **Contrast test** (`scripts/contrast.test.mjs`): every text and background
   token pair meets 4.5:1.
+- **Preload test** (`scripts/preload.test.mjs`): which chunks get a
+  `modulepreload` link, and that a renamed module fails the build.
 - **Preview smoke** (`scripts/keycloak-smoke.mjs`) runs against real Keycloak
   in Chromium, with the browser set to `en-US` and a dark colour preference.
   It covers:
@@ -134,6 +136,12 @@ directory.
 - **Bundled fonts.** Be Vietnam Pro and Source Code Pro come from `@fontsource`,
   limited to the Latin, Latin Extended and Vietnamese subsets. The page makes no
   font or CDN requests.
+- **Module preload hints for the sign-in page.** The theme starts through
+  dynamic imports, so the browser would fetch its chunks one level at a time.
+  `scripts/build-theme.mjs` reads the import graph of the Angular build and
+  adds a `modulepreload` link for each chunk the sign-in page needs
+  (`scripts/preload.mjs`; other pages get the same links and use most of them).
+  The links are resource hints only: nothing about the flow or the form changes.
 - **CSP left as Keycloak sets it.** There are no inline event handlers. Critical
   CSS inlining is off because it adds `onload` handlers.
 - **Standalone package, outside the Bun workspace.**

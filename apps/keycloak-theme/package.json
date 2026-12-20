@@ -10,7 +10,7 @@
     "build": "ng build",
     "start": "node scripts/update-kc-gen.mjs && ng serve",
     "build-keycloak-theme": "node scripts/build-theme.mjs",
-    "test": "ng test --watch=false && node --test scripts/contrast.test.mjs",
+    "test": "ng test --watch=false && node --test scripts/contrast.test.mjs scripts/preload.test.mjs",
     "lint": "eslint --max-warnings=0 .",
     "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.spec.json",
     "format": "oxfmt",
