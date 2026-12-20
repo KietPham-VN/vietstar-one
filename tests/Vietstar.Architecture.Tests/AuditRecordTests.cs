@@ -20,6 +20,9 @@ public sealed class AuditRecordTests
         // logout-token records. It changes no live state (the legacy-session revocation went with B5), so there is
         // nothing to audit.
         ["Vietstar.Identity.Features.CleanupSessions.CleanupSessionsHandler"] = "maintenance housekeeping of ended records only",
+        // Housekeeping by the catalog maintenance actor: deletes website leads whose retention ended. Expired leads
+        // are already hidden from every reader, so nothing visible changes; the worker logs how many it deleted.
+        ["Vietstar.Catalog.Features.ExpireLeads.ExpireLeadsHandler"] = "maintenance housekeeping of expired leads only",
     };
 
     private static IEnumerable<Type> CommandHandlers() => Production.Types()

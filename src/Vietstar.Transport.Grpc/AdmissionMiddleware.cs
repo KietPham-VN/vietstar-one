@@ -9,8 +9,8 @@ namespace Vietstar.Transport.Grpc;
 
 /// <summary>
 /// Request admission before any message is buffered (legacy audit defect D1):
-/// every gRPC method gets a body limit sized to its largest real message (256 KiB, the image upload 11 MiB;
-/// gRPC-Web text bodies are base64 so the limit grows by 4/3); a declared Content-Length over the limit is
+/// every gRPC method gets a body limit sized to its largest real message (256 KiB, the image upload 11 MiB, the public
+/// lead form 8 KiB; gRPC-Web text bodies are base64 so the limit grows by 4/3); a declared Content-Length over the limit is
 /// refused unread; an upload is authenticated (Origin, CSRF, session) before its body is read, and at most
 /// four uploads run at once. At most 512 handlers run at once; more are refused with
 /// RESOURCE_EXHAUSTED rather than queued.
@@ -21,6 +21,9 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
     public const int UploadMessageBytes = 11 * 1024 * 1024;
     public const int MaxConcurrentUploads = 4;
     public const int MaxRunningHandlers = 512;
+    /// <summary>The website's anonymous lead form: a name, a number and a short note fit well within 8 KiB.</summary>
+    public const string LeadMethod = "/vietstar.catalog.v1.PublicCatalogService/SubmitLead";
+    public const int LeadMessageBytes = 8 * 1024;
     private const int FrameHeader = 5;
     internal const int DefaultBodyLimit = (256 * 1024) + FrameHeader;
 
@@ -44,7 +47,7 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
         }
         var path = context.Request.Path.Value!;
         var upload = string.Equals(path, UploadMethod, StringComparison.Ordinal);
-        var limit = BodyLimit(upload, context.Request.ContentType);
+        var limit = BodyLimit(MessageLimit(path, upload), context.Request.ContentType);
         if (context.Request.ContentLength > limit)
         {
             await RefuseAsync(context, StatusCode.ResourceExhausted, "request message too large", "too_large").ConfigureAwait(false);
@@ -104,9 +107,19 @@ public sealed partial class AdmissionMiddleware(RequestDelegate next, ILogger<Ad
         }
     }
 
-    internal static long BodyLimit(bool upload, string? contentType)
+    /// <summary>The largest message the method accepts, before framing.</summary>
+    internal static int MessageLimit(string path, bool upload)
     {
-        long frame = upload ? UploadMessageBytes + FrameHeader : DefaultBodyLimit;
+        if (upload)
+        {
+            return UploadMessageBytes;
+        }
+        return string.Equals(path, LeadMethod, StringComparison.Ordinal) ? LeadMessageBytes : DefaultBodyLimit - FrameHeader;
+    }
+
+    internal static long BodyLimit(int messageLimit, string? contentType)
+    {
+        long frame = messageLimit + FrameHeader;
         return contentType is not null && contentType.StartsWith("application/grpc-web-text", StringComparison.Ordinal)
             ? (frame + 2) / 3 * 4
             : frame;

@@ -25,6 +25,9 @@ public sealed class TestAccessControl : IAccessControl
         CatalogPermissions.ProductsArchive,
         CatalogPermissions.PhotosManage,
         CatalogPermissions.SiteUpdate,
+        CatalogPermissions.LeadsRead,
+        CatalogPermissions.LeadsManage,
+        CatalogPermissions.LeadsDelete,
     ];
 
     private readonly ConcurrentDictionary<Guid, HashSet<string>> _grants = new();

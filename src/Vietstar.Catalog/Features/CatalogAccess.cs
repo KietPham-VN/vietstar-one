@@ -10,6 +10,20 @@ namespace Vietstar.Catalog.Features;
 /// </summary>
 internal static class CatalogAccess
 {
+    /// <summary>The worker's catalog housekeeping (expired leads). Never reachable over the network.</summary>
+    public static readonly PrincipalId Maintenance = PrincipalId.From(Guid.Parse("01938000-0000-7000-8000-0000000000c1"));
+
+    public static OperationContext MaintenanceContext() => OperationContext.System(Actor.Service(Maintenance));
+
+    /// <summary>Only the catalog maintenance principal passes; anyone else gets UNAUTHENTICATED or PERMISSION_DENIED.</summary>
+    public static void RequireMaintenance(OperationContext context)
+    {
+        if (context.Actor is not Actor.ServiceActor service || service.Id != Maintenance)
+        {
+            throw new VietstarException(context.Actor is Actor.AnonymousActor ? ErrorCode.Unauthenticated : ErrorCode.PermissionDenied);
+        }
+    }
+
     /// <summary>The authenticated staff member; catalog staff work is never anonymous nor done by a service.</summary>
     public static Guid Staff(OperationContext context) => context.Actor switch
     {

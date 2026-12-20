@@ -65,3 +65,49 @@ internal sealed class SiteSettingsConfiguration : IEntityTypeConfiguration<SiteS
         builder.Property(x => x.ZaloPhone).HasDefaultValue(string.Empty);
     }
 }
+
+internal sealed class LeadConfiguration : IEntityTypeConfiguration<LeadRow>
+{
+    public void Configure(EntityTypeBuilder<LeadRow> builder)
+    {
+        builder.ToTable("catalog_leads", t =>
+        {
+            t.HasCheckConstraint("catalog_leads_name_check", "char_length(name) BETWEEN 1 AND 100");
+            t.HasCheckConstraint("catalog_leads_phone_check", "phone ~ '^[0-9]{8,15}$'");
+            t.HasCheckConstraint("catalog_leads_note_check", "char_length(note) <= 1000");
+            t.HasCheckConstraint("catalog_leads_source_check", "source IN ('contact_page', 'home_page')");
+            t.HasCheckConstraint("catalog_leads_zalo_status_check", "zalo_status IN ('unchecked', 'found', 'not_found')");
+            t.HasCheckConstraint(
+                "catalog_leads_zalo_checked_check",
+                "(zalo_status = 'unchecked') = (zalo_checked_at IS NULL) AND (zalo_checked_at IS NULL) = (zalo_checked_by IS NULL)");
+            t.HasCheckConstraint("catalog_leads_contacted_check", "(contacted_at IS NULL) = (contacted_by IS NULL)");
+            t.HasCheckConstraint("catalog_leads_expiry_check", "expires_at > consented_at");
+            t.HasCheckConstraint("catalog_leads_version_check", "version >= 1");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Phone).UseCollation("C");
+        builder.Property(x => x.ConsentVersion).UseCollation("C");
+        builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.HasIndex(x => new { x.CreatedAt, x.Id }).IsDescending(true, true).HasDatabaseName("catalog_leads_listing");
+        builder.HasIndex(x => new { x.Phone, x.CreatedAt }).HasDatabaseName("catalog_leads_phone_recent");
+        builder.HasIndex(x => new { x.ExpiresAt, x.Id }).HasDatabaseName("catalog_leads_expiry");
+        builder.HasOne<LeadConsentRow>().WithMany().HasForeignKey(x => x.ConsentVersion)
+            .HasConstraintName("catalog_leads_consent_version_fkey").OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class LeadConsentConfiguration : IEntityTypeConfiguration<LeadConsentRow>
+{
+    public void Configure(EntityTypeBuilder<LeadConsentRow> builder)
+    {
+        builder.ToTable("catalog_lead_consents", t =>
+        {
+            t.HasCheckConstraint("catalog_lead_consents_version_check", "version ~ '^[0-9a-z-]{1,40}$'");
+            t.HasCheckConstraint("catalog_lead_consents_text_check", "char_length(text) BETWEEN 1 AND 1000");
+        });
+        builder.HasKey(x => x.Version);
+        builder.Property(x => x.Version).UseCollation("C");
+        builder.HasIndex(x => x.EffectiveFrom).IsUnique().HasDatabaseName("catalog_lead_consents_effective_from_key");
+    }
+}

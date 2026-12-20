@@ -109,3 +109,17 @@ message SiteContact {
   // The number registered with Zalo, or empty.
   string zalo_phone = 9;
 }
+
+// The website form a visitor used to leave their number.
+enum LeadSource {
+  LEAD_SOURCE_UNSPECIFIED = 0;
+  LEAD_SOURCE_CONTACT_PAGE = 1;
+  LEAD_SOURCE_HOME_PAGE = 2;
+}
+
+// The consent wording the website form shows now. A submission echoes the
+// version it showed; wording is never edited, only replaced by a new version.
+message LeadConsent {
+  string version = 1;
+  string text = 2;
+}

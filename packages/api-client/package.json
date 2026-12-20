@@ -19,6 +19,7 @@
     "./catalog/public": "./src/gen/vietstar/catalog/v1/public_pb.ts",
     "./catalog/products": "./src/gen/vietstar/catalog/v1/products_pb.ts",
     "./catalog/site": "./src/gen/vietstar/catalog/v1/site_pb.ts",
+    "./catalog/leads": "./src/gen/vietstar/catalog/v1/leads_pb.ts",
     "./operations/values": "./src/gen/vietstar/operations/v1/values_pb.ts",
     "./operations/branches": "./src/gen/vietstar/operations/v1/branches_pb.ts",
     "./operations/menu": "./src/gen/vietstar/operations/v1/menu_pb.ts",

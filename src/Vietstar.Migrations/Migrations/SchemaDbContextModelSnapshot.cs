@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219083724_OperationsIngredientsAndRecipes";
+    public override string LastMigrationId => "20261220055635_CatalogLeads";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -50,6 +50,147 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("identity_data_protection_keys");
+            });
+
+        modelBuilder.Entity("Vietstar.Catalog.Persistence.LeadConsentRow", b =>
+            {
+                b.Property<string>("Version")
+                    .HasColumnType("text")
+                    .HasColumnName("version")
+                    .UseCollation("C");
+
+                b.Property<DateTimeOffset>("EffectiveFrom")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("effective_from");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("text");
+
+                b.HasKey("Version");
+
+                b.HasIndex("EffectiveFrom")
+                    .IsUnique()
+                    .HasDatabaseName("catalog_lead_consents_effective_from_key");
+
+                b.ToTable("catalog_lead_consents", t =>
+                    {
+                        t.HasCheckConstraint("catalog_lead_consents_text_check", "char_length(text) BETWEEN 1 AND 1000");
+
+                        t.HasCheckConstraint("catalog_lead_consents_version_check", "version ~ '^[0-9a-z-]{1,40}$'");
+                    });
+            });
+
+        modelBuilder.Entity("Vietstar.Catalog.Persistence.LeadRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ConsentVersion")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("consent_version")
+                    .UseCollation("C");
+
+                b.Property<DateTimeOffset>("ConsentedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("consented_at");
+
+                b.Property<DateTimeOffset?>("ContactedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("contacted_at");
+
+                b.Property<Guid?>("ContactedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("contacted_by");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<string>("Note")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("note");
+
+                b.Property<string>("Phone")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("phone")
+                    .UseCollation("C");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("source");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version");
+
+                b.Property<DateTimeOffset?>("ZaloCheckedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("zalo_checked_at");
+
+                b.Property<Guid?>("ZaloCheckedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("zalo_checked_by");
+
+                b.Property<string>("ZaloStatus")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("zalo_status");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConsentVersion");
+
+                b.HasIndex("CreatedAt", "Id")
+                    .IsDescending()
+                    .HasDatabaseName("catalog_leads_listing");
+
+                b.HasIndex("ExpiresAt", "Id")
+                    .HasDatabaseName("catalog_leads_expiry");
+
+                b.HasIndex("Phone", "CreatedAt")
+                    .HasDatabaseName("catalog_leads_phone_recent");
+
+                b.ToTable("catalog_leads", t =>
+                    {
+                        t.HasCheckConstraint("catalog_leads_contacted_check", "(contacted_at IS NULL) = (contacted_by IS NULL)");
+
+                        t.HasCheckConstraint("catalog_leads_expiry_check", "expires_at > consented_at");
+
+                        t.HasCheckConstraint("catalog_leads_name_check", "char_length(name) BETWEEN 1 AND 100");
+
+                        t.HasCheckConstraint("catalog_leads_note_check", "char_length(note) <= 1000");
+
+                        t.HasCheckConstraint("catalog_leads_phone_check", "phone ~ '^[0-9]{8,15}$'");
+
+                        t.HasCheckConstraint("catalog_leads_source_check", "source IN ('contact_page', 'home_page')");
+
+                        t.HasCheckConstraint("catalog_leads_version_check", "version >= 1");
+
+                        t.HasCheckConstraint("catalog_leads_zalo_checked_check", "(zalo_status = 'unchecked') = (zalo_checked_at IS NULL) AND (zalo_checked_at IS NULL) = (zalo_checked_by IS NULL)");
+
+                        t.HasCheckConstraint("catalog_leads_zalo_status_check", "zalo_status IN ('unchecked', 'found', 'not_found')");
+                    });
             });
 
         modelBuilder.Entity("Vietstar.Catalog.Persistence.MediaUploadRow", b =>
@@ -2380,6 +2521,16 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("operations_shifts_status_check", "status IN ('open')");
                     });
+            });
+
+        modelBuilder.Entity("Vietstar.Catalog.Persistence.LeadRow", b =>
+            {
+                b.HasOne("Vietstar.Catalog.Persistence.LeadConsentRow", null)
+                    .WithMany()
+                    .HasForeignKey("ConsentVersion")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("catalog_leads_consent_version_fkey");
             });
 
         modelBuilder.Entity("Vietstar.Catalog.Persistence.ProductImageRow", b =>

@@ -10,7 +10,7 @@ internal static class CatalogComposition
     {
         builder.Services.AddSingleton(PublicSite.From(settings.PublicUrl, settings.Environment));
         builder.Services.AddCatalogModule(CatalogSettings.FromEnvironment());
-        builder.Services.AddCatalogGrpc();
+        builder.Services.AddCatalogGrpc(LeadRateLimit.From(Database.Settings.Read));
     }
 
     public static void MapCatalog(WebApplication app)

@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Product, ProductCategory, ProductCondition, ProductSummary, SiteContact } from "./catalog_pb";
+import type { LeadConsent, LeadSource, Product, ProductCategory, ProductCondition, ProductSummary, SiteContact } from "./catalog_pb";
 import { file_vietstar_catalog_v1_catalog } from "./catalog_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/catalog/v1/public.proto.
  */
 export const file_vietstar_catalog_v1_public: GenFile = /*@__PURE__*/
-  fileDesc("CiB2aWV0c3Rhci9jYXRhbG9nL3YxL3B1YmxpYy5wcm90bxITdmlldHN0YXIuY2F0YWxvZy52MSLHAQocTGlzdFB1Ymxpc2hlZFByb2R1Y3RzUmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUSEgoKcGFnZV90b2tlbhgCIAEoCRI2CghjYXRlZ29yeRgDIAEoDjIkLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENhdGVnb3J5EjgKCWNvbmRpdGlvbhgEIAEoDjIlLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENvbmRpdGlvbhIOCgZzZWFyY2gYBSABKAkibwodTGlzdFB1Ymxpc2hlZFByb2R1Y3RzUmVzcG9uc2USNQoIcHJvZHVjdHMYASADKAsyIy52aWV0c3Rhci5jYXRhbG9nLnYxLlByb2R1Y3RTdW1tYXJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIqChpHZXRQdWJsaXNoZWRQcm9kdWN0UmVxdWVzdBIMCgRzbHVnGAEgASgJIkwKG0dldFB1Ymxpc2hlZFByb2R1Y3RSZXNwb25zZRItCgdwcm9kdWN0GAEgASgLMhwudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0IhcKFUdldFNpdGVDb250YWN0UmVxdWVzdCJLChZHZXRTaXRlQ29udGFjdFJlc3BvbnNlEjEKB2NvbnRhY3QYASABKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLlNpdGVDb250YWN0MvsCChRQdWJsaWNDYXRhbG9nU2VydmljZRJ+ChVMaXN0UHVibGlzaGVkUHJvZHVjdHMSMS52aWV0c3Rhci5jYXRhbG9nLnYxLkxpc3RQdWJsaXNoZWRQcm9kdWN0c1JlcXVlc3QaMi52aWV0c3Rhci5jYXRhbG9nLnYxLkxpc3RQdWJsaXNoZWRQcm9kdWN0c1Jlc3BvbnNlEngKE0dldFB1Ymxpc2hlZFByb2R1Y3QSLy52aWV0c3Rhci5jYXRhbG9nLnYxLkdldFB1Ymxpc2hlZFByb2R1Y3RSZXF1ZXN0GjAudmlldHN0YXIuY2F0YWxvZy52MS5HZXRQdWJsaXNoZWRQcm9kdWN0UmVzcG9uc2USaQoOR2V0U2l0ZUNvbnRhY3QSKi52aWV0c3Rhci5jYXRhbG9nLnYxLkdldFNpdGVDb250YWN0UmVxdWVzdBorLnZpZXRzdGFyLmNhdGFsb2cudjEuR2V0U2l0ZUNvbnRhY3RSZXNwb25zZWIGcHJvdG8z", [file_vietstar_catalog_v1_catalog]);
+  fileDesc("CiB2aWV0c3Rhci9jYXRhbG9nL3YxL3B1YmxpYy5wcm90bxITdmlldHN0YXIuY2F0YWxvZy52MSLHAQocTGlzdFB1Ymxpc2hlZFByb2R1Y3RzUmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUSEgoKcGFnZV90b2tlbhgCIAEoCRI2CghjYXRlZ29yeRgDIAEoDjIkLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENhdGVnb3J5EjgKCWNvbmRpdGlvbhgEIAEoDjIlLnZpZXRzdGFyLmNhdGFsb2cudjEuUHJvZHVjdENvbmRpdGlvbhIOCgZzZWFyY2gYBSABKAkibwodTGlzdFB1Ymxpc2hlZFByb2R1Y3RzUmVzcG9uc2USNQoIcHJvZHVjdHMYASADKAsyIy52aWV0c3Rhci5jYXRhbG9nLnYxLlByb2R1Y3RTdW1tYXJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIqChpHZXRQdWJsaXNoZWRQcm9kdWN0UmVxdWVzdBIMCgRzbHVnGAEgASgJIkwKG0dldFB1Ymxpc2hlZFByb2R1Y3RSZXNwb25zZRItCgdwcm9kdWN0GAEgASgLMhwudmlldHN0YXIuY2F0YWxvZy52MS5Qcm9kdWN0IhcKFUdldFNpdGVDb250YWN0UmVxdWVzdCJLChZHZXRTaXRlQ29udGFjdFJlc3BvbnNlEjEKB2NvbnRhY3QYASABKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLlNpdGVDb250YWN0IhcKFUdldExlYWRDb25zZW50UmVxdWVzdCJLChZHZXRMZWFkQ29uc2VudFJlc3BvbnNlEjEKB2NvbnNlbnQYASABKAsyIC52aWV0c3Rhci5jYXRhbG9nLnYxLkxlYWRDb25zZW50IqoBChFTdWJtaXRMZWFkUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBXBob25lGAIgASgJEgwKBG5vdGUYAyABKAkSLwoGc291cmNlGAQgASgOMh8udmlldHN0YXIuY2F0YWxvZy52MS5MZWFkU291cmNlEhcKD2NvbnNlbnRfdmVyc2lvbhgFIAEoCRIPCgdjb25zZW50GAYgASgIEg8KB3dlYnNpdGUYByABKAkiFAoSU3VibWl0TGVhZFJlc3BvbnNlMsUEChRQdWJsaWNDYXRhbG9nU2VydmljZRJ+ChVMaXN0UHVibGlzaGVkUHJvZHVjdHMSMS52aWV0c3Rhci5jYXRhbG9nLnYxLkxpc3RQdWJsaXNoZWRQcm9kdWN0c1JlcXVlc3QaMi52aWV0c3Rhci5jYXRhbG9nLnYxLkxpc3RQdWJsaXNoZWRQcm9kdWN0c1Jlc3BvbnNlEngKE0dldFB1Ymxpc2hlZFByb2R1Y3QSLy52aWV0c3Rhci5jYXRhbG9nLnYxLkdldFB1Ymxpc2hlZFByb2R1Y3RSZXF1ZXN0GjAudmlldHN0YXIuY2F0YWxvZy52MS5HZXRQdWJsaXNoZWRQcm9kdWN0UmVzcG9uc2USaQoOR2V0U2l0ZUNvbnRhY3QSKi52aWV0c3Rhci5jYXRhbG9nLnYxLkdldFNpdGVDb250YWN0UmVxdWVzdBorLnZpZXRzdGFyLmNhdGFsb2cudjEuR2V0U2l0ZUNvbnRhY3RSZXNwb25zZRJpCg5HZXRMZWFkQ29uc2VudBIqLnZpZXRzdGFyLmNhdGFsb2cudjEuR2V0TGVhZENvbnNlbnRSZXF1ZXN0GisudmlldHN0YXIuY2F0YWxvZy52MS5HZXRMZWFkQ29uc2VudFJlc3BvbnNlEl0KClN1Ym1pdExlYWQSJi52aWV0c3Rhci5jYXRhbG9nLnYxLlN1Ym1pdExlYWRSZXF1ZXN0GicudmlldHN0YXIuY2F0YWxvZy52MS5TdWJtaXRMZWFkUmVzcG9uc2ViBnByb3RvMw", [file_vietstar_catalog_v1_catalog]);
 
 /**
  * @generated from message vietstar.catalog.v1.ListPublishedProductsRequest
@@ -142,6 +142,108 @@ export const GetSiteContactResponseSchema: GenMessage<GetSiteContactResponse> = 
   messageDesc(file_vietstar_catalog_v1_public, 5);
 
 /**
+ * @generated from message vietstar.catalog.v1.GetLeadConsentRequest
+ */
+export type GetLeadConsentRequest = Message<"vietstar.catalog.v1.GetLeadConsentRequest"> & {
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.GetLeadConsentRequest.
+ * Use `create(GetLeadConsentRequestSchema)` to create a new message.
+ */
+export const GetLeadConsentRequestSchema: GenMessage<GetLeadConsentRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_public, 6);
+
+/**
+ * @generated from message vietstar.catalog.v1.GetLeadConsentResponse
+ */
+export type GetLeadConsentResponse = Message<"vietstar.catalog.v1.GetLeadConsentResponse"> & {
+  /**
+   * @generated from field: vietstar.catalog.v1.LeadConsent consent = 1;
+   */
+  consent?: LeadConsent | undefined;
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.GetLeadConsentResponse.
+ * Use `create(GetLeadConsentResponseSchema)` to create a new message.
+ */
+export const GetLeadConsentResponseSchema: GenMessage<GetLeadConsentResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_public, 7);
+
+/**
+ * @generated from message vietstar.catalog.v1.SubmitLeadRequest
+ */
+export type SubmitLeadRequest = Message<"vietstar.catalog.v1.SubmitLeadRequest"> & {
+  /**
+   * 1 to 100 characters.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * 8 to 15 digits, with spaces, +, (), . or - allowed.
+   *
+   * @generated from field: string phone = 2;
+   */
+  phone: string;
+
+  /**
+   * At most 1000 characters; may be empty.
+   *
+   * @generated from field: string note = 3;
+   */
+  note: string;
+
+  /**
+   * @generated from field: vietstar.catalog.v1.LeadSource source = 4;
+   */
+  source: LeadSource;
+
+  /**
+   * The version of the consent wording the visitor agreed to.
+   *
+   * @generated from field: string consent_version = 5;
+   */
+  consentVersion: string;
+
+  /**
+   * Must be true.
+   *
+   * @generated from field: bool consent = 6;
+   */
+  consent: boolean;
+
+  /**
+   * The form's hidden field. People leave it empty.
+   *
+   * @generated from field: string website = 7;
+   */
+  website: string;
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.SubmitLeadRequest.
+ * Use `create(SubmitLeadRequestSchema)` to create a new message.
+ */
+export const SubmitLeadRequestSchema: GenMessage<SubmitLeadRequest> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_public, 8);
+
+/**
+ * @generated from message vietstar.catalog.v1.SubmitLeadResponse
+ */
+export type SubmitLeadResponse = Message<"vietstar.catalog.v1.SubmitLeadResponse"> & {
+};
+
+/**
+ * Describes the message vietstar.catalog.v1.SubmitLeadResponse.
+ * Use `create(SubmitLeadResponseSchema)` to create a new message.
+ */
+export const SubmitLeadResponseSchema: GenMessage<SubmitLeadResponse> = /*@__PURE__*/
+  messageDesc(file_vietstar_catalog_v1_public, 9);
+
+/**
  * The public website. No session is required and only published products
  * are visible.
  *
@@ -171,6 +273,26 @@ export const PublicCatalogService: GenService<{
     methodKind: "unary";
     input: typeof GetSiteContactRequestSchema;
     output: typeof GetSiteContactResponseSchema;
+  },
+  /**
+   * @generated from rpc vietstar.catalog.v1.PublicCatalogService.GetLeadConsent
+   */
+  getLeadConsent: {
+    methodKind: "unary";
+    input: typeof GetLeadConsentRequestSchema;
+    output: typeof GetLeadConsentResponseSchema;
+  },
+  /**
+   * A visitor asks to be contacted. The answer is the same whether the number
+   * is new, was just sent, or the request was discarded; RESOURCE_EXHAUSTED when
+   * too many requests arrive, FAILED_PRECONDITION when the consent wording changed.
+   *
+   * @generated from rpc vietstar.catalog.v1.PublicCatalogService.SubmitLead
+   */
+  submitLead: {
+    methodKind: "unary";
+    input: typeof SubmitLeadRequestSchema;
+    output: typeof SubmitLeadResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_vietstar_catalog_v1_public, 0);
