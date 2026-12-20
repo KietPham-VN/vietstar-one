@@ -6,6 +6,7 @@ import { connectCode } from '../../core/errors'
 import { IdempotencyKey } from '../../core/forms/idempotency'
 import { injectQuery } from '../../core/query/query'
 import type { PermissionCode } from '../../core/identity/permissions'
+import { STAFF_ROUTES } from '../../core/routing/staff-routes'
 import { WorkingBranch } from '../../core/operations/working-branch'
 import { CurrentUser } from '../../core/session/current-user'
 
@@ -15,6 +16,16 @@ const UNREACHABLE = new Set([Code.Unavailable, Code.DeadlineExceeded, Code.Unkno
 export function isUnreachable(error: unknown): boolean {
   const code = connectCode(error)
   return code !== undefined && UNREACHABLE.has(code)
+}
+
+/** The POS pages a user switches between, by their staff route. */
+export const POS_MODES = { sell: 'pos/:branch', prepare: 'pos/:branch/preparation', history: 'pos/:branch/orders' } as const
+export type PosMode = keyof typeof POS_MODES
+
+/** The `date` and `payment` parameters of the order history. */
+export interface HistoryFilters {
+  readonly date?: string
+  readonly payment?: string
 }
 
 /**
@@ -72,6 +83,9 @@ export class PosSession {
    */
   readonly pendingCash = signal<{ orderId: string; receivedVnd: bigint } | undefined>(undefined)
 
+  /** The filters the order history last showed at each branch (by code), so the way back to it keeps them. */
+  readonly historyFilters = signal<Readonly<Record<string, HistoryFilters>>>({})
+
   /** The last call failed without reaching the server; cleared by the next answer. */
   readonly unreachable = signal(false)
   /** The banner's "Thử lại" reloads the branch and the shift; the banner stays until they answer. */
@@ -119,6 +133,18 @@ export class PosSession {
         this.rechecking.set(false)
       })
     })
+  }
+
+  /**
+   * Whether the user may open a POS page: its own permission at the branch (anywhere while no branch is known), and
+   * the lookups its route needs, as the route guard checks them. A link is offered only where it opens.
+   */
+  mayOpen(mode: PosMode, branchId?: string): boolean {
+    const route = STAFF_ROUTES.find((candidate) => candidate.path === POS_MODES[mode])
+    const own = route?.permission
+    if (!route || !own) return false
+    const held = branchId === undefined ? this.currentUser.can(own) : this.currentUser.canAt(own, branchId)
+    return held && (route.needs ?? []).every((code) => this.currentUser.can(code))
   }
 
   /** Reloads the branch and the shift; the banner clears only when the server answers. */

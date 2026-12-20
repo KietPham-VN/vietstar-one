@@ -392,11 +392,17 @@ test('operations screens follow the permissions of the signed-in user', async ({
   await page.getByRole('button', { name: 'Gán vai trò' }).click()
   await expect(page.getByText('Đã gán vai trò.')).toBeVisible()
 
-  // Reading orders shows the POS entry; selling and preparing still need their own permissions.
+  // Reading orders shows the POS entry and leads to the order history: offered at each branch, or opened at once when
+  // there is one branch only. Selling and preparing still need their own permissions.
   await userPage.goto('/dashboard')
   await expect(userPage.getByRole('link', { name: 'Bán hàng & pha chế' }).first()).toBeVisible()
   await userPage.goto('/pos')
-  await expect(userPage.getByText('Không có chi nhánh để bán hàng hoặc pha chế')).toBeVisible()
+  const historyLinks = userPage.getByRole('link', { name: /^Lịch sử đơn tại / })
+  await expect(historyLinks.or(userPage.getByRole('button', { name: 'Làm mới' })).first()).toBeVisible()
+  await expect(userPage.getByRole('link', { name: /^(Bán hàng|Pha chế) tại / })).toHaveCount(0)
+  await userPage.goto(`/pos/${CODE}/orders`)
+  await expect(userPage.getByRole('button', { name: 'Làm mới' })).toBeVisible()
+  await expect(userPage.getByRole('navigation', { name: 'Chế độ quầy' })).toHaveCount(0)
   await userPage.goto(`/pos/${CODE}`)
   await expect(userPage.getByTestId('permission-denied')).toBeVisible()
   await userPage.goto('/operations/branches/new')

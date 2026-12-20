@@ -1,16 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
-import { P } from '../../core/identity/permissions'
 import { WorkingBranch } from '../../core/operations/working-branch'
-import { CurrentUser } from '../../core/session/current-user'
 import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
 
 /**
- * Choosing the branch and the mode: selling (`/pos/:branch`) or preparation (`/pos/:branch/preparation`), each shown
- * at the branches where the user holds its permission (ADR 0014). With one branch and one mode there is nothing to
- * choose, so it goes straight there. The working branch is listed first.
+ * Choosing the branch and the mode: selling (`/pos/:branch`), preparation (`/pos/:branch/preparation`) or the order
+ * history (`/pos/:branch/orders`), each shown at the branches where the user may open it (ADR 0014). With one branch
+ * and one mode there is nothing to choose, so it goes straight there. The working branch is listed first.
  */
 @Component({
   selector: 'vs-pos-home-page',
@@ -23,8 +21,8 @@ import { PosSession } from './pos-session'
         <ng-template>
           @if (places().length === 0) {
             <vs-empty-state
-              title="Không có chi nhánh để bán hàng hoặc pha chế"
-              description="Bạn chưa có quyền bán hàng hoặc pha chế tại chi nhánh nào đang hoạt động. Liên hệ quản trị viên để được phân quyền."
+              title="Không có chi nhánh để bán hàng, pha chế hoặc xem đơn"
+              description="Bạn chưa có quyền bán hàng, pha chế hoặc xem đơn tại chi nhánh nào đang hoạt động. Liên hệ quản trị viên để được phân quyền."
             />
           }
           <ul class="grid gap-pos-gap sm:grid-cols-2">
@@ -52,6 +50,14 @@ import { PosSession } from './pos-session'
                       >Pha chế</a
                     >
                   }
+                  @if (place.history) {
+                    <a
+                      class="vs-button vs-button-secondary flex-1"
+                      [routerLink]="['/pos', branch.code, 'orders']"
+                      [attr.aria-label]="'Lịch sử đơn tại ' + branch.name"
+                      >Lịch sử đơn</a
+                    >
+                  }
                 </div>
               </li>
             }
@@ -63,19 +69,19 @@ import { PosSession } from './pos-session'
 })
 export class PosHomePage {
   private readonly router = inject(Router)
-  private readonly currentUser = inject(CurrentUser)
   protected readonly session = inject(PosSession)
   private readonly working = inject(WorkingBranch)
-  /** The active branches where the user may sell or prepare, the working branch first. */
+  /** The active branches where the user may sell, prepare or read the orders, the working branch first. */
   protected readonly places = computed(() =>
     this.session
       .branches()
       .map((branch) => ({
         branch,
-        sell: this.currentUser.canAt(P.ordersCreate, branch.id),
-        prepare: this.currentUser.canAt(P.ordersPrepare, branch.id),
+        sell: this.session.mayOpen('sell', branch.id),
+        prepare: this.session.mayOpen('prepare', branch.id),
+        history: this.session.mayOpen('history', branch.id),
       }))
-      .filter((place) => place.sell || place.prepare)
+      .filter((place) => place.sell || place.prepare || place.history)
       .toSorted((a, b) => Number(b.branch.id === this.working.id()) - Number(a.branch.id === this.working.id())),
   )
 
@@ -84,9 +90,11 @@ export class PosHomePage {
     effect(() => {
       const places = this.places()
       const only = places[0]
-      if (this.session.branchesQuery.isPending() || places.length !== 1 || !only || only.sell === only.prepare) return
-      const code = only.branch.code
-      untracked(() => void this.router.navigate(only.sell ? ['/pos', code] : ['/pos', code, 'preparation'], { replaceUrl: true }))
+      if (this.session.branchesQuery.isPending() || places.length !== 1 || !only) return
+      const modes = [only.sell && [], only.prepare && ['preparation'], only.history && ['orders']].filter((mode) => mode !== false)
+      const [mode] = modes
+      if (modes.length !== 1 || !mode) return
+      untracked(() => void this.router.navigate(['/pos', only.branch.code, ...mode], { replaceUrl: true }))
     })
   }
 }

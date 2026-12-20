@@ -193,7 +193,7 @@ describe('staff route guards', () => {
     fail = false
     await click(app, retry)
     await findBy(app, () => {
-      expect(hasText(app.root, 'Không có chi nhánh để bán hàng hoặc pha chế')).toBe(true)
+      expect(hasText(app.root, 'Không có chi nhánh để bán hàng, pha chế hoặc xem đơn')).toBe(true)
     })
     expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
   })

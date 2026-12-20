@@ -7,7 +7,6 @@ import { P } from '../../core/identity/permissions'
 import { orderNumber } from '../../core/operations/status'
 import { businessDate, formatBusinessDate, formatVnd } from '../../core/operations/values'
 import { injectCursorPages } from '../../core/query/query'
-import { CurrentUser } from '../../core/session/current-user'
 import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
@@ -16,7 +15,16 @@ import { PaymentTag, PreparationTag } from './pos-tags'
 const PAGE_SIZE = 25
 const DEFAULT_TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** `2026-02-28`, but not `2026-02-31`: a day that exists, which is what the server accepts. */
+export function isCalendarDate(value: string): boolean {
+  const match = DATE_PATTERN.exec(value)
+  if (!match) return false
+  const [year, month, day] = match.slice(1).map(Number)
+  const date = new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() + 1 === month && date.getUTCDate() === day
+}
 /** The `date` parameter that lists every day. */
 const ALL_DAYS = 'all'
 
@@ -45,124 +53,127 @@ export function linesSummary(order: Order): string {
   host: { class: 'flex min-h-0 flex-1 flex-col gap-pos-gap p-4' },
   template: `
     <h1 class="sr-only">Lịch sử đơn</h1>
-    @if (unavailable()) {
-      <div class="mx-auto max-w-lg space-y-4 p-8">
-        <vs-empty-state
-          title="Không xem được đơn hàng tại chi nhánh này"
-          description="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền xem đơn hàng tại đó."
-        />
-        <a class="vs-button vs-button-secondary" routerLink="/pos">Chọn chi nhánh khác</a>
-      </div>
-    } @else {
-      <div class="flex flex-wrap items-center gap-pos-gap">
-        <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Lọc theo thanh toán">
-          @for (f of filters; track f.status) {
-            <button
-              type="button"
-              class="vs-button border"
-              [class]="pressedClass(paymentStatus() === f.status)"
-              [attr.aria-pressed]="paymentStatus() === f.status"
-              (click)="go({ payment: f.param })"
-            >
-              {{ f.label }}
-            </button>
-          }
-        </div>
-        <div class="flex flex-wrap items-center gap-pos-gap">
-          <label for="history-date" class="text-label-lg">Ngày</label>
-          <input
-            id="history-date"
-            type="date"
-            class="h-control rounded-sm border border-border-strong bg-surface px-3 disabled:opacity-45"
-            [value]="day()"
-            [max]="today()"
-            [disabled]="allDays()"
-            (change)="pickDay($event)"
-          />
-          <button
-            type="button"
-            class="vs-button border"
-            [class]="pressedClass(allDays())"
-            [attr.aria-pressed]="allDays()"
-            (click)="go({ date: allDays() ? undefined : allParam })"
-          >
-            Mọi ngày
-          </button>
-        </div>
-        <button type="button" class="vs-button vs-button-secondary ml-auto" (click)="pages.refetch()">Làm mới</button>
-      </div>
-      <vs-query-state class="flex min-h-0 flex-1 flex-col gap-pos-gap" [query]="pages">
-        <ng-template>
-          @if (rows().length === 0) {
-            <vs-empty-state title="Không có đơn nào" [description]="emptyText()">
-              @if (filtered()) {
-                <button type="button" class="vs-button vs-button-secondary" (click)="go({ date: allParam, payment: undefined })">
-                  Xem tất cả đơn
+    <vs-query-state class="flex min-h-0 flex-1 flex-col gap-pos-gap" [query]="session.branchesQuery">
+      <ng-template>
+        @if (!session.branch()) {
+          <div class="mx-auto max-w-lg space-y-4 p-8">
+            <vs-empty-state
+              title="Không xem được đơn hàng tại chi nhánh này"
+              description="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền xem đơn hàng tại đó."
+            />
+            <a class="vs-button vs-button-secondary" routerLink="/pos">Chọn chi nhánh khác</a>
+          </div>
+        } @else {
+          <div class="flex flex-wrap items-center gap-pos-gap">
+            <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Lọc theo thanh toán">
+              @for (f of filters; track f.status) {
+                <button
+                  type="button"
+                  class="vs-button border"
+                  [class]="pressedClass(paymentStatus() === f.status)"
+                  [attr.aria-pressed]="paymentStatus() === f.status"
+                  (click)="go({ payment: f.param })"
+                >
+                  {{ f.label }}
                 </button>
               }
-            </vs-empty-state>
-          } @else {
-            <ul class="min-h-0 divide-y divide-border overflow-y-auto rounded-md border border-border bg-surface" aria-label="Đơn hàng">
-              @for (order of rows(); track order.id) {
-                <li class="flex items-center gap-4 px-4 py-3" [attr.aria-label]="'Vé ' + order.ticket + ', ' + code(order)">
-                  <div class="w-32 shrink-0">
-                    <p class="text-headline-sm">Vé {{ order.ticket }}</p>
-                    <code class="block font-mono text-label-sm break-all text-muted">{{ code(order) }}</code>
-                  </div>
-                  <div class="min-w-0 flex-1 space-y-1">
-                    <p>{{ summary(order) || 'Chưa có món nào' }}</p>
-                    <p class="text-body-sm text-muted tabular-nums">{{ when(order) }}</p>
-                    <div class="flex flex-wrap gap-2 pt-1">
-                      <vs-payment-tag [status]="order.paymentStatus" />
-                      <vs-preparation-tag [status]="order.fulfillmentStatus" />
-                    </div>
-                  </div>
-                  <span class="shrink-0 text-right text-headline-sm tabular-nums">{{ vnd(order.totalVnd) }} đ</span>
-                  @if (canSell()) {
-                    <a
-                      class="vs-button vs-button-secondary shrink-0"
-                      [routerLink]="['/pos', branch()]"
-                      [queryParams]="{ order: order.id }"
-                      [attr.aria-label]="'Mở đơn vé ' + order.ticket + ', ' + code(order)"
-                      >Mở đơn</a
-                    >
+            </div>
+            <div class="flex flex-wrap items-center gap-pos-gap">
+              <label for="history-date" class="text-label-lg">Ngày</label>
+              <input
+                id="history-date"
+                type="date"
+                class="h-control rounded-sm border border-border-strong bg-surface px-3 disabled:opacity-45"
+                [value]="day()"
+                [max]="today()"
+                [disabled]="allDays()"
+                (change)="pickDay($event)"
+              />
+              <button
+                type="button"
+                class="vs-button border"
+                [class]="pressedClass(allDays())"
+                [attr.aria-pressed]="allDays()"
+                (click)="go({ date: allDays() ? undefined : allParam })"
+              >
+                Mọi ngày
+              </button>
+            </div>
+            <button type="button" class="vs-button vs-button-secondary ml-auto" (click)="pages.refetch()">Làm mới</button>
+          </div>
+          <vs-query-state class="flex min-h-0 flex-1 flex-col gap-pos-gap" [query]="pages">
+            <ng-template>
+              @if (rows().length === 0) {
+                <vs-empty-state title="Không có đơn nào" [description]="emptyText()">
+                  @if (filtered()) {
+                    <button type="button" class="vs-button vs-button-secondary" (click)="go({ date: allParam, payment: undefined })">
+                      Xem tất cả đơn
+                    </button>
                   }
-                </li>
+                </vs-empty-state>
+              } @else {
+                <ul class="min-h-0 divide-y divide-border overflow-y-auto rounded-md border border-border bg-surface" aria-label="Đơn hàng">
+                  @for (order of rows(); track order.id) {
+                    <li class="flex items-center gap-4 px-4 py-3" [attr.aria-label]="'Vé ' + order.ticket + ', ' + code(order)">
+                      <div class="w-32 shrink-0">
+                        <p class="text-headline-sm">Vé {{ order.ticket }}</p>
+                        <code class="block font-mono text-label-sm break-all text-muted">{{ code(order) }}</code>
+                      </div>
+                      <div class="min-w-0 flex-1 space-y-1">
+                        <p>{{ summary(order) || 'Chưa có món nào' }}</p>
+                        <p class="text-body-sm text-muted tabular-nums">{{ when(order) }}</p>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                          <vs-payment-tag [status]="order.paymentStatus" />
+                          <vs-preparation-tag [status]="order.fulfillmentStatus" />
+                        </div>
+                      </div>
+                      <span class="shrink-0 text-right text-headline-sm tabular-nums">{{ vnd(order.totalVnd) }} đ</span>
+                      @if (canSell()) {
+                        <a
+                          class="vs-button vs-button-secondary shrink-0"
+                          [routerLink]="['/pos', branch()]"
+                          [queryParams]="{ order: order.id }"
+                          [attr.aria-label]="'Mở đơn vé ' + order.ticket + ', ' + code(order)"
+                          >Mở đơn</a
+                        >
+                      }
+                    </li>
+                  }
+                </ul>
               }
-            </ul>
-          }
-          @if (pages.hasPrevious() || pages.hasNext()) {
-            <nav class="flex flex-wrap items-center justify-end gap-pos-gap" aria-label="Phân trang">
-              @if (pages.nextError() !== undefined) {
-                <p role="alert" class="mr-auto text-on-error-container">Không tải được trang tiếp theo: {{ nextErrorText() }}</p>
+              @if (pages.hasPrevious() || pages.hasNext()) {
+                <nav class="flex flex-wrap items-center justify-end gap-pos-gap" aria-label="Phân trang">
+                  @if (pages.nextError() !== undefined) {
+                    <p role="alert" class="mr-auto text-on-error-container">Không tải được trang tiếp theo: {{ nextErrorText() }}</p>
+                  }
+                  <span class="text-body-sm text-muted tabular-nums" aria-live="polite">Trang {{ pages.pageIndex() + 1 }}</span>
+                  <button
+                    type="button"
+                    class="vs-button vs-button-secondary"
+                    [disabled]="!pages.hasPrevious() || pages.busy()"
+                    (click)="pages.previous()"
+                  >
+                    <svg lucideChevronLeft aria-hidden="true"></svg>Trước
+                  </button>
+                  <button
+                    type="button"
+                    class="vs-button vs-button-secondary"
+                    [disabled]="!pages.hasNext() || pages.busy()"
+                    [attr.aria-busy]="pages.busy()"
+                    (click)="pages.next()"
+                  >
+                    Sau<svg lucideChevronRight aria-hidden="true"></svg>
+                  </button>
+                </nav>
               }
-              <span class="text-body-sm text-muted tabular-nums" aria-live="polite">Trang {{ pages.pageIndex() + 1 }}</span>
-              <button
-                type="button"
-                class="vs-button vs-button-secondary"
-                [disabled]="!pages.hasPrevious() || pages.busy()"
-                (click)="pages.previous()"
-              >
-                <svg lucideChevronLeft aria-hidden="true"></svg>Trước
-              </button>
-              <button
-                type="button"
-                class="vs-button vs-button-secondary"
-                [disabled]="!pages.hasNext() || pages.busy()"
-                [attr.aria-busy]="pages.busy()"
-                (click)="pages.next()"
-              >
-                Sau<svg lucideChevronRight aria-hidden="true"></svg>
-              </button>
-            </nav>
-          }
-        </ng-template>
-      </vs-query-state>
-    }
+            </ng-template>
+          </vs-query-state>
+        }
+      </ng-template>
+    </vs-query-state>
   `,
 })
 export class OrderHistoryPage {
-  private readonly currentUser = inject(CurrentUser)
   private readonly router = inject(Router)
   protected readonly session = inject(PosSession)
   /** The route's branch code. */
@@ -171,12 +182,10 @@ export class OrderHistoryPage {
   readonly date = input<string>()
   /** The `payment` query parameter: `unpaid`, `paid`, or every order when absent. */
   readonly payment = input<string>()
-  /** The branch list answered and the address names no branch whose orders the user may read. */
-  protected readonly unavailable = computed(() => this.session.branchesQuery.data() !== undefined && !this.session.branch())
-  /** Opening an order at the counter needs the selling permission at the branch. */
+  /** Opening an order at the counter needs everything the selling page does, at the branch. */
   protected readonly canSell = computed(() => {
     const branch = this.session.branch()
-    return !!branch && this.currentUser.canAt(P.ordersCreate, branch.id)
+    return !!branch && this.session.mayOpen('sell', branch.id)
   })
 
   protected readonly filters = HISTORY_FILTERS
@@ -193,13 +202,15 @@ export class OrderHistoryPage {
   /** The day in the address; today without one. */
   protected readonly day = computed(() => {
     const date = this.date()
-    return date && DATE_PATTERN.test(date) ? date : this.today()
+    return date && isCalendarDate(date) ? date : this.today()
   })
   /** Something other than every order of every day is listed. */
   protected readonly filtered = computed(() => !this.allDays() || this.paymentStatus() !== PaymentStatus.UNSPECIFIED)
 
+  /** Nothing is asked until the branch is known: the list of branches may still load, or have failed. */
   protected readonly pages = injectCursorPages(() => {
-    const branchId = this.session.branch()?.id ?? ''
+    const branchId = this.session.branch()?.id
+    if (!branchId) return null
     const businessDate = this.allDays() ? '' : this.day()
     const paymentStatus = this.paymentStatus()
     return {
@@ -226,7 +237,17 @@ export class OrderHistoryPage {
       this.session.permission.set(P.ordersRead)
     })
     effect(() => {
-      const error = this.pages.error()
+      const code = this.session.branch()?.code
+      const filters = { date: this.date(), payment: this.payment() }
+      if (code) {
+        untracked(() => {
+          this.session.historyFilters.update((saved) => ({ ...saved, [code]: filters }))
+        })
+      }
+    })
+    effect(() => {
+      // A further page that fails leaves the first page's query untouched, so both are read.
+      const error = this.pages.error() ?? this.pages.nextError()
       const answered = this.pages.page() !== undefined
       if (error !== undefined || answered) {
         untracked(() => {
