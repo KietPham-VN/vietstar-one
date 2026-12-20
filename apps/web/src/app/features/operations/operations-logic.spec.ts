@@ -2,7 +2,9 @@ import { create } from '@bufbuild/protobuf'
 import { DailyFiguresSchema } from '@vietstar/api-client/operations/reports'
 import { describe, expect, it } from 'vitest'
 import { compareCodeUnits } from '../../core/format/text'
+import { flowBars } from './figures/figure-flow'
 import { figureRows } from './figures/figure-table'
+import { figureTabs } from './figures/figures-page'
 import { menuItemErrors } from './menu/menu-item-create-page'
 import { periodBounds } from './stock/stock-movements'
 
@@ -40,5 +42,33 @@ describe('figure rows', () => {
     })
     expect(figureRows(figures, 'collections', 'Q1')).toMatchObject([{ order: 'Q1-0007', text: 'Tiền mặt', amount: 58_000n }])
     expect(figureRows(figures, 'served', 'Q1')[0]?.text).toMatch(/^2 × Cà phê sữa đá · M/)
+  })
+})
+
+describe('figures layout', () => {
+  it("draws the day's totals on one scale from zero, the largest at full length", () => {
+    const figures = create(DailyFiguresSchema, { bookedValueVnd: 87_000n, grossSalesVnd: 58_000n, cashCollectionsVnd: 0n })
+    expect(flowBars(figures).map((bar) => [bar.key, bar.amount, bar.percent])).toEqual([
+      ['booked', 87_000n, 100],
+      ['served', 58_000n, 66.6],
+      ['collected', 0n, 0],
+    ])
+    expect(flowBars(create(DailyFiguresSchema, {})).every((bar) => bar.percent === 0)).toBe(true)
+  })
+
+  it('offers the drawer tab only while a shift is open, each tab with its count', () => {
+    const closed = create(DailyFiguresSchema, { collections: [{ paymentId: 'p', orderNumber: 7n, method: 'cash', amountVnd: 58_000n }] })
+    expect(figureTabs(closed).map((tab) => `${tab.title} (${tab.count})`)).toEqual([
+      'Đơn đã tạo (0)',
+      'Món đã giao (0)',
+      'Tiền thu (1)',
+      'Đã thu, chưa giao (0)',
+      'Đã giao, chưa thu (0)',
+    ])
+    const open = create(DailyFiguresSchema, {
+      expectedDrawerCashVnd: 500_000n,
+      drawerEntries: [{ entryId: 'e', type: 'opening', amountVnd: 500_000n }],
+    })
+    expect(figureTabs(open).at(-1)).toMatchObject({ kind: 'drawer', count: 1 })
   })
 })

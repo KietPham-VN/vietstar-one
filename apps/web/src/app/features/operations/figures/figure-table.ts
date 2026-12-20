@@ -63,17 +63,23 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
   }
 }
 
-/** A total's transactions, folded under a native disclosure (keyboard-operable without script). */
+/** A total's transactions as a table; the page shows one at a time, in tabs named after the total. */
 @Component({
   selector: 'vs-figure-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NzTableModule, DateTime],
-  host: { class: 'block border-t border-border' },
+  host: { class: 'block' },
   template: `
-    <details [attr.data-figure-lines]="kind()">
-      <summary class="cursor-pointer px-4 py-3 text-label-lg text-foreground">{{ label() }} ({{ rows().length }})</summary>
+    <div [attr.data-figure-lines]="kind()">
       @if (rows().length > 0) {
-        <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="small">
+        <nz-table
+          #table
+          [nzData]="rows()"
+          [nzFrontPagination]="false"
+          [nzShowPagination]="false"
+          [nzScroll]="{ x: '520px' }"
+          nzSize="small"
+        >
           <caption class="sr-only">
             {{ label() }}
           </caption>
@@ -101,9 +107,9 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
           </tbody>
         </nz-table>
       } @else {
-        <p class="px-4 pb-3 text-body-sm text-muted">Không có giao dịch.</p>
+        <p class="m-0 px-4 py-6 text-center text-body-md text-muted">Không có giao dịch.</p>
       }
-    </details>
+    </div>
   `,
 })
 export class FigureTable {
