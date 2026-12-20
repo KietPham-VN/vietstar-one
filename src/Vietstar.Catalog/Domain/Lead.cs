@@ -108,12 +108,14 @@ public static class LeadCodes
 }
 
 /// <summary>
-/// How long leads are kept and how the public form is limited. Retention is a business policy (183 days by default),
-/// applied when a lead is submitted: changing it affects new leads only. Every value may be set from the environment.
+/// How long leads are kept and how the public form is limited. Retention is a business policy: 180 days by default,
+/// within the "at most six months" that consent 2026-12-v1 promises, since six calendar months are never shorter than
+/// 181 days. It is applied when a lead is submitted: changing it affects new leads only. Every value may be set from
+/// the environment.
 /// </summary>
 public sealed record LeadPolicy(TimeSpan Retention, int HourlyQuota, TimeSpan ResubmissionWindow)
 {
-    public static readonly LeadPolicy Default = new(TimeSpan.FromDays(183), 100, TimeSpan.FromMinutes(10));
+    public static readonly LeadPolicy Default = new(TimeSpan.FromDays(180), 100, TimeSpan.FromMinutes(10));
 
     public static LeadPolicy From(Func<string, string?> read)
     {

@@ -104,8 +104,16 @@ public sealed class DomainTests
     [InlineData("0084 90 123 4567", "0901234567")]
     [InlineData("+1 415 555 0100", "14155550100")]
     [InlineData("84901234567", "84901234567")]
+    [InlineData("+84 (0) 90 123 4567", "0901234567")]
+    [InlineData("0084 (0)90 123 4567", "0901234567")]
     public void visitor_numbers_are_stored_as_digits_in_national_form(string typed, string stored) =>
         Assert.Equal(stored, PhoneNumbers.Digits(typed));
+
+    [Theory]
+    [InlineData("0084 1234")]
+    [InlineData("0084 123 45")]
+    public void a_number_too_short_once_its_prefix_is_dropped_is_invalid(string typed) =>
+        Assert.Equal(ErrorCode.InvalidInput, Assert.Throws<VietstarException>(() => PhoneNumbers.Digits(typed)).Code);
 
     [Fact]
     public void lead_fields_are_trimmed_bounded_and_need_a_number()

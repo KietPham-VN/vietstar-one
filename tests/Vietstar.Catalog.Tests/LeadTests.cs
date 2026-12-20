@@ -31,7 +31,7 @@ public sealed class LeadTests
         Assert.Equal((LeadSource.HomePage, ZaloStatus.Unchecked, 1L), (lead.Source, lead.Zalo, lead.Version));
         Assert.Null(lead.ZaloCheckedAt);
         Assert.Null(lead.ContactedAt);
-        Assert.Equal(TimeSpan.FromDays(183), lead.ExpiresAt - lead.CreatedAt);
+        Assert.Equal(TimeSpan.FromDays(180), lead.ExpiresAt - lead.CreatedAt);
         Assert.Equal(1, await h.CountAsync(
             "SELECT count(*) FROM catalog_leads WHERE id = $1 AND consent_version = '2026-12-v1' AND consented_at = created_at", lead.Id));
         // The audit record names the lead, with no actor: the visitor is anonymous.

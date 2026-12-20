@@ -29,15 +29,27 @@ internal static class PhoneNumbers
             throw CatalogText.Invalid();
         }
         var digits = new string(phone.Where(static c => c is >= '0' and <= '9').ToArray());
+        var international = phone[0] == '+';
         if (digits.StartsWith("0084", StringComparison.Ordinal))
         {
             digits = digits[2..];
+            international = true;
         }
-        else if (phone[0] != '+')
+        if (international && digits.StartsWith("84", StringComparison.Ordinal))
         {
-            return digits;
+            // The optional trunk zero (+84 (0) 90…) is not part of the national significant number, which has 9
+            // (mobile) or 10 (fixed line) digits.
+            var national = digits[2..];
+            if (national.StartsWith('0', StringComparison.Ordinal))
+            {
+                national = national[1..];
+            }
+            if (national.Length is 9 or 10)
+            {
+                digits = "0" + national;
+            }
         }
-        // A Vietnamese national significant number has 9 (mobile) or 10 (fixed line) digits.
-        return digits.StartsWith("84", StringComparison.Ordinal) && digits.Length is 11 or 12 ? "0" + digits[2..] : digits;
+        // Dropping 00 can leave fewer digits than the database accepts (0084 1234).
+        return digits.Length is >= 8 and <= 15 ? digits : throw CatalogText.Invalid();
     }
 }
