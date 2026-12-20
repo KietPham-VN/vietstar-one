@@ -174,7 +174,7 @@ sign-in link moves into that panel too, so the bar holds only the logo and the m
   machine and grinder, above a plain list of what Vietstar sells. It includes
   the six existing category links, four photograph cards for the product lines
   (machines and grinders, barista accessories, cleaning tools, Vita coffee), two
-  published-product shelves, the takeaway coffee cart, factual shopping guidance
+  published-product shelves, the takeaway coffee cart, factual shopping guidance, the lead form
   and a contact CTA on the brand surface. A shelf with no published product is
   left out rather than shown as an empty box (loading and error states still show). A product line without a catalog
   category links to the contact page instead of an invented category.
@@ -203,6 +203,10 @@ sign-in link moves into that panel too, so the bar holds only the logo and the m
   on `surface-subtle`, category and condition, brand and model, the price in
   VND or "Liên hệ báo giá" when none is set, plain-text description and the
   specification table. The staff preview renders the same component.
+- The contact page and the home page carry the lead form (`features/site/lead-form.ts`, ADR 0015): name, phone,
+  an optional note and the consent wording the server serves, rendered with the page; native controls, inline errors
+  and a `role="status"` confirmation. Staff work through the requests at **Khách để lại số** (`/admin/leads`),
+  which opens each number in Zalo in a new tab and records the result.
 - Contact details appear only when entered under **Thông tin liên hệ**; an
   empty field is hidden rather than filled with a placeholder.
 - Call and Zalo actions (`features/site/catalog-ui.ts`) appear

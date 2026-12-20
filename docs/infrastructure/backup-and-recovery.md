@@ -141,6 +141,29 @@ The seal and open tasks never delete a plaintext backup. After a sealed copy has
 
 The identity, the secrets file and the Terraform state are needed for a full recovery. Store them separately from the sealed sets, under the same access control. Deleting a backup is an owner decision. The tasks never do it.
 
+## Website leads in backups
+
+Database backups contain the numbers visitors leave on the website (`catalog_leads`, ADR 0015). Two consequences:
+
+- A lead that expired or was erased stays in every backup taken before that, until the backup itself is deleted under
+  the retention above: up to about three months after the last monthly set that contains it.
+- After a restore, expired leads are hidden at once (every staff request checks `expires_at`) and deleted by the
+  worker's first housekeeping pass. Leads that staff **erased** after the restored backup was taken come back, and must
+  be erased again.
+
+To re-apply erasures after a restore (step 4 of the recovery procedure), list the erased leads in the pre-restore dump
+the restore task printed. The audit records hold only ids and reason codes. Restore that dump into a disposable
+database with `task db:restore:verify -- -Path <pre-restore dump> -Keep` (its comparison with the restored live
+database reports differences, as expected; the task keeps the database and prints its name), then run against it:
+
+```sql
+SELECT resource_id, reason_code, occurred_at FROM audit_records
+WHERE action = 'catalog.lead.erased' ORDER BY occurred_at;
+```
+
+Erase each listed lead that exists again in the restored database from **Khách để lại số** (or ask an administrator
+to). Drop the disposable database afterwards.
+
 ## Garage metadata snapshots
 
 `garage meta snapshot` (used by `infra:garage:backup`) and Garage's optional `metadata_auto_snapshot_interval` both write to `snapshots/<timestamp>/` in the metadata volume, or to `metadata_snapshots_dir` when that is set.
