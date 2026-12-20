@@ -122,7 +122,7 @@ export class ScopeField {
   template: `
     <nz-tag>{{ label() }}</nz-tag>
     @if (target()) {
-      <code class="font-mono text-mono-sm text-muted">{{ target() }}</code>
+      <span class="text-body-sm text-muted">{{ target() }}</span>
     }
   `,
 })
@@ -139,7 +139,10 @@ export class ScopeLabel {
   protected readonly target = computed(() => {
     const scope = this.scope()
     const branch = scope?.kind === ScopeKind.BRANCH ? this.branches.data()?.branches.find((b) => b.id === scope.resourceId) : undefined
-    return branch ? `${branch.code} · ${branch.name}` : [scope?.resourceType, scope?.resourceId].filter(Boolean).join(':')
+    if (branch) return `${branch.code} · ${branch.name}`
+    // A scope whose target cannot be named (a branch the user may not list, a warehouse or resource scope) says so,
+    // never its identifier.
+    return scope?.resourceId ? 'Không xem được tên' : ''
   })
 }
 

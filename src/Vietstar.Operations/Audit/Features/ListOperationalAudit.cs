@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Text.Json;
 using FluentValidation;
 using Mediator;
 using NpgsqlTypes;
@@ -13,16 +14,17 @@ namespace Vietstar.Operations.Audit.Features;
 /// The operational audit trail (ADR 0015, point 7; US-POS-068): records of <c>operations.*</c> resources, newest first,
 /// keyset-paged, filtered by branch, action and business dates. A holder of <c>operations.audit.read</c> at Global reads
 /// every record, including those without a branch; a holder at branches reads the records of those branches only, and a
-/// branch filter outside them is refused (AC-US-POS-005-05, 068-08).
+/// branch filter outside them is refused (AC-US-POS-005-05, 068-08). The page names what its identifiers point to, read
+/// when the trail is listed: the trail itself stores identifiers only.
 /// </summary>
 public sealed record ListOperationalAudit(
     Guid? BranchId = null, string? Action = null, DateOnly? From = null, DateOnly? To = null, int PageSize = 0, string PageToken = "")
-    : IAppQuery<Page<OperationalAuditView>>, IAnyBranchRequest
+    : IAppQuery<OperationalAuditPage>, IAnyBranchRequest
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
 
-    static string IAppQuery<Page<OperationalAuditView>>.Name => "operations.audit.list";
+    static string IAppQuery<OperationalAuditPage>.Name => "operations.audit.list";
 
     internal PageSize Size => Application.PageSize.From(PageSize == 0 ? DefaultPageSize : PageSize, MaxPageSize);
 
@@ -49,6 +51,13 @@ public sealed record OperationalAuditView(
     string? Detail,
     Guid CorrelationId);
 
+/// <summary>
+/// A page of the trail. <see cref="Names"/> gives, by identifier, what the records' resources and the identifiers in their
+/// detail are called now: a menu item, size, category, modifier or ingredient by its name, an order by its number, a
+/// branch by its code and name. An identifier that names nothing readable (a payment, a shift) is absent.
+/// </summary>
+public sealed record OperationalAuditPage(IReadOnlyList<OperationalAuditView> Rows, string? NextPageToken, IReadOnlyDictionary<Guid, string> Names);
+
 internal sealed class ListOperationalAuditValidator : AbstractValidator<ListOperationalAudit>
 {
     public ListOperationalAuditValidator()
@@ -72,9 +81,9 @@ internal sealed class ListOperationalAuditAuthorizer(IAccessControl access) : IR
 }
 
 internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAccessControl access, IRequestContext request, IStaffDirectory staff)
-    : IQueryHandler<ListOperationalAudit, Page<OperationalAuditView>>
+    : IQueryHandler<ListOperationalAudit, OperationalAuditPage>
 {
-    public async ValueTask<Page<OperationalAuditView>> Handle(ListOperationalAudit query, CancellationToken cancellationToken)
+    public async ValueTask<OperationalAuditPage> Handle(ListOperationalAudit query, CancellationToken cancellationToken)
     {
         var allowed = await OperationsAccess.BranchesAsync(access, request.Current, OperationsPermissions.AuditRead, cancellationToken).ConfigureAwait(false);
         var size = query.Size;
@@ -122,8 +131,68 @@ internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAcce
         }
         var names = await staff.DisplayNamesAsync([.. rows.Where(r => r.ActorId is not null).Select(r => r.ActorId!.Value)], cancellationToken)
             .ConfigureAwait(false);
-        return new Page<OperationalAuditView>(
-            [.. rows.Select(r => r.ActorId is { } actor && names.TryGetValue(actor, out var name) ? r with { ActorName = name } : r)], next);
+        return new OperationalAuditPage(
+            [.. rows.Select(r => r.ActorId is { } actor && names.TryGetValue(actor, out var name) ? r with { ActorName = name } : r)], next,
+            await NamesAsync(rows, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>The names of the records' resources and of the identifiers in their detail, as they are now.</summary>
+    private async ValueTask<IReadOnlyDictionary<Guid, string>> NamesAsync(List<OperationalAuditView> rows, CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var row in rows)
+        {
+            ids.Add(row.ResourceId);
+            if (row.Detail is not null)
+            {
+                using var detail = JsonDocument.Parse(row.Detail);
+                Collect(detail.RootElement, ids);
+            }
+        }
+        var names = new Dictionary<Guid, string>();
+        if (ids.Count == 0)
+        {
+            return names;
+        }
+        await using var command = session.Sql(
+            """
+            SELECT id, name FROM operations_menu_categories WHERE id = ANY($1)
+            UNION ALL SELECT id, name FROM operations_menu_items WHERE id = ANY($1)
+            UNION ALL SELECT v.id, CASE WHEN v.name = '' THEN i.name ELSE i.name || ' · ' || v.name END
+                FROM operations_menu_variants v JOIN operations_menu_items i ON i.id = v.item_id WHERE v.id = ANY($1)
+            UNION ALL SELECT id, name FROM operations_modifier_groups WHERE id = ANY($1)
+            UNION ALL SELECT id, name FROM operations_modifiers WHERE id = ANY($1)
+            UNION ALL SELECT id, name FROM operations_ingredients WHERE id = ANY($1)
+            UNION ALL SELECT id, code || ' · ' || name FROM operations_branches WHERE id = ANY($1)
+            UNION ALL SELECT id, code FROM operations_tables WHERE id = ANY($1)
+            UNION ALL SELECT o.id, b.code || '-' || CASE WHEN o.number < 1000 THEN lpad(o.number::text, 4, '0') ELSE o.number::text END
+                FROM operations_orders o JOIN operations_branches b ON b.id = o.branch_id WHERE o.id = ANY($1)
+            UNION ALL SELECT id, CASE WHEN variant_name = '' THEN item_name ELSE item_name || ' · ' || variant_name END
+                FROM operations_order_lines WHERE id = ANY($1)
+            """)
+            .With(ids.ToArray());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            names[reader.GetGuid(0)] = reader.GetString(1);
+        }
+        return names;
+    }
+
+    /// <summary>The identifiers of a detail: its string values that are UUIDs, at the top level and inside a change.</summary>
+    private static void Collect(JsonElement element, HashSet<Guid> ids)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                Collect(property.Value, ids);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.String && element.TryGetGuid(out var id))
+        {
+            ids.Add(id);
+        }
     }
 
     private static OperationalAuditView Row(DbDataReader reader) => new(

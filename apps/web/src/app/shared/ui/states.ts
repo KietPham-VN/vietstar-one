@@ -83,15 +83,13 @@ export class EmptyState {
       ><svg lucideShieldX class="size-5"></svg
     ></span>
     <div class="max-w-md space-y-1">
-      <p class="inline-flex flex-wrap items-center justify-center gap-2 text-headline-sm text-foreground">
-        Không có quyền truy cập
-        @if (code()) {
-          <code class="rounded-xs bg-surface-subtle px-1.5 py-0.5 font-mono text-mono-sm text-muted">{{ code() }}</code>
-        }
-      </p>
+      <p class="text-headline-sm text-foreground">Không có quyền truy cập</p>
       <p class="text-body-md text-muted">
         Tài khoản của bạn không được cấp quyền xem nội dung này. Hãy liên hệ quản trị viên nếu bạn cần quyền truy cập.
       </p>
+      @if (needed()) {
+        <p class="text-body-md text-muted" data-testid="permission-needed">Quyền cần có: {{ needed() }}.</p>
+      }
     </div>
     @if (!compact()) {
       <a class="vs-button vs-button-sm vs-button-secondary" routerLink="/dashboard">Về trang tổng quan</a>
@@ -100,7 +98,8 @@ export class EmptyState {
 })
 export class PermissionDeniedState {
   readonly compact = input(false)
-  readonly code = input<string>()
+  /** The missing permission in words ("Xem thực đơn"), never its code; nothing is said without it. */
+  readonly needed = input<string>()
 }
 
 /** A failed load with a retry; PermissionDenied gets its own state. */

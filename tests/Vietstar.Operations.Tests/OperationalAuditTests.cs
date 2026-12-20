@@ -17,8 +17,8 @@ namespace Vietstar.Operations.Tests;
 /// <summary>The operational audit trail: what each record holds and who reads it (ADR 0015; US-POS-068; BR-POS-163).</summary>
 public sealed class OperationalAuditTests
 {
-    private static Task<Page<OperationalAuditView>> ListAsync(OperationsHost h, ListOperationalAudit query, Actor? actor = null) =>
-        actor is null ? h.SendAsync<Page<OperationalAuditView>>(query) : h.SendAsync<Page<OperationalAuditView>>(query, actor);
+    private static Task<OperationalAuditPage> ListAsync(OperationsHost h, ListOperationalAudit query, Actor? actor = null) =>
+        actor is null ? h.SendAsync<OperationalAuditPage>(query) : h.SendAsync<OperationalAuditPage>(query, actor);
 
     /// <summary>Two branches, each with a sale paid in cash and a stock receipt.</summary>
     private static async Task<(Demo A, Demo B)> TwoBranchesAsync(OperationsHost h)
@@ -57,6 +57,28 @@ public sealed class OperationalAuditTests
     }
 
     [Fact]
+    public async Task A_page_names_what_its_identifiers_point_to()
+    {
+        await using var h = await OperationsHost.StartAsync();
+        var (a, _) = await TwoBranchesAsync(h);
+
+        var page = await ListAsync(h, new ListOperationalAudit(a.Branch.Id, PageSize: 200));
+        // The identifiers in a detail: the ingredient received, the size sold and the order paid.
+        Assert.Equal(a.Beans.Name, page.Names[a.Beans.Id]);
+        var line = Assert.Single(page.Rows, r => r.Action == "operations.order_line.added");
+        var detail = JsonElement.Parse(line.Detail!);
+        Assert.Equal($"{a.Coffee.Name} · M", page.Names[detail.GetProperty("variantId").GetGuid()]);
+        Assert.Equal("Q1-0001", page.Names[detail.GetProperty("orderId").GetGuid()]);
+        // The records' own resources: the order by its number, the line by the item sold.
+        Assert.Equal("Q1-0001", page.Names[Assert.Single(page.Rows, r => r.Action == "operations.order.created").ResourceId]);
+        Assert.Equal(page.Names[detail.GetProperty("variantId").GetGuid()], page.Names[line.ResourceId]);
+        // A payment or a shift has no name; the screen shows the record's detail instead.
+        Assert.DoesNotContain(Assert.Single(page.Rows, r => r.Action == "operations.shift.opened").ResourceId, page.Names.Keys);
+        // The trail stores identifiers only: a rename shows in the names, not in the records.
+        Assert.DoesNotContain(a.Beans.Name, string.Concat(page.Rows.Select(r => r.Detail)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_trail_holds_no_free_text_typed_at_the_counter()
     {
         // BR-POS-163, ADR 0015 point 4: order labels, line notes, receipt references and notes stay in their own tables.
@@ -84,9 +106,9 @@ public sealed class OperationalAuditTests
         Assert.NotEmpty(own);
         Assert.All(own, r => Assert.Equal(a.Branch.Id, r.BranchId));
         Assert.Equal(own, (await ListAsync(h, new ListOperationalAudit(a.Branch.Id, PageSize: 200), manager)).Rows);
-        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<Page<OperationalAuditView>>(new ListOperationalAudit(b.Branch.Id), manager));
-        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<Page<OperationalAuditView>>(new ListOperationalAudit(Guid.CreateVersion7()), manager));
-        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<Page<OperationalAuditView>>(new ListOperationalAudit(), nobody));
+        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(b.Branch.Id), manager));
+        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(Guid.CreateVersion7()), manager));
+        Assert.Equal(ErrorCode.PermissionDenied, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(), nobody));
 
         // A Global reader sees both branches and the company records without a branch.
         var all = (await ListAsync(h, new ListOperationalAudit(PageSize: 200))).Rows;
@@ -128,7 +150,7 @@ public sealed class OperationalAuditTests
             if (token.Length > 0)
             {
                 // A token is bound to its filters.
-                Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<OperationalAuditView>>(new ListOperationalAudit(PageSize: 3, PageToken: token)));
+                Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(PageSize: 3, PageToken: token)));
             }
         }
         while (token.Length > 0);
@@ -140,7 +162,7 @@ public sealed class OperationalAuditTests
         var today = BusinessDate.Of(h.Clock.UtcNow);
         Assert.Equal(everything, (await ListAsync(h, new ListOperationalAudit(a.Branch.Id, From: today, To: today, PageSize: 200))).Rows);
         Assert.Empty((await ListAsync(h, new ListOperationalAudit(a.Branch.Id, From: today.AddDays(1)))).Rows);
-        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<OperationalAuditView>>(new ListOperationalAudit(From: today, To: today.AddDays(-1))));
-        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<OperationalAuditView>>(new ListOperationalAudit(Action: "identity.user.created")));
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(From: today, To: today.AddDays(-1))));
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(Action: "identity.user.created")));
     }
 }

@@ -63,10 +63,6 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
     <vs-panel title="Thông tin tài khoản">
       <dl class="grid gap-3 p-4">
         <div>
-          <dt class="text-label-md text-muted">Mã người dùng</dt>
-          <dd><code class="font-mono text-mono-sm break-all">{{ user().id }}</code></dd>
-        </div>
-        <div>
           <dt class="text-label-md text-muted">Tên đăng nhập</dt>
           <dd><code class="font-mono text-mono-sm">{{ user().username }}</code></dd>
         </div>
@@ -77,10 +73,6 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
         <div>
           <dt class="text-label-md text-muted">Cập nhật lần cuối</dt>
           <dd><vs-date-time [value]="user().updatedAt" /></dd>
-        </div>
-        <div>
-          <dt class="text-label-md text-muted">Phiên bản</dt>
-          <dd><code class="font-mono text-mono-sm">{{ user().version.toString() }}</code></dd>
         </div>
       </dl>
     </vs-panel>

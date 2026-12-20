@@ -30,9 +30,12 @@ public sealed record ListUsers(int PageSize = 0, string PageToken = "", string S
         return UserStatuses.Parse(Status) is not null ? Status : throw new VietstarException(ErrorCode.InvalidInput);
     }
 
-    internal string? Pattern()
+    internal string? Pattern() => PatternOf(Search);
+
+    /// <summary>The lower-case LIKE pattern of a search text, or null when it is empty; INVALID_INPUT beyond 100 characters.</summary>
+    internal static string? PatternOf(string? text)
     {
-        var search = (Search ?? string.Empty).Trim().ToLowerInvariant();
+        var search = (text ?? string.Empty).Trim().ToLowerInvariant();
         if (DisplayName.CharCount(search) > MaxSearchChars)
         {
             throw new VietstarException(ErrorCode.InvalidInput);
