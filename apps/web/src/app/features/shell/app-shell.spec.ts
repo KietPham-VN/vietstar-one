@@ -104,6 +104,7 @@ describe('POS route guards', () => {
   it.each([
     ['/pos', P.ordersRead],
     ['/pos/Q1', P.ordersCreate],
+    ['/pos/Q1/orders', P.ordersRead],
     ['/pos/Q1/preparation', P.ordersPrepare],
   ])('shows the permission-denied state at %s inside the POS frame, naming %s', async (path, code) => {
     const app = await appWith(path, [])

@@ -29,6 +29,7 @@ const ROLES: Record<string, Role> = {
     pages: [
       '/pos',
       '/pos/Q1',
+      '/pos/Q1/orders',
       '/operations/branches',
       '/operations/branches/Q1',
       '/operations/branches/Q1/menu',
@@ -40,7 +41,7 @@ const ROLES: Record<string, Role> = {
   },
   barista: {
     codes: template('barista'),
-    pages: ['/pos', '/pos/Q1/preparation', '/operations/branches'],
+    pages: ['/pos', '/pos/Q1/orders', '/pos/Q1/preparation', '/operations/branches'],
     actions: [],
   },
   inventory: {
@@ -53,6 +54,7 @@ const ROLES: Record<string, Role> = {
     pages: [
       '/pos',
       '/pos/Q1',
+      '/pos/Q1/orders',
       '/pos/Q1/preparation',
       '/operations/branches',
       '/operations/branches/Q1',
@@ -74,6 +76,7 @@ const ROLES: Record<string, Role> = {
 const OPERATIONS_PAGES = [
   '/pos',
   '/pos/Q1',
+  '/pos/Q1/orders',
   '/pos/Q1/preparation',
   '/operations/branches',
   '/operations/branches/new',

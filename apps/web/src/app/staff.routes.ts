@@ -34,6 +34,7 @@ export const STAFF_ROUTES: Routes = [
     children: [
       staff('', 'Bán hàng', () => pos().then((m) => m.PosHomePage), 'pos'),
       staff(':branch', 'Bán hàng', () => pos().then((m) => m.PosCounterPage), 'pos'),
+      staff(':branch/orders', 'Lịch sử đơn', () => pos().then((m) => m.OrderHistoryPage), 'pos'),
       staff(':branch/preparation', 'Pha chế', () => pos().then((m) => m.PreparationPage), 'pos'),
       // Without this, a refused child leaves the frame matched with an empty outlet instead of falling through.
       { path: '**', title: 'Không có quyền truy cập', component: DeniedPage },
