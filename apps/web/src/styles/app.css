@@ -179,13 +179,15 @@
   color: var(--foreground);
   font-size: var(--text-body-md);
   line-height: var(--text-body-md--line-height);
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
-  }
-  &[aria-invalid='true'] {
-    border-color: var(--error);
-  }
+}
+
+.vs-native-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.vs-native-input[aria-invalid='true'] {
+  border-color: var(--error);
 }
 
 @utility vs-native-checkbox {
@@ -194,10 +196,11 @@
   height: 1.25rem;
   margin-top: 0.125rem;
   accent-color: var(--primary);
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
+}
+
+.vs-native-checkbox:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* An entry of a CDK menu (the user menu). */
