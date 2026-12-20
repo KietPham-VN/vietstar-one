@@ -104,6 +104,7 @@ describe('POS route guards', () => {
   it.each([
     ['/pos', P.ordersRead],
     ['/pos/Q1', P.ordersCreate],
+    ['/pos/Q1/orders', P.ordersRead],
     ['/pos/Q1/preparation', P.ordersPrepare],
   ])('shows the permission-denied state at %s inside the POS frame, naming %s', async (path, code) => {
     const app = await appWith(path, [])
@@ -192,7 +193,7 @@ describe('staff route guards', () => {
     fail = false
     await click(app, retry)
     await findBy(app, () => {
-      expect(hasText(app.root, 'Không có chi nhánh để bán hàng hoặc pha chế')).toBe(true)
+      expect(hasText(app.root, 'Không có chi nhánh để bán hàng, pha chế hoặc xem đơn')).toBe(true)
     })
     expect(app.root.querySelector('[data-testid="permission-denied"]')).toBeNull()
   })

@@ -79,7 +79,7 @@ public sealed class BranchAccessTests
         [
             new GetCurrentShift(b.Branch.Id), new GetBranchMenu(b.Branch.Id), new CreateOrder(b.Branch.Id, null),
             new OpenShift(b.Branch.Id, 0), new GetOrder(orderOfB.Id), new AddOrderLine(orderOfB.Id, b.Medium.Id, 1, null),
-            new ListActiveOrders(b.Branch.Id),
+            new ListActiveOrders(b.Branch.Id), new ListOrders(b.Branch.Id),
         ];
         foreach (var request in atB)
         {

@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { type IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { LucideLogOut, LucideWifiOff } from '@lucide/angular'
-import { P, type PermissionCode } from '../../core/identity/permissions'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
 import { SkipLink } from '../../shared/ui/skip-link'
@@ -33,23 +32,37 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
         <span class="hidden truncate text-body-sm text-muted lg:inline">Ca mở {{ clock(shift.openedAt) }} · {{ session.userName() }}</span>
       }
       @if (session.branch(); as branch) {
-        @if (canSell() && canPrepare()) {
+        @if (modes() > 1) {
           <nav class="flex gap-2" aria-label="Chế độ quầy">
-            <a
-              class="vs-button vs-button-ghost vs-button-sm"
-              [routerLink]="['/pos', branch.code]"
-              routerLinkActive="bg-primary-container text-on-primary-container"
-              [routerLinkActiveOptions]="sellingActive"
-              ariaCurrentWhenActive="page"
-              >Bán hàng</a
-            >
-            <a
-              class="vs-button vs-button-ghost vs-button-sm"
-              [routerLink]="['/pos', branch.code, 'preparation']"
-              routerLinkActive="bg-primary-container text-on-primary-container"
-              ariaCurrentWhenActive="page"
-              >Pha chế</a
-            >
+            @if (canSell()) {
+              <a
+                class="vs-button vs-button-ghost vs-button-sm"
+                [routerLink]="['/pos', branch.code]"
+                routerLinkActive="bg-primary-container text-on-primary-container"
+                [routerLinkActiveOptions]="sellingActive"
+                ariaCurrentWhenActive="page"
+                >Bán hàng</a
+              >
+            }
+            @if (canPrepare()) {
+              <a
+                class="vs-button vs-button-ghost vs-button-sm"
+                [routerLink]="['/pos', branch.code, 'preparation']"
+                routerLinkActive="bg-primary-container text-on-primary-container"
+                ariaCurrentWhenActive="page"
+                >Pha chế</a
+              >
+            }
+            @if (canRead()) {
+              <a
+                class="vs-button vs-button-ghost vs-button-sm"
+                [routerLink]="['/pos', branch.code, 'orders']"
+                [queryParams]="session.historyFilters()[branch.code]"
+                routerLinkActive="bg-primary-container text-on-primary-container"
+                ariaCurrentWhenActive="page"
+                >Lịch sử đơn</a
+              >
+            }
           </nav>
         }
       }
@@ -80,8 +93,12 @@ export class PosFrame {
   protected readonly session = inject(PosSession)
   protected readonly currentUser = inject(CurrentUser)
   /** The modes offered at the branch shown (ADR 0014); before a branch is known, those held anywhere. */
-  protected readonly canSell = computed(() => this.holds(P.ordersCreate))
-  protected readonly canPrepare = computed(() => this.holds(P.ordersPrepare))
+  protected readonly canSell = computed(() => this.session.mayOpen('sell', this.branchId()))
+  protected readonly canPrepare = computed(() => this.session.mayOpen('prepare', this.branchId()))
+  protected readonly canRead = computed(() => this.session.mayOpen('history', this.branchId()))
+  private readonly branchId = computed(() => this.session.branches().find((candidate) => candidate.code === this.session.branchCode())?.id)
+  /** How many of the three modes the user may open; the switch shows only when there is something to switch to. */
+  protected readonly modes = computed(() => [this.canSell(), this.canPrepare(), this.canRead()].filter(Boolean).length)
   protected readonly branchTitle = computed(() => {
     const branch = this.session.branch()
     return branch ? `${branch.name} (${branch.code})` : 'Quầy POS'
@@ -107,11 +124,6 @@ export class PosFrame {
 
   protected retry(): void {
     this.session.recheck()
-  }
-
-  private holds(code: PermissionCode): boolean {
-    const branch = this.session.branches().find((candidate) => candidate.code === this.session.branchCode())
-    return branch ? this.currentUser.canAt(code, branch.id) : this.currentUser.can(code)
   }
 
   protected reloadUser(): void {

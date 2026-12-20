@@ -233,25 +233,31 @@ export class CursorPages<Page> implements Pager {
 
 /** A cursor-paginated list whose options follow signals (see CursorPages); the input's `pageToken` carries the cursor. */
 export function injectCursorPages<I extends DescMessage, O extends DescMessage>(
-  options: () => CursorPagesOptions<I, O>,
+  options: () => CursorPagesOptions<I, O> | null,
   injector: Injector = inject(Injector),
 ): CursorPages<MessageShape<O>> {
   const client = injector.get(QueryClient)
   const transport = injector.get(API_TRANSPORT)
   const current = computed(options)
+  // Without options (`null`) nothing is asked, as for `injectQuery`.
   const first = injectQuery(() => {
-    const { method, input } = current()
-    return { method, input: input('') }
+    const now = current()
+    return now ? { method: now.method, input: now.input('') } : null
   }, injector)
+  const listed = (): CursorPagesOptions<I, O> => {
+    const now = untracked(current)
+    if (!now) throw new Error('no list to page')
+    return now
+  }
   const abort = new AbortController()
   injector.get(DestroyRef).onDestroy(() => {
     abort.abort()
   })
   return new CursorPages(
     first,
-    (page) => untracked(current).nextPageToken(page),
+    (page) => listed().nextPageToken(page),
     (pageToken, signal) => {
-      const { method, input } = untracked(current)
+      const { method, input } = listed()
       return client.load(
         async (abortSignal) => (await transport.unary(method, abortSignal, undefined, undefined, input(pageToken))).message,
         signal,

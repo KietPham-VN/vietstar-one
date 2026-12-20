@@ -97,6 +97,7 @@ public sealed class AuthorizationTests
         (P.OrdersPrepare, new MarkLineServed(f.Line)),
         (P.OrdersRead, new GetOrder(f.Order.Id)),
         (P.OrdersRead, new ListActiveOrders(f.Branch)),
+        (P.OrdersRead, new ListOrders(f.Branch)),
         (P.PaymentsCollect, new CollectCashPayment(f.Order.Id, null)),
         (P.ReportsSales, new GetDailyFigures(f.Branch, f.Date)),
     ];

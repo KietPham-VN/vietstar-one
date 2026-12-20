@@ -54,6 +54,7 @@ export const STAFF_ROUTES: readonly StaffRoute[] = [
   // The POS frame (features/pos), outside the shell.
   { path: 'pos', permission: P.ordersRead, needs: [P.branchesRead] },
   { path: 'pos/:branch', permission: P.ordersCreate, needs: [P.branchesRead, P.shiftsRead, P.menuRead, P.ordersRead] },
+  { path: 'pos/:branch/orders', permission: P.ordersRead, needs: [P.branchesRead] },
   { path: 'pos/:branch/preparation', permission: P.ordersPrepare, needs: [P.branchesRead, P.ordersRead] },
 ]
 

@@ -22,6 +22,22 @@ async function checkSizes(page: Page, name: string, ready: () => Promise<void>):
   await page.setViewportSize(SIZES[0]?.viewport ?? { width: 1280, height: 800 })
 }
 
+/**
+ * The row of a keyset-paged list that names `name`: on a stack that kept the data of earlier runs it may be on a later
+ * page, so the pages are followed with the footer's "Sau" until it shows.
+ */
+async function findRow(page: Page, name: string): Promise<void> {
+  const cell = page.getByRole('cell', { name, exact: true })
+  const next = page.getByRole('navigation', { name: 'Phân trang' }).getByRole('button', { name: 'Sau' })
+  await page.waitForLoadState('networkidle')
+  while (!(await cell.isVisible()) && (await next.isEnabled().catch(() => false))) {
+    const shown = await page.getByText(/^Trang \d+$/).textContent()
+    await next.click()
+    await expect(page.getByText(/^Trang \d+$/)).not.toHaveText(shown ?? '')
+  }
+  await expect(cell).toBeVisible()
+}
+
 /** One random suffix per run: branch codes are 2 to 10 capital letters or digits. */
 const suffix = Math.random().toString(36).slice(2, 7).toUpperCase()
 const CODE = `E${suffix}`
@@ -81,7 +97,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
     await dialog.getByLabel('Đơn vị cơ bản').selectOption({ label: unit })
     await dialog.getByRole('button', { name: 'Thêm nguyên liệu' }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByRole('cell', { name, exact: true })).toBeVisible()
+    await findRow(page, name)
   }
   await check(page, 'operations-ingredients')
 
@@ -313,6 +329,37 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await page.getByRole('tab', { name: /^Tiền thu \(/ }).click()
   await expect(page.locator('[data-figure-lines="collections"]').getByRole('row').filter({ hasText: CODE })).toContainText('58.000')
   await check(page, 'operations-figures')
+
+  // 8. A drink handed over before it is paid for: it leaves the preparation list, and the order history is where the
+  // cashier finds it again to collect.
+  await page.goto(`/pos/${CODE}`)
+  await tile.click()
+  await sheet.getByRole('button', { name: `Thêm 1 × ${ITEM} · M` }).click()
+  await expect(page.getByTestId('order-total')).toHaveText('29.000')
+  await page.getByRole('link', { name: 'Pha chế' }).click()
+  const owed = page.getByRole('listitem', { name: new RegExp(`1 ${ITEM}`) })
+  for (const action of ['Bắt đầu pha', 'Pha xong', 'Đã giao khách']) await owed.getByRole('button', { name: action }).click()
+  await expect(owed.getByRole('button')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Lịch sử đơn' }).click()
+  const orders = page.getByRole('list', { name: 'Đơn hàng' }).getByRole('listitem')
+  await expect(orders).toHaveCount(2)
+  await expect(orders.first()).toContainText(`${CODE}-0002`)
+  await expect(orders.last()).toContainText('Đã thanh toán')
+  await checkSizes(page, 'order-history', () => expect(orders).toHaveCount(2))
+  await page.getByRole('button', { name: 'Chưa thanh toán' }).click()
+  await expect(orders).toHaveCount(1)
+  await expect(orders).toContainText(`1 × ${ITEM} · M`)
+  await expect(orders).toContainText('Đã giao khách')
+  await expect(page).toHaveURL(/payment=unpaid/)
+  await orders.getByRole('link', { name: /^Mở đơn vé 2/ }).click()
+  await expect(page.getByTestId('order-total')).toHaveText('29.000')
+  await page.getByRole('button', { name: 'Thu tiền mặt' }).click()
+  await cash.getByRole('button', { name: '100.000', exact: true }).click()
+  await cash.getByRole('button', { name: 'Xác nhận đã thu' }).click()
+  await paid.getByRole('button', { name: 'Xong, sang đơn mới' }).click()
+  await page.goto(`/pos/${CODE}/orders?payment=unpaid`)
+  await expect(page.getByText('Không có đơn nào')).toBeVisible()
+  await check(page, 'pos-order-history-empty')
 })
 
 test('operations screens follow the permissions of the signed-in user', async ({ adminPage: page, browser }) => {
@@ -345,11 +392,17 @@ test('operations screens follow the permissions of the signed-in user', async ({
   await page.getByRole('button', { name: 'Gán vai trò' }).click()
   await expect(page.getByText('Đã gán vai trò.')).toBeVisible()
 
-  // Reading orders shows the POS entry; selling and preparing still need their own permissions.
+  // Reading orders shows the POS entry and leads to the order history: offered at each branch, or opened at once when
+  // there is one branch only. Selling and preparing still need their own permissions.
   await userPage.goto('/dashboard')
   await expect(userPage.getByRole('link', { name: 'Bán hàng & pha chế' }).first()).toBeVisible()
   await userPage.goto('/pos')
-  await expect(userPage.getByText('Không có chi nhánh để bán hàng hoặc pha chế')).toBeVisible()
+  const historyLinks = userPage.getByRole('link', { name: /^Lịch sử đơn tại / })
+  await expect(historyLinks.or(userPage.getByRole('button', { name: 'Làm mới' })).first()).toBeVisible()
+  await expect(userPage.getByRole('link', { name: /^(Bán hàng|Pha chế) tại / })).toHaveCount(0)
+  await userPage.goto(`/pos/${CODE}/orders`)
+  await expect(userPage.getByRole('button', { name: 'Làm mới' })).toBeVisible()
+  await expect(userPage.getByRole('navigation', { name: 'Chế độ quầy' })).toHaveCount(0)
   await userPage.goto(`/pos/${CODE}`)
   await expect(userPage.getByTestId('permission-denied')).toBeVisible()
   await userPage.goto('/operations/branches/new')

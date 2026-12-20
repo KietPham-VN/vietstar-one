@@ -252,17 +252,20 @@ new color, font, radius, shadow or motion exists for it.
 | Order total, amount due, change | 28 / 36, weight 600, `tabular-nums` | `reading-headline-lg` |
 | Icons in buttons | 24 px, stroke 1.75 | `reading-icon` |
 
-- **Scope.** The POS frame (`features/pos`): the order screen, adding an item, cash payment, the preparation list and
-  opening a shift. Branch, menu, ingredient, recipe, stock and figures screens (`features/operations`) are ordinary
-  staff screens in the compact scale.
+- **Scope.** The POS frame (`features/pos`): the order screen, adding an item, cash payment, the preparation list, the
+  order history and opening a shift. Branch, menu, ingredient, recipe, stock and figures screens
+  (`features/operations`) are ordinary staff screens in the compact scale.
 - **Frame.** No sidebar: a 48 px bar with the branch, the open shift, the signed-in employee, the switch between
-  selling and preparation for users who hold both, and "Thoát POS" back to the dashboard. Below 768 px the frame shows
-  that the screen is too small; phones are out of scope. Desktop and landscape tablet are the primary layouts; the
+  selling, preparation and the order history for users who may open more than one, and "Thoát POS" back to the
+  dashboard. Below 768 px the frame shows that the screen is too small; phones are out of scope. Desktop and landscape tablet are the primary layouts; the
   portrait tablet is fully supported. Nothing assumes a particular counter device.
 - **Controls.** NG-ZORRO's control heights are compiled into its Less theme, so POS buttons are `vs-button` utilities,
   which follow the scope's `--size-control` (48 px), as on the public website. Dialogs are CDK dialogs
   (`shared/ui/dialog.ts`) with focus trapping and `Escape`. Status tags are the POS tag (text and icon, 14 px) because
   `nz-tag` is 12 px.
+- **Order history.** A list, not `nz-table` (whose sizes are the compact scale): one row per order with its ticket,
+  number, lines, time, the two status tags, the total and "Mở đơn" for users who sell. Its filters (payment status,
+  business date) run on the server and stay in the address; pages follow the server's cursor with "Trước" and "Sau".
 - **Two statuses.** Payment status and preparation status are two separate tags, each with text and an icon.
 - **Money and quantities.** The server computes prices, totals, payments, change, stock and figures (BR-POS-022). The
   cash dialog's change before confirmation is a check value labelled as such; the server's change replaces it. Money
