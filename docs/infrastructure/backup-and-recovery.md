@@ -161,8 +161,18 @@ SELECT resource_id, reason_code, occurred_at FROM audit_records
 WHERE action = 'catalog.lead.erased' ORDER BY occurred_at;
 ```
 
-Erase each listed lead that exists again in the restored database from **Khách để lại số** (or ask an administrator
-to). Drop the disposable database afterwards.
+The staff page shows names and numbers, not ids, so look the listed ids up in the restored `vietstar_one` (expired
+leads are left out: the worker deletes them anyway):
+
+```sql
+SELECT id, name, phone, created_at FROM catalog_leads
+WHERE id IN ('<resource_id>', '<resource_id>') AND expires_at > now()
+ORDER BY created_at;
+```
+
+Find each returned lead in **Khách để lại số** by its name, number and time, and erase it there with the reason the
+audit record gives (or ask an administrator to), so that the erasure is audited again. Drop the disposable database
+afterwards.
 
 ## Garage metadata snapshots
 

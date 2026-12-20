@@ -43,7 +43,8 @@ dozen visitors a day leave a number, and staff want to know whether each number 
       number, same name and note apart from spacing and case, within 10 minutes) succeeds without a new row. A
       different note from the same number is a new lead.
    4. Every accepted outcome (stored, resubmitted, trapped) gets the same empty answer.
-4. **Retention.** `expires_at` is set when the lead is stored (`VIETSTAR_LEADS_RETENTION_DAYS`, 183 days by default);
+4. **Retention.** `expires_at` is set when the lead is stored (`VIETSTAR_LEADS_RETENTION_DAYS`, 180 days by default,
+   so that the consent's "at most six months" holds whatever the month: six calendar months are at least 181 days);
    a changed setting applies to new leads only. The worker's housekeeping (the existing `CleanupService` and
    `IHousekeepingTask`, no scheduler library) deletes expired leads in batches of 500, oldest expiry first, with
    `FOR UPDATE SKIP LOCKED`, so several workers neither wait for nor delete the same rows. A pass drains every full
@@ -53,7 +54,7 @@ dozen visitors a day leave a number, and staff want to know whether each number 
    reason code (`customer_request`, `consent_withdrawn`, `spam`, `mistake`) and never free text. No log line holds a
    name, number or note, and no outbox event is written for leads. Consent withdrawal and erasure requests are
    handled by staff (`EraseLead`): the website offers no self-service erasure, since it cannot prove who owns a number.
-6. **Settings** (environment, with defaults in code): `VIETSTAR_LEADS_RETENTION_DAYS` (183, 1–3650),
+6. **Settings** (environment, with defaults in code): `VIETSTAR_LEADS_RETENTION_DAYS` (180, 1–3650),
    `VIETSTAR_LEADS_HOURLY_QUOTA` (100, 1–100000), `VIETSTAR_LEADS_DEDUP_MINUTES` (10, 0–1440),
    `VIETSTAR_LEADS_IP_LIMIT` (5, 1–1000) and `VIETSTAR_LEADS_IP_WINDOW_MINUTES` (10, 1–1440). The first wording names
    six months: changing the retention needs a new consent version (a migration) that says so.
@@ -63,6 +64,10 @@ dozen visitors a day leave a number, and staff want to know whether each number 
 - The per-address counters live in each server process. During a blue-green switch two servers run, and an address
   may send up to twice the limit; the hourly quota and the resubmission check are in PostgreSQL and hold across
   instances.
+- The hourly quota counts stored leads. A resubmission stores nothing, so it takes no slot: when exactly one slot is
+  left, a caller who already knows the name, number and note of a request sent in the last 10 minutes can tell from
+  the next refusal whether it was sent. This is accepted at this volume; closing it needs a counter of accepted
+  requests (a table and its clean-up), not only of stored leads.
 - The global advisory lock runs submissions one at a time. At a few dozen a day this costs nothing; at much higher
   volume, replace it with a lock per number and an hourly counter row updated with `INSERT … ON CONFLICT`.
 - Expiry writes no audit record (an exemption in `AuditRecordTests`): it deletes only what the retention policy already
