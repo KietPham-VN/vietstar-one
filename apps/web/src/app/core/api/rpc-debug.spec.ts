@@ -1,6 +1,8 @@
 import { create } from '@bufbuild/protobuf'
+import { FieldMaskSchema, StructSchema } from '@bufbuild/protobuf/wkt'
 import { Code, ConnectError, createClient, createRouterTransport, type Interceptor } from '@connectrpc/connect'
 import { ProductService, UploadProductImageRequestSchema } from '@vietstar/api-client/catalog/products'
+import { ProductCategory, ProductSummarySchema } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
@@ -26,7 +28,7 @@ interface Logged {
   payload?: Record<string, PayloadView>
 }
 
-function setup(mode: RpcDebugMode) {
+function setup(mode: RpcDebugMode, inner: Interceptor[] = []) {
   const logged: Logged[] = []
   let clock = 0
   const debug = createRpcDebugInterceptor({
@@ -66,7 +68,7 @@ function setup(mode: RpcDebugMode) {
       })
       router.service(ProductService, { uploadProductImage: (req) => ({ imageId: `image-${req.content.byteLength}` }) })
     },
-    { transport: { interceptors: [debug] } },
+    { transport: { interceptors: [debug, ...inner] } },
   )
   return {
     logged,
@@ -94,14 +96,52 @@ describe('call log modes', () => {
   })
 
   it('a failure logs the status, the server error category and the request ID, and rethrows the same error', async () => {
-    const { logged, auth } = setup('metadata')
-    await expect(auth.logout({})).rejects.toMatchObject({ code: Code.Unauthenticated })
+    const fromWire: unknown[] = []
+    const record: Interceptor = (next) => async (req) => {
+      try {
+        return await next(req)
+      } catch (error) {
+        fromWire.push(error)
+        throw error
+      }
+    }
+    const { logged, auth } = setup('metadata', [record])
+    const thrown: unknown = await auth.logout({}).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+    expect(fromWire).toHaveLength(1)
+    expect(thrown).toBe(fromWire[0])
+    expect(thrown).toMatchObject({ code: Code.Unauthenticated })
     expect(logged).toEqual([
       {
         failed: true,
         line: `[rpc] vietstar.identity.v1.AuthService/Logout Unauthenticated 12.5 ms id=${REQUEST_ID} error=unauthenticated`,
       },
     ])
+  })
+
+  it('a diagnostic that throws changes neither a response nor an error', async () => {
+    const broken = (options: Parameters<typeof createRpcDebugInterceptor>[0]) =>
+      createRouterTransport(
+        (router) => {
+          router.service(SystemService, { ping: () => ({ message: 'pong' }) })
+          router.service(AuthService, {
+            logout: () => {
+              throw new ConnectError('unauthenticated', Code.Unauthenticated)
+            },
+          })
+        },
+        { transport: { interceptors: [createRpcDebugInterceptor(options)] } },
+      )
+    const fail = () => {
+      throw new Error('console unavailable')
+    }
+    for (const options of [{ mode: () => 'payload' as const, log: fail }, { mode: fail }]) {
+      const transport = broken(options)
+      await expect(createClient(SystemService, transport).ping({})).resolves.toMatchObject({ message: 'pong' })
+      await expect(createClient(AuthService, transport).logout({})).rejects.toMatchObject({ code: Code.Unauthenticated })
+    }
   })
 
   it('never logs a request header, in any mode', async () => {
@@ -177,6 +217,29 @@ describe('payload mode', () => {
     expect(logged[0]?.payload).toEqual({ request: {} })
   })
 
+  it('renders enums, numbers, booleans, scalar lists and maps by their schema', () => {
+    const product = create(ProductSummarySchema, { name: 'Máy xay', category: ProductCategory.GRINDER, priceVnd: 45_000_000n })
+    expect(payloadView(ProductSummarySchema, product, true)).toEqual({
+      name: 'Máy xay',
+      category: 'PRODUCT_CATEGORY_GRINDER',
+      priceVnd: '45000000',
+    })
+    expect(payloadView(ProductSummarySchema, product, false)).toEqual({ name: '<string 7>', category: '<enum>', priceVnd: '<number>' })
+
+    const mask = create(FieldMaskSchema, { paths: ['name', 'brand'] })
+    expect(payloadView(FieldMaskSchema, mask, true)).toEqual({ paths: ['name', 'brand'] })
+    expect(payloadView(FieldMaskSchema, mask, false)).toEqual({ paths: '<2 items>' })
+
+    const struct = create(StructSchema, {
+      fields: {
+        active: { kind: { case: 'boolValue', value: true } },
+        weight: { kind: { case: 'numberValue', value: 7.5 } },
+      },
+    })
+    expect(payloadView(StructSchema, struct, true)).toEqual({ fields: { active: { boolValue: true }, weight: { numberValue: 7.5 } } })
+    expect(payloadView(StructSchema, struct, false)).toEqual({ fields: '<2 entries>' })
+  })
+
   it('allowlists public, unauthenticated reads only', () => {
     for (const method of PAYLOAD_VALUE_ALLOWLIST) {
       expect(method).toMatch(/^vietstar\.(system\.v1\.SystemService|catalog\.v1\.PublicCatalogService)\//)
@@ -240,21 +303,60 @@ describe('mode selection', () => {
 })
 
 describe('lazyInterceptor', () => {
-  it('loads its interceptor once, on the first call, and calls made meanwhile wait for it', async () => {
+  const pingTransport = (interceptor: Interceptor) =>
+    createRouterTransport((router) => router.service(SystemService, { ping: () => ({ message: 'pong' }) }), {
+      transport: { interceptors: [interceptor] },
+    })
+
+  /** An interceptor that records the methods it saw. */
+  function recording() {
     const seen: string[] = []
     const inner: Interceptor = (next) => async (req) => {
       seen.push(req.method.name)
       return next(req)
     }
+    return { seen, inner }
+  }
+
+  it('loads its interceptor once, on the first call, and calls made meanwhile wait for it', async () => {
+    const { seen, inner } = recording()
     const load = vi.fn(() => Promise.resolve(inner))
-    const transport = createRouterTransport((router) => router.service(SystemService, { ping: () => ({ message: 'pong' }) }), {
-      transport: { interceptors: [lazyInterceptor(load)] },
-    })
+    const transport = pingTransport(lazyInterceptor(load))
     expect(load).not.toHaveBeenCalled()
     const system = createClient(SystemService, transport)
     await Promise.all([system.ping({}), system.ping({})])
     await system.ping({})
     expect(load).toHaveBeenCalledTimes(1)
     expect(seen).toEqual(['Ping', 'Ping', 'Ping'])
+  })
+
+  it('a load that fails does not fail the call, and the next call loads again', async () => {
+    const { seen, inner } = recording()
+    const load = vi.fn<() => Promise<Interceptor>>().mockRejectedValueOnce(new Error('chunk missing')).mockResolvedValue(inner)
+    const system = createClient(SystemService, pingTransport(lazyInterceptor(load)))
+    await expect(system.ping({})).resolves.toMatchObject({ message: 'pong' })
+    expect(seen).toEqual([])
+    await expect(system.ping({})).resolves.toMatchObject({ message: 'pong' })
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(seen).toEqual(['Ping'])
+  })
+
+  it('a call cancelled while the interceptor loads ends at once, and the load stays shared', async () => {
+    let finish!: (interceptor: Interceptor) => void
+    const load = vi.fn(() => new Promise<Interceptor>((resolve) => (finish = resolve)))
+    const system = createClient(SystemService, pingTransport(lazyInterceptor(load)))
+
+    const abort = new AbortController()
+    const cancelled = system.ping({}, { signal: abort.signal })
+    const waiting = system.ping({})
+    abort.abort()
+    await expect(cancelled).rejects.toMatchObject({ code: Code.Canceled })
+
+    // Already aborted before the call: it never waits.
+    await expect(system.ping({}, { signal: abort.signal })).rejects.toMatchObject({ code: Code.Canceled })
+
+    finish((next) => next)
+    await expect(waiting).resolves.toMatchObject({ message: 'pong' })
+    expect(load).toHaveBeenCalledTimes(1)
   })
 })

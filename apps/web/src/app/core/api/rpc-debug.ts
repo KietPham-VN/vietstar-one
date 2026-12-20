@@ -157,32 +157,51 @@ export function createRpcDebugInterceptor(options: RpcDebugOptions = {}): Interc
   const log = options.log ?? writeToConsole
   const now = options.now ?? (() => performance.now())
 
+  /** Diagnostics never decide a call's outcome: a formatter or sink that throws is ignored. */
+  const quietly = (report: () => void) => {
+    try {
+      report()
+    } catch {
+      // The call's own result stands.
+    }
+  }
+
+  /** A mode source that throws turns the log off for that call. */
+  const currentMode = (): RpcDebugMode => {
+    try {
+      return mode()
+    } catch {
+      return 'off'
+    }
+  }
+
   return (next) => async (req) => {
-    const current = mode()
+    const current = currentMode()
     if (current === 'off') return next(req)
     const name = `${req.service.typeName}/${req.method.name}`
-    const withPayload = current === 'payload' && !req.stream
     const reveal = PAYLOAD_VALUE_ALLOWLIST.has(name)
     const started = now()
     const line = (status: string, id: string | null, detail = '') =>
       `[rpc] ${name} ${status} ${(now() - started).toFixed(1)} ms id=${id ?? '-'}${detail}`
+    const request = () =>
+      current === 'payload' && !req.stream ? { request: payloadView(req.method.input, req.message, reveal) } : undefined
+
+    let res: Awaited<ReturnType<typeof next>>
     try {
-      const res = await next(req)
-      const payload =
-        withPayload && !res.stream
-          ? {
-              request: payloadView(req.method.input, req.message, reveal),
-              response: payloadView(res.method.output, res.message, reveal),
-            }
-          : undefined
-      log(false, line('ok', res.header.get(REQUEST_ID_HEADER)), payload)
-      return res
+      res = await next(req)
     } catch (error) {
-      const failure = ConnectError.from(error)
-      const category = failure.metadata.get(ERROR_CODE_TRAILER)
-      const payload = withPayload ? { request: payloadView(req.method.input, req.message, reveal) } : undefined
-      log(true, line(Code[failure.code], failure.metadata.get(REQUEST_ID_HEADER), category ? ` error=${category}` : ''), payload)
+      quietly(() => {
+        const failure = ConnectError.from(error)
+        const category = failure.metadata.get(ERROR_CODE_TRAILER)
+        log(true, line(Code[failure.code], failure.metadata.get(REQUEST_ID_HEADER), category ? ` error=${category}` : ''), request())
+      })
       throw error
     }
+    quietly(() => {
+      const sent = request()
+      const payload = sent && !res.stream ? { ...sent, response: payloadView(res.method.output, res.message, reveal) } : sent
+      log(false, line('ok', res.header.get(REQUEST_ID_HEADER)), payload)
+    })
+    return res
   }
 }

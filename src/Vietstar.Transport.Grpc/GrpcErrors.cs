@@ -50,7 +50,9 @@ public sealed partial class GrpcErrorInterceptor(ILogger<GrpcErrorInterceptor> l
             var response = await continuation(request, context).ConfigureAwait(false);
             if (call is not null)
             {
-                call.Status = StatusCode.OK;
+                // A handler that outlived its deadline (a commit cannot be cancelled) still returns: the caller
+                // was already answered DEADLINE_EXCEEDED, and the telemetry says so.
+                call.Status = Expired(context) ? StatusCode.DeadlineExceeded : StatusCode.OK;
                 // The size the serializer is about to compute anyway: a walk over the message, no serialization.
                 call.ResponseBytes = call.MeasureSizes && response is IMessage message ? message.CalculateSize() : null;
             }
@@ -71,7 +73,7 @@ public sealed partial class GrpcErrorInterceptor(ILogger<GrpcErrorInterceptor> l
             // The reply is unchanged; the telemetry tells the two apart.
             if (call is not null)
             {
-                call.Status = context.Deadline <= DateTime.UtcNow ? StatusCode.DeadlineExceeded : StatusCode.Cancelled;
+                call.Status = Expired(context) ? StatusCode.DeadlineExceeded : StatusCode.Cancelled;
             }
             throw new RpcException(new Status(StatusCode.Cancelled, "cancelled"));
         }
@@ -81,6 +83,8 @@ public sealed partial class GrpcErrorInterceptor(ILogger<GrpcErrorInterceptor> l
             throw Observed(call, GrpcErrors.ToRpcException(ErrorCode.Internal));
         }
     }
+
+    private static bool Expired(ServerCallContext context) => context.Deadline <= DateTime.UtcNow;
 
     private static RpcException Observed(RpcCallFeature? call, RpcException error)
     {

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Grpc.Core;
 using Grpc.Net.Client;
+using Grpc.Reflection.V1Alpha;
 using Microsoft.Extensions.Logging;
 using Vietstar.SharedKernel;
 using Vietstar.System.V1;
@@ -140,6 +141,51 @@ public sealed class RpcTelemetryTests
         var unknownLine = await LineAsync(logs, RequestIdOf(await unknown.ResponseHeadersAsync));
         Assert.StartsWith("rpc unknown Unimplemented in ", unknownLine, StringComparison.Ordinal);
         Assert.DoesNotContain("Forged", unknownLine, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_streaming_call_logs_the_status_of_its_trailers()
+    {
+        var logs = new Capture();
+        await using var server = await TransportLayerTests.StartServerAsync(reflection: true, builder =>
+        {
+            builder.Logging.AddProvider(logs);
+            builder.Logging.AddFilter<Capture>("Vietstar.Transport.Grpc", LogLevel.Debug);
+        });
+        using var channel = GrpcChannel.ForAddress($"http://127.0.0.1:{server.GrpcPort}");
+        using var call = new ServerReflection.ServerReflectionClient(channel).ServerReflectionInfo(cancellationToken: Ct);
+        await call.RequestStream.WriteAsync(new ServerReflectionRequest { ListServices = string.Empty }, Ct);
+        await call.RequestStream.CompleteAsync();
+        while (await call.ResponseStream.MoveNext(Ct))
+        {
+            // Read to the end, so the call completes with its trailers.
+        }
+        var line = await LineAsync(logs, RequestIdOf(await call.ResponseHeadersAsync));
+        Assert.StartsWith("rpc grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo OK in ", line, StringComparison.Ordinal);
+        // Infrastructure calls are logged on request only.
+        Assert.Equal(LogLevel.Debug, logs.Lines.First(l => l.Message == line).Level);
+    }
+
+    [Fact]
+    public async Task A_call_that_returns_after_its_deadline_is_not_logged_as_a_success()
+    {
+        var (server, logs) = await StartAsync();
+        await using var _ = server;
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+
+        // A deadline that has passed before the handler runs: one microsecond, sent as a native gRPC request.
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"http://127.0.0.1:{server.GrpcPort}/{Ping}"))
+        {
+            Version = HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+            Content = new ByteArrayContent(new byte[5]),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/grpc");
+        request.Headers.TE.ParseAdd("trailers");
+        request.Headers.Add("grpc-timeout", "1u");
+        using var response = await http.SendAsync(request, Ct);
+        var id = Assert.Single(response.Headers.GetValues(RequestIdHeader));
+        Assert.StartsWith($"rpc {Ping} DeadlineExceeded in ", await LineAsync(logs, id), StringComparison.Ordinal);
     }
 
     [Fact]

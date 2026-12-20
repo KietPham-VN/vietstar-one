@@ -4,6 +4,7 @@ using System.Globalization;
 using Grpc.AspNetCore.Server;
 using Grpc.Core;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
 using Vietstar.SharedKernel;
 
@@ -126,9 +127,9 @@ internal sealed partial class RpcTelemetryMiddleware(RequestDelegate next, RpcMe
     }
 
     /// <summary>
-    /// The status the interceptor recorded, else the one a refusal wrote into the response headers
-    /// (trailers-only replies of the marker, admission and the framework), else none (HTTP 415, or an
-    /// exception that escaped).
+    /// The status the interceptor recorded (unary calls), else the one in the response headers (trailers-only
+    /// replies: refusals of the marker, admission and the framework), else the one in the response trailers
+    /// (streaming calls, whose status follows the messages), else none (HTTP 415, or an exception that escaped).
     /// </summary>
     private static string StatusName(HttpContext context, RpcCallFeature call)
     {
@@ -136,8 +137,9 @@ internal sealed partial class RpcTelemetryMiddleware(RequestDelegate next, RpcMe
         {
             return known.ToString();
         }
-        var header = context.Response.Headers.GrpcStatus.FirstOrDefault();
-        return int.TryParse(header, NumberStyles.None, CultureInfo.InvariantCulture, out var code) && Enum.IsDefined((StatusCode)code)
+        var written = context.Response.Headers.GrpcStatus.FirstOrDefault()
+            ?? context.Features.Get<IHttpResponseTrailersFeature>()?.Trailers.GrpcStatus.FirstOrDefault();
+        return int.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out var code) && Enum.IsDefined((StatusCode)code)
             ? ((StatusCode)code).ToString()
             : NoStatus;
     }
