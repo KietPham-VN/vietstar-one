@@ -90,6 +90,7 @@ describe('navigation table', () => {
       '/operations/ingredients',
       '/operations/recipes',
       '/admin/products',
+      '/admin/leads',
       '/admin/users',
       '/admin/roles',
       '/admin/audit',

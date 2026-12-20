@@ -23,6 +23,7 @@ import { injectQuery } from '../../core/query/query'
 import { DocumentMeta, PUBLIC_ORIGIN } from '../../core/seo/document-meta'
 import { homeMeta } from './seo'
 import { injectResponseStatus, injectSiteContact } from './site-data'
+import { LeadForm } from './lead-form'
 import { ProductShelf } from './product-shelf'
 
 interface StorefrontLine {
@@ -82,6 +83,7 @@ const LINES: readonly StorefrontLine[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    LeadForm,
     ProductShelf,
     LucideArrowRight,
     LucideCheck,

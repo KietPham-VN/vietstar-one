@@ -63,6 +63,7 @@ export const STAFF_ROUTES: Routes = [
       { path: 'admin/products/new', title: 'Không có quyền truy cập', component: DeniedPage },
       staff('admin/products/:productId', 'Sản phẩm', () => import('./features/catalog').then((m) => m.ProductEditPage)),
       staff('admin/site', 'Thông tin liên hệ', () => import('./features/catalog').then((m) => m.SiteContactPage)),
+      staff('admin/leads', 'Khách để lại số', () => import('./features/catalog').then((m) => m.LeadsPage)),
       staff('operations/branches', 'Chi nhánh', () => operations().then((m) => m.BranchesPage)),
       staff('operations/branches/new', 'Thêm chi nhánh', () => operations().then((m) => m.BranchCreatePage)),
       { path: 'operations/branches/new', title: 'Không có quyền truy cập', component: DeniedPage },
