@@ -137,23 +137,25 @@ export function figureTabs(f: DailyFigures): FigureTab[] {
                   <div class="min-w-0 space-y-4">
                     <vs-panel title="Đặt, giao và thu trong ngày" description="Ba tổng tiền của ngày đã chọn trên cùng một thang VND.">
                       <vs-figure-flow [figures]="f" />
-                      <dl class="m-0 grid grid-cols-2 gap-4 border-t border-border bg-surface-subtle px-4 py-3">
-                        <div>
-                          <dt class="text-label-md text-muted">Đã thu, món chưa giao</dt>
-                          <dd class="m-0 text-headline-sm text-foreground">
-                            <span class="tabular-nums" data-figure="prepayments">{{ vnd(f.prepaymentsNotServedVnd) }}</span>
-                            <span class="text-label-md text-muted"> VND</span>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt class="text-label-md text-muted">Đã giao, chưa thu</dt>
-                          <dd class="m-0 text-headline-sm text-foreground">
-                            <span class="tabular-nums" data-figure="unpaid-served">{{ vnd(f.unpaidServedSalesVnd) }}</span>
-                            <span class="text-label-md text-muted"> VND</span>
-                          </dd>
-                        </div>
-                        <p class="col-span-2 m-0 text-body-sm text-muted">Hai số này tính đến hiện tại, không theo ngày đã chọn.</p>
-                      </dl>
+                      <div class="space-y-3 border-t border-border bg-surface-subtle px-4 py-3">
+                        <dl class="m-0 grid grid-cols-2 gap-4">
+                          <div>
+                            <dt class="text-label-md text-muted">Đã thu, món chưa giao</dt>
+                            <dd class="m-0 text-headline-sm text-foreground">
+                              <span class="tabular-nums" data-figure="prepayments">{{ vnd(f.prepaymentsNotServedVnd) }}</span>
+                              <span class="text-label-md text-muted"> VND</span>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt class="text-label-md text-muted">Đã giao, chưa thu</dt>
+                            <dd class="m-0 text-headline-sm text-foreground">
+                              <span class="tabular-nums" data-figure="unpaid-served">{{ vnd(f.unpaidServedSalesVnd) }}</span>
+                              <span class="text-label-md text-muted"> VND</span>
+                            </dd>
+                          </div>
+                        </dl>
+                        <p class="m-0 text-body-sm text-muted">Hai số này tính đến hiện tại, không theo ngày đã chọn.</p>
+                      </div>
                     </vs-panel>
 
                     <vs-panel title="Giao dịch trong ngày" description="Các giao dịch cộng thành từng tổng ở trên.">
