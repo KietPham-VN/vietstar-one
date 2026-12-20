@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAccountEmail, isContactEmail, isContactPhone, isMapUrl } from './validation'
+import { isAccountEmail, isContactEmail, isContactPhone, isMapUrl, phoneError, requiredPhoneError } from './validation'
 
 // Cases mirror the server's unit tests and rules in
 // 213da57:crates/modules/identity/src/domain.rs (EmailAddress) and
@@ -71,6 +71,24 @@ describe('isContactPhone (catalog SiteContact::parse)', () => {
     for (const invalid of ['1234567', '1234567890123456', '0901 234 56x', '0901/234/567', '０９０１２３４５６７']) {
       expect(isContactPhone(invalid), invalid).toBe(false)
     }
+  })
+})
+
+describe('phoneError and requiredPhoneError (catalog PhoneNumbers)', () => {
+  it('accepts an empty optional number but not an empty required one', () => {
+    expect(phoneError('')).toBeUndefined()
+    expect(requiredPhoneError('  ')).toBe('Vui lòng nhập số điện thoại.')
+  })
+
+  it('explains the rule for malformed numbers', () => {
+    for (const invalid of ['0901', '0901 234 567 ext 2', '+84 90 123 4567 890 12']) {
+      expect(requiredPhoneError(invalid), invalid).toContain('8–15 chữ số')
+    }
+    expect(requiredPhoneError('+84 90 123 4567')).toBeUndefined()
+  })
+
+  it('limits the typed form to 40 characters', () => {
+    expect(phoneError(`0901234567${' '.repeat(31)}8`)).toBe('Tối đa 40 ký tự.')
   })
 })
 

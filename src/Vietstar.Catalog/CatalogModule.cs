@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Vietstar.Catalog.Domain;
 using Vietstar.Catalog.Media;
 using Vietstar.Catalog.Persistence;
 using Vietstar.Database;
@@ -11,7 +12,7 @@ namespace Vietstar.Catalog;
 /// S3-compatible bucket (Garage locally); every value may come from <c>NAME</c> or <c>NAME_FILE</c>. Invalid or
 /// partial settings stop the server; error messages name variables, never values.
 /// </summary>
-public sealed record CatalogSettings(S3Settings Storage, bool MediaSweep, ImageJobOptions ImageJobs)
+public sealed record CatalogSettings(S3Settings Storage, bool MediaSweep, ImageJobOptions ImageJobs, LeadPolicy? Leads = null)
 {
     public static CatalogSettings FromEnvironment()
     {
@@ -28,7 +29,7 @@ public sealed record CatalogSettings(S3Settings Storage, bool MediaSweep, ImageJ
             "1" => true,
             _ => throw new InvalidOperationException("VIETSTAR_MEDIA_SWEEP must be 0 or 1"),
         };
-        return new CatalogSettings(storage, sweep, new ImageJobOptions());
+        return new CatalogSettings(storage, sweep, new ImageJobOptions(), LeadPolicy.From(Settings.Read));
     }
 
     private static string Required(string name) =>
@@ -46,6 +47,7 @@ public static class CatalogModule
         ArgumentNullException.ThrowIfNull(settings);
         services.AddModuleDbContext<CatalogDbContext>();
         services.AddApplicationModule(typeof(CatalogModule).Assembly);
+        services.TryAddSingleton(settings.Leads ?? LeadPolicy.Default);
         services.TryAddSingleton(settings.Storage);
         services.TryAddSingleton<IMediaStore, S3MediaStore>();
         services.TryAddSingleton(settings.ImageJobs);
@@ -57,6 +59,18 @@ public static class CatalogModule
         {
             services.AddHostedService<MediaSweepService>();
         }
+        return services;
+    }
+
+    /// <summary>
+    /// Registers what the worker's catalog housekeeping needs, and nothing that needs object storage: the DbContext,
+    /// validators and authorizers. Catalog requests that use photographs cannot run in such a host.
+    /// </summary>
+    public static IServiceCollection AddCatalogMaintenance(this IServiceCollection services)
+    {
+        services.AddModuleDbContext<CatalogDbContext>();
+        services.AddApplicationModule(typeof(CatalogModule).Assembly);
+        services.TryAddSingleton(LeadPolicy.Default);
         return services;
     }
 }

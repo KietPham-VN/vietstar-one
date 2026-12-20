@@ -57,7 +57,12 @@ for (const theme of THEMES) {
 
       await page.goto('/contact')
       await expect(page.getByRole('heading', { level: 1, name: 'Liên hệ' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Gửi yêu cầu' })).toBeVisible()
       await check(page, `${theme}-site-contact`)
+      // The lead form's inline errors (nothing is sent).
+      await page.getByRole('button', { name: 'Gửi yêu cầu' }).click()
+      await expect(page.getByText('Vui lòng đánh dấu đồng ý để Vietstar liên hệ với bạn.')).toBeVisible()
+      await check(page, `${theme}-site-contact-lead-validation`)
     })
 
     test('administration screens', async ({ browser }) => {
@@ -131,6 +136,10 @@ for (const theme of THEMES) {
       await page.goto('/admin/site')
       await expect(page.getByRole('heading', { level: 1, name: 'Thông tin liên hệ' })).toBeVisible()
       await check(page, `${theme}-site-contact-settings`)
+
+      await page.goto('/admin/leads')
+      await expect(page.getByRole('table', { name: 'Khách để lại số' })).toBeVisible()
+      await check(page, `${theme}-leads`)
 
       await page.goto('/sessions')
       await page.getByRole('button', { name: 'Đăng xuất khỏi mọi thiết bị' }).click()

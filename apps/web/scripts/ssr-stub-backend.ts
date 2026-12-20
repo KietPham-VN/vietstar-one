@@ -93,6 +93,10 @@ export async function startStubBackend(trustedOrigin: string): Promise<StubBacke
         guard(context)
         return { contact }
       },
+      getLeadConsent: (_request, context) => {
+        guard(context)
+        return { consent: { version: '2026-12-v1', text: 'Tôi đồng ý để Vietstar Test liên hệ với tôi qua số điện thoại này.' } }
+      },
       listPublishedProducts: (request, context) => {
         guard(context)
         const matches =

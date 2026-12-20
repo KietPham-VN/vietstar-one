@@ -167,6 +167,42 @@
   }
 }
 
+/* A native text field and checkbox (the public lead form): no NG-ZORRO on the public pages. */
+@utility vs-native-input {
+  display: block;
+  width: 100%;
+  min-height: var(--size-control);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+}
+
+.vs-native-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.vs-native-input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+@utility vs-native-checkbox {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.125rem;
+  accent-color: var(--primary);
+}
+
+.vs-native-checkbox:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* An entry of a CDK menu (the user menu). */
 @utility vs-menu-item {
   display: flex;

@@ -96,6 +96,52 @@ public sealed class DomainTests
         }
     }
 
+    [Theory]
+    [InlineData("0901 234 567", "0901234567")]
+    [InlineData("090.123.4567", "0901234567")]
+    [InlineData("+84 90 123 4567", "0901234567")]
+    [InlineData("+84 (28) 1234-5678", "02812345678")]
+    [InlineData("0084 90 123 4567", "0901234567")]
+    [InlineData("+1 415 555 0100", "14155550100")]
+    [InlineData("84901234567", "84901234567")]
+    [InlineData("+84 (0) 90 123 4567", "0901234567")]
+    [InlineData("0084 (0)90 123 4567", "0901234567")]
+    public void visitor_numbers_are_stored_as_digits_in_national_form(string typed, string stored) =>
+        Assert.Equal(stored, PhoneNumbers.Digits(typed));
+
+    [Theory]
+    [InlineData("0084 1234")]
+    [InlineData("0084 123 45")]
+    public void a_number_too_short_once_its_prefix_is_dropped_is_invalid(string typed) =>
+        Assert.Equal(ErrorCode.InvalidInput, Assert.Throws<VietstarException>(() => PhoneNumbers.Digits(typed)).Code);
+
+    [Fact]
+    public void lead_fields_are_trimmed_bounded_and_need_a_number()
+    {
+        var lead = LeadDetails.Parse(new LeadInput("  Nguyễn  An ", "+84 90 123 4567", " Cần\r\nbáo giá "));
+        Assert.Equal(("Nguyễn  An", "0901234567", "Cần\nbáo giá"), (lead.Name, lead.Phone, lead.Note));
+        Assert.True(LeadDetails.IsValid(new LeadInput(new string('a', 100), "0901234567", new string('b', 1000))));
+        foreach (var broken in new LeadInput?[]
+        {
+            null,
+            new("", "0901234567", ""),
+            new("An", "", ""),
+            new("An", "1234567", ""),
+            new("An", "0901234567890123", ""),
+            new("An", "0901 234 567 ext 2", ""),
+            new("An\nB", "0901234567", ""),
+            new(new string('a', 101), "0901234567", ""),
+            new("An", "0901234567", new string('b', 1001)),
+            new("An", "0901234567", "bell\u0007"),
+        })
+        {
+            Assert.False(LeadDetails.IsValid(broken));
+        }
+        // The website's own numbers keep their optional, as-typed form.
+        Assert.Equal("+84 (28) 1234-5678", PhoneNumbers.Optional(" +84 (28) 1234-5678 "));
+        Assert.Equal("", PhoneNumbers.Optional(""));
+    }
+
     [Fact]
     public void only_duplicate_slugs_are_conflicts()
     {

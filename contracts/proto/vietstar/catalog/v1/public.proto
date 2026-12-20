@@ -10,6 +10,11 @@ service PublicCatalogService {
   rpc ListPublishedProducts(ListPublishedProductsRequest) returns (ListPublishedProductsResponse);
   rpc GetPublishedProduct(GetPublishedProductRequest) returns (GetPublishedProductResponse);
   rpc GetSiteContact(GetSiteContactRequest) returns (GetSiteContactResponse);
+  rpc GetLeadConsent(GetLeadConsentRequest) returns (GetLeadConsentResponse);
+  // A visitor asks to be contacted. The answer is the same whether the number
+  // is new, was just sent, or the request was discarded; RESOURCE_EXHAUSTED when
+  // too many requests arrive, FAILED_PRECONDITION when the consent wording changed.
+  rpc SubmitLead(SubmitLeadRequest) returns (SubmitLeadResponse);
 }
 
 message ListPublishedProductsRequest {
@@ -40,3 +45,27 @@ message GetSiteContactRequest {}
 message GetSiteContactResponse {
   SiteContact contact = 1;
 }
+
+message GetLeadConsentRequest {}
+
+message GetLeadConsentResponse {
+  LeadConsent consent = 1;
+}
+
+message SubmitLeadRequest {
+  // 1 to 100 characters.
+  string name = 1;
+  // 8 to 15 digits, with spaces, +, (), . or - allowed.
+  string phone = 2;
+  // At most 1000 characters; may be empty.
+  string note = 3;
+  LeadSource source = 4;
+  // The version of the consent wording the visitor agreed to.
+  string consent_version = 5;
+  // Must be true.
+  bool consent = 6;
+  // The form's hidden field. People leave it empty.
+  string website = 7;
+}
+
+message SubmitLeadResponse {}

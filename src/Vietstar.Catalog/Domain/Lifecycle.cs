@@ -53,6 +53,9 @@ public static class CatalogPermissions
     public const string ProductsArchive = "catalog.products.archive";
     public const string PhotosManage = "catalog.photos.manage";
     public const string SiteUpdate = "catalog.site.update";
+    public const string LeadsRead = "catalog.leads.read";
+    public const string LeadsManage = "catalog.leads.manage";
+    public const string LeadsDelete = "catalog.leads.delete";
 }
 
 /// <summary>
@@ -76,6 +79,15 @@ public static class CatalogEvents
     public const string AuditImageDeleted = "catalog.product.image_deleted";
     public const string AuditSiteUpdated = "catalog.site.updated";
     public const string SiteResourceType = "catalog.site";
+
+    /// <summary>
+    /// Lead audit records carry the lead's ID and, for an erasure, the reason code; never the visitor's name, number
+    /// or note, because audit records are kept without limit while the lead itself is deleted.
+    /// </summary>
+    public const string LeadResourceType = "catalog.lead";
+    public const string AuditLeadSubmitted = "catalog.lead.submitted";
+    public const string AuditLeadUpdated = "catalog.lead.updated";
+    public const string AuditLeadErased = "catalog.lead.erased";
 
     /// <summary>Site contact details have no aggregate; changes are audited against this fixed resource ID.</summary>
     public static readonly Guid SiteSettingsResource = Guid.Parse("01930000-0000-7000-8000-000000000001");

@@ -77,3 +77,22 @@ public sealed record PublishedEntry(string Slug, DateTimeOffset UpdatedAt);
 
 /// <summary>What the sitemap index lists: how many products are published and which categories have one.</summary>
 public sealed record PublishedSummary(long Count, IReadOnlyList<string> Categories);
+
+/// <summary>The consent wording the website form shows now, and its version, which the visitor's submission echoes.</summary>
+public sealed record LeadConsentView(string Version, string Text);
+
+/// <summary>A lead as staff see it. Expired leads are never shown.</summary>
+public sealed record LeadView(
+    Guid Id,
+    string Name,
+    string Phone,
+    string Note,
+    LeadSource Source,
+    ZaloStatus Zalo,
+    DateTimeOffset? ZaloCheckedAt,
+    DateTimeOffset? ContactedAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    long Version);
+
+public sealed record LeadPage(IReadOnlyList<LeadView> Leads, string? NextCursor);

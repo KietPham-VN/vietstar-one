@@ -33,6 +33,7 @@ export const STAFF_ROUTES: readonly StaffRoute[] = [
   { path: 'admin/products/new', permission: P.productsCreate },
   { path: 'admin/products/:productId', permission: P.productsRead },
   { path: 'admin/site', permission: P.siteUpdate },
+  { path: 'admin/leads', permission: P.leadsRead },
   { path: 'operations/branches', permission: P.branchesRead },
   { path: 'operations/branches/new', permission: P.branchesManage },
   { path: 'operations/branches/:code', permission: P.branchesRead, needs: [P.menuRead] },

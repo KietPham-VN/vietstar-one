@@ -3,6 +3,7 @@ import {
   LucideBoxes,
   LucideChartColumn,
   LucideContact,
+  LucidePhoneIncoming,
   LucideCupSoda,
   LucideShoppingCart,
   LucideStore,
@@ -50,6 +51,13 @@ const products = {
   hint: 'Sản phẩm và ảnh hiển thị trên website',
 }
 const site: Destination = { to: '/admin/site', label: 'Thông tin liên hệ', icon: LucideContact, permission: P.siteUpdate }
+const leads = {
+  to: '/admin/leads',
+  label: 'Khách để lại số',
+  icon: LucidePhoneIncoming,
+  permission: P.leadsRead,
+  hint: 'Khách để lại số trên website: kiểm tra Zalo và gọi lại.',
+}
 const website: Destination = { to: '/', label: 'Xem website', icon: LucideGlobe }
 const users = {
   to: '/admin/users',
@@ -129,7 +137,7 @@ export const NAV_SECTIONS: readonly { title: string; items: readonly Destination
   { title: 'Không gian làm việc', items: [dashboard, profile, sessions] },
   { title: 'Bán hàng & vận hành', items: [pos, figures, stock, operationsAudit] },
   { title: 'Thiết lập cửa hàng', items: [branches, menu, ingredients, recipes] },
-  { title: 'Website & sản phẩm', items: [products, site, website] },
+  { title: 'Website & sản phẩm', items: [products, leads, site, website] },
   { title: 'Quản trị truy cập (IAM)', items: [users, roles, audit] },
 ]
 
@@ -144,6 +152,7 @@ export const DASHBOARD_LINKS: readonly (Destination & { hint: string })[] = [
   ingredients,
   recipes,
   products,
+  leads,
   users,
   roles,
   audit,
@@ -181,6 +190,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/sessions': 'Phiên đăng nhập',
   '/admin/audit': 'Nhật ký kiểm tra',
   '/admin/site': 'Thông tin liên hệ',
+  '/admin/leads': 'Khách để lại số',
   '/operations/ingredients': 'Nguyên liệu',
   '/operations/figures': 'Doanh thu trong ngày',
   '/operations/audit': 'Nhật ký vận hành',

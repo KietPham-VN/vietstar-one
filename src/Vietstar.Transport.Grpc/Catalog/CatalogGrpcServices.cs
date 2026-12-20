@@ -6,12 +6,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Vietstar.Catalog.Domain;
 using Vietstar.Catalog.Features.ChangeProductStatus;
 using Vietstar.Catalog.Features.CreateProduct;
+using Vietstar.Catalog.Features.EraseLead;
+using Vietstar.Catalog.Features.GetLeadConsent;
 using Vietstar.Catalog.Features.GetProduct;
 using Vietstar.Catalog.Features.GetPublishedProduct;
 using Vietstar.Catalog.Features.GetSiteContact;
+using Vietstar.Catalog.Features.ListLeads;
 using Vietstar.Catalog.Features.ListProducts;
 using Vietstar.Catalog.Features.ListPublishedProducts;
 using Vietstar.Catalog.Features.ReorderProductImages;
+using Vietstar.Catalog.Features.SubmitLead;
+using Vietstar.Catalog.Features.UpdateLead;
 using Vietstar.Catalog.Features.UpdateProduct;
 using Vietstar.Catalog.Features.UpdateProductImage;
 using Vietstar.Catalog.Features.UpdateSiteContact;
@@ -20,8 +25,11 @@ using V1 = Vietstar.Catalog.V1;
 
 namespace Vietstar.Transport.Grpc.Catalog;
 
-/// <summary>The public storefront catalog: published products and contact details. No session.</summary>
-public sealed class PublicCatalogGrpcService(CallerAuthenticator auth, ISender sender)
+/// <summary>
+/// The public storefront catalog: published products, contact details and the contact form. No session; the form is
+/// limited per client address before it reaches the module.
+/// </summary>
+public sealed class PublicCatalogGrpcService(CallerAuthenticator auth, ISender sender, LeadSubmissionLimiter leads)
     : V1.PublicCatalogService.PublicCatalogServiceBase
 {
     public override async Task<V1.ListPublishedProductsResponse> ListPublishedProducts(V1.ListPublishedProductsRequest request, ServerCallContext context)
@@ -50,6 +58,26 @@ public sealed class PublicCatalogGrpcService(CallerAuthenticator auth, ISender s
         auth.Anonymous(context);
         var contact = await sender.Send(new GetSiteContact(), context.CancellationToken);
         return new V1.GetSiteContactResponse { Contact = CatalogMapping.Contact(contact) };
+    }
+
+    public override async Task<V1.GetLeadConsentResponse> GetLeadConsent(V1.GetLeadConsentRequest request, ServerCallContext context)
+    {
+        auth.Anonymous(context);
+        var consent = await sender.Send(new GetLeadConsent(), context.CancellationToken);
+        return new V1.GetLeadConsentResponse { Consent = new V1.LeadConsent { Version = consent.Version, Text = consent.Text } };
+    }
+
+    public override async Task<V1.SubmitLeadResponse> SubmitLead(V1.SubmitLeadRequest request, ServerCallContext context)
+    {
+        auth.Anonymous(context);
+        leads.Admit(context);
+        await sender.Send(new SubmitLead(
+            new LeadInput(request.Name, request.Phone, request.Note),
+            CatalogMapping.Source(request.Source),
+            request.ConsentVersion,
+            request.Consent,
+            request.Website), context.CancellationToken);
+        return new V1.SubmitLeadResponse();
     }
 }
 
@@ -183,6 +211,45 @@ public sealed class SiteSettingsGrpcService(CallerAuthenticator auth, ISender se
     }
 }
 
+/// <summary>Staff work on website leads. Every call needs a session; the module authorizes each.</summary>
+public sealed class LeadGrpcService(CallerAuthenticator auth, ISender sender) : V1.LeadService.LeadServiceBase
+{
+    public const int DefaultPageSize = 25;
+
+    public override async Task<V1.ListLeadsResponse> ListLeads(V1.ListLeadsRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var page = await sender.Send(new ListLeads(
+            CatalogMapping.PageSizeOr(request.PageSize, DefaultPageSize),
+            Conversions.NonEmpty(request.PageToken),
+            CatalogMapping.ZaloFilter(request.Zalo),
+            CatalogMapping.Contacted(request.Contacted)), context.CancellationToken);
+        NoStore(context);
+        var response = new V1.ListLeadsResponse { NextPageToken = page.NextCursor ?? string.Empty };
+        response.Leads.AddRange(page.Leads.Select(CatalogMapping.Lead));
+        return response;
+    }
+
+    public override async Task<V1.UpdateLeadResponse> UpdateLead(V1.UpdateLeadRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        var lead = await sender.Send(new UpdateLead(
+            CatalogMapping.Id(request.Id), request.ExpectedVersion, CatalogMapping.Zalo(request.Zalo), request.Contacted), context.CancellationToken);
+        NoStore(context);
+        return new V1.UpdateLeadResponse { Lead = CatalogMapping.Lead(lead) };
+    }
+
+    public override async Task<V1.EraseLeadResponse> EraseLead(V1.EraseLeadRequest request, ServerCallContext context)
+    {
+        await auth.CallerAsync(context, Csrf.Required);
+        await sender.Send(new EraseLead(CatalogMapping.Id(request.Id), request.ExpectedVersion, CatalogMapping.Reason(request.Reason)), context.CancellationToken);
+        return new V1.EraseLeadResponse();
+    }
+
+    /// <summary>Leads hold visitors' personal data; no cache may keep them.</summary>
+    private static void NoStore(ServerCallContext context) => context.GetHttpContext().Response.Headers.CacheControl = "no-store";
+}
+
 public static class CatalogGrpcExtensions
 {
     /// <summary>
@@ -190,8 +257,10 @@ public static class CatalogGrpcExtensions
     /// photograph plus its envelope); <see cref="ProductMessageLimit"/> keeps every other method of the service at
     /// 256 KiB, and <see cref="AdmissionMiddleware"/> bounds each method's body.
     /// </summary>
-    public static IServiceCollection AddCatalogGrpc(this IServiceCollection services)
+    public static IServiceCollection AddCatalogGrpc(this IServiceCollection services, LeadRateLimit? leadLimit = null)
     {
+        services.AddSingleton(leadLimit ?? LeadRateLimit.Default);
+        services.AddSingleton<LeadSubmissionLimiter>();
         services.AddGrpc().AddServiceOptions<ProductGrpcService>(o => o.MaxReceiveMessageSize = AdmissionMiddleware.UploadMessageBytes);
         return services;
     }
@@ -204,6 +273,7 @@ public static class CatalogGrpcExtensions
         endpoints.MapGrpcService<PublicCatalogGrpcService>();
         endpoints.MapGrpcService<ProductGrpcService>();
         endpoints.MapGrpcService<SiteSettingsGrpcService>();
+        endpoints.MapGrpcService<LeadGrpcService>();
         return endpoints;
     }
 }

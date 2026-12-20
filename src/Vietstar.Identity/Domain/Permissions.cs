@@ -36,6 +36,9 @@ public static class Permissions
     public static readonly PermissionEntry CatalogProductsArchive = new("catalog.products.archive", "Archive and restore catalog products");
     public static readonly PermissionEntry CatalogPhotosManage = new("catalog.photos.manage", "Upload, describe, reorder and delete product photographs; published products also need catalog.products.publish");
     public static readonly PermissionEntry CatalogSiteUpdate = new("catalog.site.update", "Edit the contact details shown on the public website");
+    public static readonly PermissionEntry CatalogLeadsRead = new("catalog.leads.read", "View the contact requests visitors leave on the public website");
+    public static readonly PermissionEntry CatalogLeadsManage = new("catalog.leads.manage", "Mark website contact requests as having Zalo or as contacted");
+    public static readonly PermissionEntry CatalogLeadsDelete = new("catalog.leads.delete", "Erase a website contact request at the visitor's request");
 
     // Operations (ADR 0012); repeated as constants in Vietstar.Operations.OperationsPermissions
     public static readonly PermissionEntry OperationsBranchesRead = new("operations.branches.read", "View branches");
@@ -65,7 +68,7 @@ public static class Permissions
         UsersRead, UsersCreate, UsersUpdate, UsersDisable, RolesRead, RolesCreate, RolesUpdate, RolesDelete, RolesAssign,
         PermissionsRead, PermissionsGrant, PermissionsRevoke, SessionsRevoke, AuditRead,
         CatalogProductsRead, CatalogProductsCreate, CatalogProductsUpdate, CatalogProductsPublish, CatalogProductsArchive,
-        CatalogPhotosManage, CatalogSiteUpdate,
+        CatalogPhotosManage, CatalogSiteUpdate, CatalogLeadsRead, CatalogLeadsManage, CatalogLeadsDelete,
         OperationsBranchesRead, OperationsBranchesManage, OperationsTablesManage, OperationsMenuRead, OperationsMenuManage, OperationsBranchMenuManage, OperationsIngredientsRead,
         OperationsIngredientsManage, OperationsRecipesRead, OperationsRecipesManage, OperationsStockRead, OperationsStockReceive, OperationsOrdersRead,
         OperationsOrdersCreate, OperationsOrdersPrepare, OperationsPaymentsCollect, OperationsShiftsRead, OperationsShiftsOpen, OperationsReportsSales,

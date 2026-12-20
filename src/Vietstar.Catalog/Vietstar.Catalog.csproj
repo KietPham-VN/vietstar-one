@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="Vietstar.Migrations" />
     <!-- The Mediator source generator of each host instantiates the module's internal handlers. -->
     <InternalsVisibleTo Include="vietstar-server" />
+    <InternalsVisibleTo Include="vietstar-worker" />
     <InternalsVisibleTo Include="Vietstar.Foundation.Tests" />
   </ItemGroup>
 </Project>

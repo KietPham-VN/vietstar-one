@@ -7,7 +7,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { formatTimestamp } from '../../../core/format/format'
-import { isContactEmail, isContactPhone, isMapUrl } from '../../../core/format/validation'
+import { isContactEmail, isMapUrl, phoneError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
@@ -18,12 +18,7 @@ import { QueryState } from '../../../shared/ui/query-state'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
 const tooLong = (value: string, limit: number) => (Array.from(value.trim()).length > limit ? `Tối đa ${limit} ký tự.` : undefined)
-const PHONE_ERROR = 'Nhập 8–15 chữ số; có thể dùng khoảng trắng và các ký tự + ( ) . -'
 const MAP_ERROR = 'Liên kết phải bắt đầu bằng https:// và không chứa khoảng trắng.'
-
-export function phoneError(value: string): string | undefined {
-  return isContactPhone(value) ? tooLong(value, 40) : PHONE_ERROR
-}
 
 export function mapUrlError(value: string): string | undefined {
   const url = value.trim()

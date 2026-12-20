@@ -168,4 +168,67 @@ internal static class CatalogMapping
         Version = view.Version,
         UpdatedAt = Conversions.ToTimestamp(view.UpdatedAt),
     };
+
+    /// <summary>The form the visitor used; required.</summary>
+    public static LeadSource Source(V1.LeadSource value) => value switch
+    {
+        V1.LeadSource.ContactPage => LeadSource.ContactPage,
+        V1.LeadSource.HomePage => LeadSource.HomePage,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    /// <summary>A Zalo filter: unspecified lists every status.</summary>
+    public static ZaloStatus? ZaloFilter(V1.ZaloStatus value) => value == V1.ZaloStatus.Unspecified ? null : Zalo(value);
+
+    /// <summary>A Zalo status to record; required.</summary>
+    public static ZaloStatus Zalo(V1.ZaloStatus value) => value switch
+    {
+        V1.ZaloStatus.Unchecked => ZaloStatus.Unchecked,
+        V1.ZaloStatus.Found => ZaloStatus.Found,
+        V1.ZaloStatus.NotFound => ZaloStatus.NotFound,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static bool? Contacted(V1.ContactedFilter value) => value switch
+    {
+        V1.ContactedFilter.Unspecified => null,
+        V1.ContactedFilter.Contacted => true,
+        V1.ContactedFilter.NotContacted => false,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static LeadErasureReason Reason(V1.LeadErasureReason value) => value switch
+    {
+        V1.LeadErasureReason.CustomerRequest => LeadErasureReason.CustomerRequest,
+        V1.LeadErasureReason.ConsentWithdrawn => LeadErasureReason.ConsentWithdrawn,
+        V1.LeadErasureReason.Spam => LeadErasureReason.Spam,
+        V1.LeadErasureReason.Mistake => LeadErasureReason.Mistake,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    public static V1.Lead Lead(LeadView view) => new()
+    {
+        Id = view.Id.ToString(),
+        Name = view.Name,
+        Phone = view.Phone,
+        Note = view.Note,
+        Source = view.Source switch
+        {
+            LeadSource.ContactPage => V1.LeadSource.ContactPage,
+            LeadSource.HomePage => V1.LeadSource.HomePage,
+            _ => throw new ArgumentOutOfRangeException(nameof(view)),
+        },
+        Zalo = view.Zalo switch
+        {
+            ZaloStatus.Unchecked => V1.ZaloStatus.Unchecked,
+            ZaloStatus.Found => V1.ZaloStatus.Found,
+            ZaloStatus.NotFound => V1.ZaloStatus.NotFound,
+            _ => throw new ArgumentOutOfRangeException(nameof(view)),
+        },
+        ZaloCheckedAt = Conversions.ToTimestamp(view.ZaloCheckedAt),
+        ContactedAt = Conversions.ToTimestamp(view.ContactedAt),
+        CreatedAt = Conversions.ToTimestamp(view.CreatedAt),
+        ExpiresAt = Conversions.ToTimestamp(view.ExpiresAt),
+        Version = view.Version,
+    };
 }

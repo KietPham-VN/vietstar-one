@@ -10,7 +10,10 @@ namespace Vietstar.Transport.Grpc.Catalog;
 /// gRPC limits message size per service, but only <c>UploadProductImage</c> needs 11 MiB.
 /// For every other <c>ProductService</c> method this refuses a message whose frame header declares more than the
 /// 256 KiB default with "resource exhausted", before its body is read, as gRPC itself does for other services.
-/// The admission middleware's body limit stays the backstop.
+/// The public lead form gets the same answer above 8 KiB (<see cref="AdmissionMiddleware.LeadMessageBytes"/>): its
+/// service's gRPC limit is the 256 KiB default, so without this a body over the admission limit sent without a
+/// Content-Length (HTTP/2) would end in a reset rather than a status. The admission middleware's body limit stays
+/// the backstop.
 /// </summary>
 internal sealed class ProductMessageLimit(RequestDelegate next)
 {
@@ -22,8 +25,8 @@ internal sealed class ProductMessageLimit(RequestDelegate next)
     {
         var path = context.Request.Path.Value;
         var contentType = context.Request.ContentType;
-        if (path is null || !path.StartsWith(ServicePrefix, StringComparison.Ordinal)
-            || string.Equals(path, AdmissionMiddleware.UploadMethod, StringComparison.Ordinal)
+        var limit = Limit(path);
+        if (limit is null
             || contentType is null || contentType.StartsWith("application/grpc-web-text", StringComparison.Ordinal)
             || !contentType.StartsWith("application/grpc", StringComparison.Ordinal))
         {
@@ -42,12 +45,26 @@ internal sealed class ProductMessageLimit(RequestDelegate next)
         }
         // Nothing is consumed: gRPC reads the same bytes again.
         reader.AdvanceTo(buffer.Start);
-        if (declared > MaxMessageBytes)
+        if (declared > limit)
         {
             await GrpcReplies.WriteTrailersOnlyAsync(
                 context, StatusCode.ResourceExhausted, "request message too large", ErrorCode.ResourceExhausted.Wire()).ConfigureAwait(false);
             return;
         }
         await next(context).ConfigureAwait(false);
+    }
+
+    private static uint? Limit(string? path)
+    {
+        if (string.Equals(path, AdmissionMiddleware.LeadMethod, StringComparison.Ordinal))
+        {
+            return AdmissionMiddleware.LeadMessageBytes;
+        }
+        if (path is null || !path.StartsWith(ServicePrefix, StringComparison.Ordinal)
+            || string.Equals(path, AdmissionMiddleware.UploadMethod, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return MaxMessageBytes;
     }
 }

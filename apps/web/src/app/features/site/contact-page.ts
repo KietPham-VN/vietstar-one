@@ -4,13 +4,14 @@ import { DocumentMeta, PUBLIC_ORIGIN } from '../../core/seo/document-meta'
 import { PageHeader } from '../../shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states'
 import { ContactActions, ContactDetails } from './catalog-ui'
+import { LeadForm } from './lead-form'
 import { contactMeta } from './seo'
 import { injectResponseStatus, injectSiteContact } from './site-data'
 
 @Component({
   selector: 'vs-contact-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, EmptyState, ErrorState, LoadingState, ContactActions, ContactDetails],
+  imports: [PageHeader, EmptyState, ErrorState, LoadingState, ContactActions, ContactDetails, LeadForm],
   template: `
     <vs-page-header title="Liên hệ" description="Liên hệ Vietstar để được tư vấn, báo giá và hỗ trợ kỹ thuật." />
     @let contact = query.data()?.contact;
@@ -32,6 +33,13 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
         }
       </section>
     }
+    <section aria-labelledby="contact-lead-title" class="mt-6 max-w-2xl space-y-4 rounded-md border border-border bg-surface px-4 py-4">
+      <div class="space-y-1">
+        <h2 id="contact-lead-title" class="text-headline-sm text-foreground">Để lại số điện thoại</h2>
+        <p class="text-body-md text-muted">Vietstar sẽ gọi điện hoặc nhắn Zalo cho bạn để tư vấn.</p>
+      </div>
+      <vs-lead-form placement="contact" labelledBy="contact-lead-title" />
+    </section>
   `,
 })
 export class ContactPage {

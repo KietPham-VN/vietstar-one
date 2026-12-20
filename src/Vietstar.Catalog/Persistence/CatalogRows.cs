@@ -64,3 +64,39 @@ public sealed class SiteSettingsRow
     public Guid UpdatedBy { get; set; }
     public string ZaloPhone { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// A visitor's request to be contacted, left on the public website. Deleted once <see cref="ExpiresAt"/> passes,
+/// or earlier at the visitor's request; staff never see it after it expires.
+/// </summary>
+public sealed class LeadRow
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    /// <summary>Digits only (see <c>PhoneNumbers.Digits</c>).</summary>
+    public string Phone { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
+    public string Source { get; set; } = string.Empty;
+    public string ConsentVersion { get; set; } = string.Empty;
+    public DateTimeOffset ConsentedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public string ZaloStatus { get; set; } = "unchecked";
+    public DateTimeOffset? ZaloCheckedAt { get; set; }
+    public Guid? ZaloCheckedBy { get; set; }
+    public DateTimeOffset? ContactedAt { get; set; }
+    public Guid? ContactedBy { get; set; }
+    public long Version { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// The exact consent wording of each version the website has shown. Rows are only ever added by a migration, so the
+/// wording a visitor agreed to stays readable for as long as their lead exists.
+/// </summary>
+public sealed class LeadConsentRow
+{
+    public string Version { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public DateTimeOffset EffectiveFrom { get; set; }
+}

@@ -115,6 +115,8 @@ try {
   check('/contact status', contactPage.status === 200)
   check('/contact title', contactPage.title === 'Liên hệ | Vietstar Test', contactPage.title)
   check('/contact body', contactPage.body.includes('sales@example.test'))
+  // The lead form is rendered with its consent wording, so the visitor reads it before the page hydrates.
+  check('/contact lead form', contactPage.body.includes('Tôi đồng ý để Vietstar Test liên hệ') && contactPage.body.includes('Gửi yêu cầu'))
 
   const dashboard = await page('/dashboard')
   check('/dashboard client-rendered', dashboard.status === 200 && !dashboard.body.includes('Tổng quan'))

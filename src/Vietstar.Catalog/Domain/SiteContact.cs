@@ -18,8 +18,8 @@ public sealed record SiteContact
     public static SiteContact Parse(SiteContact input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var phone = PhoneNumber(input.Phone);
-        var zaloPhone = PhoneNumber(input.ZaloPhone);
+        var phone = PhoneNumbers.Optional(input.Phone);
+        var zaloPhone = PhoneNumbers.Optional(input.ZaloPhone);
         var email = AsciiLower(CatalogText.Text(input.Email, 254, multiline: false));
         if (email.Length > 0)
         {
@@ -68,19 +68,6 @@ public sealed record SiteContact
         {
             return false;
         }
-    }
-
-    /// <summary>Digits with spaces, +, (), . or -, and 8 to 15 digits in all. Empty means not given.</summary>
-    private static string PhoneNumber(string value)
-    {
-        var phone = CatalogText.Text(value, 40, multiline: false);
-        var digits = phone.Count(static c => c is >= '0' and <= '9');
-        if (phone.Length > 0
-            && (!phone.All(static c => c is >= '0' and <= '9' or ' ' or '+' or '(' or ')' or '.' or '-') || digits is < 8 or > 15))
-        {
-            throw CatalogText.Invalid();
-        }
-        return phone;
     }
 
     /// <summary>Rust's <c>to_ascii_lowercase</c>: only A–Z change, so no non-ASCII letter can become ASCII.</summary>

@@ -23,13 +23,13 @@ public sealed class TransportTests
     private const string Origin = "http://localhost:4200";
 
     /// <summary>The session cookie and its CSRF token, as the browser application sends them.</summary>
-    private static Metadata Session(SecretToken token) => new()
+    internal static Metadata Session(SecretToken token) => new()
     {
         { "cookie", $"{WebSecurity.SecureCookie}={token.Value}" },
         { WebSecurity.CsrfHeader, token.CsrfToken() },
     };
 
-    private static async Task<StatusCode> CodeAsync(Func<Task> call) => (await Assert.ThrowsAsync<RpcException>(call)).StatusCode;
+    internal static async Task<StatusCode> CodeAsync(Func<Task> call) => (await Assert.ThrowsAsync<RpcException>(call)).StatusCode;
 
     private static ProductFields Fields(string slug) => new()
     {
@@ -44,7 +44,7 @@ public sealed class TransportTests
         PriceVnd = 45_000_000,
     };
 
-    private static GrpcChannel Channel(CatalogHost host) => GrpcChannel.ForAddress(host.HttpAddress!, new GrpcChannelOptions
+    internal static GrpcChannel Channel(CatalogHost host) => GrpcChannel.ForAddress(host.HttpAddress!, new GrpcChannelOptions
     {
         HttpHandler = new GrpcWebHandler(GrpcWebMode.GrpcWeb, new SocketsHttpHandler { UseCookies = false }),
         HttpVersion = HttpVersion.Version11,
@@ -53,7 +53,7 @@ public sealed class TransportTests
     });
 
     /// <summary>Every call comes from the trusted origin, as from the browser application (the shared metadata stays unchanged).</summary>
-    private static CallInvoker Browser(GrpcChannel channel) => channel.Intercept(metadata =>
+    internal static CallInvoker Browser(GrpcChannel channel) => channel.Intercept(metadata =>
     {
         var headers = new Metadata { { "origin", Origin } };
         foreach (var entry in metadata)
@@ -63,7 +63,7 @@ public sealed class TransportTests
         return headers;
     });
 
-    private static SecretToken Token(CatalogHost host, Actor actor) => host.Sessions.Issue(actor.PrincipalIdOrNull!.Value);
+    internal static SecretToken Token(CatalogHost host, Actor actor) => host.Sessions.Issue(actor.PrincipalIdOrNull!.Value);
 
     [Fact]
     public async Task catalog_permissions_are_enforced_on_every_request()

@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package vietstar.catalog.v1;
+
+import "google/protobuf/timestamp.proto";
+import "vietstar/catalog/v1/catalog.proto";
+
+// Staff work on the contact requests visitors leave on the website. Listing
+// needs catalog.leads.read, marking catalog.leads.manage and erasing
+// catalog.leads.delete. Leads past their retention are never returned.
+service LeadService {
+  rpc ListLeads(ListLeadsRequest) returns (ListLeadsResponse);
+  rpc UpdateLead(UpdateLeadRequest) returns (UpdateLeadResponse);
+  rpc EraseLead(EraseLeadRequest) returns (EraseLeadResponse);
+}
+
+// Whether a staff member found a Zalo account for the number.
+enum ZaloStatus {
+  ZALO_STATUS_UNSPECIFIED = 0;
+  ZALO_STATUS_UNCHECKED = 1;
+  ZALO_STATUS_FOUND = 2;
+  ZALO_STATUS_NOT_FOUND = 3;
+}
+
+// Why a lead is erased before its retention ends.
+enum LeadErasureReason {
+  LEAD_ERASURE_REASON_UNSPECIFIED = 0;
+  LEAD_ERASURE_REASON_CUSTOMER_REQUEST = 1;
+  LEAD_ERASURE_REASON_CONSENT_WITHDRAWN = 2;
+  LEAD_ERASURE_REASON_SPAM = 3;
+  LEAD_ERASURE_REASON_MISTAKE = 4;
+}
+
+// Whether someone has contacted the visitor; unspecified lists both.
+enum ContactedFilter {
+  CONTACTED_FILTER_UNSPECIFIED = 0;
+  CONTACTED_FILTER_CONTACTED = 1;
+  CONTACTED_FILTER_NOT_CONTACTED = 2;
+}
+
+message Lead {
+  string id = 1;
+  string name = 2;
+  // Digits only; a Vietnamese number in its national form (0…).
+  string phone = 3;
+  string note = 4;
+  LeadSource source = 5;
+  ZaloStatus zalo = 6;
+  google.protobuf.Timestamp zalo_checked_at = 7;
+  // Unset until someone contacted the visitor.
+  google.protobuf.Timestamp contacted_at = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // When the lead is deleted under the retention policy.
+  google.protobuf.Timestamp expires_at = 10;
+  int64 version = 11;
+}
+
+message ListLeadsRequest {
+  // 1 to 100; 0 selects the default of 25.
+  int32 page_size = 1;
+  string page_token = 2;
+  // Unspecified lists every status.
+  ZaloStatus zalo = 3;
+  ContactedFilter contacted = 4;
+}
+
+message ListLeadsResponse {
+  repeated Lead leads = 1;
+  string next_page_token = 2;
+}
+
+message UpdateLeadRequest {
+  string id = 1;
+  int64 expected_version = 2;
+  // Required: the status to record (UNCHECKED clears an earlier mark).
+  ZaloStatus zalo = 3;
+  bool contacted = 4;
+}
+
+message UpdateLeadResponse {
+  Lead lead = 1;
+}
+
+message EraseLeadRequest {
+  string id = 1;
+  int64 expected_version = 2;
+  LeadErasureReason reason = 3;
+}
+
+message EraseLeadResponse {}
