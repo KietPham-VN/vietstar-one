@@ -29,6 +29,7 @@ beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 const CATALOG = [
   { code: 'catalog.products.read', description: 'Xem sản phẩm' },
   { code: 'catalog.products.update', description: 'Sửa sản phẩm' },
+  { code: 'catalog.products.publish', description: 'Đăng sản phẩm' },
   { code: 'identity.users.read', description: 'Xem người dùng' },
 ]
 
@@ -85,7 +86,7 @@ describe('role editor (characterization)', () => {
     await type(app, fieldByLabel(app.root, /^Tên/), '  Biên tập viên  ')
     await click(app, checkboxNamed(app.root, 'Xem tài khoản người dùng'))
     await click(app, checkboxNamed(app.root, 'Sửa thông tin sản phẩm'))
-    expect(hasText(app.root, 'Đã chọn 2/3 quyền')).toBe(true)
+    expect(hasText(app.root, 'Đã chọn 2/4 quyền')).toBe(true)
 
     await click(app, byText(app.root, 'button', 'Tạo vai trò'))
     await findBy(app, () => {
@@ -111,6 +112,18 @@ describe('role editor (characterization)', () => {
     expect(checkboxNamed(app.root, 'Xem sản phẩm, kể cả bản nháp và đã lưu trữ').checked).toBe(true)
     expect(checkboxNamed(app.root, 'Sửa thông tin sản phẩm').checked).toBe(true)
     expect(checkboxNamed(app.root, 'Xem tài khoản người dùng').checked).toBe(false)
+  })
+
+  it("lists a group's other actions by name and marks a missing action as unavailable", async () => {
+    const { app, sent } = await backend('/admin/roles/r-1', [role('r-1', 'Kho', false, ['catalog.products.read'])])
+    const publish = await findBy(app, () => checkboxNamed(app.root, /^Hiển thị \/ ngừng hiển thị: Đăng và gỡ sản phẩm khỏi website$/))
+    const missing = checkboxNamed(app.root, 'Nhóm Sản phẩm (website) không có quyền Xóa')
+    expect([missing.disabled, missing.checked]).toEqual([true, false])
+    await click(app, publish)
+    await click(app, byText(app.root, 'button', 'Lưu'))
+    await findBy(app, () => {
+      expect(sent.update).toEqual([expect.objectContaining({ permissionCodes: ['catalog.products.publish', 'catalog.products.read'] })])
+    })
   })
 
   it('saves a custom role with its expected version', async () => {
