@@ -357,7 +357,7 @@ For each batch:
 - [x] B1 compression (PERF-001): precompressed scripts and styles, gzip at the edge for pages
 - [x] B2 receipt lock and idle worker (PERF-002, 003)
 - [x] B3 first view (PERF-004, 005); FCP, LCP and CLS measured in Chromium (results report)
-- [ ] B4 authorization batch (PERF-006)
+- [x] B4 authorization batch (PERF-006); round trips pinned by tests, latency not measured again
 - [ ] B5 cache keys, validators, deadline (PERF-011, 012, 013)
 - [ ] B6 image copies (PERF-008, 009)
 - [ ] B7 staff screens (PERF-017, 018)

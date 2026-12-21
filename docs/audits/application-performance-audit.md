@@ -148,8 +148,7 @@ Every RPC passes the same stations. The numbers are round trips to PostgreSQL.
 |---|---|---|---|---|
 | Session | `SessionAuthenticator` | its own, autocommit | 1 | the cookie names a live session; idle and absolute expiry; `last_seen_at` moves at most once per interval, in the same statement |
 | Begin | `DatabaseSession.BeginAsync` | the request's | 0 for a command (`BEGIN` travels with the next statement), 1 for a query (`SET TRANSACTION READ ONLY`) | one transaction per request: read committed for a command, a repeatable-read, read-only snapshot for a query |
-| Principal | `IdentityAccess.VerifyPrincipalAsync` | the request's | 1 | the account still exists and is active, read in the request's transaction |
-| Permissions | `IdentityAccess.RequireAllAsync` | the request's | 2 per permission | PBAC from the database on every request; in a command the grant rows are locked `FOR SHARE`, so a revocation either commits before the command reads them or waits for it |
+| Principal and permissions | `IdentityAccess.RequireAllAsync` | the request's | 1 since batch B4 (1 + 2 per permission before) | the account still exists and is active, read in the request's transaction; PBAC from the database on every request; in a command the grant rows are locked `FOR SHARE`, so a revocation either commits before the command reads them or waits for it |
 | Receipt, read | `ReceiptStore.AcquireAsync` | the request's | 2, keyed commands only | the advisory lock serialises requests with one key; a stored answer is replayed after authorization |
 | Handler | the feature | the request's | 1 for most queries, 3 to 30 for commands | the use case; optimistic concurrency on the aggregate's version |
 | Audit, outbox | `AuditLog`, `OutboxWriter` | the request's | 1 each, commands only | the audit row and the events commit with the change or not at all |
@@ -158,8 +157,8 @@ Every RPC passes the same stations. The numbers are round trips to PostgreSQL.
 
 Anonymous public queries skip the session, principal and permission stations: 3 round trips. Nothing in this list is
 cached between requests, by design: a session ended, an account deactivated or a permission revoked takes effect on
-the next request. Batch B4 (PERF-006) reduces the count by sending the principal and permission statements in one
-batch; it does not skip, cache or reorder any of them.
+the next request. Since batch B4 (PERF-006) the principal and permission statements travel in one batch; none of them is skipped,
+cached or reordered.
 
 ## Existing optimizations
 
@@ -361,6 +360,10 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-006 Authorization costs three to five sequential round trips
 
+- **Status**: done on 2026-12-21 (batch B4). One batch per request through `DatabaseSession.Batch`: `ListUsers`
+  goes from 7 round trips to 5 (4 inside the pipeline, pinned by `AuthorizationRoundTripTests`), and an
+  administration command's actor check from 5 to 1. Latency and PostgreSQL CPU were not measured again
+  ([results](application-performance-results.md)).
 - **Category**: database, authorization. **Priority**: P1. **Evidence**: verified.
 - **Where**: `src/Vietstar.Identity/Access/IdentityAccess.cs:66-75,78-92,115-135`;
   `src/Vietstar.Catalog/CatalogAccess.cs:46-52`.

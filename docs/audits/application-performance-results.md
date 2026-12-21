@@ -171,3 +171,25 @@ twelve images a product; fixed in the harness, zero errors since).
 - Statement counts for a whole authenticated request after the changes (unchanged by these batches except the
   receipt lock; B4 targets them).
 - Anything on DEMO.
+
+## Milestone 2 (2026-12-21): batch B4
+
+Finding completed: PERF-006 (authorization in one round trip).
+
+| Request | Round trips before | After |
+| --- | ---: | ---: |
+| `ListUsers` (one permission), inside the pipeline | 6 | 4 |
+| `ListUsers`, with the session check | 7 | 5 |
+| A command needing two permissions: principal and grants | 5 | 1 |
+| An administration command's actor check (principal, three locks, grants) | 5 | 1 |
+
+- "Before" is counted from the code (one statement a round trip); "after" is measured by
+  `AuthorizationRoundTripTests` through Npgsql's own log: read-only snapshot, authorization, the page, commit.
+- Unchanged, and pinned by tests on PostgreSQL: the SQL text, its order and its `FOR SHARE` locks; an ended
+  session is reported before a missing permission; a revocation in flight is waited for and then decides the
+  command, whether it commits (denied, nothing written) or rolls back (allowed).
+- Trade-off: a caller refused on an early check has also run the later statements. Their locks end with the
+  refused transaction. If one of those later statements fails on its own (a deadlock, a timeout), the caller
+  sees that failure instead of the refusal.
+- Not measured: latency, throughput and PostgreSQL CPU of the staff scenarios after this batch. The benchmark
+  stack had been removed after milestone 1 and was not rebuilt.
