@@ -21,13 +21,14 @@ public sealed class AuthorizationRoundTripTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task<(IdentityHost Host, StatementLog Log)> StartAsync()
+    private static async Task<(IdentityHost Host, StatementLog Log)> StartAsync(TimeSpan? lockTimeout = null)
     {
         var log = new StatementLog();
         var host = await IdentityHost.StartAsync(null, null, Ct, builder =>
         {
             // The server's own connection settings, reporting to the statement log.
-            var options = new DatabaseOptions { Url = Environment.GetEnvironmentVariable("DATABASE_URL")! };
+            var url = Environment.GetEnvironmentVariable("DATABASE_URL")!;
+            var options = lockTimeout is { } wait ? new DatabaseOptions { Url = url, LockTimeout = wait } : new DatabaseOptions { Url = url };
             builder.Services.AddSingleton(log.CreateDataSource(options.ConnectionString()));
         });
         return (host, log);
@@ -138,5 +139,29 @@ public sealed class AuthorizationRoundTripTests
         Assert.NotSame(command, await Task.WhenAny(command, Task.Delay(TimeSpan.FromMilliseconds(750), Ct)));
         await revocation.RollbackAsync(Ct);
         Assert.Equal("Kept", (await command).Name);
+    }
+
+    [Fact]
+    public async Task An_ended_session_is_reported_even_when_a_later_lock_of_the_batch_times_out()
+    {
+        var (h, _) = await StartAsync(TimeSpan.FromMilliseconds(300));
+        await using var host = h;
+        var lena = await h.UserAsync("lena.ha", cancellationToken: Ct);
+        var grant = await h.GrantAsync(lena, Permissions.RolesCreate);
+        await h.ExecuteAsync("UPDATE identity_sessions SET revoked_at = now(), revoked_reason = 'logout' WHERE id = $1", Ct, lena.SessionId);
+
+        // Another transaction holds the grant row, so the batch's lock statement fails after the principal
+        // statement has already found no session.
+        await using var connection = new NpgsqlConnection(h.Database.ConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var held = await connection.BeginTransactionAsync(Ct);
+        await using (var touch = new NpgsqlCommand("UPDATE identity_permission_grants SET expires_at = expires_at WHERE id = $1", connection, held))
+        {
+            touch.Parameters.AddWithValue(grant);
+            Assert.Equal(1, await touch.ExecuteNonQueryAsync(Ct));
+        }
+
+        Assert.Equal(ErrorCode.Unauthenticated, await h.FailureAsync<RoleView>(new CreateRole("Never", "", [Permissions.UsersRead.Code]), lena, Ct));
+        await held.RollbackAsync(Ct);
     }
 }

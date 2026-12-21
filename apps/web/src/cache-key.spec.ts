@@ -8,6 +8,12 @@ import { cacheKey, PAGE_PARAMETERS } from './cache-key'
 const sorted = (names: readonly (string | undefined)[]) => names.map((name) => name ?? '').toSorted((a, b) => a.localeCompare(b))
 
 describe('cacheKey', () => {
+  it('keeps the whole query of a path in an encoded or matrix form, which may be a rendered page', () => {
+    expect(cacheKey('h', '/%70roducts?q=coffee')).not.toBe(cacheKey('h', '/%70roducts?q=tea'))
+    expect(cacheKey('h', '/products;x=1?q=coffee')).not.toBe(cacheKey('h', '/products;x=1?q=tea'))
+    expect(cacheKey('h', '/%70roducts')).toBe('h /%70roducts')
+  })
+
   it('drops what a page does not read', () => {
     expect(cacheKey('shop.test', '/?utm_source=mail&fbclid=1')).toBe(cacheKey('shop.test', '/'))
     expect(cacheKey('shop.test', '/products/may-pha?ref=x')).toBe(cacheKey('shop.test', '/products/may-pha'))

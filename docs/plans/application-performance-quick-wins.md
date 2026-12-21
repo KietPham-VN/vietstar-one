@@ -1,8 +1,10 @@
 # Application performance quick wins
 
 Implementation plan for the findings of the
-[application performance audit](../audits/application-performance-audit.md) of 2026-12-21 (`a2946f9`). Nothing
-in this plan has been implemented. Each batch waits for the owner's approval.
+[application performance audit](../audits/application-performance-audit.md) of 2026-12-21 (`a2946f9`). The owner
+approved it in principle and batches B0 to B9 and the measurements M1 to M3 are implemented on the branch (the
+checklist below, and the [results](../audits/application-performance-results.md)). Nothing has been applied to
+DEMO: that apply, B8's health-check settings included, waits for the owner.
 
 ## Scope
 
@@ -54,7 +56,8 @@ Each batch is one pull request. Every batch runs the checks of `AGENTS.md` that 
   4. Optional staff phases (`GetCurrentUser`, `ListUsers`, upload of a 10 MiB JPEG) when the environment names
      an E2E administrator, as `scripts/ci/e2e.sh` does.
 - **Tests**: unit tests for the percentile and report code.
-- **Benchmark command**: `task perf:baseline -- -Out <file>.json`.
+- **Benchmark command**: `task perf:baseline`, with `PERF_OUT=<file>.json` in the environment for the report
+  file (the task forwards no arguments).
 - **Acceptance**: two runs on an idle candidate agree within 15 % on every p50; the transfer table matches the
   audit's.
 - **Regression checks**: `task test:scripts`, `task check:architecture`.
@@ -132,7 +135,8 @@ Done on 2026-12-21. The owner asked for Zstandard and gzip at the edge to be eva
      `unicode-range` values). Removing the Latin Extended preload tags was tried first and saved nothing: that
      subset's range overlaps ă, đ, ơ and ư, so Vietnamese pages still downloaded it.
 - **Tests**: specs for the attributes; SSR smoke counts six font preloads.
-- **Benchmark**: `node scripts/perf/first-view.ts` (Chromium, emulated slow phone) on `/`, `/products` and one
+- **Benchmark**: `node scripts/perf/first-view.ts` (Chromium, emulated slow phone) with
+  `PERF_PAGES=/,/products,/products/<slug>` (the default is the first two) for `/`, `/products` and one
   product page, five runs each, before and after; the transfer table of B0.
 - **Acceptance**: six font preloads, about 40 KB fewer font bytes on a first view; LCP not worse on any page;
   e2e screenshots unchanged, with Vietnamese copy and `₫` in Be Vietnam Pro.
@@ -306,15 +310,18 @@ reports against it; a batch may start before B0 merges if its numbers are taken 
 
 ## Testing and benchmarking
 
-- **Environment**: the candidate stack, built from the commit under test (`task candidate:build`, `task
-  candidate:up`), production configuration, DEMO's limits. Never DEV, never DEMO. Before recreating or removing
+- **Environment**: a named candidate instance of its own (`bench`), built from the commit under test
+  (`pwsh -File infra/scripts/candidate.ps1 build -Instance bench`, then `up` and `seed`, or the tasks with
+  `VIETSTAR_CANDIDATE_INSTANCE=bench`; `docs/infrastructure/application-development.md`, Performance baseline),
+  production configuration, DEMO's limits. Never DEV, never DEMO. Before recreating or removing
   the stack, check that no other session is using it.
 - **Before and after**: `task perf:baseline` on the base commit and on the branch, on an otherwise idle
   machine, twice each. A pull request quotes both files' figures for the metrics its batch names.
-- **Cold and steady state**: the harness restarts the server and the renderer, records the first request to
-  each endpoint, then discards 30 s of warm-up before it measures.
+- **Steady state only**: the harness does not restart a container or record a first request. Each phase makes
+  two warm-up calls per connection and then measures, so its figures are no evidence about a cold start; time
+  to healthy is measured apart (results, B8).
 - **Core Web Vitals**: `node scripts/perf/first-view.ts` in the Playwright Chromium (empty cache, emulated slow
-  phone), five runs, median, for `/`, `/products` and one product page. INP needs interaction and is recorded from the Playwright
+  phone), five runs, median, with `PERF_PAGES` naming `/`, `/products` and one product page. INP needs interaction and is recorded from the Playwright
   flows' traces only as an indication.
 - **Database**: round trips are counted by a test helper that wraps the data source (B2, B4, B9); plans are
   read with `EXPLAIN (ANALYZE, BUFFERS)` on seeded disposable databases (M3).

@@ -38,6 +38,9 @@ param(
     [string] $Instance = $(if ($env:VIETSTAR_CANDIDATE_INSTANCE) { $env:VIETSTAR_CANDIDATE_INSTANCE } else { 'default' })
 )
 Set-StrictMode -Version Latest
+# ValidatePattern does not run on a default value: a name from the environment is checked here, before any path or
+# container name is derived from it.
+if ($Instance -cnotmatch '^[a-z0-9]+$') { throw "The candidate instance name '$Instance' must be lower-case letters and digits only." }
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 

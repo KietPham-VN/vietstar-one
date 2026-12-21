@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Vietstar.Application;
@@ -167,7 +168,7 @@ public sealed class IdentityAccess(DatabaseSession session)
         await using var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new VietstarException(ErrorCode.Unauthenticated);
+            throw await RefusalAsync(reader, ErrorCode.Unauthenticated).ConfigureAwait(false);
         }
         for (var i = 0; i < permissions.Count; i++)
         {
@@ -176,7 +177,7 @@ public sealed class IdentityAccess(DatabaseSession session)
             await NextScopesAsync(reader, scopes, cancellationToken).ConfigureAwait(false);
             if (!holds(scopes))
             {
-                throw new VietstarException(ErrorCode.PermissionDenied);
+                throw await RefusalAsync(reader, ErrorCode.PermissionDenied).ConfigureAwait(false);
             }
         }
         return principal;
@@ -236,7 +237,7 @@ public sealed class IdentityAccess(DatabaseSession session)
         await using var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (verify is not null && !await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new VietstarException(ErrorCode.Unauthenticated);
+            throw await RefusalAsync(reader, ErrorCode.Unauthenticated).ConfigureAwait(false);
         }
         for (var i = 1; i < statements.Count; i++)
         {
@@ -256,6 +257,24 @@ public sealed class IdentityAccess(DatabaseSession session)
             grants.Add(new EffectiveGrant(permission, scope, source, NullableTime(reader, 7)));
         }
         return grants;
+    }
+
+    /// <summary>
+    /// The refusal of a batch whose later statements have not been read. Closing the reader reads them, and one of
+    /// them may fail on its own (a lock timeout on a grant row): the caller was refused before that statement
+    /// mattered, as when the statements were sent one by one, so the refusal is what is reported.
+    /// </summary>
+    private static async Task<VietstarException> RefusalAsync(DbDataReader reader, ErrorCode code)
+    {
+        try
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (DbException)
+        {
+            // The transaction ends with the refusal either way.
+        }
+        return new VietstarException(code);
     }
 
     public static void Require(IReadOnlyList<EffectiveGrant> grants, PermissionEntry permission, AccessScope scope)

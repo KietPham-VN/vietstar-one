@@ -20,14 +20,17 @@ describe('server transport', () => {
     TestBed.configureTestingModule({ providers: [provideServerTransport()] })
     const system = createClient(SystemService, TestBed.inject(API_TRANSPORT))
 
-    const started = performance.now()
-    await expect(system.ping({})).rejects.toMatchObject({ code: Code.DeadlineExceeded })
-    const waited = performance.now() - started
+    try {
+      const started = performance.now()
+      await expect(system.ping({})).rejects.toMatchObject({ code: Code.DeadlineExceeded })
+      const waited = performance.now() - started
 
-    expect(SERVER_TIMEOUT_MS).toBe(3_000)
-    expect(waited).toBeGreaterThan(SERVER_TIMEOUT_MS - 500)
-    expect(waited).toBeLessThan(SERVER_TIMEOUT_MS + 2_000)
-    silent.closeAllConnections()
-    silent.close()
+      expect(SERVER_TIMEOUT_MS).toBe(3_000)
+      expect(waited).toBeGreaterThan(SERVER_TIMEOUT_MS - 500)
+      expect(waited).toBeLessThan(SERVER_TIMEOUT_MS + 2_000)
+    } finally {
+      silent.closeAllConnections()
+      silent.close()
+    }
   }, 10_000)
 })

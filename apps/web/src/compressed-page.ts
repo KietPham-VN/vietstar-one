@@ -50,10 +50,10 @@ export function forClient(page: RenderedPage, acceptEncoding: string | undefined
 
 /** Whether `If-None-Match` names this validator (the weak comparison of RFC 9110: a `W/` prefix is ignored). */
 export function matches(ifNoneMatch: string | undefined, etag: string): boolean {
-  return (ifNoneMatch ?? '').split(',').some((candidate) => {
-    const given = candidate.trim()
-    return given === '*' || given.replace(/^W\//, '') === etag
-  })
+  const field = (ifNoneMatch ?? '').trim()
+  if (field === '*') return true
+  // Whole quoted tags: a comma or a star inside the quotes belongs to the tag.
+  return (field.match(/(?:W\/)?"[^"]*"/g) ?? []).some((given) => given.replace(/^W\//, '') === etag)
 }
 
 /** Headers of the full response that a `304` repeats: everything but those that describe a body. */

@@ -308,7 +308,9 @@ reported; "candidate" adds the indexes the audit proposes, on that database only
 
 - PERF-024 is the one worth a change: two partial indexes of 16 kB each at this size, and the board's statement
   as a union. It needs a migration and a test that the board lists the same orders.
-- PERF-026 needs none: the server does not switch to the generic plan by itself for either statement.
+- PERF-026 needs none on this evidence: the server did not switch to the generic plan by itself for either
+  statement. The script reads the seventh execution with one fixed set of parameters; later executions and
+  other parameter mixes were not measured.
 - PERF-025 is fine at one identity record in a hundred; it degrades as that share falls.
 - The identity list of users was not seeded at scale.
 

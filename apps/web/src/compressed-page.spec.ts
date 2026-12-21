@@ -110,4 +110,12 @@ describe('withoutBodyHeaders', () => {
 
     expect(withoutBodyHeaders(headers).map(([name]) => name)).toEqual(['Cache-Control', 'ETag', 'Vary'])
   })
+
+  it('reads whole quoted tags from If-None-Match', () => {
+    expect(matches('"a,*,b"', '"x"')).toBe(false)
+    expect(matches('"a,b", W/"x"', '"x"')).toBe(true)
+    expect(matches(' * ', '"x"')).toBe(true)
+    expect(matches('"y", *', '"x"')).toBe(false)
+    expect(matches(undefined, '"x"')).toBe(false)
+  })
 })

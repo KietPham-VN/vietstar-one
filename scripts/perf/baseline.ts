@@ -12,7 +12,8 @@
 // load phases ask for; a current browser's list by default), PERF_LABEL, PERF_OUT (a file).
 import { execFile, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { Caller, keepAlive, pbBytes, pbFields, pbInt, pbString, send, type Reply, type Target } from './client.ts'
 import { cpuCounters, cpuDelta, mebibytes, summarize, type CpuCounters, type LoadSummary } from './stats.ts'
@@ -130,13 +131,15 @@ async function transfer(paths: string[]): Promise<TransferRow[]> {
 interface LoadRow extends LoadSummary { name: string; concurrency: number; bytesPerResponse: number; containers: Record<string, Usage>; cpu: Record<string, CpuCounters> }
 
 /** `concurrency` closed loops, each on its own kept-alive connection, for the phase duration after a warm-up. */
-async function load(name: string, connections: number, call: (index: number, worker: number) => Promise<{ ok: boolean; bytes: number }>, ms = duration): Promise<LoadRow> {
+async function load(name: string, connections: number, call: (index: number, worker: number) => Promise<{ ok: boolean; bytes: number; setUpMs?: number }>, ms = duration): Promise<LoadRow> {
   note(`  ${name} (c${connections}, ${ms / 1000} s)`)
   for (let i = 0; i < connections * 2; i++) await call(i, i % connections).catch(() => undefined)
   const latencies: number[] = []
   let errors = 0
   let bytes = 0
   let next = connections * 2
+  // Time a call spent preparing (a new draft for the uploads): in neither its latency nor the measured interval.
+  let setUp = 0
   const before = cgroups()
   const stop = watch()
   const started = performance.now()
@@ -147,8 +150,9 @@ async function load(name: string, connections: number, call: (index: number, wor
         const at = performance.now()
         try {
           const result = await call(next++, worker)
+          setUp += result.setUpMs ?? 0
           if (result.ok) {
-            latencies.push(performance.now() - at)
+            latencies.push(performance.now() - at - (result.setUpMs ?? 0))
             bytes += result.bytes
           } else errors++
         } catch {
@@ -157,7 +161,7 @@ async function load(name: string, connections: number, call: (index: number, wor
       }
     }),
   )
-  const elapsed = performance.now() - started
+  const elapsed = performance.now() - started - setUp / connections
   const after = cgroups()
   const containers = await stop()
   const cpu = Object.fromEntries(CGROUP_CONTAINERS.map((container) => [container, cpuDelta(before[container] as CpuCounters, after[container] as CpuCounters)]))
@@ -209,7 +213,9 @@ async function seed(staff: Caller): Promise<{ id: string; version: bigint }> {
   let created = 0
   for (let index = 1; index <= productCount; index++) {
     const made = await staff.rpc(`${service}/CreateProduct`, pbBytes(1, fields(`bench-${String(index).padStart(3, '0')}`, index)))
-    if (!made.ok) continue // already there from an earlier run
+    // Only a duplicate slug (ALREADY_EXISTS) is a product from an earlier run; anything else is a failed set-up.
+    if (made.status === '200/6') continue
+    if (!made.ok) throw new Error(`creating a seeded product answered ${made.status}`)
     let current = product(made)
     current = product(await staff.rpc(`${service}/UploadProductImage`, Buffer.concat([pbString(1, current.id), pbInt(2, current.version), pbBytes(3, cover), pbString(4, 'Ảnh thử nghiệm')])))
     const published = await staff.rpc(`${service}/PublishProduct`, Buffer.concat([pbString(1, current.id), pbInt(2, current.version)]))
@@ -308,17 +314,20 @@ if (phases.has('upload') && staff && draft) {
   let current = draft
   let held = 0
   const upload = async () => {
-    // A product holds a limited number of photos: move to a new draft before the limit, outside the measured call.
+    // A product holds a limited number of photos: move to a new draft before the limit, and report the time that
+    // took so that the row measures uploads only.
+    const preparing = performance.now()
     if (held >= UPLOADS_PER_PRODUCT) {
       current = await newDraft(signedIn)
       held = 0
     }
+    const setUpMs = performance.now() - preparing
     const reply = await signedIn.rpc('vietstar.catalog.v1.ProductService/UploadProductImage', Buffer.concat([pbString(1, current.id), pbInt(2, current.version), pbBytes(3, large), pbString(4, 'Ảnh lớn')]))
     if (reply.ok) {
       current = product(reply)
       held++
     }
-    return { ok: reply.ok, bytes: reply.bytes }
+    return { ok: reply.ok, bytes: reply.bytes, setUpMs }
   }
   // Sequential uploads alone, then the same while visitors browse: the second row is the visitors'.
   report.uploadBytes = large.length
@@ -351,6 +360,9 @@ if (phases.has('idle')) {
 }
 agent.destroy()
 const json = `${JSON.stringify(report, null, 2)}\n`
-if (process.env.PERF_OUT) writeFileSync(process.env.PERF_OUT, json)
+if (process.env.PERF_OUT) {
+  mkdirSync(dirname(process.env.PERF_OUT), { recursive: true })
+  writeFileSync(process.env.PERF_OUT, json)
+}
 else process.stdout.write(json)
 for (const row of rows) note(`${row.name.padEnd(42)} c${String(row.concurrency).padEnd(3)} ${String(row.perSecond).padStart(7)}/s  p50 ${row.p50}  p95 ${row.p95}  p99 ${row.p99}  errors ${row.errors}  caddy ${row.cpu.caddy?.usageSeconds}s cpu, throttled ${row.cpu.caddy?.throttledPeriods}/${row.cpu.caddy?.periods}`)

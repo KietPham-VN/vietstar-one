@@ -29,6 +29,9 @@ export interface Init {
   agent?: https.Agent
 }
 
+/** How long a connection may stay silent before a request is given up, so a hung stack cannot hang a phase. */
+const RESPONSE_TIMEOUT_MS = 30_000
+
 export const keepAlive = (connections: number) => new https.Agent({ keepAlive: true, maxSockets: connections })
 
 /** One request. The certificate must be for the stack's host name and from the stack's own internal CA. */
@@ -45,6 +48,7 @@ export function send(target: Target, path: string, init: Init = {}): Promise<Rep
         method: init.method ?? 'GET',
         headers: { Host: target.origin.host, ...init.headers },
         agent: init.agent,
+        timeout: RESPONSE_TIMEOUT_MS,
       },
       (response) => {
         const firstByteMs = performance.now() - started
@@ -57,6 +61,8 @@ export function send(target: Target, path: string, init: Init = {}): Promise<Rep
       },
     )
     request.on('error', reject)
+    // The option only raises the event: ending the request is what rejects the promise.
+    request.on('timeout', () => request.destroy(new Error(`no response within ${RESPONSE_TIMEOUT_MS} ms: ${path}`)))
     request.end(init.body)
   })
 }

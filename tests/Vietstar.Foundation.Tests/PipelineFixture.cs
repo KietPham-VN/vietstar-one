@@ -51,7 +51,8 @@ public sealed class PipelineHost : IAsyncDisposable
         var options = new DatabaseOptions { Url = ToUrl(database.ConnectionString), MaxPoolSize = 20 };
         // The same connection settings as the server's data source, reporting to the statement log.
         var statements = new StatementLog();
-        services.AddSingleton(statements.CreateDataSource(options.ConnectionString()));
+        // Registered by factory, so the provider owns and disposes the data source.
+        services.AddSingleton(_ => statements.CreateDataSource(options.ConnectionString()));
         services.AddVietstarDatabase(options);
         services.AddModuleDbContext<TestDbContext>();
         services.AddApplicationModule(typeof(PipelineHost).Assembly);

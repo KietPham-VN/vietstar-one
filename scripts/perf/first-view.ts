@@ -8,7 +8,8 @@
 // paths), PERF_RUNS (5), PERF_ACCEPT_ENCODING (overrides the browser's header, e.g. identity), PERF_LABEL,
 // PERF_OUT (a file). Needs the Playwright browser of the web tests (`bun run --filter @vietstar/web e2e:browsers`).
 import { chromium } from '@playwright/test'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 const origin = new URL(process.env.PERF_URL ?? 'https://bench.candidate.vietstar.test:18444')
 const address = process.env.PERF_ADDRESS ?? '127.0.0.1'
@@ -18,7 +19,11 @@ const acceptEncoding = process.env.PERF_ACCEPT_ENCODING
 
 interface View { requests: number; bytes: number; byKind: Record<string, number>; fcp: number; lcp: number; lcpElement: string; cls: number }
 
-const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return (sorted.length % 2 === 0 ? ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2 : sorted[middle]) ?? 0
+}
 
 const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${origin.hostname} ${address}`] })
 
@@ -94,5 +99,8 @@ for (const path of pages) {
 report.pages = results
 await browser.close()
 const json = `${JSON.stringify(report, null, 2)}\n`
-if (process.env.PERF_OUT) writeFileSync(process.env.PERF_OUT, json)
+if (process.env.PERF_OUT) {
+  mkdirSync(dirname(process.env.PERF_OUT), { recursive: true })
+  writeFileSync(process.env.PERF_OUT, json)
+}
 else process.stdout.write(json)
