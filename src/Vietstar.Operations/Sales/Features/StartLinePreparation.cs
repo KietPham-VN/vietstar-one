@@ -47,26 +47,22 @@ internal sealed class StartLinePreparationHandler(DatabaseSession session, Audit
         var barista = OperationsAccess.Staff(request.Current);
         var started = await LineTransitions.MoveAsync(session, command.LineId, "preparing", "created",
             "preparation_started_at = $3, preparation_started_by = $4", now, barista, cancellationToken).ConfigureAwait(false);
-        var variant = await RecipeBook.ApplyingAsync(session, RecipeSubject.Variant(started.VariantId), started.BranchId, cancellationToken).ConfigureAwait(false)
-            ?? throw new VietstarException(ErrorCode.FailedPrecondition, "the variant has no recipe");
+        var db = session.Db<OperationsDbContext>();
+        var modifiers = await db.Set<OrderLineModifierRow>().Where(x => x.OrderLineId == command.LineId).OrderBy(x => x.Position)
+            .Select(x => x.ModifierId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // The drink's recipe and its modifiers' are resolved together, not one subject at a time (PERF-019).
+        var applying = await RecipeBook.ApplyingAsync(
+            session, [RecipeSubject.Variant(started.VariantId), .. modifiers.Select(RecipeSubject.Modifier)], started.BranchId, cancellationToken)
+            .ConfigureAwait(false);
+        var variant = applying[0] ?? throw new VietstarException(ErrorCode.FailedPrecondition, "the variant has no recipe");
         await using (var stamp = session.Sql("UPDATE operations_order_lines SET recipe_id = $2 WHERE id = $1").With(command.LineId).With(variant.Id))
         {
             await stamp.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        var db = session.Db<OperationsDbContext>();
         var mode = ServiceModeSets.OfOrder(await db.Set<OrderRow>().Where(x => x.Id == started.OrderId).Select(x => x.ServiceMode)
             .SingleAsync(cancellationToken).ConfigureAwait(false));
-        var modifiers = await db.Set<OrderLineModifierRow>().Where(x => x.OrderLineId == command.LineId).OrderBy(x => x.Position)
-            .Select(x => x.ModifierId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var recipes = new List<CurrentRecipe> { variant };
-        foreach (var modifier in modifiers)
-        {
-            // A modifier without a recipe consumes nothing (AC-US-POS-014-02).
-            if (await RecipeBook.ApplyingAsync(session, RecipeSubject.Modifier(modifier), started.BranchId, cancellationToken).ConfigureAwait(false) is { } own)
-            {
-                recipes.Add(own);
-            }
-        }
+        // A modifier without a recipe consumes nothing (AC-US-POS-014-02).
+        var recipes = applying.OfType<CurrentRecipe>().ToList();
         var drafts = recipes.SelectMany(recipe => recipe.Lines.Where(line => (line.Modes & mode) != ServiceModes.None).Select(line =>
             new MovementDraft(started.BranchId, line.IngredientId, StockMovementTypes.SaleConsumption, -line.Quantity.Times(started.Quantity), "order",
                 started.OrderId, now, barista)

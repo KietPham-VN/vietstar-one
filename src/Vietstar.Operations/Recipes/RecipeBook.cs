@@ -30,11 +30,38 @@ internal static class RecipeBook
         return own is { WithdrawnAt: null } ? own : await LatestAsync(session, subject, null, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The recipe that applies to the subject at the branch with its lines, or null when none does.</summary>
-    public static async Task<CurrentRecipe?> ApplyingAsync(DatabaseSession session, RecipeSubject subject, Guid branch, CancellationToken cancellationToken) =>
-        await EffectiveAsync(session, subject, branch, cancellationToken).ConfigureAwait(false) is { } recipe
-            ? await LinesAsync(session, recipe, cancellationToken).ConfigureAwait(false)
-            : null;
+    /// <summary>
+    /// The recipe that applies to each subject at the branch with its lines, in the order of the subjects; null where
+    /// none applies. The rule is <see cref="EffectiveAsync"/>'s, applied to every subject from two statements: the
+    /// latest branch and company versions of all of them, then the lines of the versions that apply.
+    /// </summary>
+    public static async Task<IReadOnlyList<CurrentRecipe?>> ApplyingAsync(
+        DatabaseSession session, IReadOnlyList<RecipeSubject> subjects, Guid branch, CancellationToken cancellationToken)
+    {
+        var db = session.Db<OperationsDbContext>();
+        var recipes = db.Set<RecipeRow>();
+        var variants = subjects.Where(s => s.VariantId is not null).Select(s => s.VariantId!.Value).Distinct().ToList();
+        var modifiers = subjects.Where(s => s.ModifierId is not null).Select(s => s.ModifierId!.Value).Distinct().ToList();
+        var latest = await recipes.AsNoTracking()
+            .Where(r => (r.BranchId == branch || r.BranchId == null)
+                && ((r.ModifierId == null && r.VariantId != null && variants.Contains(r.VariantId.Value))
+                    || (r.VariantId == null && r.ModifierId != null && modifiers.Contains(r.ModifierId.Value)))
+                && !recipes.Any(n => n.VariantId == r.VariantId && n.ModifierId == r.ModifierId && n.BranchId == r.BranchId && n.Version > r.Version))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var applying = subjects.Select(subject =>
+        {
+            var own = latest.SingleOrDefault(r => r.BranchId == branch && r.VariantId == subject.VariantId && r.ModifierId == subject.ModifierId);
+            return own is { WithdrawnAt: null }
+                ? own
+                : latest.SingleOrDefault(r => r.BranchId is null && r.VariantId == subject.VariantId && r.ModifierId == subject.ModifierId);
+        }).ToList();
+        var ids = applying.Where(r => r is not null).Select(r => r!.Id).Distinct().ToList();
+        var lines = ids.Count == 0
+            ? Enumerable.Empty<RecipeLineRow>().ToLookup(x => x.RecipeId)
+            : (await db.Set<RecipeLineRow>().AsNoTracking().Where(x => ids.Contains(x.RecipeId)).OrderBy(x => x.RecipeId).ThenBy(x => x.LineNo)
+                .ToListAsync(cancellationToken).ConfigureAwait(false)).ToLookup(x => x.RecipeId);
+        return [.. applying.Select(r => r is null ? null : new CurrentRecipe(r.Id, r.Version, [.. lines[r.Id].Select(Use)]))];
+    }
 
     /// <summary>Whether a line of any version uses the ingredient.</summary>
     public static Task<bool> UseIngredientAsync(DatabaseSession session, Guid ingredient, CancellationToken cancellationToken) =>
@@ -66,8 +93,10 @@ internal static class RecipeBook
     {
         var lines = await session.Db<OperationsDbContext>().Set<RecipeLineRow>().AsNoTracking().Where(x => x.RecipeId == recipe.Id).OrderBy(x => x.LineNo)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new CurrentRecipe(recipe.Id, recipe.Version, [.. lines.Select(l => new RecipeUse(l.IngredientId, Quantity.FromDecimal(l.Quantity), (ServiceModes)l.ServiceModes))]);
+        return new CurrentRecipe(recipe.Id, recipe.Version, [.. lines.Select(Use)]);
     }
+
+    private static RecipeUse Use(RecipeLineRow line) => new(line.IngredientId, Quantity.FromDecimal(line.Quantity), (ServiceModes)line.ServiceModes);
 
     /// <summary>The versions with their lines and ingredient names, in the order given.</summary>
     public static async Task<List<RecipeView>> ViewsAsync(DatabaseSession session, IReadOnlyList<RecipeRow> recipes, CancellationToken cancellationToken)

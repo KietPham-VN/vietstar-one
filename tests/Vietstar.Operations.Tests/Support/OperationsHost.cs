@@ -87,7 +87,7 @@ public sealed class OperationsHost : IAsyncDisposable
     /// Builds the server over a fresh database. With <paramref name="realPolicy"/> the identity module authorizes;
     /// with <paramref name="listen"/> the server also serves gRPC-Web on a free loopback port.
     /// </summary>
-    public static async Task<OperationsHost> StartAsync(bool realPolicy = false, bool listen = false)
+    public static async Task<OperationsHost> StartAsync(bool realPolicy = false, bool listen = false, Action<IServiceCollection>? services = null)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var database = await TestDatabase.CreateAsync(cancellationToken).ConfigureAwait(false);
@@ -122,6 +122,7 @@ public sealed class OperationsHost : IAsyncDisposable
                     builder.Services.AddSingleton(access);
                     builder.Services.AddSingleton<IAccessControl>(access);
                 }
+                services?.Invoke(builder.Services);
             });
         }
         finally
