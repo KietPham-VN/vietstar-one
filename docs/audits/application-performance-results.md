@@ -212,3 +212,152 @@ stack and database, two 15 s runs each time; the figures are the means of four r
   server here and the server's CPU, not the waiting, is the limit. On a host where PostgreSQL is a network hop
   away each removed round trip is worth more; that was not measured.
 - No errors in any run. `task test:e2e` passed on the build after the change (52 of 52).
+
+## Milestone 3 (2026-12-22): batches B5 to B9 and the measurement batches
+
+Findings completed: PERF-008, 009, 011, 012, 013, 014, 015, 017, 018, 019. Measured without a change: PERF-023 to
+026, 028 (partly) and the new PERF-035. Not done: the CPU profile of M1 (PERF-021, 022), Lighthouse, and a load
+run from a DEMO verify instance.
+
+### How it was measured
+
+The same disposable `bench` instance as before, built twice: from `b6269e8` (the end of batch B4) and from the
+branch with B5 to B9. Unlike milestone 2 the two builds ran one after the other, not alternately. Rows that no
+batch touched moved by 4 to 37 % between the two sessions (the edge's own `/healthz` from 5,886 to 8,047 requests
+a second, the main script from 1,022 to 1,142), so throughput differences of that size between the builds are
+not attributed to the batches. What is reported below is either far outside that range or a count.
+
+### Pages: campaign tags and repeat views (B5)
+
+Forty sequential requests per row on one connection, edge and TLS front at 1.0 CPU, 24 products.
+
+| Request | | Median | p95 | Bytes |
+| --- | --- | ---: | ---: | ---: |
+| `/` with a unique `utm_source` and `fbclid` each time | before | 42.9 ms | 100.3 ms | 17,843 |
+| | after | 3.0 ms (-93 %) | 5.0 ms (-95 %) | 17,858 |
+| `/products` with a unique tag each time | before | 25.8 ms | 69.9 ms | 12,917 |
+| | after | 3.1 ms (-88 %) | 4.4 ms (-94 %) | 12,908 |
+| `/` again with the validator of the first answer | before | | | 17,843 (`200`, no `ETag`) |
+| | after | | | 0 (`304`) |
+| `/products` again with its validator | before | | | 12,917 (`200`) |
+| | after | | | 0 (`304`) |
+
+- Before, each tagged address was rendered and stored as a page of its own; after, it is the cached page, at
+  the same latency as the untagged address (3.1 and 3.0 ms).
+- The first view in Chromium did not change (B5 to B9 do not touch it): `/` 672,061 bytes and LCP 3,236 ms,
+  `/products` 330,672 bytes and LCP 580 ms, CLS as before.
+- Trade-off: a `304` still costs the revision read; the page's hash is computed once per cached entry.
+
+### Time from container start to healthy (B8)
+
+From Docker's `start` and `health_status` events while the instance came up.
+
+| Container | Before | After |
+| --- | ---: | ---: |
+| Renderer | 5.2 s | 1.2 s |
+| Server | 5.2 s | 2.3 s |
+| Keycloak | 10.4 s | 8.5 s |
+
+- One start of each. The audit expected 10 s before; Docker already probes every 5 s during the start period.
+- The edge's probe no longer appears in its access log (`candidate-routing.tests.ps1`).
+- Trade-off: up to one probe a second per starting container, for its start period only.
+
+### Round trips and calls counted by tests (B7, B9)
+
+| What | Before | After | Pinned by |
+| --- | ---: | ---: | --- |
+| `StartLinePreparation`, a line with four modifiers and seven movements: round trips | 35 | 17 | `PreparationRoundTripTests` |
+| of which recipe versions, recipe lines, balance changes | 10, 4, 7 | 1, 1, 1 | |
+| `ListBranches` calls for a user's access tab with five branch-scoped rows | 7 | 1 | `user-access-lookups.spec.ts` |
+| `ListPermissions` calls for the same tab | 2 | 1 | |
+
+- The 35 is the new test run against the previous code (it failed on the counts, 10 statements where 1 is
+  expected); the other two new preparation tests, the recipe that applies to each subject and twelve overlapping
+  lines started at once, pass on the previous code as well, so the stock written is the same.
+- The 7 and 2 are counted from the previous code (one query per scope label and scope field), not measured.
+- The latency of starting a line was not measured: the bench harness has no point-of-sale scenario.
+
+### Image bytes (B6)
+
+- An upload allocates one array of its own size fewer, and a media response one object-sized array fewer, by
+  construction. The renditions of three fixed inputs were hashed before and after the change and are identical.
+- Upload phase (one 8.2 MiB photograph at a time beside eight clients): 3.8 to 4.2 uploads a second and a server
+  peak of 297 to 309 MiB before against 278 to 295 MiB after, no errors. Both differences are within the drift
+  described above. GC pauses were not measured.
+
+### Scale (M3)
+
+A disposable PostgreSQL 18 filled by `scripts/perf/scale-seed.sql`: 100,000 products, 100,000 orders of one
+branch with 200,000 lines (50 of the newest orders open), 2,000,000 audit records of which 20,000 are identity
+records. `scripts/perf/scale-explain.sql` ran each statement with `EXPLAIN (ANALYZE, BUFFERS)`, second run
+reported; "candidate" adds the indexes the audit proposes, on that database only.
+
+| Statement | Now | Buffers | With the candidate index |
+| --- | ---: | ---: | ---: |
+| Catalog revision (PERF-023) | 28.5 ms | 12,487 | 7.9 ms, 87 buffers |
+| Active orders, the board (PERF-024) | 33.6 ms | 8,250 | 12.4 ms; 0.3 ms written as a union |
+| Daily report, paid but not served | 10.9 ms | 6,065 | 0.2 ms |
+| Daily report, served but unpaid | 5.2 ms | 2,202 | 0.2 ms |
+| Identity audit, first page (PERF-025) | 0.8 ms | 122 | 0.07 ms |
+| Identity audit, one resource with five old records | 0.1 ms | 24 | 0.08 ms |
+| Public list, first page, custom plan (PERF-026) | 0.4 ms | 7 | |
+| Public list, first page, forced generic plan | 23.5 ms | 12,519 | |
+| Public list, seventh execution, plan mode left to the server | 0.1 ms | 7 | |
+| Identity audit by resource, forced generic plan | 295.9 ms | 110,926 | |
+| Identity audit by resource, seventh execution, mode left to the server | 0.08 ms | 19 | |
+
+- PERF-024 is the one worth a change: two partial indexes of 16 kB each at this size, and the board's statement
+  as a union. It needs a migration and a test that the board lists the same orders.
+- PERF-026 needs none: the server does not switch to the generic plan by itself for either statement.
+- PERF-025 is fine at one identity record in a hundred; it degrades as that share falls.
+- The identity list of users was not seeded at scale.
+
+### Bundle contents (M2)
+
+From `browser-stats.json` of a production build: the main script is Angular core (256 KB), the protobuf runtime
+(133 KB) and the router (108 KB); a 260 KB chunk is NG-ZORRO, loaded by staff routes; a 240 KB chunk is the
+whole `@lucide/angular` package although 52 icons are imported, and every route imports it, the public pages
+included. That chunk is 12.3 KB with gzip. Recorded as PERF-035.
+
+### First baseline against the final build
+
+The full harness at the approved limits (edge and TLS front at 0.25 CPU each), eight clients: the baseline of
+2026-12-21 at `6daf1ad` against the branch with B1 to B9. The two were measured a day apart on the same laptop.
+
+| Row | Requests a second | p95 | Bytes a response |
+| --- | ---: | ---: | ---: |
+| Page `/` (cached) | 296 to 691 (+133 %) | 64.3 to 47.3 ms | 107,948 to 17,858 |
+| Page `/products` (cached) | 367 to 767 (+109 %) | 56.8 to 45.1 ms | 72,249 to 12,911 |
+| Product page (cached) | 384 to 782 (+104 %) | 55.5 to 44.7 ms | 54,256 to 11,157 |
+| `/products?q=` (rendered each time) | 17.4 to 47.9 (+175 %) | 591.9 to 209.6 ms | 48,744 to 10,599 |
+| Main script | 163 to 698 (+328 %) | 95.0 to 41.2 ms | 495,162 to 129,500 |
+| Catalog thumbnail | 465 to 824 (+77 %) | 63.4 to 45.8 ms | 835 |
+| `ListPublishedProducts` | 401 to 726 (+81 %) | 90.1 to 64.2 ms | 4,977 to 4,975 |
+| `GetCurrentUser` | 352 to 526 (+49 %) | 90.0 to 80.9 ms | |
+| `ListUsers` | 360 to 602 (+67 %) | 93.5 to 81.5 ms | |
+| `ListProducts` (staff) | 339 to 504 (+49 %) | 92.5 to 83.0 ms | 9,899 to 7,866 |
+| Upload of a large image | 0.8 to 4.2 | 418.7 to 265.6 ms | |
+| Page `/products` during uploads | 180 to 559 (+210 %) | 87.3 to 51.1 ms | |
+| Idle: commits a minute | 572 to 355 (-38 %) | | |
+
+- The edge at 0.25 CPU is still the limit in every row, so the rows whose bytes did not change (thumbnail, the
+  API calls) rose mostly because the edge spends less on everything else and because of the day-to-day drift; of
+  the API rows only the batched authorization (+8 %, milestone 2) is attributed to a batch.
+- No errors in any run. `task test:e2e` passed on the final build (52 of 52).
+
+### Checks run on the final code
+
+`dotnet build` with warnings as errors and `dotnet format`; on PostgreSQL: Identity 96, Catalog 103, Operations
+167, Foundation 62, Outbox 65, Migrations 18, Hosts 41, Architecture 19; `task verify:web` (557 unit tests, bundle
+budget, 69 SSR smoke checks), `task lint:web`, `task check:architecture`, `task test:scripts`, `task test:ci`,
+`task verify:infra`, `task test:proxy:candidate` (13), and the 52 browser flows on the bench instance. Not run:
+`task verify:deps`, `task verify:theme`, `task test:security`, `task test:blue-green`.
+
+### Risks and what is left
+
+- B8 changes DEMO only when the owner applies it; the apply recreates the server, renderer and Keycloak
+  containers.
+- B5: a page that starts reading a new query parameter must list it in `cache-key.ts`; the spec fails otherwise.
+- B4 and B9 rely on a batch being run in order by the server, which the tests pin through the statement log.
+- Deferred: hashed names for storefront images (PERF-012), streaming media responses (PERF-009), the partial
+  indexes of PERF-024, the icon chunk (PERF-035), M1's profile, and every P2 and P3 finding not listed above.

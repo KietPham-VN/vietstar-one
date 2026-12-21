@@ -358,13 +358,15 @@ For each batch:
 - [x] B2 receipt lock and idle worker (PERF-002, 003)
 - [x] B3 first view (PERF-004, 005); FCP, LCP and CLS measured in Chromium (results report)
 - [x] B4 authorization batch (PERF-006); round trips pinned by tests, staff phases measured before and after
-- [ ] B5 cache keys, validators, deadline (PERF-011, 012, 013)
-- [ ] B6 image copies (PERF-008, 009)
-- [ ] B7 staff screens (PERF-017, 018)
-- [ ] B8 probes and edge log (PERF-014, 015); owner applies to DEMO
-- [ ] B9 line start (PERF-019)
-- [ ] M1, M2, M3 measured; audit addendum written; follow-up findings re-prioritised
-- [ ] Final baseline recorded and compared with the first
+- [x] B5 cache keys, validators, deadline (PERF-011, 012, 013); storefront image names deferred
+- [x] B6 image copies (PERF-008, 009); renditions byte-identical
+- [x] B7 staff screens (PERF-017, 018)
+- [x] B8 probes and edge log (PERF-014, 015) in the modules and the template
+- [ ] B8 applied to DEMO by the owner
+- [x] B9 line start (PERF-019); 35 round trips to 17
+- [x] M2 (bundle contents, first view) and M3 (`scripts/perf/scale-seed.sql`, `scale-explain.sql`) measured; statuses written in the audit
+- [ ] M1 CPU profile and GC pauses: needs diagnostic tools beside the server image; Lighthouse and the load run from a DEMO verify instance were not done
+- [x] Final baseline recorded and compared with the first (results report, 2026-12-22)
 
 ## Summary
 

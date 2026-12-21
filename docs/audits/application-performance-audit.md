@@ -406,6 +406,11 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-008 An upload copies the image into a second large array
 
+- **Status**: done on 2026-12-22 (batch B6). The transport passes the message's own buffer and the processor
+  reads it in place (`MagickImage.Ping` on the span replaces `MagickImageInfo`, which has no span overload
+  with read settings). The renditions of three fixed inputs are byte-identical to the previous code's. One
+  array of the upload's size fewer per upload, by construction; the effect on collections was not measured
+  ([results](application-performance-results.md)).
 - **Category**: .NET memory. **Priority**: P1. **Evidence**: verified; pause effect is a hypothesis.
 - **Where**: `src/Vietstar.Transport.Grpc/Catalog/CatalogGrpcServices.cs:149` (`request.Content.ToByteArray()`);
   `src/Vietstar.Catalog/Media/ProductImages.cs:36-47`; `src/Vietstar.Catalog/Media/ImageProcessor.cs:52-69`.
@@ -423,6 +428,9 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-009 A media response buffers the object twice
 
+- **Status**: done on 2026-12-22 (batch B6), first step only: an object whose length is known is read into the
+  array that is returned, one object-sized allocation fewer per response. Streaming was not taken, as
+  recommended.
 - **Category**: .NET memory. **Priority**: P1. **Evidence**: verified.
 - **Where**: `src/Vietstar.Catalog/Media/MediaStore.cs:102-119` (a `MemoryStream`, then `ToArray()`);
   `src/Vietstar.Server/Catalog/MediaEndpoints.cs:71-88`.
@@ -448,6 +456,10 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-011 Any query string is a page-cache miss and a new entry
 
+- **Status**: done on 2026-12-22 (batch B5). The key is the host, the path and only the query parameters the
+  page binds (`apps/web/src/cache-key.ts`); a spec fails when a routed page gains an input that is not listed.
+  A page with a unique campaign tag went from a 25.8 to 42.9 ms median (rendered each time) to 3.0 to 3.1 ms
+  (served from the cache) ([results](application-performance-results.md)).
 - **Category**: SSR. **Priority**: P1. **Evidence**: verified; miss cost measured (28 ms against 3.7 ms).
 - **Where**: `apps/web/src/server.ts:98`; `apps/web/src/page-cache.ts:29,68`.
 - **Current behaviour**: the key is the host and the raw address. A campaign parameter (`utm_*`, `fbclid`)
@@ -468,6 +480,10 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-012 Pages revalidate with nothing to validate against
 
+- **Status**: done on 2026-12-22 (batch B5) for pages: a found page carries a strong `ETag` per coding and a
+  matching `If-None-Match` gets `304` after the revision check: a repeat view of `/` went from 17,843 bytes to
+  none ([results](application-performance-results.md)). The storefront images keep their names and their
+  hourly revalidation; hashing them is deferred.
 - **Category**: SSR, HTTP. **Priority**: P1. **Evidence**: measured.
 - **Where**: `apps/web/src/server.ts:81,105-110`.
 - **Current behaviour**: pages are `no-cache` with no `ETag`, so each repeat view receives the whole document.
@@ -486,6 +502,9 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-013 A server-side render waits 15 s for the backend
 
+- **Status**: done on 2026-12-22 (batch B5): calls made while rendering give up after 3 s
+  (`SERVER_TIMEOUT_MS`), and concurrent requests share one render also when the revision cannot be read.
+  Pinned by `server-transport.spec.ts` and `page-cache.spec.ts`; no load measurement.
 - **Category**: SSR resilience. **Priority**: P1. **Evidence**: verified.
 - **Where**: `apps/web/src/app/core/api/server-transport.ts:30`; `apps/web/src/app/core/api/transport.ts:19`.
 - **Current behaviour**: when the backend hangs, each uncached render holds its buffers for 15 s before failing,
@@ -498,6 +517,10 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-014 Health probes wait a full interval before their first run
 
+- **Status**: done in the modules on 2026-12-22 (batch B8), not applied to DEMO. Correction to the text below:
+  Docker already probes every 5 s during the start period, so the wait before was about 5 s, not 10 s.
+  Measured on the bench instance from container start to healthy: renderer 5.2 to 1.2 s, server 5.2 to 2.3 s,
+  Keycloak 10.4 to 8.5 s ([results](application-performance-results.md)).
 - **Category**: deployment. **Priority**: P1. **Evidence**: verified; the saving is an estimate.
 - **Where**: `infra/terraform/modules/backend/main.tf:102-108`, `modules/web/main.tf:49-55`,
   `modules/keycloak/main.tf:92-99`; `modules/mailpit/main.tf:54` already sets `start_interval`.
@@ -516,6 +539,8 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-015 The edge's own probe fills its access log
 
+- **Status**: done in the template on 2026-12-22 (batch B8), not applied to DEMO: `log_skip /healthz`;
+  `candidate-routing.tests.ps1` checks that the probe is answered and not logged while a page request is.
 - **Category**: delivery. **Priority**: P2. **Evidence**: measured.
 - **Where**: `infra/config/caddy/Caddyfile.candidate.tftpl:65-82,94`; `infra/terraform/modules/caddy/main.tf:78-86`.
 - **Current behaviour**: 12 entries a minute, 17,280 a day, in a log that keeps 10 MB.
@@ -540,6 +565,9 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-017 Staff access screens send one `ListBranches` per table row
 
+- **Status**: done on 2026-12-22 (batch B7): the user page and the profile page provide one `AccessLookups`;
+  `user-access-lookups.spec.ts` counts one `ListBranches` and one `ListPermissions` for a tab with five
+  branch-scoped rows, two scope fields and the grant form, and none for a user who may not list branches.
 - **Category**: frontend, RPC. **Priority**: P1. **Evidence**: verified.
 - **Where**: `apps/web/src/app/features/identity/shared/access.ts:53,133-137,197`;
   `apps/web/src/app/features/identity/users/user-access.ts:192,271,328`;
@@ -556,6 +584,8 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-018 The preparation board's poll can cancel itself
 
+- **Status**: done on 2026-12-22 (batch B7): `pollWhileVisible` skips a tick while a load is running or the
+  tab is hidden and loads at once when the tab is shown again (`poll.spec.ts`).
 - **Category**: frontend. **Priority**: P1. **Evidence**: verified.
 - **Where**: `apps/web/src/app/features/pos/preparation-page.ts:17,179-181`;
   `apps/web/src/app/core/query/query.ts:63-73,85-91`.
@@ -570,6 +600,11 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-019 Starting a line issues a statement per modifier and ingredient under row locks
 
+- **Status**: done on 2026-12-22 (batch B9). All subjects of a line are resolved by two statements and the
+  balance statements travel as one batch in the same ascending order: a line with four modifiers and seven
+  movements starts in 17 round trips instead of 35 (`PreparationRoundTripTests`, which also starts twelve
+  overlapping lines at once without a deadlock). Command latency was not measured
+  ([results](application-performance-results.md)).
 - **Category**: database. **Priority**: P1. **Evidence**: verified.
 - **Where**: `src/Vietstar.Operations/Sales/Features/StartLinePreparation.cs:50-77`;
   `src/Vietstar.Operations/Recipes/RecipeBook.cs:23-37,65-70`;
@@ -602,6 +637,8 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-021 Every query spends a round trip on `SET TRANSACTION READ ONLY`
 
+- **Status**: not changed. Measurement batch M1's CPU profile was not taken: the server image has no
+  diagnostic tools and none were added. Still a hypothesis.
 - **Category**: database. **Priority**: P2. **Evidence**: verified; the gain needs measurement.
 - **Where**: `src/Vietstar.Database/DatabaseSession.cs:95-101`.
 - **Current behaviour**: one of the three round trips of every anonymous query, including the revision read
@@ -616,6 +653,7 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-022 Entity Framework options are rebuilt for each request
 
+- **Status**: not changed; not profiled (see PERF-021). Still a hypothesis.
 - **Category**: .NET. **Priority**: P2. **Evidence**: hypothesis.
 - **Where**: `src/Vietstar.Database/ModuleDbContexts.cs:22-30`.
 - **Current behaviour**: each `Db<TContext>()` builds new options and activates the context by reflection.
@@ -626,6 +664,9 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-023 The catalog revision reads every product row
 
+- **Status**: measured on 2026-12-22 (batch M3), not changed: 28.5 ms and 12,487 buffers at 100,000 products;
+  with an index on `(version)` 7.9 ms and 87 buffers. Worth the index only when the catalog approaches that
+  size ([results](application-performance-results.md)).
 - **Category**: database. **Priority**: P2. **Evidence**: hypothesis at scale.
 - **Where**: `src/Vietstar.Catalog/Features/PublicRevision/GetPublicRevision.cs:26-30`;
   `apps/web/src/page-cache.ts:66-67`.
@@ -641,6 +682,11 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-024 The order board and the daily report walk a branch's whole history
 
+- **Status**: measured on 2026-12-22 (batch M3), not changed: at 100,000 orders the board's statement takes
+  33.6 ms (8,250 buffers) and the two report statements 10.9 and 5.2 ms. With the two partial indexes the
+  reports take 0.2 ms, the board 12.4 ms, and 0.3 ms when it is also written as a union of its two conditions
+  ([results](application-performance-results.md)). Recommended as the next database change, as a migration
+  with a result-equality test.
 - **Category**: database. **Priority**: P2. **Evidence**: hypothesis at scale.
 - **Where**: `src/Vietstar.Operations/Sales/Features/OrderQueries.cs:56-60`;
   `src/Vietstar.Operations/Reporting/Features/GetDailyFigures.cs:60-63`.
@@ -658,6 +704,11 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-025 The identity audit list skips every other module's records
 
+- **Status**: measured on 2026-12-22 (batch M3), not changed: with 2,000,000 records of which 1 % are identity
+  records a page takes 0.8 ms (122 buffers) and a resource with five old records 0.1 ms. Correction to the
+  text below: `audit_records_resource_history` is what serves the resource filter, so it is used. The partial
+  index brings a page to 0.07 ms; not needed at this density. The cost grows as the share of identity records
+  falls ([results](application-performance-results.md)).
 - **Category**: database. **Priority**: P2. **Evidence**: hypothesis at scale.
 - **Where**: `src/Vietstar.Identity/Features/ListAuditRecords/ListAuditRecords.cs:96-127`.
 - **Current behaviour**: rows are read newest first and filtered by `resource_type LIKE 'identity.%'`; a
@@ -671,6 +722,10 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-026 Optional-filter statements can lose their index in a generic plan
 
+- **Status**: measured on 2026-12-22 (batch M3): no change needed. A forced generic plan is as bad as feared
+  (public list 23 ms against 0.4 ms; the audit's resource filter 296 ms against 0.1 ms), but left to itself
+  PostgreSQL 18 keeps the custom plan: the seventh execution of each statement took 0.1 ms
+  ([results](application-performance-results.md)).
 - **Category**: database. **Priority**: P2. **Evidence**: hypothesis.
 - **Where**: `src/Vietstar.Catalog/Persistence/ProductListing.cs:35-37,53`;
   `src/Vietstar.Identity/Features/ListUsers/ListUsers.cs:95-97`.
@@ -695,6 +750,11 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-028 Image decoding and blocking collections under upload
 
+- **Status**: partly measured on 2026-12-22: during the upload phase (one 8.2 MiB upload at a time beside eight
+  clients reading pages or the API) the server's peak memory was 278 to 295 MiB of 1,024 after batch B6 and 297 to
+  309 MiB before, with no errors. The two builds ran one after the other, so the difference is within what the
+  runs vary by. GC pauses were not measured (no diagnostic tools in the image)
+  ([results](application-performance-results.md)).
 - **Category**: .NET runtime. **Priority**: P2. **Evidence**: hypothesis.
 - **Where**: `src/Vietstar.Catalog/Media/ImageProcessor.cs:39-48,60-69`;
   `src/Vietstar.Server/Vietstar.Server.csproj:6-8`; `docker/backend.Dockerfile:76-78`.
@@ -773,6 +833,18 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 - **Effort**: 1 to 1.5 days (40 files, mechanical). **Risk**: low to medium, visual; the e2e screenshots cover it.
 - **Verification**: `browser-stats.json` chunk size; e2e screenshots unchanged; Lighthouse script evaluation time.
 - **Not recommended**: replacing the icon library, or hand-written SVG sprites: both cost more than the spike.
+
+### PERF-035 Every page loads the whole icon library
+
+- **Status**: found on 2026-12-22 (batch M2); not changed.
+- **Category**: frontend. **Priority**: P3. **Evidence**: measured.
+- **Where**: the `@lucide/angular` chunk of the production build (240,317 bytes); 44 components import 52 icons.
+- **Current behaviour**: the package is one flat module, and the build keeps all of it in a chunk that every
+  route imports, the public pages included. It is very repetitive, so it is 12.3 KB on the wire with gzip; the
+  cost is parsing 240 KB on a slow phone, which was not measured separately.
+- **Proposed solution**: find why the unused icons survive tree shaking (`sideEffects` is already `false`)
+  before choosing between a build setting and another way of importing the 52 icons.
+- **Effort**: half a day to investigate. **Risk**: low.
 
 ## CQRS and read-replica readiness
 
