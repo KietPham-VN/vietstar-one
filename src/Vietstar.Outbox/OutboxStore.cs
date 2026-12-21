@@ -18,6 +18,31 @@ internal static class OutboxStore
 
     public static async Task<(long Completed, long Dead)> ReapExhaustedAsync(NpgsqlDataSource source, Routes routes, long limit, int attemptLimit, CancellationToken ct)
     {
+        // Almost every poll finds nothing exhausted: one statement without a transaction says so. Only when it
+        // finds a candidate does the locking transaction below open; that transaction selects again under its
+        // locks, so the probe decides nothing but whether to look.
+        await using (var probe = source.CreateCommand("""
+            SELECT EXISTS (
+                SELECT 1 FROM outbox_events e
+                WHERE (
+                    (e.state = 'processing' AND e.lease_expires_at <= statement_timestamp())
+                    OR (e.state = 'pending' AND e.next_attempt_at <= statement_timestamp())
+                ) AND e.attempt_count >= $3
+                  AND EXISTS (
+                     SELECT 1 FROM unnest($1::text[], $2::integer[]) AS route(event_type, schema_version)
+                     WHERE route.event_type = e.event_type AND route.schema_version = e.schema_version
+                  )
+            )
+            """))
+        {
+            probe.Parameters.Add(Texts(routes.EventTypes));
+            probe.Parameters.Add(Ints(routes.SchemaVersions));
+            probe.Parameters.Add(new NpgsqlParameter<int> { TypedValue = attemptLimit });
+            if (await probe.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)
+            {
+                return (0, 0);
+            }
+        }
         await using var connection = await source.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
         var exhausted = new List<Guid>();
