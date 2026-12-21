@@ -196,6 +196,15 @@ try {
     plain.headers.get('content-encoding') === null && plain.headers.get('vary') === 'Accept-Encoding',
     plain.headers.get('content-encoding') ?? '',
   )
+  // PERF-005: Angular preloads every subset of every weight; the Latin Extended ones are removed (font-preloads.ts).
+  const fontPreloads = [...home.html.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)]
+    .map((match) => match[0])
+    .filter((link) => link.includes('as="font"'))
+  check(
+    '/ preloads the Latin and Vietnamese fonts only',
+    fontPreloads.length === 6 && fontPreloads.every((link) => /-(latin|vietnamese)-\d00-normal/.test(link)),
+    `${fontPreloads.length} font preloads`,
+  )
   const icon = await fetch(`${base}/favicon.svg`)
   check('favicon cached for an hour', icon.headers.get('cache-control') === 'public, max-age=3600', icon.headers.get('cache-control') ?? '')
   const gone = await fetch(`${base}/chunk-GONE1234.js`)

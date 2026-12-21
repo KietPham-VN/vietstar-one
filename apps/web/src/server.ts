@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { apiInternalUrl } from './app/core/api/server-transport'
 import { canonicalAddress } from './canonical-address'
 import { contentSecurityPolicy } from './csp'
+import { withoutUnusedFontPreloads } from './font-preloads'
 import { PageCache, type RenderedPage } from './page-cache'
 import { precompressed } from './precompressed'
 
@@ -88,10 +89,13 @@ async function render(req: express.Request): Promise<RenderedPage | undefined> {
   // same-origin, not no-referrer: nothing leaves for other sites, and same-origin form posts (sign-out) keep the
   // Origin header the API checks; with no-referrer browsers send `Origin: null` and the post is refused.
   headers.set('Referrer-Policy', 'same-origin')
-  const body = new Uint8Array(await response.arrayBuffer())
+  let body = new Uint8Array(await response.arrayBuffer())
   // The policy names this document's own inline scripts, so the page is read whole before it is sent.
   if (headers.get('content-type')?.startsWith('text/html')) {
-    headers.set('Content-Security-Policy', contentSecurityPolicy(new TextDecoder().decode(body)))
+    const html = withoutUnusedFontPreloads(new TextDecoder().decode(body))
+    body = new TextEncoder().encode(html)
+    headers.delete('Content-Length')
+    headers.set('Content-Security-Policy', contentSecurityPolicy(html))
   }
   return { status: response.status, headers: [...headers], body }
 }

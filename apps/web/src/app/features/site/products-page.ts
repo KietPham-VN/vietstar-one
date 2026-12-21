@@ -96,8 +96,9 @@ const SEARCH_MAX = 100
     } @else {
       <div class="space-y-6">
         <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <!-- The first row is on screen when the page opens: its photos load at once, the rest when they come near. -->
           @for (product of items(); track product.id) {
-            <li class="min-w-0"><vs-product-card [product]="product" /></li>
+            <li class="min-w-0"><vs-product-card [product]="product" [eager]="$index < 4" /></li>
           }
         </ul>
         @if (products.nextError() !== undefined) {
