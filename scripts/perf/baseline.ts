@@ -17,7 +17,7 @@ import { deflateSync } from 'node:zlib'
 import { Caller, keepAlive, pbBytes, pbFields, pbInt, pbString, send, type Reply, type Target } from './client.ts'
 import { cpuCounters, cpuDelta, mebibytes, summarize, type CpuCounters, type LoadSummary } from './stats.ts'
 
-const target: Target = { origin: new URL(process.env.PERF_URL ?? 'https://bench.candidate.vietstar.test:18444'), address: process.env.PERF_ADDRESS ?? '127.0.0.1' }
+const target: Target = { origin: new URL(process.env.PERF_URL ?? 'https://bench.candidate.vietstar.test:18444'), address: process.env.PERF_ADDRESS ?? '127.0.0.1', ca: '' }
 const prefix = process.env.PERF_PREFIX ?? 'vietstar-candidate-bench'
 const duration = Number(process.env.PERF_DURATION_MS ?? 15000)
 const concurrency = Number(process.env.PERF_CONCURRENCY ?? 8)
@@ -30,6 +30,10 @@ const password = username ? (await new Promise<string>((resolve) => {
 })) : ''
 if (username && !password) throw new Error('PERF_USERNAME needs the password on standard input')
 if (!/^vietstar-candidate-[a-z0-9]+$/.test(prefix)) throw new Error('PERF_PREFIX must name a named candidate instance, never the shared stack, DEV or DEMO')
+// The TLS front issues its certificate from its own CA, new with each instance: its root is read from the container
+// (a public certificate), so the connection is verified like any other.
+target.ca = docker(['exec', `${prefix}-tls`, 'cat', '/data/caddy/pki/authorities/local/root.crt'])
+if (!target.ca.includes('BEGIN CERTIFICATE')) throw new Error(`cannot read the CA certificate of ${prefix}-tls; is the instance up?`)
 
 const BROWSER_ENCODINGS = process.env.PERF_ACCEPT_ENCODING ?? 'gzip, deflate, br, zstd'
 const note = (text: string) => process.stderr.write(`${text}\n`)

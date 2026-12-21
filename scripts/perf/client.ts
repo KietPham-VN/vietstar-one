@@ -9,6 +9,8 @@ export interface Target {
   origin: URL
   /** Where that origin listens, for example 127.0.0.1. */
   address: string
+  /** The root certificate of the stack's internal CA (PEM): the only authority its certificate is checked against. */
+  ca: string
 }
 
 export interface Reply {
@@ -29,7 +31,7 @@ export interface Init {
 
 export const keepAlive = (connections: number) => new https.Agent({ keepAlive: true, maxSockets: connections })
 
-/** One request. The certificate comes from the stack's own internal CA, recreated with its TLS front, on loopback. */
+/** One request. The certificate must be for the stack's host name and from the stack's own internal CA. */
 export function send(target: Target, path: string, init: Init = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const started = performance.now()
@@ -38,7 +40,7 @@ export function send(target: Target, path: string, init: Init = {}): Promise<Rep
         host: target.address,
         port: target.origin.port || 443,
         servername: target.origin.hostname,
-        rejectUnauthorized: false, // NOSONAR: a disposable stack's self-issued certificate on loopback
+        ca: target.ca,
         path,
         method: init.method ?? 'GET',
         headers: { Host: target.origin.host, ...init.headers },
