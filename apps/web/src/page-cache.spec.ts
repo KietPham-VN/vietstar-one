@@ -128,4 +128,18 @@ describe('PageCache', () => {
     await cache.page('/b', clock, render)
     expect(render).toHaveBeenCalledTimes(5)
   })
+
+  it("counts a page's compressed copy in its bytes", async () => {
+    const cache = new PageCache({ ...options(), maxBytes: 10 })
+    const withCopy = (): Promise<RenderedPage> => Promise.resolve({ ...page('123456'), gzip: new Uint8Array(new ArrayBuffer(3)) })
+
+    await cache.page('/a', 0, withCopy)
+    expect(cache.size).toBe(1)
+    // 9 bytes held, 9 more arrive: the first page goes.
+    await cache.page('/b', 0, withCopy)
+    expect(cache.size).toBe(1)
+    // 6 + 5 bytes exceed the bound on their own: not kept, and nothing is evicted for it.
+    await cache.page('/c', 0, () => Promise.resolve({ ...page('123456'), gzip: new Uint8Array(new ArrayBuffer(5)) }))
+    expect(cache.size).toBe(1)
+  })
 })

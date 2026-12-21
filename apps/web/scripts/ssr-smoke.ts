@@ -196,6 +196,21 @@ try {
     plain.headers.get('content-encoding') === null && plain.headers.get('vary') === 'Accept-Encoding',
     plain.headers.get('content-encoding') ?? '',
   )
+  // Pages carry a gzip copy made once in the renderer (compressed-page.ts).
+  const compressedHome = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'gzip, deflate, br, zstd' } })
+  check(
+    '/ is sent as gzip to a browser',
+    compressedHome.headers.get('content-encoding') === 'gzip' &&
+      compressedHome.headers.get('vary') === 'Accept-Encoding' &&
+      (await compressedHome.text()).includes('Máy xay Mahlkönig EK43'),
+    `${compressedHome.headers.get('content-encoding')} ${compressedHome.headers.get('vary')}`,
+  )
+  const plainHome = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'identity' } })
+  check(
+    '/ is sent plain to a client that accepts no coding',
+    plainHome.headers.get('content-encoding') === null && plainHome.headers.get('vary') === 'Accept-Encoding',
+    plainHome.headers.get('content-encoding') ?? '',
+  )
   // PERF-005: Angular preloads every subset of every weight; the Latin Extended ones are removed (font-preloads.ts).
   const fontPreloads = [...home.html.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)]
     .map((match) => match[0])

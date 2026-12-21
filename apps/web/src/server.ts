@@ -3,6 +3,7 @@ import express from 'express'
 import { join } from 'node:path'
 import { apiInternalUrl } from './app/core/api/server-transport'
 import { canonicalAddress } from './canonical-address'
+import { forClient, withGzip } from './compressed-page'
 import { contentSecurityPolicy } from './csp'
 import { withoutUnusedFontPreloads } from './font-preloads'
 import { PageCache, type RenderedPage } from './page-cache'
@@ -97,7 +98,7 @@ async function render(req: express.Request): Promise<RenderedPage | undefined> {
     headers.delete('Content-Length')
     headers.set('Content-Security-Policy', contentSecurityPolicy(html))
   }
-  return { status: response.status, headers: [...headers], body }
+  return withGzip({ status: response.status, headers: [...headers], body })
 }
 
 app.use((req, res, next) => {
@@ -110,10 +111,12 @@ app.use((req, res, next) => {
         next()
         return
       }
+      // The page's gzip copy for a client that accepts it: the edge then passes it on instead of compressing it.
+      const sent = forClient(rendered, req.headers['accept-encoding']?.toString())
       return writeResponseToNodeResponse(
-        new Response(NULL_BODY.has(rendered.status) ? null : rendered.body, {
+        new Response(NULL_BODY.has(rendered.status) ? null : sent.body, {
           status: rendered.status,
-          headers: rendered.headers as [string, string][],
+          headers: sent.headers as [string, string][],
         }),
         res,
       )

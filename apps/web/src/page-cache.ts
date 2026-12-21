@@ -3,6 +3,13 @@ export interface RenderedPage {
   readonly status: number
   readonly headers: readonly (readonly [string, string])[]
   readonly body: Uint8Array<ArrayBuffer>
+  /** The body compressed once with gzip, for the clients that accept it (compressed-page.ts). */
+  readonly gzip?: Uint8Array<ArrayBuffer>
+}
+
+/** What a page holds in memory: its body and its compressed copy. */
+function weight(page: RenderedPage): number {
+  return page.body.byteLength + (page.gzip?.byteLength ?? 0)
 }
 
 export interface PageCacheOptions {
@@ -115,7 +122,7 @@ export class PageCache {
   }
 
   private store(key: string, entry: Entry): void {
-    const size = entry.page.body.byteLength
+    const size = weight(entry.page)
     if (size > this.maxBytes) return
     this.remove(key)
     this.entries.set(key, entry)
@@ -130,6 +137,6 @@ export class PageCache {
     const entry = this.entries.get(key)
     if (!entry) return
     this.entries.delete(key)
-    this.bytes -= entry.page.body.byteLength
+    this.bytes -= weight(entry.page)
   }
 }
