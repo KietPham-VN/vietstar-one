@@ -36,11 +36,13 @@ export function summarize(latencies: readonly number[], errors: number, elapsedM
 
 /** "12.5MiB / 256MiB" or "1.2GiB" as MiB (docker stats). */
 export function mebibytes(text: string): number {
-  const match = /([\d.]+)\s*([KMG]i?B|B)/i.exec(text)
-  if (!match) return 0
-  const unit = (match[2] ?? 'B').toUpperCase().replace('I', '')
-  const factor = unit === 'GB' ? 1024 : unit === 'MB' ? 1 : unit === 'KB' ? 1 / 1024 : 1 / (1024 * 1024)
-  return round(Number(match[1]) * factor)
+  // The first size of the text: its leading number, then the first unit letter after it.
+  const first = (text.split('/')[0] ?? '').trim()
+  const amount = Number.parseFloat(first)
+  const unit = /[KMGB]/i.exec(first)?.[0].toUpperCase()
+  if (Number.isNaN(amount) || unit === undefined) return 0
+  const factor = unit === 'G' ? 1024 : unit === 'M' ? 1 : unit === 'K' ? 1 / 1024 : 1 / (1024 * 1024)
+  return round(amount * factor)
 }
 
 export interface CpuCounters {

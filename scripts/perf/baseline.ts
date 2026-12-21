@@ -42,9 +42,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // --- Docker: CPU and memory of the stack's containers ---------------------------------------------------------
 
+// S4036 (a command found through PATH) is a false positive at the two calls below: this is an operator's tool on a
+// developer machine, and the Docker CLI it must drive is the operator's own, which has no fixed path across
+// Windows, macOS and Linux. Nothing here runs in the application or in CI.
 function docker(args: string[]): string {
   try {
-    return execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    return execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) // NOSONAR
   } catch {
     return ''
   }
@@ -52,7 +55,7 @@ function docker(args: string[]): string {
 
 /** Docker without blocking the event loop: the load loops keep their timing while a sample is taken. */
 function dockerLater(args: string[]): Promise<string> {
-  return new Promise((resolve) => execFile('docker', args, { encoding: 'utf8' }, (error, stdout) => resolve(error ? '' : stdout)))
+  return new Promise((resolve) => execFile('docker', args, { encoding: 'utf8' }, (error, stdout) => resolve(error ? '' : stdout))) // NOSONAR
 }
 
 interface Usage { cpuPercent: number; memoryMiB: number }
