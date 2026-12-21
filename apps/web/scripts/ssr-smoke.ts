@@ -211,7 +211,7 @@ try {
     plainHome.headers.get('content-encoding') === null && plainHome.headers.get('vary') === 'Accept-Encoding',
     plainHome.headers.get('content-encoding') ?? '',
   )
-  // PERF-005: Angular preloads every subset of every weight; the Latin Extended ones are removed (font-preloads.ts).
+  // PERF-005: only the Vietnamese and Latin subsets are declared (styles/fonts.css), so only they are preloaded.
   const fontPreloads = [...home.html.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)]
     .map((match) => match[0])
     .filter((link) => link.includes('as="font"'))
