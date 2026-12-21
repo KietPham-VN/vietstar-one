@@ -48,6 +48,25 @@ task candidate:restore-verify -- -Path <backup>.tar.age
 task candidate:remove -- -Confirm
 ```
 
+### A second, named instance
+
+`-Instance <name>` (lower-case letters and digits; or `$env:VIETSTAR_CANDIDATE_INSTANCE` for the `task candidate:*`
+tasks) operates a separate stack beside the shared one, for work that must not disturb it, such as a performance
+measurement (`docs/infrastructure/application-development.md`, Performance baseline):
+
+```powershell
+pwsh -File infra/scripts/candidate.ps1 build -Instance bench
+pwsh -File infra/scripts/candidate.ps1 up -Instance bench        # https://bench.candidate.vietstar.test:18444
+pwsh -File infra/scripts/candidate.ps1 seed -Instance bench
+pwsh -File infra/scripts/candidate.ps1 remove -Instance bench -Confirm
+```
+
+A named instance has its own containers (`vietstar-candidate-<name>-*`), network (172.31.253.0/24), volumes,
+synthetic secrets, images list and Terraform state (the state directory with `-<name>` appended), and the ports 18444
+(HTTPS), 11027 (SMTP) and 18027 (mailbox). The ports and the subnet are the same for every name, so one named
+instance runs at a time. Every action, `remove` and `status` included, selects containers by the instance's own label
+(`io.vietstar-one.instance`), so the shared candidate and a named instance never act on each other.
+
 In CI the `images` job builds the three images once; `web-e2e` loads them and runs
 `candidate.ps1 build -Prebuilt`, which records `vietstar-{backend,web,keycloak}:local-ci` instead of building again.
 
