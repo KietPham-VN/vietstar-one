@@ -51,4 +51,6 @@ jobs:
           if-no-files-found: error
       - run: bun run build --configuration production
       - run: bun run check:bundle
+      # As the image build does: the smoke checks the Brotli and gzip copies of scripts and styles.
+      - run: bun run precompress
       - run: bun run smoke:ssr
