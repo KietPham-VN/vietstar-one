@@ -212,9 +212,15 @@ async function seed(staff: Caller): Promise<{ id: string; version: bigint }> {
   const cover = png(640, 480, false)
   let created = 0
   for (let index = 1; index <= productCount; index++) {
-    const made = await staff.rpc(`${service}/CreateProduct`, pbBytes(1, fields(`bench-${String(index).padStart(3, '0')}`, index)))
+    const slug = `bench-${String(index).padStart(3, '0')}`
+    const made = await staff.rpc(`${service}/CreateProduct`, pbBytes(1, fields(slug, index)))
     // Only a duplicate slug (ALREADY_EXISTS) is a product from an earlier run; anything else is a failed set-up.
-    if (made.status === '200/6') continue
+    if (made.status === '200/6') {
+      // An earlier run may have stopped between creating and publishing: the public catalogue must have it.
+      const shown = await staff.rpc('vietstar.catalog.v1.PublicCatalogService/GetPublishedProduct', pbString(1, slug))
+      if (!shown.ok) throw new Error(`the product ${slug} exists but is not published (${shown.status}): remove the instance and seed again`)
+      continue
+    }
     if (!made.ok) throw new Error(`creating a seeded product answered ${made.status}`)
     let current = product(made)
     current = product(await staff.rpc(`${service}/UploadProductImage`, Buffer.concat([pbString(1, current.id), pbInt(2, current.version), pbBytes(3, cover), pbString(4, 'Ảnh thử nghiệm')])))

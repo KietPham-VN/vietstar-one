@@ -34,13 +34,13 @@ param(
     [switch] $Prebuilt,
     # Another candidate stack beside the default one (for example `bench`), with its own prefix, network, ports,
     # host name, Terraform state and synthetic credentials. Select one with -Instance or VIETSTAR_CANDIDATE_INSTANCE.
-    [ValidatePattern('^[a-z0-9]+$')]
+    [ValidatePattern('\A[a-z0-9]+\z')]
     [string] $Instance = $(if ($env:VIETSTAR_CANDIDATE_INSTANCE) { $env:VIETSTAR_CANDIDATE_INSTANCE } else { 'default' })
 )
 Set-StrictMode -Version Latest
 # ValidatePattern does not run on a default value: a name from the environment is checked here, before any path or
 # container name is derived from it.
-if ($Instance -cnotmatch '^[a-z0-9]+$') { throw "The candidate instance name '$Instance' must be lower-case letters and digits only." }
+if ($Instance -cnotmatch '\A[a-z0-9]+\z') { throw "The candidate instance name '$Instance' must be lower-case letters and digits only." }
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 

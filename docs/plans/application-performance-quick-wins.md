@@ -317,9 +317,9 @@ reports against it; a batch may start before B0 merges if its numbers are taken 
   the stack, check that no other session is using it.
 - **Before and after**: `task perf:baseline` on the base commit and on the branch, on an otherwise idle
   machine, twice each. A pull request quotes both files' figures for the metrics its batch names.
-- **Steady state only**: the harness does not restart a container or record a first request. Each phase makes
-  two warm-up calls per connection and then measures, so its figures are no evidence about a cold start; time
-  to healthy is measured apart (results, B8).
+- **Steady state only**: the harness does not restart a container or record a first request. Each load
+  measurement makes `2 × connections` warm-up attempts and then measures, so its figures are no evidence
+  about a cold start; time to healthy is measured apart (results, B8).
 - **Core Web Vitals**: `node scripts/perf/first-view.ts` in the Playwright Chromium (empty cache, emulated slow
   phone), five runs, median, with `PERF_PAGES` naming `/`, `/products` and one product page. INP needs interaction and is recorded from the Playwright
   flows' traces only as an indication.
