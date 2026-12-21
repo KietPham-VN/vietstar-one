@@ -85,4 +85,8 @@ settings (`PERF_PHASES`, `PERF_DURATION_MS`, `PERF_CONCURRENCY`, `PERF_ACCEPT_EN
 the top of `scripts/perf/baseline.ts`. To compare CPU budgets without changing the deployment, set a limit on the
 running containers of the named instance (`docker update --cpus 0.5 vietstar-candidate-bench-caddy`); `up` restores
 the configured limits. Measure a change on the same machine, with the same settings, before and after it, and record
-both in `docs/audits/application-performance-audit.md`.
+both in `docs/audits/application-performance-results.md`.
+
+`node scripts/perf/first-view.ts` measures a first visit in the Playwright Chromium against the same instance:
+requests, transferred bytes by kind, first and largest contentful paint and layout shift on an emulated slow phone
+(`PERF_PAGES`, `PERF_RUNS`, `PERF_ACCEPT_ENCODING`, `PERF_OUT`).

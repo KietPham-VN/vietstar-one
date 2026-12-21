@@ -63,39 +63,38 @@ Each batch is one pull request. Every batch runs the checks of `AGENTS.md` that 
 
 ### B1 Compress text responses
 
-- **Objective**: scripts, stylesheet and pages leave the renderer compressed.
+Done on 2026-12-21. The owner asked for Zstandard and gzip at the edge to be evaluated first; the measurements
+(`docs/audits/application-performance-results.md`) decided the split below.
+
+- **Objective**: scripts, stylesheet and pages reach the browser compressed, without spending the edge's CPU on
+  files that never change.
 - **Findings**: PERF-001.
-- **Files**: `apps/web/src/server.ts`; `apps/web/src/page-cache.ts` and `page-cache.spec.ts`; new
-  `apps/web/src/compression.ts` and its spec; new `apps/web/scripts/precompress.ts`; `apps/web/package.json`
-  (a `precompress` script); `docker/web.Dockerfile` (run it after the build); `apps/web/scripts/ssr-smoke.ts`;
-  `docs/adr/0005-storefront-hardening.md` (correct the sentence that names Caddy `encode`).
-- **Steps**:
-  1. `precompress.ts` writes `.br` (quality 11) and `.gz` (level 9) beside each `.js`, `.css`, `.svg` and `.txt`
-     over 1 KB in `dist/web/browser`, with `node:zlib`.
-  2. A static handler in front of `express.static` picks the sibling by `Accept-Encoding` (Brotli, then gzip),
-     sets `Content-Encoding`, `Content-Type`, `Vary: Accept-Encoding` and the present `Cache-Control`, and
-     falls through when there is none.
-  3. `PageCache` stores, with each entry, Brotli (quality 5) and gzip bodies made once at store time, and counts
-     them in `maxBytes`. A render that is not cached is compressed with gzip level 5 as it is written.
-  4. The CSP is still computed on the uncompressed body. Nothing else is compressed: the renderer serves no
-     API, media or Keycloak response.
-- **Dependencies**: none. B5 builds on its changes to the response path.
-- **Tests**: specs for negotiation (`br`, `gzip`, `identity`, `q=0`, absent header), for `Vary`, for the byte
-  accounting of the cache; the SSR smoke asserts `content-encoding` on a page and on `main-*.js` and its absence
-  for a client that asks for identity.
-- **Benchmark commands**: `task perf:baseline` before and after; by hand:
-
-  ```bash
-  R="--resolve candidate.vietstar.test:18443:127.0.0.1 -k -s"
-  curl $R -H 'Accept-Encoding: br, gzip' -o /dev/null \
-    -w '%{size_download} %header{content-encoding} %header{vary}\n' https://candidate.vietstar.test:18443/
-  ```
-
-- **Acceptance**: `/` under 20 KB and `main-*.js` under 135 KB with Brotli; `vary: Accept-Encoding` present;
-  gRPC-Web, `/api`, `/auth`, `/media` and font responses unchanged; cached-page p50 and the page throughput
-  ceiling not worse than the baseline; renderer memory under load still below 256 MiB.
+- **What was built**:
+  1. `apps/web/scripts/precompress.ts` writes `.br` (quality 11) and `.gz` (level 9) beside each text file over
+     1 KB in `dist/web/browser`; `docker/web.Dockerfile` and `task verify:web` run it after the build.
+  2. `apps/web/src/precompressed.ts`, in front of `express.static`, sends the copy the browser accepts (Brotli,
+     then gzip) with the file's own content type, `Vary: Accept-Encoding` and the same `Cache-Control`.
+  3. `apps/web/src/compressed-page.ts` gives each rendered HTML page a gzip copy, made once; `PageCache` keeps
+     it with the page and counts it in `maxBytes`. A client that accepts gzip gets the copy; every page carries
+     `Vary: Accept-Encoding`. The CSP is still computed on the uncompressed page.
+  4. The edge (`infra/config/caddy/Caddyfile.candidate.tftpl`, used by the candidate and DEMO) has `encode gzip`
+     for the renderer's route as the fallback for text that arrives uncompressed. An answer that already has a
+     `Content-Encoding` is left alone, so the edge compresses almost nothing itself. gRPC-Web, `/api`, `/media`,
+     Keycloak, images and fonts are outside the directive.
+- **Not built, and why**: Zstandard at the edge (no smaller than gzip at Caddy's levels, two to three times the
+  memory, a third of the page throughput under 48 connections); compression of cached pages at the edge alone
+  (correct, but the 0.25-CPU edge then served 193 to 258 cached pages a second instead of 527 to 585); compression in the DEV edge
+  (`Caddyfile.tftpl` proxies the Vite development server).
+- **Tests**: `apps/web/src/precompressed.spec.ts` (negotiation, `q=0`, `Vary`, pass-through);
+  `compressed-page.spec.ts` and `page-cache.spec.ts` (the copy, its selection, the byte bound); the SSR smoke
+  (Brotli, gzip and plain for `main-*.js`; gzip and plain for `/`); `infra/scripts/tests/candidate-routing.tests.ps1` (gzip with `Vary`
+  for pages, pass-through for precompressed answers, images, fonts, small answers, `/api`, `/media`, sitemaps,
+  Keycloak and gRPC-Web frames).
 - **Regression checks**: `task verify:web`, `task test:e2e`, `task test:proxy:candidate`.
-- **Effort**: 1 day. **Rollback**: revert the pull request and deploy the previous release.
+- **Rollback**: revert the commit and deploy the previous release; the edge block and the renderer part are
+  independent of each other.
+- **Deployment note**: the edge template change recreates the Caddy container when the owner applies it to
+  DEMO. Nothing was applied to DEMO.
 
 ### B2 Receipt lock and idle worker
 
@@ -107,8 +106,8 @@ Each batch is one pull request. Every batch runs the checks of `AGENTS.md` that 
 - **Steps**:
   1. `CompleteAsync` no longer takes the advisory lock; it becomes reachable only after `AcquireAsync` (internal
      to the behavior).
-  2. While idle, the worker confirms the registry when `RegistryRetry` has elapsed since the last confirmation,
-     not on every empty poll.
+  2. While idle, the worker confirms the registry when `OutboxWorkerOptions.RegistryCheckInterval` (30 s) has
+     elapsed since the last confirmation, not on every empty poll.
   3. The exhausted-event probe is one autocommit statement; the locking transaction opens only when it returned
      rows.
 - **Tests to add**: a test that counts statements for one keyed command; a test that a superseded idle worker
@@ -124,16 +123,17 @@ Each batch is one pull request. Every batch runs the checks of `AGENTS.md` that 
 
 - **Objective**: prioritise the largest image and stop preloading unused fonts.
 - **Findings**: PERF-004, PERF-005.
-- **Files**: `apps/web/src/app/features/site/catalog-ui.ts`, `products-page.ts` and their specs;
-  `apps/web/src/styles/app.css`.
+- **Files**: `apps/web/src/app/features/site/catalog-ui.ts`, `products-page.ts`, `site-pages.spec.ts`;
+  `apps/web/src/styles/fonts.css`, `app.css`; `apps/web/scripts/ssr-smoke.ts`; `scripts/perf/first-view.ts`.
 - **Steps**:
   1. `ProductCard` gets an `eager` input (no `loading="lazy"`); the products page sets it for the first four.
      The product page's main photograph gets `fetchpriority="high"`.
-  2. Import `@fontsource/be-vietnam-pro/latin-{400,500,600}.css` and `vietnamese-{400,500,600}.css` in place of
-     the three all-subset files. Check the stylesheet the same way for Source Code Pro.
+  2. Declare only the Vietnamese and Latin subsets of Be Vietnam Pro (`styles/fonts.css`, with the package's
+     `unicode-range` values). Removing the Latin Extended preload tags was tried first and saved nothing: that
+     subset's range overlaps ă, đ, ơ and ư, so Vietnamese pages still downloaded it.
 - **Tests**: specs for the attributes; SSR smoke counts six font preloads.
-- **Benchmark**: Lighthouse (mobile, throttled) on `/`, `/products` and one product page, three runs each,
-  before and after; the transfer table of B0.
+- **Benchmark**: `node scripts/perf/first-view.ts` (Chromium, emulated slow phone) on `/`, `/products` and one
+  product page, five runs each, before and after; the transfer table of B0.
 - **Acceptance**: six font preloads, about 40 KB fewer font bytes on a first view; LCP not worse on any page;
   e2e screenshots unchanged, with Vietnamese copy and `₫` in Be Vietnam Pro.
 - **Regression checks**: `task verify:web`, `task test:e2e` with `E2E_SCREENSHOTS=1`.
@@ -313,8 +313,8 @@ reports against it; a batch may start before B0 merges if its numbers are taken 
   machine, twice each. A pull request quotes both files' figures for the metrics its batch names.
 - **Cold and steady state**: the harness restarts the server and the renderer, records the first request to
   each endpoint, then discards 30 s of warm-up before it measures.
-- **Core Web Vitals**: Lighthouse in the Playwright Chromium (mobile preset, simulated throttling), three runs,
-  median, for `/`, `/products` and one product page. INP needs interaction and is recorded from the Playwright
+- **Core Web Vitals**: `node scripts/perf/first-view.ts` in the Playwright Chromium (empty cache, emulated slow
+  phone), five runs, median, for `/`, `/products` and one product page. INP needs interaction and is recorded from the Playwright
   flows' traces only as an indication.
 - **Database**: round trips are counted by a test helper that wraps the data source (B2, B4, B9); plans are
   read with `EXPLAIN (ANALYZE, BUFFERS)` on seeded disposable databases (M3).
@@ -352,11 +352,11 @@ For each batch:
 
 ## Implementation checklist
 
-- [ ] Owner approves the batches and answers the decisions below
-- [ ] B0 benchmark harness; baseline file recorded for `main`
-- [ ] B1 compression (PERF-001)
-- [ ] B2 receipt lock and idle worker (PERF-002, 003)
-- [ ] B3 first view (PERF-004, 005)
+- [x] Owner approves the batches and answers the decisions below (2026-12-21)
+- [x] B0 benchmark harness (`scripts/perf`, `candidate.ps1 -Instance`); baseline recorded at `6daf1ad`
+- [x] B1 compression (PERF-001): precompressed scripts and styles, gzip at the edge for pages
+- [x] B2 receipt lock and idle worker (PERF-002, 003)
+- [x] B3 first view (PERF-004, 005); FCP, LCP and CLS measured in Chromium (results report)
 - [ ] B4 authorization batch (PERF-006)
 - [ ] B5 cache keys, validators, deadline (PERF-011, 012, 013)
 - [ ] B6 image copies (PERF-008, 009)
@@ -450,6 +450,6 @@ The first three items of the order above (B0, B1, B2, B3) are about 3.25 days an
 | Idle memory: server, worker, web | 111, 42, 24 MiB | B0 idle phase |
 | Peak renderer memory under page load | 99 MiB (2026-12-15) | B0 |
 | Allocated bytes and gen-2 count per 10 MiB upload | not measured | B6 |
-| LCP and CLS on `/`, `/products`, a product page | not measured | Lighthouse |
+| LCP on `/`, `/products`, a product page (emulated slow phone) | 4,276, 864, 672 ms | `first-view.ts` |
 | Time from container start to healthy: server, web, Keycloak | 10 s, 10 s, 20 s (probe interval) | `docker inspect` |
 | Initial script, gzip | 151,001 (gate 212,000) | `check:bundle` |

@@ -60,7 +60,7 @@ candidate's PostgreSQL container.
 | `curl` on this machine has no HTTP/2 | Every request below is HTTP/1.1 over TLS. Browsers use HTTP/2 to the TLS front |
 | Staff scenarios need credentials; `candidate.ps1 e2e-admin` resets an account and signs it out everywhere | Sign-in, staff lists, product updates and image upload were not measured, so as not to disturb a stack another session may be using. The 2026-12-15 figures stand for them |
 | DEMO was not touched beyond `docker stats` | Tailscale Serve, which terminates DEMO's TLS, was not checked for compression. It is a plain proxy; this is an assumption until one header check is made |
-| Core Web Vitals were not measured | No Lighthouse run. The procedure is in the plan |
+| Core Web Vitals were not measured on a real network | `scripts/perf/first-view.ts` measures FCP, LCP and CLS in Chromium on an emulated slow phone (results report); no Lighthouse or field data |
 
 ### Transfer sizes (measured)
 
@@ -140,6 +140,27 @@ Idle, 13 minutes after a host restart; memory in MiB against the limit.
 An authenticated query pays: the session statement on its own connection (1), `BEGIN` with `SET TRANSACTION READ
 ONLY` (1), the principal check (1), two grant statements per permission (2), the handler, `COMMIT` (1).
 
+### Database interactions of one request (verified in the code)
+
+Every RPC passes the same stations. The numbers are round trips to PostgreSQL.
+
+| Station | Where | Connection | Round trips | What it guarantees |
+|---|---|---|---|---|
+| Session | `SessionAuthenticator` | its own, autocommit | 1 | the cookie names a live session; idle and absolute expiry; `last_seen_at` moves at most once per interval, in the same statement |
+| Begin | `DatabaseSession.BeginAsync` | the request's | 0 for a command (`BEGIN` travels with the next statement), 1 for a query (`SET TRANSACTION READ ONLY`) | one transaction per request: read committed for a command, a repeatable-read, read-only snapshot for a query |
+| Principal | `IdentityAccess.VerifyPrincipalAsync` | the request's | 1 | the account still exists and is active, read in the request's transaction |
+| Permissions | `IdentityAccess.RequireAllAsync` | the request's | 2 per permission | PBAC from the database on every request; in a command the grant rows are locked `FOR SHARE`, so a revocation either commits before the command reads them or waits for it |
+| Receipt, read | `ReceiptStore.AcquireAsync` | the request's | 2, keyed commands only | the advisory lock serialises requests with one key; a stored answer is replayed after authorization |
+| Handler | the feature | the request's | 1 for most queries, 3 to 30 for commands | the use case; optimistic concurrency on the aggregate's version |
+| Audit, outbox | `AuditLog`, `OutboxWriter` | the request's | 1 each, commands only | the audit row and the events commit with the change or not at all |
+| Receipt, write | `ReceiptStore.CompleteAsync` | the request's | 1 since batch B2 (2 before) | the answer is stored under the lock taken at the read |
+| End | `CommitAsync` | the request's | 1 | one commit; a failed commit is reported as unknown, never retried |
+
+Anonymous public queries skip the session, principal and permission stations: 3 round trips. Nothing in this list is
+cached between requests, by design: a session ended, an account deactivated or a permission revoked takes effect on
+the next request. Batch B4 (PERF-006) reduces the count by sending the principal and permission statements in one
+batch; it does not skip, cache or reorder any of them.
+
 ## Existing optimizations
 
 Verified in the source; none of these is proposed again.
@@ -214,6 +235,9 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-001 Text responses are sent uncompressed
 
+- **Status**: done on 2026-12-21 (batch B1). Scripts and styles are precompressed at build (Brotli, gzip), pages
+  carry a gzip copy made once in the renderer, and the edge has `encode gzip` as the fallback. Zstandard at the
+  edge was evaluated and rejected. Numbers: [results](application-performance-results.md).
 - **Category**: HTTP delivery. **Priority**: P0. **Evidence**: measured.
 - **Where**: `infra/config/caddy/Caddyfile.candidate.tftpl` (no `encode`; DEMO renders this template,
   `infra/terraform/environments/demo/main.tf:216`); `apps/web/src/server.ts:47-55,95-110`;
@@ -248,6 +272,7 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-002 The receipt lock is taken twice in one transaction
 
+- **Status**: done on 2026-12-21 (batch B2); `Keyed_command_takes_the_receipt_lock_once` pins the count.
 - **Category**: database. **Priority**: P0. **Evidence**: verified.
 - **Where**: `src/Vietstar.Database/Pipeline/Receipts.cs:70,100,126-131`; callers
   `src/Vietstar.Database/Pipeline/CommandTransactionBehavior.cs:35,45`.
@@ -267,6 +292,8 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-003 The worker issues five statements a second while idle
 
+- **Status**: done on 2026-12-21 (batch B2): two statements and no transaction per idle poll (`IdleTests`);
+  the idle application database went from 572 to 394 commits a minute on the benchmark stack.
 - **Category**: background worker. **Priority**: P0. **Evidence**: verified; idle commits measured.
 - **Where**: `src/Vietstar.Outbox/OutboxWorker.cs:92-113`; `src/Vietstar.Outbox/OutboxOperations.cs:87-109`;
   `src/Vietstar.Outbox/OutboxStore.cs:19-55,100-139`; `src/Vietstar.Outbox/OutboxWorkerOptions.cs:8`.
@@ -289,6 +316,9 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-004 Product photographs are not prioritised
 
+- **Status**: done on 2026-12-21 (batch B3). In Chromium on an emulated slow phone the products page's LCP went
+  from 864 to 572 ms and the product page's from 672 to 560 ms, together with B1
+  ([results](application-performance-results.md)); the two were not measured apart.
 - **Category**: frontend. **Priority**: P1. **Evidence**: verified; LCP effect is a hypothesis.
 - **Where**: `apps/web/src/app/features/site/catalog-ui.ts:40-50` (every card `loading="lazy"`), `:242-251`
   (the product's main photograph has no `fetchpriority`); `apps/web/src/app/features/site/products-page.ts:99-101`.
@@ -305,6 +335,11 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-005 The homepage preloads nine font files
 
+- **Status**: done on 2026-12-21 (batch B3). Removing the three preload tags alone saved nothing: the browser
+  still downloaded Latin Extended, whose `unicode-range` overlaps ă, đ, ơ and ư. The stylesheet now declares only
+  the Vietnamese and Latin subsets (`apps/web/src/styles/fonts.css`): six files instead of nine, 40,433 bytes
+  fewer on a first view, every Vietnamese letter and ₫ verified in Chromium. Letters outside both subsets (ł, ā)
+  fall back to the system font.
 - **Category**: frontend. **Priority**: P1. **Evidence**: measured.
 - **Where**: `apps/web/src/styles/app.css:7-11`; the `<link rel="preload" as="font">` tags are emitted by the
   build's critical-CSS step, not by source in the repository.
@@ -712,6 +747,113 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
   either.
 - **Proposed solution**: none without the owner. Retention of the audit trail is a business and compliance
   decision. Until then, PERF-025 keeps the reads independent of the table's size.
+
+### PERF-034 Every icon ships its own copy of the icon component
+
+- **Category**: frontend. **Priority**: P2. **Evidence**: measured (2026-12-21, production build of this branch).
+- **Where**: `@lucide/angular` 1.91.0, imported as one class per icon (`LucideArrowLeft`, ...) in 40 files under
+  `apps/web/src/app`; the shared chunk `chunk-*.js` of the build (240,317 bytes).
+- **Current behaviour**: the build keeps only the 73 icons the application imports, so tree shaking works and
+  nothing is registered broadly. The size comes from the library: each icon class carries its own compiled
+  component definition, a copy of the same template with one block per SVG element kind, about 3.2 KB an icon
+  against about 0.2 KB of path data. The chunk is a static import of the main script, so a first visit to the
+  storefront downloads and parses all 73, including the icons only staff screens use (the public pages use 27).
+- **Cost today**: 240 KB to parse; on the wire 9.0 KB with Brotli (12.2 KB gzip) since batch B1, because the
+  repetition compresses 27 to 1. Before B1 it was 240 KB on the wire.
+- **Proposed solution**: render icons through the library's single data-driven component
+  (`svg[lucideIcon]`, `LucideDynamicIcon`) with the icon's node data, so the template exists once. Needs a short
+  spike first: confirm that the icon data can be imported without the per-icon classes, and that the rendered
+  SVG (classes, size, stroke width, `aria-hidden`) is identical.
+- **Expected benefit**: about 215 KB less script to parse on a first visit and about 5 KB less to download.
+  Estimated from the measured sizes, not measured.
+- **Effort**: 1 to 1.5 days (40 files, mechanical). **Risk**: low to medium, visual; the e2e screenshots cover it.
+- **Verification**: `browser-stats.json` chunk size; e2e screenshots unchanged; Lighthouse script evaluation time.
+- **Not recommended**: replacing the icon library, or hand-written SVG sprites: both cost more than the spike.
+
+## CQRS and read-replica readiness
+
+Assessed on 2026-12-21 at the owner's request. No replication is built in this phase; this section records how
+ready the code is, which reads could move, and what would have to be true first.
+
+### What the code already separates
+
+- **Commands and queries are different types with different transactions.** `IAppCommand<T>` runs in
+  `CommandTransactionBehavior` (read committed, writes, audit, outbox, receipt); `IAppQuery<T>` runs in
+  `QueryBehavior` on a repeatable-read snapshot that PostgreSQL itself makes read-only
+  (`DatabaseSession.BeginAsync`). PostgreSQL refuses a write from a query handler, and `Query_cannot_write`
+  (`tests/Vietstar.Foundation.Tests/QueryPipelineTests.cs`) holds that. No query handler writes.
+- **One place opens connections for handlers.** Handlers reach the database only through `DatabaseSession`
+  (enforced by `tests/Vietstar.Architecture.Tests`), which takes its connection from the one `NpgsqlDataSource`
+  singleton registered in `AddVietstarDatabase`. If queries ever had to go elsewhere, `BeginAsync` is the single
+  point that would choose; no handler would change. Module `DbContext`s are created on the session's connection, so
+  there is nothing to duplicate per context.
+- **Command handlers read on the primary, inside their transaction.** They must: version checks, locks
+  (`FOR UPDATE`, `FOR SHARE`, the receipt's advisory lock) and the uniqueness checks are only correct there.
+- **Connections are labelled per host** (`vietstar-server`, `vietstar-worker`, `vietstar-admin` as the Npgsql
+  application name), so `pg_stat_activity` and `pg_stat_statements` already attribute load.
+
+### What does not fit a replica as the code stands
+
+1. **Authorization shares the query's snapshot.** A query checks the principal and its permissions in the same
+   transaction that reads the data. On a replica, a revoked permission or a deactivated account would stay
+   effective for the replication lag. Keeping the guarantee means authorizing on the primary and reading on the
+   replica: two connections per query and two snapshots, which removes most of what a replica would save for
+   authenticated calls (5 of their 7 round trips are session and authorization).
+2. **Session authentication writes.** `SessionAuthenticator` updates `last_seen_at` in the statement that reads the
+   session. It stays on the primary.
+3. **Staff screens read their own writes.** After a command the screen reloads the list or the record at once
+   (users, roles, products, orders, stock). A lagging replica would show the old state and the stale `version`, and
+   the next edit would fail the optimistic-concurrency check. This needs either the primary for a window after a
+   write, or waiting for the replica to reach the write's LSN.
+4. **The page cache is keyed by the catalog revision.** The renderer reads `GetPublicRevision`, then renders with
+   the public queries. If the revision came from the primary and the page data from a lagging replica, an old page
+   would be stored under the new revision and served for up to 5 minutes. Revision and page data must come from the
+   same node, or the replica must be known to have reached the revision.
+5. **Repeatable-read snapshots on a hot standby can be cancelled** by replay (`max_standby_streaming_delay`); the
+   pipeline has no retry for a query cancelled that way, and feedback from the standby would bloat the primary.
+6. **Operations work is read-then-write on current state**: active orders, the open shift, stock balances, the
+   branch menu while taking an order. Stale reads there are wrong sales and wrong stock.
+7. **One data source.** There is no second connection string, pool, health check or failover rule, and the
+   Terraform environments run one PostgreSQL container. Keycloak has its own database and is not part of this.
+
+### Query workloads
+
+| Class | Queries | Why |
+|---|---|---|
+| Primary only | every command; session authentication; authorization; `GetCurrentUser`, `GetProviderSession`, `ListOwnSessions`; `CheckImageUpload`, `GetMediaAccess` for unpublished products; `GetOrder`, `ListActiveOrders`, `GetCurrentShift`, `ListTables`, `ListStockBalances`, `GetBranchMenu`, `GetBranchMenuSettings`, `ListBranchMenuItems`, `GetIngredientUse`; receipts; the outbox worker and its maintenance | they write, lock, decide a write that follows, or must see a revocation or the caller's own write at once |
+| Replica-eligible | anonymous storefront reads when read together from one node: the published product list, `GetPublishedProduct`, `GetPublishedSummary`, `GetPublishedIndex` (sitemaps), `GetSiteContact`, `GetLeadConsent`, published media access; reporting over closed periods: `GetDailyFigures` for past days, `GetRecipeHistory`, `GetBranchActivity`, the audit lists | no authorization, or data that no longer changes; a visitor cannot tell a few seconds of lag from publication time |
+| Replica-eligible with safeguards | `GetPublicRevision` (must come from the node that serves the page data, see 4); staff lists and details (`ListUsers`, `GetUser`, `ListRoles`, `GetRole`, `ListPermissionGrants`, `ListRoleAssignments`, `GetEffectivePermissions`, `GetProduct`, the staff product list, `ListBranches`, `ListIngredients`, `GetMenu`, `GetRecipe`, `GetBranchRecipe`, `GetDailyFigures` for today) | need read-your-writes after a command (3) and authorization on the primary (1) |
+
+### Recommendation
+
+Do not add replicas, a second pool, a second `DbContext` set or a routing layer now. Measured on the benchmark
+stack, PostgreSQL uses about half a core at 386 anonymous catalogue calls a second and about one core at 350
+authenticated calls a second, and the edge proxy, not the database, is the first limit (Baseline). Real traffic is
+orders of magnitude below that. The cheaper levers come first and are already planned: fewer round trips per
+authenticated call (B4), the page cache, the catalogue revision read (PERF-023), the report and board queries
+(PERF-024).
+
+Low-cost steps that pay off now and also keep the door open:
+
+- Keep the invariant that queries cannot write, and keep it tested (it is).
+- Keep all handler database access behind `DatabaseSession` (it is, and the architecture tests enforce it).
+- B4 as designed keeps authorization in the request's transaction; it must not introduce a permission cache, which
+  would be the first thing a replica design would have to undo.
+- When a reporting screen is next changed, give its query an explicit period end, so that "closed period" is a
+  property the code can see.
+
+Replicas become worth their operating cost when measurements, not expectations, show one of these on the
+production host for a sustained period after B4 has shipped:
+
+- PostgreSQL CPU above 60 % of its budget at the daily peak, with `pg_stat_statements` attributing more than half
+  of the time to the replica-eligible queries above;
+- connection-pool waits (Npgsql `pending requests` above zero for minutes) caused by long reads, not by writes;
+- report or sitemap queries longer than 500 ms that raise POS command p95 while they run;
+- a requirement for a warm standby for availability, which would make a replica exist anyway.
+
+If that day comes, the first candidate is the anonymous storefront path (the renderer's server-side calls), because
+it needs no authorization and already tolerates the page cache's staleness; it would read the revision and the page
+data from the same replica.
 
 ## Prioritization matrix
 
