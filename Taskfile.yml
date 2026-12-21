@@ -290,13 +290,19 @@ tasks:
     cmds:
       - bun scripts/ci/changes.ts {{.CLI_ARGS}}
 
+  perf:baseline:
+    desc: Measure a named candidate instance - transfer sizes, latency under load, container CPU and memory, idle database activity (docs/infrastructure/application-development.md, Performance baseline). Never the shared candidate, DEV or DEMO
+    cmds:
+      - node scripts/perf/baseline.ts
+
   test:ci:
-    desc: Lint the workflows (actionlint), audit their security (zizmor; online audits with GH_TOKEN), lint the CI step scripts (ShellCheck), and test the CI change detection and status decisions
+    desc: Lint the workflows (actionlint), audit their security (zizmor; online audits with GH_TOKEN), lint the CI step scripts (ShellCheck), and test the CI change detection and status decisions and the performance harness's statistics
     cmds:
       - actionlint
       - zizmor --format plain .github/workflows
       - shellcheck scripts/ci/*.sh
       - bun test scripts/ci
+      - bun test scripts/perf
 
   lint:web:
     desc: Format check (Oxfmt, theme included), lint (ESLint) and type checks for the frontend, and the Keycloak theme's lint, format and type checks

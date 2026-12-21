@@ -1,0 +1,76 @@
+// Pure helpers of the performance baseline (scripts/perf/baseline.ts): percentiles, the summary of one load
+// phase, Docker's size and percentage notation, and the cgroup CPU counters.
+
+export interface LoadSummary {
+  requests: number
+  errors: number
+  perSecond: number
+  p50: number
+  p95: number
+  p99: number
+  max: number
+}
+
+/** The nearest-rank percentile of an ascending list; 0 for an empty one. */
+export function percentile(sorted: readonly number[], p: number): number {
+  if (sorted.length === 0) return 0
+  const rank = Math.ceil((p / 100) * sorted.length)
+  return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1] ?? 0
+}
+
+const round = (value: number, digits = 1) => Number(value.toFixed(digits))
+
+/** Latencies in milliseconds over a phase that lasted `elapsedMs`. */
+export function summarize(latencies: readonly number[], errors: number, elapsedMs: number): LoadSummary {
+  const sorted = [...latencies].sort((a, b) => a - b)
+  return {
+    requests: sorted.length + errors,
+    errors,
+    perSecond: elapsedMs > 0 ? round((sorted.length / elapsedMs) * 1000) : 0,
+    p50: round(percentile(sorted, 50)),
+    p95: round(percentile(sorted, 95)),
+    p99: round(percentile(sorted, 99)),
+    max: round(sorted.at(-1) ?? 0),
+  }
+}
+
+/** "12.5MiB / 256MiB" or "1.2GiB" as MiB (docker stats). */
+export function mebibytes(text: string): number {
+  const match = /([\d.]+)\s*([KMG]i?B|B)/i.exec(text)
+  if (!match) return 0
+  const unit = (match[2] ?? 'B').toUpperCase().replace('I', '')
+  const factor = unit === 'GB' ? 1024 : unit === 'MB' ? 1 : unit === 'KB' ? 1 / 1024 : 1 / (1024 * 1024)
+  return round(Number(match[1]) * factor)
+}
+
+export interface CpuCounters {
+  usageSeconds: number
+  periods: number
+  throttledPeriods: number
+  throttledSeconds: number
+}
+
+/** The counters of a cgroup v2 `cpu.stat` file. */
+export function cpuCounters(text: string): CpuCounters {
+  const value = (name: string) => Number(new RegExp(`^${name} (\\d+)`, 'm').exec(text)?.[1] ?? 0)
+  return {
+    usageSeconds: value('usage_usec') / 1e6,
+    periods: value('nr_periods'),
+    throttledPeriods: value('nr_throttled'),
+    throttledSeconds: value('throttled_usec') / 1e6,
+  }
+}
+
+export function cpuDelta(before: CpuCounters, after: CpuCounters): CpuCounters {
+  return {
+    usageSeconds: round(after.usageSeconds - before.usageSeconds, 3),
+    periods: after.periods - before.periods,
+    throttledPeriods: after.throttledPeriods - before.throttledPeriods,
+    throttledSeconds: round(after.throttledSeconds - before.throttledSeconds, 3),
+  }
+}
+
+/** The change from `before` to `after` in percent, negative when it fell; undefined when there is no base. */
+export function percentChange(before: number, after: number): number | undefined {
+  return before === 0 ? undefined : round(((after - before) / before) * 100)
+}
