@@ -74,3 +74,26 @@ export function cpuDelta(before: CpuCounters, after: CpuCounters): CpuCounters {
 export function percentChange(before: number, after: number): number | undefined {
   return before === 0 ? undefined : round(((after - before) / before) * 100)
 }
+
+export interface TimedCall {
+  ok: boolean
+  bytes: number
+  /** Time spent preparing the call, which belongs in neither its latency nor the measured interval. */
+  setUpMs: number
+}
+
+/**
+ * Runs `setUp` and then `call`, and reports how long the set-up took. A rejection of either is a failed call that
+ * still carries the set-up time, so that an error does not leave preparation in the throughput interval.
+ */
+export async function afterSetUp(setUp: () => Promise<void>, call: () => Promise<{ ok: boolean; bytes: number }>, now: () => number = () => performance.now()): Promise<TimedCall> {
+  const started = now()
+  let setUpMs: number | undefined
+  try {
+    await setUp()
+    setUpMs = now() - started
+    return { ...(await call()), setUpMs }
+  } catch {
+    return { ok: false, bytes: 0, setUpMs: setUpMs ?? now() - started }
+  }
+}

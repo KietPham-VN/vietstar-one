@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cpuCounters, cpuDelta, mebibytes, percentChange, percentile, summarize } from './stats.ts'
+import { afterSetUp, cpuCounters, cpuDelta, mebibytes, percentChange, percentile, summarize } from './stats.ts'
 
 test('percentile takes the nearest rank', () => {
   const values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -33,4 +33,30 @@ test('cpu counters and their difference', () => {
 test('percent change', () => {
   expect(percentChange(200, 50)).toBe(-75)
   expect(percentChange(0, 50)).toBeUndefined()
+})
+
+test('afterSetUp reports the set-up time of a call that succeeds, fails or rejects', async () => {
+  let clock = 0
+  const now = () => clock
+  const setUp = async () => void (clock += 40)
+  const call = (ok: boolean) => async () => {
+    clock += 100
+    return { ok, bytes: 7 }
+  }
+  expect(await afterSetUp(setUp, call(true), now)).toEqual({ ok: true, bytes: 7, setUpMs: 40 })
+  expect(await afterSetUp(setUp, call(false), now)).toEqual({ ok: false, bytes: 7, setUpMs: 40 })
+  // The call rejects after the set-up: only the set-up time is excluded.
+  const rejecting = async () => {
+    clock += 100
+    throw new Error('upload refused')
+  }
+  expect(await afterSetUp(setUp, rejecting, now)).toEqual({ ok: false, bytes: 0, setUpMs: 40 })
+  // No set-up was needed and the call rejects: nothing is excluded.
+  expect(await afterSetUp(async () => undefined, rejecting, now)).toEqual({ ok: false, bytes: 0, setUpMs: 0 })
+  // The set-up itself rejects: all of it is set-up time.
+  const failingSetUp = async () => {
+    clock += 25
+    throw new Error('no draft')
+  }
+  expect(await afterSetUp(failingSetUp, call(true), now)).toEqual({ ok: false, bytes: 0, setUpMs: 25 })
 })

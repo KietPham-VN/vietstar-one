@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { Caller, keepAlive, pbBytes, pbFields, pbInt, pbString, send, type Reply, type Target } from './client.ts'
-import { cpuCounters, cpuDelta, mebibytes, summarize, type CpuCounters, type LoadSummary } from './stats.ts'
+import { afterSetUp, cpuCounters, cpuDelta, mebibytes, summarize, type CpuCounters, type LoadSummary } from './stats.ts'
 
 const target: Target = { origin: new URL(process.env.PERF_URL ?? 'https://bench.candidate.vietstar.test:18444'), address: process.env.PERF_ADDRESS ?? '127.0.0.1', ca: '' }
 const prefix = process.env.PERF_PREFIX ?? 'vietstar-candidate-bench'
@@ -319,22 +319,24 @@ if (phases.has('upload') && staff && draft) {
   const large = png(1900, 1500, true)
   let current = draft
   let held = 0
-  const upload = async () => {
-    // A product holds a limited number of photos: move to a new draft before the limit, and report the time that
-    // took so that the row measures uploads only.
-    const preparing = performance.now()
-    if (held >= UPLOADS_PER_PRODUCT) {
-      current = await newDraft(signedIn)
-      held = 0
-    }
-    const setUpMs = performance.now() - preparing
-    const reply = await signedIn.rpc('vietstar.catalog.v1.ProductService/UploadProductImage', Buffer.concat([pbString(1, current.id), pbInt(2, current.version), pbBytes(3, large), pbString(4, 'Ảnh lớn')]))
-    if (reply.ok) {
-      current = product(reply)
-      held++
-    }
-    return { ok: reply.ok, bytes: reply.bytes, setUpMs }
-  }
+  // A product holds a limited number of photos: move to a new draft before the limit. That time is reported apart,
+  // also when the call fails, so that the row measures uploads only.
+  const upload = () =>
+    afterSetUp(
+      async () => {
+        if (held < UPLOADS_PER_PRODUCT) return
+        current = await newDraft(signedIn)
+        held = 0
+      },
+      async () => {
+        const reply = await signedIn.rpc('vietstar.catalog.v1.ProductService/UploadProductImage', Buffer.concat([pbString(1, current.id), pbInt(2, current.version), pbBytes(3, large), pbString(4, 'Ảnh lớn')]))
+        if (reply.ok) {
+          current = product(reply)
+          held++
+        }
+        return { ok: reply.ok, bytes: reply.bytes }
+      },
+    )
   // Sequential uploads alone, then the same while visitors browse: the second row is the visitors'.
   report.uploadBytes = large.length
   rows.push(await load('upload large image', 1, upload, Math.min(duration, 12000)))
