@@ -89,7 +89,11 @@ public static class ReceiptStore
             : throw new VietstarException(ErrorCode.Conflict, "the idempotency key was already used for different request inputs");
     }
 
-    /// <summary>Persists the successful response; exactly one row must be written.</summary>
+    /// <summary>
+    /// Persists the successful response; exactly one row must be written. Call it only after
+    /// <see cref="AcquireAsync"/> in the same transaction: that call's advisory lock is held until the transaction
+    /// ends, so this one does not take it again.
+    /// </summary>
     public static async Task CompleteAsync(DatabaseSession session, Receipt receipt, string responseJson, CancellationToken cancellationToken)
     {
         var microseconds = receipt.Retention.Ticks / 10;
@@ -97,7 +101,6 @@ public static class ReceiptStore
         {
             throw new InvalidOperationException("idempotency retention must fit a positive PostgreSQL interval");
         }
-        await LockAsync(session, receipt.Scope, cancellationToken).ConfigureAwait(false);
         await using var command = session.Sql(
             """
             INSERT INTO command_idempotency (
