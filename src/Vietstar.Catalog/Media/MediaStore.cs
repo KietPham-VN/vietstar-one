@@ -104,7 +104,14 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
         try
         {
             using var response = await _client.GetObjectAsync(settings.Bucket, key, cancellationToken).ConfigureAwait(false);
-            using var buffer = new MemoryStream(response.ContentLength is > 0 and < int.MaxValue ? (int)response.ContentLength : 0);
+            if (response.ContentLength is > 0 and < int.MaxValue)
+            {
+                // The object's length is known: read it into the array that is returned, not through a second one.
+                var bytes = new byte[response.ContentLength];
+                await response.ResponseStream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+                return bytes;
+            }
+            using var buffer = new MemoryStream();
             await response.ResponseStream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
             return buffer.ToArray();
         }
