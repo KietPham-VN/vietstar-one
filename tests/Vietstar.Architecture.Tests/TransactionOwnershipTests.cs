@@ -42,6 +42,19 @@ public sealed partial class TransactionOwnershipTests
     }
 
     [Fact]
+    public void Batches_are_made_by_the_session()
+    {
+        // A batch built elsewhere would escape the statement guard of DatabaseSession.Batch.
+        var makers = Production.Assemblies.SelectMany(IlCalls.Of)
+            .Where(static call => call.Callee.StartsWith("Npgsql.NpgsqlBatch::.ctor", StringComparison.Ordinal)
+                || call.Callee.EndsWith("::CreateBatch", StringComparison.Ordinal))
+            .Select(call => Outermost(call.Caller))
+            .ToArray();
+        Assert.Contains(makers, static type => type.FullName == "Vietstar.Database.DatabaseSession");
+        Assert.Empty(makers.Where(type => !IsOwner(type)).Select(static type => type.FullName).Distinct());
+    }
+
+    [Fact]
     public void The_rule_sees_the_pipeline_commit()
     {
         // Guards against a vacuous rule: the pipeline's own commit and begin must be visible to the scanner.
