@@ -350,8 +350,8 @@ The full harness at the approved limits (edge and TLS front at 0.25 CPU each), e
 `dotnet build` with warnings as errors and `dotnet format`; on PostgreSQL: Identity 96, Catalog 103, Operations
 167, Foundation 62, Outbox 65, Migrations 18, Hosts 41, Architecture 19; `task verify:web` (557 unit tests, bundle
 budget, 69 SSR smoke checks), `task lint:web`, `task check:architecture`, `task test:scripts`, `task test:ci`,
-`task verify:infra`, `task test:proxy:candidate` (13), and the 52 browser flows on the bench instance. Not run:
-`task verify:deps`, `task verify:theme`, `task test:security`, `task test:blue-green`.
+`task verify:infra`, `task test:proxy` (proxy chain 6, candidate edge 13, blue-green 7), and the 52 browser flows
+on the bench instance. Not run locally: `task verify:deps`, `task verify:theme`, `task test:security`.
 
 ### Risks and what is left
 
