@@ -91,6 +91,8 @@
 %{ endif ~}
 		}
 		route {
+			# The edge's own probe, every 5 s: not an access-log entry.
+			log_skip /healthz
 			respond /healthz "ok" 200
 			# Request bodies stop at the edge: image uploads up to the server's
 			# 11 MiB message limit (base64 gRPC-Web text needs 4/3 of it), every

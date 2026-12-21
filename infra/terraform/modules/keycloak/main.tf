@@ -96,6 +96,8 @@ resource "docker_container" "keycloak" {
     timeout      = "5s"
     retries      = 6
     start_period = "90s"
+    # Probed every 2 s while starting: healthy when ready, not at the next 10 s interval.
+    start_interval = "2s"
   }
 
   log_driver = "local"

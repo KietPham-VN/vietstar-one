@@ -129,6 +129,17 @@ try {
         Assert-Equal $frames.encoding '' 'encoding for gRPC-Web frames'
         Assert-Equal $frames.bytes 20000 'bytes for gRPC-Web frames'
     }
+    Test-Case 'the edge''s own health probe is answered and kept out of the access log' {
+        Assert-Equal (Invoke-Edge '/healthz').status 200 'status for /healthz'
+        Assert-Routed '/products/logged-marker' 'web'
+        $deadline = [DateTime]::UtcNow.AddSeconds(10)
+        do {
+            Start-Sleep -Milliseconds 200
+            $log = docker logs "$tag-caddy" 2>&1 | Out-String
+        } until ($log -match '/products/logged-marker' -or [DateTime]::UtcNow -gt $deadline)
+        Assert-Equal ($log -match '"uri":"/products/logged-marker"') $true 'a page request is logged'
+        Assert-Equal ($log -match '"uri":"/healthz"') $false 'the probe is logged'
+    }
     Test-Case 'request bodies over 1 MiB stop at the edge except image uploads' {
         Assert-Equal (Invoke-Edge '/api/auth/backchannel-logout' @{} 'POST' (2MB)).status 413 'status for a 2 MiB body'
         Assert-Equal (Invoke-Edge '/vietstar.catalog.v1.ProductService/UploadProductImage' @{ 'Content-Type' = 'application/grpc-web+proto' } 'POST' (2MB)).status 200 'status for a 2 MiB upload'

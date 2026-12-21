@@ -105,6 +105,9 @@ resource "docker_container" "server" {
     timeout      = "4s"
     retries      = 3
     start_period = "20s"
+    # Probed every second while starting, so a server that is ready in 2 s is healthy then, not at the first
+    # 10 s interval.
+    start_interval = "1s"
   }
 
   log_driver = "local"
