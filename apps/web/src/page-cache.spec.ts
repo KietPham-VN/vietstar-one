@@ -108,6 +108,22 @@ describe('PageCache', () => {
     expect(cached.size).toBe(1)
   })
 
+  it('shares one render between concurrent requests when the revision cannot be read', async () => {
+    const cache = new PageCache({ now: () => clock, revision: () => Promise.resolve(undefined) })
+    const pending = deferred<RenderedPage | undefined>()
+    const render = vi.fn(() => pending.promise)
+
+    const first = cache.page('/', 0, render)
+    const second = cache.page('/', 0, render)
+    const other = cache.page('/products', 0, renderer('other'))
+    await other
+    pending.resolve(page('page'))
+
+    expect(await first).toBe(await second)
+    expect(render).toHaveBeenCalledTimes(1)
+    expect(cache.size).toBe(0)
+  })
+
   it('bounds entries by count, bytes and age', async () => {
     const cache = new PageCache({ ...options(), maxEntries: 2, maxBytes: 10, maxAgeMs: 100 })
     const render = renderer('12345')

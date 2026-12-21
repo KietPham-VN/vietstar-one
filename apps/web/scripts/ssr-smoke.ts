@@ -211,6 +211,44 @@ try {
     plainHome.headers.get('content-encoding') === null && plainHome.headers.get('vary') === 'Accept-Encoding',
     plainHome.headers.get('content-encoding') ?? '',
   )
+  // With a catalog revision the renderer keeps its pages (page-cache.ts), as it does behind the real API.
+  backend.revision('smoke-1')
+  const identity = { 'Accept-Encoding': 'identity' }
+  // PERF-011: a campaign parameter changes nothing in the page, so it is served from the page's cache entry.
+  const kept = await (await fetch(`${base}/`, { headers: identity })).text()
+  const tagged = await fetch(`${base}/?utm_source=smoke&fbclid=1`, { headers: identity })
+  check('/?utm_source is the page of /', tagged.status === 200 && (await tagged.text()) === kept)
+  // PERF-012: each form of a page has a strong validator, and a repeat view costs headers only.
+  const list = await fetch(`${base}/products`, { headers: identity })
+  const listBody = await list.text()
+  const etag = list.headers.get('etag') ?? ''
+  const listGzip = await fetch(`${base}/products`, { headers: { 'Accept-Encoding': 'gzip' } })
+  check(
+    '/products carries a strong validator for each coding',
+    /^"[\w-]{22}"$/.test(etag) && listGzip.headers.get('etag') === etag.replace(/"$/, '.gz"'),
+    `${etag} ${listGzip.headers.get('etag')}`,
+  )
+  const repeat = await fetch(`${base}/products?utm_source=smoke`, { headers: { ...identity, 'If-None-Match': etag } })
+  check(
+    '/products answers its validator with 304 and no body',
+    repeat.status === 304 &&
+      repeat.headers.get('etag') === etag &&
+      repeat.headers.get('cache-control') === 'no-cache' &&
+      repeat.headers.get('content-type') === null &&
+      (await repeat.text()) === '',
+    `${repeat.status} ${repeat.headers.get('etag')}`,
+  )
+  const other = await fetch(`${base}/products?q=khong-co`, { headers: { ...identity, 'If-None-Match': etag } })
+  check('another page does not answer that validator', other.status === 200 && (await other.text()) !== listBody, String(other.status))
+  const headOnly = await fetch(`${base}/products`, { method: 'HEAD', headers: identity })
+  check(
+    'HEAD /products answers the headers of the page',
+    headOnly.status === 200 && headOnly.headers.get('etag') === etag && (await headOnly.text()) === '',
+    `${headOnly.status} ${headOnly.headers.get('etag')}`,
+  )
+  const missingTag = await fetch(`${base}/products/khong-co`, { headers: identity })
+  check('a page that is not found has no validator', missingTag.status === 404 && missingTag.headers.get('etag') === null)
+  backend.revision(undefined)
   // PERF-005: only the Vietnamese and Latin subsets are declared (styles/fonts.css), so only they are preloaded.
   const fontPreloads = [...home.html.matchAll(/<link\b[^>]*rel="preload"[^>]*>/g)]
     .map((match) => match[0])

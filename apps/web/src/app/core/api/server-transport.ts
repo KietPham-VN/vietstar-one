@@ -1,7 +1,13 @@
 import type { Provider } from '@angular/core'
 import { createGrpcWebTransport } from '@connectrpc/connect-node'
 import { API_TRANSPORT } from './api-transport'
-import { DEFAULT_TIMEOUT_MS, originInterceptor, publicOnlyInterceptor } from './transport'
+import { originInterceptor, publicOnlyInterceptor } from './transport'
+
+/**
+ * Deadline of a call made while rendering on the server. A healthy call takes a few milliseconds; when the API
+ * hangs, a render that waited out the browser's 15 s would hold its buffers that long for every visitor.
+ */
+export const SERVER_TIMEOUT_MS = 3_000
 
 /** Internal address of the API for server-side rendering (never the public origin, never with cookies). */
 export function apiInternalUrl(): string {
@@ -27,7 +33,7 @@ export function provideServerTransport(): Provider {
       createGrpcWebTransport({
         baseUrl: apiInternalUrl(),
         httpVersion: '1.1',
-        defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
+        defaultTimeoutMs: SERVER_TIMEOUT_MS,
         interceptors: [publicOnlyInterceptor, ...originInterceptors()],
       }),
   }

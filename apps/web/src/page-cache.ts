@@ -5,6 +5,8 @@ export interface RenderedPage {
   readonly body: Uint8Array<ArrayBuffer>
   /** The body compressed once with gzip, for the clients that accept it (compressed-page.ts). */
   readonly gzip?: Uint8Array<ArrayBuffer>
+  /** A strong validator of the body, without quotes; the gzip copy's is this with `.gz` (compressed-page.ts). */
+  readonly etag?: string
 }
 
 /** What a page holds in memory: its body and its compressed copy. */
@@ -72,7 +74,8 @@ export class PageCache {
    */
   async page(key: string, arrivedAt: number, render: () => Promise<RenderedPage | undefined>): Promise<RenderedPage | undefined> {
     const revision = await this.revisionSince(arrivedAt)
-    if (revision === undefined) return render()
+    // Without a revision nothing is kept, but requests that arrive together still share one render.
+    if (revision === undefined) return this.shared(`\n${key}`, render)
 
     const entry = this.entries.get(key)
     if (entry?.revision === revision && this.now() - entry.storedAt <= this.maxAgeMs) {
@@ -81,13 +84,19 @@ export class PageCache {
       return entry.page
     }
 
-    const flight = `${revision}\n${key}`
-    const shared = this.renders.get(flight)
-    if (shared) return shared
-    const rendering = render().then((page) => {
-      if (page && CACHEABLE.has(page.status)) this.store(key, { revision, page, storedAt: this.now() })
-      return page
-    })
+    return this.shared(`${revision}\n${key}`, () =>
+      render().then((page) => {
+        if (page && CACHEABLE.has(page.status)) this.store(key, { revision, page, storedAt: this.now() })
+        return page
+      }),
+    )
+  }
+
+  /** One render per `flight` at a time: requests that arrive while it runs get its result. */
+  private async shared(flight: string, render: () => Promise<RenderedPage | undefined>): Promise<RenderedPage | undefined> {
+    const running = this.renders.get(flight)
+    if (running) return running
+    const rendering = render()
     this.renders.set(flight, rendering)
     try {
       return await rendering
