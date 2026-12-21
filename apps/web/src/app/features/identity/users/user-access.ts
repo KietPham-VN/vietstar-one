@@ -20,6 +20,7 @@ import { DateTime, describedBy, Expiry, FormFieldFrame, shownError } from '../..
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
+import { injectPermissionCatalog } from '../shared/access-lookups'
 import { ExpiresField, injectRefreshAccess, SCOPE_REFUSED, type ScopeChoice, ScopeField, ScopeLabel, scopeOf } from '../shared/access'
 
 const message = (text: string | undefined) => (text ? { kind: 'invalid', message: text } : undefined)
@@ -189,7 +190,7 @@ export class GrantPermissionForm extends GrantForm {
   readonly userId = input.required<string>()
   private readonly notify = inject(NzMessageService)
   private readonly refresh = injectRefreshAccess()
-  protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
+  protected readonly catalog = injectPermissionCatalog()
   protected readonly grant = injectMutation(PermissionService.method.grantPermission)
   protected readonly permissionLabel = permissionLabel
 

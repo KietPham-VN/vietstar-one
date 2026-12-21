@@ -12,6 +12,7 @@ import { Expiry } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EffectivePermissionsTable, ScopeLabel, SourceBadge } from '../shared/access'
+import { injectPermissionCatalog } from '../shared/access-lookups'
 
 /** A single-permission check against the server's effective permission set. */
 @Component({
@@ -62,7 +63,7 @@ import { EffectivePermissionsTable, ScopeLabel, SourceBadge } from '../shared/ac
 })
 export class PermissionInspector {
   readonly permissions = input.required<readonly EffectivePermission[]>()
-  protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
+  protected readonly catalog = injectPermissionCatalog()
   protected readonly code = signal('')
   protected readonly permissionLabel = permissionLabel
   protected readonly codes = computed(() => {

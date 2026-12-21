@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, effect, inject, input, signal, untracked } from '@angular/core'
 import { Code } from '@connectrpc/connect'
 import { LucideClock, LucideInfo } from '@lucide/angular'
 import { LineStatus, type Order, OrderService } from '@vietstar/api-client/operations/orders'
@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router'
 import { connectCode } from '../../core/errors'
 import { P } from '../../core/identity/permissions'
 import { fingerprintOf } from '../../core/forms/idempotency'
+import { pollWhileVisible } from '../../core/query/poll'
 import { injectMutation, injectQuery } from '../../core/query/query'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { QueryState } from '../../shared/ui/query-state'
@@ -176,12 +177,15 @@ export class PreparationPage {
         })
       }
     })
-    const timer = setInterval(() => {
-      this.active.refetch()
-    }, POLL_MS)
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(timer)
+    // A tick never cancels a load still running, and a hidden tab sends nothing (PERF-018).
+    const stop = pollWhileVisible(inject(DOCUMENT), {
+      intervalMs: POLL_MS,
+      busy: () => this.active.isFetching(),
+      load: () => {
+        this.active.refetch()
+      },
     })
+    inject(DestroyRef).onDestroy(stop)
   }
 
   protected count(id: PrepFilter): number {

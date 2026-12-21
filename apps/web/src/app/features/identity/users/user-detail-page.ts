@@ -18,6 +18,7 @@ import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { injectRefreshAccess } from '../shared/access'
+import { AccessLookups } from '../shared/access-lookups'
 import { UserAccess } from './user-access'
 import { UserEffective } from './user-effective'
 import { UserProfile } from './user-profile'
@@ -140,6 +141,8 @@ export class UserHeader {
 @Component({
   selector: 'vs-user-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // One branch list and one permission catalog for the tabs of this page.
+  providers: [AccessLookups],
   imports: [
     LucideKeyRound,
     LucideShieldCheck,
