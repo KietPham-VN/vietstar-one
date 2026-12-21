@@ -191,5 +191,24 @@ Finding completed: PERF-006 (authorization in one round trip).
 - Trade-off: a caller refused on an early check has also run the later statements. Their locks end with the
   refused transaction. If one of those later statements fails on its own (a deadlock, a timeout), the caller
   sees that failure instead of the refusal.
-- Not measured: latency, throughput and PostgreSQL CPU of the staff scenarios after this batch. The benchmark
-  stack had been removed after milestone 1 and was not rebuilt.
+
+Staff scenarios on the bench instance, 16 clients, edge and TLS front at 1.0 CPU so that the server is the limit
+(it ran at about 200 % CPU in every row). The builds before (`bd85fe8`) and after were swapped twice on the same
+stack and database, two 15 s runs each time; the figures are the means of four runs.
+
+| Row | | Requests a second | p50 | p95 | PostgreSQL CPU a request |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `ListUsers` | before | 1,618 | 9.3 ms | 14.7 ms | 1.77 ms |
+| | after | 1,746 (+7.9 %) | 8.7 ms | 13.4 ms (-8.8 %) | 1.67 ms (-5.6 %) |
+| `ListProducts` (staff) | before | 1,360 | 11.1 ms | 17.6 ms | 2.19 ms |
+| | after | 1,477 (+8.6 %) | 10.2 ms | 15.8 ms (-10.2 %) | 2.07 ms (-5.4 %) |
+| `GetCurrentUser` (control) | before | 1,329 | 11.2 ms | 17.7 ms | 1.91 ms |
+| | after | 1,343 (+1.1 %) | 11.1 ms | 17.3 ms | 1.94 ms |
+
+- `GetCurrentUser` checks only the caller's own session, which this batch does not change: it is the control and
+  did not move. The single runs of a row differ by up to 11 %; one of the four `ListUsers` runs after the change
+  (1,626 a second) was no faster than before.
+- The gain is smaller than the share of round trips removed (two of seven) because the database is local to the
+  server here and the server's CPU, not the waiting, is the limit. On a host where PostgreSQL is a network hop
+  away each removed round trip is worth more; that was not measured.
+- No errors in any run. `task test:e2e` passed on the build after the change (52 of 52).

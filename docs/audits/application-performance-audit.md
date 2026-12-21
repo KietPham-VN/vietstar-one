@@ -362,7 +362,8 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 - **Status**: done on 2026-12-21 (batch B4). One batch per request through `DatabaseSession.Batch`: `ListUsers`
   goes from 7 round trips to 5 (4 inside the pipeline, pinned by `AuthorizationRoundTripTests`), and an
-  administration command's actor check from 5 to 1. Latency and PostgreSQL CPU were not measured again
+  administration command's actor check from 5 to 1. Measured with the server as the limit: `ListUsers` +7.9 %
+  requests a second, p95 14.7 to 13.4 ms, PostgreSQL CPU a request -5.6 %
   ([results](application-performance-results.md)).
 - **Category**: database, authorization. **Priority**: P1. **Evidence**: verified.
 - **Where**: `src/Vietstar.Identity/Access/IdentityAccess.cs:66-75,78-92,115-135`;
