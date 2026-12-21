@@ -28,7 +28,7 @@ function Get-RenderedCaddyfile {
 # Sends one request from the forwarder's address; returns the status and the upstream's report (if any).
 function Invoke-Edge([string] $Path, [hashtable] $Headers = @{}, [string] $Method = 'GET', [int] $BodyBytes = 0, [string] $HostName = $publicHost, [int] $Port = 8080) {
     $request = @{ url = "http://${caddyIp}:$Port$Path"; method = $Method; headers = $Headers + @{ Host = $HostName }; bodyBytes = $BodyBytes } | ConvertTo-Json -Compress
-    $script = 'const q=JSON.parse(process.env.Q);const r=await fetch(q.url,{method:q.method,headers:q.headers,body:q.bodyBytes?new Uint8Array(q.bodyBytes):undefined});const t=await r.text();let b=null;try{b=JSON.parse(t)}catch{}console.log(JSON.stringify({status:r.status,body:b}))'
+    $script = 'const q=JSON.parse(process.env.Q);const r=await fetch(q.url,{method:q.method,headers:q.headers,body:q.bodyBytes?new Uint8Array(q.bodyBytes):undefined,decompress:false});const a=new Uint8Array(await r.arrayBuffer());let b=null;try{b=JSON.parse(new TextDecoder().decode(a))}catch{}console.log(JSON.stringify({status:r.status,body:b,bytes:a.length,encoding:r.headers.get("content-encoding")??"",vary:r.headers.get("vary")??""}))'
     $json = docker run --rm --label $label --network $tag --ip $forwarderIp -e "Q=$request" $bunImage bun -e $script
     $json | Out-String | ConvertFrom-Json -AsHashtable
 }
@@ -100,6 +100,34 @@ try {
     }
     Test-Case 'unknown hosts are refused' {
         Assert-Equal (Invoke-Edge '/' -HostName 'attacker.example').status 421 'status'
+    }
+    Test-Case 'the renderer''s text is compressed with gzip, with Vary' {
+        $page = '/products?pad=20000&type=text/html'
+        $browser = Invoke-Edge $page @{ 'Accept-Encoding' = 'gzip, deflate, br, zstd' }
+        Assert-Equal $browser.encoding 'gzip' 'encoding for a current browser'
+        Assert-Equal $browser.vary 'Accept-Encoding' 'Vary'
+        if ($browser.bytes -ge 2000) { throw "a 20000-byte page was sent as $($browser.bytes) bytes" }
+        Assert-Equal (Invoke-Edge $page @{ 'Accept-Encoding' = 'zstd, br' }).encoding '' 'encoding for a client without gzip'
+        Assert-Equal (Invoke-Edge '/main-ABC.js?pad=20000&type=text/javascript' @{ 'Accept-Encoding' = 'gzip' }).encoding 'gzip' 'encoding for a script without a precompressed copy'
+        $copy = Invoke-Edge '/main-ABC.js?pad=20000&type=text/javascript&encoding=br' @{ 'Accept-Encoding' = 'gzip, br' }
+        Assert-Equal $copy.encoding 'br' 'encoding of an answer the renderer compressed'
+        Assert-Equal $copy.bytes 20000 'bytes of an answer the renderer compressed'
+        $plain = Invoke-Edge $page @{ 'Accept-Encoding' = 'identity' }
+        Assert-Equal $plain.encoding '' 'encoding for a client that accepts none'
+        Assert-Equal $plain.bytes 20000 'bytes for a client that accepts none'
+    }
+    Test-Case 'images, fonts, small answers and every other upstream are sent as they are' {
+        $accept = @{ 'Accept-Encoding' = 'gzip, deflate, br, zstd' }
+        foreach ($path in '/images/a.webp?pad=20000&type=image/webp', '/media/font.woff2?pad=20000&type=font/woff2', '/?pad=600&type=text/html',
+            '/api/large?pad=20000&type=application/json', '/media/catalog/x/thumbnail?pad=20000&type=image/svg%2Bxml', '/sitemap.xml?pad=20000&type=application/xml',
+            '/auth/resources/a.css?pad=20000&type=text/css') {
+            $result = Invoke-Edge $path $accept
+            Assert-Equal $result.encoding '' "encoding for $path"
+            Assert-Equal $result.bytes ([int] ($path -replace '.*pad=(\d+).*', '$1')) "bytes for $path"
+        }
+        $frames = Invoke-Edge '/vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts?pad=20000&type=application/grpc-web%2Bproto' ($accept + @{ 'Content-Type' = 'application/grpc-web+proto' }) 'POST'
+        Assert-Equal $frames.encoding '' 'encoding for gRPC-Web frames'
+        Assert-Equal $frames.bytes 20000 'bytes for gRPC-Web frames'
     }
     Test-Case 'request bodies over 1 MiB stop at the edge except image uploads' {
         Assert-Equal (Invoke-Edge '/api/auth/backchannel-logout' @{} 'POST' (2MB)).status 413 'status for a 2 MiB body'

@@ -173,6 +173,7 @@ tasks:
       - task: test:web
       - bun run build:web
       - bun run --filter @vietstar/web check:bundle
+      - bun run --filter @vietstar/web precompress
       - bun run --filter @vietstar/web smoke:ssr
 
   verify:theme:

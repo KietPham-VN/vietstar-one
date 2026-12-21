@@ -5,6 +5,7 @@ import { apiInternalUrl } from './app/core/api/server-transport'
 import { canonicalAddress } from './canonical-address'
 import { contentSecurityPolicy } from './csp'
 import { PageCache, type RenderedPage } from './page-cache'
+import { precompressed } from './precompressed'
 
 /**
  * Hosts the renderer answers for (Angular refuses others, against
@@ -43,7 +44,10 @@ app.use(canonicalAddress)
 
 // Build output; robots, sitemaps, /media and /api are served by the backend behind Caddy. Content-hashed files
 // (`chunk-BT_7bJSX.js`) never change and are cached for a year; the rest (favicon) for an hour.
-const HASHED = /-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/
+// Scripts and styles go out as the Brotli or gzip copy the build wrote beside them (precompressed.ts), under the
+// same caching rule as the file they stand for.
+const HASHED = /-[A-Za-z0-9_-]{8}\.[a-z0-9]+(?:\.br|\.gz)?$/
+app.use(precompressed(browserDistFolder))
 app.use(
   express.static(browserDistFolder, {
     index: false,

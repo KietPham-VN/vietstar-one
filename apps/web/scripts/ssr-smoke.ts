@@ -173,6 +173,29 @@ try {
     asset.status === 200 && asset.headers.get('cache-control') === 'public, max-age=31536000, immutable',
     `${script} ${asset.headers.get('cache-control')}`,
   )
+  // Scripts and styles leave as the copies `bun run precompress` wrote; other clients get the plain file.
+  const brotli = await fetch(`${base}/${script}`, { headers: { 'Accept-Encoding': 'gzip, deflate, br, zstd' } })
+  check(
+    'a script is sent as Brotli to a browser',
+    brotli.headers.get('content-encoding') === 'br' &&
+      brotli.headers.get('vary') === 'Accept-Encoding' &&
+      (brotli.headers.get('content-type') ?? '').startsWith('text/javascript') &&
+      brotli.headers.get('cache-control') === 'public, max-age=31536000, immutable' &&
+      (await brotli.text()).length > 100_000,
+    `${brotli.headers.get('content-encoding')} ${brotli.headers.get('vary')} ${brotli.headers.get('content-type')}`,
+  )
+  const gzip = await fetch(`${base}/${script}`, { headers: { 'Accept-Encoding': 'gzip' } })
+  check(
+    'a script is sent as gzip without Brotli',
+    gzip.headers.get('content-encoding') === 'gzip',
+    gzip.headers.get('content-encoding') ?? '',
+  )
+  const plain = await fetch(`${base}/${script}`, { headers: { 'Accept-Encoding': 'identity' } })
+  check(
+    'a script is sent plain to a client that accepts no coding',
+    plain.headers.get('content-encoding') === null && plain.headers.get('vary') === 'Accept-Encoding',
+    plain.headers.get('content-encoding') ?? '',
+  )
   const icon = await fetch(`${base}/favicon.svg`)
   check('favicon cached for an hour', icon.headers.get('cache-control') === 'public, max-age=3600', icon.headers.get('cache-control') ?? '')
   const gone = await fetch(`${base}/chunk-GONE1234.js`)
