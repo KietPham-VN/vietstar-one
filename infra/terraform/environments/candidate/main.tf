@@ -204,8 +204,8 @@ resource "docker_container" "tls" {
   start         = true
   must_run      = false
   restart       = "unless-stopped"
-  memory        = 48
-  memory_swap   = 48
+  memory        = var.tls_memory
+  memory_swap   = var.tls_memory
   cpus          = var.tls_cpus
   user          = "1000:1000"
   security_opts = ["no-new-privileges:true"]

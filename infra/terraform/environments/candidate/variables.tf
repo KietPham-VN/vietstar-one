@@ -108,3 +108,9 @@ variable "tls_cpus" {
   type        = string
   default     = "1.0"
 }
+
+variable "tls_memory" {
+  description = "Memory limit in MiB of the TLS front. 48 carries the Playwright flows and about 100 simulated users; a load test with more concurrent connections raises it with TF_VAR_tls_memory, since Tailscale Serve on the DEMO host has no such limit."
+  type        = number
+  default     = 48
+}
