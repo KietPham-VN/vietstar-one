@@ -12,7 +12,7 @@ import { MenuStatus } from './status-toggle'
 
 /**
  * The items of one category (ListMenuItems), by name, a page at a time with the cursor footer: one row per size with
- * its default price, and the status of the item and of a stopped size.
+ * its default price, and the status of the item and of a stopped size. Every category's table has the same column widths.
  */
 @Component({
   selector: 'vs-category-items',
@@ -21,17 +21,26 @@ import { MenuStatus } from './status-toggle'
   template: `
     <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 5, rows: 3 }">
       <ng-template>
-        <nz-table #table [nzData]="items()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItems" nzSize="middle">
+        <nz-table
+          #table
+          [nzData]="items()"
+          [nzFrontPagination]="false"
+          [nzShowPagination]="false"
+          [nzNoResult]="noItems"
+          nzSize="middle"
+          nzTableLayout="fixed"
+        >
           <caption class="sr-only">
             {{ categoryName() }}
           </caption>
           <thead>
             <tr>
-              <th>Món</th>
-              <th>Cỡ</th>
-              <th class="text-right">Giá mặc định (VND)</th>
-              <th>Trạng thái</th>
-              <th><span class="sr-only">Thao tác</span></th>
+              <!-- Fixed shares, so the columns of every category's table line up down the page. -->
+              <th nzWidth="30%">Món</th>
+              <th nzWidth="15%">Cỡ</th>
+              <th nzWidth="20%" class="text-right">Giá mặc định (VND)</th>
+              <th nzWidth="20%">Trạng thái</th>
+              <th nzWidth="15%"><span class="sr-only">Thao tác</span></th>
             </tr>
           </thead>
           <tbody>

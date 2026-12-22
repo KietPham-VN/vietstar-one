@@ -1,15 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { FormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
 import type { DailyFigures } from '@vietstar/api-client/operations/reports'
 import { ReportService } from '@vietstar/api-client/operations/reports'
-import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTabsModule } from 'ng-zorro-antd/tabs'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { businessDate, formatBusinessDate, formatQuantity, formatVnd } from '../../../core/operations/values'
 import { workingBranch } from '../../../core/operations/working-branch'
 import { injectQuery } from '../../../core/query/query'
+import { DayPicker } from '../../../shared/ui/day-picker'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -52,19 +51,7 @@ export function figureTabs(f: DailyFigures): FigureTab[] {
 @Component({
   selector: 'vs-figures-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    FormsModule,
-    NzInputModule,
-    NzTabsModule,
-    NzTagModule,
-    PageHeader,
-    Panel,
-    QueryState,
-    EmptyState,
-    BranchChoicePanel,
-    FigureFlow,
-    FigureTable,
-  ],
+  imports: [DayPicker, NzTabsModule, NzTagModule, PageHeader, Panel, QueryState, EmptyState, BranchChoicePanel, FigureFlow, FigureTable],
   template: `
     <vs-page-header
       title="Doanh thu trong ngày"
@@ -77,7 +64,7 @@ export function figureTabs(f: DailyFigures): FigureTab[] {
           @if (selectedBranch()) {
             <div class="flex items-center gap-2">
               <label for="figures-date" class="text-label-md text-muted">Ngày kinh doanh</label>
-              <input nz-input id="figures-date" type="date" class="w-44" [ngModel]="day()" (ngModelChange)="go({ date: $event })" />
+              <vs-day-picker controlId="figures-date" [day]="day()" (dayChange)="go({ date: $event })" />
             </div>
           }
         </div>

@@ -4,7 +4,6 @@ import { Router, RouterLink } from '@angular/router'
 import { LucideX } from '@lucide/angular'
 import { OperationalAuditService } from '@vietstar/api-client/operations/audit'
 import { NzButtonModule } from 'ng-zorro-antd/button'
-import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
@@ -12,6 +11,7 @@ import { injectCursorPages } from '../../../core/query/query'
 import { optionalString } from '../../../core/routing/search-params'
 import { CurrentUser } from '../../../core/session/current-user'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { DayPicker } from '../../../shared/ui/day-picker'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -35,10 +35,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
     RouterLink,
     LucideX,
     NzButtonModule,
-    NzInputModule,
     NzTableModule,
     NzTagModule,
     CursorFooter,
+    DayPicker,
     DateTime,
     PageHeader,
     QueryState,
@@ -74,19 +74,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
       </span>
       <span class="flex items-center gap-2">
         <label for="audit-from" class="text-label-md text-muted">Từ ngày</label>
-        <input
-          nz-input
-          id="audit-from"
-          type="date"
-          class="w-44"
-          [max]="toDay()"
-          [ngModel]="fromDay()"
-          (ngModelChange)="go({ from: $event })"
-        />
+        <vs-day-picker controlId="audit-from" clearable [day]="fromDay()" [max]="toDay()" (dayChange)="go({ from: $event })" />
       </span>
       <span class="flex items-center gap-2">
         <label for="audit-to" class="text-label-md text-muted">Đến ngày</label>
-        <input nz-input id="audit-to" type="date" class="w-44" [min]="fromDay()" [ngModel]="toDay()" (ngModelChange)="go({ to: $event })" />
+        <vs-day-picker controlId="audit-to" clearable [day]="toDay()" [min]="fromDay()" (dayChange)="go({ to: $event })" />
       </span>
       @if (filtered()) {
         <a nz-button nzType="text" routerLink="/operations/audit"><svg lucideX class="size-4" aria-hidden="true"></svg>Xóa bộ lọc</a>

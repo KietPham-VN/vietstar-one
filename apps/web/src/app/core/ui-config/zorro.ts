@@ -1,5 +1,6 @@
 import { type EnvironmentProviders, makeEnvironmentProviders } from '@angular/core'
 import {
+  CalendarOutline,
   CaretDownOutline,
   CaretUpOutline,
   CheckCircleFill,
@@ -17,20 +18,25 @@ import {
   LoadingOutline,
   SearchOutline,
 } from '@ant-design/icons-angular/icons'
+import { vi } from 'date-fns/locale/vi'
 import { provideNzConfig } from 'ng-zorro-antd/core/config'
+import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time'
 import { provideNzWave } from 'ng-zorro-antd/core/wave'
 import { provideNzI18n, vi_VN } from 'ng-zorro-antd/i18n'
 import { provideNzIcons } from 'ng-zorro-antd/icon'
 
 /**
  * NG-ZORRO in Vietnamese, with only the icons its own components draw
- * (select arrows, alert and message icons, spinners), bundled statically so
+ * (select arrows, the date picker's calendar, alert and message icons, spinners), bundled statically so
  * nothing is fetched from a CDN. The application's own icons are Lucide.
  */
 export function provideZorro(): EnvironmentProviders {
   return makeEnvironmentProviders([
     provideNzI18n(vi_VN),
+    // date-fns names the months and weekdays and parses a typed `dd/mm/yyyy` in the date picker.
+    provideNzDateFnsAdapter({ locale: vi }),
     provideNzIcons([
+      CalendarOutline,
       CaretDownOutline,
       CaretUpOutline,
       CheckCircleFill,

@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms'
 import { InventoryService, type StockBalance, type StockMovement, StockMovementType } from '@vietstar/api-client/operations/inventory'
 import { BaseUnit } from '@vietstar/api-client/operations/values'
 import { NzButtonModule } from 'ng-zorro-antd/button'
-import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { enteredUnitLabel, formatMilli, formatQuantity, formatUnitCost, baseUnitLabel } from '../../../core/operations/values'
@@ -12,6 +11,7 @@ import { P } from '../../../core/identity/permissions'
 import { injectCursorPages, injectQuery } from '../../../core/query/query'
 import { CurrentUser } from '../../../core/session/current-user'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { DayPicker } from '../../../shared/ui/day-picker'
 import { DateTime } from '../../../shared/ui/form-field'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -61,10 +61,10 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
   imports: [
     FormsModule,
     NzButtonModule,
-    NzInputModule,
     NzTableModule,
     NzTagModule,
     CursorFooter,
+    DayPicker,
     DateTime,
     QueryState,
     EmptyState,
@@ -96,27 +96,11 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
       <!-- Each label stays with its field when the bar wraps. -->
       <span class="flex items-center gap-2">
         <label for="movement-from" class="text-label-md text-muted">Từ ngày</label>
-        <input
-          nz-input
-          id="movement-from"
-          type="date"
-          class="w-44"
-          [max]="toDay()"
-          [ngModel]="fromDay()"
-          (ngModelChange)="fromDay.set($event)"
-        />
+        <vs-day-picker controlId="movement-from" clearable [day]="fromDay()" [max]="toDay()" (dayChange)="fromDay.set($event)" />
       </span>
       <span class="flex items-center gap-2">
         <label for="movement-to" class="text-label-md text-muted">Đến ngày</label>
-        <input
-          nz-input
-          id="movement-to"
-          type="date"
-          class="w-44"
-          [min]="fromDay()"
-          [ngModel]="toDay()"
-          (ngModelChange)="toDay.set($event)"
-        />
+        <vs-day-picker controlId="movement-to" clearable [day]="toDay()" [min]="fromDay()" (dayChange)="toDay.set($event)" />
       </span>
     </div>
     <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
