@@ -31,9 +31,16 @@ param(
     [switch] $Confirm,
     # build: use the images vietstar-{backend,web,keycloak}:local-ci that CI's images job built from this commit and
     # web-e2e loaded, instead of building them again.
-    [switch] $Prebuilt
+    [switch] $Prebuilt,
+    # Another candidate stack beside the default one (for example `bench`), with its own prefix, network, ports,
+    # host name, Terraform state and synthetic credentials. Select one with -Instance or VIETSTAR_CANDIDATE_INSTANCE.
+    [ValidatePattern('\A[a-z0-9]+\z')]
+    [string] $Instance = $(if ($env:VIETSTAR_CANDIDATE_INSTANCE) { $env:VIETSTAR_CANDIDATE_INSTANCE } else { 'default' })
 )
 Set-StrictMode -Version Latest
+# ValidatePattern does not run on a default value: a name from the environment is checked here, before any path or
+# container name is derived from it.
+if ($Instance -cnotmatch '\A[a-z0-9]+\z') { throw "The candidate instance name '$Instance' must be lower-case letters and digits only." }
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
@@ -43,16 +50,22 @@ $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $scriptsDir = $PSScriptRoot
 $environmentDir = Join-Path $root 'infra/terraform/environments/candidate'
-$prefix = 'vietstar-candidate'
+$named = $Instance -ne 'default'
+$prefix = if ($named) { "vietstar-candidate-$Instance" } else { 'vietstar-candidate' }
 $realm = 'vietstar'
-$httpsPort = 18443
+# One named instance runs beside the default one: it takes the next subnet and the next loopback ports.
+$httpsPort = if ($named) { 18444 } else { 18443 }
+$mailpitSmtpPort = if ($named) { 11027 } else { 11026 }
+$mailpitWebPort = if ($named) { 18027 } else { 18026 }
+$subnet = if ($named) { '172.31.253.0/24' } else { '172.31.252.0/24' }
 # Not loopback (the server refuses loopback origins in production); clients map
 # it to 127.0.0.1 themselves (curl --resolve, Chromium --host-resolver-rules).
-$publicHost = 'candidate.vietstar.test'
+$publicHost = if ($named) { "$Instance.candidate.vietstar.test" } else { 'candidate.vietstar.test' }
 $publicUrl = "https://${publicHost}:$httpsPort"
 $stateBase = $env:VIETSTAR_CANDIDATE_STATE_DIR
 if (-not $stateBase -and $IsWindows) { $stateBase = [Environment]::GetEnvironmentVariable('VIETSTAR_CANDIDATE_STATE_DIR', 'User') }
 if (-not $stateBase) { $stateBase = Join-Path ([IO.Path]::GetDirectoryName((Resolve-DemoStateBase))) 'candidate' }
+if ($named) { $stateBase = "$($stateBase.TrimEnd('\', '/'))-$Instance" }
 $stateBase = [IO.Path]::GetFullPath($stateBase)
 $secretsFile = Join-Path $stateBase 'secrets.json'
 $imagesFile = Join-Path $stateBase 'images.json'
@@ -157,7 +170,9 @@ function Invoke-Apply([string[]] $Targets = @()) {
     Sync-SecretFiles
     Connect-StateBackend
     $options = @("-chdir=$environmentDir", 'apply', '-input=false', '-auto-approve', '-lock-timeout=30s', '-compact-warnings',
-        "-var-file=$(Join-Path $stateBase 'secret-directories.auto.tfvars.json')", "-var-file=$imagesFile")
+        "-var-file=$(Join-Path $stateBase 'secret-directories.auto.tfvars.json')", "-var-file=$imagesFile",
+        '-var', "name_prefix=$prefix", '-var', "subnet=$subnet", '-var', "public_host=$publicHost", '-var', "https_port=$httpsPort",
+        '-var', "mailpit_smtp_port=$mailpitSmtpPort", '-var', "mailpit_web_port=$mailpitWebPort")
     foreach ($target in $Targets) { $options += "-target=$target" }
     Invoke-Checked terraform $options | Out-Host
 }
@@ -266,7 +281,7 @@ function Invoke-Up {
     Invoke-Apply
     Wait-Healthy @($services | ForEach-Object { (Get-ContainerName $_) }) 300
     Wait-Realm
-    Write-Host "Candidate ready at $publicUrl (map $publicHost to 127.0.0.1 in the client; internal CA). Test mailbox: http://127.0.0.1:18026."
+    Write-Host "Candidate ready at $publicUrl (map $publicHost to 127.0.0.1 in the client; internal CA). Test mailbox: http://127.0.0.1:$mailpitWebPort."
 }
 
 # The developer administrator that task setup seeds. Its first password is synthetic, generated once on this
@@ -291,7 +306,7 @@ function Invoke-Seed {
     if (($output -join "`n") -match 'already exists') {
         Write-Host "Nothing changed: an administrator already exists (task setup's, unless another one was bootstrapped first)."
     }
-    Write-Host "Sign in at $publicUrl as '$($account.username)' with the first password in $accountsFile. Test mailbox: http://127.0.0.1:18026."
+    Write-Host "Sign in at $publicUrl as '$($account.username)' with the first password in $accountsFile. Test mailbox: http://127.0.0.1:$mailpitWebPort."
 }
 
 # The Playwright administrator for this run's password (scripts/ci/e2e.sh). An empty database (a new or recreated
@@ -349,7 +364,8 @@ FROM outbox_events WHERE event_type LIKE 'identity.%';
 
 function Invoke-Remove {
     if (-not $Confirm) { throw 'remove deletes the candidate containers, volumes, network and state (synthetic data only); repeat with -Confirm.' }
-    $filter = 'label=io.vietstar-one.environment=candidate'
+    # This instance only: another candidate stack on the machine keeps its containers and data.
+    $filter = "label=io.vietstar-one.instance=$prefix"
     $containers = @(Invoke-Docker ps -aq --filter $filter)
     if ($containers) { Invoke-Docker rm -f @containers | Out-Null }
     $volumes = @(Invoke-Docker volume ls -q --filter $filter)
@@ -371,7 +387,7 @@ switch ($Action) {
     'up' { Invoke-Up }
     'seed' { Invoke-Seed }
     'status' {
-        Invoke-Docker ps -a --filter 'label=io.vietstar-one.environment=candidate' --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | Out-Host
+        Invoke-Docker ps -a --filter "label=io.vietstar-one.instance=$prefix" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | Out-Host
     }
     'logs' {
         if ($Service -notin $services) { throw "Pass -Service, one of: $($services -join ', ')." }

@@ -108,6 +108,22 @@ describe('PageCache', () => {
     expect(cached.size).toBe(1)
   })
 
+  it('shares one render between concurrent requests when the revision cannot be read', async () => {
+    const cache = new PageCache({ now: () => clock, revision: () => Promise.resolve(undefined) })
+    const pending = deferred<RenderedPage | undefined>()
+    const render = vi.fn(() => pending.promise)
+
+    const first = cache.page('/', 0, render)
+    const second = cache.page('/', 0, render)
+    const other = cache.page('/products', 0, renderer('other'))
+    await other
+    pending.resolve(page('page'))
+
+    expect(await first).toBe(await second)
+    expect(render).toHaveBeenCalledTimes(1)
+    expect(cache.size).toBe(0)
+  })
+
   it('bounds entries by count, bytes and age', async () => {
     const cache = new PageCache({ ...options(), maxEntries: 2, maxBytes: 10, maxAgeMs: 100 })
     const render = renderer('12345')
@@ -127,5 +143,19 @@ describe('PageCache', () => {
     clock = 500
     await cache.page('/b', clock, render)
     expect(render).toHaveBeenCalledTimes(5)
+  })
+
+  it("counts a page's compressed copy in its bytes", async () => {
+    const cache = new PageCache({ ...options(), maxBytes: 10 })
+    const withCopy = (): Promise<RenderedPage> => Promise.resolve({ ...page('123456'), gzip: new Uint8Array(new ArrayBuffer(3)) })
+
+    await cache.page('/a', 0, withCopy)
+    expect(cache.size).toBe(1)
+    // 9 bytes held, 9 more arrive: the first page goes.
+    await cache.page('/b', 0, withCopy)
+    expect(cache.size).toBe(1)
+    // 6 + 5 bytes exceed the bound on their own: not kept, and nothing is evicted for it.
+    await cache.page('/c', 0, () => Promise.resolve({ ...page('123456'), gzip: new Uint8Array(new ArrayBuffer(5)) }))
+    expect(cache.size).toBe(1)
   })
 })

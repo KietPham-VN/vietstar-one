@@ -216,4 +216,24 @@ public sealed class MediaProcessingTests(ITestOutputHelper output)
     }
 
     private static bool Contains(byte[] haystack, ReadOnlySpan<byte> needle) => haystack.AsSpan().IndexOf(needle) >= 0;
+
+    [Fact]
+    public void An_upload_is_read_where_it_lies_in_a_larger_buffer()
+    {
+        // The transport hands over the upload message's own buffer, in which the image is a slice (PERF-008).
+        var source = TestImages.Png(2400, 1600);
+        var message = new byte[source.Length + 64];
+        Array.Fill(message, (byte)0xA5);
+        source.CopyTo(message, 40);
+
+        var whole = ImageProcessor.Process(source);
+        var slice = ImageProcessor.Process(message.AsMemory(40, source.Length));
+
+        Assert.Equal(whole.Display, slice.Display);
+        Assert.Equal(whole.Thumbnail, slice.Thumbnail);
+        Assert.Equal((whole.Width, whole.Height, whole.SourceBytes), (slice.Width, slice.Height, slice.SourceBytes));
+        Assert.Equal(whole.SourceSha256, slice.SourceSha256);
+        Assert.Equal(ErrorCode.InvalidInput, Assert.Throws<VietstarException>(() => ImageProcessor.Process(message.AsMemory(39, source.Length))).Code);
+        Assert.Equal(ErrorCode.InvalidInput, Assert.Throws<VietstarException>(() => ImageProcessor.Process(ReadOnlyMemory<byte>.Empty)).Code);
+    }
 }

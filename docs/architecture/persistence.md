@@ -9,6 +9,11 @@ Owner decision D5 (B7 of the post-migration simplification plan). Handlers reach
 - **Raw SQL when necessary.** `session.Sql(...)` (or a data-source command outside the pipeline) only for the classes
   3–5 below, or where EF would change the behaviour. Every statement that stays SQL is listed in the table below; a new
   one adds a row with its class and reason.
+- **Statements that always run together travel together.** `session.Batch([...])` sends several such statements in
+  one round trip on the request's transaction. PostgreSQL still runs them in order, each as its own statement with
+  its own snapshot and locks, and each is held to the same guard as `session.Sql`. It is used for the authorization
+  statements of a request (the principal, then the grants); nothing else builds a batch, which
+  `TransactionOwnershipTests.Batches_are_made_by_the_session` enforces.
 
 ## Rules that do not change
 

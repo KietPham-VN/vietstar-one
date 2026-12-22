@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core'
 import { Code } from '@connectrpc/connect'
 import { type FieldTree, FormField } from '@angular/forms/signals'
 import { type EffectivePermission, GrantSource, type Scope, ScopeKind } from '@vietstar/api-client/identity'
@@ -6,17 +6,15 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { RoleService } from '@vietstar/api-client/identity/roles'
 import { UserService } from '@vietstar/api-client/identity/users'
-import { BranchService } from '@vietstar/api-client/operations/branches'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { grantSourceLabel, roleNameLabel, scopeKindLabel } from '../../../core/identity/labels'
-import { P, permissionLabel } from '../../../core/identity/permissions'
-import { injectQuery } from '../../../core/query/query'
+import { permissionLabel } from '../../../core/identity/permissions'
 import { QueryClient } from '../../../core/query/query-client'
-import { CurrentUser } from '../../../core/session/current-user'
 import { describedBy, Expiry, FormFieldFrame } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
+import { injectAccessLookups } from './access-lookups'
 
 /** Refreshes everything that a change to a user's access can affect. */
 export function injectRefreshAccess(): () => void {
@@ -49,12 +47,13 @@ export const SCOPE_REFUSED = {
 
 /** The active branches an access form can name, and whether the user may list them at all. */
 function injectGrantableBranches() {
-  const currentUser = inject(CurrentUser)
-  const query = injectQuery(() => (currentUser.can(P.branchesRead) ? { method: BranchService.method.listBranches, input: {} } : null))
+  const lookups = injectAccessLookups()
+  lookups.needBranches()
+  const query = lookups.branches
   return {
     query,
     branches: computed(() => (query.data()?.branches ?? []).filter((branch) => branch.active)),
-    listable: computed(() => currentUser.can(P.branchesRead) && !query.isError()),
+    listable: computed(() => lookups.mayListBranches() && !query.isError()),
   }
 }
 
@@ -128,13 +127,16 @@ export class ScopeField {
 })
 export class ScopeLabel {
   readonly scope = input<Scope | undefined>()
-  private readonly currentUser = inject(CurrentUser)
+  private readonly lookups = injectAccessLookups()
   /** Branch scopes are shown by the branch's code and name, when the user may list branches. */
-  private readonly branches = injectQuery(() =>
-    this.scope()?.kind === ScopeKind.BRANCH && this.currentUser.can(P.branchesRead)
-      ? { method: BranchService.method.listBranches, input: {} }
-      : null,
-  )
+  private readonly branches = this.lookups.branches
+
+  constructor() {
+    // The page's one branch list is asked for by the first label that shows a branch.
+    effect(() => {
+      if (this.scope()?.kind === ScopeKind.BRANCH) this.lookups.needBranches()
+    })
+  }
   protected readonly label = computed(() => scopeKindLabel(this.scope()?.kind ?? ScopeKind.UNSPECIFIED))
   protected readonly target = computed(() => {
     const scope = this.scope()

@@ -49,9 +49,10 @@ public static class ImageProcessor
     }
 
     /// <summary>Decodes, validates and re-encodes an upload. Invalid or unsupported content is <see cref="ErrorCode.InvalidInput"/>.</summary>
-    public static ProcessedImage Process(byte[] source)
+    /// <remarks>Reads <paramref name="memory"/> where it lies (the upload message's own buffer): no copy is made.</remarks>
+    public static ProcessedImage Process(ReadOnlyMemory<byte> memory)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        var source = memory.Span;
         if (source.Length == 0 || source.Length > MaxUploadBytes)
         {
             throw Invalid();
@@ -60,11 +61,15 @@ public static class ImageProcessor
         var settings = new MagickReadSettings { Format = format, FrameIndex = 0, FrameCount = 1 };
         try
         {
-            var info = new MagickImageInfo(source, settings);
-            if (info.Width == 0 || info.Height == 0 || info.Width > MaxDimension || info.Height > MaxDimension
-                || (ulong)info.Width * info.Height > MaxPixels)
+            // The header alone, as MagickImageInfo reads it (which has no overload for a span with settings).
+            using (var info = new MagickImage())
             {
-                throw Invalid();
+                info.Ping(source, settings);
+                if (info.Width == 0 || info.Height == 0 || info.Width > MaxDimension || info.Height > MaxDimension
+                    || (ulong)info.Width * info.Height > MaxPixels)
+                {
+                    throw Invalid();
+                }
             }
             using var image = new MagickImage(source, settings);
             image.AutoOrient();

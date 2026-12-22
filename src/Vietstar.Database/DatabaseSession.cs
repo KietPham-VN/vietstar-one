@@ -82,6 +82,24 @@ public sealed class DatabaseSession(NpgsqlDataSource dataSource, IEnumerable<IMo
         return command;
     }
 
+    /// <summary>
+    /// Several parameterized statements enlisted in the current transaction and sent in one round trip. PostgreSQL
+    /// runs them in the order given, each as its own statement, and stops at the first that fails. Every statement
+    /// is held to the rule of <see cref="Sql"/>; parameters go on <c>BatchCommands[i]</c>.
+    /// </summary>
+    public NpgsqlBatch Batch(IReadOnlyList<string> statements)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        ArgumentOutOfRangeException.ThrowIfZero(statements.Count);
+        var batch = new NpgsqlBatch(Connection, Transaction);
+        foreach (var sql in statements)
+        {
+            SqlGuard.EnsureNoTransactionControl(sql);
+            batch.BatchCommands.Add(new NpgsqlBatchCommand(sql));
+        }
+        return batch;
+    }
+
     internal async Task BeginAsync(SessionMode mode, CancellationToken cancellationToken)
     {
         if (Mode != SessionMode.None)

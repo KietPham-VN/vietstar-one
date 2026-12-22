@@ -34,9 +34,8 @@ public sealed partial class ProductImages(
     ISender sender, IMediaStore media, UploadIntents intents, ImageJobs jobs, ILogger<ProductImages> logger)
 {
     public async Task<UploadedImage> UploadAsync(
-        Guid productId, long expectedVersion, byte[] source, string altText, string? idempotencyKey, CancellationToken cancellationToken)
+        Guid productId, long expectedVersion, ReadOnlyMemory<byte> source, string altText, string? idempotencyKey, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(source);
         var alt = AltText.Parse(altText ?? string.Empty);
         if (source.Length == 0 || source.Length > ImageProcessor.MaxUploadBytes)
         {

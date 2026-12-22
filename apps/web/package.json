@@ -14,6 +14,7 @@
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
     "check:bundle": "node scripts/check-bundle.ts",
+    "precompress": "node scripts/precompress.ts",
     "serve:ssr": "node dist/web/server/server.mjs",
     "smoke:ssr": "node scripts/ssr-smoke.ts",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",

@@ -169,3 +169,31 @@ describe('public catalog filters', () => {
     expect([...app.root.querySelectorAll('a')].some((link) => link.textContent.includes('Xóa bộ lọc'))).toBe(false)
   })
 })
+
+// PERF-005: the photos a visitor sees when the page opens must not wait for lazy loading.
+describe('public catalog photos', () => {
+  it('loads the first row at once and the rest when they come near', async () => {
+    const products = Array.from({ length: 6 }, (_, index) => ({
+      id: `p-${index}`,
+      slug: `may-${index}`,
+      name: `Máy ${index}`,
+      cover: {
+        thumbnailUrl: `/media/catalog/p-${index}/thumbnail`,
+        displayUrl: `/media/catalog/p-${index}/display`,
+        width: 640,
+        height: 480,
+      },
+    }))
+    const app = await renderApp('/products', (router) => {
+      router.service(PublicCatalogService, { getSiteContact: () => ({}), listPublishedProducts: () => ({ products, nextPageToken: '' }) })
+    })
+
+    const photos = await findBy(app, () => {
+      const found = [...app.root.querySelectorAll<HTMLImageElement>('vs-product-card img')]
+      expect(found).toHaveLength(6)
+      return found
+    })
+    expect(photos.map((photo) => photo.getAttribute('loading'))).toEqual(['eager', 'eager', 'eager', 'eager', 'lazy', 'lazy'])
+    expect(photos.map((photo) => photo.getAttribute('fetchpriority'))).toEqual(['high', 'high', 'high', 'high', null, null])
+  })
+})

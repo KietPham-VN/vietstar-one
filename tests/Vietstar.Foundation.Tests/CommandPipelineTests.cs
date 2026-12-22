@@ -105,6 +105,18 @@ public sealed class CommandPipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Keyed_command_takes_the_receipt_lock_once()
+    {
+        _host.Statements.Clear();
+        await Create(new CreateItem(Guid.CreateVersion7(), "once", "key-lock"));
+
+        // The advisory lock is held until the transaction ends: reading and writing the receipt share one (PERF-002).
+        Assert.Equal(1, _host.Statements.Count("pg_advisory_xact_lock"));
+        Assert.Equal(2, _host.Statements.Count("command_idempotency"));
+        Assert.Equal(1, _host.Statements.TransactionEnds);
+    }
+
+    [Fact]
     public async Task Replay_checks_authorization_again()
     {
         var id = Guid.CreateVersion7();

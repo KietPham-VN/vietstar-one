@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Vietstar.Application;
@@ -61,11 +62,39 @@ public sealed class IdentityAccess(DatabaseSession session)
           AND p.deprecated_at IS NULL
         """;
 
+    private static readonly string[] GrantLockSql =
+    [
+        "SELECT 1 FROM identity_role_assignments WHERE user_id = $1 AND revoked_at IS NULL FOR SHARE",
+        """
+        SELECT 1 FROM identity_role_permissions
+        WHERE role_id IN (SELECT role_id FROM identity_role_assignments WHERE user_id = $1 AND revoked_at IS NULL)
+        FOR SHARE
+        """,
+        "SELECT 1 FROM identity_permission_grants WHERE user_id = $1 AND revoked_at IS NULL FOR SHARE",
+    ];
+
+    private const string EffectiveGrantsSql = """
+        SELECT rp.permission_code, a.scope_kind, a.scope_type, a.scope_id, true, r.id, r.name, a.expires_at
+        FROM identity_role_assignments a
+        JOIN identity_roles r ON r.id = a.role_id AND r.deleted_at IS NULL
+        JOIN identity_role_permissions rp ON rp.role_id = a.role_id
+        JOIN identity_permissions p ON p.code = rp.permission_code AND p.deprecated_at IS NULL
+        WHERE a.user_id = $1 AND a.revoked_at IS NULL
+          AND (a.expires_at IS NULL OR a.expires_at > statement_timestamp())
+        UNION ALL
+        SELECT g.permission_code, g.scope_kind, g.scope_type, g.scope_id, false, g.id, NULL, g.expires_at
+        FROM identity_permission_grants g
+        JOIN identity_permissions p ON p.code = g.permission_code AND p.deprecated_at IS NULL
+        WHERE g.user_id = $1 AND g.revoked_at IS NULL
+          AND (g.expires_at IS NULL OR g.expires_at > statement_timestamp())
+        ORDER BY 1, 2, 6
+        """;
+
     public DatabaseSession Session => session;
 
     public async Task VerifyPrincipalAsync(Principal principal, GrantLock grantLock, CancellationToken cancellationToken)
     {
-        await using var command = session.Sql(grantLock == GrantLock.Shared ? PrincipalSql + " FOR SHARE OF u, s" : PrincipalSql);
+        await using var command = session.Sql(PrincipalStatement(grantLock));
         command.Parameters.AddWithValue(principal.UserId);
         command.Parameters.AddWithValue(principal.SessionId);
         if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
@@ -74,22 +103,13 @@ public sealed class IdentityAccess(DatabaseSession session)
         }
     }
 
-    /// <summary>Verifies the principal once, then each permission in order, locking each one's grants as it goes.</summary>
-    public async Task<Principal> RequireAllAsync(
-        OperationContext context, IReadOnlyList<PermissionEntry> permissions, ResourceScopes resource, GrantLock grantLock, CancellationToken cancellationToken)
-    {
-        var principal = Principal.FromContext(context);
-        await VerifyPrincipalAsync(principal, grantLock, cancellationToken).ConfigureAwait(false);
-        foreach (var permission in permissions)
-        {
-            var scopes = await GrantScopesAsync(principal.UserId, permission, grantLock, cancellationToken).ConfigureAwait(false);
-            if (!scopes.Any(resource.IsCoveredBy))
-            {
-                throw new VietstarException(ErrorCode.PermissionDenied);
-            }
-        }
-        return principal;
-    }
+    /// <summary>
+    /// Verifies the principal, then each permission in order, locking each one's grants. The statements travel in
+    /// one round trip and are judged in order: the first that fails decides the error.
+    /// </summary>
+    public Task<Principal> RequireAllAsync(
+        OperationContext context, IReadOnlyList<PermissionEntry> permissions, ResourceScopes resource, GrantLock grantLock, CancellationToken cancellationToken) =>
+        AuthorizeAsync(context, permissions, grantLock, scopes => scopes.Any(resource.IsCoveredBy), cancellationToken);
 
     public Task<Principal> RequireAsync(OperationContext context, PermissionEntry permission, GrantLock grantLock, CancellationToken cancellationToken) =>
         RequireAllAsync(context, [permission], ResourceScopes.GlobalOnly, grantLock, cancellationToken);
@@ -98,9 +118,18 @@ public sealed class IdentityAccess(DatabaseSession session)
     public async Task<(Principal Principal, AllowedScopes Allowed)> AllowedScopesAsync(
         OperationContext context, PermissionEntry permission, CancellationToken cancellationToken)
     {
-        var principal = Principal.FromContext(context);
-        await VerifyPrincipalAsync(principal, GrantLock.None, cancellationToken).ConfigureAwait(false);
-        var allowed = AllowedScopes.From(await GrantScopesAsync(principal.UserId, permission, GrantLock.None, cancellationToken).ConfigureAwait(false));
+        List<AccessScope> granted = [];
+        var principal = await AuthorizeAsync(
+            context,
+            [permission],
+            GrantLock.None,
+            scopes =>
+            {
+                granted = scopes;
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+        var allowed = AllowedScopes.From(granted);
         return allowed.IsEmpty ? throw new VietstarException(ErrorCode.PermissionDenied) : (principal, allowed);
     }
 
@@ -112,71 +141,109 @@ public sealed class IdentityAccess(DatabaseSession session)
         return principal;
     }
 
-    private async Task<List<AccessScope>> GrantScopesAsync(Guid userId, PermissionEntry permission, GrantLock grantLock, CancellationToken cancellationToken)
+    /// <summary>
+    /// One batch: the principal check, then the role and direct grants of each permission. The SQL, its order and
+    /// its locks are those of separate statements; only the round trips are shared. A caller that fails an early
+    /// check has still run the later statements, whose locks end with the transaction it is refused in.
+    /// </summary>
+    private async Task<Principal> AuthorizeAsync(
+        OperationContext context, IReadOnlyList<PermissionEntry> permissions, GrantLock grantLock, Func<List<AccessScope>, bool> holds,
+        CancellationToken cancellationToken)
     {
-        var scopes = new List<AccessScope>();
-        foreach (var sql in grantLock == GrantLock.Shared
-                     ? [RoleScopesSql + " FOR SHARE OF a, rp", DirectScopesSql + " FOR SHARE OF g"]
-                     : new[] { RoleScopesSql, DirectScopesSql })
+        var principal = Principal.FromContext(context);
+        var statements = new List<string>(1 + (2 * permissions.Count)) { PrincipalStatement(grantLock) };
+        foreach (var _ in permissions)
         {
-            await using var command = session.Sql(sql);
-            command.Parameters.AddWithValue(userId);
-            command.Parameters.AddWithValue(permission.Code);
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            statements.Add(grantLock == GrantLock.Shared ? RoleScopesSql + " FOR SHARE OF a, rp" : RoleScopesSql);
+            statements.Add(grantLock == GrantLock.Shared ? DirectScopesSql + " FOR SHARE OF g" : DirectScopesSql);
+        }
+        await using var batch = session.Batch(statements);
+        batch.BatchCommands[0].Parameters.AddWithValue(principal.UserId);
+        batch.BatchCommands[0].Parameters.AddWithValue(principal.SessionId);
+        for (var i = 1; i < batch.BatchCommands.Count; i++)
+        {
+            batch.BatchCommands[i].Parameters.AddWithValue(principal.UserId);
+            batch.BatchCommands[i].Parameters.AddWithValue(permissions[(i - 1) / 2].Code);
+        }
+        await using var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw await RefusalAsync(reader, ErrorCode.Unauthenticated).ConfigureAwait(false);
+        }
+        for (var i = 0; i < permissions.Count; i++)
+        {
+            var scopes = new List<AccessScope>();
+            await NextScopesAsync(reader, scopes, cancellationToken).ConfigureAwait(false);
+            await NextScopesAsync(reader, scopes, cancellationToken).ConfigureAwait(false);
+            if (!holds(scopes))
             {
-                if (Scopes.FromDb(reader.GetString(0), NullableString(reader, 1), NullableGuid(reader, 2)) is { } scope)
-                {
-                    scopes.Add(scope);
-                }
+                throw await RefusalAsync(reader, ErrorCode.PermissionDenied).ConfigureAwait(false);
             }
         }
-        return scopes;
+        return principal;
+    }
+
+    private static string PrincipalStatement(GrantLock grantLock) =>
+        grantLock == GrantLock.Shared ? PrincipalSql + " FOR SHARE OF u, s" : PrincipalSql;
+
+    private static async Task NextScopesAsync(NpgsqlDataReader reader, List<AccessScope> scopes, CancellationToken cancellationToken)
+    {
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (Scopes.FromDb(reader.GetString(0), NullableString(reader, 1), NullableGuid(reader, 2)) is { } scope)
+            {
+                scopes.Add(scope);
+            }
+        }
     }
 
     /// <summary>
     /// Live grants of known, non-deprecated permissions; unknown codes are dropped. With <see cref="GrantLock.Shared"/>
     /// the user's assignments, their roles' permission rows and direct grants are locked until commit.
     /// </summary>
-    public async Task<IReadOnlyList<EffectiveGrant>> EffectiveGrantsAsync(Guid userId, GrantLock grantLock, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<EffectiveGrant>> EffectiveGrantsAsync(Guid userId, GrantLock grantLock, CancellationToken cancellationToken) =>
+        GrantsAsync(null, userId, grantLock, cancellationToken);
+
+    /// <summary>Verifies the caller's session and locks and returns all of its grants (legacy <c>actor</c>).</summary>
+    public async Task<(Principal Principal, IReadOnlyList<EffectiveGrant> Grants)> ActorAsync(OperationContext context, CancellationToken cancellationToken)
     {
+        var principal = Principal.FromContext(context);
+        return (principal, await GrantsAsync(principal, principal.UserId, GrantLock.Shared, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>One batch, in this order: the principal check if asked for, the three locks if asked for, the grants.</summary>
+    private async Task<IReadOnlyList<EffectiveGrant>> GrantsAsync(Principal? verify, Guid userId, GrantLock grantLock, CancellationToken cancellationToken)
+    {
+        var statements = new List<string>(5);
+        if (verify is not null)
+        {
+            statements.Add(PrincipalStatement(grantLock));
+        }
         if (grantLock == GrantLock.Shared)
         {
-            foreach (var statement in new[]
-                     {
-                         "SELECT 1 FROM identity_role_assignments WHERE user_id = $1 AND revoked_at IS NULL FOR SHARE",
-                         """
-                         SELECT 1 FROM identity_role_permissions
-                         WHERE role_id IN (SELECT role_id FROM identity_role_assignments WHERE user_id = $1 AND revoked_at IS NULL)
-                         FOR SHARE
-                         """,
-                         "SELECT 1 FROM identity_permission_grants WHERE user_id = $1 AND revoked_at IS NULL FOR SHARE",
-                     })
-            {
-                await using var lockCommand = session.Sql(statement);
-                lockCommand.Parameters.AddWithValue(userId);
-                await lockCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+            statements.AddRange(GrantLockSql);
         }
-        await using var command = session.Sql("""
-            SELECT rp.permission_code, a.scope_kind, a.scope_type, a.scope_id, true, r.id, r.name, a.expires_at
-            FROM identity_role_assignments a
-            JOIN identity_roles r ON r.id = a.role_id AND r.deleted_at IS NULL
-            JOIN identity_role_permissions rp ON rp.role_id = a.role_id
-            JOIN identity_permissions p ON p.code = rp.permission_code AND p.deprecated_at IS NULL
-            WHERE a.user_id = $1 AND a.revoked_at IS NULL
-              AND (a.expires_at IS NULL OR a.expires_at > statement_timestamp())
-            UNION ALL
-            SELECT g.permission_code, g.scope_kind, g.scope_type, g.scope_id, false, g.id, NULL, g.expires_at
-            FROM identity_permission_grants g
-            JOIN identity_permissions p ON p.code = g.permission_code AND p.deprecated_at IS NULL
-            WHERE g.user_id = $1 AND g.revoked_at IS NULL
-              AND (g.expires_at IS NULL OR g.expires_at > statement_timestamp())
-            ORDER BY 1, 2, 6
-            """);
-        command.Parameters.AddWithValue(userId);
+        statements.Add(EffectiveGrantsSql);
+        await using var batch = session.Batch(statements);
+        for (var i = 0; i < batch.BatchCommands.Count; i++)
+        {
+            batch.BatchCommands[i].Parameters.AddWithValue(userId);
+        }
+        if (verify is { } principal)
+        {
+            batch.BatchCommands[0].Parameters.AddWithValue(principal.SessionId);
+        }
+        await using var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (verify is not null && !await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw await RefusalAsync(reader, ErrorCode.Unauthenticated).ConfigureAwait(false);
+        }
+        for (var i = 1; i < statements.Count; i++)
+        {
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        }
         var grants = new List<EffectiveGrant>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             if (Permissions.Parse(reader.GetString(0)) is not { } permission
@@ -192,12 +259,22 @@ public sealed class IdentityAccess(DatabaseSession session)
         return grants;
     }
 
-    /// <summary>Verifies the caller's session and locks and returns all of its grants (legacy <c>actor</c>).</summary>
-    public async Task<(Principal Principal, IReadOnlyList<EffectiveGrant> Grants)> ActorAsync(OperationContext context, CancellationToken cancellationToken)
+    /// <summary>
+    /// The refusal of a batch whose later statements have not been read. Closing the reader reads them, and one of
+    /// them may fail on its own (a lock timeout on a grant row): the caller was refused before that statement
+    /// mattered, as when the statements were sent one by one, so the refusal is what is reported.
+    /// </summary>
+    private static async Task<VietstarException> RefusalAsync(DbDataReader reader, ErrorCode code)
     {
-        var principal = Principal.FromContext(context);
-        await VerifyPrincipalAsync(principal, GrantLock.Shared, cancellationToken).ConfigureAwait(false);
-        return (principal, await EffectiveGrantsAsync(principal.UserId, GrantLock.Shared, cancellationToken).ConfigureAwait(false));
+        try
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (DbException)
+        {
+            // The transaction ends with the refusal either way.
+        }
+        return new VietstarException(code);
     }
 
     public static void Require(IReadOnlyList<EffectiveGrant> grants, PermissionEntry permission, AccessScope scope)

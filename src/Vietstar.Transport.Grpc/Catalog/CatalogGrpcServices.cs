@@ -146,7 +146,8 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
         var uploaded = await images.UploadAsync(
             CatalogMapping.Id(request.ProductId),
             request.ExpectedVersion,
-            request.Content.ToByteArray(),
+            // The message's own buffer, read in place: a copy would be a second array of up to 10 MiB.
+            request.Content.Memory,
             request.AltText,
             Conversions.NonEmpty(request.IdempotencyKey),
             context.CancellationToken);

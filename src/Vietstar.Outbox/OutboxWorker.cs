@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Vietstar.Database;
@@ -45,6 +46,7 @@ public sealed partial class OutboxWorker
     private readonly OutboxWorkerOptions _options;
     private readonly ILogger _logger;
     private volatile bool _registered;
+    private long _registryCheckedAt;
 
     public OutboxWorker(NpgsqlDataSource source, IEnumerable<IOutboxConsumer> consumers, OutboxWorkerOptions options, ILogger<OutboxWorker> logger)
     {
@@ -71,6 +73,7 @@ public sealed partial class OutboxWorker
         }
         var registration = await OutboxOperations.RegisterAsync(_source, _routes.Registry, cancellationToken).ConfigureAwait(false);
         _registered = registration.Outcome != RegistrationOutcome.Mismatch;
+        Volatile.Write(ref _registryCheckedAt, Stopwatch.GetTimestamp());
         return registration;
     }
 
@@ -79,6 +82,7 @@ public sealed partial class OutboxWorker
     {
         var generation = await OutboxOperations.AdoptAsync(_source, _routes.Registry, cancellationToken).ConfigureAwait(false);
         _registered = true;
+        Volatile.Write(ref _registryCheckedAt, Stopwatch.GetTimestamp());
         return generation;
     }
 
@@ -106,9 +110,11 @@ public sealed partial class OutboxWorker
         // Taken before the claim, so it never outlives the lease the database grants.
         var leaseDeadline = DateTime.UtcNow + _options.LeaseDuration;
         var claims = await OutboxStore.ClaimAsync(_source, _routes, Id, limit, _options.MaxAttempts, (long)_options.LeaseDuration.TotalMilliseconds, cancellationToken).ConfigureAwait(false);
-        if (claims.Count == 0)
+        if (claims.Count == 0 && Stopwatch.GetElapsedTime(Volatile.Read(ref _registryCheckedAt)) >= _options.RegistryCheckInterval)
         {
-            // Idle: confirm the shared registry again next run, so a superseded worker reports it.
+            // Idle and the last comparison is old: confirm the shared registry again next run, so a superseded
+            // worker reports it. Not on every idle poll: the comparison is two statements, and a superseded
+            // worker cannot move an event in the meantime (every statement carries the registry fence).
             _registered = false;
         }
         // Deliveries are not cancelled by shutdown: the active batch drains within its lease.

@@ -2,9 +2,12 @@ import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResp
 import express from 'express'
 import { join } from 'node:path'
 import { apiInternalUrl } from './app/core/api/server-transport'
+import { cacheKey } from './cache-key'
 import { canonicalAddress } from './canonical-address'
+import { forClient, matches, withGzip, withoutBodyHeaders } from './compressed-page'
 import { contentSecurityPolicy } from './csp'
 import { PageCache, type RenderedPage } from './page-cache'
+import { precompressed } from './precompressed'
 
 /**
  * Hosts the renderer answers for (Angular refuses others, against
@@ -43,7 +46,10 @@ app.use(canonicalAddress)
 
 // Build output; robots, sitemaps, /media and /api are served by the backend behind Caddy. Content-hashed files
 // (`chunk-BT_7bJSX.js`) never change and are cached for a year; the rest (favicon) for an hour.
-const HASHED = /-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/
+// Scripts and styles go out as the Brotli or gzip copy the build wrote beside them (precompressed.ts), under the
+// same caching rule as the file they stand for.
+const HASHED = /-[A-Za-z0-9_-]{8}\.[a-z0-9]+(?:\.br|\.gz)?$/
+app.use(precompressed(browserDistFolder))
 app.use(
   express.static(browserDistFolder, {
     index: false,
@@ -63,7 +69,7 @@ app.use((req, res, next) => {
   res.status(404).type('text/plain').send('Not found')
 })
 // Pages are rendered once per address and catalog revision (page-cache.ts): a render costs about 20 ms of CPU, the
-// revision read about 1 ms. Only GET is cached; the rendered page never depends on cookies or other request headers
+// revision read about 1 ms. Only GET and HEAD are cached; the rendered page never depends on cookies or other request headers
 // (server rendering calls the API anonymously), only on the address and the host.
 const pageCache = new PageCache({ revision: readRevision })
 const NULL_BODY = new Set([101, 103, 204, 205, 304])
@@ -89,26 +95,28 @@ async function render(req: express.Request): Promise<RenderedPage | undefined> {
   if (headers.get('content-type')?.startsWith('text/html')) {
     headers.set('Content-Security-Policy', contentSecurityPolicy(new TextDecoder().decode(body)))
   }
-  return { status: response.status, headers: [...headers], body }
+  return withGzip({ status: response.status, headers: [...headers], body })
 }
 
 app.use((req, res, next) => {
   const arrivedAt = performance.now()
-  const page =
-    req.method === 'GET' ? pageCache.page(`${req.headers.host ?? ''} ${req.originalUrl}`, arrivedAt, () => render(req)) : render(req)
+  // HEAD is answered from the GET entry. The key holds only what the page reads from the address (cache-key.ts).
+  const cached = req.method === 'GET' || req.method === 'HEAD'
+  const page = cached ? pageCache.page(cacheKey(req.headers.host ?? '', req.originalUrl), arrivedAt, () => render(req)) : render(req)
   page
     .then((rendered) => {
       if (!rendered) {
         next()
         return
       }
-      return writeResponseToNodeResponse(
-        new Response(NULL_BODY.has(rendered.status) ? null : rendered.body, {
-          status: rendered.status,
-          headers: rendered.headers as [string, string][],
-        }),
-        res,
-      )
+      // The page's gzip copy for a client that accepts it: the edge then passes it on instead of compressing it.
+      const sent = forClient(rendered, req.headers['accept-encoding']?.toString())
+      // The revision was read after this request arrived, so a matching validator names the current page.
+      const unchanged = cached && sent.etag !== undefined && matches(req.headers['if-none-match'], sent.etag)
+      const status = unchanged ? 304 : rendered.status
+      const body = NULL_BODY.has(status) || req.method === 'HEAD' ? null : sent.body
+      const headers = unchanged ? withoutBodyHeaders(sent.headers) : sent.headers
+      return writeResponseToNodeResponse(new Response(body, { status, headers: headers as [string, string][] }), res)
     })
     .catch(next)
 })

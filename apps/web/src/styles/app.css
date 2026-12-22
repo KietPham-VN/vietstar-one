@@ -4,9 +4,7 @@
  * cascade-layer order (theme, base, zorro, components, utilities) is
  * declared first in zorro.less, which the build places before this file.
  */
-@import '@fontsource/be-vietnam-pro/400.css';
-@import '@fontsource/be-vietnam-pro/500.css';
-@import '@fontsource/be-vietnam-pro/600.css';
+@import './fonts.css';
 @import '@fontsource/source-code-pro/400.css';
 @import '@fontsource/source-code-pro/500.css';
 @import '@vietstar/design-tokens/tokens.css';

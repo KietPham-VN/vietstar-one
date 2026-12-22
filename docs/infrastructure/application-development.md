@@ -58,3 +58,35 @@ The integration tests validate the pipeline order (validate, authorize, handle),
 `task coverage:dotnet` runs every .NET test project with code coverage, as the CI `dotnet` job does, and merges the reports into `artifacts/coverage/dotnet/report/index.html`. It needs `VIETSTAR_TEST_DATABASE_URL` and Docker; see [Code coverage](ci-pipeline.md#code-coverage).
 
 For consistency guarantees, operational limitations, and retention requirements, see [ADR 0002](../adr/0002-postgresql-application-foundation.md).
+
+## Performance baseline
+
+`scripts/perf` measures one running candidate stack: what each page, script and image weighs on the wire for each
+`Accept-Encoding`, latency and throughput of pages, assets and RPCs under a closed-loop load, CPU, memory and
+throttling of the stack's containers during each load, and the idle database activity. It is a measuring tool for a
+change's before and after, not a CI gate: the numbers depend on the machine. The deterministic checks that guard the
+same properties in CI are the bundle budget, the edge routing test (compression), the statement-count tests
+(`Keyed_command_takes_the_receipt_lock_once`, `IdleTests`) and the SSR smoke test.
+
+Run it against a named candidate instance only (`docs/deployment/candidate.md`), never the shared candidate, DEV or
+DEMO: it seeds synthetic products, uploads images and loads the stack.
+
+```powershell
+pwsh -File infra/scripts/candidate.ps1 build -Instance bench
+pwsh -File infra/scripts/candidate.ps1 up -Instance bench
+pwsh -File infra/scripts/candidate.ps1 seed -Instance bench
+$env:PERF_USERNAME = 'admin'; $env:PERF_OUT = 'artifacts/perf/baseline.json'
+(Get-Content -Raw <state>-bench\accounts.json | ConvertFrom-Json).first_password | task perf:baseline
+pwsh -File infra/scripts/candidate.ps1 remove -Instance bench -Confirm
+```
+
+The password arrives on standard input only. Without `PERF_USERNAME` the anonymous phases run alone. The other
+settings (`PERF_PHASES`, `PERF_DURATION_MS`, `PERF_CONCURRENCY`, `PERF_ACCEPT_ENCODING`, `PERF_LABEL`) are listed at
+the top of `scripts/perf/baseline.ts`. To compare CPU budgets without changing the deployment, set a limit on the
+running containers of the named instance (`docker update --cpus 0.5 vietstar-candidate-bench-caddy`); `up` restores
+the configured limits. Measure a change on the same machine, with the same settings, before and after it, and record
+both in `docs/audits/application-performance-results.md`.
+
+`node scripts/perf/first-view.ts` measures a first visit in the Playwright Chromium against the same instance:
+requests, transferred bytes by kind, first and largest contentful paint and layout shift on an emulated slow phone
+(`PERF_PAGES`, `PERF_RUNS`, `PERF_ACCEPT_ENCODING`, `PERF_OUT`).

@@ -8,6 +8,7 @@ import { CurrentUser } from '../../../core/session/current-user'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { EffectivePermissionsTable } from '../shared/access'
+import { AccessLookups } from '../shared/access-lookups'
 import { initials } from '../../../core/format/format'
 import { ProfileNameForm } from './profile-name-form'
 
@@ -20,6 +21,7 @@ import { ProfileNameForm } from './profile-name-form'
 @Component({
   selector: 'vs-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [AccessLookups],
   imports: [
     LucideKeyRound,
     LucidePencil,

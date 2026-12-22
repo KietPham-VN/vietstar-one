@@ -23,6 +23,11 @@ export interface StubBackend {
   headers: IncomingHttpHeaders[]
   /** Makes every call fail with Unavailable, as when the database is down. */
   fail: (failing: boolean) => void
+  /**
+   * The catalog revision the renderer's page cache reads (/internal/catalog-revision). Without one, the default, the
+   * endpoint is missing and every request renders again.
+   */
+  revision: (value: string | undefined) => void
   close: () => Promise<void>
 }
 
@@ -114,8 +119,14 @@ export async function startStubBackend(trustedOrigin: string): Promise<StubBacke
       },
     })
   const handler = connectNodeAdapter({ routes, grpcWeb: true, connect: false, grpc: false })
+  let revision: string | undefined
   const server: Server = createServer((req, res) => {
     headers.push(req.headers)
+    if (req.url === '/internal/catalog-revision') {
+      const known = revision !== undefined && !failing
+      res.writeHead(known ? 200 : 404, { 'content-type': 'text/plain' }).end(known ? revision : '')
+      return
+    }
     handler(req, res)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -126,6 +137,9 @@ export async function startStubBackend(trustedOrigin: string): Promise<StubBacke
     headers,
     fail: (value) => {
       failing = value
+    },
+    revision: (value) => {
+      revision = value
     },
     close: () =>
       new Promise((resolve) => {

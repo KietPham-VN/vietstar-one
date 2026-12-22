@@ -42,7 +42,8 @@ export class NoPhoto {}
           [attr.srcset]="srcSet()"
           sizes="(min-width: 1024px) 18rem, (min-width: 640px) 50vw, 100vw"
           alt=""
-          loading="lazy"
+          [attr.loading]="eager() ? 'eager' : 'lazy'"
+          [attr.fetchpriority]="eager() ? 'high' : null"
           decoding="async"
           [width]="cover.width"
           [height]="cover.height"
@@ -65,6 +66,8 @@ export class NoPhoto {}
 })
 export class ProductCard {
   readonly product = input.required<ProductSummary>()
+  /** For the cards a page shows first: the photo loads at once and ahead of the others, instead of when it scrolls into view. */
+  readonly eager = input(false)
   protected readonly brandModel = computed(() => [this.product().brand, this.product().model].filter(Boolean).join(' · '))
   protected readonly category = computed(() => categoryLabel(this.product().category))
   protected readonly condition = computed(() => conditionLabel(this.product().condition))
@@ -246,6 +249,7 @@ export class ContactDetails {
                 [alt]="image.altText || p.name"
                 [width]="image.width"
                 [height]="image.height"
+                fetchpriority="high"
                 decoding="async"
                 class="aspect-4/3 w-full object-contain"
               />

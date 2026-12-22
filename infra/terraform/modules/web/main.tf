@@ -52,6 +52,8 @@ resource "docker_container" "web" {
     timeout      = "4s"
     retries      = 3
     start_period = "15s"
+    # Probed every second while starting: healthy when ready, not at the first 10 s interval.
+    start_interval = "1s"
   }
 
   log_driver = "local"

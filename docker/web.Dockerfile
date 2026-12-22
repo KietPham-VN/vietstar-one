@@ -33,6 +33,7 @@ COPY apps/web apps/web
 # The production build enforces the bundle budgets in angular.json.
 RUN cd apps/web && bun run build --configuration production \
     && bun run check:bundle \
+    && bun run precompress \
     && chmod -R a=rX,u+w dist/web
 
 FROM ${RUNTIME_IMAGE}

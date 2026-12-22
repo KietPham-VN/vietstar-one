@@ -15,13 +15,18 @@ public sealed class PipelineHost : IAsyncDisposable
 {
     private readonly ServiceProvider _provider;
 
-    private PipelineHost(TestDatabase database, ServiceProvider provider)
+    private PipelineHost(TestDatabase database, ServiceProvider provider, StatementLog statements)
     {
         Database = database;
         _provider = provider;
+        Statements = statements;
     }
 
     public TestDatabase Database { get; }
+
+    /// <summary>What the pipeline's data source sent to PostgreSQL.</summary>
+    public StatementLog Statements { get; }
+
     public Probe Probe => _provider.GetRequiredService<Probe>();
 
     public IServiceProvider Services => _provider;
@@ -43,7 +48,12 @@ public sealed class PipelineHost : IAsyncDisposable
 
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
-        services.AddVietstarDatabase(new DatabaseOptions { Url = ToUrl(database.ConnectionString), MaxPoolSize = 20 });
+        var options = new DatabaseOptions { Url = ToUrl(database.ConnectionString), MaxPoolSize = 20 };
+        // The same connection settings as the server's data source, reporting to the statement log.
+        var statements = new StatementLog();
+        // Registered by factory, so the provider owns and disposes the data source.
+        services.AddSingleton(_ => statements.CreateDataSource(options.ConnectionString()));
+        services.AddVietstarDatabase(options);
         services.AddModuleDbContext<TestDbContext>();
         services.AddApplicationModule(typeof(PipelineHost).Assembly);
         services.AddSingleton<Probe>();
@@ -59,7 +69,7 @@ public sealed class PipelineHost : IAsyncDisposable
                 typeof(Vietstar.Database.Pipeline.QueryBehavior<,>),
             ];
         });
-        return new PipelineHost(database, services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true }));
+        return new PipelineHost(database, services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true }), statements);
     }
 
     /// <summary>Sends one request in its own scope, as one inbound RPC would.</summary>

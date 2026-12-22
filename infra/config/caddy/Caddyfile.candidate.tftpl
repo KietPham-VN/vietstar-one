@@ -91,6 +91,8 @@
 %{ endif ~}
 		}
 		route {
+			# The edge's own probe, every 5 s: not an access-log entry.
+			log_skip /healthz
 			respond /healthz "ok" 200
 			# Request bodies stop at the edge: image uploads up to the server's
 			# 11 MiB message limit (base64 gRPC-Web text needs 4/3 of it), every
@@ -146,6 +148,22 @@
 				import forwarding
 			}
 
+			# Text from the renderer is compressed here with gzip, with
+			# Vary: Accept-Encoding: in practice the pages, since the renderer
+			# sends its scripts and styles precompressed (Brotli or gzip) and an
+			# answer that has a Content-Encoding is left alone. Only the
+			# renderer: every route above has already answered, so gRPC-Web
+			# frames, /api, /media and Keycloak pass through as they are, and so
+			# do the renderer's images and fonts, which the default content
+			# types leave out. The pages are public and carry no secret, so
+			# compressing them next to a reflected query leaks nothing.
+			# No Zstandard: measured on this edge it saved no bytes over gzip,
+			# held two to three times the memory, and under 48 connections
+			# served a third of the pages (docs/audits/application-performance-audit.md).
+			encode {
+				gzip
+				minimum_length 1024
+			}
 			reverse_proxy {
 				to {slot_web}
 				import slot_retry

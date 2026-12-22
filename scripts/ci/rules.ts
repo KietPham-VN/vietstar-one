@@ -248,6 +248,12 @@ export const RULES: Rule[] = [
   },
   {
     category: 'architecture',
+    patterns: ['scripts/perf/**'],
+    jobs: ['workflows', 'architecture', 'codeql', 'sonar'],
+    why: 'the performance harness is not run in CI (its numbers depend on the machine); its statistics tests run with the CI script tests',
+  },
+  {
+    category: 'architecture',
     patterns: ['scripts/fitness/**'],
     jobs: ['architecture', 'codeql', 'sonar'],
     why: 'the architecture fitness checks themselves',
