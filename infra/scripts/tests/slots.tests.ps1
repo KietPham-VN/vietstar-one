@@ -169,6 +169,29 @@ try {
         Assert-Equal ($snapshot.containers.name -join ',') "$prefix-server-blue,$prefix-server-green" 'containers'
     }
 
+    Test-Case 'a changed healthcheck replaces the container instead of a no-op update' {
+        $container = { param($Address, $Actions, $Before, $After) @{ address = $Address; type = 'docker_container'
+                change = @{ actions = $Actions; before = @{ healthcheck = @(@{ interval = '10s'; start_interval = $Before }) }
+                    after = @{ healthcheck = @(@{ interval = '10s'; start_interval = $After }) } } } }
+        $plans = [Collections.Generic.Queue[object]]::new()
+        $plans.Enqueue(@{ resource_changes = @(
+                    (& $container 'module.keycloak.docker_container.keycloak' @('update') '0s' '2s'),
+                    (& $container 'module.backend.docker_container.server["green"]' @('update') '1s' '1s'),
+                    (& $container 'module.caddy.docker_container.this' @('delete', 'create') '0s' '1s'),
+                    @{ address = 'module.web.docker_image.web'; type = 'docker_image'; change = @{ actions = @('update'); before = @{}; after = @{} } }) })
+        $plans.Enqueue(@{ resource_changes = @((& $container 'module.keycloak.docker_container.keycloak' @('delete', 'create') '0s' '2s')) })
+        $script:terraform = [Collections.Generic.List[string]]::new()
+        function Invoke-Terraform { if ($args[0] -eq 'show') { $plans.Dequeue() | ConvertTo-Json -Depth 10 } else { $script:terraform.Add($args -join ' ') } }
+        $plan = New-Plan 'x.tfplan' @('plan', '-out=x.tfplan')
+        Assert-Equal ($script:terraform -join ' | ') 'plan -out=x.tfplan | plan -out=x.tfplan -replace=module.keycloak.docker_container.keycloak' 'plans'
+        Assert-Equal ($plan.resource_changes[0].change.actions -join '+') 'delete+create' 'returned plan'
+
+        $plans.Enqueue(@{ resource_changes = @((& $container 'module.backend.docker_container.server["green"]' @('update') '1s' '1s')) })
+        $script:terraform.Clear()
+        New-Plan 'x.tfplan' @('plan') | Out-Null
+        Assert-Equal $script:terraform.Count 1 'plans without a healthcheck change'
+    }
+
     Test-Case 'deliberate faults apply to verification instances only' {
         $env:VIETSTAR_DEMO_DEPLOY_FAULT = 'post-switch'
         try {

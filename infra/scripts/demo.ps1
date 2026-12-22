@@ -298,8 +298,7 @@ function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @(),
     try {
         $options = @('plan', '-input=false', '-lock-timeout=30s', "-out=$file") + (Get-TerraformVarArgs $ImageOverride $Slots)
         foreach ($target in $Targets) { $options += "-target=$target" }
-        Invoke-Terraform @options | Out-Null
-        $plan = Invoke-Terraform show -json $file | Out-String | ConvertFrom-Json -AsHashtable -Depth 100
+        $plan = New-Plan $file $options
         Assert-PlanSafety $plan $Allowed
         Assert-PostgresMajorPlan $plan -Allow:$script:allowPostgresMajorChange
         if ($Apply) {

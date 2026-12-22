@@ -12,7 +12,7 @@
   "growthAllowance": 0.05,
   "files": {
     "infra/scripts/demo.ps1": {
-      "lines": 599,
+      "lines": 594,
       "reason": "Decomposed in B11 (1195 to 739, 732 after the state directory moved to lib/common.ps1, 731 after the backup helpers moved to lib/backup.ps1, 599 after blue-green moved deploy, rollback and the smoke test to demo/slots.ps1 and demo/smoke.ps1): shared helpers in lib/, backup and restore in demo/backup.ps1, Tailscale in demo/tailscale.ps1. What remains is parameters, instance state, plan safety, lifecycle actions and dispatch, which share the script state"
     },
     "apps/keycloak-theme/src/login/i18n/messages_vi.ts": {
