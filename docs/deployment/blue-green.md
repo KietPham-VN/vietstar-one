@@ -226,6 +226,31 @@ Shorten `retain_minutes`, or run `task demo:cleanup -- -Force` once the
 release is accepted, to return to the single-slot footprint. Raising the DEMO
 budget is an owner decision.
 
+## Changes to shared containers
+
+A deploy step may change only its own slot, the worker and the release images.
+A release whose Terraform configuration also changes a shared container (Caddy,
+Keycloak, PostgreSQL, Garage) or the other slot stops at "This step may change
+only its own slot", after its migrations ran and before any container changed.
+The previous release keeps serving. Such a release goes out with one full
+apply, which needs the owner's approval because it replaces the live slot in
+place and removes the standby, so there is no slot to roll back to until the
+next deploy:
+
+```powershell
+task demo:plan
+task demo:up -- -Image <repo>:sha-<commit>
+```
+
+Pass the new release: the previous one refuses a database that already has the
+new release's migrations. This happened on 2026-12-22 (edge budget and
+`start_interval` of the healthchecks).
+
+Docker cannot change the healthcheck of an existing container, and the provider
+plans that change as an update that does nothing. The script therefore plans a
+replacement for every container whose healthcheck changes (`New-Plan` in
+`infra/scripts/demo/stack.ps1`), so the full apply leaves no open plan behind.
+
 ## Converting an existing instance
 
 An instance made before blue-green has no slot state. Converting it is one

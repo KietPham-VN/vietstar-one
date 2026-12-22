@@ -5,6 +5,30 @@
 $releaseImages = @('backend', 'web', 'keycloak')
 $realm = 'vietstar'
 
+# Docker cannot change the healthcheck of a container that exists, but the
+# provider plans such a change as an update in place that changes nothing. The
+# plan then stays open, and every later blue-green step stops on it
+# (Assert-PlanSafety). These containers have to be replaced instead.
+function Get-HealthcheckUpdates($Plan) {
+    @($Plan['resource_changes'] | Where-Object {
+            $_ -and $_.type -ceq 'docker_container' -and ($_.change.actions -join ',') -ceq 'update' -and
+            ($_.change.before.healthcheck | ConvertTo-Json -Depth 5 -Compress) -cne ($_.change.after.healthcheck | ConvertTo-Json -Depth 5 -Compress)
+        } | ForEach-Object { $_.address })
+}
+
+# Writes the plan to $File and returns it as data, planned again with a
+# replacement for every container whose healthcheck changes.
+function New-Plan([string] $File, [string[]] $Options) {
+    Invoke-Terraform @Options | Out-Null
+    $plan = Invoke-Terraform show -json $File | Out-String | ConvertFrom-Json -AsHashtable -Depth 100
+    $replaced = @(Get-HealthcheckUpdates $plan)
+    if (-not $replaced.Count) { return $plan }
+    Write-Host "Healthcheck changed, which Docker applies only to a new container: replacing $($replaced -join ', ')."
+    $again = $Options + @($replaced | ForEach-Object { "-replace=$_" })
+    Invoke-Terraform @again | Out-Null
+    Invoke-Terraform show -json $File | Out-String | ConvertFrom-Json -AsHashtable -Depth 100
+}
+
 # A release names the three images by repository and tag: <repo>:sha-<commit>
 # (published by the release workflow as <repo>-backend, -web and -keycloak) or
 # <repo>:local-<tag> (local builds named the same way).
