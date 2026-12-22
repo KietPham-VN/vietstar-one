@@ -36,10 +36,10 @@ interface StorefrontLine {
   readonly queryParams?: Readonly<Record<string, string>>
 }
 
-/** The 640 px rendition and the large one, whose width differs per photograph. */
+/** The 256 px rendition (a phone shows the photograph 112 px wide), the 640 px one and the large one, whose width differs per photograph. */
 function photo(name: string, width: number): Pick<StorefrontLine, 'src' | 'srcset'> {
   const base = `/images/storefront/${name}`
-  return { src: `${base}-640.webp`, srcset: `${base}-640.webp 640w, ${base}.webp ${String(width)}w` }
+  return { src: `${base}-640.webp`, srcset: `${base}-256.webp 256w, ${base}-640.webp 640w, ${base}.webp ${String(width)}w` }
 }
 
 /** What Vietstar sells, in the owner's photographs. Groups without a catalog category lead to the contact page. */
