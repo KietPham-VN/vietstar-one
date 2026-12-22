@@ -11,6 +11,8 @@
 // PERF_STAGE_MS   measured time of a stage (60000); a stage first takes PERF_SETTLE_MS (10000) to start its users
 // PERF_MIX        share of each journey, "public=70,staff=15,pos=10,upload=5" (default); "pos=100" runs one alone
 // PERF_THINK      multiplies every think time (1); 0 removes them, which turns users into closed loops
+// PERF_USER_CONNECTIONS  connections a user keeps (2). A browser holds one HTTP/2 connection; this client speaks
+//                 HTTP/1.1, and a published Docker Desktop port accepted about 1,000 connections at once here
 // PERF_STOP_ERRORS (0.05) and PERF_STOP_P95_MS (5000): a stage beyond either ends the run after it
 // PERF_URL, PERF_ADDRESS, PERF_PREFIX, PERF_LABEL, PERF_OUT as in baseline.ts. Bun runs it (the generated API client).
 import type { DescMessage, MessageInitShape, MessageShape } from '@bufbuild/protobuf'
@@ -45,6 +47,7 @@ const stages = (process.env.PERF_STAGES ?? '1,5,10,25,50').split(',').map(Number
 const stageMs = Number(process.env.PERF_STAGE_MS ?? 60_000)
 const settleMs = Number(process.env.PERF_SETTLE_MS ?? 10_000)
 const thinkScale = Number(process.env.PERF_THINK ?? 1)
+const userConnections = Number(process.env.PERF_USER_CONNECTIONS ?? 2)
 const stopErrors = Number(process.env.PERF_STOP_ERRORS ?? 0.05)
 const stopP95 = Number(process.env.PERF_STOP_P95_MS ?? 5000)
 const JOURNEYS = ['public', 'staff', 'pos', 'upload'] as const
@@ -77,12 +80,16 @@ const finished: { name: string; at: number }[] = []
 const record = (step: string, started: number, ok: boolean, status: string) => samples.push({ step, at: performance.now(), ms: performance.now() - started, ok, status })
 const done = (name: string) => finished.push({ name, at: performance.now() })
 
+const NO_REPLY = 'no reply'
+/** A call without an answer, with the socket's reason (a refused or reset connection, a timeout). */
+const unanswered = (error: unknown) => `${NO_REPLY} (${(error as { code?: string }).code ?? (error instanceof Error ? error.message.slice(0, 40) : 'unknown')})`
+
 interface Method<I extends DescMessage, O extends DescMessage> { name: string; parent: { typeName: string }; input: I; output: O }
 
 /** One unary call with the generated messages, timed under `step`. Throws when it fails, which ends the iteration. */
 async function call<I extends DescMessage, O extends DescMessage>(caller: Caller, step: string | null, method: Method<I, O>, init: MessageInitShape<I>): Promise<MessageShape<O>> {
   const started = performance.now()
-  let status = 'no reply'
+  let status = NO_REPLY
   try {
     const reply = await caller.rpc(`${method.parent.typeName}/${method.name}`, toBinary(method.input, create(method.input, init)))
     status = reply.status
@@ -90,7 +97,7 @@ async function call<I extends DescMessage, O extends DescMessage>(caller: Caller
     if (step) record(step, started, true, status)
     return fromBinary(method.output, reply.message)
   } catch (error) {
-    if (step) record(step, started, false, status)
+    if (step) record(step, started, false, status === NO_REPLY ? unanswered(error) : status)
     throw error
   }
 }
@@ -98,7 +105,7 @@ async function call<I extends DescMessage, O extends DescMessage>(caller: Caller
 /** One page or file as a browser asks for it; a validator from an earlier answer is sent back, so 304 is a success. */
 async function fetchOnce(step: string, agent: https.Agent, path: string, validators?: Map<string, string>): Promise<string> {
   const started = performance.now()
-  let status = 'no reply'
+  let status = NO_REPLY
   try {
     const known = validators?.get(path)
     const reply = await send(target, path, { agent, headers: { ...BROWSER, ...(known ? { 'If-None-Match': known } : {}) } })
@@ -111,7 +118,7 @@ async function fetchOnce(step: string, agent: https.Agent, path: string, validat
     // The pages are only searched for addresses; a compressed body is of no use for that.
     return reply.headers['content-encoding'] ? '' : reply.body.toString('utf8')
   } catch (error) {
-    if (status === 'no reply') record(step, started, false, status)
+    if (status === NO_REPLY) record(step, started, false, unanswered(error))
     throw error
   }
 }
@@ -200,8 +207,7 @@ function start(journey: Journey, index: number, delayMs: number, shop: Site, cou
     if (user.stop) throw new Stopped()
   }
   const pick = <T>(values: readonly T[]): T => values[Math.floor(next() * values.length)] as T
-  // A browser keeps up to six connections to an origin.
-  const agent = new https.Agent({ keepAlive: true, maxSockets: 6 })
+  const agent = new https.Agent({ keepAlive: true, maxSockets: userConnections })
   const user: User = { journey, stop: false, running: Promise.resolve() }
 
   async function visitor() {
@@ -419,7 +425,7 @@ for (const total of stages) {
     requests: window.length,
     requestsPerSecond: round(window.length / seconds),
     errorRate: Number(errorRate.toFixed(5)),
-    timeouts: failed.filter((sample) => sample.status === 'no reply').length,
+    unanswered: failed.filter((sample) => sample.status.startsWith(NO_REPLY)).length,
     completedPerMinute: Object.fromEntries(Object.entries(completed).map(([name, count]) => [name, round((count * 60) / seconds)])),
     steps,
     failures,

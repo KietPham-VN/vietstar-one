@@ -10,7 +10,8 @@
 // PERF_URL (https://bench.candidate.vietstar.test:18444), PERF_ADDRESS (127.0.0.1), PERF_PAGES (comma-separated
 // paths), PERF_RUNS (5), PERF_ACCEPT_ENCODING (overrides the browser's header, e.g. identity), PERF_CLICK (a CSS
 // selector clicked after the load, to time one interaction), PERF_WATERFALL=1 (the last run's requests in order),
-// PERF_SCRIPTS=1 (main-thread time compiling and evaluating each script file, from a trace of the last run),
+// PERF_SCRIPTS=1 (main-thread time compiling and evaluating each script file, from a trace of the last run; parsing
+// on a background thread while the file streams in is not counted),
 // PERF_LABEL, PERF_OUT (a file). Needs the Playwright browser of the web tests
 // (`bun run --filter @vietstar/web e2e:browsers`).
 import { chromium } from '@playwright/test'
@@ -155,7 +156,7 @@ async function view(path: string, traced: boolean): Promise<View> {
     session.on('Tracing.dataCollected', (event) => {
       for (const entry of event.value as { name?: string; dur?: number; args?: { data?: { url?: string }; fileName?: string } }[]) {
         const url = entry.args?.data?.url ?? entry.args?.fileName
-        if (!url || !entry.dur || !/^(v8\.compile|v8\.compileModule|EvaluateScript|v8\.evaluateModule|v8\.produceCache|v8\.parseOnBackground)$/.test(entry.name ?? '')) continue
+        if (!url || !entry.dur || !/^(v8\.compile|v8\.compileModule|EvaluateScript|v8\.evaluateModule)$/.test(entry.name ?? '')) continue
         const file = url.split('/').at(-1) ?? url
         scriptCost[file] = (scriptCost[file] ?? 0) + entry.dur / 1000
       }
