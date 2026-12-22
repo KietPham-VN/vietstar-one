@@ -1,4 +1,5 @@
 import { reflectComponentType, type Type } from '@angular/core'
+import { DefaultUrlSerializer } from '@angular/router'
 import { RenderMode } from '@angular/ssr'
 import { describe, expect, it } from 'vitest'
 import { serverRoutes } from './app/app.routes.server'
@@ -30,6 +31,62 @@ describe('cacheKey', () => {
     // A value cannot pass for a second parameter, and a repeated parameter is not the same as one.
     expect(cacheKey('shop.test', '/products?q=a%26category%3Dgrinder')).not.toBe(cacheKey('shop.test', '/products?q=a&category=grinder'))
     expect(cacheKey('shop.test', '/products?q=a&q=b')).not.toBe(cacheKey('shop.test', '/products?q=a'))
+  })
+
+  it('keeps the whole address when the router reads another query than the key would', () => {
+    // The router stops at a second "?" and at a piece that starts with "=", and fails on a broken escape: it renders
+    // the unfiltered list for these, which must not be stored as the page of the filter.
+    const filtered = cacheKey('shop.test', '/products?category=grinder')
+    for (const url of [
+      '/products?a?&category=grinder',
+      '/products?=x&category=grinder',
+      '/products?x=%FF&category=grinder',
+      '/products?x=%&category=grinder',
+      '/products?category=grinder#top',
+      '/products?q=a#b',
+    ]) {
+      expect(cacheKey('shop.test', url), url).toBe(`shop.test ${url}`)
+      expect(cacheKey('shop.test', url), url).not.toBe(filtered)
+    }
+    // Empty pieces and a "?" or "=" inside a value are read alike by both.
+    expect(cacheKey('shop.test', '/products?&&category=grinder&')).toBe(filtered)
+    expect(cacheKey('shop.test', '/products?utm=a?b=c&category=grinder')).toBe(filtered)
+  })
+
+  it('names in a normalised key exactly the parameters the router gives the page', () => {
+    const router = new DefaultUrlSerializer()
+    const pieces = [
+      'q=a',
+      'category=grinder',
+      'condition=used',
+      'q=',
+      'q',
+      'utm=1',
+      '',
+      '=x',
+      'a?',
+      '?q=b',
+      'q=a?b',
+      'q=a=b',
+      'q=a+b',
+      'q=%C3%A0',
+      'x=%FF',
+      'q=a%26category%3Dgrinder',
+    ]
+    for (const first of pieces) {
+      for (const second of pieces) {
+        for (const third of ['', 'category=mill']) {
+          const url = `/products?${[first, second, third].join('&')}`
+          const key = cacheKey('h', url)
+          if (key === `h ${url}`) continue
+          const seen = router.parse(url).queryParamMap
+          const expected = ['category', 'condition', 'q'].flatMap((name) =>
+            seen.getAll(name).map((value) => `${name}=${encodeURIComponent(value)}`),
+          )
+          expect(key, url).toBe(expected.length > 0 ? `h /products?${expected.join('&')}` : 'h /products')
+        }
+      }
+    }
   })
 
   it('separates hosts and paths', () => {
