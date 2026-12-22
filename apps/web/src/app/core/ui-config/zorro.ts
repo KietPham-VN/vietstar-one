@@ -22,7 +22,7 @@ import { vi } from 'date-fns/locale/vi'
 import { provideNzConfig } from 'ng-zorro-antd/core/config'
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time'
 import { provideNzWave } from 'ng-zorro-antd/core/wave'
-import { provideNzI18n, vi_VN } from 'ng-zorro-antd/i18n'
+import { NzI18nService, provideNzI18n, vi_VN } from 'ng-zorro-antd/i18n'
 import { provideNzIcons } from 'ng-zorro-antd/icon'
 
 /**
@@ -33,6 +33,9 @@ import { provideNzIcons } from 'ng-zorro-antd/icon'
 export function provideZorro(): EnvironmentProviders {
   return makeEnvironmentProviders([
     provideNzI18n(vi_VN),
+    // The service is root-provided, where it would not see the locale given here (the staff routes' injector) and
+    // fall back to Chinese: the date picker's placeholder, year and "today" come from it.
+    NzI18nService,
     // date-fns names the months and weekdays and parses a typed `dd/mm/yyyy` in the date picker.
     provideNzDateFnsAdapter({ locale: vi }),
     provideNzIcons([

@@ -305,6 +305,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await source.getByRole('button', { name: 'Đóng' }).click()
   await expect(source).toHaveCount(0)
   // The history filters by period (AC-US-POS-022-02): nothing from a day still to come.
+  await expect(page.getByLabel('Từ ngày')).toHaveAttribute('placeholder', 'Chọn thời điểm')
   await page.getByLabel('Từ ngày').fill('01/01/2099')
   await page.getByLabel('Từ ngày').press('Enter')
   await expect(page.getByText('Chưa có biến động kho')).toBeVisible()
