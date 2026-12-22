@@ -142,6 +142,15 @@ export async function type(app: RenderedApp, input: HTMLElement, value: string):
   await app.stable()
 }
 
+/** Types a day (`dd/mm/yyyy`, or nothing to clear it) into a day picker's field and confirms it with Enter. */
+export async function typeDay(app: RenderedApp, input: HTMLElement, value: string): Promise<void> {
+  input.focus()
+  // The first keystroke opens the calendar; Enter takes the typed day.
+  await type(app, input, value)
+  input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+  await app.stable()
+}
+
 /** The text of every element under `root` matching `selector`. */
 export function texts(root: ParentNode, selector: string): string[] {
   return [...root.querySelectorAll(selector)].map((element) => normalize(element.textContent))

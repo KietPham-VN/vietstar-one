@@ -114,9 +114,9 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
                       @if (!row.loaded) {
                         <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
                       } @else if (row.version) {
-                        <nz-tag nzColor="success">Phiên bản {{ row.version }}</nz-tag>
+                        <nz-tag class="min-w-28 text-center" nzColor="success">Phiên bản {{ row.version }}</nz-tag>
                       } @else {
-                        <nz-tag nzColor="warning">Chưa có</nz-tag>
+                        <nz-tag class="min-w-28 text-center" nzColor="warning">Chưa có</nz-tag>
                       }
                     </td>
                     <td><vs-date-time [value]="row.publishedAt" /></td>
@@ -178,9 +178,9 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
                       @if (!row.loaded) {
                         <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
                       } @else if (row.version) {
-                        <nz-tag nzColor="success">Phiên bản {{ row.version }}</nz-tag>
+                        <nz-tag class="min-w-28 text-center" nzColor="success">Phiên bản {{ row.version }}</nz-tag>
                       } @else {
-                        <nz-tag>Chưa có công thức công ty</nz-tag>
+                        <nz-tag class="min-w-28 text-center">Chưa có công thức công ty</nz-tag>
                       }
                     </td>
                     <td><vs-date-time [value]="row.publishedAt" /></td>

@@ -18,7 +18,7 @@ import {
   renderApp,
   tableByCaption,
   texts,
-  type,
+  typeDay,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
@@ -164,7 +164,7 @@ describe('FiguresPage', () => {
 
   it('asks for another business date through the address', async () => {
     const { app, requests } = await figuresPage(BUSY)
-    await type(app, fieldByLabel(app.root, 'Ngày kinh doanh'), '2026-12-19')
+    await typeDay(app, fieldByLabel(app.root, 'Ngày kinh doanh'), '19/12/2026')
     await findBy(app, () => {
       expect(requests.at(-1)).toMatchObject({ branchId: 'b-1', businessDate: '2026-12-19' })
     })

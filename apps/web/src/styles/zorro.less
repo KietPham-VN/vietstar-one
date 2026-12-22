@@ -19,6 +19,7 @@
   @import 'ng-zorro-antd/alert/style/entry.less';
   @import 'ng-zorro-antd/button/style/entry.less';
   @import 'ng-zorro-antd/checkbox/style/entry.less';
+  @import 'ng-zorro-antd/date-picker/style/entry.less';
   @import 'ng-zorro-antd/input/style/entry.less';
   @import 'ng-zorro-antd/message/style/entry.less';
   @import 'ng-zorro-antd/select/style/entry.less';
@@ -41,6 +42,23 @@
     justify-content: center;
     gap: 0.5rem;
     padding-block: 0;
+  }
+
+  // A table fills its panel edge to edge, and the compact sizes keep only 8px beside a cell: the first and last
+  // columns sat against the panel's border. They take the panel's own inset (`px-4`), so the first column lines up
+  // with the panel's heading and the cursor footer.
+  .ant-table.ant-table-middle,
+  .ant-table.ant-table-small,
+  .ant-table {
+    .ant-table-thead > tr > th,
+    .ant-table-tbody > tr > td {
+      &:first-child {
+        padding-inline-start: 1rem;
+      }
+      &:last-child {
+        padding-inline-end: 1rem;
+      }
+    }
   }
 
   // NG-ZORRO lightens a danger button on hover and focus from a computed palette, which no Less variable reaches:
