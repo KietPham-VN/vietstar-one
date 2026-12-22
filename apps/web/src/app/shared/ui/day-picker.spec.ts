@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core'
 import { type ComponentFixture, TestBed } from '@angular/core/testing'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { provideZorro } from '../../core/ui-config/zorro'
 import { dateToDay, DayPicker, dayToDate } from './day-picker'
 
@@ -60,6 +60,20 @@ describe('day conversion', () => {
   it('has no date for an empty, malformed or impossible day', () => {
     for (const day of ['', '10/12/2026', '2026-02-31', '2026-13-01']) expect(dayToDate(day)).toBeNull()
     expect(dateToDay(null)).toBe('')
+  })
+})
+
+describe('a day the local time zone skipped', () => {
+  const zone = process.env['TZ']
+  afterEach(() => {
+    if (zone === undefined) delete process.env['TZ']
+    else process.env['TZ'] = zone
+  })
+
+  it('has no date: Samoa went from 29 to 31 December 2011', () => {
+    process.env['TZ'] = 'Pacific/Apia'
+    expect(dayToDate('2011-12-30')).toBeNull()
+    expect(dateToDay(dayToDate('2011-12-31'))).toBe('2011-12-31')
   })
 })
 

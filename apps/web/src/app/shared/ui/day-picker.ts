@@ -13,7 +13,8 @@ export function dayToDate(day: string): Date | null {
   const value = new Date(0)
   value.setFullYear(year, month - 1, date)
   value.setHours(0, 0, 0, 0)
-  return value.getMonth() === month - 1 ? value : null
+  // An impossible day rolls over into another one, and so does a day the local time zone skipped.
+  return dateToDay(value) === day ? value : null
 }
 
 /** The `YYYY-MM-DD` day of a local date; empty without one. */
