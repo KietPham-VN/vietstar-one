@@ -87,6 +87,8 @@ internal sealed class OrderCounterRow
 
 internal sealed class OrderConfiguration : IEntityTypeConfiguration<OrderRow>
 {
+    public const string UnpaidIndex = "operations_orders_unpaid";
+
     public void Configure(EntityTypeBuilder<OrderRow> builder)
     {
         builder.ToTable("operations_orders", t =>
@@ -101,6 +103,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<OrderRow>
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasIndex(x => new { x.BranchId, x.Number }).IsUnique().HasDatabaseName("operations_orders_branch_number_key");
         builder.HasIndex(x => new { x.BranchId, x.BusinessDate, x.Ticket }).IsUnique().HasDatabaseName("operations_orders_branch_ticket_key");
+        // The order board and the outstanding balances read the orders still owed, a handful beside a branch's history.
+        builder.HasIndex(x => new { x.BranchId, x.Number }, UnpaidIndex).HasFilter("(payment_status = 'unpaid'::text)");
         builder.HasOne<BranchRow>().WithMany().HasForeignKey(x => x.BranchId)
             .HasConstraintName("operations_orders_branch_id_fkey").OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShiftRow>().WithMany().HasForeignKey(x => x.ShiftId)
@@ -110,6 +114,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<OrderRow>
 
 internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLineRow>
 {
+    public const string UnservedIndex = "operations_order_lines_unserved";
+
     public void Configure(EntityTypeBuilder<OrderLineRow> builder)
     {
         builder.ToTable("operations_order_lines", t =>
@@ -125,6 +131,8 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasIndex(x => new { x.OrderId, x.LineNo }).IsUnique().HasDatabaseName("operations_order_lines_order_line_key");
         builder.HasIndex(x => new { x.BranchId, x.ServedBusinessDate }).HasDatabaseName("operations_order_lines_served");
+        // The lines still to prepare or hand over: a line leaves this index when it is served.
+        builder.HasIndex(x => new { x.BranchId, x.OrderId }, UnservedIndex).HasFilter("(status <> 'served'::text)");
         builder.HasOne<OrderRow>().WithMany().HasForeignKey(x => x.OrderId)
             .HasConstraintName("operations_order_lines_order_id_fkey").OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<BranchRow>().WithMany().HasForeignKey(x => x.BranchId)
