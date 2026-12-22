@@ -82,9 +82,10 @@ pwsh -File infra/scripts/candidate.ps1 remove -Instance bench -Confirm
 
 The password arrives on standard input only. Without `PERF_USERNAME` the anonymous phases run alone. The other
 settings (`PERF_PHASES`, `PERF_DURATION_MS`, `PERF_CONCURRENCY`, `PERF_ACCEPT_ENCODING`, `PERF_LABEL`) are listed at
-the top of `scripts/perf/baseline.ts`. To compare CPU budgets without changing the deployment, set a limit on the
-running containers of the named instance (`docker update --cpus 0.5 vietstar-candidate-bench-caddy`); `up` restores
-the configured limits. Measure a change on the same machine, with the same settings, before and after it, and record
+the top of `scripts/perf/baseline.ts`. The candidate's edge and TLS front run with
+DEMO's edge budget (`edge_cpus`, `edge_memory` and `tls_cpus` in `infra/terraform/environments/candidate`). To compare
+budgets without changing the deployment, set a limit on the running containers of the named instance
+(`docker update --cpus 0.5 vietstar-candidate-bench-caddy`); `up` restores the configured limits. Measure a change on the same machine, with the same settings, before and after it, and record
 both in `docs/audits/application-performance-results.md`.
 
 `node scripts/perf/first-view.ts` measures a first visit in the Playwright Chromium against the same instance:

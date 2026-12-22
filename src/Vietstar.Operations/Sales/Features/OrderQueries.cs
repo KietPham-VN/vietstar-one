@@ -53,10 +53,7 @@ internal sealed class ListActiveOrdersHandler(DatabaseSession session) : IQueryH
         await BranchDirectory.RequireExistingAsync(session, query.BranchId, cancellationToken).ConfigureAwait(false);
         var db = session.Db<OperationsDbContext>();
         var lines = db.Set<OrderLineRow>();
-        var orders = await db.Set<OrderRow>().AsNoTracking()
-            .Where(o => o.BranchId == query.BranchId
-                && (o.PaymentStatus == PaymentStatuses.Unpaid || lines.Any(l => l.OrderId == o.Id && l.Status != LineStatuses.Served)))
-            .OrderBy(o => o.Number).Take(Limit)
+        var orders = await Active(db, query.BranchId).OrderBy(o => o.Number).Take(Limit)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = orders.Select(o => o.Id).ToList();
         var all = await lines.AsNoTracking().Where(l => ids.Contains(l.OrderId)).OrderBy(l => l.LineNo)
@@ -64,5 +61,20 @@ internal sealed class ListActiveOrdersHandler(DatabaseSession session) : IQueryH
         var modifiers = await SalesBook.ModifiersAsync(session, all, cancellationToken).ConfigureAwait(false);
         var byOrder = all.ToLookup(l => l.OrderId);
         return [.. orders.Select(o => SalesBook.Of(o, [.. byOrder[o.Id]], modifiers))];
+    }
+
+    /// <summary>
+    /// The branch's orders that are unpaid or have a line not yet served. Written as the union of the two conditions,
+    /// each of which a partial index answers (<see cref="OrderConfiguration.UnpaidIndex"/>,
+    /// <see cref="OrderLineConfiguration.UnservedIndex"/>): as one predicate with OR, PostgreSQL visits every order
+    /// the branch ever took. A line carries its order's branch, so both halves name the branch.
+    /// <c>ActiveOrderBoardTests</c> compares this with the single predicate.
+    /// </summary>
+    internal static IQueryable<OrderRow> Active(OperationsDbContext db, Guid branch)
+    {
+        var unpaid = db.Set<OrderRow>().Where(o => o.BranchId == branch && o.PaymentStatus == PaymentStatuses.Unpaid).Select(o => o.Id);
+        var unserved = db.Set<OrderLineRow>().Where(l => l.BranchId == branch && l.Status != LineStatuses.Served).Select(l => l.OrderId);
+        var active = unpaid.Union(unserved);
+        return db.Set<OrderRow>().AsNoTracking().Where(o => o.BranchId == branch && active.Contains(o.Id));
     }
 }

@@ -170,6 +170,8 @@ module "caddy" {
   labels       = local.container_labels
   host_ip      = "127.0.0.1"
   host_port    = null # reached through the TLS front only
+  memory       = var.edge_memory
+  cpus         = var.edge_cpus
   ipv4_address = local.address.caddy
   # Keycloak's back-channel logout (http://server:8000) goes through the edge, as in DEMO.
   aliases = ["server"]
@@ -202,9 +204,9 @@ resource "docker_container" "tls" {
   start         = true
   must_run      = false
   restart       = "unless-stopped"
-  memory        = 48
-  memory_swap   = 48
-  cpus          = "0.25"
+  memory        = var.tls_memory
+  memory_swap   = var.tls_memory
+  cpus          = var.tls_cpus
   user          = "1000:1000"
   security_opts = ["no-new-privileges:true"]
   capabilities { drop = ["ALL"] }

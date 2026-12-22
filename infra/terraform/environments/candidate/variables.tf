@@ -84,3 +84,33 @@ variable "secret_directories" {
     worker   = string
   })
 }
+
+# --- Edge budget -------------------------------------------------------------
+# The defaults are DEMO's (environments/demo: caddy_memory, caddy_cpus), so the
+# candidate tests the edge the release will run behind. A benchmark sets another
+# budget for one instance through TF_VAR_edge_cpus and TF_VAR_edge_memory
+# (docs/infrastructure/application-development.md).
+
+variable "edge_memory" {
+  description = "MiB, the edge's memory limit."
+  type        = number
+  default     = 96
+}
+
+variable "edge_cpus" {
+  description = "CPU limit of the edge, as Docker's --cpus value."
+  type        = string
+  default     = "1.0"
+}
+
+variable "tls_cpus" {
+  description = "CPU limit of the TLS front. It stands in for Tailscale Serve, which runs on the DEMO host without a limit, so it gets the edge's budget and is not what a measurement should run into."
+  type        = string
+  default     = "1.0"
+}
+
+variable "tls_memory" {
+  description = "Memory limit in MiB of the TLS front. 48 carries the Playwright flows and about 100 simulated users; a load test with more concurrent connections raises it with TF_VAR_tls_memory, since Tailscale Serve on the DEMO host has no such limit."
+  type        = number
+  default     = 48
+}

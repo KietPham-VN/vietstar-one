@@ -6,10 +6,12 @@ using Vietstar.Database;
 namespace Vietstar.Catalog.Features.PublicRevision;
 
 /// <summary>
-/// A value that changes whenever anything the public website shows may have changed: the number of products, the sum
-/// of their versions (every product command, image changes included, raises its product's version by one) and the
-/// site settings' version. Rows are never deleted, so the value never returns to an earlier one. The web renderer
-/// keys its page cache on it, so a cached page is never older than the last committed catalog change.
+/// A value that changes whenever anything the public website shows may have changed: the number of products that
+/// have ever been published, the sum of their versions (every product command, image changes included, raises its
+/// product's version by one) and the site settings' version. A product that was never published is on no public
+/// page, so work on a draft leaves the value, and the pages cached under it, alone. Rows are never deleted and
+/// <c>published_at</c> is never cleared, so the value never returns to an earlier one. The web renderer keys its
+/// page cache on it, so a cached page is never older than the last committed change to what it shows.
 /// </summary>
 public sealed record GetPublicRevision : IAppQuery<string>
 {
@@ -26,7 +28,7 @@ internal sealed class GetPublicRevisionHandler(DatabaseSession session) : IQuery
             """
             SELECT count(*), COALESCE(sum(version), 0)::bigint,
                    (SELECT COALESCE(max(version), 0) FROM catalog_site_settings)
-            FROM catalog_products
+            FROM catalog_products WHERE published_at IS NOT NULL
             """);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);

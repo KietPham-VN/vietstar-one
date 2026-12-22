@@ -475,7 +475,8 @@ process environment for the run.
 
 ## Resource budget
 
-The configured limits (owner decision of 2026-12-15: 2896 MiB) and the idle
+The configured limits (owner decisions of 2026-12-15, 2896 MiB, and of
+2026-12-22, the edge from 64 to 96 MiB and from 0.25 to 1.0 CPU) and the idle
 usage measured on the verification instance after a restart, 2026-12-15:
 
 | Container | Limit (MiB) | Idle |
@@ -486,13 +487,21 @@ usage measured on the verification instance after a restart, 2026-12-15:
 | web | 256 | 24 MiB |
 | worker | 192 | 33 MiB |
 | garage | 192 | 20 MiB |
-| caddy | 64 | 13 MiB |
+| caddy | 96 | 13 MiB |
 | pod (pause) | 16 | <1 MiB |
-| **total** | **2896** | **~625 MiB** |
+| **total** | **2928** | **~625 MiB** |
 
 During a blue-green deploy and the standby's retention a second server and
-renderer run: up to 1280 MiB more in limits
+renderer run: up to 1280 MiB more in limits, 4208 MiB in all
 ([Blue-green deployment](blue-green.md#resources)).
+
+The edge's budget is `caddy_cpus` and `caddy_memory` in
+`infra/terraform/environments/demo/variables.tf`. Their defaults are the
+laptop's; a host with two cores sets `"caddy_cpus": "0.5"` in the instance's
+`settings.tfvars.json`
+([capacity report](../audits/application-capacity-report.md)). A changed
+budget takes effect when the owner applies it, which recreates the edge
+container (a few seconds without the site).
 
 Keycloak's JVM takes most of the idle memory; its limit is the one tested
 for the candidate. The server's limit leaves room for its two concurrent

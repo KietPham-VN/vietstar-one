@@ -17,7 +17,7 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220055635_CatalogLeads";
+    public override string LastMigrationId => "20261222015934_OperationsActiveOrderIndexes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2299,6 +2299,9 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasDatabaseName("operations_order_lines_order_line_key");
 
+                b.HasIndex(new[] { "BranchId", "OrderId" }, "operations_order_lines_unserved")
+                    .HasFilter("(status <> 'served'::text)");
+
                 b.ToTable("operations_order_lines", t =>
                     {
                         t.HasCheckConstraint("operations_order_lines_amount_check", "unit_price >= 0 AND amount = unit_price * quantity");
@@ -2385,6 +2388,9 @@ partial class SchemaDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BranchId", "BusinessDate", "Ticket")
                     .IsUnique()
                     .HasDatabaseName("operations_orders_branch_ticket_key");
+
+                b.HasIndex(new[] { "BranchId", "Number" }, "operations_orders_unpaid")
+                    .HasFilter("(payment_status = 'unpaid'::text)");
 
                 b.ToTable("operations_orders", t =>
                     {

@@ -211,6 +211,8 @@ module "caddy" {
   host_port      = var.http_port
   preview_port   = var.preview_port
   live_directory = var.live_directory
+  memory         = var.caddy_memory
+  cpus           = var.caddy_cpus
   ipv4_address   = local.address.caddy
   aliases        = ["server"]
   caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.candidate.tftpl", {

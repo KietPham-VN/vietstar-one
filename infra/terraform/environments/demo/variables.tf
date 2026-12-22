@@ -177,6 +177,23 @@ variable "web_memory" {
   default = 256
 }
 
+# The edge's budget is the laptop's (owner decision of 2026-12-22, measured in
+# docs/audits/application-performance-phase-2-results.md): at 0.25 CPU the edge
+# was the first limit of every request. A host with two cores sets
+# caddy_cpus = "0.5" in its settings file, so the server and PostgreSQL keep
+# their share (docs/audits/application-capacity-report.md).
+variable "caddy_memory" {
+  description = "MiB. The edge peaked at 58 MiB of 64 under load."
+  type        = number
+  default     = 96
+}
+
+variable "caddy_cpus" {
+  description = "CPU limit of the edge, as Docker's --cpus value."
+  type        = string
+  default     = "1.0"
+}
+
 variable "postgres_image" {
   description = "Set by task demo:postgres-rollback only: the previous PostgreSQL image, to return to its data volume after an upgrade. Null uses the pin in infra/config/images.json."
   type        = string

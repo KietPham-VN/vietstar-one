@@ -2,17 +2,23 @@
 // production configuration writes dist/web/browser-stats.json):
 // - the initial JavaScript (main plus its static imports) must stay within
 //   INITIAL_JS_GZIP_BUDGET bytes gzipped (level 9);
+// - all the JavaScript of the public website together (the initial chunks, every site route and their static
+//   imports) within PUBLIC_JS_GZIP_BUDGET, and the stylesheets within STYLES_GZIP_BUDGET: a dependency that slips
+//   into a lazy chunk or the stylesheet does not show in the initial figure;
 // - the JavaScript a public page loads (the initial chunks plus each site route
 //   and their static imports) must not contain NG-ZORRO (its table, form and
 //   dropdown included) nor any staff feature code;
 // - no JavaScript file at all may contain the development call log
 //   (src/app/core/api/rpc-debug.ts, loaded behind ngDevMode).
 // Never raise the budget to make a change pass: report and shrink instead.
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const INITIAL_JS_GZIP_BUDGET = 212_000
+// Measured 232,240 and 34,611 bytes on 2026-12-22 (docs/audits/application-performance-phase-2-results.md).
+const PUBLIC_JS_GZIP_BUDGET = 240_000
+const STYLES_GZIP_BUDGET = 36_000
 
 interface Output {
   entryPoint?: string
@@ -49,6 +55,9 @@ const publicFiles = closure([...initial, ...siteRoutes])
 const gzipped = (file: string) => gzipSync(readFileSync(join(browser, file)), { level: 9 }).length
 const initialBytes = [...initial].reduce((sum, file) => sum + gzipped(file), 0)
 const publicBytes = [...publicFiles].reduce((sum, file) => sum + gzipped(file), 0)
+const styleBytes = readdirSync(browser)
+  .filter((file) => file.endsWith('.css'))
+  .reduce((sum, file) => sum + gzipped(file), 0)
 
 const FORBIDDEN = [
   /node_modules\/(.*\/)?(ng-zorro-antd|@ant-design)\//,
@@ -75,8 +84,18 @@ for (const [file, output] of outputs) {
 }
 
 console.log(`Initial JS (${initial.size} files): ${initialBytes} B gzip; budget ${INITIAL_JS_GZIP_BUDGET} B`)
-console.log(`Public page JS (${publicFiles.size} files, all site routes): ${publicBytes} B gzip`)
+console.log(`Public page JS (${publicFiles.size} files, all site routes): ${publicBytes} B gzip; budget ${PUBLIC_JS_GZIP_BUDGET} B`)
+console.log(`Stylesheets: ${styleBytes} B gzip; budget ${STYLES_GZIP_BUDGET} B`)
 let failed = false
+for (const [name, bytes, budget] of [
+  ['public page JS', publicBytes, PUBLIC_JS_GZIP_BUDGET],
+  ['the stylesheets', styleBytes, STYLES_GZIP_BUDGET],
+] as const) {
+  if (bytes > budget) {
+    console.error(`FAIL ${name} exceed the budget by ${bytes - budget} B`)
+    failed = true
+  }
+}
 if (initialBytes > INITIAL_JS_GZIP_BUDGET) {
   console.error(`FAIL initial JS exceeds the budget by ${initialBytes - INITIAL_JS_GZIP_BUDGET} B`)
   failed = true
