@@ -93,21 +93,35 @@ EXECUTE board_or(:first);
 \o
 EXPLAIN (ANALYZE, BUFFERS) EXECUTE board_or(:first);
 
+-- The same burst is timed before and after the indexes exist; each step reports its own duration.
+CREATE PROCEDURE pg_temp.write_burst(staff uuid, variant uuid, branches integer) LANGUAGE plpgsql AS $burst$
+DECLARE
+  started timestamptz := clock_timestamp();
+BEGIN
+  INSERT INTO operations_orders (id, branch_id, number, business_date, ticket, service_mode, payment_status, total, shift_id, created_by, created_at, updated_at, version)
+  SELECT gen_random_uuid(), s.branch_id, 10000000 + g, current_date + 1, g, 'takeaway', 'unpaid', 29000, s.id, staff, now(), now(), 1
+  FROM operations_shifts s CROSS JOIN generate_series(1, 20000 / branches) g;
+  RAISE NOTICE 'orders inserted: % ms', round(extract(epoch FROM clock_timestamp() - started) * 1000);
+  started := clock_timestamp();
+  INSERT INTO operations_order_lines (id, order_id, branch_id, line_no, variant_id, item_name, variant_name, unit_price, quantity, amount, status, created_at, created_by, version)
+  SELECT gen_random_uuid(), o.id, o.branch_id, n, variant, 'Cà phê sữa đá', 'M', 29000, 1, 29000, 'created', now(), staff, 1
+  FROM operations_orders o CROSS JOIN generate_series(1, 2) n WHERE o.number > 10000000;
+  RAISE NOTICE 'lines inserted: % ms', round(extract(epoch FROM clock_timestamp() - started) * 1000);
+  started := clock_timestamp();
+  UPDATE operations_order_lines l SET status = 'served', served_at = now(), served_by = staff, served_business_date = current_date
+  FROM operations_orders o WHERE o.id = l.order_id AND o.number > 10000000;
+  RAISE NOTICE 'lines served: % ms', round(extract(epoch FROM clock_timestamp() - started) * 1000);
+  started := clock_timestamp();
+  UPDATE operations_orders SET payment_status = 'paid' WHERE number > 10000000;
+  RAISE NOTICE 'orders paid: % ms', round(extract(epoch FROM clock_timestamp() - started) * 1000);
+END
+$burst$;
+
 \echo '== without the partial indexes: a burst of writes (20,000 orders taken, served and paid)'
-\timing on
 BEGIN;
 SET LOCAL session_replication_role = replica;
-INSERT INTO operations_orders (id, branch_id, number, business_date, ticket, service_mode, payment_status, total, shift_id, created_by, created_at, updated_at, version)
-SELECT gen_random_uuid(), s.branch_id, 10000000 + g, current_date + 1, g, 'takeaway', 'unpaid', 29000, s.id, :staff, now(), now(), 1
-FROM operations_shifts s CROSS JOIN generate_series(1, 20000 / :branches) g;
-INSERT INTO operations_order_lines (id, order_id, branch_id, line_no, variant_id, item_name, variant_name, unit_price, quantity, amount, status, created_at, created_by, version)
-SELECT gen_random_uuid(), o.id, o.branch_id, n, :variant, 'Cà phê sữa đá', 'M', 29000, 1, 29000, 'created', now(), :staff, 1
-FROM operations_orders o CROSS JOIN generate_series(1, 2) n WHERE o.number > 10000000;
-UPDATE operations_order_lines l SET status = 'served', served_at = now(), served_by = :staff, served_business_date = current_date
-FROM operations_orders o WHERE o.id = l.order_id AND o.number > 10000000;
-UPDATE operations_orders SET payment_status = 'paid' WHERE number > 10000000;
+CALL pg_temp.write_burst(:staff, :variant, :branches);
 ROLLBACK;
-\timing off
 
 \echo '== building the two partial indexes'
 \timing on
@@ -120,20 +134,10 @@ FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid
 WHERE c.relname IN ('operations_orders_unpaid', 'operations_order_lines_unserved') ORDER BY 1;
 
 \echo '== with the partial indexes: the same burst of writes'
-\timing on
 BEGIN;
 SET LOCAL session_replication_role = replica;
-INSERT INTO operations_orders (id, branch_id, number, business_date, ticket, service_mode, payment_status, total, shift_id, created_by, created_at, updated_at, version)
-SELECT gen_random_uuid(), s.branch_id, 10000000 + g, current_date + 1, g, 'takeaway', 'unpaid', 29000, s.id, :staff, now(), now(), 1
-FROM operations_shifts s CROSS JOIN generate_series(1, 20000 / :branches) g;
-INSERT INTO operations_order_lines (id, order_id, branch_id, line_no, variant_id, item_name, variant_name, unit_price, quantity, amount, status, created_at, created_by, version)
-SELECT gen_random_uuid(), o.id, o.branch_id, n, :variant, 'Cà phê sữa đá', 'M', 29000, 1, 29000, 'created', now(), :staff, 1
-FROM operations_orders o CROSS JOIN generate_series(1, 2) n WHERE o.number > 10000000;
-UPDATE operations_order_lines l SET status = 'served', served_at = now(), served_by = :staff, served_business_date = current_date
-FROM operations_orders o WHERE o.id = l.order_id AND o.number > 10000000;
-UPDATE operations_orders SET payment_status = 'paid' WHERE number > 10000000;
+CALL pg_temp.write_burst(:staff, :variant, :branches);
 ROLLBACK;
-\timing off
 VACUUM (ANALYZE) operations_orders, operations_order_lines;
 
 \o /dev/null
