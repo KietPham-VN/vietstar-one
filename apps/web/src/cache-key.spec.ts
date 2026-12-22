@@ -15,6 +15,17 @@ describe('cacheKey', () => {
     expect(cacheKey('h', '/%70roducts')).toBe('h /%70roducts')
   })
 
+  it('keeps the whole query of every spelling the router reads as the product list', () => {
+    const serializer = new DefaultUrlSerializer()
+    for (const path of ['//products', '///products', '/products//', '/(products)', '/(primary:products)', '/%70roducts', '/products;x=1']) {
+      // The premise: the router finds the one segment "products" in this spelling, so the list page renders.
+      const segments = serializer.parse(path).root.children['primary']?.segments.map((segment) => segment.path)
+      expect(segments, path).toEqual(['products'])
+      expect(cacheKey('h', `${path}?q=coffee`), path).toBe(`h ${path}?q=coffee`)
+      expect(cacheKey('h', `${path}?q=coffee`), path).not.toBe(cacheKey('h', `${path}?q=tea`))
+    }
+  })
+
   it('drops what a page does not read', () => {
     expect(cacheKey('shop.test', '/?utm_source=mail&fbclid=1')).toBe(cacheKey('shop.test', '/'))
     expect(cacheKey('shop.test', '/products/may-pha?ref=x')).toBe(cacheKey('shop.test', '/products/may-pha'))

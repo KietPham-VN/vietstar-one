@@ -18,10 +18,11 @@ function route(path: string): string | undefined {
 }
 
 /**
- * Paths the classifier above cannot be sure of: an encoded or matrix form (`/%70roducts`, `/products;x=1`) reaches the
- * same page in Angular's router as the plain one, and the page then reads the query.
+ * Paths the classifier above cannot be sure of: an encoded or matrix form (`/%70roducts`, `/products;x=1`), a
+ * repeated slash (`//products`) and an outlet group (`/(products)`) reach the same page in Angular's router as the
+ * plain one, and the page then reads the query.
  */
-const UNUSUAL = /[%;]/
+const UNUSUAL = /[%;()]|\/\//
 
 /**
  * One `name` or `name=value` piece of a query, as Angular's router and `URLSearchParams` both read it. The router
