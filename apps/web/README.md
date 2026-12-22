@@ -21,7 +21,7 @@ application never asks for a password.
 | Vitest (Angular unit-test builder, jsdom) | 5.1.2 |
 | Playwright / axe | 1.66.0 / 4.14.1 |
 
-Node 26.15.0 and Bun 1.4.5 come from mise. Bun installs packages (one
+Node 26.15.1 and Bun 1.4.5 come from mise. Bun installs packages (one
 `bun.lock` at the repository root: `apps/web` is a workspace); Node runs the
 Angular CLI, the SSR server and the scripts.
 
