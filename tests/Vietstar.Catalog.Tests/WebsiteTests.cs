@@ -160,12 +160,16 @@ public sealed class WebsiteTests
 
         var empty = await Revision();
         Assert.Equal(empty, await http.GetStringAsync(new Uri(WebsiteEndpoints.RevisionRoute, UriKind.Relative), TestContext.Current.CancellationToken));
+        // A draft is on no public page: creating it and giving it a photograph changes nothing.
         var product = await host.CreateAsync("revision-grinder");
+        product = await host.UploadAsync(product, "");
+        Assert.Equal(empty, await http.GetStringAsync(new Uri(WebsiteEndpoints.RevisionRoute, UriKind.Relative), TestContext.Current.CancellationToken));
+        product = await host.TransitionAsync(product, Transition.Publish);
         await Revision();
         product = await host.UploadAsync(product, "");
         await Revision();
-        product = await host.TransitionAsync(product, Transition.Publish);
-        await Revision();
+        // Once published, always counted: leaving the website raises the product's version and so the value, which
+        // can therefore never return to one an earlier set of published products had.
         await host.TransitionAsync(product, Transition.Archive);
         await Revision();
         await host.SendAsync<SiteContactView>(new UpdateSiteContact(0, new SiteContact { CompanyName = "Vietstar" }), host.Admin);
