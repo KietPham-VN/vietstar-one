@@ -8,9 +8,12 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 export function dayToDate(day: string): Date | null {
   const match = DAY.exec(day)
   if (!match) return null
-  const [year, month, date] = match.slice(1).map(Number)
-  const value = new Date(year ?? 0, (month ?? 1) - 1, date)
-  return value.getMonth() === (month ?? 1) - 1 ? value : null
+  const [year = 0, month = 1, date = 1] = match.slice(1).map(Number)
+  // Not `new Date(year, …)`, which reads the years 0 to 99 as 1900 to 1999.
+  const value = new Date(0)
+  value.setFullYear(year, month - 1, date)
+  value.setHours(0, 0, 0, 0)
+  return value.getMonth() === month - 1 ? value : null
 }
 
 /** The `YYYY-MM-DD` day of a local date; empty without one. */

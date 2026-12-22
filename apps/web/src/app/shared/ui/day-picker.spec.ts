@@ -53,6 +53,8 @@ describe('day conversion', () => {
     expect([date?.getFullYear(), date?.getMonth(), date?.getDate(), date?.getHours()]).toEqual([2026, 1, 28, 0])
     expect(dateToDay(date)).toBe('2026-02-28')
     expect(dateToDay(new Date(2026, 0, 5))).toBe('2026-01-05')
+    expect(dayToDate('0026-12-10')?.getFullYear()).toBe(26)
+    expect(dateToDay(dayToDate('0026-12-10'))).toBe('0026-12-10')
   })
 
   it('has no date for an empty, malformed or impossible day', () => {
