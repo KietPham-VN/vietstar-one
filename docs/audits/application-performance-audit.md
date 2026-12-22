@@ -836,7 +836,10 @@ Fields that do not apply are left out: "Dependencies: none" and "Trade-offs: non
 
 ### PERF-035 Every page loads the whole icon library
 
-- **Status**: found on 2026-12-22 (batch M2); not changed.
+- **Status**: found on 2026-12-22 (batch M2); not changed. Measured again in phase 2 (B14): the chunk holds the
+  icons the application uses, not the whole library, costs about 9 KB with Brotli and 0.6 ms of main thread on
+  the slow phone profile; the rewrite is deferred with that evidence
+  ([phase 2 results](application-performance-phase-2-results.md)).
 - **Category**: frontend. **Priority**: P3. **Evidence**: measured.
 - **Where**: the `@lucide/angular` chunk of the production build (240,317 bytes); 44 components import 52 icons.
 - **Current behaviour**: the package is one flat module, and the build keeps all of it in a chunk that every
