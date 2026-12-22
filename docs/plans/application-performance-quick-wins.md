@@ -2,9 +2,11 @@
 
 Implementation plan for the findings of the
 [application performance audit](../audits/application-performance-audit.md) of 2026-12-21 (`a2946f9`). The owner
-approved it in principle and batches B0 to B9 and the measurements M1 to M3 are implemented on the branch (the
-checklist below, and the [results](../audits/application-performance-results.md)). Nothing has been applied to
-DEMO: that apply, B8's health-check settings included, waits for the owner.
+approved it in principle and batches B0 to B9 are implemented on the branch, with M3 and M2's bundle and
+first-view measurements (the checklist below, and the
+[results](../audits/application-performance-results.md)). Still open: M1's CPU profile and GC measurements, and
+M2's Lighthouse run and load run from a DEMO verify instance. Nothing has been applied to DEMO: that apply, B8's
+health-check settings included, waits for the owner.
 
 ## Scope
 
@@ -315,8 +317,14 @@ reports against it; a batch may start before B0 merges if its numbers are taken 
   `VIETSTAR_CANDIDATE_INSTANCE=bench`; `docs/infrastructure/application-development.md`, Performance baseline),
   production configuration, DEMO's limits. Never DEV, never DEMO. Before recreating or removing
   the stack, check that no other session is using it.
-- **Before and after**: `task perf:baseline` on the base commit and on the branch, on an otherwise idle
-  machine, twice each. A pull request quotes both files' figures for the metrics its batch names.
+- **Before and after**: `task perf:baseline` against the base commit's application and against the branch's,
+  on an otherwise idle machine, twice each. A pull request quotes both files' figures for the metrics its batch
+  names. A base commit older than this plan has neither `-Instance` nor `task perf:baseline`, so neither is
+  run from it. `candidate.ps1 build` builds the images from the tree it is in (`docker/<name>.Dockerfile`, the
+  repository as context): in a second worktree of the branch, put the base revision's application under the
+  branch's tooling (`git restore --source=<base> -- src apps packages contracts docker`, leaving `infra/` and
+  `scripts/`), build, `up` and `seed` the `bench` instance there, and run the branch's harness against it. The
+  milestones in the results compared two commits of the branch, which both had the tooling.
 - **Steady state only**: the harness does not restart a container or record a first request. Each load
   measurement makes `2 × connections` warm-up attempts and then measures, so its figures are no evidence
   about a cold start; time to healthy is measured apart (results, B8).

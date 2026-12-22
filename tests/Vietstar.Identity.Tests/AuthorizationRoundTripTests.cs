@@ -29,7 +29,8 @@ public sealed class AuthorizationRoundTripTests
             // The server's own connection settings, reporting to the statement log.
             var url = Environment.GetEnvironmentVariable("DATABASE_URL")!;
             var options = lockTimeout is { } wait ? new DatabaseOptions { Url = url, LockTimeout = wait } : new DatabaseOptions { Url = url };
-            builder.Services.AddSingleton(log.CreateDataSource(options.ConnectionString()));
+            // Registered by factory, so the provider owns and disposes the data source.
+            builder.Services.AddSingleton(_ => log.CreateDataSource(options.ConnectionString()));
         });
         return (host, log);
     }
