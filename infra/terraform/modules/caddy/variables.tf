@@ -54,3 +54,27 @@ variable "live_directory" {
   type        = string
   default     = null
 }
+
+# The module's defaults are the small budget local development runs with. An
+# environment that serves real traffic sets its own (environments/demo).
+variable "memory" {
+  description = "Memory limit in MiB; swap is allowed up to the same amount again."
+  type        = number
+  default     = 64
+
+  validation {
+    condition     = var.memory >= 32 && floor(var.memory) == var.memory
+    error_message = "memory must be a whole number of MiB, at least 32."
+  }
+}
+
+variable "cpus" {
+  description = "CPU limit as Docker's --cpus value, e.g. \"0.25\" or \"1.0\"."
+  type        = string
+  default     = "0.25"
+
+  validation {
+    condition     = can(tonumber(var.cpus)) && try(tonumber(var.cpus) > 0, false)
+    error_message = "cpus must be a positive number, written as a string."
+  }
+}

@@ -210,8 +210,8 @@ owner/repo`; needs `gh` signed in), as a GitHub issue with the report.
 ## Resources
 
 While two slots run, the instance uses one more server and one more renderer:
-up to +1280 MiB of limits (server 1024, web 256) on top of the 2896 MiB budget
-(4176 MiB), for the deploy and the retention period. Each deploy report records
+up to +1280 MiB of limits (server 1024, web 256) on top of the 2928 MiB budget
+(4208 MiB), for the deploy and the retention period. Each deploy report records
 the use of every container right after the switch. Measured on a local
 rehearsal instance, 2026-12-16, under the rehearsal's load:
 

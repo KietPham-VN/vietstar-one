@@ -15,9 +15,9 @@ resource "docker_container" "this" {
   start       = true
   must_run    = false
   restart     = "unless-stopped"
-  memory      = 64
-  memory_swap = 128
-  cpus        = "0.25"
+  memory      = var.memory
+  memory_swap = var.memory * 2
+  cpus        = var.cpus
   user        = "1000:1000"
   wait        = true
   # Longer than the Caddyfile's grace_period, so requests in flight finish.
