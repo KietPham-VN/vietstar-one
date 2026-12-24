@@ -77,15 +77,7 @@ const ACTOR_KINDS = {
       <vs-query-state [query]="list()" [skeleton]="{ columns: 5, rows: 8 }">
         <ng-template>
           <div class="overflow-hidden rounded-md border border-border bg-surface">
-            <nz-table
-              #table
-              [nzData]="rows()"
-              [nzFrontPagination]="false"
-              [nzShowPagination]="false"
-              [nzNoResult]="empty"
-              [nzScroll]="{ x: '800px' }"
-              nzSize="middle"
-            >
+            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
               <caption class="sr-only">
                 Nhật ký vận hành
               </caption>
