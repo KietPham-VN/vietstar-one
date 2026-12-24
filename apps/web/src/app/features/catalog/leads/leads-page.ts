@@ -20,6 +20,7 @@ import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { ZALO_CHOICES } from './lead-labels'
+import { LEAD_COLUMNS, LeadsLoading } from './leads-loading'
 import { LeadContact, LeadCustomer, LeadDetails, type LeadMark, LeadNote, LeadZalo, sourceLabel } from './lead-row'
 
 const ZALO_LIST = ZALO_CHOICES.map((choice) => choice.code)
@@ -57,6 +58,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
     LeadDetails,
     LeadNote,
     LeadZalo,
+    LeadsLoading,
     ListStatus,
     PageHeader,
     QueryState,
@@ -105,7 +107,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
         <vs-error-alert [error]="failure.error" [overrides]="overrides" />
       </div>
     }
-    <vs-query-state [query]="pages" [skeleton]="{ columns: 7 }">
+    <vs-query-state [query]="pages" [loading]="placeholder" loadingLabel="Đang tải yêu cầu của khách…">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           @if (narrow()) {
@@ -126,18 +128,23 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
               }
             </ul>
           } @else {
-            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
+            <nz-table
+              #table
+              [nzData]="rows()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="empty"
+              nzTableLayout="fixed"
+              nzSize="middle"
+            >
               <caption class="sr-only">
                 Khách để lại số
               </caption>
               <thead>
                 <tr>
-                  <th>Gửi lúc</th>
-                  <th>Khách</th>
-                  <th>Nhu cầu</th>
-                  <th>Zalo</th>
-                  <th>Liên hệ</th>
-                  <th>Thông tin thêm</th>
+                  @for (column of columns; track column.title) {
+                    <th [class]="column.width">{{ column.title }}</th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -148,7 +155,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
                       <div class="text-body-sm text-muted">{{ source(lead.source) }}</div>
                     </td>
                     <td><vs-lead-customer [lead]="lead" /></td>
-                    <td class="max-w-xs min-w-52"><vs-lead-note [lead]="lead" /></td>
+                    <td><vs-lead-note [lead]="lead" /></td>
                     <td><vs-lead-zalo [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>
                     <td><vs-lead-contact [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>
                     <td><vs-lead-details [lead]="lead" [disabled]="busy().has(lead.id)" (erase)="startErase($event)" /></td>
@@ -164,6 +171,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
         </div>
       </ng-template>
     </vs-query-state>
+    <ng-template #placeholder><vs-leads-loading [narrow]="narrow()" /></ng-template>
     <vs-confirm-dialog
       [open]="erasing.isOpen()"
       title="Xóa thông tin khách?"
@@ -201,6 +209,7 @@ export class LeadsPage {
   protected readonly pageSize = signal(25)
   protected readonly zaloChoices = ZALO_CHOICES
   protected readonly reasons = REASONS
+  protected readonly columns = LEAD_COLUMNS
   protected readonly source = sourceLabel
   protected readonly overrides: Partial<Record<Code, string>> = {
     [Code.NotFound]: 'Thông tin này đã bị xóa hoặc đã hết thời hạn lưu.',

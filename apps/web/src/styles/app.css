@@ -166,6 +166,13 @@ a[data-pending] {
   background: var(--surface-subtle);
   animation: vs-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
+/* The placeholders of a page (shared/ui/loading-frame.ts): their space is there at once, the bars only when the answer
+   takes longer than a moment, so a fast one does not flash them. */
+.vs-loading-frame .vs-skeleton {
+  animation:
+    vs-fade-in var(--motion-duration-state) var(--motion-ease-state) 300ms backwards,
+    vs-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 400ms infinite;
+}
 @utility vs-spinner {
   display: inline-block;
   width: 1rem;
@@ -204,6 +211,10 @@ a[data-pending] {
     outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
+}
+.vs-native-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* A native text field and checkbox (the public lead form): no NG-ZORRO on the public pages. */

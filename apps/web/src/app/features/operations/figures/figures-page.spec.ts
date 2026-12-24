@@ -1,5 +1,6 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { LineStatus } from '@vietstar/api-client/operations/orders'
@@ -17,12 +18,15 @@ import {
   gate,
   hasText,
   HELD_WAIT,
+  openHeld,
   preloadApp,
   PRELOAD_TIMEOUT_MS,
   renderApp,
   tableByCaption,
   texts,
   typeDay,
+  waiting,
+  whileHeld,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
@@ -233,6 +237,60 @@ describe('FiguresPage', () => {
     await app.stable()
     expect(figure(app.root, 'drawer')).toBe('222')
     expect(hasText(daySection(app.root), 'Quận 2 (Q2)')).toBe(true)
+  })
+
+  it('waits for the branches and the figures in one report, without a value before the server gives it', async () => {
+    const held = { branches: gate(), figures: gate() }
+    let failing = true
+    const calls: string[] = []
+    const app = await renderApp('/dashboard', (router) => {
+      router.service(AuthService, { getCurrentUser: () => currentUser([P.branchesRead, P.reportsSales]) })
+      router.service(BranchService, {
+        listBranches: async () => {
+          calls.push('branches')
+          await held.branches.promise
+          return { branches: [Q1] }
+        },
+      })
+      router.service(ReportService, {
+        getDailyFigures: async (request) => {
+          calls.push('figures')
+          await held.figures.promise
+          if (failing) throw new ConnectError('internal', Code.Internal)
+          return { figures: { branchId: request.branchId, businessDate: request.businessDate, ...BUSY } }
+        },
+      })
+    })
+    await openHeld(app, '/operations/figures?date=2026-12-20', waiting(app))
+    const branch = fieldByLabel(app.root, 'Chi nhánh') as HTMLSelectElement
+    const day = fieldByLabel(app.root, 'Ngày kinh doanh') as HTMLInputElement
+    expect([branch.disabled, day.disabled, day.value]).toEqual([true, false, '20/12/2026'])
+    const report = app.root.querySelector('vs-loading-frame vs-figure-report')
+    if (!report) throw new Error('no placeholder report')
+    // The labels of the loaded report, no amount, no bar and nothing to press.
+    expect(texts(report, 'dt')).toHaveLength(6)
+    expect(report.querySelectorAll('[data-figure], .bg-primary, button, a, [role="tab"]')).toHaveLength(0)
+    expect(report.textContent.replace('20/12/2026', '')).not.toMatch(/\d/)
+
+    // One wait: the same placeholders stay while the figures follow the branches.
+    held.branches.open()
+    await whileHeld(app, () => {
+      expect(calls).toEqual(['branches', 'figures'])
+      expect([branch.disabled, branch.value]).toEqual([false, 'Q1'])
+    })
+    expect(app.root.contains(report)).toBe(true)
+
+    // A failure is said so, under the same controls, and asks only for the figures again.
+    held.figures.open()
+    const retry = await findBy(app, () => byText(app.root, 'button', 'Thử lại'))
+    expect(fieldByLabel(app.root, 'Chi nhánh')).toBe(branch)
+    failing = false
+    await click(app, retry)
+    await findBy(app, () => {
+      expect(figure(app.root, 'gross-sales')).toBe('58.000')
+    })
+    expect(calls).toEqual(['branches', 'figures', 'figures'])
+    expect(fieldByLabel(app.root, 'Ngày kinh doanh')).toBe(day)
   })
 
   it('does not call a day of zero-priced orders empty', async () => {

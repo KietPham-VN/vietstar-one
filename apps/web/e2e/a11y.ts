@@ -50,9 +50,20 @@ export async function capture(page: Page, name: string) {
   await page.screenshot({ path: join(SCREENSHOT_DIR, `${name}.png`), fullPage: true })
 }
 
+/** The same checks and screenshot for a screen that is still loading, without waiting for it. */
+export async function checkPending(page: Page, name: string) {
+  await expect(page.locator('.vs-skeleton').first()).toHaveCSS('opacity', /^(1|0\.[5-9]\d*)$/)
+  await expectNoViolations(page, name)
+  if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: join(SCREENSHOT_DIR, `${name}.png`), fullPage: true })
+}
+
 /** Fails with a readable list of rule ids and offending selectors. */
 export async function expectAccessible(page: Page, name: string) {
   await settle(page)
+  await expectNoViolations(page, name)
+}
+
+async function expectNoViolations(page: Page, name: string) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
   const violations = results.violations.map((v) => {
     const nodes = v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')

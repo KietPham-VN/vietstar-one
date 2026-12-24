@@ -320,7 +320,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await expect(page.getByLabel('Từ ngày')).toHaveAttribute('placeholder', 'Chọn ngày')
   await page.getByLabel('Từ ngày').fill('01/01/2099')
   await page.getByLabel('Từ ngày').press('Enter')
-  await expect(page.getByText('Chưa có biến động kho')).toBeVisible()
+  await expect(page.getByText('Không có biến động kho phù hợp với bộ lọc')).toBeVisible()
   await page.getByLabel('Từ ngày').fill('')
   await page.getByLabel('Từ ngày').press('Enter')
   await expect(history.getByRole('row').filter({ hasText: 'Pha chế' })).toHaveCount(1)
