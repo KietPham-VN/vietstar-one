@@ -36,6 +36,6 @@ function Remove-OldGeneration([string] $Base, [string[]] $Current) {
 # overlapping `up`, the slower would delete the generation the other just started.
 function Invoke-Exclusively([string] $StateDirectory, [scriptblock] $Script) {
     try { $lock = [IO.FileStream]::new((Join-Path $StateDirectory 'monitoring.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
-    catch [IO.IOException] { throw 'Another monitoring:up or monitoring:remove of this stack is running; repeat this when it has finished.' }
+    catch [IO.IOException] { throw 'Another monitoring command is changing this stack; repeat this one when it has finished.' }
     try { & $Script } finally { $lock.Dispose() }
 }

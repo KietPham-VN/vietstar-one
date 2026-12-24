@@ -118,7 +118,7 @@ try {
 
     Test-Case 'a second up is refused while one runs, and possible again after it, a failed one included' {
         $second = Invoke-Exclusively $directory { try { Invoke-Exclusively $directory { 'ran' } } catch { $_.Exception.Message } }
-        if ($second -notlike 'Another monitoring:up*') { throw "The second one: $second" }
+        if ($second -notlike 'Another monitoring command*') { throw "The second one: $second" }
         try { Invoke-Exclusively $directory { throw 'synthetic failure' } } catch { Assert-Equal 'synthetic failure' $_.Exception.Message 'the failure' }
         Assert-Equal 'ran' (Invoke-Exclusively $directory { 'ran' }) 'the next one'
     }

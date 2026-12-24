@@ -64,10 +64,15 @@ function Write-PrivateJson([string] $File, $Value) {
     Move-Item -LiteralPath $temp -Destination $File -Force
 }
 
-function Initialize-State {
+# Every action that writes in the state directory, the first run's credentials included.
+function Invoke-InState([scriptblock] $Script) {
     Assert-GitIgnoredPath $root $stateDir 'The monitoring state directory {0} must be outside the repository or Git-ignored.'
     New-PrivateDirectory $stateDir -AllowExisting
     Assert-PrivateDirectory $stateDir
+    Invoke-Exclusively $stateDir $Script
+}
+
+function Initialize-State {
     $secrets = Read-Json $secretsFile
     if (-not $secrets['grafanaPassword'] -or -not $secrets['generationKey']) {
         $secrets['grafanaPassword'] ??= New-HexSecret 16
@@ -274,8 +279,8 @@ if ($endpoint -notmatch '^(npipe|unix)://') { throw 'Select a Docker context bac
 $dockerArgs = @('--host', $endpoint)
 
 switch ($Action) {
-    'plan' { Invoke-Terraform }
-    'up' { Initialize-State; Invoke-Exclusively $stateDir { Invoke-Up } }
+    'plan' { Invoke-InState { Invoke-Terraform } }
+    'up' { Invoke-InState { Invoke-Up } }
     'status' {
         Invoke-Docker ps -a --filter "label=io.vietstar-one.instance=$prefix" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | Out-Host
         foreach ($alert in @(Get-Query 'ALERTS{alertstate="firing",alertname!="Watchdog"}' | Where-Object { $_ })) {
@@ -291,8 +296,8 @@ switch ($Action) {
         if (-not $names) { throw "$prefix is not provisioned. Run task monitoring:up." }
         Invoke-Docker $Action @names | Out-Null
     }
-    'configure' { Invoke-Configure }
-    'password' { if ($New) { Update-GrafanaPassword } else { Initialize-State }; (Read-Json $secretsFile)['grafanaPassword'] }
+    'configure' { Invoke-InState { Invoke-Configure } }
+    'password' { Invoke-InState { if ($New) { Update-GrafanaPassword } else { Initialize-State }; (Read-Json $secretsFile)['grafanaPassword'] } }
     'test-alert' { Invoke-TestAlert }
-    'remove' { if (Test-Path -LiteralPath $stateDir) { Invoke-Exclusively $stateDir { Invoke-Remove } } else { Invoke-Remove } }
+    'remove' { Invoke-InState { Invoke-Remove } }
 }
