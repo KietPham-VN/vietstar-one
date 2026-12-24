@@ -207,7 +207,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
       <vs-cash-dialog
         [order]="o"
         [open]="paying()"
-        [outdated]="outdated() && !recoverable()"
+        [outdated]="outdated()"
         (retry)="loaded.refetch()"
         (collected)="paid()"
         (closed)="paymentClosed($event.paid)"
