@@ -7,6 +7,7 @@ import { SiteFooter } from './site-footer'
 import { STAFF_HOME } from '../../core/routing/public-paths'
 import { AuthFlow, signInUrl } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
+import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { SiteContact } from './site-data'
 
@@ -33,7 +34,7 @@ function opensElsewhere(event: MouseEvent): boolean {
 @Component({
   selector: 'vs-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, LucideMenu, LucideX],
+  imports: [RouterLink, RouterLinkActive, PendingLink, LucideMenu, LucideX],
   host: { class: 'block', '(keydown.escape)': 'closeMenu(true)', '(window:pageshow)': 'leaving.set(false)' },
   styles: `
     .site-header {
@@ -130,6 +131,7 @@ function opensElsewhere(event: MouseEvent): boolean {
                 <li>
                   <a
                     [routerLink]="item.to"
+                    vsPendingLink
                     routerLinkActive
                     ariaCurrentWhenActive="page"
                     [routerLinkActiveOptions]="{ exact: item.exact }"
@@ -192,7 +194,7 @@ export class SiteHeader {
 @Component({
   selector: 'vs-site-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, SiteHeader, SiteFooter, SkipLink],
+  imports: [RouterOutlet, SiteHeader, SiteFooter, SkipLink, RouteReveal],
   providers: [SiteContact],
   host: { class: 'vs-storefront flex min-h-svh flex-col bg-background' },
   template: `
@@ -205,7 +207,7 @@ export class SiteHeader {
     <vs-site-header />
     <main id="main" tabindex="-1" class="w-full flex-1 focus:outline-none">
       <div [class]="home() ? '' : 'mx-auto w-full max-w-6xl px-4 py-8'">
-        <router-outlet />
+        <router-outlet vsRouteReveal />
       </div>
     </main>
     <vs-site-footer />
