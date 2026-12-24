@@ -61,6 +61,15 @@ describe('the reference gallery', () => {
     expect(root.querySelectorAll('tbody a[href="/staff-detail/p-01"]')).toHaveLength(2)
   })
 
+  it('searches the brand too, and lists products without a price last in either direction', async () => {
+    const { root, go } = await open('/staff-list?q=sao%20mai')
+    expect(root.querySelector('tbody')?.textContent).toContain('Bộ dụng cụ pha chế')
+    for (const sort of ['price', '-price']) {
+      await go(`/staff-list?sort=${sort}`)
+      expect(root.querySelector('tbody a[href^="/staff-detail/"]')?.closest('tr')?.textContent, sort).toMatch(/\d\.\d{3}/)
+    }
+  })
+
   it('creates nothing from a form with a missing required field', async () => {
     const { root, router } = await open('/staff-form')
     root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click()
