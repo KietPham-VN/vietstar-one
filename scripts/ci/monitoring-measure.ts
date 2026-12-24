@@ -97,7 +97,7 @@ await load(15)
 without.push(await load())
 await script('candidate', 'up', '-Telemetry')
 
-const parts = [...new Set([...idle.keys(), ...busy.keys()])].sort()
+const parts = [...new Set([...idle.keys(), ...busy.keys()])].sort((a, b) => a.localeCompare(b))
 const latency = (name: string, { total: requests, failures, p50Ms, p95Ms, p99Ms }: Load) => `| ${name} | ${requests} | ${failures.length} | ${p50Ms} | ${p95Ms} | ${p99Ms} |`
 const daily = (from: typeof start, to: typeof start, key: 'samples' | 'logBytes' | 'traceBytes') => ((to[key] - from[key]) / (to.at - from.at)) * 86_400_000
 const millions = (value: number) => (value / 1e6).toFixed(1)

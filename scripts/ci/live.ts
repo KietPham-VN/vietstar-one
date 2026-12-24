@@ -5,10 +5,15 @@ export async function command(args: string[], options: { cwd?: string; input?: s
   const child = Bun.spawn(args, {
     cwd: options.cwd,
     env: { ...process.env, MSYS_NO_PATHCONV: '1' },
-    stdin: options.input === undefined ? 'ignore' : new Blob([options.input]),
+    stdin: options.input === undefined ? 'ignore' : 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',
   })
+  if (options.input !== undefined) {
+    const input = child.stdin as Bun.FileSink
+    await input.write(options.input)
+    await input.end()
+  }
   const [out, error] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   if ((await child.exited) !== 0) throw new Error(`${args.slice(0, 3).join(' ')} failed:\n${(out + error).slice(-3000)}`)
   return (options.errors ? out + error : out).replaceAll('\r\n', '\n')

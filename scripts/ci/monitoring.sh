@@ -30,7 +30,7 @@ bun scripts/ci/alert-delivery.ts
 # Every alert has a unit test, and its section in the runbook, whose anchor the messages link to.
 runbook=docs/infrastructure/monitoring.md
 while read -r alert; do
-  grep -q "alertname: $alert[ ,]*$\|alertname: $alert," infra/config/monitoring/prometheus/alerts.test.yml || { echo "alerts.test.yml does not test $alert." >&2; exit 1; }
+  grep -q "alertname: ${alert}\( *$\|,\)" infra/config/monitoring/prometheus/alerts.test.yml || { echo "alerts.test.yml does not test $alert." >&2; exit 1; }
   grep -qx "### $alert" "$runbook" || { echo "$runbook has no section '### $alert'." >&2; exit 1; }
 done < <(sed -n 's/^ *- alert: //p' infra/config/monitoring/prometheus/alerts.yml)
 echo 'monitoring configuration: valid'

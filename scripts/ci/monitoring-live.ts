@@ -20,8 +20,8 @@ const MARK = `zq${Date.now().toString(36)}`
 const PUBLIC_REACHABLE = process.platform === 'win32'
 if (!process.env.VIETSTAR_MONITORING_STATE_DIR) throw new Error('Set VIETSTAR_MONITORING_STATE_DIR to a new directory.')
 
-const monitoring = (args: string[], input?: string) =>
-  command(['pwsh', '-NoProfile', '-File', 'infra/scripts/monitoring.ps1', ...args, '-Watch', WATCHED], { cwd: ROOT, input })
+const monitoring = async (args: string[], input?: string) =>
+  Bun.stripANSI(await command(['pwsh', '-NoProfile', '-File', 'infra/scripts/monitoring.ps1', ...args, '-Watch', WATCHED], { cwd: ROOT, input }))
 
 let password = ''
 async function grafana(path: string, credentials = `admin:${password}`): Promise<Response> {
@@ -51,7 +51,7 @@ const containers = () => docker(['ps', '--no-trunc', '--filter', `label=io.viets
 function mountedFiles(): string {
   const list = (directory: string): string[] => readdirSync(directory).flatMap((name) => (statSync(join(directory, name)).isDirectory() ? list(join(directory, name)) : [join(directory, name)]))
   const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
-  return ['mounted', 'mounted-secrets'].flatMap((name) => list(join(STATE, name))).sort().map((file) => `${file} ${hash(file)}`).join('\n')
+  return ['mounted', 'mounted-secrets'].flatMap((name) => list(join(STATE, name))).sort((a, b) => a.localeCompare(b)).map((file) => `${file} ${hash(file)}`).join('\n')
 }
 
 function expectThat(condition: unknown, message: string): asserts condition {
@@ -70,7 +70,7 @@ const visit = async () =>
 async function data() {
   await check('every metric an alert asks for exists, with the labels it asks for', async () => {
     const rules = await Bun.file(join(ROOT, 'infra/config/monitoring/prometheus/alerts.yml')).text()
-    const names = new Set(rules.match(/\b(?:vietstar|container|node|dotnet|http|probe|alertmanager)_[a-z_]+(?:\{job="[a-z-]+"\})?/g))
+    const names = new Set(rules.match(/\b(?:vietstar|container|node|dotnet|http|probe|alertmanager)_[A-Za-z_]+(?:\{job="[a-z-]+"\})?/g))
     // They exist only after a backup, and only where the public address is reachable.
     const absent = [/^vietstar_backup_last_/, /^http_response_status_code$/, ...(PUBLIC_REACHABLE ? [] : [/^probe_ssl_/])]
     const wanted = [...names].filter((name) => !absent.some((pattern) => pattern.test(name)))
@@ -146,7 +146,8 @@ async function configuration() {
   })
   await check('a plan shows a changed credential and changes no file', async () => {
     const before = mountedFiles()
-    await monitoring(['configure', '-Name', 'heartbeat-url'], 'https://heartbeat.invalid/x\n')
+    const saved = await monitoring(['configure', '-Name', 'heartbeat-url'], 'https://heartbeat.invalid/x\n')
+    expectThat(saved.includes('heartbeat-url saved'), `configure said: ${saved}`)
     expectThat(/Plan: \d+ to add/.test(await monitoring(['plan'])), 'the plan shows no change')
     expectThat(mountedFiles() === before, 'the plan changed a mounted file')
   })
@@ -187,7 +188,7 @@ async function alerting() {
     await Promise.all([
       timed('BackupFailed', 120, () => firing('alertname="BackupFailed"')),
       timed('EndpointDown', 300, () => firing('alertname="EndpointDown",probe="keycloak"')),
-      timed('WorkerDown', 660, () => firing('alertname="WorkerDown"')),
+      timed('WorkerDown', 360, () => firing('alertname="WorkerDown"')),
       timed('the failed heartbeat', 420, async () => (await query('alertmanager_notifications_failed_total{integration="webhook"} > 0')).length > 0),
     ])
     const known = await docker(['exec', `${PREFIX}-alertmanager`, 'amtool', '--alertmanager.url=http://127.0.0.1:9093', 'alert', 'query'])

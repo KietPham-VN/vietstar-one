@@ -53,6 +53,8 @@ credentials are in `monitoring` next to the DEMO state directory (`VIETSTAR_MONI
    that contains this feature. Until then [TelemetryMissing](#telemetrymissing) fires, which is true:
    [silence it](#everyday-use).
 
+6. **Uptime from outside.** When the DEMO has a public address, set the GitHub repository variable `UPTIME_URL` to it.
+
 What works before which step:
 
 | Off until | What |
@@ -63,11 +65,9 @@ What works before which step:
 | the DEMO has an `https` public address | the `public` probe and [CertificateExpiring](#certificateexpiring) |
 | step 6 | the check from GitHub's network |
 
-6. **Uptime from outside.** When the DEMO has a public address, set the GitHub repository variable `UPTIME_URL` to it.
-
-A changed setting takes effect with the next `task monitoring:up`; an empty value removes it ([how](#changing-the-configuration-or-a-credential)). To watch a candidate, add
-`-- -Watch vietstar-candidate` to every command (Grafana is then on port 3301) and start the candidate with
-`pwsh infra/scripts/candidate.ps1 up -Telemetry`.
+A changed setting takes effect with the next `task monitoring:up`; an empty value removes it
+([how](#changing-the-configuration-or-a-credential)). To watch a candidate, add `-- -Watch vietstar-candidate` to every
+command (Grafana is then on port 3301) and start the candidate with `pwsh infra/scripts/candidate.ps1 up -Telemetry`.
 
 ### Memory
 
@@ -110,7 +110,8 @@ Search the logs in Grafana under Explore, Loki:
 ```
 
 A message covers one alert name in one environment: what is firing, what has recovered, since when (Vietnam time) and the
-runbook section. It is repeated every 4 hours until everything in it has recovered, and at once when that set changes. To mute one during planned work:
+runbook section. It is sent again within 5 minutes when that changes, and otherwise every 4 hours until everything in it
+has recovered. To mute an alert during planned work:
 
 ```sh
 docker exec vietstar-one-monitoring-alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 silence add alertname=TelemetryMissing job=~"vietstar-.*" --duration=7d --author=owner --comment="not deployed yet"
@@ -184,7 +185,7 @@ The check itself is not made, so EndpointDown could not fire. It says nothing ab
 
 Account changes, mail and clean-up wait in the outbox. Nothing is lost.
 
-- **critical**, when no worker container is measured while others are, for 3 minutes.
+- **critical**, when no worker container was measured in the last 90 seconds while others were, for 2 minutes.
 - Causes: the worker was stopped, crashed, or is being restarted over and over.
 - Check: the worker's last log lines.
 - Recover: start it again, or roll back when the new release is what fails.

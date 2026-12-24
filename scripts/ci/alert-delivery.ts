@@ -2,6 +2,7 @@
 // Telegram, a mail server and the heartbeat service on a network without internet (the monitoring-live job).
 //   bun scripts/ci/alert-delivery.ts
 import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import images from '../../infra/config/images.json'
 import { check, docker, finish, printed, pwsh, until } from './live'
@@ -142,12 +143,12 @@ async function run(directory: string) {
   })
 }
 
-const directory = mkdtempSync(join(process.env.RUNNER_TEMP ?? process.env.TMPDIR ?? '.', 'alert-delivery-'))
+const directory = mkdtempSync(join(tmpdir(), 'alert-delivery-'))
 try {
   await start(directory)
   await run(directory)
 } finally {
-  await docker(['rm', '-f', `${NAME}-receiver`, `${NAME}-alertmanager`]).catch(() => '')
+  await docker(['rm', '-f', '-v', `${NAME}-receiver`, `${NAME}-alertmanager`]).catch(() => '')
   await docker(['network', 'rm', NAME]).catch(() => '')
   rmSync(directory, { recursive: true, force: true })
 }
