@@ -14,6 +14,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 10_000 },
   forbidOnly: !!process.env.CI,
+  fullyParallel: true,
   workers: process.env.CI ? 2 : 1,
   reporter: 'list',
   use: {
