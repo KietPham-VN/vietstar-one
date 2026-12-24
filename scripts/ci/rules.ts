@@ -72,6 +72,7 @@ export type Category =
   | 'candidate'
   | 'identity-realm'
   | 'monitoring'
+  | 'runbook'
   | 'operator-scripts'
   | 'infrastructure'
   | 'container'
@@ -115,10 +116,16 @@ export const RULES: Rule[] = [
     why: 'other workflows (release) are linted, audited (zizmor, CodeQL) and size-checked; they do not run in CI',
   },
   {
+    category: 'runbook',
+    patterns: ['docs/infrastructure/monitoring.md'],
+    jobs: ['docs', 'infrastructure'],
+    why: 'test:monitoring (infrastructure) requires a runbook section for every alert',
+  },
+  {
     category: 'docs',
     patterns: ['docs/**', '**/*.md', 'LICENSE'],
     jobs: ['docs'],
-    why: 'Markdown is read by people only: no build, test or fitness check reads it',
+    why: 'other Markdown is read by people only: no build, test or fitness check reads it',
   },
   {
     category: 'database',

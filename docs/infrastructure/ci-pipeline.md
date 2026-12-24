@@ -52,7 +52,8 @@ Deleted files are classified by their old path.
 |---|---|---|
 | ci | `.github/workflows/ci.yml` and the workflows it calls (`codeql.yml` included), `scripts/ci/**` | all |
 | workflows | other `.github/workflows/**` (release), `.github/zizmor.yml`, `.github/codeql/**` | workflows, architecture, codeql, sonar |
-| docs | `docs/**`, any `*.md` | docs |
+| runbook | `docs/infrastructure/monitoring.md`, of which `test:monitoring` requires a section for every alert | docs, infrastructure |
+| docs | other `docs/**`, any `*.md` | docs |
 | database | `src/Vietstar.Migrations/**` | architecture, dotnet, codeql, images, image-scan, web-e2e, blue-green, infrastructure, sonar |
 | dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, images, image-scan, web-e2e, sonar |
 | keycloak-theme-dependencies | `apps/keycloak-theme/package.json`, `apps/keycloak-theme/bun.lock` | architecture, keycloak-theme, supply-chain, images, image-scan, web-e2e, sonar |

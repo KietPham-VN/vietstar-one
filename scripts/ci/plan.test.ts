@@ -61,6 +61,7 @@ describe('classification', () => {
     ['scripts/fitness/size.ts', 'architecture'],
     ['.dockerignore', 'container'],
     ['LICENSE', 'docs'],
+    ['docs/infrastructure/monitoring.md', 'runbook'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
   })

@@ -119,7 +119,8 @@ describe('an incident', () => {
 
   test('the state is found behind a hundred comments, and others cannot write it', async () => {
     const chatter = Array.from({ length: 150 }, () => ({ body: 'looking', user: { login: 'owner' } }))
-    const github = repository({ title: title([SITE]), body: announce(results(SITE), [], 'run'), comments: chatter })
+    const github = repository({ title: title([SITE]), body: announce(results(SERVER), [], 'run'), comments: chatter })
+    chatter.push({ body: announce(results(SITE), [], 'run'), user: { login: AUTHOR } })
     chatter.push({ body: announce(results(SERVER), [], 'run'), user: { login: 'owner' } })
     expect(await github.run(SITE)).toBe('none')
   })
@@ -152,7 +153,7 @@ describe('when GitHub fails', () => {
   test('a run that could not announce a change is made up for by the next', async () => {
     const github = repository()
     await github.run(SITE)
-    github.failOn = 'comments'
+    github.failOn = 'POST issues/1/comments'
     await expect(github.run(SITE, SERVER)).rejects.toThrow('HTTP 502')
     github.failOn = ''
     expect(await github.run(SITE, SERVER)).toBe('updated')
