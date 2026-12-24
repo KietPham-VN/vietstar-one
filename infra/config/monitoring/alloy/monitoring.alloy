@@ -1,0 +1,397 @@
+// The collector of the monitoring stack (docs/infrastructure/monitoring.md). It receives metrics and traces from the
+// server and the worker, reads the containers' logs, probes the edge, and measures containers and the host.
+// WATCHED is the container prefix of the stack it watches; everything it keeps belongs to that stack.
+
+logging {
+	level  = "warn"
+	format = "logfmt"
+}
+
+prometheus.remote_write "store" {
+	endpoint {
+		url = "http://prometheus:9090/api/v1/write"
+	}
+}
+
+// --- Metrics and traces of the server and the worker ----------------------------------
+
+otelcol.receiver.otlp "apps" {
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		metrics = [otelcol.processor.batch.apps.input]
+		traces  = [otelcol.processor.transform.redact.input]
+	}
+}
+
+// Exception texts can quote values. The span keeps the exception's type; the text is in the log, which is redacted below.
+otelcol.processor.transform "redact" {
+	error_mode = "propagate"
+
+	trace_statements {
+		context    = "spanevent"
+		statements = [
+			`delete_key(attributes, "exception.message")`,
+			`delete_key(attributes, "exception.stacktrace")`,
+		]
+	}
+
+	output {
+		traces = [otelcol.processor.batch.apps.input]
+	}
+}
+
+otelcol.processor.batch "apps" {
+	output {
+		metrics = [otelcol.exporter.prometheus.apps.input]
+		traces  = [otelcol.exporter.otlphttp.tempo.input]
+	}
+}
+
+otelcol.exporter.prometheus "apps" {
+	include_target_info = false
+	include_scope_info  = false
+	include_scope_labels = false
+	forward_to          = [prometheus.remote_write.store.receiver]
+}
+
+otelcol.exporter.otlphttp "tempo" {
+	client {
+		endpoint = "http://tempo:4318"
+
+		tls {
+			insecure = true
+		}
+	}
+}
+
+// --- Logs -------------------------------------------------------------------------------
+
+// PostgreSQL and Garage are left out: a PostgreSQL error quotes the values of the row it refused.
+discovery.docker "watched" {
+	host = "tcp://socket-proxy:2375"
+
+	filter {
+		name   = "label"
+		values = ["io.vietstar-one.instance=" + sys.env("WATCHED")]
+	}
+}
+
+discovery.relabel "logs" {
+	targets = discovery.docker.watched.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_io_vietstar_one_role"]
+		regex         = "server|worker|web|keycloak|caddy"
+		action        = "keep"
+	}
+
+	// A container in two networks is discovered once per network.
+	rule {
+		source_labels = ["__meta_docker_container_label_io_vietstar_one_role"]
+		target_label  = "role"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_io_vietstar_one_slot"]
+		target_label  = "slot"
+	}
+}
+
+loki.source.docker "watched" {
+	host       = "tcp://socket-proxy:2375"
+	targets    = discovery.relabel.logs.output
+	forward_to = [loki.process.redact.receiver]
+}
+
+// The applications do not log credentials or personal data. This is the second line of defence, and the only one for
+// Caddy's access log and Keycloak's events, which name the visitor's address, browser and user name.
+loki.process "redact" {
+	forward_to = [loki.write.store.receiver]
+
+	stage.replace {
+		expression = `://[^:/@\s]+:([^@\s]+)@`
+		replace    = "[redacted]"
+	}
+
+	stage.replace {
+		expression = `(?i)\bbearer\s+([A-Za-z0-9._~+/=-]+)`
+		replace    = "[redacted]"
+	}
+
+	stage.replace {
+		expression = `(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*)`
+		replace    = "[redacted]"
+	}
+
+	stage.replace {
+		expression = `(?i)(?:password|passwd|secret|token|api[_-]?key|vietstar_session)["']?\s*[=:]\s*["']?([^\s"',;&\[]+)`
+		replace    = "[redacted]"
+	}
+
+	// Caddy's access log: whatever follows the path (searches, one-time codes, addresses).
+	stage.replace {
+		expression = `"uri":"[^"?]*\?([^"]+)"`
+		replace    = "[removed]"
+	}
+
+	stage.replace {
+		expression = `([A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,})`
+		replace    = "[email]"
+	}
+
+	stage.replace {
+		expression = `"(?:remote_ip|client_ip)":"([^"]+)"`
+		replace    = "[address]"
+	}
+
+	stage.replace {
+		// Whole JSON strings: a value may hold brackets (an IPv6 address, an in-app browser) and escaped quotes.
+		expression = `"(?:User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded|Tailscale-[A-Za-z-]+)":\[((?:"(?:[^"\\]|\\.)*",?)*)\]`
+		replace    = "\"[removed]\""
+	}
+
+	stage.replace {
+		expression = `(?:ipAddress|username|auth_username|identity_provider_identity)="([^"]*)"`
+		replace    = "[removed]"
+	}
+
+	// .NET (`info: Category[0]`), Caddy (`"level":"info"`) and Keycloak (`INFO  [org.keycloak]`) name the level differently.
+	stage.regex {
+		expression = `(?:^\S+ (?P<dotnet>trce|dbug|info|warn|fail|crit): |"level":"(?P<caddy>[a-z]+)"|^\S+ \S+ (?P<keycloak>TRACE|DEBUG|INFO|WARN|ERROR|FATAL) )`
+	}
+
+	stage.template {
+		source   = "level"
+		template = `{{ $l := or .dotnet .caddy .keycloak "unknown" | ToLower }}{{ if eq $l "fail" "crit" "fatal" "error" }}error{{ else if eq $l "trce" "dbug" "trace" "debug" }}debug{{ else }}{{ $l }}{{ end }}`
+	}
+
+	stage.labels {
+		values = { level = "" }
+	}
+}
+
+loki.write "store" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}
+
+// --- Probes through the edge, as a browser's requests travel ------------------------------
+
+prometheus.exporter.blackbox "edge" {
+	config = `{ modules: { edge: { prober: http, timeout: 10s, http: { headers: { Host: localhost }, follow_redirects: false, preferred_ip_protocol: ip4 } } } }`
+
+	target {
+		name    = "edge"
+		address = "http://" + sys.env("WATCHED") + "-caddy:8080/healthz"
+		module  = "edge"
+	}
+
+	target {
+		name    = "website"
+		address = "http://" + sys.env("WATCHED") + "-caddy:8080/"
+		module  = "edge"
+	}
+
+	target {
+		name    = "server"
+		address = "http://" + sys.env("WATCHED") + "-caddy:8080/api/readyz"
+		module  = "edge"
+	}
+
+	target {
+		name    = "keycloak"
+		address = "http://" + sys.env("WATCHED") + "-caddy:8080/auth/realms/vietstar"
+		module  = "edge"
+	}
+}
+
+discovery.relabel "probes" {
+	targets = prometheus.exporter.blackbox.edge.targets
+
+	rule {
+		source_labels = ["job"]
+		regex         = "integrations/blackbox/(.+)"
+		target_label  = "probe"
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "probe"
+	}
+}
+
+prometheus.scrape "probes" {
+	targets         = discovery.relabel.probes.output
+	scrape_interval = "30s"
+	scrape_timeout  = "15s"
+	forward_to      = [prometheus.remote_write.store.receiver]
+}
+
+// --- Containers and the host ---------------------------------------------------------------
+
+// cAdvisor cannot read Docker's containerd image store (Docker Desktop's default), so its Docker support is left
+// without a socket on purpose: it then measures every control group, and the names come from Docker's own list below.
+prometheus.exporter.cadvisor "containers" {
+	docker_host     = "unix:///nonexistent.sock"
+	docker_only     = false
+	enabled_metrics = ["cpu", "memory"]
+}
+
+prometheus.scrape "containers" {
+	targets         = prometheus.exporter.cadvisor.containers.targets
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.cgroups.receiver]
+}
+
+prometheus.relabel "cgroups" {
+	forward_to = [prometheus.enrich.containers.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "container_(cpu_usage_seconds_total|memory_rss|spec_memory_limit_bytes|start_time_seconds|last_seen)"
+		action        = "keep"
+	}
+
+	// /docker/<id> with cgroupfs, /system.slice/docker-<id>.scope with systemd.
+	rule {
+		source_labels = ["id"]
+		regex         = ".*/(?:docker-)?([0-9a-f]{64})(?:\\.scope)?"
+		target_label  = "container_id"
+	}
+
+	rule {
+		source_labels = ["container_id"]
+		regex         = ".+"
+		action        = "keep"
+	}
+}
+
+discovery.docker "all" {
+	host             = "tcp://socket-proxy:2375"
+	refresh_interval = "30s"
+}
+
+discovery.relabel "containers" {
+	targets = discovery.docker.all.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_io_vietstar_one_instance"]
+		regex         = sys.env("WATCHED") + "|" + sys.env("MONITORING")
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_id"]
+		target_label  = "container_id"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.+)"
+		target_label  = "name"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_io_vietstar_one_role"]
+		target_label  = "role"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_io_vietstar_one_slot"]
+		target_label  = "slot"
+	}
+}
+
+prometheus.enrich "containers" {
+	targets                = discovery.relabel.containers.output
+	target_to_metric_match = { "container_id" = "container_id" }
+	labels_to_copy         = ["name", "role", "slot"]
+	forward_to             = [prometheus.relabel.containers.receiver]
+}
+
+prometheus.relabel "containers" {
+	forward_to = [prometheus.remote_write.store.receiver]
+
+	// Without a role it is another stack's container.
+	rule {
+		source_labels = ["role"]
+		regex         = ".+"
+		action        = "keep"
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "containers"
+	}
+
+	// The id changes with every new container; the name does not.
+	rule {
+		regex  = "id|container_id|image"
+		action = "labeldrop"
+	}
+}
+
+// The host is Docker's virtual machine: its processors, memory and data disk. /host/metrics is a directory on the
+// operator's disk, so its file system is the one that holds the state and the backups; demo.ps1 writes the backup
+// results there.
+prometheus.exporter.unix "host" {
+	set_collectors = ["cpu", "loadavg", "meminfo", "filesystem", "textfile"]
+
+	textfile {
+		directory = "/host/metrics"
+	}
+}
+
+discovery.relabel "host" {
+	targets = prometheus.exporter.unix.host.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "host"
+	}
+}
+
+prometheus.scrape "host" {
+	targets         = discovery.relabel.host.output
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.host.receiver]
+}
+
+prometheus.relabel "host" {
+	forward_to = [prometheus.remote_write.store.receiver]
+
+	// Two file systems matter; the container's other mounts (its configuration, tmpfs) are the same disks again.
+	rule {
+		source_labels = ["__name__", "mountpoint"]
+		regex         = "node_filesystem_.+;(/etc/.+|/tmp|/run.*|/dev.*)"
+		action        = "drop"
+	}
+}
+
+// --- The monitoring stack itself -------------------------------------------------------------
+
+prometheus.scrape "monitoring" {
+	targets = [
+		{ __address__ = "prometheus:9090", job = "monitoring", component = "prometheus" },
+		{ __address__ = "alertmanager:9093", job = "monitoring", component = "alertmanager" },
+		{ __address__ = "loki:3100", job = "monitoring", component = "loki" },
+		{ __address__ = "tempo:3200", job = "monitoring", component = "tempo" },
+		{ __address__ = "grafana:3000", job = "monitoring", component = "grafana" },
+	]
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.monitoring.receiver]
+}
+
+prometheus.relabel "monitoring" {
+	forward_to = [prometheus.remote_write.store.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "up|alertmanager_notifications_(failed_)?total"
+		action        = "keep"
+	}
+}

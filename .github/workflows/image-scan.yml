@@ -1,6 +1,7 @@
 # Grype scan and SPDX bill of materials of the images the images job built for
 # this commit, beside the browser suite instead of before it. Called by ci.yml
-# when the change detection plans the image-scan job (with every images job).
+# when the change detection plans the image-scan job (with every images job). The
+# monitoring stack's upstream images have monitoring-images.yml.
 name: image-scan
 
 on:

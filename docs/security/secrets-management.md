@@ -26,7 +26,7 @@ Doppler project vietstar-one           Windows host (owner account)             
 DEMO verify: local credentials only (never synced)
 ```
 
-- `task secrets:sync -- -Environment dev|demo` downloads one config into
+- `task secrets:sync -- -Environment dev|demo|monitoring` downloads one config into
   memory, checks that the answer names the expected project and config,
   validates it against `infra/config/secrets.json`, and replaces the secrets
   file in one step, keeping the previous one as `<file>.last-known-good`.
@@ -55,7 +55,7 @@ Team-plan features and are not used; no paid feature is enabled.
 |---|---|---|---|
 | Development (`dev`) | `dev` | DEV on the owner's laptop | Owner's personal CLI login |
 | Development (`dev`) | `dev_personal` | Branch config created by Doppler; inherits `dev`; unused | — |
-| Staging (`stg`) | `stg` | DEMO instance `default` over Tailscale | One read-only service token, `demo-default-20261213`, no expiry |
+| Staging (`stg`) | `stg` | DEMO instance `default` over Tailscale, and the monitoring stack that watches it | One read-only service token, `demo-default-20261213`, no expiry |
 | Production (`prd`) | `prd` | Reserved for a future production deployment; empty | none |
 
 There is no CI config and no `demo_verify` config. CI generates throwaway
@@ -77,6 +77,20 @@ Values are never listed. Shapes are enforced by `infra/config/secrets.json`.
 | `KEYCLOAK_PROVISIONER_SECRET` (DEMO) | The `vietstar-provisioner` service account: worker, `vietstar-admin`, the rendered realm | `VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE` (worker, admin); realm import file | 64 hex |
 | `DATA_PROTECTION_KEY` (DEMO) | ASP.NET Core Data Protection key ring encryption (session tickets, OIDC state) | `VIETSTAR_DATA_PROTECTION_KEY_FILE` (server) | 32 bytes, base64 (44 characters) |
 | `SMTP_URL` (DEMO, optional, not set) | Keycloak's mail (rendered into the realm): set-password, verification and reset mail | realm import file | `smtp://user:password@host:port` (STARTTLS) |
+
+The stack that watches the DEMO ([Monitoring](../infrastructure/monitoring.md)) has its names in the same config, read
+with the same token. `task secrets:sync -- -Environment monitoring` writes them, and only them, to
+`<monitoring state>\vietstar-one-monitoring\secrets.json`. They were created without a value on 2026-12-25 for the owner
+to fill; an optional one without a value turns its channel off. None gives access to business data.
+
+| Secret (Doppler name) | Consumers | Delivery | Shape |
+|---|---|---|---|
+| `MONITORING_GRAFANA_PASSWORD` | Grafana's user `admin` | `/run/secrets/admin_password` | ≥ 12 characters, no spaces |
+| `MONITORING_TELEGRAM_BOT_TOKEN` (optional) | Alertmanager | `/run/secrets/telegram_token` | `digits:letters`, from `@BotFather` |
+| `MONITORING_TELEGRAM_CHAT_ID` (optional) | Alertmanager | its configuration file | a number, negative for a group |
+| `MONITORING_SMTP_URL` (optional) | Alertmanager's mail | `/run/secrets/smtp_password`; the rest in its configuration file | `smtp://user:password@host:587` or `smtps://…:465` |
+| `MONITORING_EMAIL_TO`, `MONITORING_EMAIL_FROM` (optional) | Alertmanager's mail | its configuration file | one address each; without `FROM`, the SMTP user |
+| `MONITORING_HEARTBEAT_URL` (optional) | Alertmanager | `/run/secrets/heartbeat_url` | `https://…` |
 
 The realm import file and Keycloak's configuration file are rendered by
 `demo.ps1` into the same owner-only mounted-secrets directories. The realm
@@ -157,11 +171,11 @@ signing keys live in its database and rotate inside Keycloak.
 
 | Task | Effect |
 |---|---|
-| `secrets:doctor [-Environment dev\|demo]` | Read-only checks (section 4) |
-| `secrets:status [-Environment dev\|demo]` | Compares each file with Doppler; names only |
-| `secrets:validate [-Environment dev\|demo]` | Schema and files, offline |
-| `secrets:sync -Environment dev\|demo [-AcceptChanges]` | Doppler to file (section 1) |
-| `secrets:migrate -Environment dev\|demo [-Confirm]` | File to Doppler: uploads only missing names, stops before uploading anything when Doppler holds a different value, verifies by reading back, resumes after a partial failure |
+| `secrets:doctor [-Environment dev\|demo\|monitoring]` | Read-only checks (section 4) |
+| `secrets:status [-Environment dev\|demo\|monitoring]` | Compares each file with Doppler; names only |
+| `secrets:validate [-Environment dev\|demo\|monitoring]` | Schema and files, offline |
+| `secrets:sync -Environment dev\|demo\|monitoring [-AcceptChanges]` | Doppler to file (section 1) |
+| `secrets:migrate -Environment dev\|demo\|monitoring [-Confirm]` | File to Doppler: uploads only missing names, stops before uploading anything when Doppler holds a different value, verifies by reading back, resumes after a partial failure |
 | `secrets:token -Environment demo [-Confirm]` | Creates and stores the stg service token |
 
 Each run names one environment for changes; nothing synchronizes across
@@ -199,6 +213,8 @@ DEV):
   delete the old key.
 - Garage RPC secret and admin token: single node; recreate Garage.
 - SMTP URL: at the provider, then Doppler.
+- Monitoring: Doppler, sync, then `task monitoring:up`; Grafana's password with `task monitoring:password -- -New`
+  instead ([Monitoring](../infrastructure/monitoring.md#changing-the-configuration-or-a-credential)).
 
 The stg service token is revoked in the Doppler dashboard (config `stg`,
 Access). Then run `secrets:token` again.

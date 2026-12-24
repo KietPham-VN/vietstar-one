@@ -1,0 +1,40 @@
+name: uptime
+
+# Asks the public site from outside its own machine and network (scripts/ci/uptime.ts,
+# docs/infrastructure/monitoring.md). Off until the owner sets the repository variable
+# UPTIME_URL. GitHub starts scheduled runs late when it is busy, so the heartbeat of the
+# monitoring stack is the faster signal; this one also covers DNS, TLS and the way in.
+on:
+  schedule:
+    - cron: "4-59/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  uptime:
+    name: Public entry, server and Keycloak
+    if: vars.UPTIME_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # one incident issue: opened, commented on, closed
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        with:
+          version: 2026.12.0
+          install_args: bun
+          cache_save: false
+      - name: Check, and keep the incident issue current
+        env:
+          UPTIME_URL: ${{ vars.UPTIME_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/ci/uptime.ts

@@ -6,9 +6,9 @@
 $secretSchema = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../config/secrets.json') -Raw |
     ConvertFrom-Json -AsHashtable
 
-# The definitions that apply to an environment ('dev' or 'demo').
+# The definitions that apply to an environment ('dev', 'demo' or 'monitoring').
 function Get-SecretDefinitions([string] $Environment) {
-    @($secretSchema.secrets | Where-Object { -not $_['environments'] -or $Environment -in $_.environments })
+    @($secretSchema.secrets | Where-Object { $Environment -in $_.environments })
 }
 
 # Keys are dotted paths into the secrets file ('smtp.url').

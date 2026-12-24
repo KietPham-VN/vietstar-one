@@ -150,6 +150,7 @@ module "backend" {
   s3_bucket             = module.garage.bucket
   s3_region             = module.garage.region
   secret_directories    = { server = var.secret_directories.server, worker = var.secret_directories.worker }
+  otlp_endpoint         = var.otlp_endpoint
 
   depends_on = [module.postgres, module.garage, module.keycloak]
 }

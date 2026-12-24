@@ -1,0 +1,9 @@
+# Everything arrives through Alloy's remote write; Prometheus stores it and evaluates the alert rules.
+global:
+  evaluation_interval: 30s
+rule_files:
+  - /etc/monitoring/alerts.yml
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]

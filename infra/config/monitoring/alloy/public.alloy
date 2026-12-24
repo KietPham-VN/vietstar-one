@@ -1,0 +1,32 @@
+// Loaded only when the watched stack's public address is known: the whole path a user takes, TLS included, which
+// also yields the certificate's expiry. PUBLIC_TLS_INSECURE is true for the test address of a candidate stack only.
+prometheus.exporter.blackbox "public" {
+	config = `{ modules: { public: { prober: http, timeout: 10s, http: { fail_if_not_ssl: true, preferred_ip_protocol: ip4, tls_config: { insecure_skip_verify: ` + sys.env("PUBLIC_TLS_INSECURE") + ` } } } } }`
+
+	target {
+		name    = "public"
+		address = sys.env("PUBLIC_URL") + "/api/readyz"
+		module  = "public"
+	}
+}
+
+discovery.relabel "public" {
+	targets = prometheus.exporter.blackbox.public.targets
+
+	rule {
+		target_label = "probe"
+		replacement  = "public"
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "probe"
+	}
+}
+
+prometheus.scrape "public" {
+	targets         = discovery.relabel.public.output
+	scrape_interval = "60s"
+	scrape_timeout  = "15s"
+	forward_to      = [prometheus.remote_write.store.receiver]
+}

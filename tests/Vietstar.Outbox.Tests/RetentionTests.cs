@@ -66,4 +66,27 @@ public sealed class RetentionTests : OutboxTestBase
         Assert.Equal(Nothing, await OutboxOperations.PurgeAsync(Host.Source, TimeSpan.FromSeconds(86_400), 100, Ct));
         Assert.Equal(1, (await worker.RunOnceAsync(Ct)).Completed);
     }
+
+    [Fact]
+    public async Task backlog_counts_routed_events_only_and_ages_the_oldest()
+    {
+        var id = await Host.CreateAsync();
+        await Host.EnqueueUnsubscribedAsync(id, 1);
+        await Host.SubmitAsync(id, 0, 1, "one");
+        var worker = Host.Worker(new ProjectionConsumer("read-model"));
+        // Without a registry no event has a subscriber.
+        Assert.Equal(new OutboxBacklog(0, 0, 0), await OutboxOperations.BacklogAsync(Host.Source, Ct));
+
+        await worker.RegisterAsync(Ct);
+        await Host.ExecuteAsync("UPDATE outbox_events SET created_at = created_at - INTERVAL '10 minutes'");
+        var waiting = await OutboxOperations.BacklogAsync(Host.Source, Ct);
+        Assert.Equal((1, 0), (waiting.Waiting, waiting.Dead));
+        Assert.InRange(waiting.OldestWaitingSeconds, 600, 660);
+
+        Assert.Equal(1, (await worker.RunOnceAsync(Ct)).Completed);
+        Assert.Equal(new OutboxBacklog(0, 0, 0), await OutboxOperations.BacklogAsync(Host.Source, Ct));
+
+        await Host.ExecuteAsync("UPDATE outbox_events SET state = 'dead', last_failure = 'handler_permanent' WHERE state = 'completed'");
+        Assert.Equal(new OutboxBacklog(0, 0, 1), await OutboxOperations.BacklogAsync(Host.Source, Ct));
+    }
 }

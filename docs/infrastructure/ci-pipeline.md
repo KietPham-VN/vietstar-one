@@ -52,7 +52,8 @@ Deleted files are classified by their old path.
 |---|---|---|
 | ci | `.github/workflows/ci.yml` and the workflows it calls (`codeql.yml` included), `scripts/ci/**` | all |
 | workflows | other `.github/workflows/**` (release), `.github/zizmor.yml`, `.github/codeql/**` | workflows, architecture, codeql, sonar |
-| docs | `docs/**`, any `*.md` | docs |
+| runbook | `docs/infrastructure/monitoring.md`, of which `test:monitoring` requires a section for every alert | docs, infrastructure |
+| docs | other `docs/**`, any `*.md` | docs |
 | database | `src/Vietstar.Migrations/**` | architecture, dotnet, codeql, images, image-scan, web-e2e, blue-green, infrastructure, sonar |
 | dotnet-dependencies | `Directory.Packages.props`, `**/packages.lock.json`, `global.json`, `.config/dotnet-tools.json` | architecture, dotnet, supply-chain, images, image-scan, web-e2e, sonar |
 | keycloak-theme-dependencies | `apps/keycloak-theme/package.json`, `apps/keycloak-theme/bun.lock` | architecture, keycloak-theme, supply-chain, images, image-scan, web-e2e, sonar |
@@ -64,9 +65,10 @@ Deleted files are classified by their old path.
 | dotnet-tests | `tests/**` | architecture, dotnet, codeql, sonar |
 | backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, codeql, images, image-scan, web-e2e, sonar |
 | toolchain | `mise.toml`, `Taskfile.yml`, `infra/tasks/**`, `.gitattributes` | all |
-| test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, images, image-scan, web-e2e |
+| test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, monitoring-images, monitoring-live, images, image-scan, web-e2e |
 | identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, images, image-scan, web-e2e |
 | demo-deployment | `infra/scripts/demo.ps1`, `infra/scripts/demo/**`, `infra/terraform/environments/demo/**`, the rehearsal and its probes in `infra/scripts/tests/` | architecture, infrastructure, windows-scripts, images, image-scan, blue-green, sonar |
+| monitoring | `infra/config/monitoring/**`, `infra/terraform/environments/monitoring/**`, `monitoring.ps1` with its libraries and test | architecture, infrastructure, windows-scripts, images, image-scan, monitoring-live, sonar |
 | candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, images, image-scan, web-e2e, blue-green, sonar |
 | operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts, sonar |
 | infrastructure | other `infra/**` (Caddy) | architecture, infrastructure |
@@ -136,9 +138,11 @@ runs checks outside its own directory:
 | `keycloak-theme` | Theme lint and tests |
 | `images` | `images.yml`: builds the backend, web and Keycloak images of this commit once, in parallel, with the release's build (Buildx reading the release's `gha` layer cache for the web and Keycloak images, never writing it; the backend image is built without a layer cache, as in the release, because the cache cost more than it saved ([audit, F-02](../audits/ci-cd-performance-findings.md)); the Keycloak image builds the theme JAR). Each image is exported to a tar archive, not loaded, and passed on as a one-day workflow artifact; nothing is pushed |
 | `image-scan` | `image-scan.yml`: loads each image and scans it with Grype (fixable high and critical; critical only for Keycloak, as in the release) and writes its SPDX SBOM as an artifact. It runs beside `web-e2e`, not before it |
+| `monitoring-images` | `monitoring-images.yml`: scans the seven upstream images of the monitoring stack, as pinned, with Grype (fixable critical). No build of ours changes them, so a pull request runs it only for a changed pin or pipeline; every push to main and the weekly run scan them again |
+| `monitoring-live` | `monitoring-live.yml`: starts the candidate stack and the [monitoring stack](monitoring.md) beside it, with synthetic credentials and no channel that reaches a person, and checks it running (`scripts/ci/monitoring-live.ts`): the metrics and queries the alerts and the dashboard use, alerts that fire and recover, logs and traces after a visit with synthetic personal data, plans, refused configurations, a stopped collector. Also planned for `src/Vietstar.Hosting/**` and `ClientErrors.cs`. Weekly and manual runs also measure its cost (`monitoring-measure.ts`, job summary) |
 | `web-e2e` | `web-e2e.yml`: loads the images the `images` job built (`candidate.ps1 build -Prebuilt` records them instead of building), starts the candidate stack (server, worker, web, Keycloak, PostgreSQL, Garage, Mailpit, Caddy) with state and synthetic secrets under `$RUNNER_TEMP`, applies the migrations with the release migration command, bootstraps `e2e.admin` with a random password (masked, passed on standard input), and runs Playwright with axe (WCAG 2.1 AA) in the fixed light appearance (`scripts/ci/e2e.sh`). Keycloak requires a password update at first sign-in; `auth.setup.ts` sets the same password. On failure it prints the service logs and keeps screenshots and `error-context.md` only, never traces |
 | `blue-green` | `blue-green.yml`: loads the images the `images` job built, labels a copy as a second release, and runs `infra/scripts/tests/blue-green-rehearsal.ps1` on a disposable DEMO instance under `$RUNNER_TEMP` (`scripts/ci/blue-green.sh`): a deploy that fails validation, one that fails while live and rolls back automatically, a successful deploy, an instant rollback and cleanup, while a load probe and a signed-in session must see no failure ([Blue-green deployment](../deployment/blue-green.md)) |
-| `infrastructure` | Terraform, script tests, proxy chain and blue-green edge, provisioning, backup and restore, drift |
+| `infrastructure` | Terraform, script tests, alert rule tests, monitoring configuration and message delivery to stand-ins (`task test:monitoring`), proxy chain and blue-green edge, provisioning, backup and restore, drift |
 | `windows-scripts` | Script parsing and tests on Windows |
 | `sonar` | `sonar.yml`: SonarQube Cloud analysis with the SonarScanner for .NET (builds the solution; also analyses TypeScript, workflows, Dockerfiles and Terraform), importing the coverage of `dotnet` and `web`; waits for the quality gate, then fails a pull request whose new code is less than 90 % covered, has duplicated lines, a security hotspot to review or an open issue (`scripts/ci/sonar-gate.ts`, [Code quality](code-quality.md#sonarqube-cloud)) |
 | `CI status` | Aggregate verdict |

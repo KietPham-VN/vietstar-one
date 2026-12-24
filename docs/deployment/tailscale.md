@@ -1,5 +1,10 @@
 # Tailscale access
 
+> **Status (2026-12-25):** the laptop is the temporary server of the DEMO, and the owner has turned **Funnel on** for
+> port 443: the DEMO at `https://<device>.<tailnet>.ts.net` is open to the internet, not to the tailnet only. Its server
+> is still this machine, so it is down while the laptop sleeps, restarts or is offline. Grafana, when served, is on port
+> 3300 for the tailnet only ([Monitoring](../infrastructure/monitoring.md#set-it-up)).
+
 The DEMO uses the **existing** Tailscale Windows client on the laptop. Nothing
 is installed in Docker. No subnet route, exit node, SSH or tag is added, and
 the device name, account and other preferences stay as they are. The laptop
@@ -7,7 +12,7 @@ already advertises one subnet route of the owner's; it is left untouched.
 The DEMO behind Serve runs the .NET, Angular and Keycloak stack since the
 [cutover](cutover.md); Serve's mapping to Caddy did not change with it.
 
-## Private HTTPS with Serve (the supported path)
+## Private HTTPS with Serve
 
 ```powershell
 task demo:tailscale:serve
@@ -34,7 +39,8 @@ task demo:tailscale:stop
 - Certificates are published in Certificate Transparency logs, so the device
   and tailnet names become public, but not reachable. This was already the
   case once HTTPS was enabled for the tailnet.
-- Only devices in the tailnet that the access policy allows can connect.
+- Only devices in the tailnet that the access policy allows can connect, unless Funnel is on for the port.
+- While Funnel is on, `serve` refuses the port and `doctor` reports "Funnel disabled" as failed. Both are expected.
 
 ### What Serve sends to the DEMO
 
@@ -72,7 +78,7 @@ a tagged device has no user identity, and its node key does not expire.
 Decide this deliberately. The Terraform root does not manage the policy file,
 because `tailscale_acl` would replace all of it.
 
-## Funnel (public internet): prepared, disabled
+## Funnel (public internet)
 
 ```powershell
 task demo:tailscale:funnel
@@ -87,9 +93,10 @@ task demo:tailscale:funnel -- -Off
 ```
 
 The first form refuses and lists the preconditions. The second enables Funnel
-and the third disables it. Funnel was **not** enabled in Phase 05.3.
+and the third disables it. Funnel was off until the owner enabled it for the DEMO (seen on 2026-12-25). After turning it
+off, `task demo:tailscale:serve` restores private access.
 
-Before anyone enables it:
+What enabling it asks for, and is worth checking while it is on:
 
 - The owner approves public exposure in writing.
 - The tailnet policy grants the `funnel` node attribute.

@@ -197,6 +197,18 @@ jobs:
     # Grype and SPDX for those images, beside the browser suite (reusable workflow).
     uses: ./.github/workflows/image-scan.yml
 
+  monitoring-images:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'monitoring-images')
+    # Grype for the monitoring stack's upstream images, as pinned (reusable workflow).
+    uses: ./.github/workflows/monitoring-images.yml
+
+  monitoring-live:
+    needs: [changes, images]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'monitoring-live')
+    # The monitoring stack against a candidate stack of this commit's images (reusable workflow).
+    uses: ./.github/workflows/monitoring-live.yml
+
   web-e2e:
     needs: [changes, images]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'web-e2e')
@@ -239,10 +251,10 @@ jobs:
         run: |
           terraform providers lock -platform=windows_amd64 -platform=linux_amd64
           git diff --exit-code -- .terraform.lock.hcl
-      - name: Validate the DEMO, candidate, tailnet and Cloudflare Tunnel roots (never applied in CI)
+      - name: Validate the DEMO, candidate, monitoring, tailnet and Cloudflare Tunnel roots (never applied in CI)
         shell: bash
         run: |
-          for root in demo candidate tailnet cloudflare-tunnel; do
+          for root in demo candidate monitoring tailnet cloudflare-tunnel; do
             dir="infra/terraform/environments/$root"
             terraform -chdir="$dir" init -input=false -backend=false -lockfile=readonly
             terraform -chdir="$dir" validate
@@ -251,6 +263,8 @@ jobs:
           done
       - name: Parse every operator script; test owner-only files and backup encryption
         run: task test:scripts
+      - name: Test the alert rules and the monitoring configuration
+        run: task test:monitoring
       - name: Test the DEMO proxy chain and the candidate edge routing
         run: task test:proxy
       - name: Plan a throwaway DEMO instance through the operator script (never applied)
@@ -328,7 +342,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, monitoring-images, monitoring-live, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

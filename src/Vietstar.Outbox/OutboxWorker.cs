@@ -40,6 +40,9 @@ public sealed partial class OutboxWorker
     /// <summary>How long a worker with a mismatched registry waits before checking again.</summary>
     private static readonly TimeSpan RegistryRetry = TimeSpan.FromSeconds(30);
 
+    /// <summary>One activity per delivery to one consumer: the parent of its SQL and of its calls to Keycloak.</summary>
+    private static readonly ActivitySource Deliveries = new("Vietstar.Outbox");
+
     private readonly NpgsqlDataSource _source;
     private readonly IOutboxConsumer[] _consumers;
     private readonly Routes _routes;
@@ -237,6 +240,9 @@ public sealed partial class OutboxWorker
         var identity = _routes.Consumers[index];
         string code;
         string? sqlState = null;
+        using var activity = Deliveries.StartActivity("outbox deliver");
+        activity?.SetTag("vietstar.outbox.consumer", identity);
+        activity?.SetTag("vietstar.outbox.event_type", claim.Event.EventType);
         try
         {
             return await DeliverAsync(_consumers[index], identity, claim, leaseDeadline).ConfigureAwait(false) ? null : LeaseLostCode;
@@ -256,6 +262,7 @@ public sealed partial class OutboxWorker
             code = "handler_retryable";
         }
 #pragma warning restore CA1031
+        activity?.SetStatus(ActivityStatusCode.Error, code);
         LogDeliveryFailed(identity, code, sqlState);
         return code;
     }

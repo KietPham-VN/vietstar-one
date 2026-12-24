@@ -113,6 +113,7 @@ Keycloak owns credentials and sign-in. The ASP.NET Core server is its confidenti
 Create the first administrator with `task iam:bootstrap-admin -- --username <name> --email <address>` (on the candidate stack: `task candidate:bootstrap-admin`). Run `task test:security` to verify authentication and authorization against isolated databases and a disposable Keycloak.
 
 - [Identity administration](docs/infrastructure/identity-administration.md)
+- [Monitoring, logging and alerting](docs/infrastructure/monitoring.md)
 - [ADR 0003 — Identity and access management](docs/adr/0003-identity-and-access-management.md)
 - [ADR 0009 — Keycloak as the identity provider behind a BFF](docs/adr/0009-keycloak-identity-provider-bff.md)
 - [Identity threat model](docs/security/identity-threat-model.md)

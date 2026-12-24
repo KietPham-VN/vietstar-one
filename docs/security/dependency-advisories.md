@@ -11,6 +11,7 @@ review date.
 | NuGet packages, direct and transitive | NuGet audit in every restore (`Directory.Build.props`: `NuGetAudit`, mode `all`, level `low`, warnings as errors), and `task verify:deps` (`bun scripts/ci/nuget-audit.ts`, `dotnet list package --vulnerable --include-transitive`) | Any advisory |
 | Backend and web images | Grype in the `image-scan` CI job and in the release workflow | Fixable high or critical |
 | Keycloak image | Grype in the `image-scan` CI job and in the release workflow | Fixable critical (exception below) |
+| Monitoring images (upstream) | Grype in the `monitoring-images` CI job: changed pins, every push to main, weekly | Fixable critical |
 
 Packages are pinned centrally (`Directory.Packages.props`) and restored in
 locked mode from the committed `packages.lock.json` files; Bun installs from

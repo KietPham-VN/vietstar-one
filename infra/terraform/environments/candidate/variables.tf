@@ -114,3 +114,9 @@ variable "tls_memory" {
   type        = number
   default     = 48
 }
+
+variable "otlp_endpoint" {
+  description = "The monitoring collector as the containers reach it (http://telemetry:4318), or null to export no telemetry."
+  type        = string
+  default     = null
+}

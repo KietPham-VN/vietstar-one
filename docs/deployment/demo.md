@@ -371,10 +371,11 @@ tests its routes and private Keycloak paths. The server side is
 
 Who can claim which address:
 
-- **Remote attacker** (a tailnet device; the internet only if Funnel were
-  enabled, which it is not): reaches Caddy only through Serve, which
-  overwrites the header. It cannot claim another address, and both the
-  address and the account limits apply.
+- **Remote attacker** (a tailnet device, and anyone on the internet while
+  [Funnel](tailscale.md#funnel-public-internet) is on, as it is since the
+  owner enabled it): reaches Caddy only through Tailscale. Serve overwrites
+  the header; that was tested for tailnet devices, not yet through Funnel. A tailnet device cannot claim another address, and
+  both the address and the account limits apply.
 - **Local process on this machine**, under any Windows account: it can call
   the loopback port directly and claim any address, so it can avoid the
   per-address limits. The per-account limits do not depend on the address
@@ -384,7 +385,7 @@ Who can claim which address:
   environments, volumes, Terraform state and the server itself. Nothing here
   protects against them.
 
-Funnel and the Cloudflare Tunnel stay disabled. A tunnel would reach Caddy
+The Cloudflare Tunnel stays disabled. A tunnel would reach Caddy
 from its own container, not from the gateway, so Caddy would ignore its
 `X-Forwarded-For`; enabling one needs this trust configuration reviewed
 first.
