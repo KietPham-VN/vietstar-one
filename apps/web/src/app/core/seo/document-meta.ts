@@ -1,4 +1,4 @@
-import { DOCUMENT, inject, Injectable, InjectionToken } from '@angular/core'
+import { DOCUMENT, inject, Injectable, InjectionToken, signal } from '@angular/core'
 import { compareCodeUnits } from '../format/text'
 
 /**
@@ -88,16 +88,24 @@ export function headTags(page: PageMeta, origin: string): HeadTag[] {
 export class DocumentMeta {
   private readonly document = inject(DOCUMENT)
   private readonly origin = inject(PUBLIC_ORIGIN)
+  private readonly written = signal({ text: '' })
+  /** The title last written. Each write is a new object: two pages may share a title. */
+  readonly title = this.written.asReadonly()
 
   apply(page: PageMeta): void {
-    this.document.title = page.title
+    this.write(page.title)
     this.replace(headTags(page, this.origin))
   }
 
   /** A page that must not be indexed and has no preview (sign-in, staff, not found). */
   noindex(title: string): void {
-    this.document.title = title
+    this.write(title)
     this.replace([{ tag: 'meta', attributes: { name: 'robots', content: 'noindex' } }])
+  }
+
+  private write(title: string): void {
+    this.document.title = title
+    this.written.set({ text: title })
   }
 
   private replace(tags: HeadTag[]): void {

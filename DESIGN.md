@@ -44,6 +44,10 @@ React implementation this contract was first written for is in history at
 - Motion: 100 ms `ease-out` for state changes, 180 ms
   `cubic-bezier(0.2, 0, 0, 1)` for surfaces entering. Nothing bounces, loops
   or animates for decoration; `prefers-reduced-motion` disables motion.
+- **Moving between pages** (`shared/ui/route-feedback.ts`): a line at the top of the window and a dotted mark on the
+  destination's link show at once that a page is opening; the current page stays marked until the new one is there.
+  Only the new content fades in, inside its frame. Never a view transition, a full-page crossfade or a wait for an
+  animation, and nothing for the first page, a filter, a jump on the page or input at the POS.
 - No landing-page heroes, oversized type or generic dashboard filler inside
   the application.
 

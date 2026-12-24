@@ -65,6 +65,45 @@
   }
 }
 
+/* Moving between pages (shared/ui/route-feedback.ts). Nothing here takes a click or delays the page. */
+@keyframes vs-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A page is being opened: over the frame, on dark and light bars alike. */
+.vs-route-line {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 4px;
+  border-bottom: 1px solid var(--on-primary);
+  background: var(--primary);
+  pointer-events: none;
+}
+
+/* The destination: a dotted line, unlike the filled or underlined current page. */
+a[data-pending] {
+  position: relative;
+  &::after {
+    position: absolute;
+    inset: auto 0.5rem 0.125rem;
+    border-bottom: 2px dotted currentColor;
+    content: '';
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vs-route-line,
+  a[data-pending]::after {
+    animation: vs-fade-in var(--motion-duration-state) var(--motion-ease-state);
+  }
+  .vs-route-reveal {
+    animation: vs-fade-in var(--motion-duration-surface) var(--motion-ease-mechanical);
+  }
+}
+
 /* A link or button styled as a button, outside NG-ZORRO's nz-button (router links on the public website). */
 @utility vs-button {
   display: inline-flex;
