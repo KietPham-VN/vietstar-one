@@ -152,7 +152,9 @@ export class LeadZalo {
     } @else {
       {{ lead().contactedAt ? 'Đã liên hệ' : 'Chưa liên hệ' }}
     }
-    @if (lead().contactedAt) {
+    @if (disabled()) {
+      <div class="text-body-sm text-muted">Đang lưu…</div>
+    } @else if (lead().contactedAt) {
       <div class="text-body-sm text-muted"><vs-date-time [value]="lead().contactedAt" /></div>
     }
   `,

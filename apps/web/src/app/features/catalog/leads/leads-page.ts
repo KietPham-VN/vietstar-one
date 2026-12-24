@@ -7,11 +7,9 @@ import { Router } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import { ContactedFilter, type Lead, LeadErasureReason, LeadService, ZaloStatus } from '@vietstar/api-client/catalog/leads'
 import { NzMessageService } from 'ng-zorro-antd/message'
-import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { map } from 'rxjs'
 import { injectCursorPages, injectMutation } from '../../../core/query/query'
-import { QueryClient } from '../../../core/query/query-client'
 import { definedOnly, optionalEnum } from '../../../core/routing/search-params'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
@@ -49,7 +47,6 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
   imports: [
     NgTemplateOutlet,
     FormsModule,
-    NzSelectModule,
     NzTableModule,
     ConfirmDialog,
     CursorFooter,
@@ -74,20 +71,25 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
       <div class="flex flex-wrap items-end gap-3">
         <div class="space-y-1">
           <label for="leads-zalo" class="block text-label-md text-muted">Zalo</label>
-          <nz-select nzId="leads-zalo" class="w-48" [ngModel]="zaloFilter() ?? ''" (ngModelChange)="apply({ zalo: $event })">
-            <nz-option nzValue="" nzLabel="Tất cả" />
+          <select id="leads-zalo" class="vs-native-select w-48" [ngModel]="zaloFilter() ?? ''" (ngModelChange)="apply({ zalo: $event })">
+            <option value="">Tất cả</option>
             @for (choice of zaloChoices; track choice.code) {
-              <nz-option [nzValue]="choice.code" [nzLabel]="choice.label" />
+              <option [value]="choice.code">{{ choice.label }}</option>
             }
-          </nz-select>
+          </select>
         </div>
         <div class="space-y-1">
           <label for="leads-contacted" class="block text-label-md text-muted">Liên hệ</label>
-          <nz-select nzId="leads-contacted" class="w-48" [ngModel]="contactedFilter() ?? ''" (ngModelChange)="apply({ contacted: $event })">
-            <nz-option nzValue="" nzLabel="Tất cả" />
-            <nz-option nzValue="no" nzLabel="Chưa liên hệ" />
-            <nz-option nzValue="yes" nzLabel="Đã liên hệ" />
-          </nz-select>
+          <select
+            id="leads-contacted"
+            class="vs-native-select w-48"
+            [ngModel]="contactedFilter() ?? ''"
+            (ngModelChange)="apply({ contacted: $event })"
+          >
+            <option value="">Tất cả</option>
+            <option value="no">Chưa liên hệ</option>
+            <option value="yes">Đã liên hệ</option>
+          </select>
         </div>
       </div>
       <vs-list-status
@@ -96,9 +98,12 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
         (cleared)="apply({ zalo: '', contacted: '' })"
       />
     </div>
-    <p role="status" class="sr-only">{{ busy() ? 'Đang lưu…' : saved() }}</p>
-    @if (update.error()) {
-      <vs-error-alert class="mb-3" [error]="update.error()" [overrides]="overrides" />
+    <p role="status" class="sr-only">{{ progress() }}</p>
+    @for (failure of failures(); track failure.lead.id) {
+      <div class="mb-3 space-y-1">
+        <p class="text-label-lg text-foreground">Chưa lưu được thông tin của {{ failure.lead.name }}</p>
+        <vs-error-alert [error]="failure.error" [overrides]="overrides" />
+      </div>
     }
     <vs-query-state [query]="pages" [skeleton]="{ columns: 7 }">
       <ng-template>
@@ -106,15 +111,15 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
           @if (narrow()) {
             <ul aria-label="Khách để lại số">
               @for (lead of rows(); track lead.id) {
-                <li class="space-y-2 border-b border-border p-4 last:border-b-0" [attr.aria-busy]="busy() === lead.id">
+                <li class="space-y-2 border-b border-border p-4 last:border-b-0" [attr.aria-busy]="busy().has(lead.id)">
                   <vs-lead-customer [lead]="lead" />
                   <vs-lead-note [lead]="lead" />
                   <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <vs-lead-zalo [lead]="lead" [disabled]="busy() !== null" (mark)="mark($event)" />
-                    <vs-lead-contact [lead]="lead" [disabled]="busy() !== null" (mark)="mark($event)" />
+                    <vs-lead-zalo [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" />
+                    <vs-lead-contact [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" />
                   </div>
                   <p class="text-body-sm text-muted">Gửi lúc <vs-date-time [value]="lead.createdAt" /> · {{ source(lead.source) }}</p>
-                  <vs-lead-details [lead]="lead" [disabled]="busy() !== null" (erase)="startErase($event)" />
+                  <vs-lead-details [lead]="lead" [disabled]="busy().has(lead.id)" (erase)="startErase($event)" />
                 </li>
               } @empty {
                 <li><ng-container [ngTemplateOutlet]="empty" /></li>
@@ -137,16 +142,16 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
               </thead>
               <tbody>
                 @for (lead of table.data; track lead.id) {
-                  <tr [attr.aria-busy]="busy() === lead.id">
+                  <tr [attr.aria-busy]="busy().has(lead.id)">
                     <td>
                       <vs-date-time [value]="lead.createdAt" />
                       <div class="text-body-sm text-muted">{{ source(lead.source) }}</div>
                     </td>
                     <td><vs-lead-customer [lead]="lead" /></td>
                     <td class="max-w-xs min-w-52"><vs-lead-note [lead]="lead" /></td>
-                    <td><vs-lead-zalo [lead]="lead" [disabled]="busy() !== null" (mark)="mark($event)" /></td>
-                    <td><vs-lead-contact [lead]="lead" [disabled]="busy() !== null" (mark)="mark($event)" /></td>
-                    <td><vs-lead-details [lead]="lead" [disabled]="busy() !== null" (erase)="startErase($event)" /></td>
+                    <td><vs-lead-zalo [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>
+                    <td><vs-lead-contact [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>
+                    <td><vs-lead-details [lead]="lead" [disabled]="busy().has(lead.id)" (erase)="startErase($event)" /></td>
                   </tr>
                 }
               </tbody>
@@ -188,7 +193,6 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
 export class LeadsPage {
   private readonly router = inject(Router)
   private readonly notify = inject(NzMessageService)
-  private readonly queryClient = inject(QueryClient)
   readonly zalo = input<string>()
   readonly contacted = input<string>()
   protected readonly zaloFilter = computed(() => optionalEnum(ZALO_LIST, this.zalo()))
@@ -206,9 +210,14 @@ export class LeadsPage {
   protected readonly erase = injectMutation(LeadService.method.eraseLead)
   protected readonly erasing = new ConfirmTarget<Lead>()
   protected readonly reason = signal<LeadErasureReason>(LeadErasureReason.CUSTOMER_REQUEST)
-  /** The lead being saved: one update at a time. */
-  protected readonly busy = signal<string | null>(null)
-  protected readonly saved = signal('')
+  /** The leads being saved or erased: one change at a time for each, while the others stay usable. */
+  protected readonly busy = signal<ReadonlySet<string>>(new Set())
+  /** The last change of each lead that failed, until the next attempt on it. */
+  protected readonly failures = signal<readonly { lead: Lead; error: unknown }[]>([])
+  /** The latest news of a save, announced. */
+  protected readonly progress = signal('')
+  /** The field used last, which gets the focus back once its save ends. */
+  private lastField: Element | null = null
   /** Below Tailwind's `xl`, where the columns no longer fit beside the navigation. */
   protected readonly narrow = toSignal(
     inject(BreakpointObserver)
@@ -236,12 +245,16 @@ export class LeadsPage {
    * on a row sends its current version, not the one the list showed before the reload.
    */
   private readonly updated = signal<ReadonlyMap<string, Lead>>(new Map())
+  private readonly erased = signal<ReadonlySet<string>>(new Set())
   protected readonly rows = computed(() => {
     const updated = this.updated()
-    return (this.pages.page()?.leads ?? []).map((lead) => {
-      const latest = updated.get(lead.id)
-      return latest && latest.version > lead.version ? latest : lead
-    })
+    const erased = this.erased()
+    return (this.pages.page()?.leads ?? [])
+      .filter((lead) => !erased.has(lead.id))
+      .map((lead) => {
+        const latest = updated.get(lead.id)
+        return latest && latest.version > lead.version ? latest : lead
+      })
   })
 
   protected apply(change: { zalo?: string; contacted?: string }): void {
@@ -251,24 +264,36 @@ export class LeadsPage {
   }
 
   protected async mark({ lead, zalo, contacted }: LeadMark): Promise<void> {
-    if (this.busy() !== null) return
+    if (this.busy().has(lead.id)) return
     const field = document.activeElement
-    this.saved.set('')
-    this.busy.set(lead.id)
+    this.lastField = field
+    this.start(lead)
+    this.progress.set(`Đang lưu thông tin của ${lead.name}…`)
     try {
       const { lead: latest } = await this.update.mutate({ id: lead.id, expectedVersion: lead.version, zalo, contacted })
-      this.saved.set(`Đã lưu thông tin của ${lead.name}.`)
       if (latest) this.updated.update((current) => new Map(current).set(latest.id, latest))
-    } catch {
-      // Shown by the error alert; the list reloads to show the current state.
+      this.progress.set(`Đã lưu thông tin của ${lead.name}.`)
+    } catch (error) {
+      // The alert says so; the list reloads to show the current state.
+      this.progress.set('')
+      this.failures.update((failures) => [...failures, { lead, error }])
     } finally {
-      this.busy.set(null)
+      this.finish(lead)
       // The field was disabled while saving, which drops the focus.
       setTimeout(() => {
-        if (document.activeElement === document.body && field instanceof HTMLElement) field.focus()
+        if (this.lastField === field && document.activeElement === document.body && field instanceof HTMLElement) field.focus()
       })
-      this.queryClient.invalidate(LeadService)
+      void this.pages.refresh()
     }
+  }
+
+  private start(lead: Lead): void {
+    this.busy.update((busy) => new Set(busy).add(lead.id))
+    this.failures.update((failures) => failures.filter((failure) => failure.lead.id !== lead.id))
+  }
+
+  private finish(lead: Lead): void {
+    this.busy.update((busy) => new Set([...busy].filter((id) => id !== lead.id)))
   }
 
   protected startErase(lead: Lead): void {
@@ -278,15 +303,19 @@ export class LeadsPage {
 
   protected async confirmErase(): Promise<void> {
     const lead = this.erasing.target()
-    if (!lead) return
+    if (!lead || this.busy().has(lead.id)) return
+    this.start(lead)
     try {
       await this.erase.mutate({ id: lead.id, expectedVersion: lead.version, reason: this.reason() })
     } catch {
       return
+    } finally {
+      this.finish(lead)
     }
+    this.erased.update((erased) => new Set(erased).add(lead.id))
     this.erasing.close()
     this.erase.reset()
     this.notify.success('Đã xóa thông tin khách.')
-    this.queryClient.invalidate(LeadService)
+    void this.pages.refresh()
   }
 }
