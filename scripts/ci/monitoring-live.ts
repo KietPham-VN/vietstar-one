@@ -129,8 +129,8 @@ async function privacy() {
     for (const { traceID } of traces) {
       const response = await grafana(`/api/datasources/proxy/uid/tempo/api/traces/${traceID}`)
       const text = await response.text()
-      // Without this, an error page would pass as a trace without leaks.
-      expectThat(response.ok && text.includes('"spans"'), `trace ${traceID}: HTTP ${response.status}, ${text.slice(0, 200)}`)
+      // Without at least one span, an error page or an empty trace would pass as one without leaks.
+      expectThat(response.ok && /"spans":\s*\[\s*\{/.test(text), `trace ${traceID}: HTTP ${response.status}, ${text.slice(0, 200)}`)
       expectThat(!leaks(text).length, `trace ${traceID}: ${leaks(text).join(', ')}`)
     }
     console.log(`        ${traces.length} traces read`)
@@ -152,12 +152,13 @@ async function configuration() {
     expectThat(/Plan: \d+ to add/.test(await monitoring(['plan'])), 'the plan shows no change')
     expectThat(mountedFiles() === before, 'the plan changed a mounted file')
   })
-  await check('up applies only that change, removes the old files, and converges', async () => {
+  // The password replaced above is in Grafana's database already; its file follows with this change.
+  await check('up replaces only the parts whose credential changed, removes the old files, and converges', async () => {
     const [before, files] = [await containers(), mountedFiles()]
     await monitoring(['up'])
     const states = await docker(['ps', '-a', '--filter', `label=io.vietstar-one.instance=${PREFIX}`, '--format', '{{.Names}}: {{.Status}}'])
-    const replaced = (await containers()).split('\n').filter((line) => line && !before.includes(line)).map((line) => line.split(' ')[1])
-    expectThat(replaced.join() === `${PREFIX}-alertmanager`, `replaced: ${replaced.join(', ')}\n${states}\n${(await printed(`${PREFIX}-alertmanager`)).slice(-1500)}`)
+    const replaced = (await containers()).split('\n').filter((line) => line && !before.includes(line)).map((line) => line.split(' ')[1]).sort((a, b) => a.localeCompare(b))
+    expectThat(replaced.join() === `${PREFIX}-alertmanager,${PREFIX}-grafana`, `replaced: ${replaced.join(', ')}\n${states}\n${(await printed(`${PREFIX}-alertmanager`)).slice(-1500)}`)
     const again = mountedFiles()
     expectThat(again !== files && again.split('\n').length === files.split('\n').length + 1, 'the superseded files are still there')
     expectThat((await monitoring(['plan'])).includes('No changes.'), 'a plan after up shows changes')
