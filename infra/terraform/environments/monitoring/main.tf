@@ -135,6 +135,13 @@ resource "docker_image" "this" {
   keep_locally = true
 }
 
+# The provider reports a changed mount as an update in place but leaves the container as it is, so a new
+# configuration or credential would not arrive. A change here replaces the container instead.
+resource "terraform_data" "mounts" {
+  for_each = local.services
+  input    = each.value.mounts
+}
+
 resource "docker_container" "this" {
   for_each = local.services
   name     = "${var.name_prefix}-${each.key}"
@@ -239,5 +246,9 @@ resource "docker_container" "this" {
       label = labels.key
       value = labels.value
     }
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.mounts[each.key]]
   }
 }
