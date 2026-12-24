@@ -8,6 +8,7 @@ import {
   withRouterConfig,
 } from '@angular/router'
 import { provideBrowserTransport } from './core/api/browser-transport'
+import { provideErrorReporting } from './core/error-reporter'
 import { reloadOnStaleChunk } from './core/routing/chunk-reload'
 import { provideSessionHooks } from './core/session/session-expiry'
 import { provideDocumentTitles } from './core/seo/page-title'
@@ -16,6 +17,7 @@ import { routes } from './app.routes'
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    provideErrorReporting(),
     provideZonelessChangeDetection(),
     provideRouter(
       routes,
