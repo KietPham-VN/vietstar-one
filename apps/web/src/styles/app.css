@@ -60,6 +60,8 @@
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
+      /* Once: an endless animation this short would show a random frame instead of standing still. */
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
