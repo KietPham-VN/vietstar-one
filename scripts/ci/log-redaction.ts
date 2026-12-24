@@ -59,7 +59,10 @@ try {
     })
     const found = [...new Set(output.match(/gone-[a-z]+|203\.0\.113\.7|2001:db8/g))]
     if (found.length) throw new Error(`still there: ${found.join(', ')}`)
-    for (const kept of ['handled request', 'dial tcp: refused', '/api/auth/callback?[removed]', 'kept-request', '302']) if (!output.includes(kept)) throw new Error(`lost: ${kept}`)
+    for (const { request, msg } of LINES) {
+      const line = output.split('\n').find((text) => text.includes(request.uri.split('?')[0])) ?? ''
+      for (const kept of [msg, '/api/auth/callback?[removed]', 'kept-request', '302']) if (!line.includes(kept)) throw new Error(`${msg}: lost ${kept}`)
+    }
   })
 } finally {
   await docker(['rm', '-f', '-v', NAME]).catch(() => '')
