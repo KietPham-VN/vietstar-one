@@ -1,4 +1,12 @@
-import { create, type DescMessage, type DescMethodUnary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
+import {
+  create,
+  type DescMessage,
+  type DescMethodUnary,
+  fromBinary,
+  type MessageInitShape,
+  type MessageShape,
+  toBinary,
+} from '@bufbuild/protobuf'
 import type { Page } from '@playwright/test'
 
 /** One frame of a gRPC-Web body: a flag (0 for the message, 0x80 for the trailers), the length and the bytes. */
@@ -12,6 +20,9 @@ function frame(flag: number, bytes: Uint8Array): Buffer {
 const trailers = (status: number) => frame(0x80, Buffer.from(`grpc-status: ${String(status)}\r\n`))
 /** `Internal`: a failure the application does not retry by itself. */
 const INTERNAL = 13
+
+const message = <O extends DescMessage>(schema: O, response: MessageInitShape<O>) =>
+  Buffer.concat([frame(0, toBinary(schema, create(schema, response))), trailers(0)])
 
 export interface HeldRpc {
   /** How many requests the page sent. */
@@ -29,7 +40,7 @@ export async function holdRpc<O extends DescMessage>(
   method: DescMethodUnary<DescMessage, O>,
   response: MessageInitShape<O>,
 ): Promise<HeldRpc> {
-  const body = Buffer.concat([frame(0, toBinary(method.output, create(method.output, response))), trailers(0)])
+  const body = message(method.output, response)
   let calls = 0
   let failed = false
   let open = (): void => undefined
@@ -49,4 +60,31 @@ export async function holdRpc<O extends DescMessage>(
       open()
     },
   }
+}
+
+/** One request the page sent, unanswered until the test answers it. */
+export interface HeldCall<I extends DescMessage, O extends DescMessage> {
+  request: MessageShape<I>
+  answer: (response: MessageInitShape<O>) => Promise<void>
+  /** Refuses it, by default with a failure the application does not retry by itself. */
+  refuse: (status?: number) => Promise<void>
+}
+
+/** Like `holdRpc`, but every request is held and answered on its own, so a test decides their order. */
+export async function holdCalls<I extends DescMessage, O extends DescMessage>(
+  page: Page,
+  method: DescMethodUnary<I, O>,
+): Promise<HeldCall<I, O>[]> {
+  const calls: HeldCall<I, O>[] = []
+  await page.route(`**/${method.parent.typeName}/${method.name}`, (route) => {
+    // A request the page gave up meanwhile has nobody to answer.
+    const send = (body: Buffer) => route.fulfill({ contentType: 'application/grpc-web+proto', body }).catch(() => undefined)
+    calls.push({
+      // After the flag and the length of its one frame.
+      request: fromBinary(method.input, route.request().postDataBuffer()?.subarray(5) ?? new Uint8Array()),
+      answer: (response) => send(message(method.output, response)),
+      refuse: (status = INTERNAL) => send(trailers(status)),
+    })
+  })
+  return calls
 }
