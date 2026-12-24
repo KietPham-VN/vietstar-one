@@ -5,6 +5,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  type ElementRef,
   inject,
   InjectionToken,
   input,
@@ -166,6 +168,25 @@ export class ErrorState {
   readonly retry = output()
   protected readonly denied = computed(() => hasCode(this.error(), Code.PermissionDenied))
   protected readonly description = computed(() => this.message() ?? errorMessage(this.error()))
+}
+
+/**
+ * For whoever shows a `vs-outdated-notice`: it goes once the data is there, and a focus on its button moves to `target`
+ * instead of being lost to the document. Call in the constructor of the component whose template holds the notice.
+ */
+export function keepFocusOf(
+  notice: Signal<ElementRef<HTMLElement> | undefined>,
+  outdated: () => boolean,
+  target: () => HTMLElement | null,
+) {
+  effect(() => {
+    const element = notice()?.nativeElement
+    if (outdated() || !element?.contains(element.ownerDocument.activeElement)) return
+    const next = target()
+    if (!next) return
+    if (next.tabIndex < 0) next.tabIndex = -1
+    next.focus({ preventScroll: true })
+  })
 }
 
 /** Data kept on screen after it could not be loaded again: says that it is old, and loads it again. */

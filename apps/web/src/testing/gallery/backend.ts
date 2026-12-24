@@ -94,12 +94,16 @@ export const PRODUCTS: readonly ProductInit[] = STATUSES.concat(ProductStatus.DR
 function listProducts({ search, status, sort, pageSize, pageToken }: ListProductsRequest) {
   const key = sort.replace(/^-/, '')
   const found = PRODUCTS.filter(
-    (product) => (!search || matchesText(product.name, search)) && (status === ProductStatus.UNSPECIFIED || product.status === status),
+    (product) =>
+      (!search || matchesText(`${product.name} ${product.brand}`, search)) &&
+      (status === ProductStatus.UNSPECIFIED || product.status === status),
   )
   // The fixture is listed last changed first already.
   if (key === 'name') found.sort((a, b) => a.name.localeCompare(b.name, 'vi'))
   if (key === 'price') found.sort((a, b) => Number((a.priceVnd ?? 0n) - (b.priceVnd ?? 0n)))
   if (sort.startsWith('-') ? key !== 'updated_at' : key === 'updated_at') found.reverse()
+  // As the server: a missing price comes last in either direction (the sort is stable).
+  if (key === 'price') found.sort((a, b) => Number(a.priceVnd === undefined) - Number(b.priceVnd === undefined))
   const from = Number(pageToken)
   const to = from + pageSize
   return { products: found.slice(from, to), nextPageToken: to < found.length ? String(to) : '' }

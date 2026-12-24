@@ -1,7 +1,7 @@
 // Starter: a detail page with a destructive action. Copy it into features/<area>/, then change the service, the facts,
 // the words and the links.
 import { create } from '@bufbuild/protobuf'
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { LucideArchive, LucideArrowLeft } from '@lucide/angular'
 import { type Product, ProductStatus } from '@vietstar/api-client/catalog'
@@ -99,13 +99,21 @@ export class StaffDetailStarter {
   protected readonly categoryText = categoryLabel
   protected readonly vnd = formatVnd
 
+  constructor() {
+    // Another record in the address (Back, say): a question about the one before it goes.
+    effect(() => {
+      this.id()
+      untracked(this.archiving.close)
+    })
+  }
+
   protected async confirmArchive(): Promise<void> {
     const target = this.archiving.target()
     if (!target) return
     try {
       const { product } = await this.archive.mutate({ productId: target.id, expectedVersion: target.version })
-      // The answer is the record as it is now: show it without asking again.
-      this.query.set(create(GetProductResponseSchema, { product }))
+      // The answer is the record as it is now: show it without asking again, unless the address names another one by now.
+      if (product?.id === this.id()) this.query.set(create(GetProductResponseSchema, { product }))
     } catch {
       // The dialog stays open and shows the server's answer.
       return
