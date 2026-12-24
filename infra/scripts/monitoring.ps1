@@ -243,9 +243,10 @@ function Update-GrafanaPassword {
 
 # Through Alertmanager like a real alert, so it proves the channels.
 function Invoke-TestAlert {
-    $ends = [DateTime]::UtcNow.AddMinutes(1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $now = [DateTime]::UtcNow
+    $starts, $ends = $now, $now.AddMinutes(1) | ForEach-Object { $_.ToString('yyyy-MM-ddTHH:mm:ssZ') }
     Invoke-Docker exec "$prefix-alertmanager" amtool --alertmanager.url=http://127.0.0.1:9093 alert add TestAlert severity=warning `
-        "--annotation=summary=A test sent by task monitoring:test-alert. Nothing is wrong." "--end=$ends"
+        "--annotation=summary=A test sent by task monitoring:test-alert. Nothing is wrong." "--start=$starts" "--end=$ends"
     Write-Host 'Sent. It arrives within a minute on every configured channel, and its recovery some minutes later.'
 }
 
