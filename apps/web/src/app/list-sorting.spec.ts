@@ -1,9 +1,11 @@
+import { TestBed } from '@angular/core/testing'
+import { Router } from '@angular/router'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { RoleService } from '@vietstar/api-client/identity/roles'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { InventoryService, StockMovementType } from '@vietstar/api-client/operations/inventory'
 import { BaseUnit } from '@vietstar/api-client/operations/values'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { choose, renderStaff, rowTexts } from '../testing/operations-menu'
 import {
   byText,
@@ -137,11 +139,14 @@ describe('list order', () => {
     await findBy(app, () => {
       expect(names().map((name) => name?.slice(0, 3))).toEqual(['Đêm', 'An ', 'Ấm ', 'Quả'])
     })
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate')
     await type(app, fieldByLabel(app.root, 'Tìm vai trò'), 'am tra')
     await findBy(app, () => {
       expect(names()).toEqual(['Ấm tràCủa quầy'])
       expect(hasText(app.root, '1 trong tổng số 4 vai trò')).toBe(true)
     })
+    // Back leaves the page instead of undoing one key at a time.
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ replaceUrl: true }))
   })
 
   it('keeps the stock history’s filters in the address', async () => {
@@ -166,10 +171,13 @@ describe('list order', () => {
     await findBy(app, () => {
       expect(asked).toEqual([{ ingredientId: 'g-2', type: StockMovementType.RECEIPT, oldestFirst: true }])
     })
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate')
     await press(app, 'Thời điểm')
     await findBy(app, () => {
       expect(asked.at(-1)?.oldestFirst).toBe(false)
     })
+    // The history is far down the page: a filter must not scroll back to the top.
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ scroll: 'manual' }))
   })
 
   it('asks nothing for a reversed period of the stock history', async () => {

@@ -60,7 +60,7 @@ const COLUMNS: readonly SortColumn[] = [
           type="search"
           placeholder="Tên hoặc mô tả"
           [ngModel]="filter()"
-          (ngModelChange)="url.go({ q: $event })"
+          (ngModelChange)="url.go({ q: $event }, { replaceUrl: true })"
         />
       </div>
       <vs-list-status
