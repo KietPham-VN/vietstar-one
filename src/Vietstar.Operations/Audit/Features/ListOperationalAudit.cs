@@ -92,7 +92,7 @@ internal sealed class ListOperationalAuditValidator : AbstractValidator<ListOper
         RuleFor(x => x.SearchActions).Must(static actions => actions is null || actions.Count <= TextFilter.MaxActions);
         RuleForEach(x => x.SearchActions).Matches(ActionCode);
         RuleFor(x => x.PageSize).InclusiveBetween(0, ListOperationalAudit.MaxPageSize);
-        RuleFor(x => x).Must(x => x.From is not { } from || x.To is not { } to || from <= to).WithName("To");
+        RuleFor(x => x).Must(static x => BusinessDate.IsPeriod(x.From, x.To)).WithName("To");
     }
 
     private static bool ShortText(string? text) => (text ?? string.Empty).Trim().EnumerateRunes().Count() <= TextFilter.MaxChars;
@@ -142,7 +142,7 @@ internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAcce
             after = (DateTimeOffset.UnixEpoch.AddTicks(cursor.SortKey * 10), cursor.TieBreaker);
         }
         DateTimeOffset? from = query.From is { } f ? BusinessDate.Start(f) : null;
-        DateTimeOffset? to = query.To is { } t ? BusinessDate.Start(t.AddDays(1)) : null;
+        DateTimeOffset? to = query.To is { } t ? BusinessDate.End(t) : null;
         // The people a filter means, read from the staff directory; null when no filter asks.
         var named = query.ActorPattern is { } actorPattern ? await staff.FindAsync(actorPattern, cancellationToken).ConfigureAwait(false) : null;
         var known = query.ActorKind is AuditActorKind.User or AuditActorKind.Unknown ? await staff.FindAsync(null, cancellationToken).ConfigureAwait(false) : null;

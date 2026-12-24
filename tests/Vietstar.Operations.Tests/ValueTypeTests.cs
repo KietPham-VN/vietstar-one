@@ -89,6 +89,31 @@ public sealed class ValueTypeTests
             BusinessDate.Of(DateTimeOffset.Parse(instant, CultureInfo.InvariantCulture)));
     }
 
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("0001-01-02", "9999-12-30", true)]
+    [InlineData("2024-02-29", "2024-02-29", true)]
+    [InlineData("0001-01-01", null, false)]
+    [InlineData(null, "9999-12-31", false)]
+    [InlineData("0001-01-01", "9999-12-31", false)]
+    [InlineData("9999-12-31", null, false)]
+    [InlineData(null, "0001-01-01", false)]
+    [InlineData("2026-12-21", "2026-12-20", false)]
+    public void A_period_has_days_with_representable_bounds_in_order(string? from, string? to, bool valid)
+    {
+        static DateOnly? Day(string? text) => text is null ? null : DateOnly.Parse(text, CultureInfo.InvariantCulture);
+        Assert.Equal(valid, BusinessDate.IsPeriod(Day(from), Day(to)));
+    }
+
+    [Fact]
+    public void The_first_and_last_business_dates_have_a_start_and_an_end()
+    {
+        Assert.Equal(new DateTimeOffset(1, 1, 1, 17, 0, 0, TimeSpan.Zero), BusinessDate.Start(BusinessDate.First));
+        Assert.Equal(new DateTimeOffset(9999, 12, 30, 17, 0, 0, TimeSpan.Zero), BusinessDate.End(BusinessDate.Last));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BusinessDate.Start(DateOnly.MinValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BusinessDate.End(DateOnly.MaxValue));
+    }
+
     [Fact]
     public async Task The_business_date_agrees_with_PostgreSQL_time_zone_data()
     {

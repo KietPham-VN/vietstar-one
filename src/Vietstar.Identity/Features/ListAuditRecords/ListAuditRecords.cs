@@ -98,7 +98,7 @@ internal sealed class ListAuditRecordsValidator : AbstractValidator<ListAuditRec
         RuleFor(x => x.ActorKind).IsInEnum();
         RuleFor(x => x.SearchActions).Must(static actions => actions is null || actions.Count <= TextFilter.MaxActions);
         RuleForEach(x => x.SearchActions).Matches(ActionCode);
-        RuleFor(x => x).Must(static x => x.From is not { } from || x.To is not { } to || from <= to).WithName("To");
+        RuleFor(x => x).Must(static x => BusinessDate.IsPeriod(x.From, x.To)).WithName("To");
         RuleFor(x => x).Must(static query =>
         {
             try
@@ -177,7 +177,7 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
             .With(query.Action, NpgsqlDbType.Text).With(query.ActorPattern, NpgsqlDbType.Text).With(query.ActorKind.ToString())
             .With(query.ResourceType, NpgsqlDbType.Text)
             .With(query.From is { } from ? BusinessDate.Start(from) : null, NpgsqlDbType.TimestampTz)
-            .With(query.To is { } to ? BusinessDate.Start(to.AddDays(1)) : null, NpgsqlDbType.TimestampTz)
+            .With(query.To is { } to ? BusinessDate.End(to) : null, NpgsqlDbType.TimestampTz)
             .With(TextFilter.NamedActions(query.Pattern, query.SearchActions)).With(TextFilter.Identifier(query.Search), NpgsqlDbType.Uuid);
         var rows = new List<AuditView>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))

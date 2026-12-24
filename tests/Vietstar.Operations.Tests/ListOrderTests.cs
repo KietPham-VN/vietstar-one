@@ -76,6 +76,9 @@ public sealed class ListOrderTests
 
         Assert.Equal(["PN-5", "PN-4", "PN-2", "PN-1", "PN-3"], await List(oldest: false));
         Assert.Equal(["PN-3", "PN-1", "PN-2", "PN-4", "PN-5"], await List(oldest: true));
+        // The widest period a caller can send.
+        Assert.Equal(5, (await h.SendAsync<StockMovementPage>(new ListStockMovements(
+            demo.Branch.Id, demo.Beans.Id, From: DateTimeOffset.MinValue, To: DateTimeOffset.MaxValue))).Movements.Count);
         // A token of another ingredient's movements is refused.
         var milk = await h.SendAsync<StockMovementView>(new ReceiveStock(demo.Branch.Id, demo.Milk.Id, 1_000, EnteredUnit.Millilitre, 0, now, null, null));
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<StockMovementPage>(new ListStockMovements(demo.Branch.Id, demo.Beans.Id, After: milk.Id)));
@@ -142,6 +145,9 @@ public sealed class ListOrderTests
         }
         Assert.All(await List(new ListOperationalAudit(Actor: "root"), manager), r => Assert.Equal(a.Branch.Id, r.BranchId));
 
+        Assert.Equal(6, (await List(new ListOperationalAudit(Action: "operations.order.created", From: BusinessDate.First, To: BusinessDate.Last))).Count);
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(From: DateOnly.MinValue)));
+        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(To: DateOnly.MaxValue)));
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(Outcome: "maybe")));
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(ResourceType: "identity.user")));
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<OperationalAuditPage>(new ListOperationalAudit(Search: new string('a', 101))));

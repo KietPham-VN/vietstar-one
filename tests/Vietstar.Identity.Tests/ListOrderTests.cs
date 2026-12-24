@@ -121,8 +121,21 @@ public sealed class ListOrderTests
         Assert.Equal(16, (await OnAsync(new DateOnly(2026, 12, 20))).UtcDateTime.Hour);
         Assert.Equal(17, (await OnAsync(new DateOnly(2026, 12, 21))).UtcDateTime.Hour);
 
-        Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(
-            new ListAuditRecords(From: new DateOnly(2026, 12, 21), To: new DateOnly(2026, 12, 20)), auditor, Ct));
+        // Both days, one record a page across midnight, and the widest period there is.
+        foreach (var (from, to) in new[] { (new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 21)), (BusinessDate.First, BusinessDate.Last) })
+        {
+            var both = await PagesAsync(token => h.SendAsync<Page<AuditView>>(
+                new ListAuditRecords(1, token, ActorKind: AuditActorKind.Unknown, From: from, To: to, OldestFirst: true), auditor, Ct));
+            Assert.Equal([16, 17], both.Select(static r => r.OccurredAt.UtcDateTime.Hour));
+        }
+
+        foreach (var (from, to) in new (DateOnly?, DateOnly?)[]
+        {
+            (new DateOnly(2026, 12, 21), new DateOnly(2026, 12, 20)), (DateOnly.MinValue, null), (null, DateOnly.MaxValue),
+        })
+        {
+            Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(From: from, To: to), auditor, Ct));
+        }
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(Action: "operations.order.created"), auditor, Ct));
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(ResourceType: "operations.order"), auditor, Ct));
         Assert.Equal(ErrorCode.InvalidInput, await h.FailureAsync<Page<AuditView>>(new ListAuditRecords(Actor: new string('a', 101)), auditor, Ct));
