@@ -1,33 +1,16 @@
 using System.Diagnostics.Metrics;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Vietstar.Database;
-using Vietstar.Hosting;
-using Vietstar.Outbox;
 
-namespace Vietstar.Worker;
-
-internal static class WorkerTelemetry
-{
-    /// <summary>Traces, metrics and the backlog sampler, when a collector is configured.</summary>
-    public static void AddWorkerTelemetry(this IServiceCollection services)
-    {
-        if (services.AddVietstarTelemetry("vietstar-worker"))
-        {
-            services.AddHostedService<OutboxMetrics>();
-        }
-    }
-}
+namespace Vietstar.Outbox;
 
 /// <summary>
-/// Samples the outbox backlog for the monitoring stack (meter <c>Vietstar.Outbox</c>). A failed sample publishes
+/// The outbox backlog as metrics (meter <c>Vietstar.Outbox</c>) for the monitoring stack. A failed sample publishes
 /// nothing, so an old value never passes for a current one and the missing-metric alert can fire.
 /// </summary>
-internal sealed partial class OutboxMetrics : BackgroundService
+public sealed partial class OutboxMetrics
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
     private readonly NpgsqlDataSource _source;
     private readonly ILogger<OutboxMetrics> _logger;
     private volatile OutboxBacklog? _backlog;
@@ -46,7 +29,8 @@ internal sealed partial class OutboxMetrics : BackgroundService
         meter.CreateObservableGauge("vietstar.outbox.dead", () => Observe(static b => b.Dead), "{event}", "Dead events waiting for an operator.");
     }
 
-    internal async Task SampleAsync(CancellationToken ct)
+    /// <summary>Reads the backlog the gauges report until the next sample.</summary>
+    public async Task SampleAsync(CancellationToken ct)
     {
         try
         {
@@ -56,23 +40,6 @@ internal sealed partial class OutboxMetrics : BackgroundService
         {
             _backlog = null;
             LogSampleFailed(DatabaseErrors.Postgres(error)?.SqlState);
-        }
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(Interval);
-        try
-        {
-            do
-            {
-                await SampleAsync(stoppingToken).ConfigureAwait(false);
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Shutdown.
         }
     }
 

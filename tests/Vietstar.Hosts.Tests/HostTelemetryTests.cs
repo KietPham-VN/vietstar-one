@@ -1,9 +1,14 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
 using OpenTelemetry.Trace;
 using Vietstar.Hosting;
+using Vietstar.Outbox;
+using Vietstar.Worker;
 
 namespace Vietstar.Hosts.Tests;
 
@@ -52,6 +57,30 @@ public sealed class HostTelemetryTests
             Assert.False(services.AddVietstarTelemetry("test"));
             Assert.Empty(services);
         });
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("http://127.0.0.1:1", true)]
+    public void The_worker_samples_the_outbox_only_with_a_collector(string? endpoint, bool sampled)
+    {
+        ServerCompositionTests.WithEnvironment(new() { ["OTEL_EXPORTER_OTLP_ENDPOINT"] = endpoint }, () =>
+        {
+            var services = new ServiceCollection();
+            services.AddWorkerTelemetry();
+            Assert.Equal(sampled, services.Any(static s => s.ImplementationType == typeof(OutboxSampler)));
+        });
+    }
+
+    [Fact]
+    public async Task A_database_that_does_not_answer_stops_neither_the_sampler_nor_its_shutdown()
+    {
+        await using var services = new ServiceCollection().AddLogging().AddMetrics().BuildServiceProvider();
+        await using var source = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Username=nobody;Database=none;Timeout=1");
+        using var sampler = new OutboxSampler(new OutboxMetrics(source, services.GetRequiredService<IMeterFactory>(), services.GetRequiredService<ILogger<OutboxMetrics>>()));
+        await sampler.StartAsync(Ct);
+        await sampler.StopAsync(Ct);
+        Assert.True(sampler.ExecuteTask!.IsCompletedSuccessfully);
     }
 
     [Fact]

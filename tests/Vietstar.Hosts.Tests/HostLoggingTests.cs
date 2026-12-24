@@ -14,7 +14,9 @@ namespace Vietstar.Hosts.Tests;
 public sealed class HostLoggingTests
 {
     /// <summary>One entry as the configured console writes it.</summary>
-    private static string Write(string message, Exception? exception, params object[] scopes)
+    private static string Write(string message, Exception? exception, params object[] scopes) => Write(LogLevel.Error, message, exception, scopes);
+
+    private static string Write(LogLevel level, string message, Exception? exception, params object[] scopes)
     {
         using var services = new ServiceCollection().AddLogging(static logging => logging.AddVietstarConsole()).BuildServiceProvider();
         var name = services.GetRequiredService<IOptions<ConsoleLoggerOptions>>().Value.FormatterName;
@@ -25,7 +27,7 @@ public sealed class HostLoggingTests
             provider.Push(scope);
         }
         using var writer = new StringWriter();
-        formatter.Write(new LogEntry<string>(LogLevel.Error, "Vietstar.Test", new EventId(7), message, exception, static (state, error) => state + error?.Message), provider, writer);
+        formatter.Write(new LogEntry<string>(level, "Vietstar.Test", new EventId(7), message, exception, static (state, error) => state + error?.Message), provider, writer);
         return writer.ToString();
     }
 
@@ -34,6 +36,16 @@ public sealed class HostLoggingTests
     [Fact]
     public void An_entry_is_one_line_with_time_level_category_scopes_and_message() =>
         Assert.Matches(@"\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z fail: Vietstar\.Test\[7\] => RequestId:1 first second" + Environment.NewLine + @"\z", Write("first\nsecond", null, "RequestId:1"));
+
+    [Theory]
+    [InlineData(LogLevel.Trace, "trce")]
+    [InlineData(LogLevel.Debug, "dbug")]
+    [InlineData(LogLevel.Information, "info")]
+    [InlineData(LogLevel.Warning, "warn")]
+    [InlineData(LogLevel.Error, "fail")]
+    [InlineData(LogLevel.Critical, "crit")]
+    public void The_level_has_the_name_the_collector_reads(LogLevel level, string name) =>
+        Assert.Contains($"Z {name}: Vietstar.Test[7] done", Write(level, "done", null), StringComparison.Ordinal);
 
     [Fact]
     public void An_exception_keeps_types_and_stack_but_not_the_value_it_quotes()
