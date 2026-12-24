@@ -44,8 +44,16 @@ export function injectBranches(injector: Injector = inject(Injector)) {
   host: { class: 'flex items-center gap-2' },
   template: `
     <label [for]="id()" class="text-label-md text-muted">Chi nhánh</label>
-    <select [id]="id()" class="vs-native-select w-56" [ngModel]="value() ?? ''" (ngModelChange)="changed.emit($event)">
-      @if (!value()) {
+    <select
+      [id]="id()"
+      class="vs-native-select w-56"
+      [disabled]="!ready()"
+      [ngModel]="value() ?? ''"
+      (ngModelChange)="changed.emit($event)"
+    >
+      @if (!ready()) {
+        <option value="" disabled></option>
+      } @else if (!value()) {
         <option value="" disabled>Chọn chi nhánh</option>
       }
       @for (branch of branches(); track branch.id) {
@@ -57,6 +65,8 @@ export function injectBranches(injector: Injector = inject(Injector)) {
 export class BranchPicker {
   readonly id = input('branch-picker')
   readonly branches = input.required<readonly Branch[]>()
+  /** False until the branches are there: the select keeps its place, disabled and empty. */
+  readonly ready = input(true)
   readonly value = input<string>()
   readonly changed = output<string>()
 }
@@ -72,7 +82,7 @@ export class BranchPicker {
   imports: [NzAlertModule, BranchPicker, EmptyState],
   host: { class: 'block space-y-4' },
   template: `
-    @if (choice().unavailable; as code) {
+    @if (ready() && choice().unavailable; as code) {
       <nz-alert
         nzType="warning"
         nzShowIcon
@@ -81,11 +91,17 @@ export class BranchPicker {
         role="alert"
       />
     }
-    @if (choice().options.length === 0) {
+    @if (ready() && choice().options.length === 0) {
       <vs-empty-state title="Không có chi nhánh để làm việc" [description]="noBranch()" />
     } @else {
-      <vs-branch-picker [id]="controlId()" [branches]="choice().options" [value]="choice().branch?.code" (changed)="changed.emit($event)" />
-      @if (!choice().branch && !choice().unavailable) {
+      <vs-branch-picker
+        [id]="controlId()"
+        [branches]="choice().options"
+        [ready]="ready()"
+        [value]="choice().branch?.code"
+        (changed)="changed.emit($event)"
+      />
+      @if (ready() && !choice().branch && !choice().unavailable) {
         <vs-empty-state title="Chọn chi nhánh làm việc" [description]="'Chọn chi nhánh để ' + purpose() + '.'" />
       }
     }
@@ -95,6 +111,8 @@ export class BranchChoicePanel {
   /** The select's id. Not `id`: a static `id` on the host would duplicate it and take the label away from the select. */
   readonly controlId = input('branch-picker')
   readonly choice = input.required<BranchChoice>()
+  /** False until the branches are there, on a page that shows this control from the start. */
+  readonly ready = input(true)
   /** What the page does at the branch, after "Chọn chi nhánh để": "xem tồn kho". */
   readonly purpose = input.required<string>()
   readonly noBranch = input('Bạn chưa được giao quyền này tại chi nhánh nào. Liên hệ quản trị viên để được phân quyền.')
@@ -152,14 +170,14 @@ export function injectModifierRecipes(modifierIds: Signal<readonly string[]>, in
   })
 }
 
-/** Several queries as one loading and error state: pending or failed while any one is. */
+/** Several queries as one loading and error state: pending or failed while any one is. Loading again asks only for those. */
 export function combineQueries(...queries: readonly QueryLike[]): QueryLike {
   return {
     isPending: computed(() => queries.some((query) => query.isPending())),
     isError: computed(() => queries.some((query) => query.isError())),
     error: computed(() => queries.find((query) => query.isError())?.error()),
     refetch: () => {
-      for (const query of queries) query.refetch()
+      for (const query of queries) if (query.isPending() || query.isError()) query.refetch()
     },
   }
 }
