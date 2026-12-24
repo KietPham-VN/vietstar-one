@@ -116,6 +116,13 @@ try {
         if ((Get-GenerationName 'service' $files $key) -eq (Get-GenerationName 'service' $files ('11' * 32))) { throw 'The name is a plain hash.' }
     }
 
+    Test-Case 'a second up is refused while one runs, and possible again after it, a failed one included' {
+        $second = Invoke-Exclusively $directory { try { Invoke-Exclusively $directory { 'ran' } } catch { $_.Exception.Message } }
+        if ($second -notlike 'Another monitoring:up*') { throw "The second one: $second" }
+        try { Invoke-Exclusively $directory { throw 'synthetic failure' } } catch { Assert-Equal 'synthetic failure' $_.Exception.Message 'the failure' }
+        Assert-Equal 'ran' (Invoke-Exclusively $directory { 'ran' }) 'the next one'
+    }
+
     Test-Case 'a result that cannot be recorded warns and does not fail the backup' {
         $file = Join-Path $directory 'not-a-directory'
         New-PrivateFile $file 'x'

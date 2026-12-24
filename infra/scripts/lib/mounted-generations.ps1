@@ -31,3 +31,11 @@ function Remove-OldGeneration([string] $Base, [string[]] $Current) {
     $keep = @($Current | ForEach-Object { Split-Path -Leaf $_ })
     Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -notin $keep } | Remove-Item -Recurse -Force
 }
+
+# Runs the script while no other process does so for this state directory: of two
+# overlapping `up`, the slower would delete the generation the other just started.
+function Invoke-Exclusively([string] $StateDirectory, [scriptblock] $Script) {
+    try { $lock = [IO.FileStream]::new((Join-Path $StateDirectory 'monitoring.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [IO.IOException] { throw 'Another monitoring:up or monitoring:remove of this stack is running; repeat this when it has finished.' }
+    try { & $Script } finally { $lock.Dispose() }
+}

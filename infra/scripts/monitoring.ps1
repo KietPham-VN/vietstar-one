@@ -275,7 +275,7 @@ $dockerArgs = @('--host', $endpoint)
 
 switch ($Action) {
     'plan' { Invoke-Terraform }
-    'up' { Invoke-Up }
+    'up' { Initialize-State; Invoke-Exclusively $stateDir { Invoke-Up } }
     'status' {
         Invoke-Docker ps -a --filter "label=io.vietstar-one.instance=$prefix" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | Out-Host
         foreach ($alert in @(Get-Query 'ALERTS{alertstate="firing",alertname!="Watchdog"}' | Where-Object { $_ })) {
@@ -294,5 +294,5 @@ switch ($Action) {
     'configure' { Invoke-Configure }
     'password' { if ($New) { Update-GrafanaPassword } else { Initialize-State }; (Read-Json $secretsFile)['grafanaPassword'] }
     'test-alert' { Invoke-TestAlert }
-    'remove' { Invoke-Remove }
+    'remove' { if (Test-Path -LiteralPath $stateDir) { Invoke-Exclusively $stateDir { Invoke-Remove } } else { Invoke-Remove } }
 }
