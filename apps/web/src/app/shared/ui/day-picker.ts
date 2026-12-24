@@ -38,6 +38,7 @@ export function dateToDay(date: Date | null): string {
     <nz-date-picker
       class="w-44 tabular-nums"
       nzFormat="dd/MM/yyyy"
+      nzPlaceHolder="Chọn ngày"
       [nzId]="controlId()"
       [nzAllowClear]="clearable()"
       [nzDisabledDate]="outside()"

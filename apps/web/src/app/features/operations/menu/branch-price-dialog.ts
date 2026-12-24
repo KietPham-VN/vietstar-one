@@ -83,7 +83,15 @@ export class BranchPriceDialog {
   protected readonly describedBy = describedBy
   protected readonly price = signal('')
   private readonly submitted = signal(false)
-  protected readonly hint = computed(() => `Giá mặc định: ${formatVnd(this.target()?.defaultVnd)}`)
+  /** The default price, and whether this size follows it or has a price of its own. */
+  protected readonly hint = computed(() => {
+    const target = this.target()
+    const state =
+      target?.branchVnd === undefined
+        ? 'Cỡ này đang theo giá mặc định và đổi theo khi giá đó thay đổi.'
+        : 'Cỡ này đang có giá riêng nên không đổi theo giá mặc định.'
+    return `Giá mặc định: ${formatVnd(target?.defaultVnd)}. ${state}`
+  })
   protected readonly error = computed(() =>
     this.submitted() && parseVnd(this.price(), MAX_MENU_PRICE_VND) === null ? PRICE_ERROR : undefined,
   )

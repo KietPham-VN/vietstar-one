@@ -101,7 +101,8 @@ IDs). Numbers, dates and counts use `tabular-nums`.
 | `text-label-sm` | 11 / 14, uppercase section labels | 600 |
 | `text-mono-sm` | 12 / 16, Source Code Pro | 500 |
 
-Dates are shown as `dd/mm/yyyy HH:mm` in local time.
+Dates are shown as `dd/mm/yyyy HH:mm` in local time. A form that records a time at a branch repeats it below the
+field in the branch's time zone, with the zone named (`24/12/2026 17:58 · Giờ Việt Nam`).
 
 The public storefront uses the larger `reading-*` tokens for customers who
 need more comfortable reading. These are scoped to `vs-storefront`; staff
@@ -140,7 +141,21 @@ Below 1024 px navigation moves into the menu to keep enlarged labels readable.
   opens a detail page shows it without hovering: its name in the first column
   is a `text-primary` link, and its last column holds `DetailLink`
   (`Chi tiết ›`, named `Xem chi tiết <tên>`). The row itself is not a click
-  target.
+  target. The permission matrix is not a scrolling table: its count and column labels stick below the top bar, and
+  below 768 px each group becomes a list of labelled actions. An action that does not exist is a dash with a text
+  explanation, never a disabled checkbox.
+- **List filters**: a bordered bar above the table with `role="search"`. Every field keeps a visible label
+  above it, so its meaning stays after a choice; hints are short. A choice of up to about ten is a plain select; a
+  longer one is an `nz-select` with search that ignores accents (`matchesOption`), grouped by business area, with
+  "Tất cả" first. Two days form one period (`DayRange`) and wrap together; a wrong period is explained and nothing is
+  asked of the server. The second row (`ListStatus`) keeps its height: the resets, and the count announced with
+  `role="status"`. The count says what the API knows: "25 người dùng trên trang này" for a cursor page, a total only
+  for a list sent whole. Filters and order live in the address; a change starts again from the first page.
+- **Sorting** (`SortHeader`, `th[vsSort]`): a button in the header with a neutral, ascending or descending arrow and
+  `aria-sort`; the third press, or "Về thứ tự mặc định", returns to the list's own order. Below 1024 px "Sắp xếp theo"
+  and a direction button in the filter bar do the same. The server orders the whole filtered list, texts in Vietnamese
+  order and missing prices last; only a list sent whole is ordered in the browser. Menu order and the preparation
+  priority are never sortable.
 - **Forms** (Angular forms + `FormFieldFrame`): labels on top in `label-md`,
   required `*`, 36 px controls with a 1 px `border-strong` border, inline
   errors with `role="alert"`, two columns from 640 px, verb-based submit
@@ -210,7 +225,13 @@ sign-in link moves into that panel too, so the bar holds only the logo and the m
 - The contact page and the home page carry the lead form (`features/site/lead-form.ts`, ADR 0015): name, phone,
   an optional note and the consent wording the server serves, rendered with the page; native controls, inline errors
   and a `role="status"` confirmation. Staff work through the requests at **Khách để lại số** (`/admin/leads`),
-  which opens each number in Zalo in a new tab and records the result.
+  which opens each number in Zalo in a new tab and records the result: one select for the Zalo check and one checkbox
+  for the contact, each showing what is recorded until the server confirms a change. The automatic deletion time and
+  the manual deletion are in the row's "Chi tiết". Below 1280 px the requests are stacked cards with 44 px targets.
+- From 1024 px the contact page puts the contact details beside a wider lead form; below that they stack, with a link
+  to the form. Each number is shown once, grouped, with one action.
+- While nothing is published, "Nhận tư vấn" is the introduction's primary action and the catalog link the secondary
+  one.
 - Contact details appear only when entered under **Thông tin liên hệ**; an
   empty field is hidden rather than filled with a placeholder.
 - Call and Zalo actions (`features/site/catalog-ui.ts`) appear
@@ -255,9 +276,10 @@ new color, font, radius, shadow or motion exists for it.
 - **Scope.** The POS frame (`features/pos`): the order screen, adding an item, cash payment, the preparation list, the
   order history and opening a shift. Branch, menu, ingredient, recipe, stock and figures screens
   (`features/operations`) are ordinary staff screens in the compact scale.
-- **Frame.** No sidebar: a 48 px bar with the branch, the open shift, the signed-in employee, the switch between
+- **Frame.** No sidebar: a 48 px bar with the branch, the signed-in employee, the open shift with the day and time it
+  started (branch time zone, full date always visible), the switch between
   selling, preparation and the order history for users who may open more than one, and "Thoát POS" back to the
-  dashboard. Below 768 px the frame shows that the screen is too small; phones are out of scope. Desktop and landscape tablet are the primary layouts; the
+  dashboard. Below 1024 px the branch, employee and shift take a line of their own above the bar. Below 768 px the frame shows that the screen is too small; phones are out of scope. Desktop and landscape tablet are the primary layouts; the
   portrait tablet is fully supported. Nothing assumes a particular counter device.
 - **Controls.** NG-ZORRO's control heights are compiled into its Less theme, so POS buttons are `vs-button` utilities,
   which follow the scope's `--size-control` (48 px), as on the public website. Dialogs are CDK dialogs
@@ -268,7 +290,9 @@ new color, font, radius, shadow or motion exists for it.
   business date) run on the server and stay in the address; pages follow the server's cursor with "Trước" and "Sau".
 - **Two statuses.** Payment status and preparation status are two separate tags, each with text and an icon.
 - **Money and quantities.** The server computes prices, totals, payments, change, stock and figures (BR-POS-022). The
-  cash dialog's change before confirmation is a check value labelled as such; the server's change replaces it. Money
+  cash dialog's change before confirmation is a check value labelled as such; the server's change replaces it. The
+  add-item sheet shows the unit price and its multiple by the quantity as "Tạm tính", labelled as a reference; the
+  server prices the line. Money
   is whole VND with `vi-VN` grouping; ingredient quantities are scaled integers shown with a decimal comma, never
   JavaScript `number` arithmetic (ADR 0013).
 - **No double submission.** Every command carries an idempotency key that a retry of the same input reuses, and its

@@ -1,9 +1,12 @@
+import { BreakpointObserver } from '@angular/cdk/layout'
 import { create } from '@bufbuild/protobuf'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type Role, RoleSchema, RoleService } from '@vietstar/api-client/identity/roles'
 import { SystemService } from '@vietstar/api-client/system'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { BehaviorSubject } from 'rxjs'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { part } from '../../../../testing/operations-menu'
 import {
   alertDialog,
   allByText,
@@ -15,6 +18,7 @@ import {
   findBy,
   hasText,
   renderApp,
+  texts,
   type,
   preloadApp,
   PRELOAD_TIMEOUT_MS,
@@ -22,16 +26,14 @@ import {
 import { P } from '../../../core/identity/permissions'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 // Ported from 213da57:apps/web/src/features/identity/roles/role-editor-page.test.tsx:
 // the requests the role editor sends and what it shows for system and custom roles.
 
-const CATALOG = [
-  { code: 'catalog.products.read', description: 'Xem sản phẩm' },
-  { code: 'catalog.products.update', description: 'Sửa sản phẩm' },
-  { code: 'catalog.products.publish', description: 'Đăng sản phẩm' },
-  { code: 'identity.users.read', description: 'Xem người dùng' },
-]
+const CATALOG = ['catalog.products.read', 'catalog.products.update', 'catalog.products.publish', 'identity.users.read']
 
 const ALL = [P.rolesRead, P.rolesCreate, P.rolesUpdate, P.rolesDelete, P.permissionsRead]
 
@@ -39,13 +41,13 @@ function role(id: string, name: string, system: boolean, permissionCodes: string
   return create(RoleSchema, { id, name, description: '', system, permissionCodes, version: 3n })
 }
 
-async function backend(path: string, initial: Role[] = []) {
+async function backend(path: string, initial: Role[] = [], codes: readonly string[] = CATALOG) {
   const roles = new Map(initial.map((r) => [r.id, r]))
   const sent: Record<'create' | 'update' | 'remove', unknown[]> = { create: [], update: [], remove: [] }
   const app = await renderApp(path, (router) => {
     router.service(AuthService, { getCurrentUser: () => currentUser(ALL) })
     router.service(SystemService, { ping: () => ({ message: 'pong', version: '0.1.0' }) })
-    router.service(PermissionService, { listPermissions: () => ({ permissions: CATALOG }) })
+    router.service(PermissionService, { listPermissions: () => ({ permissions: codes.map((code) => ({ code, description: '' })) }) })
     router.service(RoleService, {
       listRoles: () => ({ roles: [...roles.values()] }),
       getRole: (req) => ({ role: roles.get(req.roleId) }),
@@ -82,10 +84,10 @@ async function backend(path: string, initial: Role[] = []) {
 describe('role editor (characterization)', () => {
   it('creates a role with trimmed details, sorted permissions and an idempotency key', async () => {
     const { app, sent } = await backend('/admin/roles/new')
-    await findBy(app, () => checkboxNamed(app.root, 'Sửa thông tin sản phẩm'))
+    await findBy(app, () => checkboxNamed(app.root, 'Sản phẩm (website): Sửa'))
     await type(app, fieldByLabel(app.root, /^Tên/), '  Biên tập viên  ')
-    await click(app, checkboxNamed(app.root, 'Xem tài khoản người dùng'))
-    await click(app, checkboxNamed(app.root, 'Sửa thông tin sản phẩm'))
+    await click(app, checkboxNamed(app.root, 'Người dùng: Xem'))
+    await click(app, checkboxNamed(app.root, 'Sản phẩm (website): Sửa'))
     expect(hasText(app.root, 'Đã chọn 2/4 quyền')).toBe(true)
 
     await click(app, byText(app.root, 'button', 'Tạo vai trò'))
@@ -105,20 +107,22 @@ describe('role editor (characterization)', () => {
 
   it('selects a whole permission group at once', async () => {
     const { app } = await backend('/admin/roles/new')
-    await findBy(app, () => checkboxNamed(app.root, 'Xem sản phẩm, kể cả bản nháp và đã lưu trữ'))
-    const row = byText(app.root, 'p', 'Sản phẩm (website)').closest('tr')
+    await findBy(app, () => checkboxNamed(app.root, 'Sản phẩm (website): Xem'))
+    const row = byText(app.root, 'td span', 'Sản phẩm (website)').closest('tr')
     if (!row) throw new Error('no catalog.products row')
     await click(app, checkboxNamed(row, /^Chọn tất cả quyền của nhóm /))
-    expect(checkboxNamed(app.root, 'Xem sản phẩm, kể cả bản nháp và đã lưu trữ').checked).toBe(true)
-    expect(checkboxNamed(app.root, 'Sửa thông tin sản phẩm').checked).toBe(true)
-    expect(checkboxNamed(app.root, 'Xem tài khoản người dùng').checked).toBe(false)
+    expect(checkboxNamed(app.root, 'Sản phẩm (website): Xem').checked).toBe(true)
+    expect(checkboxNamed(app.root, 'Sản phẩm (website): Sửa').checked).toBe(true)
+    expect(checkboxNamed(app.root, 'Người dùng: Xem').checked).toBe(false)
   })
 
   it("lists a group's other actions by name and marks a missing action as unavailable", async () => {
     const { app, sent } = await backend('/admin/roles/r-1', [role('r-1', 'Kho', false, ['catalog.products.read'])])
-    const publish = await findBy(app, () => checkboxNamed(app.root, /^Hiển thị \/ ngừng hiển thị: Đăng và gỡ sản phẩm khỏi website$/))
-    const missing = checkboxNamed(app.root, 'Nhóm Sản phẩm (website) không có quyền Xóa')
-    expect([missing.disabled, missing.checked]).toEqual([true, false])
+    const publish = await findBy(app, () => checkboxNamed(app.root, 'Sản phẩm (website): Hiển thị / ngừng hiển thị'))
+    // A dash with its explanation in the cell's text, not a checkbox that looks like an unselected action.
+    const missing = byText(app.root, 'td', /Sản phẩm \(website\) không có thao tác Xóa$/)
+    expect(missing.querySelector('input')).toBeNull()
+    expect(allByText(app.root, 'td', '—Nhóm Người dùng không có thao tác khác')).toHaveLength(1)
     await click(app, publish)
     await click(app, byText(app.root, 'button', 'Lưu'))
     await findBy(app, () => {
@@ -126,11 +130,74 @@ describe('role editor (characterization)', () => {
     })
   })
 
+  it('shows a partly selected group as mixed, and selects the rest of it', async () => {
+    const { app } = await backend('/admin/roles/r-1', [role('r-1', 'Kho', false, ['catalog.products.read'])])
+    const name = /^Chọn tất cả quyền của nhóm Sản phẩm/
+    const group = await findBy(app, () => checkboxNamed(app.root, name))
+    expect([group.indeterminate, group.checked]).toEqual([true, false])
+    expect(hasText(app.root, 'Chọn tất cả quyền của nhóm Sản phẩm (website) (đã chọn 1/3)')).toBe(true)
+    await click(app, group)
+    expect([group.indeterminate, group.checked]).toEqual([false, true])
+    expect(hasText(app.root, 'Đã chọn 3/4 quyền')).toBe(true)
+    await click(app, group)
+    expect([group.indeterminate, group.checked]).toEqual([false, false])
+    expect(hasText(app.root, 'Đã chọn 0/4 quyền')).toBe(true)
+  })
+
+  it('submits exactly the permissions of a template after one of them is changed', async () => {
+    const { app, sent } = await backend('/admin/roles/new', [], Object.values(P))
+    await click(app, await findBy(app, () => byText(app.root, 'button', 'Nhân viên kho')))
+    const total = Object.values(P).length
+    expect(hasText(app.root, `Đã chọn 4/${total} quyền`)).toBe(true)
+    await click(app, checkboxNamed(app.root, 'Kho: Nhập kho'))
+    await click(app, checkboxNamed(app.root, 'Nhật ký vận hành: Xem'))
+    expect(hasText(app.root, `Đã chọn 4/${total} quyền`)).toBe(true)
+    await click(app, byText(app.root, 'button', 'Tạo vai trò'))
+    await findBy(app, () => {
+      expect(sent.create).toEqual([
+        expect.objectContaining({ permissionCodes: [P.operationsAuditRead, P.branchesRead, P.ingredientsRead, P.stockRead] }),
+      ])
+    })
+  })
+
+  it('orders the checkboxes as shown: the group, then its actions from left to right', async () => {
+    const { app } = await backend('/admin/roles/new')
+    await findBy(app, () => checkboxNamed(app.root, 'Người dùng: Xem'))
+    expect(texts(app.root, 'vs-permission-matrix label')).toEqual([
+      'Chọn tất cả quyền của nhóm Sản phẩm (website) (đã chọn 0/3)',
+      'Sản phẩm (website): Xem',
+      'Sản phẩm (website): Sửa',
+      'Sản phẩm (website): Hiển thị / ngừng hiển thị',
+      'Chọn tất cả quyền của nhóm Người dùng (đã chọn 0/1)',
+      'Người dùng: Xem',
+    ])
+  })
+
+  it('lists the labelled actions of each group in a narrow window', async () => {
+    const matches = new BehaviorSubject({ matches: true, breakpoints: {} })
+    vi.spyOn(BreakpointObserver.prototype, 'observe').mockReturnValue(matches)
+    const { app, sent } = await backend('/admin/roles/r-1', [role('r-1', 'Kho', false, ['catalog.products.read'])])
+    const products = await findBy(app, () => part(app.root, 'ul[aria-label="Thao tác của nhóm Sản phẩm (website)"]'))
+    expect(app.root.querySelector('vs-permission-matrix table')).toBeNull()
+    expect(texts(products, 'li')).toEqual([
+      'Sản phẩm (website): Xem',
+      'Sản phẩm (website): Sửa',
+      'Sản phẩm (website): Hiển thị / ngừng hiển thị',
+    ])
+    expect(checkboxNamed(app.root, /^Chọn tất cả quyền của nhóm Sản phẩm/).indeterminate).toBe(true)
+    await click(app, checkboxNamed(products, 'Sản phẩm (website): Sửa'))
+    await click(app, byText(app.root, 'button', 'Lưu'))
+    await findBy(app, () => {
+      expect(sent.update).toEqual([expect.objectContaining({ permissionCodes: ['catalog.products.read', 'catalog.products.update'] })])
+    })
+  })
+
   it('saves a custom role with its expected version', async () => {
     const { app, sent } = await backend('/admin/roles/r-1', [role('r-1', 'Kho', false, ['catalog.products.read'])])
     const description = await findBy(app, () => fieldByLabel(app.root, 'Mô tả'))
+    expect(texts(app.root, 'h1')).toEqual(['Kho'])
     await type(app, description, 'Quản lý kho')
-    await click(app, await findBy(app, () => checkboxNamed(app.root, 'Sửa thông tin sản phẩm')))
+    await click(app, await findBy(app, () => checkboxNamed(app.root, 'Sản phẩm (website): Sửa')))
     await click(app, byText(app.root, 'button', 'Lưu'))
     await findBy(app, () => {
       expect(hasText(document.body, 'Đã lưu vai trò.')).toBe(true)
@@ -147,12 +214,17 @@ describe('role editor (characterization)', () => {
   })
 
   it('shows system roles read-only, without save or delete', async () => {
-    const { app } = await backend('/admin/roles/r-sys', [role('r-sys', 'Quản trị hệ thống', true, ['identity.users.read'])])
+    const { app } = await backend('/admin/roles/r-sys', [role('r-sys', 'Administrator', true, ['identity.users.read'])])
     await findBy(app, () => {
       expect(hasText(app.root, 'Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa.')).toBe(true)
     })
-    expect(fieldByLabel(app.root, /^Tên/).hasAttribute('readonly')).toBe(true)
-    expect((await findBy(app, () => checkboxNamed(app.root, 'Xem tài khoản người dùng'))).disabled).toBe(true)
+    // The heading names the built-in role in Vietnamese; the field keeps the name the server stores.
+    expect(texts(app.root, 'h1')).toEqual(['Quản trị viên'])
+    expect(hasText(app.root, 'Vai trò có sẵn, luôn giữ mọi quyền trên toàn hệ thống.')).toBe(true)
+    const name = fieldByLabel(app.root, /^Tên/) as HTMLInputElement
+    expect([name.value, name.hasAttribute('readonly')]).toEqual(['Administrator', true])
+    expect((fieldByLabel(app.root, 'Mô tả') as HTMLTextAreaElement).value).toBe('Vai trò có sẵn, luôn giữ mọi quyền trên toàn hệ thống.')
+    expect((await findBy(app, () => checkboxNamed(app.root, 'Người dùng: Xem'))).disabled).toBe(true)
     expect(allByText(app.root, 'button', 'Lưu')).toHaveLength(0)
     expect(allByText(app.root, 'button', 'Xóa')).toHaveLength(0)
   })

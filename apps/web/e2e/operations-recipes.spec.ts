@@ -318,8 +318,8 @@ test('stock is received in packs, and a takeaway sale consumes the packaging', a
 
   // Beans in 1 kg bags and cups in crates of 50, each priced per pack; the rest in standard units.
   for (const [ingredient, base, quantity, unit, cost, preview] of [
-    [BEANS, 'g', '5', 'Bao', '250.000', 'Xem trước: 5 Bao × 1.000 g = 5.000 g'],
-    [CUPS, 'cái', '2', 'Thùng', '60.000', 'Xem trước: 2 Thùng × 50 cái = 100 cái'],
+    [BEANS, 'g', '5', 'Bao', '250.000', 'Xem trước: 5 Bao = 5.000 g (1 Bao = 1.000 g)'],
+    [CUPS, 'cái', '2', 'Thùng', '60.000', 'Xem trước: 2 Thùng = 100 cái (1 Thùng = 50 cái)'],
     [MILK, 'ml', '2', 'l', '80.000', '2 l = 2.000 ml'],
     [ICE, 'g', '10', 'kg', '5.000', '10 kg = 10.000 g'],
     [LIDS, 'cái', '100', 'cái', '300', undefined],

@@ -29,6 +29,8 @@ async function checkSizes(page: Page, name: string, ready: () => Promise<void>):
 async function findRow(page: Page, name: string): Promise<void> {
   const cell = page.getByRole('cell', { name, exact: true })
   const next = page.getByRole('navigation', { name: 'Phân trang' }).getByRole('button', { name: 'Sau' })
+  // Opened afresh: right after a change the list still shows the rows from before it.
+  await page.reload()
   await page.waitForLoadState('networkidle')
   while (!(await cell.isVisible()) && (await next.isEnabled().catch(() => false))) {
     const shown = await page.getByText(/^Trang \d+$/).textContent()
@@ -180,7 +182,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await expect(late.getByText('Chi nhánh đã có ca đang mở. Tải lại để bán hàng trong ca đó.')).toBeVisible()
   await late.close()
 
-  // 4. A takeaway order with 2 × M: the sheet opens with the only size chosen, quantity 1 and its add button focused.
+  // 4. A takeaway order with 2 × M: the sheet opens with the only size chosen, quantity 1 and that size focused.
   const tile = page.getByRole('button', { name: new RegExp(`^${ITEM} · M`) })
   await expect(tile).toBeVisible()
   await expect(page.getByText('Chưa có món nào trong đơn')).toBeVisible()
@@ -188,8 +190,17 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await tile.click()
   const sheet = page.getByRole('dialog', { name: ITEM })
   await expect(sheet.getByRole('button', { name: /M 29\.000/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(sheet.getByRole('button', { name: `Thêm 1 × ${ITEM} · M` })).toBeFocused()
+  // Focus starts on the size, so a second or held Enter adds nothing.
+  await expect(sheet.getByRole('button', { name: /M 29\.000/ })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(tile).toBeFocused()
+  await expect(page.getByText('Chưa có món nào trong đơn')).toBeVisible()
+  await tile.click()
   await sheet.getByRole('button', { name: 'Thêm một' }).click()
+  await expect(sheet.getByTestId('line-preview')).toContainText('58.000')
   await checkSizes(page, 'add-item', () => expect(sheet).toBeVisible())
   // A double tap sends one line.
   await sheet.getByRole('button', { name: `Thêm 2 × ${ITEM} · M` }).dblclick()
@@ -248,6 +259,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await expect(figure('prepayments')).toHaveText('58.000')
   await expect(figure('gross-sales')).toHaveText('0')
   await expect(figure('drawer')).toHaveText('558.000')
+  await expect(page.getByTestId('figures-now').getByTestId('figures-shift')).toHaveText(/^Ca mở \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)
 
   // 6. Start preparation. The first answer is lost on the way back: the server consumed the recipe, the screen does
   // not know, and the retry with the same key returns that result instead of consuming again.
@@ -305,7 +317,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await source.getByRole('button', { name: 'Đóng' }).click()
   await expect(source).toHaveCount(0)
   // The history filters by period (AC-US-POS-022-02): nothing from a day still to come.
-  await expect(page.getByLabel('Từ ngày')).toHaveAttribute('placeholder', 'Chọn thời điểm')
+  await expect(page.getByLabel('Từ ngày')).toHaveAttribute('placeholder', 'Chọn ngày')
   await page.getByLabel('Từ ngày').fill('01/01/2099')
   await page.getByLabel('Từ ngày').press('Enter')
   await expect(page.getByText('Chưa có biến động kho')).toBeVisible()
@@ -370,8 +382,8 @@ test('operations screens follow the permissions of the signed-in user', async ({
   const roleName = uniqueUsername('e2e-pos-viewer')
   await page.goto('/admin/roles/new')
   await page.getByLabel('Tên', { exact: true }).fill(roleName)
-  await page.getByLabel('Xem chi nhánh', { exact: true }).check()
-  await page.getByLabel('Xem đơn hàng', { exact: true }).check()
+  await page.getByLabel('Chi nhánh: Xem', { exact: true }).check()
+  await page.getByLabel('Đơn hàng: Xem', { exact: true }).check()
   await page.getByRole('button', { name: 'Tạo vai trò' }).click()
   await expect(page.getByText('Đã tạo vai trò.')).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/roles\/(?!new$)[^/]+$/)

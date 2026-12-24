@@ -36,6 +36,8 @@ export async function settle(page: Page) {
     const finite = document
       .getAnimations()
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
+      // One inside a closed <details> may never finish: the browser skips content it does not render.
+      .filter(({ effect }) => !(effect instanceof KeyframeEffect) || effect.target?.checkVisibility())
     await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)))
   })
 }

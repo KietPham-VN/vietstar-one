@@ -5,14 +5,18 @@ import { BranchService } from '@vietstar/api-client/operations/branches'
 import { LineStatus } from '@vietstar/api-client/operations/orders'
 import { type DailyFiguresSchema, ReportService } from '@vietstar/api-client/operations/reports'
 import { BaseUnit } from '@vietstar/api-client/operations/values'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { TestBed } from '@angular/core/testing'
+import { Router } from '@angular/router'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   byText,
   click,
   currentUser,
   fieldByLabel,
   findBy,
+  gate,
   hasText,
+  HELD_WAIT,
   preloadApp,
   PRELOAD_TIMEOUT_MS,
   renderApp,
@@ -30,7 +34,8 @@ beforeEach(() => {
 
 type FiguresInit = MessageInitShape<typeof DailyFiguresSchema>
 const Q1 = { id: 'b-1', code: 'Q1', name: 'Quận 1', address: '1 Lê Lợi', timeZone: 'Asia/Ho_Chi_Minh', active: true, version: 1n }
-const at = (hour: number, minute: number) => timestampFromDate(new Date(2026, 11, 20, hour, minute))
+/** A time of 20/12/2026 at the branch (UTC+07:00), whatever the time zone the tests run in. */
+const at = (hour: number, minute: number) => timestampFromDate(new Date(Date.UTC(2026, 11, 20, hour - 7, minute)))
 
 const BUSY: FiguresInit = {
   ordersBooked: 2,
@@ -91,19 +96,31 @@ async function figuresPage(figures: FiguresInit) {
 }
 
 const figure = (root: ParentNode, name: string) => root.querySelector(`[data-figure="${name}"]`)?.textContent.trim()
+const daySection = (root: ParentNode) => root.querySelector('[aria-labelledby="figures-day"]') ?? document.createElement('p')
+const nowSection = (root: ParentNode) => root.querySelector('[aria-labelledby="figures-now"]') ?? document.createElement('p')
 const tabTitles = (root: ParentNode) => texts(root, '[role="tab"]')
 /** The text of each data row; a horizontally scrolling table adds an empty measuring row first. */
 const rows = (table: HTMLTableElement) => texts(table, 'tbody tr').filter(Boolean)
 
 describe('FiguresPage', () => {
-  it('leads with the four totals and compares the day on one scale', async () => {
+  it('leads with the three totals of the day and compares them on one scale', async () => {
     const { app, requests } = await figuresPage(BUSY)
     expect(requests).toMatchObject([{ branchId: 'b-1', businessDate: '2026-12-20' }])
-    expect(hasText(app.root, 'Tổng quan ngày 20/12/2026')).toBe(true)
+    expect(hasText(app.root, 'Kết quả ngày 20/12/2026')).toBe(true)
     expect(figure(app.root, 'gross-sales')).toBe('58.000')
     expect(figure(app.root, 'cash-collections')).toBe('87.000')
     expect(figure(app.root, 'orders-booked')).toBe('2')
     expect(figure(app.root, 'booked-value')).toBe('116.000')
+    expect(hasText(daySection(app.root), 'Quận 1 (Q1)')).toBe(true)
+    // What is as of now sits outside the dated section, with the shift's start in the branch's time.
+    const now = nowSection(app.root)
+    for (const live of ['drawer', 'prepayments', 'unpaid-served']) {
+      expect(figure(daySection(app.root), live)).toBeUndefined()
+      expect(figure(now, live)).toBeDefined()
+    }
+    expect(hasText(now, 'Hiện tại')).toBe(true)
+    expect(hasText(now, 'Ca mở 20/12/2026 06:58')).toBe(true)
+    expect(hasText(now, 'Tồn kho hiện tại')).toBe(true)
     expect(figure(app.root, 'drawer')).toBe('587.000')
     expect(figure(app.root, 'prepayments')).toBe('29.000')
     expect(figure(app.root, 'unpaid-served')).toBe('0')
@@ -156,7 +173,7 @@ describe('FiguresPage', () => {
     const { app } = await figuresPage({})
     expect(app.root.querySelectorAll('[data-flow] .bg-primary')).toHaveLength(0)
     expect(hasText(app.root, 'Chưa có đơn, món giao hay lần thu tiền nào trong ngày.')).toBe(true)
-    expect(hasText(app.root, 'Không có ca đang mở')).toBe(true)
+    expect(hasText(nowSection(app.root), 'Chưa mở ca')).toBe(true)
     expect(figure(app.root, 'drawer')).toBeUndefined()
     expect(tabTitles(app.root)).not.toContain('Két tiền (0)')
     expect(hasText(app.root, 'Chi nhánh chưa có tồn kho')).toBe(true)
@@ -168,7 +185,54 @@ describe('FiguresPage', () => {
     await findBy(app, () => {
       expect(requests.at(-1)).toMatchObject({ branchId: 'b-1', businessDate: '2026-12-19' })
     })
-    expect(hasText(app.root, 'Tổng quan ngày 19/12/2026')).toBe(true)
+    expect(hasText(app.root, 'Kết quả ngày 19/12/2026')).toBe(true)
+  })
+
+  it('keeps an empty drawer apart from no open shift, and yesterday apart from now', async () => {
+    const { app } = await figuresPage({
+      expectedDrawerCashVnd: 0n,
+      // 21:15 on 19/12 at the branch.
+      drawerEntries: [{ entryId: 'e-1', type: 'opening', amountVnd: 0n, recordedAt: at(-3, 15) }],
+    })
+    expect(figure(nowSection(app.root), 'drawer')).toBe('0')
+    expect(hasText(app.root, 'Chưa mở ca')).toBe(false)
+    expect(hasText(nowSection(app.root), 'Ca mở 19/12/2026 21:15')).toBe(true)
+  })
+
+  it('ignores the late answer of the branch it left', async () => {
+    const slow = gate()
+    const app = await renderApp('/operations/figures?branch=Q1&date=2026-12-20', (router) => {
+      router.service(AuthService, { getCurrentUser: () => currentUser([P.branchesRead, P.reportsSales]) })
+      router.service(BranchService, { listBranches: () => ({ branches: [Q1, { ...Q1, id: 'b-2', code: 'Q2', name: 'Quận 2' }] }) })
+      router.service(ReportService, {
+        getDailyFigures: async (request) => {
+          const first = request.branchId === 'b-1'
+          if (first && request.businessDate === '2026-12-19') await slow.promise
+          return {
+            figures: { branchId: request.branchId, businessDate: request.businessDate, expectedDrawerCashVnd: first ? 111n : 222n },
+          }
+        },
+      })
+    })
+    await findBy(app, () => {
+      expect(figure(app.root, 'drawer')).toBe('111')
+    })
+    const router = TestBed.inject(Router)
+    void router.navigateByUrl('/operations/figures?branch=Q1&date=2026-12-19')
+    // While the answer is held nothing of the other day stays on screen.
+    await vi.waitFor(() => {
+      app.harness.fixture.detectChanges()
+      expect(figure(app.root, 'drawer')).toBeUndefined()
+    }, HELD_WAIT)
+    void router.navigateByUrl('/operations/figures?branch=Q2&date=2026-12-20')
+    await vi.waitFor(() => {
+      app.harness.fixture.detectChanges()
+      expect(figure(app.root, 'drawer')).toBe('222')
+    }, HELD_WAIT)
+    slow.open()
+    await app.stable()
+    expect(figure(app.root, 'drawer')).toBe('222')
+    expect(hasText(daySection(app.root), 'Quận 2 (Q2)')).toBe(true)
   })
 
   it('does not call a day of zero-priced orders empty', async () => {

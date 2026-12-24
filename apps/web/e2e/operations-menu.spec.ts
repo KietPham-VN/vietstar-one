@@ -18,7 +18,7 @@ const JELLY = `Thạch ${suffix}`
 const TEA = `Trà đen ${suffix}`
 const CUPS = `Ly giấy ${suffix}`
 
-/** The row of the item's `size` in a table with the size in a cell of its own (the recipes, the branch menu). */
+/** The row of the item's `size` in a table with the size in a cell of its own (the recipes). */
 function sizeRow(page: Page, size: string, scope: Page | Locator = page) {
   return scope
     .getByRole('row')
@@ -166,10 +166,13 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
   await page.getByRole('link', { name: 'Giá và món hết hàng' }).click()
   await expect(page).toHaveURL(new RegExp(`/operations/branches/${CODE}/menu$`))
   await expect(page.getByRole('heading', { name: `Thực đơn chi nhánh ${CODE}` })).toBeVisible()
-  // Each size has its row; the item's name and its sold-out mark are on the first one, M.
-  const sizeM = sizeRow(page, 'M')
+  // The item has a header row with its availability and what applies to every size, then a row per size.
+  const listed = page.getByRole('table', { name: 'Món đang bán tại chi nhánh' })
+  const itemHeader = listed.getByRole('row').filter({ has: page.getByRole('heading', { name: ITEM, exact: true }) })
+  const sizeM = listed.getByRole('row').filter({ has: page.getByRole('cell', { name: `${ITEM}, cỡ: M`, exact: true }) })
+  await expect(itemHeader).toContainText('Áp dụng cho mọi cỡ')
   await expect(sizeM).toContainText('35.000')
-  await expect(sizeM).toContainText('Giá mặc định')
+  await expect(sizeM).toContainText('Theo giá mặc định')
   await check(page, 'operations-branch-menu')
 
   await page.getByRole('button', { name: `Đặt giá ${ITEM} M`, exact: true }).click()
@@ -180,18 +183,18 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
   await price.getByRole('button', { name: 'Lưu giá' }).click()
   await expect(page.getByText('Đã lưu giá tại chi nhánh.')).toBeVisible()
   await expect(sizeM).toContainText('38.000')
-  await expect(sizeM).toContainText('Giá chi nhánh')
+  await expect(sizeM).toContainText('Giá riêng của chi nhánh')
 
   await page.getByRole('button', { name: `Đặt giá ${ITEM} M`, exact: true }).click()
   await expect(price.getByLabel('Giá tại chi nhánh (VND)')).toHaveValue('38.000')
   await price.getByRole('button', { name: 'Dùng giá mặc định' }).click()
   await expect(page.getByText('Đã dùng lại giá mặc định.')).toBeVisible()
-  await expect(sizeM).toContainText('Giá mặc định')
+  await expect(sizeM).toContainText('Theo giá mặc định')
   await expect(sizeM).not.toContainText('38.000')
 
   await page.getByRole('button', { name: `Báo hết hàng ${ITEM}` }).click()
   await expect(page.getByText('Đã báo hết hàng.')).toBeVisible()
-  await expect(sizeM.getByText('Hết hàng', { exact: true })).toBeVisible()
+  await expect(itemHeader.getByText('Hết hàng', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: `Có hàng lại ${ITEM}` }).click()
   await expect(page.getByText('Món đã có hàng lại.')).toBeVisible()
   await expect(page.getByRole('button', { name: `Báo hết hàng ${ITEM}` })).toBeVisible()

@@ -38,6 +38,10 @@ export const CRUD_ACTIONS: readonly string[] = ['read', 'create', 'update', 'del
 export interface GroupRow {
   group: string
   codes: string[]
+  /** How many of `codes` are selected. */
+  held: number
+  /** Every action of the group: read, create, update and delete first, then the others. */
+  actions: { action: string; code: string }[]
   /** The group's actions outside `CRUD_ACTIONS`, in catalog order. */
   others: { action: string; code: string }[]
   /** The group checkbox: all, none, or some of its codes. */
@@ -58,7 +62,11 @@ export function groupRows(matrix: PermissionMatrix, selected: ReadonlySet<string
     let state: GroupRow['state'] = 'indeterminate'
     if (held === 0) state = false
     else if (held === codes.length) state = true
-    return { group, codes, others, state }
+    const crud = CRUD_ACTIONS.flatMap((action) => {
+      const code = matrix.cells.get(`${group}|${action}`)
+      return code ? [{ action, code }] : []
+    })
+    return { group, codes, held, actions: [...crud, ...others], others, state }
   })
 }
 
@@ -126,4 +134,14 @@ export function groupLabel(group: string): string {
 
 export function actionLabel(action: string): string {
   return ACTION_LABELS.get(action) ?? action
+}
+
+/** The accessible name of an action's checkbox, `Người dùng: Xem`: the action alone does not say which row it is in. */
+export function actionName(group: string, action: string): string {
+  return `${groupLabel(group)}: ${actionLabel(action)}`
+}
+
+/** The accessible name of a group's checkbox, with how much of the group is selected. */
+export function groupName(row: Pick<GroupRow, 'group' | 'codes' | 'held'>): string {
+  return `Chọn tất cả quyền của nhóm ${groupLabel(row.group)} (đã chọn ${row.held}/${row.codes.length})`
 }

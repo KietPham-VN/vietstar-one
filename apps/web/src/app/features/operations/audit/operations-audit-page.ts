@@ -1,26 +1,29 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { FormsModule } from '@angular/forms'
-import { Router, RouterLink } from '@angular/router'
-import { LucideX } from '@lucide/angular'
-import { OperationalAuditService } from '@vietstar/api-client/operations/audit'
-import { NzButtonModule } from 'ng-zorro-antd/button'
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
+import { OperationalActorKind, OperationalAuditService } from '@vietstar/api-client/operations/audit'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { injectCursorPages } from '../../../core/query/query'
-import { optionalString } from '../../../core/routing/search-params'
+import { optionalEnum, optionalString } from '../../../core/routing/search-params'
 import { CurrentUser } from '../../../core/session/current-user'
+import { AuditFilters, injectAuditFilters } from '../../../shared/ui/audit-filters'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
-import { DayPicker } from '../../../shared/ui/day-picker'
 import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
+import { SortHeader } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches } from '../shared/operations-data'
-import { actionLabel, detailFields, OPERATIONS_ACTIONS } from './audit-detail'
+import { actionLabel, detailFields, OPERATIONS_AUDIT } from './audit-detail'
 
-const PAGE_SIZE = 50
-const DAY = /^\d{4}-\d{2}-\d{2}$/
+const OUTCOMES = ['succeeded', 'denied'] as const
+
+const ACTOR_KINDS = {
+  '': OperationalActorKind.UNSPECIFIED,
+  user: OperationalActorKind.USER,
+  system: OperationalActorKind.SYSTEM,
+  unknown: OperationalActorKind.UNKNOWN,
+}
 
 /**
  * The operational audit trail (ADR 0015, `operations.audit.read`): who changed what at which branch, newest first.
@@ -30,76 +33,59 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 @Component({
   selector: 'vs-operations-audit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    FormsModule,
-    RouterLink,
-    LucideX,
-    NzButtonModule,
-    NzTableModule,
-    NzTagModule,
-    CursorFooter,
-    DayPicker,
-    DateTime,
-    PageHeader,
-    QueryState,
-    EmptyState,
-  ],
+  imports: [NzTableModule, NzTagModule, AuditFilters, CursorFooter, DateTime, PageHeader, QueryState, SortHeader, EmptyState],
   template: `
     <vs-page-header
       title="Nhật ký vận hành"
       description="Thay đổi chi nhánh, thực đơn, kho, ca, đơn và thu tiền tại các chi nhánh bạn được xem. Không ghi mật khẩu, mã xác thực hay ghi chú tự do."
     />
-    <div
-      class="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-surface p-2"
-      role="search"
-      aria-label="Lọc nhật ký"
-    >
-      <span class="flex items-center gap-2">
-        <label for="audit-branch" class="text-label-md text-muted">Chi nhánh</label>
-        <select id="audit-branch" class="vs-native-select w-56" [ngModel]="branchCode()" (ngModelChange)="go({ branch: $event })">
+    <vs-audit-filters [state]="audit" [count]="count()">
+      <div vsFilter class="space-y-1">
+        <label for="audit-branch" class="block text-label-md text-muted">Chi nhánh</label>
+        <select #branch id="audit-branch" class="vs-native-select w-full" (change)="audit.go({ branch: branch.value })">
           <option value="">{{ everywhere() ? 'Mọi chi nhánh và dữ liệu chung' : 'Mọi chi nhánh được xem' }}</option>
           @for (b of branchOptions(); track b.id) {
-            <option [value]="b.code">{{ b.code }} · {{ b.name }}{{ b.active ? '' : ' (ngừng hoạt động)' }}</option>
+            <option [value]="b.code" [selected]="b.code === branchCode()">
+              {{ b.code }} · {{ b.name }}{{ b.active ? '' : ' (ngừng hoạt động)' }}
+            </option>
           }
         </select>
-      </span>
-      <span class="flex items-center gap-2">
-        <label for="audit-action" class="text-label-md text-muted">Hành động</label>
-        <select id="audit-action" class="vs-native-select w-56" [ngModel]="actionFilter()" (ngModelChange)="go({ action: $event })">
+      </div>
+      <div vsFilter class="space-y-1">
+        <label for="audit-outcome" class="block text-label-md text-muted">Kết quả</label>
+        <select #outcome id="audit-outcome" class="vs-native-select w-full" (change)="audit.go({ outcome: outcome.value })">
           <option value="">Tất cả</option>
-          @for (a of actions; track a.action) {
-            <option [value]="a.action">{{ a.label }}</option>
-          }
+          <option value="succeeded" [selected]="outcomeFilter() === 'succeeded'">Thành công</option>
+          <option value="denied" [selected]="outcomeFilter() === 'denied'">Bị từ chối</option>
         </select>
-      </span>
-      <span class="flex items-center gap-2">
-        <label for="audit-from" class="text-label-md text-muted">Từ ngày</label>
-        <vs-day-picker controlId="audit-from" clearable [day]="fromDay()" [max]="toDay()" (dayChange)="go({ from: $event })" />
-      </span>
-      <span class="flex items-center gap-2">
-        <label for="audit-to" class="text-label-md text-muted">Đến ngày</label>
-        <vs-day-picker controlId="audit-to" clearable [day]="toDay()" [min]="fromDay()" (dayChange)="go({ to: $event })" />
-      </span>
-      @if (filtered()) {
-        <a nz-button nzType="text" routerLink="/operations/audit"><svg lucideX class="size-4" aria-hidden="true"></svg>Xóa bộ lọc</a>
-      }
-    </div>
+      </div>
+    </vs-audit-filters>
     @if (unknownBranch()) {
       <vs-empty-state
         title="Không tìm thấy chi nhánh"
         description="Chi nhánh này không tồn tại hoặc bạn không được xem nhật ký của chi nhánh."
       />
-    } @else {
+    } @else if (!audit.problem()) {
       <vs-query-state [query]="pages" [skeleton]="{ columns: 5, rows: 8 }">
         <ng-template>
           <div class="overflow-hidden rounded-md border border-border bg-surface">
-            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
+            <nz-table
+              #table
+              [nzData]="rows()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="empty"
+              [nzScroll]="{ x: '800px' }"
+              nzSize="middle"
+            >
               <caption class="sr-only">
                 Nhật ký vận hành
               </caption>
               <thead>
                 <tr>
-                  <th>Thời điểm</th>
+                  <th vsSort="occurred_at" fallback="-occurred_at" [sort]="audit.sort()" (sortChange)="audit.go({ sort: $event })">
+                    Thời điểm
+                  </th>
                   <th>Hành động</th>
                   <th>Chi nhánh</th>
                   <th>Người thực hiện</th>
@@ -139,7 +125,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
             <ng-template #empty
               ><vs-empty-state title="Không có bản ghi nào" description="Thử bỏ bớt bộ lọc hoặc chọn khoảng ngày khác."
             /></ng-template>
-            <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize" [sizable]="false" />
+            <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
           </div>
         </ng-template>
       </vs-query-state>
@@ -147,18 +133,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
   `,
 })
 export class OperationalAuditPage {
-  private readonly router = inject(Router)
   private readonly currentUser = inject(CurrentUser)
-  /** Address filters: a branch code, an action and business dates (YYYY-MM-DD). */
-  readonly branch = input<string>()
-  readonly action = input<string>()
-  readonly from = input<string>()
-  readonly to = input<string>()
-
-  protected readonly actions = OPERATIONS_ACTIONS
+  protected readonly audit = injectAuditFilters(OPERATIONS_AUDIT)
+  protected readonly pageSize = signal(25)
   protected readonly actionLabel = actionLabel
   protected readonly detailFields = detailFields
-  protected readonly pageSize = PAGE_SIZE
 
   private readonly branches = injectBranches()
   private readonly reach = computed(() => this.currentUser.branchesWith(P.operationsAuditRead))
@@ -168,33 +147,32 @@ export class OperationalAuditPage {
     const reach = this.reach()
     return this.branches.branches().filter((b) => reach === 'all' || reach.has(b.id))
   })
-  protected readonly branchCode = computed(() => optionalString(this.branch(), 10)?.toUpperCase() ?? '')
-  protected readonly actionFilter = computed(() => {
-    const action = optionalString(this.action(), 100) ?? ''
-    return OPERATIONS_ACTIONS.some((a) => a.action === action) ? action : ''
-  })
-  protected readonly fromDay = computed(() => (DAY.test(this.from() ?? '') ? (this.from() ?? '') : ''))
-  protected readonly toDay = computed(() => (DAY.test(this.to() ?? '') ? (this.to() ?? '') : ''))
-  protected readonly filtered = computed(() => !!(this.branchCode() || this.actionFilter() || this.fromDay() || this.toDay()))
+  protected readonly branchCode = computed(() => optionalString(this.audit.param('branch'), 10)?.toUpperCase() ?? '')
+  protected readonly outcomeFilter = computed(() => optionalEnum(OUTCOMES, this.audit.param('outcome')) ?? '')
   private readonly branchId = computed(() => this.branchOptions().find((b) => b.code === this.branchCode())?.id)
   /** A branch in the address that the user cannot read (or that does not exist): nothing is asked of the server. */
   protected readonly unknownBranch = computed(() => !!this.branchCode() && !this.branches.query.isPending() && !this.branchId())
 
   // While the address names a branch the user cannot read, the page shows the empty state instead of these records.
   protected readonly pages = injectCursorPages(() => {
+    if (this.audit.problem()) return null
     const input = {
+      ...this.audit.request(),
+      actorKind: ACTOR_KINDS[this.audit.value().who],
       branchId: this.branchId() ?? '',
-      action: this.actionFilter(),
-      fromDate: this.fromDay(),
-      toDate: this.toDay() && this.fromDay() > this.toDay() ? this.fromDay() : this.toDay(),
+      outcome: this.outcomeFilter(),
+      pageSize: this.pageSize(),
     }
     return {
       method: OperationalAuditService.method.listOperationalAudit,
-      input: (pageToken: string) => ({ ...input, pageSize: PAGE_SIZE, pageToken }),
+      input: (pageToken: string) => ({ ...input, pageToken }),
       nextPageToken: (page: { nextPageToken: string }) => page.nextPageToken,
     }
   })
   protected readonly rows = computed(() => this.pages.page()?.records ?? [])
+  protected readonly count = computed(() =>
+    this.pages.page() && !this.unknownBranch() ? `${String(this.rows().length)} bản ghi trên trang này` : '',
+  )
   /** What the page's identifiers are called now; the server sends them with the records. */
   protected readonly names = computed(() => this.pages.page()?.names ?? {})
 
@@ -207,11 +185,5 @@ export class OperationalAuditPage {
   /** What the record is about, by name; a branch's own records name it in the branch column already. */
   protected resourceName(record: { resourceType: string; resourceId: string }): string {
     return record.resourceType === 'operations.branch' ? '' : (this.names()[record.resourceId] ?? '')
-  }
-
-  protected go(change: { branch?: string; action?: string; from?: string; to?: string }): void {
-    const next = { branch: this.branchCode(), action: this.actionFilter(), from: this.fromDay(), to: this.toDay(), ...change }
-    const queryParams = Object.fromEntries(Object.entries(next).filter(([, value]) => !!value))
-    void this.router.navigate(['/operations/audit'], { queryParams })
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { P } from '../../../core/identity/permissions'
-import { actionLabel, buildMatrix, groupLabel, groupRows, parseCode, toggleCodes } from './permission-catalog'
+import { actionLabel, actionName, buildMatrix, groupLabel, groupName, groupRows, parseCode, toggleCodes } from './permission-catalog'
 
 const CODES = ['identity.users.read', 'identity.users.create', 'identity.roles.read', 'catalog.products.publish', 'standalone']
 
@@ -37,6 +37,14 @@ describe('permission catalog', () => {
       [{ action: 'standalone', code: 'standalone' }],
     ])
     expect(rows.map((r) => r.codes.length)).toEqual([5, 1, 1, 1])
+  })
+
+  it('lists every action of a group in the order of the columns and names its checkboxes', () => {
+    const codes = ['identity.users.disable', 'identity.users.update', 'identity.users.read']
+    const [users] = groupRows(buildMatrix(codes), new Set(['identity.users.read']))
+    expect(users?.actions.map((a) => a.code)).toEqual(['identity.users.read', 'identity.users.update', 'identity.users.disable'])
+    expect(users && groupName(users)).toBe('Chọn tất cả quyền của nhóm Người dùng (đã chọn 1/3)')
+    expect(actionName('identity.users', 'read')).toBe('Người dùng: Xem')
   })
 
   it('toggles codes without duplicates and keeps unrelated ones', () => {

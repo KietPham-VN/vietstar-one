@@ -2,7 +2,9 @@ import { ProductCategory, ProductCondition } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { Router } from '@angular/router'
 import { TestBed } from '@angular/core/testing'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { formatPhone } from './contact-details'
 import { byText, click, findBy, type RenderedApp, renderApp, preloadApp, PRELOAD_TIMEOUT_MS } from '../../../testing/render-app'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
@@ -73,9 +75,74 @@ describe('site contact', () => {
     )
     await findBy(app, () => {
       expect(app.root.querySelector('footer')?.textContent).toContain('Vietstar Test')
-      expect(app.root.querySelector('main')?.textContent).toContain('0900000000')
+      expect(app.root.querySelector('main')?.textContent).toContain('0900 000 000')
     })
     expect(calls).toBe(1)
+  })
+})
+
+describe('contact page', () => {
+  it('shows each number once, grouped, with one action, beside one callback form', async () => {
+    const app = await renderApp('/contact', (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({ contact: { phone: '0900000000', zaloPhone: '0901234568', mapUrl: 'https://maps.example.test/v' } }),
+        getLeadConsent: () => ({ consent: { version: 'v1', text: 'Tôi đồng ý.' } }),
+      }),
+    )
+    const main = await findBy(app, () => {
+      const found = app.root.querySelector('main')
+      expect(found?.textContent).toContain('0901 234 568')
+      return found ?? app.root
+    })
+    expect(main.querySelectorAll('a[href="https://zalo.me/0901234568"]')).toHaveLength(1)
+    expect(main.querySelector('a[href="https://zalo.me/0901234568"]')?.textContent).toBe('Nhắn Zalo (mở trong thẻ mới)')
+    expect(main.querySelectorAll('a[href="tel:0900000000"]')).toHaveLength(1)
+    expect(main.querySelector('a[href="https://maps.example.test/v"]')).not.toBeNull()
+    expect(byText(main, 'a', 'Đến biểu mẫu gọi lại').getAttribute('href')).toBe('/contact#contact-form')
+    expect(main.querySelector('#contact-form form')).not.toBeNull()
+    expect(main.textContent.match(/gọi lại hoặc nhắn Zalo/g)).toHaveLength(1)
+  })
+
+  it.each([
+    ['0901234568', '0901 234 568'],
+    ['+84901234568', '+84 901 234 568'],
+    ['028 3822 1234', '028 3822 1234'],
+    ['19001234', '19001234'],
+  ])('writes %s as %s', (typed, shown) => {
+    expect(formatPhone(typed)).toBe(shown)
+  })
+})
+
+describe('public catalog states', () => {
+  const catalog = (path: string, list: () => object) =>
+    renderApp(path, (router) => router.service(PublicCatalogService, { getSiteContact: () => ({}), listPublishedProducts: list }))
+  const main = (app: RenderedApp) => app.root.querySelector('main') ?? app.root
+
+  it('offers consultation when nothing is published', async () => {
+    const app = await catalog('/products', () => ({ products: [] }))
+    const link = await findBy(app, () => byText(main(app), 'vs-empty-state a', 'Liên hệ tư vấn'))
+    expect(link.getAttribute('href')).toBe('/contact')
+    expect(main(app).textContent).not.toContain('Xóa bộ lọc')
+  })
+
+  it('offers to clear the filters when none matches', async () => {
+    const app = await catalog('/products?category=grinder', () => ({ products: [] }))
+    const link = await findBy(app, () => byText(main(app), 'vs-empty-state a', 'Xóa bộ lọc'))
+    expect(link.getAttribute('href')).toBe('/products')
+    expect(main(app).textContent).toContain('Không có sản phẩm phù hợp')
+  })
+
+  it('offers a retry when the catalog cannot be read', async () => {
+    let failing = true
+    const app = await catalog('/products', () => {
+      if (failing) throw new ConnectError('denied', Code.Internal)
+      return { products: [] }
+    })
+    const retry = await findBy(app, () => byText(main(app), 'button', 'Thử lại'))
+    expect(main(app).querySelector('vs-empty-state')).toBeNull()
+    failing = false
+    await click(app, retry)
+    await findBy(app, () => byText(main(app), 'vs-empty-state a', 'Liên hệ tư vấn'))
   })
 })
 

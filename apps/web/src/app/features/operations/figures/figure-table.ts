@@ -3,8 +3,8 @@ import type { Timestamp } from '@bufbuild/protobuf/wkt'
 import type { DailyFigures } from '@vietstar/api-client/operations/reports'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { lineStatusLabel, orderNumber } from '../../../core/operations/status'
+import { branchDateTime } from '../../../core/operations/shift-time'
 import { formatVnd } from '../../../core/operations/values'
-import { DateTime } from '../../../shared/ui/form-field'
 
 /** Which transactions of the figures a table lists. */
 export type FigureKind = 'bookings' | 'served' | 'collections' | 'prepaid' | 'unpaid' | 'drawer'
@@ -67,7 +67,7 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
 @Component({
   selector: 'vs-figure-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NzTableModule, DateTime],
+  imports: [NzTableModule],
   host: { class: 'block' },
   template: `
     <div [attr.data-figure-lines]="kind()">
@@ -77,7 +77,7 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
           [nzData]="rows()"
           [nzFrontPagination]="false"
           [nzShowPagination]="false"
-          [nzScroll]="{ x: '520px' }"
+          [nzScroll]="{ x: '440px' }"
           nzSize="small"
         >
           <caption class="sr-only">
@@ -86,7 +86,7 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
           <thead>
             <tr>
               @if (timed()) {
-                <th>Thời điểm</th>
+                <th nzWidth="150px">Thời điểm</th>
               }
               <th>Đơn</th>
               <th>Nội dung</th>
@@ -97,7 +97,7 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
             @for (row of table.data; track row.key) {
               <tr>
                 @if (timed()) {
-                  <td><vs-date-time [value]="row.at" /></td>
+                  <td class="whitespace-nowrap tabular-nums">{{ row.at ? time(row.at, timeZone()) : '—' }}</td>
                 }
                 <td class="tabular-nums">{{ row.order }}</td>
                 <td>{{ row.text }}</td>
@@ -117,6 +117,9 @@ export class FigureTable {
   readonly label = input.required<string>()
   readonly figures = input.required<DailyFigures>()
   readonly branchCode = input.required<string>()
+  /** The branch's: a transaction's day is the branch's day, wherever the browser is. */
+  readonly timeZone = input.required<string>()
+  protected readonly time = branchDateTime
   protected readonly vnd = formatVnd
   protected readonly rows = computed(() => figureRows(this.figures(), this.kind(), this.branchCode()))
   /** Order lines carry no time of their own in the figures; their tables leave the column out. */

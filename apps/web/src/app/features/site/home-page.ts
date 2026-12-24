@@ -115,6 +115,12 @@ export class HomePage {
   }))
   protected readonly products = computed(() => this.latest.data()?.products ?? [])
   protected readonly accessoryProducts = computed(() => this.accessories.data()?.products ?? [])
+  /**
+   * The server answered that nothing is published: consultation leads the introduction. The answer is the first shelf's,
+   * rendered with the page and reused in the browser, so no request is added and the actions do not swap on hydration.
+   * Loading or a failure is not an empty catalog.
+   */
+  protected readonly catalogEmpty = computed(() => this.latest.data()?.products.length === 0)
   /** Shelves with nothing published stay out of the page instead of showing an empty box. */
   protected readonly shelvesVisible = computed(
     () =>

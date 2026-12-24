@@ -1,4 +1,7 @@
+import { TestBed } from '@angular/core/testing'
+import { Router } from '@angular/router'
 import { Code } from '@connectrpc/connect'
+import { BranchService } from '@vietstar/api-client/operations/branches'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -10,6 +13,7 @@ import {
   nextPage,
   pagedAnswer,
   part,
+  Q1,
   recorder,
   refused,
   renderStaff,
@@ -31,6 +35,7 @@ import { P, type PermissionCode } from '../../../core/identity/permissions'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
+const Q2 = { ...Q1, id: 'b-2', code: 'TD', name: 'Thủ Đức' }
 const MANAGER = { global: [P.menuRead, P.menuManage] }
 
 /** Set by a test: GetMenu fails after the first answer. Reset before each test. */
@@ -40,11 +45,23 @@ beforeEach(() => {
 })
 
 /** The menu page with `commands` added to MenuService; GetMenu answers `menus` in turn (the last one repeats). */
-async function menuPage(grants: { global: readonly PermissionCode[] }, commands: object = {}, menus = [menuFixture()]) {
+async function menuPage(
+  grants: { global: readonly PermissionCode[]; atBranch?: readonly PermissionCode[] },
+  commands: object = {},
+  menus = [menuFixture()],
+  branches: object[] = [Q1],
+  onBranches: () => void = () => undefined,
+) {
   let loads = 0
   // The lists follow the menu GetMenu answered last.
   let current = menus[0] ?? menuFixture()
   const app = await renderStaff('/operations/menu', grants, (router) => {
+    router.service(BranchService, {
+      listBranches: () => {
+        onBranches()
+        return { branches }
+      },
+    })
     router.service(MenuService, {
       getMenu: () => {
         if (unreadable && loads > 0) refused(Code.Internal)()
@@ -79,6 +96,33 @@ describe('MenuPage', () => {
     ])
     expect(hasText(app.root, 'Danh mục chưa có món')).toBe(true)
     expect(byText(app.root, 'a', 'Thêm nhóm tùy chọn').getAttribute('href')).toBe('/operations/menu/modifier-groups/new')
+  })
+
+  it('links to the menu of the only branch the user may open', async () => {
+    const app = await menuPage({ global: [P.branchesRead], atBranch: [P.menuRead] }, {}, undefined, [Q1, Q2])
+    const link = await findBy(app, () => byText(app.root, 'a', 'Thiết lập món bán theo chi nhánh Q1 · Quận 1'))
+    expect(link.getAttribute('href')).toBe('/operations/branches/Q1/menu')
+    expect(document.getElementById('branch-menu-picker')).toBeNull()
+  })
+
+  it('offers a searchable picker over several branches and opens the chosen menu', async () => {
+    const app = await menuPage({ global: [P.branchesRead, P.menuRead] }, {}, undefined, [Q1, Q2])
+    const search = await findBy(app, () => fieldByLabel(app.root, 'Thiết lập món bán theo chi nhánh'))
+    search.click()
+    await type(app, search, 'thu duc')
+    const option = await findBy(app, () => byText(document.body, 'nz-option-item', 'TD · Thủ Đức'))
+    expect(texts(document.body, 'nz-option-item')).toEqual(['TD · Thủ Đức'])
+    await click(app, option)
+    await findBy(app, () => {
+      expect(TestBed.inject(Router).url).toBe('/operations/branches/TD/menu')
+    })
+  })
+
+  it('offers no branch menu without a branch the user may open', async () => {
+    const calls: string[] = []
+    const app = await menuPage({ global: [P.menuRead] }, {}, undefined, [Q1, Q2], () => calls.push('listBranches'))
+    expect(hasText(app.root, 'Thiết lập món bán theo chi nhánh')).toBe(false)
+    expect(calls).toEqual([])
   })
 
   it("pages through a category's items with the token of the page before", async () => {

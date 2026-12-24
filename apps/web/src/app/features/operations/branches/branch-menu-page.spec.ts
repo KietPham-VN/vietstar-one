@@ -85,9 +85,11 @@ describe('BranchMenuPage', () => {
     const app = await branchMenu(MANAGER)
     await findBy(app, () => {
       expect(rowTexts(items())).toEqual([
-        'Cà phê sữaCà phê | M | 29.000 | 32.000 Giá chi nhánh Đặt giá Cà phê sữa M | Hết hàng Có hàng lại Cà phê sữa Ngừng bán tại chi nhánh Cà phê sữa',
-        ' | L Ngừng bán | 35.000 | 35.000 Giá mặc định Đặt giá Cà phê sữa L | ',
-        'Bạc xỉuCà phê | Một cỡ | 30.000 | 30.000 Giá mặc định Đặt giá Bạc xỉu | Ngừng bán Báo hết hàng Bạc xỉu Ngừng bán tại chi nhánh Bạc xỉu',
+        'Cà phê sữaCà phêHết hàngÁp dụng cho mọi cỡ Có hàng lại Cà phê sữa Ngừng bán tại chi nhánh Cà phê sữa',
+        'Cà phê sữa, cỡ: M | 29.000 | 32.000 Giá riêng của chi nhánh | Đặt giá Cà phê sữa M',
+        'Cà phê sữa, cỡ: L Ngừng bán | 35.000 | 35.000 Theo giá mặc định | Đặt giá Cà phê sữa L',
+        'Bạc xỉuCà phêNgừng bánÁp dụng cho mọi cỡ Báo hết hàng Bạc xỉu Ngừng bán tại chi nhánh Bạc xỉu',
+        'Bạc xỉu, cỡ: Một cỡ | 30.000 | 30.000 Theo giá mặc định | Đặt giá Bạc xỉu',
       ])
     })
     expect(rowTexts(tableByCaption(app.root, 'Tùy chọn tại chi nhánh'))).toEqual([
@@ -102,7 +104,7 @@ describe('BranchMenuPage', () => {
     await findBy(app, () => items())
     await click(app, byText(app.root, 'button', 'Đặt giá Cà phê sữa L'))
     const dialog = await dialogNamed(app, 'Giá tại chi nhánh: Cà phê sữa · L')
-    expect(hasText(dialog, 'Giá mặc định: 35.000')).toBe(true)
+    expect(hasText(dialog, 'Giá mặc định: 35.000. Cỡ này đang theo giá mặc định')).toBe(true)
     expect(hasText(dialog, 'Dùng giá mặc định')).toBe(false)
     const price = fieldByLabel(dialog, 'Giá tại chi nhánh (VND)') as HTMLInputElement
     expect(price.value).toBe('35.000')
@@ -117,6 +119,7 @@ describe('BranchMenuPage', () => {
     await click(app, byText(app.root, 'button', 'Đặt giá Cà phê sữa M'))
     const own = await dialogNamed(app, 'Giá tại chi nhánh: Cà phê sữa · M')
     expect((fieldByLabel(own, 'Giá tại chi nhánh (VND)') as HTMLInputElement).value).toBe('32.000')
+    expect(hasText(own, 'Giá mặc định: 29.000. Cỡ này đang có giá riêng')).toBe(true)
     await click(app, byText(own, 'button', 'Dùng giá mặc định'))
     await findBy(app, () => {
       expect(hasText(document.body, 'Đã dùng lại giá mặc định.')).toBe(true)
@@ -201,6 +204,12 @@ describe('BranchMenuPage', () => {
     await findBy(app, () => items())
     expect(hasText(app.root, 'Đặt giá')).toBe(false)
     expect(hasText(app.root, 'Báo hết hàng')).toBe(false)
+    expect(hasText(app.root, 'Áp dụng cho mọi cỡ')).toBe(false)
+    // The availability and both prices stay readable.
+    expect(rowTexts(items()).slice(0, 2)).toEqual([
+      'Cà phê sữaCà phêHết hàng',
+      'Cà phê sữa, cỡ: M | 29.000 | 32.000 Giá riêng của chi nhánh | ',
+    ])
   })
 
   it('refuses a branch where the user may not read the menu', async () => {

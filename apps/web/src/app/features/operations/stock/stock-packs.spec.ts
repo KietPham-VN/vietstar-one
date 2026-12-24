@@ -1,8 +1,9 @@
+import { type Timestamp, timestampDate } from '@bufbuild/protobuf/wkt'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { InventoryService, StockMovementType } from '@vietstar/api-client/operations/inventory'
 import { BaseUnit, EnteredUnit } from '@vietstar/api-client/operations/values'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   byText,
   click,
@@ -35,13 +36,22 @@ const SUGAR = {
     { id: 'p-2', name: 'Muỗng', factor: { milli: 1_500n }, active: true },
   ],
 }
+const LIDS = { id: 'g-2', name: 'Nắp ly', baseUnit: BaseUnit.PIECE, active: true, packUnits: [] }
+
+const RECEIVER = [P.branchesRead, P.ingredientsRead, P.stockReceive]
+
+/** The hint or error the field labelled `label` is described by. */
+function described(app: RenderedApp, label: string | RegExp): string {
+  const id = fieldByLabel(app.root, label).getAttribute('aria-describedby')
+  return (id && document.getElementById(id)?.textContent.trim()) ?? ''
+}
 
 function stock(path: string, codes: string[], received: object[] = []) {
   return renderApp(path, (router) => {
     router.service(AuthService, { getCurrentUser: () => currentUser(codes) })
     router.service(BranchService, { listBranches: () => ({ branches: [Q1] }) })
     router.service(InventoryService, {
-      listIngredients: () => ({ ingredients: [SUGAR] }),
+      listIngredients: () => ({ ingredients: [SUGAR, LIDS] }),
       listStockBalances: () => ({
         balances: [{ ingredientId: 'g-1', ingredientName: 'Đường', baseUnit: BaseUnit.GRAM, quantity: { milli: 150_000_000n } }],
       }),
@@ -75,6 +85,79 @@ async function pick(app: RenderedApp, label: string, value: string): Promise<voi
   await app.stable()
 }
 
+describe('the unit of a receipt', () => {
+  it('waits for the ingredient, then for a choice, and the price waits for the unit', async () => {
+    const received: object[] = []
+    const app = await stock('/operations/stock/receive?branch=Q1', RECEIVER, received)
+    const unit = (await findBy(app, () => fieldByLabel(app.root, 'Đơn vị'))) as HTMLSelectElement
+    const cost = () => fieldByLabel(app.root, /^Đơn giá/) as HTMLInputElement
+    await findBy(app, () => {
+      expect([unit.disabled, cost().disabled]).toEqual([true, true])
+    })
+    expect(described(app, 'Đơn vị')).toBe('Chọn nguyên liệu trước.')
+    await click(app, byText(app.root, 'button', 'Ghi nhận nhập kho'))
+    expect(described(app, 'Nguyên liệu')).toBe('Chọn nguyên liệu.')
+    await pick(app, 'Nguyên liệu', 'g-1')
+    expect([unit.disabled, unit.value, cost().disabled]).toEqual([false, '', true])
+    expect(described(app, 'Đơn vị')).toBe('Chọn đơn vị.')
+    await pick(app, 'Đơn vị', 'pack-p-1')
+    expect(cost().disabled).toBe(false)
+    expect(described(app, 'Số lượng')).toMatch(/^Nhập số lớn hơn 0/)
+    expect(received).toEqual([])
+  })
+
+  it('clears the price when the unit changes, and the unit and conversion too when the ingredient changes', async () => {
+    const app = await stock('/operations/stock/receive?branch=Q1', RECEIVER)
+    const cost = () => fieldByLabel(app.root, /^Đơn giá/) as HTMLInputElement
+    await pick(app, 'Nguyên liệu', 'g-1')
+    await pick(app, 'Đơn vị', 'pack-p-1')
+    expect(described(app, 'Số lượng')).toBe('1 Bao = 50.000 g')
+    await type(app, fieldByLabel(app.root, 'Số lượng'), '2')
+    await type(app, cost(), '1.000.000')
+    // A price per bag is never read as a price per gram.
+    await pick(app, 'Đơn vị', 'unit-1')
+    expect(cost().value).toBe('')
+    expect(described(app, 'Đơn giá (VND / g)')).toBe('Đã xóa đơn giá của đơn vị cũ. Nhập giá cho 1 g.')
+    expect(described(app, 'Số lượng')).toBe('')
+    await type(app, cost(), '20')
+    expect(described(app, 'Đơn giá (VND / g)')).toMatch(/^Giá cho 1 g theo chứng từ nhập/)
+    await pick(app, 'Đơn vị', 'unit-2')
+    expect(described(app, 'Số lượng')).toBe('2 kg = 2.000 g')
+    await type(app, cost(), '20.000')
+    await pick(app, 'Nguyên liệu', 'g-2')
+    expect((fieldByLabel(app.root, 'Đơn vị') as HTMLSelectElement).value).toBe('')
+    expect([cost().value, cost().disabled]).toEqual(['', true])
+    expect(described(app, 'Đơn giá (VND / đơn vị)')).toBe('Đã xóa đơn giá cũ. Chọn đơn vị rồi nhập lại.')
+    expect(described(app, 'Số lượng')).toBe('')
+  })
+})
+
+describe('the receiving time', () => {
+  const zone = process.env['TZ']
+  afterEach(() => {
+    if (zone === undefined) delete process.env['TZ']
+    else process.env['TZ'] = zone
+  })
+
+  it('is confirmed in the zone of the branch and sent as the instant typed', async () => {
+    process.env['TZ'] = 'Europe/Paris'
+    const received: { receivedAt?: Timestamp }[] = []
+    const app = await stock('/operations/stock/receive?branch=Q1', RECEIVER, received)
+    await pick(app, 'Nguyên liệu', 'g-1')
+    await pick(app, 'Đơn vị', 'unit-2')
+    await type(app, fieldByLabel(app.root, 'Số lượng'), '1,25')
+    await type(app, fieldByLabel(app.root, /^Đơn giá/), '12,5')
+    await type(app, fieldByLabel(app.root, 'Thời điểm nhận hàng'), '2026-01-15T11:58')
+    expect(described(app, 'Thời điểm nhận hàng')).toBe('15/01/2026 17:58 · Giờ Việt Nam. Ô nhập dùng giờ của thiết bị này.')
+    await click(app, byText(app.root, 'button', 'Ghi nhận nhập kho'))
+    await findBy(app, () => {
+      expect(received).toMatchObject([{ quantity: { milli: 1_250n }, unit: EnteredUnit.KILOGRAM, unitCost: { microVnd: 12_500_000n } }])
+    })
+    const sent = received[0]?.receivedAt
+    expect(sent && timestampDate(sent).toISOString()).toBe('2026-01-15T10:58:00.000Z')
+  })
+})
+
 describe('receipts in pack units', () => {
   it('counts packs at a price per pack and previews the base quantity', async () => {
     const received: Record<string, unknown>[] = []
@@ -83,7 +166,7 @@ describe('receipts in pack units', () => {
     await pick(app, 'Đơn vị', 'pack-p-1')
     expect(hasText(app.root, 'Đơn giá (VND / Bao)')).toBe(true)
     await type(app, fieldByLabel(app.root, 'Số lượng'), '3')
-    expect(hasText(app.root, 'Xem trước: 3 Bao × 50.000 g = 150.000 g')).toBe(true)
+    expect(described(app, 'Số lượng')).toBe('Xem trước: 3 Bao = 150.000 g (1 Bao = 50.000 g)')
     await type(app, fieldByLabel(app.root, /^Đơn giá/), '1.000.000')
     await click(app, byText(app.root, 'button', 'Ghi nhận nhập kho'))
     await findBy(app, () => {

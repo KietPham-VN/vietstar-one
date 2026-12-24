@@ -8,15 +8,23 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { baseUnitLabel, formatQuantity } from '../../../core/operations/values'
 import { injectCursorPages } from '../../../core/query/query'
+import { injectUrlState } from '../../../core/routing/url-state'
 import { CurrentUser } from '../../../core/session/current-user'
 import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
+import { ListStatus } from '../../../shared/ui/list-status'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
+import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
 import { IngredientFormDialog, ingredientKindLabel } from './ingredient-form-dialog'
 import { IngredientPackUnitsDialog } from './ingredient-pack-units-dialog'
 import { IngredientStatusDialog } from './ingredient-status-dialog'
+
+const COLUMNS: readonly SortColumn[] = [
+  { key: 'name', label: 'Nguyên liệu' },
+  { key: 'kind', label: 'Loại' },
+]
 
 /** `Hộp = 50 g`, with `(ngừng dùng)` after an inactive one. */
 export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
@@ -24,7 +32,7 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
 }
 
 /**
- * The company's ingredients (ListIngredients, a page at a time by name) with their kind and pack units; adding and
+ * The company's ingredients (ListIngredients, a page at a time, by name or kind) with their kind and pack units; adding and
  * editing one, its pack units, and deactivating or reactivating it for holders of `operations.ingredients.manage`.
  */
 @Component({
@@ -37,8 +45,10 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
     NzTagModule,
     Can,
     CursorFooter,
+    ListStatus,
     PageHeader,
     QueryState,
+    SortHeader,
     EmptyState,
     IngredientFormDialog,
     IngredientPackUnitsDialog,
@@ -53,6 +63,14 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
         <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm nguyên liệu
       </button>
     </vs-page-header>
+    <vs-list-status
+      class="mb-2"
+      [count]="pages.page() ? rows().length + ' nguyên liệu trên trang này' : ''"
+      [columns]="columns"
+      [sort]="order()"
+      fallback="name"
+      (sortChange)="url.go({ sort: $event })"
+    />
     <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
@@ -62,8 +80,8 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
             </caption>
             <thead>
               <tr>
-                <th>Nguyên liệu</th>
-                <th>Loại</th>
+                <th vsSort="name" fallback="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Nguyên liệu</th>
+                <th vsSort="kind" fallback="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Loại</th>
                 <th>Đơn vị cơ bản</th>
                 <th>Đơn vị đóng gói</th>
                 <th>Trạng thái</th>
@@ -146,11 +164,14 @@ export class IngredientsPage {
   protected readonly kind = ingredientKindLabel
   protected readonly packText = packUnitText
   protected readonly canManage = computed(() => this.currentUser.can(P.ingredientsManage))
+  protected readonly url = injectUrlState()
+  protected readonly columns = COLUMNS
+  protected readonly order = computed(() => sortOf(COLUMNS, this.url.param('sort'), 'name'))
   protected readonly pageSize = signal(25)
-  /** A page at a time, by name, as the server sorts them; a change reloads from the first page. */
+  /** A page at a time, as the server sorts them; a change reloads from the first page. */
   protected readonly pages = injectCursorPages(() => ({
     method: InventoryService.method.listIngredients,
-    input: (pageToken) => ({ pageSize: this.pageSize(), pageToken }),
+    input: (pageToken) => ({ pageSize: this.pageSize(), pageToken, sort: this.order() }),
     nextPageToken: (page) => page.nextPageToken,
   }))
   protected readonly rows = computed(() => this.pages.page()?.ingredients ?? [])

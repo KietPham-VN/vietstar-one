@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
 import { LucidePackagePlus } from '@lucide/angular'
 import { InventoryService } from '@vietstar/api-client/operations/inventory'
@@ -8,6 +8,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { P } from '../../../core/identity/permissions'
 import { formatQuantity } from '../../../core/operations/values'
 import { workingBranch } from '../../../core/operations/working-branch'
+import { injectUrlState } from '../../../core/routing/url-state'
 import { CurrentUser } from '../../../core/session/current-user'
 import { injectQuery } from '../../../core/query/query'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
@@ -89,7 +90,7 @@ import { StockMovements } from './stock-movements'
                               type="button"
                               [attr.aria-label]="'Xem lịch sử kho của ' + row.ingredientName"
                               [attr.aria-pressed]="row.ingredientId === historyOf()"
-                              (click)="history.set(row.ingredientId)"
+                              (click)="url.go({ ingredient: row.ingredientId })"
                             >
                               Xem lịch sử
                             </button>
@@ -110,7 +111,7 @@ import { StockMovements } from './stock-movements'
                   [branchCode]="current.code"
                   [balances]="rows()"
                   [ingredientId]="ingredientId"
-                  (ingredientChange)="history.set($event)"
+                  (ingredientChange)="url.go({ ingredient: $event })"
                 />
               </section>
             }
@@ -141,10 +142,10 @@ export class StockPage {
     (this.balances.data()?.balances ?? []).toSorted((a, b) => a.ingredientName.localeCompare(b.ingredientName, 'vi')),
   )
   /** The ingredient whose movements are listed (ListStockMovements is per ingredient): the one chosen, else the first. */
-  protected readonly history = signal('')
+  protected readonly url = injectUrlState()
   protected readonly historyOf = computed(() => {
     const rows = this.rows()
-    return rows.find((row) => row.ingredientId === this.history())?.ingredientId ?? rows[0]?.ingredientId ?? ''
+    return rows.find((row) => row.ingredientId === this.url.param('ingredient'))?.ingredientId ?? rows[0]?.ingredientId ?? ''
   })
 
   protected choose(code: string): void {

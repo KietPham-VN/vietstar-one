@@ -30,9 +30,9 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
 
 /**
  * Adding an item to the order: size, modifiers within each group's limits, quantity (1 by default, 1 to 99) and an
- * optional note, confirmed before the line is sent, because a line cannot be changed or removed yet (06.5). With the
- * size known and no choice required, the add button has focus, so a routine sale is one more tap or Enter. The unit
- * price shown with modifiers is a preview; the server prices the line.
+ * optional note, confirmed before the line is sent, because a line cannot be changed or removed yet (06.5). Focus starts
+ * on the chosen size, or on the heading, never on the add button: a second or held Enter, or the second tap of a double
+ * tap on the tile, adds nothing. The prices shown are a reference; the server prices the line.
  */
 @Component({
   selector: 'vs-add-item-dialog',
@@ -45,13 +45,19 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
       [title]="item()?.name ?? ''"
       scope="vs-pos"
       [busy]="pending()"
-      [autoFocus]="size() && !problem() ? '#add-item-submit' : 'first-tabbable'"
+      [autoFocus]="sizeKnown() ? '#add-item-form [aria-pressed=true]' : 'first-heading'"
       width="w-[min(36rem,calc(100vw-2rem))]"
       (closed)="closed.emit()"
     >
       @if (item(); as current) {
-        <form id="add-item-form" novalidate class="space-y-5" (submit)="$event.preventDefault(); submit()">
-          @if (current.variants.length > 1 || current.variants[0]?.name) {
+        <form
+          id="add-item-form"
+          novalidate
+          class="space-y-5"
+          (submit)="$event.preventDefault(); submit()"
+          (keydown.enter)="ignoreHeld($event)"
+        >
+          @if (sizeShown()) {
             <fieldset>
               <legend class="mb-2 text-label-lg">Cỡ</legend>
               <div class="flex flex-wrap gap-pos-gap">
@@ -113,35 +119,49 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
               (ngModelChange)="note.set($event)"
             />
           </div>
-          @if (preview() !== undefined) {
-            <p class="text-label-lg tabular-nums" data-testid="unit-preview">
-              Đơn giá tạm tính: {{ vnd(preview()) }} <span class="font-normal text-muted">(giá cuối cùng do hệ thống tính khi thêm)</span>
-            </p>
-          }
-          <p class="text-body-sm text-muted">Kiểm tra trước khi thêm: món đã thêm vào đơn chưa sửa hay xóa được.</p>
           @if (error()) {
             <vs-error-alert [error]="error()" [overrides]="overrides" />
           }
         </form>
       }
       <ng-container vsDialogActions>
+        @if (price(); as p) {
+          <dl class="m-0 flex w-full flex-wrap items-baseline justify-between gap-x-4 tabular-nums" data-testid="line-preview">
+            <div class="flex gap-2" data-testid="unit-preview">
+              <dt class="text-muted">Đơn giá{{ p.size }}:</dt>
+              <dd class="text-label-lg">{{ vnd(p.unit) }} đ</dd>
+            </div>
+            <div class="flex gap-2">
+              <dt class="text-muted">Tạm tính ({{ quantity() }} × {{ vnd(p.unit) }}):</dt>
+              <dd class="text-label-lg">{{ vnd(p.line) }} đ</dd>
+            </div>
+          </dl>
+        }
+        <p id="add-item-warning" class="m-0 w-full text-body-sm text-muted">
+          @if (price()) {
+            Tạm tính chỉ để tham khảo, hệ thống tính giá khi thêm.
+          }
+          <span class="font-medium text-foreground">Món đã thêm vào đơn chưa sửa hay xóa được.</span>
+        </p>
         @if (problem(); as reason) {
-          <p id="add-item-reason" class="mr-auto self-center text-body-sm text-muted">{{ reason }}</p>
+          <p id="add-item-reason" class="m-0 mr-auto self-center text-body-sm text-muted">{{ reason }}</p>
         }
         <button type="button" class="vs-button vs-button-secondary" (click)="dialog.close()">Hủy</button>
         <button
           id="add-item-submit"
           type="submit"
           form="add-item-form"
-          class="vs-button vs-button-primary"
+          class="vs-button vs-button-primary min-w-1/2 flex-1"
           [disabled]="!size() || !!problem() || pending()"
           [attr.aria-busy]="pending()"
-          [attr.aria-describedby]="problem() ? 'add-item-reason' : null"
+          [attr.aria-describedby]="problem() ? 'add-item-reason add-item-warning' : 'add-item-warning'"
+          (keydown.enter)="ignoreHeld($event)"
+          (click)="ignoreDoubleTap($event)"
         >
           @if (pending()) {
             <span class="vs-spinner" aria-hidden="true"></span>
           }
-          {{ submitLabel() }}
+          <span class="truncate">{{ submitLabel() }}</span>
         </button>
       </ng-container>
     </vs-dialog>
@@ -169,12 +189,25 @@ export class AddItemDialog {
   protected readonly chosen = signal<string[]>([])
   /** Why the line cannot be added yet: a group below its minimum. */
   protected readonly problem = computed(() => choiceProblem(this.item()?.modifierGroups ?? [], this.chosen()))
-  /** The unit price with the chosen modifiers, once a size is chosen; shown only for an item that has modifiers. */
-  protected readonly preview = computed(() => {
+  protected readonly sizeShown = computed(() => {
+    const variants = this.item()?.variants ?? []
+    return variants.length > 1 || !!variants[0]?.name
+  })
+  /** The sheet opens with a size chosen and its button on screen. */
+  protected readonly sizeKnown = computed(() => {
+    const item = this.item()
+    return !!item && this.sizeShown() && initialSize(item, this.tapped()) !== undefined
+  })
+  /**
+   * The unit price with the chosen modifiers and its multiple by the quantity, once a size is chosen: a reference
+   * labelled as such, before any discount. The server prices the line and the order (BR-POS-022).
+   */
+  protected readonly price = computed(() => {
     const item = this.item()
     const variant = item?.variants.find((v) => v.variantId === this.size())
-    if (!item || !variant || item.modifierGroups.length === 0) return undefined
-    return previewUnitPrice(variant.priceVnd, item.modifierGroups, this.chosen())
+    if (!item || !variant) return undefined
+    const unit = previewUnitPrice(variant.priceVnd, item.modifierGroups, this.chosen())
+    return { size: variant.name ? ` cỡ ${variant.name}` : '', unit, line: unit * BigInt(this.quantity()) }
   })
   protected readonly submitLabel = computed(() => {
     const item = this.item()
@@ -202,6 +235,16 @@ export class AddItemDialog {
 
   protected step(by: number): void {
     this.quantity.update((q) => Math.min(MAX_LINE_QUANTITY, Math.max(1, q + by)))
+  }
+
+  /** A held Enter repeats: only its first press counts. */
+  protected ignoreHeld(event: Event): void {
+    if (event instanceof KeyboardEvent && event.repeat) event.preventDefault()
+  }
+
+  /** The later taps of a quick series (`detail` counts them) may have started on the tile under the sheet. */
+  protected ignoreDoubleTap(event: MouseEvent): void {
+    if (event.detail > 1) event.preventDefault()
   }
 
   protected submit(): void {

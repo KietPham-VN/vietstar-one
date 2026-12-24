@@ -1,19 +1,29 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import { LucideLock, LucidePlus } from '@lucide/angular'
-import { RoleService } from '@vietstar/api-client/identity/roles'
+import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { matchesText } from '../../../core/format/search-text'
+import { roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { P } from '../../../core/identity/permissions'
 import { injectQuery } from '../../../core/query/query'
+import { injectUrlState } from '../../../core/routing/url-state'
 import { Can } from '../../../shared/ui/can'
 import { DetailLink } from '../../../shared/ui/detail-link'
+import { ListStatus } from '../../../shared/ui/list-status'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
+import { type SortColumn, SortHeader, sortKey, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+
+const COLUMNS: readonly SortColumn[] = [
+  { key: 'name', label: 'Tên' },
+  { key: 'permissions', label: 'Số quyền' },
+]
 
 @Component({
   selector: 'vs-roles-page',
@@ -29,8 +39,10 @@ import { EmptyState } from '../../../shared/ui/states'
     NzTagModule,
     Can,
     DetailLink,
+    ListStatus,
     PageHeader,
     QueryState,
+    SortHeader,
     EmptyState,
   ],
   template: `
@@ -39,20 +51,26 @@ import { EmptyState } from '../../../shared/ui/states'
         ><svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm vai trò</a
       >
     </vs-page-header>
-    <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2" role="search">
-      <label for="roles-filter" class="sr-only">Tìm kiếm</label>
-      <input
-        nz-input
-        id="roles-filter"
-        type="search"
-        class="max-w-sm"
-        placeholder="Tìm kiếm"
-        [ngModel]="filter()"
-        (ngModelChange)="filter.set($event)"
+    <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3" role="search">
+      <div class="max-w-sm space-y-1">
+        <label for="roles-filter" class="block text-label-md text-muted">Tìm vai trò</label>
+        <input
+          nz-input
+          id="roles-filter"
+          type="search"
+          placeholder="Tên hoặc mô tả"
+          [ngModel]="filter()"
+          (ngModelChange)="url.go({ q: $event })"
+        />
+      </div>
+      <vs-list-status
+        [count]="count()"
+        [filtered]="!!filter()"
+        [columns]="columns"
+        [sort]="order()"
+        (sortChange)="url.go({ sort: $event })"
+        (cleared)="url.go({ q: '' })"
       />
-      @if (roles.data()) {
-        <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }}/{{ all().length }}</span>
-      }
     </div>
     <vs-query-state [query]="roles" [skeleton]="{ columns: 4 }">
       <ng-template>
@@ -63,8 +81,8 @@ import { EmptyState } from '../../../shared/ui/states'
             </caption>
             <thead>
               <tr>
-                <th>Tên</th>
-                <th class="text-right">Số quyền</th>
+                <th vsSort="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Tên</th>
+                <th vsSort="permissions" class="text-right" [sort]="order()" (sortChange)="url.go({ sort: $event })">Số quyền</th>
                 <th>Loại</th>
                 <th><span class="sr-only">Thao tác</span></th>
               </tr>
@@ -74,9 +92,11 @@ import { EmptyState } from '../../../shared/ui/states'
                 <tr>
                   <td>
                     <div class="min-w-0">
-                      <a [routerLink]="['/admin/roles', role.id]" class="text-label-lg text-primary hover:underline">{{ role.name }}</a>
-                      @if (role.description) {
-                        <p class="max-w-xl truncate text-body-sm text-muted">{{ role.description }}</p>
+                      <a [routerLink]="['/admin/roles', role.id]" class="text-label-lg text-primary hover:underline">{{
+                        roleName(role.name)
+                      }}</a>
+                      @if (description(role); as text) {
+                        <p class="max-w-xl truncate text-body-sm text-muted">{{ text }}</p>
                       }
                     </div>
                   </td>
@@ -88,12 +108,12 @@ import { EmptyState } from '../../../shared/ui/states'
                       <nz-tag>Tùy chỉnh</nz-tag>
                     }
                   </td>
-                  <td class="text-right"><vs-detail-link [link]="['/admin/roles', role.id]" [name]="role.name" /></td>
+                  <td class="text-right"><vs-detail-link [link]="['/admin/roles', role.id]" [name]="roleName(role.name)" /></td>
                 </tr>
               }
             </tbody>
           </nz-table>
-          <ng-template #empty><vs-empty-state title="Chưa có vai trò nào." /></ng-template>
+          <ng-template #empty><vs-empty-state [title]="filter() ? 'Không có vai trò phù hợp.' : 'Chưa có vai trò nào.'" /></ng-template>
         </div>
       </ng-template>
     </vs-query-state>
@@ -101,11 +121,27 @@ import { EmptyState } from '../../../shared/ui/states'
 })
 export class RolesPage {
   protected readonly P = P
+  protected readonly columns = COLUMNS
+  protected readonly roleName = roleNameLabel
+  protected readonly description = roleDescriptionLabel
+  protected readonly url = injectUrlState()
   protected readonly roles = injectQuery(() => ({ method: RoleService.method.listRoles, input: {} }))
-  protected readonly filter = signal('')
-  protected readonly all = computed(() => this.roles.data()?.roles ?? [])
+  protected readonly filter = computed(() => this.url.param('q'))
+  protected readonly order = computed(() => sortOf(COLUMNS, this.url.param('sort')))
+  private readonly all = computed(() => this.roles.data()?.roles ?? [])
+  /** The server sends every role, so they are filtered and ordered here; without an order, as it sent them. */
   protected readonly rows = computed(() => {
-    const needle = this.filter().trim().toLowerCase()
-    return needle ? this.all().filter((r) => `${r.name} ${r.description}`.toLowerCase().includes(needle)) : this.all()
+    const found = this.all().filter((role) => matchesText(`${roleNameLabel(role.name)} ${roleDescriptionLabel(role)}`, this.filter()))
+    const order = this.order()
+    if (!order) return found
+    const byName = (a: Role, b: Role) => roleNameLabel(a.name).localeCompare(roleNameLabel(b.name), 'vi') || a.id.localeCompare(b.id)
+    const byCount = (a: Role, b: Role) => a.permissionCodes.length - b.permissionCodes.length || byName(a, b)
+    const compare = sortKey(order) === 'name' ? byName : byCount
+    return found.toSorted(order.startsWith('-') ? (a, b) => compare(b, a) : compare)
+  })
+  protected readonly count = computed(() => {
+    if (!this.roles.data()) return ''
+    const [shown, total] = [String(this.rows().length), String(this.all().length)]
+    return this.filter() ? `${shown} trong tổng số ${total} vai trò` : `Tổng số ${total} vai trò`
   })
 }

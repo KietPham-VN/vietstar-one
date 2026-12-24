@@ -1,5 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
-import { AuditService, type ListAuditRecordsRequest, type AuditRecordSchema } from '@vietstar/api-client/identity/audit'
+import { AuditActorKind, AuditService, type ListAuditRecordsRequest, type AuditRecordSchema } from '@vietstar/api-client/identity/audit'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { SystemService } from '@vietstar/api-client/system'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -17,6 +17,7 @@ import {
   texts,
   type,
 } from '../../../../testing/render-app'
+import { choose } from '../../../../testing/operations-menu'
 import { P } from '../../../core/identity/permissions'
 import { auditActionLabel, auditResourceName, auditResourceTypeLabel } from './audit-labels'
 
@@ -149,13 +150,13 @@ describe('audit page', () => {
     expect(requests.at(-1)?.search).toBe('lan')
     expect(requests.at(-1)?.resourceId).toBe('')
     // A new search from the box, then none.
-    const box = fieldByLabel(app.root, 'Tìm theo tên người dùng hoặc vai trò')
+    const box = fieldByLabel(app.root, 'Từ khóa')
     await type(app, box, ' Thu ngân ')
     await click(app, byText(app.root, 'button', 'Tìm kiếm'))
     await findBy(app, () => {
       expect(requests.at(-1)?.search).toBe('Thu ngân')
     })
-    await click(app, byText(app.root, 'a', 'Xóa bộ lọc'))
+    await click(app, byText(app.root, 'button', 'Xóa bộ lọc'))
     await findBy(app, () => {
       expect(requests.at(-1)?.search).toBe('')
     })
@@ -163,10 +164,50 @@ describe('audit page', () => {
 
   it('keeps the resource filter when a name is searched within it', async () => {
     const { app, requests } = await backend(`/admin/audit?resourceId=${SESSION}`)
-    await type(app, fieldByLabel(app.root, 'Tìm theo tên người dùng hoặc vai trò'), 'lan')
+    await type(app, fieldByLabel(app.root, 'Từ khóa'), 'lan')
     await click(app, byText(app.root, 'button', 'Tìm kiếm'))
     await findBy(app, () => {
       expect(requests.at(-1)).toMatchObject({ resourceId: SESSION, search: 'lan' })
     })
+  })
+
+  it('combines every filter of the address and orders newest first unless asked otherwise', async () => {
+    const { app, requests } = await backend(
+      '/admin/audit?q=gan+vai+tro&action=identity.role.assigned&actor=root&who=user&type=identity.role&from=2026-12-01&to=2026-12-20&sort=occurred_at',
+    )
+    expect(requests.at(-1)).toMatchObject({
+      search: 'gan vai tro',
+      // The actions whose Vietnamese name has the words, typed without accents.
+      searchActions: ['identity.role.assigned'],
+      action: 'identity.role.assigned',
+      actor: 'root',
+      actorKind: AuditActorKind.USER,
+      resourceType: 'identity.role',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-20',
+      oldestFirst: true,
+      pageSize: 25,
+    })
+    await choose(app, fieldByLabel(app.root, 'Thực hiện bởi'), 'system')
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ actorKind: AuditActorKind.SYSTEM, action: 'identity.role.assigned', actor: 'root' })
+    })
+    await click(app, byText(app.root, 'button', 'Xóa bộ lọc'))
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({
+        search: '',
+        searchActions: [],
+        action: '',
+        actor: '',
+        actorKind: 0,
+        fromDate: '',
+        oldestFirst: true,
+      })
+    })
+  })
+
+  it('drops filters it does not know', async () => {
+    const { requests } = await backend('/admin/audit?action=operations.stock.received&type=x&who=anyone&sort=name')
+    expect(requests.at(-1)).toMatchObject({ action: '', resourceType: '', actorKind: AuditActorKind.UNSPECIFIED, oldestFirst: false })
   })
 })

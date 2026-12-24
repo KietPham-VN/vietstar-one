@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, detailFields, OPERATIONS_ACTIONS } from './audit-detail'
+import { actionLabel, detailFields, OPERATIONS_AUDIT } from './audit-detail'
 
 const ITEM = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee01'
 const GONE = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee02'
 
 describe('operational audit detail', () => {
   it('names every action it offers and calls an unknown one "khác"', () => {
-    expect(new Set(OPERATIONS_ACTIONS.map((entry) => entry.action)).size).toBe(OPERATIONS_ACTIONS.length)
+    const actions = OPERATIONS_AUDIT.groups.flatMap((group) => group.actions)
+    expect(new Set(actions.map((entry) => entry.action)).size).toBe(actions.length)
+    expect(new Set(actions.map((entry) => entry.label)).size).toBe(actions.length)
     expect(actionLabel('operations.menu_variant.updated')).toBe('Sửa cỡ món')
     expect(actionLabel('operations.future.thing')).toBe('Hành động khác')
   })

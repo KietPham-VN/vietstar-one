@@ -26,9 +26,10 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
 }
 
 /**
- * The items a branch sells (ListBranchMenuItems) by name, a page at a time: the price in force per size (the branch's
- * own, otherwise the default), its own prices (SetBranchVariantPrice), the sold-out mark of each item and unlisting
- * (UnlistBranchMenuItem). Every command invalidates the menu, which reloads the list from its first page.
+ * The items a branch sells (ListBranchMenuItems) by name, a page of whole items at a time. Each item is a header row
+ * with what applies to all its sizes, the sold-out mark (SetBranchItemSoldOut) and unlisting (UnlistBranchMenuItem),
+ * then a row per size with its default price, the price in force and the branch's own price (SetBranchVariantPrice).
+ * Every command invalidates the menu, which reloads the list from its first page.
  */
 @Component({
   selector: 'vs-branch-menu-items',
@@ -47,62 +48,65 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
   ],
   template: `
     <section class="overflow-hidden rounded-md border border-border bg-surface" aria-labelledby="branch-menu-items">
-      <h2 id="branch-menu-items" class="border-b border-border px-4 py-3 text-headline-sm text-foreground">Món đang bán</h2>
+      <div class="space-y-0.5 border-b border-border px-4 py-3">
+        <h2 id="branch-menu-items" class="text-headline-sm text-foreground">Món đang bán</h2>
+        @if (canManage()) {
+          <p class="m-0 text-body-sm text-muted">
+            Báo hết hàng là tạm thời: món vẫn hiện tại POS nhưng không thêm được vào đơn. Ngừng bán đưa món ra khỏi POS của chi nhánh.
+          </p>
+        }
+      </div>
       @if (itemError()) {
         <vs-error-alert class="block px-4 pt-3" [error]="itemError()" />
       }
       <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 5 }">
         <ng-template>
-          <nz-table #table [nzData]="items()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="none" nzSize="middle">
-            <caption class="sr-only">
-              Món đang bán tại chi nhánh
-            </caption>
-            <thead>
-              <tr>
-                <th>Món</th>
-                <th>Cỡ</th>
-                <th class="text-right">Giá mặc định (VND)</th>
-                <th class="text-right">Giá bán (VND)</th>
-                <th>Tại chi nhánh</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of table.data; track row.itemId) {
-                @for (size of row.sizes; track size.variantId; let first = $first) {
+          <div class="overflow-x-auto">
+            <nz-table
+              #table
+              class="block min-w-160"
+              [nzData]="items()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="none"
+              nzSize="middle"
+              nzTableLayout="fixed"
+            >
+              <caption class="sr-only">
+                Món đang bán tại chi nhánh
+              </caption>
+              <thead>
+                <tr>
+                  <th nzWidth="30%">Cỡ</th>
+                  <th nzWidth="22%" class="text-right">Giá mặc định (VND)</th>
+                  <th nzWidth="30%" class="text-right">Giá đang áp dụng (VND)</th>
+                  <th nzWidth="18%"><span class="sr-only">Thao tác theo cỡ</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of table.data; track row.itemId) {
+                  <!-- The item: what is here applies to every size below it. -->
                   <tr>
-                    <td>
-                      @if (first) {
-                        <p class="text-label-lg">{{ row.name }}</p>
-                        <p class="text-body-sm text-muted">{{ row.categoryName }}</p>
-                      }
-                    </td>
-                    <td>
-                      {{ size.name || 'Một cỡ' }}
-                      @if (!size.active) {
-                        <vs-menu-status [active]="false" />
-                      }
-                    </td>
-                    <td class="text-right tabular-nums">{{ vnd(size.defaultPriceVnd) }}</td>
-                    <td class="text-right tabular-nums">
-                      {{ vnd(size.branchPriceVnd ?? size.defaultPriceVnd) }}
-                      <span class="block text-body-sm text-muted">{{
-                        size.branchPriceVnd === undefined ? 'Giá mặc định' : 'Giá chi nhánh'
-                      }}</span>
-                      @if (canManage()) {
-                        <button nz-button nzType="link" nzSize="small" type="button" (click)="target.set(price(row.name, size))">
-                          Đặt giá<span class="sr-only"> {{ row.name }} {{ size.name }}</span>
-                        </button>
-                      }
-                    </td>
-                    <td>
-                      @if (first) {
-                        <div class="flex flex-wrap items-center gap-2">
+                    <td colspan="4" class="bg-surface-subtle">
+                      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                          <div class="min-w-0">
+                            <h3 class="m-0 text-label-lg break-words text-foreground">{{ row.name }}</h3>
+                            <p class="m-0 text-body-sm text-muted">{{ row.categoryName }}</p>
+                          </div>
                           @if (row.active) {
                             <vs-sold-out-tag [soldOut]="row.soldOut" />
                           } @else {
                             <vs-menu-status [active]="false" />
                           }
-                          @if (canManage()) {
+                        </div>
+                        @if (canManage()) {
+                          <div
+                            class="flex flex-wrap items-center gap-2"
+                            role="group"
+                            [attr.aria-label]="'Áp dụng cho mọi cỡ của ' + row.name"
+                          >
+                            <span class="text-body-sm text-muted">Áp dụng cho mọi cỡ</span>
                             <button
                               nz-button
                               nzSize="small"
@@ -113,18 +117,43 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
                             >
                               {{ row.soldOut ? 'Có hàng lại' : 'Báo hết hàng' }}<span class="sr-only"> {{ row.name }}</span>
                             </button>
+                            <span class="mx-1 h-5 w-px bg-border-strong" aria-hidden="true"></span>
                             <button nz-button nzSize="small" nzDanger type="button" (click)="unlisting.open(row)">
                               Ngừng bán tại chi nhánh<span class="sr-only"> {{ row.name }}</span>
                             </button>
-                          }
-                        </div>
-                      }
+                          </div>
+                        }
+                      </div>
                     </td>
                   </tr>
+                  @for (size of row.sizes; track size.variantId) {
+                    <tr>
+                      <td>
+                        <span class="sr-only">{{ row.name }}, cỡ: </span>{{ size.name || 'Một cỡ' }}
+                        @if (!size.active) {
+                          <vs-menu-status [active]="false" />
+                        }
+                      </td>
+                      <td class="text-right tabular-nums">{{ vnd(size.defaultPriceVnd) }}</td>
+                      <td class="text-right tabular-nums">
+                        {{ vnd(size.branchPriceVnd ?? size.defaultPriceVnd) }}
+                        <span class="block text-body-sm text-muted">{{
+                          size.branchPriceVnd === undefined ? 'Theo giá mặc định' : 'Giá riêng của chi nhánh'
+                        }}</span>
+                      </td>
+                      <td class="text-right">
+                        @if (canManage()) {
+                          <button nz-button nzType="link" nzSize="small" type="button" (click)="target.set(price(row.name, size))">
+                            Đặt giá<span class="sr-only"> {{ row.name }} {{ size.name }}</span>
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
                 }
-              }
-            </tbody>
-          </nz-table>
+              </tbody>
+            </nz-table>
+          </div>
           <ng-template #none>
             <vs-empty-state title="Chi nhánh chưa bán món nào" description="Đưa món lên thực đơn chi nhánh tại trang Chi nhánh." />
           </ng-template>

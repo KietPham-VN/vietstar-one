@@ -6,6 +6,10 @@ import { byText, click, findBy, preloadApp, PRELOAD_TIMEOUT_MS, renderApp } from
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
+/** The introduction's actions, the primary one first. */
+const actions = (root: ParentNode) => [...root.querySelectorAll('.storefront-hero .storefront-actions a')]
+const primary = (root: ParentNode) => root.querySelector('.storefront-hero .storefront-on-brand__primary')
+
 describe('storefront home', () => {
   it('uses two bounded public queries and keeps accessory filtering on the server', async () => {
     const requests: { pageSize: number; category: ProductCategory }[] = []
@@ -42,6 +46,7 @@ describe('storefront home', () => {
       ]),
     )
     expect(requests).toHaveLength(2)
+    expect(primary(app.root)?.getAttribute('href')).toBe('/products')
     expect(contactRequests).toBe(1)
     expect(app.root.querySelectorAll('h1')).toHaveLength(1)
     expect(app.root.querySelector('#home-accessories')?.closest('section')?.textContent).toContain('Tamper')
@@ -63,6 +68,9 @@ describe('storefront home', () => {
       expect(app.root.querySelector('#home-title')).not.toBeNull()
       expect(app.root.querySelector('vs-product-shelf')).toBeNull()
     })
+    // Consultation leads while nothing is published; the catalog stays one tap away.
+    expect(primary(app.root)?.textContent).toContain('Nhận tư vấn')
+    expect(actions(app.root).map((link) => link.getAttribute('href'))).toEqual(['/contact', '/products'])
     expect(app.root.querySelector('#home-latest')).toBeNull()
     expect(app.root.querySelector('#home-accessories')).toBeNull()
     expect(app.root.querySelectorAll('vs-product-card')).toHaveLength(0)
@@ -85,6 +93,8 @@ describe('storefront home', () => {
       }),
     )
     const retry = await findBy(app, () => byText(app.root.querySelector('vs-product-shelf') ?? app.root, 'button', 'Thử lại'))
+    // A failure does not mean an empty catalog.
+    expect(primary(app.root)?.getAttribute('href')).toBe('/products')
     firstFailed = false
     await click(app, retry)
     await findBy(app, () => {

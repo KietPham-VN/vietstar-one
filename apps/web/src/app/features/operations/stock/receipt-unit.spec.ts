@@ -34,8 +34,18 @@ describe('receipt units', () => {
     expect(receiptBaseMilli(3_000n, bottle)).toBe(2_250_000n)
     expect(receiptBaseMilli(1n, crate)).toBeNull()
     expect(receiptSummary(1_250n, litre, syrup)).toBe('1,25 l = 1.250 ml')
-    expect(receiptSummary(3_000n, bottle, syrup)).toBe('Xem trước: 3 Chai × 750 ml = 2.250 ml')
-    expect(receiptSummary(1n, crate, syrup)).toBeUndefined()
+    expect(receiptSummary(3_000n, bottle, syrup)).toBe('Xem trước: 3 Chai = 2.250 ml (1 Chai = 750 ml)')
+    expect(receiptSummary(2_500n, crate, syrup)).toBe('Xem trước: 2,5 Thùng = 3,75 ml (1 Thùng = 1,5 ml)')
+  })
+
+  it('shows the conversion of one unit until a quantity converts, and none for the base unit', () => {
+    const [ml, litre, bottle, crate] = receiptUnits(syrup)
+    if (!ml || !litre || !bottle || !crate) throw new Error('units')
+    expect(receiptSummary(null, bottle, syrup)).toBe('1 Chai = 750 ml')
+    expect(receiptSummary(1_000n, bottle, syrup)).toBe('1 Chai = 750 ml')
+    expect(receiptSummary(1n, crate, syrup)).toBe('1 Thùng = 1,5 ml')
+    expect(receiptSummary(null, litre, syrup)).toBe('1 l = 1.000 ml')
+    expect(receiptSummary(5_000n, ml, syrup)).toBeUndefined()
   })
 
   it('writes a local time for a datetime input', () => {

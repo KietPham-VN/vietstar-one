@@ -32,7 +32,7 @@ import { BranchMenuItems } from './branch-menu-items'
             >
               <a vsActions nz-button [routerLink]="['/operations/branches', branch.code]">Về chi nhánh</a>
             </vs-page-header>
-            <div class="space-y-4">
+            <div class="flex flex-col gap-4">
               <vs-branch-menu-items [branchId]="branch.id" [canManage]="canManage()" />
               <vs-branch-modifiers-panel [branchId]="branch.id" [canManage]="canManage()" />
             </div>

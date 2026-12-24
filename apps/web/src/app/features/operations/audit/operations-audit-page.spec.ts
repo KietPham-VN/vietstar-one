@@ -104,17 +104,33 @@ describe('OperationalAuditPage', () => {
   })
 
   it('applies the filters in the address on the server', async () => {
-    const { requests } = await rowsOf('/operations/audit?branch=q1&action=operations.order_line.added&from=2026-12-01&to=2026-12-20')
+    const { requests } = await rowsOf(
+      '/operations/audit?branch=q1&action=operations.order_line.added&from=2026-12-01&to=2026-12-20&outcome=denied&q=them+mon+vao+don',
+    )
     expect(requests.at(-1)).toMatchObject({
       branchId: 'b-1',
       action: 'operations.order_line.added',
       fromDate: '2026-12-01',
       toDate: '2026-12-20',
+      outcome: 'denied',
+      search: 'them mon vao don',
+      searchActions: ['operations.order_line.added'],
     })
   })
 
+  it.each([
+    ['from=2026-12-21&to=2026-12-20', '“Từ ngày” phải trước hoặc trùng “Đến ngày”.'],
+    ['from=2026-02-31', 'Ngày không hợp lệ. Hãy chọn lại ngày.'],
+  ])('explains the period %s and asks nothing for it', async (query, problem) => {
+    const { app, requests } = await auditPage(`/operations/audit?${query}`)
+    await findBy(app, () => {
+      expect(texts(app.root, '[role="alert"]')).toEqual([problem])
+    })
+    expect(requests).toEqual([])
+  })
+
   it('asks nothing of the server for a branch the user cannot read', async () => {
-    const { app, requests } = await auditPage('/operations/audit?branch=Q9&action=not-an-action&from=yesterday')
+    const { app, requests } = await auditPage('/operations/audit?branch=Q9&action=not-an-action')
     await findBy(app, () => {
       expect(hasText(app.root, 'Không tìm thấy chi nhánh')).toBe(true)
     })

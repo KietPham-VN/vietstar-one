@@ -10,6 +10,7 @@ import { Can } from '../../../shared/ui/can'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
+import { BranchMenuShortcut } from './branch-menu-shortcut'
 import { CategoryDialog, injectCategoryCommands } from './category-dialog'
 import { CategoryItems } from './category-items'
 import { injectMenuCommand } from './menu-command'
@@ -32,6 +33,7 @@ import { MenuStatus, StatusToggle } from './status-toggle'
     PageHeader,
     QueryState,
     EmptyState,
+    BranchMenuShortcut,
     CategoryDialog,
     CategoryItems,
     MenuStatus,
@@ -39,7 +41,7 @@ import { MenuStatus, StatusToggle } from './status-toggle'
     StatusToggle,
   ],
   template: `
-    <vs-page-header title="Thực đơn" description="Thực đơn chung của chuỗi. Từng chi nhánh chọn món để bán tại trang Chi nhánh.">
+    <vs-page-header title="Thực đơn" description="Thực đơn chung của chuỗi. Mỗi chi nhánh có món bán và giá riêng.">
       <ng-container vsActions>
         <button *vsCan="P.menuManage" nz-button type="button" (click)="openCategory(null)">
           <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm danh mục
@@ -52,6 +54,7 @@ import { MenuStatus, StatusToggle } from './status-toggle'
         >
       </ng-container>
     </vs-page-header>
+    <vs-branch-menu-shortcut *vsCan="P.branchesRead" class="mb-4" />
     <vs-query-state [query]="menu" [skeleton]="{ columns: 4 }">
       <ng-template>
         @if (groups().length === 0) {

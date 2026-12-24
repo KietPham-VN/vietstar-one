@@ -137,20 +137,20 @@ describe('the order screen with modifiers and sold-out items', () => {
     expect(hasText(dialog, 'Không bắt buộc, tối đa 2')).toBe(true)
     expect(hasText(dialog, 'Không bắt buộc, chọn 1')).toBe(true)
     expect(box(dialog, /^Nhiều đường/).disabled).toBe(true)
-    expect(hasText(dialog, 'Đơn giá tạm tính: 29.000')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:29.000 đ')).toBe(true)
 
     await click(app, box(dialog, /^Ít đường/))
     await click(app, box(dialog, /^Ít đường/))
     await click(app, box(dialog, /^Trân châu/))
     await click(app, box(dialog, /^Thạch/))
     expect(box(dialog, /^Pudding/).disabled).toBe(true)
-    expect(hasText(dialog, 'Đơn giá tạm tính: 40.000')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:40.000 đ')).toBe(true)
     await click(app, box(dialog, /^Thạch/))
     expect(box(dialog, /^Pudding/).disabled).toBe(false)
     await click(app, box(dialog, /^Ít đá/))
     await click(app, box(dialog, /^Không chọn/))
     expect(box(dialog, /^Ít đá/).checked).toBe(false)
-    expect(hasText(dialog, 'Đơn giá tạm tính: 34.000')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:34.000 đ')).toBe(true)
     expect(submit.disabled).toBe(false)
     expect(hasText(dialog, 'Chọn Đường: ít nhất 1.')).toBe(false)
   })
@@ -204,5 +204,87 @@ describe('the order screen with modifiers and sold-out items', () => {
     expect(first?.modifierIds).toEqual(['m-1', 'm-2', 'm-3'])
     expect(retry?.modifierIds).toEqual(['m-1', 'm-2', 'm-3'])
     expect(retry?.idempotencyKey).toBe(first?.idempotencyKey)
+  })
+})
+
+describe('the add-item sheet', () => {
+  const press = (element: HTMLElement, init: KeyboardEventInit) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+    element.dispatchEvent(event)
+    return event
+  }
+  const actions = (dialog: HTMLElement) => dialog.parentElement ?? dialog
+
+  it('starts focus on the chosen size and ignores a held Enter and the second tap of a double tap', async () => {
+    const { app, sent } = await counter()
+    const dialog = await openCoffee(app)
+    await findBy(app, () => {
+      expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true')
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+    await click(app, document.activeElement as HTMLElement)
+    expect(sent['line']).toBeUndefined()
+
+    await click(app, box(dialog, /^Ít đường/))
+    const submit = byText(actions(dialog), 'button', 'Thêm 1 × Cà phê sữa · M')
+    expect(press(submit, { key: 'Enter', repeat: true }).defaultPrevented).toBe(true)
+    expect(press(submit, { key: 'Enter' }).defaultPrevented).toBe(false)
+    submit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }))
+    await app.stable()
+    expect(sent['line']).toBeUndefined()
+  })
+
+  it('adds one line when the add button is pressed twice in a row', async () => {
+    const { app, sent } = await counter()
+    const dialog = await openCoffee(app)
+    await click(app, box(dialog, /^Ít đường/))
+    const submit = byText(actions(dialog), 'button', 'Thêm 1 × Cà phê sữa · M')
+    submit.click()
+    submit.click()
+    await findBy(app, () => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    submit.click()
+    await app.stable()
+    expect(sent['line']).toHaveLength(1)
+  })
+
+  it('multiplies the reference price by the quantity, within 1 and 99, with the warning beside the add button', async () => {
+    const { app } = await counter()
+    const dialog = await openCoffee(app)
+    const less = byText(dialog, 'button', 'Bớt một') as HTMLButtonElement
+    const more = byText(dialog, 'button', 'Thêm một') as HTMLButtonElement
+    expect(less.disabled).toBe(true)
+    await click(app, box(dialog, /^Trân châu/))
+    await click(app, more)
+    expect(hasText(dialog, 'Tạm tính (2 × 34.000):68.000 đ')).toBe(true)
+    for (let i = 2; i < 99; i++) more.click()
+    await app.stable()
+    expect(more.disabled).toBe(true)
+    expect(hasText(dialog, 'Tạm tính (99 × 34.000):3.366.000 đ')).toBe(true)
+
+    const submit = byText(actions(dialog), 'button', 'Thêm 99 × Cà phê sữa · M')
+    expect(submit.getAttribute('aria-describedby')).toContain('add-item-warning')
+    const warning = dialog.querySelector('#add-item-warning')
+    expect(warning?.textContent).toContain('chưa sửa hay xóa được')
+    expect(warning?.parentElement).toBe(submit.parentElement)
+  })
+
+  it('creates nothing when it is closed with Escape, and gives focus back to the tile', async () => {
+    const { app, sent } = await counter()
+    const tile = byText(app.root, 'button', /^Cà phê sữa · M/)
+    tile.focus()
+    const dialog = await openCoffee(app)
+    await findBy(app, () => {
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await findBy(app, () => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      expect(document.activeElement).toBe(tile)
+    })
+    expect(sent).toEqual({})
+    // An Enter still held on the tile does not open the sheet again.
+    expect(press(tile, { key: 'Enter', repeat: true }).defaultPrevented).toBe(true)
   })
 })
