@@ -212,7 +212,7 @@ export class LeadsPage {
   protected readonly reason = signal<LeadErasureReason>(LeadErasureReason.CUSTOMER_REQUEST)
   /** The leads being saved or erased: one change at a time for each, while the others stay usable. */
   protected readonly busy = signal<ReadonlySet<string>>(new Set())
-  /** The last change of each lead that failed, until the next attempt on it. */
+  /** The last change of each lead that failed, until the next attempt on it, or the next change once it left the list. */
   protected readonly failures = signal<readonly { lead: Lead; error: unknown }[]>([])
   /** The latest news of a save, announced. */
   protected readonly progress = signal('')
@@ -260,6 +260,7 @@ export class LeadsPage {
   protected apply(change: { zalo?: string; contacted?: string }): void {
     const zalo = 'zalo' in change ? optionalEnum(ZALO_LIST, change.zalo) : this.zaloFilter()
     const contacted = 'contacted' in change ? optionalEnum(CONTACTED_LIST, change.contacted) : this.contactedFilter()
+    this.failures.set([])
     void this.router.navigate(['/admin/leads'], { queryParams: definedOnly({ zalo, contacted }) })
   }
 
@@ -289,7 +290,8 @@ export class LeadsPage {
 
   private start(lead: Lead): void {
     this.busy.update((busy) => new Set(busy).add(lead.id))
-    this.failures.update((failures) => failures.filter((failure) => failure.lead.id !== lead.id))
+    const listed = new Set(this.rows().map(({ id }) => id))
+    this.failures.update((failures) => failures.filter((failure) => failure.lead.id !== lead.id && listed.has(failure.lead.id)))
   }
 
   private finish(lead: Lead): void {
@@ -302,12 +304,16 @@ export class LeadsPage {
   }
 
   protected async confirmErase(): Promise<void> {
-    const lead = this.erasing.target()
+    const target = this.erasing.target()
+    // The version shown now: a colleague may have changed the lead since the dialog opened.
+    const lead = this.rows().find(({ id }) => id === target?.id) ?? target
     if (!lead || this.busy().has(lead.id)) return
     this.start(lead)
     try {
       await this.erase.mutate({ id: lead.id, expectedVersion: lead.version, reason: this.reason() })
     } catch {
+      // The dialog says why; the next try sends the version the list then shows.
+      void this.pages.refresh()
       return
     } finally {
       this.finish(lead)

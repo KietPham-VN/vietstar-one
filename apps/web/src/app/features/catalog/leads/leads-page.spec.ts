@@ -318,6 +318,45 @@ describe('leads page', () => {
     expect(erased).toEqual(['l-A'])
   })
 
+  it('erases with the current version after someone else changed the lead', async () => {
+    const versions: bigint[] = []
+    let current = lead('l-1', 'An', { version: 3n })
+    const app = await renderStaff('/admin/leads', { global: [P.leadsRead, P.leadsDelete] }, (router) =>
+      router.service(LeadService, {
+        listLeads: () => ({ leads: [current] }),
+        eraseLead: ({ expectedVersion }) => {
+          versions.push(expectedVersion)
+          current = lead('l-1', 'An', { version: 4n })
+          if (expectedVersion !== 4n) throw new ConnectError('changed', Code.Aborted)
+          return {}
+        },
+      }),
+    )
+    await click(app, await findBy(app, () => eraseOf(app.root, 'An')))
+    const dialog = await dialogNamed(app, 'Xóa thông tin khách?', 'alertdialog')
+    await click(app, byText(dialog, 'button', 'Xóa'))
+    await findBy(app, () => {
+      expect(dialog.querySelector('[role="alert"]')).not.toBeNull()
+    })
+    await click(app, byText(dialog, 'button', 'Xóa'))
+    expect(versions).toEqual([3n, 4n])
+  })
+
+  it('drops the failure of a lead that left the list with the next change', async () => {
+    const { app, held, failures, leads } = await heldUpdates()
+    failures.set('l-A', new ConnectError('gone', Code.NotFound))
+    leads.delete('l-A')
+    held['l-A']?.open()
+    held['l-B']?.open()
+    await choose(app, zaloOf(app.root, 'A'), String(ZaloStatus.FOUND))
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Chưa lưu được thông tin của A')).toBe(true)
+      expect(app.root.querySelector('[aria-label="Zalo của A"]')).toBeNull()
+    })
+    await choose(app, zaloOf(app.root, 'B'), String(ZaloStatus.FOUND))
+    expect(hasText(app.root, 'Chưa lưu được')).toBe(false)
+  })
+
   it('stays on the second page, with its filter, after a mark', async () => {
     const requests: ListLeadsRequest[] = []
     const first = lead('l-1', 'Một')
