@@ -81,12 +81,10 @@ const ABOVE: ConnectedPosition = { originX: 'start', originY: 'top', overlayX: '
       (detach)="close()"
     >
       <!-- A press in the popup keeps the focus on the field. -->
-      <div
-        class="max-h-72 w-full overflow-y-auto rounded-md border border-border bg-surface py-1 shadow-md"
-        (mousedown)="$event.preventDefault()"
-      >
+      <div class="w-full overflow-hidden rounded-md border border-border bg-surface shadow-md" (mousedown)="$event.preventDefault()">
         @if (listed()) {
-          <div role="listbox" [id]="listId()" [attr.aria-label]="label()">
+          <!-- The list itself scrolls: its options are reached from the field. -->
+          <div role="listbox" class="max-h-72 overflow-y-auto py-1" [id]="listId()" [attr.aria-label]="label()">
             @for (group of shown(); track group.label) {
               <div [attr.role]="group.label ? 'group' : 'presentation'" [attr.aria-label]="group.label || null">
                 @if (group.label) {

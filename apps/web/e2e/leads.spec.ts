@@ -12,6 +12,8 @@ test('a visitor’s request reaches staff, who mark and erase it', async ({ admi
   const visitorContext = await browser.newContext({ locale: 'vi-VN' })
   const visitor = await visitorContext.newPage()
   await visitor.goto('/contact')
+  // Text typed before the page hydrates is lost, so wait for that as a visitor's reading time does.
+  await expect(visitor.locator('vs-root[ngh]')).toHaveCount(0)
   const form = visitor.getByRole('form', { name: 'Để lại số điện thoại' })
   await form.getByLabel('Họ tên', { exact: true }).fill(name)
   await form.getByLabel('Số điện thoại', { exact: true }).fill(`${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`)
