@@ -51,6 +51,7 @@ describe('classification', () => {
     ['.github/workflows/web-e2e.yml', 'ci'],
     ['.github/workflows/images.yml', 'ci'],
     ['.github/workflows/image-scan.yml', 'ci'],
+    ['.github/workflows/monitoring-images.yml', 'ci'],
     ['.github/workflows/sonar.yml', 'ci'],
     ['scripts/ci/rules.ts', 'ci'],
     ['.github/workflows/release.yml', 'workflows'],
@@ -183,6 +184,13 @@ describe('pull request decisions', () => {
     for (const rule of RULES) {
       for (const job of rule.jobs) for (const needed of NEEDS[job] ?? []) expect(rule.jobs).toContain(needed)
       if (rule.jobs.includes('images')) expect(rule.jobs).toContain('image-scan')
+    }
+  })
+
+  test('the monitoring images are scanned when a pin changes, not with every application change', () => {
+    expect(pr(modified('infra/config/images.json'))).toContain('monitoring-images')
+    for (const path of ['src/Vietstar.Server/ClientErrors.cs', 'apps/web/src/main.ts', 'infra/config/monitoring/prometheus/alerts.yml']) {
+      expect(pr(modified(path))).not.toContain('monitoring-images')
     }
   })
 

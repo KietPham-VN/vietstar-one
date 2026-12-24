@@ -197,6 +197,12 @@ jobs:
     # Grype and SPDX for those images, beside the browser suite (reusable workflow).
     uses: ./.github/workflows/image-scan.yml
 
+  monitoring-images:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'monitoring-images')
+    # Grype for the monitoring stack's upstream images, as pinned (reusable workflow).
+    uses: ./.github/workflows/monitoring-images.yml
+
   web-e2e:
     needs: [changes, images]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'web-e2e')
@@ -330,7 +336,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, monitoring-images, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

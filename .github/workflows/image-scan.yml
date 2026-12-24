@@ -1,7 +1,7 @@
 # Grype scan and SPDX bill of materials of the images the images job built for
 # this commit, beside the browser suite instead of before it. Called by ci.yml
 # when the change detection plans the image-scan job (with every images job). The
-# monitoring stack's upstream images are scanned here too, as pinned.
+# monitoring stack's upstream images have monitoring-images.yml.
 name: image-scan
 
 on:
@@ -57,31 +57,3 @@ jobs:
           output-file: ${{ matrix.image }}-sbom.spdx.json
           upload-artifact: true
           artifact-name: ${{ matrix.image }}-sbom.spdx.json
-
-  monitoring-images:
-    name: image-scan (${{ matrix.image }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [alloy, prometheus, alertmanager, loki, tempo, grafana, socket-proxy]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - name: Read the pin
-        id: pin
-        env:
-          IMAGE: ${{ matrix.image }}
-        run: echo "reference=$(jq -er --arg name "$IMAGE" '.[$name]' infra/config/images.json)" >> "$GITHUB_OUTPUT"
-      # Critical only, as for Keycloak: these are upstream builds, whose Go
-      # modules are updated with their next release, not here.
-      - name: Scan for fixable vulnerabilities (critical and above)
-        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
-        with:
-          image: ${{ steps.pin.outputs.reference }}
-          fail-build: true
-          severity-cutoff: critical
-          only-fixed: true
-          output-format: table

@@ -15,6 +15,7 @@ export const JOB_IDS = [
   'contracts',
   'images',
   'image-scan',
+  'monitoring-images',
   'web-e2e',
   'blue-green',
   'infrastructure',
@@ -96,6 +97,7 @@ export const RULES: Rule[] = [
       '.github/workflows/blue-green.yml',
       '.github/workflows/images.yml',
       '.github/workflows/image-scan.yml',
+      '.github/workflows/monitoring-images.yml',
       '.github/workflows/codeql.yml',
       '.github/workflows/sonar.yml',
       'scripts/ci/**',
@@ -192,8 +194,8 @@ export const RULES: Rule[] = [
   {
     category: 'test-services',
     patterns: ['infra/config/garage/**', 'infra/config/images.json'],
-    jobs: ['architecture', 'infrastructure', ...IMAGES],
-    why: 'the local, candidate and monitoring stacks pin these images, which image-scan scans, and start Garage from this configuration',
+    jobs: ['architecture', 'infrastructure', 'monitoring-images', ...IMAGES],
+    why: 'the local, candidate and monitoring stacks pin these images, of which monitoring-images scans the monitoring ones, and start Garage from this configuration',
   },
   {
     category: 'identity-realm',
