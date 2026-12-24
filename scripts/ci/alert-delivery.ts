@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import images from '../../infra/config/images.json'
-import { check, docker, finish, pwsh, until } from './live'
+import { check, docker, finish, printed, pwsh, until } from './live'
 
 const NAME = `vietstar-alert-delivery-${process.pid}`
 const ROOT = resolve(import.meta.dir, '../..')
@@ -57,7 +57,7 @@ $config.route.group_wait = '1s'; $config.route.group_interval = '4s'
 $config | ConvertTo-Json -Depth 10`
 
 const received = async (): Promise<Received[]> =>
-  (await docker(['logs', `${NAME}-receiver`]))
+  (await printed(`${NAME}-receiver`))
     .split('\n')
     .filter((line) => line.startsWith('{'))
     .map((line) => JSON.parse(line) as Received)
@@ -137,7 +137,7 @@ async function run(directory: string) {
     await until('the message', 60, async () => (await telegram('DiskFull')).some((m) => m.path?.startsWith('/bot1:replaced/')))
   })
   await check('no credential reaches the log of Alertmanager', async () => {
-    const log = await docker(['logs', `${NAME}-alertmanager`])
+    const log = await printed(`${NAME}-alertmanager`)
     if (/1:(?:synthetic|replaced)/.test(log)) throw new Error('the token is in the log')
   })
 }

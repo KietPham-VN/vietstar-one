@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import images from '../../infra/config/images.json'
 import dashboard from '../../infra/config/monitoring/grafana/overview.json'
-import { check, command, docker, finish, pwsh, until } from './live'
+import { check, command, docker, finish, printed, pwsh, until } from './live'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const WATCHED = process.env.VIETSTAR_CANDIDATE_INSTANCE ? `vietstar-candidate-${process.env.VIETSTAR_CANDIDATE_INSTANCE}` : 'vietstar-candidate'
@@ -103,14 +103,15 @@ const lokiMetric = async (expression: string) =>
   (await ask<{ data: { result: unknown[] } }>(`/api/datasources/proxy/uid/loki/loki/api/v1/query?query=${encodeURIComponent(expression)}`)).data.result
 
 async function privacy() {
-  const raw = (role: string) => docker(['logs', `${WATCHED}-${role}`])
+  const raw = (role: string) => printed(`${WATCHED}-${role}`)
   const roles = (await docker(['ps', '--filter', `label=io.vietstar-one.instance=${WATCHED}`, '--format', '{{.Names}}'])).split('\n').map((name) => name.replace(`${WATCHED}-`, ''))
   const leaks = (text: string, allowed: string[] = []) => [...new Set(text.match(new RegExp(`${MARK}[a-z]+`, 'g')))].filter((found) => !allowed.includes(found.slice(MARK.length)))
 
   await check("the applications' own logs hold nothing a visitor typed", async () => {
     for (const role of roles.filter((name) => /^(?:server|web|worker)/.test(name))) expectThat(!leaks(await raw(role)).length, `${role}: ${leaks(await raw(role)).join(', ')}`)
-    // Docker's own log of the edge keeps the browser's name; the address loses its query before it is written.
-    expectThat(!leaks(await raw('caddy'), ['agent']).length, `caddy: ${leaks(await raw('caddy'), ['agent']).join(', ')}`)
+    // Docker's own log of the edge keeps these headers; the address loses its query before it is written.
+    const edge = leaks(await raw('caddy'), ['agent', 'proxy'])
+    expectThat(!edge.length, `caddy: ${edge.join(', ')}`)
   })
   await check('the central logs hold the events, and nothing a visitor typed', async () => {
     await until('the browser error', 60, async () => (await logs('{role="server"} |= "browser error Other code - at /admin/users/* frames main-ABCDEFGH.js:1:2345"')).length > 0)

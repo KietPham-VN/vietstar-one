@@ -1,7 +1,7 @@
 // What the checks against running containers share (alert-delivery.ts, monitoring-live.ts, monitoring-measure.ts).
 
-/** Runs a command and returns its output, standard error included; a failure throws with that output. */
-export async function command(args: string[], options: { cwd?: string; input?: string } = {}): Promise<string> {
+/** Runs a command and returns its standard output; a failure throws with everything it printed. */
+export async function command(args: string[], options: { cwd?: string; input?: string; errors?: boolean } = {}): Promise<string> {
   const child = Bun.spawn(args, {
     cwd: options.cwd,
     env: { ...process.env, MSYS_NO_PATHCONV: '1' },
@@ -11,10 +11,13 @@ export async function command(args: string[], options: { cwd?: string; input?: s
   })
   const [out, error] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   if ((await child.exited) !== 0) throw new Error(`${args.slice(0, 3).join(' ')} failed:\n${(out + error).slice(-3000)}`)
-  return (out + error).replaceAll('\r\n', '\n')
+  return (options.errors ? out + error : out).replaceAll('\r\n', '\n')
 }
 
 export const docker = (args: string[], input?: string) => command(['docker', ...args], { input })
+
+/** Everything a container printed, on both streams. */
+export const printed = (container: string) => command(['docker', 'logs', container], { errors: true })
 
 export const pwsh = (script: string, cwd?: string) =>
   command(['pwsh', '-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; ${script}`], { cwd })
