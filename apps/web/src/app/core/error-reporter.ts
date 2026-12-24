@@ -28,6 +28,24 @@ export interface ErrorReport {
   frames: string[]
 }
 
+/**
+ * The positions of a stack that lie in the build's own files. The message, which most browsers repeat at the top, is cut
+ * off, and a line counts only when its whole address, from its first scheme on, ends in such a file without a query.
+ */
+function framesOf({ stack = '', message }: Error): string[] {
+  const start = stack.indexOf(message)
+  const lines = (start < 0 ? stack : stack.slice(start + message.length)).split('\n')
+  return lines
+    .map(
+      (line) =>
+        /^:\/\/[^\s?#]*\/((?:(?:main|polyfills|chunk)-[\w-]{8}\.js|[\w.-]{1,40}\.mjs):\d+:\d+)\)?$/.exec(
+          line.slice(line.indexOf('://')),
+        )?.[1],
+    )
+    .filter((frame) => frame !== undefined)
+    .slice(0, MAX_FRAMES)
+}
+
 export function describe(error: unknown, route: string): ErrorReport {
   if (!(error instanceof Error)) return { name: 'NonError', route, frames: [] }
   const status = error.name === 'ConnectError' && 'code' in error && typeof error.code === 'number' ? `RPC${error.code}` : undefined
@@ -35,7 +53,7 @@ export function describe(error: unknown, route: string): ErrorReport {
     name: NAMES.has(error.name) ? error.name : 'Other',
     code: /^NG0\d{2,5}\b/.exec(error.message)?.[0] ?? status,
     route,
-    frames: (error.stack?.match(/\b(?:(?:main|polyfills|chunk)-[\w-]{8}\.js|[\w.-]{1,40}\.mjs):\d+:\d+/g) ?? []).slice(0, MAX_FRAMES),
+    frames: framesOf(error),
   }
 }
 
@@ -53,8 +71,17 @@ export class ReportingErrorHandler implements ErrorHandler {
   private readonly reported = new Set<string>()
 
   handleError(error: unknown): void {
-    console.error('ERROR', this.inBrowser ? error : JSON.stringify(describe(error, this.route())))
+    console.error('ERROR', this.inBrowser ? error : this.line(error))
     if (this.enabled) this.report(error)
+  }
+
+  /** The report as a line of the server's log. An error object can throw when it is read. */
+  private line(error: unknown): string {
+    try {
+      return JSON.stringify(describe(error, this.route()))
+    } catch {
+      return 'unreadable error'
+    }
   }
 
   /** Sends one report, best effort: whatever fails here is not an error of its own, or it would be reported again. */

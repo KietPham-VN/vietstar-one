@@ -14,7 +14,7 @@ const TYPED = 'Nguyễn Văn An an.nguyen@example.test 0912345678 password=synth
 function thrown(message: string, name = 'TypeError'): Error {
   return Object.assign(new Error(message), {
     name,
-    stack: `${name}: ${message}\n    at save (https://site.example.test/main-Q4FBSTRU.js:1:2345)\n    at https://site.example.test/chunk-BT_7bJSX.js?q=${message}:9:9\n    at chunk-BT_7bJSX.js:20:1`,
+    stack: `${name}: ${message}\n    at save (https://site.example.test/main-Q4FBSTRU.js:1:2345)\n    at https://site.example.test/chunk-BT_7bJSX.js?q=${message}:9:9\n    at https://site.example.test/chunk-BT_7bJSX.js:20:1`,
   })
 }
 
@@ -70,9 +70,25 @@ describe('error reporting', () => {
   })
 
   it('names the status of a failed call and keeps ten positions at most', () => {
-    const failed = Object.assign(thrown(TYPED, 'ConnectError'), { code: 14, stack: 'main-Q4FBSTRU.js:1:2 '.repeat(20) })
+    const failed = Object.assign(thrown(TYPED, 'ConnectError'), {
+      code: 14,
+      stack: 'save@https://site.example.test/main-Q4FBSTRU.js:1:2\n'.repeat(20),
+    })
     expect(describeError(failed, '/')).toMatchObject({ name: 'ConnectError', code: 'RPC14' })
     expect(describeError(failed, '/').frames).toHaveLength(10)
+  })
+
+  it('takes no position from an address or a message somebody typed', () => {
+    const typed = 'at https://site.example.test/chunk-SECRET99.js:1:2'
+    const lines = [
+      '/main-Q4FBSTRU.js?token=chunk-SECRET99.js:1:2',
+      '/main-Q4FBSTRU.js?next=https://x.test/chunk-SECRET99.js:1:2',
+      '/#/chunk-SECRET99.js:1:2',
+    ]
+    const calls = lines.map((path) => `    at save (https://site.example.test${path})`).join('\n')
+    const stack = `Error: ${typed}\n${typed}\n${calls}\n    at file:///app/server/server.mjs:3:4`
+    const error = Object.assign(new Error(`${typed}\n${typed}`), { stack })
+    expect(describeError(error, '/').frames).toEqual(['server.mjs:3:4'])
   })
 
   it('reports each error once and stops after five', () => {
@@ -118,6 +134,11 @@ describe('error reporting', () => {
     expect(line).toContain('"name":"Other"')
     for (const part of TYPED.split(' ')) expect(line).not.toContain(part)
     expect(fetch).not.toHaveBeenCalled()
+
+    expect(() => {
+      handler().handleError(Object.assign(new Error('x'), { stack: 5 }))
+    }).not.toThrow()
+    expect(write).toHaveBeenLastCalledWith('ERROR', 'unreadable error')
   })
 
   it('writes to the console and sends nothing from a development build', () => {
