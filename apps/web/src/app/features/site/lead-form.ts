@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, signal, untracked } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DOCUMENT,
+  effect,
+  inject,
+  input,
+  type OnInit,
+  signal,
+  untracked,
+} from '@angular/core'
 import { disabled, form, FormField, maxLength, readonly, submit, validate } from '@angular/forms/signals'
 import { Code } from '@connectrpc/connect'
 import { LeadSource } from '@vietstar/api-client/catalog'
@@ -136,7 +147,8 @@ const EMPTY: LeadValues = { name: '', phone: '', note: '', consent: false, websi
     }
   `,
 })
-export class LeadForm {
+export class LeadForm implements OnInit {
+  private readonly document = inject(DOCUMENT)
   readonly placement = input.required<LeadFormPlacement>()
   /** The id of the heading that names the form. */
   readonly labelledBy = input<string>()
@@ -193,6 +205,23 @@ export class LeadForm {
         })
       }
       shown = version
+    })
+  }
+
+  /**
+   * Takes over what the visitor typed into the server-rendered fields before the page hydrated: binding the form would
+   * empty them. This runs before the first binding. Consent counts only for the wording it was given to, the one
+   * rendered with the page.
+   */
+  ngOnInit(): void {
+    const field = (name: string) => this.document.getElementById(this.id(name)) as HTMLInputElement | null
+    if (!field('name')) return
+    this.values.set({
+      name: field('name')?.value ?? '',
+      phone: field('phone')?.value ?? '',
+      note: field('note')?.value ?? '',
+      consent: this.consent.data() !== undefined && !!field('consent')?.checked,
+      website: field('website')?.value ?? '',
     })
   }
 

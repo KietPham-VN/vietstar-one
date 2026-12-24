@@ -23,6 +23,30 @@ function backend(submitted: SubmitLeadRequest[], answer: () => object = () => ({
 }
 
 describe('lead form', () => {
+  it('keeps what was typed into the server-rendered fields before it started, but no consent to a wording not loaded', async () => {
+    // The page as the server sent it, already filled in by a visitor.
+    const served = document.createElement('div')
+    served.innerHTML =
+      '<input id="lead-contact-name"><input id="lead-contact-phone"><textarea id="lead-contact-note"></textarea>' +
+      '<input id="lead-contact-website"><input id="lead-contact-consent" type="checkbox">'
+    const [name, phone, note, , consent] = [...served.children] as HTMLInputElement[]
+    if (!name || !phone || !note || !consent) throw new Error('no served fields')
+    name.value = 'An'
+    phone.value = '0901 234 567'
+    note.value = 'Máy pha'
+    consent.checked = true
+    document.body.prepend(served)
+    const app = await backend([]).finally(() => {
+      served.remove()
+    })
+    await findBy(app, () => {
+      expect(hasText(app.root, FIRST.text)).toBe(true)
+    })
+    const value = (label: string) => (fieldByLabel(app.root, label) as HTMLInputElement).value
+    expect([value('Họ tên'), value('Số điện thoại'), value('Nhu cầu của bạn')]).toEqual(['An', '0901 234 567', 'Máy pha'])
+    expect((fieldByLabel(app.root, FIRST.text) as HTMLInputElement).checked).toBe(false)
+  })
+
   it('sends the visitor’s request with the consent version and the page it came from', async () => {
     const submitted: SubmitLeadRequest[] = []
     const app = await backend(submitted)
