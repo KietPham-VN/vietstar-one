@@ -7,8 +7,8 @@
 //
 // PATHS=real targets a running DEMO instance (blue-green-rehearsal.ps1) instead
 // of the stand-ins: readiness, the public catalog over gRPC-Web, a page.
-// PACE_MS makes every loop wait between its requests, for a load that stays
-// the same however fast the answers are (scripts/ci/monitoring-measure.ts).
+// PACE_MS starts a loop's requests that far apart, for a load that stays the
+// same as long as the answers are faster than that (scripts/ci/monitoring-measure.ts).
 import { existsSync } from 'node:fs'
 
 const target = process.env.TARGET ?? 'http://127.0.0.1:8080'
@@ -36,6 +36,7 @@ const deadline = Date.now() + duration
 const running = () => Date.now() < deadline && !(stopFile && existsSync(stopFile))
 
 async function loop(offset: number) {
+  let next = performance.now()
   for (let i = offset; running(); i++) {
     const [path, init] = requests[i % requests.length]
     total++
@@ -57,7 +58,11 @@ async function loop(offset: number) {
     } catch (error) {
       failures.push({ at: new Date().toISOString(), error: String(error), path })
     }
-    if (pace) await Bun.sleep(pace)
+    if (pace) {
+      // From now on when the answer took longer: missed requests are not caught up in a burst.
+      next = Math.max(next + pace, performance.now())
+      await Bun.sleep(next - performance.now())
+    }
   }
 }
 await Promise.all(Array.from({ length: concurrency }, (_, i) => loop(i)))

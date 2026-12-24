@@ -23,7 +23,7 @@ interface Load {
   p95Ms: number
   p99Ms: number
 }
-/** Four visitors, each asking ten times a second at most. */
+/** Four visitors, each asking ten times a second. */
 async function load(seconds = SECONDS): Promise<Load> {
   const file = join(ROOT, 'infra/scripts/tests/load-client.ts').replaceAll('\\', '/')
   const settings = { TARGET: `http://${WATCHED}-caddy:8080`, HOST: 'localhost', ORIGIN: process.env.E2E_BASE_URL ?? 'https://candidate.vietstar.test:18443', PATHS: 'real', CONCURRENCY: '4', PACE_MS: '100', DURATION_MS: String(seconds * 1000) }
@@ -92,9 +92,13 @@ await load(5)
 const unavailable = await load()
 await docker(['start', `${PREFIX}-alloy`])
 loaded.push(await load())
+// The second run without monitoring: neither telemetry nor any of its containers.
 await script('candidate', 'up')
+const containers = (await docker(['ps', '--filter', `label=io.vietstar-one.instance=${PREFIX}`, '--format', '{{.Names}}'])).split('\n').filter(Boolean)
+await docker(['stop', ...containers])
 await load(15)
 without.push(await load())
+await docker(['start', ...containers])
 await script('candidate', 'up', '-Telemetry')
 
 const parts = [...new Set([...idle.keys(), ...busy.keys()])].sort((a, b) => a.localeCompare(b))

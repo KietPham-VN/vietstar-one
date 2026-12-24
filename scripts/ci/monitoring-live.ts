@@ -127,7 +127,10 @@ async function privacy() {
       return found.traces?.some((trace) => trace.rootTraceName?.includes('SubmitLead')) ? { traces: found.traces } : null
     }).then((found) => found ?? { traces: [] })
     for (const { traceID } of traces) {
-      const text = await (await grafana(`/api/datasources/proxy/uid/tempo/api/traces/${traceID}`)).text()
+      const response = await grafana(`/api/datasources/proxy/uid/tempo/api/traces/${traceID}`)
+      const text = await response.text()
+      // Without this, an error page would pass as a trace without leaks.
+      expectThat(response.ok && text.includes('"spans"'), `trace ${traceID}: HTTP ${response.status}, ${text.slice(0, 200)}`)
       expectThat(!leaks(text).length, `trace ${traceID}: ${leaks(text).join(', ')}`)
     }
     console.log(`        ${traces.length} traces read`)
