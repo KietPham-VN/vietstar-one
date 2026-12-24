@@ -1,0 +1,212 @@
+# Synthetic series that prove what the dashboard queries return. "current" cases reproduce audit findings,
+# "proposed" cases check the queries of dashboard-redesign.md. How to run it: README.md, Evidence.
+evaluation_interval: 1m
+tests:
+  - name: current - the first failure of a new series is invisible to rate and increase
+    interval: 1m
+    input_series:
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_method="s/Get",rpc_grpc_status_code="Internal"}
+        values: "_x10 1x20"
+      - series: vietstar_client_errors_total
+        values: "_x10 40x20"
+    promql_expr_test:
+      - expr: sum by (rpc_method, rpc_grpc_status_code) (rate(vietstar_rpc_server_duration_seconds_count{rpc_grpc_status_code=~"Internal|Unknown|Unavailable|DataLoss|DeadlineExceeded"}[4m]))
+        eval_time: 13m
+        exp_samples: [{ labels: '{rpc_method="s/Get", rpc_grpc_status_code="Internal"}', value: 0 }]
+      - { expr: 'sum(increase(vietstar_client_errors_total[15m]))', eval_time: 20m, exp_samples: [{ labels: '{}', value: 0 }] }
+
+  - name: current - one restart fills every step of the rolling window, a new container name fills none
+    interval: 30s
+    input_series:
+      - series: container_start_time_seconds{name="worker"}
+        values: "100x20 200x40"
+      - series: container_start_time_seconds{name="server-green"}
+        values: "_x20 200x40"
+    promql_expr_test:
+      # The restart is seen at 10m30s. Steps of a minute, a window of four: three bars of height 1.
+      - { expr: 'changes(container_start_time_seconds[4m]) > 0', eval_time: 10m, exp_samples: [] }
+      - { expr: 'changes(container_start_time_seconds[4m]) > 0', eval_time: 11m, exp_samples: [{ labels: '{name="worker"}', value: 1 }] }
+      - { expr: 'changes(container_start_time_seconds[4m]) > 0', eval_time: 12m, exp_samples: [{ labels: '{name="worker"}', value: 1 }] }
+      - { expr: 'changes(container_start_time_seconds[4m]) > 0', eval_time: 13m, exp_samples: [{ labels: '{name="worker"}', value: 1 }] }
+      - { expr: 'changes(container_start_time_seconds[4m]) > 0', eval_time: 14m, exp_samples: [] }
+
+  - name: current - a probe that is no longer made keeps its last value for five minutes, then its tile disappears
+    interval: 30s
+    input_series:
+      - series: probe_success{probe="server"}
+        values: "1x10 _x40"
+    promql_expr_test:
+      - { expr: 'probe_success', eval_time: 9m, exp_samples: [{ labels: 'probe_success{probe="server"}', value: 1 }] }
+      - { expr: 'probe_success', eval_time: 11m, exp_samples: [] }
+
+  - name: current - the age of the last good backup says nothing about a newer failure
+    interval: 1m
+    input_series:
+      - series: vietstar_backup_last_success_timestamp_seconds
+        values: "0x120"
+      - series: vietstar_backup_last_failure_timestamp_seconds
+        values: "3000x120"
+    promql_expr_test:
+      - { expr: 'time() - max(vietstar_backup_last_success_timestamp_seconds) or vector(-1)', eval_time: 1h, exp_samples: [{ labels: '{}', value: 3600 }] }
+
+  - name: current - one fast call is reported near the upper bound of its bucket, an idle method as NaN
+    interval: 1m
+    input_series:
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Once",le="1"}
+        values: "0x20"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Once",le="2.5"}
+        values: "0x5 1x15"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Once",le="+Inf"}
+        values: "0x5 1x15"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Idle",le="1"}
+        values: "3x20"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Idle",le="2.5"}
+        values: "3x20"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Idle",le="+Inf"}
+        values: "3x20"
+    promql_expr_test:
+      - { expr: 'topk(10, histogram_quantile(0.95, sum by (le, rpc_method) (rate(vietstar_rpc_server_duration_seconds_bucket[15m])))) >= 0', eval_time: 15m, exp_samples: [{ labels: '{rpc_method="s/Once"}', value: 2.425 }] }
+      # NaN is not >= 0, but it takes a place in the list.
+      - { expr: 'count(topk(10, histogram_quantile(0.95, sum by (le, rpc_method) (rate(vietstar_rpc_server_duration_seconds_bucket[15m])))))', eval_time: 15m, exp_samples: [{ labels: '{}', value: 2 }] }
+
+  - name: proposed - endpoints answer 1, 0, -1 (not checked) or -2 (off)
+    interval: 30s
+    input_series:
+      - series: probe_success{probe="edge"}
+        values: "1x40"
+      - series: probe_success{probe="website"}
+        values: "0x40"
+      - series: probe_success{probe="server"}
+        values: "1x10 _x30"
+      - series: vietstar_public_probe_expected
+        values: "0x20 1x20"
+    promql_expr_test:
+      - expr: &endpoints >-
+          max by (probe) (probe_success and time() - timestamp(probe_success) < 150)
+          or on (probe) (label_replace(vector(-1), "probe", "edge", "", "") or label_replace(vector(-1), "probe", "website", "", "")
+          or label_replace(vector(-1), "probe", "server", "", "") or label_replace(vector(-1), "probe", "keycloak", "", ""))
+          or on (probe) max by (probe) (label_replace(vietstar_public_probe_expected, "probe", "public", "", "")) - 2
+        eval_time: 9m
+        exp_samples:
+          - { labels: '{probe="edge"}', value: 1 }
+          - { labels: '{probe="website"}', value: 0 }
+          - { labels: '{probe="server"}', value: -1 }
+          - { labels: '{probe="keycloak"}', value: -1 }
+          - { labels: '{probe="public"}', value: -2 }
+      - expr: *endpoints
+        eval_time: 15m
+        exp_samples:
+          - { labels: '{probe="edge"}', value: 1 }
+          - { labels: '{probe="website"}', value: 0 }
+          - { labels: '{probe="server"}', value: -1 }
+          - { labels: '{probe="keycloak"}', value: -1 }
+          - { labels: '{probe="public"}', value: -1 }
+
+  - name: proposed - a telemetry source shows the age of its newest sample, then -1
+    interval: 1m
+    input_series:
+      - series: vietstar_outbox_waiting{job="vietstar-worker"}
+        values: "0x5 _x20"
+    promql_expr_test:
+      - { expr: 'time() - max(timestamp(vietstar_outbox_waiting{job="vietstar-worker"})) or vector(-1)', eval_time: 5m, exp_samples: [{ labels: '{}', value: 0 }] }
+      - { expr: 'time() - max(timestamp(vietstar_outbox_waiting{job="vietstar-worker"})) or vector(-1)', eval_time: 8m, exp_samples: [{ labels: '{}', value: 180 }] }
+      - { expr: 'time() - max(timestamp(vietstar_outbox_waiting{job="vietstar-worker"})) or vector(-1)', eval_time: 15m, exp_samples: [{ labels: '{}', value: -1 }] }
+
+  - name: proposed - failed share and p95 tell no failures, no traffic and no telemetry apart
+    interval: 1m
+    input_series:
+      - series: dotnet_process_memory_working_set_bytes{job="vietstar-server"}
+        values: "1x60 _x60"
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_method="s/Get",rpc_grpc_status_code="OK"}
+        values: "0+60x20 1200x40 _x60"
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_method="s/Get",rpc_grpc_status_code="Internal"}
+        values: "0x10 0+60x10 600x40 _x60"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Get",le="0.1"}
+        values: "0+60x20 1200x40 _x60"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Get",le="+Inf"}
+        values: "0+60x20 1200x40 _x60"
+    promql_expr_test:
+      # The two recorded series of alerts.yml, written out.
+      - expr: &share >-
+          (sum(rate(vietstar_rpc_server_duration_seconds_count{rpc_grpc_status_code=~"Internal|Unknown|Unavailable|DataLoss|DeadlineExceeded"}[5m])) or 0 * sum(rate(vietstar_rpc_server_duration_seconds_count[5m])))
+          / (sum(rate(vietstar_rpc_server_duration_seconds_count[5m])) > 0)
+          or -1 * (count(dotnet_process_memory_working_set_bytes{job="vietstar-server"}) > bool 0)
+        eval_time: 9m
+        exp_samples: [{ labels: '{}', value: 0 }]
+      - { expr: *share, eval_time: 20m, exp_samples: [{ labels: '{}', value: 0.5 }] }
+      - { expr: *share, eval_time: 50m, exp_samples: [{ labels: '{}', value: -1 }] }
+      - { expr: *share, eval_time: 100m, exp_samples: [] }
+      - expr: &p95 >-
+          histogram_quantile(0.95, sum by (le) (rate(vietstar_rpc_server_duration_seconds_bucket{rpc_method!~".*/UploadProductImage"}[10m]))) >= 0
+          or -1 * (count(dotnet_process_memory_working_set_bytes{job="vietstar-server"}) > bool 0)
+        eval_time: 15m
+        exp_samples: [{ labels: '{}', value: 0.095 }]
+      - { expr: *p95, eval_time: 50m, exp_samples: [{ labels: '{}', value: -1 }] }
+      - { expr: *p95, eval_time: 100m, exp_samples: [] }
+
+  - name: proposed - a backup is failed (-2), so many seconds old, missing (-1) or not expected (-3)
+    interval: 1m
+    input_series:
+      - series: vietstar_backup_expected
+        values: "0x10 1x80"
+      - series: vietstar_backup_last_success_timestamp_seconds
+        values: "_x20 1200x70"
+      - series: vietstar_backup_last_failure_timestamp_seconds
+        values: "_x40 2400x50"
+    promql_expr_test:
+      - expr: &backup >-
+          0 * (max(vietstar_backup_last_failure_timestamp_seconds) > (max(vietstar_backup_last_success_timestamp_seconds) or 0 * max(vietstar_backup_last_failure_timestamp_seconds))) - 2
+          or time() - max(vietstar_backup_last_success_timestamp_seconds)
+          or 2 * max(vietstar_backup_expected) - 3
+        eval_time: 5m
+        exp_samples: [{ labels: '{}', value: -3 }]
+      - { expr: *backup, eval_time: 15m, exp_samples: [{ labels: '{}', value: -1 }] }
+      - { expr: *backup, eval_time: 30m, exp_samples: [{ labels: '{}', value: 600 }] }
+      - { expr: *backup, eval_time: 45m, exp_samples: [{ labels: '{}', value: -2 }] }
+
+  - name: proposed - the certificate's time left, not checked (-1) or off (-2)
+    interval: 1m
+    input_series:
+      - series: vietstar_public_probe_expected
+        values: "0x10 1x30"
+      - series: probe_ssl_earliest_cert_expiry{probe="public"}
+        values: "_x20 100000x20"
+    promql_expr_test:
+      - expr: &certificate 'min(probe_ssl_earliest_cert_expiry) - time() or max(vietstar_public_probe_expected) - 2'
+        eval_time: 5m
+        exp_samples: [{ labels: '{}', value: -2 }]
+      - { expr: *certificate, eval_time: 15m, exp_samples: [{ labels: '{}', value: -1 }] }
+      - { expr: *certificate, eval_time: 25m, exp_samples: [{ labels: '{}', value: 98500 }] }
+
+  - name: proposed - starts in the selected range count once, the share of a pool, the host, one disk
+    interval: 30s
+    input_series:
+      - series: container_start_time_seconds{name="worker"}
+        values: "100x20 200x40"
+      - series: container_start_time_seconds{name="web"}
+        values: "100x60"
+      - series: db_client_connection_count{job="vietstar-server",instance="blue",db_client_connection_state="used"}
+        values: "4x60"
+      - series: db_client_connection_max{job="vietstar-server",instance="blue"}
+        values: "16x60"
+      - series: node_cpu_seconds_total{cpu="0",mode="idle"}
+        values: "0+15x60"
+      - series: node_filesystem_avail_bytes{mountpoint="/host/metrics"}
+        values: "10x60"
+      - series: node_filesystem_size_bytes{mountpoint="/host/metrics"}
+        values: "100x60"
+      - series: node_filesystem_avail_bytes{mountpoint="/var/lib/alloy/data"}
+        values: "50x60"
+      - series: node_filesystem_size_bytes{mountpoint="/var/lib/alloy/data"}
+        values: "100x60"
+    promql_expr_test:
+      - expr: sum by (name) (changes(container_start_time_seconds[30m]))
+        eval_time: 30m
+        exp_samples: [{ labels: '{name="web"}', value: 0 }, { labels: '{name="worker"}', value: 1 }]
+      - expr: sum by (job, instance) (db_client_connection_count{db_client_connection_state="used"}) / sum by (job, instance) (db_client_connection_max)
+        eval_time: 10m
+        exp_samples: [{ labels: '{job="vietstar-server", instance="blue"}', value: 0.25 }]
+      - { expr: '1 - avg(rate(node_cpu_seconds_total{mode="idle"}[4m]))', eval_time: 10m, exp_samples: [{ labels: '{}', value: 0.5 }] }
+      - expr: bottomk(1, min by (mountpoint) (node_filesystem_avail_bytes / node_filesystem_size_bytes))
+        eval_time: 10m
+        exp_samples: [{ labels: '{mountpoint="/host/metrics"}', value: 0.1 }]
