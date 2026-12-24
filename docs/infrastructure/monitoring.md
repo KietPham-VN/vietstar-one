@@ -132,7 +132,7 @@ Data is dropped where it arises; the collector is a second line of defence.
 | Server and worker logs | messages of exceptions, which quote what was typed (the types, SQLSTATE and stack traces stay) | anything shaped like a credential, token or email address |
 | Browser errors | all free text; see below | the same |
 | Server-side rendering (web) | the error's text, as in the browser's report | the same |
-| Caddy's access log | the whole query string, `Referer`, cookies, `Authorization` | client address, user agent, forwarding headers, email addresses |
+| Caddy's log | every request header (the CSRF token, cookies, the browser), and the query string of the address and of a redirect | the same again, and the client address and email addresses |
 | Keycloak's log | nothing: its events name the account and the address | user name, address, identity |
 | Traces | query strings, full addresses, client address, user agent, error descriptions; SQL has placeholders, never values | the message and stack trace of exception events |
 | PostgreSQL's and Garage's logs | not collected: a PostgreSQL error quotes the row it refused | |
