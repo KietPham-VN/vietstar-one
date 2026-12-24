@@ -204,7 +204,14 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
       (closed)="target.set(undefined)"
     />
     @if (order(); as o) {
-      <vs-cash-dialog [order]="o" [open]="paying()" (collected)="paid()" (closed)="paymentClosed($event.paid)" />
+      <vs-cash-dialog
+        [order]="o"
+        [open]="paying()"
+        [outdated]="outdated() && !recoverable()"
+        (retry)="loaded.refetch()"
+        (collected)="paid()"
+        (closed)="paymentClosed($event.paid)"
+      />
     }
   `,
 })

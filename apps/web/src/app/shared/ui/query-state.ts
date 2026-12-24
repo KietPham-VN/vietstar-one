@@ -6,7 +6,6 @@ import {
   computed,
   contentChild,
   DestroyRef,
-  effect,
   ElementRef,
   inject,
   input,
@@ -17,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core'
 import { ANNOUNCED_AFTER_MS, LoadingFrame } from './loading-frame'
-import { AWAITED_ROWS, ErrorState, LoadingState, OutdatedNotice, TableSkeleton } from './states'
+import { AWAITED_ROWS, ErrorState, keepFocusOf, LoadingState, OutdatedNotice, TableSkeleton } from './states'
 
 /** What QueryState reads of a query (see core/query). */
 export interface QueryLike {
@@ -172,12 +171,6 @@ export class QueryState {
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef)
-    // The notice goes once the data is there: a focus on its button moves to the content, not to the document.
-    effect(() => {
-      const notice = this.notice()?.nativeElement
-      if (this.outdated() || !notice?.contains(notice.ownerDocument.activeElement)) return
-      host.nativeElement.tabIndex = -1
-      host.nativeElement.focus({ preventScroll: true })
-    })
+    keepFocusOf(this.notice, this.outdated, () => host.nativeElement)
   }
 }

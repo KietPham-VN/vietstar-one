@@ -308,10 +308,38 @@ describe('the add-item sheet', () => {
     const notice = await findBy(app, () => byText(app.root, 'vs-outdated-notice', /Chưa đọc lại được đơn này/))
     expect([total(), pay().disabled]).toEqual(['—', true])
     answers.fail = false
-    await click(app, byText(notice, 'button', 'Thử lại'))
+    const again = byText(notice, 'button', 'Thử lại')
+    again.focus()
+    await click(app, again)
     await findBy(app, () => {
       expect([total(), pay().disabled]).toEqual(['34.000', false])
     })
+    expect(document.activeElement?.closest('vs-order-panel'), 'the focus of the notice stays in the panel').not.toBeNull()
     expect([sent['read']?.length, sent['order'], sent['line']]).toEqual([3, undefined, undefined])
+  })
+
+  it('takes no payment in a cash dialog opened before the order could no longer be read', async () => {
+    const answers = { fail: false }
+    const { app } = await counter(ORDER, () => (answers.fail ? refused(Code.Internal)() : ORDER), '/pos/Q1?order=o-1')
+    await click(app, await findBy(app, () => byText(app.root, 'button', /^Thu tiền/)))
+    const dialog = await findBy(app, () => dialogNamed(app, 'Thu tiền mặt'))
+    const due = () => dialog.querySelector('[data-testid="amount-due"]')?.textContent.trim()
+    const confirm = () => byText(dialog, 'button', 'Xác nhận đã thu') as HTMLButtonElement
+    await click(app, byText(dialog, 'button', 'Đủ tiền'))
+    await findBy(app, () => {
+      expect([due(), confirm().disabled]).toEqual(['34.000', false])
+    })
+    answers.fail = true
+    TestBed.inject(QueryClient).invalidate(OrderService)
+    const notice = await findBy(app, () => byText(dialog, 'vs-outdated-notice', /Chưa đọc lại được đơn này/))
+    expect([due(), confirm().disabled]).toEqual(['—', true])
+    answers.fail = false
+    const again = byText(notice, 'button', 'Thử lại')
+    again.focus()
+    await click(app, again)
+    await findBy(app, () => {
+      expect([due(), confirm().disabled]).toEqual(['34.000', false])
+    })
+    expect(document.activeElement?.id).toBe('cash-received')
   })
 })

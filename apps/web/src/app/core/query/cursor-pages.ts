@@ -100,7 +100,16 @@ export class CursorPages<Page> implements Pager {
     })
     this.isPending = first.isPending
     this.isError = computed(() => first.isError() || this.failure() !== undefined)
-    this.isOutdated = computed(() => first.isOutdated() || (this.failure() !== undefined && this.pages().length > 0))
+    // A first page that answers again does not make the further page shown current: the ones up to it have to follow.
+    this.isOutdated = linkedSignal<{ scope?: string; failed: boolean; waiting: boolean }, boolean>({
+      source: () => ({
+        scope: first.scope(),
+        failed: first.isOutdated() || (this.failure() !== undefined && this.pages().length > 0),
+        waiting: this.pages().length > 0 && this.reloaded() !== undefined,
+      }),
+      computation: (next, previous) =>
+        next.failed || (next.waiting && previous !== undefined && previous.source.scope === next.scope && previous.value),
+    })
     this.isFetching = computed(() => first.isFetching() || (this.reloaded() !== undefined && this.failure() === undefined))
     this.error = computed(() => first.error() ?? this.failure())
     this.refetch = first.refetch
@@ -118,7 +127,8 @@ export class CursorPages<Page> implements Pager {
   /** Loads the pages up to the one shown after the `reloaded` first page, then shows them in place of the ones before. */
   async follow(): Promise<void> {
     const list = this.reloaded()
-    if (list !== undefined) await this.inTurn(list, () => this.loadUpToShown(list))
+    // After a failure or a refusal the first page is still the one from before: it brings nothing back.
+    if (list !== undefined && this.failure() === undefined) await this.inTurn(list, () => this.loadUpToShown(list))
   }
 
   previous(): void {

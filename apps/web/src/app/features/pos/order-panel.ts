@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output, signal, viewChild } from '@angular/core'
 import { LucideBanknote, LucideChevronDown, LucideChevronUp } from '@lucide/angular'
 import { type Order, type OrderLine, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { orderNumber } from '../../core/operations/status'
 import { formatVnd } from '../../core/operations/values'
-import { OutdatedNotice } from '../../shared/ui/states'
+import { keepFocusOf, OutdatedNotice } from '../../shared/ui/states'
 import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
 
 /**
@@ -49,7 +49,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
       }
     </div>
     @if (outdated()) {
-      <vs-outdated-notice class="m-3" text="Chưa đọc lại được đơn này. Tải lại đơn trước khi thu tiền." (retry)="retry.emit()" />
+      <vs-outdated-notice #notice class="m-3" text="Chưa đọc lại được đơn này. Tải lại đơn trước khi thu tiền." (retry)="retry.emit()" />
     }
     @if (wide() || expanded()) {
       <ul id="order-lines" class="min-h-0 flex-1 divide-y divide-border overflow-y-auto" aria-label="Các món trong đơn">
@@ -117,6 +117,13 @@ export class OrderPanel {
   protected readonly count = computed(() => (this.order()?.lines ?? []).reduce((sum, line) => sum + line.quantity, 0))
   protected readonly paid = computed(() => this.order()?.paymentStatus === PaymentStatus.PAID)
   protected readonly payable = computed(() => !!this.order() && !this.paid() && (this.order()?.lines.length ?? 0) > 0)
+
+  private readonly notice = viewChild<unknown, ElementRef<HTMLElement>>('notice', { read: ElementRef })
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef)
+    keepFocusOf(this.notice, this.outdated, () => host.nativeElement)
+  }
 
   protected modifierNames(line: OrderLine): string {
     return line.modifiers.map((modifier) => modifier.name).join(', ')

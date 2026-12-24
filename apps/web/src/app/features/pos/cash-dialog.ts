@@ -5,12 +5,14 @@ import {
   computed,
   DOCUMENT,
   effect,
+  ElementRef,
   inject,
   Injector,
   input,
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Code } from '@connectrpc/connect'
@@ -21,6 +23,7 @@ import { formatVnd } from '../../core/operations/values'
 import { injectMutation } from '../../core/query/query'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { Dialog } from '../../shared/ui/dialog'
+import { keepFocusOf, OutdatedNotice } from '../../shared/ui/states'
 import { digitsValue, expectedChange, MAX_DIGITS, pressKey, quickAmounts } from './cash'
 import { NumberPad } from './number-pad'
 import { PosSession } from './pos-session'
@@ -33,7 +36,7 @@ import { PosSession } from './pos-session'
 @Component({
   selector: 'vs-cash-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Dialog, ErrorAlert, NumberPad],
+  imports: [FormsModule, Dialog, ErrorAlert, NumberPad, OutdatedNotice],
   template: `
     <vs-dialog
       #dialog
@@ -69,8 +72,11 @@ import { PosSession } from './pos-session'
           }
           <div class="flex items-baseline justify-between">
             <span class="text-label-lg">Cần thu</span>
-            <span class="text-headline-lg tabular-nums" data-testid="amount-due">{{ vnd(total()) }}</span>
+            <span class="text-headline-lg tabular-nums" data-testid="amount-due">{{ outdated() ? '—' : vnd(total()) }}</span>
           </div>
+          @if (outdated()) {
+            <vs-outdated-notice #notice text="Chưa đọc lại được đơn này. Tải lại đơn trước khi thu tiền." (retry)="retry.emit()" />
+          }
           <div class="space-y-2">
             <label for="cash-received" class="block text-label-lg">Khách đưa (VND)</label>
             <input
@@ -85,7 +91,9 @@ import { PosSession } from './pos-session'
             />
           </div>
           <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Số tiền nhanh">
-            <button type="button" class="vs-button vs-button-secondary" (click)="digits.set(total().toString())">Đủ tiền</button>
+            <button type="button" class="vs-button vs-button-secondary" [disabled]="outdated()" (click)="digits.set(total().toString())">
+              Đủ tiền
+            </button>
             @for (amount of quick(); track amount) {
               <button type="button" class="vs-button vs-button-secondary tabular-nums" (click)="digits.set(amount.toString())">
                 {{ vnd(amount) }}
@@ -136,6 +144,9 @@ export class CashDialog {
   private readonly idempotency = this.session.key('cash')
   readonly order = input.required<Order>()
   readonly open = input.required<boolean>()
+  /** The order could not be read again, and no payment of it waits for an answer: no amount to collect, no payment. */
+  readonly outdated = input(false)
+  readonly retry = output()
   /** The server confirmed the payment (the order is paid). */
   readonly collected = output<Payment>()
   /** The dialog closed; `paid` says whether it closed after a payment. */
@@ -155,10 +166,12 @@ export class CashDialog {
   protected readonly recovering = computed(() => this.order().paymentStatus === PaymentStatus.PAID)
   protected readonly received = computed(() => digitsValue(this.digits()))
   protected readonly display = computed(() => (this.received() === null ? '' : formatVnd(this.received())))
-  protected readonly change = computed(() => expectedChange(this.total(), this.received()))
-  protected readonly quick = computed(() => quickAmounts(this.total()))
+  protected readonly change = computed(() => (this.outdated() ? null : expectedChange(this.total(), this.received())))
+  protected readonly quick = computed(() => (this.outdated() ? [] : quickAmounts(this.total())))
+  private readonly notice = viewChild<unknown, ElementRef<HTMLElement>>('notice', { read: ElementRef })
 
   constructor() {
+    keepFocusOf(this.notice, this.outdated, () => this.document.getElementById('cash-received'))
     effect(() => {
       if (!this.open()) return
       untracked(() => {

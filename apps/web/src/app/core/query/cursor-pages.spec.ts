@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { describe, expect, it } from 'vitest'
-import { deferred, failure, setup, until } from '../../../testing/queries'
+import { deferred, failure, flush, setup, until } from '../../../testing/queries'
 import { injectCursorPages } from './cursor-pages'
 
 // Keyset pagination over the data loaders: the place in the list, what is asked for, and what is never mixed.
@@ -231,9 +231,20 @@ describe('injectCursorPages', () => {
     state.version = 2
     await reload(pages)
     expect([nameOf(pages), pages.isOutdated(), pages.isError()]).toEqual(['p2 v1', true, true])
+    // On the way to a good answer the page shown is still the old one, and says so.
     state.failAt = 0
-    await reload(pages)
-    expect([nameOf(pages), pages.isOutdated(), pages.isError()]).toEqual(['p2 v2', false, false])
+    const held = deferred<undefined>()
+    state.hold = held.promise
+    state.holdAt = 2
+    pages.refetch()
+    await until(() => {
+      expect(calls).toHaveLength(5)
+    })
+    expect([nameOf(pages), pages.isOutdated(), pages.isFetching()]).toEqual(['p2 v1', true, true])
+    held.resolve(undefined)
+    await until(() => {
+      expect([nameOf(pages), pages.isOutdated(), pages.isError()]).toEqual(['p2 v2', false, false])
+    })
     expect(calls).toEqual(['p1', 'p1', 'p2', 'p1', 'p2'])
   })
 
@@ -246,7 +257,8 @@ describe('injectCursorPages', () => {
     state.code = Code.PermissionDenied
     state.failAt = 2
     await pages.next()
-    expect([pages.pages(), pages.isError(), pages.isOutdated()]).toEqual([[], true, false])
+    await flush()
+    expect([pages.pages(), pages.page(), pages.isError(), pages.isOutdated()]).toEqual([[], undefined, true, false])
     expect(ConnectError.from(pages.error()).code).toBe(Code.PermissionDenied)
     state.failAt = 0
     await reload(pages)
