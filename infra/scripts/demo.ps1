@@ -83,6 +83,7 @@ $demoDir = Join-Path $root 'infra/terraform/environments/demo'
 . (Join-Path $PSScriptRoot 'lib/redaction.ps1')
 . (Join-Path $PSScriptRoot 'lib/backup-metrics.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
+. (Join-Path $PSScriptRoot 'lib/tailscale.ps1')
 $stateBase = Resolve-DemoStateBase
 if ($Instance -eq 'instances') { throw "'instances' is reserved; choose another instance name." }
 $privateDir = Join-Path $stateBase $Instance
@@ -97,7 +98,6 @@ $secretDirectoriesFile = Join-Path $privateDir 'secret-directories.tfvars.json'
 $historyFile = Join-Path $privateDir 'deployments.jsonl'
 $prefix = if ($Instance -eq 'default') { 'vietstar-one-demo' } else { "vietstar-one-demo-$Instance" }
 $purpose = if ($Instance -eq 'default') { 'demo' } else { 'verify' }
-$tailscale = if ($IsWindows) { Join-Path $env:ProgramFiles 'Tailscale/tailscale.exe' } else { 'tailscale' }
 $garageImage = $pinnedImages.garage
 $dockerArgs = @()
 $dockerHost = $null
@@ -224,21 +224,6 @@ function Read-Outputs {
     $output = Invoke-Terraform output -json | Out-String | ConvertFrom-Json -AsHashtable
     if (-not $output -or -not $output.Contains('containers')) { throw "Instance '$Instance' is not provisioned. Run task demo:up." }
     $output
-}
-
-function Get-TailscaleStatus {
-    if (-not (Get-Command $tailscale -ErrorAction SilentlyContinue)) { throw 'The Tailscale CLI was not found.' }
-    $status = & $tailscale status --json 2>$null | Out-String | ConvertFrom-Json -AsHashtable
-    if ($LASTEXITCODE -ne 0 -or -not $status) { throw 'tailscale status failed. Is the Tailscale client running and signed in?' }
-    $status
-}
-
-function Get-DeviceHost {
-    $status = Get-TailscaleStatus
-    if ($status.BackendState -ne 'Running') { throw "Tailscale is $($status.BackendState); sign in with the Tailscale app first." }
-    $name = "$($status.Self.DNSName)".TrimEnd('.').ToLowerInvariant()
-    if ($name -notmatch '^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$') { throw 'This device has no MagicDNS name; enable MagicDNS in the tailnet.' }
-    $name
 }
 
 function Get-DefaultHttpsPort { if ($Instance -eq 'default') { 443 } else { 8443 } }

@@ -51,6 +51,11 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/monitoring.ps1 test-alert {{.CLI_ARGS}}
 
+  tailscale:
+    desc: Serve Grafana to this tailnet's devices over HTTPS, never to the internet (-- -Off stops it)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 tailscale {{.CLI_ARGS}}
+
   remove:
     desc: Delete the monitoring stack with everything it collected (needs -- -Confirm)
     cmds:

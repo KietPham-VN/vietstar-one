@@ -41,12 +41,24 @@ values of another service.
    task monitoring:test-alert
    ```
 
+   To open Grafana from your phone or another computer, serve it to the tailnet:
+
+   ```sh
+   task monitoring:tailscale
+   ```
+
+   It is then at `https://<device>.<tailnet>.ts.net:3300`, for devices signed in to this tailnet only. The DEMO's own
+   address and its Funnel do not change, and Tailscale cannot publish port 3300 to the internet. Links that Grafana
+   creates for sharing still say `localhost`. `task monitoring:tailscale -- -Off` stops it; do that before
+   `monitoring:remove`, since the mapping stays otherwise.
+
 5. **Metrics and traces of the DEMO's applications.** This changes the DEMO, so it needs the owner's approval: add
    `"otlp_endpoint": "http://telemetry:4318"` to `settings.tfvars.json` in the DEMO state directory and deploy a release
    that contains this feature. Until then [TelemetryMissing](#telemetrymissing) fires, which is true:
    [silence it](#everyday-use).
 
-6. **Uptime from outside.** When the DEMO has a public address, set the GitHub repository variable `UPTIME_URL` to it.
+6. **Uptime from outside.** Set the GitHub repository variable `UPTIME_URL` to the DEMO's address
+   while it is public ([Funnel](../deployment/tailscale.md#funnel-public-internet)).
 
 What works before which step:
 
@@ -55,7 +67,7 @@ What works before which step:
 | step 1 or 2 | any message to a person; alerts are only visible in Grafana and `task monitoring:status` |
 | step 3 | noticing that this machine, Docker or the alerting stopped |
 | step 5 | request, latency, outbox and browser-error metrics, and traces; probes, logs, containers, disks and backups work without it |
-| the DEMO has an `https` public address | the `public` probe and [CertificateExpiring](#certificateexpiring) |
+| the DEMO's own setting is an `https` address | the `public` probe and [CertificateExpiring](#certificateexpiring) |
 | step 6 | the check from GitHub's network |
 
 A changed value takes effect with the next sync and `task monitoring:up`; an empty one turns its channel off
@@ -87,6 +99,7 @@ with `task monitoring:password -- -New`. Without Doppler, `task monitoring:confi
 | `task monitoring:status` | containers and firing alerts |
 | `task monitoring:plan`, `up` | show and apply changes |
 | `task monitoring:stop`, `start` | pause it; the data stays. The outside heartbeat then alerts, as it should |
+| `task monitoring:tailscale` | Grafana for the tailnet's devices; `-- -Off` stops it |
 | `task monitoring:logs -- -Service alloy` | one part's own log |
 | `task monitoring:remove -- -Confirm` | delete it with the collected data; settings and credentials stay |
 

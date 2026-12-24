@@ -149,6 +149,18 @@ async function configuration() {
     expectThat((await grafana('/api/org')).ok, 'the new password does not work')
     expectThat((await grafana('/api/org', `admin:${old}`)).status === 401, 'the old password still works')
   })
+  // Serve keeps the browser's Host and Origin. Grafana compares the two once the browser holds a session cookie.
+  await check('Grafana signs in under the name Tailscale serves it with', async () => {
+    const signIn = (origin: string) =>
+      fetch(`${GRAFANA}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Host: 'device.tailnet-test.ts.net:3300', Origin: origin, Cookie: 'grafana_session=x' },
+        body: JSON.stringify({ user: 'admin', password }),
+      })
+    const own = await signIn('https://device.tailnet-test.ts.net:3300')
+    expectThat(own.ok, `HTTP ${own.status}`)
+    expectThat((await signIn('https://other.example.test')).status === 403, 'a request from another site is not refused')
+  })
   await check('a plan shows a changed credential and changes no file', async () => {
     const before = mountedFiles()
     const saved = await monitoring(['configure', '-Name', 'heartbeat-url'], 'https://heartbeat.invalid/x\n')

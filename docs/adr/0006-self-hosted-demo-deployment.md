@@ -187,7 +187,8 @@ the server is plain HTTP.
 - No subnet routes, exit node or SSH were enabled, and no tags were added.
   The owner's existing preferences were not changed.
 - **Funnel**: `task demo:tailscale:funnel` refuses to run without
-  `-ConfirmPublicExposure` and lists the preconditions. It was not enabled.
+  `-ConfirmPublicExposure` and lists the preconditions. It was not enabled then; the
+  owner has since enabled it for the DEMO ([Tailscale](../deployment/tailscale.md)).
 - **Tailscale Terraform provider** (`environments/tailnet`, provider 0.30.0)
   can tag the device. It is disabled (`enabled = false`), and credentials
   come only from the environment. The access policy is deliberately not

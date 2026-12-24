@@ -11,7 +11,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('plan', 'up', 'status', 'logs', 'stop', 'start', 'configure', 'password', 'test-alert', 'remove')]
+    [ValidateSet('plan', 'up', 'status', 'logs', 'stop', 'start', 'configure', 'password', 'test-alert', 'tailscale', 'remove')]
     [string] $Action,
     # The container prefix of the stack to watch: the DEMO, or a candidate stack (vietstar-candidate[-<instance>]).
     [ValidatePattern('\Avietstar-(one-demo|candidate)(-[a-z0-9]{1,16})?\z')]
@@ -25,6 +25,8 @@ param(
     [ValidateRange(0, 65535)] [int] $GrafanaPort,
     # password: replace Grafana's password in the running stack.
     [switch] $New,
+    # tailscale: stop serving Grafana to the tailnet.
+    [switch] $Off,
     # remove: required; deletes the collected data as well.
     [switch] $Confirm
 )
@@ -38,6 +40,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/lib/backup-metrics.ps1"
 . "$PSScriptRoot/lib/alertmanager.ps1"
 . "$PSScriptRoot/lib/mounted-generations.ps1"
+. "$PSScriptRoot/lib/tailscale.ps1"
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $environmentDir = Join-Path $root 'infra/terraform/environments/monitoring'
@@ -150,6 +153,8 @@ function Test-MountedConfiguration($Directories, [string] $PublicUrl) {
     }
 }
 
+function Get-GrafanaPort($Settings) { $Settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 }) }
+
 function Invoke-Terraform([switch] $Apply) {
     Initialize-State
     $settings = Read-Json $settingsFile
@@ -165,7 +170,7 @@ function Invoke-Terraform([switch] $Apply) {
     foreach ($role in $directories.Keys) { $sources[$role] = ConvertTo-DockerSourcePath $directories[$role] }
     $variables = @{
         directories = $sources; name_prefix = $prefix; watched = $Watch; public_url = $publicUrl; docker_host = $dockerArgs[1]
-        grafana_port = $settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 })
+        grafana_port = Get-GrafanaPort $settings
     }
     if ($IsLinux) { $variables['docker_socket_group'] = [int] (& stat -c '%g' /var/run/docker.sock) }
     $variablesFile = Join-Path $stateDir $(if ($Apply) { 'variables.tfvars.json' } else { 'plan.tfvars.json' })
@@ -253,6 +258,14 @@ function Invoke-TestAlert {
     Write-Host 'Sent. It arrives within a minute on every configured channel, and its recovery some minutes later.'
 }
 
+# Grafana for the owner's other devices, on the same port number: Serve only, so
+# never the internet, and no other mapping of this device changes.
+function Invoke-Tailscale {
+    $port = Get-GrafanaPort (Read-Json $settingsFile)
+    $deviceHost = Get-DeviceHost
+    if ($Off) { Disable-TailnetServe $deviceHost $port "http://127.0.0.1:$port" } else { Enable-TailnetServe $deviceHost $port "http://127.0.0.1:$port" }
+}
+
 function Invoke-Remove {
     if (-not $Confirm) { throw "remove deletes $prefix with every metric, log and trace it collected; repeat with -Confirm. The watched stack is not touched." }
     $filter = "label=io.vietstar-one.instance=$prefix"
@@ -295,5 +308,6 @@ switch ($Action) {
     'configure' { Invoke-InState { Invoke-Configure } }
     'password' { Invoke-InState { if ($New) { Update-GrafanaPassword } else { Initialize-State }; (Read-Json $secretsFile)['grafanaPassword'] } }
     'test-alert' { Invoke-TestAlert }
+    'tailscale' { Invoke-Tailscale }
     'remove' { Invoke-InState { Invoke-Remove } }
 }

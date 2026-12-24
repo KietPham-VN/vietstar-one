@@ -255,6 +255,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/setup.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/secrets.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/monitoring.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/tailscale.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/slots.tests.ps1
 
   test:proxy:

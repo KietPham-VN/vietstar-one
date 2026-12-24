@@ -1,26 +1,7 @@
 # Tailscale Serve, Funnel and doctor actions for demo.ps1, dot-sourced by it:
 # the functions read the script's parameters and state ($Instance, $prefix,
-# $privateDir, ...) and are not meant to be loaded on their own.
-
-function Get-ServeConfig {
-    $raw = & $tailscale serve status --json 2>$null | Out-String
-    if ($LASTEXITCODE -ne 0) { throw 'tailscale serve status failed.' }
-    if (-not $raw.Trim() -or $raw.Trim() -eq '{}') { return @{} }
-    $raw | ConvertFrom-Json -AsHashtable
-}
-
-function Get-ServeTarget($Config, [string] $DeviceHost, [int] $Port) {
-    $web = $Config['Web']
-    if (-not $web) { return $null }
-    $site = $web["${DeviceHost}:$Port"]
-    if (-not $site -or -not $site['Handlers']) { return $null }
-    $site.Handlers['/']['Proxy']
-}
-
-function Test-FunnelOn($Config, [string] $DeviceHost, [int] $Port) {
-    $funnel = $Config['AllowFunnel']
-    [bool] ($funnel -and $funnel["${DeviceHost}:$Port"])
-}
+# $privateDir, ...) and are not meant to be loaded on their own. What is not
+# about an instance is in lib/tailscale.ps1.
 
 function Get-ServePort([string] $PublicUrlValue) {
     $uri = [uri] $PublicUrlValue
@@ -53,17 +34,7 @@ function Invoke-TailscaleServe {
     $port = Get-ServePort $settings.public_url
     if ($port -notin 443, 8443, 10000) { Write-Warning "Port $port works for tailnet Serve but could never be used with Funnel (443, 8443, 10000)." }
     $target = "http://127.0.0.1:$($settings.http_port)"
-    $config = Get-ServeConfig
-    $current = Get-ServeTarget $config $deviceHost $port
-    if ($current -and $current -cne $target) { throw "HTTPS port $port already serves $current. Remove that mapping deliberately first." }
-    if (Test-FunnelOn $config $deviceHost $port) { throw "Funnel is enabled on port $port. Turn it off with task demo:tailscale:funnel -- -Off." }
-    if ($current -ceq $target) { Write-Host "Already serving https://${deviceHost}$(if ($port -ne 443) { ":$port" }) -> $target (tailnet only)."; return }
-    # --bg persists across reboots and client restarts.
-    & $tailscale serve --bg --yes "--https=$port" $target | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'tailscale serve failed.' }
-    $after = Get-ServeConfig
-    if ((Get-ServeTarget $after $deviceHost $port) -cne $target -or (Test-FunnelOn $after $deviceHost $port)) { throw 'Serve did not record the expected private mapping.' }
-    Write-Host "Serving $($settings.public_url) -> $target to this tailnet only."
+    Enable-TailnetServe $deviceHost $port $target
 }
 
 function Invoke-TailscaleStop {
@@ -72,12 +43,7 @@ function Invoke-TailscaleStop {
     $deviceHost = Get-DeviceHost
     $port = Get-ServePort $settings.public_url
     $target = "http://127.0.0.1:$($settings.http_port)"
-    $current = Get-ServeTarget (Get-ServeConfig) $deviceHost $port
-    if (-not $current) { Write-Host "No Serve mapping on port $port."; return }
-    if ($current -cne $target) { throw "Port $port serves $current, not this instance; leaving it unchanged." }
-    & $tailscale serve "--https=$port" off | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'tailscale serve off failed.' }
-    Write-Host "Removed the Serve mapping on port $port; other mappings are unchanged."
+    Disable-TailnetServe $deviceHost $port $target
 }
 
 function Invoke-TailscaleFunnel {
