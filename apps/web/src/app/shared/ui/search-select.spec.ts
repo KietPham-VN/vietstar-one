@@ -173,6 +173,31 @@ describe('SearchSelect', () => {
     expect(host.chosen).toEqual([])
   })
 
+  it('replaces the choice with the first key and keeps every key after it', async () => {
+    const { field, settle, press, write } = render()
+    const selected = () => field().value.slice(field().selectionStart ?? 0, field().selectionEnd ?? 0)
+    await settle()
+    field().focus()
+    expect(selected()).toBe('Tất cả')
+    // The list opens with this key; selecting it would let the next one replace it.
+    await write('n')
+    expect([field().value, selected()]).toEqual(['n', ''])
+    await press('Escape')
+    expect(selected()).toBe('Tất cả')
+    await write('nhap')
+    await press('Enter')
+    expect(selected()).toBe('Nhập kho')
+  })
+
+  it('leaves the Enter of an input method alone', async () => {
+    const { host, field, settle, write } = render()
+    await settle()
+    await write('nhập')
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }))
+    await settle()
+    expect([host.chosen, field().value]).toEqual([[], 'nhập'])
+  })
+
   it('chooses with the pointer without taking the focus from the field', async () => {
     const { host, field, settle } = render()
     await settle()

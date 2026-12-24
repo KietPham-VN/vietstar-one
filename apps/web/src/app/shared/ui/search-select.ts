@@ -57,6 +57,7 @@ const ABOVE: ConnectedPosition = { originX: 'start', originY: 'top', overlayX: '
         [attr.aria-expanded]="listed()"
         [attr.aria-controls]="listed() ? listId() : null"
         [attr.aria-activedescendant]="activeOption() ? optionId(activeIndex()) : null"
+        (focus)="field.select()"
         (click)="show()"
         (input)="search(field.value)"
         (keydown)="press($event)"
@@ -165,6 +166,12 @@ export class SearchSelect {
     afterRenderEffect(() => {
       if (this.activeOption()) document.getElementById(this.optionId(this.activeIndex()))?.scrollIntoView({ block: 'nearest' })
     })
+    // Closed with the focus still on it, the field holds the choice selected, so that typing replaces it.
+    afterRenderEffect(() => {
+      this.text()
+      const field = this.field().nativeElement
+      if (!this.open() && document.activeElement === field) field.select()
+    })
   }
 
   protected optionId(index: number): string {
@@ -174,15 +181,19 @@ export class SearchSelect {
   /** Opens the whole list at the chosen option, with the field's text selected so that typing replaces it. */
   protected show(): void {
     if (this.open()) return
-    const field = this.field().nativeElement
-    this.width.set(field.offsetWidth)
     this.active.set(this.options().findIndex(({ value }) => value === this.value()))
-    this.open.set(true)
-    field.select()
+    this.reveal()
+    this.field().nativeElement.select()
   }
 
+  private reveal(): void {
+    this.width.set(this.field().nativeElement.offsetWidth)
+    this.open.set(true)
+  }
+
+  /** What is typed stays unselected: the next key adds to it. */
   protected search(text: string): void {
-    this.show()
+    this.reveal()
     this.typed.set(text)
     this.active.set(0)
   }
@@ -200,6 +211,8 @@ export class SearchSelect {
   }
 
   protected press(event: KeyboardEvent): void {
+    // The Enter that ends a composition (Telex on macOS) belongs to the input method.
+    if (event.isComposing) return
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':

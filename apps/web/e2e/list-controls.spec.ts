@@ -55,6 +55,7 @@ test('a reversed period is explained and the operations filters fit every width'
   const action = page.getByRole('combobox', { name: 'Hành động' })
   await action.focus()
   await page.keyboard.type('nhap kho')
+  await expect(action).toHaveValue('nhap kho')
   await expect(page.getByRole('option')).toHaveText(['Nhập kho'])
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/action=operations\.stock\.received/)
