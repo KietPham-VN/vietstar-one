@@ -54,6 +54,16 @@ public sealed class HostTelemetryTests
         });
     }
 
+    [Fact]
+    public void A_failed_span_keeps_its_status_and_loses_its_description()
+    {
+        using var span = new Activity("query").SetStatus(ActivityStatusCode.Error, "invalid input \"an@example.test\"");
+        using var processor = new HostTelemetry.PersonalDataProcessor();
+        processor.OnEnd(span);
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+        Assert.Null(span.StatusDescription);
+    }
+
     /// <summary>
     /// Against a real listener in place of the collector: the exported bytes hold the request's path and none of its
     /// query, browser or address, and no signal but traces and metrics is sent.

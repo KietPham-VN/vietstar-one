@@ -54,17 +54,17 @@ public sealed class ClientErrorsTests
     }
 
     [Fact]
-    public async Task A_report_becomes_one_log_line_without_personal_data()
+    public async Task A_report_becomes_one_log_line()
     {
         var lines = new Lines();
         await using var server = await TransportLayerTests.StartServerAsync(reflection: false, builder => builder.Logging.AddProvider(lines));
         using var http = new HttpClient();
 
         Assert.Equal(HttpStatusCode.NoContent, await PostAsync(http, server.HttpPort,
-            """{"name":"TypeError","message":"no user an@example.vn\nfake line 0912 345 678","path":"/login?code=SECRET","stack":"at f (http://x/main.js?token=SECRET:1:2)"}"""));
+            """{"name":"TypeError","code":"NG0100","route":"/admin/users/:userId","frames":["main-Q4FBSTRU.js:1:2345","chunk-BT_7bJSX.js:20:1"]}"""));
 
         var line = Assert.Single(lines.Written);
-        Assert.Equal("browser error TypeError: no user [email] fake line [number] at /login stack at f (http://x/main.js:1:2)", line);
+        Assert.Equal("browser error TypeError code NG0100 at /admin/users/:userId frames main-Q4FBSTRU.js:1:2345 chunk-BT_7bJSX.js:20:1", line);
     }
 
     [Fact]
@@ -96,13 +96,36 @@ public sealed class ClientErrorsTests
         Assert.Equal(HttpStatusCode.NoContent, statuses[0]);
     }
 
+    /// <summary>What a browser without our reporter, an older build or a forger may send. All of it is synthetic.</summary>
     [Theory]
-    [InlineData(null, "-")]
-    [InlineData("abcdef", "abc")]
-    [InlineData("a\u2028b", "a b")]
-    public void Text_is_cut_and_kept_on_one_line(string? value, string expected) => Assert.Equal(expected, ClientErrors.Clean(value, 3));
+    [InlineData("Nguyễn Văn An")]
+    [InlineData("an.nguyen@example.test")]
+    [InlineData("0912 345 678")]
+    [InlineData("password=synthetic-secret")]
+    [InlineData("Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.x")]
+    [InlineData("__Host-vietstar_session=synthetic")]
+    [InlineData("https://site.example.test/login?code=ONE-TIME#access_token=synthetic")]
+    [InlineData("'Nguyễn Văn An' is not a valid name for field customerName")]
+    [InlineData("TypeError: 0912345678\\n    at save (https://site.example.test/main-Q4FBSTRU.js?phone=0912345678:1:2)")]
+    public async Task Free_text_in_any_field_never_reaches_the_log(string text)
+    {
+        var lines = new Lines();
+        await using var server = await TransportLayerTests.StartServerAsync(reflection: false, builder => builder.Logging.AddProvider(lines));
+        using var http = new HttpClient();
 
-    [Fact]
-    public void Identifiers_that_help_to_reproduce_an_error_are_kept() =>
-        Assert.Equal("/admin/products/0191f3a2-7c1e-7b2a-9d3e-123456789012", ClientErrors.Clean("/admin/products/0191f3a2-7c1e-7b2a-9d3e-123456789012", 200));
+        Assert.Equal(HttpStatusCode.NoContent, await PostAsync(http, server.HttpPort,
+            $$"""{"name":"{{text}}","code":"{{text}}","route":"/products/{{text}}","frames":["{{text}}",null],"message":"{{text}}","stack":"{{text}}","path":"{{text}}"}"""));
+
+        var line = Assert.Single(lines.Written);
+        Assert.Matches(@"\Abrowser error Other code - at /products(?:/\*)+ frames -\z", line);
+    }
+
+    [Theory]
+    [InlineData(null, "/")]
+    [InlineData("/", "/")]
+    [InlineData("/operations/branches/:code/menu", "/operations/branches/:code/menu")]
+    [InlineData("/products/nguyen-van-an", "/products/*")]
+    [InlineData("/admin/users/0191f3a2-7c1e-7b2a-9d3e-123456789012", "/admin/users/*")]
+    [InlineData("/a/b/c/d/e/f/g/h/i/j", "/*/*/*/*/*/*/*/*")]
+    public void Only_the_words_of_known_routes_are_kept(string? route, string expected) => Assert.Equal(expected, ClientErrors.Route(route));
 }

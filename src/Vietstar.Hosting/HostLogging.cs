@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 
 namespace Vietstar.Hosting;
 
 /// <summary>
 /// Single-line UTC console logs for every host. Framework categories log warnings and above (request and
 /// hosting chatter stays out); the application logs information. Standard <c>Logging__LogLevel__*</c>
-/// configuration still overrides. Log messages never carry credentials, cookies, tokens or payloads.
+/// configuration still overrides. Log messages never carry credentials, cookies, tokens or payloads,
+/// and exceptions are written without their messages (<see cref="SafeConsoleFormatter"/>).
 /// </summary>
 public static class HostLogging
 {
@@ -13,13 +15,8 @@ public static class HostLogging
     {
         ArgumentNullException.ThrowIfNull(logging);
         logging.ClearProviders();
-        logging.AddSimpleConsole(o =>
-        {
-            o.SingleLine = true;
-            o.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z' ";
-            o.UseUtcTimestamp = true;
-            o.IncludeScopes = true;
-        });
+        logging.AddConsoleFormatter<SafeConsoleFormatter, ConsoleFormatterOptions>();
+        logging.AddConsole(static o => o.FormatterName = SafeConsoleFormatter.FormatterName);
         logging.SetMinimumLevel(LogLevel.Information);
         logging.AddFilter("Microsoft", LogLevel.Warning);
         logging.AddFilter("System", LogLevel.Warning);

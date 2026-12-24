@@ -131,13 +131,14 @@ try {
     }
     Test-Case 'the edge''s own health probe is answered and kept out of the access log' {
         Assert-Equal (Invoke-Edge '/healthz').status 200 'status for /healthz'
-        Assert-Routed '/products/logged-marker' 'web'
+        $null = Invoke-Edge '/products/logged-marker?q=0912345678&code=ONE-TIME'
         $deadline = [DateTime]::UtcNow.AddSeconds(10)
         do {
             Start-Sleep -Milliseconds 200
             $log = docker logs "$tag-caddy" 2>&1 | Out-String
         } until ($log -match '/products/logged-marker' -or [DateTime]::UtcNow -gt $deadline)
-        Assert-Equal ($log -match '"uri":"/products/logged-marker"') $true 'a page request is logged'
+        Assert-Equal ($log -match '"uri":"/products/logged-marker"') $true 'a page request is logged, without its query string'
+        Assert-Equal ($log -match '0912345678|ONE-TIME') $false 'a query string is logged'
         Assert-Equal ($log -match '"uri":"/healthz"') $false 'the probe is logged'
     }
     Test-Case 'request bodies over 1 MiB stop at the edge except image uploads' {

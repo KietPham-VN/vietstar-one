@@ -67,7 +67,8 @@ public static class HostTelemetry
 
     /// <summary>
     /// Removes what identifies a person or is a credential before a span leaves the process: query strings carry
-    /// the one-time OIDC code, and the framework records the client's address and browser.
+    /// the one-time OIDC code, the framework records the client's address and browser, and a failed span's
+    /// description repeats the exception's message.
     /// </summary>
     internal sealed class PersonalDataProcessor : BaseProcessor<Activity>
     {
@@ -81,6 +82,7 @@ public static class HostTelemetry
             {
                 data.SetTag(tag, null);
             }
+            data.SetStatus(data.Status);
         }
     }
 }

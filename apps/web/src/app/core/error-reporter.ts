@@ -1,51 +1,81 @@
-import { DOCUMENT, ErrorHandler, inject, Injectable, isDevMode, PLATFORM_ID, type Provider } from '@angular/core'
+import { ErrorHandler, inject, Injectable, Injector, isDevMode, PLATFORM_ID, type Provider } from '@angular/core'
 import { isPlatformBrowser } from '@angular/common'
+import { type ActivatedRouteSnapshot, Router } from '@angular/router'
 
-/** The server's endpoint (src/Vietstar.Server/ClientErrors.cs), which cleans every field again. */
+/** The server's endpoint (src/Vietstar.Server/ClientErrors.cs), which accepts only values of these shapes. */
 const ENDPOINT = '/api/client-errors'
 
 /** A broken screen can throw on every change: a page reports each error once, and at most this many. */
 const MAX_REPORTS = 5
+const MAX_FRAMES = 10
+
+/** What finds an error without repeating it: its message can quote what somebody typed, so no text is part of it. */
+export interface ErrorReport {
+  name: string
+  /** Angular's error number (NG0100) or a failed call's gRPC status (RPC14). */
+  code?: string
+  /** The page as its route is written: /admin/users/:userId. */
+  route: string
+  /** Positions in the build's own files: main-Q4FBSTRU.js:1:2345, or server.mjs:1:2 while rendering. */
+  frames: string[]
+}
+
+export function describe(error: unknown, route: string): ErrorReport {
+  if (!(error instanceof Error)) return { name: 'NonError', route, frames: [] }
+  const status = error.name === 'ConnectError' && 'code' in error && typeof error.code === 'number' ? `RPC${error.code}` : undefined
+  return {
+    name: error.name,
+    code: /^NG0\d{2,5}\b/.exec(error.message)?.[0] ?? status,
+    route,
+    frames: (error.stack?.match(/\b(?:(?:main|polyfills|chunk)-[\w-]{8}\.js|[\w.-]{1,40}\.mjs):\d+:\d+/g) ?? []).slice(0, MAX_FRAMES),
+  }
+}
 
 /**
- * Unhandled errors go to the console, as Angular's own handler sends them, and
- * from a production build in the browser also to the server's log. Sent: the
- * error's name, message and stack and the page's path. Never the query string,
- * the user, form values or cookies. Errors while rendering on the server
- * reach its log through the console.
+ * Unhandled errors go to the visitor's own console whole, as Angular's handler
+ * sends them, and from a production build also to the server's log, as an
+ * `ErrorReport`. While rendering on the server the console is the container's
+ * log, so the report is written there as well, never the error.
  */
 @Injectable()
 export class ReportingErrorHandler implements ErrorHandler {
-  private readonly document = inject(DOCUMENT)
-  private readonly enabled = isPlatformBrowser(inject(PLATFORM_ID)) && !isDevMode()
+  private readonly injector = inject(Injector)
+  private readonly inBrowser = isPlatformBrowser(inject(PLATFORM_ID))
+  private readonly enabled = this.inBrowser && !isDevMode()
   private readonly reported = new Set<string>()
 
   handleError(error: unknown): void {
-    console.error('ERROR', error)
+    console.error('ERROR', this.inBrowser ? error : JSON.stringify(describe(error, this.route())))
     if (this.enabled) this.report(error)
   }
 
-  /** Sends one report, best effort: a failure to report is not an error of its own. */
+  /** Sends one report, best effort: whatever fails here is not an error of its own, or it would be reported again. */
   report(error: unknown): void {
-    const { name, message, stack } = error instanceof Error ? error : { name: 'NonError', message: String(error), stack: undefined }
-    const key = `${name}: ${message}`
-    if (this.reported.has(key) || this.reported.size >= MAX_REPORTS) return
-    this.reported.add(key)
-    void globalThis
-      .fetch(ENDPOINT, {
-        method: 'POST',
-        // The page may be closing; the caller's identity is neither needed nor sent.
-        keepalive: true,
-        credentials: 'omit',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          message: message.slice(0, 500),
-          stack: stack?.slice(0, 4000),
-          path: this.document.location.pathname,
-        }),
-      })
-      .catch(() => undefined)
+    try {
+      const body = JSON.stringify(describe(error, this.route()))
+      if (this.reported.has(body) || this.reported.size >= MAX_REPORTS) return
+      this.reported.add(body)
+      void globalThis
+        .fetch(ENDPOINT, {
+          method: 'POST',
+          // The page may be closing; the caller's identity is neither needed nor sent.
+          keepalive: true,
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        })
+        .catch(() => undefined)
+    } catch {
+      // No fetch, or an error object that throws when it is read.
+    }
+  }
+
+  /** Read when an error happens: the router itself needs the error handler. */
+  private route(): string {
+    const words: string[] = []
+    let route: ActivatedRouteSnapshot | null = this.injector.get(Router).routerState.snapshot.root
+    for (; route; route = route.firstChild) if (route.routeConfig?.path) words.push(route.routeConfig.path)
+    return `/${words.join('/')}`
   }
 }
 
