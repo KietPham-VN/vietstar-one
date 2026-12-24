@@ -29,11 +29,11 @@ const entry = (id: string, logger: string, message: string) => ({
   status: 302,
 })
 const LINES = [entry('kept-access', 'http.log.access.log0', 'handled request'), entry('kept-failed', 'http.log.error.log0', 'dial tcp: refused')]
-// One value for each of the other stages, as Keycloak and the applications could write them.
+// One made-up value for each of the other stages. The first stands for a connection string of any kind.
 const CREDENTIALS = [
   '2026-01-01 00:00:00,000 WARN  [org.keycloak.events] (executor-1) kept-credentials',
   'type="LOGIN_ERROR", ipAddress="gone-address", username="gone-username", auth_username="gone-account", identity_provider_identity="gone-identity",',
-  'postgres://vietstar:gone-url@database/app Bearer gone-bearer eyJnone.gone-payload.gone-signature password=gone-password token: gone-token gone-mail@example.test',
+  'any-scheme://kept-user:gone-url@kept-host/ Bearer gone-bearer eyJnone.gone-payload.gone-signature password=gone-password token: gone-token gone-mail@example.test',
 ].join(' ')
 
 /** The collector's redaction between a file and its own output, in place of Docker and Loki. */
