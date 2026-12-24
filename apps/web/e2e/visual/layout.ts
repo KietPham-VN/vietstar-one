@@ -108,14 +108,14 @@ function controlProblems(root: Element, { slack, minimum }: { slack: number; min
   })
 }
 
-/** Nothing inside `region` is cut off, overlaps, leaves the screen or, with `minimum`, is too small to touch. */
+/** Nothing inside `region` is cut off, overlaps, leaves the screen or, with `minimum`, is too small to touch. A picture is still compared after. */
 export async function expectSoundLayout(region: Locator, name: string, minimum = 0): Promise<void> {
   const page = region.page()
   await page.evaluate(installTools, SLACK)
   const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   const problems = [...(await region.evaluate(textProblems, SLACK)), ...(await region.evaluate(controlProblems, { slack: SLACK, minimum }))]
   if (wider > 0) problems.unshift(`the page is ${String(wider)} px wider than the screen`)
-  expect([...new Set(problems)], `${name} has layout problems`).toEqual([])
+  expect.soft([...new Set(problems)], `${name} has layout problems`).toEqual([])
 }
 
 /** `focus` moves the focus to `control`, which then shows an outline or a ring that it did not have before. */

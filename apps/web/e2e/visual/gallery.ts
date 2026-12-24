@@ -50,8 +50,8 @@ export async function expectPicture(region: Locator, name: string, { maxDiffPixe
   info.annotations.push({ type: 'tolerance', description: `${name}: ${String(maxDiffPixels)} px, ${why}` })
   const comparing = existsSync(approved) || info.config.updateSnapshots !== 'none'
   if (!comparing) {
-    if (process.platform !== 'linux') {
-      info.annotations.push({ type: 'not compared', description: `${name}: approved pictures are for Linux only` })
+    if (process.platform !== 'linux' && !existsSync(dirname(approved))) {
+      info.annotations.push({ type: 'not compared', description: `${name}: approved pictures are for Linux, and this system has none` })
       return
     }
     // Playwright takes no picture when there is nothing to compare it with.

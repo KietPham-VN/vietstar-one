@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { expectPicture, open, test, type Tolerance } from './gallery'
 import { expectSoundLayout, expectStill, expectVisibleFocus } from './layout'
@@ -5,7 +7,7 @@ import { expectSoundLayout, expectStill, expectVisibleFocus } from './layout'
 // The approved examples of the reference gallery at the widths the application is reviewed at. The layout rules are the
 // main check, on every example; a picture is taken only of the few regions whose look the rules cannot describe.
 // What happens while real screens load or change pages is checked on the candidate stack: loading-layout.spec.ts (#117),
-// route-feedback.spec.ts (#116). A refetch that keeps its context (#118) belongs beside them.
+// route-feedback.spec.ts (#116), refetch-context.spec.ts (#118).
 
 const WIDTHS = [390, 1024, 1363]
 /** Both sides of the width where the leads change from cards to a table. */
@@ -80,7 +82,20 @@ const EXAMPLES: readonly Example[] = [
     },
     picture: { widths: WIDTHS, region: (page) => page.locator('vs-query-state'), maxDiffPixels: 30, why: TEXT_EDGES },
   },
-  { name: 'states', path: '/states' },
+  {
+    name: 'states',
+    path: '/states',
+    prepare: async (page) => {
+      // It shows only once a refresh takes a moment.
+      await expect(page.getByTestId('state-refresh').getByText('Đang cập nhật…')).toBeVisible()
+    },
+  },
+  {
+    name: 'outdated-data',
+    path: '/states',
+    region: (page) => page.getByTestId('state-outdated'),
+    picture: { widths: [390], maxDiffPixels: 20, why: TEXT_EDGES },
+  },
   {
     name: 'pos-sheet',
     path: '/pos-sheet',
@@ -162,3 +177,17 @@ for (const width of WIDTHS) {
     await expectStill(page, fixed, 'a topping', () => sheet.getByText('Kem phô mai').click())
   })
 }
+
+test('every animation of the stylesheets has its keyframes, once, and no keyframes are left over', () => {
+  const folder = join(import.meta.dirname, '../../src/styles')
+  const css = readdirSync(folder)
+    .filter((file) => file.endsWith('.css'))
+    .map((file) => readFileSync(join(folder, file), 'utf8'))
+    .join('\n')
+  const defined = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map(([, name]) => name)
+  // The application's own all start with vs-; a custom property (--…) is not a name.
+  const used = [...css.matchAll(/\banimation(?:-name)?:([^;}]+)/g)].flatMap(([, value]) => value?.match(/(?<![\w-])vs-[\w-]+/g) ?? [])
+  expect(new Set(used).size).toBeGreaterThan(0)
+  expect(new Set(used)).toEqual(new Set(defined))
+  expect(defined).toHaveLength(new Set(defined).size)
+})
