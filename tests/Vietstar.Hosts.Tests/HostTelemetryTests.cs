@@ -75,12 +75,40 @@ public sealed class HostTelemetryTests
     [Fact]
     public async Task A_database_that_does_not_answer_stops_neither_the_sampler_nor_its_shutdown()
     {
-        await using var services = new ServiceCollection().AddLogging().AddMetrics().BuildServiceProvider();
+        using var failed = new FailedSample();
+        await using var services = new ServiceCollection().AddLogging(logging => logging.AddProvider(failed)).AddMetrics().BuildServiceProvider();
         await using var source = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Username=nobody;Database=none;Timeout=1");
         using var sampler = new OutboxSampler(new OutboxMetrics(source, services.GetRequiredService<IMeterFactory>(), services.GetRequiredService<ILogger<OutboxMetrics>>()));
         await sampler.StartAsync(Ct);
+        await failed.Logged.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.False(sampler.ExecuteTask!.IsCompleted);
         await sampler.StopAsync(Ct);
-        Assert.True(sampler.ExecuteTask!.IsCompletedSuccessfully);
+        Assert.True(sampler.ExecuteTask.IsCompletedSuccessfully);
+    }
+
+    /// <summary>Completes when the sampler has warned that the database did not answer.</summary>
+    private sealed class FailedSample : ILoggerProvider, ILogger
+    {
+        public TaskCompletionSource Logged { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception).StartsWith("outbox backlog sample failed", StringComparison.Ordinal))
+            {
+                Logged.TrySetResult();
+            }
+        }
+
+        public void Dispose()
+        {
+            // Nothing is held.
+        }
     }
 
     [Fact]
