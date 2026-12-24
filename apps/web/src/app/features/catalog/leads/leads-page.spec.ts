@@ -24,9 +24,12 @@ import {
   findBy,
   gate,
   hasText,
+  openHeld,
   PRELOAD_TIMEOUT_MS,
   preloadApp,
   tableByCaption,
+  texts,
+  waiting,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
@@ -164,6 +167,56 @@ describe('leads page', () => {
     expect(byText(cards, 'button', 'Thu gọn nhu cầu của Vũ Hà').getAttribute('aria-expanded')).toBe('true')
     expect(hasText(cards, 'Không ghi nhu cầu')).toBe(true)
     expect(hasText(cards, 'Tự động xóa lúc')).toBe(true)
+  })
+
+  it('waits in the layout the leads take, table or cards, with the filters in use', async () => {
+    const held = gate()
+    let failing = true
+    let asked = 0
+    const app = await renderStaff('/dashboard', { global: [P.leadsRead] }, (router) =>
+      router.service(LeadService, {
+        listLeads: async () => {
+          asked += 1
+          await held.promise
+          if (failing) throw new ConnectError('internal', Code.Internal)
+          return { leads: [lead('l-1', 'Vũ Hà')] }
+        },
+      }),
+    )
+    await openHeld(app, '/admin/leads', waiting(app))
+    const filter = fieldByLabel(app.root, 'Zalo') as HTMLSelectElement
+    expect(filter.disabled).toBe(false)
+    const headers = texts(app.root, 'vs-loading-frame thead th')
+    expect(headers).toHaveLength(6)
+    held.open()
+    const retry = await findBy(app, () => byText(app.root, 'button', 'Thử lại'))
+    expect(hasText(app.root, 'Chưa có khách nào để lại số')).toBe(false)
+    failing = false
+    await click(app, retry)
+    const table = await findBy(app, () => tableByCaption(app.root, 'Khách để lại số'))
+    expect(texts(table, 'thead th')).toEqual(headers)
+    expect(fieldByLabel(app.root, 'Zalo')).toBe(filter)
+    expect(asked).toBe(2)
+  })
+
+  it('waits as cards on a narrow screen', async () => {
+    screen(true)
+    const held = gate()
+    const app = await renderStaff('/dashboard', { global: [P.leadsRead] }, (router) =>
+      router.service(LeadService, {
+        listLeads: async () => {
+          await held.promise
+          return { leads: [] }
+        },
+      }),
+    )
+    await openHeld(app, '/admin/leads', waiting(app))
+    expect(app.root.querySelector('vs-loading-frame table')).toBeNull()
+    expect(app.root.querySelectorAll('vs-loading-frame [data-placeholder="lead"]').length).toBeGreaterThan(0)
+    held.open()
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Chưa có khách nào để lại số')).toBe(true)
+    })
   })
 
   it('erases a lead with a chosen reason after confirmation', async () => {
