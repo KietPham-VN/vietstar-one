@@ -2,8 +2,8 @@
 # (docs/security/secrets-management.md). The CLI gets explicit arguments that
 # never hold a value or a token: values travel through its standard output and
 # input only and stay in memory, and every message names settings, never
-# values. A target describes one deployment: Name, Environment ('dev' or
-# 'demo'), Config, Authentication ('login' or 'service_token'), File (the
+# values. A target describes one deployment: Name, Environment ('dev',
+# 'demo' or 'monitoring'), Config, Authentication ('login' or 'service_token'), File (the
 # owner-only secrets file), Scope (the directory whose Doppler token reads the
 # config) and WriteScope (the directory of the personal login that may write).
 # Needs lib/private-files.ps1 and lib/secret-schema.ps1.
@@ -120,8 +120,10 @@ function ConvertFrom-DopplerSecrets($Downloaded, [string] $Environment) {
     $values
 }
 
-function Get-UnmanagedDopplerNames($Downloaded, [string] $Environment) {
-    $managed = @(Get-SecretDefinitions $Environment | ForEach-Object { $_.name })
+# Targets that share a config (DEMO and its monitoring) know each other's names.
+function Get-UnmanagedDopplerNames($Downloaded, [string] $Config) {
+    $targets = $secretSchema.doppler.targets
+    $managed = @($targets.Keys | Where-Object { $targets[$_].config -eq $Config } | ForEach-Object { Get-SecretDefinitions $_ } | ForEach-Object { $_.name })
     @($Downloaded.Keys | Where-Object { $_ -notlike 'DOPPLER_*' -and $_ -cnotin $managed } | Sort-Object)
 }
 
@@ -180,7 +182,7 @@ function Write-SecretSyncRecord($Target, [switch] $Written) {
 function Sync-SecretTarget($Target, [switch] $AcceptChanges) {
     Assert-ReadIdentity $Target
     $downloaded = Read-DopplerConfig $Target
-    $unmanaged = @(Get-UnmanagedDopplerNames $downloaded $Target.Environment)
+    $unmanaged = @(Get-UnmanagedDopplerNames $downloaded $Target.Config)
     if ($unmanaged.Count) { Write-Warning "Config '$($Target.Config)' also holds $($unmanaged -join ', '), which this tooling does not manage; they are not written." }
     $values = ConvertFrom-DopplerSecrets $downloaded $Target.Environment
     Assert-SecretValues $values $Target.Environment "Doppler config '$($Target.Config)' (nothing was written)"
@@ -217,7 +219,8 @@ function Publish-SecretTarget($Target, [switch] $Confirm) {
     foreach ($definition in Get-SecretDefinitions $Target.Environment) {
         $value = Get-SecretValue $local $definition.key
         if (-not $value) { continue }
-        if (-not $downloaded.Contains($definition.name)) { $upload += $definition }
+        # A name without a value was only prepared for the owner.
+        if (-not $downloaded[$definition.name]) { $upload += $definition }
         elseif ($downloaded[$definition.name] -ceq $value) { $same += $definition.name }
         else { $conflicts += $definition.name }
     }

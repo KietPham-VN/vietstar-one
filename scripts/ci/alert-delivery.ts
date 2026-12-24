@@ -49,7 +49,7 @@ Bun.listen({ hostname: '0.0.0.0', port: 25, socket: {
 // The generated configuration; only the addresses, the mail server's TLS and the waiting times differ.
 const CONFIGURE = `. ./infra/scripts/lib/alertmanager.ps1
 $smtp = [UriBuilder]::new('smtp', 'receiver', 587); $smtp.UserName = 'alerts%40example.test'; $smtp.Password = 'x'
-$config = New-AlertmanagerConfig @{ telegramChatId = '-1'; emailTo = 'owner@example.test' } @{
+$config = New-AlertmanagerConfig @{ telegramChatId = '-1'; emailTo = 'owner@example.test'
   telegramToken = '1:synthetic'; smtpUrl = $smtp.Uri.AbsoluteUri; heartbeatUrl = 'https://heartbeat.example.test/x' } TEST | ConvertFrom-Json -AsHashtable
 $config.receivers[0].telegram_configs[0].api_url = 'http://receiver'
 $mail = $config.receivers[0].email_configs[0]

@@ -1,16 +1,18 @@
 # Operator entry point for the Doppler-managed credentials
-# (docs/security/secrets-management.md). Two targets exist:
+# (docs/security/secrets-management.md). Three targets exist:
 #   dev   local DEV        Doppler config dev, personal login, writes
 #                          infra/terraform/environments/local/secrets.json
 #   demo  DEMO default     Doppler config stg, its read-only service token,
 #                          writes <DEMO state>/default/secrets.tfvars.json
+#   monitoring  the stack that watches the DEMO   the same config and token,
+#                          writes <monitoring state>/vietstar-one-monitoring/secrets.json
 # DEMO verify keeps local credentials and is never synced; prd stays empty.
 #
-#   doctor   [-Environment dev|demo]   CLI, token types, credential storage, files
-#   status   [-Environment dev|demo]   local file against Doppler, names only
-#   validate [-Environment dev|demo]   schema and local files, offline
-#   sync     -Environment dev|demo [-AcceptChanges]   Doppler -> secrets file
-#   migrate  -Environment dev|demo [-Confirm]         secrets file -> empty config
+#   doctor   [-Environment <target>]   CLI, token types, credential storage, files
+#   status   [-Environment <target>]   local file against Doppler, names only
+#   validate [-Environment <target>]   schema and local files, offline
+#   sync     -Environment <target> [-AcceptChanges]   Doppler -> secrets file
+#   migrate  -Environment <target> [-Confirm]         secrets file -> empty config
 #   token    -Environment demo [-Confirm]             create and store the stg token
 #
 # Nothing here prints a value or a token, rotates a credential or restarts a
@@ -20,7 +22,7 @@ param(
     [Parameter(Mandatory, Position = 0)]
     [ValidateSet('doctor', 'status', 'validate', 'sync', 'migrate', 'token')]
     [string] $Action,
-    [ValidateSet('', 'dev', 'demo')]
+    [ValidateSet('', 'dev', 'demo', 'monitoring')]
     [string] $Environment = '',
     [switch] $AcceptChanges,
     [switch] $Confirm
@@ -32,6 +34,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
 . (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-sync.ps1')
+. (Join-Path $PSScriptRoot 'lib/mounted-generations.ps1')
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 
@@ -44,6 +47,14 @@ function Get-SecretTarget([string] $Name) {
             File = $localSecretsFile; Scope = $repositoryRoot; WriteScope = $repositoryRoot
         }
     }
+    if ($Name -eq 'monitoring') {
+        # It reads with the token of the DEMO it watches: one config, one token.
+        return [pscustomobject] @{
+            Name = 'Monitoring'; Environment = $Name; Config = $settings.config; Authentication = $settings.authentication
+            File = Join-Path (Resolve-MonitoringStateBase) $settings.instance 'secrets.json'
+            Scope = Join-Path (Resolve-DemoStateBase) $secretSchema.doppler.targets.demo.instance; WriteScope = $repositoryRoot
+        }
+    }
     $directory = Join-Path (Resolve-DemoStateBase) $settings.instance
     [pscustomobject] @{
         Name = "DEMO $($settings.instance)"; Environment = 'demo'; Config = $settings.config; Authentication = $settings.authentication
@@ -53,8 +64,8 @@ function Get-SecretTarget([string] $Name) {
 
 function Get-SelectedTargets {
     if ($Environment) { return @(Get-SecretTarget $Environment) }
-    if ($Action -in 'sync', 'migrate', 'token') { throw "$Action changes one environment: pass -Environment dev or -Environment demo." }
-    @('dev', 'demo' | ForEach-Object { Get-SecretTarget $_ })
+    if ($Action -in 'sync', 'migrate', 'token') { throw "$Action changes one environment: pass -Environment dev, demo or monitoring." }
+    @('dev', 'demo', 'monitoring' | ForEach-Object { Get-SecretTarget $_ })
 }
 
 $script:problems = 0
@@ -140,11 +151,21 @@ function Invoke-Validate {
     }
 }
 
+# monitoring:up writes the same file, so the monitoring target is written under its lock.
+function Invoke-Sync($Target) {
+    if ($Target.Environment -ne 'monitoring') { Sync-SecretTarget $Target -AcceptChanges:$AcceptChanges; return }
+    $directory = Split-Path -Parent $Target.File
+    Assert-GitIgnoredPath $repositoryRoot $directory 'The monitoring state directory {0} must be outside the repository or Git-ignored.'
+    New-PrivateDirectory $directory -AllowExisting
+    Assert-PrivateDirectory $directory
+    Invoke-Exclusively $directory { Sync-SecretTarget $Target -AcceptChanges:$AcceptChanges }
+}
+
 switch ($Action) {
     'doctor' { Invoke-Doctor }
     'status' { Invoke-Status }
     'validate' { Invoke-Validate }
-    'sync' { foreach ($target in Get-SelectedTargets) { Sync-SecretTarget $target -AcceptChanges:$AcceptChanges } }
+    'sync' { foreach ($target in Get-SelectedTargets) { Invoke-Sync $target } }
     'migrate' { foreach ($target in Get-SelectedTargets) { Publish-SecretTarget $target -Confirm:$Confirm } }
     'token' { foreach ($target in Get-SelectedTargets) { Install-SecretToken $target -Confirm:$Confirm } }
 }

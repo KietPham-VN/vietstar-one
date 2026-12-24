@@ -19,15 +19,15 @@ function Assert-Throws([scriptblock] $Body, [string] $Pattern) {
     throw "Expected an error matching '$Pattern'."
 }
 
-$settings = @{ telegramChatId = '-100123'; emailTo = 'owner@example.test' }
-$secrets = @{
+$channels = @{
+    telegramChatId = '-100123'; emailTo = 'owner@example.test'
     telegramToken = '1:synthetic-telegram-token'
     smtpUrl = 'smtp://alerts%40example.test:synthetic%2Fpassword@mail.example.test:587'
     heartbeatUrl = 'https://heartbeat.example.test/synthetic-id'
 }
 
 Test-Case 'the Alertmanager configuration names secret files and holds no credential' {
-    $config = New-AlertmanagerConfig $settings $secrets DEMO
+    $config = New-AlertmanagerConfig $channels DEMO
     foreach ($value in 'synthetic-telegram-token', 'synthetic/password', 'synthetic%2Fpassword', 'synthetic-id') {
         if ($config.Contains($value)) { throw "The configuration contains $value." }
     }
@@ -40,19 +40,24 @@ Test-Case 'the Alertmanager configuration names secret files and holds no creden
 }
 
 Test-Case 'a channel missing one of its two settings is left out' {
-    $config = New-AlertmanagerConfig @{ emailTo = 'owner@example.test' } @{ telegramToken = '1:synthetic' } DEMO | ConvertFrom-Json
+    $config = New-AlertmanagerConfig @{ emailTo = 'owner@example.test'; telegramToken = '1:synthetic'; smtpUrl = ''; telegramChatId = $null } DEMO | ConvertFrom-Json
     foreach ($receiver in $config.receivers) { Assert-Equal 'name' ($receiver.PSObject.Properties.Name -join ',') $receiver.name }
 }
 
+Test-Case 'an empty sender, as Doppler returns a name without a value, is the SMTP user' {
+    $config = New-AlertmanagerConfig ($channels + @{ emailFrom = '' }) DEMO | ConvertFrom-Json
+    Assert-Equal 'alerts@example.test' $config.receivers[0].email_configs[0].from 'sender'
+}
+
 Test-Case 'the watchdog goes to the heartbeat only, never to the owner' {
-    $config = New-AlertmanagerConfig $settings $secrets DEMO | ConvertFrom-Json
+    $config = New-AlertmanagerConfig $channels DEMO | ConvertFrom-Json
     Assert-Equal 'owner' $config.route.receiver 'default receiver'
     Assert-Equal 'heartbeat' $config.route.routes[0].receiver 'watchdog receiver'
     Assert-Equal 'alertname="Watchdog"' $config.route.routes[0].matchers[0] 'watchdog matcher'
 }
 
 Test-Case 'the SMTP address gives the port, the encryption and the decoded password' {
-    $smtp = ConvertFrom-SmtpUrl $secrets.smtpUrl
+    $smtp = ConvertFrom-SmtpUrl $channels.smtpUrl
     Assert-Equal 'synthetic/password' $smtp.password 'password'
     Assert-Equal 'mail.example.test:587' (ConvertFrom-SmtpUrl 'smtp://u:p@mail.example.test').smarthost 'default port'
     Assert-Equal 'mail.example.test:465' (ConvertFrom-SmtpUrl 'smtps://u:p@mail.example.test').smarthost 'implicit TLS port'

@@ -36,13 +36,13 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/monitoring.ps1 start {{.CLI_ARGS}}
 
   configure:
-    desc: "Set one alert setting, read from standard input (-- -Name telegram-token | telegram-chat | smtp-url | email-to | email-from | heartbeat-url)"
+    desc: "Set one alert setting on this machine, read from standard input; the DEMO's come from Doppler, task secrets:sync (-- -Name telegram-token | telegram-chat | smtp-url | email-to | email-from | heartbeat-url)"
     interactive: true
     cmds:
       - pwsh -NoProfile -File infra/scripts/monitoring.ps1 configure {{.CLI_ARGS}}
 
   password:
-    desc: Print Grafana's generated admin password (-- -New replaces it first)
+    desc: Print Grafana's admin password (-- -New first sets it in the running Grafana, the one from Doppler or a generated one)
     cmds:
       - pwsh -NoProfile -File infra/scripts/monitoring.ps1 password {{.CLI_ARGS}}
 

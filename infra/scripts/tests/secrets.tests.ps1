@@ -82,13 +82,16 @@ function Assert-Unchanged([string] $File, [string] $Before) {
 try {
     $devDir = Join-Path $scratch 'dev'
     $demoScope = Join-Path $scratch 'demo/default'
-    $null = New-Item -ItemType Directory -Path $devDir, $demoScope
+    $monitoringDir = Join-Path $scratch 'monitoring'
+    $null = New-Item -ItemType Directory -Path $devDir, $demoScope, $monitoringDir
     $worldFile = Join-Path $scratch 'world.json'
     $script:dopplerCommand = @((Get-Process -Id $PID).Path, '-NoProfile', '-File', (Join-Path $PSScriptRoot 'fake-doppler.ps1'), $worldFile)
     $dev = [pscustomobject] @{ Name = 'DEV'; Environment = 'dev'; Config = 'dev'; Authentication = 'login'
         File = Join-Path $devDir 'secrets.json'; Scope = $devDir; WriteScope = $devDir }
     $demo = [pscustomobject] @{ Name = 'DEMO default'; Environment = 'demo'; Config = 'stg'; Authentication = 'service_token'
         File = Join-Path $demoScope 'secrets.tfvars.json'; Scope = $demoScope; WriteScope = $devDir }
+    $monitoring = [pscustomobject] @{ Name = 'Monitoring'; Environment = 'monitoring'; Config = 'stg'; Authentication = 'service_token'
+        File = Join-Path $monitoringDir 'secrets.json'; Scope = $demoScope; WriteScope = $devDir }
 
     Test-Case 'sync writes each environment from its own config into an owner-only file' {
         New-World; Reset-Files
@@ -182,6 +185,39 @@ try {
         $text = Invoke-Captured { Sync-SecretTarget $demo }
         Assert-True ($text -match 'wrote DATA_PROTECTION_KEY') $text
         Assert-True ((Read-SecretFile $demo.File).data_protection_key -ceq (Get-World).configs.stg.DATA_PROTECTION_KEY) 'the added value was not written'
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'monitoring reads its own names from the DEMO config, prepared ones without a value included' {
+        New-World
+        $world = Get-World
+        foreach ($name in 'MONITORING_GRAFANA_PASSWORD', 'MONITORING_TELEGRAM_BOT_TOKEN', 'MONITORING_EMAIL_FROM') { $world.configs.stg[$name] = '' }
+        New-World @{ configs = $world.configs }
+        $text = Invoke-Captured { Sync-SecretTarget $monitoring }
+        Assert-True ($text -match 'grafanaPassword is missing' -and -not (Test-Path -LiteralPath $monitoring.File)) $text
+        $world.configs.stg.MONITORING_GRAFANA_PASSWORD = 'synthetic-grafana-password'
+        # Leak checks compare every value, and an empty one is in every text.
+        $world.configs.stg.Remove('MONITORING_EMAIL_FROM')
+        $world.configs.stg.MONITORING_TELEGRAM_BOT_TOKEN = '1:' + ('s' * 35)
+        New-World @{ configs = $world.configs }
+        Write-SecretFileAtomically $monitoring.File ([ordered] @{ generationKey = 'kept' })
+        $text += Invoke-Captured { Sync-SecretTarget $monitoring }
+        $file = Read-SecretFile $monitoring.File
+        Assert-True ($file.grafanaPassword -ceq 'synthetic-grafana-password' -and $file.telegramToken -ceq ('1:' + ('s' * 35))) 'the values were not written'
+        Assert-True ($file.generationKey -ceq 'kept') 'a setting of monitoring.ps1 was lost'
+        Assert-True (-not $file.Contains('postgres_password')) 'a DEMO credential reached the monitoring file'
+        $text += Invoke-Captured { Sync-SecretTarget $demo -AcceptChanges }
+        Assert-True (-not (Read-SecretFile $demo.File).Contains('grafanaPassword')) 'a monitoring credential reached the DEMO file'
+        Assert-True ($text -notmatch 'does not manage') $text
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'migrate fills a name that was prepared without a value' {
+        $world = Get-World
+        $world.configs.stg.MONITORING_GRAFANA_PASSWORD = ''
+        New-World @{ configs = $world.configs }
+        $text = Invoke-Captured { Publish-SecretTarget $monitoring -Confirm }
+        Assert-True ((Get-World).configs.stg.MONITORING_GRAFANA_PASSWORD -ceq 'synthetic-grafana-password') $text
         Assert-NoSecretLeak $text
     }
 

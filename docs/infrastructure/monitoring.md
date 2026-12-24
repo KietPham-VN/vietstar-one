@@ -17,35 +17,28 @@ Telegram and by email. Why it is built this way: [ADR 0016](../adr/0016-monitori
 The stack that watches the DEMO is the owner's to start. It changes nothing in the DEMO. Its state, settings and
 credentials are in `monitoring` next to the DEMO state directory (`VIETSTAR_MONITORING_STATE_DIR` overrides it).
 
-1. **Telegram.** Create a bot with `@BotFather`, send the bot a message, and read your chat's ID from
-   `https://api.telegram.org/bot<token>/getUpdates` in a browser. Each command below reads the value from the keyboard:
+Their values are in Doppler, project `vietstar-one`, config `stg`, under names that start with `MONITORING_`. The names
+exist without a value: fill in Grafana's password and the channels you want, and leave the rest empty. Never use the
+values of another service.
 
-   ```sh
-   task monitoring:configure -- -Name telegram-token
-   task monitoring:configure -- -Name telegram-chat
-   ```
+1. **Telegram and Grafana.** Choose `MONITORING_GRAFANA_PASSWORD` (at least 12 characters). Create a bot with
+   `@BotFather`: its token is `MONITORING_TELEGRAM_BOT_TOKEN`. Send the bot a message and read your chat's ID from
+   `https://api.telegram.org/bot<token>/getUpdates` in a browser: `MONITORING_TELEGRAM_CHAT_ID`.
 
-2. **Email.** `smtp-url` has the form `smtp://user:password@host:587` (STARTTLS) or `smtps://user:password@host:465`;
-   write `@` in the user name as `%40`. For Gmail use an app password.
-
-   ```sh
-   task monitoring:configure -- -Name smtp-url
-   task monitoring:configure -- -Name email-to
-   ```
+2. **Email.** `MONITORING_SMTP_URL` has the form `smtp://user:password@host:587` (STARTTLS) or
+   `smtps://user:password@host:465`; write `@` in the user name as `%40`. For Gmail use an app password. The messages go
+   to `MONITORING_EMAIL_TO`, from `MONITORING_EMAIL_FROM` or, without it, the SMTP user.
 
 3. **Outside heartbeat.** Create a check at healthchecks.io or a similar service with a period of 5 minutes and a grace
-   time of 10, and give it a channel of its own. It alerts when this machine, Docker or the alerting itself stops.
-
-   ```sh
-   task monitoring:configure -- -Name heartbeat-url
-   ```
+   time of 10, and give it a channel of its own. It alerts when this machine, Docker or the alerting itself stops. Its
+   address is `MONITORING_HEARTBEAT_URL`.
 
 4. **Start it and prove the channels.** Check first that [enough memory is free](#what-it-costs). Grafana is at <http://localhost:3300>, user `admin`.
 
    ```sh
+   task secrets:sync -- -Environment monitoring
    task monitoring:up
    task monitoring:test-alert
-   task monitoring:password
    ```
 
 5. **Metrics and traces of the DEMO's applications.** This changes the DEMO, so it needs the owner's approval: add
@@ -65,9 +58,11 @@ What works before which step:
 | the DEMO has an `https` public address | the `public` probe and [CertificateExpiring](#certificateexpiring) |
 | step 6 | the check from GitHub's network |
 
-A changed setting takes effect with the next `task monitoring:up`; an empty value removes it
-([how](#changing-the-configuration-or-a-credential)). To watch a candidate, add `-- -Watch vietstar-candidate` to every
+A changed value takes effect with the next sync and `task monitoring:up`; an empty one turns its channel off
+([how](#changing-the-configuration-or-a-credential)). A running stack never needs Doppler. To watch a candidate, add `-- -Watch vietstar-candidate` to every
 command (Grafana is then on port 3301) and start the candidate with `pwsh infra/scripts/candidate.ps1 up -Telemetry`.
+A candidate's stack never reads Doppler: its Grafana password is generated, and `task monitoring:configure` sets a
+channel from standard input.
 
 ## Changing the configuration or a credential
 
@@ -80,9 +75,10 @@ replaced. So:
   stack keeps its old files, also across a restart. After a successful change it deletes the superseded ones.
 - A second `up` without a change reports no changes.
 
-To replace the Telegram token, the mail password or the heartbeat address: set the new value with
-`task monitoring:configure`, run `task monitoring:up` and `task monitoring:test-alert`, then revoke the old one where
-it was issued. Grafana keeps its password in its own database, so replace it with `task monitoring:password -- -New`.
+To replace the Telegram token, the mail password or the heartbeat address: set the new value in Doppler, run
+`task secrets:sync -- -Environment monitoring -AcceptChanges`, `task monitoring:up` and `task monitoring:test-alert`,
+then revoke the old one where it was issued. Grafana keeps its password in its own database: after the same sync, set it
+with `task monitoring:password -- -New`. Without Doppler, `task monitoring:configure` sets a channel on this machine.
 
 ## Everyday use
 

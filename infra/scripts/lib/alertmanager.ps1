@@ -17,31 +17,31 @@ function ConvertFrom-SmtpUrl([string] $Url) {
     @{ smarthost = "$($uri.Host):$port"; user = [uri]::UnescapeDataString($user); password = [uri]::UnescapeDataString($password) }
 }
 
-# $Settings: telegramChatId, emailTo, emailFrom. $Secrets: telegramToken, smtpUrl, heartbeatUrl.
+# $Channels: telegramToken, telegramChatId, smtpUrl, emailTo, emailFrom, heartbeatUrl.
 # A channel exists only when everything it needs is set. $Environment names the
 # watched stack in every message; their text is messages.tmpl.
-function New-AlertmanagerConfig($Settings, $Secrets, [string] $Environment) {
+function New-AlertmanagerConfig($Channels, [string] $Environment) {
     $status = '{{ template "vietstar.status" . }}'
     $body = '{{ template "vietstar.body" . }}'
     $owner = [ordered] @{ name = 'owner' }
-    if ($Settings['telegramChatId'] -and $Secrets['telegramToken']) {
+    if ($Channels['telegramChatId'] -and $Channels['telegramToken']) {
         $owner['telegram_configs'] = @([ordered] @{
-                bot_token_file = '/run/secrets/telegram_token'; chat_id = [long] $Settings['telegramChatId']
+                bot_token_file = '/run/secrets/telegram_token'; chat_id = [long] $Channels['telegramChatId']
                 # Plain text: a summary can hold characters that are markup elsewhere.
                 parse_mode = ''; message = "$status VIETSTAR ONE · $Environment`n`n$body"; send_resolved = $true
             })
     }
-    if ($Settings['emailTo'] -and $Secrets['smtpUrl']) {
-        $smtp = ConvertFrom-SmtpUrl $Secrets['smtpUrl']
+    if ($Channels['emailTo'] -and $Channels['smtpUrl']) {
+        $smtp = ConvertFrom-SmtpUrl $Channels['smtpUrl']
         $owner['email_configs'] = @([ordered] @{
-                to = $Settings['emailTo']; from = $Settings['emailFrom'] ?? $smtp.user; smarthost = $smtp.smarthost
+                to = $Channels['emailTo']; from = $Channels['emailFrom'] ? $Channels['emailFrom'] : $smtp.user; smarthost = $smtp.smarthost
                 auth_username = $smtp.user; auth_password_file = '/run/secrets/smtp_password'; require_tls = $true
                 headers = @{ Subject = "$status Vietstar One $Environment`: {{ .GroupLabels.alertname }}, {{ template `"vietstar.count`" . }}" }
                 html = ''; text = "$status VIETSTAR ONE · $Environment`n`n$body"; send_resolved = $true
             })
     }
     $heartbeat = [ordered] @{ name = 'heartbeat' }
-    if ($Secrets['heartbeatUrl']) {
+    if ($Channels['heartbeatUrl']) {
         $heartbeat['webhook_configs'] = @([ordered] @{ url_file = '/run/secrets/heartbeat_url'; send_resolved = $false })
     }
     [ordered] @{

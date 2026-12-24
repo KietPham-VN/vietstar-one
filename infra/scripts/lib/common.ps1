@@ -72,6 +72,14 @@ function Resolve-DemoStateBase {
     $base
 }
 
+# The monitoring stack's: beside the DEMO's unless set.
+function Resolve-MonitoringStateBase {
+    $base = $env:VIETSTAR_MONITORING_STATE_DIR
+    if (-not $base -and $IsWindows) { $base = [Environment]::GetEnvironmentVariable('VIETSTAR_MONITORING_STATE_DIR', 'User') }
+    if (-not $base) { $base = Join-Path ([IO.Path]::GetDirectoryName((Resolve-DemoStateBase))) 'monitoring' }
+    [IO.Path]::GetFullPath($base)
+}
+
 function New-PostgresUrl([string] $User, [string] $Password, [string] $DatabaseHost, [string] $Database, [int] $Port = 5432) {
     "postgresql://$([uri]::EscapeDataString($User)):$([uri]::EscapeDataString($Password))@${DatabaseHost}:$Port/$Database"
 }

@@ -34,6 +34,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/lib/common.ps1"
 . "$PSScriptRoot/lib/private-files.ps1"
+. "$PSScriptRoot/lib/secret-schema.ps1"
 . "$PSScriptRoot/lib/backup-metrics.ps1"
 . "$PSScriptRoot/lib/alertmanager.ps1"
 . "$PSScriptRoot/lib/mounted-generations.ps1"
@@ -44,12 +45,11 @@ $configDir = Join-Path $root 'infra/config/monitoring'
 $watchesDemo = $Watch -eq 'vietstar-one-demo'
 $suffix = if ($watchesDemo) { '' } else { $Watch -replace '\Avietstar-(one-)?', '-' }
 $prefix = "vietstar-one-monitoring$suffix"
-$stateBase = $env:VIETSTAR_MONITORING_STATE_DIR
-if (-not $stateBase -and $IsWindows) { $stateBase = [Environment]::GetEnvironmentVariable('VIETSTAR_MONITORING_STATE_DIR', 'User') }
-if (-not $stateBase) { $stateBase = Join-Path ([IO.Path]::GetDirectoryName((Resolve-DemoStateBase))) 'monitoring' }
-$stateDir = [IO.Path]::GetFullPath((Join-Path $stateBase $prefix))
+$stateDir = Join-Path (Resolve-MonitoringStateBase) $prefix
 $settingsFile = Join-Path $stateDir 'settings.json'
 $secretsFile = Join-Path $stateDir 'secrets.json'
+# task secrets:sync wrote the credentials: Doppler is where they change.
+$fromDoppler = Test-Path -LiteralPath (Get-SecretSyncRecordPath $secretsFile)
 $mountedDir = Join-Path $stateDir 'mounted'
 $mountedSecretsDir = Join-Path $stateDir 'mounted-secrets'
 $dockerArgs = @()
@@ -96,7 +96,6 @@ function Get-ConfigText([string] $File) { (Get-Content -LiteralPath (Join-Path $
 # creates the files, and never in a directory that is in use
 # (lib/mounted-generations.ps1).
 function Get-MountedDirectories([string] $PublicUrl, [switch] $Write) {
-    $settings = Read-Json $settingsFile
     $secrets = Read-Json $secretsFile
     $environment = ($Watch -replace '\Avietstar-(one-)?' -replace '-', ' ').ToUpperInvariant()
     $configuration = [ordered] @{
@@ -106,7 +105,7 @@ function Get-MountedDirectories([string] $PublicUrl, [switch] $Write) {
         }
         prometheus = [ordered] @{ 'prometheus.yml' = Get-ConfigText 'prometheus/prometheus.yml'; 'alerts.yml' = Get-ConfigText 'prometheus/alerts.yml' }
         alertmanager = [ordered] @{
-            'alertmanager.json' = New-AlertmanagerConfig $settings $secrets $environment
+            'alertmanager.json' = New-AlertmanagerConfig $secrets $environment
             'messages.tmpl' = Get-ConfigText 'alertmanager/messages.tmpl'
         }
         loki = [ordered] @{ 'loki.yml' = Get-ConfigText 'loki/loki.yml' }
@@ -193,16 +192,17 @@ function Get-Query([string] $Expression) {
 }
 
 function Get-Channels {
-    $settings = Read-Json $settingsFile
     $secrets = Read-Json $secretsFile
     [ordered] @{
-        Telegram = [bool] ($settings['telegramChatId'] -and $secrets['telegramToken'])
-        Email = [bool] ($settings['emailTo'] -and $secrets['smtpUrl'])
+        Telegram = [bool] ($secrets['telegramChatId'] -and $secrets['telegramToken'])
+        Email = [bool] ($secrets['emailTo'] -and $secrets['smtpUrl'])
         'Outside heartbeat' = [bool] $secrets['heartbeatUrl']
     }
 }
 
 function Invoke-Up {
+    $stale = Get-SecretSyncWarning $secretsFile
+    if ($stale) { Write-Warning $stale }
     Invoke-Terraform -Apply
     # Every part answers the collector and the collector's writes arrive. Only an answer from after the change counts:
     # Prometheus still returns that of a replaced container for minutes.
@@ -212,37 +212,33 @@ function Invoke-Up {
     Write-Host "Watching $Watch. Grafana: http://localhost:$($settings.grafana_port) (user admin; task monitoring:password)."
     $channels = Get-Channels
     foreach ($channel in $channels.Keys) { Write-Host "  $channel`: $(if ($channels[$channel]) { 'configured' } else { 'NOT configured' })" }
-    if (-not ($channels['Telegram'] -or $channels['Email'])) { Write-Warning 'No alert reaches anyone yet: set a channel with task monitoring:configure.' }
+    if (-not ($channels['Telegram'] -or $channels['Email'])) { Write-Warning 'No alert reaches anyone yet: set a channel (docs/infrastructure/monitoring.md, Set it up).' }
 }
 
 function Invoke-Configure {
     if (-not $Name) { throw 'Pass -Name; the value is read from standard input.' }
     Initialize-State
     $value = "$([Console]::In.ReadLine())".Trim()
-    $key, $secret, $pattern = switch ($Name) {
-        'telegram-token' { 'telegramToken', $true, '\A\d+:[A-Za-z0-9_-]{30,}\z' }
-        'telegram-chat' { 'telegramChatId', $false, '\A-?\d+\z' }
-        'smtp-url' { 'smtpUrl', $true, '\Asmtps?://\S+\z' }
-        'heartbeat-url' { 'heartbeatUrl', $true, '\Ahttps://\S+\z' }
-        'email-to' { 'emailTo', $false, '\A[^\s@]+@[^\s@]+\z' }
-        'email-from' { 'emailFrom', $false, '\A[^\s@]+@[^\s@]+\z' }
-    }
+    $key = @{ 'telegram-token' = 'telegramToken'; 'telegram-chat' = 'telegramChatId'; 'smtp-url' = 'smtpUrl'
+        'email-to' = 'emailTo'; 'email-from' = 'emailFrom'; 'heartbeat-url' = 'heartbeatUrl' }[$Name]
+    $definition = Get-SecretDefinitions 'monitoring' | Where-Object { $_.key -eq $key }
     # Never echoed, a wrong one included.
-    if ($value -and $value -notmatch $pattern) { throw "That is not a valid $Name." }
+    if ($value -and $value -cnotmatch $definition.pattern) { throw "That is not a valid $Name." }
     if ($value -and $Name -eq 'smtp-url') { $null = ConvertFrom-SmtpUrl $value }
-    $file = if ($secret) { $secretsFile } else { $settingsFile }
-    $values = Read-Json $file
+    $values = Read-Json $secretsFile
     if ($value) { $values[$key] = $value } else { $values.Remove($key) }
-    Write-PrivateJson $file $values
+    Write-PrivateJson $secretsFile $values
+    if ($fromDoppler) { Write-Warning "The credentials come from Doppler: set $($definition.name) there as well, or the next task secrets:sync stops at the difference." }
     Write-Host "$Name $(if ($value) { 'saved' } else { 'removed' }). Run task monitoring:up to apply it."
 }
 
 # Grafana reads the mounted password only when it creates its database, so a new
-# one is set in the running Grafana, through standard input, and then kept.
+# one is set in the running Grafana, through standard input, and then kept. With
+# Doppler the new one is what task secrets:sync wrote; otherwise it is generated.
 function Update-GrafanaPassword {
     Initialize-State
     $secrets = Read-Json $secretsFile
-    $secrets['grafanaPassword'] = New-HexSecret 16
+    if (-not $fromDoppler) { $secrets['grafanaPassword'] = New-HexSecret 16 }
     $secrets['grafanaPassword'] | & docker @dockerArgs exec -i "$prefix-grafana" grafana cli admin reset-admin-password --password-from-stdin 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Grafana did not accept a new password; the old one still applies. Is the stack running?' }
     Write-PrivateJson $secretsFile $secrets
