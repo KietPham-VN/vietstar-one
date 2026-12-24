@@ -7,55 +7,54 @@ import { auditOptions } from '../../../shared/ui/audit-filters'
  * (ListAuditRecords); the actions are the ones the identity handlers append. An action or type this screen does not
  * know yet shows as "khác": the screen never shows a recorded code or an identifier.
  */
-export const IDENTITY_AUDIT = auditOptions(
-  {
-    'Đăng nhập và phiên': {
-      'identity.login.succeeded': 'Đăng nhập thành công',
-      'identity.login.failed': 'Đăng nhập thất bại',
-      'identity.session.logged_out': 'Đăng xuất',
-      'identity.sessions.logged_out_all': 'Đăng xuất mọi phiên',
-      'identity.session.revoked': 'Thu hồi phiên đăng nhập',
-      'identity.sessions.revoked': 'Thu hồi mọi phiên của người dùng',
-    },
-    'Người dùng': {
-      'identity.user.created': 'Tạo người dùng',
-      'identity.user.updated': 'Sửa người dùng',
-      'identity.user.activated': 'Kích hoạt tài khoản',
-      'identity.user.enabled': 'Kích hoạt lại tài khoản',
-      'identity.user.disabled': 'Vô hiệu hóa tài khoản',
-    },
-    'Vai trò và quyền': {
-      'identity.role.created': 'Tạo vai trò',
-      'identity.role.updated': 'Sửa vai trò',
-      'identity.role.deleted': 'Xóa vai trò',
-      'identity.role.assigned': 'Gán vai trò',
-      'identity.role.unassigned': 'Gỡ vai trò',
-      'identity.permission.granted': 'Cấp quyền trực tiếp',
-      'identity.permission.revoked': 'Thu hồi quyền trực tiếp',
-      'identity.catalog.synchronized': 'Đồng bộ danh mục quyền',
-    },
-    'Quản trị hệ thống': {
-      'identity.admin.bootstrapped': 'Tạo quản trị viên đầu tiên',
-      'identity.admin.recovered': 'Khôi phục quản trị viên',
-    },
-  },
-  {
-    'identity.user': 'Người dùng',
-    'identity.session': 'Phiên đăng nhập',
-    'identity.role': 'Vai trò',
-    'identity.role_assignment': 'Gán vai trò',
-    'identity.permission_grant': 'Quyền cấp trực tiếp',
-  },
-)
+const ACTION_LABELS: ReadonlyMap<string, string> = new Map([
+  ['identity.login.succeeded', 'Đăng nhập thành công'],
+  ['identity.login.failed', 'Đăng nhập thất bại'],
+  ['identity.session.logged_out', 'Đăng xuất'],
+  ['identity.sessions.logged_out_all', 'Đăng xuất mọi phiên'],
+  ['identity.session.revoked', 'Thu hồi phiên đăng nhập'],
+  ['identity.sessions.revoked', 'Thu hồi mọi phiên của người dùng'],
+  ['identity.user.created', 'Tạo người dùng'],
+  ['identity.user.updated', 'Sửa người dùng'],
+  ['identity.user.activated', 'Kích hoạt tài khoản'],
+  ['identity.user.enabled', 'Kích hoạt lại tài khoản'],
+  ['identity.user.disabled', 'Vô hiệu hóa tài khoản'],
+  ['identity.role.created', 'Tạo vai trò'],
+  ['identity.role.updated', 'Sửa vai trò'],
+  ['identity.role.deleted', 'Xóa vai trò'],
+  ['identity.role.assigned', 'Gán vai trò'],
+  ['identity.role.unassigned', 'Gỡ vai trò'],
+  ['identity.permission.granted', 'Cấp quyền trực tiếp'],
+  ['identity.permission.revoked', 'Thu hồi quyền trực tiếp'],
+  ['identity.catalog.synchronized', 'Đồng bộ danh mục quyền'],
+  ['identity.admin.bootstrapped', 'Tạo quản trị viên đầu tiên'],
+  ['identity.admin.recovered', 'Khôi phục quản trị viên'],
+])
+
+const RESOURCE_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
+  ['identity.user', 'Người dùng'],
+  ['identity.session', 'Phiên đăng nhập'],
+  ['identity.role', 'Vai trò'],
+  ['identity.role_assignment', 'Gán vai trò'],
+  ['identity.permission_grant', 'Quyền cấp trực tiếp'],
+])
+
+/** What the filters offer. */
+export const IDENTITY_AUDIT = auditOptions(ACTION_LABELS, RESOURCE_TYPE_LABELS, {
+  'Đăng nhập và phiên': ['login', 'session', 'sessions'],
+  'Người dùng': ['user'],
+  'Vai trò và quyền': ['role', 'permission', 'catalog'],
+  'Quản trị hệ thống': ['admin'],
+})
 
 /** An audit action in words, or `undefined` for one this screen does not know. */
 export function auditActionLabel(action: string): string | undefined {
-  return IDENTITY_AUDIT.actionLabels.get(action)
+  return ACTION_LABELS.get(action)
 }
 
 /** An audited resource type in words, or `undefined` for one this screen does not know. */
 export function auditResourceTypeLabel(type: string): string | undefined {
-  return IDENTITY_AUDIT.typeLabels.get(type)
+  return RESOURCE_TYPE_LABELS.get(type)
 }
 
 /** What a record is about, as the server names it now (`resourceName`, `resourceDetail`). */

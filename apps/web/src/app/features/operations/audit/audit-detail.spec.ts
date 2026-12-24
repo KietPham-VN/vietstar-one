@@ -7,6 +7,7 @@ const GONE = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee02'
 describe('operational audit detail', () => {
   it('names every action it offers and calls an unknown one "khác"', () => {
     const actions = OPERATIONS_AUDIT.groups.flatMap((group) => group.actions)
+    expect(actions).toHaveLength(40)
     expect(new Set(actions.map((entry) => entry.action)).size).toBe(actions.length)
     expect(new Set(actions.map((entry) => entry.label)).size).toBe(actions.length)
     expect(actionLabel('operations.menu_variant.updated')).toBe('Sửa cỡ món')

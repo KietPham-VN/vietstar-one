@@ -20,24 +20,26 @@ interface AuditActionGroup {
 export interface AuditOptions {
   readonly groups: readonly AuditActionGroup[]
   readonly types: readonly { readonly type: string; readonly label: string }[]
-  /** The words of every action and resource type, by code. */
-  readonly actionLabels: ReadonlyMap<string, string>
-  readonly typeLabels: ReadonlyMap<string, string>
 }
 
-/** The options of an audit screen, in the order given: actions by group and resource types, each code with its words. */
+/**
+ * The options of an audit screen, in the order given: the words of its actions and resource types by code, and the
+ * business areas its actions are listed under. An area names the second part of its actions' codes
+ * (`operations.stock.received` is of `stock`).
+ */
 export function auditOptions(
-  groups: Readonly<Record<string, Readonly<Record<string, string>>>>,
-  types: Readonly<Record<string, string>>,
+  actions: ReadonlyMap<string, string>,
+  types: ReadonlyMap<string, string>,
+  areas: Readonly<Record<string, readonly string[]>>,
 ): AuditOptions {
   return {
-    groups: Object.entries(groups).map(([label, actions]) => ({
+    groups: Object.entries(areas).map(([label, subjects]) => ({
       label,
-      actions: Object.entries(actions).map(([action, words]) => ({ action, label: words })),
+      actions: [...actions]
+        .filter(([action]) => subjects.includes(action.split('.')[1] ?? ''))
+        .map(([action, words]) => ({ action, label: words })),
     })),
-    types: Object.entries(types).map(([type, label]) => ({ type, label })),
-    actionLabels: new Map(Object.values(groups).flatMap((actions) => Object.entries(actions))),
-    typeLabels: new Map(Object.entries(types)),
+    types: [...types].map(([type, label]) => ({ type, label })),
   }
 }
 
