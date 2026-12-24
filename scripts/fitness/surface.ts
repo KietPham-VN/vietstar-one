@@ -56,6 +56,8 @@ const EVIDENCE: Record<string, RegExp> = {
   'Microsoft.AspNetCore.DataProtection.EntityFrameworkCore': /\bIDataProtectionKeyContext\b/,
   'Microsoft.Extensions.Http': /\b(AddHttpClient|IHttpClientFactory)\b/,
   'Microsoft.AspNetCore.Authentication.OpenIdConnect': /\bOpenIdConnect\b/,
+  'OpenTelemetry.Extensions.Hosting': /\bAddOpenTelemetry\(/,
+  'OpenTelemetry.Exporter.OpenTelemetryProtocol': /\bAddOtlpExporter\(/,
   'Grpc.AspNetCore': /\bAddGrpc\(/,
   'Grpc.AspNetCore.Web': /\b(UseGrpcWeb|GrpcWebOptions)\b/,
   'Grpc.AspNetCore.Server.Reflection': /\b(AddGrpcReflection|MapGrpcReflectionService)\b/,

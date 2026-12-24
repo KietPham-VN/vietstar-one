@@ -10,6 +10,9 @@ public sealed record DeadLetter(
     Guid EventId, string AggregateType, Guid AggregateId, long AggregateVersion, string EventType, int SchemaVersion,
     int AttemptCount, int ReplayCount, string LastFailure, DateTimeOffset ProcessedAt);
 
+/// <summary>What the shared registry's subscribers still have to deliver, and what they gave up on.</summary>
+public sealed record OutboxBacklog(long Waiting, double OldestWaitingSeconds, long Dead);
+
 /// <summary>What one retention batch removed.</summary>
 public sealed record Purged(long Finished, long Unrouted);
 
@@ -39,6 +42,30 @@ public static class OutboxOperations
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         await reader.ReadAsync(ct).ConfigureAwait(false);
         return new QueueStatus(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4));
+    }
+
+    /// <summary>
+    /// The undelivered events and the age of the oldest one. Events no route of the shared registry covers are left
+    /// out: nothing will ever deliver them, retention removes them, and they are no backlog.
+    /// </summary>
+    public static async Task<OutboxBacklog> BacklogAsync(NpgsqlDataSource source, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        await using var command = source.CreateCommand("""
+            SELECT count(*) FILTER (WHERE e.state <> 'dead'),
+                   coalesce(extract(epoch FROM clock_timestamp() - min(e.created_at) FILTER (WHERE e.state <> 'dead')), 0)::double precision,
+                   count(*) FILTER (WHERE e.state = 'dead')
+            FROM outbox_events e
+            WHERE e.state IN ('pending', 'processing', 'dead')
+              AND EXISTS (
+                SELECT 1 FROM outbox_registry r,
+                     unnest(r.event_types, r.schema_versions) AS route(event_type, schema_version)
+                WHERE route.event_type = e.event_type AND route.schema_version = e.schema_version
+              )
+            """);
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await reader.ReadAsync(ct).ConfigureAwait(false);
+        return new OutboxBacklog(reader.GetInt64(0), reader.GetDouble(1), reader.GetInt64(2));
     }
 
     /// <summary>The oldest dead events first. Each one blocks its aggregate's later routed events.</summary>

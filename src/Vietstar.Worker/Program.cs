@@ -34,6 +34,7 @@ if (command.Mode == WorkerMode.Run)
 {
     builder.Services.AddHostedService<OutboxDeliveryService>();
     builder.Services.AddHostedService<CleanupService>();
+    builder.Services.AddWorkerTelemetry();
     // Draining the active batch is bounded by the lease; give shutdown that long.
     builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = settings.Outbox.LeaseDuration + TimeSpan.FromSeconds(5));
 }

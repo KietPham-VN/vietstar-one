@@ -28,7 +28,7 @@ internal sealed class RpcCallFeature(RequestId requestId, bool measureSizes)
 
 /// <summary>
 /// The transport's instruments (System.Diagnostics.Metrics, meter <c>Vietstar.Transport.Grpc</c>). They cost
-/// nothing until a listener subscribes (dotnet-counters, or an exporter should one ever be added); the method tag
+/// nothing until a listener subscribes (dotnet-counters, or the OTLP exporter of Vietstar.Hosting.HostTelemetry); the method tag
 /// is the matched gRPC method, never the raw path, so a caller cannot grow the tag set.
 /// </summary>
 internal sealed class RpcMetrics
@@ -45,7 +45,8 @@ internal sealed class RpcMetrics
 #pragma warning disable CA2000
         var meter = meters.Create(MeterName);
 #pragma warning restore CA2000
-        _duration = meter.CreateHistogram<double>("vietstar.rpc.server.duration", "s", "Duration of a gRPC call as the server saw it.");
+        _duration = meter.CreateHistogram<double>("vietstar.rpc.server.duration", "s", "Duration of a gRPC call as the server saw it.",
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] });
         _requestSize = meter.CreateHistogram<long>("vietstar.rpc.server.request.size", "By", "Declared size of the request body.");
         _responseSize = meter.CreateHistogram<long>("vietstar.rpc.server.response.size", "By", "Size of the response message.");
     }
