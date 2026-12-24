@@ -432,7 +432,7 @@
           "unit": "reqps",
           "custom": {
             "stacking": {
-              "mode": "normal"
+              "mode": "none"
             },
             "fillOpacity": 20
           }
