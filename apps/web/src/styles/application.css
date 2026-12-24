@@ -1,0 +1,6 @@
+/*
+ * The application's stylesheet: app.css without the utilities that only test code and the reference gallery
+ * (src/testing) use. The gallery imports app.css itself, because an excluded folder cannot be added back.
+ */
+@import './app.css';
+@source not '../testing';

@@ -19,6 +19,7 @@ the application.
 | POS frame and counter screens (`vs-pos` scale) | `apps/web/src/app/features/pos/*`, `apps/web/src/styles/pos.css` |
 | Branch operations configuration, stock and figures | `apps/web/src/app/features/operations/*` |
 | Staff sign-in page | `apps/keycloak-theme` (Keycloakify), on the same tokens |
+| Reference screens, starters, state table, new-screen checklist | [docs/design/screen-patterns.md](docs/design/screen-patterns.md); gallery: `task dev:gallery` |
 | Compliance tests (axe WCAG 2.1 AA, keyboard, responsive) | `apps/web/e2e/design-system.spec.ts` |
 
 Stack: Angular 22 (standalone components, signals, zoneless, server-side
@@ -131,6 +132,14 @@ Below 1024 px navigation moves into the menu to keep enlarged labels readable.
 
 ## Layout and components
 
+- **References**: a new screen starts from the closest reference in
+  [docs/design/screen-patterns.md](docs/design/screen-patterns.md) and its pull request names that reference, or
+  explains the exception. The document holds the anatomy, the data-state table and the checklist; `task dev:gallery`
+  shows the references with synthetic data.
+- **Spacing roles** (`size` group of `tokens.json`; use the role, not a number): `section` 16 px between the header,
+  the filter bar and the blocks; `panel` 16 px side padding of a panel and padding of a form; `bar` 12 px in filter
+  bars, panel headings and action rows; `fields` 16 px between fields; `actions` 8 px between buttons; `dialog` 20 px
+  side padding of a dialog; `pos-gap` 8 px between two touch targets.
 - **Shell**: 240 px sidebar collapsible to 64 px (tooltips in the rail);
   below 1024 px it becomes a slide-over drawer. 48 px top bar with collapse
   toggle, breadcrumbs, `Ctrl+K` / `⌘K` quick search and user menu. Content is capped at 1440 px with 16–24 px padding. A
@@ -163,7 +172,7 @@ Below 1024 px navigation moves into the menu to keep enlarged labels readable.
   and a direction button in the filter bar do the same. The server orders the whole filtered list, texts in Vietnamese
   order and missing prices last; only a list sent whole is ordered in the browser. Menu order and the preparation
   priority are never sortable.
-- **Forms** (Angular forms + `FormFieldFrame`): labels on top in `label-md`,
+- **Forms** (Angular forms + `FormFieldFrame`): labels on top in `label-lg`,
   required `*`, 36 px controls with a 1 px `border-strong` border, inline
   errors with `role="alert"`, two columns from 640 px, verb-based submit
   beside `Hủy`.

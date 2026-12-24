@@ -7,6 +7,8 @@
     "ng": "ng",
     "dev": "ng serve",
     "build": "ng build",
+    "gallery": "ng serve --configuration gallery",
+    "gallery:build": "ng run web:gallery",
     "test": "ng test --watch=false",
     "test:coverage": "ng test --watch=false --coverage",
     "lint": "eslint --max-warnings=0 .",

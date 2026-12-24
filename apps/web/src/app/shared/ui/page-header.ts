@@ -12,7 +12,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core'
 @Component({
   selector: 'vs-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3' },
+  host: { class: 'mb-section flex flex-wrap items-start justify-between gap-x-4 gap-y-3' },
   template: `
     <div class="flex min-w-0 items-start gap-3">
       <ng-content select="[vsLeading]" />
@@ -26,7 +26,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core'
         }
       </div>
     </div>
-    <div class="flex min-h-9 flex-wrap items-center gap-2 empty:hidden"><ng-content select="[vsActions]" /></div>
+    <div class="flex min-h-9 flex-wrap items-center gap-actions empty:hidden"><ng-content select="[vsActions]" /></div>
   `,
 })
 export class PageHeader {
@@ -41,14 +41,14 @@ export class PageHeader {
   host: { class: 'block overflow-hidden rounded-md border border-border bg-surface' },
   template: `
     @if (title()) {
-      <div class="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b border-border px-panel py-bar">
         <div class="min-w-0 space-y-0.5">
           <h2 class="text-headline-sm text-foreground">{{ title() }}</h2>
           @if (description()) {
             <p class="text-body-sm text-muted">{{ description() }}</p>
           }
         </div>
-        <div class="flex flex-wrap items-center gap-2 empty:hidden"><ng-content select="[vsActions]" /></div>
+        <div class="flex flex-wrap items-center gap-actions empty:hidden"><ng-content select="[vsActions]" /></div>
       </div>
     }
     <ng-content />

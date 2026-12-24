@@ -13,12 +13,6 @@
 @import './storefront.css';
 @import './pos.css';
 
-@keyframes vs-appear {
-  from {
-    opacity: 0;
-  }
-}
-
 @keyframes vs-pulse {
   50% {
     opacity: 0.5;
@@ -66,7 +60,7 @@
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
-      /* An endless animation this short would flicker: it runs once and rests. */
+      /* Once: an endless animation this short would show a random frame instead of standing still. */
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
@@ -137,7 +131,7 @@
    takes longer than a moment, so a fast one does not flash them. */
 .vs-loading-frame .vs-skeleton {
   animation:
-    vs-appear var(--motion-duration-state) var(--motion-ease-state) 300ms backwards,
+    vs-fade-in var(--motion-duration-state) var(--motion-ease-state) 300ms backwards,
     vs-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 400ms infinite;
 }
 @utility vs-spinner {
