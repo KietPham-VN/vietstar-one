@@ -420,33 +420,34 @@ remains the faster signal. Run it by hand from the Actions tab.
 ## What it costs
 
 Measured on 2026-12-24 on a GitHub runner (4 processors, 16 GB) beside a candidate stack, in phases of 45 seconds, with
-`scripts/ci/monitoring-measure.ts`. The load was a steady 39 requests a second, far more than a shop's website gets.
+`scripts/ci/monitoring-measure.ts`. The load was a steady 40 requests a second, far more than a shop's website gets.
 
 | Part | Start-up, MiB | Idle, MiB | Under load, MiB | Processor under load | Limit, MiB |
 |---|---|---|---|---|---|
-| Grafana | 244 | 244 | 244 | 0.9 % | 640 |
-| Alloy | 91 | 111 | 118 | 5.2 % | 384 |
-| Loki | 63 | 80 | 81 | 0.7 % | 384 |
-| Tempo | 23 | 48 | 64 | 0.8 % | 384 |
-| Prometheus | 39 | 39 | 40 | 0.2 % | 384 |
-| Alertmanager | 13 | 14 | 15 | 0 % | 96 |
+| Grafana | 249 | 250 | 253 | 1.2 % | 640 |
+| Alloy | 87 | 116 | 120 | 5.9 % | 384 |
+| Loki | 58 | 70 | 84 | 0.7 % | 384 |
+| Tempo | 22 | 54 | 66 | 0.4 % | 384 |
+| Prometheus | 40 | 40 | 42 | 0.4 % | 384 |
+| Alertmanager | 14 | 14 | 14 | 0 % | 96 |
 | Socket proxy | 4 | 4 | 4 | 0.4 % | 32 |
-| **Together** | **476** | **540** | **565** | **8 % of one processor** | 2304 |
+| **Together** | **474** | **548** | **584** | **9 % of one processor** | 2304 |
 
 | The same load | Requests | Failed | p50 | p95 | p99 |
 |---|---|---|---|---|---|
-| without monitoring (two runs) | 1764, 1768 | 0 | 1.8, 1.5 ms | 3.7, 3.1 ms | 4.7, 4.3 ms |
-| with monitoring (two runs) | 1764, 1766 | 0 | 1.7, 1.7 ms | 3.5, 3.6 ms | 4.6, 4.8 ms |
-| with its collector stopped | 1763 | 0 | 1.7 ms | 3.9 ms | 5.2 ms |
+| without monitoring (two runs) | 1800, 1800 | 0 | 2.6, 2.6 ms | 5.1, 5.1 ms | 6.0, 5.9 ms |
+| with monitoring (two runs) | 1800, 1800 | 0 | 2.9, 2.9 ms | 6.1, 5.9 ms | 7.3, 7.4 ms |
+| with its collector stopped | 1800 | 0 | 2.5 ms | 5.3 ms | 6.8 ms |
 
-The differences are as large as those between two equal runs, so no slowdown was measurable. These are short runs on a
-machine that is not the owner's: memory grows with the days of data kept, which 45 seconds do not show.
+Monitoring made the answers about 0.3 ms slower at the median and 1 ms at p95, and none failed. These are short runs
+on a machine that is not the owner's: memory grows with the days of data kept, which 45 seconds do not show.
 
-**Disk.** Measured: a quiet stack takes in 68 MB of log text, 51 MB of traces and 2 million samples a day; every request
-adds about 1.1 KB of log text and 1 KB of traces. Estimated from that, for a day with 20,000 requests, before
-compression: 90 MB of logs and 71 MB of traces a day, so at most 1.3 GB of logs (14 days), 0.2 GB of traces (3 days)
-and, at 1 to 2 bytes a sample, 0.1 GB of metrics (30 days). Prometheus also stops at 4 GB. Loki and Tempo have no limit
-in bytes, only in days: a flood of requests fills the disk faster, which [DiskAlmostFull](#diskalmostfull) reports.
+**Disk.** Measured: a quiet stack takes in 67 MB of log text, 51 to 266 MB of traces (two runs) and up to 2.9 million
+samples a day; every request adds about 1.1 KB of log text and 1 KB of traces. Estimated from that, for a day with
+20,000 requests, before compression: 90 MB of logs and up to 290 MB of traces a day, so about 1.3 GB of logs (14 days),
+0.9 GB of traces (3 days) and, at 1 to 2 bytes a sample, 0.2 GB of metrics (30 days). Prometheus also stops at 4 GB.
+Loki and Tempo have no limit in bytes, only in days: a flood of requests fills the disk faster, which
+[DiskAlmostFull](#diskalmostfull) reports.
 
 **How much memory to have free.** Judgement, not measurement:
 
