@@ -29,6 +29,12 @@ const entry = (id: string, logger: string, message: string) => ({
   status: 302,
 })
 const LINES = [entry('kept-access', 'http.log.access.log0', 'handled request'), entry('kept-failed', 'http.log.error.log0', 'dial tcp: refused')]
+// One value for each of the other stages, as Keycloak and the applications could write them.
+const CREDENTIALS = [
+  '2026-01-01 00:00:00,000 WARN  [org.keycloak.events] (executor-1) kept-credentials',
+  'type="LOGIN_ERROR", ipAddress="gone-address", username="gone-username", auth_username="gone-account", identity_provider_identity="gone-identity",',
+  'postgres://vietstar:gone-url@database/app Bearer gone-bearer eyJnone.gone-payload.gone-signature password=gone-password token: gone-token gone-mail@example.test',
+].join(' ')
 
 /** The collector's redaction between a file and its own output, in place of Docker and Loki. */
 async function configuration(): Promise<string> {
@@ -46,16 +52,16 @@ ${redaction.replace('loki.write.store.receiver', 'loki.echo.out.receiver')}`
 const directory = mkdtempSync(join(tmpdir(), 'log-redaction-'))
 try {
   await Bun.write(join(directory, 'config.alloy'), await configuration())
-  await Bun.write(join(directory, 'lines.log'), LINES.map((line) => `${JSON.stringify(line)}\n`).join(''))
+  await Bun.write(join(directory, 'lines.log'), [...LINES.map((line) => JSON.stringify(line)), CREDENTIALS, ''].join('\n'))
   if (process.platform !== 'win32') await Bun.$`chmod -R a+rX ${directory}`.quiet()
   await docker([
     ...['run', '-d', '--name', NAME, '--memory', '256m', '--network', 'none', '-v', `${directory.replaceAll('\\', '/')}:/etc/check:ro`],
     ...[images.alloy, 'run', '--stability.level=experimental', '--storage.path=/tmp/alloy', '/etc/check/config.alloy'],
   ])
-  await check('the collector removes request headers and query strings, and keeps the rest of the line', async () => {
-    const output = await until('both lines', 45, async () => {
+  await check('the collector removes request headers, query strings and credentials, and keeps the rest of the line', async () => {
+    const output = await until('every line', 45, async () => {
       const text = await printed(NAME)
-      return text.includes('/kept-access') && text.includes('/kept-failed') && text
+      return text.includes('/kept-access') && text.includes('/kept-failed') && text.includes('kept-credentials') && text
     })
     const found = [...new Set(output.match(/gone-[a-z]+|203\.0\.113\.7|2001:db8/g))]
     if (found.length) throw new Error(`still there: ${found.join(', ')}`)
