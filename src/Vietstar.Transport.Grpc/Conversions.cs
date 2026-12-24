@@ -1,3 +1,4 @@
+using System.Globalization;
 using Google.Protobuf.WellKnownTypes;
 
 namespace Vietstar.Transport.Grpc;
@@ -41,4 +42,10 @@ public static class Conversions
         Guid.TryParseExact(value, "D", out var id) ? id : throw GrpcErrors.Invalid();
 
     public static Guid? OptionalUuid(string value) => string.IsNullOrEmpty(value) ? null : Uuid(value);
+
+    /// <summary>A calendar date as <c>YYYY-MM-DD</c>; anything else is invalid input.</summary>
+    public static DateOnly Date(string value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : throw GrpcErrors.Invalid();
+
+    public static DateOnly? OptionalDate(string value) => string.IsNullOrEmpty(value) ? null : Date(value);
 }

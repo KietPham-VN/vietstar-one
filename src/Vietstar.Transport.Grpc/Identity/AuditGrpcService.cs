@@ -13,7 +13,9 @@ public sealed class AuditGrpcService(CallerAuthenticator auth, ISender sender) :
         var page = await sender.Send(
             new ListAuditRecords(
                 Conversions.PageSize(request.PageSize), request.PageToken, Conversions.OptionalUuid(request.ResourceId.Trim()),
-                Conversions.NonEmpty(request.Search)),
+                Conversions.NonEmpty(request.Search), [.. request.SearchActions], Conversions.NonEmpty(request.Action), Conversions.NonEmpty(request.Actor),
+                ActorKind(request.ActorKind), Conversions.NonEmpty(request.ResourceType), Conversions.OptionalDate(request.FromDate),
+                Conversions.OptionalDate(request.ToDate), request.OldestFirst),
             context.CancellationToken).ConfigureAwait(false);
         var response = new ListAuditRecordsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Records.AddRange(page.Rows.Select(static r => new AuditRecord
@@ -32,4 +34,13 @@ public sealed class AuditGrpcService(CallerAuthenticator auth, ISender sender) :
         }));
         return response;
     }
+
+    private static Application.AuditActorKind ActorKind(AuditActorKind kind) => kind switch
+    {
+        AuditActorKind.Unspecified => Application.AuditActorKind.Any,
+        AuditActorKind.User => Application.AuditActorKind.User,
+        AuditActorKind.System => Application.AuditActorKind.System,
+        AuditActorKind.Unknown => Application.AuditActorKind.Unknown,
+        _ => throw GrpcErrors.Invalid(),
+    };
 }

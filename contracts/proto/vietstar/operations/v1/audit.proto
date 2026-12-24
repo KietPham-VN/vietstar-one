@@ -32,6 +32,18 @@ service OperationalAuditService {
   rpc ListOperationalAudit(ListOperationalAuditRequest) returns (ListOperationalAuditResponse);
 }
 
+// Who an audited action is recorded for.
+enum OperationalActorKind {
+  OPERATIONAL_ACTOR_KIND_UNSPECIFIED = 0;
+  // A user who still exists.
+  OPERATIONAL_ACTOR_KIND_USER = 1;
+  // The system: no actor is recorded.
+  OPERATIONAL_ACTOR_KIND_SYSTEM = 2;
+  // A recorded user who is no longer found.
+  OPERATIONAL_ACTOR_KIND_UNKNOWN = 3;
+}
+
+// The filters combine: a record matches every one that is set. None of them widens the branches the caller may read.
 message ListOperationalAuditRequest {
   // Empty for every branch the caller may read; a branch outside them is PERMISSION_DENIED.
   string branch_id = 1;
@@ -42,6 +54,22 @@ message ListOperationalAuditRequest {
   string to_date = 4;
   int32 page_size = 5;
   string page_token = 6;
+  // Part of the actor's display name, of the resource's current name or of the action code, case ignored, or the
+  // resource's identifier; at most 100 characters.
+  string search = 7;
+  // The actions whose name on the screen matches the search text; used only with search, at most 100.
+  repeated string search_actions = 8;
+  // Part of the actor's display name, case ignored; at most 100 characters.
+  string actor = 9;
+  OperationalActorKind actor_kind = 10;
+  // An exact resource type (operations.order, operations.menu_item, ...), or empty for all.
+  string resource_type = 11;
+  // An exact resource, or empty for all.
+  string resource_id = 12;
+  // succeeded or denied, or empty for both.
+  string outcome = 13;
+  // By occurred_at, newest first unless set.
+  bool oldest_first = 14;
 }
 
 message ListOperationalAuditResponse {

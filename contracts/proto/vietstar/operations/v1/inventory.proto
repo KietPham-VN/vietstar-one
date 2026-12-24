@@ -162,6 +162,8 @@ message ListIngredientsRequest {
   int32 page_size = 1;
   // The next_page_token of the page before.
   string page_token = 2;
+  // "name" or "kind", in Vietnamese order, with a leading "-" for descending; empty orders by the stored name.
+  string sort = 3;
 }
 
 message ListIngredientsResponse {
@@ -207,6 +209,8 @@ message ListStockMovementsRequest {
   int32 page_size = 6;
   // The next_page_token of the previous page.
   string page_token = 7;
+  // By occurred_at, newest first unless set.
+  bool oldest_first = 8;
 }
 
 message ListStockMovementsResponse {

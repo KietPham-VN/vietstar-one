@@ -1,4 +1,4 @@
-namespace Vietstar.Operations;
+namespace Vietstar.SharedKernel;
 
 /// <summary>
 /// The calendar date a business event belongs to (PBD-32, ADR 0012). The MVP accepts one branch time zone,

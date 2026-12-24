@@ -96,7 +96,8 @@ public sealed class ProductGrpcService(CallerAuthenticator auth, ISender sender,
             CatalogMapping.Status(request.Status),
             CatalogMapping.Category(request.Category),
             Condition: null,
-            request.Search), context.CancellationToken);
+            request.Search,
+            request.Sort), context.CancellationToken);
         NoStore(context);
         var response = new V1.ListProductsResponse { NextPageToken = page.NextCursor ?? string.Empty };
         response.Products.AddRange(page.Products.Select(CatalogMapping.Summary));

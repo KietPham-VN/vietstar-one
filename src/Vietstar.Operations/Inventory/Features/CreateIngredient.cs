@@ -77,13 +77,17 @@ internal sealed class CreateIngredientHandler(DatabaseSession session, AuditLog 
 /// <summary>Every ingredient, by name.</summary>
 /// <summary>
 /// The ingredients by name, a page at a time (keyset, <see cref="NamePages"/>); a <paramref name="PageSize"/> of 0
-/// lists all of them at once, for the pickers of the recipe and stock forms.
+/// lists all of them at once, for the pickers of the recipe and stock forms. <paramref name="Sort"/> asks for
+/// Vietnamese name order or for raw before semi-finished ingredients (names in order within a kind).
 /// </summary>
-public sealed record ListIngredients(int PageSize = 0, string PageToken = "") : IAppQuery<Page<IngredientView>>, IAnyBranchRequest
+public sealed record ListIngredients(int PageSize = 0, string PageToken = "", string Sort = "") : IAppQuery<Page<IngredientView>>, IAnyBranchRequest
 {
     static string IAppQuery<Page<IngredientView>>.Name => "operations.ingredient.list";
 
-    internal const string Scope = "ingredients-v1";
+    /// <summary>The scope of the default order keeps the form of the tokens already handed out.</summary>
+    internal string Scope => Order is { } order ? $"ingredients-v2|{order}" : "ingredients-v1";
+
+    internal ListSort? Order => ListSort.Parse(Sort, "name", "kind");
 
     internal bool All => PageSize == 0;
 }
@@ -91,8 +95,21 @@ public sealed record ListIngredients(int PageSize = 0, string PageToken = "") : 
 internal sealed class ListIngredientsValidator : AbstractValidator<ListIngredients>
 {
     public ListIngredientsValidator() =>
-        RuleFor(x => x).Must(x => x.All ? string.IsNullOrEmpty(x.PageToken) : NamePages.Valid(x.PageSize, x.PageToken, ListIngredients.Scope))
+        RuleFor(x => x).Must(x => Valid(x))
             .WithMessage("a page size of 0 (every ingredient) or 1 to 200 and a token of this list");
+
+    private static bool Valid(ListIngredients query)
+    {
+        try
+        {
+            _ = query.Order;
+            return query.All ? string.IsNullOrEmpty(query.PageToken) : NamePages.Valid(query.PageSize, query.PageToken, query.Scope);
+        }
+        catch (VietstarException error) when (error.Code == ErrorCode.InvalidInput)
+        {
+            return false;
+        }
+    }
 }
 
 internal sealed class ListIngredientsAuthorizer(IAccessControl access, DatabaseSession session) : IRequestAuthorizer<ListIngredients>
@@ -109,12 +126,20 @@ internal sealed class ListIngredientsHandler(DatabaseSession session) : IQueryHa
         var db = session.Db<OperationsDbContext>();
         var ingredients = db.Set<IngredientRow>().AsNoTracking();
         var size = query.All ? (PageSize?)null : NamePages.Size(query.PageSize);
-        if (!query.All && NamePages.After(query.PageToken, ListIngredients.Scope) is { } after)
+        var after = query.All ? null : NamePages.After(query.PageToken, query.Scope);
+        if (query.Order is { } order)
         {
-            var (name, id) = (after.SortKey, after.TieBreaker);
-            ingredients = ingredients.Where(x => EF.Functions.GreaterThan(ValueTuple.Create(x.Name, x.Id), ValueTuple.Create(name, id)));
+            ingredients = IngredientOrder.Apply(ingredients, order, after);
         }
-        ingredients = ingredients.OrderBy(x => x.Name).ThenBy(x => x.Id);
+        else
+        {
+            if (after is not null)
+            {
+                var (name, id) = (after.SortKey, after.TieBreaker);
+                ingredients = ingredients.Where(x => EF.Functions.GreaterThan(ValueTuple.Create(x.Name, x.Id), ValueTuple.Create(name, id)));
+            }
+            ingredients = ingredients.OrderBy(x => x.Name).ThenBy(x => x.Id);
+        }
         if (size is { } limit)
         {
             ingredients = ingredients.Take(limit.FetchLimit);
@@ -125,8 +150,49 @@ internal sealed class ListIngredientsHandler(DatabaseSession session) : IQueryHa
             .ToListAsync(cancellationToken).ConfigureAwait(false)).ToLookup(x => x.IngredientId);
         IngredientView View(IngredientRow row) => IngredientViews.Of(row, packs[row.Id]);
         return size is { } pageSize
-            ? NamePages.Of(rows, pageSize, x => x.Name, x => x.Id, ListIngredients.Scope, View)
+            ? NamePages.Of(rows, pageSize, x => IngredientOrder.Key(x, query.Order), x => x.Id, query.Scope, View)
             : new Page<IngredientView>([.. rows.Select(View)], null);
+    }
+}
+
+/// <summary>The orders of the ingredient list a caller may ask for, each a keyset over (kind, name, id) or (name, id).</summary>
+internal static class IngredientOrder
+{
+    private const string Vietnamese = "vi-x-icu";
+
+    /// <summary>A row's cursor key: its name, after its kind and a bar when the list is ordered by kind.</summary>
+    public static string Key(IngredientRow row, ListSort? order) => order?.Key == "kind" ? $"{row.Kind}|{row.Name}" : row.Name;
+
+    public static IQueryable<IngredientRow> Apply(IQueryable<IngredientRow> rows, ListSort order, KeysetCursor<string, Guid>? after) =>
+        order.Key == "kind" ? ByKind(rows, order.Descending, after) : ByName(rows, order.Descending, after);
+
+    private static IQueryable<IngredientRow> ByKind(IQueryable<IngredientRow> rows, bool descending, KeysetCursor<string, Guid>? after)
+    {
+        if (after is not null)
+        {
+            var (kind, name) = after.SortKey.Split('|', 2) is [var k, var n] ? (k, n) : throw new VietstarException(ErrorCode.InvalidInput);
+            var id = after.TieBreaker;
+            // The rest of the kind the page ended in, then the other kind.
+            rows = rows.Where(x => (x.Kind == kind
+                    && EF.Functions.GreaterThan(ValueTuple.Create(EF.Functions.Collate(x.Name, Vietnamese), x.Id), ValueTuple.Create(name, id)))
+                || (descending ? x.Kind.CompareTo(kind) < 0 : x.Kind.CompareTo(kind) > 0));
+        }
+        var kinds = descending ? rows.OrderByDescending(x => x.Kind) : rows.OrderBy(x => x.Kind);
+        return kinds.ThenBy(x => EF.Functions.Collate(x.Name, Vietnamese)).ThenBy(x => x.Id);
+    }
+
+    private static IQueryable<IngredientRow> ByName(IQueryable<IngredientRow> rows, bool descending, KeysetCursor<string, Guid>? after)
+    {
+        if (after is not null)
+        {
+            var (name, id) = (after.SortKey, after.TieBreaker);
+            rows = descending
+                ? rows.Where(x => EF.Functions.LessThan(ValueTuple.Create(EF.Functions.Collate(x.Name, Vietnamese), x.Id), ValueTuple.Create(name, id)))
+                : rows.Where(x => EF.Functions.GreaterThan(ValueTuple.Create(EF.Functions.Collate(x.Name, Vietnamese), x.Id), ValueTuple.Create(name, id)));
+        }
+        return descending
+            ? rows.OrderByDescending(x => EF.Functions.Collate(x.Name, Vietnamese)).ThenByDescending(x => x.Id)
+            : rows.OrderBy(x => EF.Functions.Collate(x.Name, Vietnamese)).ThenBy(x => x.Id);
     }
 }
 

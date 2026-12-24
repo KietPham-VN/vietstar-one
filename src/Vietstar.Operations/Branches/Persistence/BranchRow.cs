@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Vietstar.Operations.Persistence;
+using Vietstar.SharedKernel;
 
 namespace Vietstar.Operations.Branches.Persistence;
 

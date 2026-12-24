@@ -14,9 +14,24 @@ namespace Vietstar.Identity.Features.ListAuditRecords;
 /// <summary>
 /// Identity audit records, newest first, keyset-paged (legacy cursor scope <c>["audit-v1", resource]</c>; the sort
 /// key is the RFC 3339 timestamp exactly as the legacy release wrote it). <c>Search</c> keeps the records whose actor,
-/// resource name or resource detail contains the text; a page token of a search carries the pattern as a third element.
+/// resource name, resource detail or action code contains the text, whose action is one of <c>SearchActions</c> (the
+/// actions the screen calls by such a name) or whose resource has it as identifier; a page token of a search carries the
+/// pattern as a third element. The other filters narrow the list further; with one of them, or oldest first, the token's
+/// scope is <see cref="ListSort.ScopeOf"/> of them all.
 /// </summary>
-public sealed record ListAuditRecords(int PageSize = 0, string PageToken = "", Guid? ResourceId = null, string? Search = null)
+public sealed record ListAuditRecords(
+    int PageSize = 0,
+    string PageToken = "",
+    Guid? ResourceId = null,
+    string? Search = null,
+    IReadOnlyList<string>? SearchActions = null,
+    string? Action = null,
+    string? Actor = null,
+    AuditActorKind ActorKind = AuditActorKind.Any,
+    string? ResourceType = null,
+    DateOnly? From = null,
+    DateOnly? To = null,
+    bool OldestFirst = false)
     : IAppQuery<Page<AuditView>>
 {
     static string IAppQuery<Page<AuditView>>.Name => "identity.audit.list";
@@ -27,12 +42,24 @@ public sealed record ListAuditRecords(int PageSize = 0, string PageToken = "", G
     /// </summary>
     internal const string AdministratorShownAs = "quản trị viên";
 
-    internal string? Pattern => ListUsers.ListUsers.PatternOf(Search);
+    internal string? Pattern => TextFilter.Pattern(Search);
+
+    internal string? ActorPattern => TextFilter.Pattern(Actor);
+
+    private bool Narrowed => TextFilter.NamedActions(Pattern, SearchActions).Length > 0 || Action is not null || ActorPattern is not null || ActorKind != AuditActorKind.Any
+        || ResourceType is not null || From is not null || To is not null || OldestFirst;
 
     internal string CursorScope
     {
         get
         {
+            if (Narrowed)
+            {
+                return ListSort.ScopeOf("audit-v2", CanonicalJson.Array().Text(ResourceId?.ToString() ?? string.Empty).Text(Pattern ?? string.Empty)
+                    .Texts(TextFilter.NamedActions(Pattern, SearchActions)).Text(Action ?? string.Empty).Text(ActorPattern ?? string.Empty).Text(ActorKind.ToString())
+                    .Text(ResourceType ?? string.Empty).Text(From?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty)
+                    .Text(To?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty).Number(OldestFirst ? 1 : 0).EndArray());
+            }
             var json = CanonicalJson.Array().Text("audit-v1");
             json = ResourceId is { } id ? json.Text(id.ToString()) : json.Null();
             return (Pattern is { } pattern ? json.Text(pattern) : json).EndArray().ToString();
@@ -62,13 +89,23 @@ public sealed record ListAuditRecords(int PageSize = 0, string PageToken = "", G
 
 internal sealed class ListAuditRecordsValidator : AbstractValidator<ListAuditRecords>
 {
-    public ListAuditRecordsValidator() =>
+    private const string ActionCode = "^identity\\.[a-z_]+\\.[a-z_]+$";
+
+    public ListAuditRecordsValidator()
+    {
+        RuleFor(x => x.Action).Matches(ActionCode).When(x => x.Action is not null);
+        RuleFor(x => x.ResourceType).Matches("^identity\\.[a-z_]+$").When(x => x.ResourceType is not null);
+        RuleFor(x => x.ActorKind).IsInEnum();
+        RuleFor(x => x.SearchActions).Must(static actions => actions is null || actions.Count <= TextFilter.MaxActions);
+        RuleForEach(x => x.SearchActions).Matches(ActionCode);
+        RuleFor(x => x).Must(static x => x.From is not { } from || x.To is not { } to || from <= to).WithName("To");
         RuleFor(x => x).Must(static query =>
         {
             try
             {
                 _ = query.Size;
                 _ = query.Pattern;
+                _ = query.ActorPattern;
                 _ = query.After;
                 return true;
             }
@@ -77,6 +114,7 @@ internal sealed class ListAuditRecordsValidator : AbstractValidator<ListAuditRec
                 return false;
             }
         });
+    }
 }
 
 internal sealed class ListAuditRecordsAuthorizer(IdentityAccess access) : IRequestAuthorizer<ListAuditRecords>
@@ -93,7 +131,8 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
         var after = query.After;
         // The names are read as they are now: a role keeps its row when deleted and a grant when revoked, so only a
         // session that was cleaned up has none.
-        await using var command = session.Sql("""
+        var (compare, direction) = query.OldestFirst ? (">", "ASC") : ("<", "DESC");
+        await using var command = session.Sql($"""
             SELECT r.id, r.action, r.resource_type, r.resource_id, r.actor_id, r.request_id, r.correlation_id, r.occurred_at,
                    r.actor_name, r.resource_name, r.resource_detail
             FROM (
@@ -118,15 +157,28 @@ internal sealed class ListAuditRecordsHandler(DatabaseSession session) : Mediato
                 LEFT JOIN identity_users u ON u.id = a.actor_id
                 WHERE a.resource_type LIKE 'identity.%'
                   AND ($1::uuid IS NULL OR a.resource_id = $1)
-                  AND ($2::timestamptz IS NULL OR (a.occurred_at, a.id) < ($2, $3))
+                  AND ($2::timestamptz IS NULL OR (a.occurred_at, a.id) {compare} ($2, $3))
+                  AND ($7::text IS NULL OR a.action = $7)
+                  AND ($8::text IS NULL OR lower(u.display_name) LIKE $8)
+                  AND CASE $9 WHEN 'User' THEN u.id IS NOT NULL WHEN 'System' THEN a.actor_id IS NULL
+                      WHEN 'Unknown' THEN a.actor_id IS NOT NULL AND u.id IS NULL ELSE TRUE END
+                  AND ($10::text IS NULL OR a.resource_type = $10)
+                  AND ($11::timestamptz IS NULL OR a.occurred_at >= $11)
+                  AND ($12::timestamptz IS NULL OR a.occurred_at < $12)
             ) r
             WHERE $5::text IS NULL OR lower(r.actor_name) LIKE $5 OR lower(r.resource_name) LIKE $5 OR lower(r.resource_detail) LIKE $5
                OR ($6 LIKE $5 AND 'Administrator' = CASE r.resource_type
                        WHEN 'identity.role' THEN r.resource_name WHEN 'identity.role_assignment' THEN r.resource_detail END)
-            ORDER BY r.occurred_at DESC, r.id DESC LIMIT $4
+               OR r.action LIKE $5 OR r.action = ANY($13) OR r.resource_id = $14
+            ORDER BY r.occurred_at {direction}, r.id {direction} LIMIT $4
             """)
             .With(query.ResourceId, NpgsqlDbType.Uuid).With(after?.At, NpgsqlDbType.TimestampTz).With(after?.Id, NpgsqlDbType.Uuid)
-            .With(size.FetchLimit).With(query.Pattern, NpgsqlDbType.Text).With(ListAuditRecords.AdministratorShownAs);
+            .With(size.FetchLimit).With(query.Pattern, NpgsqlDbType.Text).With(ListAuditRecords.AdministratorShownAs)
+            .With(query.Action, NpgsqlDbType.Text).With(query.ActorPattern, NpgsqlDbType.Text).With(query.ActorKind.ToString())
+            .With(query.ResourceType, NpgsqlDbType.Text)
+            .With(query.From is { } from ? BusinessDate.Start(from) : null, NpgsqlDbType.TimestampTz)
+            .With(query.To is { } to ? BusinessDate.Start(to.AddDays(1)) : null, NpgsqlDbType.TimestampTz)
+            .With(TextFilter.NamedActions(query.Pattern, query.SearchActions)).With(TextFilter.Identifier(query.Search), NpgsqlDbType.Uuid);
         var rows = new List<AuditView>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {

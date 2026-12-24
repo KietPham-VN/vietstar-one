@@ -23,7 +23,7 @@ public sealed class InventoryGrpcService(CallerAuthenticator auth, ISender sende
     public override async Task<V1.ListIngredientsResponse> ListIngredients(V1.ListIngredientsRequest request, ServerCallContext context)
     {
         await auth.CallerAsync(context, Csrf.Required);
-        var page = await sender.Send(new ListIngredients(Conversions.PageSize(request.PageSize), request.PageToken), context.CancellationToken);
+        var page = await sender.Send(new ListIngredients(Conversions.PageSize(request.PageSize), request.PageToken, request.Sort), context.CancellationToken);
         OperationsGrpcExtensions.NoStore(context);
         var response = new V1.ListIngredientsResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Ingredients.AddRange(page.Rows.Select(Ingredient));
@@ -90,7 +90,7 @@ public sealed class InventoryGrpcService(CallerAuthenticator auth, ISender sende
         var size = Conversions.PageSize(request.PageSize);
         var page = await sender.Send(new ListStockMovements(
             Id(request.BranchId), Id(request.IngredientId), MovementType(request.Type), Conversions.FromTimestamp(request.From),
-            Conversions.FromTimestamp(request.To), size == 0 ? 50 : size, Conversions.OptionalUuid(request.PageToken)), context.CancellationToken);
+            Conversions.FromTimestamp(request.To), size == 0 ? 50 : size, Conversions.OptionalUuid(request.PageToken), request.OldestFirst), context.CancellationToken);
         OperationsGrpcExtensions.NoStore(context);
         var response = new V1.ListStockMovementsResponse { NextPageToken = page.Next?.ToString() ?? string.Empty };
         response.Movements.AddRange(page.Movements.Select(Movement));

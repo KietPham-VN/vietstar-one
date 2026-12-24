@@ -2,8 +2,8 @@
 // @generated from file vietstar/identity/v1/audit.proto (package vietstar.identity.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/identity/v1/audit.proto.
  */
 export const file_vietstar_identity_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("CiB2aWV0c3Rhci9pZGVudGl0eS92MS9hdWRpdC5wcm90bxIUdmlldHN0YXIuaWRlbnRpdHkudjEiiAIKC0F1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEg4KBmFjdGlvbhgCIAEoCRIVCg1yZXNvdXJjZV90eXBlGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCGFjdG9yX2lkGAUgASgJEhIKCnJlcXVlc3RfaWQYBiABKAkSFgoOY29ycmVsYXRpb25faWQYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmFjdG9yX25hbWUYCSABKAkSFQoNcmVzb3VyY2VfbmFtZRgKIAEoCRIXCg9yZXNvdXJjZV9kZXRhaWwYCyABKAkiZQoXTGlzdEF1ZGl0UmVjb3Jkc1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSEwoLcmVzb3VyY2VfaWQYAyABKAkSDgoGc2VhcmNoGAQgASgJImcKGExpc3RBdWRpdFJlY29yZHNSZXNwb25zZRIyCgdyZWNvcmRzGAEgAygLMiEudmlldHN0YXIuaWRlbnRpdHkudjEuQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJMoEBCgxBdWRpdFNlcnZpY2UScQoQTGlzdEF1ZGl0UmVjb3JkcxItLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxpc3RBdWRpdFJlY29yZHNSZXF1ZXN0Gi4udmlldHN0YXIuaWRlbnRpdHkudjEuTGlzdEF1ZGl0UmVjb3Jkc1Jlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("CiB2aWV0c3Rhci9pZGVudGl0eS92MS9hdWRpdC5wcm90bxIUdmlldHN0YXIuaWRlbnRpdHkudjEiiAIKC0F1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEg4KBmFjdGlvbhgCIAEoCRIVCg1yZXNvdXJjZV90eXBlGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCGFjdG9yX2lkGAUgASgJEhIKCnJlcXVlc3RfaWQYBiABKAkSFgoOY29ycmVsYXRpb25faWQYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmFjdG9yX25hbWUYCSABKAkSFQoNcmVzb3VyY2VfbmFtZRgKIAEoCRIXCg9yZXNvdXJjZV9kZXRhaWwYCyABKAkipwIKF0xpc3RBdWRpdFJlY29yZHNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEhMKC3Jlc291cmNlX2lkGAMgASgJEg4KBnNlYXJjaBgEIAEoCRIWCg5zZWFyY2hfYWN0aW9ucxgFIAMoCRIOCgZhY3Rpb24YBiABKAkSDQoFYWN0b3IYByABKAkSOAoKYWN0b3Jfa2luZBgIIAEoDjIkLnZpZXRzdGFyLmlkZW50aXR5LnYxLkF1ZGl0QWN0b3JLaW5kEhUKDXJlc291cmNlX3R5cGUYCSABKAkSEQoJZnJvbV9kYXRlGAogASgJEg8KB3RvX2RhdGUYCyABKAkSFAoMb2xkZXN0X2ZpcnN0GAwgASgIImcKGExpc3RBdWRpdFJlY29yZHNSZXNwb25zZRIyCgdyZWNvcmRzGAEgAygLMiEudmlldHN0YXIuaWRlbnRpdHkudjEuQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKogBCg5BdWRpdEFjdG9yS2luZBIgChxBVURJVF9BQ1RPUl9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVQVVESVRfQUNUT1JfS0lORF9VU0VSEAESGwoXQVVESVRfQUNUT1JfS0lORF9TWVNURU0QAhIcChhBVURJVF9BQ1RPUl9LSU5EX1VOS05PV04QAzKBAQoMQXVkaXRTZXJ2aWNlEnEKEExpc3RBdWRpdFJlY29yZHMSLS52aWV0c3Rhci5pZGVudGl0eS52MS5MaXN0QXVkaXRSZWNvcmRzUmVxdWVzdBouLnZpZXRzdGFyLmlkZW50aXR5LnYxLkxpc3RBdWRpdFJlY29yZHNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message vietstar.identity.v1.AuditRecord
@@ -91,6 +91,8 @@ export const AuditRecordSchema: GenMessage<AuditRecord> = /*@__PURE__*/
   messageDesc(file_vietstar_identity_v1_audit, 0);
 
 /**
+ * The filters combine: a record matches every one that is set.
+ *
  * @generated from message vietstar.identity.v1.ListAuditRecordsRequest
  */
 export type ListAuditRecordsRequest = Message<"vietstar.identity.v1.ListAuditRecordsRequest"> & {
@@ -114,10 +116,64 @@ export type ListAuditRecordsRequest = Message<"vietstar.identity.v1.ListAuditRec
   /**
    * Optional filter: part of the actor's name, resource_name or resource_detail, case ignored; at most 100 characters.
    * The built-in role, stored as "Administrator", is also found by the name the staff interface shows, "Quản trị viên".
+   * A record whose action code contains the text, or whose action is one of search_actions, or whose resource has the
+   * text as its identifier, matches too.
    *
    * @generated from field: string search = 4;
    */
   search: string;
+
+  /**
+   * The actions whose name on the screen matches the search text; used only with search, at most 100.
+   *
+   * @generated from field: repeated string search_actions = 5;
+   */
+  searchActions: string[];
+
+  /**
+   * An exact action, or empty for all.
+   *
+   * @generated from field: string action = 6;
+   */
+  action: string;
+
+  /**
+   * Part of the actor's display name, case ignored; at most 100 characters.
+   *
+   * @generated from field: string actor = 7;
+   */
+  actor: string;
+
+  /**
+   * @generated from field: vietstar.identity.v1.AuditActorKind actor_kind = 8;
+   */
+  actorKind: AuditActorKind;
+
+  /**
+   * An exact resource type (identity.user, identity.role, ...), or empty for all.
+   *
+   * @generated from field: string resource_type = 9;
+   */
+  resourceType: string;
+
+  /**
+   * Business dates (YYYY-MM-DD, Asia/Ho_Chi_Minh), inclusive; empty for no bound.
+   *
+   * @generated from field: string from_date = 10;
+   */
+  fromDate: string;
+
+  /**
+   * @generated from field: string to_date = 11;
+   */
+  toDate: string;
+
+  /**
+   * By occurred_at, newest first unless set.
+   *
+   * @generated from field: bool oldest_first = 12;
+   */
+  oldestFirst: boolean;
 };
 
 /**
@@ -148,6 +204,45 @@ export type ListAuditRecordsResponse = Message<"vietstar.identity.v1.ListAuditRe
  */
 export const ListAuditRecordsResponseSchema: GenMessage<ListAuditRecordsResponse> = /*@__PURE__*/
   messageDesc(file_vietstar_identity_v1_audit, 2);
+
+/**
+ * Who an audited action is recorded for.
+ *
+ * @generated from enum vietstar.identity.v1.AuditActorKind
+ */
+export enum AuditActorKind {
+  /**
+   * @generated from enum value: AUDIT_ACTOR_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A user who still exists.
+   *
+   * @generated from enum value: AUDIT_ACTOR_KIND_USER = 1;
+   */
+  USER = 1,
+
+  /**
+   * The system: no actor is recorded.
+   *
+   * @generated from enum value: AUDIT_ACTOR_KIND_SYSTEM = 2;
+   */
+  SYSTEM = 2,
+
+  /**
+   * A recorded user who is no longer found.
+   *
+   * @generated from enum value: AUDIT_ACTOR_KIND_UNKNOWN = 3;
+   */
+  UNKNOWN = 3,
+}
+
+/**
+ * Describes the enum vietstar.identity.v1.AuditActorKind.
+ */
+export const AuditActorKindSchema: GenEnum<AuditActorKind> = /*@__PURE__*/
+  enumDesc(file_vietstar_identity_v1_audit, 0);
 
 /**
  * Read access to the security audit trail. Requires identity.audit.read.

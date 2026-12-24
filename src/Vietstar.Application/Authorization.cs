@@ -117,4 +117,10 @@ public interface IStaffDirectory
 {
     /// <summary>The display name of each known user among <paramref name="users"/>; unknown identifiers are absent.</summary>
     ValueTask<IReadOnlyDictionary<Guid, string>> DisplayNamesAsync(IReadOnlyCollection<Guid> users, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The users whose display name matches a lower-case LIKE pattern (<see cref="TextFilter.Pattern"/>), or every user
+    /// without one. For filtering records the caller may already read, never for showing who exists.
+    /// </summary>
+    ValueTask<Guid[]> FindAsync(string? namePattern, CancellationToken cancellationToken);
 }

@@ -32,8 +32,9 @@ internal sealed class ListStockBalancesHandler(DatabaseSession session) : IQuery
 }
 
 /// <summary>
-/// An ingredient's movements at a branch, newest first, by type and period, one page at a time (AC-US-POS-022-02).
-/// <paramref name="After"/> is the last movement of the previous page; movement identifiers are time-ordered.
+/// An ingredient's movements at a branch, newest first (or oldest first when asked), by type and period, one page at a
+/// time (AC-US-POS-022-02). The order is the time the movement happened, which a receipt may set in the past, then the
+/// identifier. <paramref name="After"/> is the last movement of the previous page.
 /// </summary>
 public sealed record ListStockMovements(
     Guid BranchId,
@@ -42,7 +43,8 @@ public sealed record ListStockMovements(
     DateTimeOffset? From = null,
     DateTimeOffset? To = null,
     int PageSize = 50,
-    Guid? After = null) : IAppQuery<StockMovementPage>, IBranchRequest
+    Guid? After = null,
+    bool OldestFirst = false) : IAppQuery<StockMovementPage>, IBranchRequest
 {
     static string IAppQuery<StockMovementPage>.Name => "operations.stock.movements";
 }
@@ -83,9 +85,19 @@ internal sealed class ListStockMovementsHandler(DatabaseSession session) : IQuer
         }
         if (query.After is { } after)
         {
-            movements = movements.Where(x => x.Id.CompareTo(after) < 0);
+            // Movements never change, so the token stays the identifier and its time is read here, within this list only.
+            var at = await session.Db<OperationsDbContext>().Set<StockMovementRow>()
+                .Where(x => x.Id == after && x.BranchId == query.BranchId && x.IngredientId == query.IngredientId)
+                .Select(x => (DateTimeOffset?)x.OccurredAt).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+                ?? throw new VietstarException(ErrorCode.InvalidInput);
+            movements = query.OldestFirst
+                ? movements.Where(x => EF.Functions.GreaterThan(ValueTuple.Create(x.OccurredAt, x.Id), ValueTuple.Create(at, after)))
+                : movements.Where(x => EF.Functions.LessThan(ValueTuple.Create(x.OccurredAt, x.Id), ValueTuple.Create(at, after)));
         }
-        var page = await movements.OrderByDescending(x => x.Id).Take(query.PageSize + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var ordered = query.OldestFirst
+            ? movements.OrderBy(x => x.OccurredAt).ThenBy(x => x.Id)
+            : movements.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id);
+        var page = await ordered.Take(query.PageSize + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var more = page.Count > query.PageSize;
         var items = page.Take(query.PageSize).Select(StockViews.Of).ToList();
         return new StockMovementPage(items, more ? items[^1].Id : null);
