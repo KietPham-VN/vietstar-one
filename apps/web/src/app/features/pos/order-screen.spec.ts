@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing'
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { OrderService } from '@vietstar/api-client/operations/orders'
@@ -6,10 +7,11 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { dialogNamed, recorder, refused, renderStaff } from '../../../testing/operations-menu'
 import { byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, type RenderedApp } from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
+import { QueryClient } from '../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
-const CASHIER = [P.branchesRead, P.menuRead, P.shiftsRead, P.ordersRead, P.ordersCreate]
+const CASHIER = [P.branchesRead, P.menuRead, P.shiftsRead, P.ordersRead, P.ordersCreate, P.paymentsCollect]
 
 const modifier = (modifierId: string, name: string, priceVnd: bigint, soldOut = false) => ({ modifierId, name, priceVnd, soldOut })
 
@@ -93,9 +95,13 @@ function box(dialog: HTMLElement, name: RegExp): HTMLInputElement {
   return input
 }
 
-async function counter(line: typeof ORDER | (() => typeof ORDER) = ORDER) {
+async function counter(
+  line: typeof ORDER | (() => typeof ORDER) = ORDER,
+  read: typeof ORDER | (() => typeof ORDER) = ORDER,
+  url = '/pos/Q1',
+) {
   const { sent, answer } = recorder()
-  const app = await renderStaff('/pos/Q1', { global: CASHIER }, (router) => {
+  const app = await renderStaff(url, { global: CASHIER }, (router) => {
     router.service(ShiftService, {
       getCurrentShift: () => ({ shift: { id: 's-1', branchId: 'b-1', participantIds: ['u-1'], version: 1n } }),
     })
@@ -103,7 +109,7 @@ async function counter(line: typeof ORDER | (() => typeof ORDER) = ORDER) {
     router.service(OrderService, {
       createOrder: answer('order', { order: { id: 'o-1', branchId: 'b-1', ticket: 7, version: 1n } }),
       addOrderLine: answer('line', line),
-      getOrder: () => ORDER,
+      getOrder: answer('read', read),
     })
   })
   await findBy(app, () => byText(app.root, 'button', /^Cà phê sữa · M/))
@@ -286,5 +292,26 @@ describe('the add-item sheet', () => {
     expect(sent).toEqual({})
     // An Enter still held on the tile does not open the sheet again.
     expect(press(tile, { key: 'Enter', repeat: true }).defaultPrevented).toBe(true)
+  })
+
+  it('shows no total and takes no payment for an order it could not read again', async () => {
+    const answers = { fail: false }
+    const read = () => (answers.fail ? refused(Code.Internal)() : ORDER)
+    const { app, sent } = await counter(ORDER, read, '/pos/Q1?order=o-1')
+    const total = () => app.root.querySelector('[data-testid="order-total"]')?.textContent.trim()
+    const pay = () => byText(app.root, 'button', /^Thu tiền/) as HTMLButtonElement
+    await findBy(app, () => {
+      expect([total(), pay().disabled]).toEqual(['34.000', false])
+    })
+    answers.fail = true
+    TestBed.inject(QueryClient).invalidate(OrderService)
+    const notice = await findBy(app, () => byText(app.root, 'vs-outdated-notice', /Chưa đọc lại được đơn này/))
+    expect([total(), pay().disabled]).toEqual(['—', true])
+    answers.fail = false
+    await click(app, byText(notice, 'button', 'Thử lại'))
+    await findBy(app, () => {
+      expect([total(), pay().disabled]).toEqual(['34.000', false])
+    })
+    expect([sent['read']?.length, sent['order'], sent['line']]).toEqual([3, undefined, undefined])
   })
 })

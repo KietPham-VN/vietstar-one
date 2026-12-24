@@ -9,6 +9,7 @@ import type { PermissionCode } from '../../core/identity/permissions'
 import { STAFF_ROUTES } from '../../core/routing/staff-routes'
 import { WorkingBranch } from '../../core/operations/working-branch'
 import { CurrentUser } from '../../core/session/current-user'
+import { combineQueries } from '../../shared/ui/query-state'
 
 /** Failures that mean the server was not reached, or did not answer in time: nothing can be known to be saved. */
 const UNREACHABLE = new Set([Code.Unavailable, Code.DeadlineExceeded, Code.Unknown])
@@ -55,6 +56,8 @@ export class PosSession {
     const branch = this.branch()
     return branch ? { method: ShiftService.method.getCurrentShift, input: { branchId: branch.id } } : null
   })
+  /** The branch and its shift, as the counter waits for both. */
+  readonly counter = combineQueries(this.branchesQuery, this.shiftQuery)
   readonly shift = computed(() => this.shiftQuery.data()?.shift)
   /** The signed-in user opened the shift or takes part in it (06.1: only the opener does). */
   readonly inShift = computed(() => {
