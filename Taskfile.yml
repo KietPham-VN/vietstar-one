@@ -227,7 +227,7 @@ tasks:
     desc: Layout rules and approved pictures of the reference gallery in Chromium, no stack needed (docs/design/screen-patterns.md, "Layout checks"); pictures are compared on Linux only
     cmds:
       - bun run --filter @vietstar/web gallery:build
-      - bun run --cwd apps/web playwright install --only-shell chromium
+      - bun run --cwd apps/web visual:browsers
       - bun run --filter @vietstar/web test:visual
 
   test:integration:

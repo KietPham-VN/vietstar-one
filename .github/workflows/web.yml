@@ -57,7 +57,7 @@ jobs:
       # The layout checks (apps/web/e2e/visual) need a browser but no stack: the gallery is static files with synthetic
       # data. The headless shell only, without --with-deps: the runner image, which has Chrome, has its libraries.
       - run: bun run gallery:build
-      - run: bun run playwright install --only-shell chromium
+      - run: bun run visual:browsers
       - name: Layout checks of the reference gallery
         id: layout
         run: bun run test:visual

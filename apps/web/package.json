@@ -23,7 +23,8 @@
     "test:e2e:public": "playwright test -c e2e/playwright.public.config.ts",
     "test:visual": "playwright test -c e2e/playwright.visual.config.ts",
     "measure:navigation": "playwright test -c e2e/playwright.measure.config.ts",
-    "e2e:browsers": "playwright install --with-deps chromium"
+    "e2e:browsers": "playwright install --with-deps chromium",
+    "visual:browsers": "playwright install --only-shell chromium"
   },
   "dependencies": {
     "@angular/cdk": "22.3.3",
