@@ -8,6 +8,8 @@ const port = Number(process.env.E2E_PUBLIC_PORT ?? '4280')
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
+  // They have configurations of their own (playwright.visual.config.ts, playwright.measure.config.ts).
+  testIgnore: ['visual/**', 'measure/**'],
   grep: /@website/,
   outputDir: './test-results',
   timeout: 60_000,

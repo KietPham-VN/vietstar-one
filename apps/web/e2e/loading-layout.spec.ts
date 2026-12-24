@@ -1,14 +1,12 @@
-import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import type { Locator, Page } from '@playwright/test'
-import { LeadSource } from '@vietstar/api-client/catalog'
-import { LeadService, ZaloStatus } from '@vietstar/api-client/catalog/leads'
+import { LeadService } from '@vietstar/api-client/catalog/leads'
 import { BranchService } from '@vietstar/api-client/operations/branches'
-import { InventoryService, StockMovementType } from '@vietstar/api-client/operations/inventory'
+import { InventoryService } from '@vietstar/api-client/operations/inventory'
 import { ReportService } from '@vietstar/api-client/operations/reports'
-import { BaseUnit } from '@vietstar/api-client/operations/values'
 import { capture, checkPending, expectAccessible } from './a11y'
 import { type HeldRpc, holdRpc } from './held-rpc'
 import { expect, test } from './support'
+import { BRANCHES, FIGURES, LEADS, MOVEMENTS, STOCK } from './synthetic-answers'
 
 // While the figures, the leads and the stock load (issue #117): the page keeps its header and filters where they are
 // and waits in the layout the data takes. The answers are synthetic and held until the test releases them; the time a
@@ -17,57 +15,6 @@ import { expect, test } from './support'
 const noPageScroll = () => document.documentElement.scrollWidth <= window.innerWidth
 /** A phone, a tablet, both sides of the breakpoint of the leads and of the report, and a laptop. */
 const WIDTHS = [390, 1024, 1279, 1280, 1363]
-const at = (hour: number) => timestampFromDate(new Date(Date.UTC(2026, 11, 20, hour)))
-
-const BRANCHES = {
-  branches: [{ id: 'b-1', code: 'E2E-A', name: 'Chi nhánh thử nghiệm', timeZone: 'Asia/Ho_Chi_Minh', active: true, version: 1n }],
-}
-const STOCK = ['Cà phê hạt', 'Sữa đặc', 'Đá viên'].map((ingredientName, index) => ({
-  ingredientId: `g-${String(index)}`,
-  ingredientName,
-  baseUnit: BaseUnit.GRAM,
-  quantity: { milli: BigInt(index - 1) * 450_000n },
-  negative: index === 0,
-}))
-const FIGURES = {
-  figures: {
-    branchId: 'b-1',
-    businessDate: '2026-12-20',
-    ordersBooked: 2,
-    bookedValueVnd: 116_000n,
-    grossSalesVnd: 58_000n,
-    cashCollectionsVnd: 87_000n,
-    prepaymentsNotServedVnd: 29_000n,
-    expectedDrawerCashVnd: 587_000n,
-    bookings: [1, 2, 3].map((n) => ({ orderId: `o-${String(n)}`, number: BigInt(n), ticket: n, totalVnd: 58_000n, createdAt: at(n) })),
-    drawerEntries: [{ entryId: 'e-1', type: 'opening', amountVnd: 500_000n, recordedAt: at(0) }],
-    stockBalances: STOCK,
-  },
-}
-const LEADS = {
-  leads: [1, 2, 3].map((n) => ({
-    id: `l-${String(n)}`,
-    name: `Khách thử ${String(n)}`,
-    phone: '0900000000',
-    // A short note: a longer one makes its row taller, which no placeholder can know.
-    note: 'Máy pha hai group',
-    source: LeadSource.HOME_PAGE,
-    zalo: ZaloStatus.UNCHECKED,
-    createdAt: at(n),
-    expiresAt: at(n),
-    version: 1n,
-  })),
-}
-const MOVEMENTS = {
-  movements: [1, 2].map((n) => ({
-    id: `m-${String(n)}`,
-    ingredientId: 'g-0',
-    type: StockMovementType.RECEIPT,
-    quantity: { milli: 5_000n },
-    balanceAfter: { milli: 5_000n },
-    occurredAt: at(n),
-  })),
-}
 
 interface Screen {
   name: string

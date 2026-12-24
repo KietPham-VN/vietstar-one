@@ -21,6 +21,8 @@
     "smoke:ssr": "node scripts/ssr-smoke.ts",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",
     "test:e2e:public": "playwright test -c e2e/playwright.public.config.ts",
+    "test:visual": "playwright test -c e2e/playwright.visual.config.ts",
+    "measure:navigation": "playwright test -c e2e/playwright.measure.config.ts",
     "e2e:browsers": "playwright install --with-deps chromium"
   },
   "dependencies": {

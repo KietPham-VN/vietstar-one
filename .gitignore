@@ -63,3 +63,6 @@ graphify-out/
 .vs/
 TestResults/
 /target/
+
+# Pictures of the gallery taken on a system other than CI's (apps/web/e2e/visual).
+apps/web/e2e/visual/local-baselines/

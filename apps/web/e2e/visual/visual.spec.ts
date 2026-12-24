@@ -1,0 +1,164 @@
+import { expect, type Locator, type Page } from '@playwright/test'
+import { expectPicture, open, test, type Tolerance } from './gallery'
+import { expectSoundLayout, expectStill, expectVisibleFocus } from './layout'
+
+// The approved examples of the reference gallery at the widths the application is reviewed at. The layout rules are the
+// main check, on every example; a picture is taken only of the few regions whose look the rules cannot describe.
+// What happens while real screens load or change pages is checked on the candidate stack: loading-layout.spec.ts (#117),
+// route-feedback.spec.ts (#116). A refetch that keeps its context (#118) belongs beside them.
+
+const WIDTHS = [390, 1024, 1363]
+/** Both sides of the width where the leads change from cards to a table. */
+const LEADS_WIDTHS = [390, 1024, 1279, 1280, 1363]
+/** DESIGN.md "Point of sale": the smallest touch target. */
+const TOUCH = 44
+
+interface Example {
+  readonly name: string
+  readonly path: string
+  readonly widths?: readonly number[]
+  /** Brings the example into the state to look at. */
+  readonly prepare?: (page: Page) => Promise<void>
+  /** The part whose layout is checked: the page without the parts behind a dialog. */
+  readonly region?: (page: Page) => Locator
+  readonly minimumTarget?: number
+  readonly picture?: Tolerance & { readonly widths: readonly number[]; readonly region?: (page: Page) => Locator }
+}
+
+const TEXT_EDGES = 'text on flat colours: room for the edges of a few letters, not for a control that moves'
+
+const EXAMPLES: readonly Example[] = [
+  { name: 'foundations', path: '/foundations' },
+  {
+    name: 'pos-controls',
+    path: '/foundations',
+    region: (page) => page.getByTestId('controls-pos'),
+    minimumTarget: TOUCH,
+    picture: { widths: [390, 1363], maxDiffPixels: 20, why: TEXT_EDGES },
+  },
+  { name: 'staff-list', path: '/staff-list' },
+  {
+    name: 'no-match',
+    path: '/staff-list?q=khong-co',
+    prepare: async (page) => {
+      await expect(page.getByText('Không có sản phẩm phù hợp với bộ lọc')).toBeVisible()
+    },
+    picture: { widths: [390, 1363], region: (page) => page.locator('vs-panel'), maxDiffPixels: 20, why: TEXT_EDGES },
+  },
+  {
+    name: 'form-errors-and-focus',
+    path: '/staff-form',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Tạo sản phẩm' }).click()
+      await expect(page.getByRole('alert')).toHaveCount(2)
+      // With the keyboard, from the field before: a focus ring for the mouse alone would not count.
+      await page.getByLabel('Nhóm sản phẩm').focus()
+      await expectVisibleFocus(page.getByLabel(/^Giá tham khảo/), () => page.keyboard.press('Tab'))
+    },
+    picture: { widths: WIDTHS, region: (page) => page.locator('vs-panel'), maxDiffPixels: 30, why: TEXT_EDGES },
+  },
+  { name: 'staff-detail', path: '/staff-detail/p-01' },
+  {
+    name: 'confirm-dialog',
+    path: '/staff-detail/p-01',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Lưu trữ' }).click()
+      await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Hủy' })).toBeFocused()
+    },
+    region: (page) => page.getByRole('alertdialog'),
+    picture: { widths: [390, 1363], maxDiffPixels: 20, why: TEXT_EDGES },
+  },
+  { name: 'report', path: '/report' },
+  {
+    name: 'leads',
+    path: '/leads',
+    widths: LEADS_WIDTHS,
+    prepare: async (page) => {
+      const table = (page.viewportSize()?.width ?? 0) >= 1280
+      await expect(page.getByRole('table', { name: 'Khách để lại số' })).toHaveCount(table ? 1 : 0)
+      await expect(page.getByRole('list', { name: 'Khách để lại số' })).toHaveCount(table ? 0 : 1)
+    },
+    picture: { widths: WIDTHS, region: (page) => page.locator('vs-query-state'), maxDiffPixels: 30, why: TEXT_EDGES },
+  },
+  { name: 'states', path: '/states' },
+  {
+    name: 'pos-sheet',
+    path: '/pos-sheet',
+    prepare: async (page) => {
+      await page.getByTestId('tile-i-1').click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+    },
+    region: (page) => page.getByRole('dialog'),
+    minimumTarget: TOUCH,
+    picture: { widths: [390, 1024], maxDiffPixels: 30, why: TEXT_EDGES },
+  },
+  { name: 'public-card', path: '/public-card' },
+]
+
+for (const { name, path, widths = WIDTHS, prepare, region, minimumTarget, picture } of EXAMPLES) {
+  for (const width of widths) {
+    test(`${name} at ${String(width)} px`, async ({ page }) => {
+      await open(page, path, width)
+      await prepare?.(page)
+      const part = region?.(page) ?? page.locator('body')
+      await expect(part).toBeVisible()
+      await expectSoundLayout(part, `${name} at ${String(width)} px`, minimumTarget)
+      if (picture?.widths.includes(width)) await expectPicture(picture.region?.(page) ?? part, `${name}-${String(width)}`, picture)
+    })
+  }
+}
+
+for (const width of WIDTHS) {
+  test(`the title and the filters of a list stay while its rows change at ${String(width)} px`, async ({ page }) => {
+    await open(page, '/staff-list', width)
+    const fixed = {
+      title: page.getByRole('heading', { level: 1 }),
+      action: page.getByRole('link', { name: 'Thêm sản phẩm' }),
+      search: page.getByLabel('Tìm sản phẩm'),
+      status: page.getByLabel('Trạng thái hiển thị'),
+    }
+    await expectStill(page, fixed, 'the next page', async () => {
+      await page.getByRole('button', { name: 'Sau', exact: true }).click()
+      await expect(page.getByText('5 sản phẩm trên trang này', { exact: true })).toBeVisible()
+    })
+    await expectStill(page, fixed, 'a filter that matches nothing', async () => {
+      await page.getByLabel('Tìm sản phẩm').fill('khong-co')
+      await page.keyboard.press('Enter')
+      await expect(page.getByText('Không có sản phẩm phù hợp với bộ lọc')).toBeVisible()
+    })
+    await expectStill(page, fixed, 'without the filter', async () => {
+      await page.getByRole('button', { name: 'Xóa bộ lọc' }).last().click()
+      await expect(page.getByText('25 sản phẩm trên trang này', { exact: true })).toBeVisible()
+    })
+  })
+
+  test(`a dialog opens and closes without moving the page behind it at ${String(width)} px`, async ({ page }) => {
+    await open(page, '/staff-detail/p-01', width)
+    const opener = page.locator('vs-page-header button')
+    const fixed = { title: page.locator('h1'), opener, panel: page.locator('vs-panel') }
+    await expectStill(page, fixed, 'the open dialog', async () => {
+      await opener.click()
+      await expect(page.getByRole('alertdialog')).toBeVisible()
+    })
+    await expectStill(page, fixed, 'the closed dialog', async () => {
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    })
+    await expect(opener, 'the focus is back where it was').toBeFocused()
+  })
+
+  test(`the POS sheet stays in place once the item has its price at ${String(width)} px`, async ({ page }) => {
+    await open(page, '/pos-sheet', width)
+    await page.getByTestId('tile-i-1').click()
+    const sheet = page.getByRole('dialog')
+    // The price takes its line when the size is chosen, and the reason the item cannot be added yet leaves.
+    await sheet.getByRole('button', { name: /^L / }).click()
+    await sheet.getByText('Ít đường', { exact: true }).click()
+    await expect(sheet.getByTestId('line-preview')).toBeVisible()
+    await expect(sheet.locator('#add-item-reason')).toHaveCount(0)
+    const more = sheet.getByRole('button', { name: 'Thêm một' })
+    const fixed = { sheet, title: sheet.getByRole('heading').first(), more, cancel: sheet.getByRole('button', { name: 'Hủy' }) }
+    await expectStill(page, fixed, 'two of them', () => more.click())
+    await expectStill(page, fixed, 'a topping', () => sheet.getByText('Kem phô mai').click())
+  })
+}
