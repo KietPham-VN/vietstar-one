@@ -13,6 +13,12 @@
 @import './storefront.css';
 @import './pos.css';
 
+@keyframes vs-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes vs-pulse {
   50% {
     opacity: 0.5;
@@ -131,7 +137,7 @@
    takes longer than a moment, so a fast one does not flash them. */
 .vs-loading-frame .vs-skeleton {
   animation:
-    vs-fade-in var(--motion-duration-state) var(--motion-ease-state) 300ms backwards,
+    vs-appear var(--motion-duration-state) var(--motion-ease-state) 300ms backwards,
     vs-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 400ms infinite;
 }
 @utility vs-spinner {
