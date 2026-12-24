@@ -46,7 +46,7 @@ not leave the machine, and the DEMO must not depend on what watches it.
 ## Consequences
 
 - About 0.6 GB more memory in Docker's virtual machine (measured, limits 2.3 GB). With little memory left, start it
-  only after stopping the candidate stacks; see [the runbook](../infrastructure/monitoring.md#memory).
+  only after stopping the candidate stacks; see [what it costs](../infrastructure/monitoring.md#what-it-costs).
 - Metrics are kept 30 days, logs 14 and traces 3. They are not backed up: they explain the recent past only.
 - The DEMO sends no metrics until the owner sets `otlp_endpoint` and deploys. Probes, logs, container and host
   metrics and the backup alerts work without that.

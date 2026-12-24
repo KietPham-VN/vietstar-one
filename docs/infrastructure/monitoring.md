@@ -40,7 +40,7 @@ credentials are in `monitoring` next to the DEMO state directory (`VIETSTAR_MONI
    task monitoring:configure -- -Name heartbeat-url
    ```
 
-4. **Start it and prove the channels.** Grafana is at <http://localhost:3300>, user `admin`.
+4. **Start it and prove the channels.** Check first that [enough memory is free](#what-it-costs). Grafana is at <http://localhost:3300>, user `admin`.
 
    ```sh
    task monitoring:up
@@ -68,12 +68,6 @@ What works before which step:
 A changed setting takes effect with the next `task monitoring:up`; an empty value removes it
 ([how](#changing-the-configuration-or-a-credential)). To watch a candidate, add `-- -Watch vietstar-candidate` to every
 command (Grafana is then on port 3301) and start the candidate with `pwsh infra/scripts/candidate.ps1 up -Telemetry`.
-
-### Memory
-
-The stack uses about 0.6 GB of Docker's memory. Docker Desktop shares its memory among all stacks, and when it runs out
-every container slows down, the DEMO included. Before starting, `docker stats` should show at least 1.5 GB unused; stop
-candidate stacks first (`task candidate:stop`) or give Docker Desktop more memory.
 
 ## Changing the configuration or a credential
 
@@ -422,6 +416,52 @@ next one catches up. An outage itself does not fail the run. No address is ever 
 
 GitHub may start scheduled runs late and disables them after 60 days without activity in the repository, so the heartbeat
 remains the faster signal. Run it by hand from the Actions tab.
+
+## What it costs
+
+Measured on 2026-12-24 on a GitHub runner (4 processors, 16 GB) beside a candidate stack, in phases of 45 seconds, with
+`scripts/ci/monitoring-measure.ts`. The load was a steady 39 requests a second, far more than a shop's website gets.
+
+| Part | Start-up, MiB | Idle, MiB | Under load, MiB | Processor under load | Limit, MiB |
+|---|---|---|---|---|---|
+| Grafana | 244 | 244 | 244 | 0.9 % | 640 |
+| Alloy | 91 | 111 | 118 | 5.2 % | 384 |
+| Loki | 63 | 80 | 81 | 0.7 % | 384 |
+| Tempo | 23 | 48 | 64 | 0.8 % | 384 |
+| Prometheus | 39 | 39 | 40 | 0.2 % | 384 |
+| Alertmanager | 13 | 14 | 15 | 0 % | 96 |
+| Socket proxy | 4 | 4 | 4 | 0.4 % | 32 |
+| **Together** | **476** | **540** | **565** | **8 % of one processor** | 2304 |
+
+| The same load | Requests | Failed | p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| without monitoring (two runs) | 1764, 1768 | 0 | 1.8, 1.5 ms | 3.7, 3.1 ms | 4.7, 4.3 ms |
+| with monitoring (two runs) | 1764, 1766 | 0 | 1.7, 1.7 ms | 3.5, 3.6 ms | 4.6, 4.8 ms |
+| with its collector stopped | 1763 | 0 | 1.7 ms | 3.9 ms | 5.2 ms |
+
+The differences are as large as those between two equal runs, so no slowdown was measurable. These are short runs on a
+machine that is not the owner's: memory grows with the days of data kept, which 45 seconds do not show.
+
+**Disk.** Measured: a quiet stack takes in 68 MB of log text, 51 MB of traces and 2 million samples a day; every request
+adds about 1.1 KB of log text and 1 KB of traces. Estimated from that, for a day with 20,000 requests, before
+compression: 90 MB of logs and 71 MB of traces a day, so at most 1.3 GB of logs (14 days), 0.2 GB of traces (3 days)
+and, at 1 to 2 bytes a sample, 0.1 GB of metrics (30 days). Prometheus also stops at 4 GB. Loki and Tempo have no limit
+in bytes, only in days: a flood of requests fills the disk faster, which [DiskAlmostFull](#diskalmostfull) reports.
+
+**How much memory to have free.** Judgement, not measurement:
+
+| Machine | Advice |
+|---|---|
+| the owner's laptop, 16 GB, of which Docker has 7.9 GB | Start it only with 1.5 GB unused in `docker stats` and no candidate stack or image build running (`task candidate:stop`). On 2026-12-24 a candidate, a second image build and tests in another worktree together left Windows with 0.2 to 0.8 GB, and health checks of the DEMO failed for some minutes, without any monitoring running |
+| a VPS for the application and this stack | 2 processors, 8 GB of memory, 40 GB of disk beyond the backups. With 4 GB, run the monitoring elsewhere or leave out Loki and Tempo |
+
+**A longer test**, before relying on it on another machine: start a candidate without telemetry and run the script with
+phases of an hour (about 8 hours in all). Stop it when Docker's available memory falls under 1 GB. The numbers to
+compare are memory at the end of a phase, the volumes' size and the latency.
+
+```sh
+VIETSTAR_MONITORING_STATE_DIR=<new directory> PHASE_SECONDS=3600 bun scripts/ci/monitoring-measure.ts
+```
 
 ## Limits
 
