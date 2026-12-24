@@ -68,9 +68,9 @@ Deleted files are classified by their old path.
 | test-services | `infra/config/garage/**`, `infra/config/images.json` | architecture, infrastructure, monitoring-images, monitoring-live, images, image-scan, web-e2e |
 | identity-realm | `infra/keycloak/**` | architecture, dotnet, infrastructure, images, image-scan, web-e2e |
 | demo-deployment | `infra/scripts/demo.ps1`, `infra/scripts/demo/**`, `infra/terraform/environments/demo/**`, the rehearsal and its probes in `infra/scripts/tests/` | architecture, infrastructure, windows-scripts, images, image-scan, blue-green, sonar |
+| monitoring | `infra/config/monitoring/**`, `infra/terraform/environments/monitoring/**`, `monitoring.ps1` with its libraries and test | architecture, infrastructure, windows-scripts, images, image-scan, monitoring-live, sonar |
 | candidate | `infra/scripts/candidate.ps1`, `infra/scripts/candidate/**`, `infra/scripts/garage.ps1`, `infra/scripts/lib/**`, `infra/terraform/environments/candidate/**`, `infra/terraform/modules/**`, the candidate Caddyfile | architecture, infrastructure, windows-scripts, images, image-scan, web-e2e, blue-green, sonar |
 | operator-scripts | other `infra/scripts/**` and `infra/terraform/**`, `infra/config/secrets.json` | architecture, infrastructure, windows-scripts, sonar |
-| monitoring | `infra/config/monitoring/**`, `infra/terraform/environments/monitoring/**`, `monitoring.ps1` with its libraries and test | architecture, infrastructure, windows-scripts, images, image-scan, monitoring-live, sonar |
 | infrastructure | other `infra/**` (Caddy) | architecture, infrastructure |
 | container | `.dockerignore` (deny-all fallback) | architecture |
 | architecture | `scripts/fitness/**` | architecture, codeql, sonar |
