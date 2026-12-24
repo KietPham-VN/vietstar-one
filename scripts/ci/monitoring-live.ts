@@ -152,8 +152,9 @@ async function configuration() {
   await check('up applies only that change, removes the old files, and converges', async () => {
     const [before, files] = [await containers(), mountedFiles()]
     await monitoring(['up'])
+    const states = await docker(['ps', '-a', '--filter', `label=io.vietstar-one.instance=${PREFIX}`, '--format', '{{.Names}}: {{.Status}}'])
     const replaced = (await containers()).split('\n').filter((line) => line && !before.includes(line)).map((line) => line.split(' ')[1])
-    expectThat(replaced.join() === `${PREFIX}-alertmanager`, `replaced: ${replaced.join(', ')}`)
+    expectThat(replaced.join() === `${PREFIX}-alertmanager`, `replaced: ${replaced.join(', ')}\n${states}\n${(await printed(`${PREFIX}-alertmanager`)).slice(-1500)}`)
     const again = mountedFiles()
     expectThat(again !== files && again.split('\n').length === files.split('\n').length + 1, 'the superseded files are still there')
     expectThat((await monitoring(['plan'])).includes('No changes.'), 'a plan after up shows changes')

@@ -199,8 +199,10 @@ function Get-Channels {
 
 function Invoke-Up {
     Invoke-Terraform -Apply
-    # Every part answers the collector and the collector's writes arrive.
-    Wait-Until { @(Get-Query 'up{job="monitoring"} == 1' | Where-Object { $_ }).Count -eq 5 } 'The monitoring stack' 180
+    # Every part answers the collector and the collector's writes arrive. Only an answer from after the change counts:
+    # Prometheus still returns that of a replaced container for minutes.
+    $applied = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    Wait-Until { @(Get-Query "up{job=`"monitoring`"} == 1 and timestamp(up{job=`"monitoring`"}) > $applied" | Where-Object { $_ }).Count -eq 5 } 'The monitoring stack' 180
     $settings = Read-Json (Join-Path $stateDir 'variables.tfvars.json')
     Write-Host "Watching $Watch. Grafana: http://localhost:$($settings.grafana_port) (user admin; task monitoring:password)."
     $channels = Get-Channels
