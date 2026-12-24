@@ -30,14 +30,14 @@ let nextId = 0
         class="flex max-h-[calc(100svh-2rem)] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-overlay"
         [class]="width()"
       >
-        <div class="border-b border-border px-5 py-4">
+        <div class="border-b border-border px-dialog py-4">
           <h2 [id]="titleId" class="text-headline-sm text-foreground">{{ title() }}</h2>
           @if (description()) {
             <p class="mt-1 text-body-sm text-muted">{{ description() }}</p>
           }
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4"><ng-content /></div>
-        <div class="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3 empty:hidden">
+        <div class="min-h-0 flex-1 overflow-y-auto px-dialog py-4"><ng-content /></div>
+        <div class="flex flex-wrap justify-end gap-actions border-t border-border px-dialog py-bar empty:hidden">
           <ng-content select="[vsDialogActions]" />
         </div>
       </div>

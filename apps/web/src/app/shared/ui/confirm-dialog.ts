@@ -32,7 +32,7 @@ let nextId = 0
   template: `
     <ng-template #panel>
       <div class="w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-border bg-surface shadow-overlay">
-        <div class="space-y-2 px-5 pt-5 pb-4">
+        <div class="space-y-2 px-dialog pt-dialog pb-4">
           <h2 [id]="titleId" class="text-headline-sm text-foreground">{{ title() }}</h2>
           <p [id]="descriptionId" class="text-body-md text-muted">{{ description() }}</p>
           <ng-content />
@@ -40,7 +40,7 @@ let nextId = 0
             <vs-error-alert class="mt-3" [error]="error()" [overrides]="overrides()" />
           }
         </div>
-        <div class="flex justify-end gap-2 border-t border-border px-5 py-3">
+        <div class="flex justify-end gap-actions border-t border-border px-dialog py-bar">
           <button nz-button nzSize="small" type="button" (click)="dismiss()">Hủy</button>
           <button
             nz-button
