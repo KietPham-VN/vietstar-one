@@ -18,31 +18,27 @@ import { PosSession } from './pos-session'
   imports: [RouterLink, QueryState, EmptyState, OpenShift, OrderScreen],
   host: { class: 'flex min-h-0 flex-1 flex-col' },
   template: `
-    <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="session.branchesQuery">
+    <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="session.counter">
       <ng-template>
         @if (session.branch(); as current) {
-          <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="session.shiftQuery">
-            <ng-template>
-              @if (!session.shift()) {
-                @if (canOpen()) {
-                  <vs-open-shift [branch]="current" />
-                } @else {
-                  <div class="mx-auto max-w-lg p-8">
-                    <vs-empty-state title="Chi nhánh chưa mở ca" description="Người có quyền mở ca cần mở ca trước khi bán hàng." />
-                  </div>
-                }
-              } @else if (!session.inShift()) {
-                <div class="mx-auto max-w-lg p-8">
-                  <vs-empty-state
-                    title="Bạn không tham gia ca đang mở"
-                    description="Trong giai đoạn này, chỉ người mở ca bán hàng và thu tiền trong ca đó."
-                  />
-                </div>
-              } @else {
-                <vs-order-screen [branch]="current" [orderId]="order()" />
-              }
-            </ng-template>
-          </vs-query-state>
+          @if (!session.shift()) {
+            @if (canOpen()) {
+              <vs-open-shift [branch]="current" />
+            } @else {
+              <div class="mx-auto max-w-lg p-8">
+                <vs-empty-state title="Chi nhánh chưa mở ca" description="Người có quyền mở ca cần mở ca trước khi bán hàng." />
+              </div>
+            }
+          } @else if (!session.inShift()) {
+            <div class="mx-auto max-w-lg p-8">
+              <vs-empty-state
+                title="Bạn không tham gia ca đang mở"
+                description="Trong giai đoạn này, chỉ người mở ca bán hàng và thu tiền trong ca đó."
+              />
+            </div>
+          } @else {
+            <vs-order-screen [branch]="current" [orderId]="order()" />
+          }
         } @else {
           <div class="mx-auto max-w-lg space-y-4 p-8">
             <vs-empty-state

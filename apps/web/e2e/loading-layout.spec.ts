@@ -126,7 +126,7 @@ for (const screen of SCREENS) {
         expect(await loaders()).toEqual([])
       }
       await capture(page, `loading-${screen.name}-${String(width)}-loaded`)
-      if (width >= 1024) await expectAccessible(page, `${screen.name} loaded`)
+      await expectAccessible(page, `${screen.name} loaded`)
     }
   })
 

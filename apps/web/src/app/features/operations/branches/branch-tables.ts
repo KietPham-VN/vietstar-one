@@ -10,7 +10,8 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { connectCode } from '../../../core/errors'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
 import { P } from '../../../core/identity/permissions'
-import { injectCursorPages, injectMutation } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/cursor-pages'
+import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
@@ -212,8 +213,8 @@ export class BranchTables {
   protected readonly rows = computed(() => this.pages.page()?.tables ?? [])
   /**
    * True from a conflict until the tables have loaded again: the rows shown hold the versions the conflict refused,
-   * so their changes stay closed until the reloaded rows replace them. Only a new first page clears it (a reload starts
-   * again from page one); moving between pages already loaded shows the same refused rows.
+   * so their changes stay closed until the reloaded rows replace them. Only a new first page clears it (a reload
+   * replaces every page at once); moving between pages already loaded shows the same refused rows.
    */
   /** The first page as an object: a computed, so loading a further page (a new array, the same first page) is no change. */
   private readonly firstPage = computed(() => this.pages.pages()[0])

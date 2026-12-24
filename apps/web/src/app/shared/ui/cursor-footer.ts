@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular'
 import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { errorMessage } from '../../core/errors'
-import type { Pager } from '../../core/query/query'
+import type { Pager } from '../../core/query/cursor-pages'
 
 /** Page sizes of every staff list. */
 export const PAGE_SIZES = [10, 25, 50] as const
@@ -82,7 +82,12 @@ export class CursorFooter {
 
   protected readonly sizeId = `vs-page-size-${Math.random().toString(36).slice(2, 8)}`
   protected readonly nextErrorMessage = computed(() => errorMessage(this.pages().nextError()))
-  protected readonly visible = computed(
-    () => this.pages().hasPrevious() || this.pages().hasNext() || (this.sizable() && this.rowCount() > 0),
-  )
+  /** While the rows of new criteria load the footer stays as it was, with the focus of the page size just chosen. */
+  protected readonly visible = linkedSignal<{ pending: boolean; needed: boolean }, boolean>({
+    source: () => ({
+      pending: this.pages().isPending(),
+      needed: this.pages().hasPrevious() || this.pages().hasNext() || (this.sizable() && this.rowCount() > 0),
+    }),
+    computation: ({ pending, needed }, previous) => (pending ? (previous?.value ?? false) : needed),
+  })
 }

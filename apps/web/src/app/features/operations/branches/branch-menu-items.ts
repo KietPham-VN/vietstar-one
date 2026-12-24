@@ -3,7 +3,7 @@ import { type BranchMenuListing, type BranchMenuListingSize, MenuService } from 
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { formatVnd } from '../../../core/operations/values'
-import { injectCursorPages } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/cursor-pages'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
@@ -29,7 +29,7 @@ export function priceTarget(branchId: string, item: string, size: BranchMenuList
  * The items a branch sells (ListBranchMenuItems) by name, a page of whole items at a time. Each item is a header row
  * with what applies to all its sizes, the sold-out mark (SetBranchItemSoldOut) and unlisting (UnlistBranchMenuItem),
  * then a row per size with its default price, the price in force and the branch's own price (SetBranchVariantPrice).
- * Every command invalidates the menu, which reloads the list from its first page.
+ * Every command invalidates the menu, which reloads the list up to the page shown.
  */
 @Component({
   selector: 'vs-branch-menu-items',

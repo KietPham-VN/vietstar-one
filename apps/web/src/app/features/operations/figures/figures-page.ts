@@ -8,8 +8,8 @@ import { workingBranch } from '../../../core/operations/working-branch'
 import { injectQuery } from '../../../core/query/query'
 import { DayPicker } from '../../../shared/ui/day-picker'
 import { PageHeader } from '../../../shared/ui/page-header'
-import { QueryState } from '../../../shared/ui/query-state'
-import { BranchChoicePanel, combineQueries, injectBranches } from '../shared/operations-data'
+import { combineQueries, QueryState } from '../../../shared/ui/query-state'
+import { BranchChoicePanel, injectBranches } from '../shared/operations-data'
 import { FigureReport } from './figure-report'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/

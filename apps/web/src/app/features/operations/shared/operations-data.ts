@@ -133,7 +133,7 @@ function injectRecipeMap(
   const client = createClient(RecipeService, injector.get(API_TRANSPORT))
   const queries = injector.get(QueryClient)
   return resource({
-    params: () => ({ ids: ids(), revision: queries.revision(RecipeService), generation: queries.generation() }),
+    params: () => ({ ids: ids(), revision: queries.revision(RecipeService), scope: queries.scope() }),
     loader: async ({ params, abortSignal }): Promise<RecipeMap> => {
       const entries = await Promise.all(
         params.ids.map(async (id): Promise<[string, Recipe | null]> => [
@@ -168,18 +168,6 @@ export function injectModifierRecipes(modifierIds: Signal<readonly string[]>, in
     const history = await client.getRecipeHistory({ subject: { subject: { case: 'modifierId', value } } }, { signal })
     return history.effective ?? null
   })
-}
-
-/** Several queries as one loading and error state: pending or failed while any one is. Loading again asks only for those. */
-export function combineQueries(...queries: readonly QueryLike[]): QueryLike {
-  return {
-    isPending: computed(() => queries.some((query) => query.isPending())),
-    isError: computed(() => queries.some((query) => query.isError())),
-    error: computed(() => queries.find((query) => query.isError())?.error()),
-    refetch: () => {
-      for (const query of queries) if (query.isPending() || query.isError()) query.refetch()
-    },
-  }
 }
 
 /** A resource as the loading and error states read a query (`vs-query-state`). */

@@ -31,7 +31,11 @@ const header = (app: RenderedApp, name: string) => {
   if (!cell) throw new Error(`no header ${name}`)
   return cell
 }
-const press = (app: RenderedApp, name: string) => click(app, byText(app.root, 'th button', name))
+const press = (app: RenderedApp, name: string) => {
+  const button = byText(app.root, 'th button', name)
+  button.focus()
+  return click(app, button)
+}
 
 describe('list order', () => {
   it('sorts users on the server from the first page, with the filters kept', async () => {
@@ -52,7 +56,7 @@ describe('list order', () => {
       expect(header(app, 'Người dùng').getAttribute('aria-sort')).toBe('ascending')
       expect(hasText(app.root, 'Trang 1')).toBe(true)
     })
-    // The table was rendered anew: the header pressed has the focus again.
+    // The headers stay while the rows load: the one pressed keeps the focus.
     expect(document.activeElement).toBe(byText(app.root, 'th button', 'Người dùng'))
     await press(app, 'Người dùng')
     await findBy(app, () => {

@@ -195,7 +195,7 @@ export class RecipeBranchPanel {
   protected readonly confirming = signal<Withdrawal | undefined>(undefined)
   /** The read of the branch recipe a refused withdrawal (changed meanwhile) waits for before it can be confirmed again. */
   private readonly staleRead = signal<unknown>(undefined)
-  /** Waiting for that read: until it succeeds (a failed one clears the data, and leaves the refusal shown) nothing is sent. */
+  /** Waiting for that read: until it succeeds (a failed one keeps the old data, and leaves the refusal shown) nothing is sent. */
   private readonly awaitingReread = computed(() => {
     if (this.staleRead() === undefined) return false
     const data = this.branchRecipe.data()
@@ -215,7 +215,7 @@ export class RecipeBranchPanel {
       const branch = this.choice().branch
       untracked(() => {
         const confirmed = this.confirming()
-        // Not before a read has answered: a failed one has no data, which is no reason to drop the refusal shown.
+        // Not before a read has answered: no data yet is no reason to drop the refusal shown.
         if (!confirmed || this.withdrawing.isPending() || this.branchRecipe.data() === undefined) return
         if (own?.id !== confirmed.ownId || branch?.id !== confirmed.branchId) this.closeConfirm()
       })

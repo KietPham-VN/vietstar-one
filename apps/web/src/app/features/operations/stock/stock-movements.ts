@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core'
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { FormsModule } from '@angular/forms'
 import { InventoryService, type StockBalance, type StockMovement, StockMovementType } from '@vietstar/api-client/operations/inventory'
@@ -8,7 +8,8 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { enteredUnitLabel, formatMilli, formatQuantity, formatUnitCost, baseUnitLabel } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
-import { injectCursorPages, injectQuery } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/cursor-pages'
+import { injectQuery } from '../../../core/query/query'
 import { injectUrlState } from '../../../core/routing/url-state'
 import { CurrentUser } from '../../../core/session/current-user'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
@@ -221,7 +222,10 @@ export class StockMovements {
   protected readonly filtered = computed(() => !!(this.type().code || this.fromDay() || this.toDay()))
   protected readonly canReadOrders = computed(() => this.currentUser.canAt(P.ordersRead, this.branchId()))
   /** The consumption whose order is shown. */
-  protected readonly source = signal<StockMovement | undefined>(undefined)
+  protected readonly source = linkedSignal<string, StockMovement | undefined>({
+    source: () => this.branchId(),
+    computation: () => undefined,
+  })
 
   protected readonly pages = injectCursorPages(() => {
     if (this.problem() || !this.ingredientId()) return null
@@ -246,6 +250,9 @@ export class StockMovements {
   protected readonly listed: QueryLike = {
     isPending: computed(() => !this.ingredientId() || this.pages.isPending()),
     isError: this.pages.isError,
+    isFetching: this.pages.isFetching,
+    isOutdated: this.pages.isOutdated,
+    keepsFrame: true,
     error: this.pages.error,
     refetch: () => {
       if (this.ingredientId()) this.pages.refetch()

@@ -138,12 +138,14 @@ something to show them.
 
 ## Data states
 
-`vs-query-state` shows the first load, the failure and the refusal of a load. The rest is the screen's.
+`vs-query-state` shows the first load, a refresh, outdated data, the failure and the refusal of a load. The rest is the
+screen's.
 
 | State | When | Show | Vietnamese example | Do not |
 | --- | --- | --- | --- | --- |
-| First load | no data yet | the skeleton with the table's number of columns (`[skeleton]`), inside the panel, so the frame stays | "Đang tải…" for screen readers | a spinner over an empty page |
-| Refresh | data on screen, a new answer on its way for the same question | the data stays; the refresh button is busy; `aria-busy` on the region | "Làm mới" | the skeleton again |
+| First load | no data yet | the page's own headings and controls at once, with placeholders of the content's shape (`[loading]`), or the skeleton with the table's number of columns (`[skeleton]`) | "Đang tải…" for screen readers | a spinner over an empty page |
+| Refresh | data on screen, a new answer on its way for the same question | the data stays; `vs-query-state` says so at its edge after 300 ms | "Đang cập nhật…" | the skeleton again |
+| Outdated | that answer did not come | the data stays under a notice with a retry; `[currentOnly]` shows the error instead where old data would decide about money, orders or stock | "Chưa cập nhật được. Dữ liệu đang hiện là của lần tải trước và có thể đã cũ." · "Thử lại" | old data without a word |
 | Submitting | a command was sent | the button is busy (`[nzLoading]`) and keeps its verb; a second submit is refused | "Tạo sản phẩm" | a changed label, an early success message |
 | Empty | no record exists, no filter set | `vs-empty-state`, with the first step if the user may take it | "Chưa có sản phẩm nào" · "Thêm sản phẩm đầu tiên để bắt đầu." | the no-match text |
 | No match | records may exist, the filters exclude all | `vs-empty-state` with a reset; the filter bar stays | "Không có sản phẩm phù hợp với bộ lọc" · "Xóa bộ lọc" | "Chưa có…", which is untrue here |
@@ -152,8 +154,9 @@ something to show them.
 | Denied | the server or the guard refused | `vs-permission-denied-state` with the permission in words; hide the actions the user may not take | "Không có quyền truy cập" · "Quyền cần có: Xem sản phẩm." | "Thử lại", a permission code |
 | Session expired | `UNAUTHENTICATED` | nothing in the screen: the session code goes to the sign-in page, which shows `vs-session-expired-banner` | "Phiên làm việc đã hết hạn" | a dialog of your own |
 
-A changed filter, order or page is a new question: today the list shows the skeleton again. Issue #118 decides what
-stays on the screen then, and #117 the shape of the skeletons; both change the shared parts, not your screen.
+A changed filter, order, branch or date is a new question: the old answer goes at once. A cursor list
+(`injectCursorPages`) keeps its headers, toolbar and footer around placeholder rows; other content gives way to its
+placeholder. Data read in another session or with other permissions is never shown.
 
 ## Checklist for a new screen
 
@@ -271,7 +274,7 @@ Reference `/report`. Shared: `vs-panel`, `vs-query-state`, `day-range.ts`. Token
 
 | Screen | Differs |
 | --- | --- |
-| `operations/figures/figures-page.ts` | the reference; its skeleton is a table of 4 columns before a page of several panels; at 390 px its tables scroll but cannot be reached with the keyboard (axe `scrollable-region-focusable`) |
+| `operations/figures/figures-page.ts` | the reference; it waits in its own layout (`figure-report.ts`) |
 | `shell/dashboard-page.ts` | no figures by design (DESIGN.md "Content and data"): links and system status; its refresh icon turns while the data stays |
 
 ### Dialogs

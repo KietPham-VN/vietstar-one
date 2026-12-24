@@ -124,11 +124,13 @@ export class IngredientFormDialog {
     const ingredient = this.ingredient()
     return this.open() && ingredient ? { method: InventoryService.method.getIngredientUse, input: { ingredientId: ingredient.id } } : null
   })
+  /** What the check answered; nothing once a later one failed: an old answer does not unlock the unit. */
+  private readonly used = computed(() => (this.use.isOutdated() ? undefined : this.use.data()?.used))
   /** Locked while the usage check has not answered (or failed): the server would refuse a change of a used unit. */
-  protected readonly unitLocked = computed(() => this.editing() && (this.use.data()?.used ?? true))
+  protected readonly unitLocked = computed(() => this.editing() && (this.used() ?? true))
   protected readonly unitHintNow = computed(() => {
     if (!this.unitLocked()) return undefined
-    if (this.use.data()?.used) return this.lockedHint
+    if (this.used()) return this.lockedHint
     return this.use.isError() ? this.uncheckedHint : this.checkingHint
   })
   protected readonly checkingHint = 'Đang kiểm tra nguyên liệu đã được dùng chưa.'
@@ -163,7 +165,7 @@ export class IngredientFormDialog {
     })
     // A check answering "used" after the unit was changed (a reload after a refused save) puts the stored unit back.
     effect(() => {
-      if (!this.use.data()?.used) return
+      if (!this.used()) return
       untracked(() => {
         if (this.opened) this.baseUnit.set(this.opened.baseUnit)
       })

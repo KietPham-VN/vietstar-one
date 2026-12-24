@@ -7,19 +7,17 @@ import {
   EnvironmentInjector,
   Injector,
   makeStateKey,
-  PLATFORM_ID,
-  provideZonelessChangeDetection,
   signal,
   TransferState,
 } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { Code, ConnectError, type ConnectRouter, createRouterTransport, type HandlerContext } from '@connectrpc/connect'
+import { Code, ConnectError, type HandlerContext } from '@connectrpc/connect'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
-import { describe, expect, it, vi } from 'vitest'
-import { API_TRANSPORT } from '../api/api-transport'
-import { injectCursorPages, injectQuery, type QueryOptions } from './query'
-import { QueryClient, queryKey } from './query-client'
+import { describe, expect, it } from 'vitest'
+import { deferred, failure, flush, setup, until } from '../../../testing/queries'
+import { injectQuery, type QueryOptions } from './query'
+import { queryKey } from './query-client'
 
 /*
  * Direct tests of the data loaders every page depends on (audit findings
@@ -33,28 +31,6 @@ const getProduct = ProductService.method.getProduct
 const listProducts = ProductService.method.listProducts
 const getSiteContact = PublicCatalogService.method.getSiteContact
 
-/** A promise the test settles by hand. */
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((settle) => (resolve = settle))
-  return { promise, resolve }
-}
-
-const failure = (code: Code) => new ConnectError('simulated', code)
-
-function setup(backend: (router: ConnectRouter) => void, platform: 'browser' | 'server' = 'browser'): QueryClient {
-  TestBed.configureTestingModule({
-    providers: [
-      provideZonelessChangeDetection(),
-      { provide: PLATFORM_ID, useValue: platform },
-      { provide: API_TRANSPORT, useValue: createRouterTransport(backend) },
-    ],
-  })
-  const client = TestBed.inject(QueryClient)
-  client.retryDelay = () => 0
-  return client
-}
-
 /** A query owned by its own injector, which the test can destroy like a component. */
 function query<I extends DescMessage, O extends DescMessage>(options: () => QueryOptions<I, O> | null) {
   const owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector))
@@ -63,25 +39,6 @@ function query<I extends DescMessage, O extends DescMessage>(options: () => Quer
     destroy: () => {
       owner.destroy()
     },
-  }
-}
-
-/** Runs effects until `check` passes. */
-async function until(check: () => void): Promise<void> {
-  await vi.waitFor(
-    () => {
-      TestBed.tick()
-      check()
-    },
-    { timeout: 2_000, interval: 5 },
-  )
-}
-
-/** Lets pending responses arrive and effects run. */
-async function flush(): Promise<void> {
-  for (let round = 0; round < 5; round++) {
-    TestBed.tick()
-    await new Promise((resolve) => setTimeout(resolve, 0))
   }
 }
 
@@ -482,181 +439,111 @@ describe('clear', () => {
   })
 })
 
-describe('injectCursorPages', () => {
-  function pagedBackend() {
-    const calls: string[] = []
-    const gate = { next: undefined as ReturnType<typeof deferred<void>> | undefined }
-    setup((router) =>
+describe('a refresh that fails', () => {
+  /** Products `p-1`, `p-2`, …; `fail` is the code the next loads end with, `hold` keeps their answers back. */
+  function products() {
+    const state = { loads: 0, fail: undefined as Code | undefined, hold: undefined as Promise<undefined> | undefined }
+    const client = setup((router) =>
       router.service(ProductService, {
-        listProducts: async (req) => {
-          calls.push(`${req.search}:${req.pageToken}`)
-          if (req.pageToken === '') return { products: [{ name: `${req.search} 1` }], nextPageToken: 'cursor-2' }
-          await gate.next?.promise
-          return { products: [{ name: `${req.search} 2` }], nextPageToken: '' }
-        },
-      }),
-    )
-    return { calls, gate }
-  }
-
-  function list(search: () => string) {
-    const owner = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector))
-    return injectCursorPages(
-      () => ({
-        method: listProducts,
-        input: (pageToken) => ({ pageToken, pageSize: 1, search: search() }),
-        nextPageToken: (page) => page.nextPageToken,
-      }),
-      owner.get(Injector),
-    )
-  }
-
-  it('loads the next page with the cursor, keeps it, and starts again on new options', async () => {
-    const { calls } = pagedBackend()
-    const search = signal('ann')
-    const pages = list(search)
-    await until(() => {
-      expect(pages.page()?.products[0]?.name).toBe('ann 1')
-    })
-    expect(pages.hasNext()).toBe(true)
-
-    await pages.next()
-    expect(pages.pageIndex()).toBe(1)
-    expect(pages.page()?.products[0]?.name).toBe('ann 2')
-    expect(pages.hasNext()).toBe(false)
-    pages.previous()
-    await pages.next()
-    expect(calls).toEqual(['ann:', 'ann:cursor-2'])
-
-    search.set('bob')
-    await until(() => {
-      expect(pages.page()?.products[0]?.name).toBe('bob 1')
-    })
-    expect(pages.pageIndex()).toBe(0)
-    expect(pages.pages()).toHaveLength(1)
-  })
-
-  it('ignores a next page that arrives after the list was replaced', async () => {
-    const { gate } = pagedBackend()
-    const search = signal('ann')
-    const pages = list(search)
-    await until(() => {
-      expect(pages.page()).toBeDefined()
-    })
-    gate.next = deferred()
-    const next = pages.next()
-    search.set('bob')
-    await until(() => {
-      expect(pages.page()?.products[0]?.name).toBe('bob 1')
-    })
-    gate.next.resolve()
-    await next
-    expect(pages.pageIndex()).toBe(0)
-    expect(pages.pages()).toHaveLength(1)
-    expect(pages.nextError()).toBeUndefined()
-  })
-
-  /** Pages `1`, `2`, … up to `last`, each naming the `version` it was read at; `hold` keeps the answers back. */
-  function versioned() {
-    const state = { version: 1, last: 3, hold: undefined as Promise<undefined> | undefined, fail: false }
-    const calls: string[] = []
-    setup((router) =>
-      router.service(ProductService, {
-        listProducts: async (req) => {
-          const page = Number(req.pageToken || '1')
-          const { version } = state
-          calls.push(`${req.search}${String(page)}`)
+        getProduct: async ({ productId }) => {
+          const load = ++state.loads
+          const { fail } = state
           await state.hold
-          if (state.fail) throw failure(Code.InvalidArgument)
-          return {
-            products: [{ name: `${req.search}${String(page)} v${String(version)}` }],
-            nextPageToken: page < state.last ? String(page + 1) : '',
-          }
+          if (fail !== undefined) throw failure(fail)
+          return { product: { name: `${productId} v${String(load)}` } }
         },
       }),
     )
-    return { state, calls }
+    const productId = signal('p-1')
+    const { ref } = query(() => ({ method: getProduct, input: { productId: productId() } }))
+    return { state, client, productId, ref, name: () => ref.data()?.product?.name }
   }
-  const nameOf = (pages: ReturnType<typeof list>) => pages.page()?.products[0]?.name
 
-  it('refreshes the pages shown and stays on the page', async () => {
-    const { state, calls } = versioned()
-    const pages = list(() => 'p')
+  it('keeps the last good data as outdated, also while it is asked for again, until an answer replaces it', async () => {
+    const { state, ref, name } = products()
     await until(() => {
-      expect(nameOf(pages)).toBe('p1 v1')
+      expect(name()).toBe('p-1 v1')
     })
-    await pages.next()
-    state.version = 2
-    calls.length = 0
-    await pages.refresh()
-    expect([nameOf(pages), pages.pageIndex()]).toEqual(['p2 v2', 1])
-    expect(calls).toEqual(['p1', 'p2'])
-    pages.previous()
-    expect(nameOf(pages)).toBe('p1 v2')
-
-    // The last page went away meanwhile: the one before it is shown.
-    await pages.next()
-    state.last = 1
-    await pages.refresh()
-    expect([nameOf(pages), pages.pageIndex(), pages.hasNext()]).toEqual(['p1 v2', 0, false])
-  })
-
-  it('runs a refresh and a next page asked for at once one after the other, and one refresh for several', async () => {
-    const { state, calls } = versioned()
-    const pages = list(() => 'p')
+    expect(ref.isOutdated()).toBe(false)
+    state.fail = Code.Internal
+    ref.refetch()
     await until(() => {
-      expect(nameOf(pages)).toBe('p1 v1')
+      expect(ref.isError()).toBe(true)
     })
-    state.version = 2
+    expect([name(), ref.isOutdated(), ref.isPending()]).toEqual(['p-1 v1', true, false])
+
+    state.fail = undefined
     const held = deferred<undefined>()
     state.hold = held.promise
-    calls.length = 0
-    const work = [pages.refresh(), pages.next(), pages.refresh(), pages.refresh()]
+    ref.refetch()
     await until(() => {
-      expect(calls).toEqual(['p2'])
+      expect(state.loads).toBe(3)
     })
+    expect([name(), ref.isOutdated(), ref.isFetching()]).toEqual(['p-1 v1', true, true])
     held.resolve(undefined)
-    await Promise.all(work)
-    // None of the refreshes had started, so the last one stands for them all.
-    expect(calls).toEqual(['p2', 'p1', 'p2'])
-    expect([nameOf(pages), pages.pageIndex(), pages.busy()]).toEqual(['p2 v2', 1, false])
+    await until(() => {
+      expect(name()).toBe('p-1 v3')
+    })
+    expect([ref.isOutdated(), ref.isError(), state.loads]).toEqual([false, false, 3])
   })
 
-  it('drops a refresh of a list that was replaced', async () => {
-    const { state } = versioned()
-    const search = signal('a')
-    const pages = list(search)
+  it.each([Code.PermissionDenied, Code.Unauthenticated, Code.NotFound])(
+    'drops the data when the server refuses it (code %s)',
+    async (code) => {
+      const { state, ref, name } = products()
+      await until(() => {
+        expect(name()).toBe('p-1 v1')
+      })
+      state.fail = code
+      ref.refetch()
+      await until(() => {
+        expect(ref.isError()).toBe(true)
+      })
+      expect([name(), ref.isOutdated()]).toEqual([undefined, false])
+    },
+  )
+
+  it('never keeps the data for another input, whether that one is loading or failed', async () => {
+    const { state, productId, ref, name } = products()
     await until(() => {
-      expect(nameOf(pages)).toBe('a1 v1')
+      expect(name()).toBe('p-1 v1')
     })
-    const held = deferred<undefined>()
-    state.hold = held.promise
-    const refresh = pages.refresh()
-    state.version = 2
-    search.set('b')
-    held.resolve(undefined)
-    await refresh
+    state.fail = Code.Internal
+    ref.refetch()
     await until(() => {
-      expect(nameOf(pages)).toBe('b1 v2')
+      expect(ref.isOutdated()).toBe(true)
     })
+    productId.set('p-2')
+    // At once, before anything was asked or rendered.
+    expect([name(), ref.isOutdated(), ref.isPending()]).toEqual([undefined, false, true])
+    await until(() => {
+      expect(ref.isError()).toBe(true)
+    })
+    expect([name(), ref.isOutdated()]).toEqual([undefined, false])
   })
 
-  it('reloads the list when a refresh fails, which shows why', async () => {
-    const { state } = versioned()
-    const pages = list(() => 'p')
-    await until(() => {
-      expect(nameOf(pages)).toBe('p1 v1')
-    })
-    state.fail = true
-    await pages.refresh()
-    await until(() => {
-      expect(pages.isError()).toBe(true)
-    })
-    // Nothing is shown to refresh: the list is asked for again.
-    state.fail = false
-    await pages.refresh()
-    await until(() => {
-      expect(nameOf(pages)).toBe('p1 v1')
-    })
-  })
+  it.each(['clear', 'accessChanged'] as const)(
+    'nothing read before stays after %s, and an answer still on its way is dropped',
+    async (change) => {
+      const { state, client, ref, name } = products()
+      await until(() => {
+        expect(name()).toBe('p-1 v1')
+      })
+      const held = deferred<undefined>()
+      state.hold = held.promise
+      ref.refetch()
+      await until(() => {
+        expect(state.loads).toBe(2)
+      })
+      client[change]()
+      expect([name(), ref.isPending()]).toEqual([undefined, true])
+      state.hold = undefined
+      await until(() => {
+        expect(name()).toBe('p-1 v3')
+      })
+      held.resolve(undefined)
+      await flush()
+      expect(name()).toBe('p-1 v3')
+    },
+  )
 })

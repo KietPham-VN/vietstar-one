@@ -8,7 +8,7 @@ import {
   toJsonString,
 } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
-import { inject, Injectable, makeStateKey, PLATFORM_ID, signal, TransferState, type WritableSignal } from '@angular/core'
+import { computed, inject, Injectable, makeStateKey, PLATFORM_ID, signal, TransferState, type WritableSignal } from '@angular/core'
 import { isPlatformServer } from '@angular/common'
 import { shouldRetry } from '../errors'
 
@@ -45,6 +45,8 @@ const sleep = (ms: number, signal: AbortSignal) =>
  *   a mutation so every loader on screen that reads it loads again;
  * - the session generation, which `clear()` advances when the session ends,
  *   so no response of the previous session stays shown or in memory;
+ * - the access of the user, which `accessChanged()` advances: what was read
+ *   with other permissions is dropped and read again;
  * - the retry policy (transient failures only, never while server rendering);
  * - TransferState for public responses: the server writes them into the page
  *   and the browser takes each one once, in place of its first load.
@@ -59,6 +61,9 @@ export class QueryClient {
   private readonly generationSignal = signal(0)
   /** Changes on every `clear()`. */
   readonly generation = this.generationSignal.asReadonly()
+  private readonly access = signal(0)
+  /** The session and the permissions a response was read with: under another one it is not shown. */
+  readonly scope = computed(() => `${String(this.generation())}.${String(this.access())}`)
   private readonly transferState = inject(TransferState)
   readonly server = isPlatformServer(inject(PLATFORM_ID))
   /** Delay before the n-th retry; tests shorten it. */
@@ -88,6 +93,11 @@ export class QueryClient {
   /** The session ended: every loader drops its data and cancels its request. */
   clear(): void {
     this.generationSignal.update((value) => value + 1)
+  }
+
+  /** The user's permissions changed: every loader drops its data and loads again. */
+  accessChanged(): void {
+    this.access.update((value) => value + 1)
   }
 
   /** Runs `load`, retrying transient failures in the browser; an abort ends the retries. */

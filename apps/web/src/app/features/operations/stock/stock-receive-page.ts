@@ -17,7 +17,7 @@ import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
-import { QueryState } from '../../../shared/ui/query-state'
+import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches } from '../shared/operations-data'
 import { optionalTextError, QUANTITY_ERROR } from '../shared/validation'
@@ -234,15 +234,7 @@ export class StockReceivePage {
   protected readonly branches = injectBranches()
   private readonly ingredientList = injectQuery(() => ({ method: InventoryService.method.listIngredients, input: {} }))
   protected readonly receive = injectMutation(InventoryService.method.receiveStock)
-  protected readonly loading = {
-    isPending: computed(() => this.branches.query.isPending() || this.ingredientList.isPending()),
-    isError: computed(() => this.branches.query.isError() || this.ingredientList.isError()),
-    error: computed(() => this.branches.query.error() ?? this.ingredientList.error()),
-    refetch: () => {
-      this.branches.query.refetch()
-      this.ingredientList.refetch()
-    },
-  }
+  protected readonly loading = combineQueries(this.branches.query, this.ingredientList)
   /** The active branches where the user may receive stock (ADR 0014); the server checks the branch again. */
   protected readonly choice = workingBranch(this.branches.branches, P.stockReceive, this.branch, { activeOnly: true })
   protected readonly activeBranches = computed(() => this.choice().options)

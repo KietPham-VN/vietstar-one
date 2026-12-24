@@ -68,7 +68,7 @@ test('users are ordered from the headers or the bar, and the order stays with th
   await header.getByRole('button').focus()
   await page.keyboard.press('Enter')
   await expect(header).toHaveAttribute('aria-sort', 'ascending')
-  // The table was rendered anew, and the focus is on the same header.
+  // The headers stayed while the rows loaded, and the focus is on the same one.
   await page.keyboard.press('Space')
   await expect(header).toHaveAttribute('aria-sort', 'descending')
   await expect(page).toHaveURL(/sort=-created_at/)
