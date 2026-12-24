@@ -116,6 +116,35 @@ tests:
           - exp_labels: { severity: critical, role: worker }
             exp_annotations: { summary: "The outbox worker is not running" }
 
+  - name: errors in browsers, few and many
+    interval: 1m
+    input_series:
+      - series: vietstar_client_errors_total{job="vietstar-server"}
+        values: "0+0.5x20 10+2x20 50x40"
+    alert_rule_test:
+      - { eval_time: 20m, alertname: BrowserErrors, exp_alerts: [] }
+      - eval_time: 40m
+        alertname: BrowserErrors
+        exp_alerts:
+          - { exp_labels: { severity: warning }, exp_annotations: { summary: "Browsers reported 30 unhandled errors in 15 minutes" } }
+      - { eval_time: 70m, alertname: BrowserErrors, exp_alerts: [] }
+
+  - name: little memory left, briefly and for long
+    interval: 1m
+    input_series:
+      - series: node_memory_MemTotal_bytes{job="host"}
+        values: "100x60"
+      - series: node_memory_MemAvailable_bytes{job="host"}
+        values: "50x5 5x8 50x5 5x20 50x20"
+    alert_rule_test:
+      - { eval_time: 13m, alertname: HostMemoryLow, exp_alerts: [] }
+      - { eval_time: 28m, alertname: HostMemoryLow, exp_alerts: [] }
+      - eval_time: 35m
+        alertname: HostMemoryLow
+        exp_alerts:
+          - { exp_labels: { severity: warning, job: host }, exp_annotations: { summary: "5% of Docker's memory is available" } }
+      - { eval_time: 45m, alertname: HostMemoryLow, exp_alerts: [] }
+
   - name: disks, memory and restarts
     interval: 1m
     input_series:

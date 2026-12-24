@@ -148,8 +148,9 @@ loki.process "redact" {
 	}
 
 	stage.replace {
-		expression = `"(?:User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded|Tailscale-[A-Za-z-]+)":\["([^\]]*)"\]`
-		replace    = "[removed]"
+		// Whole JSON strings: a value may hold brackets (an IPv6 address, an in-app browser) and escaped quotes.
+		expression = `"(?:User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded|Tailscale-[A-Za-z-]+)":\[((?:"(?:[^"\\]|\\.)*",?)*)\]`
+		replace    = "\"[removed]\""
 	}
 
 	stage.replace {

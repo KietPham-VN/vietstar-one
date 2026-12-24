@@ -194,7 +194,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "time() - vietstar_backup_last_success_timestamp_seconds or vector(-1)",
+          "expr": "time() - max(vietstar_backup_last_success_timestamp_seconds) or vector(-1)",
           "legendFormat": "age",
           "instant": true,
           "range": false

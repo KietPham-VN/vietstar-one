@@ -374,6 +374,12 @@ function Invoke-Remove {
     $volumes = @(Invoke-Docker volume ls -q --filter $filter)
     if ($volumes) { Invoke-Docker volume rm @volumes | Out-Null }
     $networks = @(Invoke-Docker network ls -q --filter $filter)
+    # The collector of a monitoring stack that still watches this candidate is the one foreign member of its network.
+    foreach ($network in $networks) {
+        foreach ($collector in @(Invoke-Docker ps -aq --filter "network=$network" --filter 'label=io.vietstar-one.purpose=monitoring')) {
+            Invoke-Docker network disconnect --force $network $collector | Out-Null
+        }
+    }
     if ($networks) { Invoke-Docker network rm @networks | Out-Null }
     foreach ($item in 'terraform.tfstate', 'terraform.tfstate.backup', 'terraform-data', 'mounted-secrets') {
         $path = Join-Path $stateBase $item
