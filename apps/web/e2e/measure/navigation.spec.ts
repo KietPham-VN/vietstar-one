@@ -1,7 +1,7 @@
 import { cpus, platform, release } from 'node:os'
 import { join } from 'node:path'
 import { type Browser, expect, type Page, type Route, test } from '@playwright/test'
-import { LeadService } from '@vietstar/api-client/catalog/leads'
+import { LeadService, ZaloStatus } from '@vietstar/api-client/catalog/leads'
 import { ScopeKind, UserStatus } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { UserService } from '@vietstar/api-client/identity/users'
@@ -113,16 +113,32 @@ async function failed(page: Page, target: Destination): Promise<Measure> {
   return measure(page, { ...target, usable: RETRY }, open(page, target), Promise.resolve())
 }
 
-const FOUND = { leads: LEADS.leads.slice(0, 1).map((lead) => ({ ...lead, id: 'l-9', phone: '0900000009' })) }
+const [first] = LEADS.leads
+const NEW_LEAD = { ...LEADS.leads[1], id: 'l-9', phone: '0900000009' }
+const NEW_LEAD_SHOWN = 'main a[href*="900000009"]'
 
-/** A filter of the leads, whose answer holds another lead. */
-async function filtered(page: Page, target: Destination): Promise<Measure> {
+/** The leads, loaded; every later request for them is answered late, with a new lead. */
+async function loadedLeads(page: Page, target: Destination): Promise<HeldRpc> {
   for (const answer of await target.hold(page)) answer.release()
   await link(page, target.link).click()
-  await expect(page.locator(target.usable).first()).toBeVisible()
-  const found = { ...target, usable: 'main a[href*="900000009"]' }
+  await expect(page.locator(target.usable)).toHaveCount(LEADS.leads.length)
+  return holdRpc(page, LeadService.method.listLeads, { leads: [...LEADS.leads, NEW_LEAD] })
+}
+
+async function filtered(page: Page, target: Destination): Promise<Measure> {
+  const answer = await loadedLeads(page, target)
   const choose = () => page.locator('#leads-contacted').selectOption('no')
-  return measure(page, found, choose, answerLate([await holdRpc(page, LeadService.method.listLeads, FOUND)]))
+  return measure(page, { ...target, usable: NEW_LEAD_SHOWN }, choose, answerLate([answer]))
+}
+
+/** A saved mark asks for the same list again: the leads shown stay, so they count among what must not move. */
+async function refreshed(page: Page, target: Destination): Promise<Measure> {
+  const answer = await loadedLeads(page, target)
+  const saved = await holdRpc(page, LeadService.method.updateLead, { lead: { ...first, zalo: ZaloStatus.FOUND, version: 2n } })
+  saved.release()
+  const controls = [...target.controls, target.usable]
+  const mark = () => page.locator('main tbody select').first().selectOption({ index: 1 })
+  return measure(page, { ...target, controls, usable: NEW_LEAD_SHOWN }, mark, answerLate([answer]))
 }
 
 async function retried(page: Page, target: Destination): Promise<Measure> {
@@ -142,6 +158,7 @@ const SCENARIOS = [
   { name: 'answer fails', run: failed },
   { name: `retry, answer ${String(DELAY_MS)} ms late`, run: retried },
   { name: `other filter, answer ${String(DELAY_MS)} ms late`, run: filtered, only: 'Khách để lại số' },
+  { name: `same list again after a save, answer ${String(DELAY_MS)} ms late`, run: refreshed, only: 'Khách để lại số' },
 ] as const
 
 function median(values: readonly number[]): number {

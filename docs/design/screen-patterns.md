@@ -179,14 +179,14 @@ request to any other address fails the test. It runs in the `web` job of CI and 
 1. **Layout rules, on every example.** No text is cut off or runs out of its control, no two controls overlap, nothing
    leaves the screen unless it can be scrolled to, and POS controls are at least 44 px. The title and the filters stay
    where they are while the rows of a list change, a dialog does not move the page behind it, and the POS sheet stays in
-   place while an item is counted. These run on every system.
-2. **Approved pictures, of six regions.** The 14 files in `apps/web/e2e/visual/baselines` show what the rules cannot
+   place while an item is counted. Every animation name in the stylesheets has its keyframes. These run on every system.
+2. **Approved pictures, of seven regions.** The 15 files in `apps/web/e2e/visual/baselines` show what the rules cannot
    describe: colors, borders, the focus ring. Each has its own tolerance, with its reason, in `visual.spec.ts`. They come
    from the Linux browser of CI, so other systems do not compare with them.
 
 What needs the running application is checked on the candidate stack (`task test:e2e`): loading in
-`loading-layout.spec.ts` (#117), moving between pages in `route-feedback.spec.ts` (#116). The checks of a refresh that
-keeps its context (#118) go beside them.
+`loading-layout.spec.ts` (#117), moving between pages in `route-feedback.spec.ts` (#116), and what stays while data loads
+again in `refetch-context.spec.ts` (#118).
 
 ```
 task test:visual                                                         # builds the gallery, gets the browser, checks
@@ -216,6 +216,39 @@ pinned, so a difference has a cause.
 invented answers and prints a table. It is a report and never fails on a number: the times depend on the machine and
 still have to show that they repeat. `MEASURE_BUILD` names the `dist/web/browser` of another checkout, so the same script
 measures two versions; `MEASURE_RUNS` is the number of runs of each case.
+
+Before is `main` at `739195f`, after is the branch with #115 to #118; 25/12/2026, 11 runs of each case, medians, first
+feedback with its range. Laptop, i5-12500H, Windows 11, headless Chromium 160 at 1363 × 768, 60 frames a second. Every
+answer comes from the test itself, so the times contain no network and no server; one frame is 17 ms.
+
+| Page | Case | Click to first feedback, ms | Click to usable content, ms | Title and filters moved, px | Page height jumps, px |
+| --- | --- | --- | --- | --- | --- |
+| Doanh thu trong ngày | cached route, answer at once | 14 (13–15) → 15 (14–16) | 33 → 39 | 0 → 0 | 256 → 256 |
+| Doanh thu trong ngày | code 500 ms late | 1044 (1036–1060) → 31 (30–33) | 1085 → 1094 | 0 → 0 | 256 → 72 |
+| Doanh thu trong ngày | code 500 ms late, reduced motion | 1041 (1037–1060) → 31 (29–32) | 1083 → 1099 | 0 → 4 | 256 → 68 |
+| Doanh thu trong ngày | each answer 500 ms late | 15 (14–16) → 15 (14–16) | 1082 → 1089 | 0 → 0 | 256 → 72 |
+| Doanh thu trong ngày | answer fails | 14 (13–15) → 14 (12–15) | 32 → 32 | 0 → 0 | 0 → 0 |
+| Doanh thu trong ngày | retry, answer 500 ms late | 32 (30–33) → 31 (30–32) | 554 → 563 | 0 → 0 | 256 → 72 |
+| Khách để lại số | cached route, answer at once | 15 (14–16) → 14 (13–16) | 34 → 34 | 0 → 0 | 0 → 0 |
+| Khách để lại số | code 500 ms late | 1036 (1033–1074) → 31 (30–32) | 1066 → 1076 | 0 → 0 | 0 → 0 |
+| Khách để lại số | code 500 ms late, reduced motion | 1068 (1032–1074) → 31 (30–33) | 1070 → 1077 | 0 → 0 | 0 → 0 |
+| Khách để lại số | each answer 500 ms late | 14 (13–16) → 15 (12–16) | 554 → 566 | 0 → 0 | 0 → 0 |
+| Khách để lại số | answer fails | 15 (13–16) → 14 (11–16) | 32 → 33 | 0 → 0 | 0 → 0 |
+| Khách để lại số | retry, answer 500 ms late | 32 (30–33) → 31 (30–33) | 553 → 554 | 0 → 0 | 0 → 0 |
+| Khách để lại số | other filter, answer 500 ms late | 11 (8–18) → 11 (9–16) | 545 → 543 | 0 → 0 | 0 → 0 |
+| Khách để lại số | same list again after a save, answer 500 ms late | 544 (4–550) → 312 (5–323) | 544 → 547 | 0 → 0 | 0 → 0 |
+
+What it says, and what it does not:
+
+- With slow code, the first sign that the click counted comes after 31 ms instead of a second. Here "500 ms late" adds
+  up to a second because the page's code loads in two steps, one after the other.
+- Nothing became faster to use: the content is ready at the same time, give or take a frame or two.
+- The report's placeholder is closer to the report, but 72 px short on this data. When the answer comes at once, no
+  placeholder of the right height was drawn yet and the page still grows by 256 px in one frame.
+- The title and the filters did not go away in any case, before or after. They moved by 4 px in one case (reduced
+  motion, code late), when a font arrived.
+- After a save, the same list is asked for again: "Đang cập nhật…" shows after 300 ms by design. Some runs also caught
+  the row being saved, hence the wide range.
 
 ## Inventory
 

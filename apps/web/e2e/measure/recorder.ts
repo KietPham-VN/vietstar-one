@@ -38,7 +38,9 @@ const LOADERS = 'vs-loading-frame, vs-loading-state, .vs-skeleton, .ant-btn-load
 /** Runs in the page, before `record`. */
 function installEyes(loaders: string): void {
   const visible = (element: Element) =>
-    element.checkVisibility({ visibilityProperty: true }) && Number(getComputedStyle(element).opacity) > 0.05
+    element.checkVisibility({ visibilityProperty: true }) &&
+    element.getBoundingClientRect().width > 1 &&
+    Number(getComputedStyle(element).opacity) > 0.05
   window.anyVisible = (selector) => [...document.querySelectorAll(selector)].some(visible)
   window.look = () =>
     JSON.stringify([
@@ -47,7 +49,8 @@ function installEyes(loaders: string): void {
       document.querySelector('a[data-pending]')?.textContent,
       document.querySelector('nav a[aria-current="page"]')?.textContent,
       window.anyVisible(loaders),
-      window.anyVisible('main [role="alert"]'),
+      window.anyVisible('main [role="alert"], main [aria-busy="true"]'),
+      [...document.querySelectorAll('main [role="status"]')].filter(visible).map((status) => status.textContent),
     ])
 }
 
