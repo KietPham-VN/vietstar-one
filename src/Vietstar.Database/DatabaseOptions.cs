@@ -10,6 +10,9 @@ public sealed record DatabaseOptions
 
     public int MaxPoolSize { get; init; } = 16;
 
+    /// <summary>Connections kept open, with their prepared statements, when nobody uses them.</summary>
+    public int MinPoolSize { get; init; }
+
     public TimeSpan AcquireTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     public TimeSpan StatementTimeout { get; init; } = TimeSpan.FromSeconds(30);
@@ -28,6 +31,7 @@ public sealed record DatabaseOptions
     {
         var builder = PostgresUrl.ToBuilder(Url);
         builder.MaxPoolSize = MaxPoolSize;
+        builder.MinPoolSize = Math.Min(MinPoolSize, MaxPoolSize);
         builder.Timeout = (int)Math.Ceiling(AcquireTimeout.TotalSeconds);
         builder.ApplicationName ??= ApplicationName;
         // Statements run more than once are prepared once per connection, as sqlx did for the Rust server: the
