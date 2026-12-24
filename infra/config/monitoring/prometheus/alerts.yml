@@ -23,10 +23,11 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.probe }} is not being checked"
-      # Alloy reports a stopped container by no longer reporting it; TelemetryMissing covers no container at all.
+      # The value is the time the container was measured. A stopped one is no longer measured, but Prometheus still
+      # returns its last sample for 5 minutes, so the time decides. TelemetryMissing covers no container at all.
       - alert: WorkerDown
-        expr: absent(container_last_seen{role="worker"}) and on () count(container_last_seen)
-        for: 3m
+        expr: absent(container_last_seen{role="worker"} > time() - 90) and on () count(container_last_seen > time() - 90)
+        for: 2m
         labels: { severity: critical }
         annotations:
           summary: "The outbox worker is not running"
