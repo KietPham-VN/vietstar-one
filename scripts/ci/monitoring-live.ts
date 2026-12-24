@@ -8,11 +8,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import images from '../../infra/config/images.json'
 import dashboard from '../../infra/config/monitoring/grafana/overview.json'
-import { check, command, docker, finish, printed, pwsh, until } from './live'
+import { check, command, docker, finish, PREFIX, printed, PUBLIC_URL, pwsh, until, WATCHED } from './live'
 
 const ROOT = resolve(import.meta.dir, '../..')
-const WATCHED = process.env.VIETSTAR_CANDIDATE_INSTANCE ? `vietstar-candidate-${process.env.VIETSTAR_CANDIDATE_INSTANCE}` : 'vietstar-candidate'
-const PREFIX = `vietstar-one-monitoring-${WATCHED.replace('vietstar-', '')}`
 const STATE = join(process.env.VIETSTAR_MONITORING_STATE_DIR ?? '', PREFIX)
 const GRAFANA = 'http://127.0.0.1:3301'
 const MARK = `zq${Date.now().toString(36)}`
@@ -62,7 +60,7 @@ const visit = async () =>
   JSON.parse(
     await docker([
       ...['run', '--rm', '--network', `${WATCHED}-network`, '-e', `TARGET=http://${WATCHED}-caddy:8080`, '-e', `MARK=${MARK}`],
-      ...['-e', `PUBLIC_URL=${process.env.E2E_BASE_URL ?? 'https://candidate.vietstar.test:18443'}`],
+      ...['-e', `PUBLIC_URL=${PUBLIC_URL}`],
       ...['-v', `${join(ROOT, 'scripts/ci/monitoring-traffic.ts').replaceAll('\\', '/')}:/traffic.ts:ro`, images.bun, 'bun', '/traffic.ts'],
     ]),
   ) as Record<string, string | number>

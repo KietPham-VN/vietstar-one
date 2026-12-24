@@ -7,11 +7,9 @@ import { appendFileSync } from 'node:fs'
 import { cpus, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import images from '../../infra/config/images.json'
-import { command, docker } from './live'
+import { command, docker, PREFIX, PUBLIC_URL, WATCHED } from './live'
 
 const ROOT = resolve(import.meta.dir, '../..')
-const WATCHED = process.env.VIETSTAR_CANDIDATE_INSTANCE ? `vietstar-candidate-${process.env.VIETSTAR_CANDIDATE_INSTANCE}` : 'vietstar-candidate'
-const PREFIX = `vietstar-one-monitoring-${WATCHED.replace('vietstar-', '')}`
 const SECONDS = Number(process.env.PHASE_SECONDS ?? 45)
 const script = (name: string, ...args: string[]) => command(['pwsh', '-NoProfile', '-File', `infra/scripts/${name}.ps1`, ...args], { cwd: ROOT })
 const monitoring = (action: string) => script('monitoring', action, '-Watch', WATCHED)
@@ -26,7 +24,7 @@ interface Load {
 /** Four visitors, each asking ten times a second. */
 async function load(seconds = SECONDS): Promise<Load> {
   const file = join(ROOT, 'infra/scripts/tests/load-client.ts').replaceAll('\\', '/')
-  const settings = { TARGET: `http://${WATCHED}-caddy:8080`, HOST: 'localhost', ORIGIN: process.env.E2E_BASE_URL ?? 'https://candidate.vietstar.test:18443', PATHS: 'real', CONCURRENCY: '4', PACE_MS: '100', DURATION_MS: String(seconds * 1000) }
+  const settings = { TARGET: `http://${WATCHED}-caddy:8080`, HOST: 'localhost', ORIGIN: PUBLIC_URL, PATHS: 'real', CONCURRENCY: '4', PACE_MS: '100', DURATION_MS: String(seconds * 1000) }
   const options = Object.entries(settings).flatMap(([name, value]) => ['-e', `${name}=${value}`])
   return JSON.parse(await docker(['run', '--rm', '--network', `${WATCHED}-network`, ...options, '-v', `${file}:/load.ts:ro`, images.bun, 'bun', '/load.ts'])) as Load
 }

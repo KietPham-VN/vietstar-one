@@ -1,5 +1,12 @@
 // What the checks against running containers share (alert-delivery.ts, monitoring-live.ts, monitoring-measure.ts).
 
+// The candidate stack the monitoring checks watch, as candidate.ps1 names it, and its monitoring stack.
+const instance = process.env.VIETSTAR_CANDIDATE_INSTANCE ?? 'default'
+const named = instance !== '' && instance !== 'default'
+export const WATCHED = named ? `vietstar-candidate-${instance}` : 'vietstar-candidate'
+export const PREFIX = `vietstar-one-monitoring-${WATCHED.replace('vietstar-', '')}`
+export const PUBLIC_URL = process.env.E2E_BASE_URL ?? (named ? `https://${instance}.candidate.vietstar.test:18444` : 'https://candidate.vietstar.test:18443')
+
 /** Runs a command and returns its standard output; a failure throws with everything it printed. */
 export async function command(args: string[], options: { cwd?: string; input?: string; errors?: boolean } = {}): Promise<string> {
   const child = Bun.spawn(args, {
