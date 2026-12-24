@@ -6,7 +6,8 @@ import { type SortColumn, sortKey } from './sort'
 /**
  * The second row of a list's filter bar: the order (chosen here below Tailwind's `lg`, where the headers scroll away),
  * the resets and how many records are shown. It keeps its height, so the filters above never move when a reset
- * appears, and it announces the new count without moving the focus.
+ * appears; on a phone the count has a line of its own, kept while the list loads. It announces the new count without
+ * moving the focus.
  */
 @Component({
   selector: 'vs-list-status',
@@ -45,7 +46,7 @@ import { type SortColumn, sortKey } from './sort'
         <svg lucideRotateCcw class="size-4" aria-hidden="true"></svg>Về thứ tự mặc định
       </button>
     }
-    <span role="status" class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ count() }}</span>
+    <span role="status" class="ml-auto min-h-4 px-2 text-right text-body-sm text-muted tabular-nums max-sm:w-full">{{ count() }}</span>
   `,
 })
 export class ListStatus {
