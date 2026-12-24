@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { check } from './a11y'
 import { expect, test } from './support'
 
 // A visitor leaves a number on the website; staff open it in Zalo, record the result and erase the request. Not
@@ -26,21 +27,36 @@ test('a visitor’s request reaches staff, who mark and erase it', async ({ admi
   const row = table.getByRole('row').filter({ hasText: name })
   await expect(row).toContainText(digits)
   await expect(row).toContainText('Trang liên hệ')
-  await expect(row).toContainText('Chưa kiểm tra')
   await expect(row.getByRole('link', { name: `Mở Zalo của ${name} (mở trong thẻ mới)` })).toHaveAttribute(
     'href',
     `https://zalo.me/${digits}`,
   )
 
-  await row.getByRole('button', { name: `Có Zalo: ${name}`, exact: true }).click()
-  await expect(row).toContainText('Tìm thấy')
-  await expect(row.getByRole('button', { name: `Có Zalo: ${name}`, exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await row.getByRole('button', { name: `Đánh dấu đã liên hệ: ${name}` }).click()
+  await expect(row.getByRole('link', { name: `Gọi ${name}: ${digits}` })).toHaveAttribute('href', `tel:${digits}`)
+
+  const zalo = row.getByRole('combobox', { name: `Zalo của ${name}` })
+  await expect(zalo.getByRole('option', { selected: true })).toHaveText('Chưa kiểm tra')
+  await zalo.selectOption('Tìm thấy')
+  await expect(page.getByRole('status').filter({ hasText: `Đã lưu thông tin của ${name}.` })).toBeAttached()
+  await expect(zalo.getByRole('option', { selected: true })).toHaveText('Tìm thấy')
+  // Every action fits beside the open navigation, and a phone gets stacked cards.
+  await page.setViewportSize({ width: 1363, height: 936 })
+  expect(await table.evaluate((element) => element.scrollWidth <= (element.closest('.ant-table')?.clientWidth ?? 0))).toBe(true)
+  await check(page, 'leads-1363')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const card = page.getByRole('list', { name: 'Khách để lại số' }).getByRole('listitem').filter({ hasText: name })
+  await expect(card.getByRole('combobox', { name: `Zalo của ${name}` }).getByRole('option', { selected: true })).toHaveText('Tìm thấy')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await check(page, 'leads-390')
+  await page.setViewportSize({ width: 1363, height: 936 })
+  await row.getByRole('checkbox', { name: `Đã liên hệ: ${name}` }).click()
   // The list shows only leads not yet contacted.
   await expect(row).toHaveCount(0)
 
   await page.goto('/admin/leads?contacted=yes&zalo=found')
-  await expect(row).toContainText('Đã liên hệ')
+  await expect(row.getByRole('checkbox', { name: `Đã liên hệ: ${name}` })).toBeChecked()
+  await row.getByText('Chi tiết').click()
+  await expect(row).toContainText('Tự động xóa lúc')
   await row.getByRole('button', { name: `Xóa thông tin của ${name}` }).click()
   const dialog = page.getByRole('alertdialog', { name: 'Xóa thông tin khách?' })
   await dialog.getByLabel('Lý do', { exact: true }).selectOption({ label: 'Khách rút lại đồng ý' })

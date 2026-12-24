@@ -1,3 +1,4 @@
+using NpgsqlTypes;
 using Vietstar.Application;
 using Vietstar.Database;
 using Vietstar.Identity.Views;
@@ -22,5 +23,13 @@ internal sealed class StaffDirectory(DatabaseSession session) : IStaffDirectory
             names[reader.GetGuid(0)] = reader.GetString(1);
         }
         return names;
+    }
+
+    public async ValueTask<Guid[]> FindAsync(string? namePattern, CancellationToken cancellationToken)
+    {
+        await using var command = session.Sql(
+            "SELECT coalesce(array_agg(id), '{}') FROM identity_users WHERE $1::text IS NULL OR lower(display_name) LIKE $1")
+            .With(namePattern, NpgsqlDbType.Text);
+        return (Guid[])(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 }

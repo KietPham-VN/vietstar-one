@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Text;
 using NpgsqlTypes;
 using Vietstar.Application;
@@ -44,13 +45,57 @@ internal static class ProductListing
 
     private const string ListClause = " $4::text[] IS NULL AND $5::text IS NULL";
 
-    public static readonly string PublicSearch = Build("p.published_at", SearchClause);
-    public static readonly string PublicList = Build("p.published_at", ListClause);
-    public static readonly string StaffSearch = Build("p.updated_at", SearchClause);
-    public static readonly string StaffList = Build("p.updated_at", ListClause);
+    public static readonly string PublicSearch = Build("p.published_at", "timestamptz", "<", "DESC", SearchClause);
+    public static readonly string PublicList = Build("p.published_at", "timestamptz", "<", "DESC", ListClause);
+    public static readonly string StaffSearch = Build("p.updated_at", "timestamptz", "<", "DESC", SearchClause);
+    public static readonly string StaffList = Build("p.updated_at", "timestamptz", "<", "DESC", ListClause);
 
-    private static string Build(string sort, string filter) =>
-        Select + filter + " AND ($6::timestamptz IS NULL OR (" + sort + ", p.id) < ($6, $7)) ORDER BY " + sort + " DESC, p.id DESC LIMIT $8";
+    private static string Build(string sort, string type, string after, string direction, string filter) =>
+        $"{Select}{filter} AND ($6::{type} IS NULL OR ({sort}, p.id) {after} ($6, $7)) ORDER BY {sort} {direction}, p.id {direction} LIMIT $8";
+
+    /// <summary>The orders staff may ask for; without one, the last changed product comes first.</summary>
+    public static ListSort? Sort(string? sort) => ListSort.Parse(sort, "name", "price", "updated_at");
+
+    /// <summary>
+    /// The statement of a staff order, its cursor parameter's type and a product's key. A missing price sorts after
+    /// every price in both directions.
+    /// </summary>
+    private static (string Sql, NpgsqlDbType Type) Sorted(ListSort sort, bool searching)
+    {
+        var filter = searching ? SearchClause : ListClause;
+        return sort.Key switch
+        {
+            "name" => (Build($"p.name COLLATE {ListSort.TextCollation}", "text", sort.After, sort.Direction, filter), NpgsqlDbType.Text),
+            "price" => (Build($"coalesce(p.price_vnd, {MissingPrice(sort)})", "bigint", sort.After, sort.Direction, filter), NpgsqlDbType.Bigint),
+            _ => (Build("p.updated_at", "timestamptz", sort.After, sort.Direction, filter), NpgsqlDbType.TimestampTz),
+        };
+    }
+
+    private static long MissingPrice(ListSort sort) => sort.Descending ? -1 : long.MaxValue;
+
+    private static string SortKey(ProductSummary product, ListSort sort) => sort.Key switch
+    {
+        "name" => product.Name,
+        "price" => (product.PriceVnd ?? MissingPrice(sort)).ToString(CultureInfo.InvariantCulture),
+        _ => product.UpdatedAt.ToString("O", CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>A cursor's key as the parameter its statement compares with; INVALID_INPUT for one that is not.</summary>
+    private static object SortValue(string key, NpgsqlDbType type)
+    {
+        if (type == NpgsqlDbType.Text)
+        {
+            return key;
+        }
+        if (type == NpgsqlDbType.Bigint && long.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
+        {
+            return number;
+        }
+        return type == NpgsqlDbType.TimestampTz
+            && DateTimeOffset.TryParseExact(key, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
+            ? at.ToUniversalTime()
+            : throw new VietstarException(ErrorCode.InvalidInput);
+    }
 
     /// <summary>The search text is trimmed; over 100 characters or containing control characters is invalid.</summary>
     public static bool IsValidQuery(string? query)
@@ -100,32 +145,39 @@ internal static class ProductListing
     }
 
     public static async Task<ProductPage> ListAsync(
-        DatabaseSession session, ListFilter filter, bool publishedOnly, int pageSize, string? pageToken, CancellationToken cancellationToken)
+        DatabaseSession session, ListFilter filter, bool publishedOnly, int pageSize, string? pageToken, CancellationToken cancellationToken,
+        ListSort? sort = null)
     {
         var size = PageSize.From(pageSize, MaxPageSize);
         var query = filter.Search.Trim();
         var scope = publishedOnly
             ? $"catalog-public-v1|{filter.Category?.Code()}|{filter.Condition?.Code()}|{query}"
             : $"catalog-staff-v1|{filter.Status?.Code()}|{filter.Category?.Code()}|{filter.Condition?.Code()}|{query}";
-        var after = string.IsNullOrEmpty(pageToken) ? null : KeysetCursor.Decode<DateTimeOffset, Guid>(pageToken, scope);
+        if (sort is { } asked)
+        {
+            // The default orders keep the scope and the cursor of the tokens already handed out.
+            scope = ListSort.ScopeOf("catalog-staff-v2", CanonicalJson.Array().Text(asked.ToString()).Text(scope).EndArray());
+        }
         var status = publishedOnly ? ProductStatus.Published.Code() : filter.Status?.Code();
         var patterns = Patterns(query);
         var searching = patterns.Count > 0;
-        var sql = (publishedOnly, searching) switch
+        var (sql, sortType) = (sort, publishedOnly, searching) switch
         {
-            (true, true) => PublicSearch,
-            (true, false) => PublicList,
-            (false, true) => StaffSearch,
-            (false, false) => StaffList,
+            ({ } order, _, _) => Sorted(order, searching),
+            (_, true, true) => (PublicSearch, NpgsqlDbType.TimestampTz),
+            (_, true, false) => (PublicList, NpgsqlDbType.TimestampTz),
+            (_, false, true) => (StaffSearch, NpgsqlDbType.TimestampTz),
+            (_, false, false) => (StaffList, NpgsqlDbType.TimestampTz),
         };
+        var (afterKey, afterId) = After(pageToken, scope, sort, sortType);
         await using var command = session.Sql(sql);
         command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Text, status));
         command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Text, filter.Category?.Code()));
         command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Text, filter.Condition?.Code()));
         command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Array | NpgsqlDbType.Text, searching ? patterns.ToArray() : null));
         command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Text, Anchor(patterns)));
-        command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.TimestampTz, after?.SortKey.ToUniversalTime()));
-        command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Uuid, after?.TieBreaker));
+        command.Parameters.Add(ProductStore.Typed(sortType, afterKey));
+        command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Uuid, afterId));
         command.Parameters.Add(ProductStore.Typed(NpgsqlDbType.Bigint, (long)size.FetchLimit));
         var rows = new List<ProductSummary>(size.FetchLimit);
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
@@ -144,10 +196,28 @@ internal static class ProductListing
         if (hasMore && rows.Count > 0)
         {
             var last = rows[^1];
-            var sortKey = publishedOnly ? last.PublishedAt ?? throw new VietstarException(ErrorCode.Internal) : last.UpdatedAt;
-            next = KeysetCursor.Encode(new KeysetCursor<DateTimeOffset, Guid>(sortKey, last.Id), scope);
+            var changed = publishedOnly ? last.PublishedAt ?? throw new VietstarException(ErrorCode.Internal) : last.UpdatedAt;
+            next = sort is { } order
+                ? KeysetCursor.Encode(new KeysetCursor<string, Guid>(SortKey(last, order), last.Id), scope)
+                : KeysetCursor.Encode(new KeysetCursor<DateTimeOffset, Guid>(changed, last.Id), scope);
         }
         return new ProductPage(rows, next);
+    }
+
+    /// <summary>The position a page token continues from; nothing for the first page.</summary>
+    private static (object? Key, Guid? Id) After(string? pageToken, string scope, ListSort? sort, NpgsqlDbType type)
+    {
+        if (string.IsNullOrEmpty(pageToken))
+        {
+            return (null, null);
+        }
+        if (sort is null)
+        {
+            var changed = KeysetCursor.Decode<DateTimeOffset, Guid>(pageToken, scope);
+            return (changed.SortKey.ToUniversalTime(), changed.TieBreaker);
+        }
+        var cursor = KeysetCursor.Decode<string, Guid>(pageToken, scope);
+        return (SortValue(cursor.SortKey, type), cursor.TieBreaker);
     }
 
     private static ProductSummary Summary(DbDataReader reader)

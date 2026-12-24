@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Router, RouterLink } from '@angular/router'
-import { LucidePlus, LucideSearch, LucideX } from '@lucide/angular'
+import { LucidePlus, LucideSearch } from '@lucide/angular'
 import { UserStatus } from '@vietstar/api-client/identity'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { initials } from '../../../core/format/format'
@@ -18,9 +17,17 @@ import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
+import { ListStatus } from '../../../shared/ui/list-status'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
+import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+
+const COLUMNS: readonly SortColumn[] = [
+  { key: 'display_name', label: 'Tên hiển thị' },
+  { key: 'created_at', label: 'Ngày tạo' },
+  { key: 'updated_at', label: 'Cập nhật lần cuối' },
+]
 
 @Component({
   selector: 'vs-users-page',
@@ -30,18 +37,18 @@ import { EmptyState } from '../../../shared/ui/states'
     RouterLink,
     LucidePlus,
     LucideSearch,
-    LucideX,
     NzButtonModule,
     NzInputModule,
-    NzSelectModule,
     NzTableModule,
     NzTagModule,
     Can,
     CursorFooter,
     DateTime,
     DetailLink,
+    ListStatus,
     PageHeader,
     QueryState,
+    SortHeader,
     EmptyState,
   ],
   template: `
@@ -52,38 +59,46 @@ import { EmptyState } from '../../../shared/ui/states'
     </vs-page-header>
 
     <form role="search" (submit)="$event.preventDefault(); apply()">
-      <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2">
-        <label for="users-search" class="sr-only">Tìm theo tên đăng nhập, email hoặc tên hiển thị</label>
-        <input
-          nz-input
-          id="users-search"
-          type="search"
-          class="min-w-56 flex-1"
-          placeholder="Tìm theo tên đăng nhập, email hoặc tên hiển thị"
-          [ngModel]="draftQ()"
-          (ngModelChange)="draftQ.set($event)"
-          name="q"
+      <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="min-w-56 flex-1 space-y-1">
+            <label for="users-search" class="block text-label-md text-muted">Tìm người dùng</label>
+            <input
+              nz-input
+              id="users-search"
+              type="search"
+              maxlength="100"
+              placeholder="Tên hoặc email"
+              [ngModel]="draftQ()"
+              (ngModelChange)="draftQ.set($event)"
+              name="q"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="users-status" class="block text-label-md text-muted">Trạng thái</label>
+            <select
+              id="users-status"
+              class="vs-native-select w-48"
+              [ngModel]="statusFilter() ?? ''"
+              (ngModelChange)="apply({ status: $event })"
+              name="status"
+            >
+              <option value="">Tất cả</option>
+              @for (key of statusKeys; track key) {
+                <option [value]="key">{{ statusLabel(statusFilters[key]) }}</option>
+              }
+            </select>
+          </div>
+          <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
+        </div>
+        <vs-list-status
+          [count]="pages.page() ? rows().length + ' người dùng trên trang này' : ''"
+          [filtered]="!!(search() || statusFilter())"
+          [columns]="columns"
+          [sort]="order()"
+          (sortChange)="apply({ sort: $event })"
+          (cleared)="clear()"
         />
-        <label for="users-status" class="sr-only">Lọc theo trạng thái</label>
-        <nz-select
-          nzId="users-status"
-          class="w-48"
-          [ngModel]="statusFilter() ?? ''"
-          (ngModelChange)="apply({ status: $event })"
-          name="status"
-        >
-          <nz-option nzValue="" nzLabel="Trạng thái: Tất cả" />
-          @for (key of statusKeys; track key) {
-            <nz-option [nzValue]="key" [nzLabel]="statusLabel(statusFilters[key])" />
-          }
-        </nz-select>
-        <button nz-button type="submit"><svg lucideSearch class="size-4"></svg>Tìm kiếm</button>
-        @if (search() || statusFilter()) {
-          <a nz-button nzType="text" routerLink="/admin/users"><svg lucideX class="size-4"></svg>Xóa bộ lọc</a>
-        }
-        @if (pages.page()) {
-          <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }} người dùng trên trang này</span>
-        }
       </div>
     </form>
 
@@ -96,11 +111,11 @@ import { EmptyState } from '../../../shared/ui/states'
             </caption>
             <thead>
               <tr>
-                <th>Người dùng</th>
+                <th vsSort="display_name" [sort]="order()" (sortChange)="apply({ sort: $event })">Người dùng</th>
                 <th>Email</th>
                 <th>Trạng thái</th>
-                <th>Ngày tạo</th>
-                <th>Cập nhật lần cuối</th>
+                <th vsSort="created_at" [sort]="order()" (sortChange)="apply({ sort: $event })">Ngày tạo</th>
+                <th vsSort="updated_at" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
                 <th><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
@@ -145,8 +160,11 @@ export class UsersPage {
   protected readonly P = P
   readonly q = input<string>()
   readonly status = input<string>()
+  readonly sort = input<string>()
   protected readonly search = computed(() => optionalString(this.q(), 100)?.trim() || undefined)
   protected readonly statusFilter = computed(() => optionalEnum(USER_STATUS_FILTER_KEYS, this.status()))
+  protected readonly columns = COLUMNS
+  protected readonly order = computed(() => sortOf(COLUMNS, this.sort()))
   protected readonly draftQ = linkedSignal(() => this.search() ?? '')
   protected readonly pageSize = signal(25)
   protected readonly statusKeys = USER_STATUS_FILTER_KEYS
@@ -163,6 +181,7 @@ export class UsersPage {
         pageToken,
         search: this.search() ?? '',
         status: status ? USER_STATUS_FILTERS[status] : UserStatus.UNSPECIFIED,
+        sort: this.order(),
       }
     },
     nextPageToken: (page) => page.nextPageToken,
@@ -171,8 +190,15 @@ export class UsersPage {
 
   protected readonly initials = initials
 
-  protected apply(change: { status?: string } = {}): void {
+  protected apply(change: { status?: string; sort?: string } = {}): void {
     const status = 'status' in change ? optionalEnum(USER_STATUS_FILTER_KEYS, change.status) : this.statusFilter()
-    void this.router.navigate(['/admin/users'], { queryParams: definedOnly({ q: this.draftQ().trim() || undefined, status }) })
+    const sort = change.sort ?? this.order()
+    void this.router.navigate(['/admin/users'], { queryParams: definedOnly({ q: this.draftQ().trim() || undefined, status, sort }) })
+  }
+
+  /** Drops the filters and keeps the order. */
+  protected clear(): void {
+    this.draftQ.set('')
+    this.apply({ status: '' })
   }
 }

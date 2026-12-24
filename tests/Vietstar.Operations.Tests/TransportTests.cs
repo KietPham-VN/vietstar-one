@@ -89,8 +89,13 @@ public sealed partial class TransportTests
         var rest = await audit.ListOperationalAuditAsync(new ListOperationalAuditRequest { BranchId = branch.Id, PageSize = 2, PageToken = page.NextPageToken }, admin, cancellationToken: Ct);
         Assert.Equal(["operations.branch.updated", "operations.branch.created"], rest.Records.Select(r => r.Action));
         Assert.Equal("Vietstar Q1", JsonElement.Parse(rest.Records[0].DetailJson).GetProperty("name").GetProperty("before").GetString());
-        Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await audit.ListOperationalAuditAsync(
-            new ListOperationalAuditRequest { FromDate = "19-12-2026" }, admin, cancellationToken: Ct)));
+        foreach (var day in new[] { "19-12-2026", "2026-02-29", "0001-01-01", "9999-12-31" })
+        {
+            Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await audit.ListOperationalAuditAsync(
+                new ListOperationalAuditRequest { FromDate = day }, admin, cancellationToken: Ct)));
+            Assert.Equal(StatusCode.InvalidArgument, await CodeAsync(async () => await audit.ListOperationalAuditAsync(
+                new ListOperationalAuditRequest { ToDate = day }, admin, cancellationToken: Ct)));
+        }
     }
 
     [Fact]

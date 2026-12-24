@@ -1,7 +1,8 @@
 import { formatVnd } from '../../../core/operations/values'
+import { auditOptions } from '../../../shared/ui/audit-filters'
 
 /** The actions Operations records (ADR 0015), in the order the filter offers them. */
-export const OPERATIONS_ACTIONS: readonly { action: string; label: string }[] = [
+const OPERATIONS_ACTIONS: readonly { action: string; label: string }[] = [
   { action: 'operations.branch.created', label: 'Tạo chi nhánh' },
   { action: 'operations.branch.updated', label: 'Sửa chi nhánh' },
   { action: 'operations.branch.deactivated', label: 'Ngừng hoạt động chi nhánh' },
@@ -45,6 +46,37 @@ export const OPERATIONS_ACTIONS: readonly { action: string; label: string }[] = 
 ]
 
 const ACTION_LABELS = new Map(OPERATIONS_ACTIONS.map((entry) => [entry.action, entry.label]))
+
+/** What the filters offer. */
+export const OPERATIONS_AUDIT = auditOptions(
+  ACTION_LABELS,
+  new Map(
+    Object.entries({
+      'operations.branch': 'Chi nhánh',
+      'operations.table': 'Bàn',
+      'operations.menu_category': 'Danh mục thực đơn',
+      'operations.menu_item': 'Món',
+      'operations.menu_variant': 'Cỡ món',
+      'operations.modifier_group': 'Nhóm tùy chọn',
+      'operations.modifier': 'Tùy chọn',
+      'operations.ingredient': 'Nguyên liệu',
+      'operations.recipe': 'Công thức',
+      'operations.stock_movement': 'Biến động kho',
+      'operations.shift': 'Ca',
+      'operations.order': 'Đơn',
+      'operations.order_line': 'Món trong đơn',
+      'operations.payment': 'Khoản thu',
+    }),
+  ),
+  {
+    'Chi nhánh và bàn': ['branch', 'table'],
+    'Thực đơn': ['menu_category', 'menu_item', 'menu_variant', 'modifier_group', 'modifier'],
+    'Bán món tại chi nhánh': ['branch_menu'],
+    'Nguyên liệu và công thức': ['ingredient', 'recipe'],
+    Kho: ['stock'],
+    'Ca, đơn và thu tiền': ['shift', 'order', 'order_line', 'payment'],
+  },
+)
 
 /** An action's words; one this screen does not know yet is "khác", never its recorded code. */
 export function actionLabel(action: string): string {

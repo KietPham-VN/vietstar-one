@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vietstar.Application;
 using Vietstar.Operations;
 using Vietstar.Operations.Audit.Features;
 using Vietstar.Operations.Branches;
@@ -38,10 +39,18 @@ internal static class OperationsMapping
         CorrelationId = record.CorrelationId.ToString(),
     };
 
-    public static DateOnly Date(string value) =>
-        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : throw GrpcErrors.Invalid();
+    public static DateOnly Date(string value) => Conversions.Date(value);
 
     public static string Date(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static AuditActorKind ActorKind(V1.OperationalActorKind kind) => kind switch
+    {
+        V1.OperationalActorKind.Unspecified => AuditActorKind.Any,
+        V1.OperationalActorKind.User => AuditActorKind.User,
+        V1.OperationalActorKind.System => AuditActorKind.System,
+        V1.OperationalActorKind.Unknown => AuditActorKind.Unknown,
+        _ => throw GrpcErrors.Invalid(),
+    };
 
     public static long Milli(V1.Quantity? value) => value?.Milli ?? throw GrpcErrors.Invalid();
 

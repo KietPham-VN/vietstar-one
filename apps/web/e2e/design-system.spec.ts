@@ -113,7 +113,7 @@ for (const theme of THEMES) {
       await expect(page.getByRole('table', { name: 'Vai trò' })).toBeVisible()
       await check(page, `${theme}-roles`)
       // The built-in Administrator role exists on every installation.
-      await page.getByRole('table', { name: 'Vai trò' }).getByRole('link', { name: 'Administrator', exact: true }).click()
+      await page.getByRole('table', { name: 'Vai trò' }).getByRole('link', { name: 'Quản trị viên', exact: true }).click()
       await expect(page.getByRole('table', { name: 'Ma trận phân quyền' })).toBeVisible()
       await check(page, `${theme}-role-matrix`)
       await page.goto('/admin/roles/new')

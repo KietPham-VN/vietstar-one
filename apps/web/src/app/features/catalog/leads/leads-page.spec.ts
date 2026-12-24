@@ -13,12 +13,38 @@ import {
   type UpdateLeadRequest,
   ZaloStatus,
 } from '@vietstar/api-client/catalog/leads'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { of } from 'rxjs'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BreakpointObserver } from '@angular/cdk/layout'
 import { choose, dialogNamed, renderStaff, rowTexts } from '../../../../testing/operations-menu'
-import { byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, tableByCaption } from '../../../../testing/render-app'
+import {
+  byText,
+  click,
+  fieldByLabel,
+  findBy,
+  gate,
+  hasText,
+  PRELOAD_TIMEOUT_MS,
+  preloadApp,
+  tableByCaption,
+} from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+/** A screen where the table fits, or a narrow one that stacks the leads. */
+function screen(narrow: boolean): void {
+  vi.spyOn(BreakpointObserver.prototype, 'observe').mockReturnValue(of({ matches: narrow, breakpoints: {} }))
+}
+beforeEach(() => {
+  screen(false)
+})
+
+const zaloOf = (root: ParentNode, name: string) => fieldByLabel(root, `Zalo của ${name}`) as HTMLSelectElement
+const contactOf = (root: ParentNode, name: string) => fieldByLabel(root, `Đã liên hệ: ${name}`) as HTMLInputElement
 
 function lead(id: string, name: string, overrides: Partial<Lead> = {}): Lead {
   return create(LeadSchema, {
@@ -62,15 +88,18 @@ describe('leads page', () => {
     // Erasing needs its own permission.
     expect(app.root.querySelector('button[aria-label^="Xóa thông tin"]')).toBeNull()
 
-    await click(app, byText(app.root, 'button', 'Có Zalo: Nguyễn Văn An'))
+    await choose(app, zaloOf(app.root, 'Nguyễn Văn An'), String(ZaloStatus.FOUND))
     expect(updates).toEqual([expect.objectContaining({ id: 'l-1', expectedVersion: 1n, zalo: ZaloStatus.FOUND, contacted: false })])
     await findBy(app, () => {
-      expect(byText(app.root, 'button', 'Có Zalo: Nguyễn Văn An').getAttribute('aria-pressed')).toBe('true')
+      expect(zaloOf(app.root, 'Nguyễn Văn An').value).toBe(String(ZaloStatus.FOUND))
+      expect(zaloOf(app.root, 'Nguyễn Văn An').disabled).toBe(false)
     })
 
-    // Pressing the current mark again clears it; marking contacted keeps the Zalo mark.
-    await click(app, byText(app.root, 'button', 'Đánh dấu đã liên hệ: Nguyễn Văn An'))
+    // Marking contacted keeps the Zalo result, which can go back to not checked.
+    await click(app, contactOf(app.root, 'Nguyễn Văn An'))
     expect(updates[1]).toEqual(expect.objectContaining({ zalo: ZaloStatus.FOUND, contacted: true, expectedVersion: 2n }))
+    await choose(app, zaloOf(app.root, 'Nguyễn Văn An'), String(ZaloStatus.UNCHECKED))
+    expect(updates[2]).toEqual(expect.objectContaining({ zalo: ZaloStatus.UNCHECKED, expectedVersion: 3n }))
   })
 
   it('sends the version an update returned, even before the list reloads', async () => {
@@ -86,12 +115,12 @@ describe('leads page', () => {
         },
       }),
     )
-    await findBy(app, () => byText(app.root, 'button', 'Có Zalo: Lê Cường'))
-    await click(app, byText(app.root, 'button', 'Có Zalo: Lê Cường'))
+    await findBy(app, () => zaloOf(app.root, 'Lê Cường'))
+    await choose(app, zaloOf(app.root, 'Lê Cường'), String(ZaloStatus.FOUND))
     await findBy(app, () => {
-      expect(byText(app.root, 'button', 'Có Zalo: Lê Cường').getAttribute('aria-pressed')).toBe('true')
+      expect(zaloOf(app.root, 'Lê Cường').value).toBe(String(ZaloStatus.FOUND))
     })
-    await click(app, byText(app.root, 'button', 'Đánh dấu đã liên hệ: Lê Cường'))
+    await click(app, contactOf(app.root, 'Lê Cường'))
     expect(updates.map((request) => request.expectedVersion)).toEqual([1n, 2n])
   })
 
@@ -109,8 +138,32 @@ describe('leads page', () => {
       expect(hasText(app.root, 'Không có yêu cầu phù hợp với bộ lọc')).toBe(true)
     })
     expect(requests[0]).toMatchObject({ zalo: ZaloStatus.NOT_FOUND, contacted: ContactedFilter.NOT_CONTACTED, pageSize: 25 })
-    // Readers see no marking buttons.
-    expect(app.root.querySelector('button[aria-pressed]')).toBeNull()
+  })
+
+  it('shows readers the marks without any control', async () => {
+    const app = await renderStaff('/admin/leads', { global: [P.leadsRead] }, (router) =>
+      router.service(LeadService, { listLeads: () => ({ leads: [lead('l-1', 'Vũ Hà', { zalo: ZaloStatus.NOT_FOUND })] }) }),
+    )
+    const table = await findBy(app, () => tableByCaption(app.root, 'Khách để lại số'))
+    expect(table.querySelector('select, input')).toBeNull()
+    expect(rowTexts(table).join()).toContain('Không tìm thấy | Chưa liên hệ')
+  })
+
+  it('stacks the leads on a narrow screen and opens a long note', async () => {
+    screen(true)
+    const note = 'Cần tư vấn máy pha hai group cho quán mới mở ở Quận 1, kèm máy xay và bộ lọc nước.'
+    const app = await renderStaff('/admin/leads', { global: [P.leadsRead, P.leadsManage] }, (router) =>
+      router.service(LeadService, { listLeads: () => ({ leads: [lead('l-1', 'Vũ Hà', { note }), lead('l-2', 'Đỗ Minh', { note: '' })] }) }),
+    )
+    const cards = await findBy(app, () => byText(app.root, 'ul', 'Khách để lại số'))
+    expect(cards.children).toHaveLength(2)
+    expect(byText(cards, 'a', 'Gọi Vũ Hà: 0901234567').getAttribute('href')).toBe('tel:0901234567')
+    const more = byText(cards, 'button', 'Xem thêm nhu cầu của Vũ Hà')
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    await click(app, more)
+    expect(byText(cards, 'button', 'Thu gọn nhu cầu của Vũ Hà').getAttribute('aria-expanded')).toBe('true')
+    expect(hasText(cards, 'Không ghi nhu cầu')).toBe(true)
+    expect(hasText(cards, 'Tự động xóa lúc')).toBe(true)
   })
 
   it('erases a lead with a chosen reason after confirmation', async () => {
@@ -150,10 +203,188 @@ describe('leads page', () => {
       }),
     )
     await findBy(app, () => tableByCaption(app.root, 'Khách để lại số'))
-    await click(app, byText(app.root, 'button', 'Không có Zalo: An'))
+    await choose(app, zaloOf(app.root, 'An'), String(ZaloStatus.NOT_FOUND))
     await findBy(app, () => {
       expect(hasText(app.root, 'Thông tin này đã bị xóa hoặc đã hết thời hạn lưu.')).toBe(true)
+      // The field still shows what is recorded, and nothing says it was saved.
+      expect(zaloOf(app.root, 'An').value).toBe(String(ZaloStatus.UNCHECKED))
+      expect(hasText(app.root, 'Đã lưu')).toBe(false)
     })
+  })
+
+  /** A page of leads whose updates answer when the test lets them. */
+  async function heldUpdates(path = '/admin/leads') {
+    const leads = new Map(['A', 'B'].map((name) => [`l-${name}`, lead(`l-${name}`, name)]))
+    const held = { 'l-A': gate(), 'l-B': gate() } as Record<string, ReturnType<typeof gate>>
+    const updates: UpdateLeadRequest[] = []
+    const erased: string[] = []
+    const failures = new Map<string, ConnectError>()
+    const app = await renderStaff(path, { global: [P.leadsRead, P.leadsManage, P.leadsDelete] }, (router) =>
+      router.service(LeadService, {
+        listLeads: () => ({ leads: [...leads.values()] }),
+        updateLead: async (request) => {
+          updates.push(request)
+          await held[request.id]?.promise
+          const failure = failures.get(request.id)
+          if (failure) throw failure
+          const saved = lead(request.id, request.id.slice(2), {
+            zalo: request.zalo,
+            contactedAt: request.contacted ? timestampFromDate(new Date('2026-12-21T03:00:00Z')) : undefined,
+            version: request.expectedVersion + 1n,
+          })
+          leads.set(request.id, saved)
+          return { lead: saved }
+        },
+        eraseLead: (request) => {
+          erased.push(request.id)
+          return {}
+        },
+      }),
+    )
+    await findBy(app, () => zaloOf(app.root, 'A'))
+    return { app, held, updates, failures, leads, erased }
+  }
+  const eraseOf = (root: ParentNode, name: string) => byText(root, 'button', `Xóa thông tin của ${name}`) as HTMLButtonElement
+
+  it('saves two leads at once, each blocking only itself, whichever answers first', async () => {
+    const { app, held, updates } = await heldUpdates()
+    await choose(app, zaloOf(app.root, 'A'), String(ZaloStatus.FOUND))
+    expect([zaloOf(app.root, 'A').disabled, contactOf(app.root, 'A').disabled, eraseOf(app.root, 'A').disabled]).toEqual([true, true, true])
+    expect([zaloOf(app.root, 'B').disabled, contactOf(app.root, 'B').disabled, eraseOf(app.root, 'B').disabled]).toEqual([
+      false,
+      false,
+      false,
+    ])
+    expect(hasText(app.root, 'Đang lưu thông tin của A…')).toBe(true)
+    // A second change of the same lead is not sent, even past the disabled control.
+    zaloOf(app.root, 'A').value = String(ZaloStatus.NOT_FOUND)
+    zaloOf(app.root, 'A').dispatchEvent(new Event('change'))
+    await click(app, contactOf(app.root, 'B'))
+    expect(updates.map(({ id }) => id)).toEqual(['l-A', 'l-B'])
+
+    // B answers first; A stays busy, and the list reloaded meanwhile does not undo either.
+    held['l-B']?.open()
+    await findBy(app, () => {
+      expect([contactOf(app.root, 'B').disabled, contactOf(app.root, 'B').checked]).toEqual([false, true])
+    })
+    expect(zaloOf(app.root, 'A').disabled).toBe(true)
+    held['l-A']?.open()
+    await findBy(app, () => {
+      expect([zaloOf(app.root, 'A').disabled, zaloOf(app.root, 'A').value]).toEqual([false, String(ZaloStatus.FOUND)])
+    })
+    // Each change kept the lead's other mark.
+    expect(contactOf(app.root, 'A').checked).toBe(false)
+    expect(contactOf(app.root, 'B').checked).toBe(true)
+    expect(zaloOf(app.root, 'B').value).toBe(String(ZaloStatus.UNCHECKED))
+    expect(updates.map((request) => request.expectedVersion)).toEqual([1n, 1n])
+  })
+
+  it('says which lead was not saved, while the other is, until it is tried again', async () => {
+    const { app, held, failures, leads } = await heldUpdates()
+    failures.set('l-A', new ConnectError('changed', Code.Aborted))
+    await choose(app, zaloOf(app.root, 'A'), String(ZaloStatus.FOUND))
+    await choose(app, zaloOf(app.root, 'B'), String(ZaloStatus.FOUND))
+    // Someone else changed A meanwhile.
+    leads.set('l-A', lead('l-A', 'A', { zalo: ZaloStatus.NOT_FOUND, version: 5n }))
+    held['l-A']?.open()
+    held['l-B']?.open()
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Chưa lưu được thông tin của A')).toBe(true)
+      expect(hasText(app.root, 'Chưa lưu được thông tin của B')).toBe(false)
+      expect([zaloOf(app.root, 'A').value, zaloOf(app.root, 'B').value]).toEqual([String(ZaloStatus.NOT_FOUND), String(ZaloStatus.FOUND)])
+    })
+    failures.clear()
+    await choose(app, zaloOf(app.root, 'A'), String(ZaloStatus.FOUND))
+    await findBy(app, () => {
+      expect(zaloOf(app.root, 'A').value).toBe(String(ZaloStatus.FOUND))
+      expect(hasText(app.root, 'Chưa lưu được')).toBe(false)
+    })
+  })
+
+  it('erases one lead while another is saved, and does not show it again from an older answer', async () => {
+    const { app, held, erased } = await heldUpdates()
+    await choose(app, zaloOf(app.root, 'B'), String(ZaloStatus.FOUND))
+    await click(app, eraseOf(app.root, 'A'))
+    await click(app, byText(await dialogNamed(app, 'Xóa thông tin khách?', 'alertdialog'), 'button', 'Xóa'))
+    // The fake list still has A, as an answer from before the erasure would.
+    await findBy(app, () => {
+      expect(app.root.querySelector('[aria-label="Zalo của A"]')).toBeNull()
+    })
+    held['l-B']?.open()
+    await findBy(app, () => {
+      expect(zaloOf(app.root, 'B').disabled).toBe(false)
+    })
+    expect(app.root.querySelector('[aria-label="Zalo của A"]')).toBeNull()
+    expect(erased).toEqual(['l-A'])
+  })
+
+  it('erases with the current version after someone else changed the lead', async () => {
+    const versions: bigint[] = []
+    let current = lead('l-1', 'An', { version: 3n })
+    const app = await renderStaff('/admin/leads', { global: [P.leadsRead, P.leadsDelete] }, (router) =>
+      router.service(LeadService, {
+        listLeads: () => ({ leads: [current] }),
+        eraseLead: ({ expectedVersion }) => {
+          versions.push(expectedVersion)
+          current = lead('l-1', 'An', { version: 4n })
+          if (expectedVersion !== 4n) throw new ConnectError('changed', Code.Aborted)
+          return {}
+        },
+      }),
+    )
+    await click(app, await findBy(app, () => eraseOf(app.root, 'An')))
+    const dialog = await dialogNamed(app, 'Xóa thông tin khách?', 'alertdialog')
+    await click(app, byText(dialog, 'button', 'Xóa'))
+    await findBy(app, () => {
+      expect(dialog.querySelector('[role="alert"]')).not.toBeNull()
+    })
+    await click(app, byText(dialog, 'button', 'Xóa'))
+    expect(versions).toEqual([3n, 4n])
+  })
+
+  it('drops the failure of a lead that left the list with the next change', async () => {
+    const { app, held, failures, leads } = await heldUpdates()
+    failures.set('l-A', new ConnectError('gone', Code.NotFound))
+    leads.delete('l-A')
+    held['l-A']?.open()
+    held['l-B']?.open()
+    await choose(app, zaloOf(app.root, 'A'), String(ZaloStatus.FOUND))
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Chưa lưu được thông tin của A')).toBe(true)
+      expect(app.root.querySelector('[aria-label="Zalo của A"]')).toBeNull()
+    })
+    await choose(app, zaloOf(app.root, 'B'), String(ZaloStatus.FOUND))
+    expect(hasText(app.root, 'Chưa lưu được')).toBe(false)
+  })
+
+  it('stays on the second page, with its filter, after a mark', async () => {
+    const requests: ListLeadsRequest[] = []
+    const first = lead('l-1', 'Một')
+    let second = lead('l-2', 'Hai')
+    const app = await renderStaff('/admin/leads?zalo=unchecked', { global: [P.leadsRead, P.leadsManage] }, (router) =>
+      router.service(LeadService, {
+        listLeads: (request) => {
+          requests.push(request)
+          return request.pageToken ? { leads: [second] } : { leads: [first], nextPageToken: 'two' }
+        },
+        updateLead: (request) => {
+          second = lead('l-2', 'Hai', {
+            contactedAt: timestampFromDate(new Date('2026-12-21T03:00:00Z')),
+            version: request.expectedVersion + 1n,
+          })
+          return { lead: second }
+        },
+      }),
+    )
+    await click(app, await findBy(app, () => byText(app.root, 'nav button', 'Sau')))
+    await click(app, await findBy(app, () => contactOf(app.root, 'Hai')))
+    await findBy(app, () => {
+      expect(requests.map(({ pageToken }) => pageToken)).toEqual(['', 'two', '', 'two'])
+    })
+    await app.stable()
+    expect(contactOf(app.root, 'Hai').checked).toBe(true)
+    expect(hasText(app.root, 'Trang 2')).toBe(true)
+    expect(new Set(requests.map(({ zalo }) => zalo))).toEqual(new Set([ZaloStatus.UNCHECKED]))
   })
 
   it('shows the permission-denied state without the read permission', async () => {

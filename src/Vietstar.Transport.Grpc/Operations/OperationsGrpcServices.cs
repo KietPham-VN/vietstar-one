@@ -110,8 +110,11 @@ public sealed class OperationalAuditGrpcService(CallerAuthenticator auth, ISende
         await auth.CallerAsync(context, Csrf.Required);
         var page = await sender.Send(new ListOperationalAudit(
             Conversions.OptionalUuid(request.BranchId), Conversions.NonEmpty(request.Action),
-            string.IsNullOrEmpty(request.FromDate) ? null : Date(request.FromDate), string.IsNullOrEmpty(request.ToDate) ? null : Date(request.ToDate),
-            Conversions.PageSize(request.PageSize), request.PageToken), context.CancellationToken);
+            Conversions.OptionalDate(request.FromDate), Conversions.OptionalDate(request.ToDate),
+            Conversions.PageSize(request.PageSize), request.PageToken,
+            Conversions.NonEmpty(request.Search), [.. request.SearchActions], Conversions.NonEmpty(request.Actor), ActorKind(request.ActorKind),
+            Conversions.NonEmpty(request.ResourceType), Conversions.OptionalUuid(request.ResourceId), Conversions.NonEmpty(request.Outcome),
+            request.OldestFirst), context.CancellationToken);
         OperationsGrpcExtensions.NoStore(context);
         var response = new V1.ListOperationalAuditResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Records.AddRange(page.Rows.Select(AuditRecord));

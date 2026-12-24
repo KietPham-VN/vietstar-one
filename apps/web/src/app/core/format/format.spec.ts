@@ -3,7 +3,7 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { ProductCategory, ProductCondition, ProductStatus, ProductSummarySchema } from '@vietstar/api-client/catalog'
 import { describe, expect, it } from 'vitest'
 import { categoryLabel, conditionLabel, formatPrice, statusLabel } from '../catalog/catalog'
-import { formatFileSize, formatTimestamp, initials } from './format'
+import { BUSINESS_TIME_ZONE, formatFileSize, formatTimestamp, initials } from './format'
 
 describe('Vietnamese formatting', () => {
   it('formats whole VND, including zero, and distinguishes an absent price', () => {
@@ -19,6 +19,13 @@ describe('Vietnamese formatting', () => {
     expect(timestampDate(value).getHours()).toBe(8)
     expect(formatTimestamp(value)).toBe('13/12/2026 08:05')
     expect(formatTimestamp(undefined)).toBe('—')
+  })
+
+  it('shows a time in the business zone whatever the zone of the device', () => {
+    const shown = (at: string) => formatTimestamp(timestampFromDate(new Date(at)), BUSINESS_TIME_ZONE)
+    // The last instant of 23 December in Vietnam and the first of the 24th.
+    expect(shown('2026-12-23T16:59:59.999Z')).toBe('23/12/2026 23:59')
+    expect(shown('2026-12-23T17:00:00Z')).toBe('24/12/2026 00:00')
   })
 
   it('uses Vietnamese decimal separators for file sizes', () => {

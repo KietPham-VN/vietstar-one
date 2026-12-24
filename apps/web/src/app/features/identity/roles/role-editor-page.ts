@@ -16,6 +16,7 @@ import { compareCodeUnits } from '../../../core/format/text'
 import { requiredError } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { roleDescriptionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { P, permissionLabel } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
@@ -37,6 +38,9 @@ interface RoleValues {
   description: string
   permissionCodes: string[]
 }
+
+/** A built-in role is read-only here, so its Vietnamese description is never sent back. */
+const shownDescription = (role: Role) => (role.system ? roleDescriptionLabel(role) : role.description)
 
 /** Create (no `role`) or edit form: details plus the permission matrix over the server catalog. */
 @Component({
@@ -63,7 +67,7 @@ interface RoleValues {
   template: `
     <form novalidate class="block space-y-4" (submit)="$event.preventDefault(); save()">
       @if (role(); as role) {
-        <vs-page-header [title]="role.name" [description]="role.description">
+        <vs-page-header [title]="roleNameLabel(role.name)" [description]="roleDescriptionLabel(role)">
           <ng-container vsMeta>
             @if (role.system) {
               <nz-tag nzColor="blue"><svg lucideLock class="mr-1 inline size-3" aria-hidden="true"></svg>Vai trò hệ thống</nz-tag>
@@ -127,15 +131,15 @@ interface RoleValues {
           </vs-form-field>
         </div>
       </vs-panel>
-      <vs-panel
-        title="Ma trận phân quyền"
-        description="Mỗi ô là một mã quyền trong danh mục do máy chủ quản lý. Thao tác không tồn tại cho một nhóm là ô mờ, rê chuột vào ô để xem chú thích. Thao tác riêng của từng nhóm nằm ở cột cuối."
-      >
-        @if (catalog.data(); as data) {
-          <nz-tag vsActions nzColor="green" class="tabular-nums"
-            >Đã chọn {{ values().permissionCodes.length }}/{{ data.permissions.length + extra().length }} quyền</nz-tag
-          >
-        }
+      <!-- Not a vs-panel: its hidden overflow would keep the matrix header from sticking to the window. -->
+      <section class="rounded-md border border-border bg-surface" aria-labelledby="role-matrix-title">
+        <div class="space-y-0.5 border-b border-border px-4 py-3">
+          <h2 id="role-matrix-title" class="text-headline-sm text-foreground">Ma trận phân quyền</h2>
+          <p class="m-0 text-body-sm text-muted">
+            Danh mục quyền do máy chủ quản lý. Ô đầu mỗi nhóm chọn hoặc bỏ cả nhóm; các ô còn lại chọn từng thao tác. Thao tác riêng của
+            từng nhóm nằm sau cùng.
+          </p>
+        </div>
         @if (catalog.isPending()) {
           <vs-loading-state />
         } @else if (catalog.error()) {
@@ -166,7 +170,7 @@ interface RoleValues {
             />
           }
         }
-      </vs-panel>
+      </section>
       @if (!readOnly()) {
         <div class="flex justify-end gap-2">
           <a nz-button routerLink="/admin/roles">Hủy</a>
@@ -200,6 +204,8 @@ export class RoleForm {
   private readonly idempotency = new IdempotencyKey()
   protected readonly describedBy = describedBy
   protected readonly permissionLabel = permissionLabel
+  protected readonly roleNameLabel = roleNameLabel
+  protected readonly roleDescriptionLabel = roleDescriptionLabel
   protected readonly catalog = injectQuery(() => ({ method: PermissionService.method.listPermissions, input: {} }))
   protected readonly create = injectMutation(RoleService.method.createRole)
   protected readonly update = injectMutation(RoleService.method.updateRole)
@@ -232,7 +238,11 @@ export class RoleForm {
       const role = this.role()
       untracked(() => {
         this.baseline.sync(
-          { name: role?.name ?? '', description: role?.description ?? '', permissionCodes: role ? [...role.permissionCodes] : [] },
+          {
+            name: role?.name ?? '',
+            description: role ? shownDescription(role) : '',
+            permissionCodes: role ? [...role.permissionCodes] : [],
+          },
           role?.version ?? 0n,
         )
       })

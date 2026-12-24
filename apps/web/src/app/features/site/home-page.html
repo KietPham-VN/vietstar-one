@@ -12,10 +12,17 @@
           </p>
         </div>
         <div class="storefront-actions">
+          @if (catalogEmpty()) {
+          <a routerLink="/contact" class="storefront-on-brand__primary vs-button"
+            >Nhận tư vấn <svg lucideArrowRight [strokeWidth]="1.75"></svg
+          ></a>
+          <a routerLink="/products" class="storefront-on-brand__secondary vs-button underline underline-offset-4">Khám phá sản phẩm</a>
+          } @else {
           <a routerLink="/products" class="storefront-on-brand__primary vs-button"
             >Khám phá sản phẩm <svg lucideArrowRight [strokeWidth]="1.75"></svg
           ></a>
           <a routerLink="/contact" class="storefront-on-brand__secondary vs-button underline underline-offset-4">Nhận tư vấn</a>
+          }
         </div>
         <ul class="storefront-hero__lines text-body-sm text-primary-container">
           <li><svg lucideCheck [strokeWidth]="1.75"></svg>Máy pha &amp; máy xay</li>
@@ -201,7 +208,7 @@
   <div class="storefront-container grid gap-8 py-12 md:grid-cols-[2fr_3fr]">
     <div class="space-y-2">
       <h2 id="home-lead" class="text-headline-md text-foreground">Để lại số, Vietstar gọi lại</h2>
-      <p class="max-w-md text-body-md text-muted">Cho Vietstar biết bạn cần thiết bị gì. Nhân viên sẽ gọi điện hoặc nhắn Zalo để tư vấn.</p>
+      <p class="max-w-md text-body-md text-muted">Cho Vietstar biết bạn cần thiết bị gì để được tư vấn đúng nhu cầu.</p>
     </div>
     <vs-lead-form placement="home" labelledBy="home-lead" />
   </div>

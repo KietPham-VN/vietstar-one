@@ -49,6 +49,9 @@ message ListProductsRequest {
   ProductStatus status = 3;
   ProductCategory category = 4;
   string search = 5;
+  // "name", "price" or "updated_at", with a leading "-" for descending; empty lists the last changed first. Products
+  // without a price come last in both directions.
+  string sort = 6;
 }
 
 message ListProductsResponse {

@@ -3,11 +3,9 @@ import { RouterLink } from '@angular/router'
 import {
   LucideChevronLeft,
   LucideChevronRight,
-  LucideClock,
   LucideExpand,
   LucideImageOff,
   LucideMail,
-  LucideMapPin,
   LucideMessageCircle,
   LucidePhone,
 } from '@lucide/angular'
@@ -145,84 +143,6 @@ export class ContactActions {
   readonly stretch = input(false)
   protected readonly phone = computed(() => this.contact()?.phone ?? '')
   protected readonly zalo = computed(() => this.contact()?.zaloPhone ?? '')
-  protected readonly telHref = telHref
-  protected readonly zaloHref = zaloHref
-}
-
-/** Contact details entered by staff; fields left empty are not shown. */
-@Component({
-  selector: 'vs-contact-details',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucidePhone, LucideMessageCircle, LucideMail, LucideMapPin, LucideClock],
-  host: { class: 'block space-y-4' },
-  template: `
-    @let c = contact();
-    @if (c.companyName) {
-      <p class="text-headline-sm text-foreground">{{ c.companyName }}</p>
-    }
-    <dl class="space-y-3">
-      @if (c.phone) {
-        <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
-            <svg lucidePhone class="size-4" [strokeWidth]="1.75"></svg>Điện thoại
-          </dt>
-          <dd class="col-start-2 text-body-md text-foreground">
-            <a [href]="telHref(c.phone)" class="text-primary underline-offset-2 hover:underline tabular-nums">{{ c.phone }}</a>
-          </dd>
-        </div>
-      }
-      @if (c.zaloPhone) {
-        <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
-            <svg lucideMessageCircle class="size-4" [strokeWidth]="1.75"></svg>Zalo
-          </dt>
-          <dd class="col-start-2 text-body-md text-foreground">
-            <a
-              [href]="zaloHref(c.zaloPhone)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-primary underline-offset-2 hover:underline tabular-nums"
-              >{{ c.zaloPhone }}<span class="sr-only"> (mở trong thẻ mới)</span></a
-            >
-          </dd>
-        </div>
-      }
-      @if (c.email) {
-        <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
-            <svg lucideMail class="size-4" [strokeWidth]="1.75"></svg>Email
-          </dt>
-          <dd class="col-start-2 text-body-md text-foreground">
-            <a [href]="'mailto:' + c.email" class="break-all text-primary underline-offset-2 hover:underline">{{ c.email }}</a>
-          </dd>
-        </div>
-      }
-      @if (c.address) {
-        <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
-            <svg lucideMapPin class="size-4" [strokeWidth]="1.75"></svg>Địa chỉ
-          </dt>
-          <dd class="col-start-2 text-body-md whitespace-pre-line text-foreground">{{ c.address }}</dd>
-        </div>
-      }
-      @if (c.businessHours) {
-        <div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
-          <dt class="col-span-2 flex items-center gap-3 text-label-sm text-muted uppercase">
-            <svg lucideClock class="size-4" [strokeWidth]="1.75"></svg>Giờ làm việc
-          </dt>
-          <dd class="col-start-2 text-body-md whitespace-pre-line text-foreground">{{ c.businessHours }}</dd>
-        </div>
-      }
-    </dl>
-    @if (c.mapUrl) {
-      <a [href]="c.mapUrl" target="_blank" rel="noopener noreferrer" class="vs-button vs-button-secondary vs-button-sm"
-        ><svg lucideMapPin></svg>Xem bản đồ</a
-      >
-    }
-  `,
-})
-export class ContactDetails {
-  readonly contact = input.required<SiteContact>()
   protected readonly telHref = telHref
   protected readonly zaloHref = zaloHref
 }

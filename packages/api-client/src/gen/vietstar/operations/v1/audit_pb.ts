@@ -2,8 +2,8 @@
 // @generated from file vietstar/operations/v1/audit.proto (package vietstar.operations.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file vietstar/operations/v1/audit.proto.
  */
 export const file_vietstar_operations_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("CiJ2aWV0c3Rhci9vcGVyYXRpb25zL3YxL2F1ZGl0LnByb3RvEhZ2aWV0c3Rhci5vcGVyYXRpb25zLnYxIqsCChZPcGVyYXRpb25hbEF1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEi8KC29jY3VycmVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZhY3Rpb24YAyABKAkSFQoNcmVzb3VyY2VfdHlwZRgEIAEoCRITCgtyZXNvdXJjZV9pZBgFIAEoCRIRCglicmFuY2hfaWQYBiABKAkSEAoIYWN0b3JfaWQYByABKAkSEgoKYWN0b3JfbmFtZRgIIAEoCRIPCgdvdXRjb21lGAkgASgJEhMKC3JlYXNvbl9jb2RlGAogASgJEgwKBG5vdGUYCyABKAkSEwoLZGV0YWlsX2pzb24YDCABKAkSFgoOY29ycmVsYXRpb25faWQYDSABKAkiiwEKG0xpc3RPcGVyYXRpb25hbEF1ZGl0UmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDgoGYWN0aW9uGAIgASgJEhEKCWZyb21fZGF0ZRgDIAEoCRIPCgd0b19kYXRlGAQgASgJEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJIvYBChxMaXN0T3BlcmF0aW9uYWxBdWRpdFJlc3BvbnNlEj8KB3JlY29yZHMYASADKAsyLi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9wZXJhdGlvbmFsQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEk4KBW5hbWVzGAMgAygLMj8udmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0T3BlcmF0aW9uYWxBdWRpdFJlc3BvbnNlLk5hbWVzRW50cnkaLAoKTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBMp0BChdPcGVyYXRpb25hbEF1ZGl0U2VydmljZRKBAQoUTGlzdE9wZXJhdGlvbmFsQXVkaXQSMy52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RPcGVyYXRpb25hbEF1ZGl0UmVxdWVzdBo0LnZpZXRzdGFyLm9wZXJhdGlvbnMudjEuTGlzdE9wZXJhdGlvbmFsQXVkaXRSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("CiJ2aWV0c3Rhci9vcGVyYXRpb25zL3YxL2F1ZGl0LnByb3RvEhZ2aWV0c3Rhci5vcGVyYXRpb25zLnYxIqsCChZPcGVyYXRpb25hbEF1ZGl0UmVjb3JkEgoKAmlkGAEgASgJEi8KC29jY3VycmVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZhY3Rpb24YAyABKAkSFQoNcmVzb3VyY2VfdHlwZRgEIAEoCRITCgtyZXNvdXJjZV9pZBgFIAEoCRIRCglicmFuY2hfaWQYBiABKAkSEAoIYWN0b3JfaWQYByABKAkSEgoKYWN0b3JfbmFtZRgIIAEoCRIPCgdvdXRjb21lGAkgASgJEhMKC3JlYXNvbl9jb2RlGAogASgJEgwKBG5vdGUYCyABKAkSEwoLZGV0YWlsX2pzb24YDCABKAkSFgoOY29ycmVsYXRpb25faWQYDSABKAki1wIKG0xpc3RPcGVyYXRpb25hbEF1ZGl0UmVxdWVzdBIRCglicmFuY2hfaWQYASABKAkSDgoGYWN0aW9uGAIgASgJEhEKCWZyb21fZGF0ZRgDIAEoCRIPCgd0b19kYXRlGAQgASgJEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJEg4KBnNlYXJjaBgHIAEoCRIWCg5zZWFyY2hfYWN0aW9ucxgIIAMoCRINCgVhY3RvchgJIAEoCRJACgphY3Rvcl9raW5kGAogASgOMiwudmlldHN0YXIub3BlcmF0aW9ucy52MS5PcGVyYXRpb25hbEFjdG9yS2luZBIVCg1yZXNvdXJjZV90eXBlGAsgASgJEhMKC3Jlc291cmNlX2lkGAwgASgJEg8KB291dGNvbWUYDSABKAkSFAoMb2xkZXN0X2ZpcnN0GA4gASgIIvYBChxMaXN0T3BlcmF0aW9uYWxBdWRpdFJlc3BvbnNlEj8KB3JlY29yZHMYASADKAsyLi52aWV0c3Rhci5vcGVyYXRpb25zLnYxLk9wZXJhdGlvbmFsQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEk4KBW5hbWVzGAMgAygLMj8udmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0T3BlcmF0aW9uYWxBdWRpdFJlc3BvbnNlLk5hbWVzRW50cnkaLAoKTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBKqYBChRPcGVyYXRpb25hbEFjdG9yS2luZBImCiJPUEVSQVRJT05BTF9BQ1RPUl9LSU5EX1VOU1BFQ0lGSUVEEAASHwobT1BFUkFUSU9OQUxfQUNUT1JfS0lORF9VU0VSEAESIQodT1BFUkFUSU9OQUxfQUNUT1JfS0lORF9TWVNURU0QAhIiCh5PUEVSQVRJT05BTF9BQ1RPUl9LSU5EX1VOS05PV04QAzKdAQoXT3BlcmF0aW9uYWxBdWRpdFNlcnZpY2USgQEKFExpc3RPcGVyYXRpb25hbEF1ZGl0EjMudmlldHN0YXIub3BlcmF0aW9ucy52MS5MaXN0T3BlcmF0aW9uYWxBdWRpdFJlcXVlc3QaNC52aWV0c3Rhci5vcGVyYXRpb25zLnYxLkxpc3RPcGVyYXRpb25hbEF1ZGl0UmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * One record of the operational audit trail (ADR 0015).
@@ -105,6 +105,8 @@ export const OperationalAuditRecordSchema: GenMessage<OperationalAuditRecord> = 
   messageDesc(file_vietstar_operations_v1_audit, 0);
 
 /**
+ * The filters combine: a record matches every one that is set. None of them widens the branches the caller may read.
+ *
  * @generated from message vietstar.operations.v1.ListOperationalAuditRequest
  */
 export type ListOperationalAuditRequest = Message<"vietstar.operations.v1.ListOperationalAuditRequest"> & {
@@ -143,6 +145,61 @@ export type ListOperationalAuditRequest = Message<"vietstar.operations.v1.ListOp
    * @generated from field: string page_token = 6;
    */
   pageToken: string;
+
+  /**
+   * Part of the actor's display name, of the resource's current name or of the action code, case ignored, or the
+   * resource's identifier; at most 100 characters.
+   *
+   * @generated from field: string search = 7;
+   */
+  search: string;
+
+  /**
+   * The actions whose name on the screen matches the search text; used only with search, at most 100.
+   *
+   * @generated from field: repeated string search_actions = 8;
+   */
+  searchActions: string[];
+
+  /**
+   * Part of the actor's display name, case ignored; at most 100 characters.
+   *
+   * @generated from field: string actor = 9;
+   */
+  actor: string;
+
+  /**
+   * @generated from field: vietstar.operations.v1.OperationalActorKind actor_kind = 10;
+   */
+  actorKind: OperationalActorKind;
+
+  /**
+   * An exact resource type (operations.order, operations.menu_item, ...), or empty for all.
+   *
+   * @generated from field: string resource_type = 11;
+   */
+  resourceType: string;
+
+  /**
+   * An exact resource, or empty for all.
+   *
+   * @generated from field: string resource_id = 12;
+   */
+  resourceId: string;
+
+  /**
+   * succeeded or denied, or empty for both.
+   *
+   * @generated from field: string outcome = 13;
+   */
+  outcome: string;
+
+  /**
+   * By occurred_at, newest first unless set.
+   *
+   * @generated from field: bool oldest_first = 14;
+   */
+  oldestFirst: boolean;
 };
 
 /**
@@ -182,6 +239,45 @@ export type ListOperationalAuditResponse = Message<"vietstar.operations.v1.ListO
  */
 export const ListOperationalAuditResponseSchema: GenMessage<ListOperationalAuditResponse> = /*@__PURE__*/
   messageDesc(file_vietstar_operations_v1_audit, 2);
+
+/**
+ * Who an audited action is recorded for.
+ *
+ * @generated from enum vietstar.operations.v1.OperationalActorKind
+ */
+export enum OperationalActorKind {
+  /**
+   * @generated from enum value: OPERATIONAL_ACTOR_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A user who still exists.
+   *
+   * @generated from enum value: OPERATIONAL_ACTOR_KIND_USER = 1;
+   */
+  USER = 1,
+
+  /**
+   * The system: no actor is recorded.
+   *
+   * @generated from enum value: OPERATIONAL_ACTOR_KIND_SYSTEM = 2;
+   */
+  SYSTEM = 2,
+
+  /**
+   * A recorded user who is no longer found.
+   *
+   * @generated from enum value: OPERATIONAL_ACTOR_KIND_UNKNOWN = 3;
+   */
+  UNKNOWN = 3,
+}
+
+/**
+ * Describes the enum vietstar.operations.v1.OperationalActorKind.
+ */
+export const OperationalActorKindSchema: GenEnum<OperationalActorKind> = /*@__PURE__*/
+  enumDesc(file_vietstar_operations_v1_audit, 0);
 
 /**
  * The operational audit trail. Needs operations.audit.read: at Global for every record, at branches for theirs.

@@ -15,7 +15,8 @@ public sealed class UserGrpcService(CallerAuthenticator auth, ISender sender) : 
     {
         await auth.CallerAsync(context, Csrf.Required).ConfigureAwait(false);
         var page = await sender.Send(
-            new ListUsers(Conversions.PageSize(request.PageSize), request.PageToken, request.Search, IdentityProto.StatusFilter(request.Status)),
+            new ListUsers(
+                Conversions.PageSize(request.PageSize), request.PageToken, request.Search, IdentityProto.StatusFilter(request.Status), request.Sort),
             context.CancellationToken).ConfigureAwait(false);
         var response = new ListUsersResponse { NextPageToken = page.NextPageToken ?? string.Empty };
         response.Users.AddRange(page.Rows.Select(IdentityProto.User));

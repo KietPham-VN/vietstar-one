@@ -151,7 +151,8 @@ export interface Pager {
  * so going back makes no request. The page index advances only after the next
  * page has loaded: a failed load keeps the current page, its records and the
  * cursor, and reports the error so the user can retry. New options (filters,
- * search, page size) or a reloaded first page start again from page one.
+ * search, page size) or a reloaded first page start again from page one;
+ * `refresh` reloads the pages shown and keeps the place.
  */
 export class CursorPages<Page> implements Pager {
   /** Every page loaded so far, from the first. */
@@ -169,8 +170,12 @@ export class CursorPages<Page> implements Pager {
   readonly error: Signal<unknown>
   readonly refetch: () => void
 
+  /** The loads after the first page, one at a time: each starts from what the one before it left. */
+  private turn: Promise<void> = Promise.resolve()
+  private refreshes = 0
+
   constructor(
-    first: QueryRef<Page>,
+    private readonly first: QueryRef<Page>,
     private readonly tokenAfter: (page: Page) => string,
     private readonly load: (pageToken: string, signal: AbortSignal) => Promise<Page>,
     private readonly abort: AbortSignal,
@@ -201,33 +206,78 @@ export class CursorPages<Page> implements Pager {
   }
 
   async next(): Promise<void> {
-    const from = this.pageIndex()
-    const pages = this.pages()
     this.nextError.set(undefined)
-    if (from < pages.length - 1) {
-      this.pageIndex.set(from + 1)
-      return
-    }
-    const last = pages.at(-1)
-    const token = last === undefined ? '' : this.tokenAfter(last)
-    if (!token || this.busy()) return
+    if (this.advance() || !this.tokenAfterLast() || this.busy()) return
+    const list = this.first.data()
     this.busy.set(true)
-    try {
-      const page = await this.load(token, this.abort)
-      // The list was reloaded or replaced meanwhile: keep what it shows.
-      if (untracked(this.pages) !== pages) return
-      this.pages.set([...pages, page])
-      this.pageIndex.set(from + 1)
-    } catch (error) {
-      if (!this.abort.aborted && untracked(this.pages) === pages) this.nextError.set(error)
-    } finally {
-      this.busy.set(false)
-    }
+    this.turn = this.turn.then(() => this.loadNext(list))
+    await this.turn
+    this.busy.set(false)
+  }
+
+  /**
+   * Loads the pages up to the one shown again, after a change to a row, without leaving that page. A failure falls back
+   * to reloading the list, which shows why.
+   */
+  async refresh(): Promise<void> {
+    const refresh = ++this.refreshes
+    this.turn = this.turn.then(() => (refresh === this.refreshes ? this.reload() : undefined))
+    await this.turn
   }
 
   previous(): void {
     this.nextError.set(undefined)
     this.pageIndex.update((index) => Math.max(0, index - 1))
+  }
+
+  /** Shows the next page when it is loaded already. */
+  private advance(): boolean {
+    if (this.pageIndex() >= this.pages().length - 1) return false
+    this.pageIndex.update((index) => index + 1)
+    return true
+  }
+
+  private tokenAfterLast(): string {
+    const last = this.pages().at(-1)
+    return last === undefined ? '' : this.tokenAfter(last)
+  }
+
+  /** `list` is the first page when it was asked for: once the list was reloaded or replaced, what it shows is kept. */
+  private async loadNext(list: Page | undefined): Promise<void> {
+    if (this.first.data() !== list || this.advance()) return
+    const token = this.tokenAfterLast()
+    if (!token) return
+    try {
+      const page = await this.load(token, this.abort)
+      if (this.first.data() !== list) return
+      this.pages.update((pages) => [...pages, page])
+      this.advance()
+    } catch (error) {
+      if (!this.abort.aborted && this.first.data() === list) this.nextError.set(error)
+    }
+  }
+
+  private async reload(): Promise<void> {
+    const list = this.first.data()
+    if (list === undefined) {
+      this.refetch()
+      return
+    }
+    const pages: Page[] = []
+    let token = ''
+    try {
+      do {
+        const page = await this.load(token, this.abort)
+        if (this.first.data() !== list) return
+        pages.push(page)
+        token = this.tokenAfter(page)
+      } while (token && pages.length <= this.pageIndex())
+    } catch {
+      if (!this.abort.aborted && this.first.data() === list) this.refetch()
+      return
+    }
+    this.pages.set(pages)
+    this.pageIndex.update((index) => Math.min(index, pages.length - 1))
   }
 }
 

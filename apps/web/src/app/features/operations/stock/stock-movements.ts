@@ -9,21 +9,25 @@ import { NzTagModule } from 'ng-zorro-antd/tag'
 import { enteredUnitLabel, formatMilli, formatQuantity, formatUnitCost, baseUnitLabel } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
 import { injectCursorPages, injectQuery } from '../../../core/query/query'
+import { injectUrlState } from '../../../core/routing/url-state'
 import { CurrentUser } from '../../../core/session/current-user'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
-import { DayPicker } from '../../../shared/ui/day-picker'
+import { DayRange, dayRangeProblem } from '../../../shared/ui/day-range'
 import { DateTime } from '../../../shared/ui/form-field'
+import { ListStatus } from '../../../shared/ui/list-status'
 import { QueryState } from '../../../shared/ui/query-state'
+import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
 import { MovementSource } from './movement-source'
 
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
 
 const TYPES = [
-  { value: StockMovementType.UNSPECIFIED, label: 'Tất cả' },
-  { value: StockMovementType.RECEIPT, label: 'Nhập kho' },
-  { value: StockMovementType.SALE_CONSUMPTION, label: 'Pha chế' },
+  { value: StockMovementType.UNSPECIFIED, code: '', label: 'Tất cả' },
+  { value: StockMovementType.RECEIPT, code: 'receipt', label: 'Nhập kho' },
+  { value: StockMovementType.SALE_CONSUMPTION, code: 'consumption', label: 'Pha chế' },
 ] as const
+const COLUMNS: readonly SortColumn[] = [{ key: 'occurred_at', label: 'Thời điểm' }]
 
 /**
  * What a movement entered: `1,25 kg · 250 ₫/g` on a receipt, `3 Hộp × 50 g · …` on a receipt in a pack unit (named by
@@ -64,94 +68,107 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
     NzTableModule,
     NzTagModule,
     CursorFooter,
-    DayPicker,
+    DayRange,
     DateTime,
+    ListStatus,
     QueryState,
+    SortHeader,
     EmptyState,
     MovementSource,
   ],
   template: `
-    <div
-      class="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-surface p-2"
-      role="group"
-      aria-label="Lọc lịch sử kho"
-    >
-      <label for="movement-ingredient" class="text-label-md text-muted">Nguyên liệu</label>
-      <select
-        id="movement-ingredient"
-        class="vs-native-select w-56"
-        [ngModel]="ingredientId()"
-        (ngModelChange)="ingredientChange.emit($event)"
-      >
-        @for (balance of balances(); track balance.ingredientId) {
-          <option [value]="balance.ingredientId">{{ balance.ingredientName }}</option>
-        }
-      </select>
-      <label for="movement-type" class="text-label-md text-muted">Loại</label>
-      <select id="movement-type" class="vs-native-select w-40" [ngModel]="type()" (ngModelChange)="type.set(+$event)">
-        @for (t of types; track t.value) {
-          <option [value]="t.value">{{ t.label }}</option>
-        }
-      </select>
-      <!-- Each label stays with its field when the bar wraps. -->
-      <span class="flex items-center gap-2">
-        <label for="movement-from" class="text-label-md text-muted">Từ ngày</label>
-        <vs-day-picker controlId="movement-from" clearable [day]="fromDay()" [max]="toDay()" (dayChange)="fromDay.set($event)" />
-      </span>
-      <span class="flex items-center gap-2">
-        <label for="movement-to" class="text-label-md text-muted">Đến ngày</label>
-        <vs-day-picker controlId="movement-to" clearable [day]="toDay()" [min]="fromDay()" (dayChange)="toDay.set($event)" />
-      </span>
-    </div>
-    <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
-      <ng-template>
-        <div class="overflow-hidden rounded-md border border-border bg-surface">
-          <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">
-              Lịch sử kho
-            </caption>
-            <thead>
-              <tr>
-                <th>Thời điểm</th>
-                <th>Loại</th>
-                <th class="text-right">Số lượng</th>
-                <th class="text-right">Tồn sau</th>
-                <th>Chi tiết</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of table.data; track row.movement.id) {
-                <tr>
-                  <td><vs-date-time [value]="row.movement.occurredAt" /></td>
-                  <td>
-                    <nz-tag [nzColor]="row.receipt ? 'success' : 'processing'">{{ row.receipt ? 'Nhập kho' : 'Pha chế' }}</nz-tag>
-                  </td>
-                  <td class="text-right tabular-nums">{{ row.quantity }}</td>
-                  <td class="text-right tabular-nums">{{ row.balance }}</td>
-                  <td class="text-body-sm text-muted">
-                    {{ row.detail }}
-                    @if (!row.receipt && canReadOrders() && row.movement.sourceId) {
-                      <button
-                        nz-button
-                        nzType="link"
-                        nzSize="small"
-                        type="button"
-                        [attr.aria-label]="'Xem đơn hàng đã trừ kho lúc ' + row.at"
-                        (click)="source.set(row.movement)"
-                      >
-                        Xem đơn
-                      </button>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </nz-table>
-          <ng-template #empty><vs-empty-state title="Chưa có biến động kho" /></ng-template>
-          <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
+    <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3" role="search" aria-label="Lọc lịch sử kho">
+      <div class="flex flex-wrap items-start gap-3">
+        <div class="space-y-1">
+          <label for="movement-ingredient" class="block text-label-md text-muted">Nguyên liệu</label>
+          <select
+            id="movement-ingredient"
+            class="vs-native-select w-56"
+            [ngModel]="ingredientId()"
+            (ngModelChange)="ingredientChange.emit($event)"
+          >
+            @for (balance of balances(); track balance.ingredientId) {
+              <option [value]="balance.ingredientId">{{ balance.ingredientName }}</option>
+            }
+          </select>
         </div>
-      </ng-template>
-    </vs-query-state>
+        <div class="space-y-1">
+          <label for="movement-type" class="block text-label-md text-muted">Loại</label>
+          <select id="movement-type" class="vs-native-select w-40" [ngModel]="type().code" (ngModelChange)="url.go({ type: $event })">
+            @for (t of types; track t.value) {
+              <option [value]="t.code">{{ t.label }}</option>
+            }
+          </select>
+        </div>
+        <vs-day-range
+          controlId="movement"
+          [from]="fromDay()"
+          [to]="toDay()"
+          (fromChange)="url.go({ from: $event })"
+          (toChange)="url.go({ to: $event })"
+        />
+      </div>
+      <vs-list-status
+        [count]="pages.page() ? rows().length + ' biến động trên trang này' : ''"
+        [filtered]="!!(type().code || fromDay() || toDay())"
+        [columns]="columns"
+        [sort]="order()"
+        fallback="-occurred_at"
+        (sortChange)="url.go({ sort: $event })"
+        (cleared)="url.go({ type: '', from: '', to: '' })"
+      />
+    </div>
+    @if (!problem()) {
+      <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
+        <ng-template>
+          <div class="overflow-hidden rounded-md border border-border bg-surface">
+            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
+              <caption class="sr-only">
+                Lịch sử kho
+              </caption>
+              <thead>
+                <tr>
+                  <th vsSort="occurred_at" fallback="-occurred_at" [sort]="order()" (sortChange)="url.go({ sort: $event })">Thời điểm</th>
+                  <th>Loại</th>
+                  <th class="text-right">Số lượng</th>
+                  <th class="text-right">Tồn sau</th>
+                  <th>Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of table.data; track row.movement.id) {
+                  <tr>
+                    <td><vs-date-time [value]="row.movement.occurredAt" /></td>
+                    <td>
+                      <nz-tag [nzColor]="row.receipt ? 'success' : 'processing'">{{ row.receipt ? 'Nhập kho' : 'Pha chế' }}</nz-tag>
+                    </td>
+                    <td class="text-right tabular-nums">{{ row.quantity }}</td>
+                    <td class="text-right tabular-nums">{{ row.balance }}</td>
+                    <td class="text-body-sm text-muted">
+                      {{ row.detail }}
+                      @if (!row.receipt && canReadOrders() && row.movement.sourceId) {
+                        <button
+                          nz-button
+                          nzType="link"
+                          nzSize="small"
+                          type="button"
+                          [attr.aria-label]="'Xem đơn hàng đã trừ kho lúc ' + row.at"
+                          (click)="source.set(row.movement)"
+                        >
+                          Xem đơn
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+            <ng-template #empty><vs-empty-state title="Chưa có biến động kho" /></ng-template>
+            <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
+          </div>
+        </ng-template>
+      </vs-query-state>
+    }
     <vs-movement-source
       [branchCode]="branchCode()"
       [orderId]="source()?.sourceId"
@@ -168,30 +185,37 @@ export class StockMovements {
   readonly ingredientId = input.required<string>()
   readonly ingredientChange = output<string>()
   protected readonly types = TYPES
-  protected readonly type = signal<StockMovementType>(StockMovementType.UNSPECIFIED)
+  protected readonly columns = COLUMNS
+  /** The filters and the order live in the address. */
+  protected readonly url = injectUrlState()
+  protected readonly type = computed(() => TYPES.find((type) => type.code === this.url.param('type')) ?? TYPES[0])
+  protected readonly order = computed(() => sortOf(COLUMNS, this.url.param('sort'), '-occurred_at'))
   protected readonly pageSize = signal(25)
-  protected readonly fromDay = signal('')
-  protected readonly toDay = signal('')
+  protected readonly fromDay = computed(() => this.url.param('from'))
+  protected readonly toDay = computed(() => this.url.param('to'))
+  protected readonly problem = computed(() => dayRangeProblem(this.fromDay(), this.toDay()))
   protected readonly canReadOrders = computed(() => this.currentUser.canAt(P.ordersRead, this.branchId()))
   /** The consumption whose order is shown. */
   protected readonly source = signal<StockMovement | undefined>(undefined)
 
-  protected readonly pages = injectCursorPages(() => ({
-    method: InventoryService.method.listStockMovements,
-    input: (pageToken) => {
-      const period = periodBounds(this.fromDay(), this.toDay())
-      return {
-        branchId: this.branchId(),
-        ingredientId: this.ingredientId(),
-        type: this.type(),
-        from: period.from && timestampFromDate(period.from),
-        to: period.to && timestampFromDate(period.to),
-        pageSize: this.pageSize(),
-        pageToken,
-      }
-    },
-    nextPageToken: (page) => page.nextPageToken,
-  }))
+  protected readonly pages = injectCursorPages(() => {
+    if (this.problem()) return null
+    const period = periodBounds(this.fromDay(), this.toDay())
+    const input = {
+      branchId: this.branchId(),
+      ingredientId: this.ingredientId(),
+      type: this.type().value,
+      from: period.from && timestampFromDate(period.from),
+      to: period.to && timestampFromDate(period.to),
+      pageSize: this.pageSize(),
+      oldestFirst: this.order() === 'occurred_at',
+    }
+    return {
+      method: InventoryService.method.listStockMovements,
+      input: (pageToken: string) => ({ ...input, pageToken }),
+      nextPageToken: (page: { nextPageToken: string }) => page.nextPageToken,
+    }
+  })
 
   private readonly byIngredient = computed(() => new Map(this.balances().map((balance) => [balance.ingredientId, balance])))
   /** Pack unit names, for receipts entered in one; the list needs `operations.ingredients.read`. */

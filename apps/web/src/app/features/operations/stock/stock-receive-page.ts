@@ -8,6 +8,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { receiveTimeText } from '../../../core/operations/receive-time'
 import { baseUnitLabel, parseQuantity, parseUnitCost } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
 import { workingBranch } from '../../../core/operations/working-branch'
@@ -103,9 +104,34 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
                       }
                     </select>
                   </vs-form-field>
-                  <div class="flex items-start gap-3">
+                  <!-- The unit gives the quantity and the price their meaning: chosen first, on a line that fits a long pack name. -->
+                  <fieldset class="grid gap-4 border-y border-border py-4 sm:col-span-2 sm:grid-cols-2">
+                    <legend class="sr-only">Đơn vị, số lượng và đơn giá</legend>
                     <vs-form-field
-                      class="flex-1"
+                      class="sm:col-span-2"
+                      label="Đơn vị"
+                      for="receipt-unit"
+                      [required]="true"
+                      [error]="shown()['unit']"
+                      [hint]="unitHint()"
+                    >
+                      <select
+                        id="receipt-unit"
+                        name="unit"
+                        class="vs-native-select w-full"
+                        [disabled]="units().length === 0"
+                        [ngModel]="unitKey()"
+                        (ngModelChange)="setUnit($event)"
+                        [attr.aria-invalid]="!!shown()['unit']"
+                        [attr.aria-describedby]="describedBy('receipt-unit', shown()['unit'], unitHint())"
+                      >
+                        <option value="" disabled>Chọn đơn vị</option>
+                        @for (u of units(); track u.key) {
+                          <option [value]="u.key">{{ u.label }}</option>
+                        }
+                      </select>
+                    </vs-form-field>
+                    <vs-form-field
                       label="Số lượng"
                       for="receipt-quantity"
                       [required]="true"
@@ -125,41 +151,29 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
                         [attr.aria-describedby]="describedBy('receipt-quantity', shown()['quantity'], summary())"
                       />
                     </vs-form-field>
-                    <vs-form-field class="w-28" label="Đơn vị" for="receipt-unit" [required]="true">
-                      <select
-                        id="receipt-unit"
-                        name="unit"
-                        class="vs-native-select w-full"
-                        [ngModel]="unitKey()"
-                        (ngModelChange)="unitKey.set($event)"
-                      >
-                        @for (u of units(); track u.key) {
-                          <option [value]="u.key">{{ u.label }}</option>
-                        }
-                      </select>
+                    <vs-form-field
+                      [label]="'Đơn giá (VND / ' + (selectedUnit()?.label || 'đơn vị') + ')'"
+                      for="receipt-cost"
+                      [required]="true"
+                      [error]="shown()['cost']"
+                      [hint]="costHint()"
+                    >
+                      <input
+                        nz-input
+                        id="receipt-cost"
+                        name="cost"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        class="text-right tabular-nums"
+                        [disabled]="!selectedUnit()"
+                        [ngModel]="cost()"
+                        (ngModelChange)="cost.set($event); costCleared.set(false)"
+                        [attr.aria-invalid]="!!shown()['cost']"
+                        [attr.aria-describedby]="describedBy('receipt-cost', shown()['cost'], costHint())"
+                      />
                     </vs-form-field>
-                  </div>
-                  <vs-form-field
-                    [label]="'Đơn giá (VND / ' + (selectedUnit()?.label || 'đơn vị') + ')'"
-                    for="receipt-cost"
-                    [required]="true"
-                    [error]="shown()['cost']"
-                    [hint]="costHint"
-                  >
-                    <input
-                      nz-input
-                      id="receipt-cost"
-                      name="cost"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      class="text-right tabular-nums"
-                      [ngModel]="cost()"
-                      (ngModelChange)="cost.set($event)"
-                      [attr.aria-invalid]="!!shown()['cost']"
-                      [attr.aria-describedby]="describedBy('receipt-cost', shown()['cost'], costHint)"
-                    />
-                  </vs-form-field>
-                  <vs-form-field label="Thời điểm nhận hàng" for="receipt-at" [required]="true" [error]="shown()['at']">
+                  </fieldset>
+                  <vs-form-field label="Thời điểm nhận hàng" for="receipt-at" [required]="true" [error]="shown()['at']" [hint]="timeText()">
                     <input
                       nz-input
                       id="receipt-at"
@@ -169,7 +183,7 @@ import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from 
                       [ngModel]="receivedAt()"
                       (ngModelChange)="receivedAt.set($event)"
                       [attr.aria-invalid]="!!shown()['at']"
-                      [attr.aria-describedby]="describedBy('receipt-at', shown()['at'])"
+                      [attr.aria-describedby]="describedBy('receipt-at', shown()['at'], timeText())"
                     />
                   </vs-form-field>
                   <vs-form-field label="Số chứng từ" for="receipt-reference" [error]="shown()['reference']">
@@ -217,7 +231,6 @@ export class StockReceivePage {
 
   protected readonly describedBy = describedBy
   protected readonly base = baseUnitLabel
-  protected readonly costHint = 'Theo chứng từ nhập. Chỉ ghi vào phiếu nhập, chưa dùng để tính giá vốn.'
   protected readonly branches = injectBranches()
   private readonly ingredientList = injectQuery(() => ({ method: InventoryService.method.listIngredients, input: {} }))
   protected readonly receive = injectMutation(InventoryService.method.receiveStock)
@@ -239,16 +252,21 @@ export class StockReceivePage {
 
   private readonly initial = computed(() => this.choice().branch)
   protected readonly branchId = signal('')
-  protected readonly branchCode = computed(() => this.branches.branches().find((b) => b.id === this.branchId())?.code)
+  private readonly receivingBranch = computed(() => this.branches.branches().find((b) => b.id === this.branchId()))
+  protected readonly branchCode = computed(() => this.receivingBranch()?.code)
   protected readonly ingredientId = signal('')
   protected readonly quantity = signal('')
   /** The chosen `ReceiptUnit`'s key. */
   protected readonly unitKey = signal('')
   protected readonly cost = signal('')
+  /** A typed price was cleared because the unit it was for is no longer the one chosen. */
+  protected readonly costCleared = signal(false)
   protected readonly now = signal(localInputValue(new Date()))
   /** The time the future-time check compares with, refreshed on each submit (`Date.now()` alone is not a signal). */
   private readonly clock = signal(Date.now())
   protected readonly receivedAt = signal(this.now())
+  /** The receiving time in the branch's zone, next to the native field that shows the browser's own. */
+  protected readonly timeText = computed(() => receiveTimeText(this.receivedAt(), this.receivingBranch()?.timeZone))
   protected readonly reference = signal('')
   protected readonly note = signal('')
   protected readonly saving = signal(false)
@@ -257,12 +275,18 @@ export class StockReceivePage {
   private readonly ingredient = computed(() => this.ingredients().find((i) => i.id === this.ingredientId()))
   protected readonly units = computed(() => receiptUnits(this.ingredient()))
   protected readonly selectedUnit = computed(() => this.units().find((u) => u.key === this.unitKey()))
+  protected readonly unitHint = computed(() => (this.ingredient() ? undefined : 'Chọn nguyên liệu trước.'))
   /** "1,25 kg = 1.250 g", or the conversion of a pack: the entry in the unit stock is kept in. */
   protected readonly summary = computed(() => {
     const ingredient = this.ingredient()
     const unit = this.selectedUnit()
-    const milli = parseQuantity(this.quantity())
-    return ingredient && unit && milli !== null ? receiptSummary(milli, unit, ingredient) : undefined
+    return ingredient && unit ? receiptSummary(parseQuantity(this.quantity()), unit, ingredient) : undefined
+  })
+  protected readonly costHint = computed(() => {
+    const unit = this.selectedUnit()
+    if (!unit) return this.costCleared() ? 'Đã xóa đơn giá cũ. Chọn đơn vị rồi nhập lại.' : 'Chọn đơn vị trước.'
+    if (this.costCleared()) return `Đã xóa đơn giá của đơn vị cũ. Nhập giá cho 1 ${unit.label}.`
+    return `Giá cho 1 ${unit.label} theo chứng từ nhập. Chỉ ghi vào phiếu nhập, chưa dùng để tính giá vốn.`
   })
   private readonly errors = computed(() => {
     const errors: Record<string, string> = {}
@@ -270,9 +294,11 @@ export class StockReceivePage {
     if (!this.ingredient()) errors['ingredient'] = 'Chọn nguyên liệu.'
     const milli = parseQuantity(this.quantity())
     const unit = this.selectedUnit()
+    // The unit waits for the ingredient and the price for the unit: a disabled field reports nothing of its own.
+    if (this.ingredient() && !unit) errors['unit'] = 'Chọn đơn vị.'
     if (milli === null) errors['quantity'] = QUANTITY_ERROR
     else if (unit && receiptBaseMilli(milli, unit) === null) errors['quantity'] = 'Số lượng quy về đơn vị cơ bản có quá 3 chữ số thập phân.'
-    if (parseUnitCost(this.cost()) === null) errors['cost'] = 'Nhập đơn giá từ 0, ví dụ 250.000 hoặc 12,5.'
+    if (unit && parseUnitCost(this.cost()) === null) errors['cost'] = 'Nhập đơn giá từ 0, ví dụ 250.000 hoặc 12,5.'
     const at = new Date(this.receivedAt())
     if (Number.isNaN(at.getTime())) errors['at'] = 'Chọn thời điểm nhận hàng.'
     else if (at.getTime() > this.clock() + 60_000) errors['at'] = 'Thời điểm nhận hàng không được ở tương lai.'
@@ -292,9 +318,17 @@ export class StockReceivePage {
   }
 
   protected setIngredient(id: string): void {
+    if (id === this.ingredientId()) return
     this.ingredientId.set(id)
-    const units = this.units()
-    if (!units.some((u) => u.key === this.unitKey())) this.unitKey.set(units[0]?.key ?? '')
+    this.setUnit('')
+  }
+
+  /** Chooses the unit. The price typed was per the unit before, so it is cleared rather than read as a price per this one. */
+  protected setUnit(key: string): void {
+    if (key === this.unitKey()) return
+    this.unitKey.set(key)
+    if (this.cost().trim() !== '') this.costCleared.set(true)
+    this.cost.set('')
   }
 
   protected async save(): Promise<void> {

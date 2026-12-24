@@ -22,6 +22,8 @@ message ListUsersRequest {
   // Case-insensitive prefix match on username, email or display name.
   string search = 3;
   UserStatus status = 4;
+  // "display_name", "created_at" or "updated_at", with a leading "-" for descending; empty orders by username.
+  string sort = 5;
 }
 
 message ListUsersResponse {

@@ -200,9 +200,14 @@ loading, empty, error, permission-denied and session-expired states on every scr
   A payment whose answer was lost leaves the order shown as paid with "Xem lại lần thu tiền", which sends it again
   with its key and shows the server's change without collecting twice (E2E). An answer about an order never replaces a
   newer one (by its version).
-- **Routine sale.** A tile with one size, or a size chip on a tile, opens the sheet with that size chosen, quantity 1
-  and the add button focused, so a routine sale is two taps or one tap and Enter. A tile with several sizes and no
-  chip chosen does not guess a size.
+- **Routine sale.** A tile with one size, or a size chip on a tile, opens the sheet with that size chosen and quantity
+  1, so a routine sale is two taps. The focus starts on the chosen size, or on the heading, not on the add button
+  (issue #110, which replaces the first version's "one tap and Enter"): an Enter held or repeated from the tile adds
+  nothing, and neither does the second click of a double tap. A tile with several sizes and no chip chosen does not
+  guess a size.
+- **Reference amount.** The sheet shows "Tạm tính", the unit price of the size and its modifiers times the quantity,
+  labelled as a reference (owner's decision of 2026-12-24, [decision register](decision-register.md)). It is not sent:
+  the request holds the size, modifiers, quantity and note, and the server prices the line (BR-POS-022).
 - **Permissions.** The 18 `operations.*` codes have Vietnamese labels and group names in the role editor. A user
   without them sees no Operations entry and gets the permission-denied page at their addresses. A page is offered
   only to a user who also holds the reads it makes (`core/routing/staff-routes.ts`): the counter needs
@@ -227,7 +232,7 @@ sign-in, axe on every screen, desktop 1280×800, landscape tablet 1024×768, por
 | 4. Recipe | AC-US-POS-013-01, 013-04, 013-05 | `RecipeTests` | Recipe published with 0,018 kg, shown back as 18 g (DISC-07 decimal round trip) |
 | 5. Receive | AC-US-POS-018-03, 018-04, 018-06, 018-08; 022-02 to 022-05 | `InventoryTests`, `PreparationTests` | 5 kg, 2 l, 10 kg, 100 pieces with unit costs; balances 5.000 g, 2.000 ml, 10.000 g, 100 cái; movements listed per ingredient, filtered by type and period; a consumption opens to its order and line |
 | 6. Shift | AC-US-POS-050-01, 050-02, 050-03, 050-05 | `ShiftTests` | Shift opened with 500.000 from the number pad; a second screen's opening refused |
-| 7. Order | AC-US-POS-027-01, 027-02, 027-04, 027-08; 028-01 to 028-04, 028-06 | `OrderTests` | 2 × M, total 58.000 from the server; one line after a double tap; the order survives a reload |
+| 7. Order | AC-US-POS-027-01, 027-02, 027-04, 027-08; 028-01 to 028-04, 028-06 | `OrderTests` | 2 × M, "Tạm tính" 58.000 as a reference and total 58.000 from the server; one line after a double tap; the order survives a reload |
 | 8. Cash payment | AC-US-POS-041-01 to 041-05, 041-07, 041-08 | `CashPaymentTests` | 100.000 received, server change 42.000; figures before preparation: booked 58.000, collections 58.000, prepayments 58.000, gross sales 0, drawer 558.000 |
 | 9. Consume | AC-US-POS-030-01, 030-02, 030-03, 030-04, 030-05, 030-07, 030-10; 031-01, 031-03 | `PreparationTests` | Start preparation with a lost answer and a retry: balances 4.964 g, 1.940 ml, 9.700 g, 98 cái and four consumption movements, not eight; prepared and served |
 | 10. Figures | AC-US-POS-062-05; 066-01 | `FiguresTests` | Gross sales 58.000, prepayments 0, collections 58.000, drawer 558.000; served lines and collections open to the order `CODE-0001`; bookings, sales and collections in separate panels |

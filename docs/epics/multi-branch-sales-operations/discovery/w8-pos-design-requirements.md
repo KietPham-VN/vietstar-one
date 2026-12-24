@@ -118,7 +118,7 @@ Cards per order line, oldest first, each showing ticket number, item, variant, m
 | Topic | Rule |
 | --- | --- |
 | Two statuses of an order | Payment status and fulfillment status are shown as two separate tags, each with text and an icon; color is never the only signal (WCAG 2.1 AA 1.4.1). Tag colors come from the existing status tokens |
-| Money | Whole VND with the `vi-VN` thousands separator, right-aligned, `tabular-nums`. Totals are never computed in the browser: the server returns them (BR-POS-022) |
+| Money | Whole VND with the `vi-VN` thousands separator, right-aligned, `tabular-nums`. Totals are never computed in the browser: the server returns them (BR-POS-022). The one exception is the add-item sheet's "Tạm tính", a reference amount for the line about to be added, by the owner's decision of 2026-12-24 ([decision register](../decision-register.md)); "Tạm tính" in the order panel above is the server's |
 | Quantities of ingredients | Scaled `bigint` values shown with a comma as the decimal separator; never JavaScript `number` arithmetic (ADR 0013) |
 | States | Loading (skeleton tiles and rows of the final size), empty ("Chưa có món nào trong đơn"), error with retry, permission denied, session expired, and **server unreachable**: a persistent banner "Mất kết nối máy chủ. Chưa có gì được lưu." with a retry action; nothing is shown as saved until the server confirmed it (NFR-17) |
 | Sold out and unavailable | The tile stays in place, dimmed with the text "Hết hàng"; it is not removed, so positions do not shift under the finger |

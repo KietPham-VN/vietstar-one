@@ -1,5 +1,8 @@
 import { type Timestamp, timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 
+/** The zone of business days: the server filters audit days by it (`BusinessDate`), whatever the device's own zone. */
+export const BUSINESS_TIME_ZONE = 'Asia/Ho_Chi_Minh'
+
 const DATE_TIME_PARTS: Intl.DateTimeFormatOptions = {
   day: '2-digit',
   month: '2-digit',
@@ -9,10 +12,10 @@ const DATE_TIME_PARTS: Intl.DateTimeFormatOptions = {
   hourCycle: 'h23',
 }
 
-/** `12/12/2026 08:30` (DESIGN.md: numeric day/month/year, 24-hour time) in local time. */
-export function formatTimestamp(ts: Timestamp | undefined): string {
+/** `12/12/2026 08:30` (DESIGN.md: numeric day/month/year, 24-hour time) in `timeZone`, or in local time. */
+export function formatTimestamp(ts: Timestamp | undefined, timeZone?: string): string {
   if (!ts) return '—'
-  const parts = new Intl.DateTimeFormat('vi-VN', DATE_TIME_PARTS).formatToParts(timestampDate(ts))
+  const parts = new Intl.DateTimeFormat('vi-VN', { ...DATE_TIME_PARTS, timeZone }).formatToParts(timestampDate(ts))
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? ''
   return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`
 }

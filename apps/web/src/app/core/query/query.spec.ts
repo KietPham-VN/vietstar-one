@@ -555,4 +555,108 @@ describe('injectCursorPages', () => {
     expect(pages.pages()).toHaveLength(1)
     expect(pages.nextError()).toBeUndefined()
   })
+
+  /** Pages `1`, `2`, … up to `last`, each naming the `version` it was read at; `hold` keeps the answers back. */
+  function versioned() {
+    const state = { version: 1, last: 3, hold: undefined as Promise<undefined> | undefined, fail: false }
+    const calls: string[] = []
+    setup((router) =>
+      router.service(ProductService, {
+        listProducts: async (req) => {
+          const page = Number(req.pageToken || '1')
+          const { version } = state
+          calls.push(`${req.search}${String(page)}`)
+          await state.hold
+          if (state.fail) throw failure(Code.InvalidArgument)
+          return {
+            products: [{ name: `${req.search}${String(page)} v${String(version)}` }],
+            nextPageToken: page < state.last ? String(page + 1) : '',
+          }
+        },
+      }),
+    )
+    return { state, calls }
+  }
+  const nameOf = (pages: ReturnType<typeof list>) => pages.page()?.products[0]?.name
+
+  it('refreshes the pages shown and stays on the page', async () => {
+    const { state, calls } = versioned()
+    const pages = list(() => 'p')
+    await until(() => {
+      expect(nameOf(pages)).toBe('p1 v1')
+    })
+    await pages.next()
+    state.version = 2
+    calls.length = 0
+    await pages.refresh()
+    expect([nameOf(pages), pages.pageIndex()]).toEqual(['p2 v2', 1])
+    expect(calls).toEqual(['p1', 'p2'])
+    pages.previous()
+    expect(nameOf(pages)).toBe('p1 v2')
+
+    // The last page went away meanwhile: the one before it is shown.
+    await pages.next()
+    state.last = 1
+    await pages.refresh()
+    expect([nameOf(pages), pages.pageIndex(), pages.hasNext()]).toEqual(['p1 v2', 0, false])
+  })
+
+  it('runs a refresh and a next page asked for at once one after the other, and one refresh for several', async () => {
+    const { state, calls } = versioned()
+    const pages = list(() => 'p')
+    await until(() => {
+      expect(nameOf(pages)).toBe('p1 v1')
+    })
+    state.version = 2
+    const held = deferred<undefined>()
+    state.hold = held.promise
+    calls.length = 0
+    const work = [pages.refresh(), pages.next(), pages.refresh(), pages.refresh()]
+    await until(() => {
+      expect(calls).toEqual(['p2'])
+    })
+    held.resolve(undefined)
+    await Promise.all(work)
+    // None of the refreshes had started, so the last one stands for them all.
+    expect(calls).toEqual(['p2', 'p1', 'p2'])
+    expect([nameOf(pages), pages.pageIndex(), pages.busy()]).toEqual(['p2 v2', 1, false])
+  })
+
+  it('drops a refresh of a list that was replaced', async () => {
+    const { state } = versioned()
+    const search = signal('a')
+    const pages = list(search)
+    await until(() => {
+      expect(nameOf(pages)).toBe('a1 v1')
+    })
+    const held = deferred<undefined>()
+    state.hold = held.promise
+    const refresh = pages.refresh()
+    state.version = 2
+    search.set('b')
+    held.resolve(undefined)
+    await refresh
+    await until(() => {
+      expect(nameOf(pages)).toBe('b1 v2')
+    })
+  })
+
+  it('reloads the list when a refresh fails, which shows why', async () => {
+    const { state } = versioned()
+    const pages = list(() => 'p')
+    await until(() => {
+      expect(nameOf(pages)).toBe('p1 v1')
+    })
+    state.fail = true
+    await pages.refresh()
+    await until(() => {
+      expect(pages.isError()).toBe(true)
+    })
+    // Nothing is shown to refresh: the list is asked for again.
+    state.fail = false
+    await pages.refresh()
+    await until(() => {
+      expect(nameOf(pages)).toBe('p1 v1')
+    })
+  })
 })

@@ -185,3 +185,29 @@ test.describe('website first paint', { tag: '@website' }, () => {
     }
   })
 })
+
+test('what a visitor types before the page hydrates stays in the lead form', { tag: '@website' }, async ({ page }) => {
+  const held: (() => void)[] = []
+  let released = false
+  await page.route(SCRIPTS, (route) => {
+    if (released) return route.continue()
+    held.push(() => void route.continue())
+    return undefined
+  })
+  // The scripts are held, so the page never finishes loading until they start.
+  await page.goto('/contact', { waitUntil: 'commit' })
+  const form = page.getByRole('form', { name: 'Để lại số điện thoại' })
+  await form.getByLabel('Họ tên', { exact: true }).fill('Khách thử gõ sớm')
+  await form.getByLabel('Số điện thoại', { exact: true }).fill('0900 000 001')
+  await form.getByLabel('Nhu cầu của bạn', { exact: true }).fill('Cần tư vấn máy pha')
+  await form.getByRole('checkbox').check()
+  await expect(page.locator('vs-root[ngh]'), 'the application has not started').toHaveCount(1)
+  released = true
+  for (const load of held) load()
+  await expect(page.locator('vs-root[ngh]'), 'the application has hydrated the page').toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  await expect(form.getByLabel('Họ tên', { exact: true })).toHaveValue('Khách thử gõ sớm')
+  await expect(form.getByLabel('Số điện thoại', { exact: true })).toHaveValue('0900 000 001')
+  await expect(form.getByLabel('Nhu cầu của bạn', { exact: true })).toHaveValue('Cần tư vấn máy pha')
+  await expect(form.getByRole('checkbox')).toBeChecked()
+})

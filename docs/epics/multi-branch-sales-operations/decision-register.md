@@ -123,6 +123,17 @@ section 3.
 | Packaging by service mode (PBD-10) | **Approved**: recipe lines may state the service modes they apply to, so dine-in, takeaway and delivery consume different ingredients and packaging without a second recipe |
 | Scope | Modifiers and toppings; branch prices; branch availability and sold-out; pack units and exact conversion; ingredient lifecycle and the semi-finished definition; modifier recipes; service-mode lines; branch recipes; recipe versions and history; branch tables. Historical prices, recipe references and movements are preserved. Table-service ordering, production batches and costing stay in later increments |
 
+## Owner's decision on the add-item reference amount, 2026-12-24
+
+The owner approved a reference amount computed in the browser, shown in the POS add-item sheet only (issue #110, pull
+request #111). BR-POS-022 stands: the server prices every line.
+
+| Condition | How it is met |
+| --- | --- |
+| Labelled "Tạm tính" and described as a reference | "Tạm tính (2 × 34.000)" with "Tạm tính chỉ để tham khảo, hệ thống tính giá khi thêm." beside the add button |
+| Exact arithmetic, with the size and the modifiers, following the quantity | Whole VND as `bigint`: (size + modifiers) × quantity |
+| Never the payable amount, never over server prices or discounts | It is not part of the request; the order's lines, totals and payments show the server's amounts only, and no discount is guessed |
+
 ## Decisions that block implementation
 
 An increment cannot start, or cannot finish, without the decisions in its row. Everything else (entries whose "Blocks" is "—") can be settled inside its increment.

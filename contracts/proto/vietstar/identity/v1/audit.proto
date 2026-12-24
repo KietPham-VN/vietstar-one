@@ -28,6 +28,18 @@ message AuditRecord {
   string resource_detail = 11;
 }
 
+// Who an audited action is recorded for.
+enum AuditActorKind {
+  AUDIT_ACTOR_KIND_UNSPECIFIED = 0;
+  // A user who still exists.
+  AUDIT_ACTOR_KIND_USER = 1;
+  // The system: no actor is recorded.
+  AUDIT_ACTOR_KIND_SYSTEM = 2;
+  // A recorded user who is no longer found.
+  AUDIT_ACTOR_KIND_UNKNOWN = 3;
+}
+
+// The filters combine: a record matches every one that is set.
 message ListAuditRecordsRequest {
   int32 page_size = 1;
   string page_token = 2;
@@ -35,7 +47,23 @@ message ListAuditRecordsRequest {
   string resource_id = 3;
   // Optional filter: part of the actor's name, resource_name or resource_detail, case ignored; at most 100 characters.
   // The built-in role, stored as "Administrator", is also found by the name the staff interface shows, "Quản trị viên".
+  // A record whose action code contains the text, or whose action is one of search_actions, or whose resource has the
+  // text as its identifier, matches too.
   string search = 4;
+  // The actions whose name on the screen matches the search text; used only with search, at most 100.
+  repeated string search_actions = 5;
+  // An exact action, or empty for all.
+  string action = 6;
+  // Part of the actor's display name, case ignored; at most 100 characters.
+  string actor = 7;
+  AuditActorKind actor_kind = 8;
+  // An exact resource type (identity.user, identity.role, ...), or empty for all.
+  string resource_type = 9;
+  // Business dates (YYYY-MM-DD, Asia/Ho_Chi_Minh), inclusive; empty for no bound.
+  string from_date = 10;
+  string to_date = 11;
+  // By occurred_at, newest first unless set.
+  bool oldest_first = 12;
 }
 
 message ListAuditRecordsResponse {

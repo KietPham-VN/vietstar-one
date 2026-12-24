@@ -118,6 +118,7 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
           <ul
             class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-pos-gap overflow-y-auto"
             aria-label="Món"
+            data-tiles
           >
             @for (item of items(); track item.itemId) {
               <li class="flex min-h-pos-tile">
@@ -282,9 +283,11 @@ export class OrderScreen {
       : 'border-border-strong bg-surface text-foreground hover:bg-surface-subtle'
   }
 
-  /** `/` focuses the search, unless the user is typing somewhere. */
+  /** `/` focuses the search, unless the user is typing somewhere; a held Enter presses a tile once. */
   protected shortcut(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null
+    // An Enter still held when the sheet closed is back on the tile: it does not open the sheet again.
+    if (event.key === 'Enter' && event.repeat && target?.closest('[data-tiles]')) event.preventDefault()
     if (event.key !== '/' || target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return
     event.preventDefault()
     this.searchInput()?.nativeElement.focus()
@@ -301,7 +304,8 @@ export class OrderScreen {
   }
 
   protected async add(item: AddItem): Promise<void> {
-    if (this.adding()) return
+    // One confirmation adds one line: a second tap while it is sent, or just after the sheet closed, adds nothing.
+    if (this.adding() || !this.target()) return
     this.adding.set(true)
     this.addError.set(undefined)
     try {

@@ -35,15 +35,19 @@ export function receiptBaseMilli(milli: bigint, unit: ReceiptUnit): bigint | nul
 }
 
 /**
- * The entry in the unit stock is kept in: `1,25 kg = 1.250 g`, or for a pack `Xem trước: 3 Hộp × 50 g = 150 g`. A pack's
- * factor may change before the receipt is posted, so its conversion is labelled as a preview.
+ * How the chosen unit converts to the one stock is kept in: `1 bịch = 500 g` until a quantity (`milli`) is typed, then
+ * `1,25 kg = 1.250 g`, or for a pack `Xem trước: 2 bịch = 1.000 g (1 bịch = 500 g)`. A pack's factor may change before
+ * the receipt is posted and the server computes the quantity, so its conversion is labelled as a preview. Nothing for
+ * the base unit itself.
  */
-export function receiptSummary(milli: bigint, unit: ReceiptUnit, ingredient: Ingredient): string | undefined {
-  const base = receiptBaseMilli(milli, unit)
-  if (base === null) return undefined
-  const total = formatQuantity(base, ingredient.baseUnit)
-  if (!unit.pack) return `${formatMilli(milli)} ${unit.label} = ${total}`
-  return `Xem trước: ${formatMilli(milli)} ${unit.label} × ${formatQuantity(unit.pack.factor?.milli, ingredient.baseUnit)} = ${total}`
+export function receiptSummary(milli: bigint | null, unit: ReceiptUnit, ingredient: Ingredient): string | undefined {
+  const factor = unit.pack ? (unit.pack.factor?.milli ?? 0n) : toBaseMilli(1000n, unit.unit)
+  if (!unit.pack && factor === 1000n) return undefined
+  const one = `1 ${unit.label} = ${formatQuantity(factor, ingredient.baseUnit)}`
+  const base = milli === null || milli === 1000n ? null : receiptBaseMilli(milli, unit)
+  if (milli === null || base === null) return one
+  const total = `${formatMilli(milli)} ${unit.label} = ${formatQuantity(base, ingredient.baseUnit)}`
+  return unit.pack ? `Xem trước: ${total} (${one})` : total
 }
 
 /** `2026-12-18T09:30` for a `datetime-local` input, in the browser's local time. */

@@ -15,10 +15,14 @@ namespace Vietstar.Operations.Audit.Features;
 /// keyset-paged, filtered by branch, action and business dates. A holder of <c>operations.audit.read</c> at Global reads
 /// every record, including those without a branch; a holder at branches reads the records of those branches only, and a
 /// branch filter outside them is refused (AC-US-POS-005-05, 068-08). The page names what its identifiers point to, read
-/// when the trail is listed: the trail itself stores identifiers only.
+/// when the trail is listed: the trail itself stores identifiers only. <c>Search</c> keeps the records whose actor's or
+/// resource's name or action code contains the text, whose action is one of <c>SearchActions</c> (the actions the screen
+/// calls by such a name) or whose resource has it as identifier. No filter widens the branches the caller reads.
 /// </summary>
 public sealed record ListOperationalAudit(
-    Guid? BranchId = null, string? Action = null, DateOnly? From = null, DateOnly? To = null, int PageSize = 0, string PageToken = "")
+    Guid? BranchId = null, string? Action = null, DateOnly? From = null, DateOnly? To = null, int PageSize = 0, string PageToken = "",
+    string? Search = null, IReadOnlyList<string>? SearchActions = null, string? Actor = null, AuditActorKind ActorKind = AuditActorKind.Any,
+    string? ResourceType = null, Guid? ResourceId = null, string? Outcome = null, bool OldestFirst = false)
     : IAppQuery<OperationalAuditPage>, IAnyBranchRequest
 {
     public const int DefaultPageSize = 50;
@@ -28,8 +32,23 @@ public sealed record ListOperationalAudit(
 
     internal PageSize Size => Application.PageSize.From(PageSize == 0 ? DefaultPageSize : PageSize, MaxPageSize);
 
+    internal string? Pattern => TextFilter.Pattern(Search);
+
+    internal string? ActorPattern => TextFilter.Pattern(Actor);
+
+    private bool Narrowed => Pattern is not null || ActorPattern is not null || ActorKind != AuditActorKind.Any || ResourceType is not null
+        || ResourceId is not null || Outcome is not null || OldestFirst;
+
     /// <summary>The filters a page token is bound to; the caller's branches are applied to every page regardless.</summary>
-    internal string CursorScope => CanonicalJson.Array().Text("operations-audit-v1")
+    internal string CursorScope => Narrowed ? NarrowedScope : FirstScope;
+
+    private string NarrowedScope => ListSort.ScopeOf("operations-audit-v2", CanonicalJson.Array().Text(FirstScope).Text(Pattern ?? string.Empty)
+        .Texts(TextFilter.NamedActions(Pattern, SearchActions)).Text(ActorPattern ?? string.Empty).Text(ActorKind.ToString())
+        .Text(ResourceType ?? string.Empty).Text(ResourceId?.ToString("D") ?? string.Empty).Text(Outcome ?? string.Empty)
+        .Number(OldestFirst ? 1 : 0).EndArray());
+
+    /// <summary>The scope of the first filters, which tokens already handed out carry.</summary>
+    private string FirstScope => CanonicalJson.Array().Text("operations-audit-v1")
         .Text(BranchId?.ToString("D") ?? string.Empty).Text(Action ?? string.Empty)
         .Text(From?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty).Text(To?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty)
         .EndArray().ToString();
@@ -60,12 +79,23 @@ public sealed record OperationalAuditPage(IReadOnlyList<OperationalAuditView> Ro
 
 internal sealed class ListOperationalAuditValidator : AbstractValidator<ListOperationalAudit>
 {
+    private const string ActionCode = "^operations\\.[a-z_]+\\.[a-z_]+$";
+
     public ListOperationalAuditValidator()
     {
-        RuleFor(x => x.Action).Matches("^operations\\.[a-z_]+\\.[a-z_]+$").When(x => x.Action is not null);
+        RuleFor(x => x.Action).Matches(ActionCode).When(x => x.Action is not null);
+        RuleFor(x => x.ResourceType).Matches("^operations\\.[a-z_]+$").When(x => x.ResourceType is not null);
+        RuleFor(x => x.Outcome).Must(static outcome => outcome is null or "succeeded" or "denied");
+        RuleFor(x => x.ActorKind).IsInEnum();
+        RuleFor(x => x.Search).Must(ShortText);
+        RuleFor(x => x.Actor).Must(ShortText);
+        RuleFor(x => x.SearchActions).Must(static actions => actions is null || actions.Count <= TextFilter.MaxActions);
+        RuleForEach(x => x.SearchActions).Matches(ActionCode);
         RuleFor(x => x.PageSize).InclusiveBetween(0, ListOperationalAudit.MaxPageSize);
-        RuleFor(x => x).Must(x => x.From is not { } from || x.To is not { } to || from <= to).WithName("To");
+        RuleFor(x => x).Must(static x => BusinessDate.IsPeriod(x.From, x.To)).WithName("To");
     }
+
+    private static bool ShortText(string? text) => (text ?? string.Empty).Trim().EnumerateRunes().Count() <= TextFilter.MaxChars;
 }
 
 internal sealed class ListOperationalAuditAuthorizer(IAccessControl access) : IRequestAuthorizer<ListOperationalAudit>
@@ -83,6 +113,24 @@ internal sealed class ListOperationalAuditAuthorizer(IAccessControl access) : IR
 internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAccessControl access, IRequestContext request, IStaffDirectory staff)
     : IQueryHandler<ListOperationalAudit, OperationalAuditPage>
 {
+    /// <summary>What a resource or an identifier in a detail is called now.</summary>
+    private const string Named =
+        """
+        SELECT id, name FROM operations_menu_categories
+        UNION ALL SELECT id, name FROM operations_menu_items
+        UNION ALL SELECT v.id, CASE WHEN v.name = '' THEN i.name ELSE i.name || ' · ' || v.name END
+            FROM operations_menu_variants v JOIN operations_menu_items i ON i.id = v.item_id
+        UNION ALL SELECT id, name FROM operations_modifier_groups
+        UNION ALL SELECT id, name FROM operations_modifiers
+        UNION ALL SELECT id, name FROM operations_ingredients
+        UNION ALL SELECT id, code || ' · ' || name FROM operations_branches
+        UNION ALL SELECT id, code FROM operations_tables
+        UNION ALL SELECT o.id, b.code || '-' || CASE WHEN o.number < 1000 THEN lpad(o.number::text, 4, '0') ELSE o.number::text END
+            FROM operations_orders o JOIN operations_branches b ON b.id = o.branch_id
+        UNION ALL SELECT id, CASE WHEN variant_name = '' THEN item_name ELSE item_name || ' · ' || variant_name END
+            FROM operations_order_lines
+        """;
+
     public async ValueTask<OperationalAuditPage> Handle(ListOperationalAudit query, CancellationToken cancellationToken)
     {
         var allowed = await OperationsAccess.BranchesAsync(access, request.Current, OperationsPermissions.AuditRead, cancellationToken).ConfigureAwait(false);
@@ -94,9 +142,14 @@ internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAcce
             after = (DateTimeOffset.UnixEpoch.AddTicks(cursor.SortKey * 10), cursor.TieBreaker);
         }
         DateTimeOffset? from = query.From is { } f ? BusinessDate.Start(f) : null;
-        DateTimeOffset? to = query.To is { } t ? BusinessDate.Start(t.AddDays(1)) : null;
+        DateTimeOffset? to = query.To is { } t ? BusinessDate.End(t) : null;
+        // The people a filter means, read from the staff directory; null when no filter asks.
+        var named = query.ActorPattern is { } actorPattern ? await staff.FindAsync(actorPattern, cancellationToken).ConfigureAwait(false) : null;
+        var known = query.ActorKind is AuditActorKind.User or AuditActorKind.Unknown ? await staff.FindAsync(null, cancellationToken).ConfigureAwait(false) : null;
+        var searched = query.Pattern is { } pattern ? await staff.FindAsync(pattern, cancellationToken).ConfigureAwait(false) : null;
+        var (compare, direction) = query.OldestFirst ? (">", "ASC") : ("<", "DESC");
         await using var command = session.Sql(
-            """
+            $"""
             SELECT id, occurred_at, action, resource_type, resource_id, branch_id, actor_id, outcome, reason_code, note, detail::text, correlation_id
             FROM audit_records
             WHERE resource_type LIKE 'operations.%'
@@ -105,15 +158,28 @@ internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAcce
               AND ($4::text IS NULL OR action = $4)
               AND ($5::timestamptz IS NULL OR occurred_at >= $5)
               AND ($6::timestamptz IS NULL OR occurred_at < $6)
-              AND ($7::timestamptz IS NULL OR (occurred_at, id) < ($7, $8))
-            ORDER BY occurred_at DESC, id DESC
+              AND ($7::timestamptz IS NULL OR (occurred_at, id) {compare} ($7, $8))
+              AND ($10::uuid[] IS NULL OR actor_id = ANY($10))
+              AND CASE $11 WHEN 'User' THEN actor_id = ANY($12) WHEN 'System' THEN actor_id IS NULL
+                  WHEN 'Unknown' THEN actor_id IS NOT NULL AND actor_id <> ALL($12) ELSE TRUE END
+              AND ($13::text IS NULL OR resource_type = $13)
+              AND ($14::uuid IS NULL OR resource_id = $14)
+              AND ($15::text IS NULL OR outcome = $15)
+              AND ($16::text IS NULL OR action LIKE $16 OR action = ANY($17) OR actor_id = ANY($18) OR resource_id = $19
+                  OR resource_id IN (SELECT n.id FROM ({Named}) n WHERE lower(n.name) LIKE $16))
+            ORDER BY occurred_at {direction}, id {direction}
             LIMIT $9
             """)
             .With(allowed.All).With(allowed.Branches.ToArray())
             .WithNullable(query.BranchId, NpgsqlDbType.Uuid).WithNullable(query.Action, NpgsqlDbType.Text)
             .WithNullable(from, NpgsqlDbType.TimestampTz).WithNullable(to, NpgsqlDbType.TimestampTz)
             .WithNullable(after?.At, NpgsqlDbType.TimestampTz).WithNullable(after?.Id, NpgsqlDbType.Uuid)
-            .With(size.FetchLimit);
+            .With(size.FetchLimit)
+            .WithNullable(named, NpgsqlDbType.Array | NpgsqlDbType.Uuid).With(query.ActorKind.ToString())
+            .WithNullable(known, NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+            .WithNullable(query.ResourceType, NpgsqlDbType.Text).WithNullable(query.ResourceId, NpgsqlDbType.Uuid).WithNullable(query.Outcome, NpgsqlDbType.Text)
+            .WithNullable(query.Pattern, NpgsqlDbType.Text).With(TextFilter.NamedActions(query.Pattern, query.SearchActions))
+            .WithNullable(searched, NpgsqlDbType.Array | NpgsqlDbType.Uuid).WithNullable(TextFilter.Identifier(query.Search), NpgsqlDbType.Uuid);
         var rows = new List<OperationalAuditView>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -155,21 +221,7 @@ internal sealed class ListOperationalAuditHandler(DatabaseSession session, IAcce
             return names;
         }
         await using var command = session.Sql(
-            """
-            SELECT id, name FROM operations_menu_categories WHERE id = ANY($1)
-            UNION ALL SELECT id, name FROM operations_menu_items WHERE id = ANY($1)
-            UNION ALL SELECT v.id, CASE WHEN v.name = '' THEN i.name ELSE i.name || ' · ' || v.name END
-                FROM operations_menu_variants v JOIN operations_menu_items i ON i.id = v.item_id WHERE v.id = ANY($1)
-            UNION ALL SELECT id, name FROM operations_modifier_groups WHERE id = ANY($1)
-            UNION ALL SELECT id, name FROM operations_modifiers WHERE id = ANY($1)
-            UNION ALL SELECT id, name FROM operations_ingredients WHERE id = ANY($1)
-            UNION ALL SELECT id, code || ' · ' || name FROM operations_branches WHERE id = ANY($1)
-            UNION ALL SELECT id, code FROM operations_tables WHERE id = ANY($1)
-            UNION ALL SELECT o.id, b.code || '-' || CASE WHEN o.number < 1000 THEN lpad(o.number::text, 4, '0') ELSE o.number::text END
-                FROM operations_orders o JOIN operations_branches b ON b.id = o.branch_id WHERE o.id = ANY($1)
-            UNION ALL SELECT id, CASE WHEN variant_name = '' THEN item_name ELSE item_name || ' · ' || variant_name END
-                FROM operations_order_lines WHERE id = ANY($1)
-            """)
+            $"SELECT n.id, n.name FROM ({Named}) n WHERE n.id = ANY($1)")
             .With(ids.ToArray());
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

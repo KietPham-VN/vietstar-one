@@ -1,5 +1,6 @@
 import { permissionLabel } from '../../../core/identity/permissions'
 import { roleNameLabel } from '../../../core/identity/labels'
+import { auditOptions } from '../../../shared/ui/audit-filters'
 
 /**
  * Words for the identity audit trail. The server lists the records whose resource type starts with `identity.`
@@ -37,6 +38,14 @@ const RESOURCE_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
   ['identity.role_assignment', 'Gán vai trò'],
   ['identity.permission_grant', 'Quyền cấp trực tiếp'],
 ])
+
+/** What the filters offer. */
+export const IDENTITY_AUDIT = auditOptions(ACTION_LABELS, RESOURCE_TYPE_LABELS, {
+  'Đăng nhập và phiên': ['login', 'session', 'sessions'],
+  'Người dùng': ['user'],
+  'Vai trò và quyền': ['role', 'permission', 'catalog'],
+  'Quản trị hệ thống': ['admin'],
+})
 
 /** An audit action in words, or `undefined` for one this screen does not know. */
 export function auditActionLabel(action: string): string | undefined {

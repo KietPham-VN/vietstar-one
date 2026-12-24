@@ -50,6 +50,11 @@ export function roleNameLabel(name: string): string {
   return name === 'Administrator' ? 'Quản trị viên' : name
 }
 
+/** The built-in role's description, in Vietnamese as its name is; other descriptions are what staff wrote. */
+export function roleDescriptionLabel(role: { readonly name: string; readonly description: string }): string {
+  return role.name === 'Administrator' ? 'Vai trò có sẵn, luôn giữ mọi quyền trên toàn hệ thống.' : role.description
+}
+
 /** The users list status filter codes in the address bar. */
 export const USER_STATUS_FILTER_KEYS = ['pending', 'active', 'disabled'] as const
 export type UserStatusFilter = (typeof USER_STATUS_FILTER_KEYS)[number]

@@ -49,7 +49,7 @@ inside 768 px of height, the smallest text is 14 px, and axe reports no violatio
 | Responsiveness | At 1024 px the search box pushed the last category tab out of view. On a portrait tablet the preparation toolbar clipped the "Chờ giao" tab | Below 1280 px the search becomes an icon button. Below 1024 px the preparation toolbar takes two rows |
 | Keyboard | On the opening-shift screen the submit button came before the amount field, in the tab order and in the portrait layout | The order is now facts, amount, number pad, then the button, at every size |
 | Information density | A wrong tap could add a line that 06.1 cannot change or remove | New add-item sheet: size, quantity and note are confirmed first, with the warning shown |
-| Money | The change before confirmation is computed in the browser. BR-POS-022 reserves totals for the server | It stays as a check value with that explanation; the server's change replaces it after confirmation (production rule) |
+| Money | The change before confirmation is computed in the browser. BR-POS-022 reserves totals for the server | It stays as a check value with that explanation; the server's change replaces it after confirmation (production rule). Since 2026-12-24 the add-item sheet also shows a reference "Tạm tính" by the owner's decision |
 | Design tokens | Colors, fonts, font sizes, radii, motion and the overlay shadow all come from the tokens. Raw pixel values remain only for spacing and layout widths, since the token package has no spacing scale, and for the three proposed POS sizes | One control width now uses `--size-reading-control` |
 
 The static pages cannot show two things, and the production screens provide them: `nz-modal` traps focus in a dialog

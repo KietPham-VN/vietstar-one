@@ -1,17 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { type IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { LucideLogOut, LucideWifiOff } from '@lucide/angular'
+import { branchClock, DEFAULT_TIME_ZONE, shiftStart } from '../../core/operations/shift-time'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { ErrorState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
 
-const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
-
 /**
- * The POS frame (DESIGN.md "POS screens", W8 §3): no sidebar, a 48 px bar with the branch, the open shift, the
- * signed-in employee and the way back, in the POS scale. Below 768 px it says the screen is too small.
+ * The POS frame (DESIGN.md "POS screens", W8 §3): no sidebar, a 48 px bar with the branch, the signed-in employee, the
+ * open shift with the day it started, and the way back, in the POS scale. Below 1024 px the branch, employee and shift
+ * take a line of their own above the bar. Below 768 px it says the screen is too small.
  */
 @Component({
   selector: 'vs-pos-frame',
@@ -26,11 +26,27 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
       class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2 focus:text-label-lg focus:shadow-overlay"
       >Chuyển đến nội dung chính</a
     >
-    <header class="flex h-12 shrink-0 items-center gap-4 border-b border-border bg-surface px-4">
-      <span class="text-label-sm text-foreground">{{ branchTitle() }}</span>
-      @if (session.shift(); as shift) {
-        <span class="hidden truncate text-body-sm text-muted lg:inline">Ca mở {{ clock(shift.openedAt) }} · {{ session.userName() }}</span>
-      }
+    <header class="flex shrink-0 flex-wrap items-center gap-x-4 border-b border-border bg-surface px-4 lg:h-12 lg:flex-nowrap">
+      <div
+        class="flex w-full min-w-0 items-center gap-x-4 pt-1.5 text-body-sm lg:w-auto lg:flex-1 lg:flex-col lg:items-start lg:pt-0"
+        data-testid="pos-identity"
+      >
+        <p class="m-0 flex max-w-full min-w-0 gap-x-2">
+          <span class="flex min-w-0 text-label-sm text-foreground">
+            @if (session.branch(); as branch) {
+              <span class="truncate">{{ branch.name }}</span><span class="shrink-0">&nbsp;({{ branch.code }})</span>
+            } @else {
+              Quầy POS
+            }
+          </span>
+          @if (session.userName(); as name) {
+            <span class="truncate text-muted"><span class="sr-only">Nhân viên: </span>{{ name }}</span>
+          }
+        </p>
+        @if (shiftText(); as text) {
+          <p class="m-0 max-w-full shrink-0 truncate text-muted tabular-nums" data-testid="pos-shift">{{ text }}</p>
+        }
+      </div>
       @if (session.branch(); as branch) {
         @if (modes() > 1) {
           <nav class="flex gap-2" aria-label="Chế độ quầy">
@@ -66,9 +82,11 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
           </nav>
         }
       }
-      <span class="flex-1"></span>
+      <span class="flex-1 lg:hidden"></span>
       <span class="text-body-sm text-muted tabular-nums" aria-label="Giờ hiện tại">{{ clockNow() }}</span>
-      <a class="vs-button vs-button-ghost vs-button-sm" routerLink="/dashboard"><svg lucideLogOut aria-hidden="true"></svg>Thoát POS</a>
+      <a class="vs-button vs-button-ghost vs-button-sm my-0.5" routerLink="/dashboard"
+        ><svg lucideLogOut aria-hidden="true"></svg>Thoát POS</a
+      >
     </header>
     @if (session.unreachable()) {
       <div role="alert" class="flex items-center gap-3 border-b border-error bg-error-container px-4 py-2 text-on-error-container">
@@ -99,11 +117,16 @@ export class PosFrame {
   private readonly branchId = computed(() => this.session.branches().find((candidate) => candidate.code === this.session.branchCode())?.id)
   /** How many of the three modes the user may open; the switch shows only when there is something to switch to. */
   protected readonly modes = computed(() => [this.canSell(), this.canPrepare(), this.canRead()].filter(Boolean).length)
-  protected readonly branchTitle = computed(() => {
-    const branch = this.session.branch()
-    return branch ? `${branch.name} (${branch.code})` : 'Quầy POS'
+  private readonly timeZone = computed(() => this.session.branch()?.timeZone || DEFAULT_TIME_ZONE)
+  protected readonly clockNow = computed(() => branchClock(new Date(this.session.now()), this.timeZone()))
+  /** The open shift's start or that there is none; nothing while the branch's shift is loading or could not be read. */
+  protected readonly shiftText = computed(() => {
+    const answer = this.session.shiftQuery.data()
+    if (!answer) return undefined
+    if (!answer.shift) return 'Chưa mở ca'
+    const { openedAt } = answer.shift
+    return openedAt ? `Ca mở ${shiftStart(openedAt, this.timeZone(), new Date(this.session.now()))}` : 'Ca đang mở'
   })
-  protected readonly clockNow = computed(() => time.format(this.session.now()))
   /** "Bán hàng" stays active while an order is open (`?order=`), but not on the preparation list below it. */
   protected readonly sellingActive: IsActiveMatchOptions = {
     paths: 'exact',
@@ -116,10 +139,6 @@ export class PosFrame {
     // A successful retry of the user (or an access change) runs the page's guard again: a page refused while the user
     // could not be loaded opens once they can.
     rematchOnPermissionChange()
-  }
-
-  protected clock(at: { seconds: bigint } | undefined): string {
-    return at ? time.format(Number(at.seconds) * 1000) : ''
   }
 
   protected retry(): void {

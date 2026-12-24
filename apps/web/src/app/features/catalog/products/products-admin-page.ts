@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Router, RouterLink } from '@angular/router'
-import { LucideImageOff, LucidePlus, LucideSearch, LucideX } from '@lucide/angular'
+import { LucideImageOff, LucidePlus, LucideSearch } from '@lucide/angular'
 import { ProductCategory, ProductStatus } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import {
@@ -25,10 +24,19 @@ import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DetailLink } from '../../../shared/ui/detail-link'
 import { DateTime } from '../../../shared/ui/form-field'
+import { ListStatus } from '../../../shared/ui/list-status'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
+import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
 import { productStatusColor } from './store-product'
+
+const COLUMNS: readonly SortColumn[] = [
+  { key: 'name', label: 'Tên sản phẩm' },
+  { key: 'price', label: 'Giá tham khảo' },
+  { key: 'updated_at', label: 'Cập nhật lần cuối' },
+]
+const LAST_CHANGED_FIRST = '-updated_at'
 
 @Component({
   selector: 'vs-products-admin-page',
@@ -39,18 +47,18 @@ import { productStatusColor } from './store-product'
     LucideImageOff,
     LucidePlus,
     LucideSearch,
-    LucideX,
     NzButtonModule,
     NzInputModule,
-    NzSelectModule,
     NzTableModule,
     NzTagModule,
     Can,
     CursorFooter,
     DateTime,
     DetailLink,
+    ListStatus,
     PageHeader,
     QueryState,
+    SortHeader,
     EmptyState,
   ],
   template: `
@@ -60,52 +68,62 @@ import { productStatusColor } from './store-product'
       >
     </vs-page-header>
     <form role="search" (submit)="$event.preventDefault(); apply()">
-      <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2">
-        <label for="products-search" class="sr-only">Tìm theo tên, thương hiệu, model hoặc slug</label>
-        <input
-          nz-input
-          id="products-search"
-          name="q"
-          type="search"
-          maxlength="100"
-          class="min-w-56 flex-1"
-          placeholder="Tìm theo tên, thương hiệu, model hoặc slug"
-          [ngModel]="draftQ()"
-          (ngModelChange)="draftQ.set($event)"
+      <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="min-w-56 flex-1 space-y-1">
+            <label for="products-search" class="block text-label-md text-muted">Tìm sản phẩm</label>
+            <input
+              nz-input
+              id="products-search"
+              name="q"
+              type="search"
+              maxlength="100"
+              placeholder="Tên, thương hiệu, model…"
+              [ngModel]="draftQ()"
+              (ngModelChange)="draftQ.set($event)"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="products-status" class="block text-label-md text-muted">Trạng thái</label>
+            <select
+              id="products-status"
+              name="status"
+              class="vs-native-select w-44"
+              [ngModel]="statusFilter() ?? ''"
+              (ngModelChange)="apply({ status: $event })"
+            >
+              <option value="">Tất cả</option>
+              @for (code of statusList; track code) {
+                <option [value]="code">{{ statusText(statusCodes[code]) }}</option>
+              }
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="products-category" class="block text-label-md text-muted">Nhóm sản phẩm</label>
+            <select
+              id="products-category"
+              name="category"
+              class="vs-native-select w-52"
+              [ngModel]="categoryFilter() ?? ''"
+              (ngModelChange)="apply({ category: $event })"
+            >
+              <option value="">Tất cả</option>
+              @for (code of categoryList; track code) {
+                <option [value]="code">{{ categoryText(categoryCodes[code]) }}</option>
+              }
+            </select>
+          </div>
+          <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
+        </div>
+        <vs-list-status
+          [count]="pages.page() ? rows().length + ' sản phẩm trên trang này' : ''"
+          [filtered]="filtered()"
+          [columns]="columns"
+          [sort]="order()"
+          [fallback]="fallback"
+          (sortChange)="apply({ sort: $event })"
+          (cleared)="clear()"
         />
-        <label for="products-status" class="sr-only">Lọc theo trạng thái</label>
-        <nz-select
-          nzId="products-status"
-          name="status"
-          class="w-44"
-          [ngModel]="statusFilter() ?? ''"
-          (ngModelChange)="apply({ status: $event })"
-        >
-          <nz-option nzValue="" nzLabel="Trạng thái: Tất cả" />
-          @for (code of statusList; track code) {
-            <nz-option [nzValue]="code" [nzLabel]="statusText(statusCodes[code])" />
-          }
-        </nz-select>
-        <label for="products-category" class="sr-only">Lọc theo nhóm</label>
-        <nz-select
-          nzId="products-category"
-          name="category"
-          class="w-52"
-          [ngModel]="categoryFilter() ?? ''"
-          (ngModelChange)="apply({ category: $event })"
-        >
-          <nz-option nzValue="" nzLabel="Nhóm sản phẩm: Tất cả" />
-          @for (code of categoryList; track code) {
-            <nz-option [nzValue]="code" [nzLabel]="categoryText(categoryCodes[code])" />
-          }
-        </nz-select>
-        <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
-        @if (filtered()) {
-          <a nz-button nzType="text" routerLink="/admin/products"><svg lucideX class="size-4" aria-hidden="true"></svg>Xóa bộ lọc</a>
-        }
-        @if (pages.page()) {
-          <span class="ml-auto px-2 text-body-sm text-muted tabular-nums">{{ rows().length }} sản phẩm trên trang này</span>
-        }
       </div>
     </form>
     <vs-query-state [query]="pages" [skeleton]="{ columns: 7 }">
@@ -117,12 +135,12 @@ import { productStatusColor } from './store-product'
             </caption>
             <thead>
               <tr>
-                <th>Sản phẩm</th>
+                <th vsSort="name" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Sản phẩm</th>
                 <th>Nhóm sản phẩm</th>
                 <th>Trạng thái</th>
-                <th>Giá tham khảo (VND)</th>
+                <th vsSort="price" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Giá tham khảo (VND)</th>
                 <th>Ảnh</th>
-                <th>Cập nhật lần cuối</th>
+                <th vsSort="updated_at" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
                 <th><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
@@ -175,10 +193,14 @@ export class ProductsAdminPage {
   readonly q = input<string>()
   readonly status = input<string>()
   readonly category = input<string>()
+  readonly sort = input<string>()
   protected readonly search = computed(() => optionalString(this.q(), 100)?.trim() || undefined)
   protected readonly statusFilter = computed(() => optionalEnum(STATUS_LIST, this.status()))
   protected readonly categoryFilter = computed(() => optionalEnum(CATEGORY_LIST, this.category()))
   protected readonly filtered = computed(() => Boolean(this.search() || this.statusFilter() || this.categoryFilter()))
+  protected readonly columns = COLUMNS
+  protected readonly fallback = LAST_CHANGED_FIRST
+  protected readonly order = computed(() => sortOf(COLUMNS, this.sort(), LAST_CHANGED_FIRST))
   protected readonly draftQ = linkedSignal(() => this.search() ?? '')
   protected readonly pageSize = signal(25)
   protected readonly statusList = STATUS_LIST
@@ -201,15 +223,26 @@ export class ProductsAdminPage {
         search: this.search() ?? '',
         status: status ? STATUS_CODES[status] : ProductStatus.UNSPECIFIED,
         category: category ? CATEGORY_CODES[category] : ProductCategory.UNSPECIFIED,
+        sort: this.order(),
       }
     },
     nextPageToken: (page) => page.nextPageToken,
   }))
   protected readonly rows = computed(() => this.pages.page()?.products ?? [])
 
-  protected apply(change: { status?: string; category?: string } = {}): void {
+  protected apply(change: { status?: string; category?: string; sort?: string } = {}): void {
     const status = 'status' in change ? optionalEnum(STATUS_LIST, change.status) : this.statusFilter()
     const category = 'category' in change ? optionalEnum(CATEGORY_LIST, change.category) : this.categoryFilter()
-    void this.router.navigate(['/admin/products'], { queryParams: definedOnly({ q: this.draftQ().trim() || undefined, status, category }) })
+    const order = change.sort ?? this.order()
+    const sort = order === LAST_CHANGED_FIRST ? undefined : order
+    void this.router.navigate(['/admin/products'], {
+      queryParams: definedOnly({ q: this.draftQ().trim() || undefined, status, category, sort }),
+    })
+  }
+
+  /** Drops the filters and keeps the order. */
+  protected clear(): void {
+    this.draftQ.set('')
+    this.apply({ status: '', category: '' })
   }
 }

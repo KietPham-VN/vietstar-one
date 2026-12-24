@@ -111,7 +111,7 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         builder.Property(x => x.EnteredQuantity).HasPrecision(18, 3);
         builder.Property(x => x.UnitCost).HasPrecision(18, 6);
         builder.Property(x => x.PackFactor).HasPrecision(18, 3);
-        builder.HasIndex(x => new { x.BranchId, x.IngredientId, x.Id }).IsDescending(false, false, true)
+        builder.HasIndex(x => new { x.BranchId, x.IngredientId, x.OccurredAt, x.Id }).IsDescending(false, false, true, true)
             .HasDatabaseName("operations_stock_movements_history");
         // One movement per line, ingredient and recipe: a drink and its modifiers may use the same ingredient (06.3).
         builder.HasIndex(x => new { x.SourceLineId, x.IngredientId, x.RecipeId }).IsUnique().HasFilter("(movement_type = 'sale_consumption'::text)")
