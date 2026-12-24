@@ -96,10 +96,13 @@ test('users are ordered from the headers or the bar, and the order stays with th
 
 /** What the accessibility tree says of the searchable select: the option a screen reader reads, and whether it shows. */
 async function expectActive(page: Page, name: string) {
-  const id = await page.getByRole('combobox', { name: 'Hành động' }).getAttribute('aria-activedescendant')
+  // The attribute follows the key at the next rendering, so wait for it to name the option instead of reading it once.
+  const option = page.getByRole('listbox', { name: 'Hành động' }).getByRole('option', { name, exact: true })
+  const id = await option.getAttribute('id')
+  expect(id).toBeTruthy()
+  await expect(page.getByRole('combobox', { name: 'Hành động' })).toHaveAttribute('aria-activedescendant', id ?? '')
   const active = page.locator(`[id="${id ?? ''}"]`)
   await expect(active).toHaveRole('option')
-  await expect(active).toHaveText(name)
   await expect(active).toBeInViewport({ ratio: 1 })
 }
 
