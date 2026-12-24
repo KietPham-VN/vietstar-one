@@ -16,6 +16,7 @@ export const JOB_IDS = [
   'images',
   'image-scan',
   'monitoring-images',
+  'monitoring-live',
   'web-e2e',
   'blue-green',
   'infrastructure',
@@ -35,10 +36,10 @@ export const NOT_FORCED_ON_MAIN: readonly Job[] = ['windows-scripts']
 
 /**
  * Jobs that use another job's output besides the change detection (ci.yml
- * `needs`): web-e2e, blue-green and image-scan take the images the images job built.
+ * `needs`): web-e2e, blue-green, monitoring-live and image-scan take the images the images job built.
  * Every rule that plans a job also plans what it needs (plan.test.ts checks).
  */
-export const NEEDS: Partial<Record<Job, readonly Job[]>> = { 'web-e2e': ['images'], 'blue-green': ['images'], 'image-scan': ['images'] }
+export const NEEDS: Partial<Record<Job, readonly Job[]>> = { 'web-e2e': ['images'], 'blue-green': ['images'], 'image-scan': ['images'], 'monitoring-live': ['images'] }
 
 /**
  * Jobs that wait for other jobs when those run, and use their output when there
@@ -70,6 +71,7 @@ export type Category =
   | 'demo-deployment'
   | 'candidate'
   | 'identity-realm'
+  | 'monitoring'
   | 'operator-scripts'
   | 'infrastructure'
   | 'container'
@@ -98,6 +100,7 @@ export const RULES: Rule[] = [
       '.github/workflows/images.yml',
       '.github/workflows/image-scan.yml',
       '.github/workflows/monitoring-images.yml',
+      '.github/workflows/monitoring-live.yml',
       '.github/workflows/codeql.yml',
       '.github/workflows/sonar.yml',
       'scripts/ci/**',
@@ -173,6 +176,12 @@ export const RULES: Rule[] = [
   },
   {
     category: 'backend',
+    patterns: ['src/Vietstar.Hosting/**', 'src/Vietstar.Server/ClientErrors.cs'],
+    jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES, 'monitoring-live', 'sonar'],
+    why: 'as the backend, and they decide the metrics, traces and log lines the monitoring stack reads',
+  },
+  {
+    category: 'backend',
     patterns: [
       'src/**',
       'Vietstar.slnx',
@@ -194,7 +203,7 @@ export const RULES: Rule[] = [
   {
     category: 'test-services',
     patterns: ['infra/config/garage/**', 'infra/config/images.json'],
-    jobs: ['architecture', 'infrastructure', 'monitoring-images', ...IMAGES],
+    jobs: ['architecture', 'infrastructure', 'monitoring-images', 'monitoring-live', ...IMAGES],
     why: 'the local, candidate and monitoring stacks pin these images, of which monitoring-images scans the monitoring ones, and start Garage from this configuration',
   },
   {
@@ -215,6 +224,19 @@ export const RULES: Rule[] = [
     ],
     jobs: ['architecture', 'infrastructure', 'windows-scripts', 'images', 'image-scan', 'blue-green', 'sonar'],
     why: 'the DEMO deploy, rollback and cleanup are rehearsed blue-green on a disposable instance with this commit\'s images',
+  },
+  {
+    category: 'monitoring',
+    patterns: [
+      'infra/config/monitoring/**',
+      'infra/scripts/monitoring.ps1',
+      'infra/scripts/lib/alertmanager.ps1',
+      'infra/scripts/lib/mounted-generations.ps1',
+      'infra/scripts/tests/monitoring.tests.ps1',
+      'infra/terraform/environments/monitoring/**',
+    ],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', 'images', 'image-scan', 'monitoring-live', 'sonar'],
+    why: 'the monitoring stack is checked file by file (infrastructure) and running, against this commit\'s applications (monitoring-live)',
   },
   {
     category: 'candidate',
@@ -240,7 +262,7 @@ export const RULES: Rule[] = [
     category: 'infrastructure',
     patterns: ['infra/**'],
     jobs: ['architecture', 'infrastructure'],
-    why: 'other infrastructure configuration (Caddy, monitoring) is checked by the infrastructure job',
+    why: 'other infrastructure configuration (Caddy) is checked by the infrastructure job',
   },
   {
     category: 'container',

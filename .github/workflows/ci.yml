@@ -203,6 +203,12 @@ jobs:
     # Grype for the monitoring stack's upstream images, as pinned (reusable workflow).
     uses: ./.github/workflows/monitoring-images.yml
 
+  monitoring-live:
+    needs: [changes, images]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'monitoring-live')
+    # The monitoring stack against a candidate stack of this commit's images (reusable workflow).
+    uses: ./.github/workflows/monitoring-live.yml
+
   web-e2e:
     needs: [changes, images]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'web-e2e')
@@ -336,7 +342,7 @@ jobs:
     # and fails unless every planned job passed and every other job was skipped.
     name: CI status
     if: always()
-    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, monitoring-images, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
+    needs: [changes, architecture, docs, workflows, dotnet, keycloak-theme, web, supply-chain, codeql, contracts, images, image-scan, monitoring-images, monitoring-live, web-e2e, blue-green, infrastructure, windows-scripts, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

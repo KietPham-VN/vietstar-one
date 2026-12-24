@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the monitoring configuration with the pinned images' own tools (task
 # test:monitoring): the alert rules against their unit tests, and that every
-# service accepts its configuration. Starts no stack and needs no credential.
+# service accepts its configuration; then what an alert's messages say and that
+# they arrive, at stand-ins without internet. Needs no credential.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 # Git Bash would rewrite the containers' paths.
@@ -24,6 +25,7 @@ pwsh -NoProfile -Command "[Console]::OutputEncoding = [Text.UTF8Encoding]::new(\
     telegramToken = '1:synthetic'; smtpUrl = \$smtp.Uri.AbsoluteUri; heartbeatUrl = 'https://heartbeat.example.test/x' } CHECK" |
   docker run --rm -i --network none -v "$config/alertmanager:/etc/monitoring:ro" --entrypoint /bin/sh "$(image alertmanager)" -c 'cat >/tmp/alertmanager.json && amtool check-config /tmp/alertmanager.json'
 bun scripts/ci/alert-messages.ts
+bun scripts/ci/alert-delivery.ts
 
 # Every alert has its section in the runbook, whose anchor the messages link to.
 runbook=docs/infrastructure/monitoring.md

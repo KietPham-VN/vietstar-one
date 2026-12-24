@@ -38,6 +38,8 @@ describe('classification', () => {
     ['infra/config/garage/garage.toml', 'test-services'],
     ['infra/keycloak/realm/vietstar.json', 'identity-realm'],
     ['infra/scripts/candidate.ps1', 'candidate'],
+    ['infra/config/monitoring/prometheus/alerts.yml', 'monitoring'],
+    ['infra/scripts/lib/alertmanager.ps1', 'monitoring'],
     ['infra/scripts/lib/common.ps1', 'candidate'],
     ['infra/terraform/modules/postgres/main.tf', 'candidate'],
     ['infra/terraform/environments/candidate/main.tf', 'candidate'],
@@ -52,6 +54,7 @@ describe('classification', () => {
     ['.github/workflows/images.yml', 'ci'],
     ['.github/workflows/image-scan.yml', 'ci'],
     ['.github/workflows/monitoring-images.yml', 'ci'],
+    ['.github/workflows/monitoring-live.yml', 'ci'],
     ['.github/workflows/sonar.yml', 'ci'],
     ['scripts/ci/rules.ts', 'ci'],
     ['.github/workflows/release.yml', 'workflows'],
@@ -192,6 +195,13 @@ describe('pull request decisions', () => {
     for (const path of ['src/Vietstar.Server/ClientErrors.cs', 'apps/web/src/main.ts', 'infra/config/monitoring/prometheus/alerts.yml']) {
       expect(pr(modified(path))).not.toContain('monitoring-images')
     }
+  })
+
+  test('the monitoring stack runs when its own files or what the applications report change', () => {
+    for (const path of ['infra/config/monitoring/alloy/monitoring.alloy', 'src/Vietstar.Hosting/HostTelemetry.cs', 'src/Vietstar.Server/ClientErrors.cs']) {
+      expect(pr(modified(path))).toContain('monitoring-live')
+    }
+    for (const path of ['src/Vietstar.Catalog/CatalogModule.cs', 'apps/web/src/main.ts']) expect(pr(modified(path))).not.toContain('monitoring-live')
   })
 
   test('no changed files run no jobs', () => {

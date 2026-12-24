@@ -1,0 +1,228 @@
+// Runs the monitoring stack against a running candidate stack and checks what no unit test can: that the metrics the
+// alerts and the dashboard ask for exist, that alerts fire and recover, that nothing a person typed is stored, and that
+// neither a plan, a refused configuration nor a missing collector disturbs anything (the monitoring-live job).
+//   candidate.ps1 up -Telemetry, then: VIETSTAR_MONITORING_STATE_DIR=<new directory> bun scripts/ci/monitoring-live.ts
+// It stops the candidate's worker and Keycloak for some minutes and removes the monitoring stack at the end.
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import images from '../../infra/config/images.json'
+import dashboard from '../../infra/config/monitoring/grafana/overview.json'
+import { check, command, docker, finish, pwsh, until } from './live'
+
+const ROOT = resolve(import.meta.dir, '../..')
+const WATCHED = process.env.VIETSTAR_CANDIDATE_INSTANCE ? `vietstar-candidate-${process.env.VIETSTAR_CANDIDATE_INSTANCE}` : 'vietstar-candidate'
+const PREFIX = `vietstar-one-monitoring-${WATCHED.replace('vietstar-', '')}`
+const STATE = join(process.env.VIETSTAR_MONITORING_STATE_DIR ?? '', PREFIX)
+const GRAFANA = 'http://127.0.0.1:3301'
+const MARK = `zq${Date.now().toString(36)}`
+// The candidate's public port listens on loopback, which a container reaches on Docker Desktop only.
+const PUBLIC_REACHABLE = process.platform === 'win32'
+if (!process.env.VIETSTAR_MONITORING_STATE_DIR) throw new Error('Set VIETSTAR_MONITORING_STATE_DIR to a new directory.')
+
+const monitoring = (args: string[], input?: string) =>
+  command(['pwsh', '-NoProfile', '-File', 'infra/scripts/monitoring.ps1', ...args, '-Watch', WATCHED], { cwd: ROOT, input })
+
+let password = ''
+async function grafana(path: string, credentials = `admin:${password}`): Promise<Response> {
+  return fetch(GRAFANA + path, { headers: { Authorization: `Basic ${btoa(credentials)}` } })
+}
+async function ask<T>(path: string): Promise<T> {
+  const response = await grafana(path)
+  if (!response.ok) throw new Error(`${path.split('?')[0]}: HTTP ${response.status}`)
+  return (await response.json()) as T
+}
+interface Series {
+  metric: Record<string, string>
+  value: [number, string]
+}
+const query = async (expression: string) =>
+  (await ask<{ data: { result: Series[] } }>(`/api/datasources/proxy/uid/prometheus/api/v1/query?query=${encodeURIComponent(expression)}`)).data.result
+const alerts = async (matcher: string) => query(`ALERTS{${matcher}}`)
+async function logs(selector: string): Promise<string[]> {
+  const range = `&start=${Date.now() - 3_600_000}000000&limit=5000`
+  const answer = await ask<{ data: { result: { values: [string, string][] }[] } }>(`/api/datasources/proxy/uid/loki/loki/api/v1/query_range?query=${encodeURIComponent(selector)}${range}`)
+  return answer.data.result.flatMap((stream) => stream.values.map(([, line]) => line))
+}
+
+const containers = () => docker(['ps', '--no-trunc', '--filter', `label=io.vietstar-one.instance=${PREFIX}`, '--format', '{{.ID}} {{.Names}}'])
+
+/** Every mounted file's path and hash. The files are synthetic; only hashes are kept. */
+function mountedFiles(): string {
+  const list = (directory: string): string[] => readdirSync(directory).flatMap((name) => (statSync(join(directory, name)).isDirectory() ? list(join(directory, name)) : [join(directory, name)]))
+  const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
+  return ['mounted', 'mounted-secrets'].flatMap((name) => list(join(STATE, name))).sort().map((file) => `${file} ${hash(file)}`).join('\n')
+}
+
+function expectThat(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message)
+}
+
+const visit = async () =>
+  JSON.parse(
+    await docker([
+      ...['run', '--rm', '--network', `${WATCHED}-network`, '-e', `TARGET=http://${WATCHED}-caddy:8080`, '-e', `MARK=${MARK}`],
+      ...['-e', `PUBLIC_URL=${process.env.E2E_BASE_URL ?? 'https://candidate.vietstar.test:18443'}`],
+      ...['-v', `${join(ROOT, 'scripts/ci/monitoring-traffic.ts').replaceAll('\\', '/')}:/traffic.ts:ro`, images.bun, 'bun', '/traffic.ts'],
+    ]),
+  ) as Record<string, string | number>
+
+async function data() {
+  await check('every metric an alert asks for exists, with the labels it asks for', async () => {
+    const rules = await Bun.file(join(ROOT, 'infra/config/monitoring/prometheus/alerts.yml')).text()
+    const names = new Set(rules.match(/\b(?:vietstar|container|node|dotnet|http|probe|alertmanager)_[a-z_]+(?:\{job="[a-z-]+"\})?/g))
+    // They exist only after a backup, and only where the public address is reachable.
+    const absent = [/^vietstar_backup_last_/, /^http_response_status_code$/, ...(PUBLIC_REACHABLE ? [] : [/^probe_ssl_/])]
+    const wanted = [...names].filter((name) => !absent.some((pattern) => pattern.test(name)))
+    expectThat(wanted.length > 15, `only ${wanted.length} names found in the rules`)
+    const missing = async () => (await Promise.all(wanted.map(async (name) => ((await query(name)).length ? '' : name)))).filter(Boolean)
+    await until('all metrics', 150, async () => {
+      const names = await missing()
+      if (names.length) throw new Error(`missing: ${names.join(', ')}`)
+      return true
+    })
+  })
+  await check('every panel of the dashboard returns data', async () => {
+    const quiet = ['Backup age', 'Failed RPCs', 'Restarts (a deployment counts once)', ...(PUBLIC_REACHABLE ? [] : ['Certificate'])]
+    const panels = dashboard.panels.flatMap((panel) => ('targets' in panel && !quiet.includes(panel.title) ? [panel] : [])) as { title: string; datasource: { type: string }; targets: { expr: string }[] }[]
+    const expression = (text: string) => text.replaceAll('$__rate_interval', '5m').replaceAll('$__range', '15m').replaceAll('$__auto', '15m')
+    for (const panel of panels) {
+      for (const { expr } of panel.targets) {
+        const logSource = expr.startsWith('sum') ? lokiMetric : logs
+        const source = panel.datasource.type === 'prometheus' ? query : logSource
+        await until(`"${panel.title}" (${expr})`, 150, async () => (await source(expression(expr))).length > 0)
+      }
+    }
+  })
+  await check('a quiet stack raises no alert', async () => {
+    const active = (await alerts('alertname!="Watchdog"')).filter(({ metric }) => PUBLIC_REACHABLE || metric.probe !== 'public')
+    expectThat(!active.length, active.map(({ metric }) => `${metric.alertname} ${metric.alertstate} ${metric.job ?? metric.probe ?? ''}`).join('; '))
+  })
+}
+const lokiMetric = async (expression: string) =>
+  (await ask<{ data: { result: unknown[] } }>(`/api/datasources/proxy/uid/loki/loki/api/v1/query?query=${encodeURIComponent(expression)}`)).data.result
+
+async function privacy() {
+  const raw = (role: string) => docker(['logs', `${WATCHED}-${role}`])
+  const roles = (await docker(['ps', '--filter', `label=io.vietstar-one.instance=${WATCHED}`, '--format', '{{.Names}}'])).split('\n').map((name) => name.replace(`${WATCHED}-`, ''))
+  const leaks = (text: string, allowed: string[] = []) => [...new Set(text.match(new RegExp(`${MARK}[a-z]+`, 'g')))].filter((found) => !allowed.includes(found.slice(MARK.length)))
+
+  await check("the applications' own logs hold nothing a visitor typed", async () => {
+    for (const role of roles.filter((name) => /^(?:server|web|worker)/.test(name))) expectThat(!leaks(await raw(role)).length, `${role}: ${leaks(await raw(role)).join(', ')}`)
+    // Docker's own log of the edge keeps the browser's name; the address loses its query before it is written.
+    expectThat(!leaks(await raw('caddy'), ['agent']).length, `caddy: ${leaks(await raw('caddy'), ['agent']).join(', ')}`)
+  })
+  await check('the central logs hold the events, and nothing a visitor typed', async () => {
+    await until('the browser error', 60, async () => (await logs('{role="server"} |= "browser error Other code - at /admin/users/* frames main-ABCDEFGH.js:1:2345"')).length > 0)
+    await until('the refused sign-in', 60, async () => (await logs('{role="keycloak"} |= "LOGIN_ERROR"')).length > 0)
+    for (const role of ['server', 'web', 'worker', 'keycloak', 'caddy']) {
+      const lines = await logs(`{role="${role}"}`)
+      if (role !== 'worker' && role !== 'web') expectThat(lines.length, `no line of ${role}`)
+      expectThat(!leaks(lines.join('\n')).length, `${role}: ${leaks(lines.join('\n')).join(', ')}`)
+    }
+  })
+  await check('the traces hold the requests, and nothing a visitor typed', async () => {
+    const search = '/api/datasources/proxy/uid/tempo/api/search?limit=200&q=%7B%7D'
+    const { traces } = await until('traces', 60, async () => {
+      const found = await ask<{ traces?: { traceID: string; rootTraceName?: string }[] }>(search)
+      return found.traces?.some((trace) => trace.rootTraceName?.includes('SubmitLead')) ? { traces: found.traces } : null
+    }).then((found) => found ?? { traces: [] })
+    for (const { traceID } of traces) {
+      const text = await (await grafana(`/api/datasources/proxy/uid/tempo/api/traces/${traceID}`)).text()
+      expectThat(!leaks(text).length, `trace ${traceID}: ${leaks(text).join(', ')}`)
+    }
+    console.log(`        ${traces.length} traces read`)
+  })
+}
+
+async function configuration() {
+  await check('Grafana takes the generated password only, and the replaced one after a change', async () => {
+    expectThat((await grafana('/api/org', 'admin:admin')).status === 401, 'admin/admin works')
+    const old = password
+    password = (await monitoring(['password', '-New'])).trim()
+    expectThat((await grafana('/api/org')).ok, 'the new password does not work')
+    expectThat((await grafana('/api/org', `admin:${old}`)).status === 401, 'the old password still works')
+  })
+  await check('a plan shows a changed credential and changes no file', async () => {
+    const before = mountedFiles()
+    await monitoring(['configure', '-Name', 'heartbeat-url'], 'https://heartbeat.invalid/x\n')
+    expectThat(/Plan: \d+ to add/.test(await monitoring(['plan'])), 'the plan shows no change')
+    expectThat(mountedFiles() === before, 'the plan changed a mounted file')
+  })
+  await check('up applies only that change, removes the old files, and converges', async () => {
+    const [before, files] = [await containers(), mountedFiles()]
+    await monitoring(['up'])
+    const replaced = (await containers()).split('\n').filter((line) => line && !before.includes(line)).map((line) => line.split(' ')[1])
+    expectThat(replaced.join() === `${PREFIX}-alertmanager`, `replaced: ${replaced.join(', ')}`)
+    const again = mountedFiles()
+    expectThat(again !== files && again.split('\n').length === files.split('\n').length + 1, 'the superseded files are still there')
+    expectThat((await monitoring(['plan'])).includes('No changes.'), 'a plan after up shows changes')
+  })
+  await check('a refused configuration leaves the running stack as it was', async () => {
+    const file = join(ROOT, 'infra/config/monitoring/loki/loki.yml')
+    const [good, before] = [await Bun.file(file).text(), await containers()]
+    await Bun.write(file, `${good}\nnot_a_setting: true\n`)
+    const refused = await monitoring(['up']).then(() => '', String).finally(() => Bun.write(file, good))
+    expectThat(refused.includes('loki refuses its new configuration'), `up said: ${refused || 'success'}`)
+    expectThat((await containers()) === before, 'a container was replaced')
+    await docker(['restart', `${PREFIX}-loki`])
+    await until('Loki after a restart', 60, async () => (await logs('{role="server"}')).length > 0)
+  })
+}
+
+async function alerting() {
+  const metrics = join(STATE, 'metrics').replaceAll('\\', '/')
+  const backup = (result: string) => pwsh(`. ./infra/scripts/lib/private-files.ps1; . ./infra/scripts/lib/backup-metrics.ps1; Write-BackupMetric '${metrics}' ${result}`, ROOT)
+  const firing = async (matcher: string) => (await alerts(`alertstate="firing",${matcher}`)).length > 0
+
+  await check('alerts fire: a stopped worker, a stopped Keycloak, a failed backup, a heartbeat nobody receives', async () => {
+    await docker(['stop', `${WATCHED}-worker`, `${WATCHED}-keycloak`])
+    await backup('')
+    const started = Date.now()
+    const timed = async (what: string, seconds: number, ask: () => Promise<boolean>) => {
+      await until(what, seconds, ask)
+      console.log(`        ${what} after ${Math.round((Date.now() - started) / 1000)} s`)
+    }
+    await Promise.all([
+      timed('BackupFailed', 120, () => firing('alertname="BackupFailed"')),
+      timed('EndpointDown', 300, () => firing('alertname="EndpointDown",probe="keycloak"')),
+      timed('WorkerDown', 660, () => firing('alertname="WorkerDown"')),
+      timed('the failed heartbeat', 420, async () => (await query('alertmanager_notifications_failed_total{integration="webhook"} > 0')).length > 0),
+    ])
+    const known = await docker(['exec', `${PREFIX}-alertmanager`, 'amtool', '--alertmanager.url=http://127.0.0.1:9093', 'alert', 'query'])
+    for (const name of ['BackupFailed', 'EndpointDown', 'WorkerDown']) expectThat(known.includes(name), `Alertmanager does not know ${name}`)
+  })
+  await check('they recover when the cause is gone', async () => {
+    await docker(['start', `${WATCHED}-worker`, `${WATCHED}-keycloak`])
+    await backup('-Succeeded')
+    await until('recovery', 300, async () => !(await firing('alertname=~"BackupFailed|WorkerDown"')) && !(await firing('alertname="EndpointDown",probe="keycloak"')))
+  })
+  await check('the applications start and answer without the collector', async () => {
+    await docker(['stop', `${PREFIX}-alloy`])
+    const server = (await docker(['ps', '--filter', `label=io.vietstar-one.instance=${WATCHED}`, '--filter', 'label=io.vietstar-one.role=server', '--format', '{{.Names}}'])).trim()
+    await docker(['restart', server, `${WATCHED}-worker`])
+    await until('the server', 120, async () => (await docker(['inspect', '--format', '{{.State.Health.Status}}', server])).trim() === 'healthy')
+    const answers = await visit()
+    expectThat(answers.search === 200 && answers.catalog === '0' && answers.browserError === 204, JSON.stringify(answers))
+    await docker(['start', `${PREFIX}-alloy`])
+    await until('metrics of the restarted server', 180, async () => (await query('time() - timestamp(dotnet_process_memory_working_set_bytes{job="vietstar-server"}) < 60')).length > 0)
+  })
+}
+
+try {
+  await monitoring(['up'])
+  password = (await monitoring(['password'])).trim()
+  const answers = await visit()
+  console.log(`visited: ${JSON.stringify(answers)}`)
+  await check('the visit went through every path', async () => {
+    const { search, catalog, lead, invalidLead, browserError, signIn } = answers
+    expectThat(search === 200 && catalog === '0' && lead === '0' && invalidLead === '3' && browserError === 204 && signIn === 200, JSON.stringify(answers))
+  })
+  await data()
+  await privacy()
+  await configuration()
+  await alerting()
+} finally {
+  if (process.env.KEEP_MONITORING !== '1') await monitoring(['remove', '-Confirm'])
+}
+finish()
