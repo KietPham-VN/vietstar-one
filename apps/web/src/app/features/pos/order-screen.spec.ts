@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing'
 import { Code } from '@connectrpc/connect'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { OrderService } from '@vietstar/api-client/operations/orders'
+import { PaymentService } from '@vietstar/api-client/operations/payments'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { dialogNamed, recorder, refused, renderStaff } from '../../../testing/operations-menu'
@@ -99,6 +100,7 @@ async function counter(
   line: typeof ORDER | (() => typeof ORDER) = ORDER,
   read: typeof ORDER | (() => typeof ORDER) = ORDER,
   url = '/pos/Q1',
+  collect: () => object = refused(Code.Unimplemented),
 ) {
   const { sent, answer } = recorder()
   const app = await renderStaff(url, { global: CASHIER }, (router) => {
@@ -111,6 +113,7 @@ async function counter(
       addOrderLine: answer('line', line),
       getOrder: answer('read', read),
     })
+    router.service(PaymentService, { collectCashPayment: answer('cash', collect) })
   })
   await findBy(app, () => byText(app.root, 'button', /^Cà phê sữa · M/))
   return { app, sent }
@@ -341,5 +344,51 @@ describe('the add-item sheet', () => {
       expect([due(), confirm().disabled]).toEqual(['34.000', false])
     })
     expect(document.activeElement?.id).toBe('cash-received')
+  })
+
+  it('resends only the payment without an answer, with its key, for an order it could not read again', async () => {
+    const answers = { fail: false }
+    const { app, sent } = await counter(
+      ORDER,
+      () => (answers.fail ? refused(Code.Internal)() : ORDER),
+      '/pos/Q1?order=o-1',
+      () =>
+        answers.fail
+          ? { payment: { id: 'pay-1', orderId: 'o-1', amountVnd: 34_000n, receivedVnd: 34_000n, changeVnd: 0n } }
+          : refused(Code.Unavailable)(),
+    )
+    await click(app, await findBy(app, () => byText(app.root, 'button', /^Thu tiền/)))
+    const dialog = await findBy(app, () => dialogNamed(app, 'Thu tiền mặt'))
+    const confirm = () => byText(dialog, 'button', 'Xác nhận đã thu') as HTMLButtonElement
+    await click(app, byText(dialog, 'button', 'Đủ tiền'))
+    await click(app, confirm())
+    await findBy(app, () => {
+      expect([sent['cash']?.length, confirm().disabled]).toEqual([1, false])
+    })
+    answers.fail = true
+    TestBed.inject(QueryClient).invalidate(OrderService)
+    await findBy(app, () => byText(dialog, 'vs-outdated-notice', /Chỉ xác nhận lại được lần thu 34\.000/))
+    expect(dialog.querySelector('[data-testid="amount-due"]')?.textContent.trim()).toBe('—')
+
+    // Another amount would be a second payment: neither the button nor Enter sends it.
+    const amount = dialog.querySelector<HTMLInputElement>('#cash-received')
+    const type = (value: string) => {
+      if (!amount) throw new Error('no amount field')
+      amount.value = value
+      amount.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    type('50000')
+    await findBy(app, () => {
+      expect(confirm().disabled).toBe(true)
+    })
+    dialog.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+    type('34000')
+    await findBy(app, () => {
+      expect(confirm().disabled).toBe(false)
+    })
+    await click(app, confirm())
+    await findBy(app, () => dialogNamed(app, 'Đã thu tiền'))
+    const [first, again, ...others] = sent['cash'] as { idempotencyKey: string; receivedVnd: bigint }[]
+    expect([again?.idempotencyKey, again?.receivedVnd, others]).toEqual([first?.idempotencyKey, 34_000n, []])
   })
 })
