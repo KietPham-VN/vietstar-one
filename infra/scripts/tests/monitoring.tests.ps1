@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Tests of the monitoring operator helpers (infra/scripts/lib/alertmanager.ps1,
-# lib/backup-metrics.ps1). No Docker, no network: everything runs in a
+# lib/backup-metrics.ps1, lib/mounted-generations.ps1). No Docker, no network: everything runs in a
 # temporary directory. Run with: task test:scripts
 [CmdletBinding()] param()
 Set-StrictMode -Version Latest
@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/../lib/private-files.ps1"
 . "$PSScriptRoot/../lib/backup-metrics.ps1"
 . "$PSScriptRoot/../lib/alertmanager.ps1"
+. "$PSScriptRoot/../lib/mounted-generations.ps1"
 
 function Assert-Equal($Expected, $Actual, [string] $What) {
     if ("$Expected" -cne "$Actual") { throw "$What`: expected '$Expected', got '$Actual'." }
@@ -26,7 +27,7 @@ $secrets = @{
 }
 
 Test-Case 'the Alertmanager configuration names secret files and holds no credential' {
-    $config = New-AlertmanagerConfig $settings $secrets
+    $config = New-AlertmanagerConfig $settings $secrets DEMO
     foreach ($value in 'synthetic-telegram-token', 'synthetic/password', 'synthetic%2Fpassword', 'synthetic-id') {
         if ($config.Contains($value)) { throw "The configuration contains $value." }
     }
@@ -35,15 +36,16 @@ Test-Case 'the Alertmanager configuration names secret files and holds no creden
     Assert-Equal -100123 $owner.telegram_configs[0].chat_id 'chat'
     Assert-Equal 'mail.example.test:587' $owner.email_configs[0].smarthost 'smarthost'
     Assert-Equal 'alerts@example.test' $owner.email_configs[0].from 'default sender'
+    if ($owner.telegram_configs[0].message -notmatch 'VIETSTAR ONE · DEMO') { throw 'The message does not name the environment.' }
 }
 
 Test-Case 'a channel missing one of its two settings is left out' {
-    $config = New-AlertmanagerConfig @{ emailTo = 'owner@example.test' } @{ telegramToken = '1:synthetic' } | ConvertFrom-Json
+    $config = New-AlertmanagerConfig @{ emailTo = 'owner@example.test' } @{ telegramToken = '1:synthetic' } DEMO | ConvertFrom-Json
     foreach ($receiver in $config.receivers) { Assert-Equal 'name' ($receiver.PSObject.Properties.Name -join ',') $receiver.name }
 }
 
 Test-Case 'the watchdog goes to the heartbeat only, never to the owner' {
-    $config = New-AlertmanagerConfig $settings $secrets | ConvertFrom-Json
+    $config = New-AlertmanagerConfig $settings $secrets DEMO | ConvertFrom-Json
     Assert-Equal 'owner' $config.route.receiver 'default receiver'
     Assert-Equal 'heartbeat' $config.route.routes[0].receiver 'watchdog receiver'
     Assert-Equal 'alertname="Watchdog"' $config.route.routes[0].matchers[0] 'watchdog matcher'
@@ -69,6 +71,49 @@ try {
         if ($text -notmatch '(?m)^vietstar_backup_last_failure_timestamp_seconds 2000$') { throw 'The failure was not recorded.' }
         if ($text.Contains("`r")) { throw 'The collector needs LF line ends.' }
         Assert-Equal 1 @(Get-ChildItem -LiteralPath $metrics).Count 'files left'
+    }
+
+    Test-Case 'a success after a failure, a damaged file and a missing one all lead to a readable file' {
+        $metrics = Join-Path $directory 'metrics'
+        $file = Join-Path $metrics 'backup.prom'
+        Write-BackupMetric $metrics -Succeeded -At ([DateTimeOffset]::FromUnixTimeSeconds(3000))
+        if ((Get-Content -LiteralPath $file -Raw) -notmatch 'success_timestamp_seconds 3000\n(.|\n)*failure_timestamp_seconds 2000\n') { throw 'The success or the earlier failure is missing.' }
+        [IO.File]::WriteAllText($file, "vietstar_backup_last_success_timestamp_seconds 12 oops`0")
+        Write-BackupMetric $metrics -At ([DateTimeOffset]::FromUnixTimeSeconds(4000))
+        Assert-Equal "# TYPE vietstar_backup_last_failure_timestamp_seconds gauge`nvietstar_backup_last_failure_timestamp_seconds 4000`n" (Get-Content -LiteralPath $file -Raw) 'the file after damage'
+        Remove-Item -LiteralPath $file
+        Write-BackupMetric $metrics -At ([DateTimeOffset]::FromUnixTimeSeconds(5000))
+        if ((Get-Content -LiteralPath $file -Raw) -match 'success') { throw 'A success was invented.' }
+    }
+
+    $key = '00' * 32
+    $base = Join-Path $directory 'mounted-secrets'
+    # Every file with its content: what a running container sees.
+    function Get-Tree { @(Get-ChildItem -LiteralPath $base -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName)=$(Get-FileHash -LiteralPath $_.FullName | ForEach-Object Hash)" }) -join ';' }
+
+    Test-Case 'planning a changed credential names a new directory and writes nothing' {
+        $script:running = Resolve-MountedGeneration $base @{ service = [ordered] @{ token = 'synthetic-old'; unset = $null } } $key -Write
+        $before = Get-Tree
+        $same = Resolve-MountedGeneration $base @{ service = [ordered] @{ token = 'synthetic-old'; unset = $null } } $key
+        $planned = Resolve-MountedGeneration $base @{ service = [ordered] @{ token = 'synthetic-new'; unset = $null } } $key
+        Assert-Equal $running.service $same.service 'an unchanged plan'
+        if ($planned.service -eq $running.service) { throw 'A changed credential would not reach the container.' }
+        if (Test-Path -LiteralPath $planned.service) { throw 'The plan wrote the new credential.' }
+        Assert-Equal $before (Get-Tree) 'the files of the running container'
+    }
+
+    Test-Case 'applying keeps the running files until the old generation is removed' {
+        $before = Get-Tree
+        $next = Resolve-MountedGeneration $base @{ service = [ordered] @{ token = 'synthetic-new' } } $key -Write
+        if (-not (Get-Tree).Contains($before)) { throw 'The running files changed.' }
+        Assert-Equal "synthetic-new`n" (Get-Content -LiteralPath (Join-Path $next.service 'token') -Raw) 'the new credential'
+        Remove-OldGeneration $base @($next.Values)
+        Assert-Equal (Split-Path -Leaf $next.service) (Get-ChildItem -LiteralPath $base).Name 'directories left'
+    }
+
+    Test-Case 'a generation name depends on the key, so it does not reveal a guessed credential' {
+        $files = [ordered] @{ token = 'synthetic' }
+        if ((Get-GenerationName 'service' $files $key) -eq (Get-GenerationName 'service' $files ('11' * 32))) { throw 'The name is a plain hash.' }
     }
 
     Test-Case 'a result that cannot be recorded warns and does not fail the backup' {

@@ -233,8 +233,7 @@ resource "docker_container" "this" {
 
   dynamic "labels" {
     for_each = merge(local.container_labels, {
-      "io.vietstar-one.role"   = each.key
-      "io.vietstar-one.config" = lookup(var.config_hashes, each.key, "none")
+      "io.vietstar-one.role" = each.key
     })
     content {
       label = labels.key

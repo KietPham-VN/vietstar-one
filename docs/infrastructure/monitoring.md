@@ -10,7 +10,7 @@ Telegram and by email. Why it is built this way: [ADR 0016](../adr/0016-monitori
 | Containers (processor, memory, restarts), Docker's machine, disks, backup results | Alloy | 30 days |
 | Logs of server, worker, web, Keycloak and Caddy | Alloy, redacted, into Loki | 14 days |
 | Traces | server and worker, into Tempo | 3 days |
-| Errors in visitors' browsers | `POST /api/client-errors`, in the server's log | 14 days |
+| Errors in visitors' browsers | `POST /api/client-errors`, in the server's log ([what a report holds](#browser-errors)) | 14 days |
 
 ## Set it up
 
@@ -53,9 +53,19 @@ credentials are in `monitoring` next to the DEMO state directory (`VIETSTAR_MONI
    that contains this feature. Until then [TelemetryMissing](#telemetrymissing) fires, which is true:
    [silence it](#everyday-use).
 
+What works before which step:
+
+| Off until | What |
+|---|---|
+| step 1 or 2 | any message to a person; alerts are only visible in Grafana and `task monitoring:status` |
+| step 3 | noticing that this machine, Docker or the alerting stopped |
+| step 5 | request, latency, outbox and browser-error metrics, and traces; probes, logs, containers, disks and backups work without it |
+| the DEMO has an `https` public address | the `public` probe and [CertificateExpiring](#certificateexpiring) |
+| step 6 | the check from GitHub's network |
+
 6. **Uptime from outside.** When the DEMO has a public address, set the GitHub repository variable `UPTIME_URL` to it.
 
-A changed setting takes effect with the next `task monitoring:up`; an empty value removes it. To watch a candidate, add
+A changed setting takes effect with the next `task monitoring:up`; an empty value removes it ([how](#changing-the-configuration-or-a-credential)). To watch a candidate, add
 `-- -Watch vietstar-candidate` to every command (Grafana is then on port 3301) and start the candidate with
 `pwsh infra/scripts/candidate.ps1 up -Telemetry`.
 
@@ -64,6 +74,21 @@ A changed setting takes effect with the next `task monitoring:up`; an empty valu
 The stack uses about 0.6 GB of Docker's memory. Docker Desktop shares its memory among all stacks, and when it runs out
 every container slows down, the DEMO included. Before starting, `docker stats` should show at least 1.5 GB unused; stop
 candidate stacks first (`task candidate:stop`) or give Docker Desktop more memory.
+
+## Changing the configuration or a credential
+
+Every change of a mounted file, a credential included, goes into a new directory, and the containers that read it are
+replaced. So:
+
+- `task monitoring:plan` writes no file a running container can read. A changed credential shows as a new
+  `/run/secrets` directory; its name says nothing about the value.
+- `task monitoring:up` first lets each service check its new files, and stops there when one refuses them: the running
+  stack keeps its old files, also across a restart. After a successful change it deletes the superseded ones.
+- A second `up` without a change reports no changes.
+
+To replace the Telegram token, the mail password or the heartbeat address: set the new value with
+`task monitoring:configure`, run `task monitoring:up` and `task monitoring:test-alert`, then revoke the old one where
+it was issued. Grafana keeps its password in its own database, so replace it with `task monitoring:password -- -New`.
 
 ## Everyday use
 
@@ -84,10 +109,11 @@ Search the logs in Grafana under Explore, Loki:
 {role="caddy"} | json | status >= 500
 ```
 
-Alerts are repeated every 4 hours until they end, and their end is announced. To mute one during planned work:
+A message covers one alert name in one environment: what is firing, what has recovered, since when (Vietnam time) and the
+runbook section. It is repeated every 4 hours until everything in it has recovered, and at once when that set changes. To mute one during planned work:
 
 ```sh
-docker exec vietstar-one-monitoring-alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 silence add alertname=TelemetryMissing --duration=7d --author=owner --comment="not deployed yet"
+docker exec vietstar-one-monitoring-alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 silence add alertname=TelemetryMissing job=~"vietstar-.*" --duration=7d --author=owner --comment="not deployed yet"
 ```
 
 Change a rule in `infra/config/monitoring/prometheus/alerts.yml` together with its test and its
@@ -95,10 +121,39 @@ section here; `task test:monitoring` checks all three.
 
 ## What is never stored
 
-Passwords, tokens, cookies, request bodies, query strings, client addresses, user agents, email addresses. The
-applications do not write them, and Alloy removes them from what Caddy and Keycloak log. The redaction recognizes
-shapes, so it is a second line of defence and not a reason to log a secret. If one is found in Loki, treat it as
-leaked: rotate it, fix the source, then remove the stack's Loki volume.
+Data is dropped where it arises; the collector is a second line of defence.
+
+| Source | What it leaves out itself | What Alloy removes before Loki or Tempo |
+|---|---|---|
+| Server and worker logs | messages of exceptions, which quote what was typed (the types, SQLSTATE and stack traces stay) | anything shaped like a credential, token or email address |
+| Browser errors | all free text; see below | the same |
+| Server-side rendering (web) | the error's text, as in the browser's report | the same |
+| Caddy's access log | the whole query string, `Referer`, cookies, `Authorization` | client address, user agent, forwarding headers, email addresses |
+| Keycloak's log | nothing: its events name the account and the address | user name, address, identity |
+| Traces | query strings, full addresses, client address, user agent, error descriptions; SQL has placeholders, never values | the message and stack trace of exception events |
+| PostgreSQL's and Garage's logs | not collected: a PostgreSQL error quotes the row it refused | |
+| Metrics | labels hold methods, routes, states and container names, never an identifier of a request, a person or a record | |
+
+So Docker's own log of Caddy and of Keycloak on this machine still holds client addresses, browsers and user names; it
+is limited in size and never leaves the machine. Alloy's redaction recognizes shapes and cannot recognize a name in a
+sentence. Neither proves that nothing private can ever be written: a new log statement can. Never log a value a person
+typed. If one is found, treat it as leaked: fix the source, rotate it when it is a credential, then remove the Loki volume.
+
+### Browser errors
+
+A report holds the class of the error, Angular's error number or the gRPC status, the route pattern and up to ten
+positions in the build's files. The server writes only values of these shapes and drops the rest, whatever a caller sends:
+
+```text
+browser error TypeError code NG0100 at /admin/users/:userId frames main-Q4FBSTRU.js:1:2345 chunk-BT_7bJSX.js:20:1
+```
+
+`*` in the page stands for a word the server does not know, such as a new route that is not yet in `ClientErrors.cs`.
+To find the code, build the same commit with `ng build --source-map` and look the position up. The visitor's own browser
+console keeps the whole error.
+
+Reports are sent whether or not this stack runs: they are lines in the server's own log, without a person's data, limited
+to 60 a minute for the whole server, 5 a page and 4 KB each. A report that fails is dropped and never reported itself.
 
 ## Runbook
 
@@ -107,54 +162,127 @@ leaked: rotate it, fix the source, then remove the stack's Loki volume.
 
 ### EndpointDown
 
-A probe has failed for 2 minutes. `edge` alone: Caddy. `website`: the web container. `server`: the server, or its
-database or object store, which `/api/readyz` checks. `keycloak`: nobody can sign in, the public site still works.
-`public` while the others are fine: DNS, the tunnel or TLS. Read that container's log. If a deployment just ended, roll
-back ([blue-green deployment](../deployment/blue-green.md)).
+Something visitors or staff need does not answer. `keycloak` alone: nobody can sign in, the public site still works.
+
+- **critical**, when a probe fails, for 2 minutes.
+- Causes: `edge`: Caddy. `website`: the web container. `server`: the server, or its database or object store, which `/api/readyz` checks. `public` while the others are fine: DNS, the tunnel or TLS.
+- Check: `task demo:status`, then the log of that container (`task demo:logs`).
+- Recover: restart the container that is not healthy; if a deployment just ended, roll back ([blue-green deployment](../deployment/blue-green.md)).
+- Recovered when the probe answers again; the alert ends within a minute.
+
+### ProbeMissing
+
+The check itself is not made, so EndpointDown could not fire. It says nothing about the site.
+
+- **warning**, when no result of `edge`, `website`, `server` or `keycloak` arrives, or of `public` when an address was configured, for 5 minutes.
+- Causes: Alloy's configuration was changed, or a probe takes longer than its 15 seconds to end.
+- Check: open the site yourself; `task monitoring:logs -- -Service alloy`.
+- Recover: `task monitoring:up`, and correct `alloy/*.alloy` when the log names an error.
+- Recovered when the endpoint is back in "Endpoints" on the dashboard.
 
 ### WorkerDown
 
-No worker container runs, so account changes, mail and clean-up wait in the outbox. Nothing is lost. Read the worker's
-last log lines and start it again.
+Account changes, mail and clean-up wait in the outbox. Nothing is lost.
+
+- **critical**, when no worker container is measured while others are, for 3 minutes.
+- Causes: the worker was stopped, crashed, or is being restarted over and over.
+- Check: the worker's last log lines.
+- Recover: start it again, or roll back when the new release is what fails.
+- Recovered when the worker runs and "Outbox events" falls to 0.
 
 ### ContainerRestarting
 
-A container restarted more than twice in 15 minutes: it fails at start or is killed. Its log ends with the reason; when
-it does not, compare its memory with its limit on the dashboard.
+A container fails at start or is killed. Its name counts, so replacing it once in a deployment does not.
+
+- **critical**, when a container started more than twice in 15 minutes, at once.
+- Causes: a wrong setting, a missing dependency, or its memory limit.
+- Check: the end of its log; when it gives no reason, its memory against its limit on the dashboard.
+- Recover: correct the setting or roll back.
+- Recovered when it has run for 15 minutes.
 
 ### CertificateExpiring
 
-The public certificate has less than 14 days left, so automatic renewal is failing. Read the log of what holds it (the
-tunnel, Tailscale or Caddy). The site stops working for everyone when it expires.
+Automatic renewal is failing. The site stops working for everyone when the certificate expires.
+
+- **warning**, when the public certificate has less than 14 days left, for 1 hour.
+- Causes: the tunnel, Tailscale or Caddy, whichever holds the certificate, cannot renew it.
+- Check: that service's log.
+- Recover: repair the renewal; restarting the service makes it try again.
+- Recovered when "Certificate" shows the new end.
 
 ### HighErrorRate
 
-Over 5 % of the RPCs have failed for 5 minutes with a server fault. "Failed RPCs" names the methods. Search
-`{role="server", level="error"}` for the exception, open its trace, and check whether it began with a deployment.
+Staff see failures. Refused and invalid requests do not count.
+
+- **critical**, when over 5 % of the RPCs, and more than one a minute, fail with a server fault, for 5 minutes.
+- Causes: a faulty release, the database or the object store.
+- Check: "Failed RPCs" names the methods; search `{role="server", level="error"}` and open the trace.
+- Recover: roll back when it began with a deployment; otherwise repair what the log names.
+- Recovered when the rate is under 5 %.
 
 ### HighHttpErrorRate
 
-The same for plain HTTP: sign-in (`/api/auth`), images and readiness. Often Keycloak or Garage is unavailable.
+The same for plain HTTP: sign-in (`/api/auth`), images and readiness.
+
+- **critical**, when over 5 % of the HTTP answers, and more than one a minute, are 5xx, for 5 minutes.
+- Causes: often Keycloak or Garage is unavailable.
+- Check: `{role="caddy"} | json | status >= 500` names the paths.
+- Recover: restart what does not answer.
+- Recovered when the rate is under 5 %.
 
 ### HighLatency
 
-The slowest 5 % of the RPCs have taken over a second for 10 minutes. "Slowest RPCs" names them; a trace shows whether
-the time went to the database. Also look at processor and memory use: another stack may be taking them.
+The application feels slow. Image uploads are left out.
+
+- **warning**, when the slowest 5 % of the RPCs take over a second, for 10 minutes.
+- Causes: a slow query, or another stack taking processor or memory.
+- Check: "Slowest RPCs", a trace of one of them, and processor and memory use.
+- Recover: stop candidate stacks (`task candidate:stop`); open an issue with the trace.
+- Recovered when the 95th percentile is under a second.
 
 ### BrowserErrors
 
-Browsers reported over 10 unhandled errors in 15 minutes. Search `{role="server"} |= "browser error"`. The reports are
-anonymous and can be forged, so confirm the error in a browser first.
+A page is broken for somebody. The reports are anonymous and can be forged.
+
+- **warning**, when browsers reported over 10 unhandled errors in 15 minutes, at once.
+- Causes: a faulty release, or a browser that lacks something.
+- Check: search `{role="server"} |= "browser error"`; it names the page and the position ([how to read it](#browser-errors)). Confirm it in a browser.
+- Recover: roll back or repair the page.
+- Recovered when 15 minutes brought fewer than 10.
 
 ### OutboxStuck
 
-The oldest event has waited over 5 minutes past its time. The worker is stopped, or what it calls (Keycloak, mail) does
-not answer and it is retrying. Read the worker's log.
+Nothing gets through for at least one event. It mutes OutboxBacklogGrowing.
+
+- **critical**, when the oldest event has waited over 5 minutes past its time, for 5 minutes.
+- Causes: the worker is stopped, or what it calls (Keycloak, mail) does not answer and it is retrying.
+- Check: the worker's log.
+- Recover: restart what does not answer; the worker retries by itself.
+- Recovered when the oldest age is back to a few seconds.
+
+### OutboxBacklogGrowing
+
+Events are delivered, but more slowly than they arrive, so account changes and mail are getting later. An early warning before OutboxStuck.
+
+- **warning**, when at least 20 events wait, more than 15 minutes earlier, and the number still rises, for 10 minutes.
+- Causes: a slow mail server or Keycloak, or an operation that creates many events.
+- Check: "Outbox events" on the dashboard, and what the worker's log says about delivery times.
+- Recover: if one large operation caused it, wait; otherwise repair the slow service.
+- Recovered when the number falls.
+
+A healthy backlog is empty within seconds, so 20 is far outside normal for a shop with a few staff; it is a judgement, not
+a measurement of production traffic. Change the number in `alerts.yml` when the dashboard shows that normal days
+reach it.
 
 ### OutboxDeadLetters
 
-The worker gave up on an event after its last attempt. List such events, fix the cause, then replay each one (audited;
-on the DEMO with the owner's approval):
+One account change or message will not happen by itself.
+
+- **warning**, when the worker gave up on an event after its last attempt, for 5 minutes.
+- Causes: the receiver refused it for good.
+- Check: list the events with the first command below.
+- Recover: repair the cause, then replay each one (audited; on the DEMO with the owner's approval):
+- Recovered when no dead event is left.
 
 ```sh
 docker exec vietstar-one-demo-worker /app/vietstar-worker --dead-letters
@@ -163,65 +291,151 @@ docker exec vietstar-one-demo-worker /app/vietstar-worker --replay <event-id> --
 
 ### TelemetryMissing
 
-The server or the worker has sent no metrics for 15 minutes, so the request and outbox alerts see nothing. Expected
-before step 5 of the setup. Otherwise look at Alloy's log, and at whether the DEMO still has `otlp_endpoint`.
+The alerts about that source see nothing. A server without visitors still sends metrics, so quiet is not a cause.
+
+- **warning**, when one source sends no metrics: `vietstar-server`, `vietstar-worker`, `containers` or `host`, for 15 minutes.
+- Causes: step 5 of the setup is not done (server and worker); the worker cannot read the database; the socket proxy stopped (`containers`); `monitoring.prom` is missing or damaged (`host`).
+- Check: Alloy's log, and whether the DEMO still has `otlp_endpoint`.
+- Recover: `task monitoring:up`, which also writes `monitoring.prom` again.
+- Recovered when the source's panels show data.
 
 ### DiskAlmostFull
 
-Under 15 % is left. `/var/lib/alloy/data` is Docker's disk: old images and build cache. `/host/metrics` is the disk with
-the state and the backups. Never delete a volume or the newest backups to make room.
+`/var/lib/alloy/data` is Docker's disk; `/host/metrics` is the disk with the state and the backups.
+
+- **warning**, when under 15 % of a disk is left, for 10 minutes.
+- Causes: old images and build cache; many backups.
+- Check: `docker system df`.
+- Recover: remove old images and build cache by name. Never delete a volume or the newest backups to make room.
+- Recovered when 15 % is free.
 
 ### DiskFull
 
-Under 5 % is left. PostgreSQL stops accepting writes when its disk is full. Free space at once, as above.
+PostgreSQL stops accepting writes when its disk is full.
+
+- **critical**, when under 5 % is left, for 2 minutes.
+- Causes: as [DiskAlmostFull](#diskalmostfull), which it mutes.
+- Check: as above.
+- Recover: free space at once, as above.
+- Recovered when 5 % is free.
 
 ### HostMemoryLow
 
-Under 10 % of Docker's memory is available. Stop the candidate stacks (`task candidate:stop`).
+Every stack is about to slow down; health checks start to time out.
+
+- **warning**, when under 10 % of Docker's memory is available, for 10 minutes.
+- Causes: too many stacks at once.
+- Check: `docker stats --no-stream`.
+- Recover: stop the candidate stacks (`task candidate:stop`), or pause the monitoring (`task monitoring:stop`).
+- Recovered when 10 % is available.
 
 ### ContainerMemoryHigh
 
-A container has used over 90 % of its limit for 10 minutes and will be killed at 100 %. If its memory only grows, it is
-a leak: restart it and open an issue. Otherwise raise the limit through Terraform.
+It will be killed at 100 %.
+
+- **warning**, when a container uses over 90 % of its limit, for 10 minutes.
+- Causes: a leak when it only grows; otherwise more work than the limit allows.
+- Check: its curve on the dashboard.
+- Recover: restart it and open an issue for a leak; otherwise raise the limit through Terraform.
+- Recovered when it is under 90 %.
 
 ### BackupFailed
 
-The last backup failed. Run it again (`task demo:backup`) and read the error. Do not deploy before one succeeds.
+The newest good backup is older than you think. Do not deploy before one succeeds.
+
+- **critical**, when the last backup failed, at once.
+- Causes: a stopped container, a full disk, or a missing recipient key.
+- Check: run it again (`task demo:backup`) and read the error.
+- Recover: repair what it names.
+- Recovered when a backup succeeds.
 
 ### BackupMissing
 
-No backup has succeeded for 48 hours, or none was recorded since the feature was installed. Run `task demo:backup`. The
-backups are on the same machine as the data unless you copied them elsewhere
-([backup and recovery](backup-and-recovery.md)).
+Only the DEMO is expected to have backups; a watched candidate never raises this.
+
+- **critical**, when no backup succeeded in 48 hours, or none was ever recorded, for 10 minutes.
+- Causes: nobody made one, or its result could not be recorded (`task demo:backup` then warns).
+- Check: the newest file in `backups/demo`.
+- Recover: `task demo:backup`. The backups are on the same machine as the data unless you copied them elsewhere ([backup and recovery](backup-and-recovery.md)).
+- Recovered when "Backup age" starts again.
 
 ### MonitoringComponentDown
 
-A part of this stack does not answer. `task monitoring:logs -- -Service <name>`, then `task monitoring:up`.
+Part of the monitoring is missing: logs (Loki), traces (Tempo), the dashboard (Grafana).
+
+- **warning**, when Prometheus, Alertmanager, Loki, Tempo or Grafana does not answer the collector, for 5 minutes.
+- Causes: it was stopped, or killed at its memory limit.
+- Check: `task monitoring:logs -- -Service <name>`.
+- Recover: `task monitoring:start`, then `task monitoring:up`.
+- Recovered when `task monitoring:status` lists it as up and nothing fires.
 
 ### CollectorDown
 
-Alloy delivers nothing, so every other alert is blind. Read its log and that of `socket-proxy`.
+Every other alert is blind. The missing-data alerts stay silent meanwhile, and an alert that "recovered" at that moment did not necessarily.
+
+- **critical**, when Alloy delivers nothing, for 5 minutes.
+- Causes: Alloy was stopped, or was refused its configuration.
+- Check: Alloy's log and that of `socket-proxy`.
+- Recover: `task monitoring:up`.
+- Recovered when the dashboard moves again; what is still wrong fires anew.
 
 ### NotificationsFailing
 
-Alertmanager cannot send through one channel; you read this through the other. Read its log: usually a revoked token, a
-changed password or a blocked bot. Set the value again and run `task monitoring:test-alert`.
+You read this through the other channel. With both broken, or only one configured, nobody is told: that is why `task monitoring:test-alert` belongs in every change.
+
+- **warning**, when a message could not be sent through one channel in the last 15 minutes, for 5 minutes.
+- Causes: a revoked token, a changed password, a blocked bot, no internet.
+- Check: Alertmanager's log.
+- Recover: set the value again, `task monitoring:up`, `task monitoring:test-alert`.
+- Recovered when the test alert arrives.
 
 ### Watchdog
 
-Always firing, sent only to the outside heartbeat. When the heartbeat service says it is missing, this machine, Docker
-or this stack is down: start Docker Desktop, then check `task demo:status` and `task monitoring:status`.
+Sent only to the outside heartbeat, which alerts when it stops coming.
+
+- **none**, when always, at once.
+- Causes: when the heartbeat service says it is missing: this machine, Docker, the network or this stack is down.
+- Check: `task demo:status` and `task monitoring:status`.
+- Recover: start Docker Desktop, then what is not running.
+- Recovered when the heartbeat service reports it is back.
+
+### TestAlert
+
+Sent by `task monitoring:test-alert`. Nothing is wrong; it ends by itself some minutes later.
 
 ## Uptime from outside
 
 The `uptime` workflow asks the public address every 10 minutes: the entry page, `/api/readyz`, the Keycloak realm, and
-the certificate. After three failed attempts it opens one issue labelled `uptime`, which GitHub mails to those who watch
-the repository, and closes it on recovery. GitHub may start scheduled runs late and disables them after 60 days without
-activity in the repository, so the heartbeat remains the faster signal. Run it by hand from the Actions tab.
+the certificate (7 days left at least). A check fails after three failed attempts. The life of an incident:
+
+| What happens | The issue | GitHub mails the watchers |
+|---|---|---|
+| the first check fails | opens, labelled `uptime`: "Site down from outside: ...", or "Certificate warning" when only the certificate fails | yes |
+| other checks fail than before, or some recover | a comment says what is new, still failing and recovered; the title follows | yes |
+| the same checks still fail | nothing | no |
+| every check passes | a last comment, and it closes | yes |
+
+The state is a hidden line in the issue and its comments, so nothing else stores it. The workflow only touches issues it
+opened itself (its author and that line); the label is for people. When GitHub refuses a request the run fails, and the
+next one catches up. An outage itself does not fail the run. No address is ever written.
+
+GitHub may start scheduled runs late and disables them after 60 days without activity in the repository, so the heartbeat
+remains the faster signal. Run it by hand from the Actions tab.
 
 ## Limits
 
-- Everything but the heartbeat and the `uptime` workflow runs on the machine it watches.
+This is one machine: nothing here is highly available. What notices which failure:
+
+| Failure | Noticed by |
+|---|---|
+| a container, a probe, a disk, a backup of the DEMO | this stack |
+| Loki, Tempo, Grafana | this stack (MonitoringComponentDown) |
+| Alloy | this stack (CollectorDown) |
+| one message channel | the other channel (NotificationsFailing) |
+| Prometheus, Alertmanager, every channel at once | the outside heartbeat; not a broken channel alone |
+| the machine, Docker, the internet connection | the outside heartbeat, the `uptime` workflow |
+| DNS, the tunnel, the public certificate | the `public` probe, the `uptime` workflow |
+
 - Alerts about one failed call are left out on purpose; the error log has every one.
 - A backup is counted when `demo.ps1` made it, deployments included. Copies elsewhere are not checked.
 - On Docker Desktop, processor and memory are those of its virtual machine, not of Windows.

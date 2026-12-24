@@ -30,11 +30,6 @@ variable "docker_socket_group" {
 }
 
 variable "directories" {
-  description = "Host directories monitoring.ps1 writes: one per service (configuration), <service>_secrets, and metrics."
-  type        = map(string)
-}
-
-variable "config_hashes" {
-  description = "Hash of each service's configuration (never of a credential): a change replaces the container, which reads it at start."
+  description = "Host directories monitoring.ps1 writes: one per service (configuration), <service>_secrets, and metrics. A change comes in a new directory, which replaces the container that mounts it."
   type        = map(string)
 }

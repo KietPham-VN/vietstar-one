@@ -23,6 +23,8 @@ param(
     [string] $Name = '',
     # up: loopback port of Grafana, remembered for the next run.
     [ValidateRange(0, 65535)] [int] $GrafanaPort,
+    # password: replace Grafana's password in the running stack.
+    [switch] $New,
     # remove: required; deletes the collected data as well.
     [switch] $Confirm
 )
@@ -34,6 +36,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/lib/private-files.ps1"
 . "$PSScriptRoot/lib/backup-metrics.ps1"
 . "$PSScriptRoot/lib/alertmanager.ps1"
+. "$PSScriptRoot/lib/mounted-generations.ps1"
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $environmentDir = Join-Path $root 'infra/terraform/environments/monitoring'
@@ -47,6 +50,8 @@ if (-not $stateBase) { $stateBase = Join-Path ([IO.Path]::GetDirectoryName((Reso
 $stateDir = [IO.Path]::GetFullPath((Join-Path $stateBase $prefix))
 $settingsFile = Join-Path $stateDir 'settings.json'
 $secretsFile = Join-Path $stateDir 'secrets.json'
+$mountedDir = Join-Path $stateDir 'mounted'
+$mountedSecretsDir = Join-Path $stateDir 'mounted-secrets'
 $dockerArgs = @()
 
 function Read-Json([string] $File) {
@@ -64,8 +69,9 @@ function Initialize-State {
     New-PrivateDirectory $stateDir -AllowExisting
     Assert-PrivateDirectory $stateDir
     $secrets = Read-Json $secretsFile
-    if (-not $secrets['grafanaPassword']) {
-        $secrets['grafanaPassword'] = New-HexSecret 16
+    if (-not $secrets['grafanaPassword'] -or -not $secrets['generationKey']) {
+        $secrets['grafanaPassword'] ??= New-HexSecret 16
+        $secrets['generationKey'] ??= New-HexSecret
         Write-PrivateJson $secretsFile $secrets
     }
 }
@@ -81,18 +87,23 @@ function Get-PublicUrl {
 
 function Get-ConfigText([string] $File) { (Get-Content -LiteralPath (Join-Path $configDir $File) -Raw) -replace "`r`n", "`n" }
 
-# Writes what the containers mount and returns Terraform's variables: the
-# directories, and a hash of every configuration (never of a credential).
-function Sync-Files([string] $PublicUrl) {
+# What the containers mount: Terraform's directory for each role. Only -Write
+# creates the files, and never in a directory that is in use
+# (lib/mounted-generations.ps1).
+function Get-MountedDirectories([string] $PublicUrl, [switch] $Write) {
     $settings = Read-Json $settingsFile
     $secrets = Read-Json $secretsFile
+    $environment = ($Watch -replace '\Avietstar-(one-)?' -replace '-', ' ').ToUpperInvariant()
     $configuration = [ordered] @{
         alloy = [ordered] @{
             'monitoring.alloy' = Get-ConfigText 'alloy/monitoring.alloy'
             'public.alloy' = $(if ($PublicUrl) { Get-ConfigText 'alloy/public.alloy' })
         }
         prometheus = [ordered] @{ 'prometheus.yml' = Get-ConfigText 'prometheus/prometheus.yml'; 'alerts.yml' = Get-ConfigText 'prometheus/alerts.yml' }
-        alertmanager = [ordered] @{ 'alertmanager.json' = New-AlertmanagerConfig $settings $secrets }
+        alertmanager = [ordered] @{
+            'alertmanager.json' = New-AlertmanagerConfig $settings $secrets $environment
+            'messages.tmpl' = Get-ConfigText 'alertmanager/messages.tmpl'
+        }
         loki = [ordered] @{ 'loki.yml' = Get-ConfigText 'loki/loki.yml' }
         tempo = [ordered] @{ 'tempo.yml' = Get-ConfigText 'tempo/tempo.yml' }
         grafana_datasources = [ordered] @{ 'datasources.yml' = Get-ConfigText 'grafana/datasources.yml' }
@@ -103,39 +114,57 @@ function Sync-Files([string] $PublicUrl) {
         alertmanager_secrets = [ordered] @{ telegram_token = $secrets['telegramToken']; smtp_password = $smtpPassword; heartbeat_url = $secrets['heartbeatUrl'] }
         grafana_secrets = [ordered] @{ admin_password = $secrets['grafanaPassword'] }
     }
-    $hashes = [ordered] @{}
-    foreach ($role in $configuration.Keys) {
-        $service = $role -replace '_.*'
-        $bytes = [Text.Encoding]::UTF8.GetBytes("$($hashes[$service])$($configuration[$role] | ConvertTo-Json)")
-        $hashes[$service] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
-    }
-    $directories = Write-MountedSecretFiles (Join-Path $stateDir 'mounted') $configuration
-    $mountedSecrets = Write-MountedSecretFiles (Join-Path $stateDir 'mounted-secrets') $credentials
+    $directories = Resolve-MountedGeneration $mountedDir $configuration $secrets['generationKey'] -Write:$Write
+    $mountedSecrets = Resolve-MountedGeneration $mountedSecretsDir $credentials $secrets['generationKey'] -Write:$Write
     foreach ($role in $mountedSecrets.Keys) { $directories[$role] = $mountedSecrets[$role] }
+    $directories
+}
 
-    # The DEMO writes its backup results into its own state directory (demo/backup.ps1).
+# The directory of metric files the collector reads. It is live and shared:
+# the DEMO writes its backup results into its own state directory
+# (demo/backup.ps1). So only up writes there, after everything else succeeded.
+function Get-MetricsDirectory {
     $metrics = if ($watchesDemo) { Join-Path (Resolve-DemoStateBase) 'default/metrics' } else { Join-Path $stateDir 'metrics' }
     if (-not (Test-Path -LiteralPath ([IO.Path]::GetDirectoryName($metrics)))) { throw "The DEMO has no state directory for $metrics; set VIETSTAR_DEMO_STATE_DIR as for task demo:up." }
-    New-PrivateDirectory $metrics -AllowExisting
-    Write-MetricFile (Join-Path $metrics 'monitoring.prom') @('# TYPE vietstar_backup_expected gauge', "vietstar_backup_expected $([int] $watchesDemo)")
-    $directories['metrics'] = $metrics
-    foreach ($role in @($directories.Keys)) { $directories[$role] = ConvertTo-DockerSourcePath $directories[$role] }
-    @{ directories = $directories; config_hashes = $hashes }
+    $metrics
+}
+
+# Each service checks its own new files before a running container is replaced.
+function Test-MountedConfiguration($Directories, [string] $PublicUrl) {
+    $public = if ($PublicUrl) { @('-e', "PUBLIC_URL=$PublicUrl", '-e', 'PUBLIC_TLS_INSECURE=false') } else { @() }
+    $checks = [ordered] @{
+        prometheus = @('--entrypoint', 'promtool'), @('check', 'config', '/etc/monitoring/prometheus.yml')
+        alertmanager = @('--entrypoint', 'amtool', '-v', "$($Directories.alertmanager_secrets):/run/secrets:ro"), @('check-config', '/etc/monitoring/alertmanager.json')
+        loki = @(), @('-config.file=/etc/monitoring/loki.yml', '-verify-config')
+        tempo = @(), @('-config.file=/etc/monitoring/tempo.yml', '-config.verify=true')
+        alloy = (@('-e', "WATCHED=$Watch", '-e', "MONITORING=$prefix") + $public), @('validate', '--stability.level=public-preview', '/etc/monitoring')
+    }
+    foreach ($service in $checks.Keys) {
+        $options, $command = $checks[$service]
+        $output = & docker @dockerArgs run --rm --network none -v "$($Directories[$service]):/etc/monitoring:ro" @options $pinnedImages[$service] @command 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "$service refuses its new configuration, so nothing was changed:`n$($output -join "`n")" }
+    }
 }
 
 function Invoke-Terraform([switch] $Apply) {
     Initialize-State
     $settings = Read-Json $settingsFile
-    if ($GrafanaPort) { $settings['grafanaPort'] = $GrafanaPort; Write-PrivateJson $settingsFile $settings }
+    if ($GrafanaPort) { $settings['grafanaPort'] = $GrafanaPort; if ($Apply) { Write-PrivateJson $settingsFile $settings } }
     $publicUrl = Get-PublicUrl
-    $variables = Sync-Files $publicUrl
-    $variables['name_prefix'] = $prefix
-    $variables['watched'] = $Watch
-    $variables['public_url'] = $publicUrl
-    $variables['grafana_port'] = $settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 })
-    $variables['docker_host'] = $dockerArgs[1]
+    $metrics = Get-MetricsDirectory
+    $directories = Get-MountedDirectories $publicUrl -Write:$Apply
+    if ($Apply) {
+        Test-MountedConfiguration $directories $publicUrl
+        New-PrivateDirectory $metrics -AllowExisting
+    }
+    $sources = [ordered] @{ metrics = ConvertTo-DockerSourcePath $metrics }
+    foreach ($role in $directories.Keys) { $sources[$role] = ConvertTo-DockerSourcePath $directories[$role] }
+    $variables = @{
+        directories = $sources; name_prefix = $prefix; watched = $Watch; public_url = $publicUrl; docker_host = $dockerArgs[1]
+        grafana_port = $settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 })
+    }
     if ($IsLinux) { $variables['docker_socket_group'] = [int] (& stat -c '%g' /var/run/docker.sock) }
-    $variablesFile = Join-Path $stateDir 'variables.tfvars.json'
+    $variablesFile = Join-Path $stateDir $(if ($Apply) { 'variables.tfvars.json' } else { 'plan.tfvars.json' })
     Write-PrivateJson $variablesFile $variables
 
     $env:TF_DATA_DIR = Join-Path $stateDir 'terraform-data'
@@ -143,6 +172,12 @@ function Invoke-Terraform([switch] $Apply) {
         "-backend-config=path=$(Join-Path $stateDir 'terraform.tfstate')") | Out-Null
     $command = if ($Apply) { @('apply', '-auto-approve') } else { @('plan') }
     Invoke-Checked terraform (@("-chdir=$environmentDir") + $command + @('-input=false', '-lock-timeout=30s', '-compact-warnings', "-var-file=$variablesFile")) | Out-Host
+    if (-not $Apply) { return }
+    Write-MetricFile (Join-Path $metrics 'monitoring.prom') @(
+        '# TYPE vietstar_backup_expected gauge', "vietstar_backup_expected $([int] $watchesDemo)"
+        '# TYPE vietstar_public_probe_expected gauge', "vietstar_public_probe_expected $([int] [bool] $publicUrl)")
+    Remove-OldGeneration $mountedDir @($directories.Values)
+    Remove-OldGeneration $mountedSecretsDir @($directories.Values)
 }
 
 function Get-Query([string] $Expression) {
@@ -195,6 +230,17 @@ function Invoke-Configure {
     Write-Host "$Name $(if ($value) { 'saved' } else { 'removed' }). Run task monitoring:up to apply it."
 }
 
+# Grafana reads the mounted password only when it creates its database, so a new
+# one is set in the running Grafana, through standard input, and then kept.
+function Update-GrafanaPassword {
+    Initialize-State
+    $secrets = Read-Json $secretsFile
+    $secrets['grafanaPassword'] = New-HexSecret 16
+    $secrets['grafanaPassword'] | & docker @dockerArgs exec -i "$prefix-grafana" grafana cli admin reset-admin-password --password-from-stdin 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Grafana did not accept a new password; the old one still applies. Is the stack running?' }
+    Write-PrivateJson $secretsFile $secrets
+}
+
 # Through Alertmanager like a real alert, so it proves the channels.
 function Invoke-TestAlert {
     $ends = [DateTime]::UtcNow.AddMinutes(1).ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -212,7 +258,7 @@ function Invoke-Remove {
     if ($volumes) { Invoke-Docker volume rm @volumes | Out-Null }
     $networks = @(Invoke-Docker network ls -q --filter $filter)
     if ($networks) { Invoke-Docker network rm @networks | Out-Null }
-    foreach ($item in 'terraform.tfstate', 'terraform.tfstate.backup', 'terraform-data', 'mounted', 'mounted-secrets') {
+    foreach ($item in 'terraform.tfstate', 'terraform.tfstate.backup', 'terraform-data', 'variables.tfvars.json', 'plan.tfvars.json', 'mounted', 'mounted-secrets') {
         $path = Join-Path $stateDir $item
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
     }
@@ -243,7 +289,7 @@ switch ($Action) {
         Invoke-Docker $Action @names | Out-Null
     }
     'configure' { Invoke-Configure }
-    'password' { Initialize-State; (Read-Json $secretsFile)['grafanaPassword'] }
+    'password' { if ($New) { Update-GrafanaPassword } else { Initialize-State }; (Read-Json $secretsFile)['grafanaPassword'] }
     'test-alert' { Invoke-TestAlert }
     'remove' { Invoke-Remove }
 }

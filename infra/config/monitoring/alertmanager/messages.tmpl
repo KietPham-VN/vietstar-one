@@ -1,0 +1,28 @@
+{{- /* What an alert says on Telegram and by email (plain text). One message covers one alert name; its alerts can be
+firing and recovered at the same time. New-AlertmanagerConfig adds the environment; scripts/ci/alert-messages.ts
+renders every case. */ -}}
+
+{{ define "vietstar.status" }}{{ if .Alerts.Firing }}[{{ or .CommonLabels.severity "alert" | toUpper }}]{{ else }}[RECOVERED]{{ end }}{{ end }}
+
+{{ define "vietstar.count" }}{{ len .Alerts.Firing }} active · {{ len .Alerts.Resolved }} recovered{{ end }}
+
+{{ define "vietstar.time" }}{{ . | tz "Asia/Ho_Chi_Minh" | date "02/01/2006 15:04" }} ICT{{ end }}
+
+{{- /* What the alert is about: the label its rule keeps. */ -}}
+{{ define "vietstar.subject" }}{{ with .Labels }}{{ or .probe .name .component .integration .mountpoint .job "the stack" }}{{ end }}{{ end }}
+
+{{- /* Ten of each: Telegram cuts a message at 4096 characters, and the runbook's address comes last. */ -}}
+{{ define "vietstar.body" }}{{ .GroupLabels.alertname }}
+{{ template "vietstar.count" . }}
+{{ if .Alerts.Firing }}
+FIRING
+{{ range $i, $alert := .Alerts.Firing }}{{ if lt $i 10 }}- {{ or .Annotations.summary "no description" }}
+  since {{ template "vietstar.time" .StartsAt }}
+{{ else if eq $i 10 }}- and more: see Grafana
+{{ end }}{{ end }}{{ end }}{{ if .Alerts.Resolved }}
+RECOVERED
+{{ range $i, $alert := .Alerts.Resolved }}{{ if lt $i 10 }}- {{ template "vietstar.subject" . }}
+  at {{ template "vietstar.time" .EndsAt }}
+{{ else if eq $i 10 }}- and more: see Grafana
+{{ end }}{{ end }}{{ end }}
+Runbook: https://github.com/KietPham-VN/vietstar-one/blob/main/docs/infrastructure/monitoring.md#{{ .GroupLabels.alertname | toLower }}{{ end }}

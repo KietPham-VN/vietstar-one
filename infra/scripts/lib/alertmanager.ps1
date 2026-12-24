@@ -18,17 +18,17 @@ function ConvertFrom-SmtpUrl([string] $Url) {
 }
 
 # $Settings: telegramChatId, emailTo, emailFrom. $Secrets: telegramToken, smtpUrl, heartbeatUrl.
-# A channel exists only when everything it needs is set.
-function New-AlertmanagerConfig($Settings, $Secrets) {
-    $summary = '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
-    $title = '[{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}'
-    $runbook = 'https://github.com/KietPham-VN/vietstar-one/blob/main/docs/infrastructure/monitoring.md#{{ .GroupLabels.alertname | toLower }}'
+# A channel exists only when everything it needs is set. $Environment names the
+# watched stack in every message; their text is messages.tmpl.
+function New-AlertmanagerConfig($Settings, $Secrets, [string] $Environment) {
+    $status = '{{ template "vietstar.status" . }}'
+    $body = '{{ template "vietstar.body" . }}'
     $owner = [ordered] @{ name = 'owner' }
     if ($Settings['telegramChatId'] -and $Secrets['telegramToken']) {
         $owner['telegram_configs'] = @([ordered] @{
                 bot_token_file = '/run/secrets/telegram_token'; chat_id = [long] $Settings['telegramChatId']
                 # Plain text: a summary can hold characters that are markup elsewhere.
-                parse_mode = ''; message = "$title`n$summary$runbook"; send_resolved = $true
+                parse_mode = ''; message = "$status VIETSTAR ONE · $Environment`n`n$body"; send_resolved = $true
             })
     }
     if ($Settings['emailTo'] -and $Secrets['smtpUrl']) {
@@ -36,7 +36,8 @@ function New-AlertmanagerConfig($Settings, $Secrets) {
         $owner['email_configs'] = @([ordered] @{
                 to = $Settings['emailTo']; from = $Settings['emailFrom'] ?? $smtp.user; smarthost = $smtp.smarthost
                 auth_username = $smtp.user; auth_password_file = '/run/secrets/smtp_password'; require_tls = $true
-                headers = @{ Subject = "Vietstar One $title" }; html = ''; text = "$summary`n$runbook"; send_resolved = $true
+                headers = @{ Subject = "$status Vietstar One $Environment`: {{ .GroupLabels.alertname }}, {{ template `"vietstar.count`" . }}" }
+                html = ''; text = "$status VIETSTAR ONE · $Environment`n`n$body"; send_resolved = $true
             })
     }
     $heartbeat = [ordered] @{ name = 'heartbeat' }
@@ -44,6 +45,7 @@ function New-AlertmanagerConfig($Settings, $Secrets) {
         $heartbeat['webhook_configs'] = @([ordered] @{ url_file = '/run/secrets/heartbeat_url'; send_resolved = $false })
     }
     [ordered] @{
+        templates = @('/etc/monitoring/messages.tmpl')
         route = [ordered] @{
             receiver = 'owner'; group_by = @('alertname'); group_wait = '30s'; group_interval = '5m'; repeat_interval = '4h'
             routes = @([ordered] @{
@@ -51,10 +53,11 @@ function New-AlertmanagerConfig($Settings, $Secrets) {
                     group_wait = '0s'; group_interval = '1m'; repeat_interval = '4m'
                 })
         }
-        # The disk that is full is also almost full.
-        inhibit_rules = @([ordered] @{
-                source_matchers = @('alertname="DiskFull"'); target_matchers = @('alertname="DiskAlmostFull"'); equal = @('mountpoint')
-            })
+        # The worse alert says it: a full disk is also almost full, and a stuck outbox also grows.
+        inhibit_rules = @(
+            [ordered] @{ source_matchers = @('alertname="DiskFull"'); target_matchers = @('alertname="DiskAlmostFull"'); equal = @('mountpoint') }
+            [ordered] @{ source_matchers = @('alertname="OutboxStuck"'); target_matchers = @('alertname="OutboxBacklogGrowing"') }
+        )
         receivers = @($owner, $heartbeat)
     } | ConvertTo-Json -Depth 10
 }

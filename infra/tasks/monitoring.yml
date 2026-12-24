@@ -42,7 +42,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/monitoring.ps1 configure {{.CLI_ARGS}}
 
   password:
-    desc: Print Grafana's generated admin password
+    desc: Print Grafana's generated admin password (-- -New replaces it first)
     cmds:
       - pwsh -NoProfile -File infra/scripts/monitoring.ps1 password {{.CLI_ARGS}}
 

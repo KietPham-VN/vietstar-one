@@ -18,10 +18,12 @@ run "$(image tempo)" -config.file=/config/tempo/tempo.yml -config.verify=true
 
 # The configuration monitoring.ps1 generates, with every channel on. amtool
 # opens the files it names, so synthetic ones stand in for the credentials.
-pwsh -NoProfile -Command ". ./infra/scripts/lib/alertmanager.ps1
+pwsh -NoProfile -Command "[Console]::OutputEncoding = [Text.UTF8Encoding]::new(\$false); . ./infra/scripts/lib/alertmanager.ps1
+  \$smtp = [UriBuilder]::new('smtp', 'mail.example.test', 587); \$smtp.UserName = 'alerts'; \$smtp.Password = 'x'
   New-AlertmanagerConfig @{ telegramChatId = '-1'; emailTo = 'owner@example.test' } @{
-    telegramToken = '1:synthetic'; smtpUrl = 'smtp://alerts:synthetic@mail.example.test:587'; heartbeatUrl = 'https://heartbeat.example.test/x' }" |
-  docker run --rm -i --network none --entrypoint /bin/sh "$(image alertmanager)" -c 'cat >/tmp/alertmanager.json && amtool check-config /tmp/alertmanager.json'
+    telegramToken = '1:synthetic'; smtpUrl = \$smtp.Uri.AbsoluteUri; heartbeatUrl = 'https://heartbeat.example.test/x' } CHECK" |
+  docker run --rm -i --network none -v "$config/alertmanager:/etc/monitoring:ro" --entrypoint /bin/sh "$(image alertmanager)" -c 'cat >/tmp/alertmanager.json && amtool check-config /tmp/alertmanager.json'
+bun scripts/ci/alert-messages.ts
 
 # Every alert has its section in the runbook, whose anchor the messages link to.
 runbook=docs/infrastructure/monitoring.md
