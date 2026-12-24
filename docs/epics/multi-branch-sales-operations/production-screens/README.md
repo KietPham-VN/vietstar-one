@@ -5,6 +5,8 @@ stack (`E2E_SCREENSHOTS=1`), during the automated run of the roadmap's section 9
 passed axe (WCAG 2.1 A and AA) at the size shown. Compare them with the approved
 [reference screens](../reference-screens/README.md); names, codes and times come from the test run.
 
+Later: [the screens of pull request #111, before and after](before-after-111/README.md).
+
 ## POS
 
 | Screen | Desktop 1280×800 | Landscape tablet 1024×768 | Portrait tablet 768×1024 |
