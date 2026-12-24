@@ -40,7 +40,7 @@ const query = async (expression: string) =>
   (await ask<{ data: { result: Series[] } }>(`/api/datasources/proxy/uid/prometheus/api/v1/query?query=${encodeURIComponent(expression)}`)).data.result
 const alerts = async (matcher: string) => query(`ALERTS{${matcher}}`)
 async function logs(selector: string): Promise<string[]> {
-  const range = `&start=${Date.now() - 3_600_000}000000&limit=5000`
+  const range = `&start=${Date.now() - 3_600_000}000000&limit=1000`
   const answer = await ask<{ data: { result: { values: [string, string][] }[] } }>(`/api/datasources/proxy/uid/loki/loki/api/v1/query_range?query=${encodeURIComponent(selector)}${range}`)
   return answer.data.result.flatMap((stream) => stream.values.map(([, line]) => line))
 }
@@ -116,11 +116,9 @@ async function privacy() {
   await check('the central logs hold the events, and nothing a visitor typed', async () => {
     await until('the browser error', 60, async () => (await logs('{role="server"} |= "browser error Other code - at /admin/users/* frames main-ABCDEFGH.js:1:2345"')).length > 0)
     await until('the refused sign-in', 60, async () => (await logs('{role="keycloak"} |= "LOGIN_ERROR"')).length > 0)
-    for (const role of ['server', 'web', 'worker', 'keycloak', 'caddy']) {
-      const lines = await logs(`{role="${role}"}`)
-      if (role !== 'worker' && role !== 'web') expectThat(lines.length, `no line of ${role}`)
-      expectThat(!leaks(lines.join('\n')).length, `${role}: ${leaks(lines.join('\n')).join(', ')}`)
-    }
+    await until('the visit at the edge', 60, async () => (await logs('{role="caddy"} |= "SubmitLead"')).length > 0)
+    const found = await logs(`{role=~".+"} |= "${MARK}"`)
+    expectThat(!found.length, `${found.length} lines, the first: ${found[0]}`)
   })
   await check('the traces hold the requests, and nothing a visitor typed', async () => {
     const search = '/api/datasources/proxy/uid/tempo/api/search?limit=200&q=%7B%7D'
@@ -224,6 +222,13 @@ try {
   await privacy()
   await configuration()
   await alerting()
+  await check('no part of the monitoring was killed or restarted itself', async () => {
+    const names = (await containers()).split('\n').filter(Boolean).map((line) => line.split(' ')[1])
+    const states = await docker(['inspect', '--format', '{{.Name}} killed={{.State.OOMKilled}} restarts={{.RestartCount}}', ...names])
+    const bad = states.split('\n').filter((line) => line && !line.endsWith('killed=false restarts=0'))
+    for (const line of bad) console.log(await printed(line.slice(1).split(' ')[0]).then((log) => log.slice(-1500)))
+    expectThat(!bad.length, bad.join('; '))
+  })
 } finally {
   if (process.env.KEEP_MONITORING !== '1') await monitoring(['remove', '-Confirm'])
 }
