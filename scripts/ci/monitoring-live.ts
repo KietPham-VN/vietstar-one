@@ -129,8 +129,14 @@ async function privacy() {
     for (const { traceID } of traces) {
       const response = await grafana(`/api/datasources/proxy/uid/tempo/api/traces/${traceID}`)
       const text = await response.text()
-      // Without at least one span, an error page or an empty trace would pass as one without leaks.
-      expectThat(response.ok && /"spans":\s*\[\s*\{/.test(text), `trace ${traceID}: HTTP ${response.status}, ${text.slice(0, 200)}`)
+      // Without at least one span, an error page or an empty trace would pass as one without leaks. Invalid JSON throws.
+      let spans = 0
+      const count = (key: string, value: unknown) => {
+        if (key === 'spans' && Array.isArray(value)) spans += value.length
+        return value
+      }
+      if (response.ok) JSON.parse(text, count)
+      expectThat(spans > 0, `trace ${traceID}: HTTP ${response.status}, ${text.slice(0, 200)}`)
       expectThat(!leaks(text).length, `trace ${traceID}: ${leaks(text).join(', ')}`)
     }
     console.log(`        ${traces.length} traces read`)
