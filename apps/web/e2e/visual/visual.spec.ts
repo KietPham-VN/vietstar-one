@@ -178,6 +178,31 @@ for (const width of WIDTHS) {
   })
 }
 
+test('with reduced motion only what names a transition has one', async ({ page }) => {
+  await open(page, '/pos-sheet', 1024)
+  const plain = await page.evaluate(() => {
+    const element = document.body.appendChild(document.createElement('div'))
+    const { transitionProperty } = getComputedStyle(element)
+    element.remove()
+    return transitionProperty
+  })
+  expect(plain, 'an inherited font size reaches nested text at once').toBe('none')
+  // Slower than any computer here: the sheet has its final size in its first frame, not once its text has grown.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+  await page.getByTestId('tile-i-1').click()
+  const sheet = page.getByRole('dialog')
+  const heights = await sheet.evaluate(async (element) => {
+    const seen = new Set<number>()
+    for (let frame = 0; frame < 30; frame++) {
+      seen.add(element.getBoundingClientRect().height)
+      await new Promise(requestAnimationFrame)
+    }
+    return [...seen]
+  })
+  expect(heights).toHaveLength(1)
+})
+
 test('every animation of the stylesheets has its keyframes, once, and no keyframes are left over', () => {
   const folder = join(import.meta.dirname, '../../src/styles')
   const css = readdirSync(folder)

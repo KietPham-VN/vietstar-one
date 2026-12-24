@@ -62,6 +62,9 @@
       animation-duration: 0.01ms !important;
       /* Once: an endless animation this short would show a random frame instead of standing still. */
       animation-iteration-count: 1 !important;
+      /* Only what names a transition of its own: the short duration alone gives one to every element, and an inherited
+         font size then reaches nested text one level and one frame at a time. */
+      transition-property: none;
       transition-duration: 0.01ms !important;
     }
   }
