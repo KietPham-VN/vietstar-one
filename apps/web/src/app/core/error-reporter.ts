@@ -9,6 +9,14 @@ const ENDPOINT = '/api/client-errors'
 const MAX_REPORTS = 5
 const MAX_FRAMES = 10
 
+/** Code can set an error's name to anything, so only these are repeated; the server has the same list. */
+const NAMES = new Set(
+  (
+    'Error TypeError RangeError ReferenceError SyntaxError URIError EvalError AggregateError AbortError DataCloneError InvalidStateError ' +
+    'NetworkError NotAllowedError NotFoundError NotSupportedError QuotaExceededError SecurityError TimeoutError ConnectError HttpErrorResponse'
+  ).split(' '),
+)
+
 /** What finds an error without repeating it: its message can quote what somebody typed, so no text is part of it. */
 export interface ErrorReport {
   name: string
@@ -24,7 +32,7 @@ export function describe(error: unknown, route: string): ErrorReport {
   if (!(error instanceof Error)) return { name: 'NonError', route, frames: [] }
   const status = error.name === 'ConnectError' && 'code' in error && typeof error.code === 'number' ? `RPC${error.code}` : undefined
   return {
-    name: error.name,
+    name: NAMES.has(error.name) ? error.name : 'Other',
     code: /^NG0\d{2,5}\b/.exec(error.message)?.[0] ?? status,
     route,
     frames: (error.stack?.match(/\b(?:(?:main|polyfills|chunk)-[\w-]{8}\.js|[\w.-]{1,40}\.mjs):\d+:\d+/g) ?? []).slice(0, MAX_FRAMES),

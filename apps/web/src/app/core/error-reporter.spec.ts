@@ -78,8 +78,8 @@ describe('error reporting', () => {
   it('reports each error once and stops after five', () => {
     const reporter = handler()
     for (let i = 0; i < 10; i++) {
-      reporter.report(thrown('x', `Failure${i}`))
-      reporter.report(thrown('y', `Failure${i}`))
+      reporter.report(thrown(`NG010${i}: x`))
+      reporter.report(thrown(`NG010${i}: y`))
     }
     expect(fetch).toHaveBeenCalledTimes(5)
   })
@@ -112,8 +112,10 @@ describe('error reporting', () => {
     const write = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     TestBed.overrideProvider(PLATFORM_ID, { useValue: 'server' })
     handler().handleError(thrown(TYPED))
-    const line = write.mock.calls[0]?.join(' ') ?? ''
+    handler().handleError(thrown('x', TYPED))
+    const line = write.mock.calls.flat().join(' ')
     expect(line).toContain('"name":"TypeError"')
+    expect(line).toContain('"name":"Other"')
     for (const part of TYPED.split(' ')) expect(line).not.toContain(part)
     expect(fetch).not.toHaveBeenCalled()
   })
