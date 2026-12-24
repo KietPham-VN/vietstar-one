@@ -37,5 +37,6 @@ function Write-MetricFile([string] $File, [string[]] $Lines) {
         [IO.File]::SetUnixFileMode($temp, [IO.UnixFileMode] 'UserRead, UserWrite, GroupRead, OtherRead')
         [IO.File]::SetUnixFileMode((Split-Path -Parent $File), [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute, GroupRead, GroupExecute, OtherRead, OtherExecute')
     }
-    Move-Item -LiteralPath $temp -Destination $File -Force
+    # Move-Item -Force would delete the old file first, and the collector could find none.
+    [IO.File]::Move($temp, $File, $true)
 }
