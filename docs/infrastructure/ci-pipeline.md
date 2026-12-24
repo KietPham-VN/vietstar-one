@@ -61,7 +61,8 @@ Deleted files are classified by their old path.
 | design-tokens | `packages/design-tokens/**` | architecture, web, keycloak-theme, images, image-scan, web-e2e, sonar |
 | web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, supply-chain, images, image-scan, web-e2e, sonar |
 | contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, images, image-scan, web-e2e, sonar |
-| frontend | `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, codeql, images, image-scan, web-e2e, sonar |
+| layout-checks | `apps/web/e2e/visual/**` (approved pictures included), `apps/web/e2e/playwright.visual.config.ts` | architecture, web, codeql, sonar |
+| frontend | other `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, codeql, images, image-scan, web-e2e, sonar |
 | dotnet-tests | `tests/**` | architecture, dotnet, codeql, sonar |
 | backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, codeql, images, image-scan, web-e2e, sonar |
 | toolchain | `mise.toml`, `Taskfile.yml`, `infra/tasks/**`, `.gitattributes` | all |
@@ -107,6 +108,10 @@ runs checks outside its own directory:
 - **DEMO deploy path → blue-green rehearsal.** `blue-green` deploys and rolls
   back a disposable DEMO instance with `demo.ps1`, the DEMO root, the shared
   modules and the edge template, on this commit's images.
+- **Reference gallery → `web`.** The layout checks run on a static build of
+  the gallery, so they are in the `web` job, which every change to the
+  frontend, the design tokens, the API client or the dependencies runs, and not
+  in `web-e2e`, which backend changes run as well.
 - **.NET tests stay in `dotnet`.** They are not part of any image, so a
   test-only change does not run the browser suite.
 - **Garage configuration and image pins → browser suite.** `web-e2e` starts
@@ -131,7 +136,7 @@ runs checks outside its own directory:
 | `docs` | Relative Markdown links resolve to tracked files (`scripts/ci/docs.ts`) |
 | `workflows` | `task test:ci`: actionlint, the zizmor security audit of the workflows (`.github/zizmor.yml`; its online audits use the job's read-only token), plus tests of the change detection, the status decision and the workflow wiring |
 | `dotnet` | Locked restore with NuGet audit, Release build with warnings as errors, `dotnet format`, architecture, host and PostgreSQL integration and security tests with code coverage (`coverage-dotnet` artifact, see [Code coverage](#code-coverage)) |
-| `web` | Oxfmt, ESLint, `tsc`, unit tests with code coverage (`coverage-web` artifact), production SSR build, bundle budget, SSR smoke test (`web.yml`) |
+| `web` | Oxfmt, ESLint, `tsc`, unit tests with code coverage (`coverage-web` artifact), production SSR build, bundle budget, SSR smoke test, and the [layout checks](../design/screen-patterns.md#layout-checks) of the reference gallery in Chromium (`web.yml`); when those fail, the pictures are in the `layout-pictures-*` artifact |
 | `contracts` | Buf lint and build, `buf generate`, and no drift in `packages/api-client/src/gen` |
 | `supply-chain` | Known vulnerabilities in the NuGet packages, direct and transitive (`bun scripts/ci/nuget-audit.ts`), and in every lock file, the Bun ones included (OSV-Scanner, which sends package names and versions to osv.dev, never source code); `task verify:deps`; also weekly |
 | `codeql` | `codeql.yml`: CodeQL's default security queries for C#, JavaScript and TypeScript, and GitHub Actions, from the sources (no build), as a gate: it uploads nothing (the repository's CodeQL default setup fills code scanning) and fails on high and critical findings (security severity 7.0 or more, `scripts/ci/codeql-gate.ts`) |

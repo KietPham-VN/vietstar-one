@@ -359,3 +359,6 @@ and `E2E_ADMIN_PASSWORD` from the environment. Set `E2E_SCREENSHOTS=1` to
 write full-page screenshots of every screen in the fixed light appearance and at tablet and
 mobile widths to `apps/web/e2e/screenshots/` for side-by-side comparison
 with the approved references.
+
+`task test:visual` checks the layout of the reference gallery without a stack, against rules and approved pictures
+([Layout checks](docs/design/screen-patterns.md#layout-checks)); CI runs it for every change to the frontend.

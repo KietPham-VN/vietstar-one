@@ -8,6 +8,8 @@ screen to start from, what its parts are, and where today's screens differ. (Iss
 - [Anatomy](#anatomy): headings, actions, spacing, labels, units, validation, destructive actions, focus, widths
 - [Data states](#data-states): the decision table
 - [Checklist for a new screen](#checklist-for-a-new-screen)
+- [Layout checks](#layout-checks): what CI compares, running it, changing an approved picture
+- [Measuring navigation](#measuring-navigation): the baseline of issue #119
 - [Inventory](#inventory): every screen family, its shared parts and its differences
 
 ## The gallery
@@ -28,6 +30,7 @@ library and no wrapper. The files in `starters/` are meant to be copied; the oth
 | `/staff-form` | `gallery-staff-form` | required fields, unit, hint, validation, action row | [`starters/staff-form.ts`](../../apps/web/src/testing/gallery/starters/staff-form.ts) |
 | `/staff-detail/p-01` | `gallery-staff-detail` | facts, a destructive action and its confirmation dialog ("Lưu trữ") | [`starters/staff-detail.ts`](../../apps/web/src/testing/gallery/starters/staff-detail.ts) |
 | `/report` | `gallery-report` | the application's daily figures screen | [`figures-page.ts`](../../apps/web/src/app/features/operations/figures/figures-page.ts) |
+| `/leads` | `gallery-leads` | the application's contact requests: a table from 1280 px, stacked cards below | [`leads-page.ts`](../../apps/web/src/app/features/catalog/leads/leads-page.ts) |
 | `/states` | `gallery-states` | every data state; each has an anchor and a test id (`/states#refresh`, `state-refresh`) | [`pages/states-page.ts`](../../apps/web/src/testing/gallery/pages/states-page.ts) |
 | `/pos-sheet` | `gallery-pos-sheet` | the POS add-item sheet, opened from a tile (`tile-i-1`) | [`add-item-dialog.ts`](../../apps/web/src/app/features/pos/add-item-dialog.ts) |
 | `/public-card` | `gallery-public-card` | public product cards: photo, no photo, long name, no price | [`catalog-ui.ts`](../../apps/web/src/app/features/site/catalog-ui.ts) |
@@ -164,6 +167,53 @@ stays on the screen then, and #117 the shape of the skeletons; both change the s
 - [ ] Looked at with long Vietnamese names at 390, 1024 and 1363 px (POS: 768 and 1363 px): the page never scrolls sideways.
 - [ ] Every destructive action is confirmed, and every command survives a double click and a retry.
 
+## Layout checks
+
+`apps/web/e2e/visual` opens the gallery's static build in Chromium: invented data, a clock that stands still, the
+application's own fonts loaded first, reduced motion, 390, 1024 and 1363 px (and 1279 and 1280 px for the leads). A
+request to any other address fails the test. It runs in the `web` job of CI and takes no stack.
+
+1. **Layout rules, on every example.** No text is cut off or runs out of its control, no two controls overlap, nothing
+   leaves the screen unless it can be scrolled to, and POS controls are at least 44 px. The title and the filters stay
+   where they are while the rows of a list change, a dialog does not move the page behind it, and the POS sheet stays in
+   place while an item is counted. These run on every system.
+2. **Approved pictures, of six regions.** The 14 files in `apps/web/e2e/visual/baselines` show what the rules cannot
+   describe: colors, borders, the focus ring. Each has its own tolerance, with its reason, in `visual.spec.ts`. They come
+   from the Linux browser of CI, so other systems do not compare with them.
+
+What needs the running application is checked on the candidate stack (`task test:e2e`): loading in
+`loading-layout.spec.ts` (#117), moving between pages in `route-feedback.spec.ts` (#116). The checks of a refresh that
+keeps its context (#118) go beside them.
+
+```
+task test:visual                                                         # builds the gallery, gets the browser, checks
+bun run --filter @vietstar/web test:visual -g leads                      # some of them, on the last gallery build
+bun run --filter @vietstar/web test:visual --update-snapshots=all        # before a change, on Windows or macOS: takes
+                                                                         # pictures of your own (local-baselines/, ignored
+                                                                         # by Git) that later runs compare with
+```
+
+**A new check.** Add an entry to `EXAMPLES` in `visual.spec.ts`. Give it a picture only when a rule cannot say what must
+not change; choose the smallest region.
+
+**Changing an approved picture.** A missing or a different picture fails CI; no run accepts one by itself.
+
+1. Open the failed run of the `web` job. The artifact `layout-pictures-<run>-<attempt>` holds the expected, the actual and
+   the difference of each picture, and every new picture under its final name in `candidates/`.
+2. `gh run download <run> -p 'layout-pictures-*' -D <empty folder>`, then look at every file in `candidates/`.
+3. Only if the difference is intended: copy those files to `apps/web/e2e/visual/baselines/` and commit them on their own.
+4. In the pull request, name each file with what looks different and why. The reviewer compares the old and the new one.
+
+Delete the picture of an example you remove. Do not raise a tolerance to make a run pass: the browser and the fonts are
+pinned, so a difference has a cause.
+
+## Measuring navigation
+
+`bun run --filter @vietstar/web measure:navigation` (after `bun run build:web`) opens the built staff application on
+invented answers and prints a table. It is a report and never fails on a number: the times depend on the machine and
+still have to show that they repeat. `MEASURE_BUILD` names the `dist/web/browser` of another checkout, so the same script
+measures two versions; `MEASURE_RUNS` is the number of runs of each case.
+
 ## Inventory
 
 State of 2026-12-25, read from the code. "Differs" lists what a screen does unlike its reference. It is a record, not a
@@ -182,7 +232,7 @@ Reference `/staff-list`. Shared: `vs-page-header`, `vs-list-status`, `th[vsSort]
 | `identity/roles/roles-page.ts` | filters apply while typing, in a `div role="search"`; list sent whole |
 | `identity/audit/audit-page.ts`, `operations/audit/operations-audit-page.ts` | filters in `vs-audit-filters`; the first sets `nzScroll` |
 | `identity/sessions/sessions-page.ts` | skeleton of 5 columns, table of 6 (the action column) |
-| `catalog/leads/leads-page.ts`, `lead-row.ts` | skeleton of 7, table of 6; stacked cards below 1280 px; 44 px targets on a staff screen (`min-h-11`, `h-11`) |
+| `catalog/leads/leads-page.ts`, `lead-row.ts` | shown in `/leads`; stacked cards below 1280 px; 44 px targets on a staff screen (`min-h-11`, `h-11`) |
 | `operations/branches/branches-page.ts` | no filter bar and no footer: the list is short and sent whole (deliberate) |
 | `operations/branches/branch-menu-items.ts` | skeleton of 5, table of 4 |
 | `operations/ingredients/ingredients-page.ts` | no filter bar, only the order; skeleton of 5, table of 6 for users who may manage |

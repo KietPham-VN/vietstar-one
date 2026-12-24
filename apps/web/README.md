@@ -133,6 +133,8 @@ scripts/           SSR smoke test, bundle budget, public e2e stack
 | `bun run typecheck` | `tsc` over the app, spec and e2e/scripts projects |
 | `bun run fmt` / `fmt:check` | Oxfmt |
 | `bun run test:e2e:public` | public `@website` specs against the built server and a stub catalog (needs `bun run build`) |
+| `bun run test:visual` | layout rules and approved pictures of the gallery (needs `bun run gallery:build`; `docs/design/screen-patterns.md`, "Layout checks") |
+| `bun run measure:navigation` | times and shifts of navigation on synthetic answers, as a report (needs `bun run build`) |
 | `bun run test:e2e` | every spec against a running stack (BFF, Keycloak, API, Mailpit) |
 
 Template type checking (strict templates) runs in the build; for a quick check
