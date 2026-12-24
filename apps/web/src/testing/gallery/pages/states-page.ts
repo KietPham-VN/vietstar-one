@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common'
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { Code, ConnectError } from '@connectrpc/connect'
@@ -9,12 +10,14 @@ import { PageHeader, Panel } from '../../../app/shared/ui/page-header'
 import { type QueryLike, QueryState } from '../../../app/shared/ui/query-state'
 import { EmptyState, PermissionDeniedState, SessionExpiredBanner } from '../../../app/shared/ui/states'
 
-/** A query held in one state: loading, or failed with `error`. */
-function held(error?: ConnectError): QueryLike {
+/** A query held in one state: loading, or failed with `error`; with `data` it keeps what it showed before. */
+function held(error?: ConnectError, data = false): QueryLike {
   return {
-    isPending: signal(!error),
+    isPending: signal(!error && !data),
     isError: signal(!!error),
     error: signal(error),
+    isFetching: signal(!error),
+    isOutdated: signal(!!error && data),
     refetch: () => undefined,
   }
 }
@@ -27,6 +30,7 @@ function held(error?: ConnectError): QueryLike {
   selector: 'vs-gallery-states',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     NzButtonModule,
     NzInputModule,
@@ -47,14 +51,15 @@ function held(error?: ConnectError): QueryLike {
       </vs-panel>
 
       <vs-panel id="refresh" data-testid="state-refresh" title="Làm mới" description="Dữ liệu cũ vẫn ở trên màn hình.">
-        <button vsActions nz-button nzSize="small" type="button" [nzLoading]="true">Làm mới</button>
-        <ul class="divide-y divide-border" aria-label="Tồn kho mẫu" aria-busy="true">
-          @for (row of stock; track row.name) {
-            <li class="flex justify-between gap-4 px-panel py-bar">
-              <span>{{ row.name }}</span><span class="tabular-nums">{{ row.quantity }}</span>
-            </li>
-          }
-        </ul>
+        <vs-query-state [query]="refreshing">
+          <ng-template><ng-container [ngTemplateOutlet]="rows" /></ng-template>
+        </vs-query-state>
+      </vs-panel>
+
+      <vs-panel id="outdated" data-testid="state-outdated" title="Dữ liệu cũ" description="Làm mới hỏng, còn dữ liệu của lần tải trước.">
+        <vs-query-state [query]="outdated">
+          <ng-template><ng-container [ngTemplateOutlet]="rows" /></ng-template>
+        </vs-query-state>
       </vs-panel>
 
       <vs-panel id="submitting" data-testid="state-submitting" title="Đang gửi" description="Khóa biểu mẫu đến khi máy chủ trả lời.">
@@ -99,10 +104,21 @@ function held(error?: ConnectError): QueryLike {
         <div class="p-panel"><vs-session-expired-banner /></div>
       </vs-panel>
     </div>
+    <ng-template #rows>
+      <ul class="divide-y divide-border" aria-label="Tồn kho mẫu">
+        @for (row of stock; track row.name) {
+          <li class="flex justify-between gap-4 px-panel py-bar">
+            <span>{{ row.name }}</span><span class="tabular-nums">{{ row.quantity }}</span>
+          </li>
+        }
+      </ul>
+    </ng-template>
   `,
 })
 export class StatesPage {
   protected readonly loading = held()
+  protected readonly refreshing = held(undefined, true)
+  protected readonly outdated = held(new ConnectError('unavailable', Code.Unavailable), true)
   protected readonly unavailable = held(new ConnectError('unavailable', Code.Unavailable))
   protected readonly conflict = new ConnectError('changed elsewhere', Code.Aborted)
   protected readonly stock = [
