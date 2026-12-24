@@ -60,6 +60,11 @@ tasks:
     cmds:
       - bun run --filter @vietstar/web dev
 
+  dev:gallery:
+    desc: Start the reference gallery of screen patterns on http://localhost:4300 (docs/design/screen-patterns.md; real components, synthetic data, no backend)
+    cmds:
+      - bun run --filter @vietstar/web gallery
+
   dev:server:
     desc: "Start the .NET server (src/Vietstar.Server) on DATABASE_URL or the local database with Garage; serves the public RPCs. Staff sign-in needs Keycloak: use the candidate stack (task candidate:*) or set VIETSTAR_OIDC_*"
     cmds:

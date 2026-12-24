@@ -113,6 +113,7 @@ src/app/
   staff.routes.ts   staff routes and their NG-ZORRO providers
 src/server.ts      Express + AngularNodeAppEngine (SSR), /healthz
 src/testing/       component-test harness (real routes over an in-memory backend)
+src/testing/gallery/  reference gallery and starters (docs/design/screen-patterns.md); never in the application's build
 e2e/               Playwright specs (Keycloak sign-in) and configs
 scripts/           SSR smoke test, bundle budget, public e2e stack
 ```
@@ -122,8 +123,10 @@ scripts/           SSR smoke test, bundle budget, public e2e stack
 | Command | What it does |
 | --- | --- |
 | `bun run dev` | `ng serve` (proxy in `proxy.conf.mjs`) |
+| `bun run gallery` | the reference gallery on port 4300: real components, synthetic data, no backend |
+| `bun run gallery:build` | the same as static files in `dist/gallery/browser` |
 | `bun run build` | production build with SSR; writes `dist/web/browser-stats.json` |
-| `bun run check:bundle` | initial JS ≤ 212,000 B gzip; public pages free of NG-ZORRO and staff code |
+| `bun run check:bundle` | initial JS ≤ 212,000 B gzip; public pages free of NG-ZORRO and staff code; nothing from `src/testing` in any file |
 | `bun run smoke:ssr` | starts the built server against a stub catalog and checks status codes, SEO head, 404/503, cookies never forwarded, `/healthz` |
 | `bun run test` | unit and component tests (Vitest through `ng test`) |
 | `bun run lint` | ESLint, zero warnings |

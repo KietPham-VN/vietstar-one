@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/gallery"
+  },
+  "include": ["src/testing/gallery/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}
