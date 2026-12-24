@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/c
 import { RouterLink } from '@angular/router'
 import { AuditActorKind, AuditService } from '@vietstar/api-client/identity/audit'
 import { NzTableModule } from 'ng-zorro-antd/table'
+import { BUSINESS_TIME_ZONE } from '../../../core/format/format'
 import { injectCursorPages } from '../../../core/query/query'
 import { AuditFilters, injectAuditFilters } from '../../../shared/ui/audit-filters'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
@@ -66,7 +67,7 @@ const ACTOR_KINDS = {
               <tbody>
                 @for (record of table.data; track record.id) {
                   <tr>
-                    <td class="whitespace-nowrap"><vs-date-time [value]="record.occurredAt" /></td>
+                    <td class="whitespace-nowrap"><vs-date-time [value]="record.occurredAt" [timeZone]="timeZone" /></td>
                     <td>
                       <div class="text-label-lg text-foreground">{{ actionLabel(record.action) ?? 'Hành động khác' }}</div>
                     </td>
@@ -113,6 +114,7 @@ const ACTOR_KINDS = {
 export class AuditPage {
   protected readonly audit = injectAuditFilters(IDENTITY_AUDIT)
   protected readonly pageSize = signal(25)
+  protected readonly timeZone = BUSINESS_TIME_ZONE
   protected readonly actionLabel = auditActionLabel
   protected readonly resourceTypeLabel = auditResourceTypeLabel
   protected readonly resourceName = auditResourceName

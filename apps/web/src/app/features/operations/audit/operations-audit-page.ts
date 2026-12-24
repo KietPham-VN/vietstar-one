@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
+import { FormsModule } from '@angular/forms'
 import { OperationalActorKind, OperationalAuditService } from '@vietstar/api-client/operations/audit'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
+import { BUSINESS_TIME_ZONE } from '../../../core/format/format'
 import { P } from '../../../core/identity/permissions'
 import { injectCursorPages } from '../../../core/query/query'
-import { optionalEnum, optionalString } from '../../../core/routing/search-params'
+import { optionalEnum } from '../../../core/routing/search-params'
 import { CurrentUser } from '../../../core/session/current-user'
 import { AuditFilters, injectAuditFilters } from '../../../shared/ui/audit-filters'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
@@ -33,7 +35,7 @@ const ACTOR_KINDS = {
 @Component({
   selector: 'vs-operations-audit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NzTableModule, NzTagModule, AuditFilters, CursorFooter, DateTime, PageHeader, QueryState, SortHeader, EmptyState],
+  imports: [FormsModule, NzTableModule, NzTagModule, AuditFilters, CursorFooter, DateTime, PageHeader, QueryState, SortHeader, EmptyState],
   template: `
     <vs-page-header
       title="Nhật ký vận hành"
@@ -42,18 +44,24 @@ const ACTOR_KINDS = {
     <vs-audit-filters [state]="audit" [count]="count()">
       <div vsFilter class="space-y-1">
         <label for="audit-branch" class="block text-label-md text-muted">Chi nhánh</label>
-        <select #branch id="audit-branch" class="vs-native-select w-full" (change)="audit.go({ branch: branch.value })">
+        <select
+          id="audit-branch"
+          class="vs-native-select w-full"
+          [ngModel]="branchCode()"
+          (ngModelChange)="audit.apply({ branch: $event })"
+        >
           <option value="">{{ everywhere() ? 'Mọi chi nhánh và dữ liệu chung' : 'Mọi chi nhánh được xem' }}</option>
+          @if (branchCode() && !branchId()) {
+            <option [value]="branchCode()">{{ unknownBranch() ? 'Không tìm thấy chi nhánh' : 'Đang tìm chi nhánh…' }}</option>
+          }
           @for (b of branchOptions(); track b.id) {
-            <option [value]="b.code" [selected]="b.code === branchCode()">
-              {{ b.code }} · {{ b.name }}{{ b.active ? '' : ' (ngừng hoạt động)' }}
-            </option>
+            <option [value]="b.code">{{ b.code }} · {{ b.name }}{{ b.active ? '' : ' (ngừng hoạt động)' }}</option>
           }
         </select>
       </div>
       <div vsFilter class="space-y-1">
         <label for="audit-outcome" class="block text-label-md text-muted">Kết quả</label>
-        <select #outcome id="audit-outcome" class="vs-native-select w-full" (change)="audit.go({ outcome: outcome.value })">
+        <select #outcome id="audit-outcome" class="vs-native-select w-full" (change)="audit.apply({ outcome: outcome.value })">
           <option value="">Tất cả</option>
           <option value="succeeded" [selected]="outcomeFilter() === 'succeeded'">Thành công</option>
           <option value="denied" [selected]="outcomeFilter() === 'denied'">Bị từ chối</option>
@@ -66,7 +74,7 @@ const ACTOR_KINDS = {
         description="Chi nhánh này không tồn tại hoặc bạn không được xem nhật ký của chi nhánh."
       />
     } @else if (!audit.problem()) {
-      <vs-query-state [query]="pages" [skeleton]="{ columns: 5, rows: 8 }">
+      <vs-query-state [query]="list()" [skeleton]="{ columns: 5, rows: 8 }">
         <ng-template>
           <div class="overflow-hidden rounded-md border border-border bg-surface">
             <nz-table
@@ -95,7 +103,7 @@ const ACTOR_KINDS = {
               <tbody>
                 @for (record of table.data; track record.id) {
                   <tr>
-                    <td><vs-date-time [value]="record.occurredAt" /></td>
+                    <td><vs-date-time [value]="record.occurredAt" [timeZone]="timeZone" /></td>
                     <td>
                       <div class="text-label-lg">{{ actionLabel(record.action) }}</div>
                       @if (resourceName(record); as name) {
@@ -136,6 +144,7 @@ export class OperationalAuditPage {
   private readonly currentUser = inject(CurrentUser)
   protected readonly audit = injectAuditFilters(OPERATIONS_AUDIT)
   protected readonly pageSize = signal(25)
+  protected readonly timeZone = BUSINESS_TIME_ZONE
   protected readonly actionLabel = actionLabel
   protected readonly detailFields = detailFields
 
@@ -147,15 +156,16 @@ export class OperationalAuditPage {
     const reach = this.reach()
     return this.branches.branches().filter((b) => reach === 'all' || reach.has(b.id))
   })
-  protected readonly branchCode = computed(() => optionalString(this.audit.param('branch'), 10)?.toUpperCase() ?? '')
+  /** The branch the address names, whatever it is: one that cannot be found never widens the list to every branch. */
+  protected readonly branchCode = computed(() => this.audit.param('branch').trim().toUpperCase())
   protected readonly outcomeFilter = computed(() => optionalEnum(OUTCOMES, this.audit.param('outcome')) ?? '')
-  private readonly branchId = computed(() => this.branchOptions().find((b) => b.code === this.branchCode())?.id)
-  /** A branch in the address that the user cannot read (or that does not exist): nothing is asked of the server. */
-  protected readonly unknownBranch = computed(() => !!this.branchCode() && !this.branches.query.isPending() && !this.branchId())
+  protected readonly branchId = computed(() => this.branchOptions().find((b) => b.code === this.branchCode())?.id)
+  /** The branches are known and the one in the address is not among those the user may read. */
+  protected readonly unknownBranch = computed(() => !!this.branchCode() && !!this.branches.query.data() && !this.branchId())
 
-  // While the address names a branch the user cannot read, the page shows the empty state instead of these records.
+  // Nothing is asked of the server until the branch in the address is found.
   protected readonly pages = injectCursorPages(() => {
-    if (this.audit.problem()) return null
+    if (this.audit.problem() || (this.branchCode() && !this.branchId())) return null
     const input = {
       ...this.audit.request(),
       actorKind: ACTOR_KINDS[this.audit.value().who],
@@ -169,10 +179,10 @@ export class OperationalAuditPage {
       nextPageToken: (page: { nextPageToken: string }) => page.nextPageToken,
     }
   })
+  /** What the page waits for: the branches while one is looked up (or could not be), then the records. */
+  protected readonly list = computed(() => (this.branchCode() && !this.branches.query.data() ? this.branches.query : this.pages))
   protected readonly rows = computed(() => this.pages.page()?.records ?? [])
-  protected readonly count = computed(() =>
-    this.pages.page() && !this.unknownBranch() ? `${String(this.rows().length)} bản ghi trên trang này` : '',
-  )
+  protected readonly count = computed(() => (this.pages.page() ? `${String(this.rows().length)} bản ghi trên trang này` : ''))
   /** What the page's identifiers are called now; the server sends them with the records. */
   protected readonly names = computed(() => this.pages.page()?.names ?? {})
 

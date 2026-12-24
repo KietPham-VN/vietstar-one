@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms'
 import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular'
 import { NzAlertModule } from 'ng-zorro-antd/alert'
 import { NzButtonModule } from 'ng-zorro-antd/button'
-import { NzSelectModule } from 'ng-zorro-antd/select'
 import { errorMessage } from '../../core/errors'
 import type { Pager } from '../../core/query/query'
 
@@ -19,7 +18,7 @@ export const PAGE_SIZES = [10, 25, 50] as const
 @Component({
   selector: 'vs-cursor-footer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzAlertModule, NzButtonModule, NzSelectModule, LucideChevronLeft, LucideChevronRight],
+  imports: [FormsModule, NzAlertModule, NzButtonModule, LucideChevronLeft, LucideChevronRight],
   template: `
     @if (visible()) {
       @if (pages().nextError() !== undefined) {
@@ -43,14 +42,11 @@ export const PAGE_SIZES = [10, 25, 50] as const
         <div class="flex items-center gap-2">
           @if (sizable()) {
             <label [for]="sizeId" class="whitespace-nowrap">Số dòng mỗi trang</label>
-            <nz-select
-              class="w-20"
-              nzSize="small"
-              [nzId]="sizeId"
-              [ngModel]="pageSize()"
-              (ngModelChange)="pageSizeChange.emit($event)"
-              [nzOptions]="sizeOptions()"
-            />
+            <select class="vs-native-select w-20" [id]="sizeId" [ngModel]="pageSize()" (ngModelChange)="pageSizeChange.emit($event)">
+              @for (size of pageSizeOptions(); track size) {
+                <option [ngValue]="size">{{ size }}</option>
+              }
+            </select>
           }
         </div>
         <div class="flex items-center gap-2">
@@ -85,7 +81,6 @@ export class CursorFooter {
   readonly sizable = input(true)
 
   protected readonly sizeId = `vs-page-size-${Math.random().toString(36).slice(2, 8)}`
-  protected readonly sizeOptions = computed(() => this.pageSizeOptions().map((size) => ({ label: String(size), value: size })))
   protected readonly nextErrorMessage = computed(() => errorMessage(this.pages().nextError()))
   protected readonly visible = computed(
     () => this.pages().hasPrevious() || this.pages().hasNext() || (this.sizable() && this.rowCount() > 0),

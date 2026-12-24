@@ -1,8 +1,9 @@
 import { type Timestamp, timestampDate } from '@bufbuild/protobuf/wkt'
+import { BUSINESS_TIME_ZONE } from '../format/format'
 import { businessDate, formatBusinessDate } from './values'
 
 /** The time zone of a branch that names none (every branch of 06.1 is at UTC+07:00). */
-export const DEFAULT_TIME_ZONE = 'Asia/Ho_Chi_Minh'
+export const DEFAULT_TIME_ZONE = BUSINESS_TIME_ZONE
 
 /** `21:15` in `timeZone`, whatever the browser's own zone. */
 export function branchClock(at: Date, timeZone: string): string {

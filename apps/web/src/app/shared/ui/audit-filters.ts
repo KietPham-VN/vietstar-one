@@ -1,14 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, type Signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, type Signal, type WritableSignal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { LucideSearch } from '@lucide/angular'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { NzSelectModule } from 'ng-zorro-antd/select'
-import { matchesOption, matchesText } from '../../core/format/search-text'
+import { matchesText } from '../../core/format/search-text'
 import { optionalEnum, optionalString } from '../../core/routing/search-params'
 import { injectUrlState, type UrlState } from '../../core/routing/url-state'
 import { DayRange, dayRangeProblem } from './day-range'
 import { ListStatus } from './list-status'
+import { SearchSelect, type SearchSelectGroup } from './search-select'
 import { type SortColumn, sortOf } from './sort'
 
 interface AuditActionGroup {
@@ -77,8 +77,13 @@ export interface AuditFilterState {
     toDate: string
     oldestFirst: boolean
   }>
+  /** What is typed in the text fields and not applied yet; another filter or order never discards it. */
+  readonly draftQ: WritableSignal<string>
+  readonly draftActor: WritableSignal<string>
   readonly param: UrlState['param']
   readonly go: UrlState['go']
+  /** Applies a changed field together with what is typed in the text fields. */
+  readonly apply: (change?: Readonly<Record<string, string>>) => void
   readonly clear: () => void
 }
 
@@ -92,17 +97,29 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
     actor: text('actor'),
     who: optionalEnum(ACTOR_KINDS, param('who')) ?? ('' as const),
     type: options.types.find(({ type }) => type === param('type'))?.type ?? '',
-    resourceId: text('resourceId'),
+    // As the address has it: the server refuses one that is not an identifier, which would otherwise list everything.
+    resourceId: param('resourceId').trim(),
     from: param('from'),
     to: param('to'),
   }))
+  const draft = (name: 'q' | 'actor') => {
+    const applied = computed(() => value()[name])
+    return linkedSignal(() => applied())
+  }
+  const draftQ = draft('q')
+  const draftActor = draft('actor')
   const sort = computed(() => sortOf(AUDIT_SORT, param('sort'), NEWEST_FIRST))
   return {
     options,
     value,
     sort,
+    draftQ,
+    draftActor,
     param,
     go,
+    apply: (change = {}) => {
+      go({ q: draftQ().trim(), actor: draftActor().trim(), ...change })
+    },
     active: computed(() => PARAMS.some((name) => param(name) !== '')),
     problem: computed(() => dayRangeProblem(value().from, value().to)),
     request: computed(() => {
@@ -121,6 +138,8 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
       }
     }),
     clear: () => {
+      draftQ.set('')
+      draftActor.set('')
       go(Object.fromEntries(PARAMS.map((name) => [name, ''])))
     },
   }
@@ -130,13 +149,13 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
 @Component({
   selector: 'vs-audit-filters',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucideSearch, NzButtonModule, NzInputModule, NzSelectModule, DayRange, ListStatus],
+  imports: [FormsModule, LucideSearch, NzButtonModule, NzInputModule, DayRange, ListStatus, SearchSelect],
   template: `
     <form
       role="search"
       aria-label="Lọc nhật ký"
       class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3"
-      (submit)="$event.preventDefault(); apply()"
+      (submit)="$event.preventDefault(); state().apply()"
     >
       <div class="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div class="space-y-1 sm:col-span-2">
@@ -151,8 +170,8 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
               class="min-w-0 flex-1"
               placeholder="Nhập từ khóa"
               aria-describedby="audit-search-hint"
-              [ngModel]="draftQ()"
-              (ngModelChange)="draftQ.set($event)"
+              [ngModel]="state().draftQ()"
+              (ngModelChange)="state().draftQ.set($event)"
             />
             <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
           </div>
@@ -160,25 +179,14 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
         </div>
         <div class="space-y-1">
           <label for="audit-action" class="block text-label-md text-muted">Hành động</label>
-          <nz-select
-            nzId="audit-action"
-            name="action"
-            class="w-full"
-            nzShowSearch
-            nzNotFoundContent="Không có hành động phù hợp"
-            [nzFilterOption]="matches"
-            [ngModel]="state().value().action"
-            (ngModelChange)="apply({ action: $event })"
-          >
-            <nz-option nzValue="" nzLabel="Tất cả" />
-            @for (group of state().options.groups; track group.label) {
-              <nz-option-group [nzLabel]="group.label">
-                @for (entry of group.actions; track entry.action) {
-                  <nz-option [nzValue]="entry.action" [nzLabel]="entry.label" />
-                }
-              </nz-option-group>
-            }
-          </nz-select>
+          <vs-search-select
+            controlId="audit-action"
+            label="Hành động"
+            noMatch="Không có hành động phù hợp"
+            [groups]="actionGroups()"
+            [value]="state().value().action"
+            (valueChange)="state().apply({ action: $event })"
+          />
         </div>
         <div class="space-y-1">
           <label for="audit-type" class="block text-label-md text-muted">Loại đối tượng</label>
@@ -187,7 +195,7 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
             id="audit-type"
             class="vs-native-select w-full"
             [value]="state().value().type"
-            (change)="apply({ type: type.value })"
+            (change)="state().apply({ type: type.value })"
           >
             <option value="">Tất cả</option>
             @for (entry of state().options.types; track entry.type) {
@@ -204,13 +212,13 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
             name="actor"
             type="search"
             maxlength="100"
-            [ngModel]="draftActor()"
-            (ngModelChange)="draftActor.set($event)"
+            [ngModel]="state().draftActor()"
+            (ngModelChange)="state().draftActor.set($event)"
           />
         </div>
         <div class="space-y-1">
           <label for="audit-who" class="block text-label-md text-muted">Thực hiện bởi</label>
-          <select #who id="audit-who" class="vs-native-select w-full" (change)="apply({ who: who.value })">
+          <select #who id="audit-who" class="vs-native-select w-full" (change)="state().apply({ who: who.value })">
             <option value="" [selected]="!state().value().who">Tất cả</option>
             <option value="user" [selected]="state().value().who === 'user'">Người dùng</option>
             <option value="system" [selected]="state().value().who === 'system'">Hệ thống</option>
@@ -222,9 +230,10 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
           controlId="audit"
           [from]="state().value().from"
           [to]="state().value().to"
-          (fromChange)="apply({ from: $event })"
-          (toChange)="apply({ to: $event })"
+          (fromChange)="state().apply({ from: $event })"
+          (toChange)="state().apply({ to: $event })"
         />
+        <p class="self-end text-body-sm text-muted sm:col-span-2">Ngày lọc và thời điểm hiển thị theo giờ Việt Nam (UTC+07:00).</p>
       </div>
       <vs-list-status
         [count]="count()"
@@ -233,7 +242,7 @@ export function injectAuditFilters(options: AuditOptions): AuditFilterState {
         [sort]="state().sort()"
         fallback="-occurred_at"
         (sortChange)="state().go({ sort: $event })"
-        (cleared)="clear()"
+        (cleared)="state().clear()"
       />
     </form>
   `,
@@ -243,18 +252,11 @@ export class AuditFilters {
   /** How many records the page shows, in words. */
   readonly count = input.required<string>()
   protected readonly columns = AUDIT_SORT
-  protected readonly matches = matchesOption
-  protected readonly draftQ = linkedSignal(() => this.state().value().q)
-  protected readonly draftActor = linkedSignal(() => this.state().value().actor)
-
-  /** Applies a changed field together with what is typed in the text fields. */
-  protected apply(change: Readonly<Record<string, string>> = {}): void {
-    this.state().go({ q: this.draftQ().trim(), actor: this.draftActor().trim(), ...change })
-  }
-
-  protected clear(): void {
-    this.draftQ.set('')
-    this.draftActor.set('')
-    this.state().clear()
-  }
+  protected readonly actionGroups = computed((): readonly SearchSelectGroup[] => [
+    { label: '', options: [{ value: '', label: 'Tất cả' }] },
+    ...this.state().options.groups.map(({ label, actions }) => ({
+      label,
+      options: actions.map((entry) => ({ value: entry.action, label: entry.label })),
+    })),
+  ])
 }

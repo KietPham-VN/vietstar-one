@@ -1,9 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core'
 import { DayPicker, dayToDate } from './day-picker'
 
+/** The first and last days the server can turn into instants (`BusinessDate.First` and `Last`). */
+const FIRST_DAY = '0001-01-02'
+const LAST_DAY = '9999-12-30'
+
+const usable = (day: string) => !day || (dayToDate(day) !== null && day >= FIRST_DAY && day <= LAST_DAY)
+
 /** Why a period (`YYYY-MM-DD`, both days included) cannot be asked for; empty when it can. */
 export function dayRangeProblem(from: string, to: string): string {
-  if ((from && !dayToDate(from)) || (to && !dayToDate(to))) return 'Ngày không hợp lệ. Hãy chọn lại ngày.'
+  if (!usable(from) || !usable(to)) return 'Ngày không hợp lệ. Hãy chọn lại ngày.'
   return from && to && from > to ? '“Từ ngày” phải trước hoặc trùng “Đến ngày”.' : ''
 }
 

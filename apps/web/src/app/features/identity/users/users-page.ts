@@ -6,7 +6,6 @@ import { UserStatus } from '@vietstar/api-client/identity'
 import { UserService } from '@vietstar/api-client/identity/users'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { initials } from '../../../core/format/format'
@@ -40,7 +39,6 @@ const COLUMNS: readonly SortColumn[] = [
     LucideSearch,
     NzButtonModule,
     NzInputModule,
-    NzSelectModule,
     NzTableModule,
     NzTagModule,
     Can,
@@ -78,18 +76,18 @@ const COLUMNS: readonly SortColumn[] = [
           </div>
           <div class="space-y-1">
             <label for="users-status" class="block text-label-md text-muted">Trạng thái</label>
-            <nz-select
-              nzId="users-status"
-              class="w-48"
+            <select
+              id="users-status"
+              class="vs-native-select w-48"
               [ngModel]="statusFilter() ?? ''"
               (ngModelChange)="apply({ status: $event })"
               name="status"
             >
-              <nz-option nzValue="" nzLabel="Tất cả" />
+              <option value="">Tất cả</option>
               @for (key of statusKeys; track key) {
-                <nz-option [nzValue]="key" [nzLabel]="statusLabel(statusFilters[key])" />
+                <option [value]="key">{{ statusLabel(statusFilters[key]) }}</option>
               }
-            </nz-select>
+            </select>
           </div>
           <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
         </div>

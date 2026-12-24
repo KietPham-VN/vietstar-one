@@ -6,7 +6,6 @@ import { ProductCategory, ProductStatus } from '@vietstar/api-client/catalog'
 import { ProductService } from '@vietstar/api-client/catalog/products'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { NzSelectModule } from 'ng-zorro-antd/select'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import {
@@ -50,7 +49,6 @@ const LAST_CHANGED_FIRST = '-updated_at'
     LucideSearch,
     NzButtonModule,
     NzInputModule,
-    NzSelectModule,
     NzTableModule,
     NzTagModule,
     Can,
@@ -87,33 +85,33 @@ const LAST_CHANGED_FIRST = '-updated_at'
           </div>
           <div class="space-y-1">
             <label for="products-status" class="block text-label-md text-muted">Trạng thái</label>
-            <nz-select
-              nzId="products-status"
+            <select
+              id="products-status"
               name="status"
-              class="w-44"
+              class="vs-native-select w-44"
               [ngModel]="statusFilter() ?? ''"
               (ngModelChange)="apply({ status: $event })"
             >
-              <nz-option nzValue="" nzLabel="Tất cả" />
+              <option value="">Tất cả</option>
               @for (code of statusList; track code) {
-                <nz-option [nzValue]="code" [nzLabel]="statusText(statusCodes[code])" />
+                <option [value]="code">{{ statusText(statusCodes[code]) }}</option>
               }
-            </nz-select>
+            </select>
           </div>
           <div class="space-y-1">
             <label for="products-category" class="block text-label-md text-muted">Nhóm sản phẩm</label>
-            <nz-select
-              nzId="products-category"
+            <select
+              id="products-category"
               name="category"
-              class="w-52"
+              class="vs-native-select w-52"
               [ngModel]="categoryFilter() ?? ''"
               (ngModelChange)="apply({ category: $event })"
             >
-              <nz-option nzValue="" nzLabel="Tất cả" />
+              <option value="">Tất cả</option>
               @for (code of categoryList; track code) {
-                <nz-option [nzValue]="code" [nzLabel]="categoryText(categoryCodes[code])" />
+                <option [value]="code">{{ categoryText(categoryCodes[code]) }}</option>
               }
-            </nz-select>
+            </select>
           </div>
           <button nz-button type="submit"><svg lucideSearch class="size-4" aria-hidden="true"></svg>Tìm kiếm</button>
         </div>

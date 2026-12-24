@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldText, matchesOption, matchesText } from './search-text'
+import { foldText, matchesText } from './search-text'
 
 describe('search text', () => {
   it('ignores case and Vietnamese diacritics', () => {
@@ -12,10 +12,5 @@ describe('search text', () => {
     expect(matchesText('Đặt đơn vị nhập của nguyên liệu', 'lieu nhap')).toBe(true)
     expect(matchesText('Nhập kho', 'nhap ban')).toBe(false)
     expect(matchesText('Nhập kho', '  ')).toBe(true)
-  })
-
-  it('filters the options of a select by their label', () => {
-    expect(matchesOption('quan', { nzLabel: 'Q1 · Quận 1' })).toBe(true)
-    expect(matchesOption('quan', { nzLabel: null })).toBe(false)
   })
 })

@@ -1,27 +1,39 @@
-import type { MessageInitShape } from '@bufbuild/protobuf'
+import { Location } from '@angular/common'
+import { TestBed } from '@angular/core/testing'
+import { Router } from '@angular/router'
+import { create, type MessageInitShape } from '@bufbuild/protobuf'
+import { Code, ConnectError } from '@connectrpc/connect'
+import { EffectivePermissionSchema, ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import {
   type ListOperationalAuditRequest,
+  type ListOperationalAuditResponseSchema,
   OperationalAuditService,
   type OperationalAuditRecordSchema,
 } from '@vietstar/api-client/operations/audit'
 import { BranchService } from '@vietstar/api-client/operations/branches'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   currentUser,
+  fieldByLabel,
   findBy,
+  gate,
+  HELD_WAIT,
   hasText,
   preloadApp,
   PRELOAD_TIMEOUT_MS,
   renderApp,
   tableByCaption,
   texts,
+  type,
 } from '../../../../testing/render-app'
+import { choose } from '../../../../testing/operations-menu'
 import { P } from '../../../core/identity/permissions'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
 const Q1 = { id: 'b-1', code: 'Q1', name: 'Quận 1', address: '1 Lê Lợi', timeZone: 'Asia/Ho_Chi_Minh', active: true, version: 1n }
+const Q3 = { ...Q1, id: 'b-3', code: 'Q3', name: 'Quận 3' }
 const ITEM = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee01'
 const LINE = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee02'
 const ORDER = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee03'
@@ -56,15 +68,25 @@ const RECORDS: MessageInitShape<typeof OperationalAuditRecordSchema>[] = [
 ]
 const NAMES = { [LINE]: 'Cà phê sữa · M', [ORDER]: 'Q1-0007', [ITEM]: 'Cà phê sữa', 'b-1': 'Q1 · Quận 1' }
 
-async function auditPage(path = '/operations/audit') {
+type CurrentUserShape = ReturnType<typeof currentUser>
+
+interface Backend {
+  user?: () => CurrentUserShape
+  listBranches?: () => Promise<{ branches: (typeof Q1)[] }>
+}
+
+type Answer = (request: ListOperationalAuditRequest) => Promise<MessageInitShape<typeof ListOperationalAuditResponseSchema>>
+const answered: Answer = () => Promise.resolve({ records: RECORDS, names: NAMES })
+
+async function auditPage(path = '/operations/audit', { user, listBranches }: Backend = {}, answer: Answer = answered) {
   const requests: ListOperationalAuditRequest[] = []
   const app = await renderApp(path, (router) => {
-    router.service(AuthService, { getCurrentUser: () => currentUser([P.branchesRead, P.operationsAuditRead]) })
-    router.service(BranchService, { listBranches: () => ({ branches: [Q1] }) })
+    router.service(AuthService, { getCurrentUser: user ?? (() => currentUser([P.branchesRead, P.operationsAuditRead])) })
+    router.service(BranchService, { listBranches: listBranches ?? (() => ({ branches: [Q1, Q3] })) })
     router.service(OperationalAuditService, {
       listOperationalAudit: (request) => {
         requests.push(request)
-        return { records: RECORDS, nextPageToken: '', names: NAMES }
+        return answer(request)
       },
     })
   })
@@ -129,11 +151,144 @@ describe('OperationalAuditPage', () => {
     expect(requests).toEqual([])
   })
 
-  it('asks nothing of the server for a branch the user cannot read', async () => {
-    const { app, requests } = await auditPage('/operations/audit?branch=Q9&action=not-an-action')
-    await findBy(app, () => {
-      expect(hasText(app.root, 'Không tìm thấy chi nhánh')).toBe(true)
+  /** A user who reads the audit at some branches only. */
+  const atBranches =
+    (...ids: string[]) =>
+    (): CurrentUserShape => ({
+      ...currentUser([]),
+      permissions: [
+        create(EffectivePermissionSchema, { code: P.branchesRead, scope: { kind: ScopeKind.GLOBAL } }),
+        ...ids.map((resourceId) =>
+          create(EffectivePermissionSchema, {
+            code: P.operationsAuditRead,
+            scope: { kind: ScopeKind.BRANCH, resourceType: 'branch', resourceId },
+          }),
+        ),
+      ],
     })
-    expect(requests.filter((request) => request.branchId !== '')).toEqual([])
+  const branchesAsked = (requests: ListOperationalAuditRequest[]) => requests.map((request) => request.branchId)
+
+  it.each([
+    ['a code no branch has', 'Q9', undefined],
+    ['a branch outside the user’s own', 'Q3', atBranches('b-1')],
+    ['a malformed code', '%3Cscript%3E', undefined],
+    ['a code longer than any', 'Q'.repeat(300), undefined],
+  ])('asks nothing of the server for %s', async (_, code, user) => {
+    const { app, requests } = await auditPage(`/operations/audit?branch=${code}`, { user })
+    await findBy(app, () => {
+      expect(hasText(app.root, 'Chi nhánh này không tồn tại hoặc bạn không được xem nhật ký')).toBe(true)
+      expect((fieldByLabel(app.root, 'Chi nhánh') as HTMLSelectElement).selectedOptions[0]?.textContent.trim()).toBe(
+        'Không tìm thấy chi nhánh',
+      )
+    })
+    expect(requests).toEqual([])
+  })
+
+  it('asks once, for every branch the user reads, without a branch in the address', async () => {
+    // A global administrator, a user at one branch and one at two.
+    for (const [user, options] of [
+      [undefined, 3],
+      [atBranches('b-1'), 2],
+      [atBranches('b-1', 'b-3'), 3],
+    ] as const) {
+      TestBed.resetTestingModule()
+      const { app, requests } = await auditPage('/operations/audit', { user })
+      await findBy(app, () => tableByCaption(app.root, 'Nhật ký vận hành'))
+      expect(branchesAsked(requests)).toEqual([''])
+      expect(texts(app.root, '#audit-branch option')).toHaveLength(options)
+    }
+  })
+
+  it('waits for a slow branch lookup, then asks once for that branch', async () => {
+    const held = gate()
+    const asked: ListOperationalAuditRequest[] = []
+    // The application is not stable while the lookup is held.
+    const opening = auditPage(
+      '/operations/audit?branch=Q1',
+      {
+        listBranches: async () => {
+          await held.promise
+          return { branches: [Q1, Q3] }
+        },
+      },
+      (request) => {
+        asked.push(request)
+        return Promise.resolve({ records: RECORDS, names: NAMES })
+      },
+    )
+    await vi.waitFor(() => {
+      expect(hasText(document.body, 'Đang tìm chi nhánh…')).toBe(true)
+    }, HELD_WAIT)
+    expect(asked).toEqual([])
+    held.open()
+    const { app } = await opening
+    await findBy(app, () => tableByCaption(app.root, 'Nhật ký vận hành'))
+    expect(branchesAsked(asked)).toEqual(['b-1'])
+  })
+
+  it.each([
+    [Code.PermissionDenied, 'Không có quyền truy cập'],
+    [Code.Internal, 'Thử lại'],
+  ])('shows why the branches could not be read (%i) and asks for no record', async (code, shown) => {
+    const { app, requests } = await auditPage('/operations/audit?branch=Q1', {
+      listBranches: () => Promise.reject(new ConnectError('simulated', code)),
+    })
+    await findBy(app, () => {
+      expect(hasText(app.root, shown)).toBe(true)
+    })
+    expect(hasText(app.root, 'Không tìm thấy chi nhánh')).toBe(false)
+    expect(requests).toEqual([])
+  })
+
+  it('asks for each branch chosen in turn, keeps the text typed, and goes back', async () => {
+    const { app, requests } = await auditPage('/operations/audit?branch=Q1')
+    TestBed.inject(Router).setUpLocationChangeListener()
+    await findBy(app, () => tableByCaption(app.root, 'Nhật ký vận hành'))
+    await type(app, fieldByLabel(app.root, 'Từ khóa'), 'lan')
+    await choose(app, fieldByLabel(app.root, 'Chi nhánh'), 'Q3')
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ branchId: 'b-3', search: 'lan' })
+    })
+    await choose(app, fieldByLabel(app.root, 'Kết quả'), 'denied')
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ branchId: 'b-3', outcome: 'denied', search: 'lan' })
+    })
+    const location = TestBed.inject(Location)
+    location.back()
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ branchId: 'b-3', outcome: '' })
+    })
+    location.back()
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ branchId: 'b-1', outcome: '', search: '' })
+      expect((fieldByLabel(app.root, 'Chi nhánh') as HTMLSelectElement).value).toBe('Q1')
+    })
+    location.forward()
+    await findBy(app, () => {
+      expect(requests.at(-1)).toMatchObject({ branchId: 'b-3', search: 'lan' })
+    })
+    // Every request named a branch.
+    expect(branchesAsked(requests)).not.toContain('')
+  })
+
+  it('shows the records of the branch chosen last, whichever answer comes last', async () => {
+    const first = gate()
+    const opening = auditPage('/operations/audit?branch=Q1', {}, async (request) => {
+      if (request.branchId === 'b-1') await first.promise
+      return { records: [{ ...RECORDS[2], branchId: request.branchId }] }
+    })
+    // Another branch is chosen while the first one's records are on their way.
+    const branch = await vi.waitFor(() => {
+      const field = document.getElementById('audit-branch')
+      if (!(field instanceof HTMLSelectElement) || field.options.length !== 3) throw new Error('the branches are not listed yet')
+      return field
+    }, HELD_WAIT)
+    branch.value = 'Q3'
+    branch.dispatchEvent(new Event('change'))
+    const { app } = await opening
+    const table = await findBy(app, () => tableByCaption(app.root, 'Nhật ký vận hành'))
+    first.open()
+    await app.stable()
+    expect(texts(table, 'tbody td:nth-child(3)').filter(Boolean)).toEqual(['Q3 · Quận 3'])
   })
 })

@@ -63,7 +63,9 @@ export function describedBy(id: string, error: string | undefined, hint?: string
 })
 export class DateTime {
   readonly value = input<Timestamp | undefined>()
-  protected text = () => formatTimestamp(this.value())
+  /** The zone to show the time in; the device's own by default. */
+  readonly timeZone = input<string>()
+  protected text = () => formatTimestamp(this.value(), this.timeZone())
 }
 
 /** An expiry, or "never" when there is none. */

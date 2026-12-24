@@ -110,8 +110,8 @@ describe('MenuPage', () => {
     const search = await findBy(app, () => fieldByLabel(app.root, 'Thiết lập món bán theo chi nhánh'))
     search.click()
     await type(app, search, 'thu duc')
-    const option = await findBy(app, () => byText(document.body, 'nz-option-item', 'TD · Thủ Đức'))
-    expect(texts(document.body, 'nz-option-item')).toEqual(['TD · Thủ Đức'])
+    const option = await findBy(app, () => byText(document.body, '[role="option"]', 'TD · Thủ Đức'))
+    expect(texts(document.body, '[role="option"]')).toEqual(['TD · Thủ Đức'])
     await click(app, option)
     await findBy(app, () => {
       expect(TestBed.inject(Router).url).toBe('/operations/branches/TD/menu')
