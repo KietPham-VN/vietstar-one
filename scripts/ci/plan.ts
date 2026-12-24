@@ -73,8 +73,8 @@ function classify(paths: string[]) {
     ;(categories[rule.category] ??= []).push(path)
   }
   for (const [category, files] of Object.entries(categories) as [Category, string[]][]) {
-    const rule = ruleFor(files[0])!
-    for (const job of rule.jobs) {
+    // Rules may share a category and still ask for different jobs.
+    for (const job of new Set(files.flatMap((file) => ruleFor(file)!.jobs))) {
       jobs[job].run = true
       jobs[job].reasons.push(`${category} changed (${files.length} file${files.length === 1 ? '' : 's'})`)
     }
