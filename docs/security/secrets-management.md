@@ -100,6 +100,7 @@ Outside Doppler, on purpose:
 | GHCR read token | Docker Desktop credential store | Owner's login, `read:packages` only |
 | CI `GITHUB_TOKEN` | Issued by GitHub per run | No stored secret |
 | CI `SONAR_TOKEN` | GitHub Actions repository secret | Analysis token of the SonarQube Cloud project, read only by the `sonar` job ([Code quality](../infrastructure/code-quality.md#sonarqube-cloud)) |
+| Monitoring: Telegram bot token, SMTP address of the alert mail, heartbeat address, generated Grafana password | `<monitoring state>\<instance>\secrets.json` (owner-only), set with `task monitoring:configure` from standard input; Alertmanager and Grafana read them as files in `/run/secrets` | The stack must work when the watched one and its tooling do not; none of them gives access to business data ([Monitoring](../infrastructure/monitoring.md)) |
 | Tailscale device key | Tailscale client | Managed by Tailscale |
 | DEMO first administrator password | Prompted by `bootstrap-admin`, never stored | One-time human credential |
 | Sessions, reset and activation tokens | PostgreSQL, hashed (after cutover: application sessions hashed, Keycloak tokens encrypted in tickets; reset and activation are Keycloak action tokens) | Data, covered by backups |

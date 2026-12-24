@@ -9,6 +9,7 @@ Terraform stays the only owner of every container, volume and network; nothing h
 | DEMO | `environments/demo`, instance `default` | `vietstar-one-demo` |
 | DEMO verification instance | `environments/demo`, instance `verify` | `vietstar-one-verify` (another instance `<x>`: `vietstar-one-verify-<x>`) |
 | Candidate | `environments/candidate` (`vietstar-candidate`) | `vietstar-one-candidate` (another prefix: `vietstar-one-candidate-<x>`) |
+| Monitoring | `environments/monitoring` (`vietstar-one-monitoring`, watching the DEMO) | `vietstar-one-monitoring` (watching a candidate: `vietstar-one-monitoring-candidate[-<x>]`) |
 
 A group appears only while its environment has containers. The Cloudflare tunnel connector stays disabled; when it
 exists it joins the DEMO group.

@@ -193,7 +193,7 @@ export const RULES: Rule[] = [
     category: 'test-services',
     patterns: ['infra/config/garage/**', 'infra/config/images.json'],
     jobs: ['architecture', 'infrastructure', ...IMAGES],
-    why: 'the local and candidate stacks start Garage from this configuration and pin the same images',
+    why: 'the local, candidate and monitoring stacks pin these images, which image-scan scans, and start Garage from this configuration',
   },
   {
     category: 'identity-realm',
@@ -238,7 +238,7 @@ export const RULES: Rule[] = [
     category: 'infrastructure',
     patterns: ['infra/**'],
     jobs: ['architecture', 'infrastructure'],
-    why: 'other infrastructure configuration (Caddy) is checked by the infrastructure job',
+    why: 'other infrastructure configuration (Caddy, monitoring) is checked by the infrastructure job',
   },
   {
     category: 'container',
