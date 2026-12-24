@@ -101,7 +101,10 @@ IDs). Numbers, dates and counts use `tabular-nums`.
 | `text-label-sm` | 11 / 14, uppercase section labels | 600 |
 | `text-mono-sm` | 12 / 16, Source Code Pro | 500 |
 
-Dates are shown as `dd/mm/yyyy HH:mm` in local time. A form that records a time at a branch repeats it below the
+Dates are shown as `dd/mm/yyyy HH:mm` in local time. The two audit lists are the exception: the server filters their
+days in the business time zone (`Asia/Ho_Chi_Minh`, `BusinessDate`), so they show every time in that zone too, whatever
+the device's own, and the filter bar says "theo giờ Việt Nam (UTC+07:00)". A period runs from 0001-01-02 to 9999-12-30,
+the days whose start and end are representable instants; the screen and the server refuse any other. A form that records a time at a branch repeats it below the
 field in the branch's time zone, with the zone named (`24/12/2026 17:58 · Giờ Việt Nam`).
 
 The public storefront uses the larger `reading-*` tokens for customers who
@@ -145,12 +148,16 @@ Below 1024 px navigation moves into the menu to keep enlarged labels readable.
   below 768 px each group becomes a list of labelled actions. An action that does not exist is a dash with a text
   explanation, never a disabled checkbox.
 - **List filters**: a bordered bar above the table with `role="search"`. Every field keeps a visible label
-  above it, so its meaning stays after a choice; hints are short. A choice of up to about ten is a plain select; a
-  longer one is an `nz-select` with search that ignores accents (`matchesOption`), grouped by business area, with
-  "Tất cả" first. Two days form one period (`DayRange`) and wrap together; a wrong period is explained and nothing is
+  above it, so its meaning stays after a choice; hints are short. A choice of up to about ten is a native select
+  (`vs-native-select`); a longer one is `SearchSelect` (`vs-search-select`), an editable combobox with a listbox popup
+  and a search that ignores accents, grouped by business area, with "Tất cả" first. `nz-select` is not used for either:
+  it gives assistive technology no role, state or active option. Two days form one period (`DayRange`) and wrap together; a wrong period is explained and nothing is
   asked of the server. The second row (`ListStatus`) keeps its height: the resets, and the count announced with
   `role="status"`. The count says what the API knows: "25 người dùng trên trang này" for a cursor page, a total only
   for a list sent whole. Filters and order live in the address; a change starts again from the first page.
+  A text typed and not applied yet goes with the next filter that changes and survives a new order. A branch or a
+  resource in the address that cannot be found is said so and never widens the list; an unknown value of any other
+  filter is dropped, and its field shows "Tất cả".
 - **Sorting** (`SortHeader`, `th[vsSort]`): a button in the header with a neutral, ascending or descending arrow and
   `aria-sort`; the third press, or "Về thứ tự mặc định", returns to the list's own order. Below 1024 px "Sắp xếp theo"
   and a direction button in the filter bar do the same. The server orders the whole filtered list, texts in Vietnamese
@@ -226,7 +233,8 @@ sign-in link moves into that panel too, so the bar holds only the logo and the m
   an optional note and the consent wording the server serves, rendered with the page; native controls, inline errors
   and a `role="status"` confirmation. Staff work through the requests at **Khách để lại số** (`/admin/leads`),
   which opens each number in Zalo in a new tab and records the result: one select for the Zalo check and one checkbox
-  for the contact, each showing what is recorded until the server confirms a change. The automatic deletion time and
+  for the contact, each showing what is recorded until the server confirms a change. A save blocks its own row only, says so there, and
+  keeps the page and the filters. The automatic deletion time and
   the manual deletion are in the row's "Chi tiết". Below 1280 px the requests are stacked cards with 44 px targets.
 - From 1024 px the contact page puts the contact details beside a wider lead form; below that they stack, with a link
   to the form. Each number is shown once, grouped, with one action.
@@ -291,9 +299,9 @@ new color, font, radius, shadow or motion exists for it.
 - **Two statuses.** Payment status and preparation status are two separate tags, each with text and an icon.
 - **Money and quantities.** The server computes prices, totals, payments, change, stock and figures (BR-POS-022). The
   cash dialog's change before confirmation is a check value labelled as such; the server's change replaces it. The
-  add-item sheet shows the unit price and its multiple by the quantity as "Tạm tính", labelled as a reference; the
-  server prices the line. Money
-  is whole VND with `vi-VN` grouping; ingredient quantities are scaled integers shown with a decimal comma, never
+  add-item sheet shows the unit price (size and modifiers) and its multiple by the quantity as "Tạm tính", labelled as
+  a reference (owner's decision of 2026-12-24): `bigint` arithmetic, never sent, never a payable amount or a total; the
+  server prices the line. Money is whole VND with `vi-VN` grouping; ingredient quantities are scaled integers shown with a decimal comma, never
   JavaScript `number` arithmetic (ADR 0013).
 - **No double submission.** Every command carries an idempotency key that a retry of the same input reuses, and its
   button is busy (`aria-busy`) until the server answers.

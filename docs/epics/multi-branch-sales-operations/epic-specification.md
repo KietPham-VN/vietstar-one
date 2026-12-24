@@ -224,7 +224,7 @@ Each rule has one authoritative entry here. "Source" names the decision it rests
 | BR-POS-019 | Modifiers belong to modifier groups with a minimum and maximum selection; a modifier has a price ≥ 0 and may be unavailable at a branch | CBD-05 |
 | BR-POS-020 | Menu categories, items, variants and modifiers are deactivated, never deleted, once referenced by an order | CBD-05 |
 | BR-POS-021 | Menu and price changes are audited with the values before and after | CBD-23 |
-| BR-POS-022 | The server decides sellability and price when a line is added; prices sent by a client are ignored | CBD-03 |
+| BR-POS-022 | The server decides sellability and price when a line is added; prices sent by a client are ignored. The POS may show a labelled reference amount before a line is added; it is never sent, stored or payable (owner's decision of 2026-12-24) | CBD-03 |
 
 ### 10.3 Ingredients and units
 
