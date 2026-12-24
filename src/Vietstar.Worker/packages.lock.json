@@ -454,6 +454,48 @@
           "OpenTelemetry": "1.22.0"
         }
       }
+    },
+    "net11.0/linux-arm64": {
+      "System.Diagnostics.EventLog": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
+      },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "pu6aHz21xMGM7cj2YAMthvPKVogTCHBC97q0Zi7CdyBCJAw+/zLA9AEz/vrPF9FgptmSAXTjsinx1Lh+ABVTWw=="
+      },
+      "Magick.NET-Q8-AnyCPU": {
+        "type": "CentralTransitive",
+        "requested": "[15.1.2, )",
+        "resolved": "15.1.2",
+        "contentHash": "zDvk6x+qDzugrMEakGxrurCWiEWx/VGCU0WrLV3NmBR3/QbWdSZc5bt8ic0gVxnzKqEG7zk/s3eyCHHa/FUzZg==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.2"
+        }
+      }
+    },
+    "net11.0/linux-x64": {
+      "System.Diagnostics.EventLog": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
+      },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "pu6aHz21xMGM7cj2YAMthvPKVogTCHBC97q0Zi7CdyBCJAw+/zLA9AEz/vrPF9FgptmSAXTjsinx1Lh+ABVTWw=="
+      },
+      "Magick.NET-Q8-AnyCPU": {
+        "type": "CentralTransitive",
+        "requested": "[15.1.2, )",
+        "resolved": "15.1.2",
+        "contentHash": "zDvk6x+qDzugrMEakGxrurCWiEWx/VGCU0WrLV3NmBR3/QbWdSZc5bt8ic0gVxnzKqEG7zk/s3eyCHHa/FUzZg==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.2"
+        }
+      }
     }
   }
 }

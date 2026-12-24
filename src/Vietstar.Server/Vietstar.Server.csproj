@@ -4,6 +4,8 @@
     <AssemblyName>vietstar-server</AssemblyName>
     <RootNamespace>Vietstar.Server</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The platforms docker/backend.Dockerfile compiles ahead of time for (ReadyToRun). -->
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
