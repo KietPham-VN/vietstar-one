@@ -25,6 +25,8 @@ const routes: Routes = [
     component: GalleryFrame,
     children: [{ path: '', title: 'Mẫu màn hình', component: IndexPage }, ...EXAMPLES.filter((example) => !example.scope).map(route)],
   },
+  // The leads page writes its filters to its own address in the application.
+  { path: 'admin/leads', redirectTo: 'leads' },
   // A link out of an example (a public product page, the dashboard) has nowhere to go here.
   { path: '**', redirectTo: '' },
 ]

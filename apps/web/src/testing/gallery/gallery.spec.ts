@@ -25,6 +25,7 @@ const SHOWN: Readonly<Record<string, string>> = {
   'staff-form': 'Giá tham khảo đã gồm thuế giá trị gia tăng (VND)',
   'staff-detail/p-01': '128.500.000 VND',
   report: '1.100.000',
+  leads: '3 yêu cầu trên trang này',
   states: 'Phiên làm việc đã hết hạn',
   'pos-sheet': 'Bạc xỉu',
   'public-card': 'Bộ dụng cụ pha chế',
@@ -59,6 +60,12 @@ describe('the reference gallery', () => {
     expect(root.textContent).toContain('Không có sản phẩm phù hợp với bộ lọc')
     await go('/staff-list')
     expect(root.querySelectorAll('tbody a[href="/staff-detail/p-01"]')).toHaveLength(2)
+  })
+
+  it('keeps the filters of the leads in the address', async () => {
+    const { root, router } = await open('/admin/leads?contacted=yes')
+    expect(router.url).toBe('/leads?contacted=yes')
+    expect(root.textContent).toContain('1 yêu cầu trên trang này')
   })
 
   it('creates nothing from a form with a missing required field', async () => {

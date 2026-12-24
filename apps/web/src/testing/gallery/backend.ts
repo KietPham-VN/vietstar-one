@@ -3,6 +3,7 @@ import type { MessageInitShape } from '@bufbuild/protobuf'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { Code, type ConnectRouter, ConnectError } from '@connectrpc/connect'
 import {
+  LeadSource,
   ProductCategory,
   ProductCondition,
   type ProductImageSchema,
@@ -10,6 +11,7 @@ import {
   type ProductSummary,
   type ProductSummarySchema,
 } from '@vietstar/api-client/catalog'
+import { ContactedFilter, type LeadSchema, LeadService, type ListLeadsRequest, ZaloStatus } from '@vietstar/api-client/catalog/leads'
 import { type ListProductsRequest, ProductService } from '@vietstar/api-client/catalog/products'
 import { ScopeKind, UserStatus } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
@@ -155,11 +157,61 @@ const FIGURES: MessageInitShape<typeof DailyFiguresSchema> = {
   ],
 }
 
+/** Invented people with made-up numbers. The first has a long name and a note longer than its two lines. */
+const LEADS: readonly MessageInitShape<typeof LeadSchema>[] = [
+  {
+    id: 'l-1',
+    name: 'Nguyễn Thị Hoàng Phương Khánh Quỳnh (Cà phê mẫu Bến Nghé)',
+    phone: '0900000001',
+    note: 'Cần tư vấn máy pha hai họng cho quán khoảng 120 ly một buổi sáng, đang dùng máy một họng đã cũ và muốn đổi trước Tết.',
+    source: LeadSource.HOME_PAGE,
+    zalo: ZaloStatus.UNCHECKED,
+    createdAt: at(9, 12),
+    expiresAt: at(9, 12),
+    version: 1n,
+  },
+  {
+    id: 'l-2',
+    name: 'Khách Mẫu',
+    phone: '0900000002',
+    source: LeadSource.CONTACT_PAGE,
+    zalo: ZaloStatus.FOUND,
+    contactedAt: at(9, 40),
+    createdAt: at(8, 30),
+    expiresAt: at(8, 30),
+    version: 2n,
+  },
+  {
+    id: 'l-3',
+    name: 'Trần Văn Thử',
+    phone: '0900000003',
+    note: 'Máy xay G64',
+    source: LeadSource.HOME_PAGE,
+    zalo: ZaloStatus.NOT_FOUND,
+    createdAt: at(7, 5),
+    expiresAt: at(7, 5),
+    version: 1n,
+  },
+]
+
+function listLeads({ zalo, contacted }: ListLeadsRequest) {
+  return {
+    leads: LEADS.filter(
+      (lead) =>
+        (zalo === ZaloStatus.UNSPECIFIED || lead.zalo === zalo) &&
+        (contacted === ContactedFilter.UNSPECIFIED || (contacted === ContactedFilter.CONTACTED) === !!lead.contactedAt),
+    ),
+  }
+}
+
 export function galleryBackend(router: ConnectRouter): void {
   router.service(AuthService, {
     getCurrentUser: () => ({
       user: { id: 'u-1', username: 'nhanvien.mau', displayName: 'Nhân viên Mẫu', status: UserStatus.ACTIVE, version: 1n },
-      permissions: [P.branchesRead, P.reportsSales].map((code) => ({ code, scope: { kind: ScopeKind.GLOBAL } })),
+      permissions: [P.branchesRead, P.reportsSales, P.leadsRead, P.leadsManage, P.leadsDelete].map((code) => ({
+        code,
+        scope: { kind: ScopeKind.GLOBAL },
+      })),
     }),
   })
   router.service(ProductService, {
@@ -168,6 +220,7 @@ export function galleryBackend(router: ConnectRouter): void {
     createProduct: () => ({ product: productOf('p-01') }),
     archiveProduct: ({ productId }) => ({ product: { ...productOf(productId), status: ProductStatus.ARCHIVED, version: 2n } }),
   })
+  router.service(LeadService, { listLeads })
   router.service(BranchService, {
     listBranches: () => ({
       branches: [{ id: 'b-1', code: 'Q1', name: 'Quận 1', timeZone: 'Asia/Ho_Chi_Minh', active: true, version: 1n }],

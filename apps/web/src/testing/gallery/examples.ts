@@ -51,6 +51,13 @@ export const EXAMPLES: readonly Example[] = [
     load: () => import('../../app/features/operations/figures/figures-page').then((m) => m.FiguresPage),
   },
   {
+    path: 'leads',
+    label: 'Danh sách hai bố cục',
+    shows: 'Màn hình Khách để lại số của ứng dụng: bảng từ 1280 px, thẻ xếp chồng khi hẹp hơn.',
+    source: 'apps/web/src/app/features/catalog/leads/leads-page.ts',
+    load: () => import('../../app/features/catalog/leads/leads-page').then((m) => m.LeadsPage),
+  },
+  {
     path: 'states',
     label: 'Trạng thái dữ liệu',
     shows: 'Tải lần đầu, làm mới, đang gửi, trống, không khớp, thử lại, bị từ chối và hết phiên.',
