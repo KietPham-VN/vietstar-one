@@ -47,6 +47,10 @@ locals {
     "VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE=/run/secrets/keycloak_provisioner_secret",
   ])
 
+  # Metrics and traces go to the monitoring stack's collector when there is one
+  # (docs/infrastructure/monitoring.md). Without it the applications export nothing.
+  telemetry_env = var.otlp_endpoint == null ? [] : ["OTEL_EXPORTER_OTLP_ENDPOINT=${var.otlp_endpoint}"]
+
   hardening = {
     user          = "1654:1654"
     security_opts = ["no-new-privileges:true"]
@@ -86,7 +90,7 @@ resource "docker_container" "server" {
   env = concat(local.server_env, [
     "VIETSTAR_HTTP_ADDR=0.0.0.0:${each.value.http_port}",
     "VIETSTAR_GRPC_ADDR=0.0.0.0:${each.value.grpc_port}",
-  ])
+  ], local.telemetry_env, var.otlp_endpoint == null ? [] : ["OTEL_RESOURCE_ATTRIBUTES=service.instance.id=${each.key}"])
 
   mounts {
     type      = "bind"
@@ -141,7 +145,7 @@ resource "docker_container" "worker" {
   security_opts = local.hardening.security_opts
   tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m" }
 
-  env = local.worker_env
+  env = concat(local.worker_env, local.telemetry_env)
 
   mounts {
     type      = "bind"

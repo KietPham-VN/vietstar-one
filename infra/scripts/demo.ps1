@@ -81,6 +81,7 @@ $demoDir = Join-Path $root 'infra/terraform/environments/demo'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/redaction.ps1')
+. (Join-Path $PSScriptRoot 'lib/backup-metrics.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
 $stateBase = Resolve-DemoStateBase
 if ($Instance -eq 'instances') { throw "'instances' is reserved; choose another instance name." }

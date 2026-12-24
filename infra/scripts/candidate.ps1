@@ -29,6 +29,8 @@ param(
     [string] $PostgresImage,
     # remove: required; deletes the candidate's containers, volumes, network and state.
     [switch] $Confirm,
+    # up: send metrics and traces to a monitoring stack watching this candidate (docs/infrastructure/monitoring.md).
+    [switch] $Telemetry,
     # build: use the images vietstar-{backend,web,keycloak}:local-ci that CI's images job built from this commit and
     # web-e2e loaded, instead of building them again.
     [switch] $Prebuilt,
@@ -173,6 +175,7 @@ function Invoke-Apply([string[]] $Targets = @()) {
         "-var-file=$(Join-Path $stateBase 'secret-directories.auto.tfvars.json')", "-var-file=$imagesFile",
         '-var', "name_prefix=$prefix", '-var', "subnet=$subnet", '-var', "public_host=$publicHost", '-var', "https_port=$httpsPort",
         '-var', "mailpit_smtp_port=$mailpitSmtpPort", '-var', "mailpit_web_port=$mailpitWebPort")
+    if ($Telemetry) { $options += '-var', 'otlp_endpoint=http://telemetry:4318' }
     foreach ($target in $Targets) { $options += "-target=$target" }
     Invoke-Checked terraform $options | Out-Host
 }

@@ -1,0 +1,251 @@
+# promtool test rules (task test:monitoring): when each alert fires, and when it must not.
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: an endpoint alerts after two minutes and recovers
+    interval: 1m
+    input_series:
+      - series: probe_success{probe="server"}
+        values: "1 0 1 0 0 0 0 1"
+    promql_expr_test:
+      - { expr: 'ALERTS{alertname="EndpointDown",alertstate="firing"}', eval_time: 2m, exp_samples: [] }
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: EndpointDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: EndpointDown
+        exp_alerts:
+          - exp_labels: { severity: critical, probe: server }
+            exp_annotations: { summary: "server has not answered for 2 minutes" }
+      - eval_time: 7m
+        alertname: EndpointDown
+        exp_alerts: []
+
+  - name: failing RPCs alert, refusals and a single failure do not
+    interval: 1m
+    input_series:
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_grpc_status_code="OK"}
+        values: "0+60x40"
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_grpc_status_code="PermissionDenied"}
+        values: "0+60x40"
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_grpc_status_code="Internal"}
+        values: "0 1 1 1 1 1 1 1 1 1 1+30x30"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: HighErrorRate
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "20% of the RPCs fail" }
+
+  - name: HTTP 5xx and slow RPCs alert, a slow upload does not
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{http_response_status_code="200"}
+        values: "0+60x40"
+      - series: http_server_request_duration_seconds_count{http_response_status_code="503"}
+        values: "0+60x40"
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_method="s/Get",rpc_grpc_status_code="OK"}
+        values: "0+60x40"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Get",le="2.5"}
+        values: "0+0x40"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Get",le="5"}
+        values: "0+60x40"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/Get",le="+Inf"}
+        values: "0+60x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HighHttpErrorRate
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "The server answers 1 requests a second with 5xx" }
+      - eval_time: 30m
+        alertname: HighLatency
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "The slowest 5% of the RPCs take over 4.875s" }
+
+  - name: a slow upload is not latency
+    interval: 1m
+    input_series:
+      - series: vietstar_rpc_server_duration_seconds_count{rpc_method="s/UploadProductImage",rpc_grpc_status_code="OK"}
+        values: "0+60x40"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/UploadProductImage",le="10"}
+        values: "0+60x40"
+      - series: vietstar_rpc_server_duration_seconds_bucket{rpc_method="s/UploadProductImage",le="+Inf"}
+        values: "0+60x40"
+    alert_rule_test:
+      - { eval_time: 30m, alertname: HighLatency, exp_alerts: [] }
+
+  - name: outbox, worker and missing telemetry
+    interval: 1m
+    input_series:
+      - series: vietstar_outbox_oldest_age_seconds
+        values: "0+60x20"
+      - series: vietstar_outbox_dead
+        values: "0x5 2x15"
+      - series: container_last_seen{role="worker"}
+        values: "1x5 _x15"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OutboxStuck
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: OutboxStuck
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "The oldest outbox event has waited 15m 0s" }
+      - eval_time: 15m
+        alertname: OutboxDeadLetters
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "2 outbox events were given up on" }
+      - eval_time: 5m
+        alertname: WorkerDown
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: WorkerDown
+        exp_alerts:
+          - exp_labels: { severity: critical, role: worker }
+            exp_annotations: { summary: "The outbox worker is not running" }
+      - eval_time: 20m
+        alertname: TelemetryMissing
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "The server or the worker sends no metrics, so the request and outbox alerts are blind" }
+
+  - name: disks, memory and restarts
+    interval: 1m
+    input_series:
+      - series: node_filesystem_avail_bytes{mountpoint="/host/metrics"}
+        values: "20x5 10x10 4x10"
+      - series: node_filesystem_size_bytes{mountpoint="/host/metrics"}
+        values: "100x25"
+      - series: container_memory_rss{name="full"}
+        values: "95x25"
+      - series: container_spec_memory_limit_bytes{name="full"}
+        values: "100x25"
+      - series: container_memory_rss{name="unlimited"}
+        values: "95x25"
+      - series: container_spec_memory_limit_bytes{name="unlimited"}
+        values: "0x25"
+      - series: container_start_time_seconds{name="crashing"}
+        values: "1 2 3 4x22"
+      - series: container_start_time_seconds{name="deployed"}
+        values: "1 2x24"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DiskAlmostFull
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, mountpoint: /host/metrics }
+            exp_annotations: { summary: "4% is left on the disk of /host/metrics" }
+      - eval_time: 24m
+        alertname: DiskFull
+        exp_alerts:
+          - exp_labels: { severity: critical, mountpoint: /host/metrics }
+            exp_annotations: { summary: "4% is left on the disk of /host/metrics" }
+      - eval_time: 12m
+        alertname: ContainerMemoryHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, name: full }
+            exp_annotations: { summary: "full uses 95% of its memory limit" }
+      - eval_time: 5m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels: { severity: critical, name: crashing }
+            exp_annotations: { summary: "crashing restarted 3 times in 15 minutes" }
+
+  - name: a certificate near its end
+    interval: 5m
+    input_series:
+      - series: probe_ssl_earliest_cert_expiry{probe="public"}
+        values: "1134000x40"
+      - series: probe_ssl_earliest_cert_expiry{probe="fresh"}
+        values: "7776000x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CertificateExpiring
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: CertificateExpiring
+        exp_alerts:
+          - exp_labels: { severity: warning, probe: public }
+            exp_annotations: { summary: "The TLS certificate expires in 13d 0h 0m 0s" }
+
+  - name: a DEMO without any backup, and one whose first backup failed
+    interval: 5m
+    input_series:
+      - series: vietstar_backup_expected
+        values: "1x640"
+      - series: vietstar_backup_last_failure_timestamp_seconds
+        values: "_x100 30300x540"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "No backup succeeded in the last 48 hours" }
+      - eval_time: 12h
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "The last backup failed" }
+
+  - name: a backup that succeeded after a failure, until it is 48 hours old
+    interval: 5m
+    input_series:
+      - series: vietstar_backup_expected
+        values: "1x640"
+      - series: vietstar_backup_last_failure_timestamp_seconds
+        values: "1800x640"
+      - series: vietstar_backup_last_success_timestamp_seconds
+        values: "3600x640"
+    alert_rule_test:
+      - { eval_time: 40h, alertname: BackupFailed, exp_alerts: [] }
+      - { eval_time: 40h, alertname: BackupMissing, exp_alerts: [] }
+      - eval_time: 52h
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "No backup succeeded in the last 48 hours" }
+
+  - name: a stack nobody backs up, and the monitoring itself
+    interval: 1m
+    input_series:
+      - series: up{job="monitoring",component="loki"}
+        values: "0x20"
+      - series: alertmanager_notifications_failed_total{integration="telegram"}
+        values: "0+1x20"
+    alert_rule_test:
+      - { eval_time: 20m, alertname: BackupMissing, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: MonitoringComponentDown
+        exp_alerts:
+          - exp_labels: { severity: warning, job: monitoring, component: loki }
+            exp_annotations: { summary: "loki of the monitoring stack does not answer" }
+      - eval_time: 20m
+        alertname: NotificationsFailing
+        exp_alerts:
+          - exp_labels: { severity: warning, integration: telegram }
+            exp_annotations: { summary: "Alerts could not be sent through telegram" }
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: { severity: none }
+            exp_annotations: { summary: "The alerting path works" }
+
+  - name: no collector
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CollectorDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: monitoring }
+            exp_annotations: { summary: "Alloy collects nothing: every other alert is blind" }

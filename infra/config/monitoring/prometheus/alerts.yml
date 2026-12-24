@@ -1,0 +1,159 @@
+# The alert rules. Each one names its section of docs/infrastructure/monitoring.md (what it means, what to do);
+# alerts.test.yml proves when it fires. critical: users are affected now or soon; warning: look at it today.
+groups:
+  - name: availability
+    rules:
+      - alert: EndpointDown
+        expr: probe_success == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.probe }} has not answered for 2 minutes"
+      # Alloy reports a stopped container by no longer reporting it.
+      - alert: WorkerDown
+        expr: absent(container_last_seen{role="worker"})
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "The outbox worker is not running"
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds[15m]) > 2
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.name }} restarted {{ $value }} times in 15 minutes"
+      - alert: CertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "The TLS certificate expires in {{ $value | humanizeDuration }}"
+
+  - name: requests
+    rules:
+      # Browsers call gRPC-Web, where a failure is HTTP 200 with a gRPC status: the 5xx of an RPC is its status.
+      - record: rpc:failures:rate5m
+        expr: sum(rate(vietstar_rpc_server_duration_seconds_count{rpc_grpc_status_code=~"Internal|Unknown|Unavailable|DataLoss|DeadlineExceeded"}[5m]))
+      - record: rpc:requests:rate5m
+        expr: sum(rate(vietstar_rpc_server_duration_seconds_count[5m]))
+      # At least one failure a minute, so one failed call on a quiet evening wakes nobody.
+      - alert: HighErrorRate
+        expr: rpc:failures:rate5m / rpc:requests:rate5m > 0.05 and rpc:failures:rate5m > 1 / 60
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the RPCs fail"
+      - alert: HighHttpErrorRate
+        expr: >-
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) > 1 / 60
+          and sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+          / sum(rate(http_server_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "The server answers {{ $value | humanize }} requests a second with 5xx"
+      # Image uploads take as long as the image is large.
+      - alert: HighLatency
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(vietstar_rpc_server_duration_seconds_bucket{rpc_method!~".*/UploadProductImage"}[10m]))) > 1
+          and rpc:requests:rate5m > 1 / 60
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The slowest 5% of the RPCs take over {{ $value | humanizeDuration }}"
+      - alert: BrowserErrors
+        expr: sum(increase(vietstar_client_errors_total[15m])) > 10
+        labels: { severity: warning }
+        annotations:
+          summary: "Browsers reported {{ $value | humanize }} unhandled errors in 15 minutes"
+
+  - name: outbox
+    rules:
+      - alert: OutboxStuck
+        expr: max(vietstar_outbox_oldest_age_seconds) > 300
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "The oldest outbox event has waited {{ $value | humanizeDuration }}"
+      - alert: OutboxDeadLetters
+        expr: max(vietstar_outbox_dead) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} outbox events were given up on"
+      - alert: TelemetryMissing
+        expr: absent(vietstar_outbox_waiting) or absent(vietstar_rpc_server_duration_seconds_count)
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "The server or the worker sends no metrics, so the request and outbox alerts are blind"
+
+  - name: resources
+    rules:
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.15
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} is left on the disk of {{ $labels.mountpoint }}"
+      - alert: DiskFull
+        expr: node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.05
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} is left on the disk of {{ $labels.mountpoint }}"
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of Docker's memory is available"
+      # Memory the kernel cannot take back: the working set also counts cached files and would cry wolf.
+      - alert: ContainerMemoryHigh
+        expr: container_memory_rss / (container_spec_memory_limit_bytes > 0) > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.name }} uses {{ $value | humanizePercentage }} of its memory limit"
+
+  - name: backups
+    rules:
+      - alert: BackupFailed
+        expr: vietstar_backup_last_failure_timestamp_seconds > (vietstar_backup_last_success_timestamp_seconds or vietstar_backup_last_failure_timestamp_seconds * 0)
+        labels: { severity: critical }
+        annotations:
+          summary: "The last backup failed"
+      # monitoring.ps1 publishes vietstar_backup_expected for the DEMO only: a candidate stack has nothing to back up.
+      - alert: BackupMissing
+        expr: vietstar_backup_expected == 1 unless on () (time() - vietstar_backup_last_success_timestamp_seconds < 48 * 3600)
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "No backup succeeded in the last 48 hours"
+
+  - name: monitoring
+    rules:
+      - alert: MonitoringComponentDown
+        expr: up{job="monitoring"} == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.component }} of the monitoring stack does not answer"
+      - alert: CollectorDown
+        expr: absent(up{job="monitoring"})
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Alloy collects nothing: every other alert is blind"
+      - alert: NotificationsFailing
+        expr: sum by (integration) (increase(alertmanager_notifications_failed_total[15m])) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Alerts could not be sent through {{ $labels.integration }}"
+      # Always firing. Alertmanager passes it to the outside heartbeat service, which alerts when it stops coming:
+      # the only alert that still works when this whole machine is off.
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: none }
+        annotations:
+          summary: "The alerting path works"

@@ -13,5 +13,6 @@
     "web": "ghcr.io/kietpham-vn/vietstar-one-web@sha256:<digest>",
     "keycloak": "ghcr.io/kietpham-vn/vietstar-one-keycloak@sha256:<digest>"
   },
-  "smtp": null
+  "smtp": null,
+  "otlp_endpoint": null
 }

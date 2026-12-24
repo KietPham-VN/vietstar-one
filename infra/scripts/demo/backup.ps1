@@ -21,12 +21,21 @@ function Invoke-Pg($State, [string] $Container, [string[]] $Arguments, [string] 
     Invoke-PgTool $Container $State.postgres.value.user $State.credentials.value.postgres_password $Database $Arguments[0] @($Arguments | Select-Object -Skip 1)
 }
 
+# Takes a backup and records how it ended where the monitoring stack reads it
+# (metrics/backup.prom in the instance's state directory). Returns its path.
+function Invoke-Backup([string] $Label = 'manual') {
+    Assert-Initialized
+    $metrics = Join-Path $privateDir 'metrics'
+    try { $backup = New-InstanceBackup $Label } catch { Save-BackupResult $metrics; throw }
+    Save-BackupResult $metrics -Succeeded
+    $backup
+}
+
 # Writes database.dump, keycloak.dump (once Keycloak's database exists),
 # garage-meta.tar, garage-data.tar and manifest.json into
 # a new owner-only directory, then seals it with age when a recipient exists.
 # Returns the path of the sealed file (or the plaintext directory).
-function Invoke-Backup([string] $Label = 'manual') {
-    Assert-Initialized
+function New-InstanceBackup([string] $Label) {
     $state = Get-State
     $containers = Get-InstanceContainers
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')

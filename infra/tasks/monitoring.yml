@@ -1,0 +1,57 @@
+version: "3"
+
+# Metrics, logs, traces and alerts (infra/terraform/environments/monitoring), a
+# stack of its own that watches the DEMO, or a candidate stack with
+# `-- -Watch vietstar-candidate`. See docs/infrastructure/monitoring.md.
+
+tasks:
+  plan:
+    desc: Show what monitoring:up would change
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 plan {{.CLI_ARGS}}
+
+  up:
+    desc: Create or converge the monitoring stack (it watches the DEMO; -- -Watch vietstar-candidate for the candidate)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 up {{.CLI_ARGS}}
+
+  status:
+    desc: List the monitoring containers and the firing alerts
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 status {{.CLI_ARGS}}
+
+  logs:
+    desc: "Show one part's recent log (task monitoring:logs -- -Service alloy)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 logs {{.CLI_ARGS}}
+
+  stop:
+    desc: Stop the monitoring stack (its data stays; the watched stack is not touched)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 stop {{.CLI_ARGS}}
+
+  start:
+    desc: Start the stopped monitoring stack
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 start {{.CLI_ARGS}}
+
+  configure:
+    desc: "Set one alert setting, read from standard input (-- -Name telegram-token | telegram-chat | smtp-url | email-to | email-from | heartbeat-url)"
+    interactive: true
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 configure {{.CLI_ARGS}}
+
+  password:
+    desc: Print Grafana's generated admin password
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 password {{.CLI_ARGS}}
+
+  test-alert:
+    desc: Send a harmless test alert through every configured channel
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 test-alert {{.CLI_ARGS}}
+
+  remove:
+    desc: Delete the monitoring stack with everything it collected (needs -- -Confirm)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/monitoring.ps1 remove {{.CLI_ARGS}}

@@ -178,6 +178,7 @@ module "backend" {
   media_sweep        = var.media_sweep
   server_memory      = var.server_memory
   worker_memory      = var.worker_memory
+  otlp_endpoint      = var.otlp_endpoint
 
   depends_on = [module.postgres, module.garage, module.keycloak]
 }
