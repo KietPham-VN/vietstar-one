@@ -1,103 +1,83 @@
 import { formatVnd } from '../../../core/operations/values'
-import type { AuditOptions } from '../../../shared/ui/audit-filters'
+import { auditOptions } from '../../../shared/ui/audit-filters'
 
 /** The actions Operations records (ADR 0015) by business area, and the resources they are about. */
-export const OPERATIONS_AUDIT: AuditOptions = {
-  groups: [
-    {
-      label: 'Chi nhánh và bàn',
-      actions: [
-        { action: 'operations.branch.created', label: 'Tạo chi nhánh' },
-        { action: 'operations.branch.updated', label: 'Sửa chi nhánh' },
-        { action: 'operations.branch.deactivated', label: 'Ngừng hoạt động chi nhánh' },
-        { action: 'operations.branch.reactivated', label: 'Kích hoạt lại chi nhánh' },
-        { action: 'operations.table.created', label: 'Tạo bàn' },
-        { action: 'operations.table.updated', label: 'Sửa bàn' },
-        { action: 'operations.table.status_changed', label: 'Đổi trạng thái bàn' },
-      ],
+export const OPERATIONS_AUDIT = auditOptions(
+  {
+    'Chi nhánh và bàn': {
+      'operations.branch.created': 'Tạo chi nhánh',
+      'operations.branch.updated': 'Sửa chi nhánh',
+      'operations.branch.deactivated': 'Ngừng hoạt động chi nhánh',
+      'operations.branch.reactivated': 'Kích hoạt lại chi nhánh',
+      'operations.table.created': 'Tạo bàn',
+      'operations.table.updated': 'Sửa bàn',
+      'operations.table.status_changed': 'Đổi trạng thái bàn',
     },
-    {
-      label: 'Thực đơn',
-      actions: [
-        { action: 'operations.menu_category.created', label: 'Tạo danh mục thực đơn' },
-        { action: 'operations.menu_category.updated', label: 'Sửa danh mục thực đơn' },
-        { action: 'operations.menu_category.status_changed', label: 'Đổi trạng thái danh mục thực đơn' },
-        { action: 'operations.menu_item.created', label: 'Tạo món' },
-        { action: 'operations.menu_item.updated', label: 'Sửa món' },
-        { action: 'operations.menu_item.status_changed', label: 'Đổi trạng thái món' },
-        { action: 'operations.menu_item.modifier_groups_set', label: 'Đặt nhóm tùy chọn của món' },
-        { action: 'operations.menu_variant.added', label: 'Thêm cỡ món' },
-        { action: 'operations.menu_variant.updated', label: 'Sửa cỡ món' },
-        { action: 'operations.modifier_group.created', label: 'Tạo nhóm tùy chọn' },
-        { action: 'operations.modifier_group.updated', label: 'Sửa nhóm tùy chọn' },
-        { action: 'operations.modifier_group.status_changed', label: 'Đổi trạng thái nhóm tùy chọn' },
-        { action: 'operations.modifier.added', label: 'Thêm tùy chọn' },
-        { action: 'operations.modifier.updated', label: 'Sửa tùy chọn' },
-      ],
+    'Thực đơn': {
+      'operations.menu_category.created': 'Tạo danh mục thực đơn',
+      'operations.menu_category.updated': 'Sửa danh mục thực đơn',
+      'operations.menu_category.status_changed': 'Đổi trạng thái danh mục thực đơn',
+      'operations.menu_item.created': 'Tạo món',
+      'operations.menu_item.updated': 'Sửa món',
+      'operations.menu_item.status_changed': 'Đổi trạng thái món',
+      'operations.menu_item.modifier_groups_set': 'Đặt nhóm tùy chọn của món',
+      'operations.menu_variant.added': 'Thêm cỡ món',
+      'operations.menu_variant.updated': 'Sửa cỡ món',
+      'operations.modifier_group.created': 'Tạo nhóm tùy chọn',
+      'operations.modifier_group.updated': 'Sửa nhóm tùy chọn',
+      'operations.modifier_group.status_changed': 'Đổi trạng thái nhóm tùy chọn',
+      'operations.modifier.added': 'Thêm tùy chọn',
+      'operations.modifier.updated': 'Sửa tùy chọn',
     },
-    {
-      label: 'Bán món tại chi nhánh',
-      actions: [
-        { action: 'operations.branch_menu.item_listed', label: 'Bán món tại chi nhánh' },
-        { action: 'operations.branch_menu.item_unlisted', label: 'Ngừng bán món tại chi nhánh' },
-        { action: 'operations.branch_menu.price_set', label: 'Đặt giá riêng của chi nhánh' },
-        { action: 'operations.branch_menu.item_sold_out_set', label: 'Đánh dấu món hết hàng' },
-        { action: 'operations.branch_menu.modifier_sold_out_set', label: 'Đánh dấu tùy chọn hết hàng' },
-      ],
+    'Bán món tại chi nhánh': {
+      'operations.branch_menu.item_listed': 'Bán món tại chi nhánh',
+      'operations.branch_menu.item_unlisted': 'Ngừng bán món tại chi nhánh',
+      'operations.branch_menu.price_set': 'Đặt giá riêng của chi nhánh',
+      'operations.branch_menu.item_sold_out_set': 'Đánh dấu món hết hàng',
+      'operations.branch_menu.modifier_sold_out_set': 'Đánh dấu tùy chọn hết hàng',
     },
-    {
-      label: 'Nguyên liệu và công thức',
-      actions: [
-        { action: 'operations.ingredient.created', label: 'Tạo nguyên liệu' },
-        { action: 'operations.ingredient.updated', label: 'Sửa nguyên liệu' },
-        { action: 'operations.ingredient.status_changed', label: 'Đổi trạng thái nguyên liệu' },
-        { action: 'operations.ingredient.pack_units_set', label: 'Đặt đơn vị nhập của nguyên liệu' },
-        { action: 'operations.recipe.published', label: 'Ban hành công thức' },
-        { action: 'operations.recipe.withdrawn', label: 'Thu hồi công thức riêng của chi nhánh' },
-      ],
+    'Nguyên liệu và công thức': {
+      'operations.ingredient.created': 'Tạo nguyên liệu',
+      'operations.ingredient.updated': 'Sửa nguyên liệu',
+      'operations.ingredient.status_changed': 'Đổi trạng thái nguyên liệu',
+      'operations.ingredient.pack_units_set': 'Đặt đơn vị nhập của nguyên liệu',
+      'operations.recipe.published': 'Ban hành công thức',
+      'operations.recipe.withdrawn': 'Thu hồi công thức riêng của chi nhánh',
     },
-    {
-      label: 'Kho',
-      actions: [{ action: 'operations.stock.received', label: 'Nhập kho' }],
+    Kho: {
+      'operations.stock.received': 'Nhập kho',
     },
-    {
-      label: 'Ca, đơn và thu tiền',
-      actions: [
-        { action: 'operations.shift.opened', label: 'Mở ca' },
-        { action: 'operations.order.created', label: 'Tạo đơn' },
-        { action: 'operations.order_line.added', label: 'Thêm món vào đơn' },
-        { action: 'operations.order_line.preparation_started', label: 'Bắt đầu pha chế' },
-        { action: 'operations.order_line.prepared', label: 'Pha chế xong' },
-        { action: 'operations.order_line.served', label: 'Giao món' },
-        { action: 'operations.payment.cash_collected', label: 'Thu tiền mặt' },
-      ],
+    'Ca, đơn và thu tiền': {
+      'operations.shift.opened': 'Mở ca',
+      'operations.order.created': 'Tạo đơn',
+      'operations.order_line.added': 'Thêm món vào đơn',
+      'operations.order_line.preparation_started': 'Bắt đầu pha chế',
+      'operations.order_line.prepared': 'Pha chế xong',
+      'operations.order_line.served': 'Giao món',
+      'operations.payment.cash_collected': 'Thu tiền mặt',
     },
-  ],
-  types: [
-    { type: 'operations.branch', label: 'Chi nhánh' },
-    { type: 'operations.table', label: 'Bàn' },
-    { type: 'operations.menu_category', label: 'Danh mục thực đơn' },
-    { type: 'operations.menu_item', label: 'Món' },
-    { type: 'operations.menu_variant', label: 'Cỡ món' },
-    { type: 'operations.modifier_group', label: 'Nhóm tùy chọn' },
-    { type: 'operations.modifier', label: 'Tùy chọn' },
-    { type: 'operations.ingredient', label: 'Nguyên liệu' },
-    { type: 'operations.recipe', label: 'Công thức' },
-    { type: 'operations.stock_movement', label: 'Biến động kho' },
-    { type: 'operations.shift', label: 'Ca' },
-    { type: 'operations.order', label: 'Đơn' },
-    { type: 'operations.order_line', label: 'Món trong đơn' },
-    { type: 'operations.payment', label: 'Khoản thu' },
-  ],
-}
-
-const ACTION_LABELS = new Map(
-  OPERATIONS_AUDIT.groups.flatMap((group) => group.actions.map((entry) => [entry.action, entry.label] as const)),
+  },
+  {
+    'operations.branch': 'Chi nhánh',
+    'operations.table': 'Bàn',
+    'operations.menu_category': 'Danh mục thực đơn',
+    'operations.menu_item': 'Món',
+    'operations.menu_variant': 'Cỡ món',
+    'operations.modifier_group': 'Nhóm tùy chọn',
+    'operations.modifier': 'Tùy chọn',
+    'operations.ingredient': 'Nguyên liệu',
+    'operations.recipe': 'Công thức',
+    'operations.stock_movement': 'Biến động kho',
+    'operations.shift': 'Ca',
+    'operations.order': 'Đơn',
+    'operations.order_line': 'Món trong đơn',
+    'operations.payment': 'Khoản thu',
+  },
 )
 
 /** An action's words; one this screen does not know yet is "khác", never its recorded code. */
 export function actionLabel(action: string): string {
-  return ACTION_LABELS.get(action) ?? 'Hành động khác'
+  return OPERATIONS_AUDIT.actionLabels.get(action) ?? 'Hành động khác'
 }
 
 type Kind = 'vnd' | 'id' | 'flag' | 'word'

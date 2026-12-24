@@ -11,7 +11,7 @@ import { DayRange, dayRangeProblem } from './day-range'
 import { ListStatus } from './list-status'
 import { type SortColumn, sortOf } from './sort'
 
-export interface AuditActionGroup {
+interface AuditActionGroup {
   readonly label: string
   readonly actions: readonly { readonly action: string; readonly label: string }[]
 }
@@ -20,6 +20,25 @@ export interface AuditActionGroup {
 export interface AuditOptions {
   readonly groups: readonly AuditActionGroup[]
   readonly types: readonly { readonly type: string; readonly label: string }[]
+  /** The words of every action and resource type, by code. */
+  readonly actionLabels: ReadonlyMap<string, string>
+  readonly typeLabels: ReadonlyMap<string, string>
+}
+
+/** The options of an audit screen, in the order given: actions by group and resource types, each code with its words. */
+export function auditOptions(
+  groups: Readonly<Record<string, Readonly<Record<string, string>>>>,
+  types: Readonly<Record<string, string>>,
+): AuditOptions {
+  return {
+    groups: Object.entries(groups).map(([label, actions]) => ({
+      label,
+      actions: Object.entries(actions).map(([action, words]) => ({ action, label: words })),
+    })),
+    types: Object.entries(types).map(([type, label]) => ({ type, label })),
+    actionLabels: new Map(Object.values(groups).flatMap((actions) => Object.entries(actions))),
+    typeLabels: new Map(Object.entries(types)),
+  }
 }
 
 /** Who acted; a screen maps the word to its service's enum. */
