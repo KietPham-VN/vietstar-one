@@ -12,10 +12,10 @@ import { injectUrlState } from '../../../core/routing/url-state'
 import { CurrentUser } from '../../../core/session/current-user'
 import { injectQuery } from '../../../core/query/query'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
-import { QueryState } from '../../../shared/ui/query-state'
+import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { type PlaceholderColumn, TablePlaceholder } from '../../../shared/ui/table-placeholder'
-import { BranchChoicePanel, combineQueries, injectBranches } from '../shared/operations-data'
+import { BranchChoicePanel, injectBranches } from '../shared/operations-data'
 import { StockMovements } from './stock-movements'
 
 /** The columns of the balances, with a cell's line in each. */

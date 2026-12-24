@@ -2,7 +2,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, inject
 import { LucideRefreshCw } from '@lucide/angular'
 
 /** A shorter wait is not mentioned; `vs-loading-frame` in styles/app.css shows the placeholder bars after the same time. */
-const ANNOUNCED_AFTER_MS = 300
+export const ANNOUNCED_AFTER_MS = 300
 /** After this the wait is no longer an ordinary one: the frame says so and offers to ask again. */
 const LONG_WAIT_MS = 8_000
 

@@ -6,7 +6,7 @@ import { errorMessage } from '../../core/errors'
 import { P } from '../../core/identity/permissions'
 import { orderNumber } from '../../core/operations/status'
 import { businessDate, formatBusinessDate, formatVnd } from '../../core/operations/values'
-import { injectCursorPages } from '../../core/query/query'
+import { injectCursorPages } from '../../core/query/cursor-pages'
 import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
@@ -248,7 +248,7 @@ export class OrderHistoryPage {
     effect(() => {
       // A further page that fails leaves the first page's query untouched, so both are read. Asking for it again
       // clears its error at once: nothing is reported until that request ends, so the banner stays meanwhile.
-      if (this.pages.busy()) return
+      if (this.pages.busy() || this.pages.isFetching()) return
       const error = this.pages.error() ?? this.pages.nextError()
       const answered = this.pages.page() !== undefined
       if (error !== undefined || answered) {

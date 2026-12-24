@@ -51,7 +51,7 @@ const EMPTY: LeadValues = { name: '', phone: '', note: '', consent: false, websi
   imports: [FormField, FormFieldFrame],
   host: { class: 'block' },
   template: `
-    @let wording = consent.data()?.consent;
+    @let wording = consent.isOutdated() ? undefined : consent.data()?.consent;
     @if (consent.isPending()) {
       <div class="space-y-3" aria-busy="true">
         <span class="sr-only">Đang tải biểu mẫu…</span>

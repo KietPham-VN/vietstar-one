@@ -1,16 +1,4 @@
-import { DOCUMENT } from '@angular/common'
-import {
-  afterNextRender,
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  type ElementRef,
-  inject,
-  Injectable,
-  input,
-  output,
-  viewChild,
-} from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core'
 import { LucideArrowDown, LucideArrowUp, LucideArrowUpDown } from '@lucide/angular'
 
 /** A column a list can be ordered by: its key in the address and the request, and its name. */
@@ -42,12 +30,6 @@ export function nextSort(key: string, sort: string, fallback = ''): string {
   return step.get(sort) ?? key
 }
 
-/** The header pressed last: the table is rendered anew with the ordered rows, and the focus returns to it there. */
-@Injectable({ providedIn: 'root' })
-class PressedHeader {
-  at: string | undefined
-}
-
 /** A table header that orders the list by its column; the whole list is ordered, not the rows on the page. */
 @Component({
   // An attribute, so the cell stays a `<th>` of the table.
@@ -58,7 +40,6 @@ class PressedHeader {
   host: { '[attr.aria-sort]': 'state()' },
   template: `
     <button
-      #button
       type="button"
       class="-mx-1 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-xs px-1 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
       (click)="press()"
@@ -92,25 +73,8 @@ export class SortHeader {
     if (sortKey(this.sort()) !== this.vsSort()) return 'none'
     return this.sort().startsWith('-') ? 'descending' : 'ascending'
   })
-  private readonly document = inject(DOCUMENT)
-  private readonly pressed = inject(PressedHeader)
-  private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button')
-
-  constructor() {
-    afterNextRender(() => {
-      if (this.pressed.at !== this.place()) return
-      this.pressed.at = undefined
-      // Not when the user has moved on to another control while the list was loading.
-      if (this.document.activeElement === this.document.body) this.button().nativeElement.focus()
-    })
-  }
 
   protected press(): void {
-    this.pressed.at = this.place()
     this.sortChange.emit(nextSort(this.vsSort(), this.sort(), this.fallback()))
-  }
-
-  private place(): string {
-    return `${this.document.location.pathname} ${this.vsSort()}`
   }
 }

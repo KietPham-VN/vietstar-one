@@ -9,7 +9,8 @@ import { ContactedFilter, type Lead, LeadErasureReason, LeadService, ZaloStatus 
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { map } from 'rxjs'
-import { injectCursorPages, injectMutation } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/cursor-pages'
+import { injectMutation } from '../../../core/query/query'
 import { definedOnly, optionalEnum } from '../../../core/routing/search-params'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
@@ -100,8 +101,8 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
         (cleared)="apply({ zalo: '', contacted: '' })"
       />
     </div>
-    <p role="status" class="sr-only">{{ progress() }}</p>
-    @for (failure of failures(); track failure.lead.id) {
+    <p role="status" class="sr-only">{{ readable() ? progress() : '' }}</p>
+    @for (failure of readable() ? failures() : []; track failure.lead.id) {
       <div class="mb-3 space-y-1">
         <p class="text-label-lg text-foreground">Chưa lưu được thông tin của {{ failure.lead.name }}</p>
         <vs-error-alert [error]="failure.error" [overrides]="overrides" />
@@ -173,7 +174,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
     </vs-query-state>
     <ng-template #placeholder><vs-leads-loading [narrow]="narrow()" /></ng-template>
     <vs-confirm-dialog
-      [open]="erasing.isOpen()"
+      [open]="erasing.isOpen() && readable()"
       title="Xóa thông tin khách?"
       description="Tên, số điện thoại và nhu cầu sẽ bị xóa vĩnh viễn. Nhật ký chỉ ghi lại lý do, không ghi thông tin của khách."
       confirmLabel="Xóa"
@@ -223,6 +224,8 @@ export class LeadsPage {
   protected readonly busy = signal<ReadonlySet<string>>(new Set())
   /** The last change of each lead that failed, until the next attempt on it, or the next change once it left the list. */
   protected readonly failures = signal<readonly { lead: Lead; error: unknown }[]>([])
+  /** The list is there: refused or signed out, no message or dialog names a customer either. */
+  protected readonly readable = computed(() => this.pages.page() !== undefined)
   /** The latest news of a save, announced. */
   protected readonly progress = signal('')
   /** The field used last, which gets the focus back once its save ends. */
@@ -293,7 +296,7 @@ export class LeadsPage {
       setTimeout(() => {
         if (this.lastField === field && document.activeElement === document.body && field instanceof HTMLElement) field.focus()
       })
-      void this.pages.refresh()
+      this.pages.refetch()
     }
   }
 
@@ -322,7 +325,7 @@ export class LeadsPage {
       await this.erase.mutate({ id: lead.id, expectedVersion: lead.version, reason: this.reason() })
     } catch {
       // The dialog says why; the next try sends the version the list then shows.
-      void this.pages.refresh()
+      this.pages.refetch()
       return
     } finally {
       this.finish(lead)
@@ -331,6 +334,6 @@ export class LeadsPage {
     this.erasing.close()
     this.erase.reset()
     this.notify.success('Đã xóa thông tin khách.')
-    void this.pages.refresh()
+    this.pages.refetch()
   }
 }
