@@ -21,6 +21,9 @@ function Get-OtherSlot([string] $Slot) { if ($Slot -eq 'blue') { 'green' } else 
 function Get-SlotState { if (Test-Path -LiteralPath $slotStateFile) { Read-Json $slotStateFile } }
 function Save-SlotState($State) { Write-PrivateJson $slotStateFile $State }
 
+# When the standby's retention ends, in UTC. Read back from the file it is a date already: as text it would lose its zone.
+function Get-RetentionEnd($Entry) { if ($Entry.retainUntil) { ([DateTime] $Entry.retainUntil).ToUniversalTime() } }
+
 function New-SlotEntry([string] $Release, $Images, [string] $Role) {
     [ordered] @{ release = $Release; images = [ordered] @{ backend = $Images.backend; web = $Images.web; keycloak = $Images.keycloak }
         role = $Role; since = [DateTime]::UtcNow.ToString('o'); retainUntil = $null }
@@ -371,7 +374,7 @@ function Invoke-SlotCleanup {
     try {
         $standby = Get-OtherSlot $state.active
         if ($state.slots.Contains($standby)) {
-            $until = [DateTime]::Parse($state.slots[$standby].retainUntil ?? [DateTime]::UtcNow.ToString('o')).ToUniversalTime()
+            $until = (Get-RetentionEnd $state.slots[$standby]) ?? [DateTime]::UtcNow
             if ($until -gt [DateTime]::UtcNow -and -not $Force) {
                 Write-Host "Slot $standby ($($state.slots[$standby].release)) is kept for rollback until $($until.ToString('o')); pass -Force to remove it now."
             } else {
@@ -391,7 +394,7 @@ function Show-SlotState {
     Write-Host "  Preview    : http://127.0.0.1:$(Get-PreviewPort) (loopback; the slot being validated, or the standby)"
     foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
         $entry = $state.slots[$slot]
-        Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $($entry.retainUntil))" }))
+        Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $((Get-RetentionEnd $entry).ToString('s'))Z)" }))
     }
     Write-Host "  Keycloak   : $($state.keycloak)"
 }
