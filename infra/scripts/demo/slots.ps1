@@ -178,6 +178,19 @@ function Get-StateSlots($State, [string] $Except) {
     $slots
 }
 
+# The idle slot's plan, checked and not applied: a release whose configuration
+# also changes a shared container is refused before the backup and the migrations.
+function Assert-SlotPlan($State, [string] $Slot, [string] $Release, $Images) {
+    $slots = Get-StateSlots $State $Slot
+    $slots[$Slot] = New-SlotEntry $Release $Images 'candidate'
+    Invoke-Plan -Slots $slots -Allowed (Get-SlotAddresses $Slot)
+}
+
+# The IDs of a slot's containers, running or not.
+function Get-SlotContainers([string] $Slot) {
+    @(Invoke-Docker container ls --all --quiet --no-trunc --filter "name=^$prefix-(server|web)-$Slot`$" | Sort-Object) -join ','
+}
+
 function Remove-Slot($State, [string] $Slot) {
     if (-not $State.slots.Contains($Slot)) { return }
     Invoke-Plan -Apply -Slots (Get-StateSlots $State $Slot) -Allowed (Get-SlotAddresses $Slot)
@@ -216,6 +229,12 @@ function Assert-SlotsReady {
     if (-not $state) {
         throw "Instance '$Instance' predates blue-green slots. Convert it once with task demo:up -- -ConfirmSlotConversion (Garage and Caddy are recreated: a short interruption; owner decision for the real demo)."
     }
+    # A deploy that was killed before its apply leaves a slot without containers, which backups would look for.
+    foreach ($slot in @($state.slots.Keys | Where-Object { $state.slots[$_].role -eq 'candidate' -and -not (Get-SlotContainers $_) })) {
+        Write-Host "Slot $slot ($($state.slots[$slot].release)) was recorded but never started: forgetting it."
+        $state.slots.Remove($slot)
+        Save-SlotState $state
+    }
     $state
 }
 
@@ -240,6 +259,9 @@ function Invoke-Deploy {
         if ($plan.pendingContract.Count -and -not $ConfirmContract) {
             throw "$Image contracts the schema ($($plan.pendingContract -join ', ')): the live release may stop working and rollback past it is refused. Ship the contraction after a release that no longer needs what it removes, then repeat with -ConfirmContract."
         }
+        $target = Get-OtherSlot $state.active
+        Add-ReportStep $report 'plan' 'running' "Checking that the release changes only slot $target ..."
+        Assert-SlotPlan $state $target $Image $images
         Add-ReportStep $report 'backup' 'running' 'Taking a pre-deploy backup ...'
         $report.backup = Invoke-Backup -Label 'pre-deploy'
         if ($plan.pending.Count) {
@@ -261,15 +283,25 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
     if ($State.slots.Contains($target)) { Write-Host "Slot $target ($($State.slots[$target].release)) is replaced; rollback will return to $($State.slots[$previous].release)." }
     Add-ReportStep $Report 'start' 'running' "Starting $Release in slot $target ..."
     # Recorded before the apply, so a failure removes whatever the apply created.
+    $before = $State.slots[$target]
+    $containers = Get-SlotContainers $target
+    $applied = $false
     $State.slots[$target] = New-SlotEntry $Release $Images 'candidate'
     Save-SlotState $State
     try {
         Invoke-Plan -Apply -Slots $State.slots -Allowed (Get-SlotAddresses $target)
+        $applied = $true
         Wait-Healthy @("$prefix-server-$target", "$prefix-web-$target") 300
         Add-ReportStep $Report 'validate' 'running' "Validating slot $target through the preview origin ..."
         Set-EdgeRouting $previous $target
         Invoke-Smoke -Port (Get-PreviewPort) -Slot $target -Fault (Get-DeployFault 'pre-switch')
     } catch {
+        if (-not $applied -and (Get-SlotContainers $target) -ceq $containers) {
+            # Refused, or failed before it touched the slot: nothing to remove, and a standby is still there.
+            if ($before) { $State.slots[$target] = $before } else { $State.slots.Remove($target) }
+            Save-SlotState $State
+            throw "Slot $target was not changed; slot $previous keeps serving. $_"
+        }
         Add-ReportStep $Report 'validate' 'failed' "$_"
         Save-SlotLogs $Report $target
         Set-EdgeRouting $previous $previous

@@ -9,6 +9,7 @@
 #                      every 250 ms with GetCurrentUser: it must never lapse
 #
 # Scenarios, each checked against the slot state, history and reports:
+#   0. a deploy that would also change the edge: refused before the backup, no slot left behind
 #   1. a deploy whose validation fails before the switch: the live slot never changes
 #   2. a deploy that fails while live: rolled back automatically
 #   3. a successful deploy: the new release is live, the previous one standby
@@ -134,6 +135,23 @@ try {
             throw "The session probe could not sign in: $($session.errors.Result.Trim())"
         }
         Start-Sleep -Seconds 1
+    }
+
+    Test-Case 'a release that changes shared containers is refused before the backup and leaves no slot behind' {
+        # Another setting of the edge's Caddyfile, as a release with a changed Caddyfile would bring.
+        $settingsFile = Join-Path $stateDir 'settings.tfvars.json'
+        $original = [IO.File]::ReadAllText($settingsFile)
+        $settings = $original | ConvertFrom-Json -AsHashtable
+        $settings['noindex'] = -not $settings['noindex']
+        try {
+            [IO.File]::WriteAllText($settingsFile, ($settings | ConvertTo-Json -Depth 10))
+            if ((Invoke-Demo 'deploy' @('-Image', $To, '-ObserveSeconds', $ObserveSeconds)) -eq 0) { throw 'the deploy succeeded' }
+        } finally { [IO.File]::WriteAllText($settingsFile, $original) }
+        $report = Get-LastReport
+        if ($report.error -notmatch 'also changes module\.caddy\.docker_container\.this') { throw "failed for another reason: $($report.error)" }
+        Assert-Equal (@($report.steps.step) -join ',') 'schema,plan' 'steps'
+        Assert-Slots $first $From @($first)
+        if ((Invoke-Demo 'backup') -ne 0) { throw 'a backup after the refusal failed' }
     }
 
     Test-Case 'a release that fails validation never receives traffic' {

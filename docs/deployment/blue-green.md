@@ -111,18 +111,21 @@ each recorded in the [report](#reports-history-and-notifications):
    (see [Migrations](#migrations-expand-and-contract)). A release older than
    the database, or one without `migrate-plan`, is refused. A pending
    contraction is refused unless `-ConfirmContract`.
-2. **Backup** (sealed with age when a recipient exists), as before.
-3. **Migrate** while the live slot keeps serving. Expansions do not break it.
-4. **Start** the release in the idle slot (Terraform changes only that slot's
+2. **Infrastructure plan.** Terraform plans the idle slot without applying it. A
+   release that also changes a shared container is refused here, before the
+   backup and the migrations (see [Changes to shared containers](#changes-to-shared-containers)).
+3. **Backup** (sealed with age when a recipient exists).
+4. **Migrate** while the live slot keeps serving. Expansions do not break it.
+5. **Start** the release in the idle slot (Terraform changes only that slot's
    containers and images: the plan is checked) and wait until both are healthy.
-5. **Validate** through the preview origin with the full smoke test: health
+6. **Validate** through the preview origin with the full smoke test: health
    and readiness (database), the storefront page, gRPC-Web, Keycloak's realm
    endpoints and sign-in redirect, security headers, exposure, secrets. If
    anything fails, the idle slot is removed; **traffic never reached it**.
-6. **Switch** the live file. The previous slot becomes the **standby**.
-7. **Shared services**: the worker moves to the new release (Keycloak only with
+7. **Switch** the live file. The previous slot becomes the **standby**.
+8. **Shared services**: the worker moves to the new release (Keycloak only with
    `-UpdateKeycloak`); a resource snapshot of both slots is recorded.
-8. **Observe** the live origin every 2 s for `observe_seconds` (default 120 s
+9. **Observe** the live origin every 2 s for `observe_seconds` (default 120 s
    on the real demo, 30 s on verification instances, `-ObserveSeconds` per
    run): readiness, the storefront, a gRPC-Web catalog call and both slot
    containers' health. Three failures in a row, or a failed final smoke test,
@@ -255,9 +258,10 @@ budget is an owner decision.
 A deploy step may change only its own slot, the worker and the release images.
 A release whose Terraform configuration also changes a shared container (Caddy,
 Keycloak, PostgreSQL, Garage) or the other slot stops at "This step may change
-only its own slot", after its migrations ran and before any container changed.
-The previous release keeps serving. Such a release goes out with one full
-apply, which needs the owner's approval because it replaces the live slot in
+only its own slot", before the backup and the migrations. Nothing changed: the
+previous release keeps serving, no slot is recorded for the refused one, and a
+standby stays ready. The same check runs again when the slot is applied. Such
+a release goes out with one full apply, which needs the owner's approval because it replaces the live slot in
 place and removes the standby, so there is no slot to roll back to until the
 next deploy:
 
@@ -271,9 +275,12 @@ incomplete preview all the same. It leaves out the slot's own server and rendere
 can list Keycloak, which `demo:up` keeps. The configuration (Caddyfile, limits, healthchecks) comes from the checked-out
 commit, not from the image.
 
-Pass the new release: the previous one refuses a database that already has the
-new release's migrations. This happened on 2026-12-22 (edge budget and
-`start_interval` of the healthchecks).
+`demo:up` takes no backup of its own: run `task demo:backup` first.
+
+A deploy that is killed after it recorded its slot and before it started it
+leaves a slot without containers in `slots.json`, and `demo:backup` fails with
+"No such container". The next deploy, rollback or `task demo:cleanup` forgets
+that slot.
 
 Docker cannot change the healthcheck of an existing container, and the provider
 plans that change as an update that does nothing. The script therefore plans a
@@ -303,8 +310,8 @@ Deploy, rollback and cleanup refuse to run on an unconverted instance.
 |---|---|
 | `task test:blue-green` (in `task test:proxy`) | the edge alone, with stand-in slots: switching back and forth under continuous traffic fails no request; a request in flight finishes on its slot; the preview origin and the back-channel follow the files; unknown slots fail closed; Caddy never restarts |
 | `task test:proxy:fallback` (in `task test:proxy`) | the page of an upstream that is down, with upstreams that fail on request: who gets it, status, headers, time limits, recovery, and that Terraform and the tests render the same Caddyfile |
-| `task test:scripts` (`slots.tests.ps1`) | the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
-| `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |
+| `task test:scripts` (`slots.tests.ps1`) | a release that changes shared containers refused before any backup, and no slot left behind; the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
+| `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy refused because it changes the edge, one failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |
 | CI `blue-green` job | the rehearsal with this commit's images (`scripts/ci/blue-green.sh`) |
 
 Faults for rehearsals: `VIETSTAR_DEMO_DEPLOY_FAULT=pre-switch` or

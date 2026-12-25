@@ -238,7 +238,7 @@ function Assert-PlanSafety($Plan, [string[]] $Allowed = @()) {
     if (-not $changes.Count) { Write-Host "Plan summary: no changes. Instance '$Instance' matches the configuration."; return }
     $outside = @($changes | Where-Object { $address = $_.address; $Allowed.Count -and -not ($Allowed | Where-Object { $address -match $_ }) })
     if ($outside.Count) {
-        throw "This step may change only its own slot, but the plan also changes $(($outside | ForEach-Object { $_.address }) -join ', '). Nothing was applied; see task demo:plan."
+        throw "This step may change only its own slot, but the plan also changes $(($outside | ForEach-Object { $_.address }) -join ', '). Nothing was applied; shared containers change with one full apply (docs/deployment/blue-green.md, 'Changes to shared containers')."
     }
     Write-Host 'Plan summary:'
     $existing = @{

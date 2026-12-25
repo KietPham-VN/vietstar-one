@@ -1,6 +1,7 @@
 #Requires -Version 7.4
 # Tests the blue-green decisions of infra/scripts/demo/slots.ps1 that need no
-# running instance (docs/deployment/blue-green.md): the schema guards (a deploy
+# running instance (docs/deployment/blue-green.md): a release that changes shared
+# containers is refused before the backup and leaves no slot behind; the schema guards (a deploy
 # refuses an unconfirmed contraction before any backup or migration; a rollback
 # is refused when the database has a contraction, or a migration the live
 # release does not classify, that the target release does not know), the
@@ -52,7 +53,19 @@ function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switc
 $script:calls = [Collections.Generic.List[string]]::new()
 function Invoke-Backup { $script:calls.Add('backup'); 'backup.tar.age' }
 function Test-Admin { $script:calls.Add('migrate'); $true }
+$realPublishSlot = ${function:Publish-Slot}
 function Publish-Slot { $script:calls.Add('publish') }
+# The plan: recorded with the slots it was given, then refused, or applied by -OnApply.
+$script:refuse = $false
+$script:onApply = {}
+$script:containers = @{}
+function Invoke-Plan([switch] $Apply, $Slots, [string[]] $Allowed) {
+    $script:calls.Add($(if ($Apply) { 'apply' } else { 'plan' }))
+    $script:planned = $Slots
+    if ($script:refuse) { throw 'This step may change only its own slot, but the plan also changes module.caddy.docker_container.this.' }
+    if ($Apply) { & $script:onApply }
+}
+function Invoke-Docker { if ("$args" -match "name=\^$prefix-\(server\|web\)-(blue|green)\$") { $script:containers[$Matches[1]] } else { throw "unexpected docker $args" } }
 
 function Test-Case([string] $Name, [scriptblock] $Body) {
     $script:calls.Clear()
@@ -81,8 +94,60 @@ function Set-MigrateStatus([string] $Reference, [string[]] $Pending, [string[]] 
 
 try {
     $null = New-Item -ItemType Directory -Path $scratch
-    Save-SlotState (New-SlotState 'blue' 'vietstar-one:local-live' (Get-Image 'vietstar-one:local-live') 'kc')
+    function Reset-SlotState { Save-SlotState (New-SlotState 'blue' 'vietstar-one:local-live' (Get-Image 'vietstar-one:local-live') 'kc') }
+    Reset-SlotState
     Write-Host 'Blue-green slot logic'
+
+    Test-Case 'a deploy that changes shared containers is refused before any backup or migration' {
+        Set-MigratePlan 'vietstar-one:local-new-backend' @('B_Add') @() @{ A_Base = 'contract'; B_Add = 'expand' }
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        $script:refuse = $true
+        try { Assert-Throws { Invoke-Deploy } 'may change only its own slot' } finally { $script:refuse = $false }
+        Assert-Equal ($script:calls -join ',') 'plan' 'steps run'
+        Assert-Equal "$(($script:planned.Keys | Sort-Object) -join ',') $($script:planned['green'].release)" 'blue,green vietstar-one:local-new' 'planned slots'
+        Assert-Equal (Get-Content -LiteralPath $slotStateFile -Raw) $before 'slot state'
+    }
+
+    Test-Case 'a slot whose apply was refused is forgotten, and a standby in it stays the standby' {
+        $script:refuse = $true
+        try {
+            $state = Get-SlotState
+            Assert-Throws { & $realPublishSlot (New-DeployReport 'deploy' 'new' $state) $state 'new' (Get-Image 'new') 'kc' } 'Slot green was not changed.*may change only its own slot'
+            Assert-Equal ((Get-SlotState).slots.Keys -join ',') 'blue' 'slots'
+
+            $state.slots['green'] = New-SlotEntry 'old' (Get-Image 'old') 'standby'
+            Save-SlotState $state
+            $script:containers['green'] = 'c1', 'c2'
+            Assert-Throws { & $realPublishSlot (New-DeployReport 'deploy' 'new' $state) $state 'new' (Get-Image 'new') 'kc' } 'Slot green was not changed'
+            Assert-Equal "$((Get-SlotState).slots['green'].release) $((Get-SlotState).slots['green'].role)" 'old standby' 'the standby'
+            Assert-Equal ($script:calls -join ',') 'apply,apply' 'steps run'
+        } finally { $script:refuse = $false; $script:containers = @{}; Reset-SlotState }
+    }
+
+    Test-Case 'a slot whose apply failed half way is removed through Terraform' {
+        function Set-EdgeRouting { $script:calls.Add('routing') }
+        function Save-SlotLogs { $script:calls.Add('logs') }
+        $script:onApply = { if (-not $script:containers['green']) { $script:containers['green'] = 'c1'; throw 'the renderer did not start' } }
+        try {
+            $state = Get-SlotState
+            Assert-Throws { & $realPublishSlot (New-DeployReport 'deploy' 'new' $state) $state 'new' (Get-Image 'new') 'kc' } 'failed before the switch.*did not start'
+            Assert-Equal ($script:calls -join ',') 'apply,logs,routing,apply' 'steps run'
+            Assert-Equal ((Get-SlotState).slots.Keys -join ',') 'blue' 'slots'
+        } finally { $script:onApply = {}; $script:containers = @{}; Reset-SlotState }
+    }
+
+    Test-Case 'a slot that an interrupted deploy recorded but never started is dropped by the next action' {
+        $state = Get-SlotState
+        $state.slots['green'] = New-SlotEntry 'new' (Get-Image 'new') 'candidate'
+        try {
+            Save-SlotState $state
+            $script:containers['green'] = 'c1'
+            Assert-Equal ((Assert-SlotsReady).slots.Keys -join ',') 'blue,green' 'slots while a container exists'
+            $script:containers = @{}
+            Assert-Equal ((Assert-SlotsReady).slots.Keys -join ',') 'blue' 'slots returned'
+            Assert-Equal ((Get-SlotState).slots.Keys -join ',') 'blue' 'slots saved'
+        } finally { $script:containers = @{}; Reset-SlotState }
+    }
 
     Test-Case 'a deploy refuses a pending contraction before any backup or migration' {
         Set-MigratePlan 'vietstar-one:local-new-backend' @('B_Drop') @('B_Drop') @{ A_Base = 'contract'; B_Drop = 'contract' }
@@ -95,11 +160,11 @@ try {
     Test-Case 'a deploy runs a confirmed contraction, and expansions without confirmation' {
         $script:ConfirmContract = $true
         try { Invoke-Deploy } finally { $script:ConfirmContract = $false }
-        Assert-Equal ($script:calls -join ',') 'backup,migrate,publish' 'steps run'
+        Assert-Equal ($script:calls -join ',') 'plan,backup,migrate,publish' 'steps run'
         $script:calls.Clear()
         Set-MigratePlan 'vietstar-one:local-new-backend' @('B_Add') @() @{ A_Base = 'contract'; B_Add = 'expand' }
         Invoke-Deploy
-        Assert-Equal ($script:calls -join ',') 'backup,migrate,publish' 'steps run'
+        Assert-Equal ($script:calls -join ',') 'plan,backup,migrate,publish' 'steps run'
     }
 
     Test-Case 'a deploy refuses a release older than the database and one without migrate-plan' {
