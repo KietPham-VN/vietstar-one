@@ -115,6 +115,10 @@ checkout, and an older release refuses a database with newer migrations.
 
 ## Proposed separate issue: check shared infrastructure before migrating
 
+Done on 2026-12-25, except the `demo:plan` preview and a backup in `demo:up`: `demo:deploy` plans the idle slot before the
+backup, and a refused deploy leaves no slot behind ([Changes to shared containers](../deployment/blue-green.md#changes-to-shared-containers)).
+The text below is the proposal as written.
+
 > **[TASK][Infrastructure] Refuse a deploy that changes shared containers before the backup and the migrations**
 >
 > `demo:deploy` runs the schema check, the backup and the migrations, and only then plans Terraform for the idle slot

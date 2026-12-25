@@ -226,7 +226,8 @@ task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<new commit>
 
 The deploy refuses mutable tags (`latest`), releases that do not recognise
 the database's migrations and, without `-ConfirmContract`, releases whose
-migrations contract the schema. Before it migrates, it takes a sealed backup.
+migrations contract the schema. A release that also changes a shared container
+is refused before anything changes. Before it migrates, it takes a sealed backup.
 Migrations are forward-only. The new release starts in the idle slot, is
 validated on the loopback preview origin, then receives the traffic without an
 interruption; a failure before or after the switch leaves or returns the
