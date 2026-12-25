@@ -15,8 +15,15 @@
 }
 
 {
-	# Requests that fail at an upstream are logged here, not in the access log.
 	log default {
+		exclude http.log.error
+		import log_format
+	}
+	# Why a request failed at an upstream; the access log has only its status.
+	# Caddy lowers these entries to DEBUG on a site with an error route.
+	log failures {
+		include http.log.error
+		level DEBUG
 		import log_format
 	}
 	# No admin API: a slot switch never reloads the configuration (see the
@@ -59,6 +66,56 @@
 	header_up -Tailscale-*
 }
 
+# On every answer of a site. Caddy drops the headers set so far when a request
+# fails, so the error route sends them again.
+(site_headers) {
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Strict-Transport-Security "max-age=31536000"
+%{ if noindex ~}
+		X-Robots-Tag "noindex, nofollow"
+%{ endif ~}
+	}
+}
+
+# An upstream that gave no answer (502, 503, 504): a person who opens a page
+# gets unavailable.html with that status; everyone else the empty body and the
+# status alone. An answer an upstream did give, whatever its status, never comes
+# here, and one that breaks off after its headers were sent cannot be replaced.
+(fallback) {
+	handle_errors 502 503 504 {
+		import site_headers
+		# A page opened in a browser: GET or HEAD; HTML with the full quality, which
+		# every browser gives it, and nothing before it with the same, or HTML alone
+		# unless refused with q=0 (a pattern cannot compare lower qualities, so those
+		# get no page); where the browser says what the request is for, a document.
+		# Not the API, media, sitemaps and
+		# Keycloak's files, and not an address that ends like a file: the renderer
+		# never answers those with a page either (apps/web/src/server.ts).
+		@page {
+			method GET HEAD
+			header_regexp Accept "(?i)^(?:[^,]*;\s*q=0[^,]*,)*\s*text/html\s*(?:;\s*q=1(?:\.0*)?\s*)?(?:,|$)|^\s*text/html\s*;\s*q=0\.\d*[1-9]\d*\s*$"
+			expression `{header.Sec-Fetch-Dest} in ["", "document"]`
+			not header Content-Type application/grpc*
+			not path /api /api/* /media/* /auth/resources/* /robots.txt /sitemap.xml /sitemaps/*
+			not path_regexp \.[A-Za-z0-9]+$
+		}
+		handle @page {
+			header {
+				Content-Type "text/html; charset=utf-8"
+				Cache-Control no-store
+				Retry-After 30
+				X-Frame-Options DENY
+				Referrer-Policy no-referrer
+				Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			}
+			respond <<FALLBACK_PAGE
+${unavailable_page}FALLBACK_PAGE {err.status_code}
+		}
+	}
+}
+
 # One origin, three upstreams:
 #   gRPC-Web, /api, /media, robots and sitemaps -> backend HTTP/1.1 listener
 #   /auth/realms, /auth/resources               -> Keycloak (public endpoints only)
@@ -85,14 +142,7 @@
 	}
 	@site host ${hosts}
 	handle @site {
-		header {
-			-Server
-			X-Content-Type-Options nosniff
-			Strict-Transport-Security "max-age=31536000"
-%{ if noindex ~}
-			X-Robots-Tag "noindex, nofollow"
-%{ endif ~}
-		}
+		import site_headers
 		route {
 			# The edge's own probe, every 5 s: not an access-log entry.
 			log_skip /healthz
@@ -171,12 +221,19 @@
 				to {slot_web}
 				import slot_retry
 				import forwarding
+				# A page takes milliseconds: a renderer that is silent this long hangs,
+				# and the request ends with 504. Only here: uploads, streams and
+				# Keycloak's mail may take long for good reasons.
+				transport http {
+					response_header_timeout 30s
+				}
 			}
 		}
 	}
 	handle {
 		respond 421
 	}
+	import fallback
 }
 %{ endfor ~}
 

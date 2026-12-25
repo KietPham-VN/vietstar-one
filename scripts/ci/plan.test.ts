@@ -47,6 +47,7 @@ describe('classification', () => {
     ['infra/terraform/modules/postgres/main.tf', 'candidate'],
     ['infra/terraform/environments/candidate/main.tf', 'candidate'],
     ['infra/config/caddy/Caddyfile.candidate.tftpl', 'candidate'],
+    ['infra/config/caddy/unavailable.html', 'candidate'],
     ['infra/scripts/demo.ps1', 'demo-deployment'],
     ['infra/scripts/demo/slots.ps1', 'demo-deployment'],
     ['infra/terraform/environments/demo/main.tf', 'demo-deployment'],

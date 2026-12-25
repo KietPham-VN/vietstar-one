@@ -262,6 +262,7 @@ export const RULES: Rule[] = [
       'infra/terraform/environments/candidate/**',
       'infra/terraform/modules/**',
       'infra/config/caddy/Caddyfile.candidate*',
+      'infra/config/caddy/unavailable.html',
     ],
     jobs: ['architecture', 'infrastructure', 'windows-scripts', ...IMAGES, 'blue-green', 'sonar'],
     why: 'the browser suite runs on the candidate stack these scripts, modules and edge configuration provision; the DEMO deploys with the same modules and edge',

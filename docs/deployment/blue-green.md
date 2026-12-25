@@ -73,6 +73,30 @@ alias is now `app`; the edge holds the alias `server` and forwards only
 `/api/auth/backchannel-logout` from its internal `:8000` listener to the live
 slot, so the realm needs no change.
 
+## When an upstream is down
+
+A deploy never makes an upstream unreachable, but a crash or a stopped container can. The edge then answers itself:
+502 when it gets no connection or the connection breaks, 504 when the renderer accepts a request and sends nothing for
+30 s. A person who opens a page gets `infra/config/caddy/unavailable.html` with that status, on the live and the
+preview origin; every other client gets the status and an empty body.
+
+- **Who gets the page.** `GET` or `HEAD`, `Accept` that gives `text/html` the full quality, with nothing equal
+  before it (every browser's does), or names it alone without `q=0`, and `Sec-Fetch-Dest: document` when the browser sends that header. Never `/api`, `/media`,
+  robots, sitemaps, Keycloak's resources, gRPC content types, or an address that ends like a file.
+- **What it needs.** Only Caddy: the page is part of the Caddyfile. It is sent with `Cache-Control: no-store` and
+  `Retry-After: 30`, names no address or service, and holds no script. When Caddy, Docker or the machine is down,
+  there is no page.
+- **What cannot be replaced.** An answer the application gave, its own 5xx included, passes through. An answer that
+  breaks off after its headers left is cut off, because a status cannot be taken back; if it breaks right after the
+  headers, before Caddy passed them on, the browser sees a closed connection. Buffering whole answers would change that
+  and is not worth the memory and the delay.
+- **How long it takes.** `lb_try_duration` is how long a *failed* attempt is tried again, not a time limit: 5 s for the
+  application, 30 s for Keycloak. The only time limit is the renderer's 30 s for response headers. A `POST` that
+  reached an upstream is never sent again. The API, gRPC-Web and Keycloak have no limit: one that accepts a request and
+  stays silent keeps the visitor waiting.
+- **What operators see.** The probes `edge`, `website`, `server` and `keycloak` stay separate, since the status is kept
+  ([monitoring](../infrastructure/monitoring.md#endpointdown)). Why a request failed is in Caddy's log.
+
 ## Deploy
 
 ```powershell
@@ -238,9 +262,14 @@ place and removes the standby, so there is no slot to roll back to until the
 next deploy:
 
 ```powershell
-task demo:plan
+task demo:plan -- -Image <repo>:sha-<commit>
 task demo:up -- -Image <repo>:sha-<commit>
 ```
+
+Give both the release you intend to run: without `-Image` the plan is about the release that runs now. The plan is an
+incomplete preview all the same. It leaves out the slot's own server and renderer and the removal of the standby, and it
+can list Keycloak, which `demo:up` keeps. The configuration (Caddyfile, limits, healthchecks) comes from the checked-out
+commit, not from the image.
 
 Pass the new release: the previous one refuses a database that already has the
 new release's migrations. This happened on 2026-12-22 (edge budget and
@@ -273,6 +302,7 @@ Deploy, rollback and cleanup refuse to run on an unconverted instance.
 | Check | What it covers |
 |---|---|
 | `task test:blue-green` (in `task test:proxy`) | the edge alone, with stand-in slots: switching back and forth under continuous traffic fails no request; a request in flight finishes on its slot; the preview origin and the back-channel follow the files; unknown slots fail closed; Caddy never restarts |
+| `task test:proxy:fallback` (in `task test:proxy`) | the page of an upstream that is down, with upstreams that fail on request: who gets it, status, headers, time limits, recovery, and that Terraform and the tests render the same Caddyfile |
 | `task test:scripts` (`slots.tests.ps1`) | the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
 | `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |
 | CI `blue-green` job | the rehearsal with this commit's images (`scripts/ci/blue-green.sh`) |

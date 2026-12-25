@@ -364,7 +364,8 @@ Tailscale identity headers are never forwarded and never used to sign
 anyone in. DEMO renders `infra/config/caddy/Caddyfile.candidate.tftpl`
 (`environments/demo/main.tf`). `task test:proxy` renders that template and tests
 the client-address trust and header stripping above; `task test:proxy:candidate`
-tests its routes and private Keycloak paths. The server side is
+tests its routes and private Keycloak paths, and `task test:proxy:fallback` the
+page a browser gets when an upstream is down. The server side is
 `Forwarded_addresses_are_read_only_from_trusted_proxies` in
 `tests/Vietstar.Hosts.Tests` (the Rust test it replaces is in history at
 `213da57`).

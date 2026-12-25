@@ -52,6 +52,9 @@ Terraform and `infra/scripts/demo.ps1`; there is no orchestrator.
   on their slot; sessions continue (shared PostgreSQL store and key ring). The
   rehearsal (`blue-green-rehearsal.ps1`, CI job `blue-green`) checks this on
   every change to the deploy path.
+- An upstream that is down for another reason answers with a Vietnamese page from
+  the edge, with the 502 or 504 kept, to people who open a page and to nobody
+  else (issue #59, [runbook](../deployment/blue-green.md#when-an-upstream-is-down)).
 - While two slots run, the instance needs up to 1280 MiB more memory in limits.
   The retention period and `task demo:cleanup` bound how long.
 - Breaking schema changes take two releases. The migrations test fails on an
