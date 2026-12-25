@@ -493,6 +493,6 @@ This is one machine: nothing here is highly available. What notices which failur
 | DNS, the tunnel, the public certificate | the `public` probe, the `uptime` workflow |
 
 - Alerts about one failed call are left out on purpose; the error log has every one.
-- The probes ask for `/` only. A fallback on some pages alone shows in Caddy's log, not in an alert; no metric counts fallback pages.
+- The `website` probe asks for `/` only. A fallback on other pages alone shows in Caddy's log, not in an alert; no metric counts fallback pages.
 - A backup is counted when `demo.ps1` made it, deployments included. Copies elsewhere are not checked.
 - On Docker Desktop, processor and memory are those of its virtual machine, not of Windows.

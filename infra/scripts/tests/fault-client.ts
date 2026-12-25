@@ -6,8 +6,6 @@ const target = process.env.TARGET!
 const requests: Record<string, { path: string; method?: string; headers?: Record<string, string>; port?: number; timeout?: number }> =
   await Bun.file(process.env.REQUESTS!).json()
 
-// For the test that has to act while a request is under way.
-console.error('sending')
 const answers = await Promise.all(
   Object.entries(requests).map(async ([name, { path, method = 'GET', headers = {}, port = 8080, timeout = 45_000 }]) => {
     const started = performance.now()

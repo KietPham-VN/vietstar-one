@@ -80,8 +80,8 @@ A deploy never makes an upstream unreachable, but a crash or a stopped container
 30 s. A person who opens a page gets `infra/config/caddy/unavailable.html` with that status, on the live and the
 preview origin; every other client gets the status and an empty body.
 
-- **Who gets the page.** `GET` or `HEAD`, `Accept` that starts with `text/html` (every browser's does) and does not
-  refuse it with `q=0`, and `Sec-Fetch-Dest: document` when the browser sends that header. Never `/api`, `/media`,
+- **Who gets the page.** `GET` or `HEAD`, `Accept` that gives `text/html` the full quality, with nothing equal
+  before it (every browser's does), or names it alone without `q=0`, and `Sec-Fetch-Dest: document` when the browser sends that header. Never `/api`, `/media`,
   robots, sitemaps, Keycloak's resources, gRPC content types, or an address that ends like a file.
 - **What it needs.** Only Caddy: the page is part of the Caddyfile. It is sent with `Cache-Control: no-store` and
   `Retry-After: 30`, names no address or service, and holds no script. When Caddy, Docker or the machine is down,

@@ -18,7 +18,7 @@ measured. The first version of this plan was reviewed; the findings F01 to F08 b
 | | Finding | Result | Evidence and change |
 |---|---|---|---|
 | F01 | HTML response headers | Partly confirmed | The first plan did not name `Content-Type` and lacked `Referrer-Policy`. Caddy drops all of the site's headers on an error and sends `Server: Caddy`; both routes now share one snippet. The test compares each header's exact value, so a duplicate fails |
-| F02 | `Accept` contains `text/html` | Confirmed | It also matched `application/json, text/html;q=0`. HTML must now be the first choice and not refused; `Sec-Fetch-Dest`, when sent, must be `document`; addresses that end like a file are out |
+| F02 | `Accept` contains `text/html` | Confirmed | It also matched `application/json, text/html;q=0`. HTML must now have the full quality with nothing equal before it, or stand alone and not be refused; `Sec-Fetch-Dest`, when sent, must be `document`; addresses that end like a file are out |
 | F03 | Timeout and retry | Confirmed | The first plan called `lb_try_duration` a wait for Keycloak. It only repeats failed attempts. Keycloak that accepts and stays silent was still silent after 35 s. No limit was added for it, see [Limits](#limits) |
 | F04 | Deployment safety | Confirmed | A refused deploy was reproduced: schema check, backup, migration step, then the refusal. The first plan also ran `demo:plan` without the release. See [Rolling out](#rolling-out-to-demo-owner) |
 | F05 | Partial answers | Confirmed | Documented and tested; no buffering added |
@@ -51,7 +51,8 @@ fallback, "empty" the status with no body. Times are from one run on 2026-12-25.
 | Keycloak stopped, real one, browser signs in | 502 page | 502 page | 31 s |
 | API, gRPC-Web or Keycloak accepts, sends nothing | no answer (as before) | no answer | over 35 s |
 | `/healthz`; native gRPC; Keycloak admin console | 200; 415; 404 | 200; 415; 404 | at once |
-| Upstream comes back during the retry | 200 | 200, renderer and Keycloak | when it is back |
+| Keycloak comes back during the retry | 200 | 200 | when it is back |
+| Renderer drops the first attempt only, `GET` | 200, two attempts | 200, two attempts | at once |
 | Next requests after a fallback, 30 at once | 200 | 200, Caddy not restarted | at once |
 
 ## Other checks

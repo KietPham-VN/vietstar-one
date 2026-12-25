@@ -4,7 +4,7 @@
 # other client gets, how long each failure takes, and recovery without restarting Caddy. The upstreams are stand-ins
 # that fail on request (fault-service.ts). The live origin uses slot blue; the preview origin uses slot green, whose
 # renderer does not exist. Also checks that Terraform and the tests' own renderer produce the same Caddyfile, and what
-# Caddy makes of it. Prints the measured matrix. Takes about a minute and a half, since one case waits out the
+# Caddy makes of it. Prints the measured matrix. Takes about a minute, since one case waits out the
 # renderer's 30 s. Needs Docker and Terraform. Run: task test:proxy:fallback
 [CmdletBinding()]
 param()
@@ -140,6 +140,7 @@ try {
         'renderer never answers' = @{ path = '/hang'; headers = $navigation }
         'renderer never answers, script' = @{ path = '/fetch/hang'; headers = @{ Accept = '*/*' } }
         'renderer drops the request' = @{ path = '/dropped'; headers = $navigation }
+        'renderer drops the first attempt' = @{ path = '/dropped-once'; headers = $navigation }
         'renderer drops a POST' = @{ path = '/post/dropped'; method = 'POST'; headers = $navigation }
         'renderer disconnects after its headers' = @{ path = '/no-body'; headers = $navigation }
         'renderer disconnects in the page' = @{ path = '/partial'; headers = $navigation }
@@ -171,6 +172,8 @@ try {
     }
     Test-Case 'a dropped GET is tried again, a dropped POST is not' {
         Assert-Answer $faults 'renderer drops the request' 502 'fallback' 4500 8000
+        Assert-Answer $faults 'renderer drops the first attempt' 200 'upstream'
+        Assert-Equal ([regex]::Matches((Get-ServiceLog 'web'), 'GET /dropped-once').Count) 2 'attempts sent to the renderer'
         Assert-Answer $faults 'renderer drops a POST' 502 'empty'
         Assert-Equal ([regex]::Matches((Get-ServiceLog 'web'), 'POST /post/dropped').Count) 1 'POSTs sent to the renderer'
         Assert-Answer $faults 'Keycloak drops a sign-in' 502 'empty'
@@ -180,7 +183,9 @@ try {
         # Caddy had not sent the headers on yet, so the browser sees a closed connection instead of a status.
         Assert-Answer $faults 'renderer disconnects after its headers' 0 'closed'
         Assert-Answer $faults 'renderer disconnects in the page' 200 'cut off'
-        Assert-Equal $faults['renderer disconnects in the page'].body '<p>half a page' 'body'
+        # How much of it arrives depends on timing; it is never anything but the renderer's own text.
+        $body = $faults['renderer disconnects in the page'].body
+        Assert-Equal ('half a page ' * 8000).StartsWith($body, [StringComparison]::Ordinal) $true 'only the renderer''s text in the body'
     }
     Test-Case 'an answer of the application passes through, whatever its status' {
         foreach ($status in 502, 503, 504) { Assert-Answer $faults "application's own $status" $status 'upstream' }
@@ -204,6 +209,7 @@ try {
         'browser without Fetch Metadata' = @{ path = '/'; headers = $browser }
         'Accept: text/html' = @{ path = '/'; headers = @{ Accept = 'text/html' } }
         'Accept: Text/HTML;q=0.5' = @{ path = '/'; headers = @{ Accept = 'Text/HTML;q=0.5' } }
+        'HTML after a lower quality' = @{ path = '/'; headers = @{ Accept = 'application/json;q=0.1, text/html;q=1.0' } }
         'HEAD' = @{ path = '/'; method = 'HEAD'; headers = $navigation }
     }
     $empty = @{
@@ -212,6 +218,8 @@ try {
         'text/html refused with q=0' = @{ path = '/'; headers = @{ Accept = 'application/json, text/html;q=0' } }
         'text/html;q=0.0 first' = @{ path = '/'; headers = @{ Accept = 'text/html;q=0.0, */*' } }
         'JSON preferred to HTML' = @{ path = '/'; headers = @{ Accept = 'application/json, text/html;q=0.5' } }
+        'JSON preferred, HTML first' = @{ path = '/'; headers = @{ Accept = 'text/html;q=0.1,application/json' } }
+        'JSON first, same quality' = @{ path = '/'; headers = @{ Accept = 'application/json, text/html' } }
         'fetch() that accepts HTML' = @{ path = '/'; headers = $browser + @{ 'Sec-Fetch-Dest' = 'empty'; 'Sec-Fetch-Mode' = 'cors' } }
         'frame' = @{ path = '/'; headers = $browser + @{ 'Sec-Fetch-Dest' = 'iframe'; 'Sec-Fetch-Mode' = 'navigate' } }
         'lazy chunk' = @{ path = '/chunk-BT_7bJSX.js'; headers = $any + @{ 'Sec-Fetch-Dest' = 'script' } }
@@ -274,14 +282,7 @@ try {
     }
 
     # --- Recovery ----------------------------------------------------------------------
-    Send-Requests 'retried' @{ 'renderer back during the retry' = @{ path = '/products'; headers = $navigation } }
-    $deadline = [DateTime]::UtcNow.AddSeconds(20)
-    while (-not (Get-ServiceLog 'retried').Contains('sending')) {
-        if ([DateTime]::UtcNow -gt $deadline) { throw 'The retried request was not sent.' }
-        Start-Sleep -Milliseconds 50
-    }
     Set-Listening 'web', 'server', 'keycloak' $true
-    $retried = Receive-Answers 'retried'
     $signin = Receive-Answers 'signin'
     $after = @{ 'page after recovery' = @{ path = '/products'; headers = $navigation }; 'readiness after recovery' = @{ path = '/api/readyz' }; 'sign-in after recovery' = @{ path = $login; headers = $navigation } }
     foreach ($i in 1..30) { $after["visitor $i"] = @{ path = "/products/$i"; headers = $navigation } }
@@ -289,7 +290,7 @@ try {
     $recovered = Receive-Answers 'recovered'
 
     Test-Case 'a request that is being retried succeeds when the upstream comes back' {
-        Assert-Answer $retried 'renderer back during the retry' 200 'upstream' 50 6000
+        # The stand-in answers at once, so the seconds before it are attempts that were refused.
         Assert-Answer $signin 'Keycloak back during the retry' 200 'upstream' 4000 29000
     }
     Test-Case 'the next request after a fallback reaches the application, without restarting Caddy' {
