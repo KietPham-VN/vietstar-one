@@ -65,7 +65,7 @@ function Invoke-Plan([switch] $Apply, $Slots, [string[]] $Allowed) {
     if ($script:refuse) { throw 'This step may change only its own slot, but the plan also changes module.caddy.docker_container.this.' }
     if ($Apply) { & $script:onApply }
 }
-function Invoke-Docker { if ("$args" -match "name=\^$prefix-\(server\|web\)-(blue|green)\$") { $script:containers[$Matches[1]] } else { throw "unexpected docker $args" } }
+function Invoke-Docker { if ("$args" -match "\{\{\.ID\}\} \{\{\.State\}\}.*name=\^$prefix-\(server\|web\)-(blue|green)\$") { $script:containers[$Matches[1]] } else { throw "unexpected docker $args" } }
 
 function Test-Case([string] $Name, [scriptblock] $Body) {
     $script:calls.Clear()
@@ -117,7 +117,7 @@ try {
 
             $state.slots['green'] = New-SlotEntry 'old' (Get-Image 'old') 'standby'
             Save-SlotState $state
-            $script:containers['green'] = 'c1', 'c2'
+            $script:containers['green'] = 'c1 running', 'c2 running'
             Assert-Throws { & $realPublishSlot (New-DeployReport 'deploy' 'new' $state) $state 'new' (Get-Image 'new') 'kc' } 'Slot green was not changed'
             Assert-Equal "$((Get-SlotState).slots['green'].release) $((Get-SlotState).slots['green'].role)" 'old standby' 'the standby'
             Assert-Equal ($script:calls -join ',') 'apply,apply' 'steps run'
@@ -127,10 +127,24 @@ try {
     Test-Case 'a slot whose apply failed half way is removed through Terraform' {
         function Set-EdgeRouting { $script:calls.Add('routing') }
         function Save-SlotLogs { $script:calls.Add('logs') }
-        $script:onApply = { if (-not $script:containers['green']) { $script:containers['green'] = 'c1'; throw 'the renderer did not start' } }
+        $script:onApply = { if (-not $script:containers['green']) { $script:containers['green'] = 'c1 running'; throw 'the renderer did not start' } }
         try {
             $state = Get-SlotState
             Assert-Throws { & $realPublishSlot (New-DeployReport 'deploy' 'new' $state) $state 'new' (Get-Image 'new') 'kc' } 'failed before the switch.*did not start'
+            Assert-Equal ($script:calls -join ',') 'apply,logs,routing,apply' 'steps run'
+            Assert-Equal ((Get-SlotState).slots.Keys -join ',') 'blue' 'slots'
+        } finally { $script:onApply = {}; $script:containers = @{}; Reset-SlotState }
+    }
+
+    Test-Case 'a standby that a failed apply stopped is removed, not kept for a rollback' {
+        function Set-EdgeRouting { $script:calls.Add('routing') }
+        function Save-SlotLogs { $script:calls.Add('logs') }
+        $script:containers['green'] = 'c1 running', 'c2 running'
+        $script:onApply = { if ($script:containers['green'][0] -eq 'c1 running') { $script:containers['green'] = 'c1 exited', 'c2 running'; throw 'could not remove c1' } }
+        try {
+            $state = Get-SlotState
+            $state.slots['green'] = New-SlotEntry 'old' (Get-Image 'old') 'standby'
+            Assert-Throws { & $realPublishSlot (New-DeployReport 'deploy' 'new' $state) $state 'new' (Get-Image 'new') 'kc' } 'failed before the switch.*could not remove c1'
             Assert-Equal ($script:calls -join ',') 'apply,logs,routing,apply' 'steps run'
             Assert-Equal ((Get-SlotState).slots.Keys -join ',') 'blue' 'slots'
         } finally { $script:onApply = {}; $script:containers = @{}; Reset-SlotState }
@@ -141,7 +155,7 @@ try {
         $state.slots['green'] = New-SlotEntry 'new' (Get-Image 'new') 'candidate'
         try {
             Save-SlotState $state
-            $script:containers['green'] = 'c1'
+            $script:containers['green'] = 'c1 running'
             Assert-Equal ((Assert-SlotsReady).slots.Keys -join ',') 'blue,green' 'slots while a container exists'
             $script:containers = @{}
             Assert-Equal ((Assert-SlotsReady).slots.Keys -join ',') 'blue' 'slots returned'

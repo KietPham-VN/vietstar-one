@@ -186,9 +186,9 @@ function Assert-SlotPlan($State, [string] $Slot, [string] $Release, $Images) {
     Invoke-Plan -Slots $slots -Allowed (Get-SlotAddresses $Slot)
 }
 
-# The IDs of a slot's containers, running or not.
+# The IDs and states of a slot's containers, running or not.
 function Get-SlotContainers([string] $Slot) {
-    @(Invoke-Docker container ls --all --quiet --no-trunc --filter "name=^$prefix-(server|web)-$Slot`$" | Sort-Object) -join ','
+    @(Invoke-Docker container ls --all --no-trunc --format '{{.ID}} {{.State}}' --filter "name=^$prefix-(server|web)-$Slot`$" | Sort-Object) -join ','
 }
 
 function Remove-Slot($State, [string] $Slot) {

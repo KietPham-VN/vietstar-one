@@ -141,6 +141,7 @@ try {
         # Another setting of the edge's Caddyfile, as a release with a changed Caddyfile would bring.
         $settingsFile = Join-Path $stateDir 'settings.tfvars.json'
         $original = [IO.File]::ReadAllText($settingsFile)
+        $slotsBefore = [IO.File]::ReadAllText((Join-Path $stateDir 'slots.json'))
         $settings = $original | ConvertFrom-Json -AsHashtable
         $settings['noindex'] = -not $settings['noindex']
         try {
@@ -150,7 +151,8 @@ try {
         $report = Get-LastReport
         if ($report.error -notmatch 'also changes module\.caddy\.docker_container\.this') { throw "failed for another reason: $($report.error)" }
         Assert-Equal (@($report.steps.step) -join ',') 'schema,plan' 'steps'
-        Assert-Slots $first $From @($first)
+        # An existing instance (-Keep) may have a standby; the refusal keeps it too.
+        Assert-Equal ([IO.File]::ReadAllText((Join-Path $stateDir 'slots.json'))) $slotsBefore 'slot state'
         if ((Invoke-Demo 'backup') -ne 0) { throw 'a backup after the refusal failed' }
     }
 
