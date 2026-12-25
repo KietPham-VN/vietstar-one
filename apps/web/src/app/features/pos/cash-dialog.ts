@@ -5,12 +5,14 @@ import {
   computed,
   DOCUMENT,
   effect,
+  ElementRef,
   inject,
   Injector,
   input,
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Code } from '@connectrpc/connect'
@@ -21,6 +23,7 @@ import { formatVnd } from '../../core/operations/values'
 import { injectMutation } from '../../core/query/query'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { Dialog } from '../../shared/ui/dialog'
+import { keepFocusOf, OutdatedNotice } from '../../shared/ui/states'
 import { digitsValue, expectedChange, MAX_DIGITS, pressKey, quickAmounts } from './cash'
 import { NumberPad } from './number-pad'
 import { PosSession } from './pos-session'
@@ -33,7 +36,7 @@ import { PosSession } from './pos-session'
 @Component({
   selector: 'vs-cash-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Dialog, ErrorAlert, NumberPad],
+  imports: [FormsModule, Dialog, ErrorAlert, NumberPad, OutdatedNotice],
   template: `
     <vs-dialog
       #dialog
@@ -69,8 +72,11 @@ import { PosSession } from './pos-session'
           }
           <div class="flex items-baseline justify-between">
             <span class="text-label-lg">Cần thu</span>
-            <span class="text-headline-lg tabular-nums" data-testid="amount-due">{{ vnd(total()) }}</span>
+            <span class="text-headline-lg tabular-nums" data-testid="amount-due">{{ outdated() ? '—' : vnd(total()) }}</span>
           </div>
+          @if (outdated()) {
+            <vs-outdated-notice #notice [text]="outdatedText()" (retry)="retry.emit()" />
+          }
           <div class="space-y-2">
             <label for="cash-received" class="block text-label-lg">Khách đưa (VND)</label>
             <input
@@ -85,7 +91,9 @@ import { PosSession } from './pos-session'
             />
           </div>
           <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Số tiền nhanh">
-            <button type="button" class="vs-button vs-button-secondary" (click)="digits.set(total().toString())">Đủ tiền</button>
+            <button type="button" class="vs-button vs-button-secondary" [disabled]="outdated()" (click)="digits.set(total().toString())">
+              Đủ tiền
+            </button>
             @for (amount of quick(); track amount) {
               <button type="button" class="vs-button vs-button-secondary tabular-nums" (click)="digits.set(amount.toString())">
                 {{ vnd(amount) }}
@@ -115,7 +123,7 @@ import { PosSession } from './pos-session'
             type="submit"
             form="cash-form"
             class="vs-button vs-button-primary"
-            [disabled]="change() === null || collect.isPending()"
+            [disabled]="!allowed() || collect.isPending()"
             [attr.aria-busy]="collect.isPending()"
           >
             @if (collect.isPending()) {
@@ -136,6 +144,9 @@ export class CashDialog {
   private readonly idempotency = this.session.key('cash')
   readonly order = input.required<Order>()
   readonly open = input.required<boolean>()
+  /** The order could not be read again: no amount to collect, and no payment but the one still without an answer. */
+  readonly outdated = input(false)
+  readonly retry = output()
   /** The server confirmed the payment (the order is paid). */
   readonly collected = output<Payment>()
   /** The dialog closed; `paid` says whether it closed after a payment. */
@@ -155,18 +166,34 @@ export class CashDialog {
   protected readonly recovering = computed(() => this.order().paymentStatus === PaymentStatus.PAID)
   protected readonly received = computed(() => digitsValue(this.digits()))
   protected readonly display = computed(() => (this.received() === null ? '' : formatVnd(this.received())))
-  protected readonly change = computed(() => expectedChange(this.total(), this.received()))
-  protected readonly quick = computed(() => quickAmounts(this.total()))
+  protected readonly change = computed(() => (this.outdated() ? null : expectedChange(this.total(), this.received())))
+  protected readonly quick = computed(() => (this.outdated() ? [] : quickAmounts(this.total())))
+  /** The payment of this order whose answer was lost. */
+  private readonly unanswered = computed(() => {
+    const pending = this.session.pendingCash()
+    return pending?.orderId === this.order().id ? pending : undefined
+  })
+  /** Another amount would be a new payment (it gets its own key), so an outdated order takes the unanswered one only. */
+  protected readonly allowed = computed(() =>
+    this.outdated() ? this.digits() === this.unanswered()?.receivedVnd.toString() : this.change() !== null,
+  )
+  protected readonly outdatedText = computed(() => {
+    const pending = this.unanswered()
+    return pending
+      ? `Chưa đọc lại được đơn này. Chỉ xác nhận lại được lần thu ${formatVnd(pending.receivedVnd)} chưa có phản hồi.`
+      : 'Chưa đọc lại được đơn này. Tải lại đơn trước khi thu tiền.'
+  })
+  private readonly notice = viewChild<unknown, ElementRef<HTMLElement>>('notice', { read: ElementRef })
 
   constructor() {
+    keepFocusOf(this.notice, this.outdated, () => this.document.getElementById('cash-received'))
     effect(() => {
       if (!this.open()) return
       untracked(() => {
         // While this order's last payment has no answer (its key is kept by the POS session, through reopenings and a
         // replaced screen), the amount comes back, and with it the same key: confirming again returns the payment the
         // server may already have taken instead of being refused as a second one.
-        const pending = this.session.pendingCash()
-        this.digits.set(pending?.orderId === this.order().id ? pending.receivedVnd.toString() : '')
+        this.digits.set(this.unanswered()?.receivedVnd.toString() ?? '')
         this.paid.set(undefined)
         this.collect.reset()
       })
@@ -184,7 +211,7 @@ export class CashDialog {
 
   protected async confirm(): Promise<void> {
     const received = this.received()
-    if (this.change() === null || received === null || this.collect.isPending()) return
+    if (!this.allowed() || received === null || this.collect.isPending()) return
     const input = this.attempt(received)
     try {
       const response = await this.idempotency.run(fingerprintOf(input), (idempotencyKey) =>

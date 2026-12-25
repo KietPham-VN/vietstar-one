@@ -117,6 +117,12 @@
   --size-site-bar: 56px;
   --size-sidebar: 240px;
   --size-sidebar-collapsed: 64px;
+  --size-section: 16px;
+  --size-panel: 16px;
+  --size-bar: 12px;
+  --size-fields: 16px;
+  --size-actions: 8px;
+  --size-dialog: 20px;
   --size-content-max: 1440px;
   --size-site-max: 1152px;
   --size-reading-control: 48px;

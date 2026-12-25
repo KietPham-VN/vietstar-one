@@ -60,6 +60,11 @@ tasks:
     cmds:
       - bun run --filter @vietstar/web dev
 
+  dev:gallery:
+    desc: Start the reference gallery of screen patterns on http://localhost:4300 (docs/design/screen-patterns.md; real components, synthetic data, no backend)
+    cmds:
+      - bun run --filter @vietstar/web gallery
+
   dev:server:
     desc: "Start the .NET server (src/Vietstar.Server) on DATABASE_URL or the local database with Garage; serves the public RPCs. Staff sign-in needs Keycloak: use the candidate stack (task candidate:*) or set VIETSTAR_OIDC_*"
     cmds:
@@ -167,7 +172,7 @@ tasks:
       - test -z "$(git status --porcelain -- packages/api-client/src/gen)"
 
   verify:web:
-    desc: Frontend format, lint and type checks, unit tests, production SSR build with the bundle budget, and the SSR smoke test
+    desc: Frontend format, lint and type checks, unit tests, production SSR build with the bundle budget, the SSR smoke test and the layout checks of the reference gallery
     cmds:
       - bun install --frozen-lockfile --ignore-scripts
       - task: lint:web
@@ -176,6 +181,7 @@ tasks:
       - bun run --filter @vietstar/web check:bundle
       - bun run --filter @vietstar/web precompress
       - bun run --filter @vietstar/web smoke:ssr
+      - task: test:visual
 
   verify:theme:
     desc: Keycloak theme lint, format and type checks, unit tests and Angular build (task theme:build packages the JAR; it needs Java and Maven)
@@ -216,6 +222,13 @@ tasks:
     desc: Frontend unit and component tests (ng test, Vitest)
     cmds:
       - bun run --filter @vietstar/web test
+
+  test:visual:
+    desc: Layout rules and approved pictures of the reference gallery in Chromium, no stack needed (docs/design/screen-patterns.md, "Layout checks"); pictures are compared on Linux only
+    cmds:
+      - bun run --filter @vietstar/web gallery:build
+      - bun run --cwd apps/web visual:browsers
+      - bun run --filter @vietstar/web test:visual
 
   test:integration:
     desc: Pipeline, migrations, outbox and catalog tests against PostgreSQL (VIETSTAR_TEST_DATABASE_URL, otherwise the local stack's server); each test uses its own disposable database

@@ -9,7 +9,8 @@ import { ContactedFilter, type Lead, LeadErasureReason, LeadService, ZaloStatus 
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { map } from 'rxjs'
-import { injectCursorPages, injectMutation } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/cursor-pages'
+import { injectMutation } from '../../../core/query/query'
 import { definedOnly, optionalEnum } from '../../../core/routing/search-params'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
@@ -20,6 +21,7 @@ import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { ZALO_CHOICES } from './lead-labels'
+import { LEAD_COLUMNS, LeadsLoading } from './leads-loading'
 import { LeadContact, LeadCustomer, LeadDetails, type LeadMark, LeadNote, LeadZalo, sourceLabel } from './lead-row'
 
 const ZALO_LIST = ZALO_CHOICES.map((choice) => choice.code)
@@ -57,6 +59,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
     LeadDetails,
     LeadNote,
     LeadZalo,
+    LeadsLoading,
     ListStatus,
     PageHeader,
     QueryState,
@@ -98,14 +101,14 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
         (cleared)="apply({ zalo: '', contacted: '' })"
       />
     </div>
-    <p role="status" class="sr-only">{{ progress() }}</p>
-    @for (failure of failures(); track failure.lead.id) {
+    <p role="status" class="sr-only">{{ readable() ? progress() : '' }}</p>
+    @for (failure of readable() ? failures() : []; track failure.lead.id) {
       <div class="mb-3 space-y-1">
         <p class="text-label-lg text-foreground">Chưa lưu được thông tin của {{ failure.lead.name }}</p>
         <vs-error-alert [error]="failure.error" [overrides]="overrides" />
       </div>
     }
-    <vs-query-state [query]="pages" [skeleton]="{ columns: 7 }">
+    <vs-query-state [query]="pages" [loading]="placeholder" loadingLabel="Đang tải yêu cầu của khách…">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
           @if (narrow()) {
@@ -126,18 +129,23 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
               }
             </ul>
           } @else {
-            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
+            <nz-table
+              #table
+              [nzData]="rows()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="empty"
+              nzTableLayout="fixed"
+              nzSize="middle"
+            >
               <caption class="sr-only">
                 Khách để lại số
               </caption>
               <thead>
                 <tr>
-                  <th>Gửi lúc</th>
-                  <th>Khách</th>
-                  <th>Nhu cầu</th>
-                  <th>Zalo</th>
-                  <th>Liên hệ</th>
-                  <th>Thông tin thêm</th>
+                  @for (column of columns; track column.title) {
+                    <th [class]="column.width">{{ column.title }}</th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -148,7 +156,7 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
                       <div class="text-body-sm text-muted">{{ source(lead.source) }}</div>
                     </td>
                     <td><vs-lead-customer [lead]="lead" /></td>
-                    <td class="max-w-xs min-w-52"><vs-lead-note [lead]="lead" /></td>
+                    <td><vs-lead-note [lead]="lead" /></td>
                     <td><vs-lead-zalo [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>
                     <td><vs-lead-contact [lead]="lead" [disabled]="busy().has(lead.id)" (mark)="mark($event)" /></td>
                     <td><vs-lead-details [lead]="lead" [disabled]="busy().has(lead.id)" (erase)="startErase($event)" /></td>
@@ -164,8 +172,9 @@ export const REASONS: readonly { value: LeadErasureReason; label: string }[] = [
         </div>
       </ng-template>
     </vs-query-state>
+    <ng-template #placeholder><vs-leads-loading [narrow]="narrow()" /></ng-template>
     <vs-confirm-dialog
-      [open]="erasing.isOpen()"
+      [open]="erasing.isOpen() && readable()"
       title="Xóa thông tin khách?"
       description="Tên, số điện thoại và nhu cầu sẽ bị xóa vĩnh viễn. Nhật ký chỉ ghi lại lý do, không ghi thông tin của khách."
       confirmLabel="Xóa"
@@ -201,6 +210,7 @@ export class LeadsPage {
   protected readonly pageSize = signal(25)
   protected readonly zaloChoices = ZALO_CHOICES
   protected readonly reasons = REASONS
+  protected readonly columns = LEAD_COLUMNS
   protected readonly source = sourceLabel
   protected readonly overrides: Partial<Record<Code, string>> = {
     [Code.NotFound]: 'Thông tin này đã bị xóa hoặc đã hết thời hạn lưu.',
@@ -214,6 +224,8 @@ export class LeadsPage {
   protected readonly busy = signal<ReadonlySet<string>>(new Set())
   /** The last change of each lead that failed, until the next attempt on it, or the next change once it left the list. */
   protected readonly failures = signal<readonly { lead: Lead; error: unknown }[]>([])
+  /** The list is there: refused or signed out, no message or dialog names a customer either. */
+  protected readonly readable = computed(() => this.pages.page() !== undefined)
   /** The latest news of a save, announced. */
   protected readonly progress = signal('')
   /** The field used last, which gets the focus back once its save ends. */
@@ -284,7 +296,7 @@ export class LeadsPage {
       setTimeout(() => {
         if (this.lastField === field && document.activeElement === document.body && field instanceof HTMLElement) field.focus()
       })
-      void this.pages.refresh()
+      this.pages.refetch()
     }
   }
 
@@ -313,7 +325,7 @@ export class LeadsPage {
       await this.erase.mutate({ id: lead.id, expectedVersion: lead.version, reason: this.reason() })
     } catch {
       // The dialog says why; the next try sends the version the list then shows.
-      void this.pages.refresh()
+      this.pages.refetch()
       return
     } finally {
       this.finish(lead)
@@ -322,6 +334,6 @@ export class LeadsPage {
     this.erasing.close()
     this.erase.reset()
     this.notify.success('Đã xóa thông tin khách.')
-    void this.pages.refresh()
+    this.pages.refetch()
   }
 }

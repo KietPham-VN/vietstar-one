@@ -69,7 +69,7 @@ import { invalid, textError } from '../shared/validation'
           <p class="text-body-md text-muted">
             Ngừng hoạt động thì chi nhánh không nhận ca, đơn, nhập kho mới và không được phân quyền mới. Dữ liệu cũ vẫn xem được.
           </p>
-          <vs-query-state [query]="activity" [skeleton]="{ columns: 1, rows: 2 }">
+          <vs-query-state [query]="activity" [currentOnly]="true" [skeleton]="{ columns: 1, rows: 2 }">
             <ng-template>
               @if (blockers().length > 0) {
                 <div class="space-y-1 rounded-sm border border-border bg-surface-subtle p-3" data-testid="branch-blockers">

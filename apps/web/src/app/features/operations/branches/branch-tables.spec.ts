@@ -387,8 +387,10 @@ describe('BranchTables', () => {
         expect(stop().disabled).toBe(true)
       })
       release()
+      // The rows read again open the changes, on the page the user is on.
       await findBy(app, () => {
-        expect(hasText(footer(), 'Trang 1')).toBe(true)
+        expect(rename().disabled).toBe(false)
+        expect(hasText(footer(), 'Trang 2')).toBe(true)
       })
     })
   }

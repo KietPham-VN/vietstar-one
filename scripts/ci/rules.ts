@@ -63,6 +63,7 @@ export type Category =
   | 'web-dependencies'
   | 'contracts'
   | 'design-tokens'
+  | 'layout-checks'
   | 'frontend'
   | 'backend'
   | 'dotnet-tests'
@@ -168,6 +169,12 @@ export const RULES: Rule[] = [
     patterns: ['contracts/**', 'buf.yaml', 'buf.gen.yaml', 'buf.lock', 'packages/api-client/**'],
     jobs: ['architecture', 'contracts', 'dotnet', 'web', ...IMAGES, 'sonar'],
     why: 'the Protobuf contracts generate the C# services and the TypeScript client',
+  },
+  {
+    category: 'layout-checks',
+    patterns: ['apps/web/e2e/visual/**', 'apps/web/e2e/playwright.visual.config.ts'],
+    jobs: ['architecture', 'web', 'codeql', 'sonar'],
+    why: 'the layout checks of the reference gallery and their approved pictures run in the web job only; no image contains them and the browser suite skips them',
   },
   {
     category: 'frontend',

@@ -51,7 +51,7 @@ const EMPTY: LeadValues = { name: '', phone: '', note: '', consent: false, websi
   imports: [FormField, FormFieldFrame],
   host: { class: 'block' },
   template: `
-    @let wording = consent.data()?.consent;
+    @let wording = consent.isOutdated() ? undefined : consent.data()?.consent;
     @if (consent.isPending()) {
       <div class="space-y-3" aria-busy="true">
         <span class="sr-only">Đang tải biểu mẫu…</span>
@@ -62,7 +62,18 @@ const EMPTY: LeadValues = { name: '', phone: '', note: '', consent: false, websi
     } @else if (!wording) {
       <div role="alert" class="space-y-3">
         <p class="text-body-md text-foreground">Không tải được biểu mẫu. Vui lòng thử lại hoặc gọi trực tiếp cho Vietstar.</p>
-        <button type="button" class="vs-button vs-button-secondary vs-button-sm" (click)="consent.refetch()">Thử lại</button>
+        <button
+          type="button"
+          class="vs-button vs-button-secondary vs-button-sm"
+          [disabled]="consent.isFetching()"
+          [attr.aria-busy]="consent.isFetching()"
+          (click)="consent.refetch()"
+        >
+          @if (consent.isFetching()) {
+            <span class="vs-spinner" aria-hidden="true"></span>
+          }
+          Thử lại
+        </button>
       </div>
     } @else {
       <form novalidate class="space-y-4" [attr.aria-labelledby]="labelledBy()" (submit)="$event.preventDefault(); send(wording.version)">

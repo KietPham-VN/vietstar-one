@@ -3,11 +3,12 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, PLATF
 import { RouterOutlet } from '@angular/router'
 import { listenForSessionEvent } from './core/session/session-broadcast'
 import { SessionExpiry } from './core/session/session-expiry'
+import { RouteFeedback } from './shared/ui/route-feedback'
 
 @Component({
   selector: 'vs-root',
-  imports: [RouterOutlet],
-  template: '<router-outlet />',
+  imports: [RouterOutlet, RouteFeedback],
+  template: '<router-outlet /><vs-route-feedback />',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {

@@ -3,10 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   type ElementRef,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -22,7 +24,8 @@ import { map } from 'rxjs'
 import { fingerprintOf } from '../../core/forms/idempotency'
 import { P } from '../../core/identity/permissions'
 import { formatVnd } from '../../core/operations/values'
-import { injectMutation, injectQuery } from '../../core/query/query'
+import { injectMutation, injectQuery, withdraws } from '../../core/query/query'
+import { QueryClient } from '../../core/query/query-client'
 import { CurrentUser } from '../../core/session/current-user'
 import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
@@ -183,6 +186,8 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
         [branchCode]="branch().code"
         [canCollect]="canCollect()"
         [recoverable]="recoverable()"
+        [outdated]="outdated()"
+        (retry)="loaded.refetch()"
         [busy]="adding()"
         [wide]="wide()"
         (startNew)="startNew()"
@@ -199,7 +204,14 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
       (closed)="target.set(undefined)"
     />
     @if (order(); as o) {
-      <vs-cash-dialog [order]="o" [open]="paying()" (collected)="paid()" (closed)="paymentClosed($event.paid)" />
+      <vs-cash-dialog
+        [order]="o"
+        [open]="paying()"
+        [outdated]="outdated()"
+        (retry)="loaded.refetch()"
+        (collected)="paid()"
+        (closed)="paymentClosed($event.paid)"
+      />
     }
   `,
 })
@@ -207,6 +219,8 @@ export class OrderScreen {
   private readonly router = inject(Router)
   private readonly session = inject(PosSession)
   private readonly currentUser = inject(CurrentUser)
+  private readonly queries = inject(QueryClient)
+  private readonly destroyed = inject(DestroyRef)
   readonly branch = input.required<Branch>()
   /** The order in the address, if any. */
   readonly orderId = input<string>()
@@ -231,7 +245,7 @@ export class OrderScreen {
 
   protected readonly menu = injectQuery(() => ({ method: MenuService.method.getBranchMenu, input: { branchId: this.branch().id } }))
   protected readonly categories = computed(() => this.menu.data()?.menu?.categories ?? [])
-  protected readonly category = signal('')
+  protected readonly category = linkedSignal({ source: () => this.branch().id, computation: () => '' })
   protected readonly query = signal('')
   protected readonly items = computed(() =>
     this.categories()
@@ -245,17 +259,25 @@ export class OrderScreen {
     return id ? { method: OrderService.method.getOrder, input: { orderId: id } } : null
   })
   /** The newest answer about the order: a command's response, or the loaded order, whichever has the higher version. */
-  private readonly latest = signal<Order | undefined>(undefined)
+  private readonly latest = linkedSignal<number, Order | undefined>({ source: this.queries.generation, computation: () => undefined })
   protected readonly order = computed(() => {
     const id = this.orderId()
-    if (!id) return undefined
+    // Refused or gone, as the server now says: an earlier answer does not stand in for it.
+    if (!id || withdraws(this.loaded.error())) return undefined
     return orderAtBranch(this.latest(), this.loaded.data()?.order, id, this.branch().id)
   })
 
-  protected readonly target = signal<{ item: BranchMenuItem; variantId?: string } | undefined>(undefined)
+  /** The last read of the order failed: whether the order shown is still so is not known. */
+  protected readonly outdated = computed(() => this.loaded.isError() || this.loaded.isOutdated())
+
+  protected readonly target = linkedSignal<string, { item: BranchMenuItem; variantId?: string } | undefined>({
+    source: () => this.branch().id,
+    computation: () => undefined,
+  })
   protected readonly adding = signal(false)
   protected readonly addError = signal<unknown>(undefined)
-  protected readonly paying = signal(false)
+  /** For the order it was opened for only: another one in the address closes it. */
+  protected readonly paying = linkedSignal({ source: () => this.orderId(), computation: () => false })
   private readonly createOrder = injectMutation(OrderService.method.createOrder)
   private readonly addLine = injectMutation(OrderService.method.addOrderLine)
   /**
@@ -316,6 +338,7 @@ export class OrderScreen {
       const response = await this.lineKey.run(fingerprintOf(input), (idempotencyKey) => this.addLine.mutate({ ...input, idempotencyKey }))
       this.remember(response.order)
       this.session.report(undefined)
+      if (this.outdated()) this.loaded.refetch()
       this.target.set(undefined)
     } catch (error) {
       this.addError.set(error)
@@ -336,6 +359,8 @@ export class OrderScreen {
     const order = response.order
     if (!order) throw new Error('CreateOrder returned no order')
     this.remember(order)
+    // The user may have left meanwhile: the address of another branch or page takes no order of this one.
+    if (this.destroyed.destroyed || this.branch().id !== input.branchId) return order.id
     await this.router.navigate([], { queryParams: { order: order.id }, replaceUrl: true })
     return order.id
   }

@@ -18,6 +18,8 @@ const browserUse = {
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
+  // They have configurations of their own (playwright.visual.config.ts, playwright.measure.config.ts).
+  testIgnore: ['visual/**', 'measure/**'],
   outputDir: './test-results',
   timeout: 60_000,
   expect: { timeout: 10_000 },

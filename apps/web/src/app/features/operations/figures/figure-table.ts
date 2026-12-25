@@ -72,40 +72,36 @@ export function figureRows(figures: DailyFigures, kind: FigureKind, branchCode: 
   template: `
     <div [attr.data-figure-lines]="kind()">
       @if (rows().length > 0) {
-        <nz-table
-          #table
-          [nzData]="rows()"
-          [nzFrontPagination]="false"
-          [nzShowPagination]="false"
-          [nzScroll]="{ x: '440px' }"
-          nzSize="small"
-        >
-          <caption class="sr-only">
-            {{ label() }}
-          </caption>
-          <thead>
-            <tr>
-              @if (timed()) {
-                <th nzWidth="150px">Thời điểm</th>
-              }
-              <th>Đơn</th>
-              <th>Nội dung</th>
-              <th class="text-right">Số tiền (VND)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of table.data; track row.key) {
+        <!-- Nothing in the table takes the focus, so the region that scrolls it does. -->
+        <div class="overflow-x-auto" role="region" tabindex="0" [attr.aria-label]="label()">
+          <nz-table #table class="block min-w-110" [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="small">
+            <caption class="sr-only">
+              {{ label() }}
+            </caption>
+            <thead>
               <tr>
                 @if (timed()) {
-                  <td class="whitespace-nowrap tabular-nums">{{ row.at ? time(row.at, timeZone()) : '—' }}</td>
+                  <th nzWidth="150px">Thời điểm</th>
                 }
-                <td class="tabular-nums">{{ row.order }}</td>
-                <td>{{ row.text }}</td>
-                <td class="text-right tabular-nums">{{ vnd(row.amount) }}</td>
+                <th>Đơn</th>
+                <th>Nội dung</th>
+                <th class="text-right">Số tiền (VND)</th>
               </tr>
-            }
-          </tbody>
-        </nz-table>
+            </thead>
+            <tbody>
+              @for (row of table.data; track row.key) {
+                <tr>
+                  @if (timed()) {
+                    <td class="whitespace-nowrap tabular-nums">{{ row.at ? time(row.at, timeZone()) : '—' }}</td>
+                  }
+                  <td class="tabular-nums">{{ row.order }}</td>
+                  <td>{{ row.text }}</td>
+                  <td class="text-right tabular-nums">{{ vnd(row.amount) }}</td>
+                </tr>
+              }
+            </tbody>
+          </nz-table>
+        </div>
       } @else {
         <p class="m-0 px-4 py-6 text-center text-body-md text-muted">Không có giao dịch.</p>
       }

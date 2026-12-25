@@ -60,8 +60,52 @@
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
+      /* Once: an endless animation this short would show a random frame instead of standing still. */
+      animation-iteration-count: 1 !important;
+      /* Only what names a transition of its own: the short duration alone gives one to every element, and an inherited
+         font size then reaches nested text one level and one frame at a time. */
+      transition-property: none;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/* Moving between pages (shared/ui/route-feedback.ts). Nothing here takes a click or delays the page. */
+@keyframes vs-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A page is being opened: over the frame, on dark and light bars alike. */
+.vs-route-line {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 4px;
+  border-bottom: 1px solid var(--on-primary);
+  background: var(--primary);
+  pointer-events: none;
+}
+
+/* The destination: a dotted line, unlike the filled or underlined current page. */
+a[data-pending] {
+  position: relative;
+  &::after {
+    position: absolute;
+    inset: auto 0.5rem 0.125rem;
+    border-bottom: 2px dotted currentColor;
+    content: '';
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vs-route-line,
+  a[data-pending]::after {
+    animation: vs-fade-in var(--motion-duration-state) var(--motion-ease-state);
+  }
+  .vs-route-reveal {
+    animation: vs-fade-in var(--motion-duration-surface) var(--motion-ease-mechanical);
   }
 }
 
@@ -125,6 +169,13 @@
   background: var(--surface-subtle);
   animation: vs-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
+/* The placeholders of a page (shared/ui/loading-frame.ts): their space is there at once, the bars only when the answer
+   takes longer than a moment, so a fast one does not flash them. */
+.vs-loading-frame .vs-skeleton {
+  animation:
+    vs-fade-in var(--motion-duration-state) var(--motion-ease-state) 300ms backwards,
+    vs-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 400ms infinite;
+}
 @utility vs-spinner {
   display: inline-block;
   width: 1rem;
@@ -163,6 +214,10 @@
     outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
+}
+.vs-native-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* A native text field and checkbox (the public lead form): no NG-ZORRO on the public pages. */

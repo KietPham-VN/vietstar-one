@@ -119,6 +119,12 @@
   --spacing-site-bar: 56px;
   --spacing-sidebar: 240px;
   --spacing-sidebar-collapsed: 64px;
+  --spacing-section: 16px;
+  --spacing-panel: 16px;
+  --spacing-bar: 12px;
+  --spacing-fields: 16px;
+  --spacing-actions: 8px;
+  --spacing-dialog: 20px;
   --spacing-content-max: 1440px;
   --spacing-site-max: 1152px;
   --spacing-reading-control: 48px;

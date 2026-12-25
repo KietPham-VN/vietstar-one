@@ -2,7 +2,7 @@
 # (type-aware, template accessibility, import boundaries), type checks, unit
 # and component tests with code coverage (job summary and the coverage-web
 # artifact), the production SSR build with the bundle budget, the
-# SSR smoke test. The web image is built, scanned and inventoried by the images
+# SSR smoke test, the layout checks of the reference gallery. The web image is built, scanned and inventoried by the images
 # and image-scan jobs. Called by ci.yml when the change detection plans the web
 # job.
 name: web
@@ -54,3 +54,20 @@ jobs:
       # As the image build does: the smoke checks the Brotli and gzip copies of scripts and styles.
       - run: bun run precompress
       - run: bun run smoke:ssr
+      # The layout checks (apps/web/e2e/visual) need a browser but no stack: the gallery is static files with synthetic
+      # data. The headless shell only, without --with-deps: the runner image, which has Chrome, has its libraries.
+      - run: bun run gallery:build
+      - run: bun run visual:browsers
+      - name: Layout checks of the reference gallery
+        id: layout
+        run: bun run test:visual
+      # Expected, actual and difference of each picture, and in candidates/ the new pictures to look at and commit
+      # (docs/design/screen-patterns.md, "Layout checks"). Every picture shows invented data only.
+      - name: Keep the pictures of failed layout checks
+        if: failure() && steps.layout.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layout-pictures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/web/e2e/test-results/visual/**/*.png
+          retention-days: 14
+          if-no-files-found: warn

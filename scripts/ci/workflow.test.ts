@@ -130,6 +130,23 @@ describe('web-e2e.yml', () => {
   })
 })
 
+// A new look is approved by a person who commits the picture, never by a run (docs/design/screen-patterns.md).
+describe('web.yml layout checks', () => {
+  const steps = (Bun.YAML.parse(read('web.yml')) as { jobs: { web: { steps: (Step & { run?: string })[] } } }).jobs.web.steps
+  const layout = steps.findIndex((step) => step.id === 'layout')
+
+  test('no step writes approved pictures', () => {
+    expect(steps[layout].run).toBe('bun run test:visual')
+    expect(steps.filter((step) => step.run?.includes('--update-snapshots'))).toEqual([])
+  })
+
+  test('a failure keeps the pictures, and only pictures', () => {
+    const upload = steps[layout + 1]
+    expect(upload.if).toBe("failure() && steps.layout.outcome == 'failure'")
+    expect(upload.with?.path).toBe('apps/web/e2e/test-results/visual/**/*.png')
+  })
+})
+
 // GitHub lists a workflow_run run under the default branch's head, not under
 // the commit whose CI run triggered it: the verified revision is the only
 // source for what is checked out, built, labelled, tagged and recorded.

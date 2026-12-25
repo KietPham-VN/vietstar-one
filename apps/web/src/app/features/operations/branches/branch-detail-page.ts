@@ -15,7 +15,7 @@ import { QueryClient } from '../../../core/query/query-client'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
-import { QueryState } from '../../../shared/ui/query-state'
+import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches, injectRecipes } from '../shared/operations-data'
 import { BranchSettings } from './branch-settings'
@@ -185,15 +185,7 @@ export class BranchDetailPage {
   protected readonly canManage = computed(() => this.currentUser.can(P.branchesManage))
 
   /** Both menus must load; the recipes only decide whether "Bán tại chi nhánh" is offered. */
-  protected readonly menu = {
-    isPending: computed(() => this.company.isPending() || this.branchMenu.isPending()),
-    isError: computed(() => this.company.isError() || this.branchMenu.isError()),
-    error: computed(() => this.company.error() ?? this.branchMenu.error()),
-    refetch: () => {
-      this.company.refetch()
-      this.branchMenu.refetch()
-    },
-  }
+  protected readonly menu = combineQueries(this.company, this.branchMenu)
 
   protected readonly rows = computed<ItemRow[]>(() => {
     const company = this.company.data()

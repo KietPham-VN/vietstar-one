@@ -119,7 +119,8 @@ export class MenuPage {
   protected readonly categoryTarget = signal<{ id: string | null } | null>(null)
   protected readonly editedCategory = computed(() => {
     const id = this.categoryTarget()?.id
-    return id ? this.menu.data()?.categories.find((category) => category.id === id) : undefined
+    // Not the category as it was before a read that failed: a change starts from what the server has.
+    return id && !this.menu.isOutdated() ? this.menu.data()?.categories.find((category) => category.id === id) : undefined
   })
 
   /** The categories in order; each pages through its own items. */

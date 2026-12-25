@@ -4,6 +4,7 @@ import { LucideLogOut, LucideWifiOff } from '@lucide/angular'
 import { branchClock, DEFAULT_TIME_ZONE, shiftStart } from '../../core/operations/shift-time'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
+import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { ErrorState } from '../../shared/ui/states'
 import { PosSession } from './pos-session'
@@ -16,7 +17,7 @@ import { PosSession } from './pos-session'
 @Component({
   selector: 'vs-pos-frame',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, LucideLogOut, LucideWifiOff, SkipLink, ErrorState],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, LucideLogOut, LucideWifiOff, SkipLink, PendingLink, RouteReveal, ErrorState],
   providers: [PosSession],
   host: { class: 'vs-pos flex h-svh flex-col overflow-hidden bg-background text-foreground' },
   template: `
@@ -54,6 +55,7 @@ import { PosSession } from './pos-session'
               <a
                 class="vs-button vs-button-ghost vs-button-sm"
                 [routerLink]="['/pos', branch.code]"
+                vsPendingLink
                 routerLinkActive="bg-primary-container text-on-primary-container"
                 [routerLinkActiveOptions]="sellingActive"
                 ariaCurrentWhenActive="page"
@@ -64,6 +66,7 @@ import { PosSession } from './pos-session'
               <a
                 class="vs-button vs-button-ghost vs-button-sm"
                 [routerLink]="['/pos', branch.code, 'preparation']"
+                vsPendingLink
                 routerLinkActive="bg-primary-container text-on-primary-container"
                 ariaCurrentWhenActive="page"
                 >Pha chế</a
@@ -74,6 +77,7 @@ import { PosSession } from './pos-session'
                 class="vs-button vs-button-ghost vs-button-sm"
                 [routerLink]="['/pos', branch.code, 'orders']"
                 [queryParams]="session.historyFilters()[branch.code]"
+                vsPendingLink
                 routerLinkActive="bg-primary-container text-on-primary-container"
                 ariaCurrentWhenActive="page"
                 >Lịch sử đơn</a
@@ -84,7 +88,7 @@ import { PosSession } from './pos-session'
       }
       <span class="flex-1 lg:hidden"></span>
       <span class="text-body-sm text-muted tabular-nums" aria-label="Giờ hiện tại">{{ clockNow() }}</span>
-      <a class="vs-button vs-button-ghost vs-button-sm my-0.5" routerLink="/dashboard"
+      <a class="vs-button vs-button-ghost vs-button-sm my-0.5" routerLink="/dashboard" vsPendingLink
         ><svg lucideLogOut aria-hidden="true"></svg>Thoát POS</a
       >
     </header>
@@ -98,11 +102,11 @@ import { PosSession } from './pos-session'
     <p class="m-6 text-body-md text-muted md:hidden">
       Màn hình quá nhỏ cho quầy POS. Hãy dùng máy tính bảng hoặc máy tính có chiều rộng từ 768 px.
     </p>
-    <main id="main" tabindex="-1" class="hidden min-h-0 flex-1 flex-col overflow-y-auto md:flex">
+    <main id="main" tabindex="-1" class="hidden min-h-0 flex-1 flex-col overflow-y-auto focus:outline-none md:flex">
       @if (currentUser.error(); as error) {
         <div class="mx-auto max-w-lg p-8"><vs-error-state [error]="error" (retry)="reloadUser()" /></div>
       } @else {
-        <router-outlet />
+        <router-outlet vsRouteReveal />
       }
     </main>
   `,

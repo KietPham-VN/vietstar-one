@@ -4,7 +4,7 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
 import { inject, provideZonelessChangeDetection } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { provideRouter, type Route, type Routes, withComponentInputBinding, withRouterConfig } from '@angular/router'
+import { provideRouter, Router, type Route, type Routes, withComponentInputBinding, withRouterConfig } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { type ConnectRouter, createRouterTransport } from '@connectrpc/connect'
 import { ScopeKind, UserStatus } from '@vietstar/api-client/identity'
@@ -197,6 +197,25 @@ export function checkboxNamed(root: ParentNode, name: string | RegExp): HTMLInpu
 
 /** How long a test waits, without settling the application, for a change made while an answer is held. */
 export const HELD_WAIT = { timeout: 3_000, interval: 20 }
+
+/** Opens `url` in a rendered application while its answers are held, which never settles, and waits until `check` passes. */
+export async function openHeld(app: RenderedApp, url: string, check: () => void): Promise<void> {
+  void TestBed.inject(Router).navigateByUrl(url)
+  await whileHeld(app, check)
+}
+
+/** Waits for a change made while an answer is held. */
+export function whileHeld(app: RenderedApp, check: () => void): Promise<void> {
+  return vi.waitFor(() => {
+    app.harness.fixture.detectChanges()
+    check()
+  }, HELD_WAIT)
+}
+
+/** The page is on screen with its placeholders. */
+export const waiting = (app: RenderedApp) => () => {
+  if (!app.root.querySelector('vs-loading-frame')) throw new Error('no placeholders')
+}
 
 /** A promise a fake backend awaits to hold its answer, and the function that lets it through. */
 export function gate(): { promise: Promise<void>; open: () => void } {

@@ -41,7 +41,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles/zorro.less", "src/styles/app.css"],
+            "styles": ["src/styles/zorro.less", "src/styles/application.css"],
             "stylePreprocessorOptions": {
               "includePaths": ["node_modules", "../../node_modules"]
             },
@@ -74,6 +74,28 @@
           },
           "defaultConfiguration": "production"
         },
+        "gallery": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/gallery",
+            "browser": "src/testing/gallery/main.ts",
+            "tsConfig": "tsconfig.gallery.json",
+            "index": "src/index.html",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "public"
+              }
+            ],
+            "styles": ["src/styles/zorro.less", "src/testing/gallery/gallery.css"],
+            "stylePreprocessorOptions": {
+              "includePaths": ["node_modules", "../../node_modules"]
+            },
+            "optimization": false,
+            "extractLicenses": false,
+            "sourceMap": true
+          }
+        },
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
@@ -85,6 +107,10 @@
             },
             "development": {
               "buildTarget": "web:build:development"
+            },
+            "gallery": {
+              "buildTarget": "web:gallery",
+              "port": 4300
             }
           },
           "defaultConfiguration": "development"

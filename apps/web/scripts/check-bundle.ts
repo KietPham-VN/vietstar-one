@@ -9,7 +9,8 @@
 //   and their static imports) must not contain NG-ZORRO (its table, form and
 //   dropdown included) nor any staff feature code;
 // - no JavaScript file at all may contain the development call log
-//   (src/app/core/api/rpc-debug.ts, loaded behind ngDevMode).
+//   (src/app/core/api/rpc-debug.ts, loaded behind ngDevMode) nor anything of src/testing, where the test harness and
+//   the reference gallery live (docs/design/screen-patterns.md).
 // Never raise the budget to make a change pass: report and shrink instead.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -75,7 +76,7 @@ for (const file of publicFiles) {
 }
 
 // Development-only code, by its source file and by a string only it contains.
-const DEV_ONLY_SOURCE = /^src\/app\/core\/api\/rpc-debug\.ts$/
+const DEV_ONLY_SOURCE = /^src\/(app\/core\/api\/rpc-debug\.ts$|testing\/)/
 const DEV_ONLY_MARKER = 'vietstar:rpc-debug'
 const debugCode: string[] = []
 for (const [file, output] of outputs) {
@@ -108,7 +109,7 @@ if (violations.length > 0) {
   failed = true
 }
 if (debugCode.length > 0) {
-  console.error(`FAIL the development call log is in the production build: ${debugCode.join(', ')}`)
+  console.error(`FAIL development-only code (the call log, src/testing) is in the production build: ${debugCode.join(', ')}`)
   failed = true
 }
 if (!failed) console.log('Bundle check passed.')

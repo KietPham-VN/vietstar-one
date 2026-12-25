@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, effect, inject, input, signal, untracked } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  DOCUMENT,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core'
 import { Code } from '@connectrpc/connect'
 import { LucideClock, LucideInfo } from '@lucide/angular'
 import { LineStatus, type Order, OrderService } from '@vietstar/api-client/operations/orders'
@@ -8,6 +20,7 @@ import { P } from '../../core/identity/permissions'
 import { fingerprintOf } from '../../core/forms/idempotency'
 import { pollWhileVisible } from '../../core/query/poll'
 import { injectMutation, injectQuery } from '../../core/query/query'
+import { QueryClient } from '../../core/query/query-client'
 import { ErrorAlert } from '../../shared/ui/alerts'
 import { QueryState } from '../../shared/ui/query-state'
 import { EmptyState } from '../../shared/ui/states'
@@ -106,7 +119,7 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
                   <button
                     type="button"
                     class="vs-button vs-button-primary mt-auto w-full"
-                    [disabled]="busy() !== null || card.changedElsewhere"
+                    [disabled]="busy() !== null || card.changedElsewhere || active.isOutdated()"
                     [attr.aria-busy]="busy() === card.lineId"
                     (click)="act(card, a.method)"
                   >
@@ -126,6 +139,7 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
 })
 export class PreparationPage {
   protected readonly session = inject(PosSession)
+  private readonly queries = inject(QueryClient)
   readonly branch = input.required<string>()
   /** The branch list answered and the address names no branch the user may prepare at. */
   protected readonly unavailable = computed(() => this.session.branchesQuery.data() !== undefined && !this.session.branch())
@@ -138,15 +152,17 @@ export class PreparationPage {
     const branch = this.session.branch()
     return branch ? { method: OrderService.method.listActiveOrders, input: { branchId: branch.id } } : null
   })
-  protected readonly cards = signal<PrepCard[]>([])
+  /** The session and the branch the list is of: nothing on it, and no answer to it, belongs to another one. */
+  private readonly board = computed(() => `${String(this.queries.generation())} ${this.session.branch()?.id ?? ''}`)
+  protected readonly cards = linkedSignal<string, PrepCard[]>({ source: this.board, computation: () => [] })
   protected readonly filter = signal<PrepFilter>('all')
   protected readonly shown = computed(() => {
     const statuses: readonly LineStatus[] = PREP_FILTERS.find((f) => f.id === this.filter())?.statuses ?? []
     return this.cards().filter((card) => statuses.includes(card.status))
   })
-  protected readonly refreshedAt = signal('')
+  protected readonly refreshedAt = linkedSignal({ source: this.board, computation: () => '' })
   protected readonly busy = signal<string | null>(null)
-  protected readonly actionError = signal<unknown>(undefined)
+  protected readonly actionError = linkedSignal<string, unknown>({ source: this.board, computation: () => undefined })
   private readonly start = injectMutation(OrderService.method.startLinePreparation)
   private readonly prepared = injectMutation(OrderService.method.markLinePrepared)
   private readonly served = injectMutation(OrderService.method.markLineServed)
@@ -209,7 +225,9 @@ export class PreparationPage {
   }
 
   protected async act(card: PrepCard, method: 'start' | 'prepared' | 'served'): Promise<void> {
-    if (this.busy() !== null) return
+    // An old card may show a status the line no longer has, and starting one takes stock: the list is read again first.
+    if (this.busy() !== null || this.active.isOutdated()) return
+    const board = this.board()
     this.busy.set(card.lineId)
     this.actionError.set(undefined)
     const key = this.session.key(`preparation ${card.lineId}:${method}`)
@@ -225,6 +243,7 @@ export class PreparationPage {
       if (response.order) this.applyOwn(response.order)
     } catch (error) {
       this.session.report(error)
+      if (board !== this.board()) return
       this.actionError.set(error)
       if (connectCode(error) === Code.FailedPrecondition) {
         this.cards.update((cards) => cards.map((c) => (c.lineId === card.lineId ? { ...c, changedElsewhere: true } : c)))

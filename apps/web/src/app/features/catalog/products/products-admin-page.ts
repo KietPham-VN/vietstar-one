@@ -18,7 +18,7 @@ import {
   statusLabel,
 } from '../../../core/catalog/catalog'
 import { P } from '../../../core/identity/permissions'
-import { injectCursorPages } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/cursor-pages'
 import { definedOnly, optionalEnum, optionalString } from '../../../core/routing/search-params'
 import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'

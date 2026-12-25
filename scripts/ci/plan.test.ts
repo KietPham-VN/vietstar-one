@@ -26,6 +26,9 @@ describe('classification', () => {
     ['packages/api-client/src/gen/vietstar/system/v1/system_pb.ts', 'contracts'],
     ['apps/web/src/app/app.routes.ts', 'frontend'],
     ['apps/web/e2e/session.spec.ts', 'frontend'],
+    ['apps/web/e2e/visual/baselines/leads-390.png', 'layout-checks'],
+    ['apps/web/e2e/playwright.visual.config.ts', 'layout-checks'],
+    ['apps/web/e2e/static-build.ts', 'frontend'],
     ['docker/web.Dockerfile', 'frontend'],
     ['packages/design-tokens/tokens.json', 'design-tokens'],
     ['src/Vietstar.Outbox/OutboxWorker.cs', 'backend'],
@@ -87,6 +90,15 @@ describe('pull request decisions', () => {
     expect(jobs).toEqual(['architecture', 'web', 'codeql', 'images', 'image-scan', 'web-e2e', 'sonar'])
     expect(jobs).not.toContain('dotnet')
     expect(jobs).not.toContain('supply-chain')
+  })
+
+  test('a changed approved picture runs the web job, which compares it, without the images and the browser suite', () => {
+    expect(pr(modified('apps/web/e2e/visual/baselines/leads-390.png'))).toEqual(['architecture', 'web', 'codeql', 'sonar'])
+  })
+
+  test('whatever styles or feeds the gallery runs the job that checks its layout', () => {
+    const inputs = ['packages/design-tokens/tokens.json', 'apps/web/src/app/shared/ui/page-header.ts', 'apps/web/src/testing/gallery/backend.ts', 'bun.lock', 'packages/api-client/package.json']
+    for (const path of inputs) expect(pr(modified(path))).toContain('web')
   })
 
   test('backend only does not run the frontend checks', () => {

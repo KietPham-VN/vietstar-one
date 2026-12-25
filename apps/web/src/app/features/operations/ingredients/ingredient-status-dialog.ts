@@ -69,7 +69,9 @@ export class IngredientStatusDialog {
     const ingredient = this.ingredient()
     return ingredient?.active ? { method: InventoryService.method.getIngredientUse, input: { ingredientId: ingredient.id } } : null
   })
-  protected readonly recipes = computed(() => (this.deactivating() ? (this.use.data()?.currentRecipes ?? []) : []))
+  protected readonly recipes = computed(() =>
+    this.deactivating() && !this.use.isOutdated() ? (this.use.data()?.currentRecipes ?? []) : [],
+  )
   protected readonly refused = computed(() => connectCode(this.change.error()) === Code.FailedPrecondition)
 
   protected async confirm(): Promise<void> {

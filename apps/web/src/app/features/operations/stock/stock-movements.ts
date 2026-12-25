@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core'
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { FormsModule } from '@angular/forms'
 import { InventoryService, type StockBalance, type StockMovement, StockMovementType } from '@vietstar/api-client/operations/inventory'
@@ -8,16 +8,18 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { enteredUnitLabel, formatMilli, formatQuantity, formatUnitCost, baseUnitLabel } from '../../../core/operations/values'
 import { P } from '../../../core/identity/permissions'
-import { injectCursorPages, injectQuery } from '../../../core/query/query'
+import { injectCursorPages } from '../../../core/query/cursor-pages'
+import { injectQuery } from '../../../core/query/query'
 import { injectUrlState } from '../../../core/routing/url-state'
 import { CurrentUser } from '../../../core/session/current-user'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DayRange, dayRangeProblem } from '../../../shared/ui/day-range'
 import { DateTime } from '../../../shared/ui/form-field'
 import { ListStatus } from '../../../shared/ui/list-status'
-import { QueryState } from '../../../shared/ui/query-state'
+import { type QueryLike, QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+import { type PlaceholderColumn, TablePlaceholder } from '../../../shared/ui/table-placeholder'
 import { MovementSource } from './movement-source'
 
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
@@ -28,6 +30,15 @@ const TYPES = [
   { value: StockMovementType.SALE_CONSUMPTION, code: 'consumption', label: 'Pha chế' },
 ] as const
 const COLUMNS: readonly SortColumn[] = [{ key: 'occurred_at', label: 'Thời điểm' }]
+
+/** The columns of the movements, with a cell's line in each. */
+const PLACEHOLDER_COLUMNS: readonly PlaceholderColumn[] = [
+  { title: 'Thời điểm', lines: ['h-5 w-28'], sortable: true },
+  { title: 'Loại', lines: ['h-5.5 w-16'] },
+  { title: 'Số lượng', lines: ['h-5 w-16'], end: true },
+  { title: 'Tồn sau', lines: ['h-5 w-20'], end: true },
+  { title: 'Chi tiết', lines: ['h-5 w-40'] },
+]
 
 /**
  * What a movement entered: `1,25 kg · 250 ₫/g` on a receipt, `3 Hộp × 50 g · …` on a receipt in a pack unit (named by
@@ -57,7 +68,8 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
 
 /**
  * The stock movements of one ingredient at a branch (ListStockMovements), newest first, filtered on the server, with
- * the cursor footer: the movements behind a balance (AC-US-POS-022).
+ * the cursor footer: the movements behind a balance (AC-US-POS-022). Without an ingredient yet the
+ * filters are there already and the table waits.
  */
 @Component({
   selector: 'vs-stock-movements',
@@ -75,6 +87,7 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
     SortHeader,
     EmptyState,
     MovementSource,
+    TablePlaceholder,
   ],
   template: `
     <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3" role="search" aria-label="Lọc lịch sử kho">
@@ -84,6 +97,7 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
           <select
             id="movement-ingredient"
             class="vs-native-select w-56"
+            [disabled]="!ingredientId()"
             [ngModel]="ingredientId()"
             (ngModelChange)="ingredientChange.emit($event)"
           >
@@ -110,7 +124,7 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
       </div>
       <vs-list-status
         [count]="pages.page() ? rows().length + ' biến động trên trang này' : ''"
-        [filtered]="!!(type().code || fromDay() || toDay())"
+        [filtered]="filtered()"
         [columns]="columns"
         [sort]="order()"
         fallback="-occurred_at"
@@ -119,7 +133,7 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
       />
     </div>
     @if (!problem()) {
-      <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
+      <vs-query-state [query]="listed" [loading]="placeholder" loadingLabel="Đang tải lịch sử kho…">
         <ng-template>
           <div class="overflow-hidden rounded-md border border-border bg-surface">
             <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -163,11 +177,18 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
                 }
               </tbody>
             </nz-table>
-            <ng-template #empty><vs-empty-state title="Chưa có biến động kho" /></ng-template>
+            <ng-template #empty
+              ><vs-empty-state [title]="filtered() ? 'Không có biến động kho phù hợp với bộ lọc' : 'Chưa có biến động kho'"
+            /></ng-template>
             <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
           </div>
         </ng-template>
       </vs-query-state>
+      <ng-template #placeholder>
+        <div class="overflow-hidden rounded-md border border-border bg-surface">
+          <vs-table-placeholder [columns]="placeholderColumns" />
+        </div>
+      </ng-template>
     }
     <vs-movement-source
       [branchCode]="branchCode()"
@@ -182,8 +203,12 @@ export class StockMovements {
   readonly branchId = input.required<string>()
   readonly branchCode = input.required<string>()
   readonly balances = input.required<readonly StockBalance[]>()
+  /** Empty while the balances load. */
   readonly ingredientId = input.required<string>()
   readonly ingredientChange = output<string>()
+  /** The balances are asked for again, when it is them the movements wait for. */
+  readonly retry = output()
+  protected readonly placeholderColumns = PLACEHOLDER_COLUMNS
   protected readonly types = TYPES
   protected readonly columns = COLUMNS
   /** The filters and the order live in the address. */
@@ -194,12 +219,16 @@ export class StockMovements {
   protected readonly fromDay = computed(() => this.url.param('from'))
   protected readonly toDay = computed(() => this.url.param('to'))
   protected readonly problem = computed(() => dayRangeProblem(this.fromDay(), this.toDay()))
+  protected readonly filtered = computed(() => !!(this.type().code || this.fromDay() || this.toDay()))
   protected readonly canReadOrders = computed(() => this.currentUser.canAt(P.ordersRead, this.branchId()))
   /** The consumption whose order is shown. */
-  protected readonly source = signal<StockMovement | undefined>(undefined)
+  protected readonly source = linkedSignal<string, StockMovement | undefined>({
+    source: () => this.branchId(),
+    computation: () => undefined,
+  })
 
   protected readonly pages = injectCursorPages(() => {
-    if (this.problem()) return null
+    if (this.problem() || !this.ingredientId()) return null
     const period = periodBounds(this.fromDay(), this.toDay())
     const input = {
       branchId: this.branchId(),
@@ -217,10 +246,24 @@ export class StockMovements {
     }
   })
 
+  /** The movements as the table waits for them: the ingredient comes with the balances. */
+  protected readonly listed: QueryLike = {
+    isPending: computed(() => !this.ingredientId() || this.pages.isPending()),
+    isError: this.pages.isError,
+    isFetching: this.pages.isFetching,
+    isOutdated: this.pages.isOutdated,
+    keepsFrame: true,
+    error: this.pages.error,
+    refetch: () => {
+      if (this.ingredientId()) this.pages.refetch()
+      else this.retry.emit()
+    },
+  }
+
   private readonly byIngredient = computed(() => new Map(this.balances().map((balance) => [balance.ingredientId, balance])))
   /** Pack unit names, for receipts entered in one; the list needs `operations.ingredients.read`. */
   private readonly ingredientList = injectQuery(() =>
-    this.currentUser.can(P.ingredientsRead) ? { method: InventoryService.method.listIngredients, input: {} } : null,
+    this.ingredientId() && this.currentUser.can(P.ingredientsRead) ? { method: InventoryService.method.listIngredients, input: {} } : null,
   )
   private readonly packNames = computed(
     () =>

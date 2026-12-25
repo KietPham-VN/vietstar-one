@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output, signal, viewChild } from '@angular/core'
 import { LucideBanknote, LucideChevronDown, LucideChevronUp } from '@lucide/angular'
 import { type Order, type OrderLine, PaymentStatus } from '@vietstar/api-client/operations/orders'
 import { orderNumber } from '../../core/operations/status'
 import { formatVnd } from '../../core/operations/values'
+import { keepFocusOf, OutdatedNotice } from '../../shared/ui/states'
 import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
 
 /**
@@ -12,7 +13,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
 @Component({
   selector: 'vs-order-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucideBanknote, LucideChevronDown, LucideChevronUp, PaymentTag, PosTag, PreparationTag],
+  imports: [LucideBanknote, LucideChevronDown, LucideChevronUp, OutdatedNotice, PaymentTag, PosTag, PreparationTag],
   host: { class: 'flex min-h-0 flex-col bg-surface' },
   template: `
     <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
@@ -47,6 +48,9 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
         </button>
       }
     </div>
+    @if (outdated()) {
+      <vs-outdated-notice #notice class="m-3" text="Chưa đọc lại được đơn này. Tải lại đơn trước khi thu tiền." (retry)="retry.emit()" />
+    }
     @if (wide() || expanded()) {
       <ul id="order-lines" class="min-h-0 flex-1 divide-y divide-border overflow-y-auto" aria-label="Các món trong đơn">
         @for (line of order()?.lines ?? []; track line.id) {
@@ -73,7 +77,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
     <div class="mt-auto space-y-3 border-t border-border px-4 py-3">
       <div class="flex items-baseline justify-between gap-3">
         <span class="text-body-sm text-muted">Tổng cộng · {{ count() }} món</span>
-        <span class="text-headline-lg tabular-nums" data-testid="order-total">{{ vnd(order()?.totalVnd) }}</span>
+        <span class="text-headline-lg tabular-nums" data-testid="order-total">{{ outdated() ? '—' : vnd(order()?.totalVnd) }}</span>
       </div>
       <div class="flex gap-pos-gap">
         <button type="button" class="vs-button vs-button-secondary" [disabled]="busy()" (click)="startNew.emit()">Đơn mới</button>
@@ -81,7 +85,7 @@ import { PaymentTag, PosTag, PreparationTag } from './pos-tags'
           <button
             type="button"
             class="vs-button vs-button-primary flex-1"
-            [disabled]="!(payable() || (paid() && recoverable())) || busy()"
+            [disabled]="!(payable() || (paid() && recoverable())) || (outdated() && !recoverable()) || busy()"
             (click)="pay.emit()"
           >
             <svg lucideBanknote aria-hidden="true"></svg
@@ -102,6 +106,9 @@ export class OrderPanel {
   readonly busy = input(false)
   /** From 1024 px: the panel is a column and its lines always show. */
   readonly wide = input(true)
+  /** The order could not be read again: what it shows may be old, so no total and no new payment until it is. */
+  readonly outdated = input(false)
+  readonly retry = output()
   readonly startNew = output()
   readonly pay = output()
 
@@ -110,6 +117,13 @@ export class OrderPanel {
   protected readonly count = computed(() => (this.order()?.lines ?? []).reduce((sum, line) => sum + line.quantity, 0))
   protected readonly paid = computed(() => this.order()?.paymentStatus === PaymentStatus.PAID)
   protected readonly payable = computed(() => !!this.order() && !this.paid() && (this.order()?.lines.length ?? 0) > 0)
+
+  private readonly notice = viewChild<unknown, ElementRef<HTMLElement>>('notice', { read: ElementRef })
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef)
+    keepFocusOf(this.notice, this.outdated, () => host.nativeElement)
+  }
 
   protected modifierNames(line: OrderLine): string {
     return line.modifiers.map((modifier) => modifier.name).join(', ')
