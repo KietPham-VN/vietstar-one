@@ -129,16 +129,23 @@ try {
         Assert-Equal $frames.encoding '' 'encoding for gRPC-Web frames'
         Assert-Equal $frames.bytes 20000 'bytes for gRPC-Web frames'
     }
-    Test-Case 'the edge''s own health probe is answered and kept out of the access log' {
+    Test-Case 'the log has no request header, query string or health probe, for a failed request either' {
         Assert-Equal (Invoke-Edge '/healthz').status 200 'status for /healthz'
-        $null = Invoke-Edge '/products/logged-marker?q=0912345678&code=ONE-TIME'
+        $headers = @{ 'X-Vietstar-Csrf' = 'ONE-TIME'; 'Sec-Ch-Ua' = '"ONE-TIME"'; 'User-Agent' = 'ONE-TIME'; 'X-Unknown-Tomorrow' = 'ONE-TIME' }
+        $null = Invoke-Edge '/products/logged-marker?q=0912345678&code=ONE-TIME' $headers
+        $null = Invoke-Edge '/products/logged-marker?redirect=/logged-redirect%3Fcode=ONE-TIME' $headers
+        docker stop --time 1 "$tag-keycloak" | Out-Null
+        try { Assert-Equal (Invoke-Edge '/auth/realms/vietstar/logged-failure?code=ONE-TIME' $headers).status 502 'status without an upstream' }
+        finally { docker start "$tag-keycloak" | Out-Null }
         $deadline = [DateTime]::UtcNow.AddSeconds(10)
         do {
             Start-Sleep -Milliseconds 200
             $log = docker logs "$tag-caddy" 2>&1 | Out-String
-        } until ($log -match '/products/logged-marker' -or [DateTime]::UtcNow -gt $deadline)
+        } until ([regex]::Matches($log, 'vietstar/logged-failure').Count -ge 2 -or [DateTime]::UtcNow -gt $deadline)
         Assert-Equal ($log -match '"uri":"/products/logged-marker"') $true 'a page request is logged, without its query string'
-        Assert-Equal ($log -match '0912345678|ONE-TIME') $false 'a query string is logged'
+        Assert-Equal ($log -match '"Location":\["/logged-redirect"\]') $true 'a redirect is logged, without its query string'
+        Assert-Equal ($log -match '"logger":"http.log.error[^\n]*"uri":"/auth/realms/vietstar/logged-failure"') $true 'a failed request is logged with its error'
+        Assert-Equal ($log -match '0912345678|ONE-TIME') $false 'a query string or request header is logged'
         Assert-Equal ($log -match '"uri":"/healthz"') $false 'the probe is logged'
     }
     Test-Case 'request bodies over 1 MiB stop at the edge except image uploads' {

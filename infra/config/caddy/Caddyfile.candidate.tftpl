@@ -1,4 +1,24 @@
+# What no log entry may hold. Query strings, a redirect's included, carry one-time
+# values (OIDC code and state, ID token hints, Keycloak action tokens) and what
+# somebody searched for. Request headers carry the CSRF token, who is asking and
+# with what; they go as a whole, since a list of names misses the next one.
+# Caddy itself redacts Set-Cookie.
+(log_format) {
+	format filter {
+		fields {
+			request>uri regexp "[?].*" ""
+			request>headers delete
+			resp_headers>Location regexp "[?].*" ""
+		}
+		wrap json
+	}
+}
+
 {
+	# Requests that fail at an upstream are logged here, not in the access log.
+	log default {
+		import log_format
+	}
 	# No admin API: a slot switch never reloads the configuration (see the
 	# sites below), so nothing ever needs to change it at run time.
 	admin off
@@ -59,18 +79,9 @@
 %{ endfor ~}
 		default 127.0.0.1:1 127.0.0.1:1
 	}
-	# Access log on stdout; Caddy redacts Cookie, Set-Cookie and Authorization.
-	# A query string can hold one-time values (OIDC code, Keycloak action tokens)
-	# and what somebody searched for, so it is removed before the entry is written.
 	log {
 		output stdout
-		format filter {
-			fields {
-				request>uri regexp "[?].*" ""
-				request>headers>Referer delete
-			}
-			wrap json
-		}
+		import log_format
 	}
 	@site host ${hosts}
 	handle @site {

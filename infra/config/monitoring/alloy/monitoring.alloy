@@ -131,9 +131,10 @@ loki.process "redact" {
 		replace    = "[redacted]"
 	}
 
-	// Caddy's access log: whatever follows the path (searches, one-time codes, addresses).
+	// Caddy's log leaves these out itself; an edge from before that does not. Whatever follows the path (searches,
+	// one-time codes, addresses), in the address and in a redirect's.
 	stage.replace {
-		expression = `"uri":"[^"?]*\?([^"]+)"`
+		expression = `"(?:uri":|Location":\[)"[^"?]*\?([^"]+)"`
 		replace    = "[removed]"
 	}
 
@@ -148,9 +149,10 @@ loki.process "redact" {
 	}
 
 	stage.replace {
-		// Whole JSON strings: a value may hold brackets (an IPv6 address, an in-app browser) and escaped quotes.
-		expression = `"(?:User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded|Tailscale-[A-Za-z-]+)":\[((?:"(?:[^"\\]|\\.)*",?)*)\]`
-		replace    = "\"[removed]\""
+		// Every request header: the CSRF token, the browser, proxies' and Tailscale's. Whole JSON strings, since a value
+		// may hold braces, brackets and escaped quotes.
+		expression = `"headers":\{((?:"(?:[^"\\]|\\.)*"|[^"}])+)\}`
+		replace    = ""
 	}
 
 	stage.replace {

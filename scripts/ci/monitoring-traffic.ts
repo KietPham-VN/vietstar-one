@@ -15,6 +15,8 @@ async function visit(address: string, init: RequestInit = {}): Promise<Response>
   // As in-app browsers and proxies write them, with brackets and quotes.
   headers.set('User-Agent', `Mozilla/5.0 [FBAN/FBIOS;FBAV/1;] ${mark}agent`)
   headers.set('Forwarded', `for="[2001:db8::17]";by=${mark}proxy`)
+  headers.set('X-Vietstar-Csrf', `${mark}csrf`)
+  headers.set('Sec-Ch-Ua', `"${mark}browser";v="1"`)
   headers.set('Referer', `${site.origin}/?q=${mark}referer`)
   if (cookies.size) headers.set('Cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '))
   const response = await fetch(target + url.pathname + url.search, { ...init, headers, redirect: 'manual' })

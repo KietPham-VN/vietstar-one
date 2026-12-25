@@ -103,13 +103,14 @@ const lokiMetric = async (expression: string) =>
 async function privacy() {
   const raw = (role: string) => printed(`${WATCHED}-${role}`)
   const roles = (await docker(['ps', '--filter', `label=io.vietstar-one.instance=${WATCHED}`, '--format', '{{.Names}}'])).split('\n').map((name) => name.replace(`${WATCHED}-`, ''))
-  const leaks = (text: string, allowed: string[] = []) => [...new Set(text.match(new RegExp(`${MARK}[a-z]+`, 'g')))].filter((found) => !allowed.includes(found.slice(MARK.length)))
+  const leaks = (text: string) => [...new Set(text.match(new RegExp(`${MARK}[a-z]+`, 'g')))]
 
   await check("the applications' own logs hold nothing a visitor typed", async () => {
     for (const role of roles.filter((name) => /^(?:server|web|worker)/.test(name))) expectThat(!leaks(await raw(role)).length, `${role}: ${leaks(await raw(role)).join(', ')}`)
-    // Docker's own log of the edge keeps these headers; the address loses its query before it is written.
-    const edge = leaks(await raw('caddy'), ['agent', 'proxy'])
-    expectThat(!edge.length, `caddy: ${edge.join(', ')}`)
+    const edge = await raw('caddy')
+    expectThat(!leaks(edge).length, `caddy: ${leaks(edge).join(', ')}`)
+    // The sign-in's redirects hold values that work once.
+    expectThat(edge.includes('"Location":["') && !/"Location":\["[^"]*\?./.test(edge), 'caddy: no redirect logged, or one with its query string')
   })
   await check('the central logs hold the events, and nothing a visitor typed', async () => {
     await until('the browser error', 60, async () => (await logs('{role="server"} |= "browser error Other code - at /admin/users/* frames main-ABCDEFGH.js:1:2345"')).length > 0)
