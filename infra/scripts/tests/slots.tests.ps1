@@ -4,7 +4,8 @@
 # refuses an unconfirmed contraction before any backup or migration; a rollback
 # is refused when the database has a contraction, or a migration the live
 # release does not classify, that the target release does not know), the
-# routing files, the service order with slots, and the rehearsal fault switch.
+# routing files, the service order with slots, how long cleanup keeps the
+# standby, and the rehearsal fault switch.
 # vietstar-admin and Terraform are stand-ins here; blue-green-rehearsal.ps1
 # exercises the real ones. Run: task test:scripts
 [CmdletBinding()]
@@ -26,6 +27,7 @@ $ObserveSeconds = -1
 $RetainMinutes = -1
 $ConfirmContract = $false
 $UpdateKeycloak = $false
+$Force = $false
 $Image = 'vietstar-one:local-new'
 . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
@@ -154,6 +156,34 @@ try {
         Assert-Equal ((Get-ApplicationServices) -join ',') 'caddy,web-green,web-blue,worker,server-green,server-blue,keycloak' 'stop order'
         $names = Get-ContainerNames
         Assert-Equal "$($names.server) $($names.web)" "$prefix-server-blue $prefix-web-blue" 'live slot containers'
+    }
+
+    Test-Case 'cleanup keeps the standby for its whole retention, in a time zone ahead of UTC too' {
+        function Set-EdgeRouting { $script:calls.Add('routing') }
+        function Remove-Slot($State, [string] $Slot) { $script:calls.Add("remove $Slot") }
+        function Remove-UnusedReleaseImages {}
+        $retain = { param([int] $Minutes) $state = Get-SlotState
+            $state.slots['green'].retainUntil = [DateTime]::UtcNow.AddMinutes($Minutes).ToString('o'); Save-SlotState $state; $script:calls.Clear() }
+        # Read on Linux only, where CI runs in UTC; Windows keeps the machine's own zone.
+        $zone = $env:TZ
+        $env:TZ = 'Asia/Ho_Chi_Minh'
+        [TimeZoneInfo]::ClearCachedData()
+        try {
+            & $retain 60
+            $shown = "$(Invoke-SlotCleanup 6>&1)"
+            Assert-Equal ($script:calls -join ',') '' 'steps before the retention passed'
+            if ($shown -notmatch 'green .* is kept for rollback until \S+Z;') { throw "cleanup said '$shown'" }
+            $status = "$(Show-SlotState 6>&1)"
+            if ($status -notmatch 'standby .*\(kept until \S+Z\)') { throw "status said '$status'" }
+
+            $Force = $true
+            Invoke-SlotCleanup
+            Assert-Equal ($script:calls -join ',') 'routing,remove green' 'steps with -Force'
+            $Force = $false
+            & $retain -1
+            Invoke-SlotCleanup
+            Assert-Equal ($script:calls -join ',') 'routing,remove green' 'steps after the retention passed'
+        } finally { $env:TZ = $zone; [TimeZoneInfo]::ClearCachedData() }
     }
 
     Test-Case 'the resource snapshot sums the memory and limits of both slots' {
