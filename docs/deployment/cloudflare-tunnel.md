@@ -62,6 +62,31 @@ record was created, and no Quick Tunnel is used.
    and store it as `cloudflare_tunnel_token` (see [Token handling](#token-handling)),
    and run `task demo:up`. Never pass the token on a command line.
 
+## The fallback page behind Cloudflare (check before launch)
+
+When an upstream is down the edge answers browsers with [its own page](blue-green.md#when-an-upstream-is-down) and 502 or
+504. Whether a visitor sees that page through Cloudflare is not known yet; it was not tested, since the tunnel is off.
+
+| Status from the edge | What Cloudflare's documentation says (read on 2026-12-25) |
+|---|---|
+| 502, 504 | Cloudflare shows a page with its own branding when the origin answers a standard [502 or 504](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-502-504/). So the edge's page is probably replaced. Letting the origin's page through ("Origin Error Pages") is for [Enterprise plans](https://developers.cloudflare.com/rules/custom-errors/) |
+| 503 | Error Pages do not apply to 503. The [503 page](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-503/) tells an origin's body by the absence of the word "cloudflare", so it appears to pass |
+| none (the connector cannot reach Caddy, or is offline) | Cloudflare's own 502 "Unable to reach the origin service", or error 1033 ([tunnel errors](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/troubleshoot-tunnels/common-errors/)) |
+
+It does not cache these: 5xx are outside its [default caching](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/),
+and the page has `no-store`.
+
+Check it once the tunnel serves a verification instance, before the public launch (issue #57):
+
+1. Stop that instance's renderer, never the DEMO's, and open the public address in a browser. The edge's page says
+   "Trang web tạm thời gián đoạn" and "Mã lỗi HTTP 502".
+2. `curl -sD - -H 'Accept: text/html' https://<hostname>/`. From the edge: `Retry-After: 30`, the page's
+   `Content-Security-Policy` and that text. From Cloudflare: its branding or the word "cloudflare" in the body, without them.
+3. Compare with Caddy's log: an entry for the request means the edge answered, whatever the visitor saw.
+4. Start the renderer and check that the next request is a normal page.
+
+If Cloudflare replaces the page, the owner decides: accept its page, configure one there, or let the edge answer 503.
+
 ## Token handling
 
 Audit finding SEC-03. The connector token is a credential: anyone holding it

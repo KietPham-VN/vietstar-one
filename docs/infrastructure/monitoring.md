@@ -110,7 +110,12 @@ Search the logs in Grafana under Explore, Loki:
 {role=~"server|worker"} |= "<trace ID>"
 {role="server"} |= "browser error"
 {role="caddy"} | json | status >= 500
+{role="caddy"} |= "http.log.error"
 ```
+
+The last two are the edge's failures: the first has the status and the path, the second why the upstream did not answer.
+Caddy writes the second kind at the level `debug` since the website has a
+[fallback page](../deployment/blue-green.md#when-an-upstream-is-down), so do not search it by `level="error"`.
 
 A message covers one alert name in one environment: what is firing, what has recovered, since when (Vietnam time) and the
 runbook section. It is sent again within 5 minutes when that changes, and otherwise every 4 hours until everything in it
@@ -169,7 +174,7 @@ to 60 a minute for the whole server, 5 a page and 4 KB each. A report that fails
 Something visitors or staff need does not answer. `keycloak` alone: nobody can sign in, the public site still works.
 
 - **critical**, when a probe fails, for 2 minutes.
-- Causes: `edge`: Caddy. `website`: the web container. `server`: the server, or its database or object store, which `/api/readyz` checks. `public` while the others are fine: DNS, the tunnel or TLS.
+- Causes: `edge`: Caddy. `website`: the web container; visitors see the [fallback page](../deployment/blue-green.md#when-an-upstream-is-down), whose status is still 502 or 504. `server`: the server, or its database or object store, which `/api/readyz` checks. `public` while the others are fine: DNS, the tunnel or TLS.
 - Check: `task demo:status`, then the log of that container (`task demo:logs`).
 - Recover: restart the container that is not healthy; if a deployment just ended, roll back ([blue-green deployment](../deployment/blue-green.md)).
 - Recovered when the probe answers again; the alert ends within a minute.
@@ -488,5 +493,6 @@ This is one machine: nothing here is highly available. What notices which failur
 | DNS, the tunnel, the public certificate | the `public` probe, the `uptime` workflow |
 
 - Alerts about one failed call are left out on purpose; the error log has every one.
+- The probes ask for `/` only. A fallback on some pages alone shows in Caddy's log, not in an alert; no metric counts fallback pages.
 - A backup is counted when `demo.ps1` made it, deployments included. Copies elsewhere are not checked.
 - On Docker Desktop, processor and memory are those of its virtual machine, not of Windows.

@@ -274,6 +274,11 @@ sign-in link moves into that panel too, so the bar holds only the logo and the m
   (`site-layout.ts`, menu closed). `e2e/website-first-paint.spec.ts` fails
   when the unstyled or pre-hydration document differs from the application.
 
+- **Website unreachable.** When the edge gets no answer it sends one static page of its own
+  (`infra/config/caddy/unavailable.html`): the brand bar with the name as text, one panel with a heading, one sentence,
+  "Thử lại", "Về trang chủ" and the HTTP status. It uses the token values and the reading scale directly, with the
+  system font, because it can load nothing. No script, contact details, countdown or automatic reload.
+
 ## POS screens
 
 The counter screens of branch operations use a third scope, `vs-pos` (`apps/web/src/styles/pos.css`), approved by
