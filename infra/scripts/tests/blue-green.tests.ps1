@@ -37,8 +37,8 @@ function Assert-Equal($Actual, $Expected, [string] $What) {
 }
 
 # One request from the forwarder's address; returns the status and the answering service.
-function Invoke-Edge([string] $Path, [int] $Port = 8080, [string] $HostName = $publicHost, [string] $Method = 'GET') {
-    $script = "const r=await fetch('http://${caddyIp}:$Port$Path',{method:'$Method',headers:{Host:'$HostName'}});const t=await r.text();let s=null;try{s=JSON.parse(t).service}catch{}console.log(JSON.stringify({status:r.status,service:s}))"
+function Invoke-Edge([string] $Path, [int] $Port = 8080, [string] $HostName = $publicHost, [string] $Method = 'GET', [string] $Accept = '*/*') {
+    $script = "const r=await fetch('http://${caddyIp}:$Port$Path',{method:'$Method',headers:{Host:'$HostName',Accept:'$Accept'}});const t=await r.text();let s=null;try{s=JSON.parse(t).service}catch{}console.log(JSON.stringify({status:r.status,service:s,type:r.headers.get('content-type')??''}))"
     docker run --rm --label $label --network $tag --ip $forwarderIp $bunImage bun -e $script | Out-String | ConvertFrom-Json -AsHashtable
 }
 
@@ -142,6 +142,9 @@ try {
         try {
             $response = Invoke-Edge '/api/x'
             Assert-Equal "$($response.status) $($response.service)" '502 ' 'response'
+            $page = Invoke-Edge '/' -Accept 'text/html'
+            Assert-Equal "$($page.status) $($page.type)" '502 text/html; charset=utf-8' 'page for a browser'
+            Assert-Equal (Invoke-Edge '/' 8081 -Accept 'text/html').service 'web-green' 'preview origin meanwhile'
         } finally { Set-EdgeRouting 'blue' 'green' | Out-Null }
         Assert-Equal (Invoke-Edge '/api/x').service 'server-blue' 'live server after the repair'
     }

@@ -228,6 +228,8 @@ module "caddy" {
     forwarder = "${local.address.gateway}/32"
     keycloak  = "keycloak"
     noindex   = var.noindex
+    # What a browser sees when an upstream does not answer.
+    unavailable_page = file("${path.module}/../../../config/caddy/unavailable.html")
   })
 
   depends_on = [module.backend, module.web, module.keycloak]

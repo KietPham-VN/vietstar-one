@@ -1,10 +1,11 @@
 # Renders the edge Caddyfile (infra/config/caddy/Caddyfile.candidate.tftpl) the
 # way Terraform's templatefile does, for the edge tests: -Values fills the
 # ${name} placeholders, -Slots unrolls the slots loops, -Sites the sites loop,
-# -Noindex keeps or drops the private-demo blocks. Refuses to return a file
+# -Noindex keeps or drops the private-demo blocks, and the fallback page is
+# embedded (edge-fallback.tests.ps1 compares the result with Terraform's). Refuses to return a file
 # with a directive left over. Initialize-EdgeTest sets up the disposable network
-# those tests share. Dot-sourced by candidate-routing, proxy-chain and blue-green
-# tests.
+# those tests share. Dot-sourced by candidate-routing, proxy-chain, blue-green
+# and edge-fallback tests.
 
 # Sets the edge test's disposable network in the test's script scope: the
 # repository root, the pinned Caddy and Bun images, a unique tag and the label
@@ -43,6 +44,8 @@ function Format-EdgeCaddyfile([string] $Root, [hashtable] $Values, [object[]] $S
     $rendered = Expand-TemplateLoop (Expand-TemplateLoop $template 'slot' 'slots' $Slots) 'site' 'sites' $Sites
     foreach ($name in $Values.Keys) { $rendered = $rendered.Replace("`${$name}", $Values[$name]) }
     $rendered = if ($Noindex) { $rendered -replace '(?m)^\t*%\{ (if noindex|endif) ~\}\n', '' } else { $rendered -replace '(?ms)^\t*%\{ if noindex ~\}\n.*?^\t*%\{ endif ~\}\n', '' }
+    $page = (Get-Content -LiteralPath (Join-Path $Root 'infra/config/caddy/unavailable.html') -Raw) -replace "`r`n", "`n"
+    $rendered = $rendered.Replace('${unavailable_page}', $page)
     if ($rendered -match '\$\{|%\{') { throw 'The test renderer does not know every template directive.' }
     $rendered
 }

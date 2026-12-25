@@ -272,16 +272,22 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/slots.tests.ps1
 
   test:proxy:
-    desc: Test the DEMO proxy chain (client address trust, header stripping), the candidate edge and the blue-green switch with the pinned Caddy image on disposable Docker networks
+    desc: Test the DEMO proxy chain (client address trust, header stripping), the candidate edge, the fallback page and the blue-green switch with the pinned Caddy image on disposable Docker networks
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/proxy-chain.tests.ps1
       - task: test:proxy:candidate
+      - task: test:proxy:fallback
       - task: test:blue-green
 
   test:proxy:candidate:
     desc: Test the Phase 05.6 candidate edge (routing to backend, Keycloak and web; private Keycloak paths; forwarding headers) with stand-in upstreams
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/candidate-routing.tests.ps1
+
+  test:proxy:fallback:
+    desc: Test the page a browser gets when an upstream is down (who gets it, status, headers, time limits, recovery) with upstreams that fail on request, and that Terraform and the tests render the same Caddyfile (needs terraform)
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/tests/edge-fallback.tests.ps1
 
   test:blue-green:
     desc: Test the blue-green switch at the edge (docs/deployment/blue-green.md) under continuous traffic with stand-in slots, the pinned Caddy image and the routing files demo.ps1 writes
