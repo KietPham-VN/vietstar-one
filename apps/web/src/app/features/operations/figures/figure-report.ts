@@ -120,7 +120,10 @@ export class FigureAmount {
           <vs-figure-flow [figures]="figures()" />
         </vs-panel>
         <vs-panel class="min-w-0" title="Giao dịch trong ngày" description="Các giao dịch cộng thành từng tổng ở trên.">
-          <ng-container [ngTemplateOutlet]="lists" [ngTemplateOutletContext]="{ $implicit: dayLists() }" />
+          <ng-container
+            [ngTemplateOutlet]="lists"
+            [ngTemplateOutletContext]="{ $implicit: dayLists(), lines: dayLines, reserve: 'min-h-55' }"
+          />
         </vs-panel>
       </div>
     </section>
@@ -159,7 +162,10 @@ export class FigureAmount {
             </div>
           </dl>
           <div class="border-t border-border">
-            <ng-container [ngTemplateOutlet]="lists" [ngTemplateOutletContext]="{ $implicit: currentLists() }" />
+            <ng-container
+              [ngTemplateOutlet]="lists"
+              [ngTemplateOutletContext]="{ $implicit: currentLists(), lines: currentLines, reserve: 'min-h-30' }"
+            />
           </div>
         </vs-panel>
         <vs-panel title="Tồn kho hiện tại" class="min-w-0">
@@ -190,36 +196,39 @@ export class FigureAmount {
       </div>
     </section>
 
-    <ng-template #lists let-tabs>
-      @if (figures(); as f) {
-        <nz-tabs class="px-4" nzSize="small">
-          @for (tab of tabs; track tab.kind) {
-            <nz-tab [nzTitle]="tab.title + ' (' + tab.count + ')'">
-              <ng-template nz-tab>
-                <vs-figure-table
-                  [kind]="tab.kind"
-                  [label]="tab.label"
-                  [figures]="f"
-                  [branchCode]="branch()?.code ?? ''"
-                  [timeZone]="timeZone()"
-                />
-              </ng-template>
-            </nz-tab>
-          }
-        </nz-tabs>
-      } @else {
-        <div class="px-4" data-placeholder="transactions">
-          <div class="mb-4 flex h-9 items-center gap-8 border-b border-border">
-            <span class="vs-skeleton block h-3 w-24"></span><span class="vs-skeleton block h-3 w-24"></span>
-          </div>
-          @for (row of placeholders; track row) {
-            <div class="flex h-9 items-center gap-4 border-b border-border last:border-b-0">
-              <span class="vs-skeleton block h-3 flex-1"></span><span class="vs-skeleton block h-3 flex-1"></span
-              ><span class="vs-skeleton block h-3 w-16"></span>
+    <!-- The same height is reserved before and after: up to four transactions, or another tab, move nothing below. -->
+    <ng-template #lists let-tabs let-lines="lines" let-reserve="reserve">
+      <div [class]="reserve">
+        @if (figures(); as f) {
+          <nz-tabs class="px-4" nzSize="small">
+            @for (tab of tabs; track tab.kind) {
+              <nz-tab [nzTitle]="tab.title + ' (' + tab.count + ')'">
+                <ng-template nz-tab>
+                  <vs-figure-table
+                    [kind]="tab.kind"
+                    [label]="tab.label"
+                    [figures]="f"
+                    [branchCode]="branch()?.code ?? ''"
+                    [timeZone]="timeZone()"
+                  />
+                </ng-template>
+              </nz-tab>
+            }
+          </nz-tabs>
+        } @else {
+          <div class="px-4" data-placeholder="transactions">
+            <div class="mb-4 flex h-9 items-center gap-8 border-b border-border">
+              <span class="vs-skeleton block h-3 w-24"></span><span class="vs-skeleton block h-3 w-24"></span>
             </div>
-          }
-        </div>
-      }
+            @for (row of lines; track row) {
+              <div class="flex h-8 items-center gap-4 border-b border-border last:border-b-0">
+                <span class="vs-skeleton block h-3 flex-1"></span><span class="vs-skeleton block h-3 flex-1"></span
+                ><span class="vs-skeleton block h-3 w-16"></span>
+              </div>
+            }
+          </div>
+        }
+      </div>
     </ng-template>
   `,
 })
@@ -233,6 +242,9 @@ export class FigureReport {
   protected readonly vnd = (amount: bigint | undefined) => (amount === undefined ? undefined : formatVnd(amount))
   protected readonly quantity = formatQuantity
   protected readonly placeholders = [1, 2, 3, 4]
+  /** The lines of a list that is still loading, its headers included; an open shift has at least its opening cash. */
+  protected readonly dayLines = [1, 2, 3, 4, 5]
+  protected readonly currentLines = [1, 2]
   protected readonly dateText = computed(() => formatBusinessDate(this.figures()?.businessDate ?? this.day()))
   protected readonly timeZone = computed(() => this.branch()?.timeZone || DEFAULT_TIME_ZONE)
   private readonly tabs = computed(() => {

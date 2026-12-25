@@ -164,6 +164,37 @@ test('the report waits with its cards in place and without a value of its own', 
   }
 })
 
+test('what holds now keeps its place below a day with few transactions or none', async ({ adminPage: page }) => {
+  const [screen] = SCREENS
+  if (!screen) throw new Error('no figures screen')
+  const empty = { figures: { ...FIGURES.figures, bookings: [], drawerEntries: [], expectedDrawerCashVnd: undefined } }
+  for (const [name, answer, widths] of [
+    ['three orders', FIGURES, WIDTHS],
+    // Below 1280 px the note on a day without transactions stands above the rest.
+    ['an empty day', empty, [1280, 1363]],
+  ] as const) {
+    for (const width of widths) {
+      const [branches] = await open(page, screen, width)
+      const figures = await holdRpc(page, ReportService.method.getDailyFigures, answer)
+      // Below the title of the page, since choosing a list can scroll.
+      const place = async () => {
+        const [title, now] = await boxes([heading(page), page.getByRole('heading', { name: 'Hiện tại', exact: true, includeHidden: true })])
+        if (!title || !now) throw new Error('no headings')
+        return now.y - title.y
+      }
+      const before = await place()
+      branches?.release()
+      figures.release()
+      await expect(screen.loaded(page)).toBeVisible()
+      expect(await place(), `${name} at ${String(width)} px`).toBe(before)
+      // Nor when another list of the day is chosen.
+      await page.getByRole('tab', { name: /^Món đã giao/ }).click()
+      await expect(page.locator('[data-figure-lines="served"]')).toBeVisible()
+      expect(await place(), `${name} at ${String(width)} px, another list`).toBe(before)
+    }
+  }
+})
+
 test('the leads wait as the table or the cards they become, on both sides of 1280 px', async ({ adminPage: page }) => {
   const screen = SCREENS.find(({ name }) => name === 'leads')
   if (!screen) throw new Error('no leads screen')

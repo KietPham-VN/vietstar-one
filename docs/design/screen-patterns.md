@@ -221,14 +221,18 @@ Before is `main` at `739195f`, after is the branch with #115 to #118; 25/12/2026
 feedback with its range. Laptop, i5-12500H, Windows 11, headless Chromium 160 at 1363 × 768, 60 frames a second. Every
 answer comes from the test itself, so the times contain no network and no server; one frame is 17 ms.
 
+The page height jumps were measured again on 25/12/2026, 3 runs of each case: until then the script compared the first
+frame of a page with the last one of the page that was left, when no placeholder was drawn between them. The report has
+a third value, with the height reserved for its lists.
+
 | Page | Case | Click to first feedback, ms | Click to usable content, ms | Title and filters moved, px | Page height jumps, px |
 | --- | --- | --- | --- | --- | --- |
-| Doanh thu trong ngày | cached route, answer at once | 14 (13–15) → 15 (14–16) | 33 → 39 | 0 → 0 | 256 → 256 |
-| Doanh thu trong ngày | code 500 ms late | 1044 (1036–1060) → 31 (30–33) | 1085 → 1094 | 0 → 0 | 256 → 72 |
-| Doanh thu trong ngày | code 500 ms late, reduced motion | 1041 (1037–1060) → 31 (29–32) | 1083 → 1099 | 0 → 4 | 256 → 68 |
-| Doanh thu trong ngày | each answer 500 ms late | 15 (14–16) → 15 (14–16) | 1082 → 1089 | 0 → 0 | 256 → 72 |
-| Doanh thu trong ngày | answer fails | 14 (13–15) → 14 (12–15) | 32 → 32 | 0 → 0 | 0 → 0 |
-| Doanh thu trong ngày | retry, answer 500 ms late | 32 (30–33) → 31 (30–32) | 554 → 563 | 0 → 0 | 256 → 72 |
+| Doanh thu trong ngày | cached route, answer at once | 14 (13–15) → 15 (14–16) | 33 → 39 | 0 → 0 | 0 → 72 → 16 |
+| Doanh thu trong ngày | code 500 ms late | 1044 (1036–1060) → 31 (30–33) | 1085 → 1094 | 0 → 0 | 256 → 72 → 16 |
+| Doanh thu trong ngày | code 500 ms late, reduced motion | 1041 (1037–1060) → 31 (29–32) | 1083 → 1099 | 0 → 4 | 256 → 72 → 16 |
+| Doanh thu trong ngày | each answer 500 ms late | 15 (14–16) → 15 (14–16) | 1082 → 1089 | 0 → 0 | 256 → 72 → 16 |
+| Doanh thu trong ngày | answer fails | 14 (13–15) → 14 (12–15) | 32 → 32 | 0 → 0 | 0 → 328 → 276 |
+| Doanh thu trong ngày | retry, answer 500 ms late | 32 (30–33) → 31 (30–32) | 554 → 563 | 0 → 0 | 256 → 72 → 16 |
 | Khách để lại số | cached route, answer at once | 15 (14–16) → 14 (13–16) | 34 → 34 | 0 → 0 | 0 → 0 |
 | Khách để lại số | code 500 ms late | 1036 (1033–1074) → 31 (30–32) | 1066 → 1076 | 0 → 0 | 0 → 0 |
 | Khách để lại số | code 500 ms late, reduced motion | 1068 (1032–1074) → 31 (30–33) | 1070 → 1077 | 0 → 0 | 0 → 0 |
@@ -243,8 +247,10 @@ What it says, and what it does not:
 - With slow code, the first sign that the click counted comes after 31 ms instead of a second. Here "500 ms late" adds
   up to a second because the page's code loads in two steps, one after the other.
 - Nothing became faster to use: the content is ready at the same time, give or take a frame or two.
-- The report's placeholder is closer to the report, but 72 px short on this data. When the answer comes at once, no
-  placeholder of the right height was drawn yet and the page still grows by 256 px in one frame.
+- The report's placeholder has the report's height but for 16 px at the end of the page, where the hour a shift opened
+  takes a second line at this width. "Hiện tại" keeps its place for up to four transactions in each list of the day;
+  more of them, which nobody can know in advance, still move it down.
+- When the answer fails, the message is shorter than the placeholder it replaces, and nothing stands below it.
 - The title and the filters did not go away in any case, before or after. They moved by 4 px in one case (reduced
   motion, code late), when a font arrived.
 - After a save, the same list is asked for again: "Đang cập nhật…" shows after 300 ms by design. Some runs also caught

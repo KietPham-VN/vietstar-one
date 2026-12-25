@@ -10,7 +10,10 @@ export interface Measure {
   readonly moved: number
   /** How often one of them went away again after it first showed. */
   readonly gone: number
-  /** How much the page changed its height in the frame in which the content took the place of its placeholder. */
+  /**
+   * How much the page changed its height in the frame in which the content took the place of its placeholder; 0 when no
+   * placeholder was drawn before it, since the frame before then shows the page that was left.
+   */
   readonly jump: number
 }
 
@@ -74,7 +77,7 @@ function recordFrames({ title, usable, controls, loaders }: Target & { loaders: 
       let feedback = 0
       let ready = 0
       let jump = 0
-      let last = height()
+      let last: number | undefined
       const frame = () => {
         const now = performance.now() - event.timeStamp
         const arrived = document.querySelector('main h1')?.textContent.trim() === title
@@ -83,9 +86,9 @@ function recordFrames({ title, usable, controls, loaders }: Target & { loaders: 
         if (!ready && arrived && window.anyVisible(usable) && !window.anyVisible(loaders)) {
           ready = now
           feedback ||= now
-          jump = Math.abs(height() - last)
+          jump = last === undefined ? 0 : Math.abs(height() - last)
         }
-        last = height()
+        if (arrived) last = height()
         if (ready && now > ready + 300) {
           resolve({
             feedback,
