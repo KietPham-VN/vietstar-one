@@ -5,6 +5,8 @@
     <AssemblyName>vietstar-admin</AssemblyName>
     <RootNamespace>Vietstar.Admin</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The platforms docker/backend.Dockerfile compiles ahead of time for (ReadyToRun). -->
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Vietstar.Hosting/Vietstar.Hosting.csproj" />

@@ -436,6 +436,28 @@
           "OpenTelemetry": "1.22.0"
         }
       }
+    },
+    "net11.0/linux-arm64": {
+      "Magick.NET-Q8-AnyCPU": {
+        "type": "CentralTransitive",
+        "requested": "[15.1.2, )",
+        "resolved": "15.1.2",
+        "contentHash": "zDvk6x+qDzugrMEakGxrurCWiEWx/VGCU0WrLV3NmBR3/QbWdSZc5bt8ic0gVxnzKqEG7zk/s3eyCHHa/FUzZg==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.2"
+        }
+      }
+    },
+    "net11.0/linux-x64": {
+      "Magick.NET-Q8-AnyCPU": {
+        "type": "CentralTransitive",
+        "requested": "[15.1.2, )",
+        "resolved": "15.1.2",
+        "contentHash": "zDvk6x+qDzugrMEakGxrurCWiEWx/VGCU0WrLV3NmBR3/QbWdSZc5bt8ic0gVxnzKqEG7zk/s3eyCHHa/FUzZg==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.2"
+        }
+      }
     }
   }
 }

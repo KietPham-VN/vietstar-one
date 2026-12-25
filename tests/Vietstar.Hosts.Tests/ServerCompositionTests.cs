@@ -1,5 +1,9 @@
+using System.Globalization;
 using Mediator;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Npgsql;
 using Vietstar.Database;
 using Vietstar.Server;
 
@@ -16,17 +20,7 @@ public sealed class ServerCompositionTests
     public void Server_registers_the_canonical_pipeline_behaviors_in_order()
     {
         IServiceCollection? services = null;
-        WithEnvironment(new()
-        {
-            ["DATABASE_URL"] = "postgres://nobody@127.0.0.1:1/none",
-            ["VIETSTAR_GRPC_ADDR"] = "127.0.0.1:59001",
-            ["VIETSTAR_HTTP_ADDR"] = "127.0.0.1:59002",
-            // Synthetic object storage: composition only, nothing is contacted.
-            ["VIETSTAR_S3_ENDPOINT"] = "http://127.0.0.1:1",
-            ["VIETSTAR_S3_BUCKET"] = "unused",
-            ["VIETSTAR_S3_ACCESS_KEY_ID"] = "unused",
-            ["VIETSTAR_S3_SECRET_ACCESS_KEY"] = "unused",
-        }, () =>
+        WithEnvironment(Composition(), () =>
         {
             using var app = ServerApplication.Build([], builder => services = builder.Services);
         });
@@ -51,6 +45,47 @@ public sealed class ServerCompositionTests
         Assert.All(services!.Where(d => d.ServiceType.IsGenericType && d.ServiceType.GetGenericTypeDefinition() == typeof(IPipelineBehavior<,>)),
             d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
     }
+
+    [Fact]
+    public async Task Models_are_built_before_the_first_request_without_a_database()
+    {
+        IServiceCollection? services = null;
+        WebApplication? app = null;
+        WithEnvironment(Composition(), () => app = ServerApplication.Build([], builder => services = builder.Services));
+        await using var built = app!;
+        Assert.Contains(services!, d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(ModelWarmUp));
+        var factories = built.Services.GetServices<IModuleDbContextFactory>().ToArray();
+        Assert.True(factories.Length >= 4, "a module's context is not registered");
+
+        // Port 1 answers nobody: a warm-up that reached for the database would fail.
+        await new ModelWarmUp(factories).StartAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void Server_keeps_connections_open_within_the_pool_size()
+    {
+        foreach (var (size, kept) in new[] { ("16", 4), ("2", 2) })
+        {
+            WithEnvironment(new(Composition()) { ["VIETSTAR_DATABASE_POOL_SIZE"] = size }, () =>
+            {
+                using var app = ServerApplication.Build([]);
+                var pool = new NpgsqlConnectionStringBuilder(app.Services.GetRequiredService<NpgsqlDataSource>().ConnectionString);
+                Assert.Equal((kept, int.Parse(size, CultureInfo.InvariantCulture)), (pool.MinPoolSize, pool.MaxPoolSize));
+            });
+        }
+    }
+
+    // Composition only: the database and the object storage are synthetic, and nothing is contacted.
+    private static Dictionary<string, string?> Composition() => new()
+    {
+        ["DATABASE_URL"] = "postgres://nobody@127.0.0.1:1/none",
+        ["VIETSTAR_GRPC_ADDR"] = "127.0.0.1:59001",
+        ["VIETSTAR_HTTP_ADDR"] = "127.0.0.1:59002",
+        ["VIETSTAR_S3_ENDPOINT"] = "http://127.0.0.1:1",
+        ["VIETSTAR_S3_BUCKET"] = "unused",
+        ["VIETSTAR_S3_ACCESS_KEY_ID"] = "unused",
+        ["VIETSTAR_S3_SECRET_ACCESS_KEY"] = "unused",
+    };
 
     private static Type Definition(Type type) => type.IsGenericType ? type.GetGenericTypeDefinition() : type;
 

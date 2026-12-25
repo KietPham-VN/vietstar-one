@@ -42,6 +42,9 @@ public sealed record ServerSettings(
         {
             Url = url,
             MaxPoolSize = HostSettings.Number("VIETSTAR_DATABASE_POOL_SIZE", 16, 1, 256),
+            // A page asks for about four things at once. Without these, its first requests after five quiet minutes
+            // each open a connection and prepare their statements again.
+            MinPoolSize = 4,
             ApplicationName = "vietstar-server",
         };
         return new ServerSettings(environment, grpc, http, reflection, web, database, Settings.Read("VIETSTAR_PUBLIC_URL"));

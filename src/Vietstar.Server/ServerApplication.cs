@@ -56,6 +56,7 @@ public static class ServerApplication
                 ];
             });
             ModuleComposition.AddModules(builder, settings);
+            builder.Services.AddHostedService<ModelWarmUp>();
         }
         configure?.Invoke(builder);
 

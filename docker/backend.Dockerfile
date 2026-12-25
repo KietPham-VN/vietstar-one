@@ -40,20 +40,21 @@ COPY src/Vietstar.Server/*.csproj src/Vietstar.Server/packages.lock.json src/Vie
 COPY src/Vietstar.Worker/*.csproj src/Vietstar.Worker/packages.lock.json src/Vietstar.Worker/
 COPY src/Vietstar.Admin/*.csproj src/Vietstar.Admin/packages.lock.json src/Vietstar.Admin/
 RUN for project in Server Worker Admin; do \
-      dotnet restore "src/Vietstar.$project/Vietstar.$project.csproj" --locked-mode || exit 1; \
+      dotnet restore "src/Vietstar.$project/Vietstar.$project.csproj" --locked-mode -p:PublishReadyToRun=true || exit 1; \
     done
 COPY contracts/proto contracts/proto
 COPY src src
 ARG VERSION=0.1.0
 ARG TARGETARCH=amd64
-RUN for project in Server Worker Admin; do \
+# Compiled ahead of time (ReadyToRun) for the image's platform: otherwise the first calls after a start wait for the
+# JIT compiler. All three hosts, since they share the assemblies in /out.
+RUN case "$TARGETARCH" in amd64) rid=linux-x64 ;; arm64) rid=linux-arm64 ;; *) echo "unsupported $TARGETARCH"; exit 1 ;; esac \
+    && for project in Server Worker Admin; do \
       dotnet publish "src/Vietstar.$project/Vietstar.$project.csproj" -c Release --no-restore \
+        -r "$rid" --no-self-contained -p:PublishReadyToRun=true \
         -p:InformationalVersion="$VERSION" -p:DebugType=none -o /out || exit 1; \
     done \
     && rm -f /out/*.xml \
-    # Native libraries (ImageMagick) for the image's platform only: about 200 MB of other platforms' builds.
-    && case "$TARGETARCH" in amd64) keep=linux-x64 ;; arm64) keep=linux-arm64 ;; *) echo "unsupported $TARGETARCH"; exit 1 ;; esac \
-    && find /out/runtimes -mindepth 1 -maxdepth 1 ! -name "$keep" -exec rm -rf {} + \
     && chmod -R a=rX,u+w /out
 
 FROM ${RUNTIME_IMAGE}
