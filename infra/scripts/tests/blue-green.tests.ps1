@@ -29,7 +29,7 @@ Initialize-EdgeTest 'blue-green' '172.31.246' 'demo.example.ts.net'
 $prefix = $tag
 $privateDir = $work
 $dockerArgs = @()
-$containerExecutable = 'docker'
+. (Join-Path $root 'infra/scripts/lib/common.ps1')
 . (Join-Path $root 'infra/scripts/lib/private-files.ps1')
 . (Join-Path $root 'infra/scripts/demo/slots.ps1')
 
