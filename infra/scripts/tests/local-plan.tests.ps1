@@ -53,6 +53,27 @@ Test-Case 'a removed data volume is refused' {
 function New-Change([string] $Address, [string] $Type, [string[]] $Actions) {
     @{ address = $Address; type = $Type; change = @{ actions = $Actions; before = @{}; after = @{} } }
 }
+Test-Case 'Docker and Podman volume representations describe the same named mount' {
+    $legacy = @{ volume_name = $volume.source; container_path = $volume.target }
+    $bind = @{ host_path = $secrets.source; container_path = $secrets.target; read_only = $true }
+    Assert-True (Test-SameVolumeMounts @{ mounts = @($volume) } @{ volumes = @($legacy, $bind) }) 'refused an equivalent mount and a credential bind'
+}
+Test-Case 'the replacement guard refuses a different Podman data volume' {
+    function Invoke-Docker { 1 }
+    $address = 'module.postgres.docker_container.postgres'
+    $target = New-Change $address 'docker_container' @('delete', 'create')
+    $target.change.before = @{
+        name = 'vietstar-one-local-postgres'; remove_volumes = $false
+        volumes = @(@{ volume_name = 'vietstar-one-local-postgres-data'; container_path = '/var/lib/postgresql/data' })
+    }
+    $target.change.after = @{
+        remove_volumes = $false
+        volumes = @(@{ volume_name = 'vietstar-one-local-postgres-18-data'; container_path = '/var/lib/postgresql/data' })
+    }
+    $message = $null
+    try { $null = Assert-PlanSafety @{ resource_changes = @($target) } $address } catch { $message = $_.Exception.Message }
+    Assert-True ($message -like '*would change its volume mounts*') 'accepted a different volume on replacement'
+}
 Test-Case 'new image pins pass when the containers are created (a stale DEV state)' {
     $plan = @{ resource_changes = @(
             (New-Change 'module.postgres.docker_image.postgres' 'docker_image' @('delete', 'create')),

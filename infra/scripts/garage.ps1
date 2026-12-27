@@ -7,6 +7,7 @@ param(
 
     [string] $Container,
     [string] $DockerContext,
+    [object] $Runtime,
     [uri] $Endpoint,
     # Ownership label the container must carry: local (development), demo or candidate.
     [ValidateSet('local', 'demo', 'candidate')]
@@ -37,11 +38,15 @@ if ($Container -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]+$') {
     throw 'A managed Garage container name or ID is required.'
 }
 
+$containerExecutable = 'docker'
 $dockerArgs = @()
-if ($DockerContext) {
+if ($Runtime) {
+    $containerExecutable = $Runtime.Executable
+    $dockerArgs = $Runtime.Arguments
+} elseif ($DockerContext) {
     $dockerArgs = @('--context', $DockerContext)
 }
-$owner = & docker @dockerArgs inspect --type container --format '{{index .Config.Labels "io.vietstar-one.project"}}/{{index .Config.Labels "io.vietstar-one.environment"}}' $Container 2>$null
+$owner = & $containerExecutable @dockerArgs inspect --type container --format '{{index .Config.Labels "io.vietstar-one.project"}}/{{index .Config.Labels "io.vietstar-one.environment"}}' $Container 2>$null
 if ($LASTEXITCODE -ne 0 -or $owner -cne "vietstar-one/$Environment") {
     throw "Garage initialization requires a Vietstar One $Environment container."
 }
@@ -50,9 +55,9 @@ function Invoke-GarageApi([string] $Operation, [hashtable] $Body = @{}) {
     # Secret-bearing requests use stdin. Avoid echoing CLI output or errors.
     if ($Body.Count -gt 0) {
         $json = $Body | ConvertTo-Json -Depth 5 -Compress
-        $response = $json | & docker @dockerArgs exec -i $Container /garage json-api $Operation - 2>$null
+        $response = $json | & $containerExecutable @dockerArgs exec -i $Container /garage json-api $Operation - 2>$null
     } else {
-        $response = & docker @dockerArgs exec $Container /garage json-api $Operation 2>$null
+        $response = & $containerExecutable @dockerArgs exec $Container /garage json-api $Operation 2>$null
     }
     if ($LASTEXITCODE -ne 0) {
         throw "Garage Admin API operation $Operation failed. Check the managed Garage container status and logs."

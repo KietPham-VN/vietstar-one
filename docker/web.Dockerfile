@@ -10,8 +10,8 @@
 #
 # Base images are pinned by digest; bump them deliberately. Bun matches
 # infra/config/images.json and mise.toml; Node matches mise.toml.
-ARG BUN_IMAGE=oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
-ARG NODE_IMAGE=node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+ARG BUN_IMAGE=docker.io/oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
+ARG NODE_IMAGE=docker.io/library/node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
 
 FROM ${BUN_IMAGE} AS bun
@@ -27,7 +27,6 @@ COPY packages/api-client/package.json packages/api-client/
 COPY packages/design-tokens/package.json packages/design-tokens/
 RUN --mount=type=cache,id=bun,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --ignore-scripts
-COPY tsconfig*.json ./
 COPY packages packages
 COPY apps/web apps/web
 # The production build enforces the bundle budgets in angular.json.

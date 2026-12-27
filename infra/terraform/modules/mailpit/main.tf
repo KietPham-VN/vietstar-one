@@ -19,9 +19,9 @@ resource "docker_container" "mailpit" {
   memory_swap  = 256
   wait         = true
   wait_timeout = 60
-  log_driver   = "local"
-  log_opts     = { max-size = "10m", max-file = "3" }
-  network_mode = var.network_name
+  log_driver   = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts     = var.container_runtime == "podman" ? null : { max-size = "10m", max-file = "3" }
+  network_mode = var.container_runtime == "podman" ? "bridge" : var.network_name
 
   env = [
     "MP_MAX_MESSAGES=100",
@@ -51,7 +51,7 @@ resource "docker_container" "mailpit" {
     timeout        = "5s"
     retries        = 5
     start_period   = "5s"
-    start_interval = "1s"
+    start_interval = var.container_runtime == "podman" ? null : "1s"
   }
 
   dynamic "labels" {

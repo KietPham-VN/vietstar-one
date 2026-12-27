@@ -28,9 +28,9 @@ resource "docker_container" "web" {
   # Hardening: nothing in the image is writable, no Linux capabilities.
   user      = "65532:65532"
   read_only = true
-  capabilities { drop = ["ALL"] }
-  security_opts = ["no-new-privileges:true"]
-  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m" }
+  capabilities { drop = var.capabilities_to_drop }
+  security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
+  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m${var.container_runtime == "podman" ? ",rprivate,tmpcopyup" : ""}" }
 
   env = [
     "NODE_ENV=production",
@@ -53,11 +53,11 @@ resource "docker_container" "web" {
     retries      = 3
     start_period = "15s"
     # Probed every second while starting: healthy when ready, not at the first 10 s interval.
-    start_interval = "1s"
+    start_interval = var.container_runtime == "podman" ? null : "1s"
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "10m", max-file = "3" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "10m", max-file = "3" }
 
   dynamic "labels" {
     for_each = merge(var.labels, { "io.vietstar-one.role" = "web", "io.vietstar-one.slot" = each.key })

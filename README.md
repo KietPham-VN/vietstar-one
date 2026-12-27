@@ -69,14 +69,14 @@ Install [Task](https://taskfile.dev/installation/) (for example `winget install 
 
     task setup
 
-`task setup` installs everything else and is safe to run again. On Windows it installs the missing prerequisites with winget (Git, mise, Docker Desktop); on Linux and macOS it installs mise and names the package-manager command for Docker. It then installs the mise tools (PowerShell 7 and the .NET SDK pinned in `global.json` included), the locked Bun and NuGet dependencies and Playwright's Chromium, starts the local stack and applies the migrations. `task doctor` reports what is missing without changing anything. Then:
+`task setup` installs everything else and is safe to run again. On Windows it installs the missing prerequisites with winget (Git, mise, Docker Desktop); on Linux it supports native rootless Podman and Docker Engine, and on macOS it uses Docker Desktop. It then installs the mise tools (PowerShell 7 and the .NET SDK pinned in `global.json` included), the locked Bun and NuGet dependencies and Playwright's Chromium, starts the local stack and applies the migrations. `task doctor` reports what is missing without changing anything. Then:
 
     task dev:server
     task dev:web
 
 The local stack runs no Keycloak, so `task dev:server` serves the public website's RPCs and nobody can sign in. Staff sign-in runs on the [candidate stack](docs/deployment/candidate.md) (`task candidate:build`, `task candidate:up`).
 
-On Windows it starts Docker Desktop when it is installed but not running. Pass `task setup -- -SkipInfra` to skip Docker and the local stack, or `-SkipBrowsers` to skip Chromium. See [local development](docs/infrastructure/local-development.md#prerequisites-and-setup) for the details.
+On Windows it starts Docker Desktop when it is installed but not running. Pass `task setup -- -SkipInfra` to skip runtime-dependent setup, or `-SkipBrowsers` to skip Chromium. On CachyOS or Arch Linux, start the Podman user socket with `systemctl --user enable --now podman.socket` before setup. Run pinned tools without changing your shell configuration, for example `mise exec -- task dev:server`. See the [runtime setup and switching guide](docs/infrastructure/container-runtime.md).
 
 ## Local Infrastructure
 

@@ -106,7 +106,10 @@
               "buildTarget": "web:build:production"
             },
             "development": {
-              "buildTarget": "web:build:development"
+              "buildTarget": "web:build:development",
+              "prebundle": {
+                "exclude": ["@vietstar/api-client"]
+              }
             },
             "gallery": {
               "buildTarget": "web:gallery",

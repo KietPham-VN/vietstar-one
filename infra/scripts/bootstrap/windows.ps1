@@ -68,8 +68,8 @@ function Invoke-Native([string] $Title, [string] $Executable, [string[]] $Argume
 
 $prerequisites = @(
     @{ Name = 'Git'; Test = { Test-Command git }; Id = 'Git.Git' },
-    @{ Name = 'mise'; Test = { Test-Command mise }; Id = 'jdx.mise' },
-    @{ Name = 'Docker Desktop'; Test = { Test-Command docker }; Id = 'Docker.DockerDesktop' }
+    @{ Name = 'mise'; Test = { Test-Command mise }; Id = 'jdx.mise' }
+    if ('-SkipInfra' -notin $forward) { @{ Name = 'Docker Desktop'; Test = { Test-Command docker }; Id = 'Docker.DockerDesktop' } }
 )
 
 Write-Host 'Machine prerequisites' -ForegroundColor Cyan

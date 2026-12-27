@@ -90,12 +90,12 @@ The task checks the archive checksums against the manifest. It creates the volum
 
 ### Recover the live Garage (owner only)
 
-Restoring into the live volumes destroys their current contents. The steps below were verified on disposable volumes only. Run them only with owner approval:
+Restoring into the live volumes destroys their current contents. The steps below were verified on disposable volumes only. Run them only with owner approval. Set `VIETSTAR_CONTAINER_RUNTIME` explicitly to the runtime that owns the target DEV stack, `docker` or `podman`, for the entire procedure. Find the Garage container with `task infra:status` and inspect its mounts on that engine to confirm the two volume names.
 
 1. Verify the backup with `task infra:garage:restore:verify`.
 2. If the current data might still be needed, take a fresh `task infra:garage:backup` while Garage is still running.
-3. Stop the server and worker, then stop Garage: `docker stop vietstar-one-local-garage`.
-4. Empty both volumes and extract `meta.tar` into the metadata volume and `data.tar` into the data volume, using a helper container that mounts them read-write.
+3. Stop the server and worker, then run `task infra:stop` to stop the selected DEV stack, including Garage.
+4. Use a helper container on the same engine to empty both target volumes and extract `meta.tar` into the metadata volume and `data.tar` into the data volume. Use Docker with the selected DEV context or endpoint, or `podman --remote=false` for rootless Podman. Mount only the two target volumes read-write.
 5. Start Garage with `task infra:up`, which also re-runs the bucket initialization. Then run `task infra:smoke` and open a product photo.
 
 ### Consistent database and object snapshot

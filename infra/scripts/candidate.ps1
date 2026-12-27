@@ -40,39 +40,37 @@ param(
     [string] $Instance = $(if ($env:VIETSTAR_CANDIDATE_INSTANCE) { $env:VIETSTAR_CANDIDATE_INSTANCE } else { 'default' })
 )
 Set-StrictMode -Version Latest
-# ValidatePattern does not run on a default value: a name from the environment is checked here, before any path or
-# container name is derived from it.
-if ($Instance -cnotmatch '\A[a-z0-9]+\z') { throw "The candidate instance name '$Instance' must be lower-case letters and digits only." }
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 . "$PSScriptRoot/lib/common.ps1"
 . "$PSScriptRoot/lib/private-files.ps1"
+. "$PSScriptRoot/lib/container-runtime.ps1"
+. "$PSScriptRoot/lib/candidate-runtime.ps1"
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $scriptsDir = $PSScriptRoot
 $environmentDir = Join-Path $root 'infra/terraform/environments/candidate'
+$target = Resolve-CandidateTarget $Instance
 $named = $Instance -ne 'default'
-$prefix = if ($named) { "vietstar-candidate-$Instance" } else { 'vietstar-candidate' }
+$prefix = $target.Prefix
 $realm = 'vietstar'
 # One named instance runs beside the default one: it takes the next subnet and the next loopback ports.
-$httpsPort = if ($named) { 18444 } else { 18443 }
+$httpsPort = $target.HttpsPort
 $mailpitSmtpPort = if ($named) { 11027 } else { 11026 }
 $mailpitWebPort = if ($named) { 18027 } else { 18026 }
 $subnet = if ($named) { '172.31.253.0/24' } else { '172.31.252.0/24' }
 # Not loopback (the server refuses loopback origins in production); clients map
 # it to 127.0.0.1 themselves (curl --resolve, Chromium --host-resolver-rules).
-$publicHost = if ($named) { "$Instance.candidate.vietstar.test" } else { 'candidate.vietstar.test' }
+$publicHost = $target.PublicHost
 $publicUrl = "https://${publicHost}:$httpsPort"
-$stateBase = $env:VIETSTAR_CANDIDATE_STATE_DIR
-if (-not $stateBase -and $IsWindows) { $stateBase = [Environment]::GetEnvironmentVariable('VIETSTAR_CANDIDATE_STATE_DIR', 'User') }
-if (-not $stateBase) { $stateBase = Join-Path ([IO.Path]::GetDirectoryName((Resolve-DemoStateBase))) 'candidate' }
-if ($named) { $stateBase = "$($stateBase.TrimEnd('\', '/'))-$Instance" }
-$stateBase = [IO.Path]::GetFullPath($stateBase)
+$stateBase = $target.StateBase
+$runtime = $target.Runtime
+Use-ContainerRuntime $runtime
+
 $secretsFile = Join-Path $stateBase 'secrets.json'
 $imagesFile = Join-Path $stateBase 'images.json'
 $terraformData = Join-Path $stateBase 'terraform-data'
-$dockerArgs = @()
 $services = 'postgres', 'garage', 'mailpit', 'keycloak', 'server', 'worker', 'web', 'caddy', 'tls'
 # The candidate runs the server and the renderer in one deployment slot, blue (DEMO switches between blue and green).
 function Get-ContainerName([string] $Service) { if ($Service -in 'server', 'web') { "$prefix-$Service-blue" } else { "$prefix-$Service" } }
@@ -162,10 +160,21 @@ function Sync-SecretFiles {
 
 function Connect-StateBackend {
     $env:TF_DATA_DIR = $terraformData
+    $env:TF_WORKSPACE = 'default'
     if (-not (Test-Path -LiteralPath (Join-Path $terraformData 'terraform.tfstate'))) {
         Invoke-Checked terraform @("-chdir=$environmentDir", 'init', '-input=false', '-reconfigure',
             "-backend-config=path=$(Join-Path $stateBase 'terraform.tfstate')") | Out-Null
     }
+}
+
+# Podman's API expands CapDrop=ALL into the running engine's default bounding
+# set. Declare that same set so Terraform can detect any later drift.
+function Get-DefaultPodmanCapabilities([string] $Image) {
+    $probe = Invoke-Docker create --network none --pull never --label 'io.vietstar-one.purpose=capability-probe' $Image
+    try {
+        $caps = Invoke-Docker container inspect --format '{{json .BoundingCaps}}' $probe | ConvertFrom-Json
+        @($caps | Where-Object { $_ } | ForEach-Object { $_ -creplace '^CAP_', '' })
+    } finally { Invoke-Docker rm $probe | Out-Null }
 }
 
 function Invoke-Apply([string[]] $Targets = @()) {
@@ -174,7 +183,11 @@ function Invoke-Apply([string[]] $Targets = @()) {
     $options = @("-chdir=$environmentDir", 'apply', '-input=false', '-auto-approve', '-lock-timeout=30s', '-compact-warnings',
         "-var-file=$(Join-Path $stateBase 'secret-directories.auto.tfvars.json')", "-var-file=$imagesFile",
         '-var', "name_prefix=$prefix", '-var', "subnet=$subnet", '-var', "public_host=$publicHost", '-var', "https_port=$httpsPort",
+         '-var=docker_context=', "-var=docker_host=$($runtime.Endpoint)", "-var=container_runtime=$($runtime.Name)",
         '-var', "mailpit_smtp_port=$mailpitSmtpPort", '-var', "mailpit_web_port=$mailpitWebPort")
+    if ($runtime.Name -eq 'podman') {
+        $options += "-var=capabilities_to_drop=$(ConvertTo-Json -InputObject $podmanCapabilities -Compress)"
+    }
     if ($Telemetry) { $options += '-var', 'otlp_endpoint=http://telemetry:4318' }
     foreach ($target in $Targets) { $options += "-target=$target" }
     Invoke-Checked terraform $options | Out-Host
@@ -198,7 +211,7 @@ function Wait-Realm([int] $Seconds = 180) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
     $probe = "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /auth/realms/$realm/.well-known/openid-configuration HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && head -1 <&3"
     while ($true) {
-        $line = & docker @dockerArgs container exec "$prefix-keycloak" bash -c $probe 2>$null
+        $line = & $containerExecutable @dockerArgs container exec "$prefix-keycloak" bash -c $probe 2>$null
         if ("$line" -match '^HTTP/\S+ 200') { return }
         if ([DateTime]::UtcNow -gt $deadline) { throw "Keycloak did not serve the $realm realm ($line). See task candidate:logs -- -Service keycloak." }
         Start-Sleep -Seconds 2
@@ -221,7 +234,7 @@ function Invoke-Admin([string[]] $Arguments, $InputText, [string] $Network = "$p
         '-e', 'VIETSTAR_KEYCLOAK_PROVISIONER_SECRET_FILE=/run/secrets/keycloak_provisioner_secret',
         '--label', "io.vietstar-one.instance=$prefix", '--label', 'io.vietstar-one.role=admin-task',
         $images.images.backend, '/app/vietstar-admin') + $Arguments
-    $output = @(if ($null -ne $InputText) { $InputText | & docker @runArgs 2>&1 } else { & docker @runArgs 2>&1 }) | ForEach-Object { "$_" }
+    $output = @(if ($null -ne $InputText) { $InputText | & $containerExecutable @dockerArgs @runArgs 2>&1 } else { & $containerExecutable @dockerArgs @runArgs 2>&1 }) | ForEach-Object { "$_" }
     $exit = $LASTEXITCODE
     $output | Out-Host
     if ($exit -ne 0) { throw "vietstar-admin $($Arguments[0]) failed (exit $exit)." }
@@ -232,7 +245,7 @@ function Initialize-Garage {
     $secrets = Read-Json $secretsFile
     $env:VIETSTAR_GARAGE_ACCESS_KEY = $secrets.garage_access_key
     $env:VIETSTAR_GARAGE_SECRET_KEY = $secrets.garage_secret_key
-    try { & "$PSScriptRoot/garage.ps1" -Action init -Container "$prefix-garage" -Environment candidate }
+    try { & "$PSScriptRoot/garage.ps1" -Action init -Container "$prefix-garage" -Environment candidate -Runtime $runtime }
     finally { Remove-Item Env:VIETSTAR_GARAGE_ACCESS_KEY, Env:VIETSTAR_GARAGE_SECRET_KEY -ErrorAction SilentlyContinue }
 }
 
@@ -245,13 +258,20 @@ function Invoke-Build {
     foreach ($name in 'backend', 'web', 'keycloak') {
         if ($Prebuilt) {
             $images[$name] = "vietstar-${name}:local-ci"
-            Invoke-Checked docker @('image', 'inspect', '--format', '{{.Id}}', $images[$name]) | Out-Null
+            Invoke-Docker image inspect --format '{{.Id}}' $images[$name] | Out-Null
             continue
         }
         $reference = "vietstar-candidate-${name}:$tag"
+        $dockerfile = Join-Path $root "docker/$name.Dockerfile"
+        $options = @()
+        if ($runtime.Name -eq 'podman') {
+            $reference = "localhost/$reference"
+            $options = @('--layers', '--ignorefile', "$dockerfile.dockerignore")
+        }
         Write-Host "Building $reference ..."
-        Invoke-Checked docker @('build', '-f', (Join-Path $root "docker/$name.Dockerfile"), '-t', $reference,
-            '--label', 'io.vietstar-one.purpose=migration-candidate', $root) | Out-Host
+        $buildArgs = @('build', '-f', $dockerfile, '-t', $reference,
+            '--label', 'io.vietstar-one.purpose=migration-candidate') + $options + $root
+        Invoke-Docker @buildArgs | Out-Host
         $images[$name] = $reference
     }
     Write-PrivateJson $imagesFile ([ordered] @{ images = $images })
@@ -273,6 +293,10 @@ function Assert-CandidatePostgresMajor {
 function Invoke-Up {
     Initialize-State
     if (-not (Test-Path -LiteralPath $imagesFile)) { throw 'Build the candidate images first: task candidate:build.' }
+    $podmanCapabilities = @()
+    if ($runtime.Name -eq 'podman') {
+        $podmanCapabilities = @(Get-DefaultPodmanCapabilities (Read-Json $imagesFile).images.backend)
+    }
     Assert-CandidatePostgresMajor
     Write-Host 'Provisioning the network, PostgreSQL and Garage ...'
     Invoke-Apply @('module.network', 'module.postgres', 'docker_container.pod', 'module.garage')
@@ -284,6 +308,12 @@ function Invoke-Up {
     Invoke-Apply
     Wait-Healthy @($services | ForEach-Object { (Get-ContainerName $_) }) 300
     Wait-Realm
+    if ($runtime.Name -eq 'podman') {
+        foreach ($name in @("$prefix-app") + @('keycloak', 'server', 'worker', 'web', 'tls' | ForEach-Object { Get-ContainerName $_ })) {
+            $bounds = Invoke-Docker container inspect --format '{{json .BoundingCaps}}' $name | ConvertFrom-Json
+            if (@($bounds | Where-Object { $_ }).Count) { throw "$name has an unexpected Linux capability in its bounding set." }
+        }
+    }
     Write-Host "Candidate ready at $publicUrl (map $publicHost to 127.0.0.1 in the client; internal CA). Test mailbox: http://127.0.0.1:$mailpitWebPort."
 }
 
@@ -405,7 +435,13 @@ switch ($Action) {
     # Splatted: a nested array would reach docker as one space-joined argument.
     'stop' { $names = @('stop') + @($services | ForEach-Object { (Get-ContainerName $_) }) + "$prefix-app"; Invoke-Docker @names | Out-Null }
     'start' {
-        $names = @('start', "$prefix-app") + @($services | ForEach-Object { (Get-ContainerName $_) }); Invoke-Docker @names | Out-Null
+        $starting = $services
+        if ($runtime.Name -eq 'podman') {
+            # Netavark can lease a stopped container's fixed IP to a dynamic client.
+            $starting = @('caddy', 'tls') + @($services | Where-Object { $_ -notin 'caddy', 'tls' })
+        }
+        $names = @('start', "$prefix-app") + @($starting | ForEach-Object { Get-ContainerName $_ })
+        Invoke-Docker @names | Out-Null
         Wait-Healthy @($services | ForEach-Object { (Get-ContainerName $_) }) 300
         Wait-Realm
     }

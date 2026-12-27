@@ -32,7 +32,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
-. (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
+. (Join-Path $PSScriptRoot 'lib/container-runtime.ps1')
+. (Join-Path $PSScriptRoot 'lib/local-runtime.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-sync.ps1')
 . (Join-Path $PSScriptRoot 'lib/mounted-generations.ps1')
 
@@ -41,6 +42,12 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Get-SecretTarget([string] $Name) {
     $settings = $secretSchema.doppler.targets[$Name]
     if ($Name -eq 'dev') {
+        $localEnvironmentDir = Get-LocalSecretDirectory -ResolveAmbiguous:($Action -in 'sync', 'migrate', 'token')
+        if ($localEnvironmentDir -eq $localPodmanDir -and $Action -eq 'sync') {
+            New-PrivateDirectory $localPodmanDir -AllowExisting
+            Assert-PrivateDirectory $localPodmanDir
+        }
+        . (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
         Move-LegacyLocalSecrets
         return [pscustomobject] @{
             Name = 'DEV'; Environment = 'dev'; Config = $settings.config; Authentication = $settings.authentication

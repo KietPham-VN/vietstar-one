@@ -130,12 +130,12 @@ function Invoke-RestoreVerify {
         Write-Host "  Garage: $($objects.Count) objects downloaded; keys, sizes and SHA-256 match."
         Write-Host "Restore verified in $(Format-Duration $timer.Elapsed). The candidate was not modified."
     } finally {
-        $containers = @(& docker @dockerArgs ps -aq --filter "label=$label")
-        if ($containers) { & docker @dockerArgs rm --force --volumes @containers 2>$null | Out-Null }
-        $volumes = @(& docker @dockerArgs volume ls -q --filter "label=$label")
-        if ($volumes) { & docker @dockerArgs volume rm --force @volumes 2>$null | Out-Null }
-        $networks = @(& docker @dockerArgs network ls -q --filter "label=$label")
-        if ($networks) { & docker @dockerArgs network rm @networks 2>$null | Out-Null }
+        $containers = @(& $containerExecutable @dockerArgs ps -aq --filter "label=$label")
+        if ($containers) { & $containerExecutable @dockerArgs rm --force --volumes @containers 2>$null | Out-Null }
+        $volumes = @(& $containerExecutable @dockerArgs volume ls -q --filter "label=$label")
+        if ($volumes) { & $containerExecutable @dockerArgs volume rm --force @volumes 2>$null | Out-Null }
+        $networks = @(& $containerExecutable @dockerArgs network ls -q --filter "label=$label")
+        if ($networks) { & $containerExecutable @dockerArgs network rm @networks 2>$null | Out-Null }
         if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
     }
 }
@@ -170,9 +170,9 @@ function Test-RestoredKeycloak([string] $Network, [string] $Label, [string] $Pos
         $images.images.keycloak --config-file=/run/secrets/keycloak.conf start --optimized | Out-Null
     $probe = "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '`"UP`"' <&3"
     try {
-        Wait-Until { & docker @dockerArgs exec $kc bash -c $probe 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Keycloak on the restored database' 180
+        Wait-Until { & $containerExecutable @dockerArgs exec $kc bash -c $probe 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Keycloak on the restored database' 180
     } catch {
-        & docker @dockerArgs logs --tail 20 $kc 2>&1 | ForEach-Object { Write-Host "    $_" }
+        & $containerExecutable @dockerArgs logs --tail 20 $kc 2>&1 | ForEach-Object { Write-Host "    $_" }
         throw
     }
     $realm = $Issuer.Substring($Issuer.IndexOf('/realms/'))
@@ -180,7 +180,7 @@ function Test-RestoredKeycloak([string] $Network, [string] $Label, [string] $Pos
     $realmProbe = "let r; for (let i = 0; i < 120; i++) { r = await fetch(process.env.URL); if (r.status !== 503) break; " +
         "await Bun.sleep(1000) } console.log(r.status + ' ' + (r.ok ? (await r.json()).issuer : (await r.text()).slice(0, 300)))"
     $answer = "$(Invoke-Docker run --rm --label $Label --network $Network -e "URL=http://${kc}:8080/auth$realm/.well-known/openid-configuration" `
-        $pinnedImages.bun bun -e $realmProbe)".Trim()
+        (Resolve-ContainerImage $pinnedImages.bun) bun -e $realmProbe)".Trim()
     if ($answer -cne "200 $Issuer") { throw "Keycloak on the restored database answered '$answer' for the realm, not 200 $Issuer." }
     Write-Host "  Keycloak: $($images.images.keycloak) started on the restored database and serves the realm (issuer $Issuer)."
 }

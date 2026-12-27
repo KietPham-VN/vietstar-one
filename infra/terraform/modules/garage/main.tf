@@ -41,11 +41,11 @@ resource "docker_container" "garage" {
   stop_timeout = 30
   wait         = true
   wait_timeout = 60
-  log_driver   = "local"
-  log_opts     = { max-size = "10m", max-file = "3" }
+  log_driver   = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts     = var.container_runtime == "podman" ? null : { max-size = "10m", max-file = "3" }
   # Either its own endpoint on the network, or the network namespace of a
   # holder container shared with the application (S3 then on loopback).
-  network_mode   = var.network_container == null ? var.network_name : "container:${var.network_container}"
+  network_mode   = var.network_container == null ? (var.container_runtime == "podman" ? "bridge" : var.network_name) : "container:${var.network_container}"
   remove_volumes = false
 
   env = [
@@ -65,19 +65,39 @@ resource "docker_container" "garage" {
     content = replace(file("${path.module}/../../../config/garage/garage.toml"), "\r\n", "\n")
   }
 
-  mounts {
-    type      = "bind"
-    source    = var.secret_directory
-    target    = "/run/secrets"
-    read_only = true
+  dynamic "mounts" {
+    for_each = var.container_runtime == "podman" ? [] : [1]
+    content {
+      type      = "bind"
+      source    = var.secret_directory
+      target    = "/run/secrets"
+      read_only = true
+    }
+  }
+
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      host_path      = var.secret_directory
+      container_path = "/run/secrets"
+      read_only      = true
+    }
   }
 
   dynamic "mounts" {
-    for_each = docker_volume.garage
+    for_each = var.container_runtime == "podman" ? {} : docker_volume.garage
     content {
       type   = "volume"
       source = mounts.value.name
       target = "/var/lib/garage/${mounts.key}"
+    }
+  }
+
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? docker_volume.garage : {}
+    content {
+      volume_name    = volumes.value.name
+      container_path = "/var/lib/garage/${volumes.key}"
     }
   }
 

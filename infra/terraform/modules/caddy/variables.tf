@@ -78,3 +78,8 @@ variable "cpus" {
     error_message = "cpus must be a positive number, written as a string."
   }
 }
+
+variable "container_runtime" {
+  type    = string
+  default = "docker"
+}

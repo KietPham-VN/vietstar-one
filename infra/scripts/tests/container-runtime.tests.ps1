@@ -1,0 +1,192 @@
+#Requires -Version 7.4
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
+$helper = Join-Path $PSScriptRoot '../lib/container-runtime.ps1'
+. $helper
+
+function Assert-Equal($Actual, $Expected) {
+    if ("$Actual" -cne "$Expected") { throw "Expected '$Expected', got '$Actual'." }
+}
+
+function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
+    try { $null = & $Action } catch {
+        if ($_.Exception.Message -like $Pattern) { return }
+        throw
+    }
+    throw "Expected failure matching '$Pattern'."
+}
+
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar runtime $([guid]::NewGuid())"
+$inputs = @('VIETSTAR_CONTAINER_RUNTIME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'XDG_RUNTIME_DIR', 'PATH',
+    'VIETSTAR_TEST_SOCKET_CASE', 'TF_DATA_DIR', 'VIETSTAR_CANDIDATE_INSTANCE', 'VIETSTAR_CANDIDATE_STATE_DIR',
+    'TF_VAR_docker_context', 'TF_VAR_docker_host')
+$saved = @{}
+foreach ($name in $inputs) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+try {
+    $null = New-Item -ItemType Directory -Path $scratch
+    $dockerState = Join-Path $scratch 'Docker state'
+    $podmanState = Join-Path $scratch 'Podman state'
+    $env:DOCKER_CONTEXT = $null
+    $env:DOCKER_HOST = $null
+    $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'
+    Test-Case 'Windows and macOS auto select Docker' {
+        Assert-Equal ((Get-RuntimeCandidates $dockerState $podmanState $false) -join ',') 'docker'
+    }
+    Test-Case 'New Linux environment probes Docker then Podman' {
+        Assert-Equal ((Get-RuntimeCandidates $dockerState $podmanState $true) -join ',') 'docker,podman'
+    }
+    Test-Case 'Existing runtime state prevents fallback and dual state needs explicit selection' {
+        New-Item -ItemType File -Path $dockerState | Out-Null
+        Assert-Equal (Get-RuntimeCandidates $dockerState $podmanState $true) 'docker'
+        New-Item -ItemType File -Path $podmanState | Out-Null
+        Assert-Fails { Get-RuntimeCandidates $dockerState $podmanState $true } '*explicitly*'
+        $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
+        Assert-Equal (Get-RuntimeCandidates $dockerState $podmanState $true) 'podman'
+        $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'
+        Remove-Item -LiteralPath $dockerState
+        Assert-Equal (Get-RuntimeCandidates $dockerState $podmanState $true) 'podman'
+        Remove-Item -LiteralPath $podmanState
+    }
+    Test-Case 'Docker refuses a Podman Terraform data directory' {
+        . (Join-Path $PSScriptRoot '../lib/local-runtime.ps1')
+        $env:TF_DATA_DIR = Join-Path $localPodmanDir 'terraform-data'
+        try { Assert-Fails { Set-LocalBackend @{ Name = 'docker' } } '*points to the Podman backend*' }
+        finally { $env:TF_DATA_DIR = $null }
+    }
+    Test-Case 'Unknown runtime is rejected' {
+        $env:VIETSTAR_CONTAINER_RUNTIME = 'other'
+        try { Assert-Fails { Get-RuntimeCandidates } '*auto, docker or podman*' }
+        finally { $env:VIETSTAR_CONTAINER_RUNTIME = 'auto' }
+    }
+    & {
+        . (Join-Path $PSScriptRoot '../lib/local-runtime.ps1')
+        $localConfigDir = Join-Path $scratch 'dev'
+        $localPodmanDir = Join-Path $localConfigDir '.podman'
+        $null = New-Item -ItemType Directory -Path $localPodmanDir -Force
+        if ($IsLinux) {
+            function Resolve-LocalRuntime { @{ Name = 'podman' } }
+            Test-Case 'a DEV secret write follows provisioning on a fresh Linux checkout' {
+                Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir
+            }
+        }
+        function Resolve-LocalRuntime { throw 'An explicit choice should work offline.' }
+        Test-Case 'a DEV secret write honors explicit runtime without probing the engine' {
+            $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
+            try { Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir }
+            finally { $env:VIETSTAR_CONTAINER_RUNTIME = 'auto' }
+        }
+        if ($IsLinux) {
+            Test-Case 'existing DEV state selects the secret directory offline' {
+                $null = New-Item -ItemType File -Path (Join-Path $localPodmanDir 'terraform.tfstate')
+                Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir
+            }
+        }
+    }
+    & {
+        . (Join-Path $PSScriptRoot '../lib/candidate-runtime.ps1')
+        function Resolve-ContainerRuntime($DockerState, $PodmanState, $Context, $Endpoint) {
+            Assert-Equal $DockerState (Join-Path "$scratch/named state-bench" 'terraform.tfstate')
+            Assert-Equal $PodmanState (Join-Path "$scratch/named state-bench-podman" 'terraform.tfstate')
+            Assert-Equal $Context 'candidate-context'
+            Assert-Equal $Endpoint ''
+            @{ Name = 'podman' }
+        }
+        Test-Case 'candidate setup and commands use the named state and candidate context' {
+            $env:VIETSTAR_CANDIDATE_STATE_DIR = Join-Path $scratch 'named state'
+            $env:VIETSTAR_CANDIDATE_INSTANCE = 'bench'
+            $env:TF_VAR_docker_context = 'candidate-context'
+            $env:TF_VAR_docker_host = $null
+            $target = Resolve-CandidateTarget
+            Assert-Equal $target.StateBase (Join-Path $scratch 'named state-bench-podman')
+            Assert-Equal $target.Prefix 'vietstar-candidate-bench'
+            Assert-Equal $target.PublicHost 'bench.candidate.vietstar.test'
+            Assert-Equal $target.HttpsPort 18444
+        }
+    }
+    & {
+        $availability = @{ docker = $false; podman = $false }
+        function Get-DockerRuntime { if ($availability.docker) { 'docker' } else { throw 'Docker unreachable' } }
+        function Get-PodmanRuntime { if ($availability.podman) { 'podman' } else { throw 'Podman unreachable' } }
+        Test-Case 'Neither runtime available returns actionable errors' {
+            $want = if ($IsLinux) { '*Docker unreachable*Podman unreachable*' } else { '*Docker unreachable*' }
+            Assert-Fails { Resolve-ContainerRuntime } $want
+        }
+        Test-Case 'Docker-only and dual installations use the available Docker endpoint' {
+            $availability.docker = $true
+            Assert-Equal (Resolve-ContainerRuntime) 'docker'
+            $availability.podman = $true
+            Assert-Equal (Resolve-ContainerRuntime) 'docker'
+        }
+        if ($IsLinux) {
+            Test-Case 'Podman-only auto selection returns one runtime result' {
+                $availability.docker = $false
+                Assert-Equal (Resolve-ContainerRuntime) 'podman'
+            }
+        }
+        Test-Case 'An explicit unreachable Docker host cannot fall back to Podman' {
+            $availability.docker = $false
+            Assert-Fails { Resolve-ContainerRuntime -DockerEndpoint 'unix:///example.sock' } 'docker: Docker unreachable'
+        }
+    }
+    if ($IsLinux) {
+        $env:XDG_RUNTIME_DIR = $scratch
+        $env:PATH = "$scratch$([IO.Path]::PathSeparator)$($saved.PATH)"
+        $fixture = @'
+#!/bin/sh
+if [ "$1" = --remote ]; then
+  [ "$2" = --url ] && [ "$3" = "unix://$XDG_RUNTIME_DIR/podman/podman.sock" ] && [ "$4" = info ] || exit 2
+  case "$VIETSTAR_TEST_SOCKET_CASE" in
+    inaccessible) exit 125 ;;
+    invalid) echo '{}' ;;
+    remote-rootful) echo '{"version":{"Os":"linux","Version":"6.2.1","APIVersion":"6.2.1"},"host":{"security":{"rootless":false}}}' ;;
+    outdated) echo '{"version":{"Os":"linux","Version":"5.0.0","APIVersion":"5.0.0"}}' ;;
+    *)
+      store=/store
+      if [ "$VIETSTAR_TEST_SOCKET_CASE" = mismatch ]; then store=/other; fi
+      printf '{"version":{"Os":"linux","Version":"6.2.1","APIVersion":"6.2.1"},"host":{"security":{"rootless":true}},"store":{"graphRoot":"%s"}}\n' "$store" ;;
+  esac
+  exit
+fi
+[ "$1" = --remote=false ] && [ "$2" = info ] || exit 2
+case "$VIETSTAR_TEST_SOCKET_CASE" in
+  cli) exit 125 ;;
+  network) printf '%s\n' '{"host":{"security":{"rootless":true},"networkBackend":"other"},"store":{}}' ;;
+  rootful) printf '%s\n' '{"host":{"security":{"rootless":false},"networkBackend":"netavark"},"store":{}}' ;;
+  *) printf '%s\n' '{"host":{"security":{"rootless":true},"networkBackend":"netavark"},"store":{"graphRoot":"/store","graphDriverName":"overlay"}}' ;;
+esac
+'@
+        $file = Join-Path $scratch 'podman'
+        Set-Content -LiteralPath $file -Value ($fixture -replace "\r\n", "`n")
+        [IO.File]::SetUnixFileMode($file, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+        Test-Case 'Missing socket reports activation command without writing files' {
+            Assert-Fails { Get-PodmanRuntime } '*systemctl --user enable --now podman.socket*'
+            if (Test-Path -LiteralPath (Join-Path $scratch 'podman/podman.sock')) { throw 'Probe created a socket.' }
+        }
+        # Simulate a separate runtime directory because the mock CLI is a file.
+        $env:XDG_RUNTIME_DIR = Join-Path $scratch 'runtime dir'
+        $null = New-Item -ItemType Directory -Path (Join-Path $env:XDG_RUNTIME_DIR 'podman')
+        $null = New-Item -ItemType File -Path (Join-Path $env:XDG_RUNTIME_DIR 'podman/podman.sock')
+        foreach ($case in @{
+                inaccessible = '*inaccessible*'; invalid = '*Linux Podman API*'; rootful = '*unprivileged*'
+                'remote-rootful' = '*must serve a rootless*'; outdated = '*6.2.1 or newer*'
+                network = '*Netavark*'; cli = '*exit 125*'; mismatch = '*different container stores*'
+            }.GetEnumerator()) {
+            Test-Case "Podman probe rejects $($case.Key)" {
+                $env:VIETSTAR_TEST_SOCKET_CASE = $case.Key
+                Assert-Fails { Get-PodmanRuntime } $case.Value
+            }
+        }
+        Test-Case 'Rootless Podman accepts Unix socket paths with spaces' {
+            $env:VIETSTAR_TEST_SOCKET_CASE = 'ok'
+            $result = Get-PodmanRuntime
+            Assert-Equal $result.Endpoint "unix://$env:XDG_RUNTIME_DIR/podman/podman.sock"
+            Assert-Equal $result.Arguments[0] '--remote=false'
+        }
+    }
+} finally {
+    foreach ($name in $inputs) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+}
+Complete-TestRun

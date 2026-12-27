@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
+using Vietstar.TestSupport;
 
 namespace Vietstar.Identity.Tests.Harness;
 
@@ -63,7 +64,7 @@ public sealed class KeycloakServer
         {
             File.SetUnixFileMode(directory.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-        var config = Path.Combine(directory.FullName, "keycloak.conf");
+        var config = Path.Combine(directory.FullName, "vietstar-test.conf");
         // Docker Desktop forwards host.docker.internal to the host's loopback; plain Docker on Linux does not.
         var hostNetwork = OperatingSystem.IsLinux();
         var port = hostNetwork ? IdentityHost.FreePort() : 8080;
@@ -83,7 +84,7 @@ public sealed class KeycloakServer
                 "--spi-password-hashing--argon2--parallelism=1"]).ConfigureAwait(false);
             AppDomain.CurrentDomain.ProcessExit += (_, _) => Remove(name);
             // Copied into the container (UID 1000 must read it), then removed from the host.
-            await DockerAsync(["cp", config, $"{name}:/opt/keycloak/conf/vietstar-test.conf"]).ConfigureAwait(false);
+            await DockerAsync(["cp", config, $"{name}:/opt/keycloak/conf/"]).ConfigureAwait(false);
             await DockerAsync(["start", name]).ConfigureAwait(false);
         }
         finally
@@ -136,14 +137,7 @@ public sealed class KeycloakServer
     {
         try
         {
-            // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
-#pragma warning disable S4036
-            using var process = Process.Start(new ProcessStartInfo("docker", ["rm", "-f", "-v", name])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-#pragma warning restore S4036
+            using var process = Process.Start(TestContainerCli.Command(["rm", "-f", "-v", name]));
             process?.WaitForExit(30_000);
         }
         catch (InvalidOperationException)
@@ -154,17 +148,14 @@ public sealed class KeycloakServer
 
     private static async Task<string> DockerAsync(IReadOnlyList<string> arguments)
     {
-        // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
-#pragma warning disable S4036
-        var start = new ProcessStartInfo("docker", arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
-#pragma warning restore S4036
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("docker could not be started");
+        var start = TestContainerCli.Command(arguments);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} could not be started");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"docker {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
+            throw new InvalidOperationException($"{start.FileName} {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
         }
         return await output.ConfigureAwait(false);
     }

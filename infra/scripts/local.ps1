@@ -33,7 +33,8 @@ $efMigrations = Join-Path $root 'src/Vietstar.Migrations/Migrations'
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
-. (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
+. (Join-Path $PSScriptRoot 'lib/container-runtime.ps1')
+. (Join-Path $PSScriptRoot 'lib/local-runtime.ps1')
 $dockerArgs = @()
 $endpoint = $null
 $instance = 'vietstar-one-local'
@@ -44,7 +45,7 @@ $replaceableContainers = '^module\.(garage|caddy|mailpit|postgres)\.docker_conta
 $garageImage = $pinnedImages.garage
 
 function Invoke-Terraform {
-    Invoke-Checked terraform (@("-chdir=$local") + $args)
+    Invoke-Checked terraform (@("-chdir=$localConfigDir") + $args)
 }
 
 function Read-Outputs {
@@ -57,42 +58,10 @@ function Read-Outputs {
     return $output
 }
 
-function Select-DockerEndpoint {
-    $settingsFile = Join-Path $local 'local.auto.tfvars.json'
-    $settings = @{}
-    if (Test-Path -LiteralPath $settingsFile) {
-        $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable
-    }
-    $script:instance = $settings['name_prefix'] ?? $env:TF_VAR_name_prefix ?? $instance
-    $context = $settings['docker_context'] ?? $env:TF_VAR_docker_context
-    $dockerHost = $settings['docker_host'] ?? $env:TF_VAR_docker_host
-    if ($context -and $dockerHost) {
-        throw 'Choose a Docker context or host.'
-    }
-    if (-not $context -and -not $dockerHost) {
-        $context = $env:DOCKER_CONTEXT
-        if (-not $context) { $dockerHost = $env:DOCKER_HOST }
-        if (-not $context -and -not $dockerHost) {
-            $context = Invoke-Checked docker @('context', 'show')
-        }
-    }
-    if ($context) {
-        $dockerHost = Invoke-Checked docker @('context', 'inspect', $context, '--format', '{{.Endpoints.docker.Host}}')
-    }
-    if ($dockerHost -notmatch '^(npipe|unix)://') {
-        throw 'Select a Docker context backed by a local named pipe or Unix socket.'
-    }
-    Remove-Item Env:DOCKER_CONTEXT -ErrorAction SilentlyContinue
-    $env:DOCKER_HOST = $dockerHost
-    $script:endpoint = $dockerHost
-    $script:dockerArgs = @('--host', $dockerHost)
-    $engine = Invoke-Docker version --format '{{.Server.Os}} {{.Server.Version}}'
-    if ($engine -notmatch '^linux (\d+)\.') {
-        throw 'Select a Linux Docker Engine before running infrastructure tasks.'
-    }
-    if ([int] $Matches[1] -lt 28) {
-        throw 'Use Docker Engine 28 or newer for loopback-only port publishing.'
-    }
+function Initialize-LocalBackend {
+    $options = @('init', '-input=false', '-lockfile=readonly')
+    if ($runtime.Name -eq 'podman') { $options += "-backend-config=path=$(Join-Path $local 'terraform.tfstate')" }
+    Invoke-Terraform @options
 }
 
 function Initialize-Secrets {
@@ -192,7 +161,7 @@ function Invoke-Garage($State, [string] $Mode, [string] $ContainerId) {
     $env:VIETSTAR_GARAGE_SECRET_KEY = $State.credentials.value.garage_secret_key
     try {
         if ($Mode -eq 'init') {
-            & "$PSScriptRoot/garage.ps1" -Action init -Container $ContainerId
+            & "$PSScriptRoot/garage.ps1" -Action init -Container $ContainerId -Runtime $runtime
         } else {
             & "$PSScriptRoot/garage.ps1" -Action smoke -Endpoint $State.garage.value.endpoint
         }
@@ -214,7 +183,10 @@ function Invoke-Plan([switch] $Apply, [switch] $Destroy, [string] $ReplaceAddres
     New-PrivateFile $file ''
     try {
         $options = @('plan', '-input=false', '-lock-timeout=30s', "-out=$file",
-            '-var=docker_context=', "-var=docker_host=$endpoint")
+            '-var=docker_context=', "-var=docker_host=$endpoint", "-var=container_runtime=$($runtime.Name)")
+        if ($runtime.Name -eq 'podman') {
+            $options += "-var-file=$localSecretDirectoriesFile"
+        }
         if ($Destroy) { $options += '-destroy' }
         # One container per run: the target keeps other pending changes (another
         # container's new configuration) out of this plan.
@@ -307,9 +279,10 @@ function Test-Stack($State, $Containers) {
         }
     }
 
-    $network = Invoke-Docker network inspect $State.network.value | Out-String | ConvertFrom-Json -AsHashtable -NoEnumerate
-    Assert-Labels $network[0].Labels $State.labels.value $State.network.value
-    $volumes = Invoke-Checked docker ($dockerArgs + @('volume', 'inspect') + $State.volumes.value) |
+    $networkLabels = Invoke-Docker network inspect --format '{{json .Labels}}' $State.network.value | ConvertFrom-Json -AsHashtable
+    Assert-Labels $networkLabels $State.labels.value $State.network.value
+    $inspectVolumes = @('volume', 'inspect') + @($State.volumes.value)
+    $volumes = Invoke-Docker @inspectVolumes |
         Out-String | ConvertFrom-Json -AsHashtable
     foreach ($volume in $volumes) {
         Assert-Labels $volume.Labels $State.labels.value $volume.Name
@@ -317,7 +290,7 @@ function Test-Stack($State, $Containers) {
             throw "Expected volume $($volume.Name) is not attached."
         }
     }
-    Write-Host 'Docker ownership, network, volume mounts and loopback bindings verified.'
+    Write-Host 'Runtime ownership, network, volume mounts and loopback bindings verified.'
 
     if ((Invoke-Pg psql $Containers.postgres.Id $State @('-XAt', '-v', 'ON_ERROR_STOP=1', '-c', 'select 1')) -ne '1') {
         throw 'PostgreSQL authenticated query returned an unexpected result.'
@@ -351,14 +324,26 @@ try {
         }
     }
     if ($Action -eq 'fmt') { Invoke-Checked terraform @("-chdir=$infra", 'fmt', '-recursive'); exit 0 }
-    if ($Action -eq 'init') { Invoke-Terraform init -input=false -lockfile=readonly; exit 0 }
+    $runtime = Resolve-LocalRuntime
+    Use-ContainerRuntime $runtime
+    $endpoint = $runtime.Endpoint
+    Set-LocalBackend $runtime
+    $local = $localEnvironmentDir
+    . (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
+    if ($runtime.Name -eq 'podman' -and $Action -in 'init', 'plan', 'apply', 'up', 'replace') {
+        New-PrivateDirectory $local -AllowExisting
+        Assert-PrivateDirectory $local
+    }
+    if ($Action -eq 'init') { Initialize-LocalBackend; exit 0 }
     if ($Action -eq 'validate') { Invoke-Terraform validate; exit 0 }
+    if (-not (Test-Path -LiteralPath $local)) { throw 'Run task infra:up first on the selected runtime.' }
+    $settings = Get-LocalSettings
+    $instance = $settings['name_prefix'] ?? $env:TF_VAR_name_prefix ?? $instance
 
-    Select-DockerEndpoint
     $operationLock = [IO.File]::Open((Join-Path $local 'local-operation.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 
     if ($Action -in @('plan', 'apply', 'up', 'replace')) {
-        Invoke-Terraform init -input=false -lockfile=readonly
+        Initialize-LocalBackend
         Initialize-Secrets
         Sync-LocalSecretFiles
     }

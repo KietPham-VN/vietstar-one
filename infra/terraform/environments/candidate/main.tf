@@ -37,13 +37,15 @@ locals {
 }
 
 module "network" {
-  source      = "../../modules/network"
-  name_prefix = var.name_prefix
-  labels      = local.labels
-  subnet      = var.subnet
+  container_runtime = var.container_runtime
+  source            = "../../modules/network"
+  name_prefix       = var.name_prefix
+  labels            = local.labels
+  subnet            = var.subnet
 }
 
 module "postgres" {
+  container_runtime = var.container_runtime
   source            = "../../modules/postgres"
   name_prefix       = var.name_prefix
   network_name      = module.network.name
@@ -78,8 +80,8 @@ resource "docker_container" "pod" {
   network_mode  = "bridge"
   read_only     = true
   user          = "65535:65535"
-  security_opts = ["no-new-privileges:true"]
-  capabilities { drop = ["ALL"] }
+  security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
+  capabilities { drop = var.capabilities_to_drop }
 
   networks_advanced {
     name         = module.network.name
@@ -87,8 +89,8 @@ resource "docker_container" "pod" {
     aliases      = ["app"]
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "1m", max-file = "2" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "1m", max-file = "2" }
 
   dynamic "labels" {
     for_each = merge(local.container_labels, { "io.vietstar-one.role" = "pod" })
@@ -100,6 +102,7 @@ resource "docker_container" "pod" {
 }
 
 module "garage" {
+  container_runtime = var.container_runtime
   source            = "../../modules/garage"
   name_prefix       = var.name_prefix
   network_name      = module.network.name
@@ -112,31 +115,36 @@ module "garage" {
 }
 
 module "mailpit" {
-  source       = "../../modules/mailpit"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
-  host_ip      = "127.0.0.1"
-  smtp_port    = var.mailpit_smtp_port
-  web_port     = var.mailpit_web_port
+  container_runtime = var.container_runtime
+  source            = "../../modules/mailpit"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.container_labels
+  host_ip           = "127.0.0.1"
+  smtp_port         = var.mailpit_smtp_port
+  web_port          = var.mailpit_web_port
 }
 
 module "keycloak" {
-  source           = "../../modules/keycloak"
-  name_prefix      = var.name_prefix
-  network_name     = module.network.name
-  labels           = local.container_labels
-  image            = var.images.keycloak
-  public_url       = local.public_url
-  trusted_proxies  = ["${local.address.caddy}/32"]
-  database_host    = "${var.name_prefix}-postgres"
-  secret_directory = var.secret_directories.keycloak
-  realm_directory  = var.secret_directories.realm
+  capabilities_to_drop = var.capabilities_to_drop
+  container_runtime    = var.container_runtime
+  source               = "../../modules/keycloak"
+  name_prefix          = var.name_prefix
+  network_name         = module.network.name
+  labels               = local.container_labels
+  image                = var.images.keycloak
+  public_url           = local.public_url
+  trusted_proxies      = ["${local.address.caddy}/32"]
+  database_host        = "${var.name_prefix}-postgres"
+  secret_directory     = var.secret_directories.keycloak
+  realm_directory      = var.secret_directories.realm
 
   depends_on = [module.postgres]
 }
 
 module "backend" {
+  capabilities_to_drop  = var.capabilities_to_drop
+  container_runtime     = var.container_runtime
   source                = "../../modules/backend"
   name_prefix           = var.name_prefix
   network_name          = module.network.name
@@ -156,24 +164,27 @@ module "backend" {
 }
 
 module "web" {
-  source       = "../../modules/web"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
-  slots        = { blue = { image = var.images.web, api_internal_url = "http://app:8001" } }
-  public_url   = local.public_url
+  capabilities_to_drop = var.capabilities_to_drop
+  container_runtime    = var.container_runtime
+  source               = "../../modules/web"
+  name_prefix          = var.name_prefix
+  network_name         = module.network.name
+  labels               = local.container_labels
+  slots                = { blue = { image = var.images.web, api_internal_url = "http://app:8001" } }
+  public_url           = local.public_url
 }
 
 module "caddy" {
-  source       = "../../modules/caddy"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
-  host_ip      = "127.0.0.1"
-  host_port    = null # reached through the TLS front only
-  memory       = var.edge_memory
-  cpus         = var.edge_cpus
-  ipv4_address = local.address.caddy
+  container_runtime = var.container_runtime
+  source            = "../../modules/caddy"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.container_labels
+  host_ip           = "127.0.0.1"
+  host_port         = null # reached through the TLS front only
+  memory            = var.edge_memory
+  cpus              = var.edge_cpus
+  ipv4_address      = local.address.caddy
   # Keycloak's back-channel logout (http://server:8000) goes through the edge, as in DEMO.
   aliases = ["server"]
   caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.candidate.tftpl", {
@@ -211,8 +222,8 @@ resource "docker_container" "tls" {
   memory_swap   = var.tls_memory
   cpus          = var.tls_cpus
   user          = "1000:1000"
-  security_opts = ["no-new-privileges:true"]
-  capabilities { drop = ["ALL"] }
+  security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
+  capabilities { drop = var.capabilities_to_drop }
   # Not read-only: the provider uploads the Caddyfile into the container. The
   # internal CA lives in /data inside it and is recreated with the container.
   network_mode = "bridge"
@@ -235,7 +246,7 @@ resource "docker_container" "tls" {
       	admin off
       	persist_config off
       	skip_install_trust
-      	local_certs
+      ${"\tlocal_certs"}${var.container_runtime == "podman" ? "\n\tauto_https disable_redirects" : ""}
       }
 
       https://${local.public_host}:8443 {
@@ -247,8 +258,18 @@ resource "docker_container" "tls" {
     EOT
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "1m", max-file = "2" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "1m", max-file = "2" }
+
+  dynamic "healthcheck" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      test     = ["CMD", "nc", "-z", "127.0.0.1", "8443"]
+      interval = "3s"
+      timeout  = "2s"
+      retries  = 5
+    }
+  }
 
   dynamic "labels" {
     for_each = merge(local.container_labels, { "io.vietstar-one.role" = "tls-front" })

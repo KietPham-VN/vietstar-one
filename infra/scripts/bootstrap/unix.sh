@@ -9,12 +9,14 @@
 # -CheckOnly, -SkipInfra, -SkipFullStack, -SkipHosts, -SkipBrowsers.
 set -eu
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$root"
 
 check_only=false
+skip_infra=false
 for arg in "$@"; do
   [ "$arg" = "-CheckOnly" ] && check_only=true
+  [ "$arg" = "-SkipInfra" ] && skip_infra=true
 done
 
 PATH="$HOME/.local/bin:$PATH"
@@ -29,24 +31,36 @@ report() {
   if have "$1"; then printf '  ok    %s\n' "$2"; else printf '  MISS  %s\n        -> %s\n' "$2" "$3"; missing="$missing $1"; fi
 }
 
-case "$(uname -s)" in
-  Darwin) docker_hint="install Docker Desktop: https://docs.docker.com/desktop/setup/install/mac-install/" ;;
-  *) docker_hint="install Docker Engine 28+: https://docs.docker.com/engine/install/" ;;
-esac
+system=$(uname -s)
+distribution=$system
+if [ "$system" = Linux ] && [ -r /etc/os-release ]; then
+  # os-release defines shell-compatible assignments.
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  distribution=${PRETTY_NAME:-Linux}
+fi
+printf 'Machine prerequisites (%s, %s, shell %s)\n' "$distribution" "$(uname -m)" "${SHELL:-unknown}"
+report git Git "install Git with your package manager"
+report curl curl "install curl with your package manager"
+report task Task "install Task 3.55 or newer"
+blocking=$missing
+report mise mise "task setup installs it"
+if ! $skip_infra && ! have docker && ! have podman; then
+  case " ${ID:-} ${ID_LIKE:-} " in
+    *" arch "*|*" cachyos "*) echo '  -> sudo pacman -S --needed podman netavark aardvark-dns passt' ;;
+    *) echo '  -> Install rootless Podman on Linux or Docker Engine 28+ (Docker Desktop on macOS).' ;;
+  esac
+fi
 
-echo "Machine prerequisites"
-report git "Git" "install Git with your package manager"
-report curl "curl" "install curl with your package manager"
-report docker "Docker" "$docker_hint"
-report mise "mise" "task setup installs it"
-
-# mise installs without sudo; without Docker setup.ps1 still installs the
-# dependencies and then stops before the local stack.
-blocking=$(printf '%s\n' $missing | grep -v -x -e mise -e docker || true)
 if $check_only; then
   [ -z "$missing" ] || exit 1
-  have pwsh || pwsh=$(mise which pwsh 2>/dev/null) || { echo "  FAIL  PowerShell 7 (pinned in mise.toml) is not installed"; exit 1; }
-  exec "${pwsh:-pwsh}" -NoLogo -NoProfile -File infra/scripts/setup.ps1 "$@"
+  # Checking trust via ls does not change it. mise exec can trust a config.
+  mise ls --current --missing >/dev/null || exit 1
+  if ! mise which pwsh >/dev/null 2>&1; then
+    echo "  FAIL  PowerShell 7 (pinned in mise.toml) is not installed"
+    exit 1
+  fi
+  exec mise exec -- pwsh -NoLogo -NoProfile -File infra/scripts/setup.ps1 "$@"
 fi
 if [ -n "$blocking" ]; then
   echo "Install the missing prerequisites above, then run task setup again." >&2
@@ -72,9 +86,7 @@ step "Install the tools pinned in mise.toml"
 mise install
 
 if [ -z "${MISE_SHELL:-}" ]; then
-  printf '\nTo have the pinned tools in every terminal, activate mise in your shell profile once:\n'
-  printf '  bash: echo '\''eval "$(mise activate bash)"'\'' >> ~/.bashrc\n'
-  printf '  zsh:  echo '\''eval "$(mise activate zsh)"'\'' >> ~/.zshrc\n'
+  printf '\nRun pinned tools from any shell with mise exec, for example: mise exec -- task dev:server\n'
 fi
 
 step "Developer setup (infra/scripts/setup.ps1)"

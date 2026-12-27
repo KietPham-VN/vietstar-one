@@ -72,9 +72,9 @@ resource "docker_container" "postgres" {
   stop_timeout   = 60
   wait           = true
   wait_timeout   = 90
-  log_driver     = "local"
-  log_opts       = { max-size = "10m", max-file = "3" }
-  network_mode   = var.network_name
+  log_driver     = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts       = var.container_runtime == "podman" ? null : { max-size = "10m", max-file = "3" }
+  network_mode   = var.container_runtime == "podman" ? "bridge" : var.network_name
   remove_volumes = false
 
   env = [
@@ -93,17 +93,40 @@ resource "docker_container" "postgres" {
     "-c", "maintenance_work_mem=32MB",
   ]
 
-  mounts {
-    type   = "volume"
-    source = local.volume.name
-    target = local.target
+  dynamic "mounts" {
+    for_each = var.container_runtime == "podman" ? [] : [1]
+    content {
+      type   = "volume"
+      source = local.volume.name
+      target = local.target
+    }
   }
 
-  mounts {
-    type      = "bind"
-    source    = var.secret_directory
-    target    = "/run/secrets"
-    read_only = true
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      volume_name    = local.volume.name
+      container_path = local.target
+    }
+  }
+
+  dynamic "mounts" {
+    for_each = var.container_runtime == "podman" ? [] : [1]
+    content {
+      type      = "bind"
+      source    = var.secret_directory
+      target    = "/run/secrets"
+      read_only = true
+    }
+  }
+
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      host_path      = var.secret_directory
+      container_path = "/run/secrets"
+      read_only      = true
+    }
   }
 
   # Keycloak's own role and database, created with a new data directory only
