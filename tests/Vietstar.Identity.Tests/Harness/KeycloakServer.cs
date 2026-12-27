@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
+using Vietstar.TestSupport;
 
 namespace Vietstar.Identity.Tests.Harness;
 
@@ -132,21 +133,11 @@ public sealed class KeycloakServer
         }
     }
 
-    private static string ContainerCli =>
-        Environment.GetEnvironmentVariable("VIETSTAR_TEST_CONTAINER_RUNTIME") == "podman" ? "podman" : "docker";
-
     private static void Remove(string name)
     {
         try
         {
-            // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
-#pragma warning disable S4036
-            using var process = Process.Start(new ProcessStartInfo(ContainerCli, ["rm", "-f", "-v", name])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-#pragma warning restore S4036
+            using var process = Process.Start(TestContainerCli.Command(["rm", "-f", "-v", name]));
             process?.WaitForExit(30_000);
         }
         catch (InvalidOperationException)
@@ -157,17 +148,14 @@ public sealed class KeycloakServer
 
     private static async Task<string> DockerAsync(IReadOnlyList<string> arguments)
     {
-        // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
-#pragma warning disable S4036
-        var start = new ProcessStartInfo(ContainerCli, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
-#pragma warning restore S4036
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{ContainerCli} could not be started");
+        var start = TestContainerCli.Command(arguments);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} could not be started");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"{ContainerCli} {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
+            throw new InvalidOperationException($"{start.FileName} {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
         }
         return await output.ConfigureAwait(false);
     }

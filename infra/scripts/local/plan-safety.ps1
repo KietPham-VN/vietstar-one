@@ -55,8 +55,13 @@ function Test-ContainerKeepsVolumes($Before, $After, [int] $LiveMounts) {
 # The data volumes a container mounts must survive its replacement unchanged;
 # bind mounts (the read-only credential directory) may be added or changed.
 function Test-SameVolumeMounts($Before, $After) {
-    $volumes = { param($Side) @($Side['mounts'] | Where-Object { $_ -and $_.type -eq 'volume' } |
-            ForEach-Object { "$($_.source)=$($_.target)" }) | Sort-Object }
+    $volumes = {
+        param($Side)
+        @(
+            $Side['mounts'] | Where-Object { $_ -and $_.type -eq 'volume' } | ForEach-Object { "$($_.source)=$($_.target)" }
+            $Side['volumes'] | Where-Object { $_ -and $_['volume_name'] } | ForEach-Object { "$($_.volume_name)=$($_.container_path)" }
+        ) | Sort-Object -CaseSensitive -Unique
+    }
     ((& $volumes $Before) -join ';') -ceq ((& $volumes $After) -join ';')
 }
 

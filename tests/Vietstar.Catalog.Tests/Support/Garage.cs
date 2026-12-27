@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Amazon.Runtime;
 using Amazon.S3;
+using Vietstar.TestSupport;
 
 namespace Vietstar.Catalog.Tests.Support;
 
@@ -83,10 +84,10 @@ public sealed class Garage
         {
             // The pinned Garage image has no /etc directory. The rootless runtime
             // creates the mount point when it attaches the read-only config.
-            string[] mount = ContainerCli == "podman"
+            string[] mount = TestContainerCli.IsPodman
                 ? ["--mount", $"type=bind,source={config},target=/etc/garage.toml,readonly"]
                 : [];
-            var image = ContainerCli == "podman" ? $"docker.io/{Image}" : Image;
+            var image = TestContainerCli.IsPodman ? $"docker.io/{Image}" : Image;
             // The RPC secret is passed to create through the process environment.
             await DockerAsync(["create", "--name", name, "--label", "io.vietstar-one.purpose=migration-tests",
                 "-e", "GARAGE_RPC_SECRET", "-p", "127.0.0.1::3900", .. mount, image],
@@ -147,21 +148,11 @@ public sealed class Garage
         return await attempt().ConfigureAwait(false);
     }
 
-    private static string ContainerCli =>
-        Environment.GetEnvironmentVariable("VIETSTAR_TEST_CONTAINER_RUNTIME") == "podman" ? "podman" : "docker";
-
     private static void Remove(string name)
     {
         try
         {
-            // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
-#pragma warning disable S4036
-            using var process = Process.Start(new ProcessStartInfo(ContainerCli, ["rm", "-f", "-v", name])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-#pragma warning restore S4036
+            using var process = Process.Start(TestContainerCli.Command(["rm", "-f", "-v", name]));
             process?.WaitForExit(30_000);
         }
         catch (InvalidOperationException)
@@ -173,20 +164,13 @@ public sealed class Garage
     private static async Task<string> DockerAsync(
         IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment = null, string? input = null)
     {
-        // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
-#pragma warning disable S4036
-        var start = new ProcessStartInfo(ContainerCli, arguments)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = input is not null,
-        };
-#pragma warning restore S4036
+        var start = TestContainerCli.Command(arguments);
+        start.RedirectStandardInput = input is not null;
         foreach (var (key, value) in environment ?? new Dictionary<string, string>())
         {
             start.Environment[key] = value;
         }
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{ContainerCli} could not be started");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} could not be started");
         if (input is not null)
         {
             await process.StandardInput.WriteAsync(input).ConfigureAwait(false);
@@ -197,7 +181,7 @@ public sealed class Garage
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"{ContainerCli} {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
+            throw new InvalidOperationException($"{start.FileName} {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
         }
         return await output.ConfigureAwait(false);
     }

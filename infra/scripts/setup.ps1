@@ -28,8 +28,10 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $PSScriptRoot 'lib/setup-checks.ps1')
+. (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/container-runtime.ps1')
 . (Join-Path $PSScriptRoot 'lib/local-runtime.ps1')
+. (Join-Path $PSScriptRoot 'lib/candidate-runtime.ps1')
 # A failed step prints one line, not a PowerShell stack trace.
 trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
 
@@ -120,9 +122,9 @@ function Add-FullStackHost {
     if (-not (Test-FullStackHost)) { Write-Host "Add this line to the hosts file yourself: $line" -ForegroundColor Yellow }
 }
 
-function Get-FullStackChecks {
-    Use-ContainerRuntime $runtime
-    $running = @(& $containerExecutable @dockerArgs ps --filter 'label=io.vietstar-one.environment=candidate' --filter 'status=running' --format '{{.Names}}' 2>$null).Count
+function Get-FullStackChecks($Target) {
+    Use-ContainerRuntime $Target.Runtime
+    $running = @(Invoke-Docker ps --filter "label=io.vietstar-one.instance=$($Target.Prefix)" --filter 'status=running' --format '{{.Names}}').Count
     New-SetupCheck 'Full stack' ($running -ge 9) "$running containers running" 'task candidate:up'
     if ($SkipHosts) { return }
     $mapped = Test-FullStackHost
@@ -236,13 +238,16 @@ try {
             $docker = Get-DockerCheck
             if (-not $docker.Ok) { $null = Start-DockerDesktop $docker $DockerWaitSeconds }
         }
-        $runtime = Resolve-LocalRuntime
-        $env:VIETSTAR_CONTAINER_RUNTIME = $runtime.Name
-        $dockerArgs = $runtime.Arguments
-        Invoke-Step 'Start the local stack: PostgreSQL, Garage, Mailpit, Caddy (task infra:up)' task @('infra:up')
-        Invoke-Step 'Verify the local stack (task infra:smoke)' task @('infra:smoke')
-        Invoke-Step 'Apply the database migrations (task db:migrate)' task @('db:migrate')
+        $requestedRuntime = $env:VIETSTAR_CONTAINER_RUNTIME
+        $env:VIETSTAR_CONTAINER_RUNTIME = (Resolve-LocalRuntime).Name
+        try {
+            Invoke-Step 'Start the local stack: PostgreSQL, Garage, Mailpit, Caddy (task infra:up)' task @('infra:up')
+            Invoke-Step 'Verify the local stack (task infra:smoke)' task @('infra:smoke')
+            Invoke-Step 'Apply the database migrations (task db:migrate)' task @('db:migrate')
+        } finally { $env:VIETSTAR_CONTAINER_RUNTIME = $requestedRuntime }
         if (-not $SkipFullStack) {
+            $candidate = Resolve-CandidateTarget
+            $fullStackHost = $candidate.PublicHost
             Invoke-Step 'Build the full-stack images: backend, web, Keycloak (task candidate:build; several minutes the first time)' task @('candidate:build')
             Invoke-Step 'Start the full stack with Keycloak (task candidate:up)' task @('candidate:up')
             Invoke-Step 'Seed the administrator account (task candidate:seed)' task @('candidate:seed')
@@ -251,13 +256,13 @@ try {
     }
 
     $fullStack = -not $SkipInfra -and -not $SkipFullStack
-    $checks = @(Get-SetupChecks) + @(if ($fullStack) { Get-FullStackChecks })
+    $checks = @(Get-SetupChecks) + @(if ($fullStack) { Get-FullStackChecks $candidate })
     Write-Report $checks
     if (@($checks | Where-Object { -not $_.Ok }).Count) { exit 1 }
     Write-Host ''
     Write-Host 'Setup complete. Use mise exec if the pinned tools are not on PATH.' -ForegroundColor Green
     if ($fullStack) {
-        Write-Host "Full stack with sign-in and the staff screens: https://${fullStackHost}:18443"
+        Write-Host "Full stack with sign-in and the staff screens: https://${fullStackHost}:$($candidate.HttpsPort)"
         Write-Host '  The certificate comes from a local CA: accept the browser warning once.'
         Write-Host "  Account 'admin'; its first password is in the file named by the seed step (task candidate:seed shows it again)."
         Write-Host '  Keycloak asks for a new password at the first sign-in. Test mailbox: http://127.0.0.1:18026'

@@ -16,6 +16,14 @@ function Resolve-LocalRuntime {
         ($settings['docker_context'] ?? $env:TF_VAR_docker_context) ($settings['docker_host'] ?? $env:TF_VAR_docker_host)
 }
 
+function Get-LocalSecretDirectory([switch] $ResolveAmbiguous) {
+    $choices = @(Get-RuntimeCandidates (Join-Path $localConfigDir 'terraform.tfstate') (Join-Path $localPodmanDir 'terraform.tfstate'))
+    $selected = $choices[0]
+    if ($ResolveAmbiguous -and $choices.Count -gt 1) { $selected = (Resolve-LocalRuntime).Name }
+    if ($selected -eq 'podman') { return $localPodmanDir }
+    $localConfigDir
+}
+
 function Set-LocalBackend($Runtime) {
     $script:localEnvironmentDir = $localConfigDir
     if ($Runtime.Name -eq 'docker' -and $env:TF_DATA_DIR -and

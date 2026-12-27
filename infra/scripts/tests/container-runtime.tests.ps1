@@ -20,7 +20,8 @@ function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar runtime $([guid]::NewGuid())"
 $inputs = @('VIETSTAR_CONTAINER_RUNTIME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'XDG_RUNTIME_DIR', 'PATH',
-    'VIETSTAR_TEST_SOCKET_CASE', 'TF_DATA_DIR')
+    'VIETSTAR_TEST_SOCKET_CASE', 'TF_DATA_DIR', 'VIETSTAR_CANDIDATE_INSTANCE', 'VIETSTAR_CANDIDATE_STATE_DIR',
+    'TF_VAR_docker_context', 'TF_VAR_docker_host')
 $saved = @{}
 foreach ($name in $inputs) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 try {
@@ -58,6 +59,51 @@ try {
         $env:VIETSTAR_CONTAINER_RUNTIME = 'other'
         try { Assert-Fails { Get-RuntimeCandidates } '*auto, docker or podman*' }
         finally { $env:VIETSTAR_CONTAINER_RUNTIME = 'auto' }
+    }
+    & {
+        . (Join-Path $PSScriptRoot '../lib/local-runtime.ps1')
+        $localConfigDir = Join-Path $scratch 'dev'
+        $localPodmanDir = Join-Path $localConfigDir '.podman'
+        $null = New-Item -ItemType Directory -Path $localPodmanDir -Force
+        if ($IsLinux) {
+            function Resolve-LocalRuntime { @{ Name = 'podman' } }
+            Test-Case 'a DEV secret write follows provisioning on a fresh Linux checkout' {
+                Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir
+            }
+        }
+        function Resolve-LocalRuntime { throw 'An explicit choice should work offline.' }
+        Test-Case 'a DEV secret write honors explicit runtime without probing the engine' {
+            $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
+            try { Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir }
+            finally { $env:VIETSTAR_CONTAINER_RUNTIME = 'auto' }
+        }
+        if ($IsLinux) {
+            Test-Case 'existing DEV state selects the secret directory offline' {
+                $null = New-Item -ItemType File -Path (Join-Path $localPodmanDir 'terraform.tfstate')
+                Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir
+            }
+        }
+    }
+    & {
+        . (Join-Path $PSScriptRoot '../lib/candidate-runtime.ps1')
+        function Resolve-ContainerRuntime($DockerState, $PodmanState, $Context, $Endpoint) {
+            Assert-Equal $DockerState (Join-Path "$scratch/named state-bench" 'terraform.tfstate')
+            Assert-Equal $PodmanState (Join-Path "$scratch/named state-bench-podman" 'terraform.tfstate')
+            Assert-Equal $Context 'candidate-context'
+            Assert-Equal $Endpoint ''
+            @{ Name = 'podman' }
+        }
+        Test-Case 'candidate setup and commands use the named state and candidate context' {
+            $env:VIETSTAR_CANDIDATE_STATE_DIR = Join-Path $scratch 'named state'
+            $env:VIETSTAR_CANDIDATE_INSTANCE = 'bench'
+            $env:TF_VAR_docker_context = 'candidate-context'
+            $env:TF_VAR_docker_host = $null
+            $target = Resolve-CandidateTarget
+            Assert-Equal $target.StateBase (Join-Path $scratch 'named state-bench-podman')
+            Assert-Equal $target.Prefix 'vietstar-candidate-bench'
+            Assert-Equal $target.PublicHost 'bench.candidate.vietstar.test'
+            Assert-Equal $target.HttpsPort 18444
+        }
     }
     & {
         $availability = @{ docker = $false; podman = $false }

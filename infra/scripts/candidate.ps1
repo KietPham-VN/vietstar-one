@@ -40,40 +40,32 @@ param(
     [string] $Instance = $(if ($env:VIETSTAR_CANDIDATE_INSTANCE) { $env:VIETSTAR_CANDIDATE_INSTANCE } else { 'default' })
 )
 Set-StrictMode -Version Latest
-# ValidatePattern does not run on a default value: a name from the environment is checked here, before any path or
-# container name is derived from it.
-if ($Instance -cnotmatch '\A[a-z0-9]+\z') { throw "The candidate instance name '$Instance' must be lower-case letters and digits only." }
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 . "$PSScriptRoot/lib/common.ps1"
 . "$PSScriptRoot/lib/private-files.ps1"
 . "$PSScriptRoot/lib/container-runtime.ps1"
+. "$PSScriptRoot/lib/candidate-runtime.ps1"
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $scriptsDir = $PSScriptRoot
 $environmentDir = Join-Path $root 'infra/terraform/environments/candidate'
+$target = Resolve-CandidateTarget $Instance
 $named = $Instance -ne 'default'
-$prefix = if ($named) { "vietstar-candidate-$Instance" } else { 'vietstar-candidate' }
+$prefix = $target.Prefix
 $realm = 'vietstar'
 # One named instance runs beside the default one: it takes the next subnet and the next loopback ports.
-$httpsPort = if ($named) { 18444 } else { 18443 }
+$httpsPort = $target.HttpsPort
 $mailpitSmtpPort = if ($named) { 11027 } else { 11026 }
 $mailpitWebPort = if ($named) { 18027 } else { 18026 }
 $subnet = if ($named) { '172.31.253.0/24' } else { '172.31.252.0/24' }
 # Not loopback (the server refuses loopback origins in production); clients map
 # it to 127.0.0.1 themselves (curl --resolve, Chromium --host-resolver-rules).
-$publicHost = if ($named) { "$Instance.candidate.vietstar.test" } else { 'candidate.vietstar.test' }
+$publicHost = $target.PublicHost
 $publicUrl = "https://${publicHost}:$httpsPort"
-$stateBase = $env:VIETSTAR_CANDIDATE_STATE_DIR
-if (-not $stateBase -and $IsWindows) { $stateBase = [Environment]::GetEnvironmentVariable('VIETSTAR_CANDIDATE_STATE_DIR', 'User') }
-if (-not $stateBase) { $stateBase = Join-Path ([IO.Path]::GetDirectoryName((Resolve-DemoStateBase))) 'candidate' }
-if ($named) { $stateBase = "$($stateBase.TrimEnd('\', '/'))-$Instance" }
-$stateBase = [IO.Path]::GetFullPath($stateBase)
-if ((Split-Path -Leaf $stateBase) -like '*-podman') { throw 'The -podman state suffix is reserved for the runtime selector.' }
-$runtime = Resolve-ContainerRuntime (Join-Path $stateBase 'terraform.tfstate') (Join-Path "$stateBase-podman" 'terraform.tfstate') `
-    $env:TF_VAR_docker_context $env:TF_VAR_docker_host
-if ($runtime.Name -eq 'podman') { $stateBase = "$stateBase-podman" }
+$stateBase = $target.StateBase
+$runtime = $target.Runtime
 Use-ContainerRuntime $runtime
 
 $secretsFile = Join-Path $stateBase 'secrets.json'

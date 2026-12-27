@@ -42,8 +42,7 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Get-SecretTarget([string] $Name) {
     $settings = $secretSchema.doppler.targets[$Name]
     if ($Name -eq 'dev') {
-        $choices = @(Get-RuntimeCandidates (Join-Path $localConfigDir 'terraform.tfstate') (Join-Path $localPodmanDir 'terraform.tfstate'))
-        $localEnvironmentDir = if ($choices[0] -eq 'podman') { $localPodmanDir } else { $localConfigDir }
+        $localEnvironmentDir = Get-LocalSecretDirectory -ResolveAmbiguous:($Action -in 'sync', 'migrate', 'token')
         if ($localEnvironmentDir -eq $localPodmanDir -and $Action -eq 'sync') {
             New-PrivateDirectory $localPodmanDir -AllowExisting
             Assert-PrivateDirectory $localPodmanDir
