@@ -134,6 +134,11 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault) {
         $fileOk = -not $setting -or ($exposed -match "^$setting=/run/secrets/")
         Check "No credential in the $service environment or command" (-not $leaked.Count -and $fileOk) "$($leaked.Count) leaked"
     }
+    # The provider cannot read every control back from Podman (ADR 0017), so the
+    # running containers are checked there; on Docker a difference is reported.
+    try { $hardening = @(Get-RuntimeHardeningFindings) } catch { $hardening = @("check failed: $($_.Exception.Message)") }
+    if ($runtime.Name -eq 'podman') { Check 'Effective container hardening matches the configuration' (-not $hardening.Count) ($hardening -join '; ') }
+    elseif ($hardening.Count) { Write-Warning "Effective container hardening differs from the configuration: $($hardening -join '; ')" }
     if ($failures.Count) { throw "Smoke test failed: $($failures -join ', ')." }
     Write-Host "Smoke test passed (slot $Slot, from this machine through $origin)."
 }

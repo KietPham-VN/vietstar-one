@@ -84,6 +84,7 @@ $demoDir = Join-Path $root 'infra/terraform/environments/demo'
 . (Join-Path $PSScriptRoot 'lib/backup-metrics.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
 . (Join-Path $PSScriptRoot 'lib/tailscale.ps1')
+. (Join-Path $PSScriptRoot 'lib/container-runtime.ps1')
 $stateBase = Resolve-DemoStateBase
 if ($Instance -eq 'instances') { throw "'instances' is reserved; choose another instance name." }
 $privateDir = Join-Path $stateBase $Instance
@@ -144,21 +145,9 @@ function Assert-FreePort([int] $Number) {
     finally { $listener.Stop() }
 }
 
-# --- Docker, Terraform and Tailscale context -----------------------------------------
+# --- Container runtime, Terraform and Tailscale context -----------------------------------------
 
-function Select-DockerEndpoint {
-    $context = $env:DOCKER_CONTEXT
-    $hostValue = $env:DOCKER_HOST
-    if (-not $context -and -not $hostValue) { $context = Invoke-Checked docker @('context', 'show') }
-    if ($context) { $hostValue = Invoke-Checked docker @('context', 'inspect', $context, '--format', '{{.Endpoints.docker.Host}}') }
-    if ($hostValue -notmatch '^(npipe|unix)://') { throw 'Select a Docker context backed by a local named pipe or Unix socket.' }
-    Remove-Item Env:DOCKER_CONTEXT -ErrorAction SilentlyContinue
-    $env:DOCKER_HOST = $hostValue
-    $script:dockerHost = $hostValue
-    $script:dockerArgs = @('--host', $hostValue)
-    $engine = Invoke-Docker version --format '{{.Server.Os}} {{.Server.Version}}'
-    if ($engine -notmatch '^linux (\d+)\.' -or [int] $Matches[1] -lt 28) { throw 'Use a Linux Docker Engine 28 or newer.' }
-}
+# Select-ContainerRuntime (demo/runtime.ps1) chooses the engine and its endpoint.
 
 function Assert-Initialized {
     foreach ($file in $settingsFile, $secretsFile) {
@@ -185,7 +174,7 @@ function Get-TerraformVarArgs($Images, $Slots) {
     Sync-SecretFiles
     $edge = Initialize-EdgeRouting
     $varArgs = @("-var-file=$settingsFile", "-var-file=$secretDirectoriesFile",
-        '-var=docker_context=', "-var=docker_host=$dockerHost", "-var=live_directory=$edge", "-var=preview_port=$(Get-PreviewPort)")
+        '-var=docker_context=', "-var=docker_host=$dockerHost", "-var=live_directory=$edge", "-var=preview_port=$(Get-PreviewPort)") + (Get-RuntimeVarArgs)
     $release = Get-SlotVariables $Images $Slots
     if ($release) {
         Write-PrivateJson $releaseFile $release
@@ -216,7 +205,7 @@ function Get-State {
 }
 
 function Test-Provisioned {
-    & docker @dockerArgs container inspect --format '{{.Id}}' "$prefix-app" 2>$null | Out-Null
+    & $containerExecutable @dockerArgs container inspect --format '{{.Id}}' "$prefix-app" 2>$null | Out-Null
     $LASTEXITCODE -eq 0
 }
 
@@ -274,7 +263,7 @@ function Assert-PlanSafety($Plan, [string[]] $Allowed = @()) {
 }
 
 function Get-PodId {
-    $id = & docker @dockerArgs container inspect --format '{{.Id}}' "$prefix-app" 2>$null
+    $id = & $containerExecutable @dockerArgs container inspect --format '{{.Id}}' "$prefix-app" 2>$null
     if ($LASTEXITCODE -eq 0) { $id } else { $null }
 }
 
@@ -294,7 +283,7 @@ function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @(),
             $podAfter = Get-PodId
             if ($podBefore -and $podAfter -and $podBefore -ne $podAfter) {
                 $caddy = "$prefix-caddy"
-                & docker @dockerArgs container inspect $caddy 2>$null | Out-Null
+                & $containerExecutable @dockerArgs container inspect $caddy 2>$null | Out-Null
                 if ($LASTEXITCODE -eq 0) { Invoke-Docker restart $caddy | Out-Null; Write-Host 'Pod replaced: restarted Caddy to drop pooled connections.' }
             }
         }
@@ -355,13 +344,16 @@ function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, $Input
     if ($DatabaseUrl) { $env:DATABASE_URL = $DatabaseUrl } else { Set-DatabaseUrl $State }
     try {
         if ($Capture) {
-            $script:adminOutput = @(& docker @dockerArgs @runArgs $Reference /app/vietstar-admin @Arguments 2>&1 | ForEach-Object { "$_" })
+            $result = Invoke-NativeCapture $containerExecutable ($dockerArgs + $runArgs + @($Reference, '/app/vietstar-admin') + $Arguments)
+            # Parsed output stays apart from diagnostics, which are still shown.
+            $script:adminOutput, $script:adminErrors = $result.Output, $result.Errors
+            foreach ($line in $result.Errors) { [Console]::Error.WriteLine($line) }
         } elseif ($null -ne $InputText) {
-            $InputText | & docker @dockerArgs @runArgs $Reference /app/vietstar-admin @Arguments 2>&1 | Out-Host
+            $InputText | & $containerExecutable @dockerArgs @runArgs $Reference /app/vietstar-admin @Arguments 2>&1 | Out-Host
         } else {
-            & docker @dockerArgs @runArgs $Reference /app/vietstar-admin @Arguments 2>&1 | Out-Host
+            & $containerExecutable @dockerArgs @runArgs $Reference /app/vietstar-admin @Arguments 2>&1 | Out-Host
         }
-        $script:adminExit = $LASTEXITCODE
+        $script:adminExit = if ($Capture) { $result.ExitCode } else { $LASTEXITCODE }
     } finally { Clear-DatabaseUrl }
 }
 
@@ -373,7 +365,7 @@ function Test-Admin($State, [string] $Reference, [string[]] $Arguments) {
 function Initialize-Garage($State, [string] $Container) {
     $env:VIETSTAR_GARAGE_ACCESS_KEY = $State.credentials.value.garage_access_key
     $env:VIETSTAR_GARAGE_SECRET_KEY = $State.credentials.value.garage_secret_key
-    try { & "$PSScriptRoot/garage.ps1" -Action init -Container $Container -Environment demo }
+    try { & "$PSScriptRoot/garage.ps1" -Action init -Container $Container -Environment demo -Runtime $runtime }
     finally { Remove-Item Env:VIETSTAR_GARAGE_ACCESS_KEY, Env:VIETSTAR_GARAGE_SECRET_KEY -ErrorAction SilentlyContinue }
 }
 
@@ -455,6 +447,7 @@ function Invoke-Init {
         $settings.Remove('smtp')
     }
     Write-PrivateJson $settingsFile $settings
+    Save-DemoRuntime
     Write-Host "Instance '$Instance' ($prefix): $($settings.public_url) -> http://127.0.0.1:$($settings.http_port), subnet $($settings.subnet)."
     Write-Host "Private state directory: $privateDir"
     if (-not $settings['images']) { Write-Host 'Next: task demo:deploy -- -Image <repo>:sha-<commit>' }
@@ -548,7 +541,7 @@ function Invoke-Logs {
     } else { @(Get-ServiceOrder | ForEach-Object { $state.containers.value[$_] }) }
     foreach ($name in $targets) {
         Write-Host "==> $name"
-        & docker @dockerArgs logs --tail $Tail --timestamps $name 2>&1 | ForEach-Object { & $redact "$_" }
+        & $containerExecutable @dockerArgs logs --tail $Tail --timestamps $name 2>&1 | ForEach-Object { & $redact "$_" }
     }
 }
 
@@ -626,24 +619,10 @@ function Show-DemoHistory {
 
 . (Join-Path $PSScriptRoot 'demo/backup.ps1')
 
-# Removes a verification instance entirely. Never the real demo.
-function Invoke-RemoveInstance {
-    if ($Instance -eq 'default' -or $purpose -ne 'verify') { throw 'Only verification instances can be removed with this command.' }
-    if (-not $ConfirmRemove) { throw "This deletes every container, volume and the network of $prefix and its private state. Repeat with -ConfirmRemove." }
-    foreach ($kind in 'container', 'volume', 'network') {
-        $names = @(Invoke-Docker $kind ls $(if ($kind -eq 'container') { '--all' }) --quiet --filter "label=io.vietstar-one.instance=$prefix" --filter 'label=io.vietstar-one.purpose=verify')
-        foreach ($name in $names) {
-            $labels = Invoke-Docker $kind inspect --format $(if ($kind -eq 'container') { '{{json .Config.Labels}}' } else { '{{json .Labels}}' }) $name | ConvertFrom-Json -AsHashtable
-            if ($labels['io.vietstar-one.instance'] -cne $prefix -or $labels['io.vietstar-one.purpose'] -cne 'verify') { throw "Refusing to remove $name." }
-            if ($kind -eq 'container') { Invoke-Docker rm --force $name | Out-Null } else { Invoke-Docker $kind rm $name | Out-Null }
-        }
-        Write-Host "Removed $($names.Count) $kind(s) of $prefix."
-    }
-    if (Test-Path -LiteralPath $privateDir) { Remove-Item -LiteralPath $privateDir -Recurse -Force }
-    Invoke-Checked terraform @("-chdir=$demoDir", 'workspace', 'select', 'default') | Out-Null
-    & terraform "-chdir=$demoDir" workspace delete -force $Instance 2>$null | Out-Null
-    Write-Host "Verification instance $prefix removed."
-}
+# --- Runtime, effective hardening and instance removal: demo/runtime.ps1, demo/hardening.ps1
+
+. (Join-Path $PSScriptRoot 'demo/runtime.ps1')
+. (Join-Path $PSScriptRoot 'demo/hardening.ps1')
 
 # Builds the three release images locally as vietstar-one-<image>:local-<commit>;
 # deploy them with -Image vietstar-one:local-<commit>[-dirty<stamp>].
@@ -657,7 +636,9 @@ function Invoke-ImageBuild {
         $reference = "vietstar-one-${name}:$tag"
         Write-Host "Building $reference ..."
         # A SemVer pre-release label, valid as an assembly version too.
-        Invoke-Docker buildx build --load -f (Join-Path $root "docker/$name.Dockerfile") --build-arg "VERSION=0.1.0-$tag" `
+        # Podman builds natively, with the per-image ignore file BuildKit reads beside the Dockerfile.
+        $builder = if ($runtime.Name -eq 'podman') { @('build', '--layers', '--ignorefile', (Join-Path $root "docker/$name.Dockerfile.dockerignore")) } else { @('buildx', 'build', '--load') }
+        Invoke-Docker @builder -f (Join-Path $root "docker/$name.Dockerfile") --build-arg "VERSION=0.1.0-$tag" `
             --build-arg "REVISION=$revision$(if ($dirty) { '-dirty' })" --build-arg "CREATED=$created" -t $reference $root | Out-Host
         $size = Invoke-Docker image inspect --format '{{.Size}}' $reference
         Write-Host "Built $reference ($(Format-Size ([long] $size)) uncompressed)."
@@ -701,7 +682,7 @@ if ($Action -in $exclusive) {
     }
 }
 
-if ($Action -notin @('tailscale-status')) { Select-DockerEndpoint }
+if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime }
 if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
     (Test-Path -LiteralPath $privateDir)) {
     Connect-StateBackend

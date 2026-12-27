@@ -56,15 +56,15 @@ function Get-Image([string] $Reference) {
     foreach ($name in $releaseImages) {
         $image = $tags[$name]
         if ($tag.StartsWith('local-')) {
-            & docker @dockerArgs image inspect --format '{{.Id}}' $image 2>$null | Out-Null
+            & $containerExecutable @dockerArgs image inspect --format '{{.Id}}' $image 2>$null | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Local image $image is not present." }
             $images[$name] = $image
             continue
         }
         Write-Host "Pulling $image ..."
-        & docker @dockerArgs pull --quiet $image | Out-Null
+        & $containerExecutable @dockerArgs pull --quiet $image | Out-Null
         if ($LASTEXITCODE -ne 0) {
-            throw "Could not pull $image. For private GHCR images run 'docker login ghcr.io' once with a read:packages token (see docs/deployment/demo.md)."
+            throw "Could not pull $image. For private GHCR images run '$containerExecutable login ghcr.io' once with a read:packages token (see docs/deployment/demo.md, Pull access to GHCR)."
         }
         $digests = @(Invoke-Docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' $image |
             Where-Object { $_ -like "$repository-$name@sha256:*" })

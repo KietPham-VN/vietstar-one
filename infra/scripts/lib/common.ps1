@@ -14,6 +14,18 @@ function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Executable $($Arguments[0]) failed (exit $LASTEXITCODE)." }
 }
 
+# Runs a native command and keeps its streams apart: Output holds standard
+# output for parsing, Errors the diagnostics (Podman, for one, writes warnings
+# there), and ExitCode the command's own exit code. It never throws.
+function Invoke-NativeCapture([string] $Executable, [string[]] $Arguments) {
+    $output = [Collections.Generic.List[string]]::new()
+    $errors = [Collections.Generic.List[string]]::new()
+    & $Executable @Arguments 2>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { $errors.Add($_.ToString()) } else { $output.Add("$_") }
+    }
+    [pscustomobject] @{ ExitCode = $LASTEXITCODE; Output = $output.ToArray(); Errors = $errors.ToArray() }
+}
+
 $containerExecutable = 'docker'
 function Invoke-Docker { Invoke-Checked $containerExecutable ($dockerArgs + $args) }
 

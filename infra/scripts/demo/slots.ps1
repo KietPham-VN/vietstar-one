@@ -126,8 +126,12 @@ function Set-EdgeRouting([string] $Live, [string] $Preview) {
     Write-EdgeRouting $Live $Preview
     $caddy = "$prefix-caddy"
     foreach ($role in @{ live = $Live; preview = $Preview }.GetEnumerator()) {
-        $seen = (@(& docker @dockerArgs exec $caddy cat "/etc/caddy/live/$($role.Key)" 2>&1) -join "`n").Trim()
-        if ($seen -cne $role.Value) { throw "$caddy does not see $($role.Key) = $($role.Value) through its mount (it sees '$seen')." }
+        # Standard output only: Podman reports warnings on standard error (oom_score_adj, ADR 0017).
+        $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('exec', $caddy, 'cat', "/etc/caddy/live/$($role.Key)"))
+        $seen = ($read.Output -join "`n").Trim()
+        if ($read.ExitCode -ne 0 -or $seen -cne $role.Value) {
+            throw "$caddy does not see $($role.Key) = $($role.Value) through its mount (exit $($read.ExitCode); it sees '$seen'$(if ($read.Errors.Count) { "; $($read.Errors -join ' ')" }))."
+        }
     }
     Write-Host "Edge: live slot $Live, preview slot $Preview."
 }
@@ -146,7 +150,7 @@ function Get-MigratePlan($State, [string] $Reference) {
 function Get-UnknownMigrations($State, [string] $Reference) {
     Invoke-Admin $State $Reference @('migrate-status') -Capture
     $line = @($script:adminOutput | Where-Object { $_ -like 'schema:*' }) | Select-Object -First 1
-    if (-not $line) { throw "$Reference did not report the schema: $($script:adminOutput -join ' ')" }
+    if (-not $line) { throw "$Reference did not report the schema: $((@($script:adminOutput) + @(Get-Variable -Name adminErrors -Scope Script -ValueOnly -ErrorAction Ignore)) -join ' ')" }
     $pending = [regex]::Match($line, 'pending \[([^\]]*)\]').Groups[1].Value
     if ($pending.Trim()) { throw "$Reference has migrations the database lacks ($pending); deploy it instead of rolling back to it." }
     @([regex]::Match($line, 'unknown to this release \[([^\]]*)\]').Groups[1].Value -split ',\s*' | Where-Object { $_ })
@@ -356,7 +360,7 @@ function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [
         if ($rpc.Status -ne 200 -or ($rpc.Headers['grpc-status'] ?? [regex]::Match($rpc.Body, 'grpc-status:\s*(\d+)').Groups[1].Value) -ne '0') { 'catalog call failed' }
     } catch { "request failed: $($_.Exception.Message)" }
     foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") {
-        $status = & docker @dockerArgs container inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $name 2>$null
+        $status = & $containerExecutable @dockerArgs container inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $name 2>$null
         if ("$status" -notmatch '^running( healthy)?\s*$') { "$name is $status" }
     }
 }

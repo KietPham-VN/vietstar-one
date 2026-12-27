@@ -1,4 +1,5 @@
-# Local developer runtimes only. Release and DEMO operators retain Docker.
+# Container runtimes of DEV, the candidate and DEMO (ADR 0017): Docker Desktop on Windows and macOS, rootless Podman
+# by default on Linux, Docker Engine on Linux when selected or when a Docker host or context is configured.
 function Get-ContainerRuntimePreference {
     $choice = $env:VIETSTAR_CONTAINER_RUNTIME ?? 'auto'
     if ($choice -notin 'auto', 'docker', 'podman') {
@@ -18,7 +19,7 @@ function Get-RuntimeCandidates([string] $DockerState, [string] $PodmanState, [bo
     }
     if ($dockerExists) { return 'docker' }
     if ($podmanExists) { return 'podman' }
-    'docker', 'podman'
+    'podman', 'docker'
 }
 
 function Get-PodmanRuntime {
@@ -112,6 +113,17 @@ function Resolve-ContainerRuntime([string] $DockerState, [string] $PodmanState, 
         } catch { $errors.Add("${choice}: $($_.Exception.Message)") }
     }
     throw ($errors -join ' | ')
+}
+
+# Podman's API expands CapDrop=ALL into the running engine's default bounding
+# set. Declare that same set so Terraform can detect any later drift; the
+# effective bounding set stays empty (checked after each start).
+function Get-DefaultPodmanCapabilities([string] $Image) {
+    $probe = Invoke-Docker create --network none --pull never --label 'io.vietstar-one.purpose=capability-probe' $Image
+    try {
+        $caps = Invoke-Docker container inspect --format '{{json .BoundingCaps}}' $probe | ConvertFrom-Json
+        @($caps | Where-Object { $_ } | ForEach-Object { $_ -creplace '^CAP_', '' })
+    } finally { Invoke-Docker rm $probe | Out-Null }
 }
 
 function Use-ContainerRuntime($Runtime) {

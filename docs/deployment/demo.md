@@ -41,18 +41,37 @@ reloads Caddy. See [Blue-green deployment](blue-green.md).
 All commands are Taskfile tasks. Options follow `--`, for example
 `task demo:status -- -Instance verify`. The default instance is the real demo.
 
-## Prerequisites (already present on the owner's laptop)
+## Prerequisites
 
-- Docker Desktop (Linux engine 28 or newer), Terraform 1.17.3, Task, PowerShell 7.4+.
-- The Tailscale Windows client, signed in, with MagicDNS and HTTPS
+- A container runtime ([container runtime](#container-runtime)): Docker Desktop with the Linux engine 28 or newer
+  on Windows, rootless Podman 6.2.1 or newer on Linux, or Docker Engine 28 or newer on Linux. Terraform 1.17.3,
+  Task, PowerShell 7.4+.
+- The Tailscale client, signed in, with MagicDNS and HTTPS
   certificates enabled for the tailnet.
 - An age identity for sealed backups (`task backup:keygen`, once). The
   identity stays in `~/.config/vietstar-one/`.
-- To pull release images: Docker signed in to GHCR (next section).
+- To pull release images: the runtime signed in to GHCR (next section).
+
+## Container runtime
+
+`demo:init` chooses the engine of a new instance and records it in `<state directory>/<instance>/runtime.json`
+(ADR 0017): Docker Desktop on Windows, rootless Podman on Linux, Docker Engine on Linux when
+`VIETSTAR_CONTAINER_RUNTIME=docker` is set or a Docker host or context is configured. Every later task uses the
+recorded engine; `VIETSTAR_CONTAINER_RUNTIME` naming the other one is refused, because each engine has its own
+volumes and the instance's Terraform state describes one engine's objects. An instance initialized before the
+record existed keeps running on Docker. When an instance has no record and both engines hold objects labelled with
+its prefix, every task refuses to guess until `VIETSTAR_CONTAINER_RUNTIME` names the engine that holds its data.
+To move an instance to another engine, back it up and restore it into a new instance on that engine.
+
+On Podman, Terraform receives the provider attributes that Podman's compatibility API reads back (bind mounts as
+`volumes`, journald logs, the expanded capability set); the smoke test then compares every running container with
+its Terraform state: no privilege, no added capability, an empty bounding set where Docker drops `ALL`, read-only
+root filesystems, users, memory limits, `no-new-privileges` and loopback-only ports. On Docker the same comparison
+only warns. Reboot recovery of a Podman instance and the monitoring stack on Podman are not set up yet.
 
 ## Pull access to GHCR (owner, once)
 
-Release images are private packages. Sign Docker in with a token that can only
+Release images are private packages. Sign the instance's runtime in with a token that can only
 read packages. Never paste the token into chat, a file in the repository, or a
 command-line argument.
 
@@ -69,7 +88,10 @@ command-line argument.
    ```
 
    Docker Desktop keeps the credential in the Windows Credential Manager.
-3. Check that it works: `docker pull ghcr.io/kietpham-vn/vietstar-one-backend:sha-<commit>`.
+   With rootless Podman, keep the credential outside the runtime directory, which is a tmpfs cleared at every
+   reboot: `podman login ghcr.io --username KietPham-VN --authfile ~/.config/containers/auth.json` asks for the
+   token without echoing it, and Podman reads that file when the runtime directory has none.
+3. Check that it works: `docker pull ghcr.io/kietpham-vn/vietstar-one-backend:sha-<commit>` (or `podman pull`).
 
 Revoke the token on GitHub when it is no longer needed.
 

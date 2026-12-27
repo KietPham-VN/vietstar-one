@@ -167,16 +167,6 @@ function Connect-StateBackend {
     }
 }
 
-# Podman's API expands CapDrop=ALL into the running engine's default bounding
-# set. Declare that same set so Terraform can detect any later drift.
-function Get-DefaultPodmanCapabilities([string] $Image) {
-    $probe = Invoke-Docker create --network none --pull never --label 'io.vietstar-one.purpose=capability-probe' $Image
-    try {
-        $caps = Invoke-Docker container inspect --format '{{json .BoundingCaps}}' $probe | ConvertFrom-Json
-        @($caps | Where-Object { $_ } | ForEach-Object { $_ -creplace '^CAP_', '' })
-    } finally { Invoke-Docker rm $probe | Out-Null }
-}
-
 function Invoke-Apply([string[]] $Targets = @()) {
     Sync-SecretFiles
     Connect-StateBackend
