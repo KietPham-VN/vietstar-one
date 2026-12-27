@@ -255,4 +255,7 @@ module "cloudflared" {
   labels           = local.container_labels
   image            = var.cloudflared_image
   secret_directory = var.secret_directories.cloudflared
+
+  container_runtime    = var.container_runtime
+  capabilities_to_drop = var.capabilities_to_drop
 }

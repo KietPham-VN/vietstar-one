@@ -72,6 +72,15 @@ try {
             }
         }
         function Resolve-LocalRuntime { throw 'An explicit choice should work offline.' }
+        if ($IsLinux) {
+            Test-Case 'offline DEV secret checks follow the directory that sync wrote' {
+                $synced = Join-Path $localConfigDir 'secrets.json'
+                $null = New-Item -ItemType File -Path $synced
+                try { Assert-Equal (Get-LocalSecretDirectory) $localConfigDir }
+                finally { Remove-Item -LiteralPath $synced }
+                Assert-Equal (Get-LocalSecretDirectory) $localPodmanDir
+            }
+        }
         Test-Case 'a DEV secret write honors explicit runtime without probing the engine' {
             $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
             try { Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir }

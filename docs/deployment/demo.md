@@ -61,13 +61,20 @@ recorded engine; `VIETSTAR_CONTAINER_RUNTIME` naming the other one is refused, b
 volumes and the instance's Terraform state describes one engine's objects. An instance initialized before the
 record existed keeps running on Docker. When an instance has no record and both engines hold objects labelled with
 its prefix, every task refuses to guess until `VIETSTAR_CONTAINER_RUNTIME` names the engine that holds its data.
-To move an instance to another engine, back it up and restore it into a new instance on that engine.
+Moving an instance to another engine is not supported yet: a restore checks the staged Garage metadata with the
+destination instance's own Garage key, which a new instance does not share, and no procedure that carries the
+source credentials over has been tested.
 
 On Podman, Terraform receives the provider attributes that Podman's compatibility API reads back (bind mounts as
 `volumes`, journald logs, the expanded capability set); the smoke test then compares every running container with
 its Terraform state: no privilege, no added capability, an empty bounding set where Docker drops `ALL`, read-only
 root filesystems, users, memory limits, `no-new-privileges` and loopback-only ports. On Docker the same comparison
 only warns. Reboot recovery of a Podman instance and the monitoring stack on Podman are not set up yet.
+
+**Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
+Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors
+share one address: per-client limits such as the lead-submission limit then throttle everyone together
+([finding D7](../audits/demo-container-runtime.md#findings)). Verification instances are not affected.
 
 ## Pull access to GHCR (owner, once)
 

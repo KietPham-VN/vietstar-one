@@ -28,13 +28,13 @@ function Read-DemoRuntimeRecord {
 function Get-DemoRuntimeChoice([string] $Recorded, [bool] $Initialized, [string] $Preference, [bool] $DockerConfigured, [bool] $Linux = $IsLinux) {
     if ($Recorded) {
         if ($Preference -ne 'auto' -and $Preference -cne $Recorded) {
-            throw "Instance '$Instance' runs on $Recorded (recorded at init). VIETSTAR_CONTAINER_RUNTIME=$Preference would switch it to another engine's volumes and state; unset it, or move the data with a backup into a new instance (docs/infrastructure/container-runtime.md)."
+            throw "Instance '$Instance' runs on $Recorded (recorded at init). VIETSTAR_CONTAINER_RUNTIME=$Preference would switch it to another engine's volumes and state; unset it (docs/deployment/demo.md#container-runtime)."
         }
         return $Recorded
     }
     if ($Initialized) {
         if ($Preference -eq 'podman') {
-            throw "Instance '$Instance' was initialized before runtimes were recorded, so it runs on Docker. It cannot switch to Podman; move the data with a backup into a new instance (docs/infrastructure/container-runtime.md)."
+            throw "Instance '$Instance' was initialized before runtimes were recorded, so it runs on Docker. It cannot switch to Podman (docs/deployment/demo.md#container-runtime)."
         }
         return 'docker'
     }
@@ -129,7 +129,9 @@ function Get-InstanceRemovalOrder($Instance, $Others, [string[]] $Volumes = @())
     }
     foreach ($container in $Others) {
         $joined = Get-JoinedContainer $container
-        if ($joined -and @($members.Keys | Where-Object { $_ -ceq $joined -or ($joined.Length -ge 12 -and $_.StartsWith($joined)) }).Count) {
+        # A name matches exactly; an ID also by a prefix of at least 12 hex digits.
+        $ids = @($Instance | ForEach-Object { "$($_['Id'])" })
+        if ($joined -and ($members.ContainsKey($joined) -or ($joined -cmatch '^[0-9a-f]{12,}$' -and @($ids | Where-Object { $_.StartsWith($joined) }).Count))) {
             throw "Refusing to remove the instance: $(Get-ContainerName $container), which is not part of it, joins the network namespace of $joined."
         }
         foreach ($mount in @($container['Mounts'])) {

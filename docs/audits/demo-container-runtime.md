@@ -68,4 +68,6 @@ mounted credentials, as anyone with access to Docker can on Docker.
   shared resolver and the CLI variable; the new hardening comparison only warns on Docker.
 - Reboot recovery: rootless containers need lingering and a scoped start unit; neither is set up.
 - GHCR pulls through Podman, Doppler for the real instance, Tailscale Serve on the Linux host, the monitoring stack.
+- The optional Cloudflare Tunnel connector: it gets the same runtime inputs as the other hardened containers, but
+  no instance with a tunnel token ran on Podman.
 - Concurrent load, failed migrations and competing deploys on Podman.

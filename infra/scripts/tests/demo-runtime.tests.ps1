@@ -95,6 +95,11 @@ try {
         Assert-Fails { Get-InstanceRemovalOrder @($pod) @($shortId) @() } '*short, which is not part of it*'
     }
 
+    Test-Case 'a name that only starts like an instance container does not refuse the removal' {
+        $lookalike = @{ Id = '999988887773'; Name = 'other'; NetworkMode = "container:$prefix-ap"; Mounts = @() }
+        Assert-Equal (@(Get-InstanceRemovalOrder @($pod) @($lookalike) @()).Count) 1
+    }
+
     Test-Case 'a container of another instance using a volume refuses the removal' {
         $foreign = @{ Id = '999988887774'; Name = 'vietstar-one-probe-garage'; NetworkMode = 'bridge'; Mounts = @(@{ Type = 'volume'; Name = "$prefix-garage-data" }) }
         Assert-Fails { Get-InstanceRemovalOrder @($pod, $garage) @($foreign) @("$prefix-garage-data") } '*mounts volume vietstar-one-demo-verify-garage-data*'

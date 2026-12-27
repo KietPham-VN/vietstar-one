@@ -129,6 +129,7 @@ function Set-EdgeRouting([string] $Live, [string] $Preview) {
         # Standard output only: Podman reports warnings on standard error (oom_score_adj, ADR 0017).
         $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('exec', $caddy, 'cat', "/etc/caddy/live/$($role.Key)"))
         $seen = ($read.Output -join "`n").Trim()
+        foreach ($line in $read.Errors) { [Console]::Error.WriteLine($line) }
         if ($read.ExitCode -ne 0 -or $seen -cne $role.Value) {
             throw "$caddy does not see $($role.Key) = $($role.Value) through its mount (exit $($read.ExitCode); it sees '$seen'$(if ($read.Errors.Count) { "; $($read.Errors -join ' ')" }))."
         }
