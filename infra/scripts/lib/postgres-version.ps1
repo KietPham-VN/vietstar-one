@@ -23,7 +23,7 @@ function Get-PostgresMajor([string] $Reference) {
 # may have no such tag; it is named postgres:<PG_VERSION>@<digest>, which
 # pulls the same image. $null when the container does not exist.
 function Get-ContainerPostgres([string] $Container) {
-    $environment = & docker @dockerArgs container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $Container 2>$null
+    $environment = & $containerExecutable @dockerArgs container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $Container 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
     $major = @($environment | Where-Object { $_ -match '^PG_MAJOR=(\d+)$' } | ForEach-Object { [int] ($_ -replace '^PG_MAJOR=', '') })[0]
     if ($null -eq $major) { throw "$Container does not run a PostgreSQL image." }
@@ -42,7 +42,8 @@ function Get-ContainerPostgres([string] $Container) {
 # anonymous volume is left behind and PostgreSQL 18's check for an unused
 # /var/lib/postgresql/data mount does not refuse to start.
 function Get-PostgresDataPath([string] $Image) {
-    & docker @dockerArgs image inspect $Image 2>$null | Out-Null
+    $Image = Resolve-ContainerImage $Image
+    & $containerExecutable @dockerArgs image inspect $Image 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { Invoke-Docker pull --quiet $Image | Out-Null }
     $declared = "$(Invoke-Docker image inspect --format '{{range $k, $v := .Config.Volumes}}{{$k}} {{end}}' $Image)".Trim()
     $path = @($declared -split ' ' | Where-Object { $_ })[0]

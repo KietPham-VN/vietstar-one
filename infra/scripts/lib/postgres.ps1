@@ -26,7 +26,7 @@ function Invoke-Psql([string] $Container, [string] $User, [string] $Password, [s
     foreach ($name in $Variables.Keys) { $options += @('-v', "$name=$($Variables[$name])") }
     $env:PGPASSWORD = $Password
     try {
-        $rows = $Sql | & docker @dockerArgs exec -i -e PGPASSWORD $Container psql @options --no-password --host 127.0.0.1 --username $User --dbname $Database -f -
+        $rows = $Sql | & $containerExecutable @dockerArgs exec -i -e PGPASSWORD $Container psql @options --no-password --host 127.0.0.1 --username $User --dbname $Database -f -
         if ($LASTEXITCODE -ne 0) { throw "psql on $Database failed (exit $LASTEXITCODE)." }
         , @($rows | Where-Object { $_ -ne '' })
     } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
@@ -55,10 +55,10 @@ function Start-DisposablePostgres([string] $Name, [string] $Label, [string] $Net
     $env:POSTGRES_PASSWORD = $superuserSecret
     try {
         Invoke-Docker run --detach --name $Name --label $Label --network $Network --memory $Memory -e POSTGRES_PASSWORD `
-            --mount "type=tmpfs,destination=$dataPath" $Image | Out-Null
+            --mount "type=tmpfs,destination=$dataPath" (Resolve-ContainerImage $Image) | Out-Null
     } finally { Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue }
     # TCP readiness: the image's first-start initialisation listens on the socket only.
-    Wait-Until { & docker @dockerArgs exec $Name pg_isready -U postgres -h 127.0.0.1 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Disposable PostgreSQL'
+    Wait-Until { & $containerExecutable @dockerArgs exec $Name pg_isready -U postgres -h 127.0.0.1 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 'Disposable PostgreSQL'
     $superuserSecret
 }
 

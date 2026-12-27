@@ -89,12 +89,12 @@ function Test-GarageRestore($State, $Containers) {
             Write-Host "Kept disposable resources labelled $label."
         } else {
             foreach ($container in @($loader, $tag)) {
-                $owner = & docker @dockerArgs container inspect --format "{{index .Config.Labels `"io.vietstar-one.disposable`"}}" $container 2>$null
-                if ($LASTEXITCODE -eq 0 -and $owner -ceq $tag) { & docker @dockerArgs rm --force $container 2>$null | Out-Null }
+                $owner = & $containerExecutable @dockerArgs container inspect --format "{{index .Config.Labels `"io.vietstar-one.disposable`"}}" $container 2>$null
+                if ($LASTEXITCODE -eq 0 -and $owner -ceq $tag) { & $containerExecutable @dockerArgs rm --force $container 2>$null | Out-Null }
             }
             foreach ($volume in $volumes) {
-                $owner = & docker @dockerArgs volume inspect --format "{{index .Labels `"io.vietstar-one.disposable`"}}" $volume 2>$null
-                if ($LASTEXITCODE -eq 0 -and $owner -ceq $tag) { & docker @dockerArgs volume rm $volume 2>$null | Out-Null }
+                $owner = & $containerExecutable @dockerArgs volume inspect --format "{{index .Labels `"io.vietstar-one.disposable`"}}" $volume 2>$null
+                if ($LASTEXITCODE -eq 0 -and $owner -ceq $tag) { & $containerExecutable @dockerArgs volume rm $volume 2>$null | Out-Null }
             }
             Write-Host "Removed disposable Garage container and volumes $tag."
         }

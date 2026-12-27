@@ -114,3 +114,13 @@ variable "secret_directories" {
   })
   nullable = false
 }
+
+variable "container_runtime" {
+  type    = string
+  default = "docker"
+
+  validation {
+    condition     = contains(["docker", "podman"], var.container_runtime)
+    error_message = "Use docker or podman."
+  }
+}

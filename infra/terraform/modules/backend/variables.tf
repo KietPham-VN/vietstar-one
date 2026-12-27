@@ -165,3 +165,13 @@ variable "otlp_endpoint" {
   type        = string
   default     = null
 }
+
+variable "container_runtime" {
+  type    = string
+  default = "docker"
+}
+
+variable "capabilities_to_drop" {
+  type    = list(string)
+  default = ["ALL"]
+}

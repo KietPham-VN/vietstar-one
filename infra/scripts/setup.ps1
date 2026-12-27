@@ -10,7 +10,7 @@
 [CmdletBinding()]
 param(
     [switch] $CheckOnly,
-    # Leave Docker, the local stack and the database alone.
+    # Leave the runtime, the local stack and the database alone.
     [switch] $SkipInfra,
     # Skip Playwright's Chromium (for example when E2E_BROWSER_CHANNEL names an installed browser).
     [switch] $SkipBrowsers,
@@ -28,6 +28,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $PSScriptRoot 'lib/setup-checks.ps1')
+. (Join-Path $PSScriptRoot 'lib/container-runtime.ps1')
+. (Join-Path $PSScriptRoot 'lib/local-runtime.ps1')
 # A failed step prints one line, not a PowerShell stack trace.
 trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
 
@@ -49,8 +51,9 @@ function Get-DockerCheck {
 # to Linux containers when needed, and waits for the engine. Returns the
 # final check.
 function Start-DockerDesktop([object] $Check, [int] $TimeoutSeconds) {
+    if (-not $IsWindows) { return $Check }
     $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-    if (-not $IsWindows -or -not (Test-Path -LiteralPath $desktop) -or $Check.Detail -eq 'not installed') { return $Check }
+    if (-not (Test-Path -LiteralPath $desktop) -or $Check.Detail -eq 'not installed') { return $Check }
     if ($Check.Detail -like '*windows containers') {
         Write-Host 'Switching Docker Desktop to Linux containers ...'
         & (Join-Path $env:ProgramFiles 'Docker\Docker\DockerCli.exe') -SwitchLinuxEngine
@@ -118,7 +121,8 @@ function Add-FullStackHost {
 }
 
 function Get-FullStackChecks {
-    $running = @(docker ps --filter 'label=io.vietstar-one.environment=candidate' --filter 'status=running' --format '{{.Names}}' 2>$null).Count
+    Use-ContainerRuntime $runtime
+    $running = @(& $containerExecutable @dockerArgs ps --filter 'label=io.vietstar-one.environment=candidate' --filter 'status=running' --format '{{.Names}}' 2>$null).Count
     New-SetupCheck 'Full stack' ($running -ge 9) "$running containers running" 'task candidate:up'
     if ($SkipHosts) { return }
     $mapped = Test-FullStackHost
@@ -134,7 +138,7 @@ function Get-MiseCheck {
     if ($minimum -and -not (Test-MinimumVersion $version $minimum)) {
         return New-SetupCheck 'mise tools' $false "mise $(($version -split '\s+')[0]) is older than $minimum" 'task setup (updates mise)'
     }
-    $output = @(& mise ls --current --missing 2>&1 | ForEach-Object { "$_" })
+    $output = @(& mise ls --current --missing 2>$null | ForEach-Object { "$_" })
     if ($LASTEXITCODE -ne 0) {
         return New-SetupCheck 'mise tools' $false "mise could not read mise.toml: $($output | Select-Object -First 1)" 'task setup (trusts mise.toml and installs the tools)'
     }
@@ -155,6 +159,7 @@ function Get-PlaywrightBrowsersDir {
     if ($env:PLAYWRIGHT_BROWSERS_PATH) { return $env:PLAYWRIGHT_BROWSERS_PATH }
     if ($IsWindows) { return Join-Path $env:LOCALAPPDATA 'ms-playwright' }
     if ($IsMacOS) { return Join-Path $HOME 'Library/Caches/ms-playwright' }
+    if ($env:XDG_CACHE_HOME) { return Join-Path $env:XDG_CACHE_HOME 'ms-playwright' }
     Join-Path $HOME '.cache/ms-playwright'
 }
 
@@ -162,7 +167,17 @@ function Get-SetupChecks {
     $git = [bool] (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)
     New-SetupCheck 'Git' $git $(if ($git) { (git --version) } else { 'not installed' }) 'task setup'
     New-SetupCheck 'PowerShell' $true "$($PSVersionTable.PSVersion)"
+    $installedTask = "$(task --version 2>$null)"
+    New-SetupCheck 'Task' (Test-MinimumVersion ($installedTask -replace '^.*?v?(?=\d)', '') '3.55.0') $installedTask 'Install Task 3.55 or newer'
     Get-MiseCheck
+    if ($CheckOnly -and (Get-Command mise -CommandType Application -ErrorAction SilentlyContinue)) {
+        $pinned = @(mise ls --current --installed 2>$null)
+        foreach ($line in $pinned) {
+            if ($line -match '^\s*(node|bun|terraform|buf|grpcurl|github:fullstorydev/grpcui)\s+(\S+)') {
+                New-SetupCheck $Matches[1] $true $Matches[2]
+            }
+        }
+    }
     Get-DotnetCheck
     $packages = Test-Path -LiteralPath (Join-Path $root 'node_modules')
     New-SetupCheck 'Bun packages' $packages $(if ($packages) { 'node_modules present' } else { 'not installed' }) 'task install'
@@ -170,12 +185,30 @@ function Get-SetupChecks {
         $chromium = @(Get-ChildItem -LiteralPath (Get-PlaywrightBrowsersDir) -Directory -Filter 'chromium-*' -ErrorAction SilentlyContinue).Count -gt 0
         New-SetupCheck 'Playwright Chromium' $chromium $(if ($chromium) { 'present' } else { 'not installed' }) 'task setup'
     }
-    if (-not $SkipInfra) { Get-DockerCheck }
+    if (-not $SkipInfra) {
+        try {
+            $selected = Resolve-LocalRuntime
+            New-SetupCheck 'Container runtime' $true "$($selected.Name) $($selected.Detail)"
+            if ($CheckOnly) {
+                $ports = [ordered] @{ postgres_port = 15432; garage_port = 13900; mailpit_smtp_port = 11025
+                    mailpit_web_port = 18025; caddy_port = 8080 }
+                $settings = Get-LocalSettings
+                $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | ForEach-Object Port
+                $summary = foreach ($key in $ports.Keys) {
+                    $override = [Environment]::GetEnvironmentVariable("TF_VAR_$key")
+                    $port = $settings[$key] ?? $override ?? $ports[$key]
+                    $status = if ($port -in $listeners) { 'listening' } else { 'free' }
+                    "$port $status"
+                }
+                New-SetupCheck 'DEV loopback ports' $true ($summary -join ', ')
+            }
+        } catch { New-SetupCheck 'Container runtime' $false $_.Exception.Message }
+    }
 }
 
 function Write-Report([object[]] $Checks) {
     Write-Host ''
-    Write-Host 'Developer environment' -ForegroundColor Cyan
+    Write-Host "Developer environment ($([Runtime.InteropServices.RuntimeInformation]::OSDescription), $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture); shell $($env:SHELL ?? 'PowerShell'))" -ForegroundColor Cyan
     foreach ($check in $Checks) {
         $mark = if ($check.Ok) { 'ok  ' } else { 'FAIL' }
         $color = if ($check.Ok) { 'Green' } else { 'Red' }
@@ -196,16 +229,16 @@ try {
     Invoke-Step 'Install the pinned tools and the locked Bun and NuGet dependencies (task install)' task @('install')
     if (-not $SkipBrowsers) {
         Invoke-Step 'Install Playwright Chromium for task test:e2e' bun @('x', 'playwright', 'install', 'chromium')
-        if ($IsLinux) { Write-Host 'If Chromium cannot start on Linux, install its system libraries once: sudo bunx playwright install-deps chromium' }
+        if ($IsLinux) { Write-Host 'For Chromium system libraries and CachyOS/Arch guidance, see docs/infrastructure/container-runtime.md.' }
     }
     if (-not $SkipInfra) {
-        $docker = Get-DockerCheck
-        if (-not $docker.Ok) { $docker = Start-DockerDesktop $docker $DockerWaitSeconds }
-        if (-not $docker.Ok) {
-            Write-Report @($docker)
-            throw ("Docker is not ready ($($docker.Detail)): $($docker.Fix). The dependencies are installed; " +
-                'run task setup again once Docker runs, or task setup -- -SkipInfra to skip the local stack.')
+        if ($IsWindows -and (Get-ContainerRuntimePreference) -ne 'podman') {
+            $docker = Get-DockerCheck
+            if (-not $docker.Ok) { $null = Start-DockerDesktop $docker $DockerWaitSeconds }
         }
+        $runtime = Resolve-LocalRuntime
+        $env:VIETSTAR_CONTAINER_RUNTIME = $runtime.Name
+        $dockerArgs = $runtime.Arguments
         Invoke-Step 'Start the local stack: PostgreSQL, Garage, Mailpit, Caddy (task infra:up)' task @('infra:up')
         Invoke-Step 'Verify the local stack (task infra:smoke)' task @('infra:smoke')
         Invoke-Step 'Apply the database migrations (task db:migrate)' task @('db:migrate')
@@ -222,7 +255,7 @@ try {
     Write-Report $checks
     if (@($checks | Where-Object { -not $_.Ok }).Count) { exit 1 }
     Write-Host ''
-    Write-Host 'Setup complete. Open a new terminal so it picks up the new PATH.' -ForegroundColor Green
+    Write-Host 'Setup complete. Use mise exec if the pinned tools are not on PATH.' -ForegroundColor Green
     if ($fullStack) {
         Write-Host "Full stack with sign-in and the staff screens: https://${fullStackHost}:18443"
         Write-Host '  The certificate comes from a local CA: accept the browser warning once.'

@@ -53,7 +53,7 @@ locals {
 
   hardening = {
     user          = "1654:1654"
-    security_opts = ["no-new-privileges:true"]
+    security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
   }
 }
 
@@ -83,20 +83,32 @@ resource "docker_container" "server" {
 
   user      = local.hardening.user
   read_only = true
-  capabilities { drop = ["ALL"] }
+  capabilities { drop = var.capabilities_to_drop }
   security_opts = local.hardening.security_opts
-  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=64m" }
+  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=64m${var.container_runtime == "podman" ? ",rprivate,tmpcopyup" : ""}" }
 
   env = concat(local.server_env, [
     "VIETSTAR_HTTP_ADDR=0.0.0.0:${each.value.http_port}",
     "VIETSTAR_GRPC_ADDR=0.0.0.0:${each.value.grpc_port}",
   ], local.telemetry_env, var.otlp_endpoint == null ? [] : ["OTEL_RESOURCE_ATTRIBUTES=service.instance.id=${each.key}"])
 
-  mounts {
-    type      = "bind"
-    source    = var.secret_directories.server
-    target    = "/run/secrets"
-    read_only = true
+  dynamic "mounts" {
+    for_each = var.container_runtime == "podman" ? [] : [1]
+    content {
+      type      = "bind"
+      source    = var.secret_directories.server
+      target    = "/run/secrets"
+      read_only = true
+    }
+  }
+
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      host_path      = var.secret_directories.server
+      container_path = "/run/secrets"
+      read_only      = true
+    }
   }
 
   lifecycle {
@@ -111,11 +123,11 @@ resource "docker_container" "server" {
     start_period = "20s"
     # Probed every second while starting, so a server that is ready in 2 s is healthy then, not at the first
     # 10 s interval.
-    start_interval = "1s"
+    start_interval = var.container_runtime == "podman" ? null : "1s"
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "10m", max-file = "3" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "10m", max-file = "3" }
 
   dynamic "labels" {
     for_each = merge(var.labels, { "io.vietstar-one.role" = "server", "io.vietstar-one.slot" = each.key })
@@ -137,21 +149,33 @@ resource "docker_container" "worker" {
   memory_swap  = var.worker_memory
   cpus         = var.worker_cpus
   stop_timeout = 35
-  network_mode = var.network_name
+  network_mode = var.container_runtime == "podman" ? "bridge" : var.network_name
 
   user      = local.hardening.user
   read_only = true
-  capabilities { drop = ["ALL"] }
+  capabilities { drop = var.capabilities_to_drop }
   security_opts = local.hardening.security_opts
-  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m" }
+  tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m${var.container_runtime == "podman" ? ",rprivate,tmpcopyup" : ""}" }
 
   env = concat(local.worker_env, local.telemetry_env)
 
-  mounts {
-    type      = "bind"
-    source    = var.secret_directories.worker
-    target    = "/run/secrets"
-    read_only = true
+  dynamic "mounts" {
+    for_each = var.container_runtime == "podman" ? [] : [1]
+    content {
+      type      = "bind"
+      source    = var.secret_directories.worker
+      target    = "/run/secrets"
+      read_only = true
+    }
+  }
+
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      host_path      = var.secret_directories.worker
+      container_path = "/run/secrets"
+      read_only      = true
+    }
   }
 
   lifecycle {
@@ -164,11 +188,14 @@ resource "docker_container" "worker" {
 
   # No listener: a crash exits non-zero and the restart policy brings it back.
   healthcheck {
-    test = ["NONE"]
+    test     = ["NONE"]
+    interval = var.container_runtime == "podman" ? "30s" : null
+    retries  = var.container_runtime == "podman" ? 3 : null
+    timeout  = var.container_runtime == "podman" ? "30s" : null
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "10m", max-file = "3" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "10m", max-file = "3" }
 
   dynamic "labels" {
     for_each = merge(var.labels, { "io.vietstar-one.role" = "worker" })

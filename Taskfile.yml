@@ -26,7 +26,7 @@ tasks:
         platforms: [linux, darwin]
 
   doctor:
-    desc: Check the developer prerequisites, pinned tools, dependencies and Docker without changing anything
+    desc: Check the developer prerequisites, pinned tools, dependencies and the container runtime without changing anything
     cmds:
       - cmd: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File infra/scripts/bootstrap/windows.ps1 -CheckOnly {{.CLI_ARGS}}
         platforms: [windows]
@@ -57,6 +57,9 @@ tasks:
 
   dev:web:
     desc: Start the Angular development server (ng serve on http://localhost:4200; proxies the API to the server on :8000)
+    # Match the backend's trusted development origin for server-rendered public RPCs.
+    env:
+      VIETSTAR_PUBLIC_URL: '{{.VIETSTAR_PUBLIC_URL | default "http://localhost:4200"}}'
     cmds:
       - bun run --filter @vietstar/web dev
 
@@ -193,11 +196,9 @@ tasks:
     desc: Terraform formatting, validation of every root and the module tests (as the CI infrastructure job)
     cmds:
       - terraform fmt -check -recursive infra/terraform
-      - pwsh -NoProfile -File infra/scripts/local.ps1 init
-      - pwsh -NoProfile -File infra/scripts/local.ps1 validate
-      - for: [demo, candidate, monitoring, tailnet, cloudflare-tunnel]
+      - for: [local, demo, candidate, monitoring, tailnet, cloudflare-tunnel]
         cmd: terraform -chdir=infra/terraform/environments/{{.ITEM}} init -input=false -backend=false -lockfile=readonly
-      - for: [demo, candidate, monitoring, tailnet, cloudflare-tunnel]
+      - for: [local, demo, candidate, monitoring, tailnet, cloudflare-tunnel]
         cmd: terraform -chdir=infra/terraform/environments/{{.ITEM}} validate
       - task: test:terraform
 
@@ -236,7 +237,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 integration
 
   test:security:
-    desc: Identity, authorization, session and transport security tests against PostgreSQL (as test:integration) and a disposable Keycloak container the tests start (Docker)
+    desc: Identity, authorization, session and transport security tests against PostgreSQL (as test:integration) and a disposable Keycloak container the tests start on the selected runtime
     cmds:
       - pwsh -NoProfile -File infra/scripts/app-database.ps1 security
 
@@ -266,6 +267,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/backup-crypt.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/backup-lib.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/setup.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/container-runtime.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/secrets.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/monitoring.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/tailscale.tests.ps1

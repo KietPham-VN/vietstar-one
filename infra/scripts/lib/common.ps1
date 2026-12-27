@@ -14,7 +14,16 @@ function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Executable $($Arguments[0]) failed (exit $LASTEXITCODE)." }
 }
 
-function Invoke-Docker { Invoke-Checked docker ($dockerArgs + $args) }
+$containerExecutable = 'docker'
+function Invoke-Docker { Invoke-Checked $containerExecutable ($dockerArgs + $args) }
+
+# Native Podman resolves an uncached short name using host registry policy.
+function Resolve-ContainerImage([string] $Image) {
+    if ($containerExecutable -ne 'podman') { return $Image }
+    if ($Image -notmatch '/') { return "docker.io/library/$Image" }
+    if (($Image -split '/', 2)[0] -notmatch '[.:]' -and $Image -notlike 'localhost/*') { return "docker.io/$Image" }
+    $Image
+}
 
 function Format-Duration([TimeSpan] $Elapsed) { '{0:N1} s' -f $Elapsed.TotalSeconds }
 

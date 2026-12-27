@@ -16,6 +16,8 @@ resource "docker_network" "local" {
   name   = "${var.name_prefix}-network"
   driver = "bridge"
 
+  ipam_options = var.container_runtime == "podman" ? { driver = "host-local" } : null
+
   dynamic "ipam_config" {
     for_each = var.subnet == null ? [] : [var.subnet]
     content {
@@ -35,4 +37,9 @@ resource "docker_network" "local" {
 
 output "name" {
   value = docker_network.local.name
+}
+
+variable "container_runtime" {
+  type    = string
+  default = "docker"
 }

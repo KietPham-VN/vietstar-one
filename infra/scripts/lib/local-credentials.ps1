@@ -4,7 +4,9 @@
 # mounted-secrets/, and the scripts on the host compose connection settings
 # here. Needs lib/common.ps1, lib/private-files.ps1 and lib/secret-schema.ps1.
 
-$localEnvironmentDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../terraform/environments/local'))
+if (-not (Get-Variable localEnvironmentDir -ErrorAction SilentlyContinue)) {
+    $localEnvironmentDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../terraform/environments/local'))
+}
 $localSecretsFile = Join-Path $localEnvironmentDir 'secrets.json'
 # Name before Phase 05.4: Terraform loaded it automatically as variables.
 $legacyLocalSecretsFile = Join-Path $localEnvironmentDir 'secrets.auto.tfvars.json'
@@ -54,7 +56,7 @@ function Sync-LocalSecretFiles {
     if ($stale) { Write-Warning $stale }
     $base = Join-Path $localEnvironmentDir 'mounted-secrets'
     # A file inside: the ignore rule names the directory, which may not exist yet.
-    Assert-GitIgnoredPath (Resolve-Path (Join-Path $localEnvironmentDir '../../../..')).Path (Join-Path $base 'postgres/postgres_password') '{0} must be Git-ignored before credential files are written there.'
+    Assert-GitIgnoredPath (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path (Join-Path $base 'postgres/postgres_password') '{0} must be Git-ignored before credential files are written there.'
     $directories = Write-MountedSecretFiles $base ([ordered] @{
             postgres = [ordered] @{ postgres_password = $secrets.postgres_password }
             garage = [ordered] @{ rpc_secret = $secrets.garage_rpc_secret; admin_token = $secrets.garage_admin_token }

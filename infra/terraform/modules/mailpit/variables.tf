@@ -21,3 +21,8 @@ variable "smtp_port" {
 variable "web_port" {
   type = number
 }
+
+variable "container_runtime" {
+  type    = string
+  default = "docker"
+}

@@ -27,51 +27,56 @@ locals {
 }
 
 module "network" {
-  source      = "../../modules/network"
-  name_prefix = var.name_prefix
-  labels      = local.labels
+  container_runtime = var.container_runtime
+  source            = "../../modules/network"
+  name_prefix       = var.name_prefix
+  labels            = local.labels
 }
 
 module "postgres" {
-  source           = "../../modules/postgres"
-  name_prefix      = var.name_prefix
-  network_name     = module.network.name
-  labels           = local.labels
-  container_labels = local.container_labels
-  host_ip          = local.host_ip
-  host_port        = local.ports.postgres
-  database         = var.postgres_database
-  user             = var.postgres_user
-  secret_directory = var.secret_directories.postgres
+  container_runtime = var.container_runtime
+  source            = "../../modules/postgres"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.labels
+  container_labels  = local.container_labels
+  host_ip           = local.host_ip
+  host_port         = local.ports.postgres
+  database          = var.postgres_database
+  user              = var.postgres_user
+  secret_directory  = var.secret_directories.postgres
 }
 
 module "garage" {
-  source           = "../../modules/garage"
-  name_prefix      = var.name_prefix
-  network_name     = module.network.name
-  labels           = local.labels
-  container_labels = local.container_labels
-  host_ip          = local.host_ip
-  host_port        = local.ports.garage
-  secret_directory = var.secret_directories.garage
+  container_runtime = var.container_runtime
+  source            = "../../modules/garage"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.labels
+  container_labels  = local.container_labels
+  host_ip           = local.host_ip
+  host_port         = local.ports.garage
+  secret_directory  = var.secret_directories.garage
 }
 
 module "mailpit" {
-  source       = "../../modules/mailpit"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
-  host_ip      = local.host_ip
-  smtp_port    = local.ports.mailpit_smtp
-  web_port     = local.ports.mailpit_web
+  container_runtime = var.container_runtime
+  source            = "../../modules/mailpit"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.container_labels
+  host_ip           = local.host_ip
+  smtp_port         = local.ports.mailpit_smtp
+  web_port          = local.ports.mailpit_web
 }
 
 module "caddy" {
-  source        = "../../modules/caddy"
-  name_prefix   = var.name_prefix
-  network_name  = module.network.name
-  labels        = local.container_labels
-  host_ip       = local.host_ip
-  host_port     = local.ports.caddy
-  native_routes = var.caddy_native_routes
+  container_runtime = var.container_runtime
+  source            = "../../modules/caddy"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.container_labels
+  host_ip           = local.host_ip
+  host_port         = local.ports.caddy
+  native_routes     = var.caddy_native_routes
 }

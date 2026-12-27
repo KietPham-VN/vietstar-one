@@ -26,7 +26,7 @@ resource "docker_container" "this" {
   # the default bridge before the first start and attaches the network with
   # its IPAM settings (with the network itself as network_mode they are
   # silently ignored).
-  network_mode = var.ipv4_address == null ? var.network_name : "bridge"
+  network_mode = var.ipv4_address == null && var.container_runtime != "podman" ? var.network_name : "bridge"
 
   networks_advanced {
     name         = var.network_name
@@ -82,8 +82,8 @@ resource "docker_container" "this" {
     start_period = "5s"
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "5m", max-file = "2" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "5m", max-file = "2" }
 
   dynamic "labels" {
     for_each = merge(var.labels, { "io.vietstar-one.role" = "caddy" })

@@ -1,0 +1,30 @@
+# Keep Docker's existing local backend. Podman has a separate backend directory
+# including generated paths, credentials, plans and the operation lock.
+$localConfigDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../terraform/environments/local'))
+$localPodmanDir = Join-Path $localConfigDir '.podman'
+
+function Get-LocalSettings {
+    $settingsFile = Join-Path $localConfigDir 'local.auto.tfvars.json'
+    if (Test-Path -LiteralPath $settingsFile) {
+        Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable
+    } else { @{} }
+}
+
+function Resolve-LocalRuntime {
+    $settings = Get-LocalSettings
+    Resolve-ContainerRuntime (Join-Path $localConfigDir 'terraform.tfstate') (Join-Path $localPodmanDir 'terraform.tfstate') `
+        ($settings['docker_context'] ?? $env:TF_VAR_docker_context) ($settings['docker_host'] ?? $env:TF_VAR_docker_host)
+}
+
+function Set-LocalBackend($Runtime) {
+    $script:localEnvironmentDir = $localConfigDir
+    if ($Runtime.Name -eq 'docker' -and $env:TF_DATA_DIR -and
+        [IO.Path]::GetFullPath($env:TF_DATA_DIR) -eq (Join-Path $localPodmanDir 'terraform-data')) {
+        throw 'TF_DATA_DIR points to the Podman backend. Clear it before using Docker.'
+    }
+    if ($Runtime.Name -eq 'podman') {
+        $script:localEnvironmentDir = $localPodmanDir
+        $env:TF_DATA_DIR = Join-Path $localPodmanDir 'terraform-data'
+        $env:TF_WORKSPACE = 'default'
+    }
+}

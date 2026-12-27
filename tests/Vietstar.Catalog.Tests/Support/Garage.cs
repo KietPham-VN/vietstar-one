@@ -65,7 +65,8 @@ public sealed class Garage
         }
 
         var name = $"vietstar-catalog-tests-{Environment.ProcessId}-{RandomNumberGenerator.GetHexString(6, lowercase: true)}";
-        var config = Path.Combine(Path.GetTempPath(), name + ".toml");
+        var directory = Directory.CreateTempSubdirectory(name);
+        var config = Path.Combine(directory.FullName, "garage.toml");
         await File.WriteAllTextAsync(config, """
             metadata_dir = "/tmp/meta"
             data_dir = "/tmp/data"
@@ -80,18 +81,27 @@ public sealed class Garage
             """).ConfigureAwait(false);
         try
         {
-            // The RPC secret is passed in the environment of `docker create`, never on a command line of the node.
+            // The pinned Garage image has no /etc directory. The rootless runtime
+            // creates the mount point when it attaches the read-only config.
+            string[] mount = ContainerCli == "podman"
+                ? ["--mount", $"type=bind,source={config},target=/etc/garage.toml,readonly"]
+                : [];
+            var image = ContainerCli == "podman" ? $"docker.io/{Image}" : Image;
+            // The RPC secret is passed to create through the process environment.
             await DockerAsync(["create", "--name", name, "--label", "io.vietstar-one.purpose=migration-tests",
-                "-e", "GARAGE_RPC_SECRET", "-p", "127.0.0.1::3900", Image],
+                "-e", "GARAGE_RPC_SECRET", "-p", "127.0.0.1::3900", .. mount, image],
                 new Dictionary<string, string> { ["GARAGE_RPC_SECRET"] = RandomNumberGenerator.GetHexString(64, lowercase: true) })
                 .ConfigureAwait(false);
             AppDomain.CurrentDomain.ProcessExit += (_, _) => Remove(name);
-            await DockerAsync(["cp", config, $"{name}:/etc/garage.toml"]).ConfigureAwait(false);
+            if (mount.Length == 0)
+            {
+                await DockerAsync(["cp", config, $"{name}:/etc/garage.toml"]).ConfigureAwait(false);
+            }
             await DockerAsync(["start", name]).ConfigureAwait(false);
         }
         finally
         {
-            File.Delete(config);
+            directory.Delete(recursive: true);
         }
 
         var node = await RetryAsync(async () => (await DockerAsync(["exec", name, "/garage", "node", "id", "-q"]).ConfigureAwait(false)).Split('@')[0].Trim())
@@ -137,13 +147,16 @@ public sealed class Garage
         return await attempt().ConfigureAwait(false);
     }
 
+    private static string ContainerCli =>
+        Environment.GetEnvironmentVariable("VIETSTAR_TEST_CONTAINER_RUNTIME") == "podman" ? "podman" : "docker";
+
     private static void Remove(string name)
     {
         try
         {
             // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
 #pragma warning disable S4036
-            using var process = Process.Start(new ProcessStartInfo("docker", ["rm", "-f", "-v", name])
+            using var process = Process.Start(new ProcessStartInfo(ContainerCli, ["rm", "-f", "-v", name])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -162,7 +175,7 @@ public sealed class Garage
     {
         // S4036: the tests run the developer's or the CI runner's docker from PATH, as every task does.
 #pragma warning disable S4036
-        var start = new ProcessStartInfo("docker", arguments)
+        var start = new ProcessStartInfo(ContainerCli, arguments)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -173,7 +186,7 @@ public sealed class Garage
         {
             start.Environment[key] = value;
         }
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("docker could not be started");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{ContainerCli} could not be started");
         if (input is not null)
         {
             await process.StandardInput.WriteAsync(input).ConfigureAwait(false);
@@ -184,7 +197,7 @@ public sealed class Garage
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"docker {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
+            throw new InvalidOperationException($"{ContainerCli} {arguments[0]} failed ({process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
         }
         return await output.ConfigureAwait(false);
     }

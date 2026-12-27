@@ -63,3 +63,8 @@ variable "image" {
   default     = null
   nullable    = true
 }
+
+variable "container_runtime" {
+  type    = string
+  default = "docker"
+}

@@ -16,7 +16,8 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/private-files.ps1')
 . (Join-Path $PSScriptRoot 'lib/secret-schema.ps1')
-. (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
+. (Join-Path $PSScriptRoot 'lib/container-runtime.ps1')
+. (Join-Path $PSScriptRoot 'lib/local-runtime.ps1')
 
 # Application tasks use DATABASE_URL when the shell supplies one and otherwise
 # the local Terraform stack. The chosen target (never the credentials) is
@@ -41,7 +42,7 @@ function Use-ApplicationDatabase {
 
 # Non-secret connection settings from the local Terraform stack.
 function Get-LocalOutput([string] $Name) {
-    $raw = & terraform "-chdir=$localEnvironmentDir" output -json $Name
+    $raw = & terraform "-chdir=$localConfigDir" output -json $Name
     if ($LASTEXITCODE -ne 0) { throw 'Start the local Terraform stack or supply the settings in the environment.' }
     $raw | Out-String | ConvertFrom-Json -AsHashtable
 }
@@ -88,6 +89,18 @@ function Invoke-Project([string] $Project, [string[]] $ProgramArguments = @()) {
 
 # Every test project of a suite runs, even after a failure; the exit code reports any failure.
 function Invoke-TestProjects([string[]] $Projects) {
+    if (($Action -eq 'integration' -and -not $env:VIETSTAR_TEST_S3_ENDPOINT) -or
+        ($Action -eq 'security' -and -not $env:VIETSTAR_TEST_KEYCLOAK_URL)) {
+        $selected = $localRuntime ?? (Resolve-LocalRuntime)
+        $env:VIETSTAR_TEST_CONTAINER_RUNTIME = $selected.Name
+        if ($selected.Name -eq 'docker') {
+            $env:DOCKER_CONTEXT = $null
+            $env:DOCKER_HOST = $selected.Endpoint
+        } else {
+            $env:CONTAINER_HOST = $null
+            $env:CONTAINER_CONNECTION = $null
+        }
+    }
     $failed = @()
     foreach ($project in $Projects) {
         & dotnet test --project (Join-Path $root "tests/$project")
@@ -95,6 +108,15 @@ function Invoke-TestProjects([string[]] $Projects) {
     }
     if ($failed) { [Console]::Error.WriteLine("Failed: $($failed -join ', ')"); exit 1 }
     exit 0
+}
+
+$localRuntime = $null
+if ((-not $env:DATABASE_URL -and $Action -notin 'integration', 'security') -or
+    ($Action -eq 'server' -and -not $env:VIETSTAR_S3_ENDPOINT) -or
+    ($Action -in 'integration', 'security' -and -not $env:VIETSTAR_TEST_DATABASE_URL)) {
+    $localRuntime = Resolve-LocalRuntime
+    Set-LocalBackend $localRuntime
+    . (Join-Path $PSScriptRoot 'lib/local-credentials.ps1')
 }
 
 switch ($Action) {

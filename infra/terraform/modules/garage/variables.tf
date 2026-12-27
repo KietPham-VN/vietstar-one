@@ -42,3 +42,8 @@ variable "network_container" {
   type        = string
   default     = null
 }
+
+variable "container_runtime" {
+  type    = string
+  default = "docker"
+}

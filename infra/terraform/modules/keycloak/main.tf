@@ -29,8 +29,8 @@ resource "docker_container" "keycloak" {
   network_mode = "bridge"
 
   user = "1000:0"
-  capabilities { drop = ["ALL"] }
-  security_opts = ["no-new-privileges:true"]
+  capabilities { drop = var.capabilities_to_drop }
+  security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
 
   command = concat(
     ["--config-file=/run/secrets/keycloak.conf", "start", "--optimized"],
@@ -62,16 +62,28 @@ resource "docker_container" "keycloak" {
     "JAVA_OPTS_KC_HEAP=-XX:MaxRAMPercentage=65 -XX:InitialRAMPercentage=25",
   ]
 
-  mounts {
-    type      = "bind"
-    source    = var.secret_directory
-    target    = "/run/secrets"
-    read_only = true
+  dynamic "mounts" {
+    for_each = var.container_runtime == "podman" ? [] : [1]
+    content {
+      type      = "bind"
+      source    = var.secret_directory
+      target    = "/run/secrets"
+      read_only = true
+    }
+  }
+
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      host_path      = var.secret_directory
+      container_path = "/run/secrets"
+      read_only      = true
+    }
   }
 
   # The rendered realm holds client secrets: an owner-only directory, read-only.
   dynamic "mounts" {
-    for_each = var.realm_directory == null ? [] : [var.realm_directory]
+    for_each = var.realm_directory == null || var.container_runtime == "podman" ? [] : [var.realm_directory]
     content {
       type      = "bind"
       source    = mounts.value
@@ -82,6 +94,15 @@ resource "docker_container" "keycloak" {
 
   lifecycle {
     replace_triggered_by = [terraform_data.secret_mount]
+  }
+
+  dynamic "volumes" {
+    for_each = var.realm_directory != null && var.container_runtime == "podman" ? [var.realm_directory] : []
+    content {
+      host_path      = volumes.value
+      container_path = "/opt/keycloak/data/import"
+      read_only      = true
+    }
   }
 
   networks_advanced {
@@ -97,11 +118,11 @@ resource "docker_container" "keycloak" {
     retries      = 6
     start_period = "90s"
     # Probed every 2 s while starting: healthy when ready, not at the next 10 s interval.
-    start_interval = "2s"
+    start_interval = var.container_runtime == "podman" ? null : "2s"
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "10m", max-file = "3" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "10m", max-file = "3" }
 
   dynamic "labels" {
     for_each = merge(var.labels, { "io.vietstar-one.role" = "keycloak" })
