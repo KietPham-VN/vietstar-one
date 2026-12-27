@@ -35,7 +35,7 @@ try {
     $null = New-Item -ItemType Directory -Path $privateDir -Force
 
     Test-Case 'a new instance takes the platform default unless Docker is configured' {
-        Assert-Equal (Get-DemoRuntimeChoice $null $false 'auto' $false $true) 'podman'
+        Assert-Equal ((Get-DemoRuntimeChoice $null $false 'auto' $false $true) -join ',') 'podman,docker'
         Assert-Equal (Get-DemoRuntimeChoice $null $false 'auto' $true $true) 'docker'
         Assert-Equal (Get-DemoRuntimeChoice $null $false 'auto' $false $false) 'docker'
         Assert-Equal (Get-DemoRuntimeChoice $null $false 'docker' $false $true) 'docker'
@@ -180,9 +180,25 @@ exit 0
         Test-Case 'objects of the instance in the other engine are found' {
             Assert-Equal ((Find-ForeignRuntimeObjects 'docker') -join ',') 'container 0123abcd'
         }
+        Test-Case 'a new Linux instance falls back to Docker when Podman is unavailable' {
+            $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'
+            function Get-PodmanRuntime { throw 'The rootless Podman socket is missing.' }
+            function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = 'unix:///fake.sock' } }
+            function Find-ForeignRuntimeObjects { @() }
+            $savedHost = $env:DOCKER_HOST
+            try {
+                Select-ContainerRuntime
+                Assert-Equal $runtime.Name 'docker'
+                function Get-DockerRuntime { throw 'Docker is unreachable.' }
+                $env:DOCKER_HOST = $savedHost
+                Assert-Fails { Select-ContainerRuntime } '*podman: The rootless Podman socket is missing.*docker: Docker is unreachable.*'
+            } finally { $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:DOCKER_HOST = $savedHost }
+        }
+
         Test-Case 'an unrecorded instance with objects in the other engine is refused' {
             $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'
             $env:DOCKER_HOST = 'unix:///nonexistent.sock'
+            function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = $env:DOCKER_HOST } }
             try { Assert-Fails { Select-ContainerRuntime } '*both engines hold objects*' }
             finally { $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:DOCKER_HOST = $null }
         }

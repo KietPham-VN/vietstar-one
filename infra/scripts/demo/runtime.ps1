@@ -40,7 +40,8 @@ function Get-DemoRuntimeChoice([string] $Recorded, [bool] $Initialized, [string]
     }
     if ($Preference -ne 'auto') { return $Preference }
     if (-not $Linux -or $DockerConfigured) { return 'docker' }
-    'podman'
+    # A new Linux instance tries rootless Podman first, then Docker (ADR 0017).
+    'podman', 'docker'
 }
 
 # Containers and volumes of this instance that the other runtime holds. Only
@@ -65,14 +66,21 @@ function Find-ForeignRuntimeObjects([string] $Chosen) {
 function Select-ContainerRuntime {
     $recorded = Read-DemoRuntimeRecord
     $preference = Get-ContainerRuntimePreference
-    $name = Get-DemoRuntimeChoice $recorded (Test-Path -LiteralPath $settingsFile) $preference ([bool] ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT))
+    $choices = @(Get-DemoRuntimeChoice $recorded (Test-Path -LiteralPath $settingsFile) $preference ([bool] ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT)))
+    $errors = [Collections.Generic.List[string]]::new()
+    $script:runtime = $null
+    foreach ($choice in $choices) {
+        try { $script:runtime = if ($choice -eq 'podman') { Get-PodmanRuntime } else { Get-DockerRuntime }; break }
+        catch { $errors.Add("${choice}: $($_.Exception.Message)") }
+    }
+    if (-not $script:runtime) { throw ($errors -join ' | ') }
+    $name = $script:runtime.Name
     if (-not $recorded -and $preference -eq 'auto') {
         $foreign = @(Find-ForeignRuntimeObjects $name)
         if ($foreign.Count) {
             throw "Instance '$Instance' has no recorded runtime, and both engines hold objects of $prefix ($($foreign.Count) in the one not chosen, $name). Refusing to guess: set VIETSTAR_CONTAINER_RUNTIME to the engine whose volumes hold the instance's data."
         }
     }
-    $script:runtime = if ($name -eq 'podman') { Get-PodmanRuntime } else { Get-DockerRuntime }
     Use-ContainerRuntime $script:runtime
     $script:dockerHost = $script:runtime.Endpoint
     if ($name -eq 'docker') { $env:DOCKER_HOST = $script:runtime.Endpoint }
