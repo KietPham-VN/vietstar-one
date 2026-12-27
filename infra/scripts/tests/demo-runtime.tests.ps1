@@ -190,22 +190,25 @@ exit 0
             function Get-PodmanRuntime { throw 'The rootless Podman socket is missing.' }
             function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = 'unix:///fake.sock' } }
             function Find-ForeignRuntimeObjects { @() }
-            $savedHost = $env:DOCKER_HOST
+            # A configured Docker host or context pins Docker, so neither may be set here.
+            $saved = $env:DOCKER_HOST, $env:DOCKER_CONTEXT
             try {
+                $env:DOCKER_HOST = $null; $env:DOCKER_CONTEXT = $null
                 Select-ContainerRuntime
                 Assert-Equal $runtime.Name 'docker'
                 function Get-DockerRuntime { throw 'Docker is unreachable.' }
-                $env:DOCKER_HOST = $savedHost
+                $env:DOCKER_HOST = $null
                 Assert-Fails { Select-ContainerRuntime } '*podman: The rootless Podman socket is missing.*docker: Docker is unreachable.*'
-            } finally { $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:DOCKER_HOST = $savedHost }
+            } finally { $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:DOCKER_HOST, $env:DOCKER_CONTEXT = $saved }
         }
 
         Test-Case 'an unrecorded instance with objects in the other engine is refused' {
             $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'
-            $env:DOCKER_HOST = 'unix:///nonexistent.sock'
+            $saved = $env:DOCKER_HOST, $env:DOCKER_CONTEXT
+            $env:DOCKER_HOST = 'unix:///nonexistent.sock'; $env:DOCKER_CONTEXT = $null
             function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = $env:DOCKER_HOST } }
             try { Assert-Fails { Select-ContainerRuntime } '*both engines hold objects*' }
-            finally { $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:DOCKER_HOST = $null }
+            finally { $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:DOCKER_HOST, $env:DOCKER_CONTEXT = $saved }
         }
     }
 } finally {

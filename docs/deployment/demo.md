@@ -74,7 +74,8 @@ only warns. Reboot recovery of a Podman instance and the monitoring stack on Pod
 **Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
 Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors
 share one address: per-client limits such as the lead-submission limit then throttle everyone together
-([finding D7](../audits/demo-container-runtime.md#findings)). Verification instances are not affected.
+([finding D7](../audits/demo-container-runtime.md#findings)). Verification instances on Podman behave the same way,
+so several testers there share one limit too.
 
 ## Pull access to GHCR (owner, once)
 
