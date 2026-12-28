@@ -164,7 +164,7 @@ try {
         Assert-Equal "[$($script:calls -join ',')]" '[]'
         # Whether the pod exists is the engine's own answer; no answer is not "not provisioned".
         $source = Get-Content -LiteralPath $demoScript -Raw
-        if ($source -notmatch '(?m)^function Test-Provisioned \{ \(Get-ContainerState "\$prefix-app"\) -cne ''absent'' \}') { throw 'Test-Provisioned does not ask Get-ContainerState.' }
+        if ($source -notmatch '(?m)^function Test-Provisioned \{ try \{ \(Get-ContainerState "\$prefix-app"\) -cne ''absent'' \}') { throw 'Test-Provisioned does not ask Get-ContainerState.' }
         $script:edge = 'engine down'
         Assert-Fails { Get-ContainerState "$prefix-app" } "The container engine did not say whether $prefix-app exists (exit 125; Cannot connect to the engine)."
         $script:edge = 'running'

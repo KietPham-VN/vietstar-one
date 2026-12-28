@@ -275,6 +275,10 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/demo-recovery.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-switch.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-state.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/acceptance-demo-up.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/acceptance-switch-recovery.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/acceptance-damaged-state.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/acceptance-mock-honesty.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-containment.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-retention.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-history.tests.ps1

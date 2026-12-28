@@ -206,7 +206,7 @@ function Get-State {
 
 # Whether the instance's pod exists, by the engine's own answer: an engine that does not answer stops the action
 # (Get-ContainerState, demo/switch.ps1) and is never read as an instance that was not provisioned yet.
-function Test-Provisioned { (Get-ContainerState "$prefix-app") -cne 'absent' }
+function Test-Provisioned { try { (Get-ContainerState "$prefix-app") -cne 'absent' } catch { throw "$_ Nothing was changed. Repeat once the engine answers; task doctor checks it." } }
 
 function Read-Outputs {
     $output = Invoke-Terraform output -json | Out-String | ConvertFrom-Json -AsHashtable

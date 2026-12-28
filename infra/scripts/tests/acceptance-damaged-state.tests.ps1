@@ -1,0 +1,254 @@
+#Requires -Version 7.4
+# Acceptance: what demo.ps1 does when one of its records is lost, damaged or
+# out of step with the others, each case decided from what an operator must
+# be able to rely on, not from how the script is written:
+#   - a slot state file that is missing, empty or not a slot state, on an
+#     instance that runs blue-green slots, is not "an instance from before
+#     blue-green": task demo:up stops before it changes anything. An instance
+#     that really is from before blue-green is still converted;
+#   - with Caddy stopped or absent nothing serves, so up may start the
+#     instance, unless the routing file Caddy will read names another slot
+#     than the saved state: then up stops, and -Force is the operator's word;
+#   - after a power loss (every container exited, the records in agreement)
+#     up starts what is recorded and replaces nothing;
+#   - a deploy never takes an instance that has deployed before for a new one
+#     because its pod cannot be found;
+#   - a history whose last line was cut is still read, and the next entry is
+#     not lost with it;
+#   - task demo:status says which slot Caddy serves when the saved state
+#     names another, and changes nothing.
+# demo.ps1's own actions run against stand-ins for the engine and Terraform
+# only (acceptance-fixture.ps1).
+# Run: pwsh -NoProfile -File infra/scripts/tests/acceptance-damaged-state.tests.ps1
+[CmdletBinding()]
+param()
+
+. (Join-Path $PSScriptRoot 'acceptance-fixture.ps1')
+
+function Set-Caddy([string] $Status) { if ($Status -eq 'absent') { $fx.containers.Remove("$prefix-caddy") } else { $fx.containers["$prefix-caddy"].Status = $Status } }
+# Blue live with release A and green the standby with release B, as two deploys and a rollback leave them.
+function New-RunningInstance([switch] $WithoutStandby) {
+    New-DeployedInstance
+    if (-not $WithoutStandby) { Add-Slot 'green' $releaseB }
+    $fx.log.Clear(); $fx.effects.Clear()
+}
+# The action must stop and leave every file and every object of the engine as it was.
+function Assert-StopsUnchanged([string] $Case, [string] $Name, [string] $Release = '', [switch] $Forced, [switch] $AnyWording) {
+    $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+    $fx.log.Clear(); $fx.effects.Clear()
+    $run = Invoke-DemoAction $Name $Release -Forced:$Forced
+    $problems = @(Get-ChangeProblems $run $files $engine | Where-Object { -not $AnyWording -or $_ -notmatch '^the error does not say' })
+    if ($problems.Count) { throw "$($Case): $($problems -join ' | ')" }
+    $run
+}
+$damaged = [ordered] @{
+    'missing' = { Remove-Item -LiteralPath $slotStateFile }
+    'zero bytes' = { [IO.File]::WriteAllBytes($slotStateFile, [byte[]] @()) }
+    'cut in the middle' = { $text = [IO.File]::ReadAllText($slotStateFile); [IO.File]::WriteAllText($slotStateFile, $text.Substring(0, [int] ($text.Length / 2))) }
+    'not JSON' = { [IO.File]::WriteAllText($slotStateFile, 'slots: blue') }
+    'JSON without a slot state' = { [IO.File]::WriteAllText($slotStateFile, "{}`n") }
+    'JSON null' = { [IO.File]::WriteAllText($slotStateFile, "null`n") }
+}
+
+try {
+    # --- (i) The slot state file ----------------------------------------------------------------
+
+    Test-Case 'R2i up stops and changes nothing when the slot state file of a blue-green instance is missing, empty or damaged' {
+        foreach ($case in $damaged.Keys) {
+            foreach ($standby in $true, $false) {
+                New-RunningInstance -WithoutStandby:(-not $standby)
+                & $damaged[$case]
+                $null = Assert-StopsUnchanged "slots.json $case, $(if ($standby) { 'two slots' } else { 'one slot' })" 'up'
+            }
+        }
+    }
+
+    Test-Case 'R2i a deploy, rollback and cleanup stop and change nothing on the same files' {
+        foreach ($case in $damaged.Keys) {
+            foreach ($action in @('deploy', $releaseC, $false), @('rollback', '', $false), @('cleanup', '', $true)) {
+                New-RunningInstance
+                & $damaged[$case]
+                $null = Assert-StopsUnchanged "slots.json $case, $($action[0])" $action[0] $action[1] -Forced:$action[2]
+            }
+        }
+    }
+
+    Test-Case 'R2i an instance from before blue-green slots is still converted by up' {
+        # One server and one renderer without a slot in their names, no slot state and no routing files.
+        New-DeployedInstance
+        Remove-Item -LiteralPath $slotStateFile
+        Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
+        foreach ($role in 'server', 'web') {
+            $old = $fx.containers["$prefix-$role-blue"]; $fx.containers.Remove("$prefix-$role-blue")
+            $old.Name = "$prefix-$role"; $fx.containers["$prefix-$role"] = $old
+        }
+        foreach ($address in @($fx.tfState.Keys | Where-Object { $_ -match '\["blue"\]$' })) { $fx.tfState.Remove($address) }
+        $fx.tfState['module.backend.docker_container.server'] = "$prefix-server"; $fx.tfState['module.web.docker_container.web'] = "$prefix-web"
+        $volumes = @($fx.volumes) -join ','
+        Assert-Done (Invoke-DemoAction 'up') 'the conversion'
+        Assert-Equal "$(Get-SlotSummary) | $(Get-CaddyView) | $(@((Get-SlotIds 'blue') -split ' ' | Where-Object { $_ }).Count) slot containers | $(@($fx.volumes) -join ',')" "blue: blue $releaseA live verified | blue/blue | 2 slot containers | $volumes"
+        if ($fx.containers.Contains("$prefix-server") -or $fx.effects -match '-data$|-network$') { throw "The conversion left the old server or touched storage: $($fx.effects -join '; ')" }
+    }
+
+    # --- (ii) Caddy does not run, and the routing file it will read ---------------------------------
+
+    Test-Case 'R2ii with Caddy stopped or absent, up stops when the routing file names another slot than the saved state' {
+        foreach ($status in 'exited', 'created', 'absent') {
+            New-RunningInstance
+            Write-EdgeRouting 'green' 'blue'
+            Set-Caddy $status
+            $run = Assert-StopsUnchanged "Caddy $status" 'up'
+            if ($run.Thrown -notmatch 'green' -or $run.Thrown -notmatch 'blue' -or $run.Thrown -notmatch '-Force') { throw "Caddy $($status): the error does not name both slots and -Force: $($run.Thrown)" }
+        }
+    }
+
+    Test-Case 'R2ii the same up with -Force applies the saved state, and says what it overrides' {
+        foreach ($status in 'exited', 'absent') {
+            New-RunningInstance
+            Write-EdgeRouting 'green' 'blue'
+            Set-Caddy $status
+            $live = Get-SlotIds 'blue'
+            $run = Invoke-DemoAction 'up' -Forced
+            Assert-Done $run "Caddy $($status): the forced up"
+            Assert-Equal "$status -> $(Get-SlotIds 'blue') | $((Get-SlotState).active) | $(Get-CaddyView)" "$status -> $live | blue | blue/blue"
+            if ($run.Said -notmatch 'green' -or $run.Said -notmatch '-Force') { throw "Caddy $($status): nothing said that -Force overrode the routing file: $($run.Said)" }
+        }
+    }
+
+    Test-Case 'R2ii with Caddy stopped or absent, up goes on when the routing files agree with the state or do not exist' {
+        $files = [ordered] @{
+            'agree' = { }
+            'agree on the live slot, preview elsewhere' = { Write-EdgeRouting 'blue' 'blue' }
+            'do not exist' = { Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse }
+            'name no slot' = { [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), "`n") }
+        }
+        foreach ($case in $files.Keys) {
+            foreach ($status in 'exited', 'absent') {
+                New-RunningInstance
+                & $files[$case]
+                Set-Caddy $status
+                $live = Get-SlotIds 'blue'
+                $run = Invoke-DemoAction 'up'
+                if ($run.Thrown) { throw "routing files $case, Caddy $($status): up stopped: $($run.Thrown)" }
+                Assert-Equal "$case $status -> $(Get-SlotIds 'blue') | $((Get-SlotState).active) | $(Get-CaddyView)" "$case $status -> $live | blue | blue/blue"
+            }
+        }
+    }
+
+    # --- (iii) After a power loss -------------------------------------------------------------------
+
+    Test-Case 'R2iii after a power loss up starts the recorded slot and the shared services, and replaces nothing' {
+        foreach ($standby in $false, $true) {
+            New-RunningInstance -WithoutStandby:(-not $standby)
+            foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
+            $ids = @($fx.containers.Values | Where-Object { $_.Name -notmatch '-green$' } | ForEach-Object { "$($_.Name)=$($_.Id)" } | Sort-Object) -join ','
+            $volumes = @($fx.volumes) -join ','
+            $run = Invoke-DemoAction 'up'
+            if ($run.Thrown) { throw "standby $($standby): up stopped: $($run.Thrown)" }
+            $after = @($fx.containers.Values | Where-Object { $_.Name -notmatch '-green$' } | ForEach-Object { "$($_.Name)=$($_.Id)" } | Sort-Object) -join ','
+            Assert-Equal "$standby -> $after | $(@($fx.volumes) -join ',')" "$standby -> $ids | $volumes"
+            $down = @($fx.containers.Values | Where-Object { $_.Status -ne 'running' } | ForEach-Object { $_.Name })
+            # Nothing is created or replaced, and only the standby, which up does not keep, is removed.
+            $changed = @($fx.effects | Where-Object { $_ -match '^(create|replace) ' -or ($_ -match '^remove ' -and $_ -notmatch '-(server|web)-green$') })
+            if ($down.Count -or $changed.Count) { throw "standby $($standby): not running: [$($down -join ', ')]; created, replaced or removed: [$($changed -join '; ')]" }
+            Assert-Equal "$standby -> $(Get-SlotSummary) | $(Get-CaddyView) | $((Get-Settings)['release'])" "$standby -> blue: blue $releaseA live verified | blue/blue | $releaseA"
+        }
+    }
+
+    # --- (iv) A deploy and a pod that cannot be found ----------------------------------------------
+
+    Test-Case 'R2iv a deploy to an instance that deployed before does not run a first deployment when its pod is gone' {
+        $variants = [ordered] @{
+            'one slot and a history' = { }
+            'two slots and a history' = { Add-Slot 'green' $releaseB }
+            'two slots and no history' = { Add-Slot 'green' $releaseB; Remove-Item -LiteralPath $historyFile }
+        }
+        foreach ($case in $variants.Keys) {
+            New-DeployedInstance
+            & $variants[$case]
+            $fx.containers.Remove("$prefix-app")
+            $run = Assert-StopsUnchanged $case 'deploy' $releaseC
+            if ($run.Thrown -notmatch [regex]::Escape("$prefix-app")) { throw "$($case): the error does not name the pod: $($run.Thrown)" }
+        }
+    }
+
+    $silent = [ordered] @{
+        'the engine fails the question about the pod' = { Set-FakeFault "engine *$prefix-app*" 'Error: unable to look up container: database is locked' -Times -1 }
+        'the engine does not answer at all' = { Set-FakeFault 'engine *' 'Cannot connect to the container engine: connection refused' -Times -1 }
+    }
+    Test-Case 'R2iv a deploy does not take an engine that cannot say whether the pod exists for a new instance' {
+        foreach ($case in $silent.Keys) {
+            # With a standby and a history, and as task demo:up alone leaves an instance: one slot and no history.
+            foreach ($bare in $false, $true) {
+                New-RunningInstance -WithoutStandby:$bare
+                if ($bare) { Remove-Item -LiteralPath $historyFile }
+                & $silent[$case]
+                $null = Assert-StopsUnchanged "$case$(if ($bare) { ', one slot and no history' })" 'deploy' $releaseC -AnyWording
+            }
+        }
+    }
+
+    Test-Case 'R2iv the error of that deploy says that nothing was changed' {
+        foreach ($case in $silent.Keys) {
+            New-RunningInstance
+            & $silent[$case]
+            $null = Assert-StopsUnchanged $case 'deploy' $releaseC
+        }
+    }
+
+    # --- (v) A history whose last line was cut ------------------------------------------------------
+
+    Test-Case 'R2v a history whose last line was cut is still read, and the next entry is not lost' {
+        foreach ($torn in '{"at":"2026-12-28T10:00:00Z","action":"deploy","rele', '{', "{`"action`":`"deploy`",") {
+            New-DeployedInstance
+            [IO.File]::AppendAllText($historyFile, $torn)
+            foreach ($action in 'history', 'status') {
+                $run = Invoke-DemoAction $action
+                if ($run.Thrown) { throw "'$torn': $action failed: $($run.Thrown)" }
+                if ($action -eq 'history' -and $run.Said -notmatch [regex]::Escape($releaseA)) { throw "'$torn': the history no longer shows $($releaseA): $($run.Said)" }
+            }
+            Assert-Done (Invoke-DemoAction 'deploy' $releaseB) "'$torn': the next deploy"
+            Assert-Equal "$torn -> $(@(Get-DemoHistory 3> $null | ForEach-Object { "$($_['release']) $($_['status'])" }) -join '|')" "$torn -> $releaseA succeeded|$releaseB succeeded"
+            # Each complete entry is a line of its own.
+            $lines = @(Get-Content -LiteralPath $historyFile | Where-Object { $_ -match [regex]::Escape($releaseB) -and $_ -match '"action":"deploy"' })
+            if ($lines.Count -ne 1 -or -not $lines[0].StartsWith('{"at"')) { throw "'$torn': the new entry shares a line with the cut one." }
+            # The rollback that reads this history still finds its way back.
+            Assert-Done (Invoke-DemoAction 'rollback') "'$torn': the rollback"
+            Assert-Equal "$((Get-SlotState).active) $((Get-Settings)['release'])" "blue $releaseA"
+        }
+    }
+
+    # --- (vi) Status ---------------------------------------------------------------------------------
+
+    Test-Case 'R2vi status says which slot Caddy serves when the saved state names another, and changes nothing' {
+        New-RunningInstance
+        Write-EdgeRouting 'green' 'blue'
+        $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+        $run = Invoke-DemoAction 'status'
+        Assert-Done $run 'status'
+        $line = @($run.Said -split '(?<=\.)\s+|\r?\n' | Where-Object { $_ -match '(?i)caddy' -and $_ -match 'green' })
+        if (-not $line.Count) { throw "Status does not say that Caddy serves slot green: $($run.Said)" }
+        if ($run.Said -notmatch '(?i)(but|differ|not the|although|mismatch|interrupted)') { throw "Status shows the routing without saying that it differs from the saved state: $($run.Said)" }
+        Assert-Equal "$((Get-FileSnapshot) -ceq $files) $((Get-EngineSnapshot) -ceq $engine) $(@(Get-Changes).Count)" 'True True 0'
+    }
+
+    Test-Case 'R2vi status says that the routing is unknown when Caddy cannot be asked, and still shows the slots' {
+        foreach ($status in 'exited', 'paused') {
+            New-RunningInstance
+            Set-Caddy $status
+            $run = Invoke-DemoAction 'status'
+            Assert-Done $run "status with Caddy $status"
+            if ($run.Said -notmatch '(?i)unknown|not running|cannot be read|could not be read') { throw "Caddy $($status): status does not say that the routing is unknown: $($run.Said)" }
+            if ($run.Said -notmatch [regex]::Escape($releaseA) -or $run.Said -notmatch [regex]::Escape($releaseB)) { throw "Caddy $($status): status no longer shows the slots." }
+        }
+    }
+
+    Test-Case 'R2vi status of an instance at rest names the same slot for the state and for Caddy, without a warning' {
+        New-RunningInstance
+        $run = Invoke-DemoAction 'status'
+        Assert-Done $run 'status'
+        if ($run.Said -match '(?i)interrupted|differ') { throw "Status warns about an instance at rest: $($run.Said)" }
+        if ($run.Said -notmatch '(?i)caddy[^.]*blue') { throw "Status does not say what Caddy serves: $($run.Said)" }
+    }
+} finally { Complete-Acceptance }
+Complete-TestRun
