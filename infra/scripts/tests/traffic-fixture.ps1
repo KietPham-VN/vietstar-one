@@ -113,7 +113,9 @@ function Get-SlotProblems([int] $Port, [string] $Release) {
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
 function Write-PrivateJson([string] $File, $Value) { [IO.File]::WriteAllText($File, ($Value | ConvertTo-Json -Depth 10)) }
-function Get-Settings { @{ http_port = 8080; preview_port = 8081; public_url = "https://$publicHost"; release = $script:deployed } }
+# As the real settings: they name the images of a release once one is saved. A deploy reads settings without
+# images on an instance with a slot state as a first deployment that did not finish, which is Terraform's.
+function Get-Settings { @{ http_port = 8080; preview_port = 8081; public_url = "https://$publicHost"; release = $script:deployed; images = $(if ($script:deployed) { @{ backend = $script:deployed; web = $script:deployed } }) } }
 function Get-Image([string] $Reference) { [ordered] @{ backend = $Reference; web = $Reference; keycloak = 'keycloak' } }
 function Get-MigratePlan { @{ compatible = $true; pending = @(); pendingContract = @(); unknown = @() } }
 function Test-Provisioned { $true }
