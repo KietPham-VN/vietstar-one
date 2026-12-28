@@ -70,7 +70,9 @@ On Podman, Terraform receives the provider attributes that Podman's compatibilit
 the Terraform state declares with the engine's view of it (`demo/hardening.ps1`):
 
 - **Declared containers are running** fails when one is missing or not running; this covers the worker, Garage,
-  the standby slot and a test mailbox, which the HTTP checks do not reach.
+  the standby slot and a test mailbox, which the HTTP checks do not reach. `task demo:smoke` requires all of
+  them. A deploy or a rollback requires its destination slot and the shared services only, and reports the slot it
+  leaves as degraded ([blue-green](blue-green.md#what-each-smoke-test-requires)).
 - **Effective container hardening** fails on a privileged container, an added capability or a port on an
   undeclared address in any container. The capability restriction (Podman: a non-empty bounding set; Docker:
   `CapDrop` without `ALL`), `no-new-privileges`, a read-only root filesystem and the user are checked where the
@@ -82,12 +84,49 @@ the Terraform state declares with the engine's view of it (`demo/hardening.ps1`)
 An instance that init has not finished keeps the engine it was given: `runtime.json` is written before the
 secrets and settings. `remove-instance` inspects the whole engine first and deletes nothing when an object is
 named like the instance without its labels, carries its label with another purpose, or when a container outside it
-joins one of its namespaces, mounts one of its volumes or is attached to its network. For an instance without a
-runtime record, `remove-instance` and `restore` also refuse when the other engine cannot be asked whether it holds
-the instance's objects; setting `VIETSTAR_CONTAINER_RUNTIME` explicitly skips that question and acts on the named
-engine only. It keeps the private state
+joins one of its namespaces, mounts one of its volumes or is attached to its network. It keeps the private state
 until the Terraform workspace is gone, so a failed removal can be repeated. Reboot recovery of a Podman instance and
 the monitoring stack on Podman are not set up yet.
+
+### Engine ownership
+
+The runtime record names a family, Docker or Podman, not an engine: two Docker contexts reach two engines with the
+same record. What ties an instance to one engine is its Terraform state, which records the IDs of the network and
+the containers it created. Before an action changes anything, the selected engine must know at least one of those
+IDs; the endpoint's name plays no part, so two aliases of one engine both pass. Volumes are known by name only,
+which another engine can repeat, so they never count.
+
+| Class | Actions | Engine the state proves | Other engine of an unrecorded instance cannot be asked |
+|---|---|---|---|
+| read | `validate`, `plan`, `status`, `outputs`, `logs`, `history`, `migrate-status`, `smoke`, `image-build`, `tailscale-*` | not required: they show what the selected engine has | warning |
+| new | `init` of an instance that does not exist | nothing to compare | warning |
+| persist | `init` of an existing instance without a runtime record | required before the record is written | allowed only with the proof |
+| change | `up`, `deploy`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore-verify`, `bootstrap-admin`, `recover-admin` | required | allowed only with the proof |
+| recovery | `rollback` | required | allowed only with the proof |
+| destructive | `remove-instance`, `restore`, `postgres-upgrade`, `postgres-rollback` | required, besides their own confirmations | allowed only with the proof |
+
+The Tailscale actions change the host's Tailscale and no engine object, so they count as read. An action that is
+added later and not classified counts as a change. The proof needs only the selected engine and the Terraform
+state, so a host with one runtime is never asked to install or start the other. An instance without a runtime
+record whose other engine is installed but does not answer is the one case where the choice of engine is a guess:
+read actions continue with a warning, and every other action continues only when the state proves the selected
+engine. Without a state to prove it (an instance that was initialized and never provisioned), set
+`VIETSTAR_CONTAINER_RUNTIME` to the engine that holds the instance; an explicit choice is not questioned, but the
+proof from the state still applies.
+
+An engine that cannot list its objects is refused, never read as empty. When the selected engine holds none of the
+state's objects, the action stops and names the endpoint:
+
+- **Another engine holds the instance** (another Docker context or `DOCKER_HOST`): select that engine and repeat.
+- **The engine was replaced or reset and the objects are gone for good**: repeat with `-ConfirmEngineReplaced`.
+  `task demo:remove-instance -- -ConfirmRemove -ConfirmEngineReplaced` then forgets the instance, and
+  `task demo:up -- -ConfirmEngineReplaced` creates it again, empty, on the selected engine; restore a backup
+  afterwards (`task demo:restore`). Use it only after checking that no other engine holds the volumes: the
+  instance's state is the only record of where they were.
+
+`remove-instance` writes each object it deleted to `removal.json` in the private state. A retry accepts a state
+whose missing objects are all in that record, so a removal that failed half way resumes on the same engine and
+is still refused on another.
 
 **Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
 Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors

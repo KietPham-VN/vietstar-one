@@ -31,7 +31,46 @@ function Invoke-Http([string] $Method, [string] $Url, [string] $HostHeader, [str
 # -Port and -Slot point it at the preview listener and the slot a blue-green
 # deploy validates before the switch (demo/slots.ps1); by default the live
 # origin and the live slot. -Fault (verification instances) fails it on purpose.
-function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault) {
+# What a smoke test requires depends on why it runs (docs/deployment/blue-green.md):
+#   full             every declared container: task demo:smoke, and after up.
+#   candidate        before a deploy's switch, and rollback-target before a
+#                    rollback's: the slot being validated and the shared
+#                    services. The live slot may be down, which is often why
+#                    one recovers, and so may the worker, which the switch
+#                    replaces with the destination's release.
+#   post-switch      after a deploy's switch, and post-rollback after a
+#                    rollback's: the live slot, the shared services and the
+#                    worker. The slot just left is the standby, maybe the
+#                    broken one.
+# A container a scope does not require is reported as degraded, never hidden,
+# and hardening findings fail in every scope, for every container.
+$smokeDegraded = @()
+
+function Get-SmokeOptional([string] $Scope, [string] $Slot) {
+    if ($Scope -eq 'full') { return @() }
+    $active = (Get-SlotState)?.active
+    $other = Get-OtherSlot $Slot
+    $left = @("$prefix-server-$other", "$prefix-web-$other")
+    if ($Scope -in 'candidate', 'rollback-target') {
+        if ($Slot -eq $active) { throw "Smoke scope $Scope validates the slot that is not live, not $Slot." }
+        return $left + "$prefix-worker"
+    }
+    if ($Slot -ne $active) { throw "Smoke scope $Scope validates the live slot, not $Slot." }
+    $left
+}
+
+# The declared containers as they run (demo/hardening.ps1), by severity. A
+# check that cannot run fails as critical, rather than passing unseen.
+function Get-SmokeContainerCheck([string] $Scope, [string] $Slot) {
+    $optional = @(Get-SmokeOptional $Scope $Slot)
+    try { $findings = @(Get-RuntimeHardeningFindings -Optional $optional) } catch { $findings = @(New-Finding critical "check failed: $($_.Exception.Message)") }
+    $check = @{}
+    foreach ($severity in 'state', 'critical', 'operational', 'degraded') { $check[$severity] = @($findings | Where-Object Severity -eq $severity | ForEach-Object Message) }
+    $check
+}
+
+function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault,
+    [ValidateSet('full', 'candidate', 'rollback-target', 'post-switch', 'post-rollback')] [string] $Scope = 'full') {
     Assert-Initialized
     $settings = Get-Settings
     $names = Get-ContainerNames
@@ -45,7 +84,7 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault) {
         if (-not $Ok) { $failures.Add($Name) }
     }
     Wait-Realm
-    Write-Host "Smoke test of '$Instance' (slot $Slot) through $origin as ${publicHost}:"
+    Write-Host "Smoke test of '$Instance' (slot $Slot, scope $Scope) through $origin as ${publicHost}:"
     if ($Fault) { Check "Injected fault: $Fault" $false 'VIETSTAR_DEMO_DEPLOY_FAULT' }
 
     $edge = Invoke-Http GET "$origin/healthz" $publicHost
@@ -111,8 +150,10 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault) {
     $allowed = @("$prefix-caddy") + @(if ($purpose -eq 'verify') { "$prefix-mailpit" })
     $unexpected = @($bindings | Where-Object { ($_ -split '=')[0] -notin $allowed -or ($_ -split '=', 2)[1] -match '(^|, )(0\.0\.0\.0|\[::\]):' })
     Check 'Only loopback ports published' (-not $unexpected.Count) (($bindings -join '; '))
-    # Every container but the edge, each slot's under its own name (server and web alias the live slot's).
-    $internal = @($names.Keys | Where-Object { $_ -notin 'caddy', 'server', 'web' })
+    # Every existing container but the edge, each slot's under its own name (server and web alias the live
+    # slot's). A missing one fails, or is reported, in the container check below.
+    $present = @(Invoke-Docker container ls --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}')
+    $internal = @($names.Keys | Where-Object { $_ -notin 'caddy', 'server', 'web' -and $names[$_] -cin $present })
     foreach ($service in $internal) {
         # Empty for a container that is not running; that one fails 'Declared containers are running'.
         $ports = "$(Invoke-Docker ps --filter "name=^$($names[$service])$" --format '{{.Ports}}')"
@@ -135,14 +176,14 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault) {
         $fileOk = -not $setting -or ($exposed -match "^$setting=/run/secrets/")
         Check "No credential in the $service environment or command" (-not $leaked.Count -and $fileOk) "$($leaked.Count) leaked"
     }
-    # Every declared container as it runs, on both engines (demo/hardening.ps1):
-    # critical and state findings fail, operational ones are reported. A check
-    # that cannot run fails too, rather than passing unseen.
-    try { $findings = @(Get-RuntimeHardeningFindings) } catch { $findings = @(New-Finding critical "check failed: $($_.Exception.Message)") }
-    $state, $critical, $operational = foreach ($severity in 'state', 'critical', 'operational') { , @($findings | Where-Object Severity -eq $severity | ForEach-Object Message) }
-    Check 'Declared containers are running' (-not $state.Count) ($state -join '; ')
-    Check 'Effective container hardening matches the configuration' (-not $critical.Count) ($critical -join '; ')
-    if ($operational.Count) { Write-Warning "Container settings differ from the configuration: $($operational -join '; ')" }
+    # Every declared container as it runs, on both engines: critical and state
+    # findings fail, operational and degraded ones are reported.
+    $check = Get-SmokeContainerCheck $Scope $Slot
+    Check 'Declared containers are running' (-not $check['state'].Count) ($check['state'] -join '; ')
+    Check 'Effective container hardening matches the configuration' (-not $check['critical'].Count) ($check['critical'] -join '; ')
+    if ($check['operational'].Count) { Write-Warning "Container settings differ from the configuration: $($check['operational'] -join '; ')" }
+    $script:smokeDegraded = $check['degraded']
+    if ($check['degraded'].Count) { Write-Warning "Not required by the $Scope check, and not running: $($check['degraded'] -join '; ')" }
     if ($failures.Count) { throw "Smoke test failed: $($failures -join ', ')." }
     Write-Host "Smoke test passed (slot $Slot, from this machine through $origin)."
 }

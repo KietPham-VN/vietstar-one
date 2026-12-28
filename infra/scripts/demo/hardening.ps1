@@ -34,6 +34,8 @@ function Get-DeclaredContainers($State) {
 #                capabilities, the capability restriction, no-new-privileges,
 #                published addresses, read-only root, user).
 #   state        a container that must run does not; enforced on both.
+#   degraded     the same, for a container the check was told it may find
+#                down (-Optional: the slot a recovery leaves); reported only.
 #   operational  a resource limit or logging setting differs; reported only.
 # The one runtime-specific rule: Podman's restriction is judged by the
 # effective bounding set (it reports CapDrop expanded), Docker's by CapDrop
@@ -81,7 +83,7 @@ function Get-HardeningFindings($Declared, $Effective, [string] $Runtime) {
 # Keycloak and PostgreSQL; the worker, Garage, the other slot and a test
 # mailbox are proven running here. Terraform starts every container
 # (start = true); one declared with start = false is not expected to run.
-function Get-RuntimeHardeningFindings {
+function Get-RuntimeHardeningFindings([string[]] $Optional = @()) {
     $declared = Get-DeclaredContainers (Invoke-Terraform show -json | Out-String | ConvertFrom-Json -AsHashtable -Depth 64)
     if (-not $declared.Count) { return @(New-Finding state 'the Terraform state declares no containers') }
     $existing = @(Invoke-Docker container ls --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}')
@@ -97,9 +99,10 @@ function Get-RuntimeHardeningFindings {
         }
     }
     @(foreach ($name in $declared.Keys | Sort-Object) {
-            if (-not $effective.ContainsKey($name)) { New-Finding state "$name is declared but does not exist"; continue }
+            $severity = if ($name -cin $Optional) { 'degraded' } else { 'state' }
+            if (-not $effective.ContainsKey($name)) { New-Finding $severity "$name is declared but does not exist"; continue }
             $status = "$($effective[$name]['Status'])"
-            if ($declared[$name]['start'] -ne $false -and $status -cne 'running') { New-Finding state "$name is $status, not running" }
+            if ($declared[$name]['start'] -ne $false -and $status -cne 'running') { New-Finding $severity "$name is $status, not running" }
             Get-HardeningFindings $declared[$name] $effective[$name] $runtime.Name
         })
 }

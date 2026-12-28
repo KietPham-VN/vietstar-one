@@ -43,6 +43,38 @@ Each was checked against the code before it was changed; each was confirmed.
 The repeated rehearsal also found that the new smoke summary failed under strict mode when a severity had no
 finding; it was fixed before the run above.
 
+## Review findings R07–R09 (2026-12-28)
+
+All three were confirmed against the code at `ff2347d` and by a failing test or rehearsal before the fix.
+
+| Finding | Root cause | Fix | Evidence |
+|---|---|---|---|
+| R07 Smoke checks block recovery | The running-state check added for R06 covered every declared container in every smoke test. A rollback validates its standby with that smoke test, so the stopped container that caused the rollback failed it; so did the post-switch test, and a deploy of a fix. | Five smoke scopes: `full`, `candidate`, `rollback-target`, `post-switch`, `post-rollback`. A recovery requires its destination slot and the shared services, reports the slot it leaves as degraded (report step and history field `standby`), and still fails on every hardening finding. | `demo-recovery.tests.ps1` (14 cases); rehearsal below |
+| R08 Runtime family is not engine identity | `runtime.json` holds `docker` or `podman`. With another engine of the same family selected, the inventory was empty, the preflight had nothing to refuse, and `remove-instance` deleted the workspace with `-force` and the private state while the objects stayed on the first engine. `deploy` on that engine would have created a second, empty instance. | Every changing action requires the selected engine to know a network or container ID from the Terraform state (`demo/ownership.ps1`). An engine that cannot be listed is refused. `remove-instance` records what it deleted, so a retry is told apart from another engine. `-ConfirmEngineReplaced` is the documented way out. | `demo-ownership.tests.ps1` (12 cases), `demo-removal.tests.ps1` (5 new cases); the failing case before the fix removed the workspace |
+| R09 Action classification | Only `remove-instance` and `restore` refused when the other engine of an unrecorded instance could not be asked. `init` of such an instance wrote the guessed runtime into `runtime.json`, after which nothing asked again. | Six classes (read, new, persist, change, recovery, destructive; [runbook](../deployment/demo.md#engine-ownership)). A guess is acted on, or recorded, only when the Terraform state proves the engine; the proof needs one engine, so single-runtime hosts are not affected. | `demo-ownership.tests.ps1`: every action of `demo.ps1` has a class; init of a legacy instance |
+
+### Rollback rehearsal (R07)
+
+Disposable instance `r3a` on rootless Podman 6.2.1, releases A and B built from the same commit, B live and A the
+standby, `-ObserveSeconds 5`. "Before" is `ff2347d` run from a second worktree against the same instance; the live
+origin is probed as `/api/readyz` and `/`.
+
+| Scenario | Before | After |
+|---|---|---|
+| Live server stopped, `demo:rollback` | refused after 3.8 s: `Declared containers are running (…-server-green is exited)`; live origin stays 000/503 | rolled back in 11.1 s; live origin 200/200; history `rollback … standby: degraded` |
+| Live renderer stopped, `demo:rollback` | refused after 3.9 s, same check; live origin stays 200/000 | rolled back in 11.3 s; live origin 200/200 |
+| Live server stopped, `demo:deploy` of a fix | refused before the switch after 34.3 s, and the slot it had started was removed; live origin stays 000/503 | deployed in 40.6 s; live origin 200/200; history `deploy … standby: degraded` |
+| Standby server stopped, `demo:rollback` | | refused before the switch (readiness and the running check of the destination); live origin stays 200/200, slots unchanged |
+| PostgreSQL stopped, `demo:rollback` | | refused in 2.5 s at the schema check; slots unchanged |
+| Garage stopped, `demo:rollback` | | refused: `Declared containers are running (…-garage is exited)`; slots unchanged |
+| `demo:smoke` with the broken standby | | fails: `…-server-green is exited, not running` |
+| Everything started again | | `demo:smoke` passes; `demo:plan` reports no changes |
+
+Every deploy and rollback of the rehearsal also passed the engine-ownership check with the real Terraform state,
+which shows that the IDs the provider records are the ones Podman lists. The instance was then removed (11
+containers, 4 volumes, 1 network, the workspace); a second removal found nothing, and the host was back at its 28
+containers, 16 volumes and 5 networks.
+
 ## Measurements
 
 | Operation | Result |
@@ -89,3 +121,8 @@ mounted credentials, as anyone with access to Docker can on Docker.
 - The optional Cloudflare Tunnel connector: it gets the same runtime inputs as the other hardened containers, but
   no instance with a tunnel token ran on Podman.
 - Concurrent load, failed migrations and competing deploys on Podman.
+- Two engines of one runtime: this host has one Podman engine and no Docker engine, so "same runtime, another
+  engine", "engine unavailable" and "aliases of one engine" are tested with stand-in engines only. The proof itself
+  ran against the real engine and state in every action of the R07 rehearsal.
+- A removal interrupted half way on a real engine (its retry is tested with stand-ins), and a real hardening
+  violation during a rollback (the finding is tested with stand-ins).

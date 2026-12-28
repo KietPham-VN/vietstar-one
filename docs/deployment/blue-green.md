@@ -118,9 +118,11 @@ each recorded in the [report](#reports-history-and-notifications):
 4. **Migrate** while the live slot keeps serving. Expansions do not break it.
 5. **Start** the release in the idle slot (Terraform changes only that slot's
    containers and images: the plan is checked) and wait until both are healthy.
-6. **Validate** through the preview origin with the full smoke test: health
+6. **Validate** through the preview origin with the smoke test: health
    and readiness (database), the storefront page, gRPC-Web, Keycloak's realm
-   endpoints and sign-in redirect, security headers, exposure, secrets. If
+   endpoints and sign-in redirect, security headers, exposure, secrets, and
+   the containers the candidate needs
+   ([What each smoke test requires](#what-each-smoke-test-requires)). If
    anything fails, the idle slot is removed; **traffic never reached it**.
 7. **Switch** the live file. The previous slot becomes the **standby**.
 8. **Shared services**: the worker moves to the new release (Keycloak only with
@@ -135,6 +137,26 @@ each recorded in the [report](#reports-history-and-notifications):
 The standby is kept for `retain_minutes` (default 60) for an instant rollback.
 `task demo:status` shows the slots, their roles and the preview address.
 
+### What each smoke test requires
+
+Every smoke test runs the same HTTP, exposure, secret and hardening checks. What differs is which declared
+containers must be running, because a recovery must not wait for the slot it is leaving:
+
+| Scope | When | Must be running | May be down (reported as degraded) |
+|---|---|---|---|
+| `full` | `task demo:smoke`, after `demo:up` | every declared container | nothing |
+| `candidate` | a deploy, before the switch | the slot being validated, PostgreSQL, the pod, Garage, Keycloak, Caddy, a test mailbox | the live slot, the worker |
+| `rollback-target` | a rollback, before the switch | the same, for the slot being returned to | the live slot, the worker |
+| `post-switch` | a deploy, after the switch | the live slot, the shared services, the worker | the slot just left |
+| `post-rollback` | a rollback, after the switch | the same | the slot just left |
+
+The worker runs the live release and the switch replaces it with the destination's, so it is required only
+afterwards. A hardening finding (a privileged container, an added capability, a missing declared control, a port
+on an undeclared address) fails every scope, for every container, the slot being left included. A container that
+may be down is printed as a warning, added to the report as a `standby: degraded` step and recorded in the history
+entry (`standby`: `healthy` or `degraded`); the deploy or rollback itself is recorded as succeeded. Afterwards
+`task demo:smoke` fails until the broken standby is repaired or removed with `task demo:cleanup -- -Force`.
+
 ## Rollback
 
 ```powershell
@@ -143,6 +165,12 @@ task demo:rollback
 
 - While the standby exists, rollback validates it on the preview origin and
   switches back at once: no rebuild, no pull, no restart of the standby.
+- **The live slot does not have to be up.** A rollback, and a deploy of a fix,
+  validate the destination slot and the shared services
+  ([What each smoke test requires](#what-each-smoke-test-requires)): a
+  crashed live server or renderer does not block the way back. A standby
+  that is itself down, an unreachable database or a stopped shared service
+  refuses the rollback before the switch, and the live origin is not touched.
 - Afterwards (standby removed), rollback redeploys the previous release from
   the history into the idle slot, through the same validated path as a deploy.
   `-Image <release>` picks another release.
@@ -310,6 +338,7 @@ Deploy, rollback and cleanup refuse to run on an unconverted instance.
 |---|---|
 | `task test:blue-green` (in `task test:proxy`) | the edge alone, with stand-in slots: switching back and forth under continuous traffic fails no request; a request in flight finishes on its slot; the preview origin and the back-channel follow the files; unknown slots fail closed; Caddy never restarts |
 | `task test:proxy:fallback` (in `task test:proxy`) | the page of an upstream that is down, with upstreams that fail on request: who gets it, status, headers, time limits, recovery, and that Terraform and the tests render the same Caddyfile |
+| `task test:scripts` (`demo-recovery.tests.ps1`) | what each smoke scope requires: a stopped live server or renderer does not block a rollback or a deploy; a stopped destination, database or shared service does; hardening findings block in every scope; the history records a degraded standby |
 | `task test:scripts` (`slots.tests.ps1`) | a release that changes shared containers refused before any backup, and no slot left behind; the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
 | `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy refused because it changes the edge, one failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |
 | CI `blue-green` job | the rehearsal with this commit's images (`scripts/ci/blue-green.sh`) |

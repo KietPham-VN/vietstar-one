@@ -29,6 +29,10 @@ $privateDir = Join-Path $scratch 'verify'
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $demoDir = Join-Path $scratch 'terraform'
 $ConfirmRemove = $true
+$ConfirmEngineReplaced = $false
+$runtime = [pscustomobject] @{ Name = 'docker'; Endpoint = 'unix:///run/other.sock' }
+$script:runtimeUnverified = $null
+. (Join-Path $PSScriptRoot '../demo/ownership.ps1')
 . (Join-Path $PSScriptRoot '../demo/removal.ps1')
 . (Join-Path $PSScriptRoot '../demo/hardening.ps1')
 
@@ -61,10 +65,20 @@ $script:failDelete = $false
 $script:stateJson = '{}'
 function Get-RemovalInventory { $script:inventory }
 function Connect-StateBackend { }
+$script:engineDown = $false
+$script:failRemove = ''
 function Invoke-Docker {
     $kind, $verb = $args[0], $args[1]
-    if ($kind -eq 'rm') { $script:deleted.Add("container $($args[2])"); return }
-    if ($verb -eq 'rm') { $script:deleted.Add("$kind $($args[2])"); return }
+    if ($script:engineDown) { throw 'Cannot connect to the Docker daemon at unix:///run/other.sock.' }
+    if ($verb -eq 'ls') { return @($script:inventory[@{ container = 'Containers'; network = 'Networks'; volume = 'Volumes' }[$kind]] | ForEach-Object { $_['Id'] }) }
+    $target = if ($kind -eq 'rm') { $args[2] } elseif ($verb -eq 'rm') { $args[2] }
+    if ($target) {
+        if ($target -ceq $script:failRemove) { throw "$target is in use" }
+        $script:deleted.Add("$(if ($kind -eq 'rm') { 'container' } else { $kind }) $target")
+        # Gone from the engine, as a retry will find it.
+        foreach ($list in 'Containers', 'Volumes', 'Networks') { $script:inventory[$list] = @($script:inventory[$list] | Where-Object { $_['Id'] -cne $target }) }
+        return
+    }
     $id = $args[4]
     $all = @($script:inventory.Containers) + @($script:inventory.Volumes) + @($script:inventory.Networks)
     $object = $all | Where-Object { $_['Id'] -ceq $id } | Select-Object -First 1
@@ -85,7 +99,22 @@ function terraform {
         default { throw "unexpected terraform $rest" }
     }
 }
-function Reset-Instance([string] $State = '{"values":{"root_module":{"resources":[{"type":"docker_container","mode":"managed","values":{"name":"vietstar-one-demo-verify-app"}}]}}}') {
+# What Terraform created: the IDs its state records are the engine's.
+$provisioned = @{ values = @{ root_module = @{
+            resources = @(@{ type = 'docker_network'; mode = 'managed'; values = @{ id = 'net0000aaaa'; name = "$prefix-network" } }
+                @{ type = 'docker_volume'; mode = 'managed'; values = @{ id = "$prefix-garage-data"; name = "$prefix-garage-data" } })
+            child_modules = @(@{ resources = @(
+                        @{ type = 'docker_container'; mode = 'managed'; values = @{ id = 'a1b2c3d4e5f6a7b8c9d0'; name = "$prefix-app" } }
+                        @{ type = 'docker_container'; mode = 'managed'; values = @{ id = 'ffff0000aaaa1111'; name = "$prefix-garage" } }
+                        @{ type = 'docker_container'; mode = 'managed'; values = @{ id = 'eeee1111bbbb2222'; name = "$prefix-server-blue" } }
+                        @{ type = 'docker_container'; mode = 'managed'; values = @{ id = 'dddd2222cccc3333'; name = "$prefix-caddy" } }
+                        @{ type = 'docker_image'; mode = 'managed'; values = @{ id = 'sha256:1234'; name = 'caddy' } }) })
+        } } } | ConvertTo-Json -Depth 10 -Compress
+$emptyEngine = @{ Containers = @(); Volumes = @(); Networks = @() }
+function Write-PrivateJson([string] $File, $Value) { Set-Content -LiteralPath $File -Value ($Value | ConvertTo-Json -Depth 10) }
+function Reset-Instance([string] $State = $provisioned) {
+    $script:engineDown = $false; $script:failRemove = ''
+    if (Test-Path -LiteralPath $privateDir) { Remove-Item -LiteralPath $privateDir -Recurse -Force }
     $script:inventory = New-Inventory
     $script:deleted.Clear()
     $script:workspaces.Clear(); $script:workspaces.Add('verify'); $script:workspaces.Add('other')
@@ -185,8 +214,8 @@ try {
         Assert-Fails { Invoke-RemoveInstance *> $null } '*terraform workspace delete verify failed (exit 1)*state lock*'
         if (-not (Test-Path -LiteralPath (Join-Path $privateDir 'runtime.json'))) { throw 'The private state was removed after a failure.' }
         Assert-Equal ($script:workspaces -join ',') 'verify,other'
-        # The engine objects are gone now; the retry finds none and finishes the rest.
-        $script:inventory = @{ Containers = @(); Volumes = @(); Networks = @() }
+        # The engine objects are gone now, as the removal record says; the retry finishes the rest.
+        Assert-Equal @($script:inventory.Containers | Where-Object { $_['Labels'] -and $_['Labels']['io.vietstar-one.instance'] -ceq $prefix }).Count 0
         $script:deleted.Clear(); $script:failDelete = $false
         Invoke-RemoveInstance *> $null
         Assert-Equal ($script:deleted -join '|') 'workspace workspace delete -force verify'
@@ -195,11 +224,55 @@ try {
 
     Test-Case 'a retry after the workspace is gone only removes the private state' {
         Reset-Instance
-        $script:inventory = @{ Containers = @(); Volumes = @(); Networks = @() }
+        $script:inventory = $emptyEngine.Clone()
         $script:workspaces.Remove('verify') | Out-Null
         Invoke-RemoveInstance *> $null
         Assert-Equal $script:deleted.Count 0
         if (Test-Path -LiteralPath $privateDir) { throw 'The private state was kept.' }
+    }
+
+    Test-Case 'another engine of the same runtime, which holds none of the state''s objects, refuses the removal' {
+        Assert-Refused { $script:inventory = $emptyEngine.Clone() } "*holds none of the 6 objects that the Terraform state of instance 'verify' records*-ConfirmEngineReplaced*"
+        # Volumes are known by name only, which another engine can repeat: no proof.
+        Assert-Refused { $script:inventory = @{ Containers = @(); Networks = @(); Volumes = @(@{ Id = "$prefix-garage-data"; Name = "$prefix-garage-data"; Labels = $owned }) } } '*holds none of the 6 objects*'
+    }
+
+    Test-Case 'an engine that cannot be asked refuses the removal' {
+        Assert-Refused { $script:engineDown = $true } "*Could not list the containers*so it cannot be shown to hold instance 'verify'*Cannot connect*"
+    }
+
+    Test-Case 'a removal that stopped half way resumes on the same engine, and is refused on another' {
+        Reset-Instance
+        $script:failRemove = "$prefix-garage-data"
+        Assert-Fails { Invoke-RemoveInstance *> $null } '*garage-data is in use*'
+        Assert-Equal @($script:deleted | Where-Object { $_ -like 'container *' }).Count 4
+        $left = $script:inventory
+        # Another engine: the containers are known to be removed, the volume and the network are not.
+        $script:inventory = $emptyEngine.Clone(); $script:deleted.Clear(); $script:failRemove = ''
+        Assert-Fails { Invoke-RemoveInstance *> $null } '*holds none of the 6 objects*'
+        Assert-Equal $script:deleted.Count 0
+        Assert-Equal ($script:workspaces -join ',') 'verify,other'
+        $script:inventory = $left
+        Invoke-RemoveInstance *> $null
+        Assert-Equal ($script:deleted -join '|') "volume $prefix-garage-data|network net0000aaaa|workspace workspace delete -force verify"
+        if (Test-Path -LiteralPath $privateDir) { throw 'The private state was kept after the retry.' }
+    }
+
+    Test-Case 'an engine that was replaced is forgotten only with -ConfirmEngineReplaced' {
+        Reset-Instance
+        $script:inventory = $emptyEngine.Clone()
+        $ConfirmEngineReplaced = $true
+        Invoke-RemoveInstance *> $null
+        Assert-Equal ($script:deleted -join '|') 'workspace workspace delete -force verify'
+        if (Test-Path -LiteralPath $privateDir) { throw 'The private state was kept.' }
+    }
+
+    Test-Case 'objects removed by hand do not block the removal while the engine still holds the rest' {
+        Reset-Instance
+        $script:inventory.Containers = @($script:inventory.Containers | Where-Object { $_['Name'] -cne "/$prefix-caddy" })
+        Invoke-RemoveInstance *> $null
+        Assert-Equal @($script:deleted | Where-Object { $_ -like 'container *' }).Count 3
+        Assert-Equal ($script:workspaces -join ',') 'other'
     }
 
     Test-Case 'the default instance and workspace are never removed' {

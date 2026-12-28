@@ -54,7 +54,8 @@ Desktop kept for Windows and Docker Engine kept as a supported Linux alternative
 - **Hardening.** Where the provider cannot read a control back from Podman, the configuration declares the form
   Podman reports, and the DEMO smoke test checks the effective controls of every declared container against the
   Terraform state on both engines: security controls and running state fail it, resource and logging settings
-  are reported. Logs go to the user journal on Podman, whose retention is the host's journald policy instead
+  are reported. A deploy or a rollback requires its destination slot and the shared services to run, not the slot
+  it leaves, which it reports as degraded; security findings fail for every container in every case. Logs go to the user journal on Podman, whose retention is the host's journald policy instead
   of Docker's per-container rotation.
 - **Removal.** Removing a verification instance checks the whole engine first, then removes containers by ID in
   dependency order, then volumes, the network, the Terraform workspace and the private state last. Before anything is
@@ -62,8 +63,15 @@ Desktop kept for Windows and Docker Engine kept as a supported Linux alternative
   volumes or is attached to its network, or when an object is named like the instance without its labels.
 - **Interrupted init.** init writes the runtime record before the secrets and settings, so an instance without a
   record but with either of them can only predate the record (Docker). An unrecorded instance whose other engine
-  cannot be asked is refused for removal and restore, and only warned about otherwise. An explicit
-  `VIETSTAR_CONTAINER_RUNTIME` skips that question: the operator has named the engine, and only it is used.
+  cannot be asked runs read actions with a warning; every other action, the init that would write its record
+  included, continues only when the Terraform state proves the chosen engine. An explicit
+  `VIETSTAR_CONTAINER_RUNTIME` skips the question about the other engine, not that proof.
+- **Engine identity.** The record names a runtime family, and one family can have several engines (Docker
+  contexts). The engine that holds an instance is the one that knows the network or container IDs in its Terraform
+  state: every action that changes the instance requires that, whatever the endpoint is called, and an engine
+  that cannot be listed is not read as empty. No engine identifier is stored: Podman has none, endpoint names are
+  aliases, and the IDs the state already holds are evidence of the objects themselves. A replaced engine is
+  accepted only with `-ConfirmEngineReplaced`.
 
 Reboot recovery of rootless DEMO containers, client addresses behind rootless port forwarding, the monitoring
 stack and the auto-deploy hook are separate decisions; see the [DEMO runtime report](../audits/demo-container-runtime.md).

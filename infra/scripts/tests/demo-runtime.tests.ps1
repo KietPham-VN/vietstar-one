@@ -31,6 +31,7 @@ $prefix = 'vietstar-one-demo-verify'
 $privateDir = Join-Path $scratch 'verify'
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $secretsFile = Join-Path $privateDir 'secrets.tfvars.json'
+$ConfirmEngineReplaced = $false
 . (Join-Path $PSScriptRoot '../demo/runtime.ps1')
 . (Join-Path $PSScriptRoot '../demo/hardening.ps1')
 $savedPath = $env:PATH
@@ -254,21 +255,27 @@ exit 0
                 Assert-Equal "$($found.State) $($found.Reason)" 'absent podman is not installed'
             } finally { $env:PATH = $saved }
         }
-        Test-Case 'a failed ownership check refuses a destructive action on a legacy instance and only warns otherwise' {
+        Test-Case 'a failed check of the other engine is a warning for a read, and an unverified choice for anything else' {
             $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'; $env:FAKE_PODMAN = 'unavailable'
             $saved = $env:DOCKER_HOST, $env:DOCKER_CONTEXT
             Set-Content -LiteralPath $secretsFile -Value '{}'
             function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = 'unix:///fake.sock' } }
             try {
                 $env:DOCKER_HOST = $null; $env:DOCKER_CONTEXT = $null
-                Assert-Fails { Select-ContainerRuntime -Destructive } '*could not be confirmed that podman holds none*Refusing a destructive action*VIETSTAR_CONTAINER_RUNTIME=docker*'
-                $env:DOCKER_HOST = $null
-                $warned = @(Select-ContainerRuntime 3>&1)
+                $warned = @(Select-ContainerRuntime 'read' 3>&1)
                 Assert-Equal $runtime.Name 'docker'
                 if ("$warned" -notlike '*Continuing with docker*') { throw "No warning: $warned" }
+                Assert-Equal "$script:runtimeUnverified" ''
+                foreach ($impact in 'persist', 'change', 'recovery', 'destructive') {
+                    $env:DOCKER_HOST = $null
+                    Assert-Equal @(Select-ContainerRuntime $impact 3>&1).Count 0
+                    if ("$script:runtimeUnverified" -notlike '*could not be confirmed that podman holds none*') { throw "$impact was not left unverified: $script:runtimeUnverified" }
+                }
+                # Without a Terraform state to prove the engine, the action stops (demo-ownership.tests.ps1).
+                Assert-Fails { Assert-EngineOwnership @() } '*could not be confirmed that podman holds none*Refusing to act on a guess*VIETSTAR_CONTAINER_RUNTIME=docker*'
                 $env:DOCKER_HOST = $null; $env:VIETSTAR_CONTAINER_RUNTIME = 'docker'
-                Select-ContainerRuntime -Destructive
-                Assert-Equal $runtime.Name 'docker'
+                Select-ContainerRuntime 'destructive'
+                Assert-Equal "$($runtime.Name) $script:runtimeUnverified" 'docker '
             } finally {
                 $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:FAKE_PODMAN = $null; $env:DOCKER_HOST, $env:DOCKER_CONTEXT = $saved
                 Remove-Item -LiteralPath $secretsFile

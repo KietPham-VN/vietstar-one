@@ -10,7 +10,10 @@
 # one of its containers that joins a container outside it. Only then are its
 # objects deleted, by ID and after a fresh label check, then its Terraform
 # workspace, and its private directory last: until everything else is gone it
-# keeps the runtime record and settings a retry needs.
+# keeps the runtime record, the settings and the record of what was deleted
+# that a retry needs. The engine must be the one the Terraform state
+# describes (demo/ownership.ps1): an empty inventory is not a reason to
+# forget what the state records.
 
 $instanceLabel = 'io.vietstar-one.instance'
 $purposeLabel = 'io.vietstar-one.purpose'
@@ -135,35 +138,19 @@ function Remove-InstanceObject([string] $Kind, [string] $Id, [string] $Name) {
     $labels = (Invoke-Docker $Kind inspect --format $format $Id | Out-String | ConvertFrom-Json -AsHashtable) ?? @{}
     if ($labels[$instanceLabel] -cne $prefix -or $labels[$purposeLabel] -cne 'verify') { throw "Refusing to remove $Name ($Id): its labels changed since the preflight." }
     if ($Kind -eq 'container') { Invoke-Docker rm --force $Id | Out-Null } else { Invoke-Docker $Kind rm $Id | Out-Null }
+    Add-RemovalJournal $Id
 }
 
-function Invoke-TerraformCapture([string[]] $Arguments, [string] $Workspace) {
-    if ($Workspace) { $env:TF_WORKSPACE = $Workspace }
-    try { Invoke-NativeCapture terraform (@("-chdir=$demoDir") + $Arguments) }
-    finally { if ($Workspace) { Remove-Item Env:TF_WORKSPACE -ErrorAction SilentlyContinue } }
-}
-
-function Assert-TerraformResult($Result, [string] $What) {
-    if ($Result.ExitCode -ne 0) { throw "$What failed (exit $($Result.ExitCode)): $((@($Result.Errors) + @($Result.Output)) -join ' ')" }
-}
-
-function Get-TerraformWorkspaces {
-    $list = Invoke-TerraformCapture @('workspace', 'list')
-    Assert-TerraformResult $list 'terraform workspace list'
-    @($list.Output | ForEach-Object { "$_".Trim(' ', '*') } | Where-Object { $_ })
-}
-
-# The instance's Terraform workspace when it exists, and whether its state
-# holds resources; refuses a state that declares containers of another prefix.
+# The instance's Terraform workspace when it exists, whether its state holds
+# resources and the engine objects it records; refuses a state that declares
+# containers of another prefix.
 function Get-InstanceWorkspace {
     if ($Instance -cnotin @(Get-TerraformWorkspaces)) { return $null }
-    $state = Invoke-TerraformCapture @('show', '-json') $Instance
-    Assert-TerraformResult $state "terraform show in workspace $Instance"
-    $document = ($state.Output -join [Environment]::NewLine) | ConvertFrom-Json -AsHashtable -Depth 64
+    $document = Get-WorkspaceDocument
     $names = @((Get-DeclaredContainers $document).Keys)
     $foreign = @($names | Where-Object { -not "$_".StartsWith("$prefix-") })
     if ($foreign.Count) { throw "Refusing to remove $($prefix): workspace $Instance declares containers of another prefix ($($foreign -join ', '))." }
-    [ordered] @{ Name = $Instance; Resources = [bool] ($document -and $document['values']) }
+    [ordered] @{ Name = $Instance; Resources = [bool] ($document -and $document['values']); Objects = @(Get-StateObjects $document) }
 }
 
 function Remove-InstanceWorkspace($Workspace) {
@@ -188,6 +175,7 @@ function Invoke-RemoveInstance {
     }
     Connect-StateBackend
     $workspace = Get-InstanceWorkspace
+    Assert-EngineOwnership $(if ($workspace) { $workspace['Objects'] }) -Removal
     $plan = Get-RemovalPlan (Get-RemovalInventory)
     foreach ($container in $plan.Containers) { Remove-InstanceObject container $container.Id $container.Name }
     Write-Host "Removed $($plan.Containers.Count) container(s) of $prefix."

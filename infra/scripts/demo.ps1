@@ -53,7 +53,7 @@ param(
     [switch] $ConfirmRestore,
     [switch] $ConfirmRecover,
     [switch] $ConfirmUpgrade,
-    [switch] $ConfirmRemove,
+    [switch] $ConfirmRemove, [switch] $ConfirmEngineReplaced,
     [switch] $ConfirmPublicExposure,
     # Blue-green (docs/deployment/blue-green.md). deploy and rollback: how long the
     # new live slot is watched before it counts as healthy, and how long the previous
@@ -683,10 +683,10 @@ if ($Action -in $exclusive) {
     }
 }
 
-if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime -Destructive:($Action -in 'remove-instance', 'restore') }
+if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime (Get-ActionImpact $Action) }
 if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
     (Test-Path -LiteralPath $privateDir)) {
-    Connect-StateBackend
+    Connect-StateBackend; Assert-ActionEngine $Action
 }
 switch ($Action) {
     'init' { Invoke-Init }

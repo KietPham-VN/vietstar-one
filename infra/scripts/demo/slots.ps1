@@ -281,7 +281,10 @@ function Invoke-Deploy {
 
 # The shared path of deploy and rollback: the release into the other slot,
 # validated through the preview origin, switched live, watched.
+# The smoke tests validate the destination only: the slot being left may be
+# the broken one (demo/smoke.ps1, Get-SmokeOptional).
 function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind = 'deploy') {
+    $preScope, $postScope = if ($Kind -eq 'rollback') { 'rollback-target', 'post-rollback' } else { 'candidate', 'post-switch' }
     $previous = $State.active
     $target = Get-OtherSlot $previous
     $Report.slot = $target
@@ -299,7 +302,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Wait-Healthy @("$prefix-server-$target", "$prefix-web-$target") 300
         Add-ReportStep $Report 'validate' 'running' "Validating slot $target through the preview origin ..."
         Set-EdgeRouting $previous $target
-        Invoke-Smoke -Port (Get-PreviewPort) -Slot $target -Fault (Get-DeployFault 'pre-switch')
+        Invoke-Smoke -Port (Get-PreviewPort) -Slot $target -Fault (Get-DeployFault 'pre-switch') -Scope $preScope
     } catch {
         if (-not $applied -and (Get-SlotContainers $target) -ceq $containers) {
             # Refused, or failed before it touched the slot: nothing to remove, and a standby is still there.
@@ -322,7 +325,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Add-ReportStep $Report 'observe' 'running' "Watching slot $target for $(Get-ObserveSeconds) s ..."
         $problems = @(Watch-LiveSlot $target (Get-ObserveSeconds))
         if ($problems.Count) { throw "Slot $target failed while live: $($problems -join '; ')" }
-        Invoke-Smoke -Fault (Get-DeployFault 'post-switch')
+        Invoke-Smoke -Slot $target -Fault (Get-DeployFault 'post-switch') -Scope $postScope
     } catch {
         Add-ReportStep $Report 'observe' 'failed' "$_"
         Save-SlotLogs $Report $target
@@ -334,8 +337,17 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Add-ReleaseHistory 'auto-rollback' $State.slots[$previous].release $State.slots[$previous].images $null @{ slot = $previous; failed = $Release; report = $Report.id }
         throw "$Kind of $Release failed after the switch and was rolled back automatically to $($State.slots[$previous].release) (slot $previous). $_"
     }
-    Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; status = 'succeeded' }
+    $standby = Get-StandbyHealth $Report
+    Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
     Write-Host "Slot $target is live with $Release. Slot $previous ($($State.slots[$previous].release)) stays ready until $($State.slots[$previous].retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards."
+}
+
+# What the last post-switch smoke test found of the containers it does not
+# require, the standby's among them: recorded beside a result that stands.
+function Get-StandbyHealth($Report) {
+    if (-not $script:smokeDegraded.Count) { return 'healthy' }
+    Add-ReportStep $Report 'standby' 'degraded' ($script:smokeDegraded -join '; ')
+    'degraded'
 }
 
 # Probes the live origin every two seconds; three failures in a row end the watch.
@@ -393,12 +405,14 @@ function Invoke-InstantRollback($Report, $State, [string] $Slot) {
     Add-ReportStep $Report 'validate' 'running' "Validating standby slot $Slot through the preview origin ..."
     Wait-Healthy @("$prefix-server-$Slot", "$prefix-web-$Slot") 60
     Set-EdgeRouting $previous $Slot
-    Invoke-Smoke -Port (Get-PreviewPort) -Slot $Slot
+    # The live slot may be the reason for the rollback: only the standby and the shared services must be up.
+    Invoke-Smoke -Port (Get-PreviewPort) -Slot $Slot -Scope rollback-target
     Add-ReportStep $Report 'switch' 'running' "Switching the live origin back to slot $Slot ..."
     Switch-LiveSlot $State $Slot
     Update-SharedServices $State $State.slots[$Slot].images $State.keycloak
-    Invoke-Smoke
-    Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; status = 'succeeded' }
+    Invoke-Smoke -Slot $Slot -Scope post-rollback
+    $standby = Get-StandbyHealth $Report
+    Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
     Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling; slot $previous stays ready until $($State.slots[$previous].retainUntil)."
 }
 

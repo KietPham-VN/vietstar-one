@@ -8,6 +8,8 @@
 # <instance>/runtime.json and it never changes afterwards: each runtime has its
 # own volumes, and the instance's Terraform state describes one engine's
 # objects. An instance initialized before the record existed is a Docker one.
+# The record names the family; which engine of it holds the instance is
+# proven from the Terraform state (demo/ownership.ps1).
 
 $runtime = $null
 $podmanCapabilities = $null
@@ -81,9 +83,13 @@ function Find-ForeignRuntimeObjects([string] $Chosen) {
 # with one of them and no record predates the record: a Docker instance.
 function Test-DemoInitialized { (Test-Path -LiteralPath $settingsFile) -or (Test-Path -LiteralPath $secretsFile) }
 
-# -Destructive (remove-instance, restore) refuses when the ownership check of
-# an unrecorded instance could not be completed; other actions warn.
-function Select-ContainerRuntime([switch] $Destructive) {
+# $Impact is the action's (Get-ActionImpact). When the other engine of an
+# unrecorded instance cannot be asked, the choice is a guess: read actions
+# and a new instance's init continue with a warning, every other action
+# continues only once the Terraform state proves the chosen engine
+# (Assert-EngineOwnership reads $runtimeUnverified).
+function Select-ContainerRuntime([string] $Impact = 'read') {
+    $script:runtimeUnverified = $null
     $recorded = Read-DemoRuntimeRecord
     $preference = Get-ContainerRuntimePreference
     $choices = @(Get-DemoRuntimeChoice $recorded (Test-DemoInitialized) $preference ([bool] ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT)))
@@ -102,8 +108,7 @@ function Select-ContainerRuntime([switch] $Destructive) {
         }
         if ($foreign.State -eq 'unknown') {
             $message = "Instance '$Instance' has no recorded runtime and it could not be confirmed that $($foreign.Runtime) holds none of its objects: $($foreign.Reason)."
-            if ($Destructive) { throw "$message Refusing a destructive action on a guess: set VIETSTAR_CONTAINER_RUNTIME=$name if $name holds the instance, or make $($foreign.Runtime) answer." }
-            Write-Warning "$message Continuing with $name."
+            if ($Impact -in 'read', 'new') { Write-Warning "$message Continuing with $name." } else { $script:runtimeUnverified = $message }
         }
     }
     Use-ContainerRuntime $script:runtime
@@ -111,8 +116,11 @@ function Select-ContainerRuntime([switch] $Destructive) {
     if ($name -eq 'docker') { $env:DOCKER_HOST = $script:runtime.Endpoint }
 }
 
+# An existing instance gains its record only from an engine that its
+# Terraform state proves, never from a guess that would then be permanent.
 function Save-DemoRuntime {
     if (Read-DemoRuntimeRecord) { return }
+    if (Test-DemoInitialized) { Connect-StateBackend; Assert-InstanceEngine }
     Write-PrivateJson (Get-DemoRuntimeFile) ([ordered] @{ runtime = $runtime.Name })
     Write-Host "Instance '$Instance' runs on $($runtime.Name) ($($runtime.Detail))."
 }
@@ -132,6 +140,7 @@ function Get-RuntimeVarArgs {
     $varArgs
 }
 
-# --- Removing a verification instance: demo/removal.ps1
+# --- Engine ownership and action classes: demo/ownership.ps1. Removing a verification instance: demo/removal.ps1
 
+. (Join-Path $scriptsDir 'demo/ownership.ps1')
 . (Join-Path $scriptsDir 'demo/removal.ps1')
