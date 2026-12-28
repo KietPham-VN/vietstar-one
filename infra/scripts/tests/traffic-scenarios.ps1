@@ -94,11 +94,14 @@ function Invoke-FailingDeploy([string] $Old, [string] $New) {
 # IP address, and neighbours that keep the old one for a while).
 function Invoke-Outage([string] $Service, [string] $Release, [hashtable] $Allow) {
     Set-Phase 'outage' $Release $Allow
+    Add-TraceEvent "kill $Service"
     Invoke-Docker kill "$prefix-$Service" | Out-Null
+    Add-TraceEvent "killed $Service"
     Start-Sleep -Seconds $OutageSeconds
     Add-StatsSample
     $timer = [Diagnostics.Stopwatch]::StartNew()
     Invoke-Docker start "$prefix-$Service" | Out-Null
+    Add-TraceEvent "restarted $Service"
     Wait-Until { -not @(Get-SlotProblems 8080 $Release).Count } "The slot behind $Service" 120
     $run.timings['recoveryMs'] = [math]::Round($timer.Elapsed.TotalMilliseconds)
 }

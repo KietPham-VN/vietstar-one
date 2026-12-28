@@ -107,6 +107,7 @@ function Invoke-Scenario($Definition, [int] $Clients) {
     if ($run.client) { foreach ($phase in $run.client.phases.Values) { foreach ($count in $phase.unexpected.Values) { $unexpected += $count } } }
     $failed = @($run.checks | Where-Object { -not $_.ok })
     if ($unexpected -or $failed -or $run.error) { Save-EdgeLog $started "traffic-edge-$Clients-$($run.scenario).log" }
+    Save-Trace $started "traffic-trace-$Clients-$($run.scenario)"
     Write-Host ("  {0,2} clients  #{1,-2} {2,-44} {3,5:N0} s  {4} unexpected, {5} failed checks{6}" -f $Clients, $run.scenario, $run.name, $timer.Elapsed.TotalSeconds, $unexpected, $failed.Count, $(if ($run.error) { ", error: $($run.error)" }))
     $script:runs.Add($run)
 }

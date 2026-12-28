@@ -14,6 +14,23 @@
 # Hooks let a scenario act at a point of the product's own sequence: 'step:<name>' when the product announces a
 # report step, 'plan' when it asks for an apply, 'worker' when it waits for the worker. Each fires once.
 
+# Diagnostics, off unless VIETSTAR_TRAFFIC_TRACE=1: the client and every stand-in write what they sent and received
+# to this directory (traffic-client.ts), the harness the moments of its own steps on the same clock (events.jsonl),
+# and Invoke-Scenario keeps it, with the edge's log, as traffic-trace-<clients>-<scenario> beside the results.
+$traceDir = if ($env:VIETSTAR_TRAFFIC_TRACE -eq '1') { Join-Path $work 'trace' }
+function Get-TraceArguments([string] $Name) { if ($traceDir) { '-e', "TRACE_FILE=/trace/$Name.jsonl", '-v', "${traceDir}:/trace" } }
+function Add-TraceEvent([string] $Name) {
+    if ($traceDir) { [IO.File]::AppendAllText((Join-Path $traceDir 'events.jsonl'), "{`"event`":`"$Name`",`"at`":$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())}`n") }
+}
+function Save-Trace([DateTime] $Since, [string] $Name) {
+    if (-not $traceDir) { return }
+    Save-EdgeLog $Since "$Name.edge.log"
+    $kept = Join-Path $OutputDirectory $Name
+    Remove-Item -LiteralPath $kept -Recurse -Force -ErrorAction SilentlyContinue
+    Move-Item -LiteralPath $traceDir -Destination $kept
+    $null = New-Item -ItemType Directory -Path $traceDir
+}
+
 $nextAddress = 20
 $hooks = @{}
 $faults = @{}
@@ -45,14 +62,17 @@ function Start-StandIn([string] $Role, [string] $Slot, [string] $Release) {
     # An address of its own, never one a removed container had a moment ago: on rootless Podman a container started
     # at the address of one just removed stayed unreachable from its neighbours for more than ten seconds.
     $script:nextAddress = if ($nextAddress -ge 250) { 20 } else { $nextAddress + 1 }
+    $trace = @(Get-TraceArguments "$Role-$Slot-$nextAddress")
     Invoke-Docker run --detach --name "$prefix-$Role-$Slot" --network $tag --network-alias "$Role-$Slot" --ip "$subnet.$nextAddress" `
         --memory 96m --read-only --label $label --label "io.vietstar-one.release=$Release" -e "ROLE=$Role" -e "SLOT=$Slot" -e "RELEASE=$Release" `
         -e "PORT=$(if ($Role -eq 'server') { 8000 } else { 4000 })" -e "MODE=$mode" -e "SESSION_KEY=$sessionKey" -v "${testDir}:/test:ro" `
-        $bunImage bun /test/infra/scripts/tests/traffic-service.ts | Out-Null
+        @trace $bunImage bun /test/infra/scripts/tests/traffic-service.ts | Out-Null
+    Add-TraceEvent "started $Role-$Slot at $subnet.$nextAddress"
 }
 
 # Kills first: the stand-ins have no signal handler, and a removal must not wait for a stop timeout.
 function Remove-Container([string] $Name) {
+    Add-TraceEvent "remove $Name"
     $null = Invoke-Engine @('kill', $Name)
     $removed = Invoke-Engine @('rm', '--force', $Name)
     if ($removed.ExitCode -ne 0 -and (Get-ContainerStatus $Name)) { throw "$Name was not removed: $($removed.Errors -join ' ')" }
@@ -189,6 +209,7 @@ function Start-Fixture {
     foreach ($directory in $work, $testDir, $controlDir, (Join-Path $testDir 'infra/scripts/tests'), (Join-Path $testDir 'scripts/perf')) { $null = New-Item -ItemType Directory -Path $directory -Force }
     New-PrivateDirectory $privateDir -AllowExisting
     New-PrivateDirectory $lockState -AllowExisting
+    if ($traceDir) { $null = New-Item -ItemType Directory -Path $traceDir -Force }
     foreach ($file in 'traffic-client.ts', 'traffic-service.ts', 'fault-client.ts') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) (Join-Path $testDir "infra/scripts/tests/$file") }
     Copy-Item -LiteralPath (Join-Path $root 'scripts/perf/traffic.ts') (Join-Path $testDir 'scripts/perf/traffic.ts')
     Write-EdgeRouting 'blue' 'blue'
@@ -260,13 +281,15 @@ function Set-Phase([string] $Name, [string[]] $Releases, [hashtable] $Allow = @{
     $temp = Join-Path $controlDir "phase.$([Guid]::NewGuid().ToString('N')).tmp"
     [IO.File]::WriteAllText($temp, ([ordered] @{ name = $Name; releases = @($Releases); allow = $allowed; stop = [bool] $Stop } | ConvertTo-Json -Depth 5 -Compress))
     Move-Item -LiteralPath $temp -Destination (Join-Path $controlDir 'phase.json') -Force
+    Add-TraceEvent "phase $Name"
 }
 
 function Start-Traffic([int] $Concurrency, [int] $BoundSeconds) {
+    $trace = @(Get-TraceArguments 'client')
     Invoke-Docker run --detach --name "$tag-client" --network $tag --ip $forwarderIp --memory 256m --read-only --label $label `
         -e "TARGET=http://${caddyIp}:8080" -e "HOST=$publicHost" -e "CONCURRENCY=$Concurrency" -e "PACE_MS=$PaceMs" -e "SEED=$Seed" `
         -e "DURATION_MS=$($BoundSeconds * 1000)" -e 'PHASE_FILE=/test/ctl/phase.json' -e "SESSION_ID=$sessionId" -e "SESSION_COOKIE=sid=$sessionId.$sessionSignature" `
-        -v "${testDir}:/test:ro" $bunImage bun /test/infra/scripts/tests/traffic-client.ts | Out-Null
+        -v "${testDir}:/test:ro" @trace $bunImage bun /test/infra/scripts/tests/traffic-client.ts | Out-Null
     Wait-Until { (Invoke-Engine @('logs', "$tag-client")).Output -contains 'traffic started' } 'The traffic client' 20
 }
 

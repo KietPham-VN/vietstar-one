@@ -13,8 +13,11 @@
 //
 // $MODE=crash exits at once (a release that does not start). While the file $FAULT_DIR/fail-<role>-<slot> exists,
 // every answer is 500: the release fails although it runs.
+//
+// Diagnostics, only with $TRACE_FILE (traffic-client.ts): one JSON line in that file for every request that carries
+// X-Traffic-Id, written when the request arrives.
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 
 const role = process.env.ROLE ?? 'server'
 const slot = process.env.SLOT ?? 'blue'
@@ -22,6 +25,7 @@ const release = process.env.RELEASE ?? 'unknown'
 const mode = process.env.MODE ?? 'ok'
 const key = process.env.SESSION_KEY ?? ''
 const service = `${role}-${slot}`
+const traceFile = process.env.TRACE_FILE ?? ''
 const faultFile = `${process.env.FAULT_DIR ?? '/test/ctl'}/fail-${service}`
 const headers = { 'X-Stand-In-Release': release, 'X-Stand-In-Service': service }
 
@@ -45,6 +49,8 @@ function grpcWeb(): Response {
 
 function serve(request: Request): Response {
   const path = new URL(request.url).pathname
+  const id = traceFile ? request.headers.get('x-traffic-id') : null
+  if (id) appendFileSync(traceFile, JSON.stringify({ id, at: Date.now(), method: request.method, path }) + '\n')
   if (existsSync(faultFile)) return reply({ error: 'injected failure', release }, 500)
   if (role === 'web') return new Response(page, { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
   if ((request.headers.get('content-type') ?? '').startsWith('application/grpc-web')) return grpcWeb()

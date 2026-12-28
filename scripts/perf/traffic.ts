@@ -17,6 +17,8 @@ export interface Answer {
   /** The stand-in's X-Stand-In-Release header: only a slot sends it, never the edge. */
   release: string | null
   grpcStatus: string | null
+  /** The stand-in's X-Stand-In-Service header (which container answered): diagnostics only. */
+  service?: string | null
 }
 
 /**

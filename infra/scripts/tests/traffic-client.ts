@@ -4,7 +4,12 @@
 // harness replaces atomically: the request counts in that phase, against the releases and the expected failures the
 // phase declares, whenever it ends. The loops stop when the phase says so, or after $DURATION_MS at the latest.
 // Prints "traffic started", then one ASCII JSON line: the counts of every phase and whether the time bound ended it.
-import { readFileSync } from 'node:fs'
+//
+// Diagnostics, only with $TRACE_FILE (the harness sets it under VIETSTAR_TRAFFIC_TRACE=1): every request carries
+// X-Traffic-Id (<client>-<sequence>), which the stand-in that receives it writes down, and at most $TRACE_MAX
+// requests get one JSON line in that file: when it started (epoch and this process's monotonic clock) and how long
+// it took, its phase at the start and the phase when it ended, its class and the container that answered.
+import { appendFileSync, readFileSync } from 'node:fs'
 import { classify, emptyCount, record, schedule, type Answer, type Kind, type Phase, type PhaseCount } from '../../../scripts/perf/traffic.ts'
 
 const target = process.env.TARGET!
@@ -18,6 +23,9 @@ const deadline = Date.now() + Number(process.env.DURATION_MS ?? 120_000)
 const phaseFile = process.env.PHASE_FILE!
 const session = process.env.SESSION_ID ?? ''
 const cookie = process.env.SESSION_COOKIE ?? ''
+const traceFile = process.env.TRACE_FILE ?? ''
+const traceMax = Number(process.env.TRACE_MAX ?? 20_000)
+let traced = 0
 
 const requests: Record<Kind, { path: string; init: RequestInit }> = {
   page: { path: '/products', init: { headers: { Host: host, Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } } },
@@ -39,13 +47,16 @@ function currentPhase(): Phase {
   return phase
 }
 
-async function send(kind: Kind): Promise<Answer> {
+async function send(kind: Kind, id: string): Promise<Answer> {
   const answer: Answer = { status: 0, contentType: '', body: '', release: null, grpcStatus: null }
+  const init = requests[kind].init
+  const tracing = id ? { headers: { ...(init.headers as Record<string, string>), 'X-Traffic-Id': id } } : {}
   try {
-    const response = await fetch(target + requests[kind].path, { ...requests[kind].init, redirect: 'manual', signal: AbortSignal.timeout(timeout) })
+    const response = await fetch(target + requests[kind].path, { ...init, ...tracing, redirect: 'manual', signal: AbortSignal.timeout(timeout) })
     answer.status = response.status
     answer.contentType = response.headers.get('content-type') ?? ''
     answer.release = response.headers.get('x-stand-in-release')
+    answer.service = response.headers.get('x-stand-in-service')
     answer.body = new TextDecoder('latin1').decode(await response.arrayBuffer())
     answer.grpcStatus = response.headers.get('grpc-status') ?? /grpc-status:\s*(\d+)/.exec(answer.body)?.[1] ?? null
   } catch (error) {
@@ -59,7 +70,7 @@ let bounded = false
 
 async function loop(client: number) {
   const next = schedule(seed, client, pace)
-  for (;;) {
+  for (let sequence = 0; ; sequence++) {
     const now = currentPhase()
     if (now.stop) return
     if (Date.now() >= deadline) {
@@ -69,10 +80,15 @@ async function loop(client: number) {
     const step = next()
     const startedAt = Date.now()
     const started = performance.now()
-    const answer = await send(step.kind)
+    const id = traceFile ? `${client}-${sequence}` : ''
+    const answer = await send(step.kind, id)
     const ms = performance.now() - started
     const outcome = classify(step.kind, answer, { releases: now.releases, path: requests[step.kind].path, session })
     record((counts[now.name] ??= emptyCount()), now, step.kind, outcome, answer, startedAt, ms)
+    if (id && traced++ < traceMax) {
+      const line = { id, kind: step.kind, startedAt, startMs: Number(started.toFixed(1)), ms: Number(ms.toFixed(1)), phase: now.name, phaseAtEnd: currentPhase().name, outcome, status: answer.status, service: answer.service ?? null }
+      appendFileSync(traceFile, JSON.stringify(line) + '\n')
+    }
     await Bun.sleep(Math.max(0, step.gapMs - ms))
   }
 }
