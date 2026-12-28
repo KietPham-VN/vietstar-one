@@ -530,8 +530,33 @@ the trusted one); Podman's experimental `rootless_port_forwarder="pasta"`,
 which Podman documents as keeping the original source address; rootful Podman
 and rootless Docker, which were not measured. For such an engine, measure the
 peer (`task test:proxy:client-ip` reports it) and set `edge_forwarders` in
-the instance's `settings.tfvars.json` to that single address inside the
-instance's subnet; ranges and outside addresses are refused.
+the instance's `settings.tfvars.json` to that single address.
+
+`edge_forwarders` is the whole list of trusted peers, not an addition: an
+instance that also runs a connector with a fixed address names the engine's
+peer and the connector. The plan refuses anything that could widen the trust
+(`environments/demo/tests/edge_forwarders.tftest.hcl`):
+
+- Each entry is one IPv4 host of the instance's subnet written `a.b.c.d/32`.
+  A wider prefix (`/31`, the subnet's `/24`, `10.0.0.0/8`, `0.0.0.0/0`), a
+  bare address, a host name, blank text, an address outside the subnet and
+  the subnet's network and broadcast addresses are refused.
+- IPv6 is refused, `/128` included: the instance network is an IPv4 `/24`
+  and every peer of the edge is on it. Clients may still be IPv6: their
+  address arrives in `X-Forwarded-For`, not as a peer.
+- At most two entries, each once: the engine's port forwarder and one
+  connector are every peer a documented path has.
+- An empty list is refused. Leaving the variable out (null) derives the
+  engine's peer; there is no setting that trusts nobody, because every client
+  would then share one address and one lead limit.
+- The derived peer needs the network's gateway (Docker) or Caddy's fixed
+  address (Podman); both come from the subnet. If either were missing the
+  plan fails (a null cannot be rendered) instead of trusting another peer.
+
+The edge reads the client from `X-Forwarded-For` alone. `Forwarded`,
+`X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP` and the like name nobody,
+from any peer; the first two are also removed before the upstream, the others
+pass through unread (the server and Keycloak read `X-Forwarded-For` only).
 
 Tailscale identity headers are never forwarded and never used to sign
 anyone in. DEMO renders `infra/config/caddy/Caddyfile.candidate.tftpl`
