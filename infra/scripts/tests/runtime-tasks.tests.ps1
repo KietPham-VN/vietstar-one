@@ -84,9 +84,10 @@ try {
     }
 
     Test-Case 'the edge tests, the rehearsal and the DEMO scripts reach the engine through the runtime resolver only' {
-        $files = @('proxy-chain.tests.ps1', 'candidate-routing.tests.ps1', 'edge-fallback.tests.ps1', 'blue-green.tests.ps1', 'edge-template.ps1', 'blue-green-rehearsal.ps1' |
-                ForEach-Object { Join-Path $PSScriptRoot $_ }) + (Join-Path $root 'infra/scripts/demo.ps1') + @(Get-ChildItem -LiteralPath (Join-Path $root 'infra/scripts/demo') -Filter '*.ps1' | ForEach-Object FullName)
-        if ($files.Count -lt 15) { throw "Only $($files.Count) scripts were found." }
+        # Every script beside this one, not a list of them: a test or a fixture added later is checked without being named here.
+        $files = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' | ForEach-Object FullName) + (Join-Path $root 'infra/scripts/demo.ps1') + @(Get-ChildItem -LiteralPath (Join-Path $root 'infra/scripts/demo') -Filter '*.ps1' | ForEach-Object FullName)
+        foreach ($name in 'proxy-chain.tests.ps1', 'edge-template.ps1', 'blue-green-rehearsal.ps1') { if ((Join-Path $PSScriptRoot $name) -notin $files) { throw "$name was not found." } }
+        if ($files.Count -lt 40) { throw "Only $($files.Count) scripts were found." }
         $found = @(foreach ($file in $files) { Find-BareEngineCall ([IO.Path]::GetRelativePath($root, $file) -replace '\\', '/') (Get-Content -LiteralPath $file -Raw) })
         if ($found) { throw "Bare engine calls: $($found -join ', ')" }
     }
