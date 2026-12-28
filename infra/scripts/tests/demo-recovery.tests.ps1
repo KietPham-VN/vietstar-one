@@ -37,6 +37,8 @@ function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | Conve
 function Write-PrivateJson([string] $File, $Value) { [IO.File]::WriteAllText($File, ($Value | ConvertTo-Json -Depth 10)) }
 function Get-Settings { @{ http_port = 18190; preview_port = 18290; release = 'release-b' } }
 function Save-Release { }
+# The history read back says nothing here: these cases record the standings in the slot state, which is what they check.
+function Get-DemoHistory { @() }
 
 # The engine: every declared container with its status (absent: removed) and whether it runs privileged.
 $services = 'app', 'postgres', 'garage', 'keycloak', 'caddy', 'mailpit', 'worker', 'server-blue', 'web-blue', 'server-green', 'web-green'
