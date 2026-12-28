@@ -138,14 +138,66 @@ function Confirm-LiveSlot($State) {
     }
 }
 
-# task demo:up applies the saved state in full and then routes to its slot. Where Caddy can be read and serves
-# another slot, that would remove the slot traffic is on: the state follows the routing and up stops, like the other
-# actions. Where Caddy cannot be read (not created yet, or stopped) up continues: it is what creates and starts it.
+# What the engine says of a container: 'absent', or its state in the engine's words (running, exited, created,
+# paused, restarting ...). It is asked for a list: an empty one is the engine's own answer that there is no such
+# container, while an inspect that fails does not say why it failed. Throws when the engine does not answer.
+function Get-ContainerState([string] $Name) {
+    $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('container', 'ls', '--all', '--filter', "name=^$Name`$", '--format', '{{.Names}} {{.State}}'))
+    if ($read.ExitCode -ne 0) { throw "The container engine did not say whether $Name exists (exit $($read.ExitCode)$(if ($read.Errors.Count) { "; $($read.Errors -join ' ')" }))." }
+    $row = @($read.Output | Where-Object { ("$_".Trim() -split '\s+')[0] -ceq $Name }) | Select-Object -First 1
+    if (-not $row) { return 'absent' }
+    # A row without a state is a state the engine did not name: empty, which no caller takes for one it knows.
+    (@("$row".Trim() -split '\s+', 2) + '')[1].ToLowerInvariant()
+}
+
+# The slot the routing file on the host names as live; nothing when there is no file or it names no slot. It is
+# what a Caddy that does not run will read when it starts, and it proves nothing about traffic.
+function Get-HostLiveSlot {
+    $file = Join-Path (Get-EdgeDirectory) 'live'
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    $slot = "$(Get-Content -LiteralPath $file -Raw)".Trim()
+    if ($slot -cin $slotNames) { $slot }
+}
+
+# task demo:up applies the saved state in full, which removes every slot but the one it names, and then routes to
+# that slot. So it runs only where no slot can be serving that the state does not name, by the engine's own answer:
+#   no saved state                       a first deployment or an instance from before blue-green: up continues
+#   Caddy absent or at rest              (created, exited, stopped) nothing serves, and up is what creates and
+#                                        starts it: up continues, unless the routing file Caddy would read names
+#                                        another slot than the state. That needs -Force (the owner's decision)
+#   Caddy running, routing read          the same slot: up continues. Another one: the state follows the routing
+#                                        and up stops, like the other actions (Sync-SlotState); a slot the state
+#                                        does not hold is applied over only with -Force
+#   anything else                        Caddy running but unreadable or showing an invalid slot, restarting,
+#                                        paused, in a state not known here, or an engine that does not answer:
+#                                        which slot serves is unknown, and up stops before it changes anything
 function Assert-UpRouting {
     $state = Get-SlotState
-    if (-not $state -or -not (Test-Provisioned)) { return }
-    $seen = try { Get-EdgeRouting } catch { $null }
-    if ($seen -and $seen.live -cne $state.active) { Sync-SlotState $state $seen.live }
+    if (-not $state) { return }
+    $recorded = $state.active
+    $caddy = "$prefix-caddy"
+    $unknown = 'Which slot serves the live origin is unknown:'
+    $rest = "The saved slot state names slot $recorded ($($state.slots[$recorded].release)), which proves nothing about traffic, and task demo:up would apply it in full and remove any other slot. Nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance."
+    try { $edge = Get-ContainerState $caddy } catch { throw "$unknown $_ $rest Repeat once the engine answers." }
+    if ($edge -ceq 'running') {
+        try { $seen = Get-EdgeRouting }
+        catch { throw "$unknown $caddy is running, but the routing could not be read from it ($_). $rest Repair the edge, then repeat; stopping the instance first (task demo:stop) is the owner's decision on the real DEMO." }
+        if ($seen.live -ceq $recorded) { return }
+        if (-not $Force -or $state.slots.Contains($seen.live)) { Sync-SlotState $state $seen.live }
+        Write-Warning "Caddy serves the live origin from slot $($seen.live), for which the saved slot state holds no release: applying the saved state for slot $recorded in full, because -Force was given."
+        return
+    }
+    if ($edge -cnotin 'absent', 'created', 'exited', 'stopped') {
+        throw "$unknown $caddy is $(if ($edge) { $edge } else { 'in a state the engine did not name' }), neither running nor stopped. $rest Repeat once it runs or is stopped; stopping it is the owner's decision on the real DEMO."
+    }
+    $named = Get-HostLiveSlot
+    if (-not $named -or $named -ceq $recorded) { return }
+    $what = "$caddy $(if ($edge -ceq 'absent') { 'does not exist' } else { "is not running ($edge)" }) and the routing file it reads names slot $named as live, but the saved slot state names slot $recorded ($($state.slots[$recorded].release)): a switch was interrupted, or the routing files were changed by hand."
+    if (-not $Force) {
+        $start = if ($edge -cne 'absent') { ' task demo:start starts the instance as it is; the next deploy, rollback, cleanup or up then reads the routing from Caddy and makes the saved state follow it.' }
+        throw "$what Nothing was changed: task demo:up would apply the saved state in full and remove any other slot. task demo:status shows the instance.$start task demo:up -- -Force applies the saved state for slot $recorded regardless (owner decision on the real DEMO)."
+    }
+    Write-Warning "$what Applying the saved state for slot $recorded in full, because -Force was given."
 }
 
 # Caddy serves another slot than the saved state names: an interrupted switch,
@@ -154,12 +206,12 @@ function Assert-UpRouting {
 # worker and the settings; no traffic moves and nothing is removed), the
 # history gets a reconcile entry, and the action that was asked for is not run:
 # it was chosen for another state. When the state has no such slot, nothing is
-# changed and the operator decides.
+# changed and the operator decides (task demo:up -- -Force, Assert-UpRouting).
 function Sync-SlotState($State, [string] $Live) {
     $recorded = $State.active
     $what = "Caddy serves the live origin from slot $Live, but the saved slot state names slot $recorded ($($State.slots[$recorded].release)) as live: a switch was interrupted, or the routing files were changed by hand."
     if (-not $State.slots.Contains($Live)) {
-        throw "$what The state holds no release for slot $Live, so it cannot follow the routing; nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance. If slot $recorded is to serve, task demo:up applies the recorded release in full and points both origins at it (owner decision on the real DEMO)."
+        throw "$what The state holds no release for slot $Live, so it cannot follow the routing; nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance. If slot $recorded is to serve, task demo:up -- -Force applies the recorded release in full and points both origins at it (owner decision on the real DEMO)."
     }
     $entry = $State.slots[$Live]
     $State.active = $Live

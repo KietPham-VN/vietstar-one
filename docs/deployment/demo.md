@@ -274,6 +274,20 @@ Revoke the token on GitHub when it is no longer needed.
 
 Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `recover-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
 
+`task demo:up` applies the saved slot state in full: it replaces the live slot in place and removes every other
+slot. Before it changes anything it asks the engine about Caddy, so that it never removes a slot that may be serving:
+
+| The engine says | What `demo:up` does |
+|---|---|
+| there is no saved slot state (first deployment, or an instance from before blue-green) | continues |
+| Caddy does not exist, or is `created`, `exited` or `stopped` | continues: nothing serves, and `demo:up` is what creates and starts it. If the routing file Caddy would read names another slot than the saved state (an interrupted switch, or files changed by hand), it stops and changes nothing: `task demo:start`, then repeat, so the state follows the routing; `task demo:up -- -Force` applies the saved state regardless (owner decision on the real DEMO) |
+| Caddy runs and shows the slot the state names | continues |
+| Caddy runs and shows another slot | the state follows the routing and `demo:up` stops, as before a deploy ([blue-green](blue-green.md#after-an-interrupted-switch)). For a slot the state does not hold it changes nothing; `task demo:up -- -Force` applies the saved state over it (owner decision) |
+| Caddy runs but its routing cannot be read or names no slot; Caddy is restarting, paused or in another state; the engine does not answer | stops with "Which slot serves the live origin is unknown" and changes nothing: `task demo:status`, `task demo:logs -- -Service caddy`, repair the edge or the engine and repeat. Stopping the instance to get past it is the owner's decision |
+
+`task demo:deploy` asks the engine in the same way whether the instance was provisioned: an engine that does not
+answer stops the deploy and is never read as a first deployment.
+
 Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
 
 ### State directory

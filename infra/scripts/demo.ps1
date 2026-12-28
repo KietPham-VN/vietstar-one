@@ -67,6 +67,7 @@ param(
     # up: convert an instance from before blue-green (Garage and Caddy are recreated once).
     [switch] $ConfirmSlotConversion,
     # cleanup: remove the previous slot before its retention ends. rollback: return to a standby that is not a verified release.
+    # up: apply the saved slot state although the routing names another slot that is not running or that the state does not hold.
     [switch] $Force
 )
 
@@ -203,10 +204,9 @@ function Get-State {
     }
 }
 
-function Test-Provisioned {
-    & $containerExecutable @dockerArgs container inspect --format '{{.Id}}' "$prefix-app" 2>$null | Out-Null
-    $LASTEXITCODE -eq 0
-}
+# Whether the instance's pod exists, by the engine's own answer: an engine that does not answer stops the action
+# (Get-ContainerState, demo/switch.ps1) and is never read as an instance that was not provisioned yet.
+function Test-Provisioned { (Get-ContainerState "$prefix-app") -cne 'absent' }
 
 function Read-Outputs {
     $output = Invoke-Terraform output -json | Out-String | ConvertFrom-Json -AsHashtable

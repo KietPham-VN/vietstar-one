@@ -59,9 +59,16 @@ function Write-MountedSecretFiles([string] $Base, $Values) {
         $null = & $writeFiles $Base ([ordered] @{ edge = [ordered] @{ $name = $Values.edge[$name] } })
     }
 }
-# Caddy reads the files through its mount.
+# Caddy reads the files through its mount, while it runs. The engine lists the container that is asked for with
+# its state ($script:edge), lists nothing when there is none ('absent'), or does not answer ('engine down').
 function Invoke-NativeCapture([string] $Executable, [string[]] $Arguments) {
+    if ('ls' -in $Arguments) {
+        if ($script:edge -eq 'engine down') { return [pscustomobject] @{ ExitCode = 125; Output = @(); Errors = @('Cannot connect to the engine') } }
+        $name = [regex]::Match("$Arguments", 'name=\^(\S+)\$').Groups[1].Value
+        return [pscustomobject] @{ ExitCode = 0; Output = @(if ($script:edge -ne 'absent') { "$name $($script:edge)" }); Errors = @() }
+    }
     $failure = Get-Fault 'caddy'
+    if (-not $failure -and $script:edge -ne 'running') { $failure = 'can only create exec sessions on running containers: container state improper' }
     if ($failure) { return [pscustomobject] @{ ExitCode = 125; Output = @(); Errors = @($failure) } }
     [pscustomobject] @{ ExitCode = 0; Output = @(Get-Content -LiteralPath (Join-Path (Get-EdgeDirectory) (Split-Path -Leaf $Arguments[-1]))); Errors = @() }
 }
@@ -101,7 +108,7 @@ function Test-Provisioned { $true }
 
 # Release B is live in green; -Standby or -Candidate name the release in blue.
 function Reset-Instance([string] $Standby, [string] $Candidate) {
-    $script:fault = @{}; $script:pending = @{}; $script:smoke = @{}; $script:degraded = ''
+    $script:fault = @{}; $script:pending = @{}; $script:smoke = @{}; $script:degraded = ''; $script:edge = 'running'
     $script:calls.Clear(); $script:history.Clear()
     $state = New-SlotState 'green' 'release-b' (Get-Image 'release-b') 'kc'
     if ($Standby) { $state.slots['blue'] = New-SlotEntry $Standby (Get-Image $Standby) 'standby'; $state.slots['blue'].retainUntil = [DateTime]::UtcNow.AddMinutes(60).ToString('o') }
@@ -233,12 +240,78 @@ try {
         Reset-Instance -Standby 'release-a'
         Assert-UpRouting
         Write-EdgeRouting 'blue' 'green'
-        $script:fault = @{ caddy = $always }
-        Assert-UpRouting
-        $script:fault = @{}
         Assert-Fails { Assert-UpRouting } 'Caddy serves the live origin from slot blue, but the saved slot state names slot green (release-b) as live*'
         Assert-Equal "$(Get-Edge) | $((Get-SlotState).active) $('apply' -in $script:calls)" 'blue/green | blue False'
         if ((Get-Content -LiteralPath (Join-Path $PSScriptRoot '../demo.ps1') -Raw) -notmatch '(?m)^function Invoke-Up[\s\S]*?Assert-UpRouting[\s\S]*?Save-SlotState') { throw 'Invoke-Up saves its slot state before it checks the routing.' }
+    }
+
+    # R16: Caddy serves blue, the saved state names green, and what Caddy serves cannot be established.
+    Test-Case 'task demo:up stops when a Caddy that may be serving cannot be asked which slot is live' {
+        $unknown = [ordered] @{
+            'an exec that fails' = { $script:fault = @{ caddy = $always } }
+            'a live file that names no slot' = { [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), 'purple') }
+            'a preview file that names no slot' = { [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'preview'), '') }
+            'an engine that does not answer' = { $script:edge = 'engine down' }
+        }
+        # States in which the engine does not say that Caddy is at rest; the last one is a state it did not name.
+        foreach ($state in 'restarting', 'paused', 'removing', 'dead', 'stopping', '') { $unknown["a Caddy that is '$state'"] = $state }
+        foreach ($case in $unknown.Keys) {
+            Reset-Instance -Standby 'release-a'
+            Write-EdgeRouting 'blue' 'green'
+            $before = Get-Content -LiteralPath $slotStateFile -Raw
+            if ($unknown[$case] -is [string]) { $script:edge = $unknown[$case] } else { & $unknown[$case] }
+            try { Assert-Fails { Assert-UpRouting } 'Which slot serves the live origin is unknown: *saved slot state names slot green (release-b), which proves nothing about traffic*Nothing was changed*task demo:status*task demo:logs -- -Service caddy*' }
+            catch { throw "$($case): $($_.Exception.Message)" }
+            finally { $script:fault = @{} }
+            Assert-Equal "$case $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$case $before []"
+        }
+    }
+
+    Test-Case 'task demo:up continues where the engine says that Caddy is absent or stopped, and before there is a slot state' {
+        foreach ($state in 'absent', 'created', 'exited', 'stopped') {
+            Reset-Instance -Standby 'release-a'
+            $script:edge = $state
+            Assert-UpRouting
+            # A routing file that names no slot is no evidence of another live slot: up writes it again.
+            [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), 'purple')
+            Assert-UpRouting
+            Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
+            Assert-UpRouting
+        }
+        # A first deployment, or an instance from before blue-green: nothing saved that up could apply over a slot.
+        Reset-Instance
+        Remove-Item -LiteralPath $slotStateFile
+        $script:edge = 'engine down'
+        Assert-UpRouting
+        Assert-Equal "[$($script:calls -join ',')]" '[]'
+    }
+
+    Test-Case 'task demo:up stops at a stopped Caddy whose routing file names another slot than the saved state, unless -Force' {
+        foreach ($state in 'exited', 'absent') {
+            Reset-Instance -Standby 'release-a'
+            Write-EdgeRouting 'blue' 'green'
+            $script:edge = $state
+            $before = Get-Content -LiteralPath $slotStateFile -Raw
+            Assert-Fails { Assert-UpRouting } "$prefix-caddy $(if ($state -eq 'absent') { 'does not exist' } else { 'is not running (exited)' }) and the routing file it reads names slot blue as live, but the saved slot state names slot green (release-b)*Nothing was changed*$(if ($state -ne 'absent') { 'task demo:start*' })task demo:up -- -Force*owner decision*"
+            $Force = $true
+            Assert-Like "$(Assert-UpRouting 3>&1)" '*names slot blue as live*Applying the saved state for slot green in full, because -Force was given.'
+            $Force = $false
+            Assert-Equal "$state $(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$state blue/green $before []"
+        }
+    }
+
+    Test-Case 'task demo:up applies the saved state over routing to a slot it does not hold only with -Force' {
+        Reset-Instance
+        Write-EdgeRouting 'blue' 'green'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        Assert-Fails { Assert-UpRouting } '*The state holds no release for slot blue*nothing was changed*task demo:up -- -Force applies the recorded release in full*'
+        $Force = $true
+        Assert-Like "$(Assert-UpRouting 3>&1)" 'Caddy serves the live origin from slot blue, for which the saved slot state holds no release: applying the saved state for slot green in full, because -Force was given.'
+        Assert-Equal "$(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')$(Get-HistoryLines)]" "blue/green $before []"
+        # -Force never skips the reconciliation of a slot the state holds: that changes no container.
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Assert-UpRouting } '*The saved state now follows the routing: slot blue (release-a, verified) is live*'
     }
 
     Test-Case 'a worker that cannot follow the reconciled state is said, and does not block the way back' {
