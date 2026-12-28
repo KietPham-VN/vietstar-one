@@ -24,6 +24,7 @@ $pwsh = [Environment]::ProcessPath
 $bash = if (-not $IsWindows) { (Get-Command bash -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)?.Source }
 $work = Join-Path ([IO.Path]::GetTempPath()) "vietstar-runtime-tasks-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
 $empty = Join-Path $work 'empty'
+$standIn = Join-Path $work 'docker on path'
 $guide = 'docs/infrastructure/container-runtime.md'
 
 # PowerShell: every command whose name is the bare executable, wherever it stands (a pipeline, a subexpression,
@@ -63,18 +64,24 @@ function Assert-Precondition($Run, [string[]] $Names) {
     if ($Run.ExitCode -eq 0) { throw "It exited 0: $($Run.Output)" }
     foreach ($name in $Names + $guide) { if (-not $Run.Output.Contains($name)) { throw "The message does not name '$name': $($Run.Output)" } }
     if ($Run.Output -match '(?i)command not found|is not recognized|No such file or directory') { throw "A missing command got through: $($Run.Output)" }
+    if ($Run.Output -match 'the stand-in docker was run') { throw "It went on to Docker: $($Run.Output)" }
 }
 
 # Without Docker: a PATH with nothing on it, or Podman selected. The state directories are the test's own.
 $withoutDocker = [ordered] @{
     'without the docker CLI' = @{ PATH = $empty; VIETSTAR_CONTAINER_RUNTIME = $null }
-    'with Podman selected' = @{ VIETSTAR_CONTAINER_RUNTIME = 'podman' }
-    'with Podman selected in capitals' = @{ VIETSTAR_CONTAINER_RUNTIME = 'PODMAN' }
+    # A docker that answers is on PATH, so only the selection can stop these two.
+    'with Podman selected' = @{ PATH = $standIn; VIETSTAR_CONTAINER_RUNTIME = 'podman' }
+    'with Podman selected in capitals' = @{ PATH = $standIn; VIETSTAR_CONTAINER_RUNTIME = 'PODMAN' }
 }
 $sandbox = @{ VIETSTAR_MONITORING_STATE_DIR = (Join-Path $work 'monitoring'); VIETSTAR_DEMO_STATE_DIR = (Join-Path $work 'demo'); DOCKER_HOST = $null; DOCKER_CONTEXT = $null }
 
 try {
-    $null = New-Item -ItemType Directory -Path $empty -Force
+    $null = New-Item -ItemType Directory -Path $empty, $standIn -Force
+    # It says so when it is run, and fails: a script that reaches it did not stop at its precondition.
+    Set-Content -LiteralPath (Join-Path $standIn 'docker') -Value "#!/bin/sh`necho 'the stand-in docker was run'`nexit 1" -NoNewline
+    Set-Content -LiteralPath (Join-Path $standIn 'docker.cmd') -Value "@echo the stand-in docker was run`r`n@exit /b 1" -NoNewline
+    if (-not $IsWindows) { [IO.File]::SetUnixFileMode((Join-Path $standIn 'docker'), 'UserRead, UserWrite, UserExecute') }
 
     Test-Case 'the check finds a bare engine call by file and line, and nothing in a comment, a string or an argument' {
         $script = "# docker ps`n`$a = 'docker run'`nInvoke-Docker ps`n& docker ps`nif (docker ps -q) { podman rm x }`nInvoke-Checked docker @('ps')`n"
