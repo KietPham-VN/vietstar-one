@@ -40,7 +40,7 @@ $PublicUrl = 'https://demo.example.test'
 $Image = ''
 $ConfirmSlotConversion = $false; $ConfirmEngineReplaced = $false; $ConfirmContract = $false; $UpdateKeycloak = $false
 $ObserveSeconds = -1; $RetainMinutes = -1
-$dockerArgs = @()
+$dockerArgs = @(); $Action = 'up'; $Force = $false
 . (Join-Path $PSScriptRoot '../demo/runtime.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
@@ -55,9 +55,8 @@ foreach ($name in 'Write-PrivateJson', 'Read-Json', 'Get-Settings', 'Get-Default
 }
 
 # --- Stand-ins. $fault names the step that fails once; $log is what ran, in order. ---
-$script:fault = ''
+$script:fault, $script:engine = '', @{}
 $script:log = [Collections.Generic.List[string]]::new()
-$script:engine = @{}
 $script:asked, $script:unanswered = [Collections.Generic.List[string]]::new(), [Collections.Generic.List[string]]::new()
 function Step([string] $Name) {
     $script:log.Add($Name)
@@ -73,22 +72,23 @@ function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
     Step "terraform $($Arguments[1..2] -join ' ')"
     if ($Arguments[1] -eq 'workspace' -and $Arguments[2] -eq 'list') { '* default' }
 }
-# The engine, however a script reaches it (Invoke-Docker, Invoke-NativeCapture, the executable itself). It has one
-# container, Caddy, from the full apply on: running, and showing the routing files through its mount. A question
-# without an answer here fails the run after the cases (a caller may catch the error), as does a real executable.
+# The engine, however a script reaches it (Invoke-Docker, Invoke-NativeCapture, the executable itself): the pod once
+# storage exists and, from the full apply on, Caddy and the slots' containers, all running. It lists containers by name
+# and reads the routing files Caddy mounts; any other question, or a real executable, fails the run after the cases.
 foreach ($real in 'podman', 'docker') { Set-Item "function:$real" { $script:unanswered.Add("the real engine: $args"); throw "A real engine was called: $args" } }
 function Invoke-TestEngine {
     $script:asked.Add("$args")
     $caddy, $global:LASTEXITCODE = "$prefix-caddy", 0
-    $answer = if ("$args" -like "exec $caddy cat /etc/caddy/live/*") { 'file' } elseif ('--format' -in $args -and "$args" -like "*$caddy*") {
-        $args[[array]::IndexOf($args, '--format') + 1] -replace '\{\{\s*\.State\.Running\s*\}\}', 'true' `
-            -replace '\{\{\s*\.(State\.)?Status\s*\}\}|\{\{\s*\.State\s*\}\}', 'running' -replace '\{\{\s*\.I[Dd]\s*\}\}', '0123456789ab' -replace '\{\{\s*\.Names?\s*\}\}', $caddy
-    } else { '{{' }
-    if ($answer -match '\{\{') { $script:unanswered.Add("$args"); throw "The engine stand-in has no answer for: $args" }
-    if (-not $script:engine['stack']) {
-        # A first deployment before its full apply: a listing is empty, anything else names the missing container.
-        if ("$args" -notmatch '^(container )?(ps|ls) ') { $global:LASTEXITCODE = 1; Write-Error "Error: no such container $caddy" -ErrorAction Continue }
-    } elseif ($answer -eq 'file') { Get-Content -LiteralPath (Join-Path (Get-EdgeDirectory) (Split-Path -Leaf $args[-1])) } else { $answer }
+    $names = @(if ($script:engine['pod']) { "$prefix-app" }) + @(if ($script:engine.ContainsKey('stack')) { $caddy; $script:engine['stack'] -split ',' | Where-Object { $_ } | ForEach-Object { "$prefix-server-$_"; "$prefix-web-$_" } })
+    if ("$args" -cmatch "^exec $caddy cat /etc/caddy/live/(live|preview)$") {
+        if ($caddy -in $names) { return Get-Content -LiteralPath (Join-Path (Get-EdgeDirectory) $Matches[1]) }
+        $global:LASTEXITCODE = 1; Write-Error "Error: no such container $caddy" -ErrorAction Continue; return
+    }
+    $filter, $format = @($args | Where-Object { $_ -like 'name=^*$' }), $(if ('--format' -in $args) { $args[[array]::IndexOf($args, '--format') + 1] })
+    if ("$args" -cnotmatch '^container ls --all ' -or $filter.Count -ne 1 -or -not $format -or $format -match '\{\{(?!\.(Names|ID|State)\}\})') {
+        $script:unanswered.Add("$args"); throw "The engine stand-in has no answer for: $args"
+    }
+    $names | Where-Object { $_ -cmatch $filter[0].Substring(5) } | ForEach-Object { $format -replace '\{\{\.Names\}\}', $_ -replace '\{\{\.ID\}\}', "id-of-$_" -replace '\{\{\.State\}\}', 'running' }
 }
 $containerExecutable = 'Invoke-TestEngine'
 function Test-Provisioned { [bool] $script:engine['pod'] }
@@ -138,9 +138,9 @@ function Reset-Instance {
     $script:runtime = [pscustomobject] @{ Name = 'podman'; Detail = 'test' }
     Get-FileState $secretsFile
 }
-# init asks the engine nothing, also of an instance whose secrets exist.
 function Invoke-QuietInit { Invoke-Init 6> $null; if ($script:asked.Count) { throw "init asked the engine: $($script:asked -join '; ')" } }
-function Invoke-QuietDeploy { $script:Image = $release; Invoke-Deploy 6> $null }
+function Invoke-QuietDeploy { $script:Image, $script:Action = $release, 'deploy'; Invoke-Deploy 6> $null }
+function Invoke-QuietUp { $script:Action = 'up'; Invoke-Up '' 6> $null }
 
 try {
     $null = New-Item -ItemType Directory -Path $root -Force
@@ -243,7 +243,7 @@ try {
             Assert-Equal "$step -> $((Get-Settings).release)" "$step -> $release"
             Assert-Fails { Invoke-QuietDeploy } 'the blue-green path was taken'
             $script:log.Clear()
-            Invoke-Up '' 6> $null
+            Invoke-QuietUp
             Assert-Equal "$step -> $($script:log[-1]) $((Get-SlotState).active) $($script:engine['stack'])" "$step -> smoke blue blue"
         }
     }
@@ -253,8 +253,8 @@ try {
         Invoke-QuietInit; Invoke-QuietDeploy; $script:log.Clear()
         Assert-Fails { Invoke-QuietDeploy } 'the blue-green path was taken'
         Assert-Equal ($script:log -join ', ') ''
-        # An instance from before blue-green slots has no slot state: it is converted deliberately, never by a deploy.
-        Remove-Item -LiteralPath (Join-Path $privateDir 'slots.json')
+        # An instance from before blue-green slots has no slot state and no slot container: it is converted deliberately, never by a deploy.
+        Remove-Item -LiteralPath (Join-Path $privateDir 'slots.json'); $script:engine['stack'] = ''
         $settings = Get-Settings; $settings.Remove('images'); & $writeJson $settingsFile $settings
         Assert-Fails { Invoke-QuietDeploy } '*predates blue-green slots*'
         Assert-Equal ($script:log -join ', ') ''
@@ -267,7 +267,7 @@ try {
             Invoke-QuietInit; Invoke-QuietDeploy
             $slots = Get-Content -LiteralPath (Join-Path $privateDir 'slots.json') -Raw
             Write-EdgeRouting 'green' 'green'
-            foreach ($action in { Invoke-Up '' 6> $null }, { Invoke-QuietDeploy }) {
+            foreach ($action in { Invoke-QuietUp }, { Invoke-QuietDeploy }) {
                 $script:log.Clear(); $script:asked.Clear()
                 Assert-Fails $action '*Caddy serves the live origin from slot green, but the saved slot state names slot blue*holds no release for slot green*nothing was changed*'
                 Assert-Equal (@($script:log | Where-Object { $_ -ne 'image' }) -join ', ') ''
