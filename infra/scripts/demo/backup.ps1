@@ -304,7 +304,7 @@ function Invoke-Restore {
         Invoke-Docker stop $garage | Out-Null
         $loader = "$prefix-restore-loader"
         Invoke-Docker create --name $loader @helperArgs --label "io.vietstar-one.disposable=$loader" `
-            -v "${prefix}-garage-meta:/meta" -v "${prefix}-garage-data:/data" $helperImage `
+            -v "${prefix}-garage-meta:/meta" -v "${prefix}-garage-data:/data" (Resolve-ContainerImage $helperImage) `
             -c 'set -eu; find /meta /data -mindepth 1 -delete; tar -xf /tmp/meta.tar -C /meta; tar -xf /tmp/data.tar -C /data' | Out-Null
         try {
             Invoke-Docker cp (Join-Path $directory 'garage-meta.tar') "${loader}:/tmp/meta.tar" 2>$null | Out-Null

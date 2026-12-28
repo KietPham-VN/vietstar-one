@@ -20,9 +20,9 @@ $purposeLabel = 'io.vietstar-one.purpose'
 
 function Get-ContainerName($Inspected) { "$($Inspected['Name'])".TrimStart('/') }
 
+# The containers whose network, PID, IPC or UTS namespace a container joins.
 function Get-JoinedContainer($Inspected) {
-    $mode = "$($Inspected['NetworkMode'])"
-    if ($mode -like 'container:*') { $mode.Substring(10) } else { $null }
+    @('NetworkMode', 'PidMode', 'IpcMode', 'UtsMode' | ForEach-Object { "$($Inspected[$_])" } | Where-Object { $_ -like 'container:*' } | ForEach-Object { $_.Substring(10) } | Select-Object -Unique)
 }
 
 function Get-ObjectLabels($Object) { if ($Object['Labels']) { $Object['Labels'] } else { @{} } }
@@ -58,9 +58,8 @@ function Get-RemovalPlan($Inventory) {
     $memberIds = @($members | ForEach-Object { "$($_['Id'])" })
     foreach ($container in @($Inventory['Containers'] | Where-Object { $_ -and "$($_['Id'])" -cnotin $memberIds })) {
         $name = Get-ContainerName $container
-        $joined = Get-JoinedContainer $container
-        if ($joined -and @($members | Where-Object { Test-ContainerReference $joined $_ }).Count) {
-            throw "Refusing to remove $($prefix): $name, which is not part of it, joins the network namespace of $joined."
+        foreach ($joined in @(Get-JoinedContainer $container)) {
+            if (@($members | Where-Object { Test-ContainerReference $joined $_ }).Count) { throw "Refusing to remove $($prefix): $name, which is not part of it, joins a namespace of $joined." }
         }
         foreach ($mount in @($container['Mounts'] | Where-Object { $_ })) {
             if ("$($mount['Type'])" -eq 'volume' -and "$($mount['Name'])" -cin $volumeNames) {
@@ -73,9 +72,8 @@ function Get-RemovalPlan($Inventory) {
         }
     }
     foreach ($container in $members) {
-        $joined = Get-JoinedContainer $container
-        if ($joined -and -not @($members | Where-Object { Test-ContainerReference $joined $_ }).Count) {
-            throw "Refusing to remove $($prefix): its container $(Get-ContainerName $container) joins $joined, which is not part of it."
+        foreach ($joined in @(Get-JoinedContainer $container)) {
+            if (-not @($members | Where-Object { Test-ContainerReference $joined $_ }).Count) { throw "Refusing to remove $($prefix): its container $(Get-ContainerName $container) joins $joined, which is not part of it." }
         }
     }
     # Dependents first: Podman refuses to remove a container others join.
@@ -98,7 +96,7 @@ function Get-RemovalPlan($Inventory) {
 # Only the fields removal needs, one JSON object per line: both engines'
 # templates name them alike, unlike their full inspect documents.
 $inspectFormats = @{
-    container = '{"Name":{{json .Name}},"NetworkMode":{{json .HostConfig.NetworkMode}},"Labels":{{json .Config.Labels}},"Mounts":{{json .Mounts}},"Networks":{{json .NetworkSettings.Networks}}}'
+    container = '{"Name":{{json .Name}},"NetworkMode":{{json .HostConfig.NetworkMode}},"PidMode":{{json .HostConfig.PidMode}},"IpcMode":{{json .HostConfig.IpcMode}},"UtsMode":{{json .HostConfig.UTSMode}},"Labels":{{json .Config.Labels}},"Mounts":{{json .Mounts}},"Networks":{{json .NetworkSettings.Networks}}}'
     volume = '{"Name":{{json .Name}},"Labels":{{json .Labels}}}'
     network = '{"Name":{{json .Name}},"Labels":{{json .Labels}}}'
 }

@@ -104,6 +104,47 @@ With the renderer of the live slot stopped instead, the result after the fix is 
 slot the automatic rollback still happens: validated, switched, verified with the post-rollback smoke test, the
 failed slot removed, report `rolled-back` (54 s with `-ObserveSeconds 5`), live origin 200/200.
 
+## Review findings R13–R15 and two independent reviews (2026-12-28)
+
+| Finding | Root cause | Fix | Evidence |
+|---|---|---|---|
+| R13 `fail-closed` recorded without proof | `Undo-Switch` swallowed any error of the switch back and reported the unsafe slot as taken out of service; the live slot in the message and the history came from memory | The routing is read back from Caddy (`Get-EdgeRouting`): `fail-closed` only when it shows the previous slot, `containment-failed` otherwise, with `recovery.live`, `containment` and `worker` kept apart ([blue-green](../deployment/blue-green.md#after-a-failure-behind-the-switch)) | `demo-recovery.tests.ps1`, written against the contract by a second author before the fix existed (7 failed, then passed) |
+| R13 Security findings lost | `Invoke-Smoke` published its security findings on its last lines, so a later request or inspection that threw dropped them | Each finding is published when it is confirmed; every run starts empty | `demo-containment.tests.ps1` (the real smoke test) |
+| R14 Failed deploys take retention places | One list fed both the "last three" and the candidates | The last three entries that did not fail are kept; candidates still come from the whole history | `demo-retention.tests.ps1` (7 of 10 failed before) |
+| R15 History hides the outcome | `task demo:history` printed time, action, release and revision only | Status, slot, recovery, live slot, standby, report, backup name and the failed release, when the entry has them; an allow-list of fields | `demo-history.tests.ps1`; real output below |
+| A state with only volumes locks the instance out (compatibility review, P2) | Volumes prove no engine, so a first `up` that stopped at the network left a state no action accepted | Such a state is treated as no state | `demo-ownership.tests.ps1` |
+| An instant rollback that fails after its switch leaves no record (security review, P2; same on `main`) | No history entry, `switched at never`, no live slot in the message | `Stop-SwitchedRollback` records all three | `demo-recovery.tests.ps1` |
+| The history write can replace the recovery message (final review, P2) | `Add-DemoHistory` asks the engine for image IDs and can throw | The failure is appended to the message | `demo-recovery.tests.ps1` |
+| Namespace joins other than the network one (security review, P3) | The removal preflight read `NetworkMode` only | PID, IPC and UTS joins are refused too | `demo-removal.tests.ps1`; a real removal on Podman below |
+| `image-build` cannot name the instance; two helper images unqualified on Podman (compatibility review, P3) | | `{{.CLI_ARGS}}`; `Resolve-ContainerImage` | source |
+
+### Rehearsal on rootless Podman (instance `r5a`, `-ObserveSeconds 5`)
+
+Real runs with the integrated code; A and B are two local releases.
+
+| Scenario | Result | Live (`/api/readyz`, `/`) | Caddy routing | Slots, worker | Report, history | Exit |
+|---|---|---|---|---|---|---|
+| Deploy B over healthy A | deployed | 200/200 | live green, preview blue | green live B, blue standby A; worker B | `succeeded`; `deploy`, `standby: healthy` | 0 |
+| Deploy A, injected post-switch fault, previous healthy | rolled back, verified | 200/200 | live green | green live B only; worker B | `rolled-back`; `auto-rollback` | 1 |
+| Live server stopped, deploy A, injected post-switch fault | not rolled back; nothing removed | 200/200 | live blue, preview green | blue live A, green standby B (server exited); worker A | `failed`, `not-rolled-back`, `live: blue` | 1 |
+| Rollback to the broken standby | refused before the switch | 200/200 | unchanged | unchanged | `failed`, never switched; no history entry | 1 |
+| Rollback after the standby was repaired | rolled back | 200/200 | live green, preview blue | green live B, blue standby A; worker B | `succeeded`; `rollback`, `standby: healthy` | 0 |
+| Live server and standby renderer stopped, rollback | refused; `slots.json` and history byte-identical | 000/503 | unchanged | unchanged | `failed`, never switched | 1 |
+| Live server stopped, rollback to a healthy standby | rolled back | 200/200 | live blue | blue live A, green standby B; worker A | `succeeded`; `rollback`, `standby: degraded` | 0 |
+| Full smoke test with the degraded standby | fails on the stopped container | 200/200 | | | | 1 |
+| Garage stopped, rollback | refused before the switch | 200/200 | unchanged | unchanged | `failed`, never switched | 1 |
+| Worker stopped, rollback | rolled back; worker recreated on B | 200/200 | live green | worker B running | `succeeded` | 0 |
+
+Afterwards the full smoke test passed, `cleanup -Force` removed the standby and no image (both releases are among
+the last three successful ones), the plan reported no changes, and the instance was removed (9 containers, 4
+volumes, 1 network, workspace) with the new inspect fields. The host's containers, volumes, networks and images
+were compared by ID before and after: identical.
+
+Mocked only, because no fault hook produces them on a real instance: a security finding behind the switch
+(`fail-closed`, `containment-failed`), a routing change that is refused or cannot be read, a slot state that
+cannot be saved, a worker that fails only on the way back, an automatic rollback that fails, and an instant
+rollback that fails after its switch.
+
 ## Measurements
 
 | Operation | Result |
@@ -141,6 +182,17 @@ Residual differences: log retention follows journald, and anyone who can run the
 mounted credentials, as anyone with access to Docker can on Docker.
 
 ## Not verified
+
+- The forward switch (`Publish-Slot`, as on `main`) is outside the recovery handler: if the routing files are
+  written and the read-back or the slot state write then fails, nothing records it. A follow-up should make the
+  switch retryable.
+- Image cleanup counts history entries, not distinct releases (as on `main`): three automatic rollbacks to one
+  release fill the three places.
+- A slot kept after a failed deploy is a standby: an instant rollback returns to it if it passes validation.
+- `DOCKER_CONTEXT` is cleared for Docker only; the Terraform configuration passes an empty context, which was
+  not tested with the variable set on a Podman instance.
+- An action other than removal on an instance without state acts on the selected engine without proof
+  (documented in the engine-ownership table for removal only).
 
 - Windows Docker Desktop and Linux Docker Engine: no such host here. The Docker paths are unchanged apart from the
   shared resolver and the CLI variable. CI's Docker rehearsal runs the hardening and running-state checks, now

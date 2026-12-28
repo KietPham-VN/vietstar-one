@@ -31,7 +31,7 @@ function Assert-OnlyApplicationDatabase($State, [string] $Container) {
 function Assert-EmptyVolume([string] $Volume) {
     & $containerExecutable @dockerArgs volume inspect $Volume 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { return }
-    $entries = @(Invoke-Docker run --rm @helperArgs -v "${Volume}:/volume:ro" $helperImage -c 'ls -A /volume')
+    $entries = @(Invoke-Docker run --rm @helperArgs -v "${Volume}:/volume:ro" (Resolve-ContainerImage $helperImage) -c 'ls -A /volume')
     if ($entries.Count) {
         throw "$Volume already holds a cluster (an earlier upgrade that was rolled back). Its data is not the current one; removing the volume deletes it and needs the owner's approval (docs/deployment/postgres-upgrade.md, ""Upgrading again"")."
     }

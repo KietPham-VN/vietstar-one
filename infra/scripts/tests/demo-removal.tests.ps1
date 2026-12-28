@@ -192,7 +192,11 @@ try {
 
     Test-Case 'an unrelated container joining an instance namespace refuses the removal, by name, ID or short ID' {
         foreach ($mode in "container:$prefix-app", 'container:a1b2c3d4e5f6a7b8c9d0', 'container:a1b2c3d4e5f6') {
-            Assert-Refused { $script:inventory.Containers += New-Container '9999aaaa0002' 'joiner' $mode $null } '*joiner, which is not part of it, joins the network namespace*'
+            Assert-Refused { $script:inventory.Containers += New-Container '9999aaaa0002' 'joiner' $mode $null } '*joiner, which is not part of it, joins a namespace of*'
+        }
+        # Not only the network namespace: a debugger in a member's PID, IPC or UTS namespace too.
+        foreach ($kind in 'PidMode', 'IpcMode', 'UtsMode') {
+            Assert-Refused { $script:inventory.Containers += (New-Container '9999aaaa0003' 'debugger' 'bridge' $null) + @{ $kind = "container:$prefix-app" } } '*debugger, which is not part of it, joins a namespace of*'
         }
     }
 

@@ -59,7 +59,7 @@ Desktop kept for Windows and Docker Engine kept as a supported Linux alternative
   of Docker's per-container rotation.
 - **Removal.** Removing a verification instance checks the whole engine first, then removes containers by ID in
   dependency order, then volumes, the network, the Terraform workspace and the private state last. Before anything is
-  deleted it refuses when a container outside the instance joins one of its network namespaces, mounts one of its
+  deleted it refuses when a container outside the instance joins one of its network, PID, IPC or UTS namespaces, mounts one of its
   volumes or is attached to its network, or when an object is named like the instance without its labels.
 - **Interrupted init.** init writes the runtime record before the secrets and settings, so an instance without a
   record but with either of them can only predate the record (Docker). An unrecorded instance whose other engine

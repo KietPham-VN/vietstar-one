@@ -115,6 +115,13 @@ try {
         Assert-Fails { Assert-InstanceEngine } "*docker at unix:///run/b.sock holds none of the 3 objects that the Terraform state of instance 'verify' records (*network $prefix-network*Select that engine*-ConfirmEngineReplaced*"
     }
 
+    Test-Case 'a state that records only volumes proves no engine and locks no action out' {
+        $volumes = @([pscustomobject] @{ Kind = 'volume'; Id = "$prefix-data"; Name = "$prefix-data" })
+        $script:engine = @{ container = @('ctr-x'); network = @('net-x'); volume = @("$prefix-data") }
+        Assert-Equal (Assert-EngineOwnership $volumes) 'none'
+        Assert-Equal (Assert-EngineOwnership $volumes -Removal) 'none'
+    }
+
     Test-Case 'a volume of the same name is no proof, an ID is, even when other objects are gone' {
         Reset-Instance
         $script:engine = @{ container = @(); network = @(); volume = @("$prefix-data") }

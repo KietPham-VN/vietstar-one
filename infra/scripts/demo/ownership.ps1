@@ -130,7 +130,9 @@ function Get-OwnershipEvidence($Objects, $Engine, [string[]] $Removed = @()) {
 # the decision rests on: none (no state), proven, removed or confirmed.
 function Assert-EngineOwnership($Objects, [switch] $Removal) {
     $Objects = @($Objects | Where-Object { $_ })
-    if (-not $Objects.Count) {
+    # Volumes are recorded by name, which every engine's instance of this name shares: a state with
+    # nothing else (a first apply that stopped at the network) proves no engine, like no state.
+    if (-not @($Objects | Where-Object Kind -ne 'volume').Count) {
         if ($script:runtimeUnverified) {
             throw "$script:runtimeUnverified The instance has no Terraform state that would show which engine holds it. Refusing to act on a guess: set VIETSTAR_CONTAINER_RUNTIME=$($runtime.Name) if $($runtime.Name) holds the instance."
         }

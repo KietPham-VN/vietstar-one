@@ -19,7 +19,7 @@ tasks:
   image-build:
     desc: "Build the three release images locally as vietstar-one-<image>:local-<commit> (deploy with -Image vietstar-one:local-<commit>)"
     cmds:
-      - pwsh -NoProfile -File infra/scripts/demo.ps1 image-build
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 image-build {{.CLI_ARGS}}
 
   up:
     desc: "Provision the DEMO instance with a release (-Image), migrate and smoke test"

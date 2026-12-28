@@ -138,9 +138,13 @@ state proves:
 | records objects | knows none; some are not in the removal record | refuses |
 | records objects | knows none; all are in the removal record; holds nothing under the instance's labels | finishes: workspace, then private state |
 | records objects | knows none; all are in the removal record; holds objects under the instance's labels | refuses |
-| none (no workspace, or an empty state) | holds nothing under the instance's labels | finishes: an instance that was never provisioned, or a removal interrupted before its last step |
+| none (no workspace, an empty state, or a state that records only volumes) | holds nothing under the instance's labels | finishes: an instance that was never provisioned, or a removal interrupted before its last step |
 | none | holds objects under the instance's labels | refuses |
 | any | cannot list its objects | refuses |
+
+Volumes are recorded by name, which every engine's instance of that name shares, so a state with nothing but
+volumes (a first `up` that stopped at the network) proves no engine: `init` and `up` continue on it as on an
+instance without state, and removal treats it as the "none" rows.
 
 A refusal deletes nothing and keeps the private state. `-ConfirmEngineReplaced` turns each refusal but the last
 into a removal of what the selected engine holds under the instance's labels, after the same preflight; use it
@@ -258,7 +262,7 @@ Revoke the token on GitHub when it is no longer needed.
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
 | `demo:outputs` | Names and endpoints without credentials |
-| `demo:history` | Deployments and rollbacks with the release, its image references, revisions, slot and report |
+| `demo:history` | Deployments and rollbacks, oldest first: time (UTC), action, release and revision, then for the entries that record them the status, slot, recovery outcome, live slot, standby health, report, backup name and, for an automatic rollback, the release that failed ([blue-green](blue-green.md#reports-history-and-notifications)) |
 | `demo:cleanup -- [-Force]` | Remove the standby slot after its retention (or now) and unused release images |
 | `demo:migrate-status -- [-Image release]` | Compare the schema with a release's migrations |
 | `demo:image-build` | Build the three release images of the checked-out commit locally |
