@@ -118,15 +118,8 @@ $fixture = $false
 try {
     $available = Get-AvailableMemoryMiB
     if ($null -ne $available -and $available -lt 1024) { throw "Only $available MiB of memory is available; the harness needs 1024 MiB and does not start." }
-    $wanted = @($Scenario -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { [int] $_ })
-    $levels = @(foreach ($clients in $Concurrency -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { [int] $_ } | Sort-Object -Unique) {
-            if ($clients -notin 1, 5, 10, 20) { throw "-Concurrency takes 1, 5, 10 and 20, not $clients." }
-            if ($clients -eq 20 -and ($null -eq $available -or $available -lt 3072)) {
-                Write-Host "Skipping 20 clients: it needs 3072 MiB of available memory, and this host has $(if ($null -eq $available) { 'an unknown amount' } else { "$available MiB" })."
-            } else { $clients }
-        })
-    $selected = @($scenarios | Where-Object { -not $wanted.Count -or $_.Number -in $wanted })
-    if (-not $selected.Count) { throw "No scenario has the number $($wanted -join ', ')." }
+    $selected = @(Select-Scenario $Scenario)
+    $levels = @(Select-ClientLevel $Concurrency $available)
     $runtime = Resolve-ContainerRuntime
     Use-ContainerRuntime $runtime
     $caddyImage, $bunImage = (Resolve-ContainerImage $caddyImage), (Resolve-ContainerImage $bunImage)

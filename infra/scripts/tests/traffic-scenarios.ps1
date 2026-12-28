@@ -13,6 +13,31 @@ function Add-Scenario([int] $Number, [string] $Name, [string] $Mode, [int] $Depl
     $script:scenarios.Add([pscustomobject] @{ Number = $Number; Name = $Name; Mode = $Mode; Deploys = $Deploys; Body = $Body })
 }
 
+# The numbers of clients of a run, from -Concurrency ("1,5,10"): 20 clients need 3072 MiB of available memory and
+# are skipped without it. A run in which no number is left would measure nothing, so it stops here, before the fixture.
+function Select-ClientLevel([string[]] $Concurrency, $Available) {
+    $levels = @(foreach ($clients in $Concurrency -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { [int] $_ } | Sort-Object -Unique) {
+            if ($clients -notin 1, 5, 10, 20) { throw "-Concurrency takes 1, 5, 10 and 20, not $clients." }
+            if ($clients -eq 20 -and ($null -eq $Available -or $Available -lt 3072)) {
+                Write-Host "Skipping 20 clients: it needs 3072 MiB of available memory, and this host has $(if ($null -eq $Available) { 'an unknown amount' } else { "$Available MiB" })."
+            } else { $clients }
+        })
+    if (-not $levels.Count) {
+        $has = if ($null -eq $Available) { 'an unknown amount' } else { "$Available MiB" }
+        throw "No number of clients can run: -Concurrency '$($Concurrency -join ',')' leaves none (20 clients need 3072 MiB of available memory, and this host has $has)."
+    }
+    $levels
+}
+
+# The scenarios of a run, from -Scenario ("2,8"): all of them when none is named. Every number named must exist: a
+# run that left one out would pass without having measured what was asked for.
+function Select-Scenario([string[]] $Scenario) {
+    $wanted = @($Scenario -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { [int] $_ })
+    $unknown = @($wanted | Where-Object { $_ -notin $scenarios.Number } | Sort-Object -Unique)
+    if ($unknown.Count) { throw "No scenario has the number $($unknown -join ', '). The scenarios are $(($scenarios.Number | Measure-Object -Minimum).Minimum) to $(($scenarios.Number | Measure-Object -Maximum).Maximum)." }
+    @($scenarios | Where-Object { -not $wanted.Count -or $_.Number -in $wanted })
+}
+
 function Start-Scenario([string] $Active, [hashtable] $Releases) {
     Initialize-Slots $Active $Releases
     Set-Phase 'warm-up' $Releases[$Active]
@@ -72,16 +97,17 @@ function Invoke-Tracked([string] $Kind, [string] $Old, [string] $New, [hashtable
 }
 
 # A deploy of $New whose server answers 500 from the moment the product starts to watch it live. The failures of the
-# new release are expected from then until the product has taken it out of service; the recovery duration is that time.
+# new release's server ($serverFailing: not its pages, which the renderer answers and nothing fails) are expected
+# from then until the product has taken it out of service; the recovery duration is that time.
 function Invoke-FailingDeploy([string] $Old, [string] $New) {
     $script:failing = @{ Service = "server-$(Get-OtherSlot (Get-SlotState).active)"; Old = $Old; New = $New; Timer = $null }
     $thrown = Invoke-Tracked 'deployment' $Old $New -Hooks @{
         'step:observe' = {
-            Set-Phase 'failure' $failing.New @{ '*' = 'http-500' }
+            Set-Phase 'failure' $failing.New $serverFailing
             $failing.Timer = [Diagnostics.Stopwatch]::StartNew()
             Set-StandInFailure $failing.Service $true
         }
-        'step:rollback' = { Set-Phase 'rollback' $failing.Old, $failing.New @{ '*' = 'http-500' } }
+        'step:rollback' = { Set-Phase 'rollback' $failing.Old, $failing.New $serverFailing }
     }
     if ($failing.Timer) { $run.timings['recoveryMs'] = [math]::Round($failing.Timer.Elapsed.TotalMilliseconds) }
     Set-StandInFailure $failing.Service $false
