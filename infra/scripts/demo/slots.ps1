@@ -83,6 +83,15 @@ function Get-ServiceOrder {
     @('postgres', 'pod', 'garage', 'keycloak') + $servers + @('worker') + $webs + @('caddy')
 }
 
+# Starts what Terraform declared for the instance outside the service order (the verification mailbox, the tunnel
+# connector) and returns the names: a start that leaves them at rest reports an instance that the next smoke
+# test fails. $Started are the containers of the service order.
+function Start-ExtraContainers([string[]] $Started) {
+    $extra = @(Invoke-Docker container ls --all --filter "label=io.vietstar-one.instance=$prefix" --filter 'label=io.vietstar-one.managed-by=terraform' --format '{{.Names}}' | Where-Object { $_ -and $_ -cnotin $Started })
+    foreach ($name in $extra) { Invoke-Docker start $name | Out-Null }
+    $extra
+}
+
 # The services that use the data, in stop order; -Reverse gives the start order.
 function Get-ApplicationServices([switch] $Reverse) {
     $order = @(Get-ServiceOrder | Where-Object { $_ -notin 'postgres', 'pod', 'garage' })
@@ -490,7 +499,7 @@ function Invoke-SlotCleanup {
 
 function Show-SlotState {
     $state = Get-SlotState
-    if (-not $state) { Write-Host '  Slots      : none (instance from before blue-green; convert with task demo:up)'; return }
+    if (-not $state) { Write-Host "  Slots      : none ($(if ((Get-Settings)['release'] ?? (Get-Settings)['image']) { 'instance from before blue-green; convert with task demo:up' } else { 'nothing is deployed yet: task demo:deploy -- -Image <release>' }))"; return }
     Write-Host "  Preview    : http://127.0.0.1:$(Get-PreviewPort) (loopback; the slot being validated, the standby, or the live slot when it is alone)"
     foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
         $entry = $state.slots[$slot]
@@ -499,6 +508,8 @@ function Show-SlotState {
         Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}{4}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $((Get-RetentionEnd $entry).ToString('s'))Z)" }), $note)
     }
     Write-Host "  Keycloak   : $($state.keycloak)"
+    $deployed, $live = (Get-Settings)['release'], $state.slots[$state.active].release
+    if ($deployed -and $deployed -cne $live) { Write-Warning "The settings name $deployed as deployed, but live slot $($state.active) runs $($live): a switch was interrupted, or the worker did not follow a reconcile, so the worker may still run $deployed. A deploy or rollback that completes records it again; task demo:up without -Image applies $live." }
     # Read, never changed: where requests go is what Caddy shows, not what the lines above record.
     try { $seen = Get-EdgeRouting } catch { Write-Host "  Routing    : unknown ($_)"; return }
     Write-Host "  Routing    : Caddy serves the live origin from slot $($seen.live) and the preview origin from slot $($seen.preview)"

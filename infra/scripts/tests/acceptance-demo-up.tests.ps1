@@ -3,9 +3,11 @@
 # live traffic (docs/deployment/blue-green.md, After an interrupted switch).
 # up applies the saved slot state in full: where the saved state is not what
 # Caddy serves, that removes the slot requests go to. So up may go on only
-# when the edge is known not to serve (no Caddy container, or a stopped one:
-# up is what creates and starts it) or is seen to serve the slot the state
-# names. Seen to serve another slot, the state follows the routing and up
+# when the edge is known not to serve because there is no Caddy container (up
+# is what creates it) or is seen to serve the slot the state names. A Caddy
+# container that exists and does not run stops up before any change: Terraform
+# plans nothing for it, so the instance is started first (task demo:start).
+# Seen to serve another slot, the state follows the routing and up
 # stops. In every other case (the routing cannot be read, is not a slot name,
 # the container is in a state in which it may or may not serve, the engine
 # does not answer) what is live is unknown, and up stops before it writes,
@@ -70,15 +72,42 @@ try {
         if ("$prefix-caddy" -notin @($fx.containers.Keys)) { throw 'Caddy was not created.' }
     }
 
-    Test-Case 'B1b up goes on when the Caddy container is stopped, and starts it' {
+    Test-Case 'B1b up stops and changes nothing when the Caddy container exists but does not run, and names task demo:start' {
         foreach ($status in 'exited', 'created') {
-            Assert-UpGoesOn { Set-Caddy $status }
+            try { Assert-UpStopsUnchanged { Set-Caddy $status } } catch { throw "Caddy $($status): $($_.Exception.Message)" }
+            $run = Invoke-DemoAction 'up'
+            if ($run.Thrown -notmatch 'demo:start') { throw "Caddy $($status): the error does not name task demo:start: $($run.Thrown)" }
+        }
+    }
+
+    Test-Case 'B1b up goes on once task demo:start has started the stopped Caddy' {
+        foreach ($status in 'exited', 'created') {
+            Assert-UpGoesOn { Set-Caddy $status; Assert-Done (Invoke-DemoAction 'start') "Caddy $($status): the start" }
             Assert-Equal "$status -> $($fx.containers["$prefix-caddy"].Status)" "$status -> running"
         }
     }
 
     Test-Case 'B1d up goes on when Caddy runs and serves the slot the saved state names' {
         Assert-UpGoesOn { }
+    }
+
+    # --- The release up applies -------------------------------------------------------------------
+
+    Test-Case 'B1 up without -Image applies the release of the live slot when the settings name another one' {
+        # As a reconcile whose worker did not follow leaves it: the settings still name release B, blue runs A.
+        Assert-UpGoesOn { Save-Release $releaseB (Get-ImageTags $releaseB) }
+        Assert-Equal "$(Get-SlotSummary) | $((Get-Settings)['release'])" "blue: blue $releaseA live verified | $releaseA"
+        $replaced = @($fx.effects | Where-Object { $_ -match '^(replace|create) .*-(server|web)-blue$' })
+        if ($replaced.Count) { throw "The live slot was replaced: $($replaced -join '; ')" }
+    }
+
+    Test-Case 'B1 up -Image with another release than the live slot runs stops and changes nothing without -Force' {
+        New-RunningInstance
+        $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+        $run = Invoke-DemoAction 'up' $releaseC
+        $problems = @(Get-ChangeProblems $run $files $engine)
+        if ($problems.Count) { throw ($problems -join ' | ') }
+        if ($run.Thrown -notmatch '-Force' -or $run.Thrown -notmatch 'demo:deploy') { throw "The error names neither -Force nor task demo:deploy: $($run.Thrown)" }
     }
 
     # --- (c): Caddy serves another slot --------------------------------------------------------

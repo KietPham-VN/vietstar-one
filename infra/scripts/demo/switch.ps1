@@ -169,6 +169,25 @@ function Get-HostLiveSlot {
     if ($slot -cin $slotNames) { $slot }
 }
 
+# The release task demo:up applies. With a slot state it is the live slot's, whatever the settings say: they name
+# the release before it after a switch that was interrupted, or a reconcile whose worker did not follow, and up
+# would then put that other release into the live slot. Without a state, the one asked for or the settings'.
+function Get-UpRelease([string] $Asked, [string] $Recorded) {
+    $state = Get-SlotState
+    if ($Asked -or -not $state) { return $(if ($Asked) { $Asked } else { $Recorded }) }
+    $live = $state.slots[$state.active].release
+    if ($Recorded -and $Recorded -cne $live) { Write-Warning "The settings name $Recorded as deployed, but live slot $($state.active) runs $($live): task demo:up applies $live, the release of the live slot, and records it in the settings." }
+    $live
+}
+
+# The one-slot state up saves. A live slot whose release stays keeps its standing: up verifies nothing about it.
+function New-UpState([string] $Slot, [string] $Release, $Images) {
+    $old = (Get-SlotState)?.slots
+    $new = New-SlotState $Slot $Release $Images (Get-KeycloakImage $Images)
+    if ($old -and $old.Contains($Slot) -and $old[$Slot].release -ceq $Release) { $new.slots[$Slot].standing = Get-SlotStanding $old[$Slot] }
+    $new
+}
+
 # task demo:up applies the saved state in full, which removes every slot but the one it names, and then routes to
 # that slot. So it runs only where no slot can be serving that the state does not name, by the engine's own answer:
 #   no saved state                       a first deployment or an instance from before blue-green: up continues,
@@ -176,25 +195,37 @@ function Get-HostLiveSlot {
 #   a deploy that found no pod           (Invoke-Deploy calls up then) continues only as a first deployment: one
 #                                        slot and no history. An instance that has deployed before is not created
 #                                        again by a deploy, which would take no backup and check no migration
-#   Caddy absent or at rest              (created, exited, stopped) nothing serves, and up is what creates and
-#                                        starts it: up continues, unless the routing file Caddy would read names
-#                                        another slot than the state. That needs -Force (the owner's decision)
+#   another release than the live slot's (-Image, on an instance whose settings record a deployment) replaces the
+#                                        live slot in place, unvalidated and without a backup: only with -Force.
+#                                        A release goes out with task demo:deploy
+#   Caddy absent                         nothing serves, and up is what creates it: up continues, unless the
+#                                        routing file Caddy would read names another slot than the state. That
+#                                        needs -Force (the owner's decision)
+#   Caddy at rest                        (created, exited, stopped) up stops: Terraform plans no change for a
+#                                        container that exists and does not run, so up could not route through
+#                                        it and would fail after it changed the record. task demo:start first
 #   Caddy running, routing read          the same slot: up continues. Another one: the state follows the routing
 #                                        and up stops, like the other actions (Sync-SlotState); a slot the state
 #                                        does not hold is applied over only with -Force
 #   anything else                        Caddy running but unreadable or showing an invalid slot, restarting,
 #                                        paused, in a state not known here, or an engine that does not answer:
 #                                        which slot serves is unknown, and up stops before it changes anything
-function Assert-UpRouting {
+function Assert-UpRouting([string] $Release) {
     $state = Get-SlotState
     if (-not $state) { Assert-SlotStateKept; return }
     if ($Action -ceq 'deploy' -and (@($state.slots.Keys).Count -gt 1 -or @(Get-DemoHistory).Count)) {
         throw "Instance '$Instance' has deployed before (a second slot or a deployment history), but its pod $prefix-app does not exist. A deploy does not create the stack again: that takes no backup, checks no migration and removes the standby. Nothing was changed. task demo:status shows the instance; task demo:up applies the recorded release in full (owner decision on the real DEMO)."
     }
     $recorded = $state.active
+    $live = $state.slots[$recorded].release
+    if ($Release -and $Release -cne $live -and (Get-Settings)['release']) {
+        $what = "Live slot $recorded runs $live, and task demo:up -- -Image $Release would replace it in place with another release: without a backup, without validating it before it takes traffic, and removing the standby."
+        if (-not $Force) { throw "$what Nothing was changed. task demo:deploy -- -Image $Release deploys a release (blue-green); task demo:up without -Image applies the recorded release again; task demo:up -- -Image $Release -Force replaces the live slot regardless, for a release that changes a shared container (owner decision; task demo:backup first)." }
+        Write-Warning "$what Doing so, because -Force was given."
+    }
     $caddy = "$prefix-caddy"
     $unknown = 'Which slot serves the live origin is unknown:'
-    $rest = "The saved slot state names slot $recorded ($($state.slots[$recorded].release)), which proves nothing about traffic, and task demo:up would apply it in full and remove any other slot. Nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance."
+    $rest = "The saved slot state names slot $recorded ($live), which proves nothing about traffic, and task demo:up would apply it in full and remove any other slot. Nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance."
     try { $edge = Get-ContainerState $caddy } catch { throw "$unknown $_ $rest Repeat once the engine answers." }
     if ($edge -ceq 'running') {
         try { $seen = Get-EdgeRouting }
@@ -204,16 +235,16 @@ function Assert-UpRouting {
         Write-Warning "Caddy serves the live origin from slot $($seen.live), for which the saved slot state holds no release: applying the saved state for slot $recorded in full, because -Force was given."
         return
     }
-    if ($edge -cnotin 'absent', 'created', 'exited', 'stopped') {
-        throw "$unknown $caddy is $(if ($edge) { $edge } else { 'in a state the engine did not name' }), neither running nor stopped. $rest Repeat once it runs or is stopped; stopping it is the owner's decision on the real DEMO."
+    if ($edge -cin 'created', 'exited', 'stopped') {
+        throw "$caddy exists but does not run ($edge), and task demo:up does not start a container that is at rest: it would change the record and then fail to route through Caddy. Nothing was changed. Start the instance first (task demo:start), then repeat; the routing is then read from Caddy, and a saved state that names another slot follows it."
+    }
+    if ($edge -cne 'absent') {
+        throw "$unknown $caddy is $(if ($edge) { $edge } else { 'in a state the engine did not name' }), neither running nor stopped. $rest Repeat once it runs; stopping it is the owner's decision on the real DEMO."
     }
     $named = Get-HostLiveSlot
     if (-not $named -or $named -ceq $recorded) { return }
-    $what = "$caddy $(if ($edge -ceq 'absent') { 'does not exist' } else { "is not running ($edge)" }) and the routing file it reads names slot $named as live, but the saved slot state names slot $recorded ($($state.slots[$recorded].release)): a switch was interrupted, or the routing files were changed by hand."
-    if (-not $Force) {
-        $start = if ($edge -cne 'absent') { ' task demo:start starts the instance as it is; the next deploy, rollback, cleanup or up then reads the routing from Caddy and makes the saved state follow it.' }
-        throw "$what Nothing was changed: task demo:up would apply the saved state in full and remove any other slot. task demo:status shows the instance.$start task demo:up -- -Force applies the saved state for slot $recorded regardless (owner decision on the real DEMO)."
-    }
+    $what = "$caddy does not exist and the routing file it reads names slot $named as live, but the saved slot state names slot $recorded ($live): a switch was interrupted, or the routing files were changed by hand."
+    if (-not $Force) { throw "$what Nothing was changed: task demo:up would apply the saved state in full and remove any other slot. task demo:status shows the instance. task demo:up -- -Force applies the saved state for slot $recorded regardless (owner decision on the real DEMO)." }
     Write-Warning "$what Applying the saved state for slot $recorded in full, because -Force was given."
 }
 

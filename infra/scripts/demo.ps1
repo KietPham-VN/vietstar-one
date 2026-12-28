@@ -67,7 +67,8 @@ param(
     # up: convert an instance from before blue-green (Garage and Caddy are recreated once).
     [switch] $ConfirmSlotConversion,
     # cleanup: remove the previous slot before its retention ends. rollback: return to a standby that is not a verified release.
-    # up: apply the saved slot state although the routing names another slot that is not running or that the state does not hold.
+    # up: apply the saved slot state although the routing names another slot (no Caddy, or a slot the state does not hold), or
+    # replace the live slot in place with the release -Image names.
     [switch] $Force
 )
 
@@ -480,10 +481,10 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
 function Invoke-Up([string] $Release) {
     Assert-Initialized
     $settings = Get-Settings
-    if (-not $Release) { $Release = $settings['release'] }
+    $asked, $Release = $Release, (Get-UpRelease $Release $settings['release'])
     if (-not $Release) { throw 'Pass the release with -Image <repo>:sha-<commit>.' }
     # Before anything else asks the engine or writes: an engine that does not answer is said as that.
-    Assert-UpRouting
+    Assert-UpRouting $asked
     $images = Get-Image $Release
     $converting = (Test-Provisioned) -and -not (Get-SlotState)
     if ($converting -and $Instance -eq 'default' -and -not $ConfirmSlotConversion) {
@@ -491,7 +492,7 @@ function Invoke-Up([string] $Release) {
     }
     $slot = (Get-SlotState)?.active ?? 'blue'
     $slots = [ordered] @{ $slot = [ordered] @{ release = $Release; images = $images } }
-    Save-SlotState (New-SlotState $slot $Release $images (Get-KeycloakImage $images))
+    Save-SlotState (New-UpState $slot $Release $images)
     if (-not $converting) {
         Write-Host 'Provisioning network, PostgreSQL and Garage ...'
         Invoke-Plan -Apply -ImageOverride $images -Slots $slots -Targets @('module.network', 'module.postgres', 'module.garage')
@@ -569,7 +570,7 @@ function Invoke-Start {
         Invoke-Docker start $containers[$service] | Out-Null
         if ($service -eq 'garage') { Wait-Healthy @($containers.postgres, $containers.garage) }
     }
-    Wait-Healthy @($containers.Values) 300
+    Wait-Healthy (@($containers.Values) + @(Start-ExtraContainers @($containers.Values))) 300
     Initialize-Garage $state $containers.garage
     Write-Host "Instance '$Instance' is running."
 }

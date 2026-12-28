@@ -29,29 +29,73 @@ try {
     }
 
     # The real Invoke-Up of demo.ps1, over the fixture: what it asks, writes and applies, in order.
-    Test-Case 'task demo:up itself writes, applies and removes nothing where the live slot is unknown, and runs where Caddy agrees' {
+    $upStandIns = {
         $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
         . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-Up' }, $true).Extent.Text))
         $ConfirmSlotConversion = $false
-        function Get-Image([string] $Release) { $script:calls.Add('image'); [ordered] @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } }
+        function Get-Image([string] $Release) { $script:calls.Add("image $Release"); [ordered] @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } }
         function Get-State { @{ containers = @{ value = @{ postgres = 'postgres'; garage = 'garage' } } } }
         function Initialize-Garage { $script:calls.Add('garage') }
-        function Test-Admin { $script:calls.Add('migrate'); $true }
+        function Test-Admin($State, [string] $Reference) { $script:calls.Add("migrate $Reference"); $true }
         function Get-InstanceContainers { @{ garage = 'garage' } }
+    }
+    $upRan = 'image {0},apply,garage,migrate {0}-backend,apply,garage,smoke full '
+
+    Test-Case 'task demo:up itself writes, applies and removes nothing where the live slot is unknown, and runs where Caddy agrees' {
+        . $upStandIns
         Reset-Instance -Standby 'release-a'
         Write-EdgeRouting 'blue' 'green'
         $before = Get-Content -LiteralPath $slotStateFile -Raw
         $script:calls.Clear()
         foreach ($unknown in { $script:fault = @{ caddy = $always } }, { $script:edge = 'restarting' }, { $script:edge = 'engine down' }) {
             & $unknown
-            try { Assert-Fails { Invoke-Up 'release-d' } 'Which slot serves the live origin is unknown: *Nothing was changed*' } finally { $script:fault = @{}; $script:edge = 'running' }
+            try { Assert-Fails { Invoke-Up '' } 'Which slot serves the live origin is unknown: *Nothing was changed*' } finally { $script:fault = @{}; $script:edge = 'running' }
             Assert-Equal "$(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) $($script:settings.release) [$($script:calls -join ',')]" "blue/green $before release-b []"
         }
         # Caddy serves the slot the state names: up applies that slot alone and routes both origins to it.
         Reset-Instance -Standby 'release-a'
         $script:calls.Clear()
+        $null = Invoke-Up '' 6>&1
+        Assert-Equal "$(Get-Edge) | $(Get-Slots) | $($script:settings.release) | $($script:calls -join ',')" "green/green | green: green release-b live verified | release-b | $($upRan -f 'release-b')"
+    }
+
+    # NEW-a5-1: after a reconcile whose worker did not follow, the settings name the release before the live slot's.
+    Test-Case 'task demo:up without -Image applies the release of the live slot, not the one the settings name' {
+        . $upStandIns
+        Reset-Instance -Standby 'release-a'
+        $script:settings.release = 'release-a'; $script:settings.images = Get-Image 'release-a'
+        $script:calls.Clear()
+        $said = "$(Invoke-Up '' 3>&1 6>&1)"
+        Assert-Like $said '*The settings name release-a as deployed, but live slot green runs release-b: task demo:up applies release-b*'
+        Assert-Equal "$(Get-Edge) | $(Get-Slots) | $($script:settings.release) | $($script:calls -join ',')" "green/green | green: green release-b live verified | release-b | $($upRan -f 'release-b')"
+        # NEW-a5-2: up verifies nothing about the release it applies again, so what was known of it stays.
+        Reset-Instance -Standby 'release-a'
+        $state = Get-SlotState; $state.slots['green'].standing = 'operator-selected'; Save-SlotState $state
+        $null = Invoke-Up '' 6>&1
+        Assert-Equal (Get-Slots) 'green: green release-b live operator-selected'
+    }
+
+    Test-Case 'task demo:up -Image with another release than the live slot runs replaces it only with -Force' {
+        . $upStandIns
+        Reset-Instance -Standby 'release-a'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        $script:calls.Clear()
+        Assert-Fails { Invoke-Up 'release-d' } 'Live slot green runs release-b, and task demo:up -- -Image release-d would replace it in place with another release*Nothing was changed*task demo:deploy -- -Image release-d*-Force*owner decision*'
+        Assert-Equal "$(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) $($script:settings.release) [$($script:calls -join ',')]" "green/blue $before release-b []"
+        # The release of the live slot, named: nothing to refuse.
+        $null = Invoke-Up 'release-b' 6>&1
+        Assert-Equal (Get-Slots) 'green: green release-b live verified'
+        Reset-Instance -Standby 'release-a'
+        $script:calls.Clear()
+        $Force = $true
+        Assert-Like "$(Invoke-Up 'release-d' 3>&1 6>&1)" '*would replace it in place with another release*Doing so, because -Force was given.*'
+        Assert-Equal "$(Get-Slots) | $($script:settings.release) | $($script:calls -join ',')" "green: green release-d live verified | release-d | $($upRan -f 'release-d')"
+        # A first deployment that never recorded its release may be finished with another one: nothing was live.
+        $Force = $false
+        Reset-Instance
+        $script:settings.release = $null; $script:settings.images = $null
         $null = Invoke-Up 'release-d' 6>&1
-        Assert-Equal "$(Get-Edge) | $(Get-Slots) | $($script:settings.release) | $($script:calls -join ',')" 'green/green | green: green release-d live verified | release-d | image,apply,garage,migrate,apply,garage,smoke full '
+        Assert-Equal "$(Get-Slots) | $($script:settings.release)" 'green: green release-d live verified | release-d'
     }
 
     # R16: Caddy serves blue, the saved state names green, and what Caddy serves cannot be established.
@@ -76,17 +120,15 @@ try {
         }
     }
 
-    Test-Case 'task demo:up continues where the engine says that Caddy is absent or stopped, and before there is a slot state' {
-        foreach ($state in 'absent', 'created', 'exited', 'stopped') {
-            Reset-Instance -Standby 'release-a'
-            $script:edge = $state
-            Assert-UpRouting
-            # A routing file that names no slot is no evidence of another live slot: up writes it again.
-            [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), 'purple')
-            Assert-UpRouting
-            Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
-            Assert-UpRouting
-        }
+    Test-Case 'task demo:up continues where the engine says that there is no Caddy, and before there is a slot state' {
+        Reset-Instance -Standby 'release-a'
+        $script:edge = 'absent'
+        Assert-UpRouting
+        # A routing file that names no slot is no evidence of another live slot: up writes it again.
+        [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), 'purple')
+        Assert-UpRouting
+        Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
+        Assert-UpRouting
         # A first deployment, or an instance from before blue-green: no saved state and no slot container.
         Reset-Instance
         Remove-Item -LiteralPath $slotStateFile
@@ -95,18 +137,39 @@ try {
         Assert-Equal "[$($script:calls -join ',')]" '[]'
     }
 
-    Test-Case 'task demo:up stops at a stopped Caddy whose routing file names another slot than the saved state, unless -Force' {
-        foreach ($state in 'exited', 'absent') {
-            Reset-Instance -Standby 'release-a'
-            Write-EdgeRouting 'blue' 'green'
-            $script:edge = $state
-            $before = Get-Content -LiteralPath $slotStateFile -Raw
-            Assert-Fails { Assert-UpRouting } "$prefix-caddy $(if ($state -eq 'absent') { 'does not exist' } else { 'is not running (exited)' }) and the routing file it reads names slot blue as live, but the saved slot state names slot green (release-b)*Nothing was changed*$(if ($state -ne 'absent') { 'task demo:start*' })task demo:up -- -Force*owner decision*"
-            $Force = $true
-            Assert-Like "$(Assert-UpRouting 3>&1)" '*names slot blue as live*Applying the saved state for slot green in full, because -Force was given.'
-            $Force = $false
-            Assert-Equal "$state $(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$state blue/green $before []"
+    # NEW-a5-3: Terraform plans no change for a container that exists and does not run, so up cannot route through it.
+    Test-Case 'task demo:up stops before any change at a Caddy that exists and does not run, and names task demo:start' {
+        foreach ($state in 'created', 'exited', 'stopped') {
+            foreach ($routing in @('green', 'blue'), @('blue', 'green')) {
+                Reset-Instance -Standby 'release-a'
+                Write-EdgeRouting @routing
+                $script:edge = $state
+                $before = Get-Content -LiteralPath $slotStateFile -Raw
+                foreach ($Force in $false, $true) {
+                    Assert-Fails { Assert-UpRouting } "$prefix-caddy exists but does not run ($state)*Nothing was changed*Start the instance first (task demo:start), then repeat*"
+                }
+                Assert-Equal "$state $(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$state $($routing -join '/') $before []"
+            }
         }
+        # The real Invoke-Up: nothing is asked for, written or applied.
+        . $upStandIns
+        Reset-Instance -Standby 'release-a'
+        $script:edge = 'exited'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        $script:calls.Clear()
+        Assert-Fails { Invoke-Up '' } '*exists but does not run (exited)*task demo:start*'
+        Assert-Equal "$(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$before []"
+    }
+
+    Test-Case 'task demo:up stops where there is no Caddy and the routing file names another slot than the saved state, unless -Force' {
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        $script:edge = 'absent'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        Assert-Fails { Assert-UpRouting } "$prefix-caddy does not exist and the routing file it reads names slot blue as live, but the saved slot state names slot green (release-b)*Nothing was changed*task demo:up -- -Force*owner decision*"
+        $Force = $true
+        Assert-Like "$(Assert-UpRouting 3>&1)" '*names slot blue as live*Applying the saved state for slot green in full, because -Force was given.'
+        Assert-Equal "$(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "blue/green $before []"
     }
 
     Test-Case 'task demo:up applies the saved state over routing to a slot it does not hold only with -Force' {
@@ -252,6 +315,43 @@ try {
         $script:edge = 'exited'
         Assert-Like "$(Show-SlotState 3>&1 6>&1)" '*Routing    : unknown (*container state improper*)*'
         Assert-Equal "$(Get-Edge) $((Get-SlotState).active) [$($script:calls -join ',')]" 'blue/green green []'
+    }
+
+    # NEW-a5-5, NEW-a5-6
+    Test-Case 'the status says when nothing is deployed yet, and when the settings name another release than the live slot runs' {
+        Reset-Instance -Standby 'release-a'
+        if ("$(Show-SlotState 3>&1 6>&1)" -match 'settings name') { throw 'A difference was reported where there is none.' }
+        $script:settings.release = 'release-a'
+        Assert-Like "$(Show-SlotState 3>&1 6>&1)" '*The settings name release-a as deployed, but live slot green runs release-b*the worker may still run release-a*task demo:up without -Image applies release-b.*'
+        Remove-Item -LiteralPath $slotStateFile
+        Assert-Like "$(Show-SlotState 6>&1)" '*Slots      : none (instance from before blue-green; convert with task demo:up)*'
+        $script:settings.release = $null
+        Assert-Like "$(Show-SlotState 6>&1)" '*Slots      : none (nothing is deployed yet: task demo:deploy -- -Image <release>)*'
+    }
+
+    # --- task demo:start (NEW-a5-4) ---
+
+    Test-Case 'task demo:start also starts what Terraform declared outside the service order, and waits for it' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
+        . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-Start' }, $true).Extent.Text))
+        Reset-Instance -Standby 'release-a'
+        $ordered = [ordered] @{}
+        foreach ($service in Get-ServiceOrder) { $ordered[$service] = "$prefix-$service" }
+        $ordered['pod'] = "$prefix-app"
+        function Get-InstanceContainers { $ordered }
+        function Get-State { @{} }
+        function Initialize-Garage { $script:calls.Add('garage') }
+        function Wait-Healthy([string[]] $Names) { $script:calls.Add("healthy $($Names -join ' ')") }
+        # The engine: everything Terraform declared for the instance, a helper container of the instance excluded by its label.
+        function Invoke-Docker {
+            if ($args[0] -eq 'start') { $script:calls.Add("start $($args[1])"); return }
+            if ("$args" -notlike "container ls --all --filter label=io.vietstar-one.instance=$prefix --filter label=io.vietstar-one.managed-by=terraform --format {{.Names}}") { throw "unexpected engine call: $args" }
+            @($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared"
+        }
+        $null = Invoke-Start 6>&1
+        $started = @($script:calls | Where-Object { $_ -like 'start *' } | ForEach-Object { $_.Substring(6) })
+        Assert-Equal ($started -join ' ') (@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')
+        Assert-Equal $script:calls[-2] "healthy $(@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')"
     }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }

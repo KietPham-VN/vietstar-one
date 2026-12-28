@@ -6,11 +6,15 @@
 #     instance that runs blue-green slots, is not "an instance from before
 #     blue-green": task demo:up stops before it changes anything. An instance
 #     that really is from before blue-green is still converted;
-#   - with Caddy stopped or absent nothing serves, so up may start the
+#   - without a Caddy container nothing serves, so up may build the
 #     instance, unless the routing file Caddy will read names another slot
-#     than the saved state: then up stops, and -Force is the operator's word;
+#     than the saved state: then up stops, and -Force is the operator's word.
+#     A Caddy container that exists and does not run stops up before any
+#     change, whatever the files say and with -Force too: the instance is
+#     started first (task demo:start);
 #   - after a power loss (every container exited, the records in agreement)
-#     up starts what is recorded and replaces nothing;
+#     task demo:start and then up bring back what is recorded and replace
+#     nothing;
 #   - a deploy never takes an instance that has deployed before for a new one
 #     because its pod cannot be found;
 #   - a history whose last line was cut is still read, and the next entry is
@@ -98,12 +102,19 @@ try {
             Write-EdgeRouting 'green' 'blue'
             Set-Caddy $status
             $run = Assert-StopsUnchanged "Caddy $status" 'up'
-            if ($run.Thrown -notmatch 'green' -or $run.Thrown -notmatch 'blue' -or $run.Thrown -notmatch '-Force') { throw "Caddy $($status): the error does not name both slots and -Force: $($run.Thrown)" }
+            # Without a Caddy container -Force is the way on; a stopped one is started first, with -Force too.
+            if ($status -eq 'absent') {
+                if ($run.Thrown -notmatch 'green' -or $run.Thrown -notmatch 'blue' -or $run.Thrown -notmatch '-Force') { throw "Caddy $($status): the error does not name both slots and -Force: $($run.Thrown)" }
+                continue
+            }
+            if ($run.Thrown -notmatch 'demo:start') { throw "Caddy $($status): the error does not name task demo:start: $($run.Thrown)" }
+            $forced = Assert-StopsUnchanged "Caddy $status, -Force" 'up' -Forced
+            if ($forced.Thrown -notmatch 'demo:start') { throw "Caddy $($status), -Force: the error does not name task demo:start: $($forced.Thrown)" }
         }
     }
 
-    Test-Case 'R2ii the same up with -Force applies the saved state, and says what it overrides' {
-        foreach ($status in 'exited', 'absent') {
+    Test-Case 'R2ii the same up without a Caddy container and with -Force applies the saved state, and says what it overrides' {
+        foreach ($status in @('absent')) {
             New-RunningInstance
             Write-EdgeRouting 'green' 'blue'
             Set-Caddy $status
@@ -115,7 +126,7 @@ try {
         }
     }
 
-    Test-Case 'R2ii with Caddy stopped or absent, up goes on when the routing files agree with the state or do not exist' {
+    Test-Case 'R2ii without a Caddy container up goes on when the routing files agree with the state or do not exist, and a stopped one stops it' {
         $files = [ordered] @{
             'agree' = { }
             'agree on the live slot, preview elsewhere' = { Write-EdgeRouting 'blue' 'blue' }
@@ -123,7 +134,12 @@ try {
             'name no slot' = { [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), "`n") }
         }
         foreach ($case in $files.Keys) {
-            foreach ($status in 'exited', 'absent') {
+            New-RunningInstance
+            & $files[$case]
+            Set-Caddy 'exited'
+            $stopped = Assert-StopsUnchanged "routing files $case, Caddy exited" 'up'
+            if ($stopped.Thrown -notmatch 'demo:start') { throw "routing files $case, Caddy exited: the error does not name task demo:start: $($stopped.Thrown)" }
+            foreach ($status in @('absent')) {
                 New-RunningInstance
                 & $files[$case]
                 Set-Caddy $status
@@ -137,12 +153,15 @@ try {
 
     # --- (iii) After a power loss -------------------------------------------------------------------
 
-    Test-Case 'R2iii after a power loss up starts the recorded slot and the shared services, and replaces nothing' {
+    Test-Case 'R2iii after a power loss task demo:start and then up bring back the recorded slot and the shared services, and replace nothing' {
         foreach ($standby in $false, $true) {
             New-RunningInstance -WithoutStandby:(-not $standby)
             foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
             $ids = @($fx.containers.Values | Where-Object { $_.Name -notmatch '-green$' } | ForEach-Object { "$($_.Name)=$($_.Id)" } | Sort-Object) -join ','
             $volumes = @($fx.volumes) -join ','
+            # up alone stops before any change: it does not start what is at rest.
+            $null = Assert-StopsUnchanged "standby $standby, up before start" 'up'
+            Assert-Done (Invoke-DemoAction 'start') "standby $($standby): the start"
             $run = Invoke-DemoAction 'up'
             if ($run.Thrown) { throw "standby $($standby): up stopped: $($run.Thrown)" }
             $after = @($fx.containers.Values | Where-Object { $_.Name -notmatch '-green$' } | ForEach-Object { "$($_.Name)=$($_.Id)" } | Sort-Object) -join ','

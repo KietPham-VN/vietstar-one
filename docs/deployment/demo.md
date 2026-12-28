@@ -263,7 +263,7 @@ Revoke the token on GitHub when it is no longer needed.
 |---|---|
 | `demo:status` | Containers, health, memory and CPU |
 | `demo:logs -- [-Service server] [-Tail 200]` | Recent logs with the instance's generated secrets, URL passwords, bearer tokens, session cookies and password/secret/token assignments masked (best effort: review before sharing) |
-| `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected |
+| `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected. `demo:start` also starts the containers Terraform declared outside the service order (the verification mailbox, the tunnel connector). After a stop of every container (a power loss): `demo:start`, then `demo:up` if the configuration is to be applied again |
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
 | `demo:outputs` | Names and endpoints without credentials |
@@ -276,13 +276,20 @@ Revoke the token on GitHub when it is no longer needed.
 Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `recover-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
 
 `task demo:up` applies the saved slot state in full: it replaces the live slot in place and removes every other
-slot. Before it changes anything it asks the engine about Caddy, so that it never removes a slot that may be serving:
+slot. Without `-Image` the release is the one the live slot runs, as `slots.json` records it; where the settings
+name another one (a switch that was interrupted, a reconcile whose worker did not follow) it says so and records
+the live slot's release in the settings. With `-Image` naming another release than the live slot runs, it stops
+and changes nothing unless `-Force` is given: that replaces the live release in place without a backup and without
+validation before it takes traffic, which is for a release that changes a shared container
+([blue-green](blue-green.md)); every other release goes out with `task demo:deploy`. A live slot whose release
+stays keeps its standing. Before it changes anything it asks the engine about Caddy, so that it never removes a slot that may be serving:
 
 | The engine says | What `demo:up` does |
 |---|---|
 | there is no saved slot state and no slot container (first deployment, or an instance from before blue-green) | continues |
 | there is no saved slot state, but slot containers exist; or `slots.json` is empty or damaged | stops and changes nothing: the record of a blue-green instance was lost, and it is not an instance from before blue-green. Restore `slots.json` from a copy of the state directory (owner decision). `demo:deploy`, `demo:rollback` and `demo:cleanup` stop the same way and no longer suggest `-ConfirmSlotConversion` |
-| Caddy does not exist, or is `created`, `exited` or `stopped` | continues: nothing serves, and `demo:up` is what creates and starts it. If the routing file Caddy would read names another slot than the saved state (an interrupted switch, or files changed by hand), it stops and changes nothing: `task demo:start`, then repeat, so the state follows the routing; `task demo:up -- -Force` applies the saved state regardless (owner decision on the real DEMO) |
+| Caddy does not exist | continues: nothing serves, and `demo:up` is what creates it. If the routing file Caddy would read names another slot than the saved state (an interrupted switch, or files changed by hand), it stops and changes nothing; `task demo:up -- -Force` applies the saved state regardless (owner decision on the real DEMO) |
+| Caddy exists but does not run (`created`, `exited`, `stopped`) | stops and changes nothing, with `-Force` too: Terraform plans no change for a container that is at rest, so `demo:up` could not route through it. `task demo:start` first, then repeat; the routing is then read from Caddy |
 | Caddy runs and shows the slot the state names | continues |
 | Caddy runs and shows another slot | the state follows the routing and `demo:up` stops, as before a deploy ([blue-green](blue-green.md#after-an-interrupted-switch)). For a slot the state does not hold it changes nothing; `task demo:up -- -Force` applies the saved state over it (owner decision) |
 | Caddy runs but its routing cannot be read or names no slot; Caddy is restarting, paused or in another state; the engine does not answer | stops with "Which slot serves the live origin is unknown" and changes nothing: `task demo:status`, `task demo:logs -- -Service caddy`, repair the edge or the engine and repeat. Stopping the instance to get past it is the owner's decision |
@@ -294,7 +301,9 @@ before it stops, because creating the stack again takes no backup, checks no mig
 `task demo:up` is the action for that, and the owner's decision.
 
 `task demo:status` ends with what Caddy serves (`Routing`), read through its mount, and warns when the saved slot
-state names another live slot; `unknown` means that Caddy could not be asked.
+state names another live slot; `unknown` means that Caddy could not be asked. It also warns when the settings name
+another release than the live slot runs (the worker may still run that one), and says "nothing is deployed yet" for
+an instance that was only initialized.
 
 Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
 
