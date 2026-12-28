@@ -542,7 +542,21 @@ what the edge did with such a request):
 In scenarios 10 and 11 the recovery duration includes what the runtime's network needs to reach a restarted
 container. On rootless Podman that was 20 to 30 s: the container comes back with a new MAC address at the same IP
 address, and Caddy's connections to it time out until its neighbour entry is renewed. A container that is
-replaced is not affected: Podman gives it the next address, and Caddy looks its name up again.
+replaced is not affected: Podman gives it the next address, and Caddy looks its name up again for every connection
+it opens.
+
+Caddy keeps the connections it has open to an upstream under the upstream's name, and uses one again as long as
+nothing closed it. A container that stops closes its connections, so Caddy drops them. The stand-ins are Bun
+servers, whose listener completes a connection only with its first byte or after one second: a connection Caddy
+opened less than a second ago and has not used yet is unknown to a stand-in that is killed, nothing closes it, and
+the next request Caddy sends on it, to an address that no longer exists, gets no answer until the client gives up
+(a `timeout` after 12 s, status 499 in Caddy's log). Between scenarios the fixture therefore waits two seconds
+before it removes the stand-ins. Inside a scenario the same can still happen to a stand-in that is killed or removed
+within a second of such a connection; the product's servers complete every connection at once and are not
+affected. `VIETSTAR_TRAFFIC_TRACE=1` shows such a request: it keeps, for every scenario, a directory
+`traffic-trace-<clients>-<scenario>` (every request with its identifier, start, duration, class, the phase in which
+it started and the one in which it ended; what each stand-in received; the moments of the harness's own steps) and
+Caddy's log beside it.
 
 "State constructed" means the harness writes the slot state and routing an interruption would leave; it does not
 kill a process. Scenarios 15 to 19 assert what the procedure is meant to guarantee, so they fail on a version that

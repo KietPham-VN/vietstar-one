@@ -32,6 +32,7 @@ function Save-Trace([DateTime] $Since, [string] $Name) {
 }
 
 $nextAddress = 20
+$handshakeSeconds = 2
 $hooks = @{}
 $faults = @{}
 $history = [Collections.Generic.List[object]]::new()
@@ -246,9 +247,14 @@ function Remove-Fixture {
 
 # Between scenarios: no slot, no client, no fault, no history; the edge and the probe stay.
 function Reset-Fixture {
-    foreach ($name in @((Invoke-Engine @('ps', '--all', '--filter', "label=$label", '--format', '{{.Names}}')).Output)) {
-        if ($name -and $name -notin "$prefix-caddy", "$tag-probe") { Remove-Container $name }
-    }
+    $left = @((Invoke-Engine @('ps', '--all', '--filter', "label=$label", '--format', '{{.Names}}')).Output | Where-Object { $_ -and $_ -notin "$prefix-caddy", "$tag-probe" })
+    # Bun's listener completes a connection only when its first byte arrives, or after the kernel's 1 s handshake
+    # timer. Until then a connection that Caddy opened and has not used yet exists for Caddy alone: killing the
+    # stand-in sends it no FIN, Caddy keeps it in its pool under the stand-in's name, and the first request the next
+    # scenario sends on it goes to an address that is gone and gets no answer (the product's servers complete every
+    # connection at once, so their peers do learn of a stop). No client runs here, so no new one is opened meanwhile.
+    if ($left -match "^$([regex]::Escape($prefix))-(server|web)-") { Start-Sleep -Seconds $handshakeSeconds }
+    foreach ($name in $left) { Remove-Container $name }
     Get-ChildItem -LiteralPath $controlDir -File | Remove-Item -Force
     Remove-Item -LiteralPath $slotStateFile -Force -ErrorAction SilentlyContinue
     $script:hooks.Clear(); $script:faults.Clear(); $script:history.Clear(); $script:said.Clear()
