@@ -95,6 +95,24 @@ new stack and starting the original with its prior runtime, state and volumes. A
 fresh backup and a deliberate data reconciliation before reverting. Terraform state describes resources in a single
 engine's store and stays with that engine.
 
+## Published ports and client addresses
+
+The engines deliver a connection to a published loopback port from different peers, and a proxy behind the port
+may believe `X-Forwarded-For` from that peer alone.
+
+| Engine | Peer a container sees for its published loopback port | Source |
+| --- | --- | --- |
+| Rootless Podman, bridge network (`rootlessport`) | The container's own address on the network | Measured on Podman 6.2.1 (`task test:proxy:client-ip`); Podman documents that loopback and same-host connections see a rewritten source |
+| Docker Desktop, Docker Engine | The network's gateway | Measured on Docker Desktop for the DEMO (ADR 0006); `task test:proxy:client-ip` checks it on the Docker Engine of CI |
+| Rootless Podman with `rootless_port_forwarder="pasta"`, rootful Podman, rootless Docker | Not measured | Run the test before relying on either rule |
+
+A container on the network cannot reach the loopback port through the gateway or `host.containers.internal`
+(connection refused on Podman). The DEMO edge is the one proxy that depends on this; its trust rule, the argument
+for it and what still needs a real request through Tailscale are in the
+[DEMO runbook](../deployment/demo.md#proxy-trust-and-client-addresses). DEV's Caddy and the candidate's edge trust
+no published port: DEV forwards no client address, and the candidate's edge trusts its TLS front, a container with
+a fixed address.
+
 ## Troubleshooting
 
 | Symptom | Check |

@@ -73,8 +73,11 @@ Desktop kept for Windows and Docker Engine kept as a supported Linux alternative
   aliases, and the IDs the state already holds are evidence of the objects themselves. A replaced engine is
   accepted only with `-ConfirmEngineReplaced`.
 
-Reboot recovery of rootless DEMO containers, client addresses behind rootless port forwarding, the monitoring
+Reboot recovery of rootless DEMO containers, the monitoring
 stack and the auto-deploy hook are separate decisions; see the [DEMO runtime report](../audits/demo-container-runtime.md).
+Client addresses behind rootless port forwarding were decided afterwards: the DEMO edge trusts the peer the
+instance's engine delivers its loopback port's connections from
+([DEMO runbook](../deployment/demo.md#proxy-trust-and-client-addresses)).
 
 See [local runtime setup, switching and recovery](../infrastructure/container-runtime.md) and the
 [compatibility audit](../audits/cross-platform-compatibility.md).

@@ -150,11 +150,15 @@ A refusal deletes nothing and keeps the private state. `-ConfirmEngineReplaced` 
 into a removal of what the selected engine holds under the instance's labels, after the same preflight; use it
 only after inspecting those objects.
 
-**Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
-Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors
-share one address: per-client limits such as the lead-submission limit then throttle everyone together
-([finding D7](../audits/demo-container-runtime.md#findings)). Verification instances on Podman behave the same way,
-so several testers there share one limit too.
+Behind rootless Podman's port forwarding every request reaches Caddy from Caddy's own address, not from the network
+gateway as on Docker. The edge trusts the peer of the engine the instance records
+([Proxy trust and client addresses](#proxy-trust-and-client-addresses)). An instance that was applied on Podman
+before this was fixed ([finding D7](../audits/demo-container-runtime.md#findings)) still trusts the gateway: all its
+visitors share one address, and so one lead-submission limit, until the owner applies it again (`task demo:up`,
+which replaces the Caddy container). No forged address is believed in the meantime. Until then `task demo:deploy`
+on that instance is refused before its backup, because its plan would change the shared Caddy container, which a
+deploy never does. `task demo:up` applies the live slot only, so a standby slot is removed with it: the first
+deploy afterwards has no instant rollback target until it completes. An instance on Docker is not affected.
 
 ## Pull access to GHCR (owner, once)
 
@@ -354,7 +358,8 @@ task demo:rollback -- -Image <release>
 ```
 
 Rollback changes code only. While the previous release's slot is kept (60
-minutes by default), it switches back at once; later it redeploys that release
+minutes by default), it switches back at once (a slot kept after a failed deploy is not one:
+[standby eligibility](blue-green.md#standby-eligibility)); later it redeploys that release
 into the idle slot. It succeeds only if the older release knows every migration
 already applied, or every one it does not know is an expansion. A contraction,
 or a migration the live release cannot classify, refuses the rollback. In that
@@ -454,21 +459,57 @@ Limits:
 
 ## Proxy trust and client addresses
 
-The sign-in throttle counts attempts per client address and per account.
+The lead form's limit counts requests per client address, a session records the address it was opened from
+(`identity_sessions.client_ip`), and Keycloak records it with its events.
 The address must therefore come from a hop that can be trusted:
 
 1. A tailnet device connects to Tailscale Serve on this machine. Serve
    terminates TLS and replaces any `X-Forwarded-For` with the device's
-   tailnet address.
-2. Serve connects to the loopback port `127.0.0.1:<http_port>`. Docker's
-   port forwarder passes the connection on; inside the instance network it
-   comes from the network gateway.
-3. Caddy reads `X-Forwarded-For` only from the gateway and takes its last
-   untrusted entry. It sends the server exactly that one address and removes
-   `Forwarded`, `X-Real-IP` and every `Tailscale-*` header.
+   tailnet address. Serve is the hop that establishes the client address.
+2. Serve connects to the loopback port `127.0.0.1:<http_port>`. The engine's
+   port forwarder passes the connection on. Which peer Caddy then sees
+   depends on the engine (table below).
+3. Caddy reads `X-Forwarded-For` only from that one peer and takes its last
+   untrusted entry (`trusted_proxies static <peer>/32`,
+   `trusted_proxies_strict`). It replaces the header with exactly that one
+   address and removes `Forwarded`, `X-Real-IP` and every `Tailscale-*`
+   header. For every other peer the client is the peer, whatever it sent.
 4. The server reads `X-Forwarded-For` only when the direct peer is Caddy
-   (`VIETSTAR_TRUSTED_PROXIES` lists Caddy alone). Any other container on the
-   network, such as the worker, is itself the client.
+   (`VIETSTAR_TRUSTED_PROXIES` lists Caddy alone), and so does Keycloak
+   (`KC_PROXY_TRUSTED_ADDRESSES`). Any other container on the network, such
+   as the worker, is itself the client.
+
+| Engine | Peer Caddy sees for the loopback port | Trusted at the edge | Evidence |
+| --- | --- | --- | --- |
+| Docker Desktop, Docker Engine | The network gateway (`.1`): the port forwarder | The gateway | Real logins on Docker Desktop ([ADR 0006](../adr/0006-self-hosted-demo-deployment.md#edge-proxies-and-production-settings)); `task test:proxy:client-ip` in CI |
+| Rootless Podman (`rootlessport`, the default for bridge networks) | Caddy's own address (`.10`): a connection from this machine is rewritten to it | Caddy's own address | `task test:proxy:client-ip` on Podman 6.2.1 |
+
+Terraform derives the peer from the instance's recorded engine and its own
+addresses (`modules/caddy`, output `published_port_peer`); nothing names a
+host address or a private range. Why that one peer is enough:
+
+- The port is published on `127.0.0.1` only, so the forwarder passes on
+  connections of local processes alone: Serve, and anything else running on
+  this machine (see below).
+- On Docker no container holds the gateway's address. On Podman no other
+  container holds Caddy's address, and Caddy's network namespace has no other
+  process; the health check reaches Caddy on `127.0.0.1`, which is not
+  trusted. Other containers reach neither the gateway's nor the host's
+  loopback port (measured on Podman: connection refused).
+- A wrong guess fails safe: if an engine delivers the connections from
+  another address, Caddy trusts nobody, all clients share that address and
+  its limits, and no client can name itself.
+  `task test:proxy:client-ip` fails on such an engine in its first case.
+
+What breaks the argument, and must not be done without reviewing it:
+publishing the port on another address than loopback (rootlessport keeps a
+remote client's own address only when it can, and otherwise rewrites it to
+the trusted one); Podman's experimental `rootless_port_forwarder="pasta"`,
+which Podman documents as keeping the original source address; rootful Podman
+and rootless Docker, which were not measured. For such an engine, measure the
+peer (`task test:proxy:client-ip` reports it) and set `edge_forwarders` in
+the instance's `settings.tfvars.json` to that single address inside the
+instance's subnet; ranges and outside addresses are refused.
 
 Tailscale identity headers are never forwarded and never used to sign
 anyone in. DEMO renders `infra/config/caddy/Caddyfile.candidate.tftpl`
@@ -487,19 +528,32 @@ Who can claim which address:
   owner enabled it): reaches Caddy only through Tailscale. Serve overwrites
   the header; that was tested for tailnet devices, not yet through Funnel. A tailnet device cannot claim another address, and
   both the address and the account limits apply.
-- **Local process on this machine**, under any Windows account: it can call
+- **Local process on this machine**, under any local account: it can call
   the loopback port directly and claim any address, so it can avoid the
   per-address limits. The per-account limits do not depend on the address
   and still apply. Caddy cannot tell Serve's loopback connections from other
-  loopback connections, so the host is inside the trust boundary.
+  loopback connections, so the host is inside the trust boundary, on every
+  engine.
 - **Host or Docker administrator**: controls everything, including container
   environments, volumes, Terraform state and the server itself. Nothing here
   protects against them.
 
 The Cloudflare Tunnel stays disabled. A tunnel would reach Caddy
-from its own container, not from the gateway, so Caddy would ignore its
-`X-Forwarded-For`; enabling one needs this trust configuration reviewed
-first.
+from its own container, not through the loopback port, so Caddy would ignore
+its `X-Forwarded-For`; enabling one needs this trust configuration reviewed
+first ([Cloudflare Tunnel](cloudflare-tunnel.md#before-enabling-owner)).
+
+Still to verify on the real host (owner):
+
+- A request through Tailscale Serve from a second tailnet device, on the
+  engine the DEMO runs on: sign in, then compare the newest
+  `identity_sessions.client_ip` with that device's tailnet address
+  ([second-device checklist](tailscale.md#second-device-checklist)). On
+  Podman this has only been tested with a stand-in for Serve.
+- The same through Funnel while it is on: Tailscale documents no
+  `X-Forwarded-For` for Serve or Funnel, so which address a public visitor
+  arrives with is known only from such a request.
+- The Cloudflare path, when the tunnel is enabled.
 
 ## Moving catalog content from DEV
 
