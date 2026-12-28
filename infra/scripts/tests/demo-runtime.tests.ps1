@@ -1,7 +1,8 @@
 #Requires -Version 7.4
-# Tests the DEMO container runtime record, instance-scoped removal and the
-# effective hardening comparison (infra/scripts/demo/runtime.ps1,
-# demo/hardening.ps1; ADR 0017) without a container engine. Run: task test:scripts
+# Tests the DEMO container runtime record, crash-safe init, the ownership
+# check of the other engine and the effective hardening comparison
+# (infra/scripts/demo/runtime.ps1, demo/hardening.ps1; ADR 0017) without a
+# container engine. Removal: demo-removal.tests.ps1. Run: task test:scripts
 [CmdletBinding()]
 param()
 
@@ -24,10 +25,12 @@ function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
 }
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo runtime $([Guid]::NewGuid().ToString('N'))"
+$scriptsDir = Join-Path $PSScriptRoot '..'
 $Instance = 'verify'
 $prefix = 'vietstar-one-demo-verify'
 $privateDir = Join-Path $scratch 'verify'
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
+$secretsFile = Join-Path $privateDir 'secrets.tfvars.json'
 . (Join-Path $PSScriptRoot '../demo/runtime.ps1')
 . (Join-Path $PSScriptRoot '../demo/hardening.ps1')
 $savedPath = $env:PATH
@@ -74,53 +77,64 @@ try {
         Assert-Equal ($result.Errors -join '|') 'level=warning msg=oom_score_adj'
     }
 
-    $pod = @{ Id = 'a1b2c3d4e5f6a7b8c9d0'; Name = "$prefix-app"; NetworkMode = 'bridge'; Mounts = @() }
-    $garage = @{ Id = 'ffff0000aaaa'; Name = "/$prefix-garage"; NetworkMode = "container:$($pod.Id)"; Mounts = @(@{ Type = 'volume'; Name = "$prefix-garage-data" }) }
-    $server = @{ Id = 'eeee1111bbbb'; Name = "$prefix-server-blue"; NetworkMode = 'container:a1b2c3d4e5f6'; Mounts = @() }
-    $caddy = @{ Id = 'dddd2222cccc'; Name = "$prefix-caddy"; NetworkMode = 'bridge'; Mounts = @() }
-
-    Test-Case 'containers that join the pod are removed before it' {
-        $order = @(Get-InstanceRemovalOrder @($pod, $garage, $server, $caddy) @() @("$prefix-garage-data"))
-        Assert-Equal $order.Count 4
-        if ([array]::IndexOf($order, "$prefix-app") -lt [array]::IndexOf($order, "$prefix-garage") -or
-            [array]::IndexOf($order, "$prefix-app") -lt [array]::IndexOf($order, "$prefix-server-blue")) { throw "Pod removed too early: $($order -join ', ')" }
+    # init writes the runtime record, then the secrets, then the settings
+    # (Invoke-Init). Stopped after any of these writes, the instance keeps the
+    # engine it was given; only one written before the record existed is Docker.
+    Test-Case 'an init interrupted after any metadata write keeps its runtime' {
+        $runtime = [pscustomobject] @{ Name = 'podman'; Detail = 'test' }
+        $choice = { (Get-DemoRuntimeChoice (Read-DemoRuntimeRecord) (Test-DemoInitialized) 'auto' $false $true) -join ',' }
+        Assert-Equal (& $choice) 'podman,docker'
+        Save-DemoRuntime
+        Assert-Equal (& $choice) 'podman'
+        Set-Content -LiteralPath $secretsFile -Value '{}'
+        Assert-Equal (& $choice) 'podman'
+        Set-Content -LiteralPath $settingsFile -Value '{}'
+        Assert-Equal (& $choice) 'podman'
+        $runtime = [pscustomobject] @{ Name = 'docker'; Detail = 'test' }
+        Save-DemoRuntime
+        Assert-Equal (& $choice) 'podman'
+        Remove-Item -LiteralPath (Get-DemoRuntimeFile), $secretsFile, $settingsFile
     }
 
-    Test-Case 'a container of another instance joining this one refuses the removal' {
-        $foreign = @{ Id = '999988887777'; Name = 'vietstar-candidate-garage'; NetworkMode = "container:$($pod.Id)"; Mounts = @() }
-        Assert-Fails { Get-InstanceRemovalOrder @($pod, $caddy) @($foreign) @() } '*vietstar-candidate-garage, which is not part of it, joins*'
-        $byName = @{ Id = '999988887776'; Name = 'other'; NetworkMode = "container:$prefix-app"; Mounts = @() }
-        Assert-Fails { Get-InstanceRemovalOrder @($pod) @($byName) @() } '*other, which is not part of it*'
-        $shortId = @{ Id = '999988887775'; Name = 'short'; NetworkMode = 'container:a1b2c3d4e5f6'; Mounts = @() }
-        Assert-Fails { Get-InstanceRemovalOrder @($pod) @($shortId) @() } '*short, which is not part of it*'
+    Test-Case 'an instance with secrets or settings but no record is a legacy Docker one' {
+        foreach ($files in @($secretsFile), @($settingsFile), @($secretsFile, $settingsFile)) {
+            foreach ($path in $files) { Set-Content -LiteralPath $path -Value '{}' }
+            Assert-Equal (Get-DemoRuntimeChoice (Read-DemoRuntimeRecord) (Test-DemoInitialized) 'auto' $false $true) 'docker'
+            Remove-Item -LiteralPath $files
+        }
     }
 
-    Test-Case 'a name that only starts like an instance container does not refuse the removal' {
-        $lookalike = @{ Id = '999988887773'; Name = 'other'; NetworkMode = "container:$prefix-ap"; Mounts = @() }
-        Assert-Equal (@(Get-InstanceRemovalOrder @($pod) @($lookalike) @()).Count) 1
+    $demoAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../demo.ps1'), [ref] $null, [ref] $null)
+    $function = { param($Name) $demoAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $Name }, $true) }
+
+    Test-Case 'init writes the runtime record before anything that marks the instance initialized' {
+        $calls = @((& $function 'Invoke-Init').FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+        $record = [array]::IndexOf($calls, 'Save-DemoRuntime')
+        if ($record -lt 0) { throw 'Invoke-Init does not write the runtime record.' }
+        foreach ($later in 'Write-PrivateJson', 'Connect-StateBackend') {
+            $first = [array]::IndexOf($calls, $later)
+            if ($first -ge 0 -and $first -lt $record) { throw "Invoke-Init calls $later before Save-DemoRuntime." }
+        }
+        if (@($calls | Where-Object { $_ -ceq 'Save-DemoRuntime' }).Count -ne 1) { throw 'Invoke-Init writes the runtime record more than once.' }
     }
 
-    Test-Case 'a container of another instance using a volume refuses the removal' {
-        $foreign = @{ Id = '999988887774'; Name = 'vietstar-one-probe-garage'; NetworkMode = 'bridge'; Mounts = @(@{ Type = 'volume'; Name = "$prefix-garage-data" }) }
-        Assert-Fails { Get-InstanceRemovalOrder @($pod, $garage) @($foreign) @("$prefix-garage-data") } '*mounts volume vietstar-one-demo-verify-garage-data*'
-    }
-
-    Test-Case 'unrelated containers on the host do not block the removal' {
-        $unrelated = @{ Id = '123412341234'; Name = 'vietstar-candidate-app'; NetworkMode = 'bridge'; Mounts = @(@{ Type = 'volume'; Name = 'vietstar-candidate-garage-data' }) }
-        $joinsUnrelated = @{ Id = '432143214321'; Name = 'vietstar-candidate-server'; NetworkMode = 'container:123412341234'; Mounts = @() }
-        Assert-Equal (@(Get-InstanceRemovalOrder @($pod, $garage) @($unrelated, $joinsUnrelated) @("$prefix-garage-data")).Count) 2
-    }
-
-    Test-Case 'a dependency cycle is refused' {
-        $a = @{ Id = 'aaaaaaaaaaaa1'; Name = 'a'; NetworkMode = 'container:b'; Mounts = @() }
-        $b = @{ Id = 'bbbbbbbbbbbb1'; Name = 'b'; NetworkMode = 'container:a'; Mounts = @() }
-        Assert-Fails { Get-InstanceRemovalOrder @($a, $b) @() @() } '*cycle*'
-    }
-
-    Test-Case 'labels other than the verification instance refuse the removal' {
-        Assert-InstanceLabels @{ Name = 'x'; Labels = @{ 'io.vietstar-one.instance' = $prefix; 'io.vietstar-one.purpose' = 'verify' } }
-        Assert-Fails { Assert-InstanceLabels @{ Name = 'vietstar-one-demo-app'; Labels = @{ 'io.vietstar-one.instance' = 'vietstar-one-demo'; 'io.vietstar-one.purpose' = 'demo' } } } '*Refusing to remove vietstar-one-demo-app*'
-        Assert-Fails { Assert-InstanceLabels @{ Name = 'bare'; Labels = $null } } '*Refusing to remove bare*'
+    # demo.ps1's own Write-PrivateJson, not the stand-in above.
+    & {
+        . ([scriptblock]::Create((& $function 'Write-PrivateJson').Extent.Text))
+        $target = Join-Path $privateDir 'atomic.json'
+        Test-Case 'a private JSON file is owner-only and replaced whole' {
+            Write-PrivateJson $target @{ runtime = 'podman' }
+            Write-PrivateJson $target @{ runtime = 'docker' }
+            Assert-Equal ((Get-Content -LiteralPath $target -Raw | ConvertFrom-Json).runtime) 'docker'
+            if (-not (Test-PrivateFile $target)) { throw "$target is not owner-only." }
+        }
+        Test-Case 'an interrupted JSON write keeps the previous content and leaves no temporary file' {
+            function Move-Item { throw 'interrupted' }
+            Assert-Fails { Write-PrivateJson $target @{ runtime = 'podman' } } 'interrupted'
+            Assert-Equal ((Get-Content -LiteralPath $target -Raw | ConvertFrom-Json).runtime) 'docker'
+            Assert-Equal @(Get-ChildItem -LiteralPath $privateDir -Filter 'atomic.json.*.tmp').Count 0
+        }
+        Remove-Item -LiteralPath $target
     }
 
     $declared = @{
@@ -130,6 +144,8 @@ try {
     $docker = @{ Name = "/$prefix-server-blue"; Privileged = $false; CapAdd = $null; CapDrop = @('ALL'); ReadonlyRootfs = $true; User = '1654:1654'
         Memory = 268435456; SecurityOpt = @('no-new-privileges:true'); PortBindings = @{}; LogType = 'local' }
 
+    $messages = { param($Findings, $Severity) @($Findings | Where-Object { -not $Severity -or $_.Severity -eq $Severity } | ForEach-Object Message) -join '; ' }
+
     Test-Case 'matching Docker hardening has no finding' {
         Assert-Equal (@(Get-HardeningFindings $declared $docker 'docker').Count) 0
     }
@@ -138,9 +154,13 @@ try {
         $weak = $docker.Clone()
         $weak.CapDrop = @('NET_RAW'); $weak.ReadonlyRootfs = $false; $weak.User = 'root'; $weak.Memory = 0; $weak.SecurityOpt = @(); $weak.Privileged = $true
         $weak.CapAdd = @('SYS_ADMIN'); $weak.LogType = 'json-file'
-        $findings = @(Get-HardeningFindings $declared $weak 'docker') -join '; '
-        foreach ($expected in 'runs privileged', 'adds capabilities SYS_ADMIN', 'does not drop ALL', 'writable root', "runs as 'root'", 'memory limit 0', 'lacks no-new-privileges', 'logs with json-file') {
-            if (-not $findings.Contains($expected)) { throw "Missing '$expected' in: $findings" }
+        $findings = @(Get-HardeningFindings $declared $weak 'docker')
+        $critical, $operational = (& $messages $findings critical), (& $messages $findings operational)
+        foreach ($expected in 'runs privileged', 'adds capabilities SYS_ADMIN', 'does not drop ALL', 'writable root', "runs as 'root'", 'lacks no-new-privileges') {
+            if (-not $critical.Contains($expected)) { throw "Missing critical '$expected' in: $critical" }
+        }
+        foreach ($expected in 'memory limit 0', 'logs with json-file') {
+            if (-not $operational.Contains($expected)) { throw "Missing operational '$expected' in: $operational" }
         }
     }
 
@@ -149,7 +169,7 @@ try {
         $podman = $docker.Clone(); $podman.CapDrop = @('CAP_CHOWN', 'CAP_KILL'); $podman.SecurityOpt = @('no-new-privileges'); $podman.LogType = 'journald'; $podman.BoundingCaps = @()
         Assert-Equal (@(Get-HardeningFindings $podDeclared $podman 'podman').Count) 0
         $podman.BoundingCaps = @('CAP_NET_BIND_SERVICE')
-        Assert-Equal (@(Get-HardeningFindings $podDeclared $podman 'podman') -join '') "$prefix-server-blue keeps capabilities CAP_NET_BIND_SERVICE"
+        Assert-Equal (& $messages @(Get-HardeningFindings $podDeclared $podman 'podman') critical) "$prefix-server-blue keeps capabilities CAP_NET_BIND_SERVICE"
     }
 
     Test-Case 'only the declared loopback address may publish ports' {
@@ -157,7 +177,7 @@ try {
         $bound = @{ Name = "$prefix-caddy"; Privileged = $false; CapAdd = @(); CapDrop = @(); PortBindings = @{ '8080/tcp' = @(@{ HostIp = '127.0.0.1'; HostPort = '18090' }) } }
         Assert-Equal (@(Get-HardeningFindings $edge $bound 'podman').Count) 0
         $bound.PortBindings['8081/tcp'] = @(@{ HostIp = ''; HostPort = '18091' })
-        Assert-Equal (@(Get-HardeningFindings $edge $bound 'podman') -join '') "$prefix-caddy publishes 8081/tcp on ''"
+        Assert-Equal (& $messages @(Get-HardeningFindings $edge $bound 'podman') critical) "$prefix-caddy publishes 8081/tcp on ''"
     }
 
     Test-Case 'declared containers are found in nested modules' {
@@ -168,13 +188,40 @@ try {
         Assert-Equal ((Get-DeclaredContainers $state).Keys | Sort-Object) 'pod server'
     }
 
+    & {
+        $runtime = [pscustomobject] @{ Name = 'docker' }
+        $declaredState = @{ values = @{ root_module = @{ resources = @(
+                        @{ type = 'docker_container'; mode = 'managed'; values = $declared + @{ start = $true } }
+                        @{ type = 'docker_container'; mode = 'managed'; values = @{ name = "$prefix-worker"; start = $true } }
+                        @{ type = 'docker_container'; mode = 'managed'; values = @{ name = "$prefix-mailpit"; start = $true } }
+                        @{ type = 'docker_container'; mode = 'managed'; values = @{ name = "$prefix-parked"; start = $false } }) } } }
+        function Invoke-Terraform { $declaredState | ConvertTo-Json -Depth 10 }
+        function Invoke-Docker {
+            if ($args[1] -eq 'ls') { return "$prefix-server-blue", "$prefix-worker", "$prefix-parked" }
+            foreach ($name in @($args | Select-Object -Skip 4)) {
+                $status = if ($name -eq "$prefix-worker") { 'exited' } elseif ($name -eq "$prefix-parked") { 'exited' } else { 'running' }
+                $effective = $docker.Clone(); $effective.Name = "/$name"; $effective.Status = $status
+                $effective | ConvertTo-Json -Compress
+            }
+        }
+        Test-Case 'a declared container that is missing or stopped is a state finding, one declared stopped is not' {
+            $findings = @(Get-RuntimeHardeningFindings)
+            Assert-Equal (& $messages $findings state) "$prefix-mailpit is declared but does not exist; $prefix-worker is exited, not running"
+            Assert-Equal (& $messages $findings critical) ''
+        }
+    }
+
     if ($IsLinux) {
         $bin = Join-Path $scratch 'bin'
-        $null = New-Item -ItemType Directory -Path $bin
+        $null = New-Item -ItemType Directory -Path $bin, (Join-Path $scratch 'empty')
         $fake = Join-Path $bin 'podman'
         $script = @'
 #!/bin/sh
-case "$*" in
+case "$FAKE_PODMAN:$*" in
+  unavailable:*info*) echo 'Error: cannot set up namespace using "/usr/bin/newuidmap"' >&2; exit 125 ;;
+  denied:*info*) echo 'Error: open /run/user/1000/libpod/tmp/alive.lck: permission denied' >&2; exit 125 ;;
+  listfails:*" ls "*) echo 'Error: database is locked' >&2; exit 125 ;;
+  empty:*" ls "*) exit 0 ;;
   *"label=io.vietstar-one.instance=vietstar-one-demo-verify"*) [ "$2" = container ] && echo 0123abcd ;;
 esac
 exit 0
@@ -183,13 +230,51 @@ exit 0
         [IO.File]::SetUnixFileMode($fake, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
         $env:PATH = "$bin$([IO.Path]::PathSeparator)$savedPath"
         Test-Case 'objects of the instance in the other engine are found' {
-            Assert-Equal ((Find-ForeignRuntimeObjects 'docker') -join ',') 'container 0123abcd'
+            $found = Find-ForeignRuntimeObjects 'docker'
+            Assert-Equal "$($found.State) $($found.Objects -join ',')" 'present container 0123abcd'
+        }
+        Test-Case 'each outcome of the ownership check is told apart' {
+            $cases = [ordered] @{ empty = 'absent*holds no object*'; unavailable = 'unknown*installed but its engine is not available*newuidmap*'
+                denied = 'unknown*endpoint is not accessible*permission denied*'; listfails = 'unknown*could not list its containers*database is locked*' }
+            try {
+                foreach ($mode in $cases.Keys) {
+                    $env:FAKE_PODMAN = $mode
+                    $found = Find-ForeignRuntimeObjects 'docker'
+                    if ("$($found.State) $($found.Reason)" -notlike $cases[$mode]) { throw "$($mode): got '$($found.State) $($found.Reason)'" }
+                }
+            } finally { $env:FAKE_PODMAN = $null }
+            $saved = $env:PATH
+            try {
+                $env:PATH = Join-Path $scratch 'empty'
+                $found = Find-ForeignRuntimeObjects 'docker'
+                Assert-Equal "$($found.State) $($found.Reason)" 'absent podman is not installed'
+            } finally { $env:PATH = $saved }
+        }
+        Test-Case 'a failed ownership check refuses a destructive action on a legacy instance and only warns otherwise' {
+            $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'; $env:FAKE_PODMAN = 'unavailable'
+            $saved = $env:DOCKER_HOST, $env:DOCKER_CONTEXT
+            Set-Content -LiteralPath $secretsFile -Value '{}'
+            function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = 'unix:///fake.sock' } }
+            try {
+                $env:DOCKER_HOST = $null; $env:DOCKER_CONTEXT = $null
+                Assert-Fails { Select-ContainerRuntime -Destructive } '*could not be confirmed that podman holds none*Refusing a destructive action*VIETSTAR_CONTAINER_RUNTIME=docker*'
+                $env:DOCKER_HOST = $null
+                $warned = @(Select-ContainerRuntime 3>&1)
+                Assert-Equal $runtime.Name 'docker'
+                if ("$warned" -notlike '*Continuing with docker*') { throw "No warning: $warned" }
+                $env:DOCKER_HOST = $null; $env:VIETSTAR_CONTAINER_RUNTIME = 'docker'
+                Select-ContainerRuntime -Destructive
+                Assert-Equal $runtime.Name 'docker'
+            } finally {
+                $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:FAKE_PODMAN = $null; $env:DOCKER_HOST, $env:DOCKER_CONTEXT = $saved
+                Remove-Item -LiteralPath $secretsFile
+            }
         }
         Test-Case 'a new Linux instance falls back to Docker when Podman is unavailable' {
             $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'
             function Get-PodmanRuntime { throw 'The rootless Podman socket is missing.' }
             function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = 'unix:///fake.sock' } }
-            function Find-ForeignRuntimeObjects { @() }
+            function Find-ForeignRuntimeObjects { [pscustomobject] @{ Runtime = 'docker'; State = 'absent'; Reason = 'test'; Objects = @() } }
             # A configured Docker host or context pins Docker, so neither may be set here.
             $saved = $env:DOCKER_HOST, $env:DOCKER_CONTEXT
             try {

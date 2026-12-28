@@ -52,11 +52,17 @@ Desktop kept for Windows and Docker Engine kept as a supported Linux alternative
   through pasta, which listens only on the requested loopback address (observed on Podman 6.2.1), so the Podman
   path checks its own version and rootless mode instead of a Docker version.
 - **Hardening.** Where the provider cannot read a control back from Podman, the configuration declares the form
-  Podman reports, and the DEMO smoke test checks the effective controls of every running container against the
-  Terraform state. Logs go to the user journal on Podman, whose retention is the host's journald policy instead
+  Podman reports, and the DEMO smoke test checks the effective controls of every declared container against the
+  Terraform state on both engines: security controls and running state fail it, resource and logging settings
+  are reported. Logs go to the user journal on Podman, whose retention is the host's journald policy instead
   of Docker's per-container rotation.
-- **Removal.** Removing a verification instance removes containers in dependency order and refuses when a container
-  outside the instance joins one of its network namespaces or mounts one of its volumes.
+- **Removal.** Removing a verification instance checks the whole engine first, then removes containers by ID in
+  dependency order, then volumes, the network, the Terraform workspace and the private state last. Before anything is
+  deleted it refuses when a container outside the instance joins one of its network namespaces, mounts one of its
+  volumes or is attached to its network, or when an object is named like the instance without its labels.
+- **Interrupted init.** init writes the runtime record before the secrets and settings, so an instance without a
+  record but with either of them can only predate the record (Docker). An unrecorded instance whose other engine
+  cannot be asked is refused for removal and restore, and only warned about otherwise.
 
 Reboot recovery of rootless DEMO containers, client addresses behind rootless port forwarding, the monitoring
 stack and the auto-deploy hook are separate decisions; see the [DEMO runtime report](../audits/demo-container-runtime.md).

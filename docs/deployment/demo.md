@@ -66,10 +66,22 @@ destination instance's own Garage key, which a new instance does not share, and 
 source credentials over has been tested.
 
 On Podman, Terraform receives the provider attributes that Podman's compatibility API reads back (bind mounts as
-`volumes`, journald logs, the expanded capability set); the smoke test then compares every running container with
-its Terraform state: no privilege, no added capability, an empty bounding set where Docker drops `ALL`, read-only
-root filesystems, users, memory limits, `no-new-privileges` and loopback-only ports. On Docker the same comparison
-only warns. Reboot recovery of a Podman instance and the monitoring stack on Podman are not set up yet.
+`volumes`, journald logs, the expanded capability set). On both engines the smoke test then compares every container
+the Terraform state declares with the engine's view of it (`demo/hardening.ps1`):
+
+- **Declared containers are running** fails when one is missing or not running; this covers the worker, Garage,
+  the standby slot and a test mailbox, which the HTTP checks do not reach.
+- **Effective container hardening** fails on a privileged container, an added capability, a missing capability
+  restriction (Podman: a non-empty bounding set; Docker: `CapDrop` without `ALL`), a missing
+  `no-new-privileges`, a writable root filesystem, another user or a port on an undeclared address.
+- A different memory limit or log driver is reported as a warning only.
+
+An instance that init has not finished keeps the engine it was given: `runtime.json` is written before the
+secrets and settings. `remove-instance` inspects the whole engine first and deletes nothing when an object is
+named like the instance without its labels, carries its label with another purpose, or when a container outside it
+joins one of its namespaces, mounts one of its volumes or is attached to its network. It keeps the private state
+until the Terraform workspace is gone, so a failed removal can be repeated. Reboot recovery of a Podman instance and
+the monitoring stack on Podman are not set up yet.
 
 **Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
 Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors

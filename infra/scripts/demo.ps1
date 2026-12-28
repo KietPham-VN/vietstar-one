@@ -126,12 +126,11 @@ function Invoke-Terraform {
     finally { Remove-Item Env:TF_WORKSPACE -ErrorAction SilentlyContinue }
 }
 
+# Private from its first byte, then renamed over the file: a reader sees the old or the new content, never a part.
 function Write-PrivateJson([string] $File, $Value) {
-    $json = $Value | ConvertTo-Json -Depth 10
     $temp = "$File.$([Guid]::NewGuid().ToString('N')).tmp"
-    [IO.File]::WriteAllText($temp, $json + "`n")
-    Protect-PrivateFile $temp
-    Move-Item -LiteralPath $temp -Destination $File -Force
+    New-PrivateFile $temp (($Value | ConvertTo-Json -Depth 10) + "`n")
+    try { Move-Item -LiteralPath $temp -Destination $File -Force } catch { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue; throw }
 }
 
 function Read-Json([string] $File) {
@@ -391,6 +390,9 @@ function Invoke-Init {
     Assert-PrivateDirectory $stateBase
     New-PrivateDirectory $privateDir -AllowExisting
     Assert-PrivateDirectory $privateDir
+    # Before the secrets and settings that mark the instance initialized: an
+    # interrupted init must keep its runtime, never fall back to Docker.
+    Save-DemoRuntime
 
     Connect-StateBackend -Force
     $workspaces = @(Invoke-Checked terraform @("-chdir=$demoDir", 'workspace', 'list') | ForEach-Object { $_.Trim(' ', '*') })
@@ -447,7 +449,6 @@ function Invoke-Init {
         $settings.Remove('smtp')
     }
     Write-PrivateJson $settingsFile $settings
-    Save-DemoRuntime
     Write-Host "Instance '$Instance' ($prefix): $($settings.public_url) -> http://127.0.0.1:$($settings.http_port), subnet $($settings.subnet)."
     Write-Host "Private state directory: $privateDir"
     if (-not $settings['images']) { Write-Host 'Next: task demo:deploy -- -Image <repo>:sha-<commit>' }
@@ -682,7 +683,7 @@ if ($Action -in $exclusive) {
     }
 }
 
-if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime }
+if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime -Destructive:($Action -in 'remove-instance', 'restore') }
 if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
     (Test-Path -LiteralPath $privateDir)) {
     Connect-StateBackend

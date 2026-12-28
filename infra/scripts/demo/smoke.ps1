@@ -114,7 +114,8 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault) {
     # Every container but the edge, each slot's under its own name (server and web alias the live slot's).
     $internal = @($names.Keys | Where-Object { $_ -notin 'caddy', 'server', 'web' })
     foreach ($service in $internal) {
-        $ports = Invoke-Docker ps --filter "name=^$($names[$service])$" --format '{{.Ports}}'
+        # Empty for a container that is not running; that one fails 'Declared containers are running'.
+        $ports = "$(Invoke-Docker ps --filter "name=^$($names[$service])$" --format '{{.Ports}}')"
         Check "$service not published on the host" ($ports -notmatch '->') $ports
     }
     $serverEnv = Invoke-Docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $names["server-$Slot"]
@@ -134,11 +135,14 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault) {
         $fileOk = -not $setting -or ($exposed -match "^$setting=/run/secrets/")
         Check "No credential in the $service environment or command" (-not $leaked.Count -and $fileOk) "$($leaked.Count) leaked"
     }
-    # The provider cannot read every control back from Podman (ADR 0017), so the
-    # running containers are checked there; on Docker a difference is reported.
-    try { $hardening = @(Get-RuntimeHardeningFindings) } catch { $hardening = @("check failed: $($_.Exception.Message)") }
-    if ($runtime.Name -eq 'podman') { Check 'Effective container hardening matches the configuration' (-not $hardening.Count) ($hardening -join '; ') }
-    elseif ($hardening.Count) { Write-Warning "Effective container hardening differs from the configuration: $($hardening -join '; ')" }
+    # Every declared container as it runs, on both engines (demo/hardening.ps1):
+    # critical and state findings fail, operational ones are reported. A check
+    # that cannot run fails too, rather than passing unseen.
+    try { $findings = @(Get-RuntimeHardeningFindings) } catch { $findings = @(New-Finding critical "check failed: $($_.Exception.Message)") }
+    $state, $critical, $operational = foreach ($severity in 'state', 'critical', 'operational') { , @($findings | Where-Object Severity -eq $severity | ForEach-Object Message) }
+    Check 'Declared containers are running' (-not $state.Count) ($state -join '; ')
+    Check 'Effective container hardening matches the configuration' (-not $critical.Count) ($critical -join '; ')
+    if ($operational.Count) { Write-Warning "Container settings differ from the configuration: $($operational -join '; ')" }
     if ($failures.Count) { throw "Smoke test failed: $($failures -join ', ')." }
     Write-Host "Smoke test passed (slot $Slot, from this machine through $origin)."
 }

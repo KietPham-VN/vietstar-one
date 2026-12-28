@@ -27,14 +27,31 @@ API asks for `OomScoreAdj=0`; an unprivileged process cannot lower its OOM score
 every container start and `exec`. The containers are as likely to be chosen by the OOM killer as the user's other
 services. Raising the priority needs root, so the warning stays visible and parsed output no longer includes it.
 
+## Review findings R01–R06 (2026-12-28)
+
+Each was checked against the code before it was changed; each was confirmed.
+
+| ID | Finding | Root cause | Fix | Evidence |
+| --- | --- | --- | --- | --- |
+| R01 | Removal began before every object was inspected | Containers and volumes were deleted, then networks were listed and checked; an outside container attached to the network made the network removal fail after the rest was gone, and objects named like the instance but unlabelled or labelled for another purpose were skipped silently | `demo/removal.ps1`: one preflight over every container (stopped ones too), volume and network of the engine, then deletion by ID, each object re-checked by its labels just before | `demo-removal.tests.ps1`; on Podman, an outside container on the network, a stopped one mounting a volume, one joining the pod and an unlabelled `vietstar-one-demo-r2a-stray` volume each refused with all 11 containers, 4 volumes, the network, the workspace and the private state intact |
+| R02 | The private state went first; the workspace deletion ignored its exit code | `Remove-Item` of the private directory ran before `terraform workspace delete -force`, whose stderr was discarded and exit code unchecked | Workspace identity checked in the preflight (its state declares only the instance's containers); deletion without `-force` when its state is empty; every Terraform exit code checked with its output in the error; the private directory last | Unit tests of a failed deletion, its retry, a retry after the workspace is gone and the default workspace; on Podman a second `remove-instance` after a complete one succeeds and deletes nothing |
+| R03 | An interrupted Podman init could become a Docker instance | init wrote `runtime.json` after `settings.tfvars.json`, and an instance with settings but no record counts as a Docker one | The record is written first; secrets or settings without a record mean a legacy Docker instance; `Write-PrivateJson` creates the temporary file private and removes it when the rename fails | Unit tests for each interruption point and a parse-tree check of `Invoke-Init`'s order; on Podman an init killed right after `runtime.json` appeared, then with the settings moved away: `VIETSTAR_CONTAINER_RUNTIME=docker` refused with "runs on podman", and a repeated init completed on Podman |
+| R04 | A failed ownership query counted as "no foreign objects" | `Find-ForeignRuntimeObjects` warned and returned nothing | It reports absent (not installed, unsupported, or the engine answered with nothing), present, or unknown (engine unavailable, endpoint not accessible, listing failed) with the reason; unknown refuses `remove-instance` and `restore` of an unrecorded instance until `VIETSTAR_CONTAINER_RUNTIME` names its engine, and warns otherwise | Unit tests with a stand-in `podman` for each outcome; recorded instances are not affected |
+| R05 | Docker only warned about hardening differences | Docker could not be tested here when the check was added | Findings carry a severity: security controls and running state fail on both engines; memory limits and log drivers are warnings; the only runtime-specific rule is the capability check (bounding set on Podman, `CapDrop` on Docker) | CI's Docker blue-green rehearsal ran three smoke tests before this change with no difference reported, so enforcing adds no false failure there |
+| R06 | Inspect output did not prove a container ran | Only presence was checked, and a missing name made the whole inspect fail; the HTTP checks do not reach the worker, Garage, the standby slot or a test mailbox | Containers are listed first; a missing one is "declared but does not exist", one not running is reported with its status; `start = false` is respected | On Podman, a stopped worker failed "Declared containers are running (… worker is exited, not running)"; it passed again once started. The same run showed that the "not published" check crashed on a stopped container; fixed |
+
+The repeated rehearsal also found that the new smoke summary failed under strict mode when a severity had no
+finding; it was fixed before the run above.
+
 ## Measurements
 
 | Operation | Result |
 | --- | --- |
 | `demo:image-build` (three images, warm layer cache) | 125.6–132.4 s |
 | First `demo:deploy` (provision, 10 migrations, full apply, smoke) | 40.3 s |
-| Blue-green `demo:deploy` (backup, apply, preview smoke, switch, 30 s watch, smoke) | 63–67 s |
+| Blue-green `demo:deploy` (backup, apply, preview smoke, switch, 30 s watch, smoke) | 63–67 s (63.6 s after R01–R06) |
 | `demo:rollback` to the standby slot | 8.9–9.1 s |
+| `demo:smoke` with the running-state and hardening checks (whole task) | 2.7–2.9 s |
 | Backup / restore verification | 2.1–2.3 s / 5.5–5.6 s |
 | Requests during a deploy, one sequential client (`/` and `/api/readyz`) | 9,354 sent, 0 failed |
 | Requests during a rollback, same client | 1,518 sent, 0 failed |
@@ -65,7 +82,8 @@ mounted credentials, as anyone with access to Docker can on Docker.
 ## Not verified
 
 - Windows Docker Desktop and Linux Docker Engine: no such host here. The Docker paths are unchanged apart from the
-  shared resolver and the CLI variable; the new hardening comparison only warns on Docker.
+  shared resolver and the CLI variable. CI's Docker rehearsal runs the hardening and running-state checks, now
+  enforced there too, on every deploy and rollback.
 - Reboot recovery: rootless containers need lingering and a scoped start unit; neither is set up.
 - GHCR pulls through Podman, Doppler for the real instance, Tailscale Serve on the Linux host, the monitoring stack.
 - The optional Cloudflare Tunnel connector: it gets the same runtime inputs as the other hardened containers, but

@@ -8,7 +8,7 @@
 # reads back.
 
 $hardeningFormats = @{
-    docker = '{"Name":{{json .Name}},"Privileged":{{json .HostConfig.Privileged}},"CapAdd":{{json .HostConfig.CapAdd}},"CapDrop":{{json .HostConfig.CapDrop}},"ReadonlyRootfs":{{json .HostConfig.ReadonlyRootfs}},"User":{{json .Config.User}},"Memory":{{json .HostConfig.Memory}},"SecurityOpt":{{json .HostConfig.SecurityOpt}},"PortBindings":{{json .HostConfig.PortBindings}},"LogType":{{json .HostConfig.LogConfig.Type}}}'
+    docker = '{"Name":{{json .Name}},"Privileged":{{json .HostConfig.Privileged}},"CapAdd":{{json .HostConfig.CapAdd}},"CapDrop":{{json .HostConfig.CapDrop}},"ReadonlyRootfs":{{json .HostConfig.ReadonlyRootfs}},"User":{{json .Config.User}},"Memory":{{json .HostConfig.Memory}},"SecurityOpt":{{json .HostConfig.SecurityOpt}},"PortBindings":{{json .HostConfig.PortBindings}},"LogType":{{json .HostConfig.LogConfig.Type}},"Status":{{json .State.Status}}}'
 }
 $hardeningFormats.podman = $hardeningFormats.docker.Replace('}}}', '}},"BoundingCaps":{{json .BoundingCaps}}}')
 
@@ -27,51 +27,79 @@ function Get-DeclaredContainers($State) {
     $declared
 }
 
-# What differs between a container's declared and effective controls.
+# What differs between a container's declared and effective controls, each
+# with a severity:
+#   critical     a security control is missing; enforced on both engines, whose
+#                inspect output reports these fields reliably (privilege, added
+#                capabilities, the capability restriction, no-new-privileges,
+#                published addresses, read-only root, user).
+#   state        a container that must run does not; enforced on both.
+#   operational  a resource limit or logging setting differs; reported only.
+# The one runtime-specific rule: Podman's restriction is judged by the
+# effective bounding set (it reports CapDrop expanded), Docker's by CapDrop
+# holding ALL (its inspect output has no bounding set).
+function New-Finding([string] $Severity, [string] $Message) { [pscustomobject] @{ Severity = $Severity; Message = $Message } }
+
 function Get-HardeningFindings($Declared, $Effective, [string] $Runtime) {
     $name = $Declared['name']
-    $findings = [Collections.Generic.List[string]]::new()
-    if ($Effective['Privileged']) { $findings.Add("$name runs privileged") }
-    if (@($Effective['CapAdd'] | Where-Object { $_ }).Count) { $findings.Add("$name adds capabilities $($Effective['CapAdd'] -join ',')") }
+    $findings = [Collections.Generic.List[object]]::new()
+    $critical = { param($Message) $findings.Add((New-Finding critical $Message)) }
+    if ($Effective['Privileged']) { & $critical "$name runs privileged" }
+    if (@($Effective['CapAdd'] | Where-Object { $_ }).Count) { & $critical "$name adds capabilities $($Effective['CapAdd'] -join ',')" }
     $drop = @($Declared['capabilities'] | Where-Object { $_ } | ForEach-Object { $_['drop'] } | Where-Object { $_ })
     if ($drop.Count) {
         if ($Runtime -eq 'podman') {
             $bounding = @($Effective['BoundingCaps'] | Where-Object { $_ })
-            if ($bounding.Count) { $findings.Add("$name keeps capabilities $($bounding -join ',')") }
-        } elseif ('ALL' -cnotin @($Effective['CapDrop'])) { $findings.Add("$name does not drop ALL capabilities") }
+            if ($bounding.Count) { & $critical "$name keeps capabilities $($bounding -join ',')" }
+        } elseif ('ALL' -cnotin @($Effective['CapDrop'])) { & $critical "$name does not drop ALL capabilities" }
     }
-    if ($Declared['read_only'] -and -not $Effective['ReadonlyRootfs']) { $findings.Add("$name has a writable root filesystem") }
-    if ($Declared['user'] -and "$($Effective['User'])" -cne $Declared['user']) { $findings.Add("$name runs as '$($Effective['User'])', not '$($Declared['user'])'") }
-    if ($Declared['memory'] -and [long] $Effective['Memory'] -ne [long] $Declared['memory'] * 1MB) { $findings.Add("$name has memory limit $($Effective['Memory']), not $($Declared['memory']) MiB") }
+    if ($Declared['read_only'] -and -not $Effective['ReadonlyRootfs']) { & $critical "$name has a writable root filesystem" }
+    if ($Declared['user'] -and "$($Effective['User'])" -cne $Declared['user']) { & $critical "$name runs as '$($Effective['User'])', not '$($Declared['user'])'" }
     if (@($Declared['security_opts'] | Where-Object { $_ -like 'no-new-privileges*' }).Count -and
         -not @($Effective['SecurityOpt'] | Where-Object { $_ -like 'no-new-privileges*' -and $_ -notlike '*=false' -and $_ -notlike '*:false' }).Count) {
-        $findings.Add("$name lacks no-new-privileges")
+        & $critical "$name lacks no-new-privileges"
     }
     $declaredIps = @($Declared['ports'] | Where-Object { $_ } | ForEach-Object { $_['ip'] })
     if ($Effective['PortBindings']) {
         foreach ($binding in $Effective['PortBindings'].GetEnumerator()) {
             foreach ($hostPort in @($binding.Value)) {
-                if ($hostPort -and "$($hostPort['HostIp'])" -cnotin $declaredIps) { $findings.Add("$name publishes $($binding.Key) on '$($hostPort['HostIp'])'") }
+                if ($hostPort -and "$($hostPort['HostIp'])" -cnotin $declaredIps) { & $critical "$name publishes $($binding.Key) on '$($hostPort['HostIp'])'" }
             }
         }
     }
-    if ($Declared['log_driver'] -and "$($Effective['LogType'])" -cne $Declared['log_driver']) { $findings.Add("$name logs with $($Effective['LogType']), not $($Declared['log_driver'])") }
+    if ($Declared['memory'] -and [long] $Effective['Memory'] -ne [long] $Declared['memory'] * 1MB) {
+        $findings.Add((New-Finding operational "$name has memory limit $($Effective['Memory']), not $($Declared['memory']) MiB"))
+    }
+    if ($Declared['log_driver'] -and "$($Effective['LogType'])" -cne $Declared['log_driver']) {
+        $findings.Add((New-Finding operational "$name logs with $($Effective['LogType']), not $($Declared['log_driver'])"))
+    }
     $findings.ToArray()
 }
 
+# Every container the Terraform state declares, checked where it runs. The
+# HTTP checks of the smoke test reach only the edge, the slot under test,
+# Keycloak and PostgreSQL; the worker, Garage, the other slot and a test
+# mailbox are proven running here. Terraform starts every container
+# (start = true); one declared with start = false is not expected to run.
 function Get-RuntimeHardeningFindings {
     $declared = Get-DeclaredContainers (Invoke-Terraform show -json | Out-String | ConvertFrom-Json -AsHashtable -Depth 64)
-    if (-not $declared.Count) { return @('the Terraform state declares no containers') }
+    if (-not $declared.Count) { return @(New-Finding state 'the Terraform state declares no containers') }
+    $existing = @(Invoke-Docker container ls --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}')
+    $present = @($declared.Keys | Where-Object { $_ -cin $existing })
     $effective = @{}
-    # Splatted: a nested array would reach the engine as one space-joined argument.
-    $inspect = @('container', 'inspect', '--format', $hardeningFormats[$runtime.Name]) + @($declared.Keys)
-    foreach ($line in @(Invoke-Docker @inspect)) {
-        if (-not $line) { continue }
-        $container = $line | ConvertFrom-Json -AsHashtable
-        $effective["$($container['Name'])".TrimStart('/')] = $container
+    if ($present.Count) {
+        # Splatted: a nested array would reach the engine as one space-joined argument.
+        $inspect = @('container', 'inspect', '--format', $hardeningFormats[$runtime.Name]) + $present
+        foreach ($line in @(Invoke-Docker @inspect)) {
+            if (-not $line) { continue }
+            $container = $line | ConvertFrom-Json -AsHashtable
+            $effective["$($container['Name'])".TrimStart('/')] = $container
+        }
     }
     @(foreach ($name in $declared.Keys | Sort-Object) {
-            if (-not $effective.ContainsKey($name)) { "$name is declared but not running"; continue }
+            if (-not $effective.ContainsKey($name)) { New-Finding state "$name is declared but does not exist"; continue }
+            $status = "$($effective[$name]['Status'])"
+            if ($declared[$name]['start'] -ne $false -and $status -cne 'running') { New-Finding state "$name is $status, not running" }
             Get-HardeningFindings $declared[$name] $effective[$name] $runtime.Name
         })
 }
