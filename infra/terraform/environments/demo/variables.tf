@@ -63,9 +63,9 @@ variable "edge_forwarders" {
   validation {
     condition = alltrue([
       for peer in(var.edge_forwarders == null ? [] : var.edge_forwarders) :
-      peer != null && can(regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/32$", peer)) && can(cidrhost(peer, 0))
+      peer != null && can(regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/32$", peer)) && try(cidrhost(peer, 0) == split("/", peer)[0], false)
     ])
-    error_message = "edge_forwarders must list single IPv4 hosts as a.b.c.d/32: a wider prefix (a range), a bare address, a host name, an IPv6 address or blank text is refused."
+    error_message = "edge_forwarders must list single IPv4 hosts as a.b.c.d/32: a wider prefix (a range), a bare address, a host name, an IPv6 address, octets with leading zeros or blank text is refused."
   }
 
   # A peer of the edge is a host of the instance network: not an outside

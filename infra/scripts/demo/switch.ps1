@@ -145,7 +145,7 @@ function Confirm-LiveSlot($State) {
 function Assert-SlotStateKept {
     $found = @($slotNames | Where-Object { Get-SlotContainers $_ })
     if (-not $found.Count) { return }
-    throw "Instance '$Instance' has slot containers (slot $($found -join ', ')) but no slot state file ($slotStateFile): its record was lost, and it is not an instance from before blue-green. Nothing was changed. Restore the file from a copy of the state directory (owner decision); task demo:logs -- -Service caddy and the engine show what runs."
+    throw "Instance '$Instance' has slot containers (slot $($found -join ', ')) but no slot state file ($slotStateFile): its record was lost, and it is not an instance from before blue-green. Nothing was changed. Restore the file from a copy of the state directory (owner decision); until then the engine's own container list shows what runs, since the demo actions stop on the missing record."
 }
 
 # What the engine says of a container: 'absent', or its state in the engine's words (running, exited, created,

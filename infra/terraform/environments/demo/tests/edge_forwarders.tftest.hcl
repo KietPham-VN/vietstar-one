@@ -250,3 +250,19 @@ run "refuses_one_bad_entry_beside_a_good_one" {
   variables { edge_forwarders = ["172.31.249.1/32", "172.31.0.0/16"] }
   expect_failures = [var.edge_forwarders]
 }
+
+run "octets_with_leading_zeros_are_refused" {
+  command = plan
+  variables {
+    edge_forwarders = ["172.031.249.004/32"]
+  }
+  expect_failures = [var.edge_forwarders]
+}
+
+run "one_host_written_two_ways_is_refused" {
+  command = plan
+  variables {
+    edge_forwarders = ["172.31.249.4/32", "172.31.249.04/32"]
+  }
+  expect_failures = [var.edge_forwarders]
+}
