@@ -374,13 +374,18 @@ function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, 
     $entry = [ordered] @{ at = [DateTime]::UtcNow.ToString('o'); action = $Kind; image = $Reference; imageId = $id; revision = $revision; backup = $Backup }
     foreach ($key in $Extra.Keys) { $entry[$key] = $Extra[$key] }
     if (-not (Test-Path -LiteralPath $historyFile)) { [IO.File]::WriteAllText($historyFile, ''); Protect-PrivateFile $historyFile }
-    Add-Content -LiteralPath $historyFile -Value ($entry | ConvertTo-Json -Compress) -Encoding utf8NoBOM
+    # On a line of its own, also after a write that was cut before its line end.
+    Add-Content -LiteralPath $historyFile -Value "$(if ("$(Get-Content -LiteralPath $historyFile -Raw)" -match '[^\n]\z') { "`n" })$($entry | ConvertTo-Json -Compress)" -Encoding utf8NoBOM
 }
 
-# Emits the entries one by one (oldest first); wrap calls in @() for an array.
+# Emits the entries one by one (oldest first); wrap calls in @() for an array. A line that is not an entry (a
+# write that was cut) is skipped and said once: the history decides rollback targets, so it must stay readable.
 function Get-DemoHistory {
     if (-not (Test-Path -LiteralPath $historyFile)) { return }
-    Get-Content -LiteralPath $historyFile | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }
+    foreach ($line in Get-Content -LiteralPath $historyFile | Where-Object { $_.Trim() }) {
+        try { $line | ConvertFrom-Json -AsHashtable }
+        catch { if (-not (Get-Variable -Name historyWarned -Scope Script -ErrorAction Ignore)) { $script:historyWarned = $true; Write-Warning "A line of $historyFile is not an entry (a write that was cut) and is skipped." } }
+    }
 }
 
 # --- Actions: lifecycle --------------------------------------------------------------
@@ -477,8 +482,9 @@ function Invoke-Up([string] $Release) {
     $settings = Get-Settings
     if (-not $Release) { $Release = $settings['release'] }
     if (-not $Release) { throw 'Pass the release with -Image <repo>:sha-<commit>.' }
-    $images = Get-Image $Release
+    # Before anything else asks the engine or writes: an engine that does not answer is said as that.
     Assert-UpRouting
+    $images = Get-Image $Release
     $converting = (Test-Provisioned) -and -not (Get-SlotState)
     if ($converting -and $Instance -eq 'default' -and -not $ConfirmSlotConversion) {
         throw 'This DEMO predates blue-green slots. Converting it recreates Garage and Caddy once (a short interruption): repeat with -ConfirmSlotConversion (owner decision).'

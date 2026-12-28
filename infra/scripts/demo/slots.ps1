@@ -19,7 +19,14 @@ function Get-OtherSlot([string] $Slot) { if ($Slot -eq 'blue') { 'green' } else 
 # active, keycloak (the shared Keycloak's image) and slots: slot -> release,
 # images, role (live, standby or candidate), since, standing (Get-SlotStanding,
 # demo/switch.ps1; absent in older files) and, for a standby, retainUntil.
-function Get-SlotState { if (Test-Path -LiteralPath $slotStateFile) { Read-Json $slotStateFile } }
+# Nothing when there is no file. A file that is empty or damaged is not "no state": everything that acts on the
+# slots would take the instance for one without them, so it stops whatever reads it.
+function Get-SlotState {
+    if (-not (Test-Path -LiteralPath $slotStateFile)) { return }
+    $state = try { Read-Json $slotStateFile } catch { $null }
+    if ($state -is [Collections.IDictionary] -and $state['active'] -and $state['slots']) { return $state }
+    throw "The slot state file $slotStateFile holds no slot state (it is empty or damaged), so which slot is live and what the slots run is not known. Nothing was changed. Restore the file from a copy of the state directory (owner decision); task demo:logs -- -Service caddy and the engine show what runs."
+}
 function Save-SlotState($State) { Write-PrivateJson $slotStateFile $State }
 
 # When the standby's retention ends, in UTC. Read back from the file it is a date already: as text it would lose its zone.
@@ -172,10 +179,11 @@ function Get-UnknownMigrations($State, [string] $Reference) {
 
 # A release can serve again only if everything applied after it is an
 # expansion, as classified by the live release, which knows every migration.
-function Assert-RollbackSafe($State, [string] $Release, $Images) {
+# -Live is the live slot's backend image: the settings name the release before it after an interrupted switch.
+function Assert-RollbackSafe($State, [string] $Release, $Images, [string] $Live) {
     $unknown = @(Get-UnknownMigrations $State $Images.backend)
     if (-not $unknown.Count) { return }
-    $plan = Get-MigratePlan $State (Get-Settings).images.backend
+    $plan = Get-MigratePlan $State $(if ($Live) { $Live } else { (Get-Settings).images.backend })
     $phases = @{}; foreach ($entry in @(${plan}?.migrations)) { if ($entry) { $phases[$entry.id] = $entry.phase } }
     $blocking = @($unknown | Where-Object { $phases[$_] -ne 'expand' })
     if ($blocking.Count) {
@@ -217,11 +225,14 @@ function Remove-Slot($State, [string] $Slot) {
     Save-SlotState $State
 }
 
+# What the step after a switch may change: the worker and, with -UpdateKeycloak, Keycloak.
+function Get-SharedAddresses($State, [string] $Keycloak) {
+    @('^module\.backend\.docker_container\.worker$', '^module\.backend\.docker_image\.') + @(if ($Keycloak -ne $State.keycloak) { '^module\.keycloak\.' })
+}
+
 # The worker (and with -UpdateKeycloak, Keycloak) follow the live release.
 function Update-SharedServices($State, $Images, [string] $Keycloak) {
-    $allowed = @('^module\.backend\.docker_container\.worker$', '^module\.backend\.docker_image\.')
-    if ($Keycloak -ne $State.keycloak) { $allowed += '^module\.keycloak\.' }
-    Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $Images $Keycloak) -Slots $State.slots -Allowed $allowed
+    Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $Images $Keycloak) -Slots $State.slots -Allowed (Get-SharedAddresses $State $Keycloak)
     Wait-Healthy @("$prefix-worker", "$prefix-keycloak") 300
     $State.keycloak = $Keycloak
     Save-SlotState $State
@@ -246,6 +257,7 @@ function Assert-SlotsReady {
     Assert-Initialized
     $state = Get-SlotState
     if (-not $state) {
+        Assert-SlotStateKept
         throw "Instance '$Instance' predates blue-green slots. Convert it once with task demo:up -- -ConfirmSlotConversion (Garage and Caddy are recreated: a short interruption; owner decision for the real demo)."
     }
     # A deploy that was killed before its apply leaves a slot without containers, which backups would look for.
@@ -417,7 +429,7 @@ function Invoke-Rollback {
     $images = if ($Image) { Get-Image $Image } elseif ($instant) { $state.slots[$standby].images } else { Restore-ReleaseImages $entry['images'] }
     $report = New-DeployReport 'rollback' $release $state
     try {
-        Assert-RollbackSafe (Get-State) $release $images
+        Assert-RollbackSafe (Get-State) $release $images $state.slots[$state.active].images.backend
         if ($instant) { Invoke-InstantRollback $report $state $standby $standing }
         else { Publish-Slot $report $state $release $images $state.keycloak 'rollback' }
         Complete-DeployReport $report 'succeeded'
@@ -430,6 +442,9 @@ function Invoke-InstantRollback($Report, $State, [string] $Slot, [string] $Stand
     $previous = $State.active
     $was = Get-SlotStanding $State.slots[$Slot]
     $Report.slot = $Slot
+    # Planned, not applied, before traffic moves: a configuration that also changes a shared container (the
+    # edge, after an engine or a proxy change) is refused here, not by the worker's step behind the switch.
+    Invoke-Plan -ImageOverride (Get-ServiceImages $State.slots[$Slot].images $State.keycloak) -Slots $State.slots -Allowed (Get-SharedAddresses $State $State.keycloak)
     Add-ReportStep $Report 'validate' 'running' "Validating standby slot $Slot through the preview origin ..."
     Wait-Healthy @("$prefix-server-$Slot", "$prefix-web-$Slot") 60
     Set-EdgeRouting $previous $Slot
@@ -484,4 +499,8 @@ function Show-SlotState {
         Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}{4}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $((Get-RetentionEnd $entry).ToString('s'))Z)" }), $note)
     }
     Write-Host "  Keycloak   : $($state.keycloak)"
+    # Read, never changed: where requests go is what Caddy shows, not what the lines above record.
+    try { $seen = Get-EdgeRouting } catch { Write-Host "  Routing    : unknown ($_)"; return }
+    Write-Host "  Routing    : Caddy serves the live origin from slot $($seen.live) and the preview origin from slot $($seen.preview)"
+    if ($seen.live -cne $state.active) { Write-Warning "Caddy serves the live origin from slot $($seen.live), but the saved slot state names slot $($state.active): the next deploy, rollback or cleanup makes the saved state follow the routing and stops (docs/deployment/blue-green.md, After an interrupted switch)." }
 }

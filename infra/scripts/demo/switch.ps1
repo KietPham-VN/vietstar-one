@@ -28,8 +28,10 @@
 function Get-SlotStanding($Entry) {
     if ($Entry['standing']) { return $Entry['standing'] }
     if ($Entry.role -eq 'candidate') { return 'unverified' }
-    # A switch that was undone says nothing about the slot it did not reach.
-    $last = @(@(Get-DemoHistory) | Where-Object { $_['release'] -ceq $Entry.release -and $_['recovery'] -cne 'switch-undone' }) | Select-Object -Last 1
+    # A switch that was undone, or interrupted while Caddy was not seen on the slot, says nothing about the slot
+    # it did not reach.
+    $reached = { param($e) $e['recovery'] -cne 'switch-undone' -and ($e['recovery'] -cne 'switch-interrupted' -or $e['live'] -ceq $e['slot']) }
+    $last = @(@(Get-DemoHistory) | Where-Object { $_['release'] -ceq $Entry.release -and (& $reached $_) }) | Select-Object -Last 1
     if ($last -and $last['status'] -ceq 'failed') { 'failed' } else { 'verified' }
 }
 
@@ -138,6 +140,14 @@ function Confirm-LiveSlot($State) {
     }
 }
 
+# A blue-green instance whose slot state file was lost is not an instance from before blue-green: converting it
+# would apply slot blue alone over whatever serves. Slot containers without a state stop the action.
+function Assert-SlotStateKept {
+    $found = @($slotNames | Where-Object { Get-SlotContainers $_ })
+    if (-not $found.Count) { return }
+    throw "Instance '$Instance' has slot containers (slot $($found -join ', ')) but no slot state file ($slotStateFile): its record was lost, and it is not an instance from before blue-green. Nothing was changed. Restore the file from a copy of the state directory (owner decision); task demo:logs -- -Service caddy and the engine show what runs."
+}
+
 # What the engine says of a container: 'absent', or its state in the engine's words (running, exited, created,
 # paused, restarting ...). It is asked for a list: an empty one is the engine's own answer that there is no such
 # container, while an inspect that fails does not say why it failed. Throws when the engine does not answer.
@@ -161,7 +171,11 @@ function Get-HostLiveSlot {
 
 # task demo:up applies the saved state in full, which removes every slot but the one it names, and then routes to
 # that slot. So it runs only where no slot can be serving that the state does not name, by the engine's own answer:
-#   no saved state                       a first deployment or an instance from before blue-green: up continues
+#   no saved state                       a first deployment or an instance from before blue-green: up continues,
+#                                        unless slot containers exist (Assert-SlotStateKept)
+#   a deploy that found no pod           (Invoke-Deploy calls up then) continues only as a first deployment: one
+#                                        slot and no history. An instance that has deployed before is not created
+#                                        again by a deploy, which would take no backup and check no migration
 #   Caddy absent or at rest              (created, exited, stopped) nothing serves, and up is what creates and
 #                                        starts it: up continues, unless the routing file Caddy would read names
 #                                        another slot than the state. That needs -Force (the owner's decision)
@@ -173,7 +187,10 @@ function Get-HostLiveSlot {
 #                                        which slot serves is unknown, and up stops before it changes anything
 function Assert-UpRouting {
     $state = Get-SlotState
-    if (-not $state) { return }
+    if (-not $state) { Assert-SlotStateKept; return }
+    if ($Action -ceq 'deploy' -and (@($state.slots.Keys).Count -gt 1 -or @(Get-DemoHistory).Count)) {
+        throw "Instance '$Instance' has deployed before (a second slot or a deployment history), but its pod $prefix-app does not exist. A deploy does not create the stack again: that takes no backup, checks no migration and removes the standby. Nothing was changed. task demo:status shows the instance; task demo:up applies the recorded release in full (owner decision on the real DEMO)."
+    }
     $recorded = $state.active
     $caddy = "$prefix-caddy"
     $unknown = 'Which slot serves the live origin is unknown:'

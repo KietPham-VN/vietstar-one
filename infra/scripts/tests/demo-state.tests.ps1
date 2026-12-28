@@ -1,0 +1,259 @@
+#Requires -Version 7.4
+# Tests what stands between a saved record that cannot be trusted and an action that would act on it
+# (infra/scripts/demo/switch.ps1, demo/slots.ps1, demo.ps1; docs/deployment/demo.md, blue-green.md): task demo:up
+# asks the engine about Caddy before it applies the saved slot state, and stops where the live slot is unknown; a
+# slot state that is lost or damaged is never read as an instance from before blue-green; a deploy never creates
+# the stack again on an instance that has deployed before; an instant rollback looks at the plan of its shared
+# step and at the schema as the live slot knows it before traffic moves; a torn history line is skipped; and the
+# status shows what Caddy serves. The fixture is demo-switch-fixture.ps1. Run: task test:scripts
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
+. (Join-Path $PSScriptRoot 'demo-switch-fixture.ps1')
+$demoScript = Join-Path $PSScriptRoot '../demo.ps1'
+
+try {
+    $null = New-Item -ItemType Directory -Path $scratch
+
+    # --- task demo:up and the routing (R16) ---
+
+    Test-Case 'task demo:up never applies a saved state over a live origin that Caddy serves from another slot' {
+        Reset-Instance -Standby 'release-a'
+        Assert-UpRouting
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Assert-UpRouting } 'Caddy serves the live origin from slot blue, but the saved slot state names slot green (release-b) as live*'
+        Assert-Equal "$(Get-Edge) | $((Get-SlotState).active) $('apply' -in $script:calls)" 'blue/green | blue False'
+    }
+
+    # The real Invoke-Up of demo.ps1, over the fixture: what it asks, writes and applies, in order.
+    Test-Case 'task demo:up itself writes, applies and removes nothing where the live slot is unknown, and runs where Caddy agrees' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
+        . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-Up' }, $true).Extent.Text))
+        $ConfirmSlotConversion = $false
+        function Get-Image([string] $Release) { $script:calls.Add('image'); [ordered] @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } }
+        function Get-State { @{ containers = @{ value = @{ postgres = 'postgres'; garage = 'garage' } } } }
+        function Initialize-Garage { $script:calls.Add('garage') }
+        function Test-Admin { $script:calls.Add('migrate'); $true }
+        function Get-InstanceContainers { @{ garage = 'garage' } }
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        $script:calls.Clear()
+        foreach ($unknown in { $script:fault = @{ caddy = $always } }, { $script:edge = 'restarting' }, { $script:edge = 'engine down' }) {
+            & $unknown
+            try { Assert-Fails { Invoke-Up 'release-d' } 'Which slot serves the live origin is unknown: *Nothing was changed*' } finally { $script:fault = @{}; $script:edge = 'running' }
+            Assert-Equal "$(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) $($script:settings.release) [$($script:calls -join ',')]" "blue/green $before release-b []"
+        }
+        # Caddy serves the slot the state names: up applies that slot alone and routes both origins to it.
+        Reset-Instance -Standby 'release-a'
+        $script:calls.Clear()
+        $null = Invoke-Up 'release-d' 6>&1
+        Assert-Equal "$(Get-Edge) | $(Get-Slots) | $($script:settings.release) | $($script:calls -join ',')" 'green/green | green: green release-d live verified | release-d | image,apply,garage,migrate,apply,garage,smoke full '
+    }
+
+    # R16: Caddy serves blue, the saved state names green, and what Caddy serves cannot be established.
+    Test-Case 'task demo:up stops when a Caddy that may be serving cannot be asked which slot is live' {
+        $unknown = [ordered] @{
+            'an exec that fails' = { $script:fault = @{ caddy = $always } }
+            'a live file that names no slot' = { [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), 'purple') }
+            'a preview file that names no slot' = { [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'preview'), '') }
+            'an engine that does not answer' = { $script:edge = 'engine down' }
+        }
+        # States in which the engine does not say that Caddy is at rest; the last one is a state it did not name.
+        foreach ($state in 'restarting', 'paused', 'removing', 'dead', 'stopping', '') { $unknown["a Caddy that is '$state'"] = $state }
+        foreach ($case in $unknown.Keys) {
+            Reset-Instance -Standby 'release-a'
+            Write-EdgeRouting 'blue' 'green'
+            $before = Get-Content -LiteralPath $slotStateFile -Raw
+            if ($unknown[$case] -is [string]) { $script:edge = $unknown[$case] } else { & $unknown[$case] }
+            try { Assert-Fails { Assert-UpRouting } 'Which slot serves the live origin is unknown: *saved slot state names slot green (release-b), which proves nothing about traffic*Nothing was changed*task demo:status*task demo:logs -- -Service caddy*' }
+            catch { throw "$($case): $($_.Exception.Message)" }
+            finally { $script:fault = @{} }
+            Assert-Equal "$case $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$case $before []"
+        }
+    }
+
+    Test-Case 'task demo:up continues where the engine says that Caddy is absent or stopped, and before there is a slot state' {
+        foreach ($state in 'absent', 'created', 'exited', 'stopped') {
+            Reset-Instance -Standby 'release-a'
+            $script:edge = $state
+            Assert-UpRouting
+            # A routing file that names no slot is no evidence of another live slot: up writes it again.
+            [IO.File]::WriteAllText((Join-Path (Get-EdgeDirectory) 'live'), 'purple')
+            Assert-UpRouting
+            Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
+            Assert-UpRouting
+        }
+        # A first deployment, or an instance from before blue-green: no saved state and no slot container.
+        Reset-Instance
+        Remove-Item -LiteralPath $slotStateFile
+        $script:containers = @(); $script:edge = 'absent'
+        Assert-UpRouting
+        Assert-Equal "[$($script:calls -join ',')]" '[]'
+    }
+
+    Test-Case 'task demo:up stops at a stopped Caddy whose routing file names another slot than the saved state, unless -Force' {
+        foreach ($state in 'exited', 'absent') {
+            Reset-Instance -Standby 'release-a'
+            Write-EdgeRouting 'blue' 'green'
+            $script:edge = $state
+            $before = Get-Content -LiteralPath $slotStateFile -Raw
+            Assert-Fails { Assert-UpRouting } "$prefix-caddy $(if ($state -eq 'absent') { 'does not exist' } else { 'is not running (exited)' }) and the routing file it reads names slot blue as live, but the saved slot state names slot green (release-b)*Nothing was changed*$(if ($state -ne 'absent') { 'task demo:start*' })task demo:up -- -Force*owner decision*"
+            $Force = $true
+            Assert-Like "$(Assert-UpRouting 3>&1)" '*names slot blue as live*Applying the saved state for slot green in full, because -Force was given.'
+            $Force = $false
+            Assert-Equal "$state $(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$state blue/green $before []"
+        }
+    }
+
+    Test-Case 'task demo:up applies the saved state over routing to a slot it does not hold only with -Force' {
+        Reset-Instance
+        Write-EdgeRouting 'blue' 'green'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        Assert-Fails { Assert-UpRouting } '*The state holds no release for slot blue*nothing was changed*task demo:up -- -Force applies the recorded release in full*'
+        $Force = $true
+        Assert-Like "$(Assert-UpRouting 3>&1)" 'Caddy serves the live origin from slot blue, for which the saved slot state holds no release: applying the saved state for slot green in full, because -Force was given.'
+        Assert-Equal "$(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')$(Get-HistoryLines)]" "blue/green $before []"
+        # -Force never skips the reconciliation of a slot the state holds: that changes no container.
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Assert-UpRouting } '*The saved state now follows the routing: slot blue (release-a, verified) is live*'
+    }
+
+
+    # --- A slot state that is lost or damaged ---
+
+    Test-Case 'a slot state that is lost or damaged is never read as an instance from before blue-green' {
+        $actions = { Assert-UpRouting }, { $Image = 'release-d'; Invoke-Deploy }, { Invoke-Rollback }, { Invoke-SlotCleanup }
+        Reset-Instance -Standby 'release-a'
+        Remove-Item -LiteralPath $slotStateFile
+        foreach ($action in $actions) {
+            Assert-Fails $action "Instance 'verify' has slot containers (slot blue, green) but no slot state file*not an instance from before blue-green*Nothing was changed*Restore*"
+        }
+        foreach ($content in '', '{ "active": "green", "slots": { "gre', '{ "active": "green" }', '[]') {
+            Reset-Instance -Standby 'release-a'
+            [IO.File]::WriteAllText($slotStateFile, $content)
+            foreach ($action in $actions) { Assert-Fails $action "The slot state file * holds no slot state (it is empty or damaged)*Nothing was changed*Restore*" }
+            Assert-Equal "[$content] $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "[$content] $content []"
+        }
+        # Without slot containers it is an instance from before blue-green, which up converts.
+        Reset-Instance
+        Remove-Item -LiteralPath $slotStateFile
+        $script:containers = @()
+        Assert-UpRouting
+        Assert-Fails { Invoke-Rollback } "Instance 'verify' predates blue-green slots*-ConfirmSlotConversion*"
+        Assert-Equal "$(Test-Path -LiteralPath $slotStateFile) [$($script:calls -join ',')]" 'False []'
+    }
+
+    # --- A deploy that finds no pod ---
+
+    Test-Case 'a deploy never creates the stack again on an instance that has deployed before, nor when the engine does not answer' {
+        # As Invoke-Deploy reaches it through up (Assert-Fails has a parameter of the same name, so it is set inside).
+        $asDeploy = { $Action = 'deploy'; Assert-UpRouting }
+        Reset-Instance -Standby 'release-a'
+        Assert-Fails $asDeploy "Instance 'verify' has deployed before (a second slot or a deployment history), but its pod $prefix-app does not exist*takes no backup*Nothing was changed*task demo:up*owner decision*"
+        Reset-Instance
+        $script:history.Add(@{ action = 'deploy'; release = 'release-b'; status = 'succeeded' })
+        Assert-Fails $asDeploy "Instance 'verify' has deployed before*Nothing was changed*"
+        # A first deployment that stopped before it finished has one slot and no history: up finishes it.
+        Reset-Instance
+        & $asDeploy
+        Assert-Equal "[$($script:calls -join ',')]" '[]'
+        # Whether the pod exists is the engine's own answer; no answer is not "not provisioned".
+        $source = Get-Content -LiteralPath $demoScript -Raw
+        if ($source -notmatch '(?m)^function Test-Provisioned \{ \(Get-ContainerState "\$prefix-app"\) -cne ''absent'' \}') { throw 'Test-Provisioned does not ask Get-ContainerState.' }
+        $script:edge = 'engine down'
+        Assert-Fails { Get-ContainerState "$prefix-app" } "The container engine did not say whether $prefix-app exists (exit 125; Cannot connect to the engine)."
+        $script:edge = 'running'
+        Assert-Equal "$(Get-ContainerState "$prefix-app") $(Get-ContainerState "$prefix-caddy")" 'running running'
+    }
+
+    # --- An instant rollback: what is checked before traffic moves ---
+
+    Test-Case 'an instant rollback whose shared step the configuration would refuse stops before traffic moves' {
+        Reset-Instance -Standby 'release-a'
+        $script:drift = $true
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        $run = Invoke-TestRollback
+        Assert-Like $run.Thrown 'This step may change only its own slot, but the plan also changes module.caddy*'
+        Assert-Equal "$(Get-Edge) | $(Get-Content -LiteralPath $slotStateFile -Raw) | $($run.Recovery) | $($script:worker) | $($script:calls -join ',')" "green/blue | $before |  | release-b-backend | plan"
+        $script:drift = $false
+        Assert-Equal "[$((Invoke-TestRollback).Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
+    }
+
+    Test-Case 'a rollback classifies the migrations by the release of the live slot, not by settings an interrupted switch left behind' {
+        Reset-Instance -Standby 'release-a'
+        # The switch to release-b was killed before it recorded the release: the settings still name release-a.
+        $script:settings.release = 'release-a'; $script:settings.images = Get-Image 'release-a'
+        Set-Item function:Assert-RollbackSafe $realRollbackSafe
+        Set-Item function:Get-MigratePlan $realMigratePlan
+        function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Capture) {
+            $script:calls.Add("admin $Reference $Arguments")
+            $script:adminOutput = switch ("$Reference $Arguments") {
+                'release-a-backend migrate-status' { 'schema: Current; applied 1, pending [], unknown to this release [M2]' }
+                'release-b-backend migrate-plan' { '{"migrations":[{"id":"M1","phase":"expand"},{"id":"M2","phase":"expand"}]}' }
+                default { '{"migrations":[{"id":"M1","phase":"expand"}]}' }
+            }
+        }
+        $run = Invoke-TestRollback
+        Assert-Equal "[$($run.Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
+        Assert-Like $run.Said '*Schema: release-a does not know M2, all expansions it tolerates.*'
+        Assert-Equal "$('admin release-b-backend migrate-plan' -in $script:calls) $('admin release-a-backend migrate-plan' -in $script:calls)" 'True False'
+    }
+
+    # --- The history ---
+
+    Test-Case 'a torn line in the history is skipped and said once, and the next entry starts on a line of its own' {
+        $historyFile = Join-Path $scratch 'deployments.jsonl'
+        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
+        foreach ($name in 'Add-DemoHistory', 'Get-DemoHistory') {
+            . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
+        }
+        function Invoke-Docker { 'sha256:test' }
+        Remove-Variable -Name historyWarned -Scope Script -ErrorAction Ignore
+        Add-DemoHistory 'release-a-backend' 'deploy' $null @{ release = 'release-a'; status = 'succeeded' }
+        # A write that was cut: half an entry and no line end.
+        [IO.File]::AppendAllText($historyFile, '{"at":"2026-12-28T00:00:00Z","action":"deploy","release":"release-b","sta')
+        $said = "$(@(Get-DemoHistory 3>&1 | Where-Object { $_ -is [Management.Automation.WarningRecord] }))"
+        Assert-Like $said "A line of $historyFile is not an entry (a write that was cut) and is skipped."
+        Assert-Equal "$(@(Get-DemoHistory 3>&1).Count)" '1'
+        Add-DemoHistory 'release-c-backend' 'deploy' $null @{ release = 'release-c'; status = 'succeeded' }
+        Assert-Equal "$(@(Get-Content -LiteralPath $historyFile).Count) $(@(Get-DemoHistory | ForEach-Object { $_['release'] }) -join ',')" '3 release-a,release-c'
+        # The standing of a slot from before standings is read from what is intact.
+        Reset-Instance -Standby 'release-a'
+        Assert-Equal (Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = $null }) 'verified'
+    }
+
+    Test-Case 'a switch that was interrupted while Caddy stayed on the other slot says nothing about a slot from before standings' {
+        Reset-Instance -Standby 'release-a'
+        $state = Get-SlotState
+        $state.slots['blue'].Remove('standing')
+        Save-SlotState $state
+        $script:history.Add(@{ action = 'rollback'; release = 'release-a'; slot = 'blue'; status = 'failed'; recovery = 'switch-interrupted'; live = 'green' })
+        Assert-Equal (Get-Slots) 'green: blue release-a standby verified, green release-b live verified'
+        $script:history.Add(@{ action = 'rollback'; release = 'release-a'; slot = 'blue'; status = 'failed'; recovery = 'switch-interrupted'; live = 'unknown' })
+        Assert-Equal (Get-Slots) 'green: blue release-a standby verified, green release-b live verified'
+        # Interrupted with Caddy on the slot itself: it was reached and nothing verified it.
+        $script:history.Add(@{ action = 'rollback'; release = 'release-a'; slot = 'blue'; status = 'failed'; recovery = 'switch-interrupted'; live = 'blue' })
+        Assert-Equal (Get-Slots) 'green: blue release-a standby failed, green release-b live verified'
+    }
+
+    # --- The status ---
+
+    Test-Case 'the status shows which slots Caddy serves, says when the saved state names another one, and says when it is unknown' {
+        Reset-Instance -Standby 'release-a'
+        Assert-Like "$(Show-SlotState 3>&1 6>&1)" '*Routing    : Caddy serves the live origin from slot green and the preview origin from slot blue*'
+        if ("$(Show-SlotState 3>&1 6>&1)" -match 'saved slot state names') { throw 'A mismatch was reported where there is none.' }
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Like "$(Show-SlotState 3>&1 6>&1)" '*Slot green : live *Routing    : Caddy serves the live origin from slot blue and the preview origin from slot green*Caddy serves the live origin from slot blue, but the saved slot state names slot green*follow the routing*'
+        $script:edge = 'exited'
+        Assert-Like "$(Show-SlotState 3>&1 6>&1)" '*Routing    : unknown (*container state improper*)*'
+        Assert-Equal "$(Get-Edge) $((Get-SlotState).active) [$($script:calls -join ',')]" 'blue/green green []'
+    }
+} finally {
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+}
+Complete-TestRun

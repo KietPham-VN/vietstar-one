@@ -157,8 +157,9 @@ before this was fixed ([finding D7](../audits/demo-container-runtime.md#findings
 visitors share one address, and so one lead-submission limit, until the owner applies it again (`task demo:up`,
 which replaces the Caddy container). No forged address is believed in the meantime. Until then `task demo:deploy`
 on that instance is refused before its backup, because its plan would change the shared Caddy container, which a
-deploy never does. `task demo:up` applies the live slot only, so a standby slot is removed with it: the first
-deploy afterwards has no instant rollback target until it completes. An instance on Docker is not affected.
+deploy never does. For the same reason `task demo:rollback` to a standby is refused before it moves traffic, and
+`task demo:cleanup` does not remove the standby. `task demo:up` applies the live slot only, so a standby slot is
+removed with it: the first deploy afterwards has no instant rollback target until it completes. An instance on Docker is not affected.
 
 ## Pull access to GHCR (owner, once)
 
@@ -279,14 +280,21 @@ slot. Before it changes anything it asks the engine about Caddy, so that it neve
 
 | The engine says | What `demo:up` does |
 |---|---|
-| there is no saved slot state (first deployment, or an instance from before blue-green) | continues |
+| there is no saved slot state and no slot container (first deployment, or an instance from before blue-green) | continues |
+| there is no saved slot state, but slot containers exist; or `slots.json` is empty or damaged | stops and changes nothing: the record of a blue-green instance was lost, and it is not an instance from before blue-green. Restore `slots.json` from a copy of the state directory (owner decision). `demo:deploy`, `demo:rollback` and `demo:cleanup` stop the same way and no longer suggest `-ConfirmSlotConversion` |
 | Caddy does not exist, or is `created`, `exited` or `stopped` | continues: nothing serves, and `demo:up` is what creates and starts it. If the routing file Caddy would read names another slot than the saved state (an interrupted switch, or files changed by hand), it stops and changes nothing: `task demo:start`, then repeat, so the state follows the routing; `task demo:up -- -Force` applies the saved state regardless (owner decision on the real DEMO) |
 | Caddy runs and shows the slot the state names | continues |
 | Caddy runs and shows another slot | the state follows the routing and `demo:up` stops, as before a deploy ([blue-green](blue-green.md#after-an-interrupted-switch)). For a slot the state does not hold it changes nothing; `task demo:up -- -Force` applies the saved state over it (owner decision) |
 | Caddy runs but its routing cannot be read or names no slot; Caddy is restarting, paused or in another state; the engine does not answer | stops with "Which slot serves the live origin is unknown" and changes nothing: `task demo:status`, `task demo:logs -- -Service caddy`, repair the edge or the engine and repeat. Stopping the instance to get past it is the owner's decision |
 
 `task demo:deploy` asks the engine in the same way whether the instance was provisioned: an engine that does not
-answer stops the deploy and is never read as a first deployment.
+answer stops the deploy and is never read as a first deployment. Where the engine says that the pod does not exist,
+the deploy creates the stack only as a first deployment (one slot and no history). On an instance that has deployed
+before it stops, because creating the stack again takes no backup, checks no migration and removes the standby:
+`task demo:up` is the action for that, and the owner's decision.
+
+`task demo:status` ends with what Caddy serves (`Routing`), read through its mount, and warns when the saved slot
+state names another live slot; `unknown` means that Caddy could not be asked.
 
 Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
 
