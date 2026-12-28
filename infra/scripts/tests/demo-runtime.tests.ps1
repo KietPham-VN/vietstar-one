@@ -223,6 +223,7 @@ case "$FAKE_PODMAN:$*" in
   unavailable:*info*) echo 'Error: cannot set up namespace using "/usr/bin/newuidmap"' >&2; exit 125 ;;
   denied:*info*) echo 'Error: open /run/user/1000/libpod/tmp/alive.lck: permission denied' >&2; exit 125 ;;
   listfails:*" ls "*) echo 'Error: database is locked' >&2; exit 125 ;;
+  volumefails:*"volume ls"*) echo 'Error: database is locked' >&2; exit 125 ;;
   empty:*" ls "*) exit 0 ;;
   *"label=io.vietstar-one.instance=vietstar-one-demo-verify"*) [ "$2" = container ] && echo 0123abcd ;;
 esac
@@ -237,7 +238,8 @@ exit 0
         }
         Test-Case 'each outcome of the ownership check is told apart' {
             $cases = [ordered] @{ empty = 'absent*holds no object*'; unavailable = 'unknown*installed but its engine is not available*newuidmap*'
-                denied = 'unknown*endpoint is not accessible*permission denied*'; listfails = 'unknown*could not list its containers*database is locked*' }
+                denied = 'unknown*endpoint is not accessible*permission denied*'; listfails = 'unknown*could not list its containers*database is locked*'
+                volumefails = 'present*holds 1 object(s)*listing its volumes then failed*' }
             try {
                 foreach ($mode in $cases.Keys) {
                     $env:FAKE_PODMAN = $mode

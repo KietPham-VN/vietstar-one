@@ -66,7 +66,11 @@ function Find-ForeignRuntimeObjects([string] $Chosen) {
     foreach ($kind in 'container', 'volume') {
         $listArgs = $base + @($kind, 'ls', '--quiet', '--filter', "label=io.vietstar-one.instance=$prefix") + @(if ($kind -eq 'container') { '--all' })
         $list = Invoke-NativeCapture $other $listArgs
-        if ($list.ExitCode -ne 0) { return & $result unknown "$other could not list its $($kind)s (exit $($list.ExitCode): $($list.Errors -join ' '))" }
+        if ($list.ExitCode -ne 0) {
+            # Objects already found prove the instance is there; a later failure cannot undo that.
+            if ($found.Count) { return & $result present "$other holds $($found.Count) object(s) of $prefix (listing its $($kind)s then failed)" $found }
+            return & $result unknown "$other could not list its $($kind)s (exit $($list.ExitCode): $($list.Errors -join ' '))"
+        }
         foreach ($id in @($list.Output | Where-Object { $_ })) { $found.Add("$kind $id") }
     }
     if ($found.Count) { & $result present "$other holds $($found.Count) object(s) of $prefix" $found } else { & $result absent "$other holds no object of $prefix" }

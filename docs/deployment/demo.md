@@ -71,15 +71,21 @@ the Terraform state declares with the engine's view of it (`demo/hardening.ps1`)
 
 - **Declared containers are running** fails when one is missing or not running; this covers the worker, Garage,
   the standby slot and a test mailbox, which the HTTP checks do not reach.
-- **Effective container hardening** fails on a privileged container, an added capability, a missing capability
-  restriction (Podman: a non-empty bounding set; Docker: `CapDrop` without `ALL`), a missing
-  `no-new-privileges`, a writable root filesystem, another user or a port on an undeclared address.
+- **Effective container hardening** fails on a privileged container, an added capability or a port on an
+  undeclared address in any container. The capability restriction (Podman: a non-empty bounding set; Docker:
+  `CapDrop` without `ALL`), `no-new-privileges`, a read-only root filesystem and the user are checked where the
+  configuration declares them: the pod, Keycloak, the servers, the worker, the renderers and the tunnel connector.
+  PostgreSQL, Garage, Caddy and the test mailbox declare none of these, so a passing smoke test does not mean they
+  have them.
 - A different memory limit or log driver is reported as a warning only.
 
 An instance that init has not finished keeps the engine it was given: `runtime.json` is written before the
 secrets and settings. `remove-instance` inspects the whole engine first and deletes nothing when an object is
 named like the instance without its labels, carries its label with another purpose, or when a container outside it
-joins one of its namespaces, mounts one of its volumes or is attached to its network. It keeps the private state
+joins one of its namespaces, mounts one of its volumes or is attached to its network. For an instance without a
+runtime record, `remove-instance` and `restore` also refuse when the other engine cannot be asked whether it holds
+the instance's objects; setting `VIETSTAR_CONTAINER_RUNTIME` explicitly skips that question and acts on the named
+engine only. It keeps the private state
 until the Terraform workspace is gone, so a failed removal can be repeated. Reboot recovery of a Podman instance and
 the monitoring stack on Podman are not set up yet.
 

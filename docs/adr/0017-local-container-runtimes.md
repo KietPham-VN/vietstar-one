@@ -62,7 +62,8 @@ Desktop kept for Windows and Docker Engine kept as a supported Linux alternative
   volumes or is attached to its network, or when an object is named like the instance without its labels.
 - **Interrupted init.** init writes the runtime record before the secrets and settings, so an instance without a
   record but with either of them can only predate the record (Docker). An unrecorded instance whose other engine
-  cannot be asked is refused for removal and restore, and only warned about otherwise.
+  cannot be asked is refused for removal and restore, and only warned about otherwise. An explicit
+  `VIETSTAR_CONTAINER_RUNTIME` skips that question: the operator has named the engine, and only it is used.
 
 Reboot recovery of rootless DEMO containers, client addresses behind rootless port forwarding, the monitoring
 stack and the auto-deploy hook are separate decisions; see the [DEMO runtime report](../audits/demo-container-runtime.md).
