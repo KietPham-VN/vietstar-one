@@ -11,8 +11,11 @@
 # Terraform renders that peer as the only trusted one (modules/caddy,
 # published_port_peer; forwarder.tftest.hcl); the first case fails on an
 # engine that delivers the connections from anywhere else, so the rule cannot
-# drift from what the engine does. proxy-chain.tests.ps1 covers the same
-# template with a stand-in forwarder on an internal network.
+# drift from what the engine does. A second edge is rendered as an instance
+# with edge_forwarders renders it (two listed peers, the engine's not among
+# them): a listed peer names the client, its neighbours do not.
+# proxy-chain.tests.ps1 covers the same template with a stand-in forwarder on
+# an internal network.
 # Needs Podman or Docker. Run: task test:proxy:client-ip
 [CmdletBinding()]
 param()
@@ -25,6 +28,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'edge-template.ps1')
 Initialize-EdgeTest 'client-ip-test' '172.31.244' 'demo.example.ts.net'
 $directIp, $gatewayIp = "$subnet.3", "$subnet.1"
+# The edge with edge_forwarders, its two listed peers and the address after them.
+$listedEdgeIp, $listedIp, $secondListedIp, $unlistedIp = "$subnet.11", "$subnet.4", "$subnet.5", "$subnet.6"
 . (Join-Path $PSScriptRoot 'test-harness.ps1')
 
 $runtime = Resolve-ContainerRuntime
@@ -44,8 +49,8 @@ function Get-FreePort {
 }
 
 # The Caddyfile as Terraform renders it for the DEMO: the live and the preview site; every upstream is the echo.
-function Get-RenderedCaddyfile {
-    $values = @{ live = 'blue'; hosts = "$publicHost 127.0.0.1 localhost"; forwarder = "$forwarderIp/32"; keycloak = 'echo' }
+function Get-RenderedCaddyfile([string] $Forwarder = "$forwarderIp/32") {
+    $values = @{ live = 'blue'; hosts = "$publicHost 127.0.0.1 localhost"; forwarder = $Forwarder; keycloak = 'echo' }
     $sites = @{ port = 8080; source = 'blue' }, @{ port = 8081; source = 'blue' }
     Format-EdgeCaddyfile $root $values @(@{ name = 'blue'; server = 'echo:8000'; web = 'echo:4000' }) $sites -Noindex
 }
@@ -69,16 +74,17 @@ function Get-Seen([hashtable] $Headers = @{}, [string] $Path = '/api/echo', [int
 function Get-Client([string] $Forwarded) { (Get-Seen @{ 'X-Forwarded-For' = $Forwarded })['x-forwarded-for'] }
 
 # The same from a container at $Ip on the network: a peer that is not the port forwarder.
-function Get-SeenDirectly([string] $Ip, [hashtable] $Headers) {
+function Get-SeenDirectly([string] $Ip, [hashtable] $Headers, [string] $Edge = $caddyIp) {
     $headerArgs = foreach ($name in $Headers.Keys) { '--header'; "${name}: $($Headers[$name])" }
     $name = "$tag-client-$([Guid]::NewGuid().ToString('N').Substring(0, 6))"
-    $json = Invoke-Docker run --rm --name $name --label $label --network $tag --ip $Ip --entrypoint wget $caddyImage -q -O - --header "Host: $publicHost" @headerArgs "http://${caddyIp}:8080/api/echo"
+    $json = Invoke-Docker run --rm --name $name --label $label --network $tag --ip $Ip --entrypoint wget $caddyImage -q -O - --header "Host: $publicHost" @headerArgs "http://${Edge}:8080/api/echo"
     $json | Out-String | ConvertFrom-Json -AsHashtable
 }
 
 try {
     $null = New-Item -ItemType Directory -Path $work
     [IO.File]::WriteAllText((Join-Path $work 'Caddyfile'), (Get-RenderedCaddyfile))
+    [IO.File]::WriteAllText((Join-Path $work 'Caddyfile.listed'), (Get-RenderedCaddyfile "$listedIp/32 $secondListedIp/32"))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'echo-headers.ts') (Join-Path $work 'echo-headers.ts')
     $livePort, $previewPort = (Get-FreePort), (Get-FreePort)
     # Not internal: a port is published. Loopback only, as DEMO publishes it.
@@ -88,11 +94,17 @@ try {
     Invoke-Docker run --detach --name "$tag-caddy" --label $label --network $tag --ip $caddyIp --read-only --tmpfs /data --tmpfs /config `
         --publish "127.0.0.1:${livePort}:8080" --publish "127.0.0.1:${previewPort}:8081" `
         -v "$(Join-Path $work 'Caddyfile'):/etc/caddy/Caddyfile:ro" $caddyImage | Out-Null
+    Invoke-Docker run --detach --name "$tag-caddy-listed" --label $label --network $tag --ip $listedEdgeIp --read-only --tmpfs /data --tmpfs /config `
+        -v "$(Join-Path $work 'Caddyfile.listed'):/etc/caddy/Caddyfile:ro" $caddyImage | Out-Null
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
         Start-Sleep -Milliseconds 500
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The edge did not start.' }
         $ready = try { (Invoke-Edge).StatusCode -eq 200 } catch { $false }
+    } until ($ready)
+    do {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'The edge with edge_forwarders did not start.' }
+        $ready = try { $null -ne (Get-SeenDirectly $unlistedIp @{} $listedEdgeIp) } catch { $false }
     } until ($ready)
     Write-Host "Client-address tests on $tag ($($runtime.Name), $caddyImage)"
 
@@ -110,6 +122,33 @@ try {
     Test-Case 'a peer that is not the forwarder cannot name a client' {
         Assert-Equal (Get-SeenDirectly $directIp @{ 'X-Forwarded-For' = '100.101.102.103' })['x-forwarded-for'] $directIp 'the client of a direct request'
         Assert-Equal (Get-SeenDirectly $directIp @{ 'X-Forwarded-For' = "100.101.102.103, $forwarderIp" })['x-forwarded-for'] $directIp 'the client of a direct request that names the forwarder'
+    }
+    Test-Case 'no other header names a client, from the forwarder or from anyone' {
+        $others = @{
+            'Forwarded' = 'for=198.51.100.7;proto=http'; 'X-Real-IP' = '198.51.100.7'; 'CF-Connecting-IP' = '198.51.100.7'
+            'True-Client-IP' = '198.51.100.7'; 'X-Client-IP' = '198.51.100.7'; 'X-Forwarded' = 'for=198.51.100.7'; 'X-Cluster-Client-IP' = '198.51.100.7'
+        }
+        Assert-Equal (Get-Seen $others)['x-forwarded-for'] $forwarderIp 'the client of a forwarder request with other headers only'
+        Assert-Equal (Get-Seen ($others + @{ 'X-Forwarded-For' = '100.101.102.103' }))['x-forwarded-for'] '100.101.102.103' 'the client beside other headers'
+        $direct = Get-SeenDirectly $directIp ($others + @{ 'X-Forwarded-For' = '100.101.102.103' })
+        Assert-Equal $direct['x-forwarded-for'] $directIp 'the client of a direct request with every header'
+        foreach ($name in 'forwarded', 'x-real-ip') { if ($direct.ContainsKey($name)) { throw "$name of a direct request reached the upstream" } }
+    }
+    Test-Case 'a peer listed in edge_forwarders names the client, and only a listed one' {
+        $named = @{ 'X-Forwarded-For' = '100.101.102.103' }
+        Assert-Equal (Get-SeenDirectly $listedIp $named $listedEdgeIp)['x-forwarded-for'] '100.101.102.103' 'the client behind the first listed peer'
+        Assert-Equal (Get-SeenDirectly $secondListedIp @{ 'X-Forwarded-For' = '100.101.102.104' } $listedEdgeIp)['x-forwarded-for'] '100.101.102.104' 'the client behind the second listed peer'
+        # The address after the listed ones, and the one before: a list is not a range.
+        Assert-Equal (Get-SeenDirectly $unlistedIp $named $listedEdgeIp)['x-forwarded-for'] $unlistedIp 'the client of the address after the listed peers'
+        Assert-Equal (Get-SeenDirectly $directIp $named $listedEdgeIp)['x-forwarded-for'] $directIp 'the client of the address before the listed peers'
+        # A listed peer's own chain: forged entries lose, a listed hop is skipped, an unlisted hop is the client.
+        Assert-Equal (Get-SeenDirectly $listedIp @{ 'X-Forwarded-For' = '203.0.113.9, 100.101.102.103' } $listedEdgeIp)['x-forwarded-for'] '100.101.102.103' 'the client behind a forged hop'
+        Assert-Equal (Get-SeenDirectly $listedIp @{ 'X-Forwarded-For' = "100.101.102.103, $secondListedIp" } $listedEdgeIp)['x-forwarded-for'] '100.101.102.103' 'the client before a listed hop'
+        Assert-Equal (Get-SeenDirectly $listedIp @{ 'X-Forwarded-For' = "100.101.102.103, $unlistedIp" } $listedEdgeIp)['x-forwarded-for'] $unlistedIp 'the client when the last hop is not listed'
+    }
+    Test-Case 'the engine''s own peer is not trusted once edge_forwarders leaves it out' {
+        # The derived peer of this engine, as a hop in a listed peer's chain: an ordinary client.
+        Assert-Equal (Get-SeenDirectly $listedIp @{ 'X-Forwarded-For' = "100.101.102.103, $forwarderIp" } $listedEdgeIp)['x-forwarded-for'] $forwarderIp 'the client when the last hop is the unlisted engine peer'
     }
     Test-Case 'of several hops the last untrusted one counts' {
         Assert-Equal (Get-Client '203.0.113.9, 100.101.102.103') '100.101.102.103' 'the client behind one forged hop'
