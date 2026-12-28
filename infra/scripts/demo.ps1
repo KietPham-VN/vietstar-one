@@ -66,7 +66,7 @@ param(
     [switch] $UpdateKeycloak,
     # up: convert an instance from before blue-green (Garage and Caddy are recreated once).
     [switch] $ConfirmSlotConversion,
-    # cleanup: remove the previous slot before its retention ends.
+    # cleanup: remove the previous slot before its retention ends. rollback: return to a standby that is not a verified release.
     [switch] $Force
 )
 
@@ -478,6 +478,7 @@ function Invoke-Up([string] $Release) {
     if (-not $Release) { $Release = $settings['release'] }
     if (-not $Release) { throw 'Pass the release with -Image <repo>:sha-<commit>.' }
     $images = Get-Image $Release
+    Assert-UpRouting
     $converting = (Test-Provisioned) -and -not (Get-SlotState)
     if ($converting -and $Instance -eq 'default' -and -not $ConfirmSlotConversion) {
         throw 'This DEMO predates blue-green slots. Converting it recreates Garage and Caddy once (a short interruption): repeat with -ConfirmSlotConversion (owner decision).'
@@ -608,9 +609,7 @@ function Invoke-MigrateStatus {
 
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
 
-. (Join-Path $PSScriptRoot 'demo/slots.ps1')
-. (Join-Path $PSScriptRoot 'demo/recovery.ps1')
-. (Join-Path $PSScriptRoot 'demo/report.ps1')
+foreach ($part in 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
 
 # --- Backup and restore: demo/backup.ps1 ----------------------------------------------
 

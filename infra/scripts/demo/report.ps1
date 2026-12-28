@@ -145,7 +145,7 @@ function Restore-ReleaseImages($Images) {
 function Remove-UnusedReleaseImages {
     $history = @(Get-DemoHistory | Where-Object { $_['images'] })
     $keep = [Collections.Generic.HashSet[string]]::new()
-    foreach ($entry in @($history | Where-Object { $_['status'] -cne 'failed' } | Select-Object -Last 3)) { foreach ($value in $entry['images'].Values) { $null = $keep.Add($value) } }
+    foreach ($entry in @($history | Where-Object { $_['status'] -cnotin 'failed', 'interrupted' } | Select-Object -Last 3)) { foreach ($value in $entry['images'].Values) { $null = $keep.Add($value) } }
     $state = Get-SlotState
     foreach ($slot in $state.slots.Values) { foreach ($value in $slot.images.Values) { $null = $keep.Add($value) } }
     $null = $keep.Add($state.keycloak)

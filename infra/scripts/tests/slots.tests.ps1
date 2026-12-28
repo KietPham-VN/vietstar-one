@@ -33,6 +33,7 @@ $Image = 'vietstar-one:local-new'
 . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
+. (Join-Path $PSScriptRoot '../demo/switch.ps1')
 . (Join-Path $PSScriptRoot '../demo/report.ps1')
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
@@ -65,6 +66,9 @@ function Invoke-Plan([switch] $Apply, $Slots, [string[]] $Allowed) {
     if ($script:refuse) { throw 'This step may change only its own slot, but the plan also changes module.caddy.docker_container.this.' }
     if ($Apply) { & $script:onApply }
 }
+# The edge agrees with the slot state here; demo-switch.tests.ps1 covers what happens when it does not.
+function Confirm-LiveSlot { }
+function Get-EdgeRouting { @{ live = 'blue'; preview = 'blue' } }
 function Invoke-Docker { if ("$args" -match "\{\{\.ID\}\} \{\{\.State\}\}.*name=\^$prefix-\(server\|web\)-(blue|green)\$") { $script:containers[$Matches[1]] } else { throw "unexpected docker $args" } }
 
 function Test-Case([string] $Name, [scriptblock] $Body) {

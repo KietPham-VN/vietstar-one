@@ -27,6 +27,7 @@ $ObserveSeconds = -1
 $RetainMinutes = -1
 $runtime = [pscustomobject] @{ Name = 'podman' }
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
+. (Join-Path $PSScriptRoot '../demo/switch.ps1')
 . (Join-Path $PSScriptRoot '../demo/recovery.ps1')
 . (Join-Path $PSScriptRoot '../demo/report.ps1')
 . (Join-Path $PSScriptRoot '../demo/smoke.ps1')
@@ -287,8 +288,9 @@ try {
         # An availability failure, then a security finding: with a previous slot that serves, both go back to it.
         foreach ($failure in 'Injected fault: post-switch', 'Effective container hardening matches the configuration') {
             $run = Invoke-FailingDeploy @{ 'post-switch' = $failure } @(if ($failure -like 'Effective*') { $failure })
-            Assert-Equal (@($script:calls | Where-Object { $_ -like 'smoke *' -or $_ -like 'edge *' -or $_ -eq 'shared' }) -join '|') 'edge green/blue|smoke candidate blue|edge blue/green|shared|smoke post-switch blue|smoke rollback-target green|edge green/blue|shared|smoke post-rollback green'
-            Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Routing) $($run.Removed) $($run.Recovery) $($run.Edge)" 'rolled-back green green edge green/blue True rolled-back green/blue'
+            Assert-Equal (@($script:calls | Where-Object { $_ -like 'smoke *' -or $_ -like 'edge *' -or $_ -eq 'shared' }) -join '|') 'edge green/blue|smoke candidate blue|edge blue/green|shared|smoke post-switch blue|smoke rollback-target green|edge green/blue|shared|smoke post-rollback green|edge green/green'
+            # The preview origin follows the live slot once the failed one is gone.
+            Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Routing) $($run.Removed) $($run.Recovery) $($run.Edge)" 'rolled-back green green edge green/green True rolled-back green/green'
             Assert-Equal $run.History 'auto-rollback release-b failed=release-c report=r1 slot=green'
             if ($run.Thrown -notlike "*failed after the switch and was rolled back automatically to release-b (slot green)*$failure*") { throw "Message: $($run.Thrown)" }
         }
@@ -313,7 +315,7 @@ try {
 
     Test-Case 'a worker that fails with the new release is rolled back with it when the previous slot can serve' {
         $run = Invoke-FailingDeploy @{ 'worker-forward' = "$prefix-worker did not become ready (exited)." }
-        Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Edge) $($run.Removed) $($run.Recovery) $($run.Worker)" 'rolled-back green green green/blue True rolled-back 2'
+        Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Edge) $($run.Removed) $($run.Recovery) $($run.Worker)" 'rolled-back green green green/green True rolled-back 2'
         Assert-Equal $run.History 'auto-rollback release-b failed=release-c report=r1 slot=green'
         if ($run.Thrown -notlike '*rolled back automatically to release-b (slot green)*worker did not become ready*') { throw "Message: $($run.Thrown)" }
     }

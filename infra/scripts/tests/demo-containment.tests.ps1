@@ -22,7 +22,7 @@ $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $runtime = [pscustomobject] @{ Name = 'podman' }
-foreach ($part in 'slots', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
+foreach ($part in 'slots', 'switch', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
 function Write-PrivateJson([string] $File, $Value) { Set-Content -LiteralPath $File -Value ($Value | ConvertTo-Json -Depth 10) }
@@ -186,6 +186,7 @@ try {
     $script:history = @()
     $script:chosen = [Collections.Generic.List[string]]::new()
     function Get-DemoHistory { $script:history }
+    function Confirm-LiveSlot { }
     function Get-SlotContainers { 'c1 running' }
     function Get-ReleaseRevision { 'test' }
     function Get-State { @{} }
@@ -209,6 +210,8 @@ try {
 
     Test-Case 'a rollback without a standby returns to the last release that deployed, never to one whose deploy failed' {
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
+        # Nor to one an interrupted switch left live, which nothing verified.
+        Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' @{ status = 'interrupted'; recovery = 'reconciled'; live = 'blue' }), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
         # Whatever the recovery of the failed deploy was, and however many failed.
         foreach ($recovery in 'fail-closed', 'containment-failed', 'rollback-failed') {
             $failed = @{ status = 'failed'; recovery = $recovery; live = 'unknown' }

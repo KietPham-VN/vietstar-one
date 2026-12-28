@@ -17,7 +17,8 @@ $slotStateFile = Join-Path $privateDir 'slots.json'
 function Get-OtherSlot([string] $Slot) { if ($Slot -eq 'blue') { 'green' } else { 'blue' } }
 
 # active, keycloak (the shared Keycloak's image) and slots: slot -> release,
-# images, role (live or standby), since and, for a standby, retainUntil.
+# images, role (live, standby or candidate), since, standing (Get-SlotStanding,
+# demo/switch.ps1; absent in older files) and, for a standby, retainUntil.
 function Get-SlotState { if (Test-Path -LiteralPath $slotStateFile) { Read-Json $slotStateFile } }
 function Save-SlotState($State) { Write-PrivateJson $slotStateFile $State }
 
@@ -26,7 +27,7 @@ function Get-RetentionEnd($Entry) { if ($Entry.retainUntil) { ([DateTime] $Entry
 
 function New-SlotEntry([string] $Release, $Images, [string] $Role) {
     [ordered] @{ release = $Release; images = [ordered] @{ backend = $Images.backend; web = $Images.web; keycloak = $Images.keycloak }
-        role = $Role; since = [DateTime]::UtcNow.ToString('o'); retainUntil = $null }
+        role = $Role; since = [DateTime]::UtcNow.ToString('o'); retainUntil = $null; standing = $(if ($Role -eq 'candidate') { 'unverified' } else { 'verified' }) }
 }
 
 function New-SlotState([string] $Slot, [string] $Release, $Images, [string] $Keycloak) {
@@ -210,6 +211,7 @@ function Get-SlotContainers([string] $Slot) {
 
 function Remove-Slot($State, [string] $Slot) {
     if (-not $State.slots.Contains($Slot)) { return }
+    Assert-SlotIdle $Slot
     Invoke-Plan -Apply -Slots (Get-StateSlots $State $Slot) -Allowed (Get-SlotAddresses $Slot)
     $State.slots.Remove($Slot)
     Save-SlotState $State
@@ -252,6 +254,7 @@ function Assert-SlotsReady {
         $state.slots.Remove($slot)
         Save-SlotState $state
     }
+    Confirm-LiveSlot $state
     $state
 }
 
@@ -329,7 +332,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         throw "Slot $target failed before the switch; slot $previous kept serving throughout. $_"
     }
     Add-ReportStep $Report 'switch' 'running' "Switching the live origin to slot $target ..."
-    Switch-LiveSlot $State $target
+    Invoke-LiveSwitch $Report $State $target $Kind
     $Report.switchedAt = [DateTime]::UtcNow.ToString('o')
     try {
         Update-SharedServices $State $Images $Keycloak
@@ -348,7 +351,8 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Undo-Switch $Report $State $target $previous $Release $Images $Kind $failure $unsafe
     }
     $standby = Get-StandbyHealth $Report
-    Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
+    Save-SlotStanding $State $target 'verified' $previous $standby
+    Add-OutcomeHistory $Report $Kind $Release $Images @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
     Write-Host "Slot $target is live with $Release. $(Get-StandbyMessage $State $previous $standby)"
 }
 
@@ -360,9 +364,11 @@ function Get-StandbyHealth($Report) {
     'degraded'
 }
 
-# What the operator can do with the standby: only a healthy one is a way back.
+# What the operator can do with the standby: only a healthy one that holds a verified release is a way back.
 function Get-StandbyMessage($State, [string] $Slot, [string] $Health) {
     $entry = $State.slots[$Slot]
+    $standing = Get-SlotStanding $entry
+    if ($standing -notin 'verified', 'degraded') { return "Slot $Slot ($($entry.release)) is kept until $($entry.retainUntil) for diagnostics, not as a rollback target ($standing): task demo:rollback refuses it without -Force; task demo:cleanup -- -Force removes it." }
     if ($Health -eq 'healthy') { return "Slot $Slot ($($entry.release)) stays ready until $($entry.retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards." }
     "Slot $Slot ($($entry.release)) is degraded: a rollback to it is refused until its containers run again; task demo:cleanup -- -Force removes it."
 }
@@ -400,9 +406,11 @@ function Invoke-Rollback {
     $current = $state.slots[$state.active].release
     $standby = Get-OtherSlot $state.active
     $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'
+    # A standby that is not a verified release is refused here, or chosen with -Force.
+    $standing = if ($instant) { Assert-StandbyEligible $state $standby }
     $entry = if ($Image -or $instant) { $null } else {
-        # Not a release whose deploy failed and stayed (Undo-Switch records those with status failed).
-        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current -and $_['status'] -cne 'failed' }) | Select-Object -Last 1
+        # Not a release whose deploy failed and stayed (status failed), nor one an interrupted switch left live (interrupted).
+        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current -and $_['status'] -cnotin 'failed', 'interrupted' }) | Select-Object -Last 1
     }
     if (-not $Image -and -not $instant -and -not $entry) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
     $release = if ($Image) { $Image } elseif ($instant) { $state.slots[$standby].release } else { $entry['release'] }
@@ -410,15 +418,17 @@ function Invoke-Rollback {
     $report = New-DeployReport 'rollback' $release $state
     try {
         Assert-RollbackSafe (Get-State) $release $images
-        if ($instant) { Invoke-InstantRollback $report $state $standby }
+        if ($instant) { Invoke-InstantRollback $report $state $standby $standing }
         else { Publish-Slot $report $state $release $images $state.keycloak 'rollback' }
         Complete-DeployReport $report 'succeeded'
     } catch { Complete-DeployReport $report $(if ($report.status -eq 'rolled-back') { 'rolled-back' } else { 'failed' }) $_; throw }
 }
 
 # The standby slot still runs the previous release: validate it, switch back.
-function Invoke-InstantRollback($Report, $State, [string] $Slot) {
+# $Standing is what the slot is recorded as once it serves (Assert-StandbyEligible).
+function Invoke-InstantRollback($Report, $State, [string] $Slot, [string] $Standing = 'verified') {
     $previous = $State.active
+    $was = Get-SlotStanding $State.slots[$Slot]
     $Report.slot = $Slot
     Add-ReportStep $Report 'validate' 'running' "Validating standby slot $Slot through the preview origin ..."
     Wait-Healthy @("$prefix-server-$Slot", "$prefix-web-$Slot") 60
@@ -426,14 +436,17 @@ function Invoke-InstantRollback($Report, $State, [string] $Slot) {
     # The live slot may be the reason for the rollback: only the standby and the shared services must be up.
     Invoke-Smoke -Port (Get-PreviewPort) -Slot $Slot -Scope rollback-target
     Add-ReportStep $Report 'switch' 'running' "Switching the live origin back to slot $Slot ..."
-    Switch-LiveSlot $State $Slot
+    Invoke-LiveSwitch $Report $State $Slot 'rollback'
     $Report.switchedAt = [DateTime]::UtcNow.ToString('o')
     try {
         Update-SharedServices $State $State.slots[$Slot].images $State.keycloak
         Invoke-Smoke -Slot $Slot -Scope post-rollback
     } catch { Stop-SwitchedRollback $Report $State $Slot $previous "$_" }
     $standby = Get-StandbyHealth $Report
-    Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
+    Save-SlotStanding $State $Slot $Standing $previous $standby
+    $extra = @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
+    if ($Standing -ne 'verified') { $extra.override = $was }
+    Add-OutcomeHistory $Report 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $extra
     Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling. $(Get-StandbyMessage $State $previous $standby)"
 }
 
@@ -463,10 +476,12 @@ function Invoke-SlotCleanup {
 function Show-SlotState {
     $state = Get-SlotState
     if (-not $state) { Write-Host '  Slots      : none (instance from before blue-green; convert with task demo:up)'; return }
-    Write-Host "  Preview    : http://127.0.0.1:$(Get-PreviewPort) (loopback; the slot being validated, or the standby)"
+    Write-Host "  Preview    : http://127.0.0.1:$(Get-PreviewPort) (loopback; the slot being validated, the standby, or the live slot when it is alone)"
     foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
         $entry = $state.slots[$slot]
-        Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $((Get-RetentionEnd $entry).ToString('s'))Z)" }))
+        $standing = Get-SlotStanding $entry
+        $note = if ($standing -ne 'verified') { " [$standing$(if ($standing -ne 'degraded' -and $entry.role -eq 'standby') { ': kept for diagnostics, not a rollback target' })]" }
+        Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}{4}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $((Get-RetentionEnd $entry).ToString('s'))Z)" }), $note)
     }
     Write-Host "  Keycloak   : $($state.keycloak)"
 }
