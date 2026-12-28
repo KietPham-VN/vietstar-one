@@ -49,6 +49,8 @@ $smokeDegraded = @()
 # as opposed to unavailable: a control read from the engine (-Class
 # container), or one seen in a response once the slot answers (-Class
 # exposure). Publish-Slot takes such a slot out of service whatever else is up.
+# Each smoke test empties it first and adds a finding as soon as it is
+# confirmed, so a later inspection that throws does not lose it.
 $smokeUnsafe = @()
 
 function Get-SmokeOptional([string] $Scope, [string] $Slot) {
@@ -76,6 +78,7 @@ function Get-SmokeContainerCheck([string] $Scope, [string] $Slot) {
 
 function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault,
     [ValidateSet('full', 'candidate', 'rollback-target', 'post-switch', 'post-rollback')] [string] $Scope = 'full') {
+    $script:smokeUnsafe = @()
     Assert-Initialized
     $settings = Get-Settings
     $names = Get-ContainerNames
@@ -84,14 +87,12 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault,
     $origin = "http://127.0.0.1:$Port"
     $publicHost = ([uri] $settings.public_url).Authority
     $failures = [Collections.Generic.List[string]]::new()
-    $unsafe = [Collections.Generic.List[string]]::new()
     $serving = $false
-    $script:smokeUnsafe = @()
     function Check([string] $Name, [bool] $Ok, [string] $Detail = '', [string] $Class = 'function') {
         Write-Host ('  [{0}] {1}{2}' -f ($Ok ? 'ok' : 'FAIL'), $Name, ($Detail ? " ($Detail)" : ''))
         if ($Ok) { return }
         $failures.Add($Name)
-        if ($Class -eq 'container' -or ($Class -eq 'exposure' -and $serving)) { $unsafe.Add($Name) }
+        if ($Class -eq 'container' -or ($Class -eq 'exposure' -and $serving)) { $script:smokeUnsafe = @($script:smokeUnsafe) + $Name }
     }
     Wait-Realm
     Write-Host "Smoke test of '$Instance' (slot $Slot, scope $Scope) through $origin as ${publicHost}:"
@@ -196,7 +197,6 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault,
     if ($check['operational'].Count) { Write-Warning "Container settings differ from the configuration: $($check['operational'] -join '; ')" }
     $script:smokeDegraded = $check['degraded']
     if ($check['degraded'].Count) { Write-Warning "Not required by the $Scope check, and not running: $($check['degraded'] -join '; ')" }
-    $script:smokeUnsafe = $unsafe.ToArray()
     if ($failures.Count) { throw "Smoke test failed: $($failures -join ', ')." }
     Write-Host "Smoke test passed (slot $Slot, from this machine through $origin)."
 }

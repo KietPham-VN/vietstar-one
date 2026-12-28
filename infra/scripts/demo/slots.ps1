@@ -120,20 +120,26 @@ function Initialize-EdgeRouting {
     Get-EdgeDirectory
 }
 
+# The slot each origin serves, as Caddy sees the files through its mount: the
+# files on the host and the slot state prove nothing about traffic. Throws
+# when a file cannot be read or does not name a slot.
+function Get-EdgeRouting {
+    $seen = @{}
+    foreach ($role in 'live', 'preview') {
+        # Standard output only: Podman reports warnings on standard error (oom_score_adj, ADR 0017).
+        $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('exec', "$prefix-caddy", 'cat', "/etc/caddy/live/$role"))
+        $seen[$role] = ($read.Output -join "`n").Trim()
+        if ($read.ExitCode -ne 0 -or $seen[$role] -cnotin $slotNames) { throw "$prefix-caddy does not show the $role slot through its mount (exit $($read.ExitCode); it sees '$($seen[$role])'$(if ($read.Errors.Count) { "; $($read.Errors -join ' ')" }))." }
+    }
+    $seen
+}
+
 # Points the live and preview origins at slots, then checks that Caddy sees
 # both files through its mount.
 function Set-EdgeRouting([string] $Live, [string] $Preview) {
     Write-EdgeRouting $Live $Preview
-    $caddy = "$prefix-caddy"
-    foreach ($role in @{ live = $Live; preview = $Preview }.GetEnumerator()) {
-        # Standard output only: Podman reports warnings on standard error (oom_score_adj, ADR 0017).
-        $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('exec', $caddy, 'cat', "/etc/caddy/live/$($role.Key)"))
-        $seen = ($read.Output -join "`n").Trim()
-        foreach ($line in $read.Errors) { [Console]::Error.WriteLine($line) }
-        if ($read.ExitCode -ne 0 -or $seen -cne $role.Value) {
-            throw "$caddy does not see $($role.Key) = $($role.Value) through its mount (exit $($read.ExitCode); it sees '$seen'$(if ($read.Errors.Count) { "; $($read.Errors -join ' ')" }))."
-        }
-    }
+    $seen = Get-EdgeRouting
+    foreach ($role in 'live', 'preview') { if ($seen[$role] -cne @{ live = $Live; preview = $Preview }[$role]) { throw "$prefix-caddy does not see $role = $(@{ live = $Live; preview = $Preview }[$role]) through its mount (it sees '$($seen[$role])')." } }
     Write-Host "Edge: live slot $Live, preview slot $Preview."
 }
 
@@ -334,7 +340,8 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Invoke-Smoke -Slot $target -Fault (Get-DeployFault 'post-switch') -Scope $postScope
     } catch {
         $failure = "$_"
-        # Of the smoke test that failed; empty when the shared services or the watch failed.
+        # Of the last smoke test, which starts empty and was of this slot: the post-switch one that
+        # failed, or the candidate one that passed (nothing) when the shared services or the watch failed.
         $unsafe = @($script:smokeUnsafe)
         Add-ReportStep $Report 'observe' 'failed' $failure
         Save-SlotLogs $Report $target
@@ -343,53 +350,6 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
     $standby = Get-StandbyHealth $Report
     Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
     Write-Host "Slot $target is live with $Release. $(Get-StandbyMessage $State $previous $standby)"
-}
-
-# After a failure behind the switch; always throws. The previous slot is a way
-# back only if it can serve: it may be the slot whose failure the deploy was
-# meant to fix. It is validated like any rollback target, through the preview
-# origin, which the switch pointed at it. Then traffic returns, the result is
-# verified, and only then is it reported as rolled back and the failed slot
-# removed. When the previous slot cannot serve, nothing is removed and
-# nothing is called a rollback: traffic stays on the new slot, unless that
-# slot failed a security check ($Unsafe). Then the live origin goes back to
-# the previous slot anyway, and the site is down rather than unsafe.
-# $Report.recovery keeps the outcome and each error apart.
-function Undo-Switch($Report, $State, [string] $Target, [string] $Previous, [string] $Release, $Images, [string] $Kind, [string] $Failure, [string[]] $Unsafe = @()) {
-    $old = $State.slots[$Previous].release
-    $recovery = [ordered] @{ outcome = $null; original = $Failure; previous = $null; rollback = $null }
-    $Report['recovery'] = $recovery
-    $fail = {
-        param([string] $Outcome, [string] $Message)
-        $recovery.outcome = $Outcome
-        Add-ReportStep $Report 'rollback' 'failed' $Message
-        Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $Target; previous = $old; report = $Report.id; status = 'failed'; recovery = $Outcome; live = $State.active }
-        throw $Message
-    }
-    $next = "Next: task demo:status and task demo:logs show the slots; repair slot $Previous or deploy a fix (task demo:deploy), then check with task demo:smoke."
-    Add-ReportStep $Report 'rollback' 'running' "Checking that slot $Previous ($old) can serve again ..."
-    try { Invoke-Smoke -Port (Get-PreviewPort) -Slot $Previous -Scope rollback-target } catch { $recovery.previous = "$_" }
-    if (-not $recovery.previous) {
-        try {
-            Add-ReportStep $Report 'rollback' 'running' "Rolling back to slot $Previous automatically ..."
-            Switch-LiveSlot $State $Previous
-            Update-SharedServices $State $State.slots[$Previous].images $State.keycloak
-            Invoke-Smoke -Slot $Previous -Scope post-rollback
-        } catch {
-            $recovery.rollback = "$_"
-            & $fail 'rollback-failed' "$Kind of $Release failed after the switch, and the automatic rollback to slot $Previous failed too. The live origin points at slot $($State.active); both slots are kept. Original failure: $Failure Rollback failure: $($recovery.rollback) $next"
-        }
-        $recovery.outcome = 'rolled-back'
-        try { Remove-Slot $State $Target } catch { Add-ReportStep $Report 'cleanup' 'failed' "Slot $Target was not removed ($_); task demo:cleanup -- -Force removes it." }
-        $Report.status = 'rolled-back'
-        Add-ReleaseHistory 'auto-rollback' $old $State.slots[$Previous].images $null @{ slot = $Previous; failed = $Release; report = $Report.id }
-        throw "$Kind of $Release failed after the switch and was rolled back automatically to $old (slot $Previous). $Failure"
-    }
-    if ($Unsafe.Count) {
-        try { Switch-LiveSlot $State $Previous; Update-SharedServices $State $State.slots[$Previous].images $State.keycloak } catch { $recovery.rollback = "$_" }
-        & $fail 'fail-closed' "$Kind of $Release failed a security check after the switch ($($Unsafe -join ', ')) and slot $Previous ($old) cannot serve, so slot $Target was taken out of service: the live origin points at slot $($State.active) and the site is unavailable rather than served by an unsafe release. Both slots are kept. Original failure: $Failure Slot $($Previous): $($recovery.previous) $next"
-    }
-    & $fail 'not-rolled-back' "$Kind of $Release failed after the switch and was not rolled back: slot $Previous ($old) cannot serve. Slot $Target stays live and both slots are kept. Original failure: $Failure Slot $($Previous): $($recovery.previous) $next"
 }
 
 # What the last post-switch smoke test found of the containers it does not
@@ -467,8 +427,11 @@ function Invoke-InstantRollback($Report, $State, [string] $Slot) {
     Invoke-Smoke -Port (Get-PreviewPort) -Slot $Slot -Scope rollback-target
     Add-ReportStep $Report 'switch' 'running' "Switching the live origin back to slot $Slot ..."
     Switch-LiveSlot $State $Slot
-    Update-SharedServices $State $State.slots[$Slot].images $State.keycloak
-    Invoke-Smoke -Slot $Slot -Scope post-rollback
+    $Report.switchedAt = [DateTime]::UtcNow.ToString('o')
+    try {
+        Update-SharedServices $State $State.slots[$Slot].images $State.keycloak
+        Invoke-Smoke -Slot $Slot -Scope post-rollback
+    } catch { Stop-SwitchedRollback $Report $State $Slot $previous "$_" }
     $standby = Get-StandbyHealth $Report
     Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
     Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling. $(Get-StandbyMessage $State $previous $standby)"

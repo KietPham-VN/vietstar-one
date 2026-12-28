@@ -139,20 +139,49 @@ The standby is kept for `retain_minutes` (default 60) for an instant rollback.
 
 ### After a failure behind the switch
 
-The previous slot is a way back only if it can serve: it may be the slot whose failure the deploy was meant to
-fix. So before traffic returns, it is validated through the preview origin like any rollback target.
+The previous slot is a way back only if it passes validation: it may be the slot whose failure the deploy was
+meant to fix. So before traffic returns, it is validated through the preview origin like any rollback target.
+"Fails validation" below means that smoke test failed, for whatever reason: the slot itself, or a shared service
+both slots need.
 
 | Previous slot | New slot failed | What happens | Report and history |
 |---|---|---|---|
 | passes validation | any check | traffic and the worker return, the result is verified with a smoke test, then the new slot is removed | report `rolled-back`; history `auto-rollback` |
-| passes validation, but the return or its verification fails | any check | nothing is removed; the live origin stays where the failed step left it | report `failed`, `recovery.outcome` `rollback-failed`, both errors kept apart |
-| cannot serve | an availability check | traffic stays on the new slot; nothing is removed | report `failed`, `not-rolled-back`; history entry with `status: failed` |
-| cannot serve | a security check (hardening, published ports, credentials in the environment, or a missing protection in a response the slot did serve) | the live origin goes back to the previous slot anyway: the site is down rather than served by an unsafe release; nothing is removed | report `failed`, `fail-closed` |
+| passes validation, but the return or its verification fails | any check | nothing is removed; the live origin stays where the failed step left it, which is read back from Caddy | report `failed`, `recovery.outcome` `rollback-failed`, both errors kept apart, `recovery.live` the slot Caddy serves or `unknown` |
+| fails validation | an availability check | traffic stays on the new slot; nothing is removed | report `failed`, `not-rolled-back`; history entry with `status: failed` |
+| fails validation | a security check (hardening, published ports, credentials in the environment, or a missing protection in a response the slot did serve) | the live origin goes back to the previous slot anyway, so the unsafe release no longer serves; the site may not answer until the previous slot is repaired (this is not probed); nothing is removed | report `failed`, `fail-closed`, only once Caddy is seen to serve the previous slot |
+| fails validation | a security check, and the live origin could not be moved or read back | the unsafe slot may still serve; nothing is removed | report `failed`, `containment-failed`, `recovery.live` the new slot or `unknown` |
 
 Only the first row is called a rollback. The others end with a non-zero exit code, a message that names the live
 slot, both failures and the next step, and both slots kept for a manual recovery: repair the previous slot or
-deploy a fix, then `task demo:smoke`. A later `task demo:rollback` never picks a release whose deploy is recorded
-as failed.
+deploy a fix, then `task demo:smoke`. A later `task demo:rollback` to an earlier release never picks one whose
+deploy is recorded as failed. A slot that was kept is still a standby, though: an instant rollback returns to it
+if it passes the rollback-target smoke test, whatever the history says about its release.
+
+An instant rollback (`task demo:rollback` to the standby) that fails after its switch is not undone, since the
+slot it left may be the reason for the rollback. Both slots are kept, the message names the slot Caddy serves,
+and the history gets a `rollback` entry with `status: failed`, `recovery: rollback-failed` and `live`.
+
+After an attempt to move traffic back, the live slot in the message, in `recovery.live` and in the history entry
+(`live`) is the one Caddy is seen to serve through its mount, or `unknown` when that cannot be read: the slot
+state proves nothing about traffic. `recovery` keeps each error apart: `original`, `previous` (why the previous
+slot failed validation), `rollback`, `containment` (the routing or slot state step of the switch back) and `worker`
+(the worker did not follow; it does not undo a verified containment).
+
+- `containment-failed`: treat the new slot as unsafe and still serving. `task demo:status` and `task demo:logs`
+  show the slots and the edge; repair the previous slot and return to it with `task demo:rollback`, or deploy a
+  fix.
+- `fail-closed`: the unsafe release no longer serves. That is all it says. The container checks (hardening,
+  ports, environment) cover the whole instance, so a finding on the new slot's container or on the worker also
+  fails the previous slot's validation; the message then says that the previous slot failed security checks
+  too and must be inspected before it is trusted.
+- `fail-closed` or `rollback-failed` where the switch back did not complete: Caddy may serve one slot while the
+  saved slot state names the other as live. The message says so instead of proposing a deploy. Correct what
+  stopped the write, then the instance's `slots.json` (`active`, and the `role` of both slots) and the release in
+  its settings, before any deploy, rollback or cleanup: each of them would first route the live origin by the
+  saved state.
+- A history entry that cannot be written (it asks the engine for the image IDs) is said at the end of the
+  message; the report still carries `recovery`.
 
 ### What each smoke test requires
 
@@ -208,7 +237,7 @@ task demo:cleanup -- -Force  # now
 ```
 
 Removes the standby slot's two containers once its retention has passed, then
-release images that no slot, no container and none of the last three releases
+release images that no slot, no container and none of the last three successful releases
 in the history use (the shared Keycloak image is kept). The Terraform plan may
 only delete the standby's containers and images: volumes, networks and shared
 services are never touched.
@@ -274,8 +303,29 @@ answering 502, and existing BFF sessions are not affected.
 Every deploy, rollback and cleanup writes `<state>/<instance>/reports/<id>.json`
 and `.md` (owner-only): release, previous release, slots, each step with its
 time, migrations, backup, resource use while both slots ran, removed images and
-the error. `deployments.jsonl` (`task demo:history`) records the slot, the
-previous release, the report and the status of each change. A failed or
+the error. `deployments.jsonl` records the slot, the previous release, the
+image references, the report and the status of each change, and
+`task demo:history` prints it, oldest first. Each entry starts with its time
+(UTC), action, release and revision; indented lines follow for the facts the
+entry records, and only for those, so an entry from before a fact was recorded
+shows no status or slot:
+
+```text
+2026-12-20T03:04:05Z  deploy            ghcr.io/<owner>/vietstar-one:sha-<commit>  revision <commit>
+    status: failed; slot: green; recovery: not-rolled-back; live slot: green
+    report: 20261220T030405123Z-deploy; backup: 20261220T030300Z-pre-deploy.tar.age
+2026-12-20T04:10:00Z  auto-rollback     ghcr.io/<owner>/vietstar-one:sha-<previous>  revision <previous>
+    slot: blue
+    report: 20261220T040900456Z-deploy
+    failed release: ghcr.io/<owner>/vietstar-one:sha-<commit>
+```
+
+`status` is `succeeded` or `failed` (a change that failed after the switch and
+was not rolled back); `recovery` and `live slot` say how such a failure ended
+and which slot the live origin points at; `standby` is `healthy` or `degraded`
+after a change that stands. The backup is named without its directory
+(`backups/demo/<prefix>/`). Only these fields are printed; the image
+references stay in the file. A failed or
 rolled-back change is announced on the console and, when the instance's
 settings name `notify_github_repo` (`task demo:init -- -NotifyGitHubRepo
 owner/repo`; needs `gh` signed in), as a GitHub issue with the report.
@@ -356,7 +406,9 @@ Deploy, rollback and cleanup refuse to run on an unconverted instance.
 |---|---|
 | `task test:blue-green` (in `task test:proxy`) | the edge alone, with stand-in slots: switching back and forth under continuous traffic fails no request; a request in flight finishes on its slot; the preview origin and the back-channel follow the files; unknown slots fail closed; Caddy never restarts |
 | `task test:proxy:fallback` (in `task test:proxy`) | the page of an upstream that is down, with upstreams that fail on request: who gets it, status, headers, time limits, recovery, and that Terraform and the tests render the same Caddyfile |
-| `task test:scripts` (`demo-recovery.tests.ps1`) | what each smoke scope requires: a stopped live server or renderer does not block a rollback or a deploy; a stopped destination, database or shared service does; hardening findings block in every scope; the history records a degraded standby. After a failure behind the switch: a verified automatic rollback, no rollback to a previous slot that cannot serve, a rollback that fails, an unsafe new slot taken out of service |
+| `task test:scripts` (`demo-recovery.tests.ps1`) | what each smoke scope requires: a stopped live server or renderer does not block a rollback or a deploy; a stopped destination, database or shared service does; hardening findings block in every scope; the history records a degraded standby. After a failure behind the switch: a verified automatic rollback, no rollback to a previous slot that fails validation, a rollback that fails, an unsafe new slot taken out of service only when Caddy is seen to serve the previous slot (routing refused, slot state not saved, worker not following, routing unreadable, previous slot unsafe too), an instant rollback that fails after its switch |
+| `task test:scripts` (`demo-containment.tests.ps1`) | the real smoke test: which failed checks are security findings; a finding survives a later request or engine inspection that throws; no finding carries over to the next run; a rollback to an earlier release never picks one whose deploy failed |
+| `task test:scripts` (`demo-retention.tests.ps1`, `demo-history.tests.ps1`) | image cleanup keeps the last three successful releases whatever failed after them, and never an image of a slot or container; what `task demo:history` prints for each kind of entry, and that it prints only known fields |
 | `task test:scripts` (`slots.tests.ps1`) | a release that changes shared containers refused before any backup, and no slot left behind; the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
 | `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy refused because it changes the edge, one failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |
 | CI `blue-green` job | the rehearsal with this commit's images (`scripts/ci/blue-green.sh`) |

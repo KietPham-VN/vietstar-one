@@ -609,6 +609,7 @@ function Invoke-MigrateStatus {
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
 
 . (Join-Path $PSScriptRoot 'demo/slots.ps1')
+. (Join-Path $PSScriptRoot 'demo/recovery.ps1')
 . (Join-Path $PSScriptRoot 'demo/report.ps1')
 
 # --- Backup and restore: demo/backup.ps1 ----------------------------------------------
