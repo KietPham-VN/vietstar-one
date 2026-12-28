@@ -45,6 +45,19 @@ variable "subnet" {
   }
 }
 
+variable "edge_forwarders" {
+  description = "Peers of the edge that may name the client in X-Forwarded-For, as single addresses in the subnet (\"172.31.250.1/32\"). Null derives the one peer the engine delivers the loopback port's connections from (modules/caddy, published_port_peer). Set it only for an engine that delivers them from elsewhere, after measuring (docs/deployment/demo.md)."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition = var.edge_forwarders == null || length(coalesce(var.edge_forwarders, [])) > 0 && alltrue([
+      for peer in coalesce(var.edge_forwarders, []) : endswith(peer, "/32") && try(cidrsubnet(replace(peer, "/32", "/24"), 0, 0) == var.subnet, false)
+    ])
+    error_message = "edge_forwarders must list single IPv4 addresses (/32) inside subnet: a range, or an address outside the instance network, is never the port forwarder."
+  }
+}
+
 variable "http_port" {
   description = "Loopback port of the demo Caddy; Tailscale Serve proxies to it."
   type        = number

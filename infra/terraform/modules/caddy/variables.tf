@@ -37,6 +37,12 @@ variable "ipv4_address" {
   default     = null
 }
 
+variable "network_gateway" {
+  description = "Gateway of the network, where Docker's port forwarder delivers connections to a published port; see the output published_port_peer."
+  type        = string
+  default     = null
+}
+
 variable "aliases" {
   description = "Further names on the network, e.g. server for the back-channel listener."
   type        = list(string)
