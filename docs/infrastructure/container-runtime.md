@@ -87,7 +87,9 @@ auto selection.
 
 The image is Playwright's Ubuntu 24.04 image of the same version as `@playwright/test` in `apps/web/package.json`
 (`task test:scripts` checks that the two match), so it has the browser build, fonts and libraries the approved pictures
-were taken with. Change both together. The first run pulls the image, about 2.6 GB. The configuration that decides a
+were taken with. Change both together; CI scans the pinned image with Grype (`monitoring-images`,
+[dependency advisories](../security/dependency-advisories.md)), so a new pin must pass that scan. The first run pulls
+the image, about 2.6 GB. The configuration that decides a
 picture (viewport, device scale factor 1, locale, time zone, reduced motion, the application's own fonts) is in
 `apps/web/e2e` and is the same in the container, natively and in CI.
 

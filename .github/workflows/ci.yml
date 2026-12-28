@@ -200,7 +200,8 @@ jobs:
   monitoring-images:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'monitoring-images')
-    # Grype for the monitoring stack's upstream images, as pinned (reusable workflow).
+    # Grype for the upstream images run as published (the monitoring stack's and
+    # the Playwright image of the local layout checks), as pinned (reusable workflow).
     uses: ./.github/workflows/monitoring-images.yml
 
   monitoring-live:

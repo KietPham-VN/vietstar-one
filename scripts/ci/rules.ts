@@ -224,7 +224,7 @@ export const RULES: Rule[] = [
     category: 'test-services',
     patterns: ['infra/config/garage/**', 'infra/config/images.json'],
     jobs: ['architecture', 'infrastructure', 'monitoring-images', 'monitoring-live', ...IMAGES],
-    why: 'the local, candidate and monitoring stacks pin these images, of which monitoring-images scans the monitoring ones, and start Garage from this configuration',
+    why: 'the local, candidate and monitoring stacks pin these images, of which monitoring-images scans the monitoring ones and the Playwright image of the local layout checks, and start Garage from this configuration',
   },
   {
     category: 'identity-realm',
