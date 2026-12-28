@@ -177,10 +177,14 @@ function Invoke-RemoveInstance {
     $workspace = Get-InstanceWorkspace
     $basis = Assert-EngineOwnership $(if ($workspace) { $workspace['Objects'] }) -Removal
     $plan = Get-RemovalPlan (Get-RemovalInventory)
-    # The record of an earlier attempt accounts for the state's objects only, not for others under the instance's labels.
+    # Labels are not proof: another engine's instance of the same name carries the same ones. Objects are
+    # deleted only on the engine the state proves. Without that proof (no workspace, an empty state, or a state
+    # whose objects an earlier attempt removed) there must be nothing left to delete, or the operator confirms.
     $found = $plan.Containers.Count + $plan.Volumes.Count + $plan.Networks.Count
-    if ($basis -eq 'removed' -and $found -and -not $ConfirmEngineReplaced) {
-        throw "Refusing to remove $($prefix): an earlier removal deleted every object in its Terraform state, yet $($runtime.Name) at $($runtime.Endpoint) holds $found object(s) with its labels that the state does not record. They may be another engine's instance of the same name: inspect them, and repeat with -ConfirmEngineReplaced to delete them too."
+    if ($basis -in 'none', 'removed' -and $found -and -not $ConfirmEngineReplaced) {
+        $why = if ($basis -eq 'removed') { 'an earlier removal deleted every object in its Terraform state' } else { "it has no Terraform state that proves $($runtime.Name) at $($runtime.Endpoint) holds it" }
+        $names = @(@($plan.Containers | ForEach-Object { $_.Name }) + @($plan.Volumes) + @($plan.Networks | ForEach-Object { $_.Name }) | Select-Object -First 4) -join ', '
+        throw "Refusing to remove $($prefix): $why, yet $($runtime.Name) at $($runtime.Endpoint) holds $found object(s) with its labels ($names ...). They may be another engine's instance of the same name. Inspect them, and repeat with -ConfirmEngineReplaced only if they belong to this instance (docs/deployment/demo.md#engine-ownership)."
     }
     foreach ($container in $plan.Containers) { Remove-InstanceObject container $container.Id $container.Name }
     Write-Host "Removed $($plan.Containers.Count) container(s) of $prefix."

@@ -115,14 +115,24 @@ function Reset-Instance([string] $State = $provisioned) {
     Set-Content -LiteralPath $settingsFile -Value (@{ name_prefix = $prefix; instance_purpose = 'verify' } | ConvertTo-Json)
     Set-Content -LiteralPath (Join-Path $privateDir 'runtime.json') -Value '{"runtime":"podman"}'
 }
-# A refusal deletes nothing and keeps the private state.
+# A refusal deletes no container, volume, network or workspace, keeps the private state and announces no removal.
 function Assert-Refused([scriptblock] $Change, [string] $Pattern) {
     Reset-Instance
     & $Change
-    Assert-Fails { Invoke-RemoveInstance *> $null } $Pattern
+    $workspaces = $script:workspaces -join ','
+    $said = [Collections.Generic.List[string]]::new()
+    Assert-Fails { Invoke-RemoveInstance *>&1 | ForEach-Object { $said.Add("$_") } } $Pattern
     Assert-Equal $script:deleted.Count 0
-    if (-not (Test-Path -LiteralPath (Join-Path $privateDir 'runtime.json'))) { throw 'The private state was removed.' }
-    Assert-Equal ($script:workspaces -join ',') 'verify,other'
+    foreach ($file in 'runtime.json', 'settings.tfvars.json') { if (-not (Test-Path -LiteralPath (Join-Path $privateDir $file))) { throw "The private state lost $file." } }
+    Assert-Equal ($script:workspaces -join ',') $workspaces
+    if ($said | Where-Object { $_ -like 'Removed *' -or $_ -like '* removed.' }) { throw "A removal was announced: $said" }
+}
+# Another engine's instance of the same name: the same names and labels, other IDs.
+function Get-Namesake([string[]] $Kinds) {
+    $all = New-Inventory
+    $engine = $emptyEngine.Clone()
+    foreach ($kind in $Kinds) { $engine[$kind] = @($all[$kind] | Where-Object { $_['Labels'] -and $_['Labels']['io.vietstar-one.instance'] -ceq $prefix }) }
+    $engine
 }
 
 try {
@@ -138,10 +148,38 @@ try {
         if (Test-Path -LiteralPath $privateDir) { throw 'The private state was kept.' }
     }
 
-    Test-Case 'an empty workspace is deleted without force' {
+    Test-Case 'an instance that was initialized and never provisioned is removed without force or confirmation' {
         Reset-Instance '{"format_version":"1.0"}'
+        $script:inventory = $emptyEngine.Clone()
         Invoke-RemoveInstance *> $null
-        Assert-Equal @($script:deleted)[-1] 'workspace workspace delete verify'
+        Assert-Equal ($script:deleted -join '|') 'workspace workspace delete verify'
+        if (Test-Path -LiteralPath $privateDir) { throw 'The private state was kept.' }
+    }
+
+    Test-Case 'labels alone do not prove ownership: without a state, labelled objects refuse the removal' {
+        $pattern = "*no Terraform state that proves docker at unix:///run/other.sock holds it*object(s) with its labels*-ConfirmEngineReplaced*"
+        # The workspace is gone (a removal was interrupted before the private state) and the engine is another one.
+        foreach ($kind in 'Containers', 'Volumes', 'Networks') {
+            Assert-Refused { $script:workspaces.Remove('verify') | Out-Null; $script:inventory = Get-Namesake $kind } $pattern
+        }
+        # The same, with the finished record of that removal still in the private state.
+        Assert-Refused {
+            $script:workspaces.Remove('verify') | Out-Null
+            $script:inventory = Get-Namesake 'Containers', 'Volumes', 'Networks'
+            Set-Content -LiteralPath (Join-Path $privateDir 'removal.json') -Value '{"removed":["a1b2c3d4e5f6a7b8c9d0","ffff0000aaaa1111","eeee1111bbbb2222","dddd2222cccc3333","vietstar-one-demo-verify-garage-data","net0000aaaa"]}'
+        } $pattern
+        # An empty state proves as little as a missing one.
+        Assert-Refused { $script:stateJson = '{"format_version":"1.0"}' } $pattern
+    }
+
+    Test-Case 'objects without a state are removed once the operator confirms they are the instance''s' {
+        Reset-Instance
+        $script:workspaces.Remove('verify') | Out-Null
+        $ConfirmEngineReplaced = $true
+        Invoke-RemoveInstance *> $null
+        Assert-Equal @($script:deleted | Where-Object { $_ -like 'container *' }).Count 4
+        Assert-Equal @($script:deleted | Where-Object { $_ -like 'workspace *' }).Count 0
+        if (Test-Path -LiteralPath $privateDir) { throw 'The private state was kept.' }
     }
 
     Test-Case 'an unrelated container attached to the instance network refuses the removal' {

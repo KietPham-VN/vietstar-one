@@ -127,11 +127,24 @@ state's objects, the action stops and names the endpoint:
     forgets its workspace and deletes its private state, settings and credentials included; nothing can be
     brought up from it afterwards.
 
-`remove-instance` writes each object it deleted to `removal.json` in the private state. A retry accepts a state
-whose missing objects are all in that record, so a removal that failed half way resumes on the same engine and
-is still refused on another. That record accounts for the state's objects only: when it covers all of them and
-the engine still holds objects under the instance's labels, the retry stops rather than delete what may be
-another engine's instance of the same name.
+`remove-instance` writes each object it deleted to `removal.json` in the private state, so a removal that failed
+half way resumes on the same engine and is still refused on another. Labels are not proof of ownership: another
+engine's instance of the same name carries the same ones. So engine objects are deleted only on the engine the
+state proves:
+
+| Terraform state of the instance | Selected engine | `remove-instance` |
+|---|---|---|
+| records objects | knows one of their IDs | removes the instance |
+| records objects | knows none; some are not in the removal record | refuses |
+| records objects | knows none; all are in the removal record; holds nothing under the instance's labels | finishes: workspace, then private state |
+| records objects | knows none; all are in the removal record; holds objects under the instance's labels | refuses |
+| none (no workspace, or an empty state) | holds nothing under the instance's labels | finishes: an instance that was never provisioned, or a removal interrupted before its last step |
+| none | holds objects under the instance's labels | refuses |
+| any | cannot list its objects | refuses |
+
+A refusal deletes nothing and keeps the private state. `-ConfirmEngineReplaced` turns each refusal but the last
+into a removal of what the selected engine holds under the instance's labels, after the same preflight; use it
+only after inspecting those objects.
 
 **Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
 Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors

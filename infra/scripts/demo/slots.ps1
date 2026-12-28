@@ -151,7 +151,13 @@ function Get-MigratePlan($State, [string] $Reference) {
 function Get-UnknownMigrations($State, [string] $Reference) {
     Invoke-Admin $State $Reference @('migrate-status') -Capture
     $line = @($script:adminOutput | Where-Object { $_ -like 'schema:*' }) | Select-Object -First 1
-    if (-not $line) { throw "$Reference did not report the schema: $((@($script:adminOutput) + @(Get-Variable -Name adminErrors -Scope Script -ValueOnly -ErrorAction Ignore)) -join ' ')" }
+    if (-not $line) {
+        # Every line the tool printed, diagnostics included (an array read with -ValueOnly is one object until it
+        # is enumerated), with the instance's credentials masked.
+        $redact = Get-LogRedactor
+        $said = @(@($script:adminOutput) + @(Get-Variable -Name adminErrors -Scope Script -ValueOnly -ErrorAction Ignore | ForEach-Object { $_ }) | Where-Object { $_ } | ForEach-Object { & $redact "$_" })
+        throw "$Reference did not report the schema (exit $(Get-Variable -Name adminExit -Scope Script -ValueOnly -ErrorAction Ignore)): $($said -join ' ')"
+    }
     $pending = [regex]::Match($line, 'pending \[([^\]]*)\]').Groups[1].Value
     if ($pending.Trim()) { throw "$Reference has migrations the database lacks ($pending); deploy it instead of rolling back to it." }
     @([regex]::Match($line, 'unknown to this release \[([^\]]*)\]').Groups[1].Value -split ',\s*' | Where-Object { $_ })
@@ -327,19 +333,63 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         if ($problems.Count) { throw "Slot $target failed while live: $($problems -join '; ')" }
         Invoke-Smoke -Slot $target -Fault (Get-DeployFault 'post-switch') -Scope $postScope
     } catch {
-        Add-ReportStep $Report 'observe' 'failed' "$_"
+        $failure = "$_"
+        # Of the smoke test that failed; empty when the shared services or the watch failed.
+        $unsafe = @($script:smokeUnsafe)
+        Add-ReportStep $Report 'observe' 'failed' $failure
         Save-SlotLogs $Report $target
-        Add-ReportStep $Report 'rollback' 'running' "Rolling back to slot $previous automatically ..."
-        Switch-LiveSlot $State $previous
-        Update-SharedServices $State $State.slots[$previous].images $State.keycloak
-        Remove-Slot $State $target
-        $Report.status = 'rolled-back'
-        Add-ReleaseHistory 'auto-rollback' $State.slots[$previous].release $State.slots[$previous].images $null @{ slot = $previous; failed = $Release; report = $Report.id }
-        throw "$Kind of $Release failed after the switch and was rolled back automatically to $($State.slots[$previous].release) (slot $previous). $_"
+        Undo-Switch $Report $State $target $previous $Release $Images $Kind $failure $unsafe
     }
     $standby = Get-StandbyHealth $Report
     Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
     Write-Host "Slot $target is live with $Release. $(Get-StandbyMessage $State $previous $standby)"
+}
+
+# After a failure behind the switch; always throws. The previous slot is a way
+# back only if it can serve: it may be the slot whose failure the deploy was
+# meant to fix. It is validated like any rollback target, through the preview
+# origin, which the switch pointed at it. Then traffic returns, the result is
+# verified, and only then is it reported as rolled back and the failed slot
+# removed. When the previous slot cannot serve, nothing is removed and
+# nothing is called a rollback: traffic stays on the new slot, unless that
+# slot failed a security check ($Unsafe). Then the live origin goes back to
+# the previous slot anyway, and the site is down rather than unsafe.
+# $Report.recovery keeps the outcome and each error apart.
+function Undo-Switch($Report, $State, [string] $Target, [string] $Previous, [string] $Release, $Images, [string] $Kind, [string] $Failure, [string[]] $Unsafe = @()) {
+    $old = $State.slots[$Previous].release
+    $recovery = [ordered] @{ outcome = $null; original = $Failure; previous = $null; rollback = $null }
+    $Report['recovery'] = $recovery
+    $fail = {
+        param([string] $Outcome, [string] $Message)
+        $recovery.outcome = $Outcome
+        Add-ReportStep $Report 'rollback' 'failed' $Message
+        Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $Target; previous = $old; report = $Report.id; status = 'failed'; recovery = $Outcome; live = $State.active }
+        throw $Message
+    }
+    $next = "Next: task demo:status and task demo:logs show the slots; repair slot $Previous or deploy a fix (task demo:deploy), then check with task demo:smoke."
+    Add-ReportStep $Report 'rollback' 'running' "Checking that slot $Previous ($old) can serve again ..."
+    try { Invoke-Smoke -Port (Get-PreviewPort) -Slot $Previous -Scope rollback-target } catch { $recovery.previous = "$_" }
+    if (-not $recovery.previous) {
+        try {
+            Add-ReportStep $Report 'rollback' 'running' "Rolling back to slot $Previous automatically ..."
+            Switch-LiveSlot $State $Previous
+            Update-SharedServices $State $State.slots[$Previous].images $State.keycloak
+            Invoke-Smoke -Slot $Previous -Scope post-rollback
+        } catch {
+            $recovery.rollback = "$_"
+            & $fail 'rollback-failed' "$Kind of $Release failed after the switch, and the automatic rollback to slot $Previous failed too. The live origin points at slot $($State.active); both slots are kept. Original failure: $Failure Rollback failure: $($recovery.rollback) $next"
+        }
+        $recovery.outcome = 'rolled-back'
+        try { Remove-Slot $State $Target } catch { Add-ReportStep $Report 'cleanup' 'failed' "Slot $Target was not removed ($_); task demo:cleanup -- -Force removes it." }
+        $Report.status = 'rolled-back'
+        Add-ReleaseHistory 'auto-rollback' $old $State.slots[$Previous].images $null @{ slot = $Previous; failed = $Release; report = $Report.id }
+        throw "$Kind of $Release failed after the switch and was rolled back automatically to $old (slot $Previous). $Failure"
+    }
+    if ($Unsafe.Count) {
+        try { Switch-LiveSlot $State $Previous; Update-SharedServices $State $State.slots[$Previous].images $State.keycloak } catch { $recovery.rollback = "$_" }
+        & $fail 'fail-closed' "$Kind of $Release failed a security check after the switch ($($Unsafe -join ', ')) and slot $Previous ($old) cannot serve, so slot $Target was taken out of service: the live origin points at slot $($State.active) and the site is unavailable rather than served by an unsafe release. Both slots are kept. Original failure: $Failure Slot $($Previous): $($recovery.previous) $next"
+    }
+    & $fail 'not-rolled-back' "$Kind of $Release failed after the switch and was not rolled back: slot $Previous ($old) cannot serve. Slot $Target stays live and both slots are kept. Original failure: $Failure Slot $($Previous): $($recovery.previous) $next"
 }
 
 # What the last post-switch smoke test found of the containers it does not
@@ -391,7 +441,8 @@ function Invoke-Rollback {
     $standby = Get-OtherSlot $state.active
     $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'
     $entry = if ($Image -or $instant) { $null } else {
-        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current }) | Select-Object -Last 1
+        # Not a release whose deploy failed and stayed (Undo-Switch records those with status failed).
+        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current -and $_['status'] -cne 'failed' }) | Select-Object -Last 1
     }
     if (-not $Image -and -not $instant -and -not $entry) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
     $release = if ($Image) { $Image } elseif ($instant) { $state.slots[$standby].release } else { $entry['release'] }

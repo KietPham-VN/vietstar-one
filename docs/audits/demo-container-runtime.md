@@ -75,6 +75,35 @@ which shows that the IDs the provider records are the ones Podman lists. The ins
 containers, 4 volumes, 1 network, the workspace); a second removal found nothing, and the host was back at its 28
 containers, 16 volumes and 5 networks.
 
+## Review findings R10–R12 (2026-12-28)
+
+| Finding | Root cause | Fix | Evidence |
+|---|---|---|---|
+| R10 Automatic rollback to a broken slot | After a failure behind the switch, `Publish-Slot` switched back, moved the worker, removed the new slot and reported `rolled-back` without looking at the previous slot. R07 made it possible to deploy from a broken live slot, so that slot could be the rollback target. | `Undo-Switch`: the previous slot is validated as a rollback target first; the rollback is verified before it is reported; otherwise nothing is removed and the outcome is `not-rolled-back`, `rollback-failed` or, for a security failure, `fail-closed` ([blue-green](../deployment/blue-green.md#after-a-failure-behind-the-switch)). | `demo-recovery.tests.ps1` (7 new cases); rehearsal below |
+| R11 A missing workspace bypasses the removal protection | Without a workspace, or with an empty state, the ownership check had nothing to compare and returned; the removal then deleted whatever carried the instance's labels on the selected engine. | Objects are deleted only on the engine the state proves; without that proof the engine must hold nothing under the instance's labels, or the operator confirms ([decision table](../deployment/demo.md#engine-ownership)). | `demo-removal.tests.ps1` (3 cases changed or added; the new one failed before the fix); real check below |
+| R12 `System.String[]` in a schema error | The tool's diagnostics were read with `Get-Variable -ValueOnly`, which returns the array as one object. | The lines are enumerated, redacted with the instance's credentials and shown with the exit code. | `slots.tests.ps1`; with PostgreSQL stopped the rollback now prints the Npgsql error |
+
+### Failure behind the switch (R10)
+
+Disposable instance `r4a` on rootless Podman, release A live in blue with its server stopped, hotfix B deployed
+with `VIETSTAR_DEMO_DEPLOY_FAULT=post-switch`. "Before" is `9c78b04` from a second worktree.
+
+| | Before | After |
+|---|---|---|
+| Candidate B in green | passes validation | passes validation |
+| After the injected failure | switched back to blue, worker returned to A, green removed | blue validated first: fails (`…-server-blue is exited`); no switch, nothing removed |
+| Live origin (`/api/readyz`, `/`) | 000/503 | 200/200 |
+| Routing files | live blue | live green, preview blue |
+| Slots | blue only | green live (B), blue standby (A) |
+| Worker, recorded release | A, A | B, B |
+| Report | `rolled-back` | `failed`, `recovery.outcome: not-rolled-back`, both failures |
+| History | `auto-rollback` to A | `deploy` of B, `status: failed`, `live: green` |
+| Exit code | 1 | 1 |
+
+With the renderer of the live slot stopped instead, the result after the fix is the same. With a healthy previous
+slot the automatic rollback still happens: validated, switched, verified with the post-rollback smoke test, the
+failed slot removed, report `rolled-back` (54 s with `-ObserveSeconds 5`), live origin 200/200.
+
 ## Measurements
 
 | Operation | Result |

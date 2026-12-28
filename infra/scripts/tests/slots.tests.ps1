@@ -212,6 +212,16 @@ try {
         Assert-Throws { Assert-RollbackSafe @{} 'old' @{ backend = 'old-backend' } } 'refused.*B_Add'
     }
 
+    Test-Case 'a release that cannot report the schema shows the tool''s diagnostics, line by line and redacted' {
+        function Get-LogRedactor { { param($Line) $Line -replace 'hunter2', '[redacted]' } }
+        $script:admin['silent-backend migrate-status'] = @('starting')
+        $script:adminErrors = @('Npgsql.NpgsqlException: Failed to connect to 172.31.251.2:5432', ' ---> password hunter2 rejected')
+        $script:adminExit = 134
+        try {
+            Assert-Throws { Get-UnknownMigrations @{} 'silent-backend' } 'did not report the schema \(exit 134\): starting Npgsql\.NpgsqlException: Failed to connect to 172\.31\.251\.2:5432  ---> password \[redacted\] rejected$'
+        } finally { $script:adminErrors = @(); $script:adminExit = 0 }
+    }
+
     Test-Case 'a rollback target with migrations the database lacks is refused' {
         Set-MigrateStatus 'new-backend' @('D_Next') @()
         Assert-Throws { Assert-RollbackSafe @{} 'new' @{ backend = 'new-backend' } } 'deploy it instead'

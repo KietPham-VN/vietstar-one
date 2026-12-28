@@ -131,11 +131,28 @@ each recorded in the [report](#reports-history-and-notifications):
    on the real demo, 30 s on verification instances, `-ObserveSeconds` per
    run): readiness, the storefront, a gRPC-Web catalog call and both slot
    containers' health. Three failures in a row, or a failed final smoke test,
-   **roll back automatically**: switch back, return the worker, remove the
-   failed slot, record `auto-rollback` in the history.
+   **roll back automatically**, when the previous slot can serve
+   ([After a failure behind the switch](#after-a-failure-behind-the-switch)).
 
 The standby is kept for `retain_minutes` (default 60) for an instant rollback.
 `task demo:status` shows the slots, their roles and the preview address.
+
+### After a failure behind the switch
+
+The previous slot is a way back only if it can serve: it may be the slot whose failure the deploy was meant to
+fix. So before traffic returns, it is validated through the preview origin like any rollback target.
+
+| Previous slot | New slot failed | What happens | Report and history |
+|---|---|---|---|
+| passes validation | any check | traffic and the worker return, the result is verified with a smoke test, then the new slot is removed | report `rolled-back`; history `auto-rollback` |
+| passes validation, but the return or its verification fails | any check | nothing is removed; the live origin stays where the failed step left it | report `failed`, `recovery.outcome` `rollback-failed`, both errors kept apart |
+| cannot serve | an availability check | traffic stays on the new slot; nothing is removed | report `failed`, `not-rolled-back`; history entry with `status: failed` |
+| cannot serve | a security check (hardening, published ports, credentials in the environment, or a missing protection in a response the slot did serve) | the live origin goes back to the previous slot anyway: the site is down rather than served by an unsafe release; nothing is removed | report `failed`, `fail-closed` |
+
+Only the first row is called a rollback. The others end with a non-zero exit code, a message that names the live
+slot, both failures and the next step, and both slots kept for a manual recovery: repair the previous slot or
+deploy a fix, then `task demo:smoke`. A later `task demo:rollback` never picks a release whose deploy is recorded
+as failed.
 
 ### What each smoke test requires
 
@@ -339,7 +356,7 @@ Deploy, rollback and cleanup refuse to run on an unconverted instance.
 |---|---|
 | `task test:blue-green` (in `task test:proxy`) | the edge alone, with stand-in slots: switching back and forth under continuous traffic fails no request; a request in flight finishes on its slot; the preview origin and the back-channel follow the files; unknown slots fail closed; Caddy never restarts |
 | `task test:proxy:fallback` (in `task test:proxy`) | the page of an upstream that is down, with upstreams that fail on request: who gets it, status, headers, time limits, recovery, and that Terraform and the tests render the same Caddyfile |
-| `task test:scripts` (`demo-recovery.tests.ps1`) | what each smoke scope requires: a stopped live server or renderer does not block a rollback or a deploy; a stopped destination, database or shared service does; hardening findings block in every scope; the history records a degraded standby |
+| `task test:scripts` (`demo-recovery.tests.ps1`) | what each smoke scope requires: a stopped live server or renderer does not block a rollback or a deploy; a stopped destination, database or shared service does; hardening findings block in every scope; the history records a degraded standby. After a failure behind the switch: a verified automatic rollback, no rollback to a previous slot that cannot serve, a rollback that fails, an unsafe new slot taken out of service |
 | `task test:scripts` (`slots.tests.ps1`) | a release that changes shared containers refused before any backup, and no slot left behind; the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
 | `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy refused because it changes the edge, one failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |
 | CI `blue-green` job | the rehearsal with this commit's images (`scripts/ci/blue-green.sh`) |

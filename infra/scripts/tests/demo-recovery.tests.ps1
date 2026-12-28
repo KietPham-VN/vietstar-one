@@ -154,10 +154,36 @@ try {
     $script:history = [Collections.Generic.List[string]]::new()
     function Wait-Healthy([string[]] $Names) { $script:calls.Add("wait $($Names -join ',')") }
     function Set-EdgeRouting([string] $Live, [string] $Preview) { $script:calls.Add("edge $Live/$Preview") }
-    function Update-SharedServices { $script:calls.Add('shared') }
+    # What fails, by smoke scope or step, and the security checks a failing smoke test reports.
+    $script:fail = @{}
+    $script:unsafe = @()
+    function Update-SharedServices { $script:calls.Add('shared'); if ($script:fail['shared']) { throw $script:fail['shared'] } }
     function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault, [string] $Scope = 'full') {
         $script:calls.Add("smoke $Scope $Slot")
+        $script:smokeUnsafe = @()
         $script:smokeDegraded = @(if ($script:standbyDown -and $Scope -like 'post-*') { "$prefix-server-green is exited, not running" })
+        if ($script:fail[$Scope]) { $script:smokeUnsafe = @($script:unsafe); throw "Smoke test failed: $($script:fail[$Scope])." }
+    }
+    function Get-SlotContainers { '' }
+    function Invoke-Plan { $script:calls.Add('apply') }
+    function Get-ResourceSnapshot { @{} }
+    function Watch-LiveSlot { if ($script:fail['watch']) { $script:fail['watch'] } }
+    function Save-SlotLogs { }
+    # A deploy of release C into blue while B is live in green; what was said, thrown and left behind.
+    function Invoke-FailingDeploy([hashtable] $Fail, [string[]] $Unsafe = @()) {
+        $state = Reset-Flow
+        $state.slots.Remove('blue'); Save-SlotState $state
+        $script:fail = $Fail; $script:unsafe = $Unsafe
+        $report = New-Report
+        $thrown = ''
+        try { $null = Publish-Slot $report $state 'release-c' @{ backend = 'c-backend'; web = 'c-web'; keycloak = 'kc' } 'kc' 3> $null 6>&1 } catch { $thrown = $_.Exception.Message }
+        finally { $script:fail = @{}; $script:unsafe = @() }
+        $saved = Get-SlotState
+        [pscustomobject] @{
+            Thrown = $thrown; Report = $report; Status = $report.status; Live = $saved.active; Slots = (@($saved.slots.Keys | Sort-Object) -join ',')
+            Routing = @($script:calls | Where-Object { $_ -like 'edge *' })[-1]; Removed = 'apply' -in @($script:calls | Select-Object -Skip ([array]::IndexOf($script:calls.ToArray(), 'smoke candidate blue')))
+            Recovery = "$($report['recovery']?['outcome'])"; History = ($script:history -join '|')
+        }
     }
     function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string] $Backup, [hashtable] $Extra = @{}) {
         $script:history.Add("$Kind $Release $(($Extra.Keys | Sort-Object | ForEach-Object { "$_=$($Extra[$_])" }) -join ' ')")
@@ -200,16 +226,72 @@ try {
         foreach ($case in @(@('deploy', 'candidate', 'post-switch'), @('rollback', 'rollback-target', 'post-rollback'))) {
             $state = Reset-Flow
             $state.slots.Remove('blue'); Save-SlotState $state
-            function Get-SlotContainers { '' }
-            function Invoke-Plan { $script:calls.Add('apply') }
-            function Get-ResourceSnapshot { @{} }
-            function Watch-LiveSlot { }
             $report = New-Report
             $said = "$(Publish-Slot $report $state 'release-c' @{ backend = 'c-backend'; web = 'c-web'; keycloak = 'kc' } 'kc' $case[0] 3> $null 6>&1)"
             if ($said -notlike '*Slot blue is live with release-c. Slot green (release-b) is degraded*') { throw "Message: $said" }
             Assert-Equal (@($script:calls | Where-Object { $_ -like 'smoke *' }) -join '|') "smoke $($case[1]) blue|smoke $($case[2]) blue"
             Assert-Equal ($script:history -join '|') "$($case[0]) release-c previous=release-b report=r1 slot=blue standby=degraded status=succeeded"
         }
+    }
+
+    Test-Case 'a failure after the switch rolls back to a healthy previous slot, verifies it and removes the failed slot' {
+        $run = Invoke-FailingDeploy @{ 'post-switch' = 'Injected fault: post-switch' }
+        Assert-Equal (@($script:calls | Where-Object { $_ -like 'smoke *' -or $_ -like 'edge *' -or $_ -eq 'shared' }) -join '|') 'edge green/blue|smoke candidate blue|edge blue/green|shared|smoke post-switch blue|smoke rollback-target green|edge green/blue|shared|smoke post-rollback green'
+        Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Routing) $($run.Removed) $($run.Recovery)" 'rolled-back green green edge green/blue True rolled-back'
+        Assert-Equal $run.History 'auto-rollback release-b failed=release-c report=r1 slot=green'
+        if ($run.Thrown -notlike '*failed after the switch and was rolled back automatically to release-b (slot green)*Injected fault: post-switch*') { throw "Message: $($run.Thrown)" }
+    }
+
+    Test-Case 'a failure after the switch does not roll back to a previous slot that cannot serve' {
+        foreach ($fail in @{ 'post-switch' = 'Injected fault: post-switch' }, @{ watch = 'server not ready' }) {
+            $run = Invoke-FailingDeploy ($fail + @{ 'rollback-target' = 'Server ready (database reachable), Declared containers are running' })
+            # Traffic stays where it is, nothing is deleted, nothing claims a rollback.
+            Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Routing) $($run.Removed) $($run.Recovery)" 'running blue blue,green edge blue/green False not-rolled-back'
+            Assert-Equal $run.History 'deploy release-c live=blue previous=release-b recovery=not-rolled-back report=r1 slot=blue status=failed'
+            if ($run.Thrown -notlike '*failed after the switch and was not rolled back: slot green (release-b) cannot serve*Slot blue stays live*both slots are kept*Original failure:*Slot green:*Declared containers are running*') { throw "Message: $($run.Thrown)" }
+            if ($run.Thrown -like '*rolled back automatically*') { throw 'A rollback was claimed.' }
+        }
+    }
+
+    Test-Case 'a shared service that fails after the switch is not reported as a rollback' {
+        $run = Invoke-FailingDeploy @{ shared = "$prefix-worker did not become ready (exited)."; 'rollback-target' = 'Declared containers are running' }
+        Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Removed) $($run.Recovery)" 'running blue blue,green False not-rolled-back'
+        if ($run.Thrown -notlike '*Original failure: *worker did not become ready*') { throw "Message: $($run.Thrown)" }
+    }
+
+    Test-Case 'a rollback that fails keeps both slots and both errors' {
+        foreach ($fail in @{ 'post-rollback' = 'Server ready (database reachable)' }, @{ shared = 'worker did not become ready' }) {
+            $run = Invoke-FailingDeploy (@{ 'post-switch' = 'Injected fault: post-switch' } + $fail)
+            $second = @($fail.Values)[0]
+            if ($fail.Contains('shared')) {
+                # The shared services failed first, so that is the original failure, and again during the rollback.
+                if ($run.Thrown -notlike "*Original failure: $second*Rollback failure: $second*") { throw "Message: $($run.Thrown)" }
+            } elseif ($run.Thrown -notlike "*the automatic rollback to slot green failed too*Original failure: *Injected fault: post-switch*Rollback failure: *$second*") { throw "Message: $($run.Thrown)" }
+            Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Routing) $($run.Removed) $($run.Recovery)" 'running green blue,green edge green/blue False rollback-failed'
+            Assert-Equal "$($run.Report['recovery']['original'] -ne '') $($run.Report['recovery']['rollback'] -like "*$second*")" 'True True'
+        }
+    }
+
+    Test-Case 'an unsafe new slot is taken out of service even when the previous slot cannot serve' {
+        $run = Invoke-FailingDeploy @{ 'post-switch' = 'Effective container hardening matches the configuration'; 'rollback-target' = 'Declared containers are running' } @('Effective container hardening matches the configuration')
+        Assert-Equal "$($run.Status) $($run.Live) $($run.Slots) $($run.Routing) $($run.Removed) $($run.Recovery)" 'running green blue,green edge green/blue False fail-closed'
+        if ($run.Thrown -notlike '*failed a security check after the switch (Effective container hardening*slot green (release-b) cannot serve*out of service*unavailable*both slots are kept*') { throw "Message: $($run.Thrown)" }
+    }
+
+    Test-Case 'a later rollback never picks a release whose deploy failed' {
+        $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../demo/slots.ps1') -Raw
+        if (-not $source.Contains("['status'] -cne 'failed'")) { throw 'Invoke-Rollback does not skip failed deploys in the history.' }
+    }
+
+    Test-Case 'the smoke test marks the checks whose failure makes a slot unsafe to serve' {
+        $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../demo/smoke.ps1')
+        foreach ($name in 'Only loopback ports published', 'not published on the host', 'VIETSTAR_ENVIRONMENT=production', 'Reflection and insecure cookies', 'No credential in the', 'Effective container hardening') {
+            if (-not @($source | Where-Object { $_ -like "*Check *$name*-Class container*" }).Count) { throw "'$name' is not a container security check." }
+        }
+        foreach ($name in 'Untrusted Origin refused', 'Native gRPC is not exposed', 'Unknown hosts refused', 'Internal endpoints are not routed', 'not exposed') {
+            if (-not @($source | Where-Object { $_ -like "*Check *$name*-Class exposure*" }).Count) { throw "'$name' is not an exposure check." }
+        }
+        if (@($source | Where-Object { $_ -like "*Check*Injected fault*-Class*" -or $_ -like "*Check 'Declared containers are running'*-Class*" }).Count) { throw 'An availability check is marked as a security check.' }
     }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
