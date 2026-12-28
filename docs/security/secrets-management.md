@@ -32,7 +32,10 @@ DEMO verify: local credentials only (never synced)
   file in one step, keeping the previous one as `<file>.last-known-good`.
   Any failure (network, revoked token, missing or malformed setting, wrong
   config) writes nothing. A value that differs from the file is written only
-  with `-AcceptChanges` (section 7). Sync never restarts a service.
+  with `-AcceptChanges` (section 7). Sync never restarts a service. For DEMO
+  the first sync comes before `demo:init`: it creates the instance's state
+  directory owner-only when it is missing, and refuses one that is open to
+  other users.
 - The operator scripts derive the per-container files from the secrets file
   before every plan (`demo.ps1` `Sync-SecretFiles`, `lib/local-credentials.ps1`
   `Sync-LocalSecretFiles`), one owner-only directory per container role.
