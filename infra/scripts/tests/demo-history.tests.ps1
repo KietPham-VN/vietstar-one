@@ -84,7 +84,7 @@ Test-Case 'a legacy entry shows its image on one line, with no status, slot or o
 Test-Case 'missing and empty optional fields are left out, and an entry without a time or revision still prints' {
     $entry = New-Entry 'deploy' $releaseB @{ slot = 'green'; standby = ''; status = $null }
     Assert-Shown $entry 'slot: green'
-    Assert-Equal ((Get-Shown @{ action = 'postgres-upgrade'; image = 'postgres:18' }) -join '|') '  postgres-upgrade  postgres:18  revision '
+    Assert-Equal ((Get-Shown @{ action = 'postgres-upgrade'; image = 'database-image' }) -join '|') '  postgres-upgrade  database-image  revision '
 }
 
 Test-Case 'an empty history says so' {
