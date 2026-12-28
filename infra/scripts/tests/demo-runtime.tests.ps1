@@ -129,7 +129,9 @@ try {
             if (-not (Test-PrivateFile $target)) { throw "$target is not owner-only." }
         }
         Test-Case 'an interrupted JSON write keeps the previous content and leaves no temporary file' {
-            function Move-Item { throw 'interrupted' }
+            # An alias outranks the cmdlet inside this test only: the rename is interrupted.
+            function Stop-Rename { throw 'interrupted' }
+            Set-Alias -Name Move-Item -Value Stop-Rename -Scope Local
             Assert-Fails { Write-PrivateJson $target @{ runtime = 'podman' } } 'interrupted'
             Assert-Equal ((Get-Content -LiteralPath $target -Raw | ConvertFrom-Json).runtime) 'docker'
             Assert-Equal @(Get-ChildItem -LiteralPath $privateDir -Filter 'atomic.json.*.tmp').Count 0
