@@ -106,7 +106,7 @@ env VIETSTAR_VISUAL_TESTS=native task test:visual      # the host's browser, wha
 
 `VIETSTAR_CONTAINER_RUNTIME` selects the runtime as for the other tasks. When the distribution has no Playwright
 profile and no runtime answers, the layout rules still run natively and the approved pictures are not compared: the
-task prints `APPROVED PICTURES NOT COMPARED` with the reason before and after the run. That is not a pass: the task exits with code 3 even when every layout rule held.
+task prints `APPROVED PICTURES NOT COMPARED` with the reason before and after the run. That is not a pass: the script exits with code 3, so the task fails, even when every layout rule held.
 Start the runtime and run it again before relying on the result. With `VIETSTAR_VISUAL_TESTS=container` a missing
 runtime fails the task before anything runs.
 

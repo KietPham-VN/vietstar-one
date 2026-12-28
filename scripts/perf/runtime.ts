@@ -15,7 +15,7 @@ const GUIDE = 'docs/infrastructure/container-runtime.md'
  * when its CLI is missing or its engine does not answer.
  */
 export function selectEngine(choice: string | undefined, linux: boolean, prefix: string, holds: (engine: Engine) => boolean | undefined): Engine {
-  const wanted = choice || 'auto'
+  const wanted = (choice || 'auto').toLowerCase()
   if (!['auto', 'docker', 'podman'].includes(wanted)) throw new Error('Set VIETSTAR_CONTAINER_RUNTIME to auto, docker or podman.')
   if (wanted === 'podman' && !linux) throw new Error('Native rootless Podman is supported on Linux.')
   const candidates = wanted === 'docker' ? [DOCKER] : wanted === 'podman' ? [PODMAN] : linux ? [PODMAN, DOCKER] : [DOCKER]

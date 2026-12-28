@@ -60,6 +60,8 @@ Test-Case 'without a runtime an unsupported distribution skips the pictures only
 }
 Test-Case 'an explicit container choice fails without a runtime instead of skipping' {
     Assert-Fails { Resolve-VisualTestPlan $true $cachyos 'container' $noRuntime } '*needs a container runtime*'
+    # No os-release at all: the reason still reads, and the plan is the layout rules alone.
+    if ((Resolve-VisualTestPlan $true '' '' $noRuntime).PicturesSkipped -notlike '*no profile for this Linux distribution*') { throw 'An unnamed distribution has no reason.' }
 }
 Test-Case 'the container has no network, no published port and a read-only checkout' {
     $arguments = Get-VisualContainerArguments '/home/dev/vietstar one' 'image@sha256:0' $true '1000:1000' @('-g', 'leads')

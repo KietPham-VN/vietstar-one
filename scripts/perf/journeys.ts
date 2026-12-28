@@ -430,7 +430,7 @@ for (const total of stages) {
     steps,
     failures,
     containers,
-    throttling: Object.fromEntries(WATCHED.map((name) => [name, cpuDelta(cpuBefore[name], cpuAfter[name])])),
+    throttling: Object.fromEntries(WATCHED.map((name) => [name, cpuDelta(cpuBefore[name], cpuAfter[name]) ?? null])),
     database: {
       ...database,
       commitsPerSecond: round(((totalsAfter[0] ?? 0) - (totalsBefore[0] ?? 0)) / seconds),

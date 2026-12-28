@@ -36,7 +36,8 @@ function Resolve-VisualTestPlan([bool] $Linux, [string] $OsRelease, [string] $Ch
     try { return [pscustomobject] @{ Mode = 'container'; Runtime = (& $ResolveRuntime); PicturesSkipped = $null } }
     catch {
         if ($Choice -eq 'container') { throw "VIETSTAR_VISUAL_TESTS=container needs a container runtime. $($_.Exception.Message)" }
-        $name = @(Get-LinuxDistribution $OsRelease)[0] ?? 'this Linux distribution'
+        $name = @(Get-LinuxDistribution $OsRelease) | Select-Object -First 1
+        if (-not $name) { $name = 'this Linux distribution' }
         [pscustomobject] @{ Mode = 'native'; Runtime = $null
             PicturesSkipped = "Playwright has no profile for $name and no container runtime answered ($($_.Exception.Message))" }
     }

@@ -69,6 +69,7 @@ function Assert-Precondition($Run, [string[]] $Names) {
 $withoutDocker = [ordered] @{
     'without the docker CLI' = @{ PATH = $empty; VIETSTAR_CONTAINER_RUNTIME = $null }
     'with Podman selected' = @{ VIETSTAR_CONTAINER_RUNTIME = 'podman' }
+    'with Podman selected in capitals' = @{ VIETSTAR_CONTAINER_RUNTIME = 'PODMAN' }
 }
 $sandbox = @{ VIETSTAR_MONITORING_STATE_DIR = (Join-Path $work 'monitoring'); VIETSTAR_DEMO_STATE_DIR = (Join-Path $work 'demo'); DOCKER_HOST = $null; DOCKER_CONTEXT = $null }
 

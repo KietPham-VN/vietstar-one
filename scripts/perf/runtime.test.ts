@@ -9,6 +9,7 @@ test('auto measures the engine that has the instance', () => {
   expect(selectEngine(undefined, true, prefix, engines({ podman: true, docker: false }))).toBe(PODMAN)
   expect(selectEngine('auto', true, prefix, engines({ podman: false, docker: true }))).toBe(DOCKER)
   expect(selectEngine('', true, prefix, engines({ podman: true }))).toBe(PODMAN)
+  expect(selectEngine('Docker', true, prefix, engines({ podman: true, docker: true }))).toBe(DOCKER)
   expect(selectEngine(undefined, true, prefix, engines({ docker: true }))).toBe(DOCKER)
 })
 

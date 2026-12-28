@@ -81,7 +81,7 @@ async function transfer(paths: string[]): Promise<TransferRow[]> {
   return rows
 }
 
-interface LoadRow extends LoadSummary { name: string; concurrency: number; bytesPerResponse: number; containers: Record<string, Usage>; cpu: Record<string, CpuCounters | undefined> }
+interface LoadRow extends LoadSummary { name: string; concurrency: number; bytesPerResponse: number; containers: Record<string, Usage>; cpu: Record<string, CpuCounters | null> }
 
 /** `concurrency` closed loops, each on its own kept-alive connection, for the phase duration after a warm-up. */
 async function load(name: string, connections: number, call: (index: number, worker: number) => Promise<{ ok: boolean; bytes: number; setUpMs?: number }>, ms = duration): Promise<LoadRow> {
@@ -117,7 +117,7 @@ async function load(name: string, connections: number, call: (index: number, wor
   const elapsed = performance.now() - started - setUp / connections
   const after = cgroups()
   const containers = await stop()
-  const cpu = Object.fromEntries(CGROUP_CONTAINERS.map((container) => [container, cpuDelta(before[container], after[container])]))
+  const cpu = Object.fromEntries(CGROUP_CONTAINERS.map((container) => [container, cpuDelta(before[container], after[container]) ?? null]))
   return { name, concurrency: connections, ...summarize(latencies, errors, elapsed), bytesPerResponse: latencies.length ? Math.round(bytes / latencies.length) : 0, containers, cpu }
 }
 

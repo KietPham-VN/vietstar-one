@@ -67,7 +67,7 @@ export function usageLine(line: string, prefix: string): [role: string, usage: U
 /** The peak and the mean of each reading over the samples that have it; null when none has. */
 export function usageSummary(samples: readonly Usage[], digits = 1): { peak: Usage; mean: Usage } {
   const of = (key: keyof Usage) => samples.map((sample) => sample[key]).filter((value) => value !== null)
-  const peak = (values: number[]) => (values.length ? Math.max(...values) : null)
+  const peak = (values: number[]) => (values.length ? values.reduce((highest, value) => Math.max(highest, value)) : null)
   const mean = (values: number[]) => (values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length, digits) : null)
   return { peak: { cpuPercent: peak(of('cpuPercent')), memoryMiB: peak(of('memoryMiB')) }, mean: { cpuPercent: mean(of('cpuPercent')), memoryMiB: mean(of('memoryMiB')) } }
 }

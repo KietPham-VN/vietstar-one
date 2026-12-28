@@ -162,6 +162,8 @@ Test-Case 'a missing mapping names the line and an append command for the platfo
     $v6 = Get-TestMapping @('::1 candidate.vietstar.test')
     $v6.File = '/etc/hosts'
     if (-not (Get-HostsRemediation 'Linux' $v6).Contains('::1')) { throw 'the ::1 line is not explained' }
+    # The append command would match the ::1 line and add nothing: only the editor is offered.
+    if ((Get-HostsRemediation 'Linux' $v6) -match 'tee -a' -or -not (Get-HostsRemediation 'Linux' $v6).Contains('sudoedit')) { throw 'a ::1-only mapping is offered an append that does nothing' }
     Assert-Equal '' (Get-HostsRemediation 'Linux' (Get-TestMapping @('127.0.0.1 candidate.vietstar.test')))
 }
 

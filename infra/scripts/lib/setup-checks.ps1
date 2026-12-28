@@ -142,9 +142,13 @@ function Get-HostsRemediation([string] $Platform, $Mapping) {
         return "task setup adds '$line' to the hosts file (Windows asks for administrator rights once), or add it yourself: $editor"
     }
     $steps = @("Add '$line' to $($Mapping.File). Run this yourself (it appends the line once; the scripts never run sudo):")
-    if ($Mapping.LoopbackV6) { $steps = @("$($Mapping.File) maps $($Mapping.Name) to ::1 only; the candidate listens on 127.0.0.1.") + $steps }
-    $steps += "  $(Get-HostsAppendCommand $Mapping.Name $Mapping.File)"
-    $steps += "or add the line in an editor: $editor"
+    if ($Mapping.LoopbackV6) {
+        # The append command would find the ::1 line and add nothing.
+        $steps = @("$($Mapping.File) maps $($Mapping.Name) to ::1 only; the candidate listens on 127.0.0.1.", "Add '$line' in an editor (the scripts never run sudo): $editor")
+    } else {
+        $steps += "  $(Get-HostsAppendCommand $Mapping.Name $Mapping.File)"
+        $steps += "or add the line in an editor: $editor"
+    }
     if ($Platform -eq 'MacOS') { $steps += 'then flush the resolver cache: sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder' }
     $steps -join [Environment]::NewLine
 }
