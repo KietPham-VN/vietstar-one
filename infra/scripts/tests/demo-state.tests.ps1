@@ -137,6 +137,14 @@ try {
         Assert-Equal "[$($script:calls -join ',')]" '[]'
     }
 
+    Test-Case 'task demo:up goes on at a Caddy that an unfinished first deployment created and never started' {
+        Reset-Instance
+        $script:edge = 'created'
+        $script:calls.Clear()
+        Assert-UpRouting
+        Assert-Equal "[$($script:calls -join ',')]" '[]'
+    }
+
     # NEW-a5-3: Terraform plans no change for a container that exists and does not run, so up cannot route through it.
     Test-Case 'task demo:up stops before any change at a Caddy that exists and does not run, and names task demo:start' {
         foreach ($state in 'created', 'exited', 'stopped') {

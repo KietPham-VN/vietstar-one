@@ -201,7 +201,9 @@ function New-UpState([string] $Slot, [string] $Release, $Images) {
 #   Caddy absent                         nothing serves, and up is what creates it: up continues, unless the
 #                                        routing file Caddy would read names another slot than the state. That
 #                                        needs -Force (the owner's decision)
-#   Caddy at rest                        (created, exited, stopped) up stops: Terraform plans no change for a
+#   Caddy at rest                        (created, exited, stopped; not a Caddy created and never started by a
+#                                        first deployment that did not finish, which is as absent) up stops:
+#                                        Terraform plans no change for a
 #                                        container that exists and does not run, so up could not route through
 #                                        it and would fail after it changed the record. task demo:start first
 #   Caddy running, routing read          the same slot: up continues. Another one: the state follows the routing
@@ -235,15 +237,18 @@ function Assert-UpRouting([string] $Release) {
         Write-Warning "Caddy serves the live origin from slot $($seen.live), for which the saved slot state holds no release: applying the saved state for slot $recorded in full, because -Force was given."
         return
     }
-    if ($edge -cin 'created', 'exited', 'stopped') {
+    # A first deployment that did not finish (one slot, no history) can leave a Caddy that was created and never
+    # started: nothing ever served through it, and the deploy that is repeated finishes the instance.
+    $building = $edge -ceq 'created' -and @($state.slots.Keys).Count -eq 1 -and -not @(Get-DemoHistory).Count
+    if ($edge -cin 'created', 'exited', 'stopped' -and -not $building) {
         throw "$caddy exists but does not run ($edge), and task demo:up does not start a container that is at rest: it would change the record and then fail to route through Caddy. Nothing was changed. Start the instance first (task demo:start), then repeat; the routing is then read from Caddy, and a saved state that names another slot follows it."
     }
-    if ($edge -cne 'absent') {
+    if ($edge -cne 'absent' -and -not $building) {
         throw "$unknown $caddy is $(if ($edge) { $edge } else { 'in a state the engine did not name' }), neither running nor stopped. $rest Repeat once it runs; stopping it is the owner's decision on the real DEMO."
     }
     $named = Get-HostLiveSlot
     if (-not $named -or $named -ceq $recorded) { return }
-    $what = "$caddy does not exist and the routing file it reads names slot $named as live, but the saved slot state names slot $recorded ($live): a switch was interrupted, or the routing files were changed by hand."
+    $what = "$caddy $(if ($building) { 'was created and never started' } else { 'does not exist' }) and the routing file it reads names slot $named as live, but the saved slot state names slot $recorded ($live): a switch was interrupted, or the routing files were changed by hand."
     if (-not $Force) { throw "$what Nothing was changed: task demo:up would apply the saved state in full and remove any other slot. task demo:status shows the instance. task demo:up -- -Force applies the saved state for slot $recorded regardless (owner decision on the real DEMO)." }
     Write-Warning "$what Applying the saved state for slot $recorded in full, because -Force was given."
 }
