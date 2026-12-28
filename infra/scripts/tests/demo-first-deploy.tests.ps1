@@ -7,8 +7,9 @@
 # deploy that stopped is finished by the next deploy or up, with the same
 # credentials and slot; and which engine each kind of instance is given on a
 # host that has only Podman. demo.ps1's own Invoke-Init, Invoke-Up and the deploy
-# of demo/slots.ps1 run here; Terraform, the engine and the operator CLI are
-# stand-ins. Run: task test:scripts
+# of demo/slots.ps1 run here, with the routing checks of demo/switch.ps1 where
+# the tree has it; Terraform, the engine and the operator CLI are stand-ins.
+# Run: task test:scripts
 [CmdletBinding()]
 param()
 
@@ -38,10 +39,12 @@ $PublicUrl = 'https://demo.example.test'
 $Image = ''
 $ConfirmSlotConversion = $false; $ConfirmEngineReplaced = $false; $ConfirmContract = $false; $UpdateKeycloak = $false
 $ObserveSeconds = -1; $RetainMinutes = -1
-$dockerArgs = @(); $containerExecutable = 'podman'
+$dockerArgs = @()
 . (Join-Path $PSScriptRoot '../demo/runtime.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
+# What demo.ps1 loads after it once the tree has it: the checks of the saved slot state against Caddy.
+if (Test-Path -LiteralPath ($switchFile = Join-Path $PSScriptRoot '../demo/switch.ps1')) { . $switchFile }
 
 $demoAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../demo.ps1'), [ref] $null, [ref] $null)
 foreach ($name in 'Write-PrivateJson', 'Read-Json', 'Get-Settings', 'Get-DefaultHttpsPort', 'Assert-Initialized', 'Invoke-Init', 'Save-Release', 'Invoke-Up', 'Get-DemoHistory') {
@@ -54,6 +57,7 @@ foreach ($name in 'Write-PrivateJson', 'Read-Json', 'Get-Settings', 'Get-Default
 $script:fault = ''
 $script:log = [Collections.Generic.List[string]]::new()
 $script:engine = @{}
+$script:asked, $script:unanswered = [Collections.Generic.List[string]]::new(), [Collections.Generic.List[string]]::new()
 function Step([string] $Name) {
     $script:log.Add($Name)
     if ($script:fault -ceq $Name) { $script:fault = ''; throw "interrupted at $Name" }
@@ -63,16 +67,35 @@ function Write-PrivateJson([string] $File, $Value) { Step "write $(Split-Path -L
 function Connect-StateBackend { Step 'backend' }
 function Assert-InstanceEngine { Step 'engine proof' }
 function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
+    if ($Executable -ceq $containerExecutable) { Invoke-TestEngine @Arguments; if ($LASTEXITCODE -ne 0) { throw "engine $($Arguments[0]) failed (exit $LASTEXITCODE)." }; return }
     if ($Executable -ne 'terraform') { throw "unexpected $Executable $Arguments" }
     Step "terraform $($Arguments[1..2] -join ' ')"
     if ($Arguments[1] -eq 'workspace' -and $Arguments[2] -eq 'list') { '* default' }
 }
-# init of an instance whose secrets exist asks the engine nothing.
-function Invoke-Docker { throw "The engine was asked: $args" }
+# The engine, however a script reaches it (Invoke-Docker, Invoke-NativeCapture, the executable itself), so that no
+# case reaches a real one: this instance has the real DEMO's names. It has one container, Caddy, from the full
+# apply on: running, and showing the routing files through its mount. A question without an answer here fails
+# the run after the cases (a caller may catch the error), so a new one is answered here and never swallowed.
+function Invoke-TestEngine {
+    $script:asked.Add("$args")
+    $caddy, $global:LASTEXITCODE = "$prefix-caddy", 0
+    $answer = if ("$args" -like "exec $caddy cat /etc/caddy/live/*") { 'file' } elseif ('--format' -in $args -and "$args" -like "*$caddy*") {
+        $args[[array]::IndexOf($args, '--format') + 1] -replace '\{\{\s*\.State\.Running\s*\}\}', 'true' `
+            -replace '\{\{\s*\.(State\.)?Status\s*\}\}|\{\{\s*\.State\s*\}\}', 'running' -replace '\{\{\s*\.I[Dd]\s*\}\}', '0123456789ab' -replace '\{\{\s*\.Names?\s*\}\}', $caddy
+    } else { '{{' }
+    if ($answer -match '\{\{') { $script:unanswered.Add("$args"); throw "The engine stand-in has no answer for: $args" }
+    if (-not $script:engine['stack']) {
+        # A first deployment before its full apply: a listing is empty, anything else names the missing container.
+        if ("$args" -notmatch '^(container )?(ps|ls) ') { $global:LASTEXITCODE = 1; Write-Error "Error: no such container $caddy" -ErrorAction Continue }
+    } elseif ($answer -eq 'file') { Get-Content -LiteralPath (Join-Path (Get-EdgeDirectory) (Split-Path -Leaf $args[-1])) } else { $answer }
+}
+$containerExecutable = 'Invoke-TestEngine'
 function Test-Provisioned { [bool] $script:engine['pod'] }
 function Get-Image([string] $Release) { Step 'image'; [ordered] @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = "$Release-keycloak" } }
 function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @(), $Slots, [string[]] $Allowed = @()) {
     if ($Allowed.Count) { throw 'a blue-green step ran' }
+    # Every plan writes the routing files first (Get-TerraformVarArgs): Caddy reads them from its first request.
+    $null = Initialize-EdgeRouting
     if ($Targets.Count) {
         # Terraform creates what its state lacks and keeps what it has: a volume is created once.
         Step 'storage volumes'
@@ -88,7 +111,8 @@ function Get-State { @{ containers = @{ value = @{ postgres = "$prefix-postgres"
 function Wait-Healthy { Step "healthy $($args[0].Count)" }
 function Initialize-Garage { Step 'garage' }
 function Test-Admin($State, [string] $Reference, [string[]] $Arguments) { Step "admin $Arguments"; $script:engine['schema'] = $Reference; $true }
-function Set-EdgeRouting([string] $Live, [string] $Preview) { Step "routing $Live $Preview" }
+$setRouting = ${function:Set-EdgeRouting}
+function Set-EdgeRouting([string] $Live, [string] $Preview) { Step "routing $Live $Preview"; & $setRouting $Live $Preview }
 function Get-InstanceContainers { [ordered] @{ postgres = "$prefix-postgres"; garage = "$prefix-garage"; caddy = "$prefix-caddy" } }
 function Invoke-Smoke { Step 'smoke' }
 function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string] $Backup, [hashtable] $Extra = @{}) {
@@ -97,9 +121,6 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
 }
 # The blue-green deploy begins with its report: reaching it means the deploy took an existing instance's path.
 function New-DeployReport { throw 'the blue-green path was taken' }
-# The check of the saved state against Caddy belongs to the blue-green path (demo/switch.ps1).
-function Confirm-LiveSlot { }
-function Complete-DeployReport { }
 
 $synchronized = '{"postgres_password":"synthetic-0123456789abcdef","garage_rpc_secret":"synthetic"}' + "`n"
 $release = 'vietstar-one:local-first'
@@ -112,15 +133,28 @@ function Reset-Instance {
     if (Test-Path -LiteralPath $stateBase) { Remove-Item -LiteralPath $stateBase -Recurse -Force }
     New-PrivateDirectory $stateBase; New-PrivateDirectory $privateDir
     New-PrivateFile $secretsFile $synchronized
-    $script:fault = ''; $script:log.Clear(); $script:engine = @{}
+    $script:fault = ''; $script:log.Clear(); $script:engine = @{}; $script:asked.Clear()
     $script:runtime = [pscustomobject] @{ Name = 'podman'; Detail = 'test' }
     Get-FileState $secretsFile
 }
-function Invoke-QuietInit { Invoke-Init 6> $null }
+# init asks the engine nothing, also of an instance whose secrets exist.
+function Invoke-QuietInit { Invoke-Init 6> $null; if ($script:asked.Count) { throw "init asked the engine: $($script:asked -join '; ')" } }
 function Invoke-QuietDeploy { $script:Image = $release; Invoke-Deploy 6> $null }
 
 try {
     $null = New-Item -ItemType Directory -Path $root -Force
+
+    # A function that demo.ps1 or demo/slots.ps1 starts to call is loaded above or given a stand-in that answers
+    # for it: this names it, where the cases below would only fail with 'is not recognized', one by one.
+    Test-Case 'every command that init, up and deploy call is loaded here or has a stand-in' {
+        # Past where these cases stop: a Tailscale host name at init, the blue-green deploy after its report began.
+        $beyond = 'Get-DeviceHost', 'Add-ReportStep', 'Invoke-Backup', 'Complete-DeployReport'
+        foreach ($command in Get-Command Invoke-Init, Invoke-Up, Invoke-Deploy, Assert-SlotsReady, Assert-UpRouting, Confirm-LiveSlot -ErrorAction Ignore) {
+            $calls = $command.ScriptBlock.Ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true)
+            $missing = @($calls | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -and $_ -notin $beyond -and -not (Get-Command $_ -ErrorAction Ignore) } | Sort-Object -Unique)
+            if ($missing.Count) { throw "$($command.Name) calls $($missing -join ', '), which this test neither loads nor stands in for." }
+        }
+    }
 
     Test-Case 'init after a secrets sync records Podman, keeps the credentials and asks the engine nothing' {
         $secrets = Reset-Instance
@@ -224,6 +258,23 @@ try {
         Assert-Fails { Invoke-QuietDeploy } '*predates blue-green slots*'
         Assert-Equal ($script:log -join ', ') ''
     }
+
+    # The routing checks of demo/switch.ps1 themselves, in up (Assert-UpRouting) and in a deploy (Confirm-LiveSlot).
+    if (Get-Command Assert-UpRouting -ErrorAction Ignore) {
+        Test-Case 'up and deploy read the routing from Caddy and stop when it serves a slot the saved state does not name' {
+            $null = Reset-Instance
+            Invoke-QuietInit; Invoke-QuietDeploy
+            $slots = Get-Content -LiteralPath (Join-Path $privateDir 'slots.json') -Raw
+            Write-EdgeRouting 'green' 'green'
+            foreach ($action in { Invoke-Up '' 6> $null }, { Invoke-QuietDeploy }) {
+                $script:log.Clear(); $script:asked.Clear()
+                Assert-Fails $action '*Caddy serves the live origin from slot green, but the saved slot state names slot blue*holds no release for slot green*nothing was changed*'
+                Assert-Equal (@($script:log | Where-Object { $_ -ne 'image' }) -join ', ') ''
+                if (-not ($script:asked -like "exec $prefix-caddy cat *")) { throw 'Caddy was not asked which slot it serves.' }
+            }
+            Assert-Equal (Get-Content -LiteralPath (Join-Path $privateDir 'slots.json') -Raw) $slots
+        }
+    } else { Write-Host '  skip  the routing checks of demo/switch.ps1: this tree does not have it' }
 
     Test-Case 'settings that lost their release on an instance that deployed before are refused, not deployed as a first deployment' {
         $null = Reset-Instance
@@ -344,4 +395,5 @@ try {
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }
+if ($script:unanswered.Count) { $failures.Add("The engine stand-in was asked what it does not answer: $(@($script:unanswered | Sort-Object -Unique) -join '; ')") }
 Complete-TestRun
