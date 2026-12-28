@@ -10,6 +10,11 @@ output "health_url" {
   value = var.host_port == null ? null : "http://${var.host_ip}:${var.host_port}/healthz"
 }
 
+# The Caddyfile as uploaded, for the tests of the environments that render it.
+output "caddyfile" {
+  value = local.caddyfile
+}
+
 # The address connections through a published loopback port arrive from, as
 # Caddy sees them: the only peer an edge may trust to name the client
 # (docs/deployment/demo.md, "Proxy trust and client addresses").

@@ -46,15 +46,43 @@ variable "subnet" {
 }
 
 variable "edge_forwarders" {
-  description = "Peers of the edge that may name the client in X-Forwarded-For, as single addresses in the subnet (\"172.31.250.1/32\"). Null derives the one peer the engine delivers the loopback port's connections from (modules/caddy, published_port_peer). Set it only for an engine that delivers them from elsewhere, after measuring (docs/deployment/demo.md)."
+  description = "Peers of the edge that may name the client in X-Forwarded-For, each one IPv4 host of the subnet in CIDR form (\"172.31.250.1/32\"). Null derives the one peer the engine delivers the loopback port's connections from (modules/caddy, published_port_peer). Set it only for an engine that delivers them from elsewhere, after measuring, or to add a connector with a fixed address beside that peer (docs/deployment/demo.md)."
   type        = list(string)
   default     = null
 
+  # Null is the only way to say "derive it": a list that trusts nobody would
+  # put every client behind one address and one lead limit.
   validation {
-    condition = var.edge_forwarders == null || length(coalesce(var.edge_forwarders, [])) > 0 && alltrue([
-      for peer in coalesce(var.edge_forwarders, []) : endswith(peer, "/32") && try(cidrsubnet(replace(peer, "/32", "/24"), 0, 0) == var.subnet, false)
+    condition     = var.edge_forwarders == null || length(var.edge_forwarders == null ? [] : var.edge_forwarders) > 0
+    error_message = "edge_forwarders must name at least one peer; leave it out (null) to trust the engine's port forwarder."
+  }
+
+  # One host each, written exactly: no range however small, no bare address,
+  # no host name, no blank and no IPv6 (the instance network is an IPv4 /24
+  # and every peer of the edge is on it).
+  validation {
+    condition = alltrue([
+      for peer in(var.edge_forwarders == null ? [] : var.edge_forwarders) :
+      peer != null && can(regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/32$", peer)) && can(cidrhost(peer, 0))
     ])
-    error_message = "edge_forwarders must list single IPv4 addresses (/32) inside subnet: a range, or an address outside the instance network, is never the port forwarder."
+    error_message = "edge_forwarders must list single IPv4 hosts as a.b.c.d/32: a wider prefix (a range), a bare address, a host name, an IPv6 address or blank text is refused."
+  }
+
+  # A peer of the edge is a host of the instance network: not an outside
+  # address, and not the network or broadcast address.
+  validation {
+    condition = alltrue([
+      for peer in(var.edge_forwarders == null ? [] : var.edge_forwarders) :
+      try(cidrsubnet("${split("/", peer)[0]}/24", 0, 0) == cidrsubnet(var.subnet, 0, 0) && !contains([cidrhost(var.subnet, 0), cidrhost(var.subnet, 255)], cidrhost(peer, 0)), false)
+    ])
+    error_message = "edge_forwarders must be hosts inside subnet: an address outside the instance network, or its network or broadcast address, is never a peer of the edge."
+  }
+
+  # The engine's port forwarder and one connector are every peer a documented
+  # path has; a longer or repeated list is a mistake to look at.
+  validation {
+    condition     = length(var.edge_forwarders == null ? [] : var.edge_forwarders) <= 2 && length(distinct(var.edge_forwarders == null ? [] : var.edge_forwarders)) == length(var.edge_forwarders == null ? [] : var.edge_forwarders)
+    error_message = "edge_forwarders takes at most two peers, each once."
   }
 }
 
