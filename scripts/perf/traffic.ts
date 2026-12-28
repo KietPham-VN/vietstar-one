@@ -69,6 +69,18 @@ export function classify(kind: Kind, answer: Answer, expected: Expectation): Out
   return valid(kind, answer, expected) ? 'ok' : 'invalid'
 }
 
+/**
+ * The releases that may answer a request sent in one phase that ended in another. A request counts, and is checked,
+ * in the phase in which it was sent, with one exception: the harness announces a switch (the phase 'switch', with
+ * both releases) just before the product changes the routing, so a request sent a moment earlier can reach the edge
+ * after the change. Such a request, and only such a request, may be answered by either side of the switch. A
+ * request sent in any other phase, the observation after a switch included, keeps the releases of its own phase.
+ */
+export function releasesFor(sent: Phase, ended: Phase): readonly string[] {
+  if (ended.name !== 'switch' || sent.name === 'switch') return sent.releases
+  return [...new Set([...sent.releases, ...ended.releases])]
+}
+
 /** Whether the phase declares this failure of this kind as expected. */
 export function expected(phase: Phase, kind: Kind, outcome: Outcome): boolean {
   const allowed = [...(phase.allow?.[kind] ?? []), ...(phase.allow?.['*'] ?? [])]
@@ -120,7 +132,8 @@ export const emptyCount = (): PhaseCount => ({ requests: 0, ok: 0, expected: {},
 /** Adds one classified request to its phase's count. */
 export function record(count: PhaseCount, phase: Phase, kind: Kind, outcome: Outcome, answer: Answer, startedAt: number, ms: number): void {
   count.requests++
-  count.first ||= startedAt
+  // Requests are recorded as they end: the first one recorded is not always the one that started first.
+  count.first = count.first ? Math.min(count.first, startedAt) : startedAt
   count.last = Math.max(count.last, startedAt)
   if (answer.release !== null) {
     const seen = (count.releases[answer.release] ??= { answers: 0, first: startedAt, last: startedAt })

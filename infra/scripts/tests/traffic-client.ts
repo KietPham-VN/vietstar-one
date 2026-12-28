@@ -2,7 +2,8 @@
 // page, API, gRPC-Web and session requests through the edge at $TARGET (Host $HOST), each about $PACE_MS apart, in
 // the order the seed $SEED gives (scripts/perf/traffic.ts). Before every request a loop reads $PHASE_FILE, which the
 // harness replaces atomically: the request counts in that phase, against the releases and the expected failures the
-// phase declares, whenever it ends. The loops stop when the phase says so, or after $DURATION_MS at the latest.
+// phase declares, whenever it ends (a request in flight when a switch is announced may be answered by either side
+// of it: releasesFor). The loops stop when the phase says so, or after $DURATION_MS at the latest.
 // Prints "traffic started", then one ASCII JSON line: the counts of every phase and whether the time bound ended it.
 //
 // Diagnostics, only with $TRACE_FILE (the harness sets it under VIETSTAR_TRAFFIC_TRACE=1): every request carries
@@ -10,7 +11,7 @@
 // requests get one JSON line in that file: when it started (epoch and this process's monotonic clock) and how long
 // it took, its phase at the start and the phase when it ended, its class and the container that answered.
 import { appendFileSync, readFileSync } from 'node:fs'
-import { classify, emptyCount, record, schedule, type Answer, type Kind, type Phase, type PhaseCount } from '../../../scripts/perf/traffic.ts'
+import { classify, emptyCount, record, releasesFor, schedule, type Answer, type Kind, type Phase, type PhaseCount } from '../../../scripts/perf/traffic.ts'
 
 const target = process.env.TARGET!
 const host = process.env.HOST!
@@ -83,10 +84,11 @@ async function loop(client: number) {
     const id = traceFile ? `${client}-${sequence}` : ''
     const answer = await send(step.kind, id)
     const ms = performance.now() - started
-    const outcome = classify(step.kind, answer, { releases: now.releases, path: requests[step.kind].path, session })
+    const ended = currentPhase()
+    const outcome = classify(step.kind, answer, { releases: releasesFor(now, ended), path: requests[step.kind].path, session })
     record((counts[now.name] ??= emptyCount()), now, step.kind, outcome, answer, startedAt, ms)
     if (id && traced++ < traceMax) {
-      const line = { id, kind: step.kind, startedAt, startMs: Number(started.toFixed(1)), ms: Number(ms.toFixed(1)), phase: now.name, phaseAtEnd: currentPhase().name, outcome, status: answer.status, service: answer.service ?? null }
+      const line = { id, kind: step.kind, startedAt, startMs: Number(started.toFixed(1)), ms: Number(ms.toFixed(1)), phase: now.name, phaseAtEnd: ended.name, outcome, status: answer.status, service: answer.service ?? null }
       appendFileSync(traceFile, JSON.stringify(line) + '\n')
     }
     await Bun.sleep(Math.max(0, step.gapMs - ms))

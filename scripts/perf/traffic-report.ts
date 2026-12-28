@@ -63,11 +63,18 @@ const add = (into: Record<string, number>, from: Record<string, number>) => {
   for (const [name, count] of Object.entries(from)) into[name] = (into[name] ?? 0) + count
 }
 
-/** How long two releases answered requests that started in the same interval: the visible width of a switch. */
+/**
+ * How long two releases answered requests that started in the same interval: the visible width of a switch. A
+ * scenario with several switches counts them all in the one phase 'switch', so every pair of releases is measured
+ * by itself and the widest is the result; releases that never answered side by side overlap by nothing.
+ */
 export function overlapMs(count: PhaseCount): number {
   const seen = Object.values(count.releases)
-  if (seen.length < 2) return 0
-  return Math.max(0, Math.min(...seen.map((release) => release.last)) - Math.max(...seen.map((release) => release.first)))
+  let widest = 0
+  for (const [index, one] of seen.entries()) {
+    for (const other of seen.slice(index + 1)) widest = Math.max(widest, Math.min(one.last, other.last) - Math.max(one.first, other.first))
+  }
+  return widest
 }
 
 export interface RunResult extends Omit<RawRun, 'client' | 'stats'> {

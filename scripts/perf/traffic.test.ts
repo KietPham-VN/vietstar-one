@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { classify, emptyCount, expected, random, record, schedule, type Answer, type Phase } from './traffic.ts'
+import { classify, emptyCount, expected, random, record, releasesFor, schedule, type Answer, type Phase } from './traffic.ts'
 import { markdown, overlapMs, result, sizeMiB, usage, type RawRun } from './traffic-report.ts'
 
 const want = { releases: ['r1'], path: '/api/catalog/products', session: 's1' }
@@ -137,4 +137,41 @@ test('the table shows unavailable readings and timings as such, and lists the fa
   expect(text).toContain('- Scenario 16 (renderer stopped), 5 clients: a \\| b')
   expect(text).toContain('| 5 | x-web | unavailable | unavailable |')
   expect(text).toContain('not that no request can ever fail')
+})
+
+test('a request in flight when the switch is announced may be answered by either release, and no other request may', () => {
+  const deployment: Phase = { name: 'deployment', releases: ['r1'] }
+  const change: Phase = { name: 'switch', releases: ['r1', 'r2'] }
+  const observation: Phase = { name: 'observation', releases: ['r2'] }
+  // Sent while only r1 could answer, routed after the switch: the new release's answer is not a wrong release.
+  expect(classify('api', api('r2'), { ...want, releases: releasesFor(deployment, change) })).toBe('ok')
+  expect(classify('api', api('r1'), { ...want, releases: releasesFor(deployment, change) })).toBe('ok')
+  expect(classify('api', api('r3'), { ...want, releases: releasesFor(deployment, change) })).toBe('wrong-release')
+  // Sent and ended before the switch: the new release must not answer.
+  expect(classify('api', api('r2'), { ...want, releases: releasesFor(deployment, deployment) })).toBe('wrong-release')
+  // The observation stays strict, whenever the request ends and whatever came before it.
+  expect(releasesFor(observation, observation)).toEqual(['r2'])
+  expect(releasesFor(observation, { name: 'recovery', releases: ['r1'] })).toEqual(['r2'])
+  expect(releasesFor(change, observation)).toEqual(['r1', 'r2'])
+  expect(releasesFor({ name: 'baseline', releases: ['r1'] }, deployment)).toEqual(['r1'])
+  expect(classify('api', api('r1'), { ...want, releases: releasesFor(observation, observation) })).toBe('wrong-release')
+})
+
+test('a phase starts with its earliest request, whichever ends first', () => {
+  const count = emptyCount()
+  const phase: Phase = { name: 'stable', releases: ['r1'] }
+  // Started second, ended first: recorded first.
+  record(count, phase, 'api', 'ok', api('r1'), 1100, 1)
+  record(count, phase, 'api', 'ok', api('r1'), 1000, 500)
+  expect(count).toMatchObject({ first: 1000, last: 1100 })
+  expect(result({ ...run(), client: { bounded: false, phases: { stable: count } } }).load.perSecond).toBe(20)
+})
+
+test('switches that share a phase name are measured one by one', () => {
+  const count = emptyCount()
+  // Three deploys in a row (scenario 20): r1 to r2, r2 to r3, r3 to r4, all counted in the phase 'switch'.
+  const answers: [string, number][] = [['r1', 1000], ['r2', 1030], ['r1', 1040], ['r2', 1100], ['r2', 5000], ['r3', 5010], ['r2', 5090], ['r3', 5200], ['r3', 9000], ['r4', 9020], ['r3', 9030], ['r4', 9100]]
+  for (const [release, at] of answers) record(count, { name: 'switch', releases: ['r1', 'r2', 'r3', 'r4'] }, 'api', 'ok', api(release), at, 1)
+  // 10 ms, 80 ms and 10 ms: the widest of them, not the intersection of all four releases (none).
+  expect(overlapMs(count)).toBe(80)
 })
