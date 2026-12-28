@@ -4,8 +4,9 @@
 # tools (the .NET SDK included). It installs the locked dependencies and
 # Playwright's Chromium, starts the local Terraform stack, migrates its
 # database, builds and starts the full stack with Keycloak (the candidate),
-# seeds its administrator, maps its host name and prints a report. Every step
-# is safe to run again.
+# seeds its administrator, maps its host name (Windows; on Linux and macOS the
+# report names the command to run) and prints a report. Every step is safe to
+# run again.
 # task doctor runs it with -CheckOnly, which only reports and changes nothing.
 [CmdletBinding()]
 param(
@@ -99,6 +100,7 @@ function Use-BunCacheOnCheckoutDrive {
 }
 
 $fullStackHost = 'candidate.vietstar.test'
+$platform = if ($IsWindows) { 'Windows' } elseif ($IsMacOS) { 'MacOS' } else { 'Linux' }
 
 function Test-FullStackHost {
     try { @([Net.Dns]::GetHostAddresses($fullStackHost) | Where-Object { [Net.IPAddress]::IsLoopback($_) }).Count -gt 0 }
@@ -107,8 +109,9 @@ function Test-FullStackHost {
 
 # The browser reaches the full stack by its name, so the hosts file maps it to
 # 127.0.0.1. On Windows that file needs administrator rights: Windows asks once.
+# On Linux and macOS setup changes nothing: the report names the command.
 function Add-FullStackHost {
-    if (Test-FullStackHost) { return }
+    if (-not $IsWindows -or (Test-FullStackHost)) { return }
     $line = "127.0.0.1 $fullStackHost"
     Write-Host ''
     Write-Host "==> Map $fullStackHost to 127.0.0.1 in the hosts file" -ForegroundColor Cyan
@@ -122,11 +125,53 @@ function Add-FullStackHost {
     if (-not (Test-FullStackHost)) { Write-Host "Add this line to the hosts file yourself: $line" -ForegroundColor Yellow }
 }
 
+# The candidate's host name: a failure once setup started the candidate, a
+# warning in task doctor. Linux and macOS read /etc/hosts (and accept a
+# resolver that answers 127.0.0.1); Windows keeps its resolver check.
+function Get-FullStackHostCheck([string] $Name, [bool] $Required) {
+    if ($IsWindows) {
+        $mapping = [pscustomobject] @{ State = $(if (Test-FullStackHost) { 'mapped' } else { 'missing' }); Name = $fullStackHost
+            File = (Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'); Line = 0; Address = ''; LoopbackV6 = $false }
+        return Get-CandidateHostCheck $Name $platform $mapping @() $Required
+    }
+    $mapping = Get-HostsMapping $fullStackHost '/etc/hosts'
+    $resolved = @()
+    if ($mapping.State -eq 'missing') { try { $resolved = @([Net.Dns]::GetHostAddresses($fullStackHost) | ForEach-Object { "$_" }) } catch { $resolved = @() } }
+    Get-CandidateHostCheck $Name $platform $mapping $resolved $Required
+}
+
+# Linux with Podman: whether podman.socket is enabled and active for the user.
+function Get-PodmanSocketCheck {
+    if (-not $IsLinux) { return }
+    $socket = if ($env:XDG_RUNTIME_DIR) { Join-Path $env:XDG_RUNTIME_DIR 'podman/podman.sock' } else { '' }
+    $systemctl = [bool] (Get-Command systemctl -CommandType Application -ErrorAction SilentlyContinue)
+    Test-PodmanSocket $platform $systemctl { param([string[]] $Arguments) "$(& systemctl @Arguments 2>$null | Select-Object -First 1)" } $socket
+}
+
+# task doctor: where the state of DEMO, its monitoring and the candidate is
+# kept and which setting chose it (docs/infrastructure/local-development.md,
+# State directories). DEV needs none of them. Only the paths are resolved.
+function Get-StateDirectoryChecks($Candidate) {
+    $user = { param($Variable) if ($IsWindows) { [Environment]::GetEnvironmentVariable($Variable, 'User') } }
+    $rows = [ordered] @{
+        'DEMO state' = 'VIETSTAR_DEMO_STATE_DIR', { Resolve-DemoStateBase }
+        'Monitoring state' = 'VIETSTAR_MONITORING_STATE_DIR', { Resolve-MonitoringStateBase }
+    }
+    if ($Candidate) { $rows['Candidate state'] = 'VIETSTAR_CANDIDATE_STATE_DIR', { $Candidate.StateBase } }
+    foreach ($name in $rows.Keys) {
+        $variable, $resolve = $rows[$name]
+        $source = Get-StateDirectorySource $variable ([Environment]::GetEnvironmentVariable($variable)) (& $user $variable)
+        try { New-SetupCheck $name $true "$(& $resolve) ($source)" }
+        catch { New-SetupWarning $name $_.Exception.Message }
+    }
+}
+
 function Get-FullStackChecks($Target) {
     Use-ContainerRuntime $Target.Runtime
     $running = @(Invoke-Docker ps --filter "label=io.vietstar-one.instance=$($Target.Prefix)" --filter 'status=running' --format '{{.Names}}').Count
     New-SetupCheck 'Full stack' ($running -ge 9) "$running containers running" 'task candidate:up'
     if ($SkipHosts) { return }
+    if (-not $IsWindows) { return Get-FullStackHostCheck 'Full stack host' $true }
     $mapped = Test-FullStackHost
     New-SetupCheck 'Full stack host' $mapped $(if ($mapped) { "$fullStackHost -> 127.0.0.1" } else { 'not mapped' }) "add 127.0.0.1 $fullStackHost to the hosts file"
 }
@@ -191,6 +236,7 @@ function Get-SetupChecks {
         try {
             $selected = Resolve-LocalRuntime
             New-SetupCheck 'Container runtime' $true "$($selected.Name) $($selected.Detail)"
+            if ($selected.Name -eq 'podman') { Get-PodmanSocketCheck }
             if ($CheckOnly) {
                 $ports = [ordered] @{ postgres_port = 15432; garage_port = 13900; mailpit_smtp_port = 11025
                     mailpit_web_port = 18025; caddy_port = 8080 }
@@ -204,7 +250,19 @@ function Get-SetupChecks {
                 }
                 New-SetupCheck 'DEV loopback ports' $true ($summary -join ', ')
             }
-        } catch { New-SetupCheck 'Container runtime' $false $_.Exception.Message }
+        } catch {
+            New-SetupCheck 'Container runtime' $false $_.Exception.Message
+            # Podman was tried: say what its socket needs.
+            if ($_.Exception.Message -match '(^|\| )podman: ') { Get-PodmanSocketCheck }
+        }
+    }
+    if ($CheckOnly) {
+        # The candidate's state directory and host name follow its runtime; without one, the default name is checked.
+        $candidate = $null
+        if (-not $SkipInfra -and -not $SkipFullStack) { try { $candidate = Resolve-CandidateTarget } catch { $candidate = $null } }
+        if ($candidate) { $script:fullStackHost = $candidate.PublicHost }
+        if (-not $SkipFullStack -and -not $SkipHosts) { Get-FullStackHostCheck 'Candidate host' $false }
+        Get-StateDirectoryChecks $candidate
     }
 }
 
@@ -212,10 +270,13 @@ function Write-Report([object[]] $Checks) {
     Write-Host ''
     Write-Host "Developer environment ($([Runtime.InteropServices.RuntimeInformation]::OSDescription), $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture); shell $($env:SHELL ?? 'PowerShell'))" -ForegroundColor Cyan
     foreach ($check in $Checks) {
-        $mark = if ($check.Ok) { 'ok  ' } else { 'FAIL' }
-        $color = if ($check.Ok) { 'Green' } else { 'Red' }
+        $mark = if (-not $check.Ok) { 'FAIL' } elseif ($check.Warn) { 'warn' } else { 'ok  ' }
+        $color = if (-not $check.Ok) { 'Red' } elseif ($check.Warn) { 'Yellow' } else { 'Green' }
         Write-Host ("  {0}  {1,-20} {2}" -f $mark, $check.Name, $check.Detail) -ForegroundColor $color
-        if (-not $check.Ok -and $check.Fix) { Write-Host "        -> $($check.Fix)" }
+        if ((-not $check.Ok -or $check.Warn) -and $check.Fix) {
+            $arrow = '->'
+            foreach ($line in $check.Fix -split '\r?\n') { Write-Host "        $arrow $line"; $arrow = '  ' }
+        }
     }
 }
 

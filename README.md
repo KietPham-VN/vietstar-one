@@ -76,7 +76,7 @@ Install [Task](https://taskfile.dev/installation/) (for example `winget install 
 
 The local stack runs no Keycloak, so `task dev:server` serves the public website's RPCs and nobody can sign in. Staff sign-in runs on the [candidate stack](docs/deployment/candidate.md) (`task candidate:build`, `task candidate:up`).
 
-On Windows it starts Docker Desktop when it is installed but not running. Pass `task setup -- -SkipInfra` to skip runtime-dependent setup, or `-SkipBrowsers` to skip Chromium. On CachyOS or Arch Linux, start the Podman user socket with `systemctl --user enable --now podman.socket` before setup. Run pinned tools without changing your shell configuration, for example `mise exec -- task dev:server`. See the [runtime setup and switching guide](docs/infrastructure/container-runtime.md).
+On Windows it starts Docker Desktop when it is installed but not running. Pass `task setup -- -SkipInfra` to skip runtime-dependent setup, or `-SkipBrowsers` to skip Chromium. On CachyOS or Arch Linux, start the Podman user socket with `systemctl --user enable --now podman.socket` before setup. On Linux and macOS setup never runs `sudo`: `task doctor` checks that socket and the `candidate.vietstar.test` hosts entry and prints the command for each ([differences between the operating systems](docs/infrastructure/local-development.md#differences-between-the-operating-systems)). Run pinned tools without changing your shell configuration, for example `mise exec -- task dev:server`. See the [runtime setup and switching guide](docs/infrastructure/container-runtime.md).
 
 ## Local Infrastructure
 
