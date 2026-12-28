@@ -81,8 +81,9 @@ A .NET release is rolled back with `task demo:rollback` as long as the older rel
 (`docs/deployment/demo.md`, Rolling back). Migrations are forward-only, so a release whose migration has run is rolled
 back by restoring the backup taken before it together with the release that made that backup:
 
-1. `task demo:history` names the previous release and its three image references (pinned by digest) and the
-   `pre-deploy` backup that the deploy of the newer release took.
+1. `task demo:history` names the previous release, its revision and the `pre-deploy` backup that the deploy of the
+   newer release took (by name; it is in `backups/demo/<prefix>/`). The release's three image references, pinned by
+   digest, are in that entry of `deployments.jsonl`.
 2. `task demo:restore-verify -- -Path <that backup> -Image <previous release>` proves that the previous release runs
    on the restored schema.
 3. Restore that backup and run the previous release on it (owner decision; everything written since the backup is

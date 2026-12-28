@@ -601,14 +601,9 @@ function Invoke-MigrateStatus {
     if (-not (Test-Admin $state $reference @('migrate-status'))) { throw "The database does not match $reference's migrations." }
 }
 
-function Show-DemoHistory {
-    foreach ($entry in @(Get-DemoHistory)) {
-        Write-Host ('{0}  {1,-17} {2}  revision {3}' -f $entry.at, $entry.action, ($entry['release'] ?? $entry.image), $entry.revision)
-    }
-}
+# --- History display and smoke test: demo/history.ps1, demo/smoke.ps1 -------------------
 
-# --- Smoke test: demo/smoke.ps1 ---------------------------------------------------------
-
+. (Join-Path $PSScriptRoot 'demo/history.ps1')
 . (Join-Path $PSScriptRoot 'demo/smoke.ps1')
 
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
