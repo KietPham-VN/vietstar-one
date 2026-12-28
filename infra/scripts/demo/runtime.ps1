@@ -7,7 +7,8 @@
 # when a Docker host or context is configured. init records the choice in
 # <instance>/runtime.json and it never changes afterwards: each runtime has its
 # own volumes, and the instance's Terraform state describes one engine's
-# objects. An instance initialized before the record existed is a Docker one.
+# objects. An instance with settings or Terraform state from before the record
+# existed is a Docker one (Test-DemoInitialized).
 # The record names the family; which engine of it holds the instance is
 # proven from the Terraform state (demo/ownership.ps1).
 
@@ -26,7 +27,8 @@ function Read-DemoRuntimeRecord {
 
 # The runtime an instance uses. Recorded: that one, and an explicit different
 # choice is refused. Initialized without a record: Docker, the only runtime
-# DEMO had then. New: the explicit choice, or the platform default.
+# DEMO had then. New, with or without synchronized secrets: the explicit
+# choice, or the platform default.
 function Get-DemoRuntimeChoice([string] $Recorded, [bool] $Initialized, [string] $Preference, [bool] $DockerConfigured, [bool] $Linux = $IsLinux) {
     if ($Recorded) {
         if ($Preference -ne 'auto' -and $Preference -cne $Recorded) {
@@ -78,10 +80,20 @@ function Find-ForeignRuntimeObjects([string] $Chosen) {
     if ($found.Count) { & $result present "$other holds $($found.Count) object(s) of $prefix" $found } else { & $result absent "$other holds no object of $prefix" }
 }
 
-# An instance is initialized once init has written its secrets or settings.
-# init writes the runtime record before either (Invoke-Init), so an instance
-# with one of them and no record predates the record: a Docker instance.
-function Test-DemoInitialized { (Test-Path -LiteralPath $settingsFile) -or (Test-Path -LiteralPath $secretsFile) }
+# The instance's Terraform state, where the backend keeps it (Connect-StateBackend):
+# the default workspace's in the instance directory, every other one's under instances/.
+function Get-DemoStateFile {
+    if ($Instance -eq 'default') { return Join-Path $privateDir 'terraform.tfstate' }
+    Join-Path (Split-Path -Parent $privateDir) "instances/$Instance/terraform.tfstate"
+}
+
+# An instance is initialized once it has settings, which init writes last, or
+# a Terraform state. init writes the runtime record before either
+# (Invoke-Init), so an instance with one of them and no record predates the
+# record: a Docker instance. The secrets file is no such evidence: for the
+# real DEMO task secrets:sync writes it from Doppler before the first init, so
+# an instance with nothing else is new and still chooses its runtime.
+function Test-DemoInitialized { (Test-Path -LiteralPath $settingsFile) -or (Test-Path -LiteralPath (Get-DemoStateFile)) }
 
 # $Impact is the action's (Get-ActionImpact). When the other engine of an
 # unrecorded instance cannot be asked, the choice is a guess: read actions
@@ -92,15 +104,30 @@ function Select-ContainerRuntime([string] $Impact = 'read') {
     $script:runtimeUnverified = $null
     $recorded = Read-DemoRuntimeRecord
     $preference = Get-ContainerRuntimePreference
-    $choices = @(Get-DemoRuntimeChoice $recorded (Test-DemoInitialized) $preference ([bool] ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT)))
+    $initialized = Test-DemoInitialized
+    $choices = @(Get-DemoRuntimeChoice $recorded $initialized $preference ([bool] ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT)))
     $errors = [Collections.Generic.List[string]]::new()
     $script:runtime = $null
     foreach ($choice in $choices) {
         try { $script:runtime = if ($choice -eq 'podman') { Get-PodmanRuntime } else { Get-DockerRuntime }; break }
         catch { $errors.Add("$($choice): $($_.Exception.Message)") }
     }
-    if (-not $script:runtime) { throw ($errors -join ' | ') }
+    if (-not $script:runtime) {
+        # Never moved to the engine that is there: its volumes are not this instance's.
+        if (-not $recorded -and $initialized) {
+            throw "Instance '$Instance' has settings or Terraform state but no runtime record, so it runs on Docker, which is not available here ($($errors -join ' | ')). Start Docker or select its host. If the instance was created on Podman, its record $(Get-DemoRuntimeFile) is missing: restore it (docs/deployment/demo.md#container-runtime). Nothing was changed."
+        }
+        throw ($errors -join ' | ')
+    }
     $name = $script:runtime.Name
+    # Secrets without settings, state or record are a new instance, or what is left of one whose other files were
+    # lost: a runtime named for it starts an empty instance only where the other engine holds none of its objects.
+    if (-not $recorded -and -not $initialized -and $preference -ne 'auto' -and (Test-Path -LiteralPath $secretsFile)) {
+        $foreign = Find-ForeignRuntimeObjects $name
+        if ($foreign.State -eq 'present') {
+            throw "Instance '$Instance' has secrets but no settings, state or runtime record, and $($foreign.Runtime) holds objects of $prefix ($($foreign.Reason)). Starting it on $name would leave that data behind: select $($foreign.Runtime), or remove those objects if they are not this instance's. Nothing was changed."
+        }
+    }
     if (-not $recorded -and $preference -eq 'auto') {
         $foreign = Find-ForeignRuntimeObjects $name
         if ($foreign.State -eq 'present') {

@@ -89,7 +89,7 @@ try {
             Assert-Equal "$action $(Get-ActionImpact $action)" "$action $($class[0])"
         }
         # init of an instance that exists may write its runtime record; an action nobody classified changes things.
-        Set-Content -LiteralPath $secretsFile -Value '{}'
+        Set-Content -LiteralPath $settingsFile -Value '{}'
         Assert-Equal (Get-ActionImpact 'init') 'persist'
         Assert-Equal (Get-ActionImpact 'something-new') 'change'
     }
@@ -180,9 +180,9 @@ try {
     }
 
     Test-Case 'init of an existing instance touches it, and records its runtime, only on the proven engine' {
-        # A legacy instance: secrets, no runtime record and no engine metadata anywhere.
+        # A legacy instance: settings, no runtime record and no engine metadata anywhere.
         Reset-Instance
-        Set-Content -LiteralPath $secretsFile -Value '{}'
+        Set-Content -LiteralPath $settingsFile -Value '{}'
         $script:engine = $engineB
         Assert-Fails { Save-DemoRuntime 6> $null } '*holds none of the 3 objects*'
         $script:engine = $engineA
@@ -200,7 +200,7 @@ try {
         $script:engine = $engineB
         Assert-Fails { Save-DemoRuntime } '*holds none of the 3 objects*'
         # An init that stopped after the record, before the secrets and settings: nothing to prove yet.
-        Remove-Item -LiteralPath $secretsFile
+        Remove-Item -LiteralPath $settingsFile
         $script:terraformCalls = 0
         Save-DemoRuntime
         Assert-Equal $script:terraformCalls 0

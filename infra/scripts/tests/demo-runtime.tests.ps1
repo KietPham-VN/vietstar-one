@@ -2,7 +2,8 @@
 # Tests the DEMO container runtime record, crash-safe init, the ownership
 # check of the other engine and the effective hardening comparison
 # (infra/scripts/demo/runtime.ps1, demo/hardening.ps1; ADR 0017) without a
-# container engine. Removal: demo-removal.tests.ps1. Run: task test:scripts
+# container engine. Removal: demo-removal.tests.ps1. The selection on a host
+# with one engine, after a secrets sync: demo-first-deploy.tests.ps1. Run: task test:scripts
 [CmdletBinding()]
 param()
 
@@ -91,12 +92,80 @@ try {
         Remove-Item -LiteralPath (Get-DemoRuntimeFile), $secretsFile, $settingsFile
     }
 
-    Test-Case 'an instance with secrets or settings but no record is a legacy Docker one' {
-        foreach ($files in @($secretsFile), @($settingsFile), @($secretsFile, $settingsFile)) {
+    # What no record leaves to go by (issue #139). The settings, which init writes last, and the Terraform state are
+    # evidence of an instance from before the record: Docker. The secrets file is not: for the real DEMO it comes
+    # from Doppler before the first init.
+    $stateFile = Get-DemoStateFile
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $stateFile) -Force
+    $unrecorded = { param($Preference = 'auto', $Linux = $true) (Get-DemoRuntimeChoice (Read-DemoRuntimeRecord) (Test-DemoInitialized) $Preference $false $Linux) -join ',' }
+
+    Test-Case 'an instance with settings or Terraform state but no record is a legacy Docker one' {
+        foreach ($files in @($settingsFile), @($stateFile), @($secretsFile, $settingsFile), @($secretsFile, $stateFile), @($secretsFile, $settingsFile, $stateFile)) {
             foreach ($path in $files) { Set-Content -LiteralPath $path -Value '{}' }
-            Assert-Equal (Get-DemoRuntimeChoice (Read-DemoRuntimeRecord) (Test-DemoInitialized) 'auto' $false $true) 'docker'
-            Remove-Item -LiteralPath $files
+            try {
+                Assert-Equal (& $unrecorded) 'docker'
+                Assert-Equal (& $unrecorded 'docker') 'docker'
+                Assert-Fails { & $unrecorded 'podman' } '*initialized before runtimes were recorded*cannot switch to Podman*'
+                Assert-Equal (Get-ActionImpact 'init') 'persist'
+            } finally { Remove-Item -LiteralPath $files }
         }
+    }
+
+    Test-Case 'the Terraform state of an instance is found where the backend keeps it' {
+        Assert-Equal $stateFile (Join-Path $scratch 'instances/verify/terraform.tfstate')
+        & {
+            $Instance = 'default'; $privateDir = Join-Path $scratch 'default'
+            Assert-Equal (Get-DemoStateFile) (Join-Path $scratch 'default/terraform.tfstate')
+        }
+    }
+
+    Test-Case 'an instance with nothing but synchronized secrets is new and chooses its runtime' {
+        Assert-Equal (& $unrecorded) 'podman,docker'
+        Set-Content -LiteralPath $secretsFile -Value '{}'
+        try {
+            if (Test-DemoInitialized) { throw 'The secrets file alone marked the instance initialized.' }
+            Assert-Equal (& $unrecorded) 'podman,docker'
+            Assert-Equal (& $unrecorded 'podman') 'podman'
+            Assert-Equal (& $unrecorded 'docker') 'docker'
+            # Docker Desktop on Windows stays the only choice there.
+            Assert-Equal (& $unrecorded 'auto' $false) 'docker'
+            Assert-Equal (Get-DemoRuntimeChoice $null (Test-DemoInitialized) 'auto' $true $true) 'docker'
+            Assert-Equal (Get-ActionImpact 'init') 'new'
+        } finally { Remove-Item -LiteralPath $secretsFile }
+    }
+
+    # secrets:sync, then init stopped after each of its writes: record, (Terraform workspace,) settings.
+    Test-Case 'an init interrupted at any point after a secrets sync keeps Podman and can be repeated' {
+        $runtime = [pscustomobject] @{ Name = 'podman'; Detail = 'test' }
+        Set-Content -LiteralPath $secretsFile -Value '{"postgres_password":"synthetic"}'
+        $bytes = [IO.File]::ReadAllBytes($secretsFile)
+        try {
+            Assert-Equal (& $unrecorded) 'podman,docker'
+            Save-DemoRuntime
+            foreach ($next in $null, $stateFile, $settingsFile) {
+                if ($next) { Set-Content -LiteralPath $next -Value '{}' }
+                Assert-Equal (& $unrecorded) 'podman'
+                Assert-Equal (& $unrecorded 'podman') 'podman'
+                Assert-Fails { & $unrecorded 'docker' } '*runs on podman*would switch it*'
+                Save-DemoRuntime
+                Assert-Equal (Read-DemoRuntimeRecord) 'podman'
+            }
+            Assert-Equal ([Convert]::ToHexString([IO.File]::ReadAllBytes($secretsFile))) ([Convert]::ToHexString($bytes))
+        } finally { Remove-Item -LiteralPath (Get-DemoRuntimeFile), $secretsFile, $settingsFile, $stateFile -ErrorAction SilentlyContinue }
+    }
+
+    # The real DEMO of a Podman host: record, settings, secrets and state.
+    Test-Case 'an existing Podman instance stays a Podman instance' {
+        Set-Content -LiteralPath (Get-DemoRuntimeFile) -Value '{"runtime":"podman"}'
+        foreach ($path in $secretsFile, $settingsFile, $stateFile) { Set-Content -LiteralPath $path -Value '{}' }
+        try {
+            Assert-Equal (& $unrecorded) 'podman'
+            Assert-Equal (& $unrecorded 'podman') 'podman'
+            Assert-Equal (& $unrecorded 'auto' $false) 'podman'
+            Assert-Fails { & $unrecorded 'docker' } '*runs on podman (recorded at init)*'
+            Assert-Equal (Get-ActionImpact 'init') 'persist'
+            Assert-Equal (Get-ActionImpact 'deploy') 'change'
+        } finally { Remove-Item -LiteralPath (Get-DemoRuntimeFile), $secretsFile, $settingsFile, $stateFile }
     }
 
     $demoAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../demo.ps1'), [ref] $null, [ref] $null)
@@ -252,7 +321,8 @@ exit 0
         Test-Case 'a failed check of the other engine is a warning for a read, and an unverified choice for anything else' {
             $env:VIETSTAR_CONTAINER_RUNTIME = 'auto'; $env:FAKE_PODMAN = 'unavailable'
             $saved = $env:DOCKER_HOST, $env:DOCKER_CONTEXT
-            Set-Content -LiteralPath $secretsFile -Value '{}'
+            # Settings without a record: an instance from before it, so Docker is the choice being checked.
+            Set-Content -LiteralPath $settingsFile -Value '{}'
             function Get-DockerRuntime { [pscustomobject] @{ Name = 'docker'; Executable = 'docker'; Arguments = @(); Endpoint = 'unix:///fake.sock' } }
             try {
                 $env:DOCKER_HOST = $null; $env:DOCKER_CONTEXT = $null
@@ -272,7 +342,7 @@ exit 0
                 Assert-Equal "$($runtime.Name) $script:runtimeUnverified" 'docker '
             } finally {
                 $env:VIETSTAR_CONTAINER_RUNTIME = $null; $env:FAKE_PODMAN = $null; $env:DOCKER_HOST, $env:DOCKER_CONTEXT = $saved
-                Remove-Item -LiteralPath $secretsFile
+                Remove-Item -LiteralPath $settingsFile
             }
         }
         Test-Case 'a new Linux instance falls back to Docker when Podman is unavailable' {
