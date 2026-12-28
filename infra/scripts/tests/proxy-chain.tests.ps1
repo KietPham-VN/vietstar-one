@@ -13,7 +13,7 @@
 # server side (trust only Caddy, rightmost untrusted hop) is covered by
 # Forwarded_addresses_are_read_only_from_trusted_proxies in Vietstar.Hosts.Tests.
 # Routing and the private Keycloak paths are candidate-routing.tests.ps1.
-# Needs Docker. Run: task test:proxy
+# Needs Docker or rootless Podman. Run: task test:proxy
 [CmdletBinding()]
 param()
 
@@ -38,7 +38,7 @@ function Get-RenderedCaddyfile {
 function Invoke-Through([string] $Ip, [hashtable] $Headers, [string] $Path = '/api/echo') {
     $headerArgs = foreach ($name in $Headers.Keys) { '-H'; "${name}: $($Headers[$name])" }
     $name = "$tag-client-$([Guid]::NewGuid().ToString('N').Substring(0, 6))"
-    $json = docker run --rm --name $name --label $label --network $tag --ip $Ip --entrypoint wget $caddyImage `
+    $json = Invoke-Engine run --rm --name $name --label $label --network $tag --ip $Ip --entrypoint wget $caddyImage `
         -q -O - --header "Host: $publicHost" @(($headerArgs | ForEach-Object { $_ }) -replace '^-H$', '--header') "http://${caddyIp}:8080$Path"
     $json | Out-String | ConvertFrom-Json -AsHashtable
 }
@@ -47,15 +47,15 @@ try {
     $null = New-Item -ItemType Directory -Path $work
     [IO.File]::WriteAllText((Join-Path $work 'Caddyfile'), (Get-RenderedCaddyfile))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'echo-headers.ts') (Join-Path $work 'echo-headers.ts')
-    docker network create --internal --subnet "$subnet.0/24" --label $label $tag | Out-Null
-    docker run --detach --name "$tag-echo" --network-alias echo --label $label --network $tag --ip "$subnet.20" --read-only `
+    Invoke-Engine network create --internal --subnet "$subnet.0/24" --label $label $tag | Out-Null
+    Invoke-Engine run --detach @logArgs --name "$tag-echo" --network-alias echo --label $label --network $tag --ip "$subnet.20" --read-only `
         -v "${work}:/test:ro" $bunImage bun /test/echo-headers.ts | Out-Null
-    docker run --detach --name "$tag-caddy" --label $label --network $tag --ip $caddyIp --read-only --tmpfs /data --tmpfs /config `
+    Invoke-Engine run --detach @logArgs --name "$tag-caddy" --label $label --network $tag --ip $caddyIp --read-only --tmpfs /data --tmpfs /config `
         -v "$(Join-Path $work 'Caddyfile'):/etc/caddy/Caddyfile:ro" $caddyImage | Out-Null
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
         Start-Sleep -Milliseconds 500
-        $ready = (docker logs "$tag-echo" 2>&1 | Out-String) -match 'echo ready'
+        $ready = (Invoke-Engine logs "$tag-echo" 2>&1 | Out-String) -match 'echo ready'
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The echo upstream did not start.' }
     } until ($ready)
     Write-Host "Proxy-chain tests on $tag ($caddyImage)"
@@ -91,9 +91,7 @@ try {
         Assert-Equal $seen['x-forwarded-for'] '100.101.102.103' 'X-Forwarded-For upstream'
     }
 } finally {
-    foreach ($id in @(docker ps --all --quiet --filter "label=$label")) { docker rm --force $id 2>$null | Out-Null }
-    docker network rm $tag 2>$null | Out-Null
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-EdgeTest
 }
 
 Complete-TestRun
