@@ -21,14 +21,15 @@ $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
 . (Join-Path $PSScriptRoot '../lib/container-runtime.ps1')
 
-# The demo.ps1 state the dot-sourced files and its own functions use: the real DEMO's names, in a scratch directory.
+# The demo.ps1 state the dot-sourced files and its own functions use: the real DEMO's instance name and purpose (what
+# init does with synchronized secrets depends on them) in a scratch directory, under a prefix no real container has.
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo first deploy $([Guid]::NewGuid().ToString('N'))"
 $scriptsDir = Join-Path $PSScriptRoot '..'
 $root = Join-Path $scratch 'repository'
 $demoDir = Join-Path $root 'infra/terraform/environments/demo'
 $stateBase = Join-Path $scratch 'state/demo'
 $Instance = 'default'
-$prefix = 'vietstar-one-demo'
+$prefix = "vietstar-test-first-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
 $purpose = 'demo'
 $privateDir = Join-Path $stateBase $Instance
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
@@ -72,10 +73,10 @@ function Invoke-Checked([string] $Executable, [string[]] $Arguments) {
     Step "terraform $($Arguments[1..2] -join ' ')"
     if ($Arguments[1] -eq 'workspace' -and $Arguments[2] -eq 'list') { '* default' }
 }
-# The engine, however a script reaches it (Invoke-Docker, Invoke-NativeCapture, the executable itself), so that no
-# case reaches a real one: this instance has the real DEMO's names. It has one container, Caddy, from the full
-# apply on: running, and showing the routing files through its mount. A question without an answer here fails
-# the run after the cases (a caller may catch the error), so a new one is answered here and never swallowed.
+# The engine, however a script reaches it (Invoke-Docker, Invoke-NativeCapture, the executable itself). It has one
+# container, Caddy, from the full apply on: running, and showing the routing files through its mount. A question
+# without an answer here fails the run after the cases (a caller may catch the error), as does a real executable.
+foreach ($real in 'podman', 'docker') { Set-Item "function:$real" { $script:unanswered.Add("the real engine: $args"); throw "A real engine was called: $args" } }
 function Invoke-TestEngine {
     $script:asked.Add("$args")
     $caddy, $global:LASTEXITCODE = "$prefix-caddy", 0
@@ -133,7 +134,7 @@ function Reset-Instance {
     if (Test-Path -LiteralPath $stateBase) { Remove-Item -LiteralPath $stateBase -Recurse -Force }
     New-PrivateDirectory $stateBase; New-PrivateDirectory $privateDir
     New-PrivateFile $secretsFile $synchronized
-    $script:fault = ''; $script:log.Clear(); $script:engine = @{}; $script:asked.Clear()
+    $script:fault = ''; $script:log.Clear(); $script:engine = @{}; $script:asked.Clear(); $script:containerExecutable = 'Invoke-TestEngine'
     $script:runtime = [pscustomobject] @{ Name = 'podman'; Detail = 'test' }
     Get-FileState $secretsFile
 }
@@ -163,7 +164,7 @@ try {
         Assert-Equal (Read-DemoRuntimeRecord) 'podman'
         Assert-Equal (Get-FileState $secretsFile) $secrets
         $settings = Get-Settings
-        Assert-Equal "$($settings.name_prefix) $($settings.instance_purpose) $($settings.public_url) $($settings.http_port) $($settings.subnet)" 'vietstar-one-demo demo https://demo.example.test 18090 172.31.250.0/24'
+        Assert-Equal "$($settings.name_prefix) $($settings.instance_purpose) $($settings.public_url) $($settings.http_port) $($settings.subnet)" "$prefix demo https://demo.example.test 18090 172.31.250.0/24"
         if (-not (Test-PrivateFile $settingsFile) -or -not (Test-PrivateFile (Get-DemoRuntimeFile))) { throw 'init wrote a file that is not owner-only.' }
         Assert-Equal ($script:log -join ', ') 'write runtime.json, backend, terraform workspace list, terraform workspace select, write settings.tfvars.json'
         Assert-Initialized
@@ -284,10 +285,10 @@ try {
         $script:log.Clear()
         # One slot, but the history shows a completed deployment.
         Assert-Fails { Invoke-QuietDeploy } '*name no release*nothing was changed*'
+        Assert-Equal "$($script:log -join ', ') $(Get-Content -LiteralPath (Join-Path $privateDir 'slots.json') -Raw)" " $slots"
         # Two slots, even without a history.
         Remove-Item -LiteralPath $historyFile
         $state = Get-SlotState; $state.slots['green'] = New-SlotEntry 'vietstar-one:local-second' (Get-Image 'vietstar-one:local-second') 'standby'
-        $script:log.Clear()
         & $writeJson (Join-Path $privateDir 'slots.json') $state
         $slots = Get-Content -LiteralPath (Join-Path $privateDir 'slots.json') -Raw
         $script:log.Clear()
