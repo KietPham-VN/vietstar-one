@@ -26,16 +26,29 @@ resource "docker_container" "cloudflared" {
   network_mode = var.network_name
   read_only    = true
   user         = "65532:65532"
-  capabilities { drop = ["ALL"] }
-  security_opts = ["no-new-privileges:true"]
+  capabilities { drop = var.capabilities_to_drop }
+  security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
 
   env = ["TUNNEL_TOKEN_FILE=/run/secrets/tunnel_token"]
 
-  mounts {
-    type      = "bind"
-    source    = var.secret_directory
-    target    = "/run/secrets"
-    read_only = true
+  dynamic "mounts" {
+    for_each = var.container_runtime == "podman" ? [] : [1]
+    content {
+      type      = "bind"
+      source    = var.secret_directory
+      target    = "/run/secrets"
+      read_only = true
+    }
+  }
+
+  # Podman's compatibility API does not read back structured mounts (ADR 0017).
+  dynamic "volumes" {
+    for_each = var.container_runtime == "podman" ? [1] : []
+    content {
+      host_path      = var.secret_directory
+      container_path = "/run/secrets"
+      read_only      = true
+    }
   }
 
   lifecycle {
@@ -46,8 +59,8 @@ resource "docker_container" "cloudflared" {
     name = var.network_name
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "5m", max-file = "2" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "5m", max-file = "2" }
 
   dynamic "labels" {
     for_each = merge(var.labels, { "io.vietstar-one.role" = "cloudflared" })

@@ -29,9 +29,9 @@ function Assert-OnlyApplicationDatabase($State, [string] $Container) {
 # The new version's volume must be empty: an earlier upgrade that was rolled
 # back leaves its cluster there, and the image never initialises over one.
 function Assert-EmptyVolume([string] $Volume) {
-    & docker @dockerArgs volume inspect $Volume 2>$null | Out-Null
+    & $containerExecutable @dockerArgs volume inspect $Volume 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { return }
-    $entries = @(Invoke-Docker run --rm @helperArgs -v "${Volume}:/volume:ro" $helperImage -c 'ls -A /volume')
+    $entries = @(Invoke-Docker run --rm @helperArgs -v "${Volume}:/volume:ro" (Resolve-ContainerImage $helperImage) -c 'ls -A /volume')
     if ($entries.Count) {
         throw "$Volume already holds a cluster (an earlier upgrade that was rolled back). Its data is not the current one; removing the volume deletes it and needs the owner's approval (docs/deployment/postgres-upgrade.md, ""Upgrading again"")."
     }
@@ -83,7 +83,7 @@ function Invoke-PostgresUpgrade {
         Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
         try {
             Invoke-Pg $state $postgres @('pg_restore', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
-        } finally { & docker @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump 2>$null | Out-Null }
+        } finally { & $containerExecutable @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump 2>$null | Out-Null }
         $after = Get-DatabaseFingerprint $state $postgres
         if ($after -cne $before) { throw 'The database on the new version differs from the one before the upgrade (fingerprint).' }
         if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the upgraded database." }
@@ -98,7 +98,7 @@ function Invoke-PostgresUpgrade {
     } catch {
         $failure = $_
         if ($phase -eq 'stopped') {
-            foreach ($service in @(Get-ApplicationServices -Reverse)) { & docker @dockerArgs start $containers[$service] 2>$null | Out-Null }
+            foreach ($service in @(Get-ApplicationServices -Reverse)) { & $containerExecutable @dockerArgs start $containers[$service] 2>$null | Out-Null }
             Write-Warning 'The upgrade stopped before PostgreSQL changed; the application was started again.'
         } elseif ($phase -ne 'checking' -and $phase -ne 'done') {
             Write-Warning @"
@@ -128,7 +128,7 @@ function Invoke-PostgresRollback {
     $state = Get-State
     $containers = Get-InstanceContainers
     $image = (Get-Settings).images.backend
-    foreach ($service in @(Get-ApplicationServices)) { & docker @dockerArgs stop $containers[$service] 2>$null | Out-Null }
+    foreach ($service in @(Get-ApplicationServices)) { & $containerExecutable @dockerArgs stop $containers[$service] 2>$null | Out-Null }
     Set-PostgresImageSetting $previous
     Switch-PostgresImage
     Wait-Healthy @($containers.postgres)

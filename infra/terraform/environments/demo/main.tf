@@ -36,22 +36,24 @@ locals {
 }
 
 module "network" {
-  source      = "../../modules/network"
-  name_prefix = var.name_prefix
-  labels      = local.labels
-  subnet      = var.subnet
+  container_runtime = var.container_runtime
+  source            = "../../modules/network"
+  name_prefix       = var.name_prefix
+  labels            = local.labels
+  subnet            = var.subnet
 }
 
 module "postgres" {
-  source           = "../../modules/postgres"
-  name_prefix      = var.name_prefix
-  network_name     = module.network.name
-  labels           = local.labels
-  container_labels = local.container_labels
-  host_ip          = "127.0.0.1"
-  host_port        = null # reachable only on the demo network
-  database         = var.postgres_database
-  user             = var.postgres_user
+  container_runtime = var.container_runtime
+  source            = "../../modules/postgres"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.labels
+  container_labels  = local.container_labels
+  host_ip           = "127.0.0.1"
+  host_port         = null # reachable only on the demo network
+  database          = var.postgres_database
+  user              = var.postgres_user
   # demo.ps1 writes the credential files of every container before each plan.
   secret_directory = var.secret_directories.postgres
   memory           = var.postgres_memory
@@ -63,15 +65,16 @@ module "postgres" {
 }
 
 module "garage" {
-  source           = "../../modules/garage"
-  name_prefix      = var.name_prefix
-  network_name     = module.network.name
-  labels           = local.labels
-  container_labels = local.container_labels
-  host_ip          = "127.0.0.1"
-  host_port        = null # S3 only on the demo network; operators use docker exec
-  secret_directory = var.secret_directories.garage
-  memory           = var.garage_memory
+  container_runtime = var.container_runtime
+  source            = "../../modules/garage"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.labels
+  container_labels  = local.container_labels
+  host_ip           = "127.0.0.1"
+  host_port         = null # S3 only on the demo network; operators use docker exec
+  secret_directory  = var.secret_directories.garage
+  memory            = var.garage_memory
   # In the pod: the server reaches S3 on 127.0.0.1:3900.
   network_container = docker_container.pod.id
 }
@@ -98,11 +101,12 @@ resource "docker_container" "pod" {
   # the default bridge before the first start and attaches the network with
   # its IPAM settings (with the network itself as network_mode they are
   # silently ignored).
-  network_mode  = "bridge"
-  read_only     = true
-  user          = "65535:65535"
-  security_opts = ["no-new-privileges:true"]
-  capabilities { drop = ["ALL"] }
+  network_mode = "bridge"
+  read_only    = true
+  user         = "65535:65535"
+  # Podman reports the bare option and expands ALL into its default set (ADR 0017).
+  security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
+  capabilities { drop = var.capabilities_to_drop }
 
   networks_advanced {
     name         = module.network.name
@@ -110,8 +114,8 @@ resource "docker_container" "pod" {
     aliases      = ["app"]
   }
 
-  log_driver = "local"
-  log_opts   = { max-size = "1m", max-file = "2" }
+  log_driver = var.container_runtime == "podman" ? "journald" : "local"
+  log_opts   = var.container_runtime == "podman" ? null : { max-size = "1m", max-file = "2" }
 
   dynamic "labels" {
     for_each = merge(local.container_labels, { "io.vietstar-one.role" = "pod" })
@@ -125,23 +129,26 @@ resource "docker_container" "pod" {
 # The test mailbox of verification instances: Keycloak sends its email there
 # (the realm's SMTP server, demo.ps1); its web UI and SMTP are loopback only.
 module "mailpit" {
-  count        = var.test_mailbox_port == null ? 0 : 1
-  source       = "../../modules/mailpit"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
-  host_ip      = "127.0.0.1"
-  smtp_port    = var.test_mailbox_port + 1
-  web_port     = var.test_mailbox_port
+  count             = var.test_mailbox_port == null ? 0 : 1
+  container_runtime = var.container_runtime
+  source            = "../../modules/mailpit"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.container_labels
+  host_ip           = "127.0.0.1"
+  smtp_port         = var.test_mailbox_port + 1
+  web_port          = var.test_mailbox_port
 }
 
 module "keycloak" {
-  source       = "../../modules/keycloak"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
-  image        = var.images.keycloak
-  public_url   = var.public_url
+  container_runtime    = var.container_runtime
+  capabilities_to_drop = var.capabilities_to_drop
+  source               = "../../modules/keycloak"
+  name_prefix          = var.name_prefix
+  network_name         = module.network.name
+  labels               = local.container_labels
+  image                = var.images.keycloak
+  public_url           = var.public_url
   # Only the edge Caddy, as for the server.
   trusted_proxies  = ["${local.address.caddy}/32"]
   database_host    = module.postgres.container_name
@@ -153,10 +160,12 @@ module "keycloak" {
 }
 
 module "backend" {
-  source       = "../../modules/backend"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
+  container_runtime    = var.container_runtime
+  capabilities_to_drop = var.capabilities_to_drop
+  source               = "../../modules/backend"
+  name_prefix          = var.name_prefix
+  network_name         = module.network.name
+  labels               = local.container_labels
   slots = { for slot, images in local.slots : slot => {
     image     = images.backend
     http_port = local.slot_ports[slot].http
@@ -184,10 +193,12 @@ module "backend" {
 }
 
 module "web" {
-  source       = "../../modules/web"
-  name_prefix  = var.name_prefix
-  network_name = module.network.name
-  labels       = local.container_labels
+  container_runtime    = var.container_runtime
+  capabilities_to_drop = var.capabilities_to_drop
+  source               = "../../modules/web"
+  name_prefix          = var.name_prefix
+  network_name         = module.network.name
+  labels               = local.container_labels
   slots = { for slot, images in local.slots : slot => {
     image            = images.web
     api_internal_url = "http://app:${local.slot_ports[slot].http}"
@@ -204,18 +215,19 @@ module "web" {
 # in live_directory on every request, and demo.ps1 replaces them atomically to
 # switch. Caddy is neither restarted nor reloaded for a switch.
 module "caddy" {
-  source         = "../../modules/caddy"
-  name_prefix    = var.name_prefix
-  network_name   = module.network.name
-  labels         = local.container_labels
-  host_ip        = "127.0.0.1"
-  host_port      = var.http_port
-  preview_port   = var.preview_port
-  live_directory = var.live_directory
-  memory         = var.caddy_memory
-  cpus           = var.caddy_cpus
-  ipv4_address   = local.address.caddy
-  aliases        = ["server"]
+  container_runtime = var.container_runtime
+  source            = "../../modules/caddy"
+  name_prefix       = var.name_prefix
+  network_name      = module.network.name
+  labels            = local.container_labels
+  host_ip           = "127.0.0.1"
+  host_port         = var.http_port
+  preview_port      = var.preview_port
+  live_directory    = var.live_directory
+  memory            = var.caddy_memory
+  cpus              = var.caddy_cpus
+  ipv4_address      = local.address.caddy
+  aliases           = ["server"]
   caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.candidate.tftpl", {
     slots = [for name, ports in local.slot_ports : { name = name, server = "app:${ports.http}", web = "web-${name}:4000" }]
     live  = "{file./etc/caddy/live/live}"
@@ -243,4 +255,7 @@ module "cloudflared" {
   labels           = local.container_labels
   image            = var.cloudflared_image
   secret_directory = var.secret_directories.cloudflared
+
+  container_runtime    = var.container_runtime
+  capabilities_to_drop = var.capabilities_to_drop
 }

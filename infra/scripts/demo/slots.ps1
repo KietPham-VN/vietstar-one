@@ -120,15 +120,26 @@ function Initialize-EdgeRouting {
     Get-EdgeDirectory
 }
 
+# The slot each origin serves, as Caddy sees the files through its mount: the
+# files on the host and the slot state prove nothing about traffic. Throws
+# when a file cannot be read or does not name a slot.
+function Get-EdgeRouting {
+    $seen = @{}
+    foreach ($role in 'live', 'preview') {
+        # Standard output only: Podman reports warnings on standard error (oom_score_adj, ADR 0017).
+        $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('exec', "$prefix-caddy", 'cat', "/etc/caddy/live/$role"))
+        $seen[$role] = ($read.Output -join "`n").Trim()
+        if ($read.ExitCode -ne 0 -or $seen[$role] -cnotin $slotNames) { throw "$prefix-caddy does not show the $role slot through its mount (exit $($read.ExitCode); it sees '$($seen[$role])'$(if ($read.Errors.Count) { "; $($read.Errors -join ' ')" }))." }
+    }
+    $seen
+}
+
 # Points the live and preview origins at slots, then checks that Caddy sees
 # both files through its mount.
 function Set-EdgeRouting([string] $Live, [string] $Preview) {
     Write-EdgeRouting $Live $Preview
-    $caddy = "$prefix-caddy"
-    foreach ($role in @{ live = $Live; preview = $Preview }.GetEnumerator()) {
-        $seen = (@(& docker @dockerArgs exec $caddy cat "/etc/caddy/live/$($role.Key)" 2>&1) -join "`n").Trim()
-        if ($seen -cne $role.Value) { throw "$caddy does not see $($role.Key) = $($role.Value) through its mount (it sees '$seen')." }
-    }
+    $seen = Get-EdgeRouting
+    foreach ($role in 'live', 'preview') { if ($seen[$role] -cne @{ live = $Live; preview = $Preview }[$role]) { throw "$prefix-caddy does not see $role = $(@{ live = $Live; preview = $Preview }[$role]) through its mount (it sees '$($seen[$role])')." } }
     Write-Host "Edge: live slot $Live, preview slot $Preview."
 }
 
@@ -146,7 +157,13 @@ function Get-MigratePlan($State, [string] $Reference) {
 function Get-UnknownMigrations($State, [string] $Reference) {
     Invoke-Admin $State $Reference @('migrate-status') -Capture
     $line = @($script:adminOutput | Where-Object { $_ -like 'schema:*' }) | Select-Object -First 1
-    if (-not $line) { throw "$Reference did not report the schema: $($script:adminOutput -join ' ')" }
+    if (-not $line) {
+        # Every line the tool printed, diagnostics included (an array read with -ValueOnly is one object until it
+        # is enumerated), with the instance's credentials masked.
+        $redact = Get-LogRedactor
+        $said = @(@($script:adminOutput) + @(Get-Variable -Name adminErrors -Scope Script -ValueOnly -ErrorAction Ignore | ForEach-Object { $_ }) | Where-Object { $_ } | ForEach-Object { & $redact "$_" })
+        throw "$Reference did not report the schema (exit $(Get-Variable -Name adminExit -Scope Script -ValueOnly -ErrorAction Ignore)): $($said -join ' ')"
+    }
     $pending = [regex]::Match($line, 'pending \[([^\]]*)\]').Groups[1].Value
     if ($pending.Trim()) { throw "$Reference has migrations the database lacks ($pending); deploy it instead of rolling back to it." }
     @([regex]::Match($line, 'unknown to this release \[([^\]]*)\]').Groups[1].Value -split ',\s*' | Where-Object { $_ })
@@ -276,7 +293,10 @@ function Invoke-Deploy {
 
 # The shared path of deploy and rollback: the release into the other slot,
 # validated through the preview origin, switched live, watched.
+# The smoke tests validate the destination only: the slot being left may be
+# the broken one (demo/smoke.ps1, Get-SmokeOptional).
 function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind = 'deploy') {
+    $preScope, $postScope = if ($Kind -eq 'rollback') { 'rollback-target', 'post-rollback' } else { 'candidate', 'post-switch' }
     $previous = $State.active
     $target = Get-OtherSlot $previous
     $Report.slot = $target
@@ -294,7 +314,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Wait-Healthy @("$prefix-server-$target", "$prefix-web-$target") 300
         Add-ReportStep $Report 'validate' 'running' "Validating slot $target through the preview origin ..."
         Set-EdgeRouting $previous $target
-        Invoke-Smoke -Port (Get-PreviewPort) -Slot $target -Fault (Get-DeployFault 'pre-switch')
+        Invoke-Smoke -Port (Get-PreviewPort) -Slot $target -Fault (Get-DeployFault 'pre-switch') -Scope $preScope
     } catch {
         if (-not $applied -and (Get-SlotContainers $target) -ceq $containers) {
             # Refused, or failed before it touched the slot: nothing to remove, and a standby is still there.
@@ -317,20 +337,34 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         Add-ReportStep $Report 'observe' 'running' "Watching slot $target for $(Get-ObserveSeconds) s ..."
         $problems = @(Watch-LiveSlot $target (Get-ObserveSeconds))
         if ($problems.Count) { throw "Slot $target failed while live: $($problems -join '; ')" }
-        Invoke-Smoke -Fault (Get-DeployFault 'post-switch')
+        Invoke-Smoke -Slot $target -Fault (Get-DeployFault 'post-switch') -Scope $postScope
     } catch {
-        Add-ReportStep $Report 'observe' 'failed' "$_"
+        $failure = "$_"
+        # Of the last smoke test, which starts empty and was of this slot: the post-switch one that
+        # failed, or the candidate one that passed (nothing) when the shared services or the watch failed.
+        $unsafe = @($script:smokeUnsafe)
+        Add-ReportStep $Report 'observe' 'failed' $failure
         Save-SlotLogs $Report $target
-        Add-ReportStep $Report 'rollback' 'running' "Rolling back to slot $previous automatically ..."
-        Switch-LiveSlot $State $previous
-        Update-SharedServices $State $State.slots[$previous].images $State.keycloak
-        Remove-Slot $State $target
-        $Report.status = 'rolled-back'
-        Add-ReleaseHistory 'auto-rollback' $State.slots[$previous].release $State.slots[$previous].images $null @{ slot = $previous; failed = $Release; report = $Report.id }
-        throw "$Kind of $Release failed after the switch and was rolled back automatically to $($State.slots[$previous].release) (slot $previous). $_"
+        Undo-Switch $Report $State $target $previous $Release $Images $Kind $failure $unsafe
     }
-    Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; status = 'succeeded' }
-    Write-Host "Slot $target is live with $Release. Slot $previous ($($State.slots[$previous].release)) stays ready until $($State.slots[$previous].retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards."
+    $standby = Get-StandbyHealth $Report
+    Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
+    Write-Host "Slot $target is live with $Release. $(Get-StandbyMessage $State $previous $standby)"
+}
+
+# What the last post-switch smoke test found of the containers it does not
+# require, the standby's among them: recorded beside a result that stands.
+function Get-StandbyHealth($Report) {
+    if (-not $script:smokeDegraded.Count) { return 'healthy' }
+    Add-ReportStep $Report 'standby' 'degraded' ($script:smokeDegraded -join '; ')
+    'degraded'
+}
+
+# What the operator can do with the standby: only a healthy one is a way back.
+function Get-StandbyMessage($State, [string] $Slot, [string] $Health) {
+    $entry = $State.slots[$Slot]
+    if ($Health -eq 'healthy') { return "Slot $Slot ($($entry.release)) stays ready until $($entry.retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards." }
+    "Slot $Slot ($($entry.release)) is degraded: a rollback to it is refused until its containers run again; task demo:cleanup -- -Force removes it."
 }
 
 # Probes the live origin every two seconds; three failures in a row end the watch.
@@ -356,7 +390,7 @@ function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [
         if ($rpc.Status -ne 200 -or ($rpc.Headers['grpc-status'] ?? [regex]::Match($rpc.Body, 'grpc-status:\s*(\d+)').Groups[1].Value) -ne '0') { 'catalog call failed' }
     } catch { "request failed: $($_.Exception.Message)" }
     foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") {
-        $status = & docker @dockerArgs container inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $name 2>$null
+        $status = & $containerExecutable @dockerArgs container inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $name 2>$null
         if ("$status" -notmatch '^running( healthy)?\s*$') { "$name is $status" }
     }
 }
@@ -367,7 +401,8 @@ function Invoke-Rollback {
     $standby = Get-OtherSlot $state.active
     $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'
     $entry = if ($Image -or $instant) { $null } else {
-        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current }) | Select-Object -Last 1
+        # Not a release whose deploy failed and stayed (Undo-Switch records those with status failed).
+        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current -and $_['status'] -cne 'failed' }) | Select-Object -Last 1
     }
     if (-not $Image -and -not $instant -and -not $entry) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
     $release = if ($Image) { $Image } elseif ($instant) { $state.slots[$standby].release } else { $entry['release'] }
@@ -388,13 +423,18 @@ function Invoke-InstantRollback($Report, $State, [string] $Slot) {
     Add-ReportStep $Report 'validate' 'running' "Validating standby slot $Slot through the preview origin ..."
     Wait-Healthy @("$prefix-server-$Slot", "$prefix-web-$Slot") 60
     Set-EdgeRouting $previous $Slot
-    Invoke-Smoke -Port (Get-PreviewPort) -Slot $Slot
+    # The live slot may be the reason for the rollback: only the standby and the shared services must be up.
+    Invoke-Smoke -Port (Get-PreviewPort) -Slot $Slot -Scope rollback-target
     Add-ReportStep $Report 'switch' 'running' "Switching the live origin back to slot $Slot ..."
     Switch-LiveSlot $State $Slot
-    Update-SharedServices $State $State.slots[$Slot].images $State.keycloak
-    Invoke-Smoke
-    Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; status = 'succeeded' }
-    Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling; slot $previous stays ready until $($State.slots[$previous].retainUntil)."
+    $Report.switchedAt = [DateTime]::UtcNow.ToString('o')
+    try {
+        Update-SharedServices $State $State.slots[$Slot].images $State.keycloak
+        Invoke-Smoke -Slot $Slot -Scope post-rollback
+    } catch { Stop-SwitchedRollback $Report $State $Slot $previous "$_" }
+    $standby = Get-StandbyHealth $Report
+    Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
+    Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling. $(Get-StandbyMessage $State $previous $standby)"
 }
 
 # Removes the standby slot once its retention has passed (or with -Force), then

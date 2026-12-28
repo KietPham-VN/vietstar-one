@@ -71,7 +71,7 @@ auto selection.
 
 | Setting | Behavior |
 | --- | --- |
-| Unset or `auto` | On Linux, use the single runtime with existing state. If both states exist, select explicitly. For a fresh environment, probe Docker first and use rootless Podman if Docker is unavailable. A configured Docker host or context on a fresh environment selects Docker. On Windows and macOS, use Docker. |
+| Unset or `auto` | On Linux, use the single runtime with existing state. If both states exist, select explicitly. For a fresh environment, probe rootless Podman first and use Docker if Podman is unavailable. A configured Docker host or context on a fresh environment selects Docker. On Windows and macOS, use Docker. DEMO instances record their runtime at init instead ([DEMO runbook](../deployment/demo.md#container-runtime)). |
 | `docker` | Require a working Docker CLI and a local Unix socket or named pipe for a Linux engine. |
 | `podman` | Require a native Linux rootless Podman 6.2.1 or newer and its matching compatibility API through the user's Unix socket. |
 
@@ -107,5 +107,6 @@ engine's store and stays with that engine.
 | Podman logging differs from Docker | Podman uses the journal and its host retention policy. Inspect service logs through `task infra:logs` or `task candidate:logs`. |
 | DEV data seems missing after a switch | Check the selected runtime and its state path. Select the original runtime to inspect its stack. |
 
-Deployment rehearsal scripts, DEMO, DEMO monitoring and published image workflows use Docker. See the
-[verification report](../audits/cross-platform-compatibility.md) for the execution coverage on this branch.
+DEMO runs on either runtime and records its choice per instance ([DEMO runbook](../deployment/demo.md#container-runtime)). Deployment rehearsal scripts in CI, DEMO monitoring and published image workflows use Docker. See the
+[verification report](../audits/cross-platform-compatibility.md) for the execution coverage on this branch and the
+[DEMO runtime report](../audits/demo-container-runtime.md) for DEMO on rootless Podman.

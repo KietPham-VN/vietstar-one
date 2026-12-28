@@ -20,6 +20,11 @@ function Get-LocalSecretDirectory([switch] $ResolveAmbiguous) {
     $choices = @(Get-RuntimeCandidates (Join-Path $localConfigDir 'terraform.tfstate') (Join-Path $localPodmanDir 'terraform.tfstate'))
     $selected = $choices[0]
     if ($ResolveAmbiguous -and $choices.Count -gt 1) { $selected = (Resolve-LocalRuntime).Name }
+    elseif ($choices.Count -gt 1) {
+        # Offline checks follow the secrets that sync already wrote, whichever engine it resolved.
+        $synced = @($choices | Where-Object { Test-Path -LiteralPath (Join-Path $(if ($_ -eq 'podman') { $localPodmanDir } else { $localConfigDir }) 'secrets.json') })
+        if ($synced.Count -eq 1) { $selected = $synced[0] }
+    }
     if ($selected -eq 'podman') { return $localPodmanDir }
     $localConfigDir
 }

@@ -41,18 +41,124 @@ reloads Caddy. See [Blue-green deployment](blue-green.md).
 All commands are Taskfile tasks. Options follow `--`, for example
 `task demo:status -- -Instance verify`. The default instance is the real demo.
 
-## Prerequisites (already present on the owner's laptop)
+## Prerequisites
 
-- Docker Desktop (Linux engine 28 or newer), Terraform 1.17.3, Task, PowerShell 7.4+.
-- The Tailscale Windows client, signed in, with MagicDNS and HTTPS
+- A container runtime ([container runtime](#container-runtime)): Docker Desktop with the Linux engine 28 or newer
+  on Windows, rootless Podman 6.2.1 or newer on Linux, or Docker Engine 28 or newer on Linux. Terraform 1.17.3,
+  Task, PowerShell 7.4+.
+- The Tailscale client, signed in, with MagicDNS and HTTPS
   certificates enabled for the tailnet.
 - An age identity for sealed backups (`task backup:keygen`, once). The
   identity stays in `~/.config/vietstar-one/`.
-- To pull release images: Docker signed in to GHCR (next section).
+- To pull release images: the runtime signed in to GHCR (next section).
+
+## Container runtime
+
+`demo:init` chooses the engine of a new instance and records it in `<state directory>/<instance>/runtime.json`
+(ADR 0017): Docker Desktop on Windows, rootless Podman on Linux, Docker Engine on Linux when
+`VIETSTAR_CONTAINER_RUNTIME=docker` is set or a Docker host or context is configured. Every later task uses the
+recorded engine; `VIETSTAR_CONTAINER_RUNTIME` naming the other one is refused, because each engine has its own
+volumes and the instance's Terraform state describes one engine's objects. An instance initialized before the
+record existed keeps running on Docker. When an instance has no record and both engines hold objects labelled with
+its prefix, every task refuses to guess until `VIETSTAR_CONTAINER_RUNTIME` names the engine that holds its data.
+Moving an instance to another engine is not supported yet: a restore checks the staged Garage metadata with the
+destination instance's own Garage key, which a new instance does not share, and no procedure that carries the
+source credentials over has been tested.
+
+On Podman, Terraform receives the provider attributes that Podman's compatibility API reads back (bind mounts as
+`volumes`, journald logs, the expanded capability set). On both engines the smoke test then compares every container
+the Terraform state declares with the engine's view of it (`demo/hardening.ps1`):
+
+- **Declared containers are running** fails when one is missing or not running; this covers the worker, Garage,
+  the standby slot and a test mailbox, which the HTTP checks do not reach. `task demo:smoke` requires all of
+  them. A deploy or a rollback requires its destination slot and the shared services only, and reports the slot it
+  leaves as degraded ([blue-green](blue-green.md#what-each-smoke-test-requires)).
+- **Effective container hardening** fails on a privileged container, an added capability or a port on an
+  undeclared address in any container. The capability restriction (Podman: a non-empty bounding set; Docker:
+  `CapDrop` without `ALL`), `no-new-privileges`, a read-only root filesystem and the user are checked where the
+  configuration declares them: the pod, Keycloak, the servers, the worker, the renderers and the tunnel connector.
+  PostgreSQL, Garage, Caddy and the test mailbox declare none of these, so a passing smoke test does not mean they
+  have them.
+- A different memory limit or log driver is reported as a warning only.
+
+An instance that init has not finished keeps the engine it was given: `runtime.json` is written before the
+secrets and settings. `remove-instance` inspects the whole engine first and deletes nothing when an object is
+named like the instance without its labels, carries its label with another purpose, or when a container outside it
+joins one of its namespaces, mounts one of its volumes or is attached to its network. It keeps the private state
+until the Terraform workspace is gone, so a failed removal can be repeated. Reboot recovery of a Podman instance and
+the monitoring stack on Podman are not set up yet.
+
+### Engine ownership
+
+The runtime record names a family, Docker or Podman, not an engine: two Docker contexts reach two engines with the
+same record. What ties an instance to one engine is its Terraform state, which records the IDs of the network and
+the containers it created. Before an action changes anything, the selected engine must know at least one of those
+IDs; the endpoint's name plays no part, so two aliases of one engine both pass. Volumes are known by name only,
+which another engine can repeat, so they never count.
+
+| Class | Actions | Engine the state proves | Other engine of an unrecorded instance cannot be asked |
+|---|---|---|---|
+| read | `validate`, `plan`, `status`, `outputs`, `logs`, `history`, `migrate-status`, `smoke`, `image-build`, `tailscale-*` | not required: they show what the selected engine has | warning |
+| new | `init` of an instance that does not exist | nothing to compare | warning |
+| persist | `init` of an existing instance: it rewrites the settings, and may write the runtime record or new credentials | required first | allowed only with the proof |
+| change | `up`, `deploy`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore-verify`, `bootstrap-admin`, `recover-admin` | required | allowed only with the proof |
+| recovery | `rollback` | required | allowed only with the proof |
+| destructive | `remove-instance`, `restore`, `postgres-upgrade`, `postgres-rollback` | required, besides their own confirmations | allowed only with the proof |
+
+The Tailscale actions change the host's Tailscale and no engine object, so they count as read. An action that is
+added later and not classified counts as a change. The proof needs only the selected engine and the Terraform
+state, so a host with one runtime is never asked to install or start the other. An instance without a runtime
+record whose other engine is installed but does not answer is the one case where the choice of engine is a guess:
+read actions continue with a warning, and every other action continues only when the state proves the selected
+engine. Without a state to prove it (an instance that was initialized and never provisioned), set
+`VIETSTAR_CONTAINER_RUNTIME` to the engine that holds the instance; an explicit choice is not questioned, but the
+proof from the state still applies.
+
+An engine that cannot list its objects is refused, never read as empty. When the selected engine holds none of the
+state's objects, the action stops and names the endpoint:
+
+- **Another engine holds the instance** (another Docker context or `DOCKER_HOST`): select that engine and repeat.
+- **The engine was replaced or reset and the objects are gone for good**: repeat with `-ConfirmEngineReplaced`,
+  only after checking that no other engine holds the volumes, because the instance's state is the only record of
+  where they were. There are two separate ways on, not steps of one procedure:
+  - To keep the instance, `task demo:up -- -ConfirmEngineReplaced` creates it again, empty, on the selected
+    engine from the private state that is still there; restore a backup afterwards (`task demo:restore`).
+  - To dispose of a verification instance, `task demo:remove-instance -- -ConfirmRemove -ConfirmEngineReplaced`
+    forgets its workspace and deletes its private state, settings and credentials included; nothing can be
+    brought up from it afterwards.
+
+`remove-instance` writes each object it deleted to `removal.json` in the private state, so a removal that failed
+half way resumes on the same engine and is still refused on another. Labels are not proof of ownership: another
+engine's instance of the same name carries the same ones. So engine objects are deleted only on the engine the
+state proves:
+
+| Terraform state of the instance | Selected engine | `remove-instance` |
+|---|---|---|
+| records objects | knows one of their IDs | removes the instance |
+| records objects | knows none; some are not in the removal record | refuses |
+| records objects | knows none; all are in the removal record; holds nothing under the instance's labels | finishes: workspace, then private state |
+| records objects | knows none; all are in the removal record; holds objects under the instance's labels | refuses |
+| none (no workspace, an empty state, or a state that records only volumes) | holds nothing under the instance's labels | finishes: an instance that was never provisioned, or a removal interrupted before its last step |
+| none | holds objects under the instance's labels | refuses |
+| any | cannot list its objects | refuses |
+
+Volumes are recorded by name, which every engine's instance of that name shares, so a state with nothing but
+volumes (a first `up` that stopped at the network) proves no engine: `init` and `up` continue on it as on an
+instance without state, and removal treats it as the "none" rows.
+
+A refusal deletes nothing and keeps the private state. `-ConfirmEngineReplaced` turns each refusal but the last
+into a removal of what the selected engine holds under the instance's labels, after the same preflight; use it
+only after inspecting those objects.
+
+**Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
+Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors
+share one address: per-client limits such as the lead-submission limit then throttle everyone together
+([finding D7](../audits/demo-container-runtime.md#findings)). Verification instances on Podman behave the same way,
+so several testers there share one limit too.
 
 ## Pull access to GHCR (owner, once)
 
-Release images are private packages. Sign Docker in with a token that can only
+Release images are private packages. Sign the instance's runtime in with a token that can only
 read packages. Never paste the token into chat, a file in the repository, or a
 command-line argument.
 
@@ -69,7 +175,10 @@ command-line argument.
    ```
 
    Docker Desktop keeps the credential in the Windows Credential Manager.
-3. Check that it works: `docker pull ghcr.io/kietpham-vn/vietstar-one-backend:sha-<commit>`.
+   With rootless Podman, keep the credential outside the runtime directory, which is a tmpfs cleared at every
+   reboot: `podman login ghcr.io --username KietPham-VN --authfile ~/.config/containers/auth.json` asks for the
+   token without echoing it, and Podman reads that file when the runtime directory has none.
+3. Check that it works: `docker pull ghcr.io/kietpham-vn/vietstar-one-backend:sha-<commit>` (or `podman pull`).
 
 Revoke the token on GitHub when it is no longer needed.
 
@@ -153,7 +262,7 @@ Revoke the token on GitHub when it is no longer needed.
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
 | `demo:outputs` | Names and endpoints without credentials |
-| `demo:history` | Deployments and rollbacks with the release, its image references, revisions, slot and report |
+| `demo:history` | Deployments and rollbacks, oldest first: time (UTC), action, release and revision, then for the entries that record them the status, slot, recovery outcome, live slot, standby health, report, backup name and, for an automatic rollback, the release that failed ([blue-green](blue-green.md#reports-history-and-notifications)) |
 | `demo:cleanup -- [-Force]` | Remove the standby slot after its retention (or now) and unused release images |
 | `demo:migrate-status -- [-Image release]` | Compare the schema with a release's migrations |
 | `demo:image-build` | Build the three release images of the checked-out commit locally |

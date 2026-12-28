@@ -34,8 +34,8 @@ try {
     Test-Case 'Windows and macOS auto select Docker' {
         Assert-Equal ((Get-RuntimeCandidates $dockerState $podmanState $false) -join ',') 'docker'
     }
-    Test-Case 'New Linux environment probes Docker then Podman' {
-        Assert-Equal ((Get-RuntimeCandidates $dockerState $podmanState $true) -join ',') 'docker,podman'
+    Test-Case 'New Linux environment probes Podman then Docker' {
+        Assert-Equal ((Get-RuntimeCandidates $dockerState $podmanState $true) -join ',') 'podman,docker'
     }
     Test-Case 'Existing runtime state prevents fallback and dual state needs explicit selection' {
         New-Item -ItemType File -Path $dockerState | Out-Null
@@ -72,6 +72,15 @@ try {
             }
         }
         function Resolve-LocalRuntime { throw 'An explicit choice should work offline.' }
+        if ($IsLinux) {
+            Test-Case 'offline DEV secret checks follow the directory that sync wrote' {
+                $synced = Join-Path $localConfigDir 'secrets.json'
+                $null = New-Item -ItemType File -Path $synced
+                try { Assert-Equal (Get-LocalSecretDirectory) $localConfigDir }
+                finally { Remove-Item -LiteralPath $synced }
+                Assert-Equal (Get-LocalSecretDirectory) $localPodmanDir
+            }
+        }
         Test-Case 'a DEV secret write honors explicit runtime without probing the engine' {
             $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
             try { Assert-Equal (Get-LocalSecretDirectory -ResolveAmbiguous) $localPodmanDir }
@@ -110,14 +119,15 @@ try {
         function Get-DockerRuntime { if ($availability.docker) { 'docker' } else { throw 'Docker unreachable' } }
         function Get-PodmanRuntime { if ($availability.podman) { 'podman' } else { throw 'Podman unreachable' } }
         Test-Case 'Neither runtime available returns actionable errors' {
-            $want = if ($IsLinux) { '*Docker unreachable*Podman unreachable*' } else { '*Docker unreachable*' }
+            $want = if ($IsLinux) { '*Podman unreachable*Docker unreachable*' } else { '*Docker unreachable*' }
             Assert-Fails { Resolve-ContainerRuntime } $want
         }
-        Test-Case 'Docker-only and dual installations use the available Docker endpoint' {
+        Test-Case 'Docker-only installations use Docker; dual Linux installations prefer Podman' {
             $availability.docker = $true
             Assert-Equal (Resolve-ContainerRuntime) 'docker'
             $availability.podman = $true
-            Assert-Equal (Resolve-ContainerRuntime) 'docker'
+            Assert-Equal (Resolve-ContainerRuntime) $(if ($IsLinux) { 'podman' } else { 'docker' })
+            Assert-Equal (Resolve-ContainerRuntime -DockerEndpoint 'unix:///example.sock') 'docker'
         }
         if ($IsLinux) {
             Test-Case 'Podman-only auto selection returns one runtime result' {

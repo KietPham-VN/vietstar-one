@@ -56,12 +56,22 @@ resource "docker_container" "this" {
   # The routing files, read on every request and replaced atomically by the
   # deploy (docs/deployment/blue-green.md); the directory, so a replaced file is seen.
   dynamic "mounts" {
-    for_each = var.live_directory == null ? [] : [var.live_directory]
+    for_each = var.live_directory == null || var.container_runtime == "podman" ? [] : [var.live_directory]
     content {
       type      = "bind"
       source    = mounts.value
       target    = "/etc/caddy/live"
       read_only = true
+    }
+  }
+
+  # Podman's compatibility API does not read back structured mounts (ADR 0017).
+  dynamic "volumes" {
+    for_each = var.live_directory != null && var.container_runtime == "podman" ? [var.live_directory] : []
+    content {
+      host_path      = volumes.value
+      container_path = "/etc/caddy/live"
+      read_only      = true
     }
   }
 

@@ -26,7 +26,7 @@ function New-DeployReport([string] $Action, [string] $Release, $State) {
 function Get-ReleaseRevision([string] $Release) {
     if ($Release -match ':sha-([0-9a-f]{7,40})$') { return $Matches[1] }
     $local = (Get-ImageTags $Release).backend
-    & docker @dockerArgs image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' $local 2>$null
+    & $containerExecutable @dockerArgs image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' $local 2>$null
 }
 
 function Add-ReportStep($Report, [string] $Name, [string] $Status, [string] $Detail) {
@@ -114,7 +114,7 @@ function Save-SlotLogs($Report, [string] $Slot) {
     New-PrivateDirectory $reportsDir -AllowExisting
     $redact = Get-LogRedactor
     foreach ($service in "server-$Slot", "web-$Slot") {
-        $lines = @(& docker @dockerArgs logs --tail 200 --timestamps "$prefix-$service" 2>&1 | ForEach-Object { & $redact "$_" })
+        $lines = @(& $containerExecutable @dockerArgs logs --tail 200 --timestamps "$prefix-$service" 2>&1 | ForEach-Object { & $redact "$_" })
         if (-not $lines.Count) { continue }
         $file = Join-Path $reportsDir "$($Report.id)-$service.log"
         New-PrivateFile $file (($lines -join "`n") + "`n")
@@ -126,23 +126,26 @@ function Save-SlotLogs($Report, [string] $Slot) {
 function Restore-ReleaseImages($Images) {
     foreach ($name in 'backend', 'web', 'keycloak') {
         $reference = $Images[$name]
-        & docker @dockerArgs image inspect --format '{{.Id}}' $reference 2>$null | Out-Null
+        & $containerExecutable @dockerArgs image inspect --format '{{.Id}}' $reference 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { continue }
         if ($reference -notmatch '@sha256:') { throw "Local image $reference is gone; rebuild it or roll back to a published release with -Image." }
         Write-Host "Pulling $reference ..."
-        & docker @dockerArgs pull --quiet $reference | Out-Null
+        & $containerExecutable @dockerArgs pull --quiet $reference | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not pull $reference (see docs/deployment/demo.md, pull access to GHCR)." }
     }
     $Images
 }
 
 # Release images of this instance's history that no container uses and that
-# none of the last three deploys or rollbacks needs. Docker refuses images
-# another instance still uses; those stay.
+# none of the last three deploys or rollbacks that succeeded needs. A deploy
+# that failed and stayed (Undo-Switch records it with status failed) takes no
+# place among those three, so it cannot push out a release to roll back to,
+# and its own images go once no slot or container uses them. The engine refuses
+# images another instance still uses; those stay.
 function Remove-UnusedReleaseImages {
     $history = @(Get-DemoHistory | Where-Object { $_['images'] })
     $keep = [Collections.Generic.HashSet[string]]::new()
-    foreach ($entry in @($history | Select-Object -Last 3)) { foreach ($value in $entry['images'].Values) { $null = $keep.Add($value) } }
+    foreach ($entry in @($history | Where-Object { $_['status'] -cne 'failed' } | Select-Object -Last 3)) { foreach ($value in $entry['images'].Values) { $null = $keep.Add($value) } }
     $state = Get-SlotState
     foreach ($slot in $state.slots.Values) { foreach ($value in $slot.images.Values) { $null = $keep.Add($value) } }
     $null = $keep.Add($state.keycloak)
@@ -150,9 +153,9 @@ function Remove-UnusedReleaseImages {
     $removed = @()
     foreach ($reference in @($history | ForEach-Object { $_['images'].Values } | Select-Object -Unique)) {
         if ($keep.Contains($reference)) { continue }
-        & docker @dockerArgs image inspect --format '{{.Id}}' $reference 2>$null | Out-Null
+        & $containerExecutable @dockerArgs image inspect --format '{{.Id}}' $reference 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { continue }
-        & docker @dockerArgs image rm $reference 2>$null | Out-Null
+        & $containerExecutable @dockerArgs image rm $reference 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { $removed += $reference; Write-Host "Removed image $reference." }
     }
     if (-not $removed.Count) { Write-Host 'No unused release images to remove.' }

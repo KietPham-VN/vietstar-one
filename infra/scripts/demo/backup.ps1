@@ -205,9 +205,9 @@ function Test-BackupStaged([string] $Directory, $Manifest, [string] $Work, [stri
     } finally {
         if ($Keep) { Write-Host "Kept disposable resources labelled $label." }
         else {
-            foreach ($name in $created.containers) { & docker @dockerArgs rm --force --volumes $name 2>$null | Out-Null }
-            foreach ($name in $created.volumes) { & docker @dockerArgs volume rm $name 2>$null | Out-Null }
-            foreach ($name in $created.networks) { & docker @dockerArgs network rm $name 2>$null | Out-Null }
+            foreach ($name in $created.containers) { & $containerExecutable @dockerArgs rm --force --volumes $name 2>$null | Out-Null }
+            foreach ($name in $created.volumes) { & $containerExecutable @dockerArgs volume rm $name 2>$null | Out-Null }
+            foreach ($name in $created.networks) { & $containerExecutable @dockerArgs network rm $name 2>$null | Out-Null }
         }
     }
 }
@@ -293,7 +293,7 @@ function Invoke-Restore {
                 $phase = 'database'
                 Invoke-Pg $state $postgres @('pg_restore', '--clean', '--if-exists', '--no-owner', '--role=keycloak', '--single-transaction', '--exit-on-error', '/tmp/vietstar-keycloak.dump') -Database keycloak
             }
-        } finally { & docker @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump /tmp/vietstar-keycloak.dump 2>$null | Out-Null }
+        } finally { & $containerExecutable @dockerArgs exec $postgres rm -f /tmp/vietstar-restore.dump /tmp/vietstar-keycloak.dump 2>$null | Out-Null }
         $phase = 'database'
         Write-Host "Applying migrations with $image ..."
         if (-not (Test-Admin $state $image @('migrate'))) { throw "Migrations failed on the restored database." }
@@ -304,13 +304,13 @@ function Invoke-Restore {
         Invoke-Docker stop $garage | Out-Null
         $loader = "$prefix-restore-loader"
         Invoke-Docker create --name $loader @helperArgs --label "io.vietstar-one.disposable=$loader" `
-            -v "${prefix}-garage-meta:/meta" -v "${prefix}-garage-data:/data" $helperImage `
+            -v "${prefix}-garage-meta:/meta" -v "${prefix}-garage-data:/data" (Resolve-ContainerImage $helperImage) `
             -c 'set -eu; find /meta /data -mindepth 1 -delete; tar -xf /tmp/meta.tar -C /meta; tar -xf /tmp/data.tar -C /data' | Out-Null
         try {
             Invoke-Docker cp (Join-Path $directory 'garage-meta.tar') "${loader}:/tmp/meta.tar" 2>$null | Out-Null
             Invoke-Docker cp (Join-Path $directory 'garage-data.tar') "${loader}:/tmp/data.tar" 2>$null | Out-Null
             Invoke-Docker start --attach $loader | Out-Null
-        } finally { & docker @dockerArgs rm --force $loader 2>$null | Out-Null }
+        } finally { & $containerExecutable @dockerArgs rm --force $loader 2>$null | Out-Null }
         Invoke-Docker start $garage | Out-Null
         Wait-Healthy @($garage)
         Initialize-Garage $state $garage

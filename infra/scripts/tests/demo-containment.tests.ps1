@@ -1,0 +1,235 @@
+#Requires -Version 7.4
+# Tests what a recovery decision is taken from (infra/scripts/demo/smoke.ps1,
+# demo/slots.ps1): the security findings the whole smoke test confirmed are
+# still there when a later inspection fails, never those of an earlier run,
+# and an availability failure is never one of them; and a rollback without a
+# standby returns to a release that deployed, never to one whose deploy
+# failed. The edge, the engine and Terraform are stand-ins that answer as a
+# healthy instance does until a case says otherwise; demo-recovery.tests.ps1
+# covers what the deploy does with the result. Run: task test:scripts
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
+
+$privateDir = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo containment $([Guid]::NewGuid().ToString('N'))"
+$secretsFile = Join-Path $privateDir 'secrets.tfvars.json'
+$prefix = 'vietstar-one-demo-verify'
+$Instance, $purpose, $realm, $Image = 'verify', 'verify', 'vietstar', ''
+$dockerArgs = @()
+$containerExecutable = 'docker'
+$ObserveSeconds, $RetainMinutes = -1, -1
+$runtime = [pscustomobject] @{ Name = 'podman' }
+foreach ($part in 'slots', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
+
+function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
+function Write-PrivateJson([string] $File, $Value) { Set-Content -LiteralPath $File -Value ($Value | ConvertTo-Json -Depth 10) }
+function Get-Settings { @{ http_port = 18190; preview_port = 18290; release = 'release-b'; public_url = 'https://demo.example'; noindex = $false } }
+function Assert-Initialized { }
+function Get-SecretValue { 'smtp://synthetic.invalid:587' }
+function Wait-Realm { if ($script:realmDown) { throw 'The realm did not answer.' } }
+
+# The engine: each container's status, published ports, environment and privilege. Green is live, blue the standby.
+$script:engine = @{}
+$script:engineDown = ''
+function Reset-Engine {
+    $script:engine.Clear(); $script:web.Clear(); $script:engineDown = ''; $script:realmDown = $false
+    foreach ($service in 'app', 'postgres', 'garage', 'keycloak', 'caddy', 'mailpit', 'worker', 'server-blue', 'web-blue', 'server-green', 'web-green') {
+        $script:engine["$prefix-$service"] = @{ Status = 'running'; Ports = ''; Privileged = $false
+            Env = 'VIETSTAR_ENVIRONMENT=production', 'DATABASE_URL_FILE=/run/secrets/database-url', 'POSTGRES_PASSWORD_FILE=/run/secrets/password', 'GARAGE_RPC_SECRET_FILE=/run/secrets/rpc' }
+    }
+    $script:engine["$prefix-caddy"].Ports = '127.0.0.1:18190->8080/tcp, 127.0.0.1:18290->8081/tcp'
+    $state = New-SlotState 'green' 'release-b' @{ backend = 'b-backend'; web = 'b-web'; keycloak = 'kc' } 'kc'
+    $state.slots['blue'] = New-SlotEntry 'release-a' @{ backend = 'a-backend'; web = 'a-web'; keycloak = 'kc' } 'standby'
+    Save-SlotState $state
+}
+function Invoke-Terraform {
+    @{ values = @{ root_module = @{ resources = @($script:engine.Keys | ForEach-Object { @{ type = 'docker_container'; mode = 'managed'; values = @{ name = $_; start = $true } } }) } } } | ConvertTo-Json -Depth 10
+}
+function Invoke-Docker {
+    $asked = "$args"
+    if ($script:engineDown -and $asked -like $script:engineDown) { throw 'The engine did not answer.' }
+    $named = @($args | Where-Object { $script:engine.ContainsKey("$_") })
+    switch -Wildcard ($asked) {
+        'ps --filter label=*' { return @($script:engine.Keys | Sort-Object | ForEach-Object { "$_=$($script:engine[$_].Ports)" }) }
+        'ps --filter name=*' { return $script:engine[[regex]::Match($asked, 'name=\^(\S+)\$').Groups[1].Value].Ports }
+        'container ls *' { return @($script:engine.Keys) }
+        'container inspect --format {"Name"*' { return @($named | ForEach-Object { @{ Name = "/$_"; Status = $script:engine[$_].Status; Privileged = $script:engine[$_].Privileged } | ConvertTo-Json -Compress }) }
+        'container inspect *' { return $script:engine[$named[0]].Env }
+    }
+    throw "Unexpected engine call: $asked"
+}
+
+# The edge: what a healthy slot answers; $script:web replaces an answer by method and path, or fails the request (text).
+$script:web = @{}
+$issuer = 'https://demo.example/auth/realms/vietstar'
+$pageHeaders = @{ 'content-type' = 'text/html; charset=utf-8'; 'strict-transport-security' = 'max-age=63072000'; 'x-frame-options' = 'DENY'
+    'x-content-type-options' = 'nosniff'; 'content-security-policy' = "default-src 'self'; frame-ancestors 'none'"; 'cache-control' = 'no-cache' }
+function New-Answer([int] $Status, [string] $Body = '', [hashtable] $Headers = @{}) { [pscustomobject] @{ Status = $Status; Headers = $Headers; Body = $Body } }
+function Invoke-Http([string] $Method, [string] $Url, [string] $HostHeader, [string] $ContentType, [byte[]] $Body, [string] $Origin) {
+    $path = ([uri] $Url).AbsolutePath
+    $replaced = $script:web["$Method $path"]
+    if ($replaced -is [string]) { throw $replaced }
+    if ($replaced) { return $replaced }
+    switch -Regex ($path) {
+        '^/healthz$' { return New-Answer 200 'ok' }
+        '^/api/readyz$' { return New-Answer 200 'ready' }
+        '^/$' { return $(if ($HostHeader -eq 'demo.example') { New-Answer 200 '<script src="main-ABCDEFGH.js"></script>' $pageHeaders } else { New-Answer 421 }) }
+        '^/main-' { return New-Answer 200 '' @{ 'cache-control' = 'public, max-age=31536000, immutable' } }
+        'ListPublishedProducts$' {
+            if ($ContentType -eq 'application/grpc') { return New-Answer 415 }
+            return New-Answer 200 '' @{ 'grpc-status' = $(if ($Origin -eq 'https://demo.example') { '0' } else { '7' }) }
+        }
+        'ServerReflectionInfo$' { return New-Answer 200 '' @{ 'grpc-status' = '12' } }
+        '^/dashboard$' { return New-Answer 200 '' @{ 'cache-control' = 'no-store' } }
+        '^/auth/realms/vietstar/' { return New-Answer 200 (@{ issuer = $issuer } | ConvertTo-Json) }
+        '^/api/auth/login$' { return New-Answer 302 '' @{ location = "$issuer/protocol/openid-connect/auth?client_id=web" } }
+    }
+    New-Answer 404
+}
+# One smoke test: what it threw and the findings it left for the deploy.
+function Invoke-SmokeRun([string] $Scope = 'full', [string] $Slot = 'green') {
+    $thrown = ''
+    try { $null = Invoke-Smoke -Slot $Slot -Scope $Scope 3> $null 6>&1 } catch { $thrown = $_.Exception.Message }
+    [pscustomobject] @{ Thrown = $thrown; Unsafe = (@($script:smokeUnsafe) -join '|'); Degraded = (@($script:smokeDegraded) -join '|') }
+}
+$exposed = New-Answer 200 '' @{ 'grpc-status' = '0' }
+$reflection = 'POST /grpc.reflection.v1.ServerReflection/ServerReflectionInfo'
+
+try {
+    $null = New-Item -ItemType Directory -Path $privateDir
+    Set-Content -LiteralPath $secretsFile -Value '{ "postgres_password": "synthetic-value-0001" }'
+
+    Test-Case 'a healthy instance passes the whole smoke test with nothing unsafe and nothing degraded' {
+        Reset-Engine
+        foreach ($scope in 'full', 'post-switch', 'post-rollback') { Assert-Equal (Invoke-SmokeRun $scope | ForEach-Object { "[$($_.Thrown)$($_.Unsafe)$($_.Degraded)]" }) '[]' }
+        Assert-Equal (Invoke-Smoke -Port 18290 -Slot blue -Scope candidate 3> $null 6>&1 | Select-Object -Last 1) 'Smoke test passed (slot blue, from this machine through http://127.0.0.1:18290).'
+    }
+
+    Test-Case 'a failed smoke test names the security findings and leaves the availability ones out' {
+        Reset-Engine
+        $script:web[$reflection] = $exposed
+        $script:web['GET /dashboard'] = New-Answer 502
+        $script:engine["$prefix-garage"].Ports = '0.0.0.0:3900->3900/tcp'
+        $script:engine["$prefix-server-green"].Privileged = $true
+        $script:engine["$prefix-worker"].Status = 'exited'
+        $run = Invoke-SmokeRun 'post-switch'
+        Assert-Equal $run.Unsafe 'Reflection disabled|Only loopback ports published|garage not published on the host|Effective container hardening matches the configuration'
+        if ($run.Thrown -notlike 'Smoke test failed: *Reflection disabled*Declared containers are running*Effective container hardening*') { throw "Message: $($run.Thrown)" }
+    }
+
+    Test-Case 'a slot that does not answer is unavailable, not exposed' {
+        Reset-Engine
+        foreach ($path in '/api/readyz', '/', '/dashboard') { $script:web["GET $path"] = New-Answer 502 }
+        $run = Invoke-SmokeRun 'post-switch'
+        Assert-Equal "[$($run.Unsafe)]" '[]'
+        if ($run.Thrown -notlike 'Smoke test failed: Server ready (database reachable)*') { throw "Message: $($run.Thrown)" }
+    }
+
+    Test-Case 'an exposure the smoke test confirmed is kept when a later request fails' {
+        Reset-Engine
+        $script:web[$reflection] = $exposed
+        $script:web['GET /dashboard'] = 'The connection was reset.'
+        $run = Invoke-SmokeRun 'post-switch'
+        if (-not $run.Thrown) { throw 'The smoke test passed.' }
+        Assert-Equal $run.Unsafe 'Reflection disabled'
+    }
+
+    Test-Case 'a container finding the smoke test confirmed is kept when a later inspection of the engine fails' {
+        Reset-Engine
+        $script:engine["$prefix-garage"].Ports = '0.0.0.0:3900->3900/tcp'
+        $script:engineDown = 'container inspect --format {{range*'
+        $run = Invoke-SmokeRun 'post-switch'
+        if (-not $run.Thrown) { throw 'The smoke test passed.' }
+        Assert-Equal $run.Unsafe 'Only loopback ports published|garage not published on the host'
+    }
+
+    Test-Case 'a smoke test starts without the findings of the one before' {
+        Reset-Engine
+        $script:engine["$prefix-server-green"].Privileged = $true
+        Assert-Equal (Invoke-SmokeRun 'post-switch').Unsafe 'Effective container hardening matches the configuration'
+        # The next one fails before it inspects anything: the earlier finding is not its own.
+        $script:realmDown = $true
+        $run = Invoke-SmokeRun 'post-switch'
+        Assert-Equal "$($run.Thrown) [$($run.Unsafe)]" 'The realm did not answer. []'
+        Reset-Engine
+        $script:engine["$prefix-server-green"].Privileged = $true
+        $null = Invoke-SmokeRun 'post-switch'
+        $script:engine["$prefix-server-green"].Privileged = $false
+        Assert-Equal (Invoke-SmokeRun 'post-switch' | ForEach-Object { "[$($_.Thrown)$($_.Unsafe)]" }) '[]'
+    }
+
+    Test-Case 'the whole smoke test fails on a stopped standby, which a smoke test behind the switch reports as degraded' {
+        Reset-Engine
+        $script:engine["$prefix-server-blue"].Status = 'exited'
+        $script:engine.Remove("$prefix-web-blue")
+        $run = Invoke-SmokeRun 'full'
+        Assert-Equal "$($run.Thrown) [$($run.Unsafe)]" 'Smoke test failed: Declared containers are running. []'
+        $run = Invoke-SmokeRun 'post-switch'
+        Assert-Equal "[$($run.Thrown)] $($run.Degraded)" "[] $prefix-server-blue is exited, not running"
+    }
+
+    Test-Case 'the smoke test marks the checks whose failure makes a slot unsafe to serve' {
+        $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../demo/smoke.ps1')
+        foreach ($name in 'Only loopback ports published', 'not published on the host', 'VIETSTAR_ENVIRONMENT=production', 'Reflection and insecure cookies', 'No credential in the', 'Effective container hardening') {
+            if (-not @($source | Where-Object { $_ -like "*Check *$name*-Class container*" }).Count) { throw "'$name' is not a container security check." }
+        }
+        foreach ($name in 'Untrusted Origin refused', 'Native gRPC is not exposed', 'Unknown hosts refused', 'Internal endpoints are not routed', 'not exposed') {
+            if (-not @($source | Where-Object { $_ -like "*Check *$name*-Class exposure*" }).Count) { throw "'$name' is not an exposure check." }
+        }
+        if (@($source | Where-Object { $_ -like "*Check*Injected fault*-Class*" -or $_ -like "*Check 'Declared containers are running'*-Class*" }).Count) { throw 'An availability check is marked as a security check.' }
+    }
+
+    # Invoke-Rollback with the history it reads and the two ways back it chooses between, recorded.
+    $script:history = @()
+    $script:chosen = [Collections.Generic.List[string]]::new()
+    function Get-DemoHistory { $script:history }
+    function Get-SlotContainers { 'c1 running' }
+    function Get-ReleaseRevision { 'test' }
+    function Get-State { @{} }
+    function Assert-RollbackSafe { }
+    function Restore-ReleaseImages($Images) { $Images }
+    function Complete-DeployReport { }
+    function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind) { $script:chosen.Add("$Kind $Release $($Images['backend'])") }
+    function Invoke-InstantRollback($Report, $State, [string] $Slot) { $script:chosen.Add("instant $Slot $($State.slots[$Slot].release)") }
+    function New-Entry([string] $Release, [hashtable] $Extra = @{}) { @{ release = $Release; images = @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } } + $Extra }
+    # Release D is live in green, alone unless -Standby names the release in blue.
+    function Get-RollbackChoice([hashtable[]] $History, [string] $Standby) {
+        $state = New-SlotState 'green' 'release-d' (New-Entry 'release-d')['images'] 'kc'
+        if ($Standby) { $state.slots['blue'] = New-SlotEntry $Standby (New-Entry $Standby)['images'] 'standby' }
+        Save-SlotState $state
+        $script:history = $History; $script:chosen.Clear()
+        Invoke-Rollback
+        $script:chosen -join '|'
+    }
+    $ok = @{ status = 'succeeded' }
+    $stayed = @{ status = 'failed'; recovery = 'not-rolled-back'; live = 'blue' }
+
+    Test-Case 'a rollback without a standby returns to the last release that deployed, never to one whose deploy failed' {
+        Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
+        # Whatever the recovery of the failed deploy was, and however many failed.
+        foreach ($recovery in 'fail-closed', 'containment-failed', 'rollback-failed') {
+            $failed = @{ status = 'failed'; recovery = $recovery; live = 'unknown' }
+            Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-b' $failed), (New-Entry 'release-c' $failed), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
+        }
+    }
+
+    Test-Case 'an entry from before deploys recorded a status, and the release an automatic rollback returned to, can be chosen' {
+        Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-b'), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok))) 'rollback release-b release-b-backend'
+        Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok), (New-Entry 'release-d' @{ failed = 'release-c' }))) 'rollback release-a release-a-backend'
+    }
+
+    Test-Case 'a history with nothing but the live release and failed deploys has no way back' {
+        Assert-Fails { Get-RollbackChoice @((New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok)) } 'No earlier release in the history*'
+        Assert-Equal $script:chosen.Count 0
+    }
+
+    Test-Case 'a rollback with a standby returns to it at once, whatever the history holds' {
+        Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok)) 'release-b') 'instant blue release-b'
+    }
+} finally {
+    if (Test-Path -LiteralPath $privateDir) { Remove-Item -LiteralPath $privateDir -Recurse -Force }
+}
+Complete-TestRun

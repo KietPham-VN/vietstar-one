@@ -218,3 +218,20 @@ variable "otlp_endpoint" {
   type        = string
   default     = null
 }
+
+variable "container_runtime" {
+  description = "The engine behind docker_host, recorded per instance by demo.ps1 (ADR 0017). Podman gets the provider attributes that its compatibility API reads back."
+  type        = string
+  default     = "docker"
+
+  validation {
+    condition     = contains(["docker", "podman"], var.container_runtime)
+    error_message = "Use docker or podman."
+  }
+}
+
+variable "capabilities_to_drop" {
+  description = "Capabilities the hardened containers drop: ALL on Docker; on Podman its default bounding set, which it reports instead of ALL. The smoke test checks that the effective bounding set is empty."
+  type        = list(string)
+  default     = ["ALL"]
+}
