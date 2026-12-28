@@ -154,8 +154,9 @@ The worker runs the live release and the switch replaces it with the destination
 afterwards. A hardening finding (a privileged container, an added capability, a missing declared control, a port
 on an undeclared address) fails every scope, for every container, the slot being left included. A container that
 may be down is printed as a warning, added to the report as a `standby: degraded` step and recorded in the history
-entry (`standby`: `healthy` or `degraded`); the deploy or rollback itself is recorded as succeeded. Afterwards
-`task demo:smoke` fails until the broken standby is repaired or removed with `task demo:cleanup -- -Force`.
+entry (`standby`: `healthy` or `degraded`); the deploy or rollback itself is recorded as succeeded, and its
+last line says that the standby is degraded instead of ready. A rollback to a degraded standby is refused, and
+`task demo:smoke` fails, until it is repaired or removed with `task demo:cleanup -- -Force`.
 
 ## Rollback
 

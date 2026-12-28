@@ -339,7 +339,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
     }
     $standby = Get-StandbyHealth $Report
     Add-ReleaseHistory $Kind $Release $Images $Report['backup'] @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
-    Write-Host "Slot $target is live with $Release. Slot $previous ($($State.slots[$previous].release)) stays ready until $($State.slots[$previous].retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards."
+    Write-Host "Slot $target is live with $Release. $(Get-StandbyMessage $State $previous $standby)"
 }
 
 # What the last post-switch smoke test found of the containers it does not
@@ -348,6 +348,13 @@ function Get-StandbyHealth($Report) {
     if (-not $script:smokeDegraded.Count) { return 'healthy' }
     Add-ReportStep $Report 'standby' 'degraded' ($script:smokeDegraded -join '; ')
     'degraded'
+}
+
+# What the operator can do with the standby: only a healthy one is a way back.
+function Get-StandbyMessage($State, [string] $Slot, [string] $Health) {
+    $entry = $State.slots[$Slot]
+    if ($Health -eq 'healthy') { return "Slot $Slot ($($entry.release)) stays ready until $($entry.retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards." }
+    "Slot $Slot ($($entry.release)) is degraded: a rollback to it is refused until its containers run again; task demo:cleanup -- -Force removes it."
 }
 
 # Probes the live origin every two seconds; three failures in a row end the watch.
@@ -413,7 +420,7 @@ function Invoke-InstantRollback($Report, $State, [string] $Slot) {
     Invoke-Smoke -Slot $Slot -Scope post-rollback
     $standby = Get-StandbyHealth $Report
     Add-ReleaseHistory 'rollback' $State.slots[$Slot].release $State.slots[$Slot].images $null @{ slot = $Slot; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
-    Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling; slot $previous stays ready until $($State.slots[$previous].retainUntil)."
+    Write-Host "Rolled back to $($State.slots[$Slot].release) in slot $Slot without rebuilding or pulling. $(Get-StandbyMessage $State $previous $standby)"
 }
 
 # Removes the standby slot once its retention has passed (or with -Force), then

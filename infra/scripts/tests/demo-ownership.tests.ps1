@@ -15,15 +15,6 @@ $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot '../lib/common.ps1')
 . (Join-Path $PSScriptRoot '../lib/container-runtime.ps1')
 
-function Assert-Equal($Actual, $Expected) { if ("$Actual" -cne "$Expected") { throw "Expected '$Expected', got '$Actual'." } }
-function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
-    try { $null = & $Action } catch {
-        if ($_.Exception.Message -like $Pattern) { return }
-        throw "Failed with '$($_.Exception.Message)', expected '$Pattern'."
-    }
-    throw "Expected a failure matching '$Pattern'."
-}
-
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo ownership $([Guid]::NewGuid().ToString('N'))"
 $scriptsDir = Join-Path $PSScriptRoot '..'
 $Instance = 'verify'
@@ -181,7 +172,7 @@ try {
         Assert-ActionEngine 'status'
     }
 
-    Test-Case 'init of an existing instance without a record writes one only for the proven engine' {
+    Test-Case 'init of an existing instance touches it, and records its runtime, only on the proven engine' {
         # A legacy instance: secrets, no runtime record and no engine metadata anywhere.
         Reset-Instance
         Set-Content -LiteralPath $secretsFile -Value '{}'
@@ -195,8 +186,15 @@ try {
         $script:workspaces = @('verify')
         Save-DemoRuntime 6> $null
         Assert-Equal (Read-DemoRuntimeRecord) 'docker'
-        # Recorded: nothing is asked or rewritten again.
-        $script:engine = $engineB; $script:terraformCalls = 0
+        # Recorded: the record is written once, and init is still refused on another engine.
+        $written = (Get-Item -LiteralPath (Get-DemoRuntimeFile)).LastWriteTimeUtc
+        Save-DemoRuntime
+        Assert-Equal (Get-Item -LiteralPath (Get-DemoRuntimeFile)).LastWriteTimeUtc $written
+        $script:engine = $engineB
+        Assert-Fails { Save-DemoRuntime } '*holds none of the 3 objects*'
+        # An init that stopped after the record, before the secrets and settings: nothing to prove yet.
+        Remove-Item -LiteralPath $secretsFile
+        $script:terraformCalls = 0
         Save-DemoRuntime
         Assert-Equal $script:terraformCalls 0
     }

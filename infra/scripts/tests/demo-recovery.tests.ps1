@@ -15,15 +15,6 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../lib/common.ps1')
 . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
 
-function Assert-Equal($Actual, $Expected) { if ("$Actual" -cne "$Expected") { throw "Expected '$Expected', got '$Actual'." } }
-function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
-    try { $null = & $Action } catch {
-        if ($_.Exception.Message -like $Pattern) { return }
-        throw "Failed with '$($_.Exception.Message)', expected '$Pattern'."
-    }
-    throw "Expected a failure matching '$Pattern'."
-}
-
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo recovery $([Guid]::NewGuid().ToString('N'))"
 $privateDir = $scratch
 $Instance = 'verify'
@@ -166,22 +157,34 @@ try {
     function Update-SharedServices { $script:calls.Add('shared') }
     function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault, [string] $Scope = 'full') {
         $script:calls.Add("smoke $Scope $Slot")
-        $script:smokeDegraded = @(if ($Scope -like 'post-*') { "$prefix-server-green is exited, not running" })
+        $script:smokeDegraded = @(if ($script:standbyDown -and $Scope -like 'post-*') { "$prefix-server-green is exited, not running" })
     }
     function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string] $Backup, [hashtable] $Extra = @{}) {
         $script:history.Add("$Kind $Release $(($Extra.Keys | Sort-Object | ForEach-Object { "$_=$($Extra[$_])" }) -join ' ')")
     }
     function New-Report { [ordered] @{ id = 'r1'; status = 'running'; slot = $null; switchedAt = $null; resources = $null; steps = [Collections.Generic.List[object]]::new() } }
-    function Reset-Flow { $script:calls.Clear(); $script:history.Clear(); Reset-Instance }
+    $script:standbyDown = $true
+    function Reset-Flow { $script:calls.Clear(); $script:history.Clear(); $script:standbyDown = $true; Reset-Instance }
 
     Test-Case 'an instant rollback from a crashed active slot switches to the standby and records it' {
         $state = Reset-Flow
         $report = New-Report
-        Invoke-InstantRollback $report $state 'blue' 3> $null 6> $null
+        $said = "$(Invoke-InstantRollback $report $state 'blue' 3> $null 6>&1)"
+        if ($said -notlike '*Rolled back to release-a in slot blue*Slot green (release-b) is degraded: a rollback to it is refused*') { throw "Message: $said" }
         Assert-Equal (@($script:calls | Where-Object { $_ -like 'smoke *' }) -join '|') 'smoke rollback-target blue|smoke post-rollback blue'
         Assert-Equal (Get-SlotState).active 'blue'
         Assert-Equal ($script:history -join '|') 'rollback release-a previous=release-b report=r1 slot=blue standby=degraded status=succeeded'
         Assert-Equal (@($report.steps | Where-Object { $_.step -eq 'standby' } | ForEach-Object { "$($_.status) $($_.detail)" }) -join '|') "degraded $prefix-server-green is exited, not running"
+    }
+
+    Test-Case 'an instant rollback that leaves a healthy slot says it stays ready' {
+        $state = Reset-Flow
+        $script:standbyDown = $false
+        $report = New-Report
+        $said = "$(Invoke-InstantRollback $report $state 'blue' 3> $null 6>&1)"
+        if ($said -notlike '*Slot green (release-b) stays ready until *task demo:rollback returns to it at once*') { throw "Message: $said" }
+        Assert-Equal ($script:history -join '|') 'rollback release-a previous=release-b report=r1 slot=blue standby=healthy status=succeeded'
+        Assert-Equal @($report.steps | Where-Object { $_.step -eq 'standby' }).Count 0
     }
 
     Test-Case 'an unhealthy standby is refused before the switch' {
@@ -202,7 +205,8 @@ try {
             function Get-ResourceSnapshot { @{} }
             function Watch-LiveSlot { }
             $report = New-Report
-            Publish-Slot $report $state 'release-c' @{ backend = 'c-backend'; web = 'c-web'; keycloak = 'kc' } 'kc' $case[0] 3> $null 6> $null
+            $said = "$(Publish-Slot $report $state 'release-c' @{ backend = 'c-backend'; web = 'c-web'; keycloak = 'kc' } 'kc' $case[0] 3> $null 6>&1)"
+            if ($said -notlike '*Slot blue is live with release-c. Slot green (release-b) is degraded*') { throw "Message: $said" }
             Assert-Equal (@($script:calls | Where-Object { $_ -like 'smoke *' }) -join '|') "smoke $($case[1]) blue|smoke $($case[2]) blue"
             Assert-Equal ($script:history -join '|') "$($case[0]) release-c previous=release-b report=r1 slot=blue standby=degraded status=succeeded"
         }

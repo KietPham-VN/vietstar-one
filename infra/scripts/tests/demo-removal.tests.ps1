@@ -12,15 +12,6 @@ $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'test-harness.ps1')
 . (Join-Path $PSScriptRoot '../lib/common.ps1')
 
-function Assert-Equal($Actual, $Expected) { if ("$Actual" -cne "$Expected") { throw "Expected '$Expected', got '$Actual'." } }
-function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
-    try { $null = & $Action } catch {
-        if ($_.Exception.Message -like $Pattern) { return }
-        throw "Failed with '$($_.Exception.Message)', expected '$Pattern'."
-    }
-    throw "Expected a failure matching '$Pattern'."
-}
-
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo removal $([Guid]::NewGuid().ToString('N'))"
 $Instance = 'verify'
 $purpose = 'verify'
@@ -256,6 +247,21 @@ try {
         Invoke-RemoveInstance *> $null
         Assert-Equal ($script:deleted -join '|') "volume $prefix-garage-data|network net0000aaaa|workspace workspace delete -force verify"
         if (Test-Path -LiteralPath $privateDir) { throw 'The private state was kept after the retry.' }
+    }
+
+    Test-Case 'a finished removal record does not authorize deleting what another engine holds under the same labels' {
+        Reset-Instance
+        $script:failDelete = $true
+        Assert-Fails { Invoke-RemoveInstance *> $null } '*terraform workspace delete verify failed*'
+        # Another engine: every object of the state is in the record, and a volume of the same name and labels is here.
+        $script:inventory = @{ Containers = @(); Networks = @(); Volumes = @(@{ Id = "$prefix-garage-data"; Name = "$prefix-garage-data"; Labels = $owned }) }
+        $script:deleted.Clear(); $script:failDelete = $false
+        Assert-Fails { Invoke-RemoveInstance *> $null } "*an earlier removal deleted every object in its Terraform state, yet docker at unix:///run/other.sock holds 1 object(s) with its labels*-ConfirmEngineReplaced*"
+        Assert-Equal $script:deleted.Count 0
+        Assert-Equal ($script:workspaces -join ',') 'verify,other'
+        $ConfirmEngineReplaced = $true
+        Invoke-RemoveInstance *> $null
+        Assert-Equal ($script:deleted -join '|') "volume $prefix-garage-data|workspace workspace delete -force verify"
     }
 
     Test-Case 'an engine that was replaced is forgotten only with -ConfirmEngineReplaced' {

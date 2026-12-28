@@ -116,11 +116,13 @@ function Select-ContainerRuntime([string] $Impact = 'read') {
     if ($name -eq 'docker') { $env:DOCKER_HOST = $script:runtime.Endpoint }
 }
 
-# An existing instance gains its record only from an engine that its
-# Terraform state proves, never from a guess that would then be permanent.
+# The first step of init. An existing instance, recorded or not, is touched
+# only on the engine that its Terraform state proves: init rewrites its
+# settings, may generate credentials, and writes the record once, never from
+# a guess that would then be permanent.
 function Save-DemoRuntime {
-    if (Read-DemoRuntimeRecord) { return }
     if (Test-DemoInitialized) { Connect-StateBackend; Assert-InstanceEngine }
+    if (Read-DemoRuntimeRecord) { return }
     Write-PrivateJson (Get-DemoRuntimeFile) ([ordered] @{ runtime = $runtime.Name })
     Write-Host "Instance '$Instance' runs on $($runtime.Name) ($($runtime.Detail))."
 }

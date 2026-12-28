@@ -17,7 +17,8 @@ $runtimeUnverified = $null
 #   read         shows or checks; the Tailscale actions, which change the
 #                host's Tailscale and no engine object, are here too.
 #   new          init of an instance that does not exist yet.
-#   persist      init of an existing instance: it may write the runtime record.
+#   persist      init of an existing instance: it rewrites the settings and may
+#                write the runtime record or new credentials.
 #   change       starts, stops, creates or replaces the instance's containers,
 #                or writes its data.
 #   recovery     rollback: returns to a release that ran before.
@@ -125,27 +126,28 @@ function Get-OwnershipEvidence($Objects, $Engine, [string[]] $Removed = @()) {
 # describe. $Objects are the state's (Get-StateObjects). -Removal also accepts
 # a state whose every object an earlier removal deleted. An instance without
 # state has nothing to compare: it passes, unless its runtime was a guess
-# (Select-ContainerRuntime), which only a state can confirm.
+# (Select-ContainerRuntime), which only a state can confirm. Returns what
+# the decision rests on: none (no state), proven, removed or confirmed.
 function Assert-EngineOwnership($Objects, [switch] $Removal) {
     $Objects = @($Objects | Where-Object { $_ })
     if (-not $Objects.Count) {
         if ($script:runtimeUnverified) {
             throw "$script:runtimeUnverified The instance has no Terraform state that would show which engine holds it. Refusing to act on a guess: set VIETSTAR_CONTAINER_RUNTIME=$($runtime.Name) if $($runtime.Name) holds the instance."
         }
-        return
+        return 'none'
     }
     $evidence = Get-OwnershipEvidence $Objects (Get-EngineObjects) (Read-RemovalJournal)
     if ($evidence.Proof.Count) {
         if ($script:runtimeUnverified) { Write-Host "Instance '$Instance' is on $($runtime.Name): it holds $($evidence.Proof.Count) of the objects in the Terraform state." }
-        return
+        return 'proven'
     }
-    if ($Removal -and -not $evidence.Missing.Count) { return }
+    if ($Removal -and -not $evidence.Missing.Count) { return 'removed' }
     $summary = "$($runtime.Name) at $($runtime.Endpoint) holds none of the $($Objects.Count) objects that the Terraform state of instance '$Instance' records ($((@($Objects | Where-Object Kind -ne 'volume' | Select-Object -First 3 | ForEach-Object { "$($_.Kind) $($_.Name)" }) + '...') -join ', '))"
-    if ($ConfirmEngineReplaced) { Write-Warning "$summary. Continuing because of -ConfirmEngineReplaced: the state's objects are treated as gone."; return }
+    if ($ConfirmEngineReplaced) { Write-Warning "$summary. Continuing because of -ConfirmEngineReplaced: the state's objects are treated as gone."; return 'confirmed' }
     throw "$summary. Another engine may hold them: a different Docker context or host, or the other runtime. Select that engine and repeat. If this engine was replaced or reset and the objects are gone for good, repeat with -ConfirmEngineReplaced (docs/deployment/demo.md#engine-ownership)."
 }
 
-function Assert-InstanceEngine { Assert-EngineOwnership @(Get-StateObjects (Get-WorkspaceDocument)) }
+function Assert-InstanceEngine { $null = Assert-EngineOwnership @(Get-StateObjects (Get-WorkspaceDocument)) }
 
 # After the state backend is connected: init and remove-instance check for themselves.
 function Assert-ActionEngine([string] $Action) {

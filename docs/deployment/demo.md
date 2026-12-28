@@ -100,7 +100,7 @@ which another engine can repeat, so they never count.
 |---|---|---|---|
 | read | `validate`, `plan`, `status`, `outputs`, `logs`, `history`, `migrate-status`, `smoke`, `image-build`, `tailscale-*` | not required: they show what the selected engine has | warning |
 | new | `init` of an instance that does not exist | nothing to compare | warning |
-| persist | `init` of an existing instance without a runtime record | required before the record is written | allowed only with the proof |
+| persist | `init` of an existing instance: it rewrites the settings, and may write the runtime record or new credentials | required first | allowed only with the proof |
 | change | `up`, `deploy`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore-verify`, `bootstrap-admin`, `recover-admin` | required | allowed only with the proof |
 | recovery | `rollback` | required | allowed only with the proof |
 | destructive | `remove-instance`, `restore`, `postgres-upgrade`, `postgres-rollback` | required, besides their own confirmations | allowed only with the proof |
@@ -118,15 +118,20 @@ An engine that cannot list its objects is refused, never read as empty. When the
 state's objects, the action stops and names the endpoint:
 
 - **Another engine holds the instance** (another Docker context or `DOCKER_HOST`): select that engine and repeat.
-- **The engine was replaced or reset and the objects are gone for good**: repeat with `-ConfirmEngineReplaced`.
-  `task demo:remove-instance -- -ConfirmRemove -ConfirmEngineReplaced` then forgets the instance, and
-  `task demo:up -- -ConfirmEngineReplaced` creates it again, empty, on the selected engine; restore a backup
-  afterwards (`task demo:restore`). Use it only after checking that no other engine holds the volumes: the
-  instance's state is the only record of where they were.
+- **The engine was replaced or reset and the objects are gone for good**: repeat with `-ConfirmEngineReplaced`,
+  only after checking that no other engine holds the volumes, because the instance's state is the only record of
+  where they were. There are two separate ways on, not steps of one procedure:
+  - To keep the instance, `task demo:up -- -ConfirmEngineReplaced` creates it again, empty, on the selected
+    engine from the private state that is still there; restore a backup afterwards (`task demo:restore`).
+  - To dispose of a verification instance, `task demo:remove-instance -- -ConfirmRemove -ConfirmEngineReplaced`
+    forgets its workspace and deletes its private state, settings and credentials included; nothing can be
+    brought up from it afterwards.
 
 `remove-instance` writes each object it deleted to `removal.json` in the private state. A retry accepts a state
 whose missing objects are all in that record, so a removal that failed half way resumes on the same engine and
-is still refused on another.
+is still refused on another. That record accounts for the state's objects only: when it covers all of them and
+the engine still holds objects under the instance's labels, the retry stops rather than delete what may be
+another engine's instance of the same name.
 
 **Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
 Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors

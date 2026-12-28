@@ -15,15 +15,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot '../lib/container-runtime.ps1')
 
 function Write-PrivateJson([string] $File, $Value) { Set-Content -LiteralPath $File -Value ($Value | ConvertTo-Json -Depth 10) }
-function Assert-Equal($Actual, $Expected) { if ("$Actual" -cne "$Expected") { throw "Expected '$Expected', got '$Actual'." } }
-function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
-    try { $null = & $Action } catch {
-        if ($_.Exception.Message -like $Pattern) { return }
-        throw "Failed with '$($_.Exception.Message)', expected '$Pattern'."
-    }
-    throw "Expected a failure matching '$Pattern'."
-}
-
+# The proof that the engine holds an existing instance has its own tests (demo-ownership.tests.ps1).
+function Connect-StateBackend { }
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo runtime $([Guid]::NewGuid().ToString('N'))"
 $scriptsDir = Join-Path $PSScriptRoot '..'
 $Instance = 'verify'
@@ -34,6 +27,7 @@ $secretsFile = Join-Path $privateDir 'secrets.tfvars.json'
 $ConfirmEngineReplaced = $false
 . (Join-Path $PSScriptRoot '../demo/runtime.ps1')
 . (Join-Path $PSScriptRoot '../demo/hardening.ps1')
+function Assert-InstanceEngine { }
 $savedPath = $env:PATH
 try {
     $null = New-Item -ItemType Directory -Path $privateDir -Force

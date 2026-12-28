@@ -175,8 +175,13 @@ function Invoke-RemoveInstance {
     }
     Connect-StateBackend
     $workspace = Get-InstanceWorkspace
-    Assert-EngineOwnership $(if ($workspace) { $workspace['Objects'] }) -Removal
+    $basis = Assert-EngineOwnership $(if ($workspace) { $workspace['Objects'] }) -Removal
     $plan = Get-RemovalPlan (Get-RemovalInventory)
+    # The record of an earlier attempt accounts for the state's objects only, not for others under the instance's labels.
+    $found = $plan.Containers.Count + $plan.Volumes.Count + $plan.Networks.Count
+    if ($basis -eq 'removed' -and $found -and -not $ConfirmEngineReplaced) {
+        throw "Refusing to remove $($prefix): an earlier removal deleted every object in its Terraform state, yet $($runtime.Name) at $($runtime.Endpoint) holds $found object(s) with its labels that the state does not record. They may be another engine's instance of the same name: inspect them, and repeat with -ConfirmEngineReplaced to delete them too."
+    }
     foreach ($container in $plan.Containers) { Remove-InstanceObject container $container.Id $container.Name }
     Write-Host "Removed $($plan.Containers.Count) container(s) of $prefix."
     foreach ($volume in $plan.Volumes) { Remove-InstanceObject volume $volume $volume }
