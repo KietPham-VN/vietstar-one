@@ -48,6 +48,11 @@ export async function expectPicture(region: Locator, name: string, { maxDiffPixe
   const approved = info.snapshotPath(`${name}.png`, { kind: 'screenshot' })
   const candidate = join(info.project.outputDir, 'candidates', `${name}.png`)
   info.annotations.push({ type: 'tolerance', description: `${name}: ${String(maxDiffPixels)} px, ${why}` })
+  if (process.env.VISUAL_PICTURES === 'skip') {
+    // infra/scripts/visual-tests.ps1 sets it, and says so twice, where no browser draws as the approved pictures do.
+    info.annotations.push({ type: 'not compared', description: `${name}: this system has no Playwright profile and no container runtime` })
+    return
+  }
   const comparing = existsSync(approved) || info.config.updateSnapshots !== 'none'
   if (!comparing) {
     if (process.platform !== 'linux' && !existsSync(dirname(approved))) {

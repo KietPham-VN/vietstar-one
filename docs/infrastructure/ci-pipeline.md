@@ -62,6 +62,7 @@ Deleted files are classified by their old path.
 | web-dependencies | `package.json`, `**/package.json`, `bun.lock`, root `.oxfmtrc.json`, root `tsconfig*.json` | architecture, contracts, web, supply-chain, images, image-scan, web-e2e, sonar |
 | contracts | `contracts/**`, `buf.yaml`, `buf.gen.yaml`, `buf.lock`, `packages/api-client/**` | architecture, contracts, dotnet, web, images, image-scan, web-e2e, sonar |
 | layout-checks | `apps/web/e2e/visual/**` (approved pictures included), `apps/web/e2e/playwright.visual.config.ts` | architecture, web, codeql, sonar |
+| layout-checks | `infra/scripts/visual-tests.ps1`, its `lib` helper and its test: where `task test:visual` runs on a developer machine | architecture, infrastructure, windows-scripts, sonar |
 | frontend | other `apps/web/**`, `docker/web.Dockerfile*` | architecture, web, codeql, images, image-scan, web-e2e, sonar |
 | dotnet-tests | `tests/**` | architecture, dotnet, codeql, sonar |
 | backend | `src/**`, `Vietstar.slnx`, `Directory.Build.*`, `.editorconfig`, `docker/backend.Dockerfile*` | architecture, dotnet, codeql, images, image-scan, web-e2e, sonar |

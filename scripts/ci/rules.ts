@@ -177,6 +177,12 @@ export const RULES: Rule[] = [
     why: 'the layout checks of the reference gallery and their approved pictures run in the web job only; no image contains them and the browser suite skips them',
   },
   {
+    category: 'layout-checks',
+    patterns: ['infra/scripts/visual-tests.ps1', 'infra/scripts/lib/visual-tests.ps1', 'infra/scripts/tests/visual-tests.tests.ps1'],
+    jobs: ['architecture', 'infrastructure', 'windows-scripts', 'sonar'],
+    why: 'where task test:visual runs the layout checks on a developer machine is decided by a script tested with the operator scripts; CI runs the checks directly and no image or stack uses it',
+  },
+  {
     category: 'frontend',
     patterns: ['apps/web/**', 'docker/web.Dockerfile', 'docker/web.Dockerfile.dockerignore'],
     jobs: ['architecture', 'web', 'codeql', ...IMAGES, 'sonar'],
