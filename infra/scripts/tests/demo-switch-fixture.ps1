@@ -52,12 +52,13 @@ function Write-MountedSecretFiles([string] $Base, $Values) {
 }
 # Caddy reads the files through its mount, while it runs. The engine lists the container that is asked for with
 # its state, lists nothing when there is none, or does not answer ($script:edge 'engine down'): Caddy is in
-# $script:edge ('absent': none), and every other container runs.
+# $script:edge ('absent': none), a slot's containers exist while the slot is in $script:containers, and every
+# other container runs.
 function Invoke-NativeCapture([string] $Executable, [string[]] $Arguments) {
     if ('ls' -in $Arguments) {
         if ($script:edge -eq 'engine down') { return [pscustomobject] @{ ExitCode = 125; Output = @(); Errors = @('Cannot connect to the engine') } }
         $name = [regex]::Match("$Arguments", 'name=\^(\S+)\$').Groups[1].Value
-        $state = if ($name -like '*-caddy') { $script:edge } else { 'running' }
+        $state = if ($name -like '*-caddy') { $script:edge } elseif ($name -match '-(?:server|web)-(blue|green)$' -and $Matches[1] -notin $script:containers) { 'absent' } else { 'running' }
         return [pscustomobject] @{ ExitCode = 0; Output = @(if ($state -ne 'absent') { "$name $state" }); Errors = @() }
     }
     $failure = Get-Fault 'caddy'
@@ -133,7 +134,7 @@ function Invoke-TestRollback([hashtable] $Fail = @{}) { Invoke-Flow { Invoke-Rol
 function Get-Edge { $edge = Get-EdgeDirectory; "$((Get-Content -LiteralPath "$edge/live" -Raw).Trim())/$((Get-Content -LiteralPath "$edge/preview" -Raw).Trim())" }
 function Get-Slots {
     $state = Get-SlotState
-    "$($state.active): $(@($state.slots.Keys | Sort-Object | ForEach-Object { "$_ $($state.slots[$_].release) $($state.slots[$_].role) $(Get-SlotStanding $state.slots[$_])" }) -join ', ')"
+    "$($state.active): $(@($state.slots.Keys | Sort-Object | ForEach-Object { "$_ $($state.slots[$_].release) $($state.slots[$_].role) $(Get-SlotStanding $state.slots[$_] $_)" }) -join ', ')"
 }
 function Get-HistoryLines { @($script:history | ForEach-Object { $entry = $_; "$($entry.action) $($entry.release) $(@($entry.Keys | Where-Object { $_ -notin 'action', 'release', 'images', 'report', 'previous' } | Sort-Object | ForEach-Object { "$_=$($entry[$_])" }) -join ' ')" }) -join '|' }
 function Assert-Like([string] $Text, [string] $Pattern) { if ($Text -notlike $Pattern) { throw "Expected '$Pattern', got '$Text'." } }

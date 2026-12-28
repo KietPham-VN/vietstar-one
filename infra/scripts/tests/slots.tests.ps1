@@ -68,6 +68,7 @@ function Invoke-Plan([switch] $Apply, $Slots, [string[]] $Allowed) {
 }
 # The edge agrees with the slot state here; demo-switch.tests.ps1 covers what happens when it does not.
 function Confirm-LiveSlot { }
+function Get-DemoHistory { @() }
 function Get-EdgeRouting { @{ live = 'blue'; preview = 'blue' } }
 function Invoke-Docker { if ("$args" -match "\{\{\.ID\}\} \{\{\.State\}\}.*name=\^$prefix-\(server\|web\)-(blue|green)\$") { $script:containers[$Matches[1]] } else { throw "unexpected docker $args" } }
 

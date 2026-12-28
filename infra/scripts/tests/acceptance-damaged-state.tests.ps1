@@ -255,6 +255,23 @@ try {
         }
     }
 
+    Test-Case 'R2i status and the logs of Caddy still show an instance whose slot state is lost or damaged, and change nothing' {
+        foreach ($case in $damaged.Keys) {
+            New-RunningInstance
+            & $damaged[$case]
+            $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+            $status = Invoke-DemoAction 'status'
+            Assert-Done $status "slots.json $($case): status"
+            if ($status.Said -notmatch '(?i)unknown' -or $status.Said -notmatch [regex]::Escape("$prefix-caddy")) { throw "slots.json $($case): status does not say that the slots are unknown, or no longer lists the containers: $($status.Said)" }
+            if ($status.Said -match '(?i)convert with|nothing is deployed') { throw "slots.json $($case): status advises what cannot work: $($status.Said)" }
+            $Service = 'caddy'
+            try { $logs = Invoke-DemoAction 'logs' } finally { $Service = '' }
+            Assert-Done $logs "slots.json $($case): logs -Service caddy"
+            if ($logs.Said -notmatch [regex]::Escape("a line of $prefix-caddy")) { throw "slots.json $($case): the logs of Caddy were not read: $($logs.Said)" }
+            Assert-Equal "$case $((Get-FileSnapshot) -ceq $files) $((Get-EngineSnapshot) -ceq $engine) $(@(Get-Changes).Count)" "$case True True 0"
+        }
+    }
+
     # --- (vi) Status ---------------------------------------------------------------------------------
 
     Test-Case 'R2vi status says which slot Caddy serves when the saved state names another, and changes nothing' {

@@ -284,7 +284,13 @@ the standing it had. `task demo:cleanup -- -Force` removes it.
 
 A slot state written before standings existed still loads. A candidate is read as `unverified`. Any other slot
 is read as `failed` when the last history entry of its release has `status: failed`, and as `verified`
-otherwise, which is how it was treated before; the field is written at the next switch.
+otherwise, which is how it was treated before; the field is written at the next switch, and by a reconcile
+before it changes the roles, so a candidate that an interrupted switch left live stays `unverified`.
+
+A recorded `verified` is held against the history in the same way: when the last history entry about that slot
+and release has `status: failed` (a rollback that failed behind its switch and whose `failed` could not be saved
+in the slot state), the slot is read as `failed` and is not a rollback target without `-Force`. A later entry that
+succeeded makes it `verified` again. Every other recorded standing is read as it is.
 
 ## Cleanup and retention
 

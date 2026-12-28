@@ -24,13 +24,16 @@
 # one that passes validation again. A slot state from before the field is read
 # as it was acted on then, except where the history contradicts it: a candidate
 # is unverified, any other slot is failed when the last history entry of its
-# release failed, and verified otherwise.
-function Get-SlotStanding($Entry) {
-    if ($Entry['standing']) { return $Entry['standing'] }
-    if ($Entry.role -eq 'candidate') { return 'unverified' }
+# release failed, and verified otherwise. A recorded 'verified' is held against the history the same way: a
+# rollback that failed behind its switch writes 'failed' to the state and then to the history, and where the first
+# write failed the second is what keeps the slot from being a rollback target. With $Slot, only entries about that
+# slot count (an entry from before the field counts for any).
+function Get-SlotStanding($Entry, [string] $Slot) {
+    if ($Entry['standing'] -and $Entry['standing'] -cne 'verified') { return $Entry['standing'] }
+    if (-not $Entry['standing'] -and $Entry.role -eq 'candidate') { return 'unverified' }
     # A switch that was undone, or interrupted while Caddy was not seen on the slot, says nothing about the slot
     # it did not reach.
-    $reached = { param($e) $e['recovery'] -cne 'switch-undone' -and ($e['recovery'] -cne 'switch-interrupted' -or $e['live'] -ceq $e['slot']) }
+    $reached = { param($e) $e['recovery'] -cne 'switch-undone' -and ($e['recovery'] -cne 'switch-interrupted' -or $e['live'] -ceq $e['slot']) -and (-not $Slot -or -not $e['slot'] -or $e['slot'] -ceq $Slot) }
     $last = @(@(Get-DemoHistory) | Where-Object { $_['release'] -ceq $Entry.release -and (& $reached $_) }) | Select-Object -Last 1
     if ($last -and $last['status'] -ceq 'failed') { 'failed' } else { 'verified' }
 }
@@ -40,7 +43,7 @@ function Get-SlotStanding($Entry) {
 # is said and leaves the more cautious one in the file.
 function Save-SlotStanding($State, [string] $Live, [string] $Standing, [string] $Left, [string] $Health) {
     $State.slots[$Live]['standing'] = $Standing
-    if ($Left -and $Health -eq 'degraded' -and (Get-SlotStanding $State.slots[$Left]) -eq 'verified') { $State.slots[$Left]['standing'] = 'degraded' }
+    if ($Left -and $Health -eq 'degraded' -and (Get-SlotStanding $State.slots[$Left] $Left) -eq 'verified') { $State.slots[$Left]['standing'] = 'degraded' }
     try { Save-SlotState $State } catch { Write-Warning "Slot $Live could not be recorded as $Standing ($_)." }
 }
 
@@ -49,7 +52,7 @@ function Save-SlotStanding($State, [string] $Live, [string] $Standing, [string] 
 # release unless -Force chose it, which is said and recorded.
 function Assert-StandbyEligible($State, [string] $Slot) {
     $entry = $State.slots[$Slot]
-    $standing = Get-SlotStanding $entry
+    $standing = Get-SlotStanding $entry $Slot
     if ($standing -in 'verified', 'degraded') { return 'verified' }
     $why = switch ($standing) {
         'failed' { 'its deployment failed behind the switch and it is kept for diagnostics' }
@@ -145,7 +148,23 @@ function Confirm-LiveSlot($State) {
 function Assert-SlotStateKept {
     $found = @($slotNames | Where-Object { Get-SlotContainers $_ })
     if (-not $found.Count) { return }
-    throw "Instance '$Instance' has slot containers (slot $($found -join ', ')) but no slot state file ($slotStateFile): its record was lost, and it is not an instance from before blue-green. Nothing was changed. Restore the file from a copy of the state directory (owner decision); until then the engine's own container list shows what runs, since the demo actions stop on the missing record."
+    throw "Instance '$Instance' has slot containers (slot $($found -join ', ')) but no slot state file ($slotStateFile): its record was lost, and it is not an instance from before blue-green. Nothing was changed. Restore the file from a copy of the state directory (owner decision); until then task demo:status and task demo:logs -- -Service caddy show what runs, and the actions that act on the slots stop on the missing record."
+}
+
+# The containers task demo:logs reads. A slot state that cannot be read hides which slot is live, not the shared
+# services, and their logs (Caddy's first) are what shows the instance then: they are named without it. A slot's
+# own services are named from the state, so they stop on one that is damaged.
+function Get-LogTargets([string] $Name) {
+    if ($Name -eq 'test-mailbox') { return "$prefix-mailpit" }
+    $shared = Get-SharedContainerNames
+    if ($Name -and $shared.Contains($Name)) { return $shared[$Name] }
+    try { $names = Get-ContainerNames; $order = Get-ServiceOrder }
+    catch {
+        if ($Name) { throw }
+        Write-Warning "$_ The logs of the shared services follow; a slot's own are read with the engine."
+        return @($shared.Values)
+    }
+    if ($Name) { $names[$Name] } else { @($order | ForEach-Object { $names[$_] }) }
 }
 
 # What the engine says of a container: 'absent', or its state in the engine's words (running, exited, created,
@@ -184,7 +203,7 @@ function Get-UpRelease([string] $Asked, [string] $Recorded) {
 function New-UpState([string] $Slot, [string] $Release, $Images) {
     $old = (Get-SlotState)?.slots
     $new = New-SlotState $Slot $Release $Images (Get-KeycloakImage $Images)
-    if ($old -and $old.Contains($Slot) -and $old[$Slot].release -ceq $Release) { $new.slots[$Slot].standing = Get-SlotStanding $old[$Slot] }
+    if ($old -and $old.Contains($Slot) -and $old[$Slot].release -ceq $Release) { $new.slots[$Slot].standing = Get-SlotStanding $old[$Slot] $Slot }
     $new
 }
 
@@ -286,6 +305,9 @@ function Sync-SlotState($State, [string] $Live) {
         throw "$what The state holds no release for slot $Live, so it cannot follow the routing; nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance. If slot $recorded is to serve, task demo:up -- -Force applies the recorded release in full and points both origins at it (owner decision on the real DEMO)."
     }
     $entry = $State.slots[$Live]
+    # What is known of both slots is written down first: a state from before standings says it through the roles
+    # (a candidate is unverified), which the next lines change.
+    foreach ($slot in $Live, $recorded) { $State.slots[$slot]['standing'] = Get-SlotStanding $State.slots[$slot] $slot }
     $State.active = $Live
     $entry.role = 'live'; $entry.retainUntil = $null
     $State.slots[$recorded].role = 'standby'
@@ -295,7 +317,7 @@ function Sync-SlotState($State, [string] $Live) {
     $worker = "the worker runs $($entry.release)"
     try { Update-SharedServices $State $entry.images $State.keycloak; Save-Release $entry.release (Get-ServiceImages $entry.images $State.keycloak) }
     catch { $worker = "the worker did not follow ($_), which a deploy or rollback that completes corrects" }
-    $standing = Get-SlotStanding $entry
+    $standing = Get-SlotStanding $entry $Live
     $message = "$what The saved state now follows the routing: slot $Live ($($entry.release), $standing) is live, slot $recorded is the standby until $($State.slots[$recorded].retainUntil), and $worker. Nothing else was done, since this action was chosen for another state: check task demo:status, then repeat it. task demo:rollback returns to slot $recorded."
     $extra = @{ slot = $Live; previous = $State.slots[$recorded].release; status = 'interrupted'; recovery = 'reconciled'; live = $Live }
     try { Add-ReleaseHistory 'reconcile' $entry.release $entry.images $null $extra } catch { $message += " The history entry could not be written: $_" }

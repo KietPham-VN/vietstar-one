@@ -241,6 +241,47 @@ try {
         Assert-Equal "[$((Invoke-TestRollback).Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
     }
 
+    Test-Case 'a rollback target whose failure reached the history but not the slot state is refused all the same' {
+        # A rollback to blue failed behind its switch and 'failed' could not be saved; the way back to green worked.
+        Reset-Instance -Standby 'release-a'
+        $script:history.Add(@{ action = 'rollback'; release = 'release-a'; slot = 'blue'; status = 'failed'; recovery = 'rollback-failed'; live = 'blue' })
+        $script:history.Add(@{ action = 'rollback'; release = 'release-b'; slot = 'green'; status = 'succeeded' })
+        Assert-Equal "$((Get-SlotState).slots['blue'].standing) | $(Get-Slots)" 'verified | green: blue release-a standby failed, green release-b live verified'
+        $run = Invoke-TestRollback
+        Assert-Like $run.Thrown 'Slot blue (release-a) is not a rollback target: its deployment failed behind the switch*-Force*'
+        Assert-Equal "$(Get-Edge) [$($script:calls -join ',')]" 'green/blue []'
+        # A failure of the same release in the other slot, or one that never reached this slot, says nothing of it.
+        $script:history.Clear()
+        $script:history.Add(@{ action = 'deploy'; release = 'release-a'; slot = 'green'; status = 'failed'; recovery = 'rollback-failed'; live = 'green' })
+        $script:history.Add(@{ action = 'rollback'; release = 'release-a'; slot = 'blue'; status = 'failed'; recovery = 'switch-undone'; live = 'green' })
+        Assert-Equal (Get-Slots) 'green: blue release-a standby verified, green release-b live verified'
+        # Any other recorded standing is kept as it is.
+        $script:history.Add(@{ action = 'rollback'; release = 'release-a'; slot = 'blue'; status = 'failed'; recovery = 'rollback-failed'; live = 'blue' })
+        foreach ($standing in 'degraded', 'operator-selected', 'unverified') {
+            $state = Get-SlotState; $state.slots['blue'].standing = $standing; Save-SlotState $state
+            Assert-Equal (Get-SlotStanding (Get-SlotState).slots['blue'] 'blue') $standing
+        }
+        $state.slots['blue'].standing = 'verified'; Save-SlotState $state
+        Assert-Equal (Get-SlotStanding (Get-SlotState).slots['blue'] 'blue') 'failed'
+        # A later entry that succeeded establishes it again: the rollback returns to it without a flag.
+        $script:history.Add(@{ action = 'rollback'; release = 'release-a'; slot = 'blue'; status = 'succeeded' })
+        Assert-Equal "[$((Invoke-TestRollback).Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
+    }
+
+    Test-Case 'a reconcile writes down what a state from before standings said by its roles: a candidate made live stays unverified' {
+        Reset-Instance -Candidate 'release-c'
+        $state = Get-SlotState
+        foreach ($slot in 'blue', 'green') { $state.slots[$slot].Remove('standing') }
+        Save-SlotState $state
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Invoke-Rollback } '*now follows the routing: slot blue (release-c, unverified) is live*'
+        Assert-Equal "$((Get-SlotState).slots['blue']['standing']) $((Get-SlotState).slots['green']['standing']) | $(Get-Slots)" 'unverified verified | blue: blue release-c live unverified, green release-b standby verified'
+        # Back to the verified release, and then no way to the candidate again without -Force.
+        Assert-Equal "[$((Invoke-TestRollback).Thrown)] $(Get-Slots)" '[] green: blue release-c standby unverified, green release-b live verified'
+        Assert-Like (Invoke-TestRollback).Thrown 'Slot blue (release-c) is not a rollback target: it never completed its validation as the live slot*'
+        Assert-Equal (Get-Edge) 'green/blue'
+    }
+
     # --- Invariants (G5) ---
 
     Test-Case 'deploys repeated over each other keep one live slot, with the routing, the state, the settings and the worker in agreement' {

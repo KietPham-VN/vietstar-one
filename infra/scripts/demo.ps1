@@ -543,12 +543,8 @@ function Get-LogRedactor { New-SecretFileRedactor $secretsFile }
 
 function Invoke-Logs {
     Assert-Initialized
-    $state = Get-State
     $redact = Get-LogRedactor
-    $targets = if ($Service) {
-        if ($Service -eq 'test-mailbox') { @("$prefix-mailpit") } else { @($state.containers.value[$Service]) }
-    } else { @(Get-ServiceOrder | ForEach-Object { $state.containers.value[$_] }) }
-    foreach ($name in $targets) {
+    foreach ($name in @(Get-LogTargets $Service)) {
         Write-Host "==> $name"
         & $containerExecutable @dockerArgs logs --tail $Tail --timestamps $name 2>&1 | ForEach-Object { & $redact "$_" }
     }

@@ -61,9 +61,12 @@ function Get-DeployFault([string] $Stage) {
 
 # Container names by service. server and web name the live slot's; each slot's
 # containers also appear as server-<slot> and web-<slot>.
-function Get-ContainerNames {
-    $names = [ordered] @{ postgres = "$prefix-postgres"; pod = "$prefix-app"; garage = "$prefix-garage"; keycloak = "$prefix-keycloak"
+function Get-SharedContainerNames {
+    [ordered] @{ postgres = "$prefix-postgres"; pod = "$prefix-app"; garage = "$prefix-garage"; keycloak = "$prefix-keycloak"
         worker = "$prefix-worker"; caddy = "$prefix-caddy" }
+}
+function Get-ContainerNames {
+    $names = Get-SharedContainerNames
     $state = Get-SlotState
     if (-not $state) { $names.server = "$prefix-server"; $names.web = "$prefix-web"; return $names }
     foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
@@ -269,13 +272,12 @@ function Assert-SlotsReady {
         Assert-SlotStateKept
         throw "Instance '$Instance' predates blue-green slots. Convert it once with task demo:up -- -ConfirmSlotConversion (Garage and Caddy are recreated: a short interruption; owner decision for the real demo)."
     }
-    # A deploy that was killed before its apply leaves a slot without containers, which backups would look for.
-    foreach ($slot in @($state.slots.Keys | Where-Object { $state.slots[$_].role -eq 'candidate' -and -not (Get-SlotContainers $_) })) {
-        Write-Host "Slot $slot ($($state.slots[$slot].release)) was recorded but never started: forgetting it."
-        $state.slots.Remove($slot)
-        Save-SlotState $state
-    }
+    # A deploy that was killed before its apply leaves a slot without containers, which backups would look for. It
+    # leaves the file only once the routing was read: where that stops the action, nothing was changed.
+    $gone = @($state.slots.Keys | Where-Object { $state.slots[$_].role -eq 'candidate' -and -not (Get-SlotContainers $_) })
+    foreach ($slot in $gone) { $release = $state.slots[$slot].release; $state.slots.Remove($slot) }
     Confirm-LiveSlot $state
+    if ($gone.Count) { Save-SlotState $state; Write-Host "Slot $($gone -join ', ') ($release) was recorded but never started: it was forgotten." }
     $state
 }
 
@@ -388,7 +390,7 @@ function Get-StandbyHealth($Report) {
 # What the operator can do with the standby: only a healthy one that holds a verified release is a way back.
 function Get-StandbyMessage($State, [string] $Slot, [string] $Health) {
     $entry = $State.slots[$Slot]
-    $standing = Get-SlotStanding $entry
+    $standing = Get-SlotStanding $entry $Slot
     if ($standing -notin 'verified', 'degraded') { return "Slot $Slot ($($entry.release)) is kept until $($entry.retainUntil) for diagnostics, not as a rollback target ($standing): task demo:rollback refuses it without -Force; task demo:cleanup -- -Force removes it." }
     if ($Health -eq 'healthy') { return "Slot $Slot ($($entry.release)) stays ready until $($entry.retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards." }
     "Slot $Slot ($($entry.release)) is degraded: a rollback to it is refused until its containers run again; task demo:cleanup -- -Force removes it."
@@ -449,7 +451,7 @@ function Invoke-Rollback {
 # $Standing is what the slot is recorded as once it serves (Assert-StandbyEligible).
 function Invoke-InstantRollback($Report, $State, [string] $Slot, [string] $Standing = 'verified') {
     $previous = $State.active
-    $was = Get-SlotStanding $State.slots[$Slot]
+    $was = Get-SlotStanding $State.slots[$Slot] $Slot
     $Report.slot = $Slot
     # Planned, not applied, before traffic moves: a configuration that also changes a shared container (the
     # edge, after an engine or a proxy change) is refused here, not by the worker's step behind the switch.
@@ -498,12 +500,13 @@ function Invoke-SlotCleanup {
 }
 
 function Show-SlotState {
-    $state = Get-SlotState
+    # A record that is damaged, or lost while slot containers exist, is said as that: the containers follow.
+    try { $state = Get-SlotState; if (-not $state) { Assert-SlotStateKept } } catch { Write-Host '  Slots      : unknown'; Write-Warning "$_"; return }
     if (-not $state) { Write-Host "  Slots      : none ($(if ((Get-Settings)['release'] ?? (Get-Settings)['image']) { 'instance from before blue-green; convert with task demo:up' } else { 'nothing is deployed yet: task demo:deploy -- -Image <release>' }))"; return }
     Write-Host "  Preview    : http://127.0.0.1:$(Get-PreviewPort) (loopback; the slot being validated, the standby, or the live slot when it is alone)"
     foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
         $entry = $state.slots[$slot]
-        $standing = Get-SlotStanding $entry
+        $standing = Get-SlotStanding $entry $slot
         $note = if ($standing -ne 'verified') { " [$standing$(if ($standing -ne 'degraded' -and $entry.role -eq 'standby') { ': kept for diagnostics, not a rollback target' })]" }
         Write-Host ('  Slot {0,-6}: {1,-8} {2}{3}{4}' -f $slot, $entry.role, $entry.release, $(if ($entry.retainUntil) { " (kept until $((Get-RetentionEnd $entry).ToString('s'))Z)" }), $note)
     }

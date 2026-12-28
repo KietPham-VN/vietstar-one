@@ -346,10 +346,75 @@ try {
         if ("$(Show-SlotState 3>&1 6>&1)" -match 'settings name') { throw 'A difference was reported where there is none.' }
         $script:settings.release = 'release-a'
         Assert-Like "$(Show-SlotState 3>&1 6>&1)" '*The settings name release-a as deployed, but live slot green runs release-b*the worker may still run release-a*task demo:up without -Image applies release-b.*'
+        # No slot state and no slot container: an instance from before blue-green, or one that never deployed.
         Remove-Item -LiteralPath $slotStateFile
+        $script:containers = @()
         Assert-Like "$(Show-SlotState 6>&1)" '*Slots      : none (instance from before blue-green; convert with task demo:up)*'
         $script:settings.release = $null
         Assert-Like "$(Show-SlotState 6>&1)" '*Slots      : none (nothing is deployed yet: task demo:deploy -- -Image <release>)*'
+    }
+
+    # --- Reading an instance whose slot state is lost or damaged ---
+
+    Test-Case 'the status of an instance whose slot state is lost or damaged says so, and advises no conversion' {
+        Reset-Instance -Standby 'release-a'
+        Remove-Item -LiteralPath $slotStateFile
+        $lost = "$(Show-SlotState 3>&1 6>&1)"
+        Assert-Like $lost "*Slots      : unknown*Instance 'verify' has slot containers (slot blue, green) but no slot state file*Restore*"
+        [IO.File]::WriteAllText($slotStateFile, '{ "active": "gre')
+        $damaged = "$(Show-SlotState 3>&1 6>&1)"
+        Assert-Like $damaged '*Slots      : unknown*holds no slot state (it is empty or damaged)*Restore*'
+        if ("$lost $damaged" -match 'convert with|nothing is deployed') { throw "The status advises what cannot work: $lost $damaged" }
+        Assert-Equal "[$($script:calls -join ',')]" '[]'
+    }
+
+    Test-Case 'the logs of the shared services are read although the slot state is damaged, and a slot''s own are not guessed' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
+        . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-Logs' }, $true).Extent.Text))
+        function Get-State { @{ containers = @{ value = (Get-ContainerNames) } } }
+        function Get-LogRedactor { { param($line) $line } }
+        function Read-EngineLog { $script:calls.Add("$($args[0]) $($args[-1])") }
+        $containerExecutable, $Tail = 'Read-EngineLog', 10
+        $shared = @('postgres', 'app', 'garage', 'keycloak', 'worker', 'caddy' | ForEach-Object { "logs $prefix-$_" }) -join ','
+        Reset-Instance -Standby 'release-a'
+        [IO.File]::WriteAllText($slotStateFile, '{ "active": "gre')
+        $script:calls.Clear()
+        foreach ($Service in 'postgres', 'pod', 'garage', 'keycloak', 'worker', 'caddy') { $null = Invoke-Logs 6>&1 }
+        Assert-Equal ($script:calls -join ',') $shared
+        $script:calls.Clear()
+        $Service = ''
+        Assert-Like "$(Invoke-Logs 3>&1 6>&1)" '*holds no slot state (it is empty or damaged)*The logs of the shared services follow*'
+        Assert-Equal ($script:calls -join ',') $shared
+        foreach ($Service in 'server', 'web-blue') { Assert-Fails { Invoke-Logs } '*holds no slot state (it is empty or damaged)*' }
+        # With the state, as before: every service in start order, and a slot's by name.
+        Reset-Instance -Standby 'release-a'
+        $script:calls.Clear()
+        $Service = ''
+        $null = Invoke-Logs 6>&1
+        $Service = 'server'
+        $null = Invoke-Logs 6>&1
+        Assert-Equal ($script:calls -join ',') (@('postgres', 'app', 'garage', 'keycloak', 'server-blue', 'server-green', 'worker', 'web-blue', 'web-green', 'caddy', 'server-green' | ForEach-Object { "logs $prefix-$_" }) -join ',')
+    }
+
+    # --- A candidate that was recorded and never started ---
+
+    Test-Case 'a candidate that was never started is forgotten only once the routing was read, and a start goes on without it' {
+        $actions = { $Image = 'release-d'; Invoke-Deploy }, { Invoke-Rollback }, { Invoke-SlotCleanup }
+        foreach ($action in $actions) {
+            Reset-Instance -Candidate 'release-c'
+            $script:containers = @('green')
+            $before = Get-Content -LiteralPath $slotStateFile -Raw
+            $script:edge = 'exited'
+            Assert-Fails $action 'Which slot serves the live origin is unknown*Nothing was changed*'
+            Assert-Equal "$(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$before []"
+            # Nothing else runs while Caddy is at rest, so start and stop leave the slot out, by the engine's answer.
+            Assert-Equal "$(Get-GoneStandby 3> $null)" 'server-blue web-blue'
+            Assert-Like "$(Get-GoneStandby 3>&1)" '*names slot blue (release-c), but its containers do not exist: going on without it*'
+        }
+        Reset-Instance -Candidate 'release-c'
+        $script:containers = @('green')
+        Assert-Like "$(Assert-SlotsReady 6>&1)" '*Slot blue (release-c) was recorded but never started: it was forgotten.*'
+        Assert-Equal "$(Get-Edge) | $(Get-Slots)" 'green/green | green: green release-b live verified'
     }
 
     # --- task demo:start (NEW-a5-4) ---
