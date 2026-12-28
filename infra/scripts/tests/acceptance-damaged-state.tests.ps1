@@ -174,6 +174,24 @@ try {
         }
     }
 
+    # NEW-a7-r3-1: a removal that was stopped after its apply and before it saved the state, then a power loss.
+    Test-Case 'R2iii after a power loss start goes on without a standby whose containers are gone, and up then drops it' {
+        New-RunningInstance
+        foreach ($name in "$prefix-server-green", "$prefix-web-green") { $fx.containers.Remove($name) }
+        foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
+        $ids = Get-SlotIds 'blue'
+        $stopped = Assert-StopsUnchanged 'up before start' 'up'
+        if ($stopped.Thrown -notmatch 'demo:start') { throw "The error does not name task demo:start: $($stopped.Thrown)" }
+        $start = Invoke-DemoAction 'start'
+        Assert-Done $start 'the start'
+        if ($start.Said -notmatch 'slot green' -or $start.Said -notmatch 'do not exist') { throw "The start did not say that slot green has no containers: $($start.Said)" }
+        $down = @($fx.containers.Values | Where-Object { $_.Status -ne 'running' } | ForEach-Object { $_.Name })
+        if ($down.Count) { throw "Not running after the start: $($down -join ', ')" }
+        Assert-Done (Invoke-DemoAction 'up') 'the up after the start'
+        Assert-Equal "$(Get-SlotIds 'blue') | $(Get-SlotSummary) | $(Get-CaddyView)" "$ids | blue: blue $releaseA live verified | blue/blue"
+        Assert-Done (Invoke-DemoAction 'stop') 'a stop'
+    }
+
     # --- (iv) A deploy and a pod that cannot be found ----------------------------------------------
 
     Test-Case 'R2iv a deploy to an instance that deployed before does not run a first deployment when its pod is gone' {

@@ -220,11 +220,16 @@ function Assert-UpRouting([string] $Release) {
     }
     $recorded = $state.active
     $live = $state.slots[$recorded].release
-    if ($Release -and $Release -cne $live -and (Get-Settings)['release']) {
+    $replacing = $Release -and $Release -cne $live -and (Get-Settings)['release']
+    if ($replacing) {
         $what = "Live slot $recorded runs $live, and task demo:up -- -Image $Release would replace it in place with another release: without a backup, without validating it before it takes traffic, and removing the standby."
         if (-not $Force) { throw "$what Nothing was changed. task demo:deploy -- -Image $Release deploys a release (blue-green); task demo:up without -Image applies the recorded release again; task demo:up -- -Image $Release -Force replaces the live slot regardless, for a release that changes a shared container (owner decision; task demo:backup first)." }
         Write-Warning "$what Doing so, because -Force was given."
     }
+    # A -Force given for another release decides that and nothing else: where the routing disagrees with the state,
+    # up stops as it does without it, and that is settled first, without -Image.
+    $override = $Force -and -not $replacing
+    $first = if ($replacing) { ' The -Force given with -Image is for the other release only: settle this first, without -Image.' }
     $caddy = "$prefix-caddy"
     $unknown = 'Which slot serves the live origin is unknown:'
     $rest = "The saved slot state names slot $recorded ($live), which proves nothing about traffic, and task demo:up would apply it in full and remove any other slot. Nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance."
@@ -233,7 +238,7 @@ function Assert-UpRouting([string] $Release) {
         try { $seen = Get-EdgeRouting }
         catch { throw "$unknown $caddy is running, but the routing could not be read from it ($_). $rest Repair the edge, then repeat; stopping the instance first (task demo:stop) is the owner's decision on the real DEMO." }
         if ($seen.live -ceq $recorded) { return }
-        if (-not $Force -or $state.slots.Contains($seen.live)) { Sync-SlotState $state $seen.live }
+        if (-not $override -or $state.slots.Contains($seen.live)) { try { Sync-SlotState $state $seen.live } catch { throw "$_$first" } }
         Write-Warning "Caddy serves the live origin from slot $($seen.live), for which the saved slot state holds no release: applying the saved state for slot $recorded in full, because -Force was given."
         return
     }
@@ -249,8 +254,22 @@ function Assert-UpRouting([string] $Release) {
     $named = Get-HostLiveSlot
     if (-not $named -or $named -ceq $recorded) { return }
     $what = "$caddy $(if ($building) { 'was created and never started' } else { 'does not exist' }) and the routing file it reads names slot $named as live, but the saved slot state names slot $recorded ($live): a switch was interrupted, or the routing files were changed by hand."
-    if (-not $Force) { throw "$what Nothing was changed: task demo:up would apply the saved state in full and remove any other slot. task demo:status shows the instance. task demo:up -- -Force applies the saved state for slot $recorded regardless (owner decision on the real DEMO)." }
+    if (-not $override) { throw "$what Nothing was changed: task demo:up would apply the saved state in full and remove any other slot. task demo:status shows the instance. task demo:up -- -Force applies the saved state for slot $recorded regardless (owner decision on the real DEMO).$first" }
     Write-Warning "$what Applying the saved state for slot $recorded in full, because -Force was given."
+}
+
+# The services of standbys that the saved state names and the engine no longer has: a removal that was stopped
+# between its apply and saving the state leaves one. Start and stop say so and go on without them, since
+# nothing else can run while Caddy is at rest; the next task demo:up drops the slot from the state.
+function Get-GoneStandby {
+    $state = Get-SlotState
+    if (-not $state) { return }
+    $names = Get-ContainerNames
+    foreach ($slot in @($state.slots.Keys | Where-Object { $_ -cne $state.active })) {
+        if ((Get-ContainerState $names["server-$slot"]) -cne 'absent' -or (Get-ContainerState $names["web-$slot"]) -cne 'absent') { continue }
+        Write-Warning "The saved slot state names slot $slot ($($state.slots[$slot].release)), but its containers do not exist: going on without it. task demo:up applies the live slot and drops it from the state."
+        "server-$slot"; "web-$slot"
+    }
 }
 
 # Caddy serves another slot than the saved state names: an interrupted switch,

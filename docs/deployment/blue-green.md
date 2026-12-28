@@ -429,7 +429,9 @@ task demo:up -- -Image <repo>:sha-<commit> -Force
 ```
 
 `-Force` is required because the release is not the one the live slot runs: without it `demo:up` stops and changes
-nothing, and without `-Image` it applies the live slot's release again.
+nothing, and without `-Image` it applies the live slot's release again. That `-Force` decides the release and
+nothing else: where the routing disagrees with the saved slot state, `demo:up` still stops, and that is settled
+first, without `-Image`.
 
 Give both the release you intend to run: without `-Image` the plan is about the release that runs now. The plan is an
 incomplete preview all the same. It leaves out the slot's own server and renderer and the removal of the standby, and it

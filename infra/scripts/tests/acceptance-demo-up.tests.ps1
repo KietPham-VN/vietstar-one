@@ -131,6 +131,19 @@ try {
         Assert-UpStopsUnchanged -WithoutStandby { Write-EdgeRouting 'green' 'green' }
     }
 
+    Test-Case 'B1c up -Image with -Force for another release still stops and changes nothing when Caddy serves a slot the state does not hold' {
+        New-RunningInstance -WithoutStandby
+        Add-Slot 'green' $releaseB
+        $state = Get-SlotState; $state.slots.Remove('green'); Save-SlotState $state
+        Write-EdgeRouting 'green' 'green'
+        $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+        $fx.log.Clear(); $fx.effects.Clear()
+        $run = Invoke-DemoAction 'up' $releaseC -Forced
+        $problems = @(Get-ChangeProblems $run $files $engine)
+        if ($problems.Count) { throw ($problems -join ' | ') }
+        if ($run.Thrown -notmatch 'without -Image') { throw "The error does not say to settle the routing without -Image first: $($run.Thrown)" }
+    }
+
     # --- (e): Caddy runs, and reading its routing fails ----------------------------------------
 
     Test-Case 'B1e up stops and changes nothing when the read of the routing fails with an engine error' {

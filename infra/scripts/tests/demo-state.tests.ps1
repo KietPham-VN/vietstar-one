@@ -195,6 +195,21 @@ try {
     }
 
 
+    # NEW-a7-r3-2: the documented command for a release that changes a shared container carries -Force.
+    Test-Case 'a -Force given for another release does not also apply the saved state over routing that disagrees with it' {
+        Reset-Instance
+        Write-EdgeRouting 'blue' 'green'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        $Force = $true
+        Assert-Fails { Assert-UpRouting 'release-d' } '*The state holds no release for slot blue*nothing was changed*The -Force given with -Image is for the other release only: settle this first, without -Image.'
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        $script:edge = 'absent'
+        $before = Get-Content -LiteralPath $slotStateFile -Raw
+        Assert-Fails { Assert-UpRouting 'release-d' } '*names slot blue as live*Nothing was changed*settle this first, without -Image.'
+        Assert-Equal "$(Get-Edge) $(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "blue/green $before []"
+    }
+
     # --- A slot state that is lost or damaged ---
 
     Test-Case 'a slot state that is lost or damaged is never read as an instance from before blue-green' {

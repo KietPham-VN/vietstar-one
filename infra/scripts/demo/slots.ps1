@@ -83,12 +83,12 @@ function Get-ServiceOrder {
     @('postgres', 'pod', 'garage', 'keycloak') + $servers + @('worker') + $webs + @('caddy')
 }
 
-# Starts what Terraform declared for the instance outside the service order (the verification mailbox, the tunnel
+# Starts (or stops: $Verb) what Terraform declared for the instance outside the service order (the verification mailbox, the tunnel
 # connector) and returns the names: a start that leaves them at rest reports an instance that the next smoke
 # test fails. $Started are the containers of the service order.
-function Start-ExtraContainers([string[]] $Started) {
+function Invoke-ExtraContainers([string] $Verb, [string[]] $Started) {
     $extra = @(Invoke-Docker container ls --all --filter "label=io.vietstar-one.instance=$prefix" --filter 'label=io.vietstar-one.managed-by=terraform' --format '{{.Names}}' | Where-Object { $_ -and $_ -cnotin $Started })
-    foreach ($name in $extra) { Invoke-Docker start $name | Out-Null }
+    foreach ($name in $extra) { Invoke-Docker $Verb $name | Out-Null }
     $extra
 }
 

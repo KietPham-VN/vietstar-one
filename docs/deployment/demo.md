@@ -263,7 +263,7 @@ Revoke the token on GitHub when it is no longer needed.
 |---|---|
 | `demo:status` | Containers, health, memory and CPU |
 | `demo:logs -- [-Service server] [-Tail 200]` | Recent logs with the instance's generated secrets, URL passwords, bearer tokens, session cookies and password/secret/token assignments masked (best effort: review before sharing) |
-| `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected. `demo:start` also starts the containers Terraform declared outside the service order (the verification mailbox, the tunnel connector). After a stop of every container (a power loss): `demo:start`, then `demo:up` if the configuration is to be applied again |
+| `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected. `demo:start` also starts the containers Terraform declared outside the service order (the verification mailbox, the tunnel connector), and `demo:stop` stops them. Both say so and go on without a standby that the saved slot state names but whose containers no longer exist (a removal that was stopped before it saved the state); the next `demo:up` drops it from the state. After a stop of every container (a power loss): `demo:start`, then `demo:up` if the configuration is to be applied again |
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
 | `demo:outputs` | Names and endpoints without credentials |

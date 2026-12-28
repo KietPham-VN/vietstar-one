@@ -294,10 +294,10 @@ function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @(),
 
 # --- Containers -----------------------------------------------------------------------
 
-function Get-InstanceContainers {
+function Get-InstanceContainers([string[]] $Without) {
     $names = Get-ContainerNames
     $result = [ordered] @{}
-    foreach ($service in Get-ServiceOrder) {
+    foreach ($service in @(Get-ServiceOrder | Where-Object { $_ -cnotin $Without })) {
         $name = $names[$service]
         $labels = Invoke-Docker container inspect --format '{{json .Config.Labels}}' $name | ConvertFrom-Json -AsHashtable
         if ($labels['io.vietstar-one.environment'] -cne 'demo' -or $labels['io.vietstar-one.instance'] -cne $prefix) {
@@ -555,9 +555,9 @@ function Invoke-Logs {
 }
 
 function Invoke-Stop {
-    $containers = Get-InstanceContainers
-    $order = @(Get-ServiceOrder)
-    foreach ($service in @($order[($order.Count - 1)..0])) {
+    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $null = Invoke-ExtraContainers stop @($containers.Values)
+    foreach ($service in @(@($containers.Keys)[($containers.Count - 1)..0])) {
         Invoke-Docker stop $containers[$service] | Out-Null
         Write-Host "Stopped $($containers[$service])."
     }
@@ -565,12 +565,12 @@ function Invoke-Stop {
 
 function Invoke-Start {
     $state = Get-State
-    $containers = Get-InstanceContainers
-    foreach ($service in Get-ServiceOrder) {
+    $containers = Get-InstanceContainers (Get-GoneStandby)
+    foreach ($service in @($containers.Keys)) {
         Invoke-Docker start $containers[$service] | Out-Null
         if ($service -eq 'garage') { Wait-Healthy @($containers.postgres, $containers.garage) }
     }
-    Wait-Healthy (@($containers.Values) + @(Start-ExtraContainers @($containers.Values))) 300
+    Wait-Healthy (@($containers.Values) + @(Invoke-ExtraContainers start @($containers.Values))) 300
     Initialize-Garage $state $containers.garage
     Write-Host "Instance '$Instance' is running."
 }
