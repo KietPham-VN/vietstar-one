@@ -514,7 +514,10 @@ Each client sends a page, an API call, a gRPC-Web call and a session-bound call 
 page of [When an upstream is down](#when-an-upstream-is-down)) and `invalid` (a 2xx with other content). A scenario
 moves through phases: a warm-up, a stable baseline, its own steps, and a closing observation. For each phase it
 declares the releases that may answer and the failures it expects, for example the fallback page for pages while the
-live renderer is stopped. A request counts in the phase in which it started.
+live renderer is stopped. A request counts in the phase in which it started, and is checked against that phase's releases. The one exception
+is a request that was sent just before a switch was announced and ended after it: it may be answered by either
+side of that switch, since it can reach the edge after the routing changed. The observation after a switch has no
+such exception.
 
 How to read `artifacts/traffic/traffic-results.md` (and `traffic-results.json`, which has every phase and the first
 unexpected failures with their times; for a scenario that failed, `traffic-edge-<clients>-<scenario>.log` beside them is Caddy's log of it, which shows
