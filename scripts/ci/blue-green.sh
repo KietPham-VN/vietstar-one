@@ -4,8 +4,14 @@
 # images job built from this commit. The second release is the same build with
 # one more label, so every image the deploy switches to is a different image.
 # Secrets are generated on the runner; nothing reaches Doppler or a registry.
-# Run by .github/workflows/blue-green.yml; not meant for a developer machine.
+# Run by .github/workflows/blue-green.yml; not meant for a developer machine: it
+# takes the images the CI images job built with Docker Buildx. The rehearsal
+# itself runs on either runtime (task test:blue-green:rehearsal).
 set -eo pipefail
+if [[ "${VIETSTAR_CONTAINER_RUNTIME:-}" == podman ]] || ! command -v docker > /dev/null 2>&1; then
+  echo 'scripts/ci/blue-green.sh needs Docker: it is not on PATH, or VIETSTAR_CONTAINER_RUNTIME selects Podman. It is the CI step for the images built there; on a workstation run task test:blue-green:rehearsal -- -From <release> -To <release>. See docs/infrastructure/container-runtime.md#tasks-and-container-runtimes.' >&2
+  exit 1
+fi
 
 for image in backend web; do
   printf 'FROM vietstar-%s:local-ci\nLABEL io.vietstar-one.rehearsal=next\n' "$image" |
