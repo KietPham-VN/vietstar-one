@@ -17,3 +17,9 @@ for tests in infra/terraform/modules/*/tests; do
   terraform -chdir="$module" init -backend=false -input=false >/dev/null
   terraform -chdir="$module" test
 done
+# The roots with tests of their own: a mocked provider, nothing applied.
+for tests in infra/terraform/environments/*/tests; do
+  root=$(dirname "$tests")
+  terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly > /dev/null
+  terraform -chdir="$root" test
+done

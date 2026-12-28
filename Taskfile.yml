@@ -203,10 +203,11 @@ tasks:
       - task: test:terraform
 
   test:terraform:
-    desc: Terraform module tests with a mocked Docker provider (every infra/terraform/modules/*/tests)
+    desc: Terraform module tests with a mocked Docker provider (every infra/terraform/modules/*/tests and environments/*/tests)
     cmds:
       # Module lock files are not committed: the providers are pinned by the environments that use the modules.
       - for tests in infra/terraform/modules/*/tests; do module=$(dirname "$tests"); terraform -chdir="$module" init -backend=false -input=false >/dev/null && terraform -chdir="$module" test || exit 1; rm -f "$module/.terraform.lock.hcl"; done
+      - for tests in infra/terraform/environments/*/tests; do root=$(dirname "$tests"); terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly >/dev/null && terraform -chdir="$root" test || exit 1; done
 
   test:monitoring:
     desc: Alert rule unit tests, and a check of every monitoring configuration with the pinned images' own tools (Docker)
@@ -273,6 +274,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/demo-ownership.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-recovery.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-switch.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/demo-state.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-containment.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-retention.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-history.tests.ps1
