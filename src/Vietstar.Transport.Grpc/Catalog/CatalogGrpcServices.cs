@@ -205,7 +205,8 @@ public sealed class SiteSettingsGrpcService(CallerAuthenticator auth, ISender se
             Phone = request.Phone,
             Email = request.Email,
             Address = request.Address,
-            BusinessHours = request.BusinessHours,
+            // Beside a change of the hours the contract ignores the text, whatever it holds.
+            BusinessHours = request.BusinessHoursChangeCase == V1.UpdateSiteContactRequest.BusinessHoursChangeOneofCase.None ? request.BusinessHours : string.Empty,
             MapUrl = request.MapUrl,
             ZaloPhone = request.ZaloPhone,
         }, CatalogMapping.Hours(request)), context.CancellationToken);

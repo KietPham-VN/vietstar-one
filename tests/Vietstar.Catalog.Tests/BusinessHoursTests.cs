@@ -223,7 +223,9 @@ public sealed class BusinessHoursTests
             }
             week.Days.Add(day);
         }
-        await SendAsync(new UpdateSiteContactRequest { SetBusinessSchedule = week });
+        // Beside a change of the hours the text is ignored, also one that could not be saved.
+        var ignored = new string('x', BusinessSchedule.MaxText + 1);
+        await SendAsync(new UpdateSiteContactRequest { SetBusinessSchedule = week, BusinessHours = ignored });
         var shown = await PublicAsync();
         Assert.Equal("Thứ hai – Thứ bảy: 07:00–11:30, 13:00–22:00\nChủ nhật: Nghỉ", shown.BusinessHours);
         Assert.Equal(Zone, shown.BusinessSchedule.TimeZone);
@@ -254,7 +256,7 @@ public sealed class BusinessHoursTests
         }
         Assert.Equal(2, (await PublicAsync()).Version);
 
-        var cleared = await SendAsync(new UpdateSiteContactRequest { ExpectedVersion = 2, ClearBusinessHours = true });
+        var cleared = await SendAsync(new UpdateSiteContactRequest { ExpectedVersion = 2, ClearBusinessHours = true, BusinessHours = ignored });
         Assert.Equal((3L, "", null), (cleared.Version, cleared.BusinessHours, cleared.BusinessSchedule));
     }
 }
