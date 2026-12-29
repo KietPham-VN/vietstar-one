@@ -327,6 +327,20 @@ try {
         Assert-Equal (@(Get-ChildItem -LiteralPath $privateDir -Force | Sort-Object Name | ForEach-Object Name) -join ',') 'closed.json,settings.tfvars.json'
     }
 
+    Test-Case 'the start for a repair ends with Caddy at rest, and does not depend on it' {
+        Reset-World
+        Set-ClosedState 'restore' @{ backup = $backupB } -Changed
+        foreach ($broken in $false, $true) {
+            $world.running.Clear(); $steps.Clear()
+            $script:failAt = if ($broken) { 2 } else { 0 }
+            $said = ''
+            try { Start-Instance 3>&1 | ForEach-Object { $said += $_ } } catch { $said += $_ }
+            Assert-Equal "$($steps[0..1] -join ',') $(@($world.running | Sort-Object) -join ' ')" 'stop postgres,start caddy garage pod postgres'
+            if ($said -notlike "$(if ($broken) { 'Caddy did not start (injected before start caddy)*' })PostgreSQL and Garage run; the rest was not started*") { throw $said }
+        }
+        $script:failAt = 0
+    }
+
     Test-Case 'a record that cannot be read counts as closed with changed data, and an instance reads its own only' {
         Reset-World
         foreach ($text in '', '{', 'null', '[]', '{"action":"restore"}', '{"action":"restore","at":"x","changed":"no"}') {

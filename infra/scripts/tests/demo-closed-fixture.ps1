@@ -57,7 +57,7 @@ function Step([string] $Label, [scriptblock] $Effect = {}) {
 function Assert-Running([string[]] $Names) { foreach ($name in $Names) { if (-not $world.running.Contains($name)) { throw "$name is not running." } } }
 
 function Invoke-Docker {
-    $call = "$args"
+    $call = "$args".Replace("$prefix-", '')
     if ($call -match '^stop (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Remove($name) }; return }
     if ($call -match '^start (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Add($name) }; return }
     if ($call -match '^cp (.+)[\\/](database|keycloak)\.dump ') { $script:copied = $backups[$Matches[1]]; return }

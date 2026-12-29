@@ -104,12 +104,22 @@ function Assert-PostgresContainer {
 }
 
 # demo:start and demo:restart. With half-changed data only what a repair needs is started, and the action fails.
+# PostgreSQL takes its address from the engine, which gives out Caddy's fixed one too while Caddy is at rest
+# (Get-ServiceOrder, demo/slots.ps1); Caddy could then not start after the repair. So Caddy holds it, with no service
+# behind it, until PostgreSQL has its own, and a PostgreSQL that runs gives up the one it has.
 function Start-Instance {
     $closed = Get-ClosedState
     if (-not $closed -or -not $closed.changed) { Invoke-Start; Clear-ClosedState; return }
     $gone = Test-PostgresGone
     $containers = Get-InstanceContainers (@(Get-ApplicationServices) + @(if ($gone) { 'postgres' }))
-    foreach ($name in $containers.Values) { Invoke-Docker start $name | Out-Null }
+    $holder = $null
+    if (-not $gone) {
+        Invoke-Docker stop $containers.postgres | Out-Null
+        try { Invoke-Docker start "$prefix-caddy" | Out-Null; $holder = "$prefix-caddy" }
+        catch { Write-Warning "Caddy did not start ($_). The data services start without it, and PostgreSQL may get its address." }
+    }
+    try { foreach ($name in $containers.Values) { Invoke-Docker start $name | Out-Null } }
+    finally { if ($holder) { Invoke-Docker stop $holder | Out-Null } }
     $data = if ($gone) { "$postgresGone. Garage runs" } else { 'PostgreSQL and Garage run' }
     try { Wait-Healthy @($containers.Values); Initialize-Garage (Get-State) $containers.garage } catch { $data = "$(if ($gone) { "$postgresGone. Garage was" } else { 'PostgreSQL and Garage were' }) started, but not everything is ready ($_)" }
     throw "$data; the rest was not started: $(Get-ClosedReason $closed) Next: $(Get-ClosedRecovery $closed)"
