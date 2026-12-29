@@ -3,8 +3,8 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { alertNames, alertsWithoutSection, citations, headingAnchors, listProblems, listedNames, unresolved, type Citation } from './docs-contract'
+import { dirname, join } from 'node:path'
+import { alertNames, alertsWithoutSection, citations, headingAnchors, identifierMap, listProblems, listedNames, unresolved, type Citation } from './docs-contract'
 
 const RULES = ['groups:', '  - name: x', '    rules:', '      - alert: EndpointDown', '        expr: up == 0', '      - alert: DiskFull', '        expr: 1'].join('\n')
 
@@ -47,13 +47,21 @@ describe('list of documented alerts', () => {
 })
 
 describe('citations', () => {
-  const paths = (text: string) => citations(text).map((c) => (c.anchor ? `${c.path}#${c.anchor}` : c.path))
+  const paths = (text: string) => citations(text).map((c) => (c.id ? `name ${c.id}` : c.path) + (c.anchor ? `#${c.anchor}` : ''))
+
+  test('finds names, with the anchor, without the punctuation around them', () => {
+    expect(paths('# See vietstar-docs:demo-runbook.')).toEqual(['name demo-runbook'])
+    expect(paths('(vietstar-docs:demo-runbook#container-runtime):')).toEqual(['name demo-runbook#container-runtime'])
+    expect(paths('`vietstar-docs:adr-0007`, "Decision"')).toEqual(['name adr-0007'])
+    expect(paths('the private repository (vietstar-docs, team members); vietstar-docs: its CI; VietstarCoffee/vietstar-docs')).toEqual([])
+    expect(paths('github.com/VietstarCoffee/vietstar-docs:x and my-vietstar-docs:x')).toEqual([])
+  })
 
   test('finds paths, anchors and folders, without the punctuation around them', () => {
-    expect(paths('# See docs/deployment/demo.md.')).toEqual(['docs/deployment/demo.md'])
-    expect(paths('(docs/deployment/demo.md#container-runtime):')).toEqual(['docs/deployment/demo.md#container-runtime'])
-    expect(paths('`docs/design/screen-patterns.md`, "Layout checks"')).toEqual(['docs/design/screen-patterns.md'])
-    expect(paths('(docs/audits, finding F-02) and docs/plans/')).toEqual(['docs/audits', 'docs/plans'])
+    expect(paths('# See docs/runbooks/demo.md.')).toEqual(['docs/runbooks/demo.md'])
+    expect(paths('(docs/runbooks/demo.md#container-runtime):')).toEqual(['docs/runbooks/demo.md#container-runtime'])
+    expect(paths('`docs/design/patterns.md`, "Layout checks"')).toEqual(['docs/design/patterns.md'])
+    expect(paths('(docs/reports, finding F-02) and docs/notes/')).toEqual(['docs/reports', 'docs/notes'])
     expect(paths('strokeWidth 1.75, DESIGN.md); always')).toEqual(['DESIGN.md'])
   })
 
@@ -77,20 +85,68 @@ describe('resolution', () => {
   const exists = (path: string) => path in documents || path === 'docs'
   const read = (path: string) => documents[path] ?? null
   const cited = (...list: Citation[]) => new Map([['src/x.cs', list]])
+  const map = new Map([['runbook', 'docs/a.md'], ['stale', 'docs/b.md'], ['finance', 'docs/held.md']])
+  const held = new Set(['docs/held.md'])
 
   test('accepts what the documentation has', () => {
-    expect(unresolved(cited({ path: 'docs/a.md' }, { path: 'docs/a.md', anchor: 'uptime-from-outside' }, { path: 'DESIGN.md' }, { path: 'docs' }), exists, read)).toEqual([])
+    const result = unresolved(cited({ path: 'docs/a.md' }, { path: 'docs/a.md', anchor: 'uptime-from-outside' }, { path: 'DESIGN.md' }, { path: 'docs' }), { exists, read })
+    expect(result).toEqual({ problems: [], held: [] })
   })
 
   test('reports a missing document and a missing heading once each', () => {
-    const problems = unresolved(cited({ path: 'docs/b.md' }, { path: 'docs/b.md' }, { path: 'docs/a.md', anchor: 'gone' }), exists, read)
+    const { problems } = unresolved(cited({ path: 'docs/b.md' }, { path: 'docs/b.md' }, { path: 'docs/a.md', anchor: 'gone' }), { exists, read })
     expect(problems).toEqual(['src/x.cs cites docs/b.md, which the documentation does not have', 'src/x.cs cites docs/a.md#gone, but the document has no such heading'])
+  })
+
+  test('a name resolves through the map to a document and a heading', () => {
+    expect(unresolved(cited({ id: 'runbook' }, { id: 'runbook', anchor: 'Uptime-from-outside' }), { exists, read, map, held })).toEqual({ problems: [], held: [] })
+  })
+
+  test('a name the map lacks, a mapped document that is missing and a missing heading are problems', () => {
+    const { problems } = unresolved(cited({ id: 'unknown' }, { id: 'stale' }, { id: 'runbook', anchor: 'gone' }), { exists, read, map, held })
+    expect(problems).toEqual([
+      'src/x.cs cites vietstar-docs:unknown, a name that scripts/checks/public-identifiers.tsv does not map to a document',
+      'src/x.cs cites vietstar-docs:stale (docs/b.md), which the documentation does not have',
+      'src/x.cs cites vietstar-docs:runbook#gone, but docs/a.md has no such heading',
+    ])
+    expect(unresolved(cited({ id: 'runbook' }), { exists, read }).problems).toHaveLength(1)
+  })
+
+  test('a citation of a held document is reported as held and not verified, not as a problem', () => {
+    const result = unresolved(cited({ id: 'finance', anchor: 'anything' }, { path: 'docs/held.md' }), { exists, read, map, held })
+    expect(result.problems).toEqual([])
+    expect(result.held).toHaveLength(2)
+    expect(result.held[0]).toContain('vietstar-docs:finance (docs/held.md), which is held for review')
+    expect(result.held[0]).toContain('NOT VERIFIED')
+  })
+})
+
+describe('map of names', () => {
+  test('reads a name and a path a line, with comments', () => {
+    const { map, problems } = identifierMap('# name, tab, path\nrunbook\tdocs/a.md\n\nadr-0007\tdocs/adr/0007.md # stack\n')
+    expect([...map]).toEqual([['runbook', 'docs/a.md'], ['adr-0007', 'docs/adr/0007.md']])
+    expect(problems).toEqual([])
+  })
+
+  test('a malformed line and a name mapped twice are problems', () => {
+    const { map, problems } = identifierMap('runbook docs/a.md\nUpper\tdocs/a.md\nrunbook\tdocs/a.md\nrunbook\tdocs/b.md\n')
+    expect(map.size).toBe(1)
+    expect(problems).toHaveLength(3)
+    expect(problems[2]).toContain('more than once')
   })
 })
 
 describe('command line', () => {
   const script = join(import.meta.dir, 'docs-contract.ts')
   const run = (...args: string[]) => Bun.spawnSync(['bun', script, ...args], { stdout: 'pipe', stderr: 'pipe' })
+  /** A documentation checkout with the map and a runbook; the path of the runbook. */
+  const documentation = (docs: string, runbook: string, path = 'docs/runbooks/monitoring.md') => {
+    mkdirSync(dirname(join(docs, path)), { recursive: true })
+    mkdirSync(join(docs, 'scripts/checks'), { recursive: true })
+    writeFileSync(join(docs, 'scripts/checks/public-identifiers.tsv'), `monitoring\t${path}\n`)
+    writeFileSync(join(docs, path), runbook)
+    return join(docs, path)
+  }
 
   test('without a documentation checkout it fails instead of passing', () => {
     expect(run('--only', 'alerts').exitCode).toBe(2)
@@ -116,8 +172,7 @@ describe('command line', () => {
     const code = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
     const docs = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
     try {
-      mkdirSync(join(docs, 'docs/infrastructure'), { recursive: true })
-      writeFileSync(join(docs, 'docs/infrastructure/monitoring.md'), '### EndpointDown\n')
+      documentation(docs, '### EndpointDown\n')
       mkdirSync(join(code, 'infra/config/monitoring/prometheus'), { recursive: true })
       writeFileSync(join(code, 'infra/config/monitoring/prometheus/runbook-sections.txt'), 'EndpointDown\nRetired\n')
       const empty = run('--docs', docs, '--code', code, '--only', 'alerts')
@@ -145,14 +200,54 @@ describe('command line', () => {
     const docs = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
     try {
       const alerts = alertNames(await Bun.file(join(import.meta.dir, '../../infra/config/monitoring/prometheus/alerts.yml')).text())
-      mkdirSync(join(docs, 'docs/infrastructure'), { recursive: true })
-      const runbook = join(docs, 'docs/infrastructure/monitoring.md')
-      writeFileSync(runbook, alerts.map((alert) => `### ${alert}\n`).join('\n'))
+      // The file the alert messages of this repository link to.
+      const messages = await Bun.file(join(import.meta.dir, '../../infra/config/monitoring/alertmanager/messages.tmpl')).text()
+      const linked = /vietstar-docs\/blob\/main\/([^#\s]+)#/.exec(messages)?.[1] ?? ''
+      expect(linked).toEndWith('.md')
+      const runbook = documentation(docs, alerts.map((alert) => `### ${alert}\n`).join('\n'), linked)
       expect(run('--docs', docs, '--only', 'alerts').exitCode).toBe(0)
       writeFileSync(runbook, alerts.slice(1).map((alert) => `### ${alert}\n`).join('\n'))
       const result = run('--docs', docs, '--only', 'alerts')
       expect(result.exitCode).toBe(1)
       expect(result.stdout.toString()).toContain(`has no section '### ${alerts[0]}'`)
+      // The runbook under another path than the alert messages link to.
+      mkdirSync(join(docs, 'docs/elsewhere'))
+      writeFileSync(join(docs, 'docs/elsewhere/runbook.md'), alerts.map((alert) => `### ${alert}\n`).join('\n'))
+      writeFileSync(join(docs, 'scripts/checks/public-identifiers.tsv'), 'monitoring\tdocs/elsewhere/runbook.md\n')
+      const moved = run('--docs', docs, '--only', 'alerts')
+      expect(moved.exitCode).toBe(1)
+      expect(moved.stdout.toString()).toContain(`messages.tmpl links to ${linked}, but`)
+    } finally {
+      rmSync(docs, { recursive: true })
+    }
+  })
+
+  test('a held runbook is said to be held and not verified; a held file that is present fails', () => {
+    const docs = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
+    try {
+      const runbook = documentation(docs, '')
+      writeFileSync(join(docs, 'scripts/checks/held-for-review.txt'), '# waiting for the owner\ndocs/runbooks/monitoring.md\n')
+      const present = run('--docs', docs, '--only', 'alerts')
+      expect(present.exitCode).toBe(1)
+      expect(present.stdout.toString()).toContain('is held for review (scripts/checks/held-for-review.txt) but is in the documentation')
+      rmSync(runbook)
+      const result = run('--docs', docs, '--only', 'alerts')
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout.toString()).toContain('HELD FOR REVIEW, not a pass and not a failure (1)')
+      expect(result.stdout.toString()).toContain('the alert sections are NOT VERIFIED')
+    } finally {
+      rmSync(docs, { recursive: true })
+    }
+  })
+
+  test('a name that the map sends to a missing file fails, whoever cites it', () => {
+    const docs = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
+    try {
+      documentation(docs, '')
+      writeFileSync(join(docs, 'scripts/checks/public-identifiers.tsv'), 'monitoring\tdocs/runbooks/monitoring.md\nstale\tdocs/gone.md\n')
+      const result = run('--docs', docs, '--only', 'list')
+      expect(result.exitCode).toBe(1)
+      expect(result.stdout.toString()).toContain('maps stale to docs/gone.md, which the documentation does not have')
     } finally {
       rmSync(docs, { recursive: true })
     }

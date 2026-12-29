@@ -7,7 +7,9 @@
 // --root checks another checkout instead of the current directory. --also names
 // a second checkout whose tracked files a link may point at as well: the private
 // documentation keeps the layout it had in this repository, so its links to
-// source files resolve in a checkout of this repository (docs-contract.ts).
+// source files resolve in a checkout of this repository (docs-contract.ts). A
+// checkout that lists files it holds back in scripts/checks/held-for-review.txt (one
+// path a line) has links to them reported as held, not as broken.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
@@ -24,12 +26,14 @@ export function relativeLinks(markdown: string): string[] {
   return targets.filter((t) => !EXTERNAL.test(t)).map((t) => decodeURIComponent(t.split(/[#?]/, 1)[0])).filter(Boolean)
 }
 
-export function brokenLinks(files: string[], exists: (path: string) => boolean, read: (path: string) => string): string[] {
+/** Broken links; a link to a file that `held` names is added to `heldLinks` instead (a file held back from the checkout). */
+export function brokenLinks(files: string[], exists: (path: string) => boolean, read: (path: string) => string, held?: Set<string>, heldLinks: string[] = []): string[] {
   const problems: string[] = []
   for (const file of files) {
     for (const target of relativeLinks(read(file))) {
       const resolved = target.startsWith('/') ? target.slice(1) : posix.normalize(posix.join(dirname(file), target))
-      if (resolved.startsWith('..') || !exists(resolved.replace(/\/$/, ''))) problems.push(`${file}: broken link to ${target}`)
+      if (held?.has(resolved)) heldLinks.push(`${file}: link to ${target}, which is held for review and not published`)
+      else if (resolved.startsWith('..') || !exists(resolved.replace(/\/$/, ''))) problems.push(`${file}: broken link to ${target}`)
     }
   }
   return problems
@@ -73,8 +77,13 @@ if (import.meta.main) {
   const known = knownPaths(tracked)
   const elsewhere = also ? knownPaths(trackedFiles(also)) : new Set<string>()
   const markdown = tracked.filter((f) => f.endsWith('.md') && existsSync(join(root, f)))
-  const problems = brokenLinks(markdown, (p) => known.has(p) || elsewhere.has(p), (p) => readFileSync(join(root, p), 'utf8'))
-  console.log(`${markdown.length} Markdown files checked; ${problems.length} broken relative links.`)
+  const heldList = join(root, 'scripts/checks/held-for-review.txt')
+  const held = new Set(existsSync(heldList) ? readFileSync(heldList, 'utf8').split('\n').map((line) => line.replace(/#.*/, '').trim()).filter(Boolean) : [])
+  const heldLinks: string[] = []
+  const problems = brokenLinks(markdown, (p) => known.has(p) || elsewhere.has(p), (p) => readFileSync(join(root, p), 'utf8'), held, heldLinks)
+  for (const p of held) if (known.has(p)) problems.push(`${p} is held for review (scripts/checks/held-for-review.txt) but is tracked`)
+  console.log(`${markdown.length} Markdown files checked; ${problems.length} broken relative links${heldLinks.length ? `, ${heldLinks.length} links to held documents (not a pass and not a failure)` : ''}.`)
+  for (const p of heldLinks) console.log(`- ${p}`)
   for (const p of problems) console.log(`- ${p}`)
   if (stray.length) {
     console.log(`${stray.length} tracked files are documentation, which this repository does not hold: move them to vietstar-docs.`)

@@ -240,6 +240,14 @@ describe('documentation links', () => {
     expect(problems).toEqual(['docs/a.md: broken link to c.md', 'docs/a.md: broken link to ../../x.md'])
   })
 
+  test('a link to a file that is held back is reported as held, not as broken', () => {
+    const files: Record<string, string> = { 'docs/a.md': '[held](held.md) [missing](c.md)' }
+    const heldLinks: string[] = []
+    const problems = brokenLinks(Object.keys(files), (p) => p in files, (p) => files[p], new Set(['docs/held.md']), heldLinks)
+    expect(problems).toEqual(['docs/a.md: broken link to c.md'])
+    expect(heldLinks).toEqual(['docs/a.md: link to held.md, which is held for review and not published'])
+  })
+
   test('documentation is not tracked in this repository', () => {
     const tracked = ['README.md', 'AGENTS.md', 'apps/keycloak-theme/docs/screenshots/login-desktop.png', 'apps/web/README.md']
     expect(strayDocumentation(tracked)).toEqual([])

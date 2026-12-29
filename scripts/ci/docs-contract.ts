@@ -1,11 +1,15 @@
-// What this repository requires of the private documentation (vietstar-docs),
-// which keeps the layout it had here (docs/..., DESIGN.md at the root):
+// What this repository requires of the private documentation (vietstar-docs):
 //   list        every alert of infra/config/monitoring/prometheus/alerts.yml is named in runbook-sections.txt
 //               beside it, and nothing else is: the part this repository checks by itself, without --docs;
-//   alerts      the list, and every alert and every listed name has its section "### <alert>" in
-//               docs/infrastructure/monitoring.md, whose anchor the alert messages link to;
-//   references  every documentation path that a tracked file of this repository cites exists there,
-//               and so does the heading of a cited anchor (a path followed by #heading).
+//   alerts      the list, and every alert and every listed name has its section "### <alert>" in the
+//               monitoring runbook, whose anchor the alert messages name;
+//   references  every document that a tracked file of this repository cites exists there, and so does
+//               the heading of a cited anchor (a citation followed by #heading).
+// This repository cites a document by a name, vietstar-docs:<name>, optionally with #heading. The
+// documentation repository maps each name to a file in scripts/checks/public-identifiers.tsv (name, tab, path),
+// and may list files it holds back in scripts/checks/held-for-review.txt: a citation of one of those is reported
+// as held, not as missing. A path under the old documentation folder and the design contract's file name
+// are citations too, resolved as they are written.
 //   bun scripts/ci/docs-contract.ts --docs <checkout of vietstar-docs> [--code <checkout of this repository>] [--only alerts|references]
 //   bun scripts/ci/docs-contract.ts --only list
 // --code names the checkout whose rules and citations are read; without it, the one this script is in.
@@ -19,7 +23,10 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { option, trackedFiles } from './docs'
 
-const RUNBOOK = 'docs/infrastructure/monitoring.md'
+const RUNBOOK = 'monitoring' // the name of the monitoring runbook in the map
+const MAP = 'scripts/checks/public-identifiers.tsv'
+const HELD = 'scripts/checks/held-for-review.txt'
+const MESSAGES = 'infra/config/monitoring/alertmanager/messages.tmpl'
 const RULES = 'infra/config/monitoring/prometheus/alerts.yml'
 const LISTED = 'infra/config/monitoring/prometheus/runbook-sections.txt'
 
@@ -50,21 +57,36 @@ export function listProblems(alerts: string[], listed: string[]): string[] {
   ]
 }
 
+/** A cited document: by its name in the map (`id`), or by its path. */
 export interface Citation {
-  path: string
+  id?: string
+  path?: string
   anchor?: string
 }
 
+/** The map of names to paths (name, tab, path a line; `#` starts a comment), and what is wrong with it. */
+export function identifierMap(text: string): { map: Map<string, string>; problems: string[] } {
+  const map = new Map<string, string>()
+  const problems: string[] = []
+  for (const line of listedNames(text)) {
+    const [id, path, ...rest] = line.split('\t')
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !path || rest.length) problems.push(`${MAP}: '${line}' is not a name, a tab and a path.`)
+    else if (map.has(id)) problems.push(`${MAP} maps ${id} more than once.`)
+    else map.set(id, path)
+  }
+  return { map, problems }
+}
+
 // A path that begins a token: `https://example.com/docs/x` and `vietstar-docs/docs` name something else.
-const CITATION = /(?<![\w./\\-])(docs\/[\w./-]*[\w/-]|DESIGN\.md)(?:#([\w-]+))?/g
+const CITATION = /(?<![\w./\\-])(?:vietstar-docs:([a-z0-9][a-z0-9-]*)|(docs\/[\w./-]*[\w/-]|DESIGN\.md))(?:#([\w-]+))?/g
 // The Keycloak theme's own folder of screenshots (apps/keycloak-theme/docs/screenshots), named from inside the theme.
 const NOT_DOCUMENTATION = /^docs\/screenshots(\/|$)/
 
-/** The documentation paths a text cites, with the anchor when one follows. */
+/** The documents a text cites, by name or by path, with the anchor when one follows. */
 export function citations(text: string): Citation[] {
   return [...text.matchAll(CITATION)]
-    .map((m) => ({ path: m[1].replace(/\/$/, ''), anchor: m[2] }))
-    .filter((c) => !NOT_DOCUMENTATION.test(c.path))
+    .map((m): Citation => (m[1] ? { id: m[1], anchor: m[3] } : { path: m[2].replace(/\/$/, ''), anchor: m[3] }))
+    .filter((c) => !c.path || !NOT_DOCUMENTATION.test(c.path))
 }
 
 /** The anchors GitHub gives the headings of a Markdown file, and its explicit ones. */
@@ -83,21 +105,39 @@ export function headingAnchors(markdown: string): Set<string> {
   return anchors
 }
 
-/** Cited paths that do not exist, and cited anchors without a heading; `read` returns null for a missing path or a directory. */
-export function unresolved(cited: Map<string, Citation[]>, exists: (path: string) => boolean, read: (path: string) => string | null): string[] {
+export interface Documentation {
+  exists: (path: string) => boolean
+  /** The text of a file; null for a missing path or a directory. */
+  read: (path: string) => string | null
+  map?: Map<string, string>
+  held?: Set<string>
+}
+
+/**
+ * Citations that do not resolve (a name the map lacks, a document that does not exist, an anchor without a
+ * heading), and separately the citations of a document that is held back: those are not verified.
+ */
+export function unresolved(cited: Map<string, Citation[]>, docs: Documentation): { problems: string[]; held: string[] } {
   const problems: string[] = []
+  const held: string[] = []
   const anchors = new Map<string, Set<string>>()
   for (const [file, list] of cited) {
-    for (const { path, anchor } of list) {
-      if (!exists(path)) {
-        problems.push(`${file} cites ${path}, which the documentation does not have`)
+    for (const { id, path: written, anchor } of list) {
+      const path = id ? docs.map?.get(id) : written
+      const name = id ? `vietstar-docs:${id}` : written
+      if (!path) {
+        problems.push(`${file} cites ${name}, a name that ${MAP} does not map to a document`)
+      } else if (docs.held?.has(path)) {
+        held.push(`${file} cites ${name}${id ? ` (${path})` : ''}, which is held for review (${HELD}) and not published: NOT VERIFIED`)
+      } else if (!docs.exists(path)) {
+        problems.push(`${file} cites ${name}${id ? ` (${path})` : ''}, which the documentation does not have`)
       } else if (anchor && path.endsWith('.md')) {
-        if (!anchors.has(path)) anchors.set(path, headingAnchors(read(path) ?? ''))
-        if (!anchors.get(path)?.has(anchor.toLowerCase())) problems.push(`${file} cites ${path}#${anchor}, but the document has no such heading`)
+        if (!anchors.has(path)) anchors.set(path, headingAnchors(docs.read(path) ?? ''))
+        if (!anchors.get(path)?.has(anchor.toLowerCase())) problems.push(`${file} cites ${name}#${anchor}, but ${id ? path : 'the document'} has no such heading`)
       }
     }
   }
-  return [...new Set(problems)]
+  return { problems: [...new Set(problems)], held: [...new Set(held)] }
 }
 
 // Fixtures of the change detection and of this check name documentation paths that are not citations.
@@ -136,7 +176,25 @@ if (import.meta.main) {
     process.exit(2)
   }
   const inDocs = (path: string) => join(docs ?? '', path)
+  const isFile = (path: string) => existsSync(inDocs(path)) && statSync(inDocs(path)).isFile()
   const problems: string[] = []
+  const notVerified: string[] = []
+  let map = new Map<string, string>()
+  let held = new Set<string>()
+  if (docs) {
+    if (isFile(MAP)) {
+      const read = identifierMap(readFileSync(inDocs(MAP), 'utf8'))
+      map = read.map
+      problems.push(...read.problems)
+    } else {
+      problems.push(`${inDocs(MAP)} does not exist: is ${docs} a checkout of the documentation?`)
+    }
+    if (isFile(HELD)) held = new Set(listedNames(readFileSync(inDocs(HELD), 'utf8')))
+    for (const [id, path] of map) {
+      if (held.has(path) && existsSync(inDocs(path))) problems.push(`${path} is held for review (${HELD}) but is in the documentation.`)
+      else if (!held.has(path) && !existsSync(inDocs(path))) problems.push(`${MAP} maps ${id} to ${path}, which the documentation does not have.`)
+    }
+  }
   if (only !== 'references') {
     const alerts = existsSync(join(code, RULES)) ? alertNames(readFileSync(join(code, RULES), 'utf8')) : []
     if (!alerts.length) problems.push(`${join(code, RULES)} names no alert: the rule file or this check changed, or --code is not a checkout of the code`)
@@ -145,24 +203,34 @@ if (import.meta.main) {
     const unlisted = listProblems(alerts, listed)
     problems.push(...unlisted)
     console.log(`${alerts.length} alerts, ${listed.length} listed as documented; ${unlisted.length} differences.`)
+    const runbook = map.get(RUNBOOK)
     if (only === 'list') {
       // Nothing else: the documentation is not read.
-    } else if (existsSync(inDocs(RUNBOOK))) {
-      const missing = alertsWithoutSection([...new Set([...alerts, ...listed])], readFileSync(inDocs(RUNBOOK), 'utf8'))
-      problems.push(...missing.map((alert) => `${RUNBOOK} has no section '### ${alert}'.`))
+    } else if (!runbook) {
+      problems.push(`${MAP} does not map ${RUNBOOK}, the runbook with the alert sections.`)
+    } else if (held.has(runbook)) {
+      notVerified.push(`${runbook}, the runbook, is held for review (${HELD}) and not published: the alert sections are NOT VERIFIED`)
+    } else if (isFile(runbook)) {
+      const missing = alertsWithoutSection([...new Set([...alerts, ...listed])], readFileSync(inDocs(runbook), 'utf8'))
+      problems.push(...missing.map((alert) => `${runbook} has no section '### ${alert}'.`))
       console.log(`${new Set([...alerts, ...listed]).size} alerts and listed names; ${missing.length} without a runbook section.`)
+      // The link the alert messages carry must open the same file.
+      const linked = existsSync(join(code, MESSAGES)) ? /vietstar-docs\/blob\/main\/([^#\s]+)#/.exec(readFileSync(join(code, MESSAGES), 'utf8'))?.[1] : undefined
+      if (linked && linked !== runbook) problems.push(`${MESSAGES} links to ${linked}, but ${MAP} maps ${RUNBOOK} to ${runbook}.`)
     } else {
-      problems.push(`${inDocs(RUNBOOK)} does not exist: is ${docs} a checkout of the documentation?`)
+      problems.push(`${inDocs(runbook)} does not exist: is ${docs} a checkout of the documentation?`)
     }
   }
   if (only !== 'alerts' && only !== 'list') {
     const cited = citedBy(code)
-    const isFile = (path: string) => existsSync(inDocs(path)) && statSync(inDocs(path)).isFile()
-    const broken = unresolved(cited, (path) => existsSync(inDocs(path)), (path) => (isFile(path) ? readFileSync(inDocs(path), 'utf8') : null))
+    const result = unresolved(cited, { exists: (path) => existsSync(inDocs(path)), read: (path) => (isFile(path) ? readFileSync(inDocs(path), 'utf8') : null), map, held })
     const count = [...cited.values()].reduce((sum, list) => sum + list.length, 0)
-    console.log(`${count} citations of documentation in ${cited.size} files of this repository; ${broken.length} unresolved.`)
-    problems.push(...broken)
+    console.log(`${count} citations of documentation in ${cited.size} files of this repository; ${result.problems.length} unresolved, ${result.held.length} of held documents.`)
+    problems.push(...result.problems)
+    notVerified.push(...result.held)
   }
+  if (notVerified.length) console.log(`HELD FOR REVIEW, not a pass and not a failure (${notVerified.length}):`)
+  for (const line of notVerified) console.log(`- ${line}`)
   for (const problem of problems) console.log(`- ${problem}`)
   process.exit(problems.length ? 1 : 0)
 }
