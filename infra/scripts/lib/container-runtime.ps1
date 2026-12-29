@@ -38,11 +38,14 @@ function Get-PodmanSocketFailure([string] $Socket, [string[]] $Output, [int] $Ex
 # and removed it on exit: enabling the unit again changes nothing, restarting it binds the path again. The one read
 # of the unit's state needs no privileges; a host without systemctl or a user session gets the activation command.
 function Get-PodmanSocketMissing([string] $Socket) {
-    $state = ''
+    $listening = $false
     if (Get-Command systemctl -CommandType Application -ErrorAction SilentlyContinue) {
-        try { $state = "$(& systemctl --user is-active podman.socket 2>$null | Select-Object -First 1)".Trim() } catch { $state = '' }
+        try {
+            $answer = @(& systemctl --user is-active podman.socket 2>$null)
+            $listening = $LASTEXITCODE -eq 0 -and $answer.Count -eq 1 -and $answer[0] -ceq 'active'
+        } catch { $listening = $false }
     }
-    if ($state -cne 'active') { return 'The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.' }
+    if (-not $listening) { return 'The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.' }
     "The rootless Podman socket $Socket is missing although podman.socket is active (listening). Most likely another program served the same path and removed it when it exited, for example a desktop application's own podman system service. Once that program has stopped, run systemctl --user restart podman.socket from your normal user session. These scripts never change the socket unit."
 }
 
