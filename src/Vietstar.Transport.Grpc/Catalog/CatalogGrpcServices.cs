@@ -208,7 +208,7 @@ public sealed class SiteSettingsGrpcService(CallerAuthenticator auth, ISender se
             BusinessHours = request.BusinessHours,
             MapUrl = request.MapUrl,
             ZaloPhone = request.ZaloPhone,
-        }), context.CancellationToken);
+        }, CatalogMapping.Hours(request)), context.CancellationToken);
         return new V1.UpdateSiteContactResponse { Contact = CatalogMapping.Contact(contact) };
     }
 }

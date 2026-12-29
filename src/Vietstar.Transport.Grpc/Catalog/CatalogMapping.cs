@@ -1,4 +1,6 @@
+using System.Globalization;
 using Vietstar.Catalog.Domain;
+using Vietstar.Catalog.Features.UpdateSiteContact;
 using Vietstar.Catalog.Media;
 using Vietstar.Catalog.Views;
 using V1 = Vietstar.Catalog.V1;
@@ -167,7 +169,41 @@ internal static class CatalogMapping
         ZaloPhone = view.ZaloPhone,
         Version = view.Version,
         UpdatedAt = Conversions.ToTimestamp(view.UpdatedAt),
+        BusinessSchedule = view.BusinessSchedule is { } schedule ? Schedule(schedule) : null,
     };
+
+    /// <summary>What an update does with the opening hours; null when the client says nothing about the schedule.</summary>
+    public static BusinessHoursChange? Hours(V1.UpdateSiteContactRequest request) => request.BusinessHoursChangeCase switch
+    {
+        V1.UpdateSiteContactRequest.BusinessHoursChangeOneofCase.SetBusinessSchedule => new BusinessHoursChange(Schedule(request.SetBusinessSchedule)),
+        V1.UpdateSiteContactRequest.BusinessHoursChangeOneofCase.ClearBusinessHours when request.ClearBusinessHours => new BusinessHoursChange(null),
+        V1.UpdateSiteContactRequest.BusinessHoursChangeOneofCase.None => null,
+        _ => throw GrpcErrors.Invalid(),
+    };
+
+    private static BusinessSchedule Schedule(V1.BusinessSchedule schedule) => new(
+        schedule.TimeZone,
+        schedule.Days.Select(static day => new BusinessDay(
+            // Monday is 1 in both; Sunday is 7 in the contract and 0 in .NET.
+            day.Weekday is >= V1.Weekday.Monday and <= V1.Weekday.Sunday ? (DayOfWeek)((int)day.Weekday % 7) : throw GrpcErrors.Invalid(),
+            day.Open,
+            day.Intervals.Select(static i => OpeningInterval.Parse(i.OpensAt, i.ClosesAt)).ToList())).ToList());
+
+    private static V1.BusinessSchedule Schedule(BusinessSchedule schedule)
+    {
+        var message = new V1.BusinessSchedule { TimeZone = schedule.TimeZone };
+        foreach (var day in schedule.Days)
+        {
+            var entry = new V1.BusinessDay { Weekday = day.Weekday == DayOfWeek.Sunday ? V1.Weekday.Sunday : (V1.Weekday)day.Weekday, Open = day.Open };
+            entry.Intervals.AddRange(day.Intervals.Select(static i => new V1.OpeningInterval
+            {
+                OpensAt = i.OpensAt.ToString("HH:mm", CultureInfo.InvariantCulture),
+                ClosesAt = i.ClosesAt.ToString("HH:mm", CultureInfo.InvariantCulture),
+            }));
+            message.Days.Add(entry);
+        }
+        return message;
+    }
 
     /// <summary>The form the visitor used; required.</summary>
     public static LeadSource Source(V1.LeadSource value) => value switch
