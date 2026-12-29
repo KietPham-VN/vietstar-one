@@ -43,7 +43,8 @@ function Reset-World([int] $Major = 18) {
     $script:steps = [Collections.Generic.List[string]]::new()
     $script:failAt, $script:failAfter, $script:copied = 0, $false, $null
 }
-function Test-Whole { $world.clusters[$world.major] -ceq $world.keycloak -and $world.keycloak -ceq $world.objects }
+# One backup's data throughout, on the PostgreSQL version that the settings name.
+function Test-Whole { $world.major -eq (Get-PostgresMajor ((Get-Settings)['postgres_image'] ?? $helperImage)) -and $world.clusters[$world.major] -ceq $world.keycloak -and $world.keycloak -ceq $world.objects }
 function Test-Open { -not @($applicationServices | Where-Object { -not $world.running.Contains($_) }).Count }
 
 # What a crash at this moment would leave must be recorded already.
@@ -182,7 +183,7 @@ try {
         $null = Test-EveryFailure 17 { Invoke-PostgresRollback } { if ($said = Get-Outcome { Invoke-PostgresUpgrade }) { throw $said } }
     }
 
-    Test-Case 'the data that a failed restore was proven to leave unchanged opens again, and the record goes' {
+    Test-Case 'data that a failed restore was proven to leave unchanged, or a failed upgrade had not reached, opens again, and the record goes' {
         foreach ($name in 'stop worker', 'pg_restore app') {
             Reset-World
             $null = Get-Outcome { Restore '/backups/B' }
@@ -192,6 +193,10 @@ try {
             if ((Get-Outcome { Restore '/backups/B' }) -cne "injected before $name") { throw "The fault did not hit '$name'." }
             Assert-Equal "$(Test-Open) $(Test-Whole) $($world.objects) $([bool] (Get-ClosedState))" 'True True A False'
         }
+        Reset-World 17
+        $script:failAt, $script:failAfter = 6, $true
+        Assert-Equal (Get-Outcome { Invoke-PostgresUpgrade }) 'injected after stop worker'
+        Assert-Equal "$(Test-Open) $($world.major) $([bool] (Get-ClosedState))" 'True 17 False'
     }
 
     Test-Case 'a second restore neither opens half-changed data it left unchanged nor loses the backup of the whole data' {
