@@ -44,6 +44,7 @@ function Test-SwitchReached($Entry) { $Entry['recovery'] -cne 'switch-undone' -a
 # is said and leaves the more cautious one in the file.
 function Save-SlotStanding($State, [string] $Live, [string] $Standing, [string] $Left, [string] $Health) {
     $State.slots[$Live]['standing'] = $Standing
+    Set-Operation $State $(if ($Standing -ceq 'failed') { 'failed' } else { 'verified' })
     if ($Left -and $Health -eq 'degraded' -and (Get-SlotStanding $State.slots[$Left] $Left) -eq 'verified') { $State.slots[$Left]['standing'] = 'degraded' }
     try { Save-SlotState $State } catch { Write-Warning "Slot $Live could not be recorded as $Standing ($_)." }
 }
@@ -141,7 +142,9 @@ function Invoke-LiveSwitch($Report, $State, [string] $Slot, [string] $Kind) {
     $entry = $State.slots[$Slot]
     $old = $State.slots[$previous].release
     $before = Get-SlotState
+    Set-Operation $State 'validating' 'live'
     try { Switch-LiveSlot $State $Slot; return } catch { $failure = "$_" }
+    if ($State['operation']) { $before['operation'] = $State.operation; Set-Operation $before 'failed' 'switch' }
     Add-ReportStep $Report 'switch' 'failed' $failure
     $undo = $null
     try { Set-EdgeRouting $previous $Slot; Save-SlotState $before } catch { $undo = "$_" }
@@ -244,21 +247,16 @@ function Get-HostLiveSlot {
 
 # The release task demo:up applies. With a slot state it is the live slot's, whatever the settings say: they name
 # the release before it after a switch that was interrupted, or a reconcile whose worker did not follow, and up
-# would then put that other release into the live slot. Without a state, the one asked for or the settings'.
+# would then put that other release into the live slot. Behind an up that did not finish it is the release that one was
+# to apply. Without a state, the one asked for or the settings'.
 function Get-UpRelease([string] $Asked, [string] $Recorded) {
     $state = Get-SlotState
     if ($Asked -or -not $state) { return $(if ($Asked) { $Asked } else { $Recorded }) }
     $live = $state.slots[$state.active].release
-    if ($Recorded -and $Recorded -cne $live) { Write-Warning "The settings name $Recorded as deployed, but live slot $($state.active) runs $($live): task demo:up applies $live, the release of the live slot, and records it in the settings." }
+    $up = Get-UnfinishedUp $state
+    if ($up -and $up.release -cne $live) { Write-Warning "$(Format-Operation $up): task demo:up completes it."; return $up.release }
+    if (-not $up -and $Recorded -and $Recorded -cne $live) { Write-Warning "The settings name $Recorded as deployed, but live slot $($state.active) runs $($live): task demo:up applies $live, the release of the live slot, and records it in the settings." }
     $live
-}
-
-# The one-slot state up saves. A live slot whose release stays keeps its standing: up verifies nothing about it.
-function New-UpState([string] $Slot, [string] $Release, $Images) {
-    $old = (Get-SlotState)?.slots
-    $new = New-SlotState $Slot $Release $Images (Get-KeycloakImage $Images)
-    if ($old -and $old.Contains($Slot) -and $old[$Slot].release -ceq $Release) { $new.slots[$Slot].standing = Get-SlotStanding $old[$Slot] $Slot }
-    $new
 }
 
 # task demo:up applies the saved state in full, which removes every slot but the one it names, and then routes to
@@ -270,7 +268,9 @@ function New-UpState([string] $Slot, [string] $Release, $Images) {
 #                                        again by a deploy, which would take no backup and check no migration
 #   another release than the live slot's (-Image, on an instance whose settings record a deployment) replaces the
 #                                        live slot in place, unvalidated and without a backup: only with -Force.
-#                                        A release goes out with task demo:deploy
+#                                        A release goes out with task demo:deploy. The release of an up that did
+#                                        not finish is not another one: naming it again completes that up. Where its
+#                                        full apply was started, every other release is one, the recorded one too
 #   Caddy absent                         nothing serves, and up is what creates it: up continues, unless the
 #                                        routing file Caddy would read names another slot than the state. That
 #                                        needs -Force (the owner's decision)
@@ -287,15 +287,24 @@ function New-UpState([string] $Slot, [string] $Release, $Images) {
 #                                        which slot serves is unknown, and up stops before it changes anything
 function Assert-UpRouting([string] $Release) {
     $state = Get-SlotState
-    if (-not $state) { Assert-SlotStateKept; return }
+    if (-not $state) {
+        Assert-SlotStateKept
+        if ($Instance -ceq 'default' -and -not $ConfirmSlotConversion -and (Test-Provisioned)) {
+            throw 'This DEMO predates blue-green slots. Converting it recreates Garage and Caddy once (a short interruption): repeat with -ConfirmSlotConversion (owner decision).'
+        }
+        return
+    }
     if ($Action -ceq 'deploy' -and (@($state.slots.Keys).Count -gt 1 -or @(Get-DemoHistory).Count)) {
         throw "Instance '$Instance' has deployed before (a second slot or a deployment history), but its pod $prefix-app does not exist. A deploy does not create the stack again: that takes no backup, checks no migration and removes the standby. Nothing was changed. task demo:status shows the instance; task demo:up applies the recorded release in full (owner decision on the real DEMO)."
     }
     $recorded = $state.active
     $live = $state.slots[$recorded].release
-    $replacing = $Release -and $Release -cne $live -and (Get-Settings)['release']
+    $up = Get-UnfinishedUp $state
+    $partial = $up -and $up['partial']
+    $replacing = $Release -and ($Release -cne $live -or $partial) -and (-not $up -or $Release -cne $up.release) -and (Get-Settings)['release']
     if ($replacing) {
-        $what = "Live slot $recorded runs $live, and task demo:up -- -Image $Release would replace it in place with another release: without a backup, without validating it before it takes traffic, and removing the standby."
+        $runs = if ($partial) { "$(Format-Operation $up), so live slot $recorded runs $live, $($up.release) or a part of each" } else { "Live slot $recorded runs $live" }
+        $what = "$runs, and task demo:up -- -Image $Release would replace it in place with another release: without a backup, without validating it before it takes traffic, and removing the standby."
         if (-not $Force) { throw "$what Nothing was changed. task demo:deploy -- -Image $Release deploys a release (blue-green); task demo:up without -Image applies the recorded release again; task demo:up -- -Image $Release -Force replaces the live slot regardless, for a release that changes a shared container (owner decision; task demo:backup first)." }
         Write-Warning "$what Doing so, because -Force was given."
     }
@@ -354,9 +363,13 @@ function Test-FirstDeploymentUnfinished {
     [bool] ($state -and @($state.slots.Keys).Count -eq 1 -and -not $settings['images'] -and -not $settings['release'] -and -not @(Get-DemoHistory).Count)
 }
 
-# The services of an unfinished first deployment that have no container yet, by the engine's own answer.
+# Whether an up of an instance that has deployed stopped in its full apply, which can leave a container removed and not
+# created again. That is not damage either: the record says so.
+function Test-FullApplyUnfinished { $up = Get-UnfinishedUp (Get-SlotState); [bool] ($up -and $up.action -ceq 'up' -and $up['partial']) }
+
+# The services of an unfinished first deployment or full apply that have no container, by the engine's own answer.
 function Get-UnbuiltServices {
-    if (-not (Test-FirstDeploymentUnfinished)) { return }
+    if (-not (Test-FirstDeploymentUnfinished) -and -not (Test-FullApplyUnfinished)) { return }
     $names = Get-ContainerNames
     @(Get-ServiceOrder | Where-Object { (Get-ContainerState $names[$_]) -ceq 'absent' })
 }
@@ -365,13 +378,15 @@ function Get-UnbuiltServices {
 function Get-AbsentServices { @(Get-GoneStandby) + @(Get-UnbuiltServices) }
 
 # The end of task demo:start. What an unfinished first deployment left runs again, Caddy included, which is what the
-# repeated deploy needs (Assert-UpRouting); nothing else was done there, and the instance is not said to run.
+# repeated deploy or up needs (Assert-UpRouting); nothing else was done there, and the instance is not said to run.
 function Complete-Start($State, $Containers) {
-    if (Test-FirstDeploymentUnfinished) {
+    $first = Test-FirstDeploymentUnfinished
+    if ($first -or (Test-FullApplyUnfinished)) {
         $names = Get-ContainerNames
         $missing = @(Get-UnbuiltServices | ForEach-Object { $names[$_] })
         $slots = Get-SlotState
-        Write-Warning "The first deployment of instance '$Instance' did not finish, and the instance is not ready. $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Not created yet: $($missing -join ', '). " })Next: repeat the first deployment, which finishes it on what is there: task demo:deploy -- -Image $($slots.slots[$slots.active].release)"
+        $release = (Get-UnfinishedUp $slots)?.release ?? $slots.slots[$slots.active].release
+        Write-Warning "$(if ($first) { "The first deployment of instance '$Instance' did not finish" } else { Format-Operation (Get-UnfinishedUp $slots) }), and the instance is not ready. $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Not created yet: $($missing -join ', '). " })Next: repeat $(if ($first) { 'the first deployment' } else { 'it' }), which finishes it on what is there: $(Get-UpCommand $release)"
         return
     }
     Initialize-Garage $State $Containers.garage
@@ -399,11 +414,21 @@ function Sync-SlotState($State, [string] $Live) {
     $entry.role = 'live'; $entry.retainUntil = $null
     $State.slots[$recorded].role = 'standby'
     $State.slots[$recorded].retainUntil = [DateTime]::UtcNow.AddMinutes((Get-RetainMinutes)).ToString('o')
+    # An up that stopped in its full apply stays on record: following the routing does not carry that apply out.
+    $partial = Get-UnfinishedUp $State | Where-Object { $_['partial'] }
+    if (-not $partial) { $State['operation'] = New-Operation 'reconcile' $Live $entry.release $entry.images 'reconciling' 'worker' }
     Save-SlotState $State
     # The settings name the release only once the worker runs it, as after a switch that completes.
     $worker = "the worker runs $($entry.release)"
-    try { Update-SharedServices $State $entry.images $State.keycloak; Save-Release $entry.release (Get-ServiceImages $entry.images $State.keycloak) }
-    catch { $worker = "the worker did not follow ($_), which a deploy or rollback that completes corrects" }
+    try {
+        Update-SharedServices $State $entry.images $State.keycloak
+        Save-Release $entry.release (Get-ServiceImages $entry.images $State.keycloak)
+        # Done, and nothing was validated: the standings say what is known of the slots.
+        if (-not $partial) { $State.Remove('operation'); Save-SlotState $State }
+    } catch {
+        $worker = "the worker did not follow ($_), which a deploy or rollback that completes corrects"
+        if (-not $partial) { Set-Operation $State 'failed'; try { Save-SlotState $State } catch { $worker += "; that could not be recorded ($_)" } }
+    }
     $standing = Get-SlotStanding $entry $Live
     $message = "$what The saved state now follows the routing: slot $Live ($($entry.release), $standing) is live, slot $recorded is the standby until $($State.slots[$recorded].retainUntil), and $worker. Nothing else was done, since this action was chosen for another state: check task demo:status, then repeat it. task demo:rollback returns to slot $recorded."
     $extra = @{ slot = $Live; previous = $State.slots[$recorded].release; status = 'interrupted'; recovery = 'reconciled'; live = $Live; standing = $standing }
