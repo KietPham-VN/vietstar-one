@@ -34,7 +34,7 @@ function New-Plan([string] $File, [string[]] $Options) {
 # <repo>:local-<tag> (local builds named the same way).
 function Assert-Image([string] $Reference) {
     if ($Reference -notmatch '^[a-z0-9][a-z0-9./_-]*:(sha-[0-9a-f]{7,40}|local-[a-z0-9.-]+)$') {
-        throw "Invalid release '$Reference'. Use <repo>:sha-<commit> (e.g. ghcr.io/kietpham-vn/vietstar-one:sha-<commit>) or <repo>:local-<tag>."
+        throw "Invalid release '$Reference'. Use <repo>:sha-<commit> (e.g. ghcr.io/<owner>/vietstar-one:sha-<commit>, in lower case) or <repo>:local-<tag>."
     }
 }
 
