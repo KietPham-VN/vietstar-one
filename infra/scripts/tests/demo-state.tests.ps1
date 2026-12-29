@@ -393,7 +393,7 @@ try {
         $null = Invoke-Logs 6>&1
         $Service = 'server'
         $null = Invoke-Logs 6>&1
-        Assert-Equal ($script:calls -join ',') (@('postgres', 'app', 'garage', 'keycloak', 'server-blue', 'server-green', 'worker', 'web-blue', 'web-green', 'caddy', 'server-green' | ForEach-Object { "logs $prefix-$_" }) -join ',')
+        Assert-Equal ($script:calls -join ',') (@('app', 'caddy', 'postgres', 'garage', 'keycloak', 'server-blue', 'server-green', 'worker', 'web-blue', 'web-green', 'server-green' | ForEach-Object { "logs $prefix-$_" }) -join ',')
     }
 
     # --- A candidate that was recorded and never started ---

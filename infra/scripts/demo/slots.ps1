@@ -78,12 +78,18 @@ function Get-ContainerNames {
 
 # Services in start order (stop runs in reverse). The pod holds the network
 # namespace the servers and Garage join: it starts before them, stops after them.
+# The pod and Caddy also hold the instance's two fixed addresses (environments/demo,
+# local.address), and an engine keeps an address only while its container runs:
+# rootless Podman gives a container without one the address after the last it gave,
+# also when that is the fixed address of a container at rest, which then cannot start
+# ("IPAM error: requested ip address ... is already allocated"). So they start before
+# every container that takes its address from the engine, and stop after them.
 function Get-ServiceOrder {
     $state = Get-SlotState
     $slots = if ($state) { @($slotNames | Where-Object { $state.slots.Contains($_) }) } else { @() }
     $servers = if ($state) { @($slots | ForEach-Object { "server-$_" }) } else { @('server') }
     $webs = if ($state) { @($slots | ForEach-Object { "web-$_" }) } else { @('web') }
-    @('postgres', 'pod', 'garage', 'keycloak') + $servers + @('worker') + $webs + @('caddy')
+    @('pod', 'caddy', 'postgres', 'garage', 'keycloak') + $servers + @('worker') + $webs
 }
 
 # Starts (or stops: $Verb) what Terraform declared for the instance outside the service order (the verification mailbox, the tunnel

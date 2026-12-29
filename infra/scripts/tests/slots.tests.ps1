@@ -246,8 +246,8 @@ try {
         $state = Get-SlotState
         $state.slots['green'] = New-SlotEntry 'next' (Get-Image 'next') 'standby'
         Save-SlotState $state
-        Assert-Equal ((Get-ServiceOrder) -join ',') 'postgres,pod,garage,keycloak,server-blue,server-green,worker,web-blue,web-green,caddy' 'start order'
-        Assert-Equal ((Get-ApplicationServices) -join ',') 'caddy,web-green,web-blue,worker,server-green,server-blue,keycloak' 'stop order'
+        Assert-Equal ((Get-ServiceOrder) -join ',') 'pod,caddy,postgres,garage,keycloak,server-blue,server-green,worker,web-blue,web-green' 'start order'
+        Assert-Equal ((Get-ApplicationServices) -join ',') 'web-green,web-blue,worker,server-green,server-blue,keycloak,caddy' 'stop order'
         $names = Get-ContainerNames
         Assert-Equal "$($names.server) $($names.web)" "$prefix-server-blue $prefix-web-blue" 'live slot containers'
     }
