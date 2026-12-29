@@ -47,7 +47,8 @@ function Get-DockerCheck {
     if (-not (Get-Command docker -CommandType Application -ErrorAction SilentlyContinue)) {
         return New-SetupCheck 'Docker Engine' $false 'not installed' 'Run task setup (Windows installs Docker Desktop) or install Docker Engine 28+'
     }
-    Test-DockerServer "$(docker version --format '{{.Server.Version}} {{.Server.Os}}' 2>$null)"
+    # The engine task infra:up will use, which a setting may point away from the shell's current context.
+    Test-DockerServer (Get-LocalDockerVersion)
 }
 
 # Windows: starts an installed Docker Desktop that is not running, switches it

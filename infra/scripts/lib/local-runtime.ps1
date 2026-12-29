@@ -10,10 +10,22 @@ function Get-LocalSettings {
     } else { @{} }
 }
 
-function Resolve-LocalRuntime {
+function Get-LocalDockerSelection {
     $settings = Get-LocalSettings
-    Resolve-ContainerRuntime (Join-Path $localConfigDir 'terraform.tfstate') (Join-Path $localPodmanDir 'terraform.tfstate') `
-        ($settings['docker_context'] ?? $env:TF_VAR_docker_context) ($settings['docker_host'] ?? $env:TF_VAR_docker_host)
+    ($settings['docker_context'] ?? $env:TF_VAR_docker_context), ($settings['docker_host'] ?? $env:TF_VAR_docker_host)
+}
+
+function Resolve-LocalRuntime {
+    $context, $endpoint = Get-LocalDockerSelection
+    Resolve-ContainerRuntime (Join-Path $localConfigDir 'terraform.tfstate') (Join-Path $localPodmanDir 'terraform.tfstate') $context $endpoint
+}
+
+# "<version> <os>" of the engine the local stack will use, empty when it does not answer. A selection that can never
+# work (a remote context, an unknown one) is an error, not an engine to wait for.
+function Get-LocalDockerVersion {
+    $context, $endpoint = Get-LocalDockerSelection
+    $probe = Get-DockerVersion (Resolve-DockerEndpoint $context $endpoint).Endpoint '{{.Server.Version}} {{.Server.Os}}'
+    if ($probe.ExitCode -eq 0) { $probe.Output } else { '' }
 }
 
 function Get-LocalSecretDirectory([switch] $ResolveAmbiguous) {

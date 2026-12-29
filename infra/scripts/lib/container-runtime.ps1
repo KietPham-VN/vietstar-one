@@ -74,7 +74,9 @@ function Get-PodmanRuntime {
     }
 }
 
-function Get-DockerRuntime([string] $Context, [string] $Endpoint) {
+# The engine a Docker selection means: the given context or host, else DOCKER_CONTEXT, DOCKER_HOST or the CLI's current
+# context, which Docker Desktop names desktop-linux and serves on a named pipe on Windows.
+function Resolve-DockerEndpoint([string] $Context, [string] $Endpoint) {
     if (-not (Get-Command docker -CommandType Application -ErrorAction SilentlyContinue)) { throw 'Docker CLI is not installed.' }
     if ($Context -and $Endpoint) { throw 'Choose a Docker context or host.' }
     if (-not $Context -and -not $Endpoint) {
@@ -90,15 +92,32 @@ function Get-DockerRuntime([string] $Context, [string] $Endpoint) {
         if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the selected Docker context.' }
     }
     if ($Endpoint -notmatch '^(npipe|unix)://') { throw 'Select a Docker context backed by a local named pipe or Unix socket.' }
-    # Docker gives DOCKER_CONTEXT precedence over DOCKER_HOST. An explicit host
-    # cannot be used alongside it, so clear it for this probe and restore it.
+    [pscustomobject] @{ Endpoint = $Endpoint; Source = $(if ($Context) { "context $Context" } else { 'explicit host' }) }
+}
+
+# docker version of that engine: its output, its errors and its exit code. Docker gives DOCKER_CONTEXT precedence over
+# DOCKER_HOST and refuses an explicit host alongside it, so it is cleared for this probe and restored.
+function Get-DockerVersion([string] $Endpoint, [string] $Format) {
     $previous = $env:DOCKER_CONTEXT
     try {
         $env:DOCKER_CONTEXT = $null
-        $server = & docker --host $Endpoint version --format '{{json .Server}}' 2>$null
-        if ($LASTEXITCODE -ne 0 -or -not $server) { throw 'Docker is unreachable. Start Docker Desktop or the Docker service.' }
+        $all = @(& docker --host $Endpoint version --format $Format 2>&1)
+        $exitCode = $LASTEXITCODE
     } finally { $env:DOCKER_CONTEXT = $previous }
-    $server = ($server | Out-String) | ConvertFrom-Json -AsHashtable
+    $errors, $output = $all.Where({ $_ -is [Management.Automation.ErrorRecord] }, 'Split')
+    [pscustomobject] @{ ExitCode = $exitCode; Output = ($output | Out-String).Trim(); Errors = @($errors | ForEach-Object { "$_" }) }
+}
+
+function Get-DockerRuntime([string] $Context, [string] $Endpoint) {
+    $selected = Resolve-DockerEndpoint $Context $Endpoint
+    $Endpoint = $selected.Endpoint
+    $probe = Get-DockerVersion $Endpoint '{{json .Server}}'
+    if ($probe.ExitCode -ne 0 -or -not $probe.Output) {
+        # Docker's own reason: a stopped engine and one that denies this user need different fixes.
+        $reason = $probe.Errors | Where-Object { $_ -match '\S' } | Select-Object -Last 1
+        throw "Docker is unreachable at $Endpoint ($($selected.Source)). Start Docker Desktop or the Docker service.$(if ($reason) { " Docker reports: $($reason.Trim())" })"
+    }
+    $server = $probe.Output | ConvertFrom-Json -AsHashtable
     if (@($server['Components'] | Where-Object { $_['Name'] -match 'podman' }).Count -or ($server['Platform'] | ConvertTo-Json -Compress) -match 'podman') {
         throw 'The Docker endpoint belongs to Podman. Select VIETSTAR_CONTAINER_RUNTIME=podman.'
     }
@@ -107,7 +126,7 @@ function Get-DockerRuntime([string] $Context, [string] $Endpoint) {
     }
     [pscustomobject] @{
         Name = 'docker'; Executable = 'docker'; Arguments = @('--host', $Endpoint); Endpoint = $Endpoint
-        Detail = "$($server['Version']), Linux containers, API $($server['ApiVersion'])"
+        Detail = "$($server['Version']), Linux containers, API $($server['ApiVersion']), $($selected.Source) ($Endpoint)"
     }
 }
 
