@@ -1,10 +1,33 @@
 // What the checks against running containers share (alert-delivery.ts, monitoring-live.ts, monitoring-measure.ts).
+import pins from '../../infra/config/images.json'
 
-// The candidate stack the monitoring checks watch, as candidate.ps1 names it, and its monitoring stack.
+/**
+ * The engine of these checks: the one VIETSTAR_CONTAINER_RUNTIME names, else Docker where its CLI is (CI has both),
+ * else rootless Podman, run as the operator scripts run it.
+ */
+export function selectEngine(choice: string | undefined, hasDocker: boolean): readonly string[] {
+  const wanted = (choice || 'auto').toLowerCase()
+  if (!['auto', 'docker', 'podman'].includes(wanted)) throw new Error('Set VIETSTAR_CONTAINER_RUNTIME to auto, docker or podman.')
+  return wanted === 'podman' || (wanted === 'auto' && !hasDocker) ? ['podman', '--remote=false'] : ['docker']
+}
+const ENGINE = selectEngine(process.env.VIETSTAR_CONTAINER_RUNTIME, Boolean(Bun.which('docker')))
+
+/** An image as the engine must be given it: Podman resolves a name without a registry by the host's own policy. */
+export function qualified(image: string, engine: readonly string[]): string {
+  const [first, ...rest] = image.split('/')
+  if (engine[0] !== 'podman' || (rest.length && /[.:]|^localhost$/.test(first))) return image
+  return rest.length ? `docker.io/${image}` : `docker.io/library/${image}`
+}
+export const images = Object.fromEntries(Object.entries(pins).map(([name, image]) => [name, qualified(image, ENGINE)])) as typeof pins
+
+// The stack the monitoring checks watch: a candidate as candidate.ps1 names it, or the disposable DEMO instance
+// MONITORING_WATCHED names (never the DEMO itself: the checks stop its containers).
 const instance = process.env.VIETSTAR_CANDIDATE_INSTANCE ?? 'default'
 const named = instance !== '' && instance !== 'default'
-export const WATCHED = named ? `vietstar-candidate-${instance}` : 'vietstar-candidate'
-export const PREFIX = `vietstar-one-monitoring-${WATCHED.replace('vietstar-', '')}`
+export const WATCHED = process.env.MONITORING_WATCHED || (named ? `vietstar-candidate-${instance}` : 'vietstar-candidate')
+if (WATCHED === 'vietstar-one-demo') throw new Error('MONITORING_WATCHED names the DEMO; these checks stop containers of the stack they watch.')
+export const monitoringPrefix = (watched: string) => `vietstar-one-monitoring-${watched.replace(/^vietstar-(?:one-)?/, '')}`
+export const PREFIX = monitoringPrefix(WATCHED)
 export const PUBLIC_URL = process.env.E2E_BASE_URL ?? (named ? `https://${instance}.candidate.vietstar.test:18444` : 'https://candidate.vietstar.test:18443')
 
 /** Runs a command and returns its standard output; a failure throws with everything it printed. */
@@ -26,10 +49,10 @@ export async function command(args: string[], options: { cwd?: string; input?: s
   return (options.errors ? out + error : out).replaceAll('\r\n', '\n')
 }
 
-export const docker = (args: string[], input?: string) => command(['docker', ...args], { input })
+export const docker = (args: string[], input?: string) => command([...ENGINE, ...args], { input })
 
 /** Everything a container printed, on both streams. */
-export const printed = (container: string) => command(['docker', 'logs', container], { errors: true })
+export const printed = (container: string) => command([...ENGINE, 'logs', container], { errors: true })
 
 export const pwsh = (script: string, cwd?: string) =>
   command(['pwsh', '-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; ${script}`], { cwd })

@@ -37,14 +37,6 @@ function Resolve-ContainerImage([string] $Image) {
     $Image
 }
 
-# The first line of a task that runs on Docker only (vietstar-docs:container-runtime, "Tasks and container
-# runtimes"): stops when the Docker CLI is missing or Podman is selected, before the task reads or starts anything.
-function Assert-DockerOnly([string] $What, [string] $Why) {
-    $reason = if ($env:VIETSTAR_CONTAINER_RUNTIME -eq 'podman') { 'VIETSTAR_CONTAINER_RUNTIME selects Podman' }
-    elseif (-not (Get-Command docker -CommandType Application -ErrorAction SilentlyContinue)) { 'the docker CLI is not on PATH' }
-    if ($reason) { throw "$What needs Docker, and $reason. $Why See vietstar-docs:container-runtime#tasks-and-container-runtimes." }
-}
-
 function Format-Duration([TimeSpan] $Elapsed) { '{0:N1} s' -f $Elapsed.TotalSeconds }
 
 # Polls $Ready once a second until it returns true; throws after $Seconds.

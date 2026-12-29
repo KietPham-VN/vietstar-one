@@ -235,8 +235,9 @@ prometheus.scrape "probes" {
 
 // --- Containers and the host ---------------------------------------------------------------
 
-// cAdvisor cannot read Docker's containerd image store (Docker Desktop's default), so its Docker support is left
-// without a socket on purpose: it then measures every control group, and the names come from Docker's own list below.
+// cAdvisor cannot read Docker's containerd image store (Docker Desktop's default) nor rootless Podman, so its Docker
+// support is left without a socket on purpose: it then measures every control group, and the names come from the
+// engine's own list below.
 prometheus.exporter.cadvisor "containers" {
 	docker_host     = "unix:///nonexistent.sock"
 	docker_only     = false
@@ -258,10 +259,18 @@ prometheus.relabel "cgroups" {
 		action        = "keep"
 	}
 
-	// /docker/<id> with cgroupfs, /system.slice/docker-<id>.scope with systemd.
+	// The engine measures no memory: cAdvisor's 0 would read as a container that uses none.
+	rule {
+		source_labels = ["__name__"]
+		regex         = sys.env("UNMEASURED")
+		action        = "drop"
+	}
+
+	// /docker/<id> with cgroupfs, /system.slice/docker-<id>.scope with systemd, and .../user.slice/libpod-<id>.scope with
+	// rootless Podman, whose libpod-conmon-<id>.scope (the container's monitor) is not the container.
 	rule {
 		source_labels = ["id"]
-		regex         = ".*/(?:docker-)?([0-9a-f]{64})(?:\\.scope)?"
+		regex         = ".*/(?:docker-|libpod-)?([0-9a-f]{64})(?:\\.scope)?"
 		target_label  = "container_id"
 	}
 
@@ -337,9 +346,9 @@ prometheus.relabel "containers" {
 	}
 }
 
-// The host is Docker's virtual machine: its processors, memory and data disk. /host/metrics is a directory on the
-// operator's disk, so its file system is the one that holds the state and the backups; demo.ps1 writes the backup
-// results there.
+// The host is Docker Desktop's virtual machine, or the Linux machine itself: its processors, memory and data disk.
+// /host/metrics is a directory on the operator's disk, so its file system is the one that holds the state and the
+// backups; demo.ps1 writes the backup results there.
 prometheus.exporter.unix "host" {
 	set_collectors = ["cpu", "loadavg", "meminfo", "filesystem", "textfile"]
 

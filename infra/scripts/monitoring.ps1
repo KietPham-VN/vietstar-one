@@ -41,9 +41,9 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/lib/alertmanager.ps1"
 . "$PSScriptRoot/lib/mounted-generations.ps1"
 . "$PSScriptRoot/lib/tailscale.ps1"
-
-# Docker only: Alloy and the socket proxy read the watched stack through the Docker socket. Rootless Podman is issue #140.
-Assert-DockerOnly "task monitoring:$Action" 'The monitoring stack does not run on rootless Podman yet (issue #140).'
+. "$PSScriptRoot/lib/container-runtime.ps1"
+. "$PSScriptRoot/lib/candidate-runtime.ps1"
+. "$PSScriptRoot/lib/monitoring-runtime.ps1"
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $environmentDir = Join-Path $root 'infra/terraform/environments/monitoring'
@@ -147,16 +147,22 @@ function Test-MountedConfiguration($Directories, [string] $PublicUrl) {
         alertmanager = @('--entrypoint', 'amtool', '-v', "$($Directories.alertmanager_secrets):/run/secrets:ro"), @('check-config', '/etc/monitoring/alertmanager.json')
         loki = @(), @('-config.file=/etc/monitoring/loki.yml', '-verify-config')
         tempo = @(), @('-config.file=/etc/monitoring/tempo.yml', '-config.verify=true')
-        alloy = (@('-e', "WATCHED=$Watch", '-e', "MONITORING=$prefix") + $public), @('validate', '--stability.level=public-preview', '/etc/monitoring')
+        alloy = (@('-e', "WATCHED=$Watch", '-e', "MONITORING=$prefix", '-e', 'UNMEASURED=none') + $public), @('validate', '--stability.level=public-preview', '/etc/monitoring')
     }
     foreach ($service in $checks.Keys) {
         $options, $command = $checks[$service]
-        $output = & docker @dockerArgs run --rm --network none -v "$($Directories[$service]):/etc/monitoring:ro" @options $pinnedImages[$service] @command 2>&1
+        $output = & $containerExecutable @dockerArgs run --rm --network none -v "$($Directories[$service]):/etc/monitoring:ro" @options (Resolve-ContainerImage $pinnedImages[$service]) @command 2>&1
         if ($LASTEXITCODE -ne 0) { throw "$service refuses its new configuration, so nothing was changed:`n$($output -join "`n")" }
     }
 }
 
 function Get-GrafanaPort($Settings) { $Settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 }) }
+
+# Before anything is written: the runtime is that of the watched stack, and this engine has its network.
+function Assert-Watched {
+    & $containerExecutable @dockerArgs network inspect "$Watch-network" 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "$($runtime.Name) has no network $Watch-network: $Watch was not created there. Nothing was changed." }
+}
 
 function Invoke-Terraform([switch] $Apply) {
     Initialize-State
@@ -172,10 +178,9 @@ function Invoke-Terraform([switch] $Apply) {
     $sources = [ordered] @{ metrics = ConvertTo-DockerSourcePath $metrics }
     foreach ($role in $directories.Keys) { $sources[$role] = ConvertTo-DockerSourcePath $directories[$role] }
     $variables = @{
-        directories = $sources; name_prefix = $prefix; watched = $Watch; public_url = $publicUrl; docker_host = $dockerArgs[1]
+        directories = $sources; name_prefix = $prefix; watched = $Watch; public_url = $publicUrl
         grafana_port = Get-GrafanaPort $settings
-    }
-    if ($IsLinux) { $variables['docker_socket_group'] = [int] (& stat -c '%g' /var/run/docker.sock) }
+    } + (Get-MonitoringRuntimeVariables $runtime)
     $variablesFile = Join-Path $stateDir $(if ($Apply) { 'variables.tfvars.json' } else { 'plan.tfvars.json' })
     Write-PrivateJson $variablesFile $variables
 
@@ -187,14 +192,15 @@ function Invoke-Terraform([switch] $Apply) {
     if (-not $Apply) { return }
     Write-MetricFile (Join-Path $metrics 'monitoring.prom') @(
         '# TYPE vietstar_backup_expected gauge', "vietstar_backup_expected $([int] $watchesDemo)"
-        '# TYPE vietstar_public_probe_expected gauge', "vietstar_public_probe_expected $([int] [bool] $publicUrl)")
+        '# TYPE vietstar_public_probe_expected gauge', "vietstar_public_probe_expected $([int] [bool] $publicUrl)"
+        '# TYPE vietstar_container_memory_measured gauge', "vietstar_container_memory_measured $([int] $variables.memory_measured)")
     Remove-OldGeneration $mountedDir @($directories.Values)
     Remove-OldGeneration $mountedSecretsDir @($directories.Values)
 }
 
 function Get-Query([string] $Expression) {
     $url = "http://127.0.0.1:9090/api/v1/query?query=$([uri]::EscapeDataString($Expression))"
-    $answer = & docker @dockerArgs exec "$prefix-prometheus" wget -q -O - $url 2>$null
+    $answer = & $containerExecutable @dockerArgs exec "$prefix-prometheus" wget -q -O - $url 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
     @(($answer | ConvertFrom-Json -AsHashtable).data.result)
 }
@@ -247,7 +253,7 @@ function Update-GrafanaPassword {
     Initialize-State
     $secrets = Read-Json $secretsFile
     if (-not $fromDoppler) { $secrets['grafanaPassword'] = New-HexSecret 16 }
-    $secrets['grafanaPassword'] | & docker @dockerArgs exec -i "$prefix-grafana" grafana cli admin reset-admin-password --password-from-stdin 2>&1 | Out-Null
+    $secrets['grafanaPassword'] | & $containerExecutable @dockerArgs exec -i "$prefix-grafana" grafana cli admin reset-admin-password --password-from-stdin 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Grafana did not accept a new password; the old one still applies. Is the stack running?' }
     Write-PrivateJson $secretsFile $secrets
 }
@@ -285,10 +291,12 @@ function Invoke-Remove {
     Write-Host "Removed $prefix; its settings and credentials stay in $stateDir."
 }
 
-$context = Invoke-Checked docker @('context', 'show')
-$endpoint = $env:DOCKER_HOST ? $env:DOCKER_HOST : (Invoke-Checked docker @('context', 'inspect', $context, '--format', '{{.Endpoints.docker.Host}}'))
-if ($endpoint -notmatch '^(npipe|unix)://') { throw 'Select a Docker context backed by a local named pipe or Unix socket.' }
-$dockerArgs = @('--host', $endpoint)
+# configure and tailscale ask no engine.
+if ($Action -notin 'configure', 'tailscale') {
+    $runtime = Resolve-MonitoringRuntime $Watch $stateDir -Changes:($Action -in 'plan', 'up')
+    Use-ContainerRuntime $runtime
+}
+if ($Action -in 'plan', 'up') { Assert-Watched }
 
 switch ($Action) {
     'plan' { Invoke-InState { Invoke-Terraform } }

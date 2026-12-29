@@ -1,0 +1,134 @@
+#Requires -Version 7.4
+# Tests of the engine a monitoring stack runs on (infra/scripts/lib/monitoring-runtime.ps1): that of the stack it
+# watches, a mismatch refused before anything changes. No engine: the records are files in a temporary directory.
+# Run with: task test:scripts
+[CmdletBinding()] param()
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/test-harness.ps1"
+. "$PSScriptRoot/../lib/common.ps1"
+. "$PSScriptRoot/../lib/container-runtime.ps1"
+. "$PSScriptRoot/../lib/candidate-runtime.ps1"
+. "$PSScriptRoot/../lib/monitoring-runtime.ps1"
+
+$work = Join-Path ([IO.Path]::GetTempPath()) "vietstar-monitoring-runtime-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+$own = Join-Path $work 'monitoring/stack'
+$names = 'VIETSTAR_DEMO_STATE_DIR', 'VIETSTAR_CANDIDATE_STATE_DIR', 'VIETSTAR_CONTAINER_RUNTIME'
+$saved = @{}
+foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+
+function Set-File([string] $Path, [string] $Text = '{}') {
+    $file = Join-Path $work $Path
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force
+    Set-Content -LiteralPath $file -Value $Text
+}
+function Reset-Work { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue; $env:VIETSTAR_CONTAINER_RUNTIME = $null }
+
+try {
+    $env:VIETSTAR_DEMO_STATE_DIR = Join-Path $work 'demo'
+    $env:VIETSTAR_CANDIDATE_STATE_DIR = Join-Path $work 'candidate'
+    Reset-Work
+
+    Test-Case 'the engine is the one the watched DEMO instance recorded' {
+        Set-File 'demo/default/runtime.json' '{ "runtime": "podman" }'
+        Set-File 'demo/check/runtime.json' '{ "runtime": "docker" }'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes) 'podman'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo-check' $own -Changes) 'docker'
+    }
+
+    Test-Case 'an instance from before the record is a Docker one, and one without any state is not guessed' {
+        Reset-Work
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes) ''
+        Set-File 'demo/default/settings.tfvars.json'
+        Set-File 'demo/instances/check/terraform.tfstate'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes) 'docker'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo-check' $own -Changes) 'docker'
+    }
+
+    Test-Case 'a damaged record stops instead of falling back to an engine' {
+        Reset-Work
+        Set-File 'demo/default/runtime.json' '{ "runtime": "other" }'
+        Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } "*names runtime 'other'*"
+    }
+
+    Test-Case 'a candidate runs where its state is; with state on both, the named one' {
+        Reset-Work
+        Set-File 'candidate-podman/terraform.tfstate'
+        Set-File 'candidate-bench/terraform.tfstate'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-candidate' $own -Changes) 'podman'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-candidate-bench' $own -Changes) 'docker'
+        Set-File 'candidate-bench-podman/terraform.tfstate'
+        Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-candidate-bench' $own -Changes } '*Docker and Podman state*'
+        $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-candidate-bench' $own -Changes) 'podman'
+    }
+
+    Test-Case 'another engine named for a recorded instance is refused, for every action' {
+        Reset-Work
+        Set-File 'demo/default/runtime.json' '{ "runtime": "podman" }'
+        $env:VIETSTAR_CONTAINER_RUNTIME = 'docker'
+        foreach ($changes in $true, $false) {
+            Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes:$changes } 'vietstar-one-demo runs on podman, and VIETSTAR_CONTAINER_RUNTIME=docker*Nothing was changed.'
+        }
+        $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes) 'podman'
+    }
+
+    Test-Case 'a monitoring stack on another engine than the watched one is not changed, but still operated and removed' {
+        Reset-Work
+        Set-File 'demo/default/runtime.json' '{ "runtime": "podman" }'
+        # From before the inputs named the engine.
+        Set-File 'monitoring/stack/variables.tfvars.json' '{ "watched": "vietstar-one-demo" }'
+        Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } '*runs on podman, but its monitoring stack was created on docker*monitoring:remove*Nothing was changed.'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own) 'docker'
+    }
+
+    Test-Case 'a stack is operated on its own engine once the watched instance is gone' {
+        Reset-Work
+        Set-File 'monitoring/stack/variables.tfvars.json' '{ "container_runtime": "podman" }'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo-check' $own) 'podman'
+        Reset-Work
+        Set-File 'monitoring/stack/terraform.tfstate'
+        Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo-check' $own) 'docker'
+    }
+
+    Test-Case 'the recorded engine is used or its absence said; the other one is never tried' {
+        Reset-Work
+        Set-File 'demo/default/runtime.json' '{ "runtime": "podman" }'
+        function Get-PodmanRuntime { throw 'The rootless Podman socket is missing.' }
+        function Get-DockerRuntime { throw 'Docker was asked.' }
+        Assert-Fails { Resolve-MonitoringRuntime 'vietstar-one-demo' $own -Changes } '*needs podman: The rootless Podman socket is missing.*vietstar-docs:container-runtime#tasks-and-container-runtimes.'
+        Set-File 'demo/default/runtime.json' '{ "runtime": "docker" }'
+        Assert-Fails { Resolve-MonitoringRuntime 'vietstar-one-demo' $own -Changes } '*needs docker: Docker was asked.*'
+    }
+
+    Test-Case 'Podman gets its socket directory and capabilities, and memory counts as measured only with its controller' {
+        $podman = @{ Name = 'podman'; Endpoint = 'unix:///run/user/1000/podman/podman.sock' }
+        $script:controllers = '["cpu","memory","pids"]'
+        # Stands in for the engine: Invoke-Docker, and the image check that calls the executable itself.
+        function Test-Engine { $global:LASTEXITCODE = 0 }
+        $containerExecutable, $dockerArgs = 'Test-Engine', @()
+        function Invoke-Docker { if ($args[0] -eq 'info') { $script:controllers } else { throw "unexpected: $args" } }
+        function Get-DefaultPodmanCapabilities { 'CHOWN', 'KILL' }
+        $variables = Get-MonitoringRuntimeVariables $podman
+        Assert-Equal $variables.podman_socket_directory '/run/user/1000/podman'
+        Assert-Equal ($variables.capabilities_to_drop -join ',') 'CHOWN,KILL'
+        Assert-Equal $variables.memory_measured $true
+        if ($variables.ContainsKey('docker_socket_group')) { throw 'Podman has no socket group.' }
+        $script:controllers = '["pids"]'
+        Assert-Equal (Test-MemoryMeasured $podman) $false
+    }
+
+    Test-Case 'Docker keeps its inputs: no Podman socket, the default capabilities' {
+        function Invoke-Docker { 'true' }
+        function stat { 988 }
+        $variables = Get-MonitoringRuntimeVariables @{ Name = 'docker'; Endpoint = 'unix:///var/run/docker.sock' }
+        Assert-Equal (($variables.Keys | Sort-Object) -join ',') $(if ($IsLinux) { 'container_runtime,docker_host,docker_socket_group,memory_measured' } else { 'container_runtime,docker_host,memory_measured' })
+        Assert-Equal $variables.memory_measured $true
+    }
+} finally {
+    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Complete-TestRun

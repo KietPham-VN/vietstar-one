@@ -5,22 +5,27 @@
 # they arrive, at stand-ins without internet, and what the collector removes
 # from a log line. Needs no credential.
 set -euo pipefail
-# Docker only, like the stack it checks (issue #140): say so instead of failing at the first container.
+# The engine as scripts/ci/live.ts selects it: the named one, else Docker where its CLI is, else rootless Podman.
 # A case pattern, not a lower-casing expansion: /bin/bash on macOS is 3.2.
-case "${VIETSTAR_CONTAINER_RUNTIME:-}" in [pP][oO][dD][mM][aA][nN]) podman_selected=1 ;; *) podman_selected=0 ;; esac
-if [[ "$podman_selected" == 1 ]] || ! command -v docker > /dev/null 2>&1; then
-  echo 'task test:monitoring needs Docker: it is not on PATH, or VIETSTAR_CONTAINER_RUNTIME selects Podman. The monitoring checks do not run on rootless Podman yet (issue #140). See vietstar-docs:container-runtime#tasks-and-container-runtimes.' >&2
+case "${VIETSTAR_CONTAINER_RUNTIME:-auto}" in
+  [pP][oO][dD][mM][aA][nN]) engine=podman ;;
+  [dD][oO][cC][kK][eE][rR]) engine=docker ;;
+  *) if command -v docker > /dev/null 2>&1; then engine=docker; else engine=podman; fi ;;
+esac
+if ! command -v "$engine" > /dev/null 2>&1; then
+  echo "task test:monitoring needs a container runtime, and $engine is not on PATH: Docker, or rootless Podman on Linux. See vietstar-docs:container-runtime#tasks-and-container-runtimes." >&2
   exit 1
 fi
+export VIETSTAR_CONTAINER_RUNTIME="$engine"
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 # Git Bash would rewrite the containers' paths.
 config="$(pwd -W 2>/dev/null || pwd)/infra/config/monitoring"
-image() { bun -e "console.log(require('./infra/config/images.json')['$1'])"; }
-run() { docker run --rm --network none -v "$config:/config:ro" "$@"; }
+image() { bun -e "import('./scripts/ci/live.ts').then(({ images }) => console.log(images['$1']))"; }
+run() { "$engine" run --rm --network none -v "$config:/config:ro" "$@"; }
 
 run -v "$config/prometheus:/etc/monitoring:ro" --entrypoint promtool "$(image prometheus)" check config /etc/monitoring/prometheus.yml
 run --entrypoint promtool -w /config/prometheus "$(image prometheus)" test rules alerts.test.yml
-run -e WATCHED=vietstar-check -e MONITORING=vietstar-check-monitoring -e PUBLIC_URL=https://check.example.test \
+run -e WATCHED=vietstar-check -e MONITORING=vietstar-check-monitoring -e UNMEASURED=none -e PUBLIC_URL=https://check.example.test \
   -e PUBLIC_TLS_INSECURE=false "$(image alloy)" validate --stability.level=public-preview /config/alloy
 run "$(image loki)" -config.file=/config/loki/loki.yml -verify-config
 run "$(image tempo)" -config.file=/config/tempo/tempo.yml -config.verify=true
@@ -31,7 +36,7 @@ pwsh -NoProfile -Command "[Console]::OutputEncoding = [Text.UTF8Encoding]::new(\
   \$smtp = [UriBuilder]::new('smtp', 'mail.example.test', 587); \$smtp.UserName = 'alerts'; \$smtp.Password = 'x'
   New-AlertmanagerConfig @{ telegramChatId = '-1'; emailTo = 'owner@example.test'
     telegramToken = '1:synthetic'; smtpUrl = \$smtp.Uri.AbsoluteUri; heartbeatUrl = 'https://heartbeat.example.test/x' } CHECK" |
-  docker run --rm -i --network none -v "$config/alertmanager:/etc/monitoring:ro" --entrypoint /bin/sh "$(image alertmanager)" -c 'cat >/tmp/alertmanager.json && amtool check-config /tmp/alertmanager.json'
+  "$engine" run --rm -i --network none -v "$config/alertmanager:/etc/monitoring:ro" --entrypoint /bin/sh "$(image alertmanager)" -c 'cat >/tmp/alertmanager.json && amtool check-config /tmp/alertmanager.json'
 bun scripts/ci/alert-messages.ts
 bun scripts/ci/alert-delivery.ts
 bun scripts/ci/log-redaction.ts

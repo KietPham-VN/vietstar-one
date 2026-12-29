@@ -4,8 +4,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import images from '../../infra/config/images.json'
-import { check, docker, finish, printed, pwsh, until } from './live'
+import { check, docker, finish, images, printed, pwsh, until } from './live'
 
 const NAME = `vietstar-alert-delivery-${process.pid}`
 const ROOT = resolve(import.meta.dir, '../..')

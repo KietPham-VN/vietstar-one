@@ -210,7 +210,7 @@ tasks:
       - for tests in infra/terraform/environments/*/tests; do root=$(dirname "$tests"); terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly >/dev/null && terraform -chdir="$root" test || exit 1; done
 
   test:monitoring:
-    desc: "Alert rule unit tests, and a check of every monitoring configuration with the pinned images' own tools (Docker only: vietstar-docs:container-runtime, issue #140)"
+    desc: "Alert rule unit tests, and a check of every monitoring configuration with the pinned images' own tools, on Docker or rootless Podman"
     cmds:
       - bash scripts/ci/monitoring.sh
 
@@ -268,6 +268,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/backup-lib.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/setup.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/container-runtime.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/monitoring-runtime.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/visual-tests.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-runtime.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-first-deploy.tests.ps1

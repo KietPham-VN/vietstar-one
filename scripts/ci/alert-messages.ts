@@ -1,7 +1,7 @@
 // Renders the alert messages with the pinned Alertmanager's own template engine (task test:monitoring).
 //   bun scripts/ci/alert-messages.ts
 
-import images from '../../infra/config/images.json'
+import { docker, images } from './live'
 
 const START = '2026-12-24T11:30:00Z' // 18:30 in Vietnam
 const END = '2026-12-24T11:45:00Z'
@@ -62,14 +62,8 @@ async function render(alerts: (typeof cases)[number]['alerts']): Promise<string>
   const common = Object.fromEntries(Object.entries(alerts[0]?.labels ?? {}).filter(([key, value]) => alerts.every((a) => a.labels[key] === value)))
   const data = { status: 'firing', receiver: 'owner', groupLabels: { alertname: 'EndpointDown' }, commonLabels: common, commonAnnotations: {}, alerts }
   const script = 'read -r data; printf %s "$data" >/tmp/data.json; cat >/tmp/messages.tmpl; exec amtool template render --template.glob=/tmp/messages.tmpl --template.data=/tmp/data.json --template.text="$1"'
-  const child = Bun.spawn(['docker', 'run', '--rm', '-i', '--network', 'none', '--entrypoint', '/bin/sh', images.alertmanager, '-c', script, 'sh', text], {
-    stdin: new Blob([`${JSON.stringify(data)}\n${template}`]),
-    stdout: 'pipe',
-    stderr: 'inherit',
-  })
-  const output = await new Response(child.stdout).text()
-  if ((await child.exited) !== 0) throw new Error('amtool could not render the message.')
-  return output.replaceAll('\r\n', '\n').trimEnd()
+  const output = await docker(['run', '--rm', '-i', '--network', 'none', '--entrypoint', '/bin/sh', images.alertmanager, '-c', script, 'sh', text], `${JSON.stringify(data)}\n${template}`)
+  return output.trimEnd()
 }
 
 let failed = 0
