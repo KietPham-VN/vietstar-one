@@ -40,7 +40,7 @@ const DESTINATIONS: readonly Destination[] = [
   {
     link: 'Khách để lại số',
     title: 'Khách để lại số',
-    usable: 'main a[href^="tel:"]',
+    usable: 'main a[href^="https://zalo.me/"]',
     controls: ['main h1', 'main #leads-zalo', 'main #leads-contacted'],
     hold: async (page) => [await holdRpc(page, LeadService.method.listLeads, LEADS)],
   },
