@@ -1,10 +1,13 @@
-// Docker readings of one named candidate instance for the performance scripts: CPU and memory of its containers,
-// their cgroup CPU counters, their limits, and one-line queries inside its PostgreSQL container.
+// Readings of one named candidate instance for the performance scripts, from the engine that holds it (Docker or
+// rootless Podman, runtime.ts): CPU and memory of its containers, their cgroup CPU counters, their limits, and
+// one-line queries inside its PostgreSQL container. A reading the engine does not give is null, never zero.
 import { execFile, execFileSync } from 'node:child_process'
-import { cpuCounters, mebibytes, type CpuCounters } from './stats.ts'
+import { engineOf } from './runtime.ts'
+import { cpuCounters, usageLine, usageSummary, type CpuCounters, type Usage } from './stats.ts'
 
-export interface Usage { cpuPercent: number; memoryMiB: number }
-export interface Limit { cpus: number; memoryMiB: number }
+export type { Usage }
+/** Zero is the engine's "no limit"; null is a limit it did not report. */
+export interface Limit { cpus: number | null; memoryMiB: number | null }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -12,64 +15,59 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export function instance(prefix: string) {
   if (!/^vietstar-candidate-[a-z0-9]+$/.test(prefix)) throw new Error('PERF_PREFIX must name a named candidate instance, never the shared stack, DEV or DEMO')
 
+  const engine = engineOf(prefix)
+
   // S4036 (a command found through PATH) is a false positive at the two calls below: this is an operator's tool on a
-  // developer machine, and the Docker CLI it must drive is the operator's own, which has no fixed path across
+  // developer machine, and the engine's CLI it must drive is the operator's own, which has no fixed path across
   // Windows, macOS and Linux. Nothing here runs in the application or in CI.
   function docker(args: string[]): string {
     try {
-      return execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) // NOSONAR
+      return execFileSync(engine.executable, [...engine.args, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) // NOSONAR
     } catch {
       return ''
     }
   }
 
-  /** Docker without blocking the event loop: the load loops keep their timing while a sample is taken. */
+  /** The engine without blocking the event loop: the load loops keep their timing while a sample is taken. */
   function dockerLater(args: string[]): Promise<string> {
-    return new Promise((resolve) => execFile('docker', args, { encoding: 'utf8' }, (error, stdout) => resolve(error ? '' : stdout))) // NOSONAR
+    return new Promise((resolve) => execFile(engine.executable, [...engine.args, ...args], { encoding: 'utf8' }, (error, stdout) => resolve(error ? '' : stdout))) // NOSONAR
   }
 
   async function stats(): Promise<Record<string, Usage>> {
     const usage: Record<string, Usage> = {}
+    // Both engines know these three fields; each writes sizes its own way (stats.ts).
     for (const line of (await dockerLater(['stats', '--no-stream', '--format', '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'])).split('\n')) {
-      const [name, cpu, memory] = line.split('\t')
-      if (name?.startsWith(`${prefix}-`) && cpu && memory) usage[name.slice(prefix.length + 1)] = { cpuPercent: Number.parseFloat(cpu), memoryMiB: mebibytes(memory) }
+      const row = usageLine(line, prefix)
+      if (row) usage[row[0]] = row[1]
     }
     return usage
   }
 
-  /** Samples docker stats until `stop` is called; returns each container's peak and mean. */
+  /** Samples the engine's stats until `stop` is called; returns each container's peak and mean. */
   function watch(): () => Promise<{ peak: Record<string, Usage>; mean: Record<string, Usage> }> {
     let running = true
-    const peak: Record<string, Usage> = {}
-    const sum: Record<string, Usage & { samples: number }> = {}
+    const samples: Record<string, Usage[]> = {}
     const loop = (async () => {
       while (running) {
-        for (const [name, usage] of Object.entries(await stats())) {
-          const seen = peak[name] ?? { cpuPercent: 0, memoryMiB: 0 }
-          peak[name] = { cpuPercent: Math.max(seen.cpuPercent, usage.cpuPercent), memoryMiB: Math.max(seen.memoryMiB, usage.memoryMiB) }
-          const total = sum[name] ?? { cpuPercent: 0, memoryMiB: 0, samples: 0 }
-          sum[name] = { cpuPercent: total.cpuPercent + usage.cpuPercent, memoryMiB: total.memoryMiB + usage.memoryMiB, samples: total.samples + 1 }
-        }
+        for (const [name, usage] of Object.entries(await stats())) (samples[name] ??= []).push(usage)
         await sleep(200)
       }
     })()
     return async () => {
       running = false
       await loop
-      const mean = Object.fromEntries(
-        Object.entries(sum).map(([name, total]) => [name, { cpuPercent: round(total.cpuPercent / total.samples), memoryMiB: round(total.memoryMiB / total.samples) }]),
-      )
-      return { peak, mean }
+      const summaries = Object.entries(samples).map(([name, taken]) => [name, usageSummary(taken)] as const)
+      return { peak: Object.fromEntries(summaries.map(([name, summary]) => [name, summary.peak])), mean: Object.fromEntries(summaries.map(([name, summary]) => [name, summary.mean])) }
     }
   }
 
   /** The cgroup CPU counters (CPU time, periods, throttled periods) of the named containers. */
-  function cgroups(names: readonly string[]): Record<string, CpuCounters> {
+  function cgroups(names: readonly string[]): Record<string, CpuCounters | undefined> {
     return Object.fromEntries(names.map((name) => [name, cpuCounters(docker(['exec', `${prefix}-${name}`, 'cat', '/sys/fs/cgroup/cpu.stat']))]))
   }
 
   /** The same without blocking the event loop, for readings taken while load is running. */
-  async function cgroupsLater(names: readonly string[]): Promise<Record<string, CpuCounters>> {
+  async function cgroupsLater(names: readonly string[]): Promise<Record<string, CpuCounters | undefined>> {
     const read = await Promise.all(names.map((name) => dockerLater(['exec', `${prefix}-${name}`, 'cat', '/sys/fs/cgroup/cpu.stat'])))
     return Object.fromEntries(names.map((name, at) => [name, cpuCounters(read[at] ?? '')]))
   }
@@ -79,7 +77,7 @@ export function instance(prefix: string) {
     const names = docker(['ps', '--filter', `label=io.vietstar-one.instance=${prefix}`, '--format', '{{.Names}}']).split('\n').filter(Boolean)
     for (const name of names) {
       const [cpus, memory] = docker(['inspect', '--format', '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}', name]).trim().split(' ')
-      result[name.slice(prefix.length + 1)] = { cpus: Number(cpus) / 1e9, memoryMiB: Number(memory) / (1024 * 1024) }
+      result[name.slice(prefix.length + 1)] = { cpus: amount(cpus, 1e9), memoryMiB: amount(memory, 1024 * 1024) }
     }
     return result
   }
@@ -94,7 +92,8 @@ export function instance(prefix: string) {
   /** The same without blocking the event loop, for readings taken while load is running. */
   const sqlLater = async (statement: string) => (await dockerLater(query(statement))).trim()
 
-  return { docker, stats, watch, cgroups, cgroupsLater, limits, sql, sqlLater }
+  return { engine, docker, stats, watch, cgroups, cgroupsLater, limits, sql, sqlLater }
 }
 
-const round = (value: number) => Math.round(value * 10) / 10
+/** A whole number the engine printed, in the given unit; null when it printed none. */
+const amount = (text: string | undefined, unit: number) => (text !== undefined && /^\d+$/.test(text) ? Number(text) / unit : null)

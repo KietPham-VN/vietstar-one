@@ -148,11 +148,14 @@ try {
 if [ "$1" = --remote ]; then
   [ "$2" = --url ] && [ "$3" = "unix://$XDG_RUNTIME_DIR/podman/podman.sock" ] && [ "$4" = info ] || exit 2
   case "$VIETSTAR_TEST_SOCKET_CASE" in
-    inaccessible) exit 125 ;;
+    inaccessible) echo 'Error: unable to connect to Podman socket: dial unix: connect: connection refused' >&2; exit 125 ;;
+    silent) exit 125 ;;
+    denied) echo 'Error: unable to connect to Podman socket: dial unix: connect: permission denied' >&2; exit 125 ;;
     invalid) echo '{}' ;;
     remote-rootful) echo '{"version":{"Os":"linux","Version":"6.2.1","APIVersion":"6.2.1"},"host":{"security":{"rootless":false}}}' ;;
     outdated) echo '{"version":{"Os":"linux","Version":"5.0.0","APIVersion":"5.0.0"}}' ;;
     *)
+      echo 'time="now" level=warning msg="a warning beside the JSON"' >&2
       store=/store
       if [ "$VIETSTAR_TEST_SOCKET_CASE" = mismatch ]; then store=/other; fi
       printf '{"version":{"Os":"linux","Version":"6.2.1","APIVersion":"6.2.1"},"host":{"security":{"rootless":true}},"store":{"graphRoot":"%s"}}\n' "$store" ;;
@@ -182,6 +185,7 @@ esac
                 inaccessible = '*inaccessible*'; invalid = '*Linux Podman API*'; rootful = '*unprivileged*'
                 'remote-rootful' = '*must serve a rootless*'; outdated = '*6.2.1 or newer*'
                 network = '*Netavark*'; cli = '*exit 125*'; mismatch = '*different container stores*'
+                denied = '*exists but access was denied*AppArmor*never change host security policy*container-runtime.md#podman-runtime-discovery*'
             }.GetEnumerator()) {
             Test-Case "Podman probe rejects $($case.Key)" {
                 $env:VIETSTAR_TEST_SOCKET_CASE = $case.Key
@@ -194,6 +198,58 @@ esac
             Assert-Equal $result.Endpoint "unix://$env:XDG_RUNTIME_DIR/podman/podman.sock"
             Assert-Equal $result.Arguments[0] '--remote=false'
         }
+        Test-Case 'An inaccessible socket reports the Podman error and the guide section' {
+            $env:VIETSTAR_TEST_SOCKET_CASE = 'inaccessible'
+            Assert-Fails { Get-PodmanRuntime } '*is inaccessible (*connection refused)*container-runtime.md#podman-runtime-discovery*'
+        }
+        Test-Case 'An inaccessible socket without Podman output reports the exit code' {
+            $env:VIETSTAR_TEST_SOCKET_CASE = 'silent'
+            Assert-Fails { Get-PodmanRuntime } '*is inaccessible (exit 125)*'
+        }
+        Test-Case 'A denied socket fails an explicit Podman selection with the AppArmor hint' {
+            $env:VIETSTAR_TEST_SOCKET_CASE = 'denied'
+            $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
+            try { Assert-Fails { Resolve-ContainerRuntime } 'podman: *access was denied*AppArmor*' }
+            finally { $env:VIETSTAR_CONTAINER_RUNTIME = 'auto' }
+        }
+        # Issue #134: an AppArmor profile for /usr/bin/curl denies it the user socket. Discovery uses the Podman CLI only.
+        Test-Case 'Podman discovery succeeds when curl is confined and never runs it' {
+            $env:VIETSTAR_TEST_SOCKET_CASE = 'ok'
+            $curl = Join-Path $scratch 'curl'
+            $marker = Join-Path $scratch 'curl-ran'
+            Set-Content -LiteralPath $curl -Value "#!/bin/sh\n: > '$marker'\necho 'curl: (7) Permission denied' >&2\nexit 7\n".Replace('\n', "`n") -NoNewline
+            [IO.File]::SetUnixFileMode($curl, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+            try {
+                Assert-Equal (Get-Command curl -CommandType Application)[0].Source $curl
+                Assert-Equal (Resolve-ContainerRuntime).Name 'podman'
+                if (Test-Path -LiteralPath $marker) { throw 'Discovery ran curl.' }
+            } finally { Remove-Item -LiteralPath $curl }
+        }
+        Test-Case 'Podman discovery succeeds without curl on PATH' {
+            $env:VIETSTAR_TEST_SOCKET_CASE = 'ok'
+            $path = $env:PATH
+            $env:PATH = $scratch
+            try {
+                if (Get-Command curl -CommandType Application -ErrorAction SilentlyContinue) { throw 'curl is still on PATH.' }
+                Assert-Equal (Resolve-ContainerRuntime).Name 'podman'
+            } finally { $env:PATH = $path }
+        }
+        Test-Case 'A Docker endpoint served by Podman is refused' {
+            $docker = Join-Path $scratch 'docker'
+            Set-Content -LiteralPath $docker -Value "#!/bin/sh`necho '{`"Components`":[{`"Name`":`"Podman Engine`"}],`"Os`":`"linux`",`"Version`":`"6.2.1`"}'`n" -NoNewline
+            [IO.File]::SetUnixFileMode($docker, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+            try { Assert-Fails { Get-DockerRuntime -Endpoint 'unix:///run/user/1000/podman/podman.sock' } '*belongs to Podman*VIETSTAR_CONTAINER_RUNTIME=podman*' }
+            finally { Remove-Item -LiteralPath $docker }
+        }
+    }
+    Test-Case 'Runtime discovery never calls curl' {
+        $files = 'container-runtime.ps1', 'common.ps1', 'local-runtime.ps1', 'candidate-runtime.ps1', '../demo/runtime.ps1'
+        foreach ($name in $files) {
+            $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "../lib/$name"), [ref] $null, [ref] $null)
+            $calls = $ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^curl(\.exe)?$' }, $true)
+            if ($calls.Count) { throw "$name calls curl at line $($calls[0].Extent.StartLineNumber)." }
+        }
+        if ((Get-Content -Raw -LiteralPath $helper) -match '(?i)\bcurl\b') { throw 'container-runtime.ps1 mentions curl.' }
     }
 } finally {
     foreach ($name in $inputs) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }

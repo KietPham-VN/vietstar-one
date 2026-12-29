@@ -182,7 +182,9 @@ request to any other address fails the test. It runs in the `web` job of CI and 
    place while an item is counted. Every animation name in the stylesheets has its keyframes. These run on every system.
 2. **Approved pictures, of seven regions.** The 15 files in `apps/web/e2e/visual/baselines` show what the rules cannot
    describe: colors, borders, the focus ring. Each has its own tolerance, with its reason, in `visual.spec.ts`. They come
-   from the Linux browser of CI, so other systems do not compare with them.
+   from the Linux browser of CI, so Windows and macOS do not compare with them. On a Linux distribution Playwright has
+   no profile for (Arch, CachyOS), `task test:visual` compares them in the pinned Playwright container
+   ([container runtimes](../infrastructure/container-runtime.md#layout-checks)).
 
 What needs the running application is checked on the candidate stack (`task test:e2e`): loading in
 `loading-layout.spec.ts` (#117), moving between pages in `route-feedback.spec.ts` (#116), and what stays while data loads
@@ -190,7 +192,7 @@ again in `refetch-context.spec.ts` (#118).
 
 ```
 task test:visual                                                         # builds the gallery, gets the browser, checks
-bun run --filter @vietstar/web test:visual -g leads                      # some of them, on the last gallery build
+task test:visual -- -g leads                                             # some of them
 bun run --filter @vietstar/web test:visual --update-snapshots=all        # before a change, on Windows or macOS: takes
                                                                          # pictures of your own (local-baselines/, ignored
                                                                          # by Git) that later runs compare with

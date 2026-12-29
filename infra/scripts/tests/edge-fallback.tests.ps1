@@ -5,7 +5,7 @@
 # that fail on request (fault-service.ts). The live origin uses slot blue; the preview origin uses slot green, whose
 # renderer does not exist. Also checks that Terraform and the tests' own renderer produce the same Caddyfile, and what
 # Caddy makes of it. Prints the measured matrix. Takes about a minute, since one case waits out the
-# renderer's 30 s. Needs Docker and Terraform. Run: task test:proxy:fallback
+# renderer's 30 s. Needs Docker or rootless Podman, and Terraform. Run: task test:proxy:fallback
 [CmdletBinding()]
 param()
 
@@ -32,13 +32,10 @@ function Assert-Equal($Actual, $Expected, [string] $What) {
 # Starts a client that sends every request of the set at once; Receive-Answers waits for it.
 function Send-Requests([string] $Name, [hashtable] $Requests) {
     [IO.File]::WriteAllText((Join-Path $work "$Name.json"), ($Requests | ConvertTo-Json -Depth 5))
-    docker run --detach --name "$tag-$Name" --label $label --network $tag -e "TARGET=$caddyIp" -e "HOST=$publicHost" `
+    Invoke-Engine run --detach @logArgs --name "$tag-$Name" --label $label --network $tag -e "TARGET=$caddyIp" -e "HOST=$publicHost" `
         -e "REQUESTS=/test/$Name.json" -v "${work}:/test:ro" $bunImage bun /test/fault-client.ts | Out-Null
 }
-function Receive-Answers([string] $Name) {
-    $null = docker wait "$tag-$Name"
-    docker logs "$tag-$Name" 2>$null | Out-String | ConvertFrom-Json -AsHashtable
-}
+function Receive-Answers([string] $Name) { Receive-ClientReport "$tag-$Name" }
 
 function Get-Kind($Answer) {
     if ($Answer.ended -in 'none', 'closed') { $Answer.ended } elseif ($Answer.body.Contains('Trang web tạm thời gián đoạn')) { 'fallback' }
@@ -54,7 +51,7 @@ function Assert-Answer($Answers, [string] $Name, [int] $Status, [string] $Kind, 
     if ($answer.ms -lt $From -or $answer.ms -gt $To) { throw "$Name took $($answer.ms) ms, expected $From to $To" }
 }
 
-function Get-ServiceLog([string] $Service) { docker logs "$tag-$Service" 2>&1 | Out-String }
+function Get-ServiceLog([string] $Service) { Invoke-Engine logs "$tag-$Service" 2>&1 | Out-String }
 
 # Closes or opens the port of stand-ins and waits until they did.
 function Set-Listening([string[]] $Services, [bool] $Up) {
@@ -104,8 +101,8 @@ try {
 
     Test-Case 'Caddy accepts the configuration: one error route a site, a time limit for the renderer only' {
         $mount = "$(Join-Path $work 'Caddyfile'):/etc/caddy/Caddyfile:ro"
-        docker run --rm --label $label --network none -v $mount $caddyImage caddy validate --config /etc/caddy/Caddyfile 2>&1 | Out-Null
-        $adapted = docker run --rm --label $label --network none -v $mount $caddyImage caddy adapt --config /etc/caddy/Caddyfile 2>$null | Out-String
+        Invoke-Engine run --rm --label $label --network none -v $mount $caddyImage caddy validate --config /etc/caddy/Caddyfile 2>&1 | Out-Null
+        $adapted = Invoke-Engine run --rm --label $label --network none -v $mount $caddyImage caddy adapt --config /etc/caddy/Caddyfile 2>$null | Out-String
         $servers = ($adapted | ConvertFrom-Json -AsHashtable -Depth 100).apps.http.servers
         Assert-Equal (($servers.Values | Where-Object { $_['errors'] } | ForEach-Object { $_.listen }) -join ' ') ':8080 :8081' 'listeners with an error route'
         $limits = [regex]::Matches($adapted, '"response_header_timeout":(\d+)').ForEach({ $_.Groups[1].Value }) -join ' '
@@ -113,14 +110,14 @@ try {
         Assert-Equal ($adapted -match '"flush_interval":-1') $true 'gRPC-Web still streams'
     }
 
-    docker network create --internal --subnet "$subnet.0/24" --label $label $tag | Out-Null
+    Invoke-Engine network create --internal --subnet "$subnet.0/24" --label $label $tag | Out-Null
     $address = 20
     foreach ($service in @{ web = 4000; server = 8001; keycloak = 8080 }.GetEnumerator()) {
-        docker run --detach --name "$tag-$($service.Key)" --network-alias $service.Key --label $label --network $tag --ip "$subnet.$address" --read-only `
+        Invoke-Engine run --detach @logArgs --name "$tag-$($service.Key)" --network-alias $service.Key --label $label --network $tag --ip "$subnet.$address" --read-only `
             -e "SERVICE=$($service.Key)" -e "PORT=$($service.Value)" -v "${work}:/test:ro" $bunImage bun /test/fault-service.ts | Out-Null
         $address++
     }
-    docker run --detach --name "$tag-caddy" --label $label --network $tag --ip $caddyIp --read-only --tmpfs /data --tmpfs /config `
+    Invoke-Engine run --detach @logArgs --name "$tag-caddy" --label $label --network $tag --ip $caddyIp --read-only --tmpfs /data --tmpfs /config `
         -v "$(Join-Path $work 'Caddyfile'):/etc/caddy/Caddyfile:ro" $caddyImage | Out-Null
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     foreach ($service in 'web', 'server', 'keycloak') {
@@ -129,7 +126,7 @@ try {
             Start-Sleep -Milliseconds 200
         }
     }
-    $started = docker inspect --format '{{.State.StartedAt}}' "$tag-caddy"
+    $started = Invoke-Engine inspect --format '{{.State.StartedAt}}' "$tag-caddy"
     $login = '/auth/realms/vietstar/login'
 
     # --- Every upstream listens; some requests fail ------------------------------------
@@ -296,7 +293,7 @@ try {
     Test-Case 'the next request after a fallback reaches the application, without restarting Caddy' {
         foreach ($name in $after.Keys | Where-Object { $_ -notlike 'visitor*' }) { Assert-Answer $recovered $name 200 'upstream' }
         foreach ($i in 1..30) { Assert-Equal "$($recovered["visitor $i"].status) $(Get-Kind $recovered["visitor $i"])" '200 upstream' "visitor $i" }
-        Assert-Equal (docker inspect --format '{{.State.StartedAt}} {{.RestartCount}}' "$tag-caddy") "$started 0" 'start time and restarts of Caddy'
+        Assert-Equal (Invoke-Engine inspect --format '{{.State.StartedAt}} {{.RestartCount}}' "$tag-caddy") "$started 0" 'start time and restarts of Caddy'
     }
     Test-Case 'neither the page nor the log holds a query string' {
         Assert-Equal ($refused['browser'].body -match 'ONE-TIME|products') $false 'the address is in the page'
@@ -308,9 +305,7 @@ try {
     $failures.Add("setup: $($_.Exception.Message)")
     Write-Host "  FAIL  $($_.Exception.Message)"
 } finally {
-    foreach ($id in @(docker ps --all --quiet --filter "label=$label")) { docker rm --force $id 2>$null | Out-Null }
-    docker network rm $tag 2>$null | Out-Null
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-EdgeTest
 }
 
 $matrix | Sort-Object Scenario | Format-Table -AutoSize | Out-String -Width 200 | Write-Host

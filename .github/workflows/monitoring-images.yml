@@ -1,7 +1,9 @@
-# Grype scan of the monitoring stack's upstream images, as pinned in
-# infra/config/images.json. No build of ours changes them, so ci.yml calls this
-# when a pin or the pipeline changes, on every push to main and on the weekly
-# schedule, which finds advisories published since.
+# Grype scan of the upstream images we run as published, as pinned in
+# infra/config/images.json: the monitoring stack's, and the Playwright image of
+# the local layout checks (infra/scripts/visual-tests.ps1). No build of ours
+# changes them, so ci.yml calls this when a pin or the pipeline changes, on
+# every push to main and on the weekly schedule, which finds advisories
+# published since. The reference is read from the pin file only.
 name: monitoring-images
 
 on:
@@ -18,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [alloy, prometheus, alertmanager, loki, tempo, grafana, socket-proxy]
+        image: [alloy, prometheus, alertmanager, loki, tempo, grafana, socket-proxy, playwright]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -29,7 +31,8 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: echo "reference=$(jq -er --arg name "$IMAGE" '.[$name]' infra/config/images.json)" >> "$GITHUB_OUTPUT"
       # Critical only, as for Keycloak: these are upstream builds, whose Go
-      # modules are updated with their next release, not here.
+      # modules (and, in the Playwright image, Node.js and Ubuntu packages) are
+      # updated with their next release, not here.
       - name: Scan for fixable vulnerabilities (critical and above)
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:

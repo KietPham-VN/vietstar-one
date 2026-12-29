@@ -20,7 +20,9 @@
 # whose backend has vietstar-admin migrate-plan. Never touches the real demo:
 # needs VIETSTAR_DEMO_STATE_DIR (a separate state directory) and an instance
 # name other than default and verify. Removes the instance at the end unless
-# -Keep. Needs Docker, Terraform and Bun. CI: scripts/ci/blue-green.sh.
+# -Keep. Runs on the instance's container runtime, which demo.ps1 chooses and
+# records at init (Docker, or rootless Podman on Linux). Needs Terraform and
+# Bun. CI: scripts/ci/blue-green.sh.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $From,
@@ -50,7 +52,20 @@ $stopFile = Join-Path $work 'stop'
 $publicHost = ([uri] $PublicUrl).Authority
 $prefix = "vietstar-one-demo-$Instance"
 . (Join-Path $PSScriptRoot 'test-harness.ps1')
+. (Join-Path $root 'infra/scripts/lib/common.ps1')
+. (Join-Path $root 'infra/scripts/lib/container-runtime.ps1')
+$dockerArgs = @()
 $env:VIETSTAR_NO_AUTODEPLOY = '1'
+
+# The rehearsal's own looks at the engine go to the one init recorded for the instance (demo/runtime.ps1); an
+# instance without a record is a Docker one.
+function Use-InstanceRuntime {
+    $file = Join-Path $stateDir 'runtime.json'
+    $name = if (Test-Path -LiteralPath $file) { (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable)['runtime'] } else { 'docker' }
+    $runtime = if ($name -eq 'podman') { Get-PodmanRuntime } else { Get-DockerRuntime }
+    # Not Use-ContainerRuntime: it clears DOCKER_CONTEXT, which the demo.ps1 runs below still need.
+    $script:containerExecutable, $script:dockerArgs = $runtime.Executable, $runtime.Arguments
+}
 
 function Invoke-Demo([string] $Action, [string[]] $Arguments = @(), [string] $InputText) {
     Write-Host "> demo.ps1 $Action $($Arguments -join ' ')"
@@ -108,6 +123,7 @@ try {
     $null = New-Item -ItemType Directory -Path $work -Force
     Write-Host "Blue-green rehearsal on instance ${Instance}: $From -> $To"
     if ((Invoke-Demo 'init' @('-PublicUrl', $PublicUrl, '-HttpPort', $HttpPort, '-PreviewPort', $PreviewPort, '-TestMailboxPort', $TestMailboxPort, '-Subnet', $Subnet)) -ne 0) { throw 'init failed' }
+    Use-InstanceRuntime
     $existing = Test-Path -LiteralPath (Join-Path $stateDir 'slots.json')
     if (-not $existing -or (Get-Slots).slots[(Get-Slots).active].release -cne $From) {
         if ((Invoke-Demo 'deploy' @('-Image', $From, '-ObserveSeconds', $ObserveSeconds)) -ne 0) { throw "deploying $From failed" }
@@ -181,8 +197,8 @@ try {
         Assert-Slots $second $To @($first, $second)
         Assert-Equal (Get-Slots).slots[$first].role 'standby' 'previous slot'
         Assert-Equal (Get-LastReport).status 'succeeded' 'report status'
-        $worker = & docker inspect --format '{{.Image}}' "$prefix-worker"
-        if ($worker -cne (& docker image inspect --format '{{.Id}}' (Get-Slots).slots[$second].images.backend)) { throw 'the worker does not run the new release' }
+        $worker = Invoke-Docker container inspect --format '{{.Image}}' "$prefix-worker"
+        if ($worker -cne (Invoke-Docker image inspect --format '{{.Id}}' (Get-Slots).slots[$second].images.backend)) { throw 'the worker does not run the new release' }
     }
 
     Test-Case 'a rollback returns to the standby at once, without rebuilding or pulling' {
@@ -193,11 +209,11 @@ try {
     }
 
     Test-Case 'cleanup removes the standby slot and nothing shared' {
-        $volumes = (& docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object) -join ','
+        $volumes = (Invoke-Docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object) -join ','
         if ((Invoke-Demo 'cleanup' @('-Force')) -ne 0) { throw 'cleanup failed' }
         Assert-Slots $first $From @($first)
-        if (& docker ps --all --quiet --filter "name=^$prefix-server-$second$") { throw "server-$second still exists" }
-        Assert-Equal ((& docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object) -join ',') $volumes 'volumes'
+        if (Invoke-Docker ps --all --quiet --filter "name=^$prefix-server-$second$") { throw "server-$second still exists" }
+        Assert-Equal ((Invoke-Docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object) -join ',') $volumes 'volumes'
     }
 
     $null = New-Item -ItemType File -Path $stopFile -Force

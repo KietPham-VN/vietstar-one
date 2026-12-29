@@ -147,6 +147,33 @@ describe('web.yml layout checks', () => {
   })
 })
 
+// Upstream images run as published are scanned as pinned: the pin file is the only place that names them.
+describe('monitoring-images.yml', () => {
+  const text = read('monitoring-images.yml')
+  const job = (
+    Bun.YAML.parse(text) as { jobs: { scan: { strategy: { matrix: { image: string[]; include?: unknown } }; steps: (Step & { run?: string })[] } } }
+  ).jobs.scan
+  const pins = JSON.parse(readFileSync(new URL('../../infra/config/images.json', import.meta.url), 'utf8')) as Record<string, string>
+
+  test('scans the monitoring stack and the Playwright image of the local layout checks', () => {
+    expect(job.strategy.matrix.image).toEqual(['alloy', 'prometheus', 'alertmanager', 'loki', 'tempo', 'grafana', 'socket-proxy', 'playwright'])
+    for (const image of job.strategy.matrix.image) expect(pins[image]).toMatch(/@sha256:[0-9a-f]{64}$/)
+  })
+
+  test('the reference comes from the pin file: the workflow names no registry and no digest', () => {
+    expect(job.steps.find((step) => step.id === 'pin')?.run).toContain("jq -er --arg name \"$IMAGE\" '.[$name]' infra/config/images.json")
+    expect(text).not.toMatch(/sha256:|mcr\.microsoft\.com|docker\.io|ghcr\.io/)
+  })
+
+  test('one policy for every image: fixable critical findings fail, with no exception per image', () => {
+    const scan = job.steps.find((step) => step.uses?.startsWith('anchore/scan-action@'))
+    expect(scan?.with).toEqual({ image: '${{ steps.pin.outputs.reference }}', 'fail-build': true, 'severity-cutoff': 'critical', 'only-fixed': true, 'output-format': 'table' })
+    expect(scan?.if).toBeUndefined()
+    expect(job.strategy.matrix.include).toBeUndefined()
+    expect(text).not.toContain('continue-on-error')
+  })
+})
+
 // GitHub lists a workflow_run run under the default branch's head, not under
 // the commit whose CI run triggered it: the verified revision is the only
 // source for what is checked out, built, labelled, tagged and recorded.

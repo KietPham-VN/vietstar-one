@@ -397,7 +397,7 @@ function Invoke-Init {
     Assert-PrivateDirectory $stateBase
     New-PrivateDirectory $privateDir -AllowExisting
     Assert-PrivateDirectory $privateDir
-    # Before the secrets and settings that mark the instance initialized: an
+    # Before the workspace and settings that mark the instance initialized: an
     # interrupted init must keep its runtime, never fall back to Docker.
     Save-DemoRuntime
 

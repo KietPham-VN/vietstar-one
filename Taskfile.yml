@@ -26,7 +26,7 @@ tasks:
         platforms: [linux, darwin]
 
   doctor:
-    desc: Check the developer prerequisites, pinned tools, dependencies and the container runtime without changing anything
+    desc: Check the developer prerequisites, pinned tools, dependencies, the container runtime (Podman socket on Linux), the candidate's hosts entry and the state directories without changing anything
     cmds:
       - cmd: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File infra/scripts/bootstrap/windows.ps1 -CheckOnly {{.CLI_ARGS}}
         platforms: [windows]
@@ -210,7 +210,7 @@ tasks:
       - for tests in infra/terraform/environments/*/tests; do root=$(dirname "$tests"); terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly >/dev/null && terraform -chdir="$root" test || exit 1; done
 
   test:monitoring:
-    desc: Alert rule unit tests, and a check of every monitoring configuration with the pinned images' own tools (Docker)
+    desc: "Alert rule unit tests, and a check of every monitoring configuration with the pinned images' own tools (Docker only: docs/infrastructure/container-runtime.md, issue #140)"
     cmds:
       - bash scripts/ci/monitoring.sh
 
@@ -226,11 +226,10 @@ tasks:
       - bun run --filter @vietstar/web test
 
   test:visual:
-    desc: Layout rules and approved pictures of the reference gallery in Chromium, no stack needed (docs/design/screen-patterns.md, "Layout checks"); pictures are compared on Linux only
+    desc: Layout rules and approved pictures of the reference gallery in Chromium, no stack needed (docs/design/screen-patterns.md, "Layout checks"); pictures are compared on Linux only, in the pinned Playwright container where the distribution is not Ubuntu or Debian (VIETSTAR_VISUAL_TESTS=native|container overrides)
     cmds:
       - bun run --filter @vietstar/web gallery:build
-      - bun run --cwd apps/web visual:browsers
-      - bun run --filter @vietstar/web test:visual
+      - pwsh -NoProfile -File infra/scripts/visual-tests.ps1 {{.CLI_ARGS}}
 
   test:integration:
     desc: Pipeline, migrations, outbox and catalog tests against PostgreSQL (VIETSTAR_TEST_DATABASE_URL, otherwise the local stack's server); each test uses its own disposable database
@@ -257,7 +256,7 @@ tasks:
       - bun scripts/ci/coverage.ts dotnet artifacts/coverage/dotnet/report/Summary.json
 
   test:scripts:
-    desc: Test the operator scripts that need no running stack (every script parses, owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, the shared backup and PostgreSQL helpers against a fake docker, developer setup checks, Doppler secrets sync against a fake CLI, the blue-green schema guards and slot logic; needs age and terraform)
+    desc: Test the operator scripts that need no running stack (every script parses, owner-only files, DEMO log redaction and operation lock, the DEV replacement guard, outbox worker arguments, backup encryption round trips and failure handling, the shared backup and PostgreSQL helpers against a fake docker, developer setup checks, Doppler secrets sync against a fake CLI, the blue-green schema guards and slot logic, which tasks reach the container engine through the runtime resolver and that the Docker-only ones say so; needs age and terraform)
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/parse.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/private-files.tests.ps1
@@ -269,7 +268,9 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/backup-lib.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/setup.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/container-runtime.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/visual-tests.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-runtime.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/demo-first-deploy.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-removal.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-ownership.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-recovery.tests.ps1
@@ -288,9 +289,10 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/monitoring.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/tailscale.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/slots.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/runtime-tasks.tests.ps1
 
   test:proxy:
-    desc: Test the DEMO proxy chain (client address trust, header stripping), the candidate edge, the fallback page and the blue-green switch with the pinned Caddy image on disposable Docker networks
+    desc: Test the DEMO proxy chain (client address trust, header stripping), the candidate edge, the fallback page and the blue-green switch with the pinned Caddy image on disposable networks of the selected container runtime (Docker, or rootless Podman on Linux)
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/proxy-chain.tests.ps1
       - task: test:proxy:client-ip
@@ -348,7 +350,7 @@ tasks:
       - bun scripts/ci/changes.ts {{.CLI_ARGS}}
 
   perf:baseline:
-    desc: Measure a named candidate instance - transfer sizes, latency under load, container CPU and memory, idle database activity (docs/infrastructure/application-development.md, Performance baseline). Never the shared candidate, DEV or DEMO
+    desc: Measure a named candidate instance - transfer sizes, latency under load, container CPU and memory, idle database activity (docs/infrastructure/application-development.md, Performance baseline), on the container runtime that holds it. Never the shared candidate, DEV or DEMO
     cmds:
       - node scripts/perf/baseline.ts
 

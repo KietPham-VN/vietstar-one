@@ -19,7 +19,7 @@ application never asks for a password.
 | `@connectrpc/*` / `@bufbuild/protobuf` | 2.4.1 / 2.17.0 |
 | angular-eslint / ESLint / typescript-eslint | 22.8.0 / 10.17.0 / 8.75.0 |
 | Vitest (Angular unit-test builder, jsdom) | 5.1.2 |
-| Playwright / axe | 1.66.0 / 4.14.1 |
+| Playwright / axe | 1.66.1 / 4.14.1 |
 
 Node 26.15.1 and Bun 1.4.5 come from mise. Bun installs packages (one
 `bun.lock` at the repository root: `apps/web` is a workspace); Node runs the

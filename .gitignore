@@ -9,6 +9,8 @@ coverage/
 .env
 .env.*
 !.env.example
+# Machine-local mise settings (docs/infrastructure/local-development.md, State directories)
+mise.local.toml
 
 # Testing
 playwright-report/

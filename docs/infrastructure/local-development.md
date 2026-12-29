@@ -7,11 +7,66 @@ Phase 01 manages the development dependencies described below. Run the ASP.NET C
 A new machine needs only [Task](https://taskfile.dev/installation/) and the cloned repository: `task setup` installs the rest and can be run again at any time. `task doctor` prints the same checks without installing anything. `mise.toml` turns off mise's implicit installs (`auto_install`, `exec_auto_install`, `not_found_auto_install`): otherwise, when `task` itself comes from a mise shim, mise would download every missing tool, the .NET SDK and the JDK included, before `task setup` could report what is missing. Tools are installed only by `task setup`, `task install` or `mise install`.
 
 - **Windows.** The bootstrap (`infra/scripts/bootstrap/windows.ps1`) runs in Windows PowerShell 5.1 and installs what is missing with winget: Git, mise and Docker Desktop. winget asks you to accept each package's terms, and Docker Desktop asks for administrator approval. It adds the mise shims to your user PATH unless mise is activated in your shell. When Docker Desktop is installed but not running, `task setup` starts it (switching it to Linux containers if needed) and waits up to 240 seconds for the engine (`-DockerWaitSeconds` changes that); on the very first start, accept Docker Desktop's terms in its window. Right after winget installs Docker Desktop, Windows may ask for a restart first.
-- **Linux and macOS.** The bootstrap (`infra/scripts/bootstrap/unix.sh`) installs mise for your user with its official installer. Linux supports native rootless Podman or Docker Engine. Install the runtime from your distribution packages and start its user socket or service. See the [Linux and CachyOS setup](container-runtime.md#cachyos-and-arch-linux).
+- **Linux and macOS.** The bootstrap (`infra/scripts/bootstrap/unix.sh`) installs mise for your user with its official installer. Linux supports native rootless Podman or Docker Engine. Install the runtime from your distribution packages and start its user socket or service. See the [Linux and CachyOS setup](container-runtime.md#cachyos-and-arch-linux). Setup never runs `sudo` and never edits the hosts file or a shell profile: `task doctor` names each command for you to run ([differences between the operating systems](#differences-between-the-operating-systems)).
 - **Both.** The bootstrap updates mise when it is older than the `min_version` in `mise.toml` (older releases cannot resolve every pinned tool), trusts and installs `mise.toml` (PowerShell 7 and the .NET SDK included), then runs `infra/scripts/setup.ps1`: `task install`, Playwright's Chromium, `task infra:up`, `task infra:smoke` and `task db:migrate`, followed by the doctor report, which also checks that the .NET SDK matches the feature band `global.json` pins. With the runtime unavailable, setup installs the dependencies and reports how to bring the runtime up before provisioning. `task setup -- -SkipInfra` skips the stack and `-SkipBrowsers` skips Chromium.
 
 - **Bun cache (Windows).** Bun links packages from its cache when the cache is on the repository's drive and copies them otherwise, and on Windows that copy fails for ng-zorro-antd's long paths (`failed to link package ... (copyfile)`). When the default cache (`%USERPROFILE%\.bun`) is on another drive, `task setup` sets the user variable `BUN_INSTALL_CACHE_DIR` to `\.cache\bun` on the repository's drive; a value you set yourself is kept.
-- **Full stack.** After the local stack, `task setup` builds the candidate images, starts the candidate with Keycloak (`docs/deployment/candidate.md`), seeds the administrator `admin` (`task candidate:seed`: a synthetic first password generated into `accounts.json` in the owner-only candidate state directory; Keycloak asks for a new one at the first sign-in) and maps `candidate.vietstar.test` to 127.0.0.1 in the hosts file (Windows asks for administrator rights once). The site is then at `https://candidate.vietstar.test:18443`, with a certificate from a local CA. `-SkipFullStack` leaves all of this out, `-SkipHosts` only the hosts file.
+- **Full stack.** After the local stack, `task setup` builds the candidate images, starts the candidate with Keycloak (`docs/deployment/candidate.md`), seeds the administrator `admin` (`task candidate:seed`: a synthetic first password generated into `accounts.json` in the owner-only candidate state directory; Keycloak asks for a new one at the first sign-in) and maps `candidate.vietstar.test` to 127.0.0.1 in the hosts file (Windows asks for administrator rights once; on Linux and macOS the report prints the command to run, see below). The site is then at `https://candidate.vietstar.test:18443`, with a certificate from a local CA. `-SkipFullStack` leaves all of this out, `-SkipHosts` only the hosts file.
+
+### Differences between the operating systems
+
+| Step | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| `candidate.vietstar.test` in the hosts file | `task setup` adds `127.0.0.1 candidate.vietstar.test` through one administrator prompt | `task setup` and `task doctor` report a missing or conflicting line in `/etc/hosts` and print the command; you run it | As Linux, then flush the resolver cache |
+| `VIETSTAR_DEMO_STATE_DIR`, `VIETSTAR_MONITORING_STATE_DIR`, `VIETSTAR_CANDIDATE_STATE_DIR` | Read from the process, then from the user environment, so a value set once reaches every terminal | Read from the process only: persist them in your shell profile or in `mise.local.toml` ([State directories](#state-directories)) | As Linux |
+| Bun cache (`BUN_INSTALL_CACHE_DIR`) | `task setup` moves it to the repository's drive when the default is on another drive | Not needed | Not needed |
+| Container runtime start | `task setup` starts Docker Desktop and switches it to Linux containers | Nothing is started for you. With Podman, `task doctor` checks that `podman.socket` is enabled and active and names `systemctl --user enable --now podman.socket`; with Docker Engine, start its service | Start Docker Desktop yourself; no systemd check runs |
+
+**Hosts file on Linux and macOS.** The candidate publishes its port on 127.0.0.1 only, so the name must map to that address; a `::1` line alone is not enough. `task doctor` shows `warn  Candidate host` when the mapping is missing (a warning, because the DEV stack does not need the name), and `task setup` fails its `Full stack host` check after it has started the candidate. Both print this command, which appends the line once and does nothing when an active line already names the host (with a `::1` line alone they name the editor instead, because the command would find that line and add nothing):
+
+```sh
+grep -Eiq '^[[:space:]]*[^#[:space:]]+[[:space:]]+([^#]*[[:space:]])?candidate\.vietstar\.test([[:space:]#]|$)' /etc/hosts || printf '\n127.0.0.1 candidate.vietstar.test\n' | sudo tee -a /etc/hosts >/dev/null
+```
+
+It works in sh, Bash, Zsh and Fish. Editing the file with `sudoedit /etc/hosts` (`sudo -e /etc/hosts` on macOS) does the same. On macOS, flush the cache afterwards: `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`. When a line maps the name to another address, the report names that line and prints no append command: change the address on that line to 127.0.0.1, because the resolver would otherwise keep handing out the wrong address beside the right one. A machine that resolves the name to 127.0.0.1 without the hosts file (a local DNS server) passes. `task setup -- -SkipHosts` and `task doctor -- -SkipHosts` leave the name unchecked, for example when you only use Playwright's `E2E_HOST_RESOLVER_RULES`.
+
+**Podman socket on Linux.** The tasks reach rootless Podman through the user socket `$XDG_RUNTIME_DIR/podman/podman.sock`. `systemctl --user enable --now podman.socket` both starts it now (active) and starts it at every login (enabled); `task doctor` reports the two separately in its `Podman socket` line: enabled but inactive and disabled both fail with that command, active but not enabled is a warning, since the socket would be gone after the next login. On a machine without systemd or without a systemd user session, doctor says so and names `podman system service` instead. The check runs only on Linux and only when Podman is the selected runtime.
+
+### State directories
+
+The private files of the candidate, of DEMO and of the monitoring stack live outside the repository. The DEV stack (`task infra:*`, `task dev:*`, the tests) needs none of these settings and no DEMO credentials. `task doctor` prints each resolved directory and where its value came from.
+
+| Variable | Default | Used by |
+| --- | --- | --- |
+| `VIETSTAR_DEMO_STATE_DIR` | `~/.local/state/vietstar-one/demo` | `task demo:*` ([DEMO runbook](../deployment/demo.md)) |
+| `VIETSTAR_MONITORING_STATE_DIR` | `monitoring` beside the DEMO directory | `task monitoring:*` ([Monitoring](monitoring.md)) |
+| `VIETSTAR_CANDIDATE_STATE_DIR` | `candidate` beside the DEMO directory (`candidate-podman` on Podman) | `task candidate:*` ([Candidate](../deployment/candidate.md)) |
+
+The defaults suit most machines: set a variable only to keep that state elsewhere, and then set it for every terminal, because a terminal without it uses the default directory and would work on other state. On Windows, set it once in the user environment (`[Environment]::SetEnvironmentVariable('VIETSTAR_DEMO_STATE_DIR', '<directory>', 'User')`). On Linux and macOS the scripts read only the process environment and configure nothing for you; choose one of these and use an absolute path:
+
+```sh
+# Bash: ~/.bashrc    Zsh: ~/.zshrc
+export VIETSTAR_DEMO_STATE_DIR="$HOME/state/vietstar-one/demo"
+export VIETSTAR_MONITORING_STATE_DIR="$HOME/state/vietstar-one/monitoring"
+export VIETSTAR_CANDIDATE_STATE_DIR="$HOME/state/vietstar-one/candidate"
+```
+
+```fish
+# Fish: run once; universal variables persist and reach every Fish session
+set -Ux VIETSTAR_DEMO_STATE_DIR $HOME/state/vietstar-one/demo
+set -Ux VIETSTAR_MONITORING_STATE_DIR $HOME/state/vietstar-one/monitoring
+set -Ux VIETSTAR_CANDIDATE_STATE_DIR $HOME/state/vietstar-one/candidate
+```
+
+```toml
+# mise.local.toml in the repository root (git-ignored): applies to this checkout only
+[env]
+VIETSTAR_DEMO_STATE_DIR = "{{env.HOME}}/state/vietstar-one/demo"
+VIETSTAR_MONITORING_STATE_DIR = "{{env.HOME}}/state/vietstar-one/monitoring"
+VIETSTAR_CANDIDATE_STATE_DIR = "{{env.HOME}}/state/vietstar-one/candidate"
+```
+
+mise reads `mise.local.toml` beside `mise.toml` and asks you to trust it once (`mise trust mise.local.toml`). Its values reach commands started through mise inside the checkout (`mise exec -- task ...`, or any command in a shell with mise activated), not a plain `task` from a shell without mise. A shell profile applies everywhere, which is the safer choice for the machine that operates DEMO. Open a new terminal afterwards and confirm with `task doctor`. Never put a credential in these files: they hold directory paths only.
 
 The stack itself needs Docker Desktop in **Linux containers** mode on Windows, PowerShell 7.4 or newer (`pwsh`), Git and mise. Linux with Docker Engine or native rootless Podman is also supported. You need permission to use your local Docker socket. Check `docker context show` and `docker info --format '{{.OSType}}'` before you start. The Docker Engine should be version 28.0 or newer for loopback-only Docker publishing. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
 

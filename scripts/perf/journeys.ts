@@ -35,7 +35,7 @@ import { ShiftService } from '../../packages/api-client/src/gen/vietstar/operati
 import { BaseUnit, EnteredUnit } from '../../packages/api-client/src/gen/vietstar/operations/v1/values_pb'
 import { Caller, send, type Target } from './client.ts'
 import { instance } from './containers.ts'
-import { cpuDelta, percentile, type CpuCounters } from './stats.ts'
+import { cpuDelta, percentile } from './stats.ts'
 import { png, random } from './synthetic.ts'
 
 // The protobuf runtime is the API client's dependency, not this folder's: it is resolved from there.
@@ -430,7 +430,7 @@ for (const total of stages) {
     steps,
     failures,
     containers,
-    throttling: Object.fromEntries(WATCHED.map((name) => [name, cpuDelta(cpuBefore[name] as CpuCounters, cpuAfter[name] as CpuCounters)])),
+    throttling: Object.fromEntries(WATCHED.map((name) => [name, cpuDelta(cpuBefore[name], cpuAfter[name]) ?? null])),
     database: {
       ...database,
       commitsPerSecond: round(((totalsAfter[0] ?? 0) - (totalsBefore[0] ?? 0)) / seconds),
