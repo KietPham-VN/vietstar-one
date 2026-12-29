@@ -19,7 +19,7 @@ public sealed class SyntheticDayTests
     public void A_seed_names_one_day_and_the_seeds_cover_every_state()
     {
         Assert.Equal(JsonSerializer.Serialize(SyntheticDay.Create(1)), JsonSerializer.Serialize(SyntheticDay.Create(1)));
-        Assert.NotEqual(JsonSerializer.Serialize(SyntheticDay.Create(1)), JsonSerializer.Serialize(SyntheticDay.Create(2)));
+        Assert.NotEqual(JsonSerializer.Serialize(SyntheticDay.Create(1)), JsonSerializer.Serialize(SyntheticDay.Create(2) with { Seed = 1 }));
         SyntheticOrder[] orders = [.. Seeds.SelectMany(static seed => SyntheticDay.Create(seed.Data).Orders)];
         foreach (var progress in Enum.GetValues<Progress>())
         {
@@ -55,7 +55,7 @@ public sealed class SyntheticDayTests
         Assert.Equal(0, await h.CountAsync(
             """
             SELECT count(*) FROM operations_stock_balances b
-            WHERE b.quantity <> (SELECT sum(m.quantity) FROM operations_stock_movements m WHERE m.branch_id = b.branch_id AND m.ingredient_id = b.ingredient_id)
+            WHERE b.quantity IS DISTINCT FROM (SELECT sum(m.quantity) FROM operations_stock_movements m WHERE m.branch_id = b.branch_id AND m.ingredient_id = b.ingredient_id)
             """));
 
         long Sum(Func<(bool Paid, SyntheticLine Line), bool> which) => lines.Where(which).Sum(l => day.Amount(l.Line));

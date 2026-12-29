@@ -74,11 +74,18 @@ public sealed record SyntheticDay(
     public long Total(SyntheticOrder order) => order.Lines.Sum(Amount);
 
     /// <summary>What was received of the ingredient less what the lines whose preparation started took, in thousandths of its base unit.</summary>
-    public long Balance(int ingredient) =>
-        (long)(Ingredients[ingredient].ReceivedMilli * Ingredients[ingredient].Unit.Factor())
-        - Orders.SelectMany(static o => o.Lines).Where(static l => l.Progress != Progress.Ordered)
-            .Sum(line => line.Quantity * line.Modifiers.Select(m => Modifiers[m]).Append(Sizes[line.Product])
-                .SelectMany(static p => p.Recipe).Where(use => use.Ingredient == ingredient).Sum(static use => use.Milli));
+    public long Balance(int ingredient)
+    {
+        var balance = (long)(Ingredients[ingredient].ReceivedMilli * Ingredients[ingredient].Unit.Factor());
+        foreach (var line in Orders.SelectMany(static o => o.Lines).Where(static l => l.Progress != Progress.Ordered))
+        {
+            foreach (var product in line.Modifiers.Select(m => Modifiers[m]).Append(Sizes[line.Product]))
+            {
+                balance -= line.Quantity * product.Recipe.Where(use => use.Ingredient == ingredient).Sum(static use => use.Milli);
+            }
+        }
+        return balance;
+    }
 
     /// <summary>Performs the day at a new branch; returns the branch and the ingredients' identifiers in the plan's order.</summary>
     public async Task<(Guid Branch, IReadOnlyList<Guid> Ingredients)> RunAsync(OperationsHost h)
