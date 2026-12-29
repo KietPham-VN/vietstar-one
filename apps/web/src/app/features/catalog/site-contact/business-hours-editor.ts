@@ -224,7 +224,8 @@ export class BusinessHoursEditor {
   private write(source: number, targets: number[]): void {
     const day = this.hours().days[source]
     if (!day) return
-    this.setDays(targets, () => day)
+    // A day that is closed already keeps the times it shows again when it opens.
+    this.setDays(targets, (target) => (target.open === false && !day.open ? target : day))
     this.notice.set(`Đã sao chép giờ của ${names([source])} sang ${names(targets)}. Bấm “Lưu” để cập nhật website.`)
   }
 

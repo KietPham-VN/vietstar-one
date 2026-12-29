@@ -445,6 +445,19 @@ describe('opening hours of the website', () => {
     expect(shown(app, 'Thứ ba')).toEqual(['13:00', '22:00'])
   })
 
+  it('leaves the hours of a closed day alone when another closed day is copied to it', async () => {
+    const { app } = await open({
+      businessHours: 'x',
+      businessSchedule: week((weekday) => [weekday === Weekday.TUESDAY ? ['08:00', '12:00'] : ['07:00', '17:00']]),
+    })
+    for (const name of ['Thứ hai', 'Thứ ba']) await choose(app, name, 'Nghỉ')
+    await click(app, button(day(app, 'Thứ hai'), 'Áp dụng cho cả tuần, từ Thứ hai'))
+    await click(app, button(alertDialog(), 'Ghi đè'))
+    expect(shown(app, 'Thứ tư')).toEqual([])
+    await choose(app, 'Thứ ba', 'Mở cửa')
+    expect(shown(app, 'Thứ ba')).toEqual(['08:00', '12:00'])
+  })
+
   it('keeps the old text through another edit, then replaces it only on request', async () => {
     const legacy = 'Thứ hai – Thứ bảy: 8:00 – 17:30'
     const { app, requests } = await open({ address: 'Cũ', businessHours: legacy })
