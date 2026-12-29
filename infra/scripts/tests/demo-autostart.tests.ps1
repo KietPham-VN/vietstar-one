@@ -219,10 +219,10 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
         $keep = [IO.File]::ReadAllText($demoScript)
         $lock, $begun, $ended, $run = 'lock', 'begun', 'ended', 'run.ps1' | ForEach-Object { Join-Path $scratch $_ }
         $env:VIETSTAR_TEST_CALLS = $scratch
-        # An engine command that needs a while to end when it is told to.
+        # An engine command that runs for a while, and must not be interrupted.
         [IO.File]::WriteAllText($demoScript, @'
 $lock = [IO.File]::Open("$env:VIETSTAR_TEST_CALLS/lock", 'OpenOrCreate', 'ReadWrite', 'None')
-& sh -c 'trap "sleep 1; : > \"$1/ended\"; exit 1" TERM; : > "$1/begun"; while :; do sleep 0.1; done' engine $env:VIETSTAR_TEST_CALLS
+& sh -c 'trap "exit 1" TERM; : > "$1/begun"; sleep 1; sleep 1; : > "$1/ended"' engine $env:VIETSTAR_TEST_CALLS
 Set-Content -LiteralPath "$env:VIETSTAR_TEST_CALLS/went-on" -Value x
 '@)
         $quoted = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($demoScript)
@@ -243,6 +243,24 @@ Set-Content -LiteralPath "$env:VIETSTAR_TEST_CALLS/went-on" -Value x
             $env:VIETSTAR_TEST_CALLS = $callLog
             [IO.File]::WriteAllText($demoScript, $keep)
         }
+    }
+
+    Test-Case 'an engine command that hangs is told to end after half a minute, and then killed' {
+        # Half a minute is 150 turns; here 5, and 10 for the kill.
+        $short = $endInOrder.Replace(' 150)', ' 5)').Replace(' 300)', ' 10)')
+        $script, $told = 'hang.sh', 'told' | ForEach-Object { Join-Path $scratch $_ }
+        [IO.File]::WriteAllText($script, $short)
+        $command = Join-Path $scratch 'hang-command.sh'
+        [IO.File]::WriteAllText($command, 'trap ": > \"$1\"" TERM; : > "$1.begun"; while :; do sleep 0.1; done')
+        $action = Join-Path $scratch 'hang.ps1'
+        [IO.File]::WriteAllText($action, 'param($Command, $Told) & sh $Command $Told; Set-Content -LiteralPath "$Told.on" -Value x')
+        $shell = Start-Process sh -ArgumentList "`"$script`"", "`"$([Environment]::ProcessPath)`"", '-NoProfile', '-File', "`"$action`"", "`"$command`"", "`"$told`"" -PassThru
+        try {
+            for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath "$told.begun"); $i++) { [Threading.Thread]::Sleep(100) }
+            & kill -TERM $shell.Id
+            if (-not $shell.WaitForExit(15000)) { throw 'The command was not killed.' }
+            Assert-Equal "$($shell.ExitCode) $(Test-Path -LiteralPath $told) $(Test-Path -LiteralPath "$told.on")" '143 True False'
+        } finally { if (-not $shell.HasExited) { $shell.Kill($true) } }
     }
 
     Test-Case 'an action without an engine command ends at once and quietly, and one whose shell is killed ends with it' {

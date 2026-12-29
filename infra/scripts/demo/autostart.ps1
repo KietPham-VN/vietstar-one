@@ -164,19 +164,23 @@ function Wait-Engine([int] $Attempts = 20, [int] $PauseSeconds = 3) {
 # Each action is a process of its own, as task demo:* runs it: it takes the instance's lock and gives it back. Under
 # KillMode=process systemd signals this script alone, at a stop or at the start timeout; the kernel then passes it on
 # (setpriv, util-linux), so that no action goes on with the lock behind a unit that ended. The shell between them ends
-# the action in order: it halts the action, which still holds the lock, tells its engine commands to end, waits until
-# they have (after a minute it kills them), and only then ends the action. A shell that is killed itself takes the action
-# with it (the second setpriv), so that none is left halted with the lock. The containers' monitors are not its children and go on.
+# the action in order: it halts the action, which still holds the lock, lets the engine command that runs finish, and
+# only then ends the action. An interrupted podman start can leave a container that does not start again, so a command
+# is told to end after half a minute only, and killed after a whole one. A shell that is killed itself takes the action
+# with it (the second setpriv), so that none is left halted with the lock. The containers' monitors are not its children
+# and go on.
 $endInOrder = @'
 trap '
     [ -n "$!" ] || exit 143
     kill -STOP "$!"
-    kill -TERM $(ps -o pid= --ppid "$!") 2>/dev/null
     turns=0
     while ps -o stat= --ppid "$!" | grep -qv "^Z"; do
         sleep 0.2
         turns=$((turns + 1))
-        [ "$turns" -ne 300 ] || kill -KILL $(ps -o pid= --ppid "$!") 2>/dev/null
+        case $turns in
+            150) kill -TERM $(ps -o pid= --ppid "$!") 2>/dev/null ;;
+            300) kill -KILL $(ps -o pid= --ppid "$!") 2>/dev/null ;;
+        esac
     done
     kill -KILL "$!"
     exit 143
