@@ -5,8 +5,9 @@ import images from '../../infra/config/images.json'
 
 const START = '2026-12-24T11:30:00Z' // 18:30 in Vietnam
 const END = '2026-12-24T11:45:00Z'
-// The runbook is in the private documentation repository: the link opens for signed-in team members only.
-const RUNBOOK = 'Runbook: https://github.com/VietstarCoffee/vietstar-docs/blob/main/docs/infrastructure/monitoring.md#'
+// The runbook is in the private documentation repository: the message names it and the section of the alert
+// (AGENTS.md, Private documentation); a team member finds the file through the map of that repository.
+const RUNBOOK = 'Runbook in VietstarCoffee/vietstar-docs: vietstar-docs:monitoring#'
 
 const alert = (status: 'firing' | 'resolved', labels: Record<string, string>, summary?: string) => ({
   status,

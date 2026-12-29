@@ -36,7 +36,7 @@ bun scripts/ci/alert-messages.ts
 bun scripts/ci/alert-delivery.ts
 bun scripts/ci/log-redaction.ts
 
-# Every alert has a unit test, and its section in the runbook, whose anchor the messages link to.
+# Every alert has a unit test, and its section in the runbook, whose anchor the messages name.
 while read -r alert; do
   grep -q "alertname: ${alert}\( *$\|,\)" infra/config/monitoring/prometheus/alerts.test.yml || { echo "alerts.test.yml does not test $alert." >&2; exit 1; }
 done < <(sed -n 's/^ *- alert: //p' infra/config/monitoring/prometheus/alerts.yml)

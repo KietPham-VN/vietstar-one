@@ -26,7 +26,6 @@ import { option, trackedFiles } from './docs'
 const RUNBOOK = 'monitoring' // the name of the monitoring runbook in the map
 const MAP = 'scripts/checks/public-identifiers.tsv'
 const HELD = 'scripts/checks/held-for-review.txt'
-const MESSAGES = 'infra/config/monitoring/alertmanager/messages.tmpl'
 const RULES = 'infra/config/monitoring/prometheus/alerts.yml'
 const LISTED = 'infra/config/monitoring/prometheus/runbook-sections.txt'
 
@@ -214,9 +213,8 @@ if (import.meta.main) {
       const missing = alertsWithoutSection([...new Set([...alerts, ...listed])], readFileSync(inDocs(runbook), 'utf8'))
       problems.push(...missing.map((alert) => `${runbook} has no section '### ${alert}'.`))
       console.log(`${new Set([...alerts, ...listed]).size} alerts and listed names; ${missing.length} without a runbook section.`)
-      // The link the alert messages carry must open the same file.
-      const linked = existsSync(join(code, MESSAGES)) ? /vietstar-docs\/blob\/main\/([^#\s]+)#/.exec(readFileSync(join(code, MESSAGES), 'utf8'))?.[1] : undefined
-      if (linked && linked !== runbook) problems.push(`${MESSAGES} links to ${linked}, but ${MAP} maps ${RUNBOOK} to ${runbook}.`)
+      // An alert message names its section as vietstar-docs:monitoring#<alert in lower case>, which is the
+      // anchor of the heading "### <alert>": the section check above is what keeps that pointer true.
     } else {
       problems.push(`${inDocs(runbook)} does not exist: is ${docs} a checkout of the documentation?`)
     }

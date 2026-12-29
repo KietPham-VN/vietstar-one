@@ -200,23 +200,12 @@ describe('command line', () => {
     const docs = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
     try {
       const alerts = alertNames(await Bun.file(join(import.meta.dir, '../../infra/config/monitoring/prometheus/alerts.yml')).text())
-      // The file the alert messages of this repository link to.
-      const messages = await Bun.file(join(import.meta.dir, '../../infra/config/monitoring/alertmanager/messages.tmpl')).text()
-      const linked = /vietstar-docs\/blob\/main\/([^#\s]+)#/.exec(messages)?.[1] ?? ''
-      expect(linked).toEndWith('.md')
-      const runbook = documentation(docs, alerts.map((alert) => `### ${alert}\n`).join('\n'), linked)
+      const runbook = documentation(docs, alerts.map((alert) => `### ${alert}\n`).join('\n'))
       expect(run('--docs', docs, '--only', 'alerts').exitCode).toBe(0)
       writeFileSync(runbook, alerts.slice(1).map((alert) => `### ${alert}\n`).join('\n'))
       const result = run('--docs', docs, '--only', 'alerts')
       expect(result.exitCode).toBe(1)
       expect(result.stdout.toString()).toContain(`has no section '### ${alerts[0]}'`)
-      // The runbook under another path than the alert messages link to.
-      mkdirSync(join(docs, 'docs/elsewhere'))
-      writeFileSync(join(docs, 'docs/elsewhere/runbook.md'), alerts.map((alert) => `### ${alert}\n`).join('\n'))
-      writeFileSync(join(docs, 'scripts/checks/public-identifiers.tsv'), 'monitoring\tdocs/elsewhere/runbook.md\n')
-      const moved = run('--docs', docs, '--only', 'alerts')
-      expect(moved.exitCode).toBe(1)
-      expect(moved.stdout.toString()).toContain(`messages.tmpl links to ${linked}, but`)
     } finally {
       rmSync(docs, { recursive: true })
     }
