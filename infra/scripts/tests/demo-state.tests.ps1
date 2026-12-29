@@ -294,23 +294,28 @@ try {
 
     Test-Case 'a torn line in the history is skipped and said once, and the next entry starts on a line of its own' {
         $historyFile = Join-Path $scratch 'deployments.jsonl'
-        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
-        foreach ($name in 'Add-DemoHistory', 'Get-DemoHistory') {
-            . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
-        }
+        . (Join-Path $PSScriptRoot '../demo/history.ps1')
         function Invoke-Docker { 'sha256:test' }
         Remove-Variable -Name historyWarned -Scope Script -ErrorAction Ignore
         Add-DemoHistory 'release-a-backend' 'deploy' $null @{ release = 'release-a'; status = 'succeeded' }
         # A write that was cut: half an entry and no line end.
         [IO.File]::AppendAllText($historyFile, '{"at":"2026-12-28T00:00:00Z","action":"deploy","release":"release-b","sta')
         $said = "$(@(Get-DemoHistory 3>&1 | Where-Object { $_ -is [Management.Automation.WarningRecord] }))"
-        Assert-Like $said "A line of $historyFile is not an entry (a write that was cut) and is skipped."
+        Assert-Like $said "A line of $historyFile is not an entry (a write that was cut) and is skipped. task demo:history -- -Repair shows it*"
         Assert-Equal "$(@(Get-DemoHistory 3>&1).Count)" '1'
         Add-DemoHistory 'release-c-backend' 'deploy' $null @{ release = 'release-c'; status = 'succeeded' }
         Assert-Equal "$(@(Get-Content -LiteralPath $historyFile).Count) $(@(Get-DemoHistory | ForEach-Object { $_['release'] }) -join ',')" '3 release-a,release-c'
-        # The standing of a slot from before standings is read from what is intact.
-        Reset-Instance -Standby 'release-a'
-        Assert-Equal (Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = $null }) 'verified'
+        # A slot is held to what is intact: the line that was cut may be the failure of a release that has not stood
+        # since, whatever its standing was recorded as, but says nothing about one that has, nor about the live slot.
+        foreach ($recorded in $null, 'verified', 'degraded') {
+            Assert-Equal "$recorded $(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = $recorded })" "$recorded outcome-unknown"
+            Assert-Equal "$recorded $(Get-SlotStanding @{ role = 'standby'; release = 'release-c'; standing = $recorded })" "$recorded $($recorded ?? 'verified')"
+            Assert-Equal "$recorded $(Get-SlotStanding @{ role = 'live'; release = 'release-a'; standing = $recorded })" "$recorded $($recorded ?? 'verified')"
+        }
+        foreach ($recorded in 'failed', 'unverified', 'operator-selected') { Assert-Equal (Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = $recorded }) $recorded }
+        # Its entry after the line was about the other slot.
+        Add-DemoHistory 'release-a-backend' 'deploy' $null @{ release = 'release-a'; slot = 'green'; status = 'succeeded' }
+        Assert-Equal "$(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = 'verified' } 'blue') $(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = 'verified' } 'green')" 'outcome-unknown verified'
     }
 
     Test-Case 'a switch that was interrupted while Caddy stayed on the other slot says nothing about a slot from before standings' {
