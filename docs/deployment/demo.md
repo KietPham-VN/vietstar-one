@@ -299,7 +299,8 @@ is what a first deployment that did not finish is recognised by. When `demo:up` 
 apply, the wait for PostgreSQL, the migrations, the routing, the smoke test; a kill leaves the same), the record
 names what was asked for, not what runs. `task demo:status` then shows the live slot with the release that was
 being applied, warns that the settings name another one, and lists the containers that do run; a standby that the
-record no longer names keeps running until the next `demo:up` removes it, and `demo:stop` does not stop it.
+record no longer names keeps running until the next `demo:up` removes it (`demo:stop` and `demo:start` still
+stop and start it, as they do every container of the instance).
 Nothing acts on such a record unchecked:
 
 - `task demo:up` again completes it: without `-Image` it applies the recorded release, at whichever step the

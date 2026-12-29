@@ -223,6 +223,17 @@ try {
         }
     }
 
+    Test-Case 'a release that a reconcile found live in a slot that was verified before stays a rollback target' {
+        $found = @{ status = 'interrupted'; recovery = 'reconciled'; slot = 'blue'; live = 'blue' }
+        foreach ($standing in 'verified', 'degraded') {
+            Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-c' ($found + @{ standing = $standing })), (New-Entry 'release-d' $ok))) 'rollback release-c release-c-backend'
+        }
+        # Not when the reconcile found it unverified, nor when the entry is from before it said so.
+        foreach ($extra in @{ standing = 'unverified' }, @{ standing = 'operator-selected' }, @{}) {
+            Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-c' ($found + $extra)), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
+        }
+    }
+
     Test-Case 'an entry from before deploys recorded a status, and the release an automatic rollback returned to, can be chosen' {
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-b'), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok))) 'rollback release-b release-b-backend'
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok), (New-Entry 'release-d' @{ failed = 'release-c' }))) 'rollback release-a release-a-backend'

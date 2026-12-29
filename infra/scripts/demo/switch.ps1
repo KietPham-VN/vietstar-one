@@ -84,7 +84,10 @@ function Get-RollbackEntry([string] $Current) {
         if ($entry['failed']) { $ruled[$entry['failed']] = @('failed', "it failed while live and was rolled back automatically$report") }
         if (-not $entry['release']) { continue }
         if ($entry['status'] -cnotin 'failed', 'interrupted') { $ruled.Remove($entry['release']) }
-        elseif ($entry['status'] -ceq 'interrupted') { $ruled[$entry['release']] = @('unverified', "an interrupted switch left it live and nothing verified it since$report") }
+        elseif ($entry['status'] -ceq 'interrupted') {
+            # A reconcile onto a slot that was verified before (the entry says so) changes nothing about its release.
+            if ($entry['standing'] -cnotin 'verified', 'degraded') { $ruled[$entry['release']] = @('unverified', "an interrupted switch left it live and nothing verified it since$report") }
+        }
         elseif (Test-SwitchReached $entry) { $ruled[$entry['release']] = @('failed', "its last $($entry['action']) failed behind the switch ($($entry['recovery']))$report") }
     }
     $ruled.Remove($Current)
@@ -365,7 +368,7 @@ function Sync-SlotState($State, [string] $Live) {
     catch { $worker = "the worker did not follow ($_), which a deploy or rollback that completes corrects" }
     $standing = Get-SlotStanding $entry $Live
     $message = "$what The saved state now follows the routing: slot $Live ($($entry.release), $standing) is live, slot $recorded is the standby until $($State.slots[$recorded].retainUntil), and $worker. Nothing else was done, since this action was chosen for another state: check task demo:status, then repeat it. task demo:rollback returns to slot $recorded."
-    $extra = @{ slot = $Live; previous = $State.slots[$recorded].release; status = 'interrupted'; recovery = 'reconciled'; live = $Live }
+    $extra = @{ slot = $Live; previous = $State.slots[$recorded].release; status = 'interrupted'; recovery = 'reconciled'; live = $Live; standing = $standing }
     try { Add-ReleaseHistory 'reconcile' $entry.release $entry.images $null $extra } catch { $message += " The history entry could not be written: $_" }
     throw $message
 }

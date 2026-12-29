@@ -213,7 +213,7 @@ the fault was put on the new slot's server container once `Watching slot ...` wa
 | **back** (`observe: failed` to the live origin on the previous slot) | **0.9 to 1.1 s** | |
 | the failure to the live origin back | 37.3 and 37.5 s | |
 
-In the third of these deploys the server stopped 11.9 s after the watch began. Two failed probes fitted before the
+In the second of these deploys the server stopped 11.9 s after the watch began. Two failed probes fitted before the
 30 s ended, so the watch ended without three; the last smoke test then failed, after 25.9 s, since its five
 requests to the server wait 5 s each. Noticed after 50.6 s, back 0.9 s later. By these durations, three failed
 probes fit only when the failure begins in about the first 4 s of a 30 s window, or the first 94 s of the real
@@ -274,7 +274,7 @@ This is also what a process that was killed in the middle of a switch leaves to:
 | Caddy shows | Saved state | What the action does | Kind |
 |---|---|---|---|
 | the slot the state names as live | | runs. A preview origin that points elsewhere than the standby (or the live slot, when it is alone) is corrected first. If the settings name another release than the live slot runs, a warning says that the worker may still run the old one; a deploy or rollback that completes records it again | normal |
-| another slot, which the state holds | names the other one | **reconcile**: the saved state follows the routing (that slot `live`, the other the standby with a new retention), then the worker and the settings; no traffic moves and nothing is removed. The history gets a `reconcile` entry with `status: interrupted`. The action that was asked for is **not** run, because it was chosen for another state: check `task demo:status`, then repeat it. `task demo:rollback` returns to the previous release; deploying the release again validates and observes it | reconcile |
+| another slot, which the state holds | names the other one | **reconcile**: the saved state follows the routing (that slot `live`, the other the standby with a new retention), then the worker and the settings; no traffic moves and nothing is removed. The history gets a `reconcile` entry with `status: interrupted` and the standing the slot had. The action that was asked for is **not** run, because it was chosen for another state: check `task demo:status`, then repeat it. `task demo:rollback` returns to the previous release; deploying the release again validates and observes it | reconcile |
 | another slot, which the state does not hold | | nothing; **operator**: `task demo:status`, `task demo:logs -- -Service caddy`. `task demo:up -- -Force` applies the recorded release in full and points both origins at it (owner decision on the real DEMO); without `-Force`, `task demo:up` stops like the other actions | operator |
 | nothing: Caddy cannot be asked | | nothing; the message says that the live slot is unknown. Start the instance (`task demo:start`) or repair the edge, then repeat. `task demo:up` stops the same way, also at a Caddy container that exists and does not run: it does not start one ([DEMO runbook](demo.md#everyday-operations)) | operator |
 
@@ -326,7 +326,8 @@ task demo:rollback
   last entry that stood (neither `failed` nor `interrupted`) of another release
   than the live one, unless that release has since failed behind a switch
   (`status: failed`, except a switch that was undone or never reached it), been
-  left live by an interrupted switch (`interrupted`), or failed while live and
+  left live by an interrupted switch (`interrupted`, unless the reconcile found
+  it in a slot that was `verified` or `degraded` before), or failed while live and
   been rolled back automatically (the `failed release` of an `auto-rollback`
   entry). An earlier success of such a release does not make it a way back: it
   is passed over, with a warning that names it and the reason, for the last

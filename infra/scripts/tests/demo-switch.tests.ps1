@@ -92,7 +92,7 @@ try {
             Reset-Instance -Candidate 'release-c'
             Write-EdgeRouting 'blue' 'green'
             Assert-Fails $action 'Caddy serves the live origin from slot blue, but the saved slot state names slot green (release-b) as live*now follows the routing: slot blue (release-c, unverified) is live, slot green is the standby until *the worker runs release-c*Nothing else was done*task demo:rollback returns to slot green.'
-            Assert-Equal "$(Get-Edge) | $(Get-Slots) | $($script:calls -join ',') | $(Get-HistoryLines)" 'blue/green | blue: blue release-c live unverified, green release-b standby verified | shared | reconcile release-c live=blue recovery=reconciled slot=blue status=interrupted'
+            Assert-Equal "$(Get-Edge) | $(Get-Slots) | $($script:calls -join ',') | $(Get-HistoryLines)" 'blue/green | blue: blue release-c live unverified, green release-b standby verified | shared | reconcile release-c live=blue recovery=reconciled slot=blue standing=unverified status=interrupted'
             Assert-AtRest 'blue' 'release-c'
             # Repeated, the action runs: here the rollback, which returns to the release that was verified.
             $run = Invoke-TestRollback
