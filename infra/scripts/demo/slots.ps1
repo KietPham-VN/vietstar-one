@@ -435,19 +435,6 @@ function Watch-LiveSlot([string] $Slot, [int] $Seconds) {
     }
 }
 
-function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [string] $PublicUrl) {
-    try {
-        if ((Invoke-Http GET "$Origin/api/readyz" $PublicHost).Status -ne 200) { 'server not ready' }
-        if ((Invoke-Http GET "$Origin/" $PublicHost).Status -ne 200) { 'storefront not rendered' }
-        $rpc = Invoke-Http POST "$Origin/vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts" $PublicHost 'application/grpc-web+proto' ([byte[]] @(0, 0, 0, 0, 0)) $PublicUrl
-        if ($rpc.Status -ne 200 -or ($rpc.Headers['grpc-status'] ?? [regex]::Match($rpc.Body, 'grpc-status:\s*(\d+)').Groups[1].Value) -ne '0') { 'catalog call failed' }
-    } catch { "request failed: $($_.Exception.Message)" }
-    foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") {
-        $status = & $containerExecutable @dockerArgs container inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $name 2>$null
-        if ("$status" -notmatch '^running( healthy)?\s*$') { "$name is $status" }
-    }
-}
-
 function Invoke-Rollback {
     $state = Assert-SlotsReady
     $current = $state.slots[$state.active].release
