@@ -379,7 +379,7 @@ function Complete-Start($State, $Containers) {
         $names = Get-ContainerNames
         $missing = @(Get-UnbuiltServices | ForEach-Object { $names[$_] })
         $slots = Get-SlotState
-        Write-Warning "Instance '$Instance' has one slot, no deployment history and no release in its settings, as a first deployment that did not finish leaves it. It is not ready. $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Without a container: $($missing -join ', '). " })If this instance ever held data, its settings were lost: do not deploy, which migrates without a backup, but restore $settingsFile from a copy of the state directory and start again. Otherwise repeat the first deployment, which finishes it on what is there: task demo:deploy -- -Image $($slots.slots[$slots.active].release)"
+        Write-Warning "Instance '$Instance' has one slot, no deployment history and no release in its settings, as a first deployment that did not finish leaves it. It is not ready. $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Without a container: $($missing -join ', '). " })If this instance ever held data, its settings were lost: do not deploy, which migrates without a backup, but restore $settingsFile from a copy of the state directory and start again. Otherwise repeat the first deployment, which finishes it on what is there: task demo:deploy --$(if ($Instance -cne 'default') { " -Instance $Instance" }) -Image $($slots.slots[$slots.active].release)"
         return
     }
     Wait-Healthy (@($Containers.Values) + $extra) 300

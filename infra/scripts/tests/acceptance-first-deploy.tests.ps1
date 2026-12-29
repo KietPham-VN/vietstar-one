@@ -122,7 +122,7 @@ try {
                 Assert-Done $run "start $turn after $after changes"
                 Assert-Equal ($fx.effects -join ',') (@($created[$after][0] -split ' ' | ForEach-Object { "start $prefix-$_" }) -join ',')
                 Assert-Equal "$(Get-Objects) $(Get-FileSnapshot) $(Get-RoutingFiles)" "$objects $files $routing"
-                if (-not $run.Said.Contains("Without a container: $prefix-$($created[$after][1] -f $prefix). ") -or -not $run.Said.EndsWith("task demo:deploy -- -Image $releaseA") -or $run.Said -match 'is running') { throw "The start does not say what is missing and what to run next: $($run.Said)" }
+                if (-not $run.Said.Contains("Without a container: $prefix-$($created[$after][1] -f $prefix). ") -or -not $run.Said.EndsWith("task demo:deploy -- -Instance $Instance -Image $releaseA") -or $run.Said -match 'is running') { throw "The start does not say what is missing and what to run next: $($run.Said)" }
             }
             $fx.effects.Clear()
             Assert-Done (Invoke-DemoAction 'deploy' $releaseA) "the deploy after the start, $after"
