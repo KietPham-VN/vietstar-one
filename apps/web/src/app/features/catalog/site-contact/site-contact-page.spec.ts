@@ -370,6 +370,26 @@ describe('opening hours of the website', () => {
     expect(sentDays(requests[0])[2]).toBe('07:00–11:30, 11:30–17:00')
   })
 
+  it('keeps every time that is entered faster than the page renders', async () => {
+    const { app, requests } = await open({ businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) })
+    const enterAtOnce = (field: HTMLInputElement, value: string) => {
+      field.focus()
+      field.value = value
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.blur()
+    }
+    const [opens, closes] = [time(app, 'Thứ hai', 1, 'mở cửa'), time(app, 'Thứ hai', 1, 'đóng cửa')]
+    enterAtOnce(opens, '08:00')
+    enterAtOnce(closes, '18:00')
+    await app.stable()
+    expect(shown(app, 'Thứ hai')).toEqual(['08:00', '18:00'])
+    await save(app)
+    await findBy(app, () => {
+      expect(requests).toHaveLength(1)
+    })
+    expect(sentDays(requests[0])[0]).toBe('08:00–18:00')
+  })
+
   it('says what is wrong when the day is left, and at once for a text that is no time', async () => {
     const { app } = await open({ businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) })
     const alerts = (name: string) => texts(day(app, name), '[role="alert"]')

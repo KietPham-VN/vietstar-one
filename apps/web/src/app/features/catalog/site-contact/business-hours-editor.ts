@@ -162,7 +162,7 @@ export class BusinessHoursEditor {
     this.focusLater('#site-hours-undo')
   }
 
-  protected setDay(index: number, change: DayDraft): void {
+  protected setDay(index: number, change: (day: DayDraft) => DayDraft): void {
     this.setDays([index], change)
     this.notice.set('')
   }
@@ -224,14 +224,14 @@ export class BusinessHoursEditor {
   private write(source: number, targets: number[]): void {
     const day = this.hours().days[source]
     if (!day) return
-    this.setDays(targets, day)
+    this.setDays(targets, () => day)
     this.notice.set(`Đã sao chép giờ của ${names([source])} sang ${names(targets)}. Bấm “Lưu” để cập nhật website.`)
   }
 
   /** Each day gets values of its own; the rest of the object is what the form knows the day by, so it stays. */
-  private setDays(indexes: readonly number[], change: DayDraft): void {
+  private setDays(indexes: readonly number[], change: (day: DayDraft) => DayDraft): void {
     const hours = this.hours()
-    this.set({ ...hours, days: hours.days.map((day, index) => (indexes.includes(index) ? { ...day, ...copyDay(change) } : day)) })
+    this.set({ ...hours, days: hours.days.map((day, index) => (indexes.includes(index) ? { ...day, ...copyDay(change(day)) } : day)) })
   }
 
   private set(hours: HoursDraft): void {

@@ -36,7 +36,7 @@ import { TimePicker } from '../../../shared/ui/time-picker'
                 [name]="fieldId() + '-open'"
                 [attr.aria-label]="choice.label + ', ' + label()"
                 [checked]="day().open === choice.open"
-                (change)="dayChange.emit({ open: choice.open, intervals: day().intervals })"
+                (change)="choose(choice.open)"
               />
               <span>{{ choice.label }}</span>
             </label>
@@ -105,7 +105,8 @@ export class BusinessDayRow {
   readonly day = input.required<DayDraft>()
   /** Whether to say what is wrong: the user has left the day or tried to save. */
   readonly touched = input(false)
-  readonly dayChange = output<DayDraft>()
+  /** A change to make to the day as it then is: `day` shows the one before it until the next rendering. */
+  readonly dayChange = output<(day: DayDraft) => DayDraft>()
   /** Time to say what is wrong: the focus went somewhere else, or a field got a text that is no time. */
   readonly checked = output()
   readonly copyToWeek = output()
@@ -137,25 +138,29 @@ export class BusinessDayRow {
     if (!(event.relatedTarget instanceof Node && this.host.contains(event.relatedTarget))) this.checked.emit()
   }
 
+  protected choose(open: boolean): void {
+    this.dayChange.emit((day) => ({ ...day, open }))
+  }
+
   protected setTime(index: number, change: Partial<IntervalDraft>): void {
-    this.setIntervals(this.day().intervals.map((interval, i) => (i === index ? { ...interval, ...change } : interval)))
+    this.changeIntervals((intervals) => intervals.map((interval, i) => (i === index ? { ...interval, ...change } : interval)))
     // The picker empties a field it cannot read: the reason comes with it.
     if (Object.values(change).some((time) => time && !parseTime(time))) this.checked.emit()
   }
 
   protected add(): void {
     const index = this.day().intervals.length
-    this.setIntervals([...this.day().intervals, { opensAt: '', closesAt: '' }])
+    this.changeIntervals((intervals) => [...intervals, { opensAt: '', closesAt: '' }])
     this.focusLater(this.timeId(index, 'opens'))
   }
 
   protected remove(index: number): void {
-    this.setIntervals(this.day().intervals.filter((_, i) => i !== index))
+    this.changeIntervals((intervals) => intervals.filter((_, i) => i !== index))
     this.focusLater(`${this.fieldId()}-add`)
   }
 
-  private setIntervals(intervals: IntervalDraft[]): void {
-    this.dayChange.emit({ open: this.day().open, intervals })
+  private changeIntervals(change: (intervals: IntervalDraft[]) => IntervalDraft[]): void {
+    this.dayChange.emit((day) => ({ ...day, intervals: change(day.intervals) }))
   }
 
   /** The button that was pressed may be gone, and with it the focus. */
