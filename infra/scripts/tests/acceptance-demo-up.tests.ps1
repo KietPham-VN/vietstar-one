@@ -18,6 +18,13 @@
 # demo.ps1's real 'up' then runs against stand-ins for the engine and
 # Terraform only (acceptance-fixture.ps1). Judged by effects: the calls that
 # crossed that boundary, the files of the instance and the engine's objects.
+#
+# up records the slot state before it applies it (the record is what a first
+# deployment that did not finish is recognised by). The last cases fail up at
+# each step behind that record and hold what the record is acted on with:
+# repeating up completes it; a deploy, a rollback and a cleanup stop, or move
+# traffic only behind a validation, and never replace or remove the slot that
+# serves on the strength of a record that was not applied.
 # Run: pwsh -NoProfile -File infra/scripts/tests/acceptance-demo-up.tests.ps1
 [CmdletBinding()]
 param()
@@ -62,6 +69,33 @@ function Assert-UpGoesOn([scriptblock] $Arrange) {
     $touched = @($fx.effects | Where-Object { $_ -match "^(remove|replace|stop|kill) $([regex]::Escape($prefix))-(server|web)-blue$" })
     if ($touched.Count) { throw "The live slot was touched: $($touched -join '; ')" }
     if (-not ($fx.log -contains 'smoke full blue live')) { throw 'up ended without checking the instance through the live origin.' }
+}
+
+# The steps of up behind its record of the slot state, each failing once. $Reads is how many times up read the
+# routing before the record (twice where Caddy runs, never on a first deployment).
+$upSteps = [ordered] @{
+    'the storage plan' = { Set-FakeFault 'terraform plan storage' }
+    'the storage apply' = { Set-FakeFault 'terraform apply' }
+    'the wait for PostgreSQL' = { Set-FakeFault '*State.Health*-postgres' 'the engine did not answer' -Times -1 }
+    'the Garage layout' = { Set-FakeFault 'garage init*' }
+    'the migrations' = { Set-FakeFault 'engine run --rm -i*' 'the migration failed (injected)' }
+    'the full plan' = { Set-FakeFault 'terraform plan' }
+    'the full apply, before its first change' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 0 } }
+    'the full apply, between two changes' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 1 } }
+    'the routing after the apply' = { param($Reads) $script:routingReads = 0; $script:routingKept = $Reads; $fx.caddyRead = { $script:routingReads++; if ($script:routingReads -gt $script:routingKept) { @{ Exit = 1; Out = @(); Err = 'exec failed' } } } }
+    'the wait for the instance' = { Set-FakeFault '*State.Health*-worker' 'the engine did not answer' -Times -1 }
+    'the smoke test' = { Set-FakeFault 'smoke full*' }
+}
+# The two ups of an instance that runs: the recorded release again, and another one in place (-Force).
+$upKinds = @(@{ Name = 'the recorded release'; Asked = ''; Applied = $releaseA }, @{ Name = 'another release in place'; Asked = $releaseC; Applied = $releaseC })
+# The failure is over: what it left is what the next action finds.
+function Clear-UpFault { $fx.faults.Clear(); $fx.caddyRead = $null; $fx.interrupt = $null; $fx.log.Clear(); $fx.effects.Clear() }
+# up on blue (release A) with the standby green (release B), failing at one step.
+function New-FailedUp($Kind, [string] $Step) {
+    New-RunningInstance
+    & $upSteps[$Step] 2
+    if (-not (Invoke-DemoAction 'up' $Kind.Asked -Forced:([bool] $Kind.Asked)).Thrown) { throw "$($Kind.Name), $($Step): the step did not fail up." }
+    Clear-UpFault
 }
 
 try {
@@ -211,6 +245,57 @@ try {
         Set-Caddy 'running'
         Assert-Done (Invoke-DemoAction 'up') 'the repeated up'
         Assert-Equal "$(Get-SlotIds 'blue') $((Get-SlotState).active) $(Get-CaddyView)" "$live blue blue/blue"
+    }
+
+    # --- up failed behind its record of the slot state ----------------------------------------
+
+    Test-Case 'B2 an up that failed behind its record of the slot state is completed by repeating it, whichever step failed' {
+        foreach ($kind in $upKinds) {
+            foreach ($step in $upSteps.Keys) {
+                New-FailedUp $kind $step
+                Assert-Done (Invoke-DemoAction 'up') "$($kind.Name), $($step): the repeated up"
+                $backend = (Get-ImageTags $kind.Applied).backend
+                $now = "$(Get-SlotSummary) | $((Get-Settings)['release']) | $(Get-CaddyView) | $($fx.containers["$prefix-server-blue"].Image) $($fx.containers["$prefix-worker"].Image) | $(Get-SlotIds 'green')"
+                if ($now -cne "blue: blue $($kind.Applied) live verified | $($kind.Applied) | blue/blue | $backend $backend | gone gone") { throw "$($kind.Name), $($step): the repeated up left $now" }
+                if (-not ($fx.log -contains 'smoke passed full blue')) { throw "$($kind.Name), $($step): the repeated up ended without a smoke test that passed." }
+            }
+        }
+    }
+
+    Test-Case 'B2 behind such a record a deploy, a rollback and a cleanup stop or validate first: the slot that serves is never replaced or removed' {
+        foreach ($kind in $upKinds) {
+            foreach ($step in 'the storage plan', 'the migrations', 'the full apply, before its first change', 'the full apply, between two changes') {
+                foreach ($next in 'deploy', 'rollback', 'cleanup') {
+                    New-FailedUp $kind $step
+                    $what = "$($kind.Name), $step, then $next"
+                    $serving = Get-SlotIds 'blue'
+                    $run = Invoke-DemoAction $next $(if ($next -eq 'deploy') { $releaseB })
+                    $touched = @($fx.effects | Where-Object { $_ -match "^(remove|replace|stop|kill) $([regex]::Escape($prefix))-(server|web)-blue$" })
+                    if ($touched.Count -or (Get-SlotIds 'blue') -cne $serving) { throw "$($what): the slot that serves was touched ($($touched -join '; '))." }
+                    $live = ((Get-CaddyView) -split '/')[0]
+                    if ($live -cne 'blue' -and -not @($fx.log | Where-Object { $_ -match '^smoke passed (candidate|rollback-target) green$' }).Count) { throw "$($what): traffic moved to slot $live without a validation that passed." }
+                    if ($run.Thrown -and (Get-Changes)) { throw "$($what): it stopped ($($run.Thrown)) after it changed the engine: $((Get-Changes) -join '; ')" }
+                }
+            }
+        }
+    }
+
+    Test-Case 'B2 a first deployment that failed behind its record is finished by repeating it or by task demo:up; a repeat that stops changes nothing' {
+        foreach ($step in $upSteps.Keys) {
+            Reset-Acceptance
+            & $upSteps[$step] 0
+            if (-not (Invoke-DemoAction 'deploy' $releaseA).Thrown) { throw "$($step): the step did not fail the first deployment." }
+            Clear-UpFault
+            $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+            $again = Invoke-DemoAction 'deploy' $releaseA
+            if ($again.Thrown) {
+                if ((Get-FileSnapshot) -cne $files -or (Get-EngineSnapshot) -cne $engine -or (Get-Changes)) { throw "$($step): the repeated deploy stopped ($($again.Thrown)) after it changed the instance." }
+                Assert-Done (Invoke-DemoAction 'up') "$($step): task demo:up after the deploy that stopped"
+            }
+            $state = Get-SlotState
+            $live = $state.active
+            Assert-Equal "$($state.slots[$live].release) | $((Get-Settings)['release']) | $(((Get-CaddyView) -split '/')[0]) | $($fx.containers["$prefix-server-$live"].Image)" "$releaseA | $releaseA | $live | $((Get-ImageTags $releaseA).backend)"
+        }
     }
 } finally { Complete-Acceptance }
 Complete-TestRun

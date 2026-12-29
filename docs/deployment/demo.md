@@ -294,6 +294,20 @@ stays keeps its standing. Before it changes anything it asks the engine about Ca
 | Caddy runs and shows another slot | the state follows the routing and `demo:up` stops, as before a deploy ([blue-green](blue-green.md#after-an-interrupted-switch)). For a slot the state does not hold it changes nothing; `task demo:up -- -Force` applies the saved state over it (owner decision) |
 | Caddy runs but its routing cannot be read or names no slot; Caddy is restarting, paused or in another state; the engine does not answer | stops with "Which slot serves the live origin is unknown" and changes nothing: `task demo:status`, `task demo:logs -- -Service caddy`, repair the edge or the engine and repeat. Stopping the instance to get past it is the owner's decision |
 
+`demo:up` writes `slots.json` before it applies it: one slot, with the release it is about to apply. That record
+is what a first deployment that did not finish is recognised by. When `demo:up` fails behind it (a plan or an
+apply, the wait for PostgreSQL, the migrations, the routing, the smoke test; a kill leaves the same), the record
+names what was asked for, not what runs. `task demo:status` then shows the live slot with the release that was
+being applied, warns that the settings name another one, and lists the containers that do run; a standby that the
+record no longer names keeps running until the next `demo:up` removes it, and `demo:stop` does not stop it.
+Nothing acts on such a record unchecked:
+
+- `task demo:up` again completes it: without `-Image` it applies the recorded release, at whichever step the
+  first one failed. `task demo:up -- -Image <the release that still runs> -Force` goes back instead.
+- `task demo:deploy` and `task demo:rollback` stop before they change anything where their plan would also
+  change the live slot, and otherwise move traffic only after the other slot passed its validation.
+- `task demo:cleanup` removes nothing that the record does not name.
+
 `task demo:deploy` asks the engine in the same way whether the instance was provisioned: an engine that does not
 answer stops the deploy and is never read as a first deployment. Where the engine says that the pod does not exist,
 the deploy creates the stack only as a first deployment (one slot and no history). On an instance that has deployed
