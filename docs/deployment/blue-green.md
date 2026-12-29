@@ -136,6 +136,8 @@ each recorded in the [report](#reports-history-and-notifications):
    containers' health. Three failures in a row, or a failed final smoke test,
    **roll back automatically**, when the previous slot can serve
    ([After a failure behind the switch](#after-a-failure-behind-the-switch)).
+   Until then clients get errors: a probe that fails takes longer than one that
+   passes ([How long an automatic rollback takes](#how-long-an-automatic-rollback-takes)).
 
 The standby is kept for `retain_minutes` (default 60) for an instant rollback.
 `task demo:status` shows the slots, their roles and the preview address.
@@ -185,6 +187,69 @@ slot failed validation), `rollback`, `containment` (the routing or slot state st
   ([After an interrupted switch](#after-an-interrupted-switch)).
 - A history entry that cannot be written (it asks the engine for the image IDs) is said at the end of the
   message; the report still carries `recovery`.
+
+### How long an automatic rollback takes
+
+An automatic rollback is **not zero downtime**. From the moment the new slot fails until the live origin is back on
+the previous slot, clients get errors: 37 s when the new slot's server stops right after the watch begins, about
+51 s when it stops later in the window or accepts connections without answering. Almost all of it is the time to
+notice the failure; the way back takes 1 s.
+
+Measured on rootless Podman 6.2.1, 2026-12-29, on a verification instance (`observe_seconds` 30), three deploys
+per case. The live origin was asked for `/api/readyz` and `/` every 100 ms, each request on its own connection;
+the fault was put on the new slot's server container once `Watching slot ...` was printed.
+
+**The server stopped** (`podman stop`; the edge's connection is refused at once):
+
+| Phase | Measured | What sets it |
+|---|---|---|
+| switch to the start of the watch | 5.7 to 6.0 s | the worker is replaced with the new release first (step 8). Nothing probes the live origin in this time: a failure here is noticed when the watch starts |
+| the failure to the next probe | 0 to 2 s | the pause between two probes |
+| three failed probes in a row | 34.3 s | 3 probes of 10.1 s and 2 pauses of 2 s. A probe sends its three requests one after another; two of them go to the server, and the edge tries a server that refuses for 5 s (`lb_try_duration`) before it answers 502. Probes are 2 s apart only while they pass |
+| **noticed** (the failure to `observe: failed`) | **36.3 and 36.4 s** | the two rows above |
+| the failed slot's logs into the report | 0.1 s | |
+| validation of the previous slot through the preview origin | 0.8 to 1.0 s | the `rollback-target` smoke test; the slot runs and answers at once |
+| the routing file replaced and read back from Caddy | under 0.1 s | Caddy reads the file on every request, and again on every retry (250 ms apart) |
+| **back** (`observe: failed` to the live origin on the previous slot) | **0.9 to 1.1 s** | |
+| the failure to the live origin back | 37.3 and 37.5 s | |
+
+In the third of these deploys the server stopped 11.9 s after the watch began. Two failed probes fitted before the
+30 s ended, so the watch ended without three; the last smoke test then failed, after 25.9 s, since its five
+requests to the server wait 5 s each. Noticed after 50.6 s, back 0.9 s later. By these durations, three failed
+probes fit only when the failure begins in about the first 4 s of a 30 s window, or the first 94 s of the real
+demo's 120 s.
+
+What clients got, by when the request began:
+
+| Request | Answer | From | For |
+|---|---|---|---|
+| the server's routes (`/api`, `/media`, gRPC-Web, robots, sitemaps) | 502 with an empty body, 5.0 s after the request began | the edge: no connection to the slot's server ([When an upstream is down](#when-an-upstream-is-down)) | 32.0 and 32.3 s (46.3 s in the late case) |
+| pages | 503 with the renderer's own page, in a median 24 ms | the new slot's renderer, which still runs and cannot reach its server. The edge passes an answer of the application on, so this is not `unavailable.html` and carries no `Retry-After` | 37.0 and 37.4 s (51.3 s) |
+
+The server's routes fail for 5.1 s less than the pages: a request that the edge is still retrying when the file
+is replaced is tried on the previous slot and answered 200 (all 43 such requests of each deploy). Pages answered 200
+again within 0.1 s of the replacement.
+
+**The server frozen** (its process stopped with `SIGSTOP`: it keeps its listener and answers nothing):
+
+| | Measured | What sets it |
+|---|---|---|
+| noticed | 49.8, 51.1 and 51.1 s | a probe ends when its first request reaches the client's 15 s limit. Two such probes fit into 30 s; the last smoke test then fails at its first request to the server, 15 s later |
+| back | 0.9 to 1.0 s | as above |
+| the server's routes | no answer for as long as the client waits | the edge sets no time limit for the API. Once the frozen listener's queue was full, the edge answered 502 after 6.3 s (no connection in time). Requests the frozen server had accepted stayed open after the switch back, until the failed slot was removed 11.5 to 11.9 s later, and then got 502: a request in flight ends on the slot that took it |
+| pages | 503 from the renderer, 5 s after the request began, for 50.5 to 51.9 s | the renderer's own limit for its server |
+
+A release that answers with errors of its own (500s) is noticed fastest, since no probe waits: three probes and two
+pauses. That case was not measured here.
+
+What the operator sees: `Watching slot <new> for <n> s ...`, then nothing until the warning
+`observe failed: Slot <new> failed while live: ...` (or `Smoke test failed: ...` when the watch ended first),
+`Checking that slot <previous> (...) can serve again ...` with its smoke test, `Rolling back to slot <previous>
+automatically ...` and `Edge: live slot <previous>, preview slot <new>.` From that line on clients are served
+again. The worker then returns to the previous release, the result is verified and the failed slot is removed,
+which took another 12 s; the command ends with exit code 1. The report (`rolled-back`) dates each step: `observe:
+failed` is when the failure was noticed, and the second `rollback: running` is written right before the live
+origin moves back.
 
 ### After an interrupted switch
 
