@@ -84,8 +84,21 @@ function Copy-Fake($Value) {
     if ($Value -is [Collections.Generic.List[hashtable]]) { return , [Collections.Generic.List[hashtable]]::new() }
     $Value
 }
-function Save-World { $files = Join-Path $acceptanceScratch "world $([Guid]::NewGuid().ToString('N'))"; Copy-Item -LiteralPath $stateBase -Destination $files -Recurse; $fx.plans = @{}; @{ Files = $files; Fake = Copy-Fake $fx } }
-function Restore-World($World) { Remove-Item -LiteralPath $stateBase -Recurse -Force; Copy-Item -LiteralPath $World.Files -Destination $stateBase -Recurse; $script:fx = Copy-Fake $World.Fake }
+# On Windows a copy inherits its parent's access rules; the scripts refuse a state directory that is not the user's alone.
+function Copy-Files([string] $From, [string] $To) {
+    Copy-Item -LiteralPath $From -Destination $To -Recurse
+    if (-not $IsWindows) { return }
+    foreach ($item in @(Get-Item -LiteralPath $From) + @(Get-ChildItem -LiteralPath $From -Recurse -Force)) {
+        $rules = [IO.FileSystemAclExtensions]::GetAccessControl($item)
+        if (-not $rules.AreAccessRulesProtected) { continue }
+        $copy = Get-Item -LiteralPath (Join-Path $To ([IO.Path]::GetRelativePath($From, $item.FullName))) -Force
+        $own = if ($item.PSIsContainer) { [Security.AccessControl.DirectorySecurity]::new() } else { [Security.AccessControl.FileSecurity]::new() }
+        $own.SetSecurityDescriptorSddlForm($rules.GetSecurityDescriptorSddlForm('Access'), 'Access')
+        [IO.FileSystemAclExtensions]::SetAccessControl($copy, $own)
+    }
+}
+function Save-World { $files = Join-Path $acceptanceScratch "world $([Guid]::NewGuid().ToString('N'))"; Copy-Files $stateBase $files; $fx.plans = @{}; @{ Files = $files; Fake = Copy-Fake $fx } }
+function Restore-World($World) { Remove-Item -LiteralPath $stateBase -Recurse -Force; Copy-Files $World.Files $stateBase; $script:fx = Copy-Fake $World.Fake }
 # All that the rules depend on: the record without its times, the settings, and the containers.
 function Get-WorldKey {
     "$((Get-Content -LiteralPath $slotStateFile -Raw) -replace '"(startedAt|updatedAt|since|retainUntil)": "[^"]*"') $(Get-Content -LiteralPath $settingsFile -Raw) $(Test-HistoryKept) $(@($fx.containers.Values | ForEach-Object { "$($_.Name) $($_.Image) $($_.Status)" }) -join ',')"

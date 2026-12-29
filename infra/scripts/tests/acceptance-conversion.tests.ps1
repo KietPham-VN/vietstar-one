@@ -89,6 +89,16 @@ try {
         } finally { Set-Item function:Invoke-Pg $pg }
     }
 
+    Test-Case 'up brings back the storage that a stopped full apply took away' {
+        foreach ($gone in @('garage', 'caddy'), @('postgres', 'garage', 'caddy')) {
+            Stop-Conversion 'the full apply, between two changes' $true
+            foreach ($name in $gone) { $fx.containers.Remove("$prefix-$name") }
+            Assert-Done (Invoke-DemoAction 'up') "up without $gone"
+            Assert-Equal (Get-SlotSummary) "blue: blue $releaseA live verified"
+            foreach ($name in $gone) { Assert-Equal "$name $($fx.containers["$prefix-$name"].Status)" "$name running" }
+        }
+    }
+
     Test-Case 'an instance from before blue-green whose settings name no release is converted, not deployed for the first time' {
         New-InstanceBeforeSlots
         $settings = Get-Settings; $settings.Remove('release'); $settings.Remove('images'); Write-PrivateJson $settingsFile $settings
