@@ -75,8 +75,8 @@ describe('citations', () => {
 
 describe('anchors', () => {
   test('are the anchors GitHub gives headings', () => {
-    const markdown = ['# Title', '## Engine ownership', '### Tasks and container runtimes', '## `task` & [link](x.md)!', '## Engine ownership', '```', '## not a heading', '```', '<a id="explicit"></a>'].join('\n')
-    expect([...headingAnchors(markdown)]).toEqual(['title', 'engine-ownership', 'tasks-and-container-runtimes', 'task--link', 'engine-ownership-1', 'explicit'])
+    const markdown = ['# Title', '## Engine ownership', '### Tasks and container runtimes', '## `task` & [link](x.md)!', '## ![alt](a.png) [not a link] Closed ##', '## Engine ownership', '```', '## not a heading', '```', '<a id="explicit"></a>'].join('\n')
+    expect([...headingAnchors(markdown)]).toEqual(['title', 'engine-ownership', 'tasks-and-container-runtimes', 'task--link', 'alt-not-a-link-closed', 'engine-ownership-1', 'explicit'])
   })
 })
 

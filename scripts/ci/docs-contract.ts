@@ -36,7 +36,7 @@ export function alertNames(rules: string): string[] {
 
 /** Alerts without a section of exactly their name in the runbook. */
 export function alertsWithoutSection(alerts: string[], runbook: string): string[] {
-  const sections = new Set([...runbook.matchAll(/^### (.+?)[ \t]*$/gm)].map((m) => m[1]))
+  const sections = new Set([...runbook.matchAll(/^### (.+)$/gm)].map((m) => m[1].trimEnd()))
   return alerts.filter((alert) => !sections.has(alert))
 }
 
@@ -88,13 +88,36 @@ export function citations(text: string): Citation[] {
     .filter((c) => !c.path || !NOT_DOCUMENTATION.test(c.path))
 }
 
+/** A heading without its link targets: [text](target) and ![alt](target) become their text. */
+function withoutLinkTargets(title: string): string {
+  let out = ''
+  let at = 0
+  while (at < title.length) {
+    const open = title.indexOf('[', at)
+    const close = open < 0 ? -1 : title.indexOf(']', open)
+    if (close < 0) break
+    if (title[close + 1] !== '(') {
+      out += title.slice(at, close + 1)
+      at = close + 1
+      continue
+    }
+    const end = title.indexOf(')', close)
+    if (end < 0) break
+    const image = open > at && title[open - 1] === '!' ? 1 : 0
+    out += title.slice(at, open - image) + title.slice(open + 1, close)
+    at = end + 1
+  }
+  return out + title.slice(at)
+}
+
 /** The anchors GitHub gives the headings of a Markdown file, and its explicit ones. */
 export function headingAnchors(markdown: string): Set<string> {
   const anchors = new Set<string>()
   const seen = new Map<string, number>()
   const prose = markdown.replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
-  for (const [, title] of prose.matchAll(/^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm)) {
-    const text = title.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '')
+  for (const [, raw] of prose.matchAll(/^#{1,6}[ \t]+(.+)$/gm)) {
+    const title = raw.trimEnd().replace(/#+$/, '').trimEnd()
+    const text = withoutLinkTargets(title).replace(/[`*]/g, '')
     const slug = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
     const count = seen.get(slug) ?? 0
     seen.set(slug, count + 1)
