@@ -55,7 +55,11 @@ function Get-Fault([string] $Name) {
 }
 
 function Invoke-Engine([string[]] $Arguments) { Invoke-NativeCapture $containerExecutable ($dockerArgs + $Arguments) }
-function Get-ContainerStatus([string] $Name) { ((Invoke-Engine @('container', 'inspect', '--format', '{{.State.Status}}', $Name)).Output -join '').Trim() }
+# Nothing when the inspect failed, whatever it printed.
+function Get-ContainerStatus([string] $Name) {
+    $read = Invoke-Engine @('container', 'inspect', '--format', '{{.State.Status}}', $Name)
+    if ($read.ExitCode -eq 0) { ($read.Output -join '').Trim() }
+}
 
 # --- Containers -------------------------------------------------------------------------
 
