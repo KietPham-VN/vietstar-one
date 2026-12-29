@@ -27,7 +27,7 @@ it('a receipt in packs is the packs times their size, or refused, never rounded'
         if (!pack?.pack) throw new Error('no pack')
         const base = receiptBaseMilli(milli, pack)
         // Both factors are thousandths, so the exact product is in millionths.
-        if (base === null) expect((milli * factor) % 1000n).not.toBe(0n)
+        if (base === null) expect((milli * factor) % 1000n).toBeGreaterThan(0n)
         else expect(base * 1000n).toBe(milli * factor)
       },
     ),
