@@ -356,6 +356,11 @@ tasks:
     cmds:
       - node scripts/perf/baseline.ts
 
+  perf:dotnet:
+    desc: Micro-benchmarks of CPU-bound .NET work (tests/Vietstar.Benchmarks, BenchmarkDotNet), e.g. task perf:dotnet -- --filter '*Image*' --job short. Compare two runs on the same idle machine; not a CI gate, its numbers depend on the machine
+    cmds:
+      - dotnet run -c Release --project tests/Vietstar.Benchmarks -- --artifacts artifacts/benchmarks {{.CLI_ARGS | default "--filter '*'"}}
+
   test:ci:
     desc: Lint the workflows (actionlint), audit their security (zizmor; online audits with GH_TOKEN), lint the CI step scripts (ShellCheck), and test the CI change detection and status decisions, the performance harness's statistics and the blue-green traffic harness's classification and verdicts
     cmds:
