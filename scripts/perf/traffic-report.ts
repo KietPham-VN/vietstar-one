@@ -100,7 +100,8 @@ export function result(run: RawRun): RunResult {
   for (const [name, count] of Object.entries(run.client?.phases ?? {})) {
     add(expected, count.expected)
     add(unexpected, count.unexpected)
-    latencies.push(...count.latencies)
+    // Not a spread: a long run holds more samples than a call takes arguments.
+    for (const latency of count.latencies) latencies.push(latency)
     examples.push(...count.examples)
     first = first ? Math.min(first, count.first) : count.first
     last = Math.max(last, count.last)
