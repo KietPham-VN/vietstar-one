@@ -169,7 +169,10 @@ function Invoke-RehearsalSql([string] $Sql) {
     "$(Invoke-Docker exec "$prefix-postgres" psql -U $user -d $database -X -q -A -t -v ON_ERROR_STOP=1 -c $Sql)".Trim()
 }
 # What a migration must not change, and what it must: volumes with their creation times, containers and network.
-function Get-Kept { (Invoke-Docker volume inspect --format '{{.Name}} {{.CreatedAt}}' @(Invoke-Docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object)) -join ', ' }
+function Get-Kept {
+    $volumes = @(Invoke-Docker volume ls --quiet --filter "label=io.vietstar-one.instance=$prefix" | Sort-Object)
+    @(Invoke-Docker volume inspect --format '{{.Name}} {{.CreatedAt}}' @volumes) -join ', '
+}
 function Get-Identity {
     @(Invoke-Docker container ls --all --no-trunc --filter "label=io.vietstar-one.instance=$prefix" --format '{{.ID}} {{.State}}' | Sort-Object) +
     @(Invoke-Docker network ls --no-trunc --filter "name=$prefix-network" --format '{{.ID}}') -join ','
