@@ -89,7 +89,7 @@ import { PosSession } from './pos-session'
       }
       <span class="flex-1 lg:hidden"></span>
       <span class="text-body-sm text-muted tabular-nums" aria-label="Giờ hiện tại">{{ clockNow() }}</span>
-      <a class="vs-button vs-button-ghost vs-button-sm my-0.5" routerLink="/dashboard" vsPendingLink
+      <a class="vs-button vs-button-ghost vs-button-sm my-0.5 lg:my-0" routerLink="/dashboard" vsPendingLink
         ><svg lucideLogOut aria-hidden="true"></svg>Thoát POS</a
       >
     </header>
