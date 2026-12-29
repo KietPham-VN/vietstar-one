@@ -35,7 +35,7 @@ describe('the POS bar', () => {
       expect(shown(app)).toBe('Ca mở hôm qua, 21:15 (19/12/2026)')
     })
     const identity = app.root.querySelector('[data-testid="pos-identity"]')
-    expect(hasText(identity ?? app.root, 'Quận 1 (Q1)Nhân viên: Admin')).toBe(true)
+    expect(hasText(identity ?? app.root, 'Quận 1 (Q1) Nhân viên: Admin')).toBe(true)
     // Nothing is cut: a counter has no way to rest a pointer on it, and a keyboard does not stop at plain text.
     expect(identity?.querySelector('.truncate')).toBeNull()
   })

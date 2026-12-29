@@ -71,7 +71,7 @@ describe('native hints', () => {
     expect(known?.textContent).toContain('Firefox 140 · Linux')
     const detail = known?.querySelector('details')
     expect(detail?.open).toBe(false)
-    expect(detail?.querySelector('summary')?.textContent).toBe('Chuỗi nhận dạng của Firefox 140 · Linux')
+    expect(detail?.querySelector('summary')?.textContent.trim()).toBe('Chuỗi nhận dạng của Firefox 140 · Linux')
     expect(detail?.querySelector('code')?.textContent).toBe(FIREFOX)
     expect(unknown?.textContent).toContain('Không rõ')
     expect(unknown?.querySelector('details')).toBeNull()

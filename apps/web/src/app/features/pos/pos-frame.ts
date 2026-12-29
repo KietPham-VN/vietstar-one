@@ -30,7 +30,7 @@ import { PosSession } from './pos-session'
     >
     <header class="flex shrink-0 flex-wrap items-center gap-x-4 border-b border-border bg-surface px-4 lg:min-h-12 lg:flex-nowrap">
       <div
-        class="flex w-full min-w-0 items-center gap-x-4 pt-1.5 text-body-sm lg:w-auto lg:flex-1 lg:flex-col lg:items-start lg:py-1"
+        class="flex w-full min-w-0 items-center gap-x-4 pt-1.5 text-body-sm lg:w-auto lg:flex-1 lg:flex-col lg:items-start lg:py-0.5"
         data-testid="pos-identity"
       >
         <p class="m-0 flex max-w-full min-w-0 flex-wrap gap-x-2">
