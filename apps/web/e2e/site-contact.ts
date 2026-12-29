@@ -85,6 +85,26 @@ export class DayRow {
     return this.row.getByRole('button', { name })
   }
 
+  /** Every time fits its field, and nothing lies over the fields' labels. */
+  async expectReadableTimes(): Promise<void> {
+    for (const field of await this.row.getByRole('textbox').all()) {
+      const [room, text] = await field.evaluate((input) => [input.clientWidth, input.scrollWidth] as const)
+      // An input reports at least its own width as the width of its text: narrower than the text, it reports more.
+      expect(room, 'room for the time').toBeGreaterThanOrEqual(text)
+    }
+    const covered = await this.row.locator('label[for]').evaluateAll((labels) =>
+      labels
+        .filter((label) => {
+          label.scrollIntoView({ block: 'center' })
+          const { right, top, height } = label.getBoundingClientRect()
+          const above = document.elementFromPoint(right - 2, top + height / 2)
+          return !above || !(label.contains(above) || above.contains(label))
+        })
+        .map((label) => label.textContent.trim()),
+    )
+    expect(covered, 'labels under something else').toEqual([])
+  }
+
   /** The day is open for exactly these intervals, or closed without any. */
   async expectHours(...intervals: readonly (readonly [opensAt: string, closesAt: string])[]): Promise<void> {
     await expect(this.row.getByRole('radio', { name: intervals.length > 0 ? /^Mở cửa/ : /^Nghỉ/ })).toBeChecked()

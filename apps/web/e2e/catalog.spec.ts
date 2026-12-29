@@ -402,16 +402,22 @@ test('staff set up the opening hours of a week and visitors read them', async ({
     // Nothing of this is public before the save.
     expect((await publishedContact(page)).businessHours).toBe('')
     await saveContactForm(page)
+    // The form knows its own save again: no reload is needed before the next one.
+    await page.getByLabel('Địa chỉ', { exact: true }).fill('Địa chỉ sau lần lưu đầu')
+    await saveContactForm(page)
+    await expect(page.locator('nz-alert')).toHaveCount(0)
+    expect((await publishedContact(page)).address).toBe('Địa chỉ sau lần lưu đầu')
     await page.reload()
     for (const name of WEEKDAYS.slice(0, 4)) await new DayRow(page, name).expectHours(DAY)
     await friday.expectHours(...SPLIT)
     await saturday.expectHours(...SPLIT)
     await sunday.expectHours()
-    for (const width of [1440, 1280, 1279, 768, 390]) {
+    for (const width of [1440, 1280, 1279, 768, 480, 414, 390, 360]) {
       await page.setViewportSize({ width, height: 900 })
       await check(page, `light-site-hours-${String(width)}`)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, `no sideways scrolling at ${String(width)} px`).toBe(0)
+      await saturday.expectReadableTimes()
     }
 
     await expectPublicHours(page, TYPICAL_TEXT)
@@ -465,6 +471,10 @@ test('the opening hours can be set with the keyboard alone and by touch', async 
     await expect(monday.time(1, 'mở cửa')).toBeFocused()
     await page.keyboard.press('ControlOrMeta+a')
     await page.keyboard.type('0830')
+    let saves = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('/UpdateSiteContact')) saves++
+    })
     await page.keyboard.press('Enter')
     await expect(monday.time(1, 'mở cửa')).toHaveValue('08:30')
     await page.keyboard.press('Tab')
@@ -477,6 +487,7 @@ test('the opening hours can be set with the keyboard alone and by touch', async 
     await page.keyboard.type('20:00')
     await page.keyboard.press('Tab')
     await monday.expectHours(['08:30', '17:00'], ['18:00', '20:00'])
+    expect(saves, 'Enter takes a time and does not save').toBe(0)
 
     // On a phone the times come from the panel, which has no "now": that is the device's time.
     const phone = await adminContext(browser, { hasTouch: true, viewport: { width: 390, height: 844 } })
@@ -515,7 +526,8 @@ test('a week saved from an older version is refused, and every device reads the 
 
     // The second one started from the version before: refused, with its draft still on screen.
     await other.page.getByRole('button', { name: 'Lưu', exact: true }).click()
-    await expect(other.page.locator('vs-error-alert')).toBeVisible()
+    await expect(other.page.locator('vs-error-alert')).toBeInViewport({ ratio: 1 })
+    await expect(other.page.locator('vs-error-alert')).toBeFocused()
     await new DayRow(other.page, 'Chủ nhật').expectHours()
     await check(other.page, 'light-site-hours-conflict')
     await other.page.reload()

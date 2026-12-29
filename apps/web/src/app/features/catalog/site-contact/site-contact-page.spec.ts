@@ -1,4 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
+import { By } from '@angular/platform-browser'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { type SiteContactSchema, Weekday } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
@@ -15,6 +16,7 @@ import {
   currentUser,
   fieldByLabel,
   findBy,
+  gate,
   hasText,
   PRELOAD_TIMEOUT_MS,
   preloadApp,
@@ -22,8 +24,11 @@ import {
   renderApp,
   texts,
   type,
+  whileHeld,
 } from '../../../../testing/render-app'
+import { emptyWeek, type HoursDraft, type IntervalDraft } from '../../../core/catalog/business-hours'
 import { P } from '../../../core/identity/permissions'
+import { BusinessHoursEditor } from './business-hours-editor'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -45,25 +50,36 @@ const savedText = ({ businessHours, businessHoursChange }: UpdateSiteContactRequ
   return businessHoursChange.case === 'setBusinessSchedule' ? 'theo tuần' : ''
 }
 
-async function open(contact: Contact, refuse?: () => ConnectError | undefined) {
-  let stored: Contact = { version: 3n, ...contact }
+/** The week as the server keeps it: each day's intervals in time order. */
+const savedSchedule = ({ businessHoursChange: change }: UpdateSiteContactRequest): Contact['businessSchedule'] =>
+  change.case === 'setBusinessSchedule'
+    ? {
+        timeZone: change.value.timeZone,
+        days: change.value.days.map((day) => ({
+          ...day,
+          intervals: [...day.intervals].sort((a, b) => a.opensAt.localeCompare(b.opensAt)),
+        })),
+      }
+    : undefined
+
+async function open(contact: Contact, answer: () => Promise<void> | void = () => undefined) {
+  let stored = { version: 3n, ...contact }
   const requests: UpdateSiteContactRequest[] = []
   const app = await renderApp('/admin/site', (router) => {
     router.service(AuthService, { getCurrentUser: () => currentUser([P.siteUpdate]) })
     router.service(SystemService, { ping: () => ({ message: 'pong', version: '0.1.0' }) })
     router.service(PublicCatalogService, { getSiteContact: () => ({ contact: stored }) })
     router.service(SiteSettingsService, {
-      updateSiteContact: (request) => {
+      updateSiteContact: async (request) => {
         requests.push(request)
-        const refused = refuse?.()
-        if (refused) throw refused
-        const change = request.businessHoursChange
+        await answer()
+        if (request.expectedVersion !== stored.version) throw new ConnectError('stale', Code.Aborted)
+        const { companyName, phone, email, address, mapUrl, zaloPhone } = request
         stored = {
-          ...stored,
-          address: request.address,
-          version: request.expectedVersion + 1n,
+          ...{ companyName, phone, email, address, mapUrl, zaloPhone },
+          version: stored.version + 1n,
           businessHours: savedText(request),
-          businessSchedule: change.case === 'setBusinessSchedule' ? change.value : undefined,
+          businessSchedule: savedSchedule(request),
         }
         return { contact: stored }
       },
@@ -96,6 +112,19 @@ async function setInterval(app: RenderedApp, name: string, index: number, opensA
 }
 const button = (root: ParentNode, name: string | RegExp) => byText(root, 'button', name)
 const save = (app: RenderedApp) => click(app, button(app.root, 'Lưu'))
+/** Edits another field and saves, without a reload in between: what the save before it left behind must not be in the way. */
+async function saveAgain(app: RenderedApp, requests: UpdateSiteContactRequest[], address: string): Promise<void> {
+  const sent = requests.length
+  expect(texts(app.root, 'vs-changed-elsewhere-alert')).toEqual([''])
+  await type(app, fieldByLabel(app.root, 'Địa chỉ'), address)
+  await save(app)
+  await findBy(app, () => {
+    expect(requests).toHaveLength(sent + 1)
+  })
+  expect(requests[sent]).toMatchObject({ address, expectedVersion: (requests[sent - 1]?.expectedVersion ?? 0n) + 1n })
+  expect(texts(app.root, 'vs-changed-elsewhere-alert')).toEqual([''])
+  expect(app.root.querySelector('vs-error-alert')).toBeNull()
+}
 const shown = (app: RenderedApp, name: string) =>
   [...day(app, name).querySelectorAll('input')].filter((input) => input.type === 'text').map((input) => input.value)
 const sentDays = (request: UpdateSiteContactRequest | undefined) => {
@@ -105,6 +134,37 @@ const sentDays = (request: UpdateSiteContactRequest | undefined) => {
     isOpen ? intervals.map(({ opensAt, closesAt }) => `${opensAt}–${closesAt}`).join(', ') : 'Nghỉ',
   )
 }
+
+/** Weeks of every shape a user can leave in the form; the same ones in every run (a linear congruential generator). */
+function someWeeks(count: number): HoursDraft[] {
+  let state = 143
+  const below = (limit: number) => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648
+    return Math.floor((state / 2_147_483_648) * limit)
+  }
+  const clock = (slot: number) => `${String(Math.floor(slot / 4)).padStart(2, '0')}:${String((slot % 4) * 15).padStart(2, '0')}`
+  const intervals = (): IntervalDraft[] => {
+    const found: IntervalDraft[] = []
+    // Some touch the one before them; each lands at a random place in the list.
+    for (let slot = below(20), left = 1 + below(6); left > 0; left--) {
+      const closes = slot + 1 + below(8)
+      found.splice(below(found.length + 1), 0, { opensAt: clock(slot), closesAt: clock(closes) })
+      slot = closes + below(4)
+    }
+    return found
+  }
+  // A closed day keeps the times it had, or was never given any.
+  const oneDay = (empty: IntervalDraft[]) =>
+    below(3) > 0 ? { open: true, intervals: intervals() } : { open: false, intervals: below(2) ? intervals() : empty }
+  return Array.from({ length: count }, () => ({ mode: 'week', text: '', days: emptyWeek().map((empty) => oneDay(empty.intervals)) }))
+}
+const savedDay = ({ open: isOpen, intervals }: HoursDraft['days'][number]) =>
+  isOpen
+    ? intervals
+        .map(({ opensAt, closesAt }) => `${opensAt}–${closesAt}`)
+        .sort((a, b) => a.localeCompare(b))
+        .join(', ')
+    : 'Nghỉ'
 
 describe('opening hours of the website', () => {
   it('sets up a week: one day for the whole week, split shifts for two days, Sunday closed', async () => {
@@ -152,6 +212,57 @@ describe('opening hours of the website', () => {
     const split = '07:00–11:30, 13:00–22:00'
     expect(sentDays(requests[0])).toEqual([daily, daily, daily, daily, split, split, 'Nghỉ'])
     expect(requests[0]?.expectedVersion).toBe(3n)
+    await saveAgain(app, requests, 'Địa chỉ mới')
+    expect(sentDays(requests[1])).toEqual(sentDays(requests[0]))
+  })
+
+  it('knows its own save again, whatever the server made of what was typed', async () => {
+    const { app, requests } = await open({ businessHours: 'x', businessSchedule: week(() => [['13:00', '22:00']]) })
+    await click(app, button(day(app, 'Thứ hai'), 'Thêm khoảng giờ, Thứ hai'))
+    await setInterval(app, 'Thứ hai', 2, '07:00', '11:30')
+    await type(app, fieldByLabel(app.root, 'Tên đơn vị'), '  Vietstar  ')
+    await type(app, fieldByLabel(app.root, 'Email'), 'LienHe@Example.test')
+    await save(app)
+    await findBy(app, () => {
+      expect(requests).toHaveLength(1)
+    })
+    // In time order, as it is stored and published.
+    expect(shown(app, 'Thứ hai')).toEqual(['07:00', '11:30', '13:00', '22:00'])
+    await saveAgain(app, requests, 'Địa chỉ mới')
+  })
+
+  it('saves any week twice in a row', async () => {
+    const { app, requests } = await open({})
+    const editor = app.harness.fixture.debugElement.query(By.directive(BusinessHoursEditor)).componentInstance as BusinessHoursEditor
+    for (const [index, draft] of someWeeks(20).entries()) {
+      editor.field()().value.set(draft)
+      await app.stable()
+      await save(app)
+      await findBy(app, () => {
+        expect(requests).toHaveLength(2 * index + 1)
+      })
+      await saveAgain(app, requests, `Địa chỉ ${String(index)}`)
+      expect(sentDays(requests.at(-1)), JSON.stringify(draft)).toEqual(draft.days.map(savedDay))
+    }
+  }, 60_000)
+
+  it('keeps what is typed while a save is on its way', async () => {
+    const held = gate()
+    const { app, requests } = await open({ businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) }, () => held.promise)
+    await choose(app, 'Chủ nhật', 'Nghỉ')
+    button(app.root, 'Lưu').click()
+    await whileHeld(app, () => {
+      expect(requests).toHaveLength(1)
+    })
+    const address = fieldByLabel(app.root, 'Địa chỉ') as HTMLTextAreaElement
+    address.value = 'Gõ trong lúc lưu'
+    address.dispatchEvent(new Event('input', { bubbles: true }))
+    held.open()
+    await findBy(app, () => {
+      expect(button(app.root, 'Lưu').classList.contains('ant-btn-loading')).toBe(false)
+    })
+    expect(address.value).toBe('Gõ trong lúc lưu')
+    await saveAgain(app, requests, 'Gõ trong lúc lưu, xong')
   })
 
   it('changes nothing when overwriting is canceled, and keeps the source when a copy is edited', async () => {
@@ -171,6 +282,43 @@ describe('opening hours of the website', () => {
     expect(shown(app, 'Thứ ba')).toEqual(['09:00', '17:00'])
     expect(shown(app, 'Thứ hai')).toEqual(['07:00', '17:00'])
     expect(shown(app, 'Thứ tư')).toEqual(['07:00', '17:00'])
+  })
+
+  it('gives the focus back to the button of the copy, whether the overwriting is canceled or not', async () => {
+    const { app } = await open({
+      businessHours: 'x',
+      businessSchedule: week((weekday) => [['07:00', weekday === Weekday.SUNDAY ? '12:00' : '17:00']]),
+    })
+    const start = button(day(app, 'Thứ hai'), 'Sao chép sang…, từ Thứ hai')
+    for (const answer of ['Hủy', 'Ghi đè']) {
+      start.focus()
+      await click(app, start)
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]') ?? document.body
+      await click(app, checkboxNamed(dialog, 'Chủ nhật'))
+      const copy = button(dialog, 'Sao chép')
+      copy.focus()
+      await click(app, copy)
+      await click(app, button(alertDialog(), answer))
+      expect(document.activeElement).toBe(start)
+    }
+    expect(shown(app, 'Chủ nhật')).toEqual(['07:00', '17:00'])
+  })
+
+  it('goes back to the saved week after an edit, and after removing it and starting anew', async () => {
+    const { app } = await open({ businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) })
+    const undo = () => allByText(app.root, 'button', 'Giữ giờ đang hiển thị')
+    expect(undo()).toHaveLength(0)
+    await click(app, button(app.root, 'Xóa giờ làm việc'))
+    await click(app, button(alertDialog(), 'Xóa'))
+    await click(app, button(app.root, 'Thiết lập lịch theo tuần'))
+    expect(app.root.querySelectorAll('vs-business-day-row input:checked')).toHaveLength(0)
+    await click(app, button(app.root, 'Giữ giờ đang hiển thị'))
+    expect(shown(app, 'Thứ hai')).toEqual(['07:00', '17:00'])
+    expect(undo()).toHaveLength(0)
+    await enter(app, time(app, 'Thứ hai', 1, 'mở cửa'), '09:00')
+    expect(undo()).toHaveLength(1)
+    await enter(app, time(app, 'Thứ hai', 1, 'mở cửa'), '07:00')
+    expect(undo()).toHaveLength(0)
   })
 
   it('asks for a day before copying, and does not copy a day with a mistake', async () => {
@@ -203,6 +351,10 @@ describe('opening hours of the website', () => {
     const first = time(app, 'Thứ tư', 1, 'mở cửa')
     expect(first.getAttribute('aria-invalid')).toBe('true')
     expect(document.getElementById(first.getAttribute('aria-describedby') ?? '')?.textContent.trim()).toBe(message)
+    // Read once, with the field: not again for the day and its choice around it.
+    const row = day(app, 'Thứ tư')
+    const described = [row, ...row.querySelectorAll('*')].filter((element) => element.hasAttribute('aria-describedby'))
+    expect(described.filter((element) => !element.matches('input[type="text"]'))).toEqual([])
     await findBy(app, () => {
       expect(document.activeElement).toBe(first)
     })
@@ -219,6 +371,29 @@ describe('opening hours of the website', () => {
     expect(sentDays(requests[0])[2]).toBe('07:00–11:30, 11:30–17:00')
   })
 
+  it('says what is wrong when the day is left, and at once for a text that is no time', async () => {
+    const { app } = await open({ businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) })
+    const alerts = (name: string) => texts(day(app, name), '[role="alert"]')
+    await click(app, button(day(app, 'Thứ hai'), 'Thêm khoảng giờ, Thứ hai'))
+    const [opens, closes] = [time(app, 'Thứ hai', 2, 'mở cửa'), time(app, 'Thứ hai', 2, 'đóng cửa')]
+    // From one field of the day to the next: the user is not done yet.
+    opens.focus()
+    closes.focus()
+    await app.stable()
+    expect(alerts('Thứ hai')).toEqual([])
+    fieldByLabel(app.root, 'Địa chỉ').focus()
+    await app.stable()
+    expect(alerts('Thứ hai')).toEqual(['Nhập đủ giờ mở cửa và giờ đóng cửa.'])
+
+    // The picker empties a field it cannot read, so the reason has to come with it.
+    const tuesday = time(app, 'Thứ ba', 1, 'mở cửa')
+    tuesday.focus()
+    await type(app, tuesday, '25:99')
+    time(app, 'Thứ ba', 1, 'đóng cửa').focus()
+    await app.stable()
+    expect(alerts('Thứ ba')).toEqual(['“25:99” không phải giờ hợp lệ. Nhập giờ theo dạng 24 giờ, ví dụ 07:00.'])
+  })
+
   it('refuses a week with a day nobody chose, at the first such day', async () => {
     const { app, requests } = await open({})
     await click(app, button(app.root, 'Thiết lập lịch theo tuần'))
@@ -226,6 +401,8 @@ describe('opening hours of the website', () => {
     await save(app)
     expect(texts(day(app, 'Thứ hai'), '[role="alert"]')).toEqual([])
     expect(texts(day(app, 'Thứ ba'), '[role="alert"]')).toEqual(['Chọn Mở cửa hoặc Nghỉ.'])
+    const choice = day(app, 'Thứ ba').querySelector('[role="radiogroup"]')
+    expect(document.getElementById(choice?.getAttribute('aria-describedby') ?? '')?.textContent.trim()).toBe('Chọn Mở cửa hoặc Nghỉ.')
     await findBy(app, () => {
       expect(day(app, 'Thứ ba').contains(document.activeElement)).toBe(true)
     })
@@ -303,15 +480,19 @@ describe('opening hours of the website', () => {
   })
 
   it('keeps the draft when someone else saved first', async () => {
-    const { app } = await open(
-      { businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) },
-      () => new ConnectError('stale', Code.Aborted),
-    )
+    const { app } = await open({ businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) }, () => {
+      throw new ConnectError('stale', Code.Aborted)
+    })
     await choose(app, 'Chủ nhật', 'Nghỉ')
     await save(app)
-    await findBy(app, () => {
-      expect(app.root.querySelector('vs-error-alert')).not.toBeNull()
+    // The button may be a screen away from the message.
+    const error = await findBy(app, () => {
+      const alert = app.root.querySelector('vs-error-alert')
+      expect(alert).not.toBeNull()
+      expect(document.activeElement).toBe(alert)
+      return alert
     })
+    expect(error?.textContent).toContain('Dữ liệu vừa được người khác thay đổi.')
     expect(shown(app, 'Chủ nhật')).toEqual([])
     expect(shown(app, 'Thứ bảy')).toEqual(['07:00', '17:00'])
   })

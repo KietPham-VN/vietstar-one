@@ -58,7 +58,7 @@ const names = (days: readonly number[]) => days.map((index) => WEEK[index]?.labe
               [day]="dayField().value()"
               [touched]="dayField().touched()"
               (dayChange)="setDay(i, $event)"
-              (left)="dayField().markAsTouched()"
+              (checked)="dayField().markAsTouched()"
               (copyToWeek)="copyToWeek(i)"
               (copyToDays)="chooseDays(i)"
             />
@@ -129,8 +129,11 @@ export class BusinessHoursEditor {
   protected readonly hours = computed(() => this.field()().value())
   protected readonly saved = computed(() => hoursOf(this.contact()))
   protected readonly publishedText = computed(() => this.saved().text)
-  /** The draft has another kind of hours than what is saved, which one button takes back. */
-  protected readonly changed = computed(() => this.hours().mode !== this.saved().mode)
+  /** The draft would change what is saved, which one button takes back. */
+  protected readonly changed = computed(() => {
+    const [hours, saved] = [this.hours(), this.saved()]
+    return hours.mode !== saved.mode || hours.days.some((day, index) => dayText(day) !== dayText(saved.days[index] ?? day))
+  })
   /** What the last copy did; a save makes it old news. */
   protected readonly notice = linkedSignal({ source: this.contact, computation: () => '' })
   protected readonly copySource = signal<number | null>(null)
@@ -179,7 +182,16 @@ export class BusinessHoursEditor {
   protected copyChosen(targets: number[]): void {
     const source = this.copySource()
     this.copySource.set(null)
-    if (source !== null) this.copy(source, targets)
+    // Once the dialog has closed: a question that opens before would give the focus back to a button that is gone.
+    if (source !== null)
+      afterNextRender(
+        {
+          read: () => {
+            this.copy(source, targets)
+          },
+        },
+        { injector: this.injector },
+      )
   }
 
   protected overwrite(): void {

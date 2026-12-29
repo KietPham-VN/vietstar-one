@@ -2,6 +2,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementR
 import { LucidePlus, LucideX } from '@lucide/angular'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { type DayDraft, dayProblem, type IntervalDraft, MAX_INTERVALS } from '../../../core/catalog/business-hours'
+import { parseTime } from '../../../core/format/time-of-day'
 import { FormFieldFrame } from '../../../shared/ui/form-field'
 import { TimePicker } from '../../../shared/ui/time-picker'
 
@@ -14,7 +15,6 @@ import { TimePicker } from '../../../shared/ui/time-picker'
     class: 'block py-bar',
     role: 'group',
     '[attr.aria-labelledby]': "fieldId() + '-name'",
-    '[attr.aria-describedby]': 'errorId()',
     '(focusout)': 'leave($event)',
   },
   template: `
@@ -25,8 +25,8 @@ import { TimePicker } from '../../../shared/ui/time-picker'
           class="flex h-9 items-center gap-4"
           role="radiogroup"
           [attr.aria-labelledby]="fieldId() + '-name'"
-          [attr.aria-invalid]="!!problem() && day().open === null"
-          [attr.aria-describedby]="errorId()"
+          [attr.aria-invalid]="undecided()"
+          [attr.aria-describedby]="undecided() ? errorId() : null"
         >
           @for (choice of choices; track choice.open) {
             <label class="inline-flex h-9 cursor-pointer items-center gap-2 text-body-md text-foreground">
@@ -42,7 +42,7 @@ import { TimePicker } from '../../../shared/ui/time-picker'
           }
         </div>
       </div>
-      <div class="min-w-0 flex-1 space-y-2">
+      <div class="min-w-0 flex-1 basis-full space-y-2 sm:basis-0">
         @if (day().open) {
           @for (interval of day().intervals; track $index; let i = $index) {
             <div class="flex items-end gap-2" role="group" [attr.aria-label]="place(i)">
@@ -105,8 +105,8 @@ export class BusinessDayRow {
   /** Whether to say what is wrong: the user has left the day or tried to save. */
   readonly touched = input(false)
   readonly dayChange = output<DayDraft>()
-  /** The focus went from this day to somewhere else. */
-  readonly left = output()
+  /** Time to say what is wrong: the focus went somewhere else, or a field got a text that is no time. */
+  readonly checked = output()
   readonly copyToWeek = output()
   readonly copyToDays = output()
 
@@ -116,6 +116,8 @@ export class BusinessDayRow {
     { open: false, label: 'Nghỉ' },
   ]
   protected readonly problem = computed(() => (this.touched() ? dayProblem(this.day()) : undefined))
+  /** The mistake is the missing choice itself; any other is about times, whose fields name it. */
+  protected readonly undecided = computed(() => !!this.problem() && this.day().open === null)
   protected readonly errorId = computed(() => (this.problem() ? `${this.fieldId()}-error` : null))
 
   protected place(index: number): string {
@@ -131,11 +133,13 @@ export class BusinessDayRow {
   }
 
   protected leave(event: FocusEvent): void {
-    if (!(event.relatedTarget instanceof Node && this.host.contains(event.relatedTarget))) this.left.emit()
+    if (!(event.relatedTarget instanceof Node && this.host.contains(event.relatedTarget))) this.checked.emit()
   }
 
   protected setTime(index: number, change: Partial<IntervalDraft>): void {
     this.setIntervals(this.day().intervals.map((interval, i) => (i === index ? { ...interval, ...change } : interval)))
+    // The picker empties a field it cannot read: the reason comes with it.
+    if (Object.values(change).some((time) => time && !parseTime(time))) this.checked.emit()
   }
 
   protected add(): void {
