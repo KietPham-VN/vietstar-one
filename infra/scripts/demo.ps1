@@ -567,6 +567,7 @@ function Invoke-Start {
         Invoke-Docker start $containers[$service] | Out-Null
         if ($service -eq 'garage') { Wait-Stores $containers }
     }
+    if (-not $containers.Contains('garage')) { Wait-Stores $containers }
     Complete-Start $state $containers
 }
 
