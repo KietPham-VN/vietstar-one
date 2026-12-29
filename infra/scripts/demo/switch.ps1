@@ -146,7 +146,8 @@ function Invoke-LiveSwitch($Report, $State, [string] $Slot, [string] $Kind) {
     $undo = $null
     try { Set-EdgeRouting $previous $Slot; Save-SlotState $before } catch { $undo = "$_" }
     $live = try { (Get-EdgeRouting).live } catch { 'unknown' }
-    $recorded = (Get-SlotState).active
+    # A state that cannot be read back is not the switch's failure: that one is kept, and nothing is assumed.
+    $recorded = try { (Get-SlotState).active } catch { $undo = "$undo The saved slot state could not be read back: $_".Trim(); 'unknown' }
     $undone = $live -eq $previous -and $recorded -eq $previous
     $outcome = if ($undone) { 'switch-undone' } else { 'switch-interrupted' }
     $Report['recovery'] = [ordered] @{ outcome = $outcome; live = $live; original = $failure; previous = $null; rollback = $undo; containment = $null; worker = $null }

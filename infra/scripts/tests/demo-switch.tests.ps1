@@ -69,6 +69,13 @@ try {
         Assert-Equal "$(Get-Content -LiteralPath $slotStateFile -Raw) [$($script:calls -join ',')]" "$before []"
     }
 
+    Test-Case 'a saved state that cannot be read back after a failed switch leaves the switch failure as the error and assumes nothing' {
+        Reset-Instance
+        $run = Invoke-TestDeploy -Fail @{ edge = { param($n) if ($n -ge 1) { Set-Content -LiteralPath $slotStateFile -Value '{'; 'Read-only file system' } } }
+        Assert-Like $run.Thrown '*was interrupted and could not be undone*Read-only file system*could not be read back*'
+        Assert-Equal $run.Recovery 'switch-interrupted blue'
+    }
+
     Test-Case 'a switch that cannot be undone says which slot Caddy serves and which one the saved state names' {
         Reset-Instance
         $run = Invoke-TestDeploy -Fail @{ edge = { param($n) if ($n -ge 1) { 'Read-only file system' } } }
