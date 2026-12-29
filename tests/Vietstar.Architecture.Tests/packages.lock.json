@@ -596,6 +596,13 @@
       "vietstar.sharedkernel": {
         "type": "Project"
       },
+      "vietstar.testsupport": {
+        "type": "Project",
+        "dependencies": {
+          "Vietstar.Migrations": "[0.1.0, )",
+          "xunit.v3.extensibility.core": "[4.0.4, )"
+        }
+      },
       "vietstar.transport.grpc": {
         "type": "Project",
         "dependencies": {

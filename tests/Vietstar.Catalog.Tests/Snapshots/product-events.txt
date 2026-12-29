@@ -1,0 +1,6 @@
+catalog.product 1 catalog.product.created v1 {"version": 1, "product_id": "id-1"}
+catalog.product 2 catalog.product.images_changed v1 {"version": 2, "product_id": "id-1"}
+catalog.product 3 catalog.product.published v1 {"version": 3, "product_id": "id-1"}
+catalog.product 4 catalog.product.unpublished v1 {"version": 4, "product_id": "id-1"}
+catalog.product 5 catalog.product.archived v1 {"version": 5, "product_id": "id-1"}
+catalog.product 6 catalog.product.restored v1 {"version": 6, "product_id": "id-1"}

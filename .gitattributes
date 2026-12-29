@@ -6,6 +6,7 @@ infra/** text eol=lf
 *.sql text eol=lf
 *.proto text eol=lf
 *.snap text eol=lf
+tests/**/Snapshots/*.txt text eol=lf
 *.cs text eol=lf
 *.csproj text eol=lf
 *.props text eol=lf
