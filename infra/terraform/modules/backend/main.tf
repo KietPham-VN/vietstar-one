@@ -51,6 +51,9 @@ locals {
   # (vietstar-docs:monitoring). Without it the applications export nothing.
   telemetry_env = var.otlp_endpoint == null ? [] : ["OTEL_EXPORTER_OTLP_ENDPOINT=${var.otlp_endpoint}"]
 
+  # The renderer has the same setting and tells the pages; without it the server does not accept their measurements.
+  browser_telemetry_env = var.browser_telemetry_sample == null ? [] : ["VIETSTAR_BROWSER_TELEMETRY_SAMPLE=${var.browser_telemetry_sample}"]
+
   hardening = {
     user          = "1654:1654"
     security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
@@ -90,7 +93,7 @@ resource "docker_container" "server" {
   env = concat(local.server_env, [
     "VIETSTAR_HTTP_ADDR=0.0.0.0:${each.value.http_port}",
     "VIETSTAR_GRPC_ADDR=0.0.0.0:${each.value.grpc_port}",
-  ], local.telemetry_env, var.otlp_endpoint == null ? [] : ["OTEL_RESOURCE_ATTRIBUTES=service.instance.id=${each.key}"])
+  ], local.browser_telemetry_env, local.telemetry_env, var.otlp_endpoint == null ? [] : ["OTEL_RESOURCE_ATTRIBUTES=service.instance.id=${each.key}"])
 
   dynamic "mounts" {
     for_each = var.container_runtime == "podman" ? [] : [1]

@@ -49,6 +49,17 @@ variable "cpus" {
   default = "1"
 }
 
+variable "browser_telemetry_sample" {
+  description = "Share of page views (0 to 1) that report Core Web Vitals and failed calls, or null to collect nothing from browsers (vietstar-docs:monitoring)."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.browser_telemetry_sample == null ? true : var.browser_telemetry_sample >= 0 && var.browser_telemetry_sample <= 1
+    error_message = "browser_telemetry_sample must be between 0 and 1."
+  }
+}
+
 variable "container_runtime" {
   type    = string
   default = "docker"

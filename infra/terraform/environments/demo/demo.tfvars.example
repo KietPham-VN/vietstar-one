@@ -14,5 +14,6 @@
     "keycloak": "ghcr.io/<owner>/vietstar-one-keycloak@sha256:<digest>"
   },
   "smtp": null,
-  "otlp_endpoint": null
+  "otlp_endpoint": null,
+  "browser_telemetry_sample": null
 }

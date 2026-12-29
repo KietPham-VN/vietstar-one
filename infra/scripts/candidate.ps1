@@ -178,7 +178,7 @@ function Invoke-Apply([string[]] $Targets = @()) {
     if ($runtime.Name -eq 'podman') {
         $options += "-var=capabilities_to_drop=$(ConvertTo-Json -InputObject $podmanCapabilities -Compress)"
     }
-    if ($Telemetry) { $options += '-var', 'otlp_endpoint=http://telemetry:4318' }
+    if ($Telemetry) { $options += '-var', 'otlp_endpoint=http://telemetry:4318', '-var', 'browser_telemetry_sample=1' }
     foreach ($target in $Targets) { $options += "-target=$target" }
     Invoke-Checked terraform $options | Out-Host
 }

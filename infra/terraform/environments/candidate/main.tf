@@ -160,6 +160,8 @@ module "backend" {
   secret_directories    = { server = var.secret_directories.server, worker = var.secret_directories.worker }
   otlp_endpoint         = var.otlp_endpoint
 
+  browser_telemetry_sample = var.browser_telemetry_sample
+
   depends_on = [module.postgres, module.garage, module.keycloak]
 }
 
@@ -172,6 +174,8 @@ module "web" {
   labels               = local.container_labels
   slots                = { blue = { image = var.images.web, api_internal_url = "http://app:8001" } }
   public_url           = local.public_url
+
+  browser_telemetry_sample = var.browser_telemetry_sample
 }
 
 module "caddy" {

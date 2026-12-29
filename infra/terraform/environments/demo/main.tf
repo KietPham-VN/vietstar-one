@@ -189,6 +189,8 @@ module "backend" {
   worker_memory      = var.worker_memory
   otlp_endpoint      = var.otlp_endpoint
 
+  browser_telemetry_sample = var.browser_telemetry_sample
+
   depends_on = [module.postgres, module.garage, module.keycloak]
 }
 
@@ -205,6 +207,8 @@ module "web" {
   } }
   public_url = var.public_url
   memory     = var.web_memory
+
+  browser_telemetry_sample = var.browser_telemetry_sample
 }
 
 # One origin, three upstreams: gRPC-Web, /api, /media, robots and sitemaps
