@@ -115,8 +115,10 @@ export function headingAnchors(markdown: string): Set<string> {
   const anchors = new Set<string>()
   const seen = new Map<string, number>()
   const prose = markdown.replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
-  for (const [, raw] of prose.matchAll(/^#{1,6}[ \t]+(.+)$/gm)) {
-    const title = raw.trimEnd().replace(/#+$/, '').trimEnd()
+  for (const [, raw] of prose.matchAll(/^#{1,6}[ \t](.+)$/gm)) {
+    let end = raw.trimEnd().length
+    while (end > 0 && raw[end - 1] === '#') end--
+    const title = raw.slice(0, end).trim()
     const text = withoutLinkTargets(title).replace(/[`*]/g, '')
     const slug = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
     const count = seen.get(slug) ?? 0
