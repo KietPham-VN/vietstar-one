@@ -37,6 +37,13 @@ describe('design tokens', () => {
     assert.equal(tokens.color['surface'], '#ffffff')
   })
 
+  it('keeps the chosen hour of the time panel readable (4.5:1): NG-ZORRO would derive a mid gray from the dark primary', () => {
+    const less = renderAll(tokens)['generated/ng-zorro.less'] ?? ''
+    const chosen = /^@picker-basic-cell-active-with-range-color: (#[0-9a-f]{6});$/m.exec(less)?.[1]
+    assert.ok(chosen, 'the panel takes its color from a token')
+    assert.ok(contrast(tokens.color['foreground'] ?? '', chosen) >= 4.5)
+  })
+
   it('gives every tag colour a WCAG AA container pair (4.5:1 for 12 px text)', () => {
     for (const [role] of TAG_ROLES) {
       const text = tokens.color[`on-${role}-container`]

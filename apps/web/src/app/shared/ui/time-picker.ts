@@ -1,4 +1,15 @@
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output } from '@angular/core'
+import {
+  afterNextRender,
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  output,
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { NzTimePickerModule } from 'ng-zorro-antd/time-picker'
 import { dateToTime, parseTime, timeToDate } from '../../core/format/time-of-day'
@@ -33,6 +44,7 @@ import { dateToTime, parseTime, timeToDate } from '../../core/format/time-of-day
       [nzStatus]="invalid() ? 'error' : ''"
       [ngModel]="date()"
       (ngModelChange)="pick($event)"
+      (nzOpenChange)="$event && nameColumns()"
     />
   `,
 })
@@ -53,6 +65,8 @@ export class TimePicker {
   /** What the user typed and has not left yet. */
   protected typed: string | undefined
 
+  private readonly injector = inject(Injector)
+
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
     // The picker has no inputs for its text field's attributes.
@@ -63,6 +77,21 @@ export class TimePicker {
       if (description) field?.setAttribute('aria-describedby', description)
       else field?.removeAttribute('aria-describedby')
     })
+  }
+
+  /** The panel's columns scroll, but the picker gives them neither a tab stop nor a name. */
+  protected nameColumns(): void {
+    afterNextRender(
+      {
+        write: () => {
+          for (const [index, column] of document.querySelectorAll('.vs-time-panel .ant-picker-time-panel-column').entries()) {
+            column.setAttribute('tabindex', '0')
+            column.setAttribute('aria-label', index === 0 ? 'Giờ' : 'Phút')
+          }
+        },
+      },
+      { injector: this.injector },
+    )
   }
 
   protected textOf(event: Event): string | undefined {

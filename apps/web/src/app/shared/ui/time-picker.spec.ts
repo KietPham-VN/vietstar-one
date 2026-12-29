@@ -58,6 +58,10 @@ describe('TimePicker', () => {
   it('takes a typed time on Enter, once', async () => {
     const { fixture, host, field } = await render()
     await typeText(fixture, field, '22:00')
+    // Enter in a form's text field also submits the form, unless the key press is taken.
+    const press = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    field.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
     field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
     await fixture.whenStable()
     await leave(fixture, field)
@@ -83,6 +87,17 @@ describe('TimePicker', () => {
     field.focus()
     await leave(fixture, field)
     expect(host.changes).toEqual([])
+  })
+
+  it('opens columns that the keyboard can reach and scroll, each with a name', async () => {
+    const { fixture, field } = await render()
+    field.click()
+    await fixture.whenStable()
+    const columns = [...document.querySelectorAll('.vs-time-panel .ant-picker-time-panel-column')]
+    expect(columns.map((column) => [column.getAttribute('tabindex'), column.getAttribute('aria-label')])).toEqual([
+      ['0', 'Giờ'],
+      ['0', 'Phút'],
+    ])
   })
 
   it('tells assistive technology about a mistake', async () => {
