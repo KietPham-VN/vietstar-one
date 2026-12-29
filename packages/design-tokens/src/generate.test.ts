@@ -37,9 +37,10 @@ describe('design tokens', () => {
     assert.equal(tokens.color['surface'], '#ffffff')
   })
 
+  // The browser check of the open panel (e2e/catalog.spec.ts) proves that the panel uses this variable.
   it('keeps the chosen hour of the time panel readable (4.5:1): NG-ZORRO would derive a mid gray from the dark primary', () => {
     const less = renderAll(tokens)['generated/ng-zorro.less'] ?? ''
-    const chosen = /^@picker-basic-cell-active-with-range-color: (#[0-9a-f]{6});$/m.exec(less)?.[1]
+    const chosen = /^@calendar-item-active-bg: (#[0-9a-f]{6});$/m.exec(less)?.[1]
     assert.ok(chosen, 'the panel takes its color from a token')
     assert.ok(contrast(tokens.color['foreground'] ?? '', chosen) >= 4.5)
   })

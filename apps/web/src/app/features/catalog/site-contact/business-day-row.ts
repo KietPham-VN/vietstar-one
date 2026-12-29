@@ -34,10 +34,11 @@ import { TimePicker } from '../../../shared/ui/time-picker'
                 type="radio"
                 class="size-4 accent-primary"
                 [name]="fieldId() + '-open'"
+                [attr.aria-label]="choice.label + ', ' + label()"
                 [checked]="day().open === choice.open"
                 (change)="dayChange.emit({ open: choice.open, intervals: day().intervals })"
               />
-              <span>{{ choice.label }}<span class="sr-only">, {{ label() }}</span></span>
+              <span>{{ choice.label }}</span>
             </label>
           }
         </div>

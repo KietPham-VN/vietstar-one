@@ -95,8 +95,7 @@ const day = (app: RenderedApp, name: string): HTMLElement => {
   return row
 }
 const choose = (app: RenderedApp, name: string, choice: 'Mở cửa' | 'Nghỉ') => {
-  const label = byText(day(app, name), 'label', `${choice}, ${name}`)
-  return click(app, label.querySelector('input') ?? label)
+  return click(app, byText(day(app, name), 'input[type="radio"]', `${choice}, ${name}`))
 }
 const time = (app: RenderedApp, name: string, index: number, end: 'mở cửa' | 'đóng cửa') =>
   fieldByLabel(day(app, name), `Giờ ${end}, khoảng ${index}, ${name}`) as HTMLInputElement
