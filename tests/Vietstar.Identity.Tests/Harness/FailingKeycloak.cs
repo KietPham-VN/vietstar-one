@@ -51,8 +51,8 @@ public sealed class FailingKeycloak : IAsyncDisposable
         app.MapPost("/realms/r/protocol/openid-connect/token", http => keycloak.AnswerAsync(http, "token", () => """{"access_token":"t","expires_in":300}"""));
         app.MapGet("/admin/realms/r/users", http => keycloak.AnswerAsync(http, "find", () => $"[{string.Join(',', keycloak._users.Values)}]"));
         app.MapPost("/admin/realms/r/users", keycloak.CreateAsync);
-        app.MapPut("/admin/realms/r/users/{id}/execute-actions-email", http => keycloak.AnswerAsync(http, "email", static () => null));
-        app.MapPost("/admin/realms/r/users/{id}/logout", http => keycloak.AnswerAsync(http, "logout", static () => null));
+        app.MapPut("/admin/realms/r/users/{id}/execute-actions-email", (string id, HttpContext http) => keycloak.ActOnAsync(id, http, "email"));
+        app.MapPost("/admin/realms/r/users/{id}/logout", (string id, HttpContext http) => keycloak.ActOnAsync(id, http, "logout"));
         await app.StartAsync(cancellationToken);
         keycloak.Authority = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single() + "/realms/r";
         return keycloak;
@@ -85,6 +85,10 @@ public sealed class FailingKeycloak : IAsyncDisposable
             return null;
         });
     }
+
+    /// <summary>What Keycloak does for an account it has; another identifier fails the test instead of passing unseen.</summary>
+    private Task ActOnAsync(string id, HttpContext http, string kind) =>
+        AnswerAsync(http, kind, () => _users.ContainsKey(id) ? null : throw new BadHttpRequestException($"no account {id}", StatusCodes.Status404NotFound));
 
     private async Task AnswerAsync(HttpContext http, string kind, Func<string?> act)
     {

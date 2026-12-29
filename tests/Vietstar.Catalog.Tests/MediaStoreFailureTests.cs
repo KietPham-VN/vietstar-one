@@ -48,7 +48,8 @@ public sealed class MediaStoreFailureTests
     public void An_upload_ends_before_the_browser_gives_up()
     {
         var attempts = (1 + S3Settings.Retries) * new S3Settings(new Uri("http://127.0.0.1"), "r", "b", "k", "s").AttemptTimeout;
-        // One put and the removal of both renditions, against UPLOAD_TIMEOUT_MS of the web application.
-        Assert.True(3 * attempts < TimeSpan.FromSeconds(120));
+        // The first put can succeed late and the second fail; then both renditions are removed. 20 seconds of the
+        // web application's UPLOAD_TIMEOUT_MS are left for the picture, the pauses between attempts and the database.
+        Assert.True(4 * attempts <= TimeSpan.FromSeconds(120 - 20));
     }
 }

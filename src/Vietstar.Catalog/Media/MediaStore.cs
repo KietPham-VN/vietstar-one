@@ -39,11 +39,11 @@ public sealed record S3Settings(Uri Endpoint, string Region, string Bucket, stri
     public const int Retries = 2;
 
     /// <summary>
-    /// How long one attempt waits for a store that accepts connections and stays silent. An upload makes at most three
-    /// calls to such a store (one put, two deletes): with this limit its answer still reaches the browser, which waits
-    /// two minutes.
+    /// How long one attempt waits for a store that accepts connections and stays silent. An upload makes at most four
+    /// calls to such a store (two puts, two deletes): with this limit they end within 100 seconds, and the answer still
+    /// reaches the browser, which waits two minutes.
     /// </summary>
-    public TimeSpan AttemptTimeout { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan AttemptTimeout { get; init; } = TimeSpan.FromSeconds(8);
 
     /// <summary>Plain HTTP is accepted only for a loopback endpoint such as local Garage.</summary>
     public static (Uri Endpoint, bool AllowHttp) ParseEndpoint(string value)
