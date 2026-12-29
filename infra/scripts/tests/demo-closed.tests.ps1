@@ -25,6 +25,9 @@ foreach ($part in 'closed', 'backup', 'postgres-upgrade') { . (Join-Path $PSScri
 $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
 . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Write-PrivateJson' }, $true).Extent.Text))
 
+# Tests run on Windows too, where a directory cannot be flushed; one case is about that.
+$canSyncDirectory = $true
+
 $dataServices = 'pod', 'postgres', 'garage'
 $applicationServices = 'caddy', 'keycloak', 'server', 'worker', 'web'
 $extra = 'mailpit', 'cloudflared'
@@ -46,7 +49,13 @@ function Reset-World([int] $Major = 18) {
     New-StandInBackup $backupB @{ database = 'B'; keycloak = 'B'; objects = 'B' }
     $script:history = @()
     $script:steps = [Collections.Generic.List[string]]::new()
-    $script:failAt, $script:failAfter, $script:copied = 0, $false, $null
+    $script:failAt, $script:failAfter, $script:copied, $script:durable = 0, $false, $null, ''
+}
+# The record that a power loss leaves for certain: what the directory held when it was last flushed.
+function sync([string] $Directory) {
+    if ($Directory -cne $privateDir) { throw "flushed $Directory" }
+    $script:durable = Get-Content -LiteralPath $closedFile -Raw
+    $global:LASTEXITCODE = 0
 }
 # One backup's data throughout, on the PostgreSQL version that the settings name.
 function New-StandInBackup([string] $File, $Data) { $null = New-Item -ItemType File -Path $File -Force; $script:backups[$File] = $Data }
@@ -58,6 +67,7 @@ function Test-Open { -not @($applicationServices + $extra | Where-Object { -not 
 function Assert-Recorded([string] $Step) {
     $closed = Get-ClosedState
     if (-not (Test-Whole) -and -not ($closed -and $closed.changed)) { throw "INVARIANT: the data is half changed at '$Step', and the record does not say so." }
+    if ($canSyncDirectory -and -not (Test-Whole) -and $durable -notmatch '"changed": true') { throw "INVARIANT: the data is half changed at '$Step', and a power loss could leave a record that does not say so." }
     if (-not (Test-Open) -and -not $closed) { throw "INVARIANT: the application is closed at '$Step', and there is no record." }
 }
 # One step of an operation: fails when its turn has come, before or after its effect.
@@ -139,6 +149,7 @@ function Switch-PostgresImage {
     }
 }
 function Invoke-ExtraContainers([string] $Verb) { foreach ($name in $extra) { Invoke-Docker $Verb $name }; $extra }
+function Invoke-Stop { foreach ($name in (Get-InstanceContainers).Values) { Invoke-Docker stop $name } }
 function Invoke-Start { foreach ($name in (Get-InstanceContainers).Values) { Invoke-Docker start $name }; Wait-Healthy (@((Get-InstanceContainers).Values) + @(Invoke-ExtraContainers start)) }
 
 # Runs an action quietly and returns its error, if any; a broken invariant always fails the test.
@@ -297,6 +308,67 @@ try {
         Assert-Fails { Restore $backupB } '*has no container*closed-on-purpose*'
     }
 
+    Test-Case 'demo:restart without a PostgreSQL container names the recovery, and stops nothing it could not start again' {
+        $clause = $ast.Find({ param($node) $node -is [Management.Automation.Language.SwitchStatementAst] -and "$($node.Condition)" -ceq '$Action' }, $true).Clauses | Where-Object { "$($_.Item1)" -ceq "'restart'" }
+        $restart = [scriptblock]::Create($clause.Item2.Extent.Text.Trim('{', '}'))
+        # A stop on request needs no record.
+        function Assert-Recorded([string] $Step) { if (-not (Test-Whole)) { throw "INVARIANT: half changed at '$Step'." } }
+        Reset-World
+        & $restart
+        Assert-Equal "$($steps -clike 'stop *' | Measure-Object | ForEach-Object Count) $(Test-Open)" '8 True'
+        $world.gone = $true
+        Assert-Fails $restart '*inspect failed*'
+        Assert-Equal (Test-Open) 'True'
+        Set-ClosedState 'postgres-upgrade' @{ postgres_from = 'cluster-image:17' } -Changed
+        Assert-Fails $restart "PostgreSQL has no container ($prefix-postgres)*then task demo:postgres-rollback*"
+    }
+
+    Test-Case 'the record is on the disk before anything stops or changes, or the operation does not begin' {
+        Reset-World
+        $flushed = ${function:sync}
+        function sync { $global:LASTEXITCODE = 1 }
+        Assert-Fails { Restore $backupB } '*could not be written to the disk*'
+        Assert-Equal "$(Test-Open) $(Test-Whole) $([bool] (Get-ClosedState)) $(@($steps -clike 'stop *').Count)" 'True True False 0'
+        # Later ones leave the record that is there, or one that says more.
+        ${function:sync} = $flushed
+        Set-ClosedState 'restore' @{ backup = $backupB }
+        function sync { $global:LASTEXITCODE = 1 }
+        Assert-Fails { Set-ClosedState 'restore' @{ backup = $backupB } -Changed } '*could not be written to the disk*'
+        Assert-Equal (Get-ClosedState).changed 'True'
+        if ($IsLinux) {
+            $tool = Get-Command sync -CommandType Application | Select-Object -First 1
+            function sync { & $tool @args; $script:toolExit = $LASTEXITCODE }
+            Set-ClosedState 'restore' @{ backup = $backupB } -Changed
+            Assert-Equal $toolExit 0
+        }
+    }
+
+    Test-Case 'where a directory cannot be flushed, the record never says that the data is unchanged' {
+        $canSyncDirectory = $false
+        Reset-World
+        Set-ClosedState 'restore' @{ backup = $backupB }
+        Assert-Equal "$((Get-ClosedState).changed)$durable" 'True'
+        foreach ($run in @(18, { Restore $backupB }), @(17, { Invoke-PostgresUpgrade })) {
+            $open, $unchanged, $changed = (Test-EveryFailure $run[0] $run[1]) -split ' '
+            if (-not [int] $open -or [int] $unchanged -or -not [int] $changed) { throw "$open $unchanged $changed" }
+        }
+    }
+
+    Test-Case 'a restore whose recovery fails too reports its own error and keeps the record' {
+        Reset-World
+        $null = Get-Outcome { Restore $backupB }
+        $number = $steps.IndexOf('pg_restore app') + 1
+        Reset-World
+        $script:failAt = $number
+        $write = ${function:Write-PrivateJson}
+        function Write-PrivateJson([string] $File, $Value) { if ($File -ceq $closedFile -and $steps.Count -ge $failAt) { throw 'No space left on device' }; & $write $File $Value }
+        $script:Path = $backupB
+        $warned = ''
+        try { Invoke-Restore 3>&1 6>&1 | ForEach-Object { $warned += "$_ " }; throw 'It succeeded.' } catch { Assert-Equal $_ 'injected before pg_restore app' }
+        if ($warned -notlike '*failed too (No space left on device)*Next: task demo:start*demo:restore*') { throw $warned }
+        Assert-Equal "$((Get-ClosedState).changed) $($backups[(Get-ClosedState).backup].objects) $(Test-Open)" 'True A False'
+    }
+
     Test-Case 'data proven unchanged needs a start only, also when a service is slow, and a failed rollback names the backup too' {
         Reset-World
         $null = Get-Outcome { Restore $backupB }
@@ -391,7 +463,7 @@ try {
 
     Test-Case 'demo.ps1 starts through the record, checks it before every action and shows it in the status' {
         $text = $ast.Extent.Text
-        foreach ($wiring in "'start' { Start-Instance }", "'restart' { Invoke-Stop; Start-Instance }", 'Assert-ActionEngine $Action; Assert-ClosedAllows $Action', 'Show-SlotState; Show-ClosedState') {
+        foreach ($wiring in "'start' { Start-Instance }", "'restart' { if (-not (Test-PostgresGone)) { Invoke-Stop }; Start-Instance }", 'Assert-ActionEngine $Action; Assert-ClosedAllows $Action', 'Show-SlotState; Show-ClosedState') {
             if (-not $text.Contains($wiring)) { throw "'$wiring' is not in demo.ps1." }
         }
         if ($text.IndexOf('Assert-ClosedAllows $Action') -gt $text.IndexOf("'init' { Invoke-Init }")) { throw 'The check comes after the dispatch.' }

@@ -330,7 +330,10 @@ function Invoke-Restore {
         Invoke-Smoke
     } catch {
         $failure = $_
-        if ($phase -eq 'stopped') { Restore-PreviousService $state $containers $before $preRestore $earlier }
+        if ($phase -eq 'stopped') {
+            try { Restore-PreviousService $state $containers $before $preRestore $earlier }
+            catch { Write-Warning "Restore failed before the database was replaced, and what follows such a failure failed too ($_). The application stays stopped. Next: $(Get-ClosedRecovery (Get-ClosedState))" }
+        }
         elseif ($phase -in 'database', 'objects', 'starting') {
             Write-Warning @"
 Restore failed after the database was replaced ($phase). The application stays stopped (fail closed).
@@ -400,8 +403,7 @@ Restore failed and the previous data could not be verified unchanged ($($_.Excep
         return
     }
     # Proven: from here on a start is enough, also when a service is slow now.
-    Clear-ClosedState
-    Set-ClosedState 'restore' @{ backup = $PreRestore }
+    Set-ClosedState 'restore' @{ backup = $PreRestore } -Proven
     try {
         Start-Application $Containers
         Clear-ClosedState

@@ -12,6 +12,10 @@
 # upgrade, and what was written since is not in it.
 
 $closedFile = Join-Path $privateDir 'closed.json'
+# The record is replaced by a rename, which is on the disk once its directory is flushed. On Linux sync does that;
+# .NET cannot open a directory, so elsewhere a power loss could bring back the record from before. There a record says
+# from the start that the data may be changed: then an old one asks for a repair too many, never for one too few.
+$canSyncDirectory = $IsLinux
 
 # Nothing when the instance is not closed. A record that cannot be read counts as closed, with changed data.
 function Get-ClosedState {
@@ -24,18 +28,26 @@ function Get-ClosedState {
 }
 
 # Changed data stays recorded as that until it is repaired: a later attempt that has not changed anything yet writes
-# nothing over it, and one that has keeps the backup of the first, the last one of whole data.
-function Set-ClosedState([string] $Name, [hashtable] $Facts, [switch] $Changed) {
+# nothing over it, and one that has keeps the backup of the first, the last one of whole data. $Proven: the data was
+# compared and is unchanged. A write that fails leaves the record that was there.
+function Set-ClosedState([string] $Name, [hashtable] $Facts, [switch] $Changed, [switch] $Proven) {
     $earlier = Get-ClosedState
-    $broken = $earlier -and $earlier.changed
+    $broken = $earlier -and $earlier.changed -and -not $Proven
     if ($broken -and -not $Changed) { return }
-    $entry = [ordered] @{ action = $Name; at = [DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm "UTC"', [cultureinfo]::InvariantCulture); changed = [bool] $Changed }
+    $entry = [ordered] @{ action = $Name; at = [DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm "UTC"', [cultureinfo]::InvariantCulture); changed = $Changed -or -not $canSyncDirectory }
     foreach ($key in $Facts.Keys) { $entry[$key] = $Facts[$key] }
     if ($broken -and $earlier['backup']) { $entry['backup'] = $earlier['backup'] }
     Write-PrivateJson $closedFile $entry
     # On the disk before the data changes, or a power loss could keep the change and lose the record.
-    $stream = [IO.File]::Open($closedFile, 'Open', 'ReadWrite')
-    try { $stream.Flush($true) } finally { $stream.Dispose() }
+    try {
+        $stream = [IO.File]::Open($closedFile, 'Open', 'ReadWrite')
+        try { $stream.Flush($true) } finally { $stream.Dispose() }
+        if ($canSyncDirectory) { & sync $privateDir; if ($LASTEXITCODE -ne 0) { throw "sync ended with $LASTEXITCODE" } }
+    } catch {
+        # The first record comes before the first stop: without it nothing is closed.
+        if (-not $earlier) { Clear-ClosedState }
+        throw "The record $closedFile could not be written to the disk ($_), so the operation does not go on."
+    }
 }
 
 function Clear-ClosedState { if (Test-Path -LiteralPath $closedFile) { Remove-Item -LiteralPath $closedFile -Force } }

@@ -704,7 +704,7 @@ switch ($Action) {
     'logs' { Invoke-Logs }
     'stop' { Invoke-Stop }
     'start' { Start-Instance }
-    'restart' { Invoke-Stop; Start-Instance }
+    'restart' { if (-not (Test-PostgresGone)) { Invoke-Stop }; Start-Instance }
     { $_ -in 'bootstrap-admin', 'recover-admin' } { Invoke-AdminAccount $Action }
     'migrate-status' { Invoke-MigrateStatus }
     'deploy' { Invoke-Deploy }
