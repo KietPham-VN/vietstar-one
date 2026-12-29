@@ -163,9 +163,28 @@ function Wait-Engine([int] $Attempts = 20, [int] $PauseSeconds = 3) {
 
 # Each action is a process of its own, as task demo:* runs it: it takes the instance's lock and gives it back. Under
 # KillMode=process systemd signals this script alone, at a stop or at the start timeout; the kernel then passes it on
-# (setpriv, util-linux), so that no action goes on with the lock behind a unit that ended.
+# (setpriv, util-linux), so that no action goes on with the lock behind a unit that ended. The shell between them ends
+# the action in order: it halts the action, which still holds the lock, tells its engine commands to end, waits until
+# they have (after a minute it kills them), and only then ends the action. The containers' monitors are not its children and go on.
+$endInOrder = @'
+trap '
+    [ -n "$!" ] || exit 143
+    kill -STOP "$!"
+    kill -TERM $(ps -o pid= --ppid "$!")
+    turns=0
+    while ps -o stat= --ppid "$!" | grep -qv "^Z"; do
+        sleep 0.2
+        turns=$((turns + 1))
+        [ "$turns" -ne 300 ] || kill -KILL $(ps -o pid= --ppid "$!")
+    done
+    kill -KILL "$!"
+    exit 143
+' TERM
+"$@" &
+wait "$!"
+'@ -replace "`r`n", "`n"
 function Invoke-DemoAction([string] $Name) {
-    & setpriv --pdeathsig TERM ([Environment]::ProcessPath) -NoProfile -NonInteractive -File $demoScript $Name -Instance $Instance | Out-Host
+    & setpriv --pdeathsig TERM sh -c $endInOrder sh ([Environment]::ProcessPath) -NoProfile -NonInteractive -File $demoScript $Name -Instance $Instance | Out-Host
     $LASTEXITCODE
 }
 
@@ -180,11 +199,12 @@ function Invoke-Autostart {
     Assert-AutostartInstance
     # Closed on purpose stays closed over a reboot, whether or not the data was changed: a person decides (demo/closed.ps1).
     if ($closed = Get-ClosedState) { throw "$(Get-ClosedReason $closed) No container was started. Next: $(Get-ClosedRecovery $closed)" }
+    # Its containers may exist, on a release that no settings name: they stay at rest.
+    if (Test-NeverDeployed) {
+        throw "the first deployment of this instance never finished, so there is nothing to serve, and none is made here. No container was started. Next: repeat it with task demo:deploy -- -Instance $Instance -Image <release>"
+    }
     Write-Host "Engine: $((Wait-Engine).Detail)"
     $exit = Invoke-DemoAction start
-    if (Test-NeverDeployed) {
-        throw "the first deployment of this instance never finished, so there is nothing to serve, and none is made here. Next: repeat it with task demo:deploy -- -Instance $Instance -Image <release>"
-    }
     if ($exit -ne 0) {
         throw "the ordered start failed (exit $exit; the reason is above). Next: task demo:status -- -Instance $Instance, then task demo:logs -- -Instance $Instance -Service <name>; when an address is already allocated, task demo:restart -- -Instance $Instance"
     }

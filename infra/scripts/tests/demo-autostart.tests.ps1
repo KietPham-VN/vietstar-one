@@ -101,6 +101,8 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
             "ExecStart=`"/opt/pwsh`" `"-NoProfile`" `"-NonInteractive`" `"-File`" `"$scriptsDir/demo-autostart.ps1`" `"run`" `"-Instance`" `"verify`"") {
             if (@($unit -split "`n" | Where-Object { $_ -ceq $line }).Count -ne 1) { throw "'$line' is not once in: $unit" }
         }
+        # Without the checkout's and the state's paths, which may hold any word.
+        $unit = $unit.Replace($root, '').Replace($stateBase, '')
         if ($unit -match '(?im)^Exec\w+=.*(--all|podman|deploy|demo:up|apply|pull)' -or $unit -match 'podman-restart|\r' -or @([regex]::Matches($unit, '(?m)^Exec')).Count -ne 1) { throw $unit }
     }
 
@@ -212,22 +214,33 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
         }
     }
 
-    Test-Case 'an action ends with the unit''s script, so none keeps the instance''s lock behind a stopped unit' {
+    Test-Case 'an action ends with the unit''s script, and keeps the instance''s lock until its engine command has ended' {
         Reset-Autostart
         $keep = [IO.File]::ReadAllText($demoScript)
-        $pidFile = Join-Path $scratch 'child'
-        [IO.File]::WriteAllText($demoScript, "[IO.File]::WriteAllText('$pidFile.tmp', `$PID); Move-Item '$pidFile.tmp' '$pidFile'; while (`$true) { & sleep 1 }")
-        $run = Join-Path $scratch 'run.ps1'
-        [IO.File]::WriteAllText($run, "`$demoScript, `$Instance = '$demoScript', 'verify'`nfunction Invoke-DemoAction { $((Get-Command Invoke-DemoAction).Definition) }`nInvoke-DemoAction start")
+        $lock, $begun, $ended, $run = 'lock', 'begun', 'ended', 'run.ps1' | ForEach-Object { Join-Path $scratch $_ }
+        $env:VIETSTAR_TEST_CALLS = $scratch
+        # An engine command that needs a while to end when it is told to.
+        [IO.File]::WriteAllText($demoScript, @'
+$lock = [IO.File]::Open("$env:VIETSTAR_TEST_CALLS/lock", 'OpenOrCreate', 'ReadWrite', 'None')
+& sh -c 'trap "sleep 1; : > \"$1/ended\"; exit 1" TERM; : > "$1/begun"; while :; do sleep 0.1; done' engine $env:VIETSTAR_TEST_CALLS
+Set-Content -LiteralPath "$env:VIETSTAR_TEST_CALLS/went-on" -Value x
+'@)
+        $quoted = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($demoScript)
+        [IO.File]::WriteAllText($run, "`$demoScript, `$Instance = '$quoted', 'verify'`n`$endInOrder = @'`n$endInOrder`n'@`nfunction Invoke-DemoAction { $((Get-Command Invoke-DemoAction).Definition) }`nInvoke-DemoAction start")
         $unit = Start-Process ([Environment]::ProcessPath) -ArgumentList '-NoProfile', '-File', "`"$run`"" -PassThru
         try {
-            for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath $pidFile); $i++) { [Threading.Thread]::Sleep(100) }
-            $child = Get-Process -Id ([int] [IO.File]::ReadAllText($pidFile))
+            for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath $begun); $i++) { [Threading.Thread]::Sleep(100) }
+            Assert-Fails { [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None') } '*being used by another process*'
             # What systemd sends to the main process alone.
             & kill -TERM $unit.Id
-            if (-not $child.WaitForExit(20000)) { $child.Kill(); throw 'The action went on after the script had ended.' }
+            for ($i = 0; ; $i++) {
+                try { [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None').Dispose(); break } catch { if ($i -gt 400) { throw 'The action went on after the script had ended.' } }
+                [Threading.Thread]::Sleep(50)
+            }
+            Assert-Equal "$(Test-Path -LiteralPath $ended) $(Test-Path -LiteralPath (Join-Path $scratch 'went-on'))" 'True False'
         } finally {
             if (-not $unit.HasExited) { $unit.Kill() }
+            $env:VIETSTAR_TEST_CALLS = $callLog
             [IO.File]::WriteAllText($demoScript, $keep)
         }
     }
@@ -243,13 +256,10 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
         Assert-Equal (Get-Calls) 'start verify,smoke verify'
     }
 
-    Test-Case 'an unfinished first deployment is reported, whether or not the start could run, and is never deployed' {
-        foreach ($fail in '', 'start') {
-            Reset-Autostart -Deployed $false
-            $env:VIETSTAR_TEST_FAIL = $fail
-            Assert-Fails { $null = Get-Said { Invoke-Autostart } } '*first deployment of this instance never finished*task demo:deploy -- -Instance verify -Image*'
-            Assert-Equal (Get-Calls) 'start verify'
-        }
+    Test-Case 'an unfinished first deployment is reported, and neither started nor deployed' {
+        Reset-Autostart -Deployed $false
+        Assert-Fails { $null = Get-Said { Invoke-Autostart } } '*first deployment of this instance never finished*No container was started*task demo:deploy -- -Instance verify -Image*'
+        Assert-Equal "$script:asked$(Get-Calls)" '0'
     }
 
     Test-Case 'the script itself ends failed, and its last line names the instance, the reason and the next command' {
