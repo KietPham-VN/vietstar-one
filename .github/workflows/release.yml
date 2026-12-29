@@ -41,7 +41,7 @@ permissions:
 
 env:
   # The only namespace this workflow publishes to: ghcr.io/<account that owns the repository>, in lower case.
-  REGISTRY_NAMESPACE: ghcr.io/kietpham-vn
+  REGISTRY_NAMESPACE: ghcr.io/vietstarcoffee
 
 concurrency:
   group: release-${{ github.event.workflow_run.head_sha || inputs.sha }}

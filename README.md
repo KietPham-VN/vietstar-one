@@ -1,9 +1,9 @@
 ﻿# Vietstar One
 
-[![CI](https://img.shields.io/github/actions/workflow/status/KietPham-VN/vietstar-one/ci.yml?branch=main&label=CI)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
-[![Release](https://img.shields.io/github/actions/workflow/status/KietPham-VN/vietstar-one/release.yml?branch=main&label=Release)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/release.yml)
-[![E2E](https://img.shields.io/github/check-runs/KietPham-VN/vietstar-one/main?nameFilter=web-e2e%20%2F%20web-e2e&label=E2E)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
-[![Security](https://img.shields.io/github/check-runs/KietPham-VN/vietstar-one/main?nameFilter=supply-chain&label=Security)](https://github.com/KietPham-VN/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
+[![CI](https://img.shields.io/github/actions/workflow/status/VietstarCoffee/vietstar-one/ci.yml?branch=main&label=CI)](https://github.com/VietstarCoffee/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
+[![Release](https://img.shields.io/github/actions/workflow/status/VietstarCoffee/vietstar-one/release.yml?branch=main&label=Release)](https://github.com/VietstarCoffee/vietstar-one/actions/workflows/release.yml)
+[![E2E](https://img.shields.io/github/check-runs/VietstarCoffee/vietstar-one/main?nameFilter=web-e2e%20%2F%20web-e2e&label=E2E)](https://github.com/VietstarCoffee/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
+[![Security](https://img.shields.io/github/check-runs/VietstarCoffee/vietstar-one/main?nameFilter=supply-chain&label=Security)](https://github.com/VietstarCoffee/vietstar-one/actions/workflows/ci.yml?query=branch%3Amain)
 
 > One Platform. Every Operation.
 
