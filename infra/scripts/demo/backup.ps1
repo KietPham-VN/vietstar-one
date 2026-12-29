@@ -258,6 +258,7 @@ function Invoke-Restore {
     $phase = 'checking'
     $preRestore = $null
     $before = $null
+    $earlier = Get-ClosedState
     try {
         $directory = Open-Backup $source $work
         $manifest = Assert-BackupFiles $directory
@@ -282,9 +283,11 @@ function Invoke-Restore {
         $withKeycloak = $manifest.files.Contains('keycloak.dump')
         if ($withKeycloak) { Invoke-Docker cp (Join-Path $directory 'keycloak.dump') "${postgres}:/tmp/vietstar-keycloak.dump" 2>$null | Out-Null }
         $before = @{ database = Get-DatabaseFingerprint $state $postgres; objects = Get-InstanceInventory $state $containers.pod }
+        Set-ClosedState 'restore' @{ backup = $preRestore }
         $phase = 'stopped'
         foreach ($service in @(Get-ApplicationServices)) { Invoke-Docker stop $containers[$service] | Out-Null }
         Test-RestoreFault 'after-stop'
+        Set-ClosedState 'restore' @{ backup = $preRestore } -Changed
         try {
             # One transaction per database: on any error PostgreSQL keeps the previous data.
             Invoke-Pg $state $postgres @('pg_restore', '--clean', '--if-exists', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
@@ -303,6 +306,8 @@ function Invoke-Restore {
         $garage = $containers.garage
         Invoke-Docker stop $garage | Out-Null
         $loader = "$prefix-restore-loader"
+        # One that a cut-off restore left would keep the name.
+        & $containerExecutable @dockerArgs rm --force $loader 2>$null | Out-Null
         Invoke-Docker create --name $loader @helperArgs --label "io.vietstar-one.disposable=$loader" `
             -v "${prefix}-garage-meta:/meta" -v "${prefix}-garage-data:/data" (Resolve-ContainerImage $helperImage) `
             -c 'set -eu; find /meta /data -mindepth 1 -delete; tar -xf /tmp/meta.tar -C /meta; tar -xf /tmp/data.tar -C /data' | Out-Null
@@ -321,17 +326,18 @@ function Invoke-Restore {
         foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
         Wait-Healthy @($containers.Values) 300
         $phase = 'done'
+        Clear-ClosedState
         Write-Host "Restored $source into ${prefix}: migration $($manifest.latestMigration) (migrated with $image), $($restored.Count) objects."
         Invoke-Smoke
     } catch {
         $failure = $_
-        if ($phase -eq 'stopped') { Restore-PreviousService $state $containers $before $preRestore }
+        if ($phase -eq 'stopped') { Restore-PreviousService $state $containers $before $preRestore $earlier }
         elseif ($phase -in 'database', 'objects', 'starting') {
             Write-Warning @"
 Restore failed after the database was replaced ($phase). The application stays stopped (fail closed).
   Pre-restore backup (verified): $preRestore
   Inspect:  task demo:logs -- -Instance $Instance -Service postgres
-  Recover:  task demo:restore -- -Instance $Instance -Path "$preRestore" -ConfirmRestore
+  Recover:  $(Get-ClosedRecovery (Get-ClosedState))
   Or retry this restore once the cause is fixed. Nothing is rolled back automatically.
 "@
         }
@@ -342,20 +348,28 @@ Restore failed after the database was replaced ($phase). The application stays s
 }
 
 # After a failure before the database was replaced: restart the previous
-# service only when its database and objects are proven unchanged.
-function Restore-PreviousService($State, $Containers, $Before, [string] $PreRestore) {
+# service only when its database and objects are proven unchanged, and not on
+# data that an operation before this one ($Earlier) had left half changed.
+function Restore-PreviousService($State, $Containers, $Before, [string] $PreRestore, $Earlier) {
     try {
         $database = Get-DatabaseFingerprint $State $Containers.postgres
         $objects = Get-InstanceInventory $State $Containers.pod
         if ($database -cne $Before.database -or ($objects -join "`n") -cne ($Before.objects -join "`n")) { throw 'the data changed' }
+        if ($Earlier -and $Earlier.changed) {
+            Write-PrivateJson $closedFile $Earlier
+            Write-Warning "Restore failed before the database was replaced. The data is what it was: $(Get-ClosedReason $Earlier) The application stays stopped. Recover: $(Get-ClosedRecovery $Earlier)"
+            return
+        }
         foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $Containers[$service] | Out-Null }
         Wait-Healthy @($Containers.Values) 300
+        Clear-ClosedState
         Write-Warning "Restore failed before the database was replaced. The data was verified unchanged and the previous service restarted."
     } catch {
+        Set-ClosedState 'restore' @{ backup = $PreRestore } -Changed
         Write-Warning @"
 Restore failed and the previous data could not be verified unchanged ($($_.Exception.Message)). The application stays stopped (fail closed).
   Pre-restore backup (verified): $PreRestore
-  Recover:  task demo:restore -- -Instance $Instance -Path "$PreRestore" -ConfirmRestore
+  Recover:  $(Get-ClosedRecovery (Get-ClosedState))
 "@
     }
 }

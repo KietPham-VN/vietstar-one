@@ -520,7 +520,7 @@ function Invoke-Status {
     Write-Host "  Public URL : $($settings.public_url)"
     Write-Host "  Origin     : http://127.0.0.1:$($settings.http_port)"
     Write-Host "  Release    : $($settings['release'] ?? $settings['image'])"
-    Show-SlotState
+    Show-SlotState; Show-ClosedState
     $rows = @(Invoke-Docker ps --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}|{{.Status}}|{{.Ports}}')
     if (-not $rows.Count) { Write-Host '  No containers.'; return }
     $stats = @{}
@@ -613,7 +613,7 @@ function Invoke-MigrateStatus {
 
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
 
-foreach ($part in 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
+foreach ($part in 'closed', 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
 
 # --- Backup and restore: demo/backup.ps1 ----------------------------------------------
 
@@ -685,7 +685,7 @@ if ($Action -in $exclusive) {
 if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime (Get-ActionImpact $Action) }
 if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
     (Test-Path -LiteralPath $privateDir)) {
-    Connect-StateBackend; Assert-ActionEngine $Action
+    Connect-StateBackend; Assert-ActionEngine $Action; Assert-ClosedAllows $Action
 }
 switch ($Action) {
     'init' { Invoke-Init }
@@ -703,8 +703,8 @@ switch ($Action) {
     }
     'logs' { Invoke-Logs }
     'stop' { Invoke-Stop }
-    'start' { Invoke-Start }
-    'restart' { Invoke-Stop; Invoke-Start }
+    'start' { Start-Instance }
+    'restart' { Invoke-Stop; Start-Instance }
     { $_ -in 'bootstrap-admin', 'recover-admin' } { Invoke-AdminAccount $Action }
     'migrate-status' { Invoke-MigrateStatus }
     'deploy' { Invoke-Deploy }

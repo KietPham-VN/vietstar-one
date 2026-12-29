@@ -73,8 +73,11 @@ function Invoke-PostgresUpgrade {
         Test-BackupStaged $directory $manifest $work $image
         $before = Get-DatabaseFingerprint $state $containers.postgres
 
+        $facts = @{ backup = $backup; postgres_from = $running; postgres_to = $helperImage }
+        Set-ClosedState 'postgres-upgrade' $facts
         $phase = 'stopped'
         foreach ($service in @(Get-ApplicationServices)) { Invoke-Docker stop $containers[$service] | Out-Null }
+        Set-ClosedState 'postgres-upgrade' $facts -Changed
         $phase = 'switched'
         Set-PostgresImageSetting $null
         Switch-PostgresImage
@@ -93,19 +96,24 @@ function Invoke-PostgresUpgrade {
         Wait-Healthy @($containers.Values) 300
         $phase = 'done'
         Add-DemoHistory $image 'postgres-upgrade' $backup @{ postgres_from = $running; postgres_to = $helperImage }
+        Clear-ClosedState
         Write-Host "PostgreSQL $to runs $prefix with the data of $backup. The PostgreSQL $from data stays untouched in $prefix-postgres-data."
         Invoke-Smoke
     } catch {
         $failure = $_
         if ($phase -eq 'stopped') {
-            foreach ($service in @(Get-ApplicationServices -Reverse)) { & $containerExecutable @dockerArgs start $containers[$service] 2>$null | Out-Null }
-            Write-Warning 'The upgrade stopped before PostgreSQL changed; the application was started again.'
+            try {
+                foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
+                Wait-Healthy @($containers.Values) 300
+                Clear-ClosedState
+                Write-Warning 'The upgrade stopped before PostgreSQL changed; the application was started again.'
+            } catch { Write-Warning "The upgrade stopped before PostgreSQL changed, and the application did not start again ($_). Next: $(Get-ClosedRecovery (Get-ClosedState))" }
         } elseif ($phase -ne 'checking' -and $phase -ne 'done') {
             Write-Warning @"
 The upgrade failed after PostgreSQL $to started ($phase). The application stays stopped (fail closed).
   The PostgreSQL $from data is untouched in $prefix-postgres-data; the backup is $backup.
   Return to it:  task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade
-  Or fix the cause and run the upgrade again.
+  Then fix the cause and run the upgrade again.
 "@
         }
         throw $failure
@@ -121,6 +129,8 @@ function Invoke-PostgresRollback {
     Assert-Initialized
     $upgrade = @(Get-DemoHistory | Where-Object { $_['action'] -in @('postgres-upgrade', 'postgres-rollback') }) | Select-Object -Last 1
     $previous = if ($upgrade -and $upgrade['action'] -eq 'postgres-upgrade') { $upgrade['postgres_from'] } else { $null }
+    # An upgrade or a rollback that failed is not in the history; its record names the versions.
+    if (($closed = Get-ClosedState) -and $closed.changed) { $upgrade, $previous = $closed, $closed['postgres_from'] }
     if (-not $previous) { throw 'The last PostgreSQL change of this instance is not an upgrade: there is nothing to return to.' }
     if (-not $ConfirmUpgrade) {
         throw "Returning to $previous restarts the application on the data from before the upgrade; changes made since stay on the new volume only. Repeat with -ConfirmUpgrade."
@@ -128,7 +138,10 @@ function Invoke-PostgresRollback {
     $state = Get-State
     $containers = Get-InstanceContainers
     $image = (Get-Settings).images.backend
+    $facts = @{ postgres_from = $previous; postgres_to = $upgrade['postgres_to'] }
+    Set-ClosedState 'postgres-rollback' $facts
     foreach ($service in @(Get-ApplicationServices)) { & $containerExecutable @dockerArgs stop $containers[$service] 2>$null | Out-Null }
+    Set-ClosedState 'postgres-rollback' $facts -Changed
     Set-PostgresImageSetting $previous
     Switch-PostgresImage
     Wait-Healthy @($containers.postgres)
@@ -136,6 +149,7 @@ function Invoke-PostgresRollback {
     foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
     Wait-Healthy @($containers.Values) 300
     Add-DemoHistory $image 'postgres-rollback' $null @{ postgres_from = $upgrade['postgres_to']; postgres_to = $previous }
+    Clear-ClosedState
     Write-Host "PostgreSQL $previous runs $prefix again. Deploys keep it until task demo:postgres-upgrade succeeds."
     Invoke-Smoke
 }
