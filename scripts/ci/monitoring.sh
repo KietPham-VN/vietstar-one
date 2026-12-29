@@ -37,9 +37,16 @@ bun scripts/ci/alert-delivery.ts
 bun scripts/ci/log-redaction.ts
 
 # Every alert has a unit test, and its section in the runbook, whose anchor the messages link to.
-runbook=docs/infrastructure/monitoring.md
 while read -r alert; do
   grep -q "alertname: ${alert}\( *$\|,\)" infra/config/monitoring/prometheus/alerts.test.yml || { echo "alerts.test.yml does not test $alert." >&2; exit 1; }
-  grep -qx "### $alert" "$runbook" || { echo "$runbook has no section '### $alert'." >&2; exit 1; }
 done < <(sed -n 's/^ *- alert: //p' infra/config/monitoring/prometheus/alerts.yml)
-echo 'monitoring configuration: valid'
+# The runbook is documentation: scripts/ci/docs-contract.ts checks its sections against a documentation
+# directory, here the one VIETSTAR_DOCS_ROOT names or this checkout while it holds the runbook.
+docs_root="${VIETSTAR_DOCS_ROOT:-}"
+if [[ -z "$docs_root" && -f docs/infrastructure/monitoring.md ]]; then docs_root=.; fi
+if [[ -n "$docs_root" ]]; then
+  bun scripts/ci/docs-contract.ts --docs "$docs_root" --only alerts
+  echo 'monitoring configuration: valid'
+else
+  echo 'monitoring configuration: valid. NOT CHECKED HERE: the runbook section of each alert; set VIETSTAR_DOCS_ROOT to a checkout of the documentation to check it.'
+fi

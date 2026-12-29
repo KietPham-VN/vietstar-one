@@ -1,9 +1,14 @@
 // Documentation check (the `docs` job): every relative link in a tracked
 // Markdown file must point at a tracked file or directory.
 //   bun scripts/ci/docs.ts
+//   bun scripts/ci/docs.ts --root <checkout> [--also <checkout>]
+// --root checks another checkout instead of the current directory. --also names
+// a second checkout whose tracked files a link may point at as well: the private
+// documentation keeps the layout it had in this repository, so its links to
+// source files resolve in a checkout of this repository (docs-contract.ts).
 
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, posix } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 
 // No two adjacent quantifiers match the same characters, so a long run of spaces cannot backtrack.
 const INLINE = /!?\[[^\][]*\]\([ \t]*<?([^)\s>]+)>?[ \t]*(?:"[^"]*"[ \t]*)?\)/g
@@ -28,12 +33,37 @@ export function brokenLinks(files: string[], exists: (path: string) => boolean, 
   return problems
 }
 
-if (import.meta.main) {
-  const tracked = Bun.spawnSync(['git', 'ls-files', '-z'], { stdout: 'pipe' }).stdout.toString().split('\0').filter(Boolean)
+/** The tracked files of a checkout. */
+export function trackedFiles(root: string): string[] {
+  const listed = Bun.spawnSync(['git', '-C', root, 'ls-files', '-z'], { stdout: 'pipe', stderr: 'pipe' })
+  if (listed.exitCode !== 0) throw new Error(`${root} is not a Git checkout: ${listed.stderr.toString().trim()}`)
+  return listed.stdout.toString().split('\0').filter(Boolean)
+}
+
+/** Tracked files and the directories that contain them. */
+export function knownPaths(tracked: string[]): Set<string> {
   const known = new Set(tracked)
   for (const file of tracked) for (let dir = dirname(file); dir !== '.'; dir = dirname(dir)) known.add(dir)
-  const markdown = tracked.filter((f) => f.endsWith('.md') && existsSync(f))
-  const problems = brokenLinks(markdown, (p) => known.has(p), (p) => readFileSync(p, 'utf8'))
+  return known
+}
+
+/** The value of `--name value`, or undefined; a flag without its value is an error. */
+export function option(args: string[], name: string): string | undefined {
+  const at = args.indexOf(name)
+  if (at < 0) return undefined
+  if (!args[at + 1] || args[at + 1].startsWith('--')) throw new Error(`${name} needs a directory`)
+  return args[at + 1]
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2)
+  const root = option(args, '--root') ?? '.'
+  const also = option(args, '--also')
+  const tracked = trackedFiles(root)
+  const known = knownPaths(tracked)
+  const elsewhere = also ? knownPaths(trackedFiles(also)) : new Set<string>()
+  const markdown = tracked.filter((f) => f.endsWith('.md') && existsSync(join(root, f)))
+  const problems = brokenLinks(markdown, (p) => known.has(p) || elsewhere.has(p), (p) => readFileSync(join(root, p), 'utf8'))
   console.log(`${markdown.length} Markdown files checked; ${problems.length} broken relative links.`)
   for (const p of problems) console.log(`- ${p}`)
   process.exit(problems.length ? 1 : 0)
