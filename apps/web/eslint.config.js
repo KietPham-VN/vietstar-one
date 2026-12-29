@@ -57,7 +57,7 @@ export default tseslint.config(
         'error',
         {
           selector:
-            'ClassDeclaration:has(PropertyDefinition[key.name="title"]:matches(:has(> CallExpression:matches([callee.name=/^(input|model)$/], [callee.object.name=/^(input|model)$/])), :has(> Decorator > CallExpression[callee.name="Input"]))):not(:has(Decorator Property[key.value="[attr.title]"]))',
+            'ClassDeclaration:has(PropertyDefinition[key.name="title"]:matches(:has(> CallExpression:matches([callee.name=/^(input|model)$/], [callee.object.name=/^(input|model)$/])), :has(Decorator[expression.callee.name="Input"]))):not(:has(Decorator Property[key.value="[attr.title]"]))',
           message:
             "Angular also writes a literal title on the element, where the browser shows it as a hint: add '[attr.title]': 'null' to the host, and the selector to TITLED in eslint.config.js.",
         },
