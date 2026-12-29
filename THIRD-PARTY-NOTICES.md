@@ -31,6 +31,7 @@ generate a complete inventory (an SBOM) and include the licence texts it require
 | Express | 5.3.0 | MIT |
 | RxJS | 7.8.2 | Apache-2.0 |
 | tslib | 2.9.1 | 0BSD |
+| web-vitals | 6.2.3 | Apache-2.0 |
 | Keycloakify (`keycloakify`, `@keycloakify/angular`) | 11.16.4, 22.1.2 | MIT |
 | Fonts: Be Vietnam Pro, Source Code Pro (`@fontsource/*`) | 5.3.x | SIL Open Font License 1.1 |
 

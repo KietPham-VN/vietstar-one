@@ -69,6 +69,30 @@ describe('error reporting', () => {
     })
   })
 
+  it('tells a script that did not load from another error, which is then not hidden by the first', () => {
+    // As browsers report them: without a position.
+    const without = (error: Error) => Object.assign(error, { stack: '' })
+    const chunk = () => without(new TypeError('Failed to fetch dynamically imported module: https://site.example.test/chunk-BT_7bJSX.js'))
+    const reporter = handler()
+    reporter.report(chunk())
+    reporter.report(chunk())
+    reporter.report(without(new TypeError('x is undefined')))
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init?.body as string) as unknown)).toEqual([
+      { name: 'TypeError', route: '/', frames: [], kind: 'chunk' },
+      { name: 'TypeError', route: '/', frames: [] },
+    ])
+  })
+
+  it('names the release where the environment collects telemetry', () => {
+    const meta = document.createElement('meta')
+    meta.name = 'vietstar-telemetry'
+    meta.content = '0.25;sha-1a2b3c4'
+    document.head.append(meta)
+    handler().report('x')
+    meta.remove()
+    expect(JSON.parse(sent().body)).toMatchObject({ release: 'sha-1a2b3c4' })
+  })
+
   it('names the status of a failed call and keeps ten positions at most', () => {
     const failed = Object.assign(thrown(TYPED, 'ConnectError'), {
       code: 14,

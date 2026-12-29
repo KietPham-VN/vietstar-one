@@ -1,6 +1,10 @@
-import { ErrorHandler, inject, Injectable, Injector, isDevMode, PLATFORM_ID, type Provider } from '@angular/core'
+import { DOCUMENT, ErrorHandler, inject, Injectable, Injector, isDevMode, PLATFORM_ID, type Provider } from '@angular/core'
 import { isPlatformBrowser } from '@angular/common'
-import { type ActivatedRouteSnapshot, Router } from '@angular/router'
+import { Router } from '@angular/router'
+import { isStaleChunkError } from './routing/chunk-reload'
+import { routeTemplate } from './telemetry/route-template'
+import { sendReport } from './telemetry/send-report'
+import { telemetrySettings } from './telemetry/telemetry-settings'
 
 /** The server's endpoint (src/Vietstar.Server/ClientErrors.cs), which accepts only values of these shapes. */
 const ENDPOINT = '/api/client-errors'
@@ -26,6 +30,8 @@ export interface ErrorReport {
   route: string
   /** Positions in the build's own files: main-Q4FBSTRU.js:1:2345, or server.mjs:1:2 while rendering. */
   frames: string[]
+  /** Set for a script that did not load: without it such a failure and another error without a stack would look the same. */
+  kind?: 'chunk'
 }
 
 /**
@@ -54,6 +60,7 @@ export function describe(error: unknown, route: string): ErrorReport {
     code: /^NG0\d{2,5}\b/.exec(error.message)?.[0] ?? status,
     route,
     frames: framesOf(error),
+    ...(isStaleChunkError(error) ? { kind: 'chunk' as const } : {}),
   }
 }
 
@@ -84,33 +91,24 @@ export class ReportingErrorHandler implements ErrorHandler {
     }
   }
 
-  /** Sends one report, best effort: whatever fails here is not an error of its own, or it would be reported again. */
+  /** Sends one report; an error object can throw when it is read, and that is not an error of its own. */
   report(error: unknown): void {
     try {
-      const body = JSON.stringify(describe(error, this.route()))
+      const report = describe(error, this.route())
+      const body = JSON.stringify(report)
       if (this.reported.has(body) || this.reported.size >= MAX_REPORTS) return
       this.reported.add(body)
-      void globalThis
-        .fetch(ENDPOINT, {
-          method: 'POST',
-          // The page may be closing; the caller's identity is neither needed nor sent.
-          keepalive: true,
-          credentials: 'omit',
-          headers: { 'Content-Type': 'application/json' },
-          body,
-        })
-        .catch(() => undefined)
+      // Known only where the environment collects telemetry; the frames name the build in any case.
+      const release = telemetrySettings(this.injector.get(DOCUMENT))?.release
+      void sendReport(ENDPOINT, release ? JSON.stringify({ ...report, release }) : body)
     } catch {
-      // No fetch, or an error object that throws when it is read.
+      // Nothing to send.
     }
   }
 
   /** Read when an error happens: the router itself needs the error handler. */
   private route(): string {
-    const words: string[] = []
-    let route: ActivatedRouteSnapshot | null = this.injector.get(Router).routerState.snapshot.root
-    for (; route; route = route.firstChild) if (route.routeConfig?.path) words.push(route.routeConfig.path)
-    return `/${words.join('/')}`
+    return routeTemplate(this.injector.get(Router))
   }
 }
 

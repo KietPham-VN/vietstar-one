@@ -1,6 +1,7 @@
 import { DOCUMENT, inject, type Provider } from '@angular/core'
 import type { Interceptor } from '@connectrpc/connect'
 import { createGrpcWebTransport } from '@connectrpc/connect-web'
+import { failedCallInterceptor } from '../telemetry/telemetry'
 import { API_TRANSPORT, SESSION_HOOKS } from './api-transport'
 import { CsrfToken } from './csrf'
 import { createAppInterceptors, DEFAULT_TIMEOUT_MS, lazyInterceptor, sameOriginFetch } from './transport'
@@ -21,7 +22,7 @@ function debugInterceptors(): Interceptor[] {
   return []
 }
 
-/** gRPC-Web on this origin, with the CSRF, session-activity and session-expiry interceptors. */
+/** gRPC-Web on this origin, with the CSRF, session-activity, session-expiry and failed-call interceptors. */
 export function provideBrowserTransport(): Provider {
   return {
     provide: API_TRANSPORT,
@@ -30,7 +31,7 @@ export function provideBrowserTransport(): Provider {
         baseUrl: inject(DOCUMENT).location.origin,
         defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
         fetch: sameOriginFetch,
-        interceptors: [...createAppInterceptors(inject(CsrfToken), inject(SESSION_HOOKS)), ...debugInterceptors()],
+        interceptors: [...createAppInterceptors(inject(CsrfToken), inject(SESSION_HOOKS)), failedCallInterceptor, ...debugInterceptors()],
       }),
   }
 }

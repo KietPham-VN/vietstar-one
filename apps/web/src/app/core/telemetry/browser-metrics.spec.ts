@@ -1,0 +1,150 @@
+import { Component } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
+import { provideRouter, Router } from '@angular/router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Metric } from 'web-vitals'
+import { Code, ConnectError } from '@connectrpc/connect'
+import { BrowserMetrics } from './browser-metrics'
+
+const vitals = vi.hoisted(() => ({ report: [] as ((metric: unknown) => void)[] }))
+vi.mock('web-vitals', () => {
+  const on = (report: (metric: unknown) => void) => vitals.report.push(report)
+  return { onLCP: on, onINP: on, onCLS: on }
+})
+
+@Component({ template: '' })
+class Page {}
+
+const PING = 'vietstar.system.v1.SystemService/Ping'
+
+describe('browser metrics', () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  let visibility: DocumentVisibilityState = 'visible'
+
+  beforeEach(() => {
+    vitals.report.length = 0
+    visibility = 'visible'
+    fetch.mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'products/:slug', component: Page },
+          { path: 'contact', component: Page },
+        ]),
+      ],
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    fetch.mockReset()
+  })
+
+  const start = () => new BrowserMetrics(TestBed.inject(Router), 'sha-1a2b3c4')
+
+  function measure(name: Metric['name'], value: number, startTime?: number, id: string = name): void {
+    vitals.report[0]?.({
+      id,
+      name,
+      value,
+      entries: startTime === undefined ? [] : [{ startTime, name: 'https://site.example.test/?q=0912345678' }],
+    })
+  }
+
+  function hide(): void {
+    visibility = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  const bodies = () => fetch.mock.calls.map(([, init]) => JSON.parse(init?.body as string) as Record<string, unknown>)
+
+  it('sends the three vitals of a page view when it is hidden, each with the route it happened on', async () => {
+    const router = TestBed.inject(Router)
+    await router.navigateByUrl('/products/may-xay?phone=0912345678#an')
+    vi.spyOn(performance, 'now').mockReturnValue(5_000)
+    start()
+    await router.navigateByUrl('/contact?email=an@example.test')
+    measure('LCP', 1830.4, 1800)
+    measure('INP', 96, 7_000)
+    measure('CLS', 0.021_37)
+    expect(fetch).not.toHaveBeenCalled()
+    hide()
+
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/client-metrics')
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true })
+    expect(bodies()).toEqual([
+      {
+        release: 'sha-1a2b3c4',
+        device: 'tablet',
+        vitals: [
+          { name: 'LCP', value: 1830, route: '/products/:slug' },
+          { name: 'INP', value: 96, route: '/contact' },
+          { name: 'CLS', value: 0.0214, route: '/products/:slug' },
+        ],
+        calls: [],
+      },
+    ])
+  })
+
+  it('counts a page view once, however often it is hidden, and a restored one again', () => {
+    start()
+    measure('CLS', 0.01)
+    hide()
+    measure('CLS', 0.02)
+    hide()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    measure('CLS', 0.03, undefined, 'restored')
+    hide()
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [390, 'mobile'],
+    [768, 'tablet'],
+    [1279, 'tablet'],
+    [1280, 'desktop'],
+  ])('names a window of %i pixels %s', (width, device) => {
+    vi.stubGlobal('innerWidth', width)
+    start()
+    measure('LCP', 1, 1)
+    hide()
+    expect(bodies()[0]).toMatchObject({ device })
+  })
+
+  it('sends failed calls together, and stops after twenty a page', () => {
+    vi.useFakeTimers()
+    const metrics = start()
+    metrics.callFailed(PING, new ConnectError('typed 0912345678', Code.Unavailable))
+    metrics.callFailed(PING, new ConnectError('refused', Code.InvalidArgument))
+    metrics.callFailed(PING, new ConnectError('fault', Code.Internal, { 'x-request-id': 'id' }))
+    expect(fetch).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(2_000)
+    expect(bodies()).toEqual([
+      {
+        release: 'sha-1a2b3c4',
+        device: 'tablet',
+        vitals: [],
+        calls: [
+          { method: PING, status: 'Unavailable' },
+          { method: PING, status: 'Internal', requestId: 'id' },
+        ],
+      },
+    ])
+    for (let i = 0; i < 100; i++) metrics.callFailed(PING, new ConnectError('no', Code.Unavailable))
+    vi.advanceTimersByTime(10_000)
+    expect(bodies().flatMap((body) => body['calls'])).toHaveLength(20)
+    expect(bodies().every((body) => (body['calls'] as unknown[]).length <= 5)).toBe(true)
+  })
+
+  it('sends nothing for a page view without a measurement', () => {
+    start()
+    hide()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})
