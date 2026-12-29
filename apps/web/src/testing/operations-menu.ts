@@ -1,15 +1,12 @@
 // A company menu and a signed-in staff member for the menu, branch menu and POS component tests (increment 06.3).
-import { create, type MessageInitShape } from '@bufbuild/protobuf'
+import { create } from '@bufbuild/protobuf'
 import { Code, type ConnectRouter, ConnectError } from '@connectrpc/connect'
 import { EffectivePermissionSchema, ScopeKind } from '@vietstar/api-client/identity'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { BranchService } from '@vietstar/api-client/operations/branches'
-import type { GetMenuResponseSchema } from '@vietstar/api-client/operations/menu'
 import { SystemService } from '@vietstar/api-client/system'
 import type { PermissionCode } from '../app/core/identity/permissions'
 import { currentUser, findBy, type RenderedApp, renderApp } from './render-app'
-
-export type MenuShape = MessageInitShape<typeof GetMenuResponseSchema>
 
 /**
  * Two categories (Trà stopped), two items (Bạc xỉu stopped, its only size unnamed; size L of Cà phê sữa stopped) and
