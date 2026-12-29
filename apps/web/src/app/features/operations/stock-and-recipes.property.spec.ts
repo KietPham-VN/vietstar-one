@@ -39,7 +39,12 @@ it('a published recipe opened for its next version and sent unchanged is the sam
   // A line as the server stores it: the entered quantity (within PublishRecipe's limit) in thousandths of the base unit.
   const line = fc.record({
     unit: fc.constantFrom(EnteredUnit.GRAM, EnteredUnit.KILOGRAM, EnteredUnit.MILLILITRE, EnteredUnit.LITRE, EnteredUnit.PIECE),
-    milli: fc.oneof(fc.bigInt({ min: 1n, max: MAX_RECIPE_MILLI }), fc.bigInt({ min: 1n, max: 5_000n })),
+    milli: fc.oneof(
+      fc.bigInt({ min: 1n, max: MAX_RECIPE_MILLI }),
+      fc.bigInt({ min: 1n, max: 5_000n }),
+      // Entered in kg or l, these are the amounts around the largest one a draft shows in g or ml.
+      fc.bigInt({ min: MAX_RECIPE_MILLI / 1000n - 5n, max: MAX_RECIPE_MILLI / 1000n + 5_000n }),
+    ),
     serviceModes: modes,
   })
   const BASE: Readonly<Partial<Record<EnteredUnit, BaseUnit>>> = {
