@@ -46,7 +46,7 @@ resource "docker_network" "local" {
       condition = var.dynamic_range == null || try(alltrue([
         for address in concat([split("/", var.dynamic_range)[0]], var.fixed_addresses) :
         cidrhost("${address}/${split("/", var.subnet)[1]}", 0) == cidrhost(var.subnet, 0)
-      ]), false)
+      ]) && tonumber(split("/", var.dynamic_range)[1]) >= tonumber(split("/", var.subnet)[1]), false)
       error_message = "dynamic_range and every fixed address must be in the subnet."
     }
     precondition {

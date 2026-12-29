@@ -74,3 +74,13 @@ run "refuses_a_range_outside_the_subnet" {
 
   expect_failures = [docker_network.local]
 }
+
+run "refuses_a_range_larger_than_the_subnet" {
+  command = plan
+
+  variables {
+    dynamic_range = "172.30.0.0/23"
+  }
+
+  expect_failures = [docker_network.local]
+}
