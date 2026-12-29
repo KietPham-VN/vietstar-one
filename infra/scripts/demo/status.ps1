@@ -81,6 +81,6 @@ function Show-Operation($State, $Overtaken) {
     }
     $next = Get-UpAdvice $State $up
     if ($up['partial']) { Write-Warning "Its full apply was started and has not been carried out, so the slots above are not known to be what runs. $holds Look at the containers that do not run ($(Get-TaskCommand logs)), then $next; a deploy, a rollback and a cleanup stop until then." }
-    elseif ($up.step -cin $stepsBeforeSlots) { Write-Warning "$(if ($up.action -cne 'up') { 'Nothing runs in a slot yet: the slot above is the one that was asked for' } else { 'Nothing of a slot was changed: the slots are as shown above' }). Correct what stopped it, then $next." }
+    elseif ($up.step -cin $stepsBeforeSlots) { Write-Warning "$(if (-not $up['built']) { 'No slot was applied yet: the slot above is the one that was asked for' } else { 'Nothing of a slot was changed: the slots are as shown above' }). Correct what stopped it, then $next." }
     else { Write-Warning "$($up.release) is applied and has not passed its health checks and smoke test: $next by repeating them." }
 }

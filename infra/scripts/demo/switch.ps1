@@ -332,7 +332,7 @@ function Assert-UpRouting([string] $Release) {
         try { $seen = Get-EdgeRouting }
         catch {
             # The Caddy of an instance from before blue-green has no routing files to read, and nothing but this slot was recorded.
-            if ($up -and $up.action -ceq 'conversion' -and $Action -ceq 'up') { return }
+            if ($up -and $up.action -ceq 'conversion' -and -not $up['built'] -and $Action -ceq 'up') { return }
             throw "$unknown $caddy is running, but the routing could not be read from it ($_). $rest Repair the edge, then repeat; stopping the instance first (task demo:stop) is the owner's decision on the real DEMO."
         }
         if ($seen.live -ceq $recorded) { return }

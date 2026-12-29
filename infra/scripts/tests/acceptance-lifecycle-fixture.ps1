@@ -39,3 +39,9 @@ function Stop-At($Start, [string] $Step, [bool] $Killed) {
     if (-not $run.Thrown) { throw "$($Step): the step did not stop the action." }
     Clear-UpFault
 }
+# A backup up to its first dump. Backups are written below the repository: here into the scratch directory, a new one each time.
+function Invoke-ScratchBackup {
+    $root = Join-Path $acceptanceScratch "root $([Guid]::NewGuid().ToString('N'))"
+    $null = New-Item -ItemType Directory -Path $root
+    New-InstanceBackup 'manual' 6> $null
+}

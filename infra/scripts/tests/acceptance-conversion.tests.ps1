@@ -49,7 +49,7 @@ try {
                 $said = (Invoke-DemoAction 'status').Said
                 if (-not $said.Contains("The conversion to blue-green slots with $releaseA in slot blue") -or -not $said.Contains("task demo:up -- -Instance $Instance completes it") -or $said -match 'demo:deploy|slots are as shown above') { throw "$($step): the status said: $said" }
                 if ($operation.partial -and $expected['After'] -eq 0 -and -not $said.Contains('server holds')) { throw "$($step): the status does not name the containers from before: $said" }
-                if ($expected.Recorded -notin 'health', 'smoke-test') { foreach ($action in @('deploy', $releaseB), @('rollback', $releaseB), @('cleanup', '')) { Assert-Unchanged "$step, $($action[0])" $action[0] $action[1] "task demo:up -- -Instance $Instance completes it" } }
+                if ($expected.Before -or $operation.partial) { foreach ($action in @('deploy', $releaseB), @('rollback', $releaseB), @('cleanup', '')) { Assert-Unchanged "$step, $($action[0])" $action[0] $action[1] "task demo:up -- -Instance $Instance completes it" } }
                 # Once the full apply began the release runs, in part or in full: another one goes over it only with -Force.
                 if (-not $expected.Before) { Assert-Unchanged "$step, another release" 'up' $releaseC 'in place with another release' }
                 Assert-Done (Invoke-DemoAction 'up') "$($step): up"
@@ -77,17 +77,15 @@ try {
 
     Test-Case 'a backup reaches the data wherever an up stopped, without the containers that do not exist' {
         $pg = ${function:Invoke-Pg}
-        # Backups are written below the repository: here into the scratch directory, a new one each time.
-        $take = { $root = Join-Path $acceptanceScratch "root $([Guid]::NewGuid().ToString('N'))"; $null = New-Item -ItemType Directory -Path $root; New-InstanceBackup 'manual' 6> $null }
         function Invoke-Pg($State, [string] $Container) { throw "reached $Container" }
         try {
             foreach ($stopped in @({ Stop-Conversion 'the migrations' $true }), @({ Stop-Conversion 'the full apply, between two changes' $true }), @({ Stop-At $starts['another release, without a standby'] 'the full apply, between two changes' $true; $fx.containers.Remove("$prefix-worker") })) {
                 & $stopped[0]
-                Assert-Fails $take "*reached $prefix-postgres*"
+                Assert-Fails { Invoke-ScratchBackup } "*reached $prefix-postgres*"
             }
             # Damage, not a stopped up: said as before.
             New-RunningInstance; $fx.containers.Remove("$prefix-worker")
-            Assert-Fails $take 'docker container failed*'
+            Assert-Fails { Invoke-ScratchBackup } 'docker container failed*'
         } finally { Set-Item function:Invoke-Pg $pg }
     }
 
