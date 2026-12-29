@@ -65,6 +65,11 @@ Test-Case 'failed deploys do not displace the last three successful releases' {
     Assert-Equal (Get-Removed) 'd-backend d-web e-backend e-web f-backend f-web g-backend g-web'
 }
 
+Test-Case 'a release that an interrupted switch left live takes no place among the last three either' {
+    Reset-Instance ($succeeded + @(New-Entry 'd' 'interrupted' -Action 'reconcile' -Extra @{ recovery = 'reconciled'; live = 'blue' })) $live
+    Assert-Equal (Get-Removed) 'd-backend d-web'
+}
+
 Test-Case 'the same failed release deployed again and again is removed once and keeps nothing' {
     Reset-Instance ($succeeded + @(1..4 | ForEach-Object { New-Entry 'd' 'failed' })) $live
     Assert-Equal (Get-Removed) 'd-backend d-web'

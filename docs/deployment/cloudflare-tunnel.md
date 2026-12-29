@@ -46,8 +46,13 @@ record was created, and no Quick Tunnel is used.
      and trusted origins, canonical links and mail links use it.
    - Caddy must trust the connector's address for `X-Forwarded-For`, and the
      real client address must come from `Cf-Connecting-IP`. Give the
-     connector a fixed address on the DEMO network, and extend the Caddyfile
-     template's `trusted_proxies` and `client_ip_headers`.
+     connector a fixed address on the DEMO network, name it in
+     `edge_forwarders` beside the engine's port forwarder
+     ([Proxy trust and client addresses](demo.md#proxy-trust-and-client-addresses)),
+     and extend the Caddyfile template's `client_ip_headers`. The connector
+     reaches Caddy from its own container on every engine; this path has not
+     been tested on any, and needs a real request through the tunnel before
+     the limits per client address are relied on.
    - `noindex` stays on until the site is meant to be indexed.
    - After the [cutover](cutover.md), Keycloak's `hostname` must also be the
      public hostname, so the OIDC issuer and redirects match the tunnel.

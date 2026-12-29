@@ -260,6 +260,39 @@ public sealed class TransportLayerTests
 #pragma warning restore S1313
     }
 
+    /// <summary>
+    /// What a session records as its client (<c>identity_sessions.client_ip</c>) is the resolved address: the one the
+    /// edge names, and for any other peer the peer, whatever it sends.
+    /// </summary>
+    [Fact]
+    public void Sessions_record_the_resolved_client_address()
+    {
+        // S1313: the addresses are test vectors (the DEMO proxy subnet and tailnet clients), not configuration.
+#pragma warning disable S1313
+        var web = new WebSecurity(["https://demo.example.ts.net"], CookieMode.Secure, TrustedProxies.Parse(["172.31.250.10/32"]));
+        IPAddress? Recorded(string peer, string forwarded)
+        {
+            var http = new DefaultHttpContext();
+            http.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+            http.Request.Headers["x-forwarded-for"] = forwarded;
+            http.Request.Headers.UserAgent = "Mozilla/5.0\u0007";
+            var client = web.Client(http);
+            Assert.Equal("Mozilla/5.0", client.UserAgent);
+            return client.Address;
+        }
+
+        // Two clients through the edge are recorded apart, IPv6 as it came.
+        Assert.Equal(IPAddress.Parse("100.101.102.103"), Recorded("172.31.250.10", "100.101.102.103"));
+        Assert.Equal(IPAddress.Parse("100.101.102.104"), Recorded("172.31.250.10", "100.101.102.104"));
+        Assert.Equal(IPAddress.Parse("fd7a:115c:a1e0::1234"), Recorded("172.31.250.10", "fd7a:115c:a1e0::1234"));
+        // The edge seen through a dual-stack socket is still the edge.
+        Assert.Equal(IPAddress.Parse("100.101.102.103"), Recorded("::ffff:172.31.250.10", "100.101.102.103"));
+        // Any other peer, the network gateway included, is recorded itself.
+        Assert.Equal(IPAddress.Parse("172.31.250.1"), Recorded("172.31.250.1", "100.101.102.103"));
+        Assert.Equal(IPAddress.Parse("172.31.250.30"), Recorded("172.31.250.30", "100.101.102.103, 172.31.250.10"));
+#pragma warning restore S1313
+    }
+
     [Fact]
     public void Production_requires_secure_cookies_and_public_https_origins()
     {

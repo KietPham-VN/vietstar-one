@@ -54,9 +54,19 @@ task demo:tailscale:stop
   tailnet users to Vietstar accounts. Users sign in with Vietstar
   credentials.
 
-Verified: a login sent through Serve with a forged `X-Forwarded-For` was
+Verified on Docker Desktop: a login sent through Serve with a forged `X-Forwarded-For` was
 recorded with the real tailnet address. See
 [ADR 0006](../adr/0006-self-hosted-demo-deployment.md#edge-proxies-and-production-settings).
+Tailscale documents the identity headers but not `X-Forwarded-For`
+([Serve](https://tailscale.com/kb/1312/serve)), so that header's behaviour is known from this test alone.
+
+Serve connects to the DEMO's loopback port, and the container engine passes the connection on to Caddy. Caddy
+believes `X-Forwarded-For` only from the peer that engine delivers loopback connections from: the network gateway
+on Docker, Caddy's own address on rootless Podman
+([Proxy trust and client addresses](demo.md#proxy-trust-and-client-addresses)). On Podman the chain was tested with
+a stand-in for Serve (`task test:proxy:client-ip`); a real request from a second tailnet device is still to be
+checked there (step 4 of the [second-device checklist](#second-device-checklist)), and so is a request through
+Funnel on either engine.
 
 ## Access policy (optional, owner-managed)
 
@@ -119,6 +129,8 @@ second computer). Only this laptop was tested in Phase 05.3.
    certificate and no warning.
 3. Open `/products`, a product page and `/contact`. Photographs load.
 4. Open `/login` and sign in with a DEMO account (the dashboard follows). Sign out, and sign in again.
+   On the laptop, the newest session's `client_ip` in `identity_sessions` is this device's tailnet address
+   (`tailscale ip` on the device), not an address of the DEMO network.
 5. In the browser's developer tools, the session cookie is `Secure` and
    `HttpOnly`, and the response has `X-Robots-Tag: noindex, nofollow` and
    `Strict-Transport-Security`.

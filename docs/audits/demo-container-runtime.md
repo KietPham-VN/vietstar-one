@@ -16,7 +16,7 @@ own state directory, subnet and ports, and synthetic credentials; each was remov
 | D4 | P1 | `demo.ps1`, `demo/*.ps1` | Direct `docker` calls; `image-build` used Buildx | The selected CLI; `podman build --layers` with the per-image ignore file | Fixed |
 | D5 | P1 | `demo.ps1` (`Initialize-Garage`) | `garage.ps1` probed for Docker | Passes the selected runtime | Fixed |
 | D6 | P1 | `demo/slots.ps1` (`Set-EdgeRouting`) | Podman's `oom_score_adj` warning on standard error was merged into the value compared with the slot | `Invoke-NativeCapture` keeps output, diagnostics and the exit code apart; diagnostics are still printed | Fixed |
-| D7 | P1 | `Caddyfile.candidate.tftpl`, `environments/demo/main.tf` (`forwarder`) | Connections through the published port reach Caddy from Caddy's own address (`.10` of the subnet), not the gateway Caddy trusts, so Tailscale Serve's `X-Forwarded-For` is ignored and every client shares one address. A forged header is ignored too | Not in this change: needs a validated trust boundary and regression tests | **Open, blocks a real Podman DEMO** |
+| D7 | P1 | `Caddyfile.candidate.tftpl`, `environments/demo/main.tf` (`forwarder`) | Connections through the published port reach Caddy from Caddy's own address (`.10` of the subnet), not the gateway Caddy trusts, so Tailscale Serve's `X-Forwarded-For` is ignored and every client shares one address. A forged header is ignored too | After this report: the edge trusts the peer of the instance's engine, Caddy's own address on Podman (`modules/caddy`, `published_port_peer`; `task test:proxy:client-ip`). An instance applied before the fix needs another apply | Fixed; a real request through Tailscale Serve is still to be checked ([runbook](../deployment/demo.md#proxy-trust-and-client-addresses)) |
 | D8 | P1 | `demo.ps1` (`Invoke-RemoveInstance`) | Podman refused to remove the pod while containers joined it; removal stopped halfway | Dependency order without `--depend`; refusal when a container outside the instance joins one of its namespaces or mounts one of its volumes | Fixed |
 | D9 | P2 | `demo.ps1` (`Test-Provisioned`) | A first deploy interrupted after the pod existed made the next `deploy` fail with "images not set"; `up` recovers | Not in this change | Open |
 
@@ -185,10 +185,11 @@ mounted credentials, as anyone with access to Docker can on Docker.
 
 - The forward switch (`Publish-Slot`, as on `main`) is outside the recovery handler: if the routing files are
   written and the read-back or the slot state write then fails, nothing records it. A follow-up should make the
-  switch retryable.
+  switch retryable. (Done since: [blue-green](../deployment/blue-green.md#after-an-interrupted-switch).)
 - Image cleanup counts history entries, not distinct releases (as on `main`): three automatic rollbacks to one
   release fill the three places.
 - A slot kept after a failed deploy is a standby: an instant rollback returns to it if it passes validation.
+  (Changed since: [standby eligibility](../deployment/blue-green.md#standby-eligibility).)
 - `DOCKER_CONTEXT` is cleared for Docker only; the Terraform configuration passes an empty context, which was
   not tested with the variable set on a Podman instance.
 - An action other than removal on an instance without state acts on the selected engine without proof

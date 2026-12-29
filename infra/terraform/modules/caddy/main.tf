@@ -2,6 +2,12 @@ locals {
   # Pinned in one place: infra/config/images.json (task check:architecture
   # verifies the copies that cannot read it).
   images = jsondecode(file("${path.module}/../../../config/images.json"))
+
+  # Normalized line endings: changed content forces a new container.
+  caddyfile = replace(coalesce(var.caddyfile, templatefile("${path.module}/../../../config/caddy/Caddyfile.tftpl", {
+    allowed_hosts = join(" ", distinct(["localhost", "127.0.0.1", var.host_ip]))
+    native_routes = var.native_routes
+  })), "\r\n", "\n")
 }
 
 resource "docker_image" "this" {
@@ -76,12 +82,8 @@ resource "docker_container" "this" {
   }
 
   upload {
-    file = "/etc/caddy/Caddyfile"
-    # Normalized line endings: changed content forces a new container.
-    content = replace(coalesce(var.caddyfile, templatefile("${path.module}/../../../config/caddy/Caddyfile.tftpl", {
-      allowed_hosts = join(" ", distinct(["localhost", "127.0.0.1", var.host_ip]))
-      native_routes = var.native_routes
-    })), "\r\n", "\n")
+    file    = "/etc/caddy/Caddyfile"
+    content = local.caddyfile
   }
 
   healthcheck {

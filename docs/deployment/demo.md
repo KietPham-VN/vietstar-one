@@ -154,11 +154,16 @@ A refusal deletes nothing and keeps the private state. `-ConfirmEngineReplaced` 
 into a removal of what the selected engine holds under the instance's labels, after the same preflight; use it
 only after inspecting those objects.
 
-**Do not run the real DEMO on Podman yet.** Behind rootless port forwarding every request reaches Caddy from
-Caddy's own address instead of the gateway it trusts, so the forwarded client address is ignored and all visitors
-share one address: per-client limits such as the lead-submission limit then throttle everyone together
-([finding D7](../audits/demo-container-runtime.md#findings)). Verification instances on Podman behave the same way,
-so several testers there share one limit too.
+Behind rootless Podman's port forwarding every request reaches Caddy from Caddy's own address, not from the network
+gateway as on Docker. The edge trusts the peer of the engine the instance records
+([Proxy trust and client addresses](#proxy-trust-and-client-addresses)). An instance that was applied on Podman
+before this was fixed ([finding D7](../audits/demo-container-runtime.md#findings)) still trusts the gateway: all its
+visitors share one address, and so one lead-submission limit, until the owner applies it again (`task demo:up`,
+which replaces the Caddy container). No forged address is believed in the meantime. Until then `task demo:deploy`
+on that instance is refused before its backup, because its plan would change the shared Caddy container, which a
+deploy never does. For the same reason `task demo:rollback` to a standby is refused before it moves traffic, and
+`task demo:cleanup` does not remove the standby. `task demo:up` applies the live slot only, so a standby slot is
+removed with it: the first deploy afterwards has no instant rollback target until it completes. An instance on Docker is not affected.
 
 ## Pull access to GHCR (owner, once)
 
@@ -275,7 +280,10 @@ Revoke the token on GitHub when it is no longer needed.
 ### Retrying an interrupted first deployment
 
 Every step can be run again; none needs an edit in the state directory, and none removes a volume or replaces a
-credential.
+credential. One state is not covered: when the first deployment stopped after Caddy was created and Caddy has
+since run and exited (a host restart, for example) while a slot's containers do not exist yet, the repeated
+deploy asks for `task demo:start` and `demo:start` stops at the missing containers. No task gets past it;
+it is recorded for the deployment-state follow-up.
 
 | Stopped | What is there | Next |
 |---|---|---|
@@ -297,7 +305,7 @@ or Garage with a password that no longer matches their data.
 |---|---|
 | `demo:status` | Containers, health, memory and CPU |
 | `demo:logs -- [-Service server] [-Tail 200]` | Recent logs with the instance's generated secrets, URL passwords, bearer tokens, session cookies and password/secret/token assignments masked (best effort: review before sharing) |
-| `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected |
+| `demo:stop` / `demo:start` / `demo:restart` | Ordered stop/start; data volumes are untouched; DEV is not affected. `demo:start` also starts the containers Terraform declared outside the service order (the verification mailbox, the tunnel connector), and `demo:stop` stops them. Both say so and go on without a standby that the saved slot state names but whose containers no longer exist (a removal that was stopped before it saved the state); the next `demo:up` drops it from the state. After a stop of every container (a power loss): `demo:start`, then `demo:up` if the configuration is to be applied again |
 | `demo:smoke` | Routing, security headers, exposure, health (through the loopback origin) |
 | `demo:plan` | Terraform preview; refuses volume/network deletion |
 | `demo:outputs` | Names and endpoints without credentials |
@@ -308,6 +316,54 @@ or Garage with a password that no longer matches their data.
 | `demo:tailscale:status` | Serve/Funnel mappings (peer names omitted) |
 
 Actions that change an instance (`init`, `up`, `deploy`, `rollback`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore`, `restore-verify`, `smoke`, `bootstrap-admin`, `recover-admin`, `remove-instance` and the Tailscale Serve and Funnel changes) hold an exclusive lock, `<state directory>/<instance>.lock`, for their whole run. A second one for the same instance stops at once with "Another DEMO operation is running"; wait for the first to finish. The operating system releases the lock when the process exits, also after a crash, so there is nothing to clean up. Read-only actions (`status`, `logs`, `outputs`, `history`, `plan`, `migrate-status`, the Tailscale checks) do not wait for it, and `plan` relies on the Terraform state lock.
+
+`task demo:up` applies the saved slot state in full: it replaces the live slot in place and removes every other
+slot. Without `-Image` the release is the one the live slot runs, as `slots.json` records it; where the settings
+name another one (a switch that was interrupted, a reconcile whose worker did not follow) it says so and records
+the live slot's release in the settings. With `-Image` naming another release than the live slot runs, it stops
+and changes nothing unless `-Force` is given: that replaces the live release in place without a backup and without
+validation before it takes traffic, which is for a release that changes a shared container
+([blue-green](blue-green.md)); every other release goes out with `task demo:deploy`. A live slot whose release
+stays keeps its standing. Before it changes anything it asks the engine about Caddy, so that it never removes a slot that may be serving:
+
+| The engine says | What `demo:up` does |
+|---|---|
+| there is no saved slot state and no slot container (first deployment, or an instance from before blue-green) | continues |
+| there is no saved slot state, but slot containers exist; or `slots.json` is empty or damaged | stops and changes nothing: the record of a blue-green instance was lost, and it is not an instance from before blue-green. Restore `slots.json` from a copy of the state directory (owner decision). `demo:deploy`, `demo:rollback` and `demo:cleanup` stop the same way and no longer suggest `-ConfirmSlotConversion`; `demo:stop`, `demo:start`, `demo:backup` and the logs of a slot's own services stop too. `demo:status` says that the slots are unknown and still lists the containers, and `task demo:logs -- -Service <postgres, garage, keycloak, worker, caddy>` (or without `-Service`: the shared services) reads the logs without the slot state |
+| Caddy does not exist | continues: nothing serves, and `demo:up` is what creates it. If the routing file Caddy would read names another slot than the saved state (an interrupted switch, or files changed by hand), it stops and changes nothing; `task demo:up -- -Force` applies the saved state regardless (owner decision on the real DEMO) |
+| Caddy exists but does not run (`created`, `exited`, `stopped`) | stops and changes nothing, with `-Force` too (except a Caddy that a first deployment created and never started, on an instance with one slot and no history: that is as if Caddy did not exist, and the repeated deploy finishes it): Terraform plans no change for a container that is at rest, so `demo:up` could not route through it. `task demo:start` first, then repeat; the routing is then read from Caddy |
+| Caddy runs and shows the slot the state names | continues |
+| Caddy runs and shows another slot | the state follows the routing and `demo:up` stops, as before a deploy ([blue-green](blue-green.md#after-an-interrupted-switch)). For a slot the state does not hold it changes nothing; `task demo:up -- -Force` applies the saved state over it (owner decision) |
+| Caddy runs but its routing cannot be read or names no slot; Caddy is restarting, paused or in another state; the engine does not answer | stops with "Which slot serves the live origin is unknown" and changes nothing: `task demo:status`, `task demo:logs -- -Service caddy`, repair the edge or the engine and repeat. Stopping the instance to get past it is the owner's decision |
+
+`demo:up` writes `slots.json` before it applies it: one slot, with the release it is about to apply. That record
+is what a first deployment that did not finish is recognised by. When `demo:up` fails behind it (a plan or an
+apply, the wait for PostgreSQL, the migrations, the routing, the smoke test; a kill leaves the same), the record
+names what was asked for, not what runs. `task demo:status` then shows the live slot with the release that was
+being applied and lists the containers that do run. It warns that the settings name another release only while
+they do: the full apply records the release there, so after a failure behind it (the routing, the smoke test)
+there is no warning, and the message of the failed `demo:up` is what says where it stopped. A standby that the
+record no longer names keeps running only when the failure came before the full apply, which removes it; until
+the next `demo:up` does, `demo:stop` and `demo:start` still stop and start it, as they do every container of
+the instance.
+Nothing acts on such a record unchecked:
+
+- `task demo:up` again completes it: without `-Image` it applies the recorded release, at whichever step the
+  first one failed. `task demo:up -- -Image <the release that still runs> -Force` goes back instead.
+- `task demo:deploy` and `task demo:rollback` stop before they change anything where their plan would also
+  change the live slot, and otherwise move traffic only after the other slot passed its validation.
+- `task demo:cleanup` removes nothing that the record does not name.
+
+`task demo:deploy` asks the engine in the same way whether the instance was provisioned: an engine that does not
+answer stops the deploy and is never read as a first deployment. Where the engine says that the pod does not exist,
+the deploy creates the stack only as a first deployment (one slot and no history). On an instance that has deployed
+before it stops, because creating the stack again takes no backup, checks no migration and removes the standby:
+`task demo:up` is the action for that, and the owner's decision.
+
+`task demo:status` ends with what Caddy serves (`Routing`), read through its mount, and warns when the saved slot
+state names another live slot; `unknown` means that Caddy could not be asked. It also warns when the settings name
+another release than the live slot runs (the worker may still run that one), and says "nothing is deployed yet" for
+an instance that was only initialized.
 
 Terraform's working data for the DEMO root (backend location, selected workspace, providers) lives in `<state directory>/terraform-data`, next to the state it points at, not in the repository's `.terraform` folder. A run with another `VIETSTAR_DEMO_STATE_DIR` (CI, a test) therefore cannot redirect later runs to a different state; the script re-initializes the data folder whenever the backend it records is not this state directory's. The `.terraform` folder in `infra/terraform/environments/demo` is no longer used by the script.
 
@@ -393,8 +449,12 @@ task demo:rollback -- -Image <release>
 ```
 
 Rollback changes code only. While the previous release's slot is kept (60
-minutes by default), it switches back at once; later it redeploys that release
-into the idle slot. It succeeds only if the older release knows every migration
+minutes by default), it switches back at once (a slot kept after a failed deploy is not one:
+[standby eligibility](blue-green.md#standby-eligibility)); later it redeploys that release
+into the idle slot, unless its last deploy or rollback failed after going live: such a release is passed over
+and named, and the rollback stops when no other is left ([rollback](blue-green.md#rollback); `-Image` redeploys
+it regardless, and so does `-Force` when an earlier deploy of it stood: a release that never stood is not in
+the history's choice, so name it with `-Image`). It succeeds only if the older release knows every migration
 already applied, or every one it does not know is an expansion. A contraction,
 or a migration the live release cannot classify, refuses the rollback. In that
 case, deploy a fixed newer release, or (owner decision) restore the pre-deploy
@@ -493,21 +553,82 @@ Limits:
 
 ## Proxy trust and client addresses
 
-The sign-in throttle counts attempts per client address and per account.
+The lead form's limit counts requests per client address, a session records the address it was opened from
+(`identity_sessions.client_ip`), and Keycloak records it with its events.
 The address must therefore come from a hop that can be trusted:
 
 1. A tailnet device connects to Tailscale Serve on this machine. Serve
    terminates TLS and replaces any `X-Forwarded-For` with the device's
-   tailnet address.
-2. Serve connects to the loopback port `127.0.0.1:<http_port>`. Docker's
-   port forwarder passes the connection on; inside the instance network it
-   comes from the network gateway.
-3. Caddy reads `X-Forwarded-For` only from the gateway and takes its last
-   untrusted entry. It sends the server exactly that one address and removes
-   `Forwarded`, `X-Real-IP` and every `Tailscale-*` header.
+   tailnet address. Serve is the hop that establishes the client address.
+2. Serve connects to the loopback port `127.0.0.1:<http_port>`. The engine's
+   port forwarder passes the connection on. Which peer Caddy then sees
+   depends on the engine (table below).
+3. Caddy reads `X-Forwarded-For` only from that one peer and takes its last
+   untrusted entry (`trusted_proxies static <peer>/32`,
+   `trusted_proxies_strict`). It replaces the header with exactly that one
+   address and removes `Forwarded`, `X-Real-IP` and every `Tailscale-*`
+   header. For every other peer the client is the peer, whatever it sent.
 4. The server reads `X-Forwarded-For` only when the direct peer is Caddy
-   (`VIETSTAR_TRUSTED_PROXIES` lists Caddy alone). Any other container on the
-   network, such as the worker, is itself the client.
+   (`VIETSTAR_TRUSTED_PROXIES` lists Caddy alone), and so does Keycloak
+   (`KC_PROXY_TRUSTED_ADDRESSES`). Any other container on the network, such
+   as the worker, is itself the client.
+
+| Engine | Peer Caddy sees for the loopback port | Trusted at the edge | Evidence |
+| --- | --- | --- | --- |
+| Docker Desktop, Docker Engine | The network gateway (`.1`): the port forwarder | The gateway | Real logins on Docker Desktop ([ADR 0006](../adr/0006-self-hosted-demo-deployment.md#edge-proxies-and-production-settings)); `task test:proxy:client-ip` in CI |
+| Rootless Podman (`rootlessport`, the default for bridge networks) | Caddy's own address (`.10`): a connection from this machine is rewritten to it | Caddy's own address | `task test:proxy:client-ip` on Podman 6.2.1 |
+
+Terraform derives the peer from the instance's recorded engine and its own
+addresses (`modules/caddy`, output `published_port_peer`); nothing names a
+host address or a private range. Why that one peer is enough:
+
+- The port is published on `127.0.0.1` only, so the forwarder passes on
+  connections of local processes alone: Serve, and anything else running on
+  this machine (see below).
+- On Docker no container holds the gateway's address. On Podman no other
+  container holds Caddy's address, and Caddy's network namespace has no other
+  process; the health check reaches Caddy on `127.0.0.1`, which is not
+  trusted. Other containers reach neither the gateway's nor the host's
+  loopback port (measured on Podman: connection refused).
+- A wrong guess fails safe: if an engine delivers the connections from
+  another address, Caddy trusts nobody, all clients share that address and
+  its limits, and no client can name itself.
+  `task test:proxy:client-ip` fails on such an engine in its first case.
+
+What breaks the argument, and must not be done without reviewing it:
+publishing the port on another address than loopback (rootlessport keeps a
+remote client's own address only when it can, and otherwise rewrites it to
+the trusted one); Podman's experimental `rootless_port_forwarder="pasta"`,
+which Podman documents as keeping the original source address; rootful Podman
+and rootless Docker, which were not measured. For such an engine, measure the
+peer (`task test:proxy:client-ip` reports it) and set `edge_forwarders` in
+the instance's `settings.tfvars.json` to that single address.
+
+`edge_forwarders` is the whole list of trusted peers, not an addition: an
+instance that also runs a connector with a fixed address names the engine's
+peer and the connector. The plan refuses anything that could widen the trust
+(`environments/demo/tests/edge_forwarders.tftest.hcl`):
+
+- Each entry is one IPv4 host of the instance's subnet written `a.b.c.d/32`.
+  A wider prefix (`/31`, the subnet's `/24`, `10.0.0.0/8`, `0.0.0.0/0`), a
+  bare address, a host name, blank text, an address outside the subnet and
+  the subnet's network and broadcast addresses are refused.
+- IPv6 is refused, `/128` included: the instance network is an IPv4 `/24`
+  and every peer of the edge is on it. Clients may still be IPv6: their
+  address arrives in `X-Forwarded-For`, not as a peer.
+- At most two entries, each once: the engine's port forwarder and one
+  connector are every peer a documented path has.
+- An empty list is refused. Leaving the variable out (null) derives the
+  engine's peer; there is no setting that trusts nobody, because every client
+  would then share one address and one lead limit.
+- The derived peer needs the network's gateway (Docker) or Caddy's fixed
+  address (Podman); both come from the subnet. If either were missing the
+  plan fails (a null cannot be rendered) instead of trusting another peer.
+
+The edge reads the client from `X-Forwarded-For` alone. `Forwarded`,
+`X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP` and the like name nobody,
+from any peer; the first two are also removed before the upstream, the others
+pass through unread (the server and Keycloak read `X-Forwarded-For` only).
 
 Tailscale identity headers are never forwarded and never used to sign
 anyone in. DEMO renders `infra/config/caddy/Caddyfile.candidate.tftpl`
@@ -526,19 +647,32 @@ Who can claim which address:
   owner enabled it): reaches Caddy only through Tailscale. Serve overwrites
   the header; that was tested for tailnet devices, not yet through Funnel. A tailnet device cannot claim another address, and
   both the address and the account limits apply.
-- **Local process on this machine**, under any Windows account: it can call
+- **Local process on this machine**, under any local account: it can call
   the loopback port directly and claim any address, so it can avoid the
   per-address limits. The per-account limits do not depend on the address
   and still apply. Caddy cannot tell Serve's loopback connections from other
-  loopback connections, so the host is inside the trust boundary.
+  loopback connections, so the host is inside the trust boundary, on every
+  engine.
 - **Host or Docker administrator**: controls everything, including container
   environments, volumes, Terraform state and the server itself. Nothing here
   protects against them.
 
 The Cloudflare Tunnel stays disabled. A tunnel would reach Caddy
-from its own container, not from the gateway, so Caddy would ignore its
-`X-Forwarded-For`; enabling one needs this trust configuration reviewed
-first.
+from its own container, not through the loopback port, so Caddy would ignore
+its `X-Forwarded-For`; enabling one needs this trust configuration reviewed
+first ([Cloudflare Tunnel](cloudflare-tunnel.md#before-enabling-owner)).
+
+Still to verify on the real host (owner):
+
+- A request through Tailscale Serve from a second tailnet device, on the
+  engine the DEMO runs on: sign in, then compare the newest
+  `identity_sessions.client_ip` with that device's tailnet address
+  ([second-device checklist](tailscale.md#second-device-checklist)). On
+  Podman this has only been tested with a stand-in for Serve.
+- The same through Funnel while it is on: Tailscale documents no
+  `X-Forwarded-For` for Serve or Funnel, so which address a public visitor
+  arrives with is known only from such a request.
+- The Cloudflare path, when the tunnel is enabled.
 
 ## Moving catalog content from DEV
 

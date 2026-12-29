@@ -7,6 +7,7 @@
 # no status, slot or outcome made up for it.
 #
 #   status, slot, recovery, live slot, standby   how the change ended
+#   operator override                            the standing of a standby -Force returned to
 #   report, backup                               where the details are
 #   failed release                               what an automatic rollback left
 #
@@ -17,7 +18,7 @@
 
 # The fields of the indented lines, in order: label and key, one array per line.
 $historyDetails = @(
-    , @(@('status', 'status'), @('slot', 'slot'), @('recovery', 'recovery'), @('live slot', 'live'), @('standby', 'standby'))
+    , @(@('status', 'status'), @('slot', 'slot'), @('recovery', 'recovery'), @('live slot', 'live'), @('standby', 'standby'), @('operator override', 'override'))
     , @(@('report', 'report'), @('backup', 'backup'))
     , @(, @('failed release', 'failed'))
 )

@@ -175,7 +175,7 @@ module "backend" {
   worker_image  = var.images.backend
   pod_container = docker_container.pod.id
   public_url    = var.public_url
-  # Only the edge Caddy: it resolves the client behind the Docker port
+  # Only the edge Caddy: it resolves the client behind the engine's port
   # forwarder and sends that single address (Caddyfile.candidate.tftpl).
   trusted_proxies       = ["${local.address.caddy}/32"]
   keycloak_internal_url = "http://keycloak:8080"
@@ -227,6 +227,7 @@ module "caddy" {
   memory            = var.caddy_memory
   cpus              = var.caddy_cpus
   ipv4_address      = local.address.caddy
+  network_gateway   = local.address.gateway
   aliases           = ["server"]
   caddyfile = templatefile("${path.module}/../../../config/caddy/Caddyfile.candidate.tftpl", {
     slots = [for name, ports in local.slot_ports : { name = name, server = "app:${ports.http}", web = "web-${name}:4000" }]
@@ -236,8 +237,11 @@ module "caddy" {
       var.preview_port == null ? [] : [{ port = 8081, source = "{file./etc/caddy/live/preview}" }],
     )
     hosts = join(" ", [local.public_host, "127.0.0.1", "localhost"])
-    # Tailscale Serve reaches Caddy through the Docker port forwarder.
-    forwarder = "${local.address.gateway}/32"
+    # Tailscale Serve reaches Caddy through the loopback port. Only the peer
+    # the engine delivers those connections from may name the client: the
+    # gateway on Docker, Caddy's own address on rootless Podman
+    # (published_port_peer), or what the operator states instead.
+    forwarder = join(" ", coalesce(var.edge_forwarders, ["${module.caddy.published_port_peer}/32"]))
     keycloak  = "keycloak"
     noindex   = var.noindex
     # What a browser sees when an upstream does not answer.

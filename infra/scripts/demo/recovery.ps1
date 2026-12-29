@@ -22,6 +22,8 @@ function Undo-Switch($Report, $State, [string] $Target, [string] $Previous, [str
     $fail = {
         param([string] $Outcome, [string] $Message)
         $recovery.outcome = $Outcome; $recovery.live ??= $State.active
+        # Kept, but never as the slot an instant rollback returns to.
+        Save-SlotStanding $State $Target 'failed'
         $extra = @{ slot = $Target; previous = $old; report = $Report.id; status = 'failed'; recovery = $Outcome; live = $recovery.live }
         try { Add-ReleaseHistory $Kind $Release $Images $Report['backup'] $extra } catch { $Message += " The history entry could not be written: $_" }
         Add-ReportStep $Report 'rollback' 'failed' $Message
@@ -38,7 +40,7 @@ function Undo-Switch($Report, $State, [string] $Target, [string] $Previous, [str
     $stale = {
         $saved = (Get-SlotState)?.active
         if ($saved -and $recovery.live -notin 'unknown', $saved) {
-            "The saved slot state names slot $saved as live, not slot $($recovery.live): correct what stopped the write and the slot state before any deploy, rollback or cleanup, each of which would first route by it (docs/deployment/blue-green.md, After a failure behind the switch)."
+            "The saved slot state names slot $saved as live, not slot $($recovery.live): correct what stopped the write. Before any deploy, rollback or cleanup runs, it makes the saved state follow the routing and stops (docs/deployment/blue-green.md, After an interrupted switch)."
         }
     }
     $next = "Next: task demo:status and task demo:logs show the slots; repair slot $Previous or deploy a fix (task demo:deploy), then check with task demo:smoke."
@@ -56,7 +58,8 @@ function Undo-Switch($Report, $State, [string] $Target, [string] $Previous, [str
             & $fail 'rollback-failed' "$Kind of $Release failed after the switch, and the automatic rollback to slot $Previous failed too: $where. Both slots are kept. Original failure: $Failure Rollback failure: $($recovery.rollback) $($mismatch ?? $next)"
         }
         $recovery.outcome = 'rolled-back'
-        try { Remove-Slot $State $Target } catch { Add-ReportStep $Report 'cleanup' 'failed' "Slot $Target was not removed ($_); task demo:cleanup -- -Force removes it." }
+        # The preview origin leaves the slot first: it never points at a slot that is gone.
+        try { Set-EdgeRouting $Previous $Previous; Remove-Slot $State $Target } catch { Add-ReportStep $Report 'cleanup' 'failed' "Slot $Target was not removed ($_); task demo:cleanup -- -Force removes it." }
         $Report.status = 'rolled-back'
         try { Add-ReleaseHistory 'auto-rollback' $old $State.slots[$Previous].images $null @{ slot = $Previous; failed = $Release; report = $Report.id } }
         catch { Add-ReportStep $Report 'history' 'failed' "The history entry could not be written: $_" }
@@ -91,6 +94,7 @@ function Undo-Switch($Report, $State, [string] $Target, [string] $Previous, [str
 # rollback. Records where the traffic is, as Caddy shows it; always throws.
 function Stop-SwitchedRollback($Report, $State, [string] $Slot, [string] $Previous, [string] $Failure) {
     $live = try { (Get-EdgeRouting).live } catch { 'unknown' }
+    Save-SlotStanding $State $Slot 'failed'
     $where = if ($live -eq 'unknown') { 'which slot serves the live origin is unknown, because the routing could not be read from Caddy' } else { "Caddy serves the live origin from slot $live" }
     $Report['recovery'] = [ordered] @{ outcome = 'rollback-failed'; live = $live; original = $Failure; previous = $null; rollback = $null; containment = $null; worker = $null }
     $message = "Rollback to $($State.slots[$Slot].release) failed after the switch to slot $($Slot): $where. Both slots are kept. $Failure Next: task demo:status and task demo:logs show the slots; repair slot $Slot, or return to slot $Previous (task demo:rollback), then check with task demo:smoke."

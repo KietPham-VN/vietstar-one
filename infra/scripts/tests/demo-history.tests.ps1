@@ -71,6 +71,13 @@ Test-Case 'a failed automatic rollback, a containment failure and a fail-closed 
     }
 }
 
+Test-Case 'a rollback that -Force chose and a reconciled switch show what was overridden and how the switch ended' {
+    $entry = New-Entry 'rollback' $releaseA @{ slot = 'blue'; report = 'r7'; standby = 'healthy'; status = 'succeeded'; override = 'failed' }
+    Assert-Shown $entry 'status: succeeded; slot: blue; standby: healthy; operator override: failed', 'report: r7'
+    $entry = New-Entry 'reconcile' $releaseB @{ slot = 'green'; previous = $releaseA; status = 'interrupted'; recovery = 'reconciled'; live = 'green' }
+    Assert-Shown $entry 'status: interrupted; slot: green; recovery: reconciled; live slot: green'
+}
+
 Test-Case 'a degraded standby is shown beside a result that stands' {
     $entry = New-Entry 'rollback' $releaseA @{ slot = 'blue'; report = 'r6'; standby = 'degraded'; status = 'succeeded' }
     Assert-Shown $entry 'status: succeeded; slot: blue; standby: degraded', 'report: r6'

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Vietstar.Catalog.Tests.Support;
 using Vietstar.Catalog.V1;
+using Vietstar.Transport.Grpc;
 using Vietstar.Transport.Grpc.Catalog;
 using static Vietstar.Catalog.Tests.TransportTests;
 using P = Vietstar.Catalog.Domain.CatalogPermissions;
@@ -82,6 +83,67 @@ public sealed class LeadTransportTests
         }, admin, cancellationToken: ct)));
         await leads.EraseLeadAsync(new EraseLeadRequest { Id = lead.Id, ExpectedVersion = marked.Version, Reason = LeadErasureReason.CustomerRequest }, admin, cancellationToken: ct);
         Assert.Equal(0, await host.CountAsync("SELECT count(*) FROM catalog_leads"));
+    }
+
+    /// <summary>A form the module refuses as input; like every request it takes one permit of its address.</summary>
+    private static async Task<StatusCode> SendAsync(PublicCatalogService.PublicCatalogServiceClient publicCatalog, string forwardedFor)
+    {
+        var form = Form("unused");
+        form.Source = LeadSource.Unspecified;
+        var headers = new Metadata { { "x-forwarded-for", forwardedFor } };
+        return await CodeAsync(async () => await publicCatalog.SubmitLeadAsync(form, headers, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    private static Action<IServiceCollection> Limits(int permits, params string[] trustedProxies) => services =>
+    {
+        services.Replace(ServiceDescriptor.Singleton(new LeadRateLimit(permits, TimeSpan.FromMinutes(10))));
+        services.Replace(ServiceDescriptor.Singleton(
+            new WebSecurity(["http://localhost:4200"], CookieMode.Secure, TrustedProxies.Parse(trustedProxies))));
+    };
+
+    /// <summary>
+    /// Behind the edge (the trusted peer, here this test on loopback) every client has its own allowance: the address
+    /// the edge names, not the edge's. One client using its allowance up leaves the next client's whole.
+    /// </summary>
+    [Fact]
+    public async Task clients_behind_the_edge_each_have_their_own_allowance()
+    {
+        // S1313: the addresses are test vectors (tailnet clients), not configuration.
+#pragma warning disable S1313
+        await using var host = await CatalogHost.StartAsync(listen: true, services: Limits(2, "127.0.0.1"));
+        using var channel = Channel(host);
+        var publicCatalog = new PublicCatalogService.PublicCatalogServiceClient(Browser(channel));
+
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "100.101.102.103"));
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "100.101.102.103"));
+        Assert.Equal(StatusCode.ResourceExhausted, await SendAsync(publicCatalog, "100.101.102.103"));
+        // A second client is not throttled with the first, and the first stays refused.
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "100.101.102.104"));
+        Assert.Equal(StatusCode.ResourceExhausted, await SendAsync(publicCatalog, "100.101.102.103"));
+        // What a client put before the address the edge appended names nobody: it is still the first client.
+        Assert.Equal(StatusCode.ResourceExhausted, await SendAsync(publicCatalog, "203.0.113.9, 100.101.102.103"));
+        // IPv6 clients are counted by their /64 network.
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "2001:db8:1:2::1"));
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "2001:db8:1:2:aaaa:bbbb:cccc:dddd"));
+        Assert.Equal(StatusCode.ResourceExhausted, await SendAsync(publicCatalog, "2001:db8:1:2::2"));
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "2001:db8:1:3::1"));
+#pragma warning restore S1313
+    }
+
+    /// <summary>A peer that is not the edge is itself the client: a new forged address on every request buys no new allowance.</summary>
+    [Fact]
+    public async Task a_direct_client_gets_no_new_allowance_for_a_forged_address()
+    {
+#pragma warning disable S1313
+        await using var host = await CatalogHost.StartAsync(listen: true, services: Limits(2));
+        using var channel = Channel(host);
+        var publicCatalog = new PublicCatalogService.PublicCatalogServiceClient(Browser(channel));
+
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "100.101.102.103"));
+        Assert.Equal(StatusCode.InvalidArgument, await SendAsync(publicCatalog, "100.101.102.104"));
+        Assert.Equal(StatusCode.ResourceExhausted, await SendAsync(publicCatalog, "100.101.102.105"));
+        Assert.Equal(StatusCode.ResourceExhausted, await SendAsync(publicCatalog, "2001:db8::17"));
+#pragma warning restore S1313
     }
 
     [Fact]

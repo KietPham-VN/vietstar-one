@@ -22,7 +22,7 @@ $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $runtime = [pscustomobject] @{ Name = 'podman' }
-foreach ($part in 'slots', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
+foreach ($part in 'slots', 'switch', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
 function Write-PrivateJson([string] $File, $Value) { Set-Content -LiteralPath $File -Value ($Value | ConvertTo-Json -Depth 10) }
@@ -186,22 +186,27 @@ try {
     $script:history = @()
     $script:chosen = [Collections.Generic.List[string]]::new()
     function Get-DemoHistory { $script:history }
+    function Confirm-LiveSlot { }
     function Get-SlotContainers { 'c1 running' }
     function Get-ReleaseRevision { 'test' }
     function Get-State { @{} }
     function Assert-RollbackSafe { }
     function Restore-ReleaseImages($Images) { $Images }
     function Complete-DeployReport { }
-    function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind) { $script:chosen.Add("$Kind $Release $($Images['backend'])") }
+    function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind, [string] $Override) { $script:chosen.Add("$Kind $Release $($Images['backend'])$(if ($Override) { " override=$Override" })") }
+    function Get-Image([string] $Reference) { (New-Entry $Reference)['images'] }
     function Invoke-InstantRollback($Report, $State, [string] $Slot) { $script:chosen.Add("instant $Slot $($State.slots[$Slot].release)") }
     function New-Entry([string] $Release, [hashtable] $Extra = @{}) { @{ release = $Release; images = @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } } + $Extra }
-    # Release D is live in green, alone unless -Standby names the release in blue.
-    function Get-RollbackChoice([hashtable[]] $History, [string] $Standby) {
+    # Release D is live in green, alone unless -Standby names the release in blue. -Forced and -Named are the
+    # operator's -Force and -Image; what the rollback warned of is kept in $script:warned.
+    $script:warned = ''
+    function Get-RollbackChoice([hashtable[]] $History, [string] $Standby, [switch] $Forced, [string] $Named) {
+        $script:Force, $script:Image, $script:warned = [bool] $Forced, $Named, ''
         $state = New-SlotState 'green' 'release-d' (New-Entry 'release-d')['images'] 'kc'
         if ($Standby) { $state.slots['blue'] = New-SlotEntry $Standby (New-Entry $Standby)['images'] 'standby' }
         Save-SlotState $state
         $script:history = $History; $script:chosen.Clear()
-        Invoke-Rollback
+        try { Invoke-Rollback 3>&1 | ForEach-Object { $script:warned += "$_" } } finally { $script:Force, $script:Image = $false, '' }
         $script:chosen -join '|'
     }
     $ok = @{ status = 'succeeded' }
@@ -209,11 +214,37 @@ try {
 
     Test-Case 'a rollback without a standby returns to the last release that deployed, never to one whose deploy failed' {
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
+        # Nor to one an interrupted switch left live, which nothing verified.
+        Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' @{ status = 'interrupted'; recovery = 'reconciled'; live = 'blue' }), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
         # Whatever the recovery of the failed deploy was, and however many failed.
         foreach ($recovery in 'fail-closed', 'containment-failed', 'rollback-failed') {
             $failed = @{ status = 'failed'; recovery = $recovery; live = 'unknown' }
             Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-b' $failed), (New-Entry 'release-c' $failed), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
         }
+    }
+
+    Test-Case 'a release that a reconcile found live in a slot that was verified before stays a rollback target' {
+        $found = @{ status = 'interrupted'; recovery = 'reconciled'; slot = 'blue'; live = 'blue' }
+        foreach ($standing in 'verified', 'degraded') {
+            Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-c' ($found + @{ standing = $standing })), (New-Entry 'release-d' $ok))) 'rollback release-c release-c-backend'
+        }
+        # Not when the reconcile found it unverified, nor when the entry is from before it said so.
+        foreach ($extra in @{ standing = 'unverified' }, @{ standing = 'operator-selected' }, @{}) {
+            Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-c' ($found + $extra)), (New-Entry 'release-d' $ok))) 'rollback release-a release-a-backend'
+        }
+    }
+
+    Test-Case 'a history with a line that was cut chooses no release unasked, since the line may be a failure' {
+        $history = @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok))
+        $script:historyWarned = $true
+        try {
+            Assert-Fails { Get-RollbackChoice $history } 'A line of the history is not an entry*Nothing was changed.*-Image*'
+            # Nor with -Force, which would also take a release that failed since.
+            Assert-Fails { Get-RollbackChoice $history -Forced } 'A line of the history is not an entry*with -Force either*'
+            Assert-Equal $script:chosen.Count 0
+            Assert-Equal (Get-RollbackChoice $history -Named 'release-a') 'rollback release-a release-a-backend'
+        } finally { Remove-Variable -Name historyWarned -Scope Script }
+        Assert-Equal (Get-RollbackChoice $history) 'rollback release-a release-a-backend'
     }
 
     Test-Case 'an entry from before deploys recorded a status, and the release an automatic rollback returned to, can be chosen' {
@@ -224,6 +255,61 @@ try {
     Test-Case 'a history with nothing but the live release and failed deploys has no way back' {
         Assert-Fails { Get-RollbackChoice @((New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok)) } 'No earlier release in the history*'
         Assert-Equal $script:chosen.Count 0
+    }
+
+    # R46: the release of an entry that stood may have failed behind a switch since. Release C deployed, then:
+    $auto = New-Entry 'release-d' @{ failed = 'release-c'; slot = 'green'; report = 'report-9' }
+    $since = [ordered] @{
+        'rolled back automatically' = $auto
+        'not-rolled-back' = New-Entry 'release-c' @{ status = 'failed'; recovery = 'not-rolled-back'; slot = 'blue'; live = 'blue' }
+        'fail-closed' = New-Entry 'release-c' @{ status = 'failed'; recovery = 'fail-closed'; slot = 'blue'; live = 'green' }
+        'containment-failed' = New-Entry 'release-c' @{ status = 'failed'; recovery = 'containment-failed'; slot = 'blue'; live = 'unknown' }
+        'rollback-failed' = New-Entry 'release-c' @{ status = 'failed'; recovery = 'rollback-failed'; slot = 'blue'; live = 'blue' }
+        'switch-interrupted' = New-Entry 'release-c' @{ status = 'failed'; recovery = 'switch-interrupted'; slot = 'blue'; live = 'blue' }
+        'left it live' = New-Entry 'release-c' @{ status = 'interrupted'; recovery = 'reconciled'; slot = 'blue'; live = 'blue' }
+    }
+
+    Test-Case 'a rollback without a standby does not redeploy the release that just failed while live and was rolled back automatically' {
+        # As it happened: both releases were live in turn, then release C failed in the observation window.
+        $history = @((New-Entry 'release-d' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-d' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-d' $ok), $auto)
+        Assert-Fails { Get-RollbackChoice $history } 'No earlier release in the history is a rollback target: release-c is not, because it failed while live and was rolled back automatically (report report-9).*Nothing was changed.*-Image*-Force*'
+        Assert-Equal $script:chosen.Count 0
+    }
+
+    Test-Case 'a release whose last attempt failed behind the switch, or was left live unverified, is passed over for the one before it, and named' {
+        foreach ($why in $since.Keys) {
+            $history = @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-d' $ok), $since[$why], (New-Entry 'release-d' $ok))
+            Assert-Equal (Get-RollbackChoice $history) 'rollback release-a release-a-backend'
+            $reason = if ($why -in 'rolled back automatically', 'left it live') { $why } else { 'failed behind the switch' }
+            if ($script:warned -notlike "*release-c*not a rollback target*$reason*-Image release-c*") { throw "$($why): the release passed over is not named with the reason: '$script:warned'." }
+            # With nothing before it, the rollback stops: it does not fall back to the release that failed.
+            Assert-Fails { Get-RollbackChoice @($history | Select-Object -Skip 1) } 'No earlier release in the history is a rollback target: release-c is not, because*Nothing was changed.*'
+            Assert-Equal $script:chosen.Count 0
+        }
+    }
+
+    Test-Case 'a release that failed and deployed again since, or whose switch never reached it, is still a rollback target' {
+        foreach ($why in $since.Keys) {
+            Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), $since[$why], (New-Entry 'release-c' $ok), (New-Entry 'release-d' $ok))) 'rollback release-c release-c-backend'
+            Assert-Equal $script:warned ''
+        }
+        # A switch that was undone, or interrupted while Caddy served the other slot or could not be read, never put the release live.
+        foreach ($missed in @{ recovery = 'switch-undone'; live = 'green' }, @{ recovery = 'switch-interrupted'; live = 'green' }, @{ recovery = 'switch-interrupted'; live = 'unknown' }) {
+            $entry = New-Entry 'release-c' (@{ status = 'failed'; slot = 'blue' } + $missed)
+            Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-d' $ok), $entry)) 'rollback release-c release-c-backend'
+        }
+    }
+
+    Test-Case 'the operator redeploys a release that failed by naming it, or with -Force, which is said and recorded' {
+        foreach ($why in $since.Keys) {
+            $history = @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $ok), (New-Entry 'release-d' $ok), $since[$why])
+            Assert-Equal (Get-RollbackChoice $history -Named 'release-c') 'rollback release-c release-c-backend'
+            Assert-Equal (Get-RollbackChoice $history -Forced) "rollback release-c release-c-backend override=$(if ($why -eq 'left it live') { 'unverified' } else { 'failed' })"
+            if ($script:warned -notlike '*Redeploying release-c although*because -Force was given*') { throw "$($why): -Force was not said: '$script:warned'." }
+        }
+        # -Force changes nothing for a release that stood, and finds nothing where no entry of the release ever stood.
+        Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok)) -Forced) 'rollback release-a release-a-backend'
+        Assert-Fails { Get-RollbackChoice @((New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok)) -Forced } 'No earlier release in the history*release-c is not, because*'
     }
 
     Test-Case 'a rollback with a standby returns to it at once, whatever the history holds' {

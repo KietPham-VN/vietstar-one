@@ -66,7 +66,10 @@ param(
     [switch] $UpdateKeycloak,
     # up: convert an instance from before blue-green (Garage and Caddy are recreated once).
     [switch] $ConfirmSlotConversion,
-    # cleanup: remove the previous slot before its retention ends.
+    # cleanup: remove the previous slot before its retention ends. rollback: return to a standby that is not a verified release,
+    # or redeploy from the history a release whose last attempt failed.
+    # up: apply the saved slot state although the routing names another slot (no Caddy, or a slot the state does not hold), or
+    # replace the live slot in place with the release -Image names.
     [switch] $Force
 )
 
@@ -203,10 +206,9 @@ function Get-State {
     }
 }
 
-function Test-Provisioned {
-    & $containerExecutable @dockerArgs container inspect --format '{{.Id}}' "$prefix-app" 2>$null | Out-Null
-    $LASTEXITCODE -eq 0
-}
+# Whether the instance's pod exists, by the engine's own answer: an engine that does not answer stops the action
+# (Get-ContainerState, demo/switch.ps1) and is never read as an instance that was not provisioned yet.
+function Test-Provisioned { try { (Get-ContainerState "$prefix-app") -cne 'absent' } catch { throw "$_ Nothing was changed. Repeat once the engine answers; task doctor checks it." } }
 
 function Read-Outputs {
     $output = Invoke-Terraform output -json | Out-String | ConvertFrom-Json -AsHashtable
@@ -293,10 +295,10 @@ function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @(),
 
 # --- Containers -----------------------------------------------------------------------
 
-function Get-InstanceContainers {
+function Get-InstanceContainers([string[]] $Without) {
     $names = Get-ContainerNames
     $result = [ordered] @{}
-    foreach ($service in Get-ServiceOrder) {
+    foreach ($service in @(Get-ServiceOrder | Where-Object { $_ -cnotin $Without })) {
         $name = $names[$service]
         $labels = Invoke-Docker container inspect --format '{{json .Config.Labels}}' $name | ConvertFrom-Json -AsHashtable
         if ($labels['io.vietstar-one.environment'] -cne 'demo' -or $labels['io.vietstar-one.instance'] -cne $prefix) {
@@ -374,13 +376,18 @@ function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, 
     $entry = [ordered] @{ at = [DateTime]::UtcNow.ToString('o'); action = $Kind; image = $Reference; imageId = $id; revision = $revision; backup = $Backup }
     foreach ($key in $Extra.Keys) { $entry[$key] = $Extra[$key] }
     if (-not (Test-Path -LiteralPath $historyFile)) { [IO.File]::WriteAllText($historyFile, ''); Protect-PrivateFile $historyFile }
-    Add-Content -LiteralPath $historyFile -Value ($entry | ConvertTo-Json -Compress) -Encoding utf8NoBOM
+    # On a line of its own, also after a write that was cut before its line end.
+    Add-Content -LiteralPath $historyFile -Value "$(if ("$(Get-Content -LiteralPath $historyFile -Raw)" -match '[^\n]\z') { "`n" })$($entry | ConvertTo-Json -Compress)" -Encoding utf8NoBOM
 }
 
-# Emits the entries one by one (oldest first); wrap calls in @() for an array.
+# Emits the entries one by one (oldest first); wrap calls in @() for an array. A line that is not an entry (a
+# write that was cut) is skipped and said once: the history decides rollback targets, so it must stay readable.
 function Get-DemoHistory {
     if (-not (Test-Path -LiteralPath $historyFile)) { return }
-    Get-Content -LiteralPath $historyFile | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }
+    foreach ($line in Get-Content -LiteralPath $historyFile | Where-Object { $_.Trim() }) {
+        try { $line | ConvertFrom-Json -AsHashtable }
+        catch { if (-not (Get-Variable -Name historyWarned -Scope Script -ErrorAction Ignore)) { $script:historyWarned = $true; Write-Warning "A line of $historyFile is not an entry (a write that was cut) and is skipped." } }
+    }
 }
 
 # --- Actions: lifecycle --------------------------------------------------------------
@@ -475,8 +482,10 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
 function Invoke-Up([string] $Release) {
     Assert-Initialized
     $settings = Get-Settings
-    if (-not $Release) { $Release = $settings['release'] }
+    $asked, $Release = $Release, (Get-UpRelease $Release $settings['release'])
     if (-not $Release) { throw 'Pass the release with -Image <repo>:sha-<commit>.' }
+    # Before anything else asks the engine or writes: an engine that does not answer is said as that.
+    Assert-UpRouting $asked
     $images = Get-Image $Release
     $converting = (Test-Provisioned) -and -not (Get-SlotState)
     if ($converting -and $Instance -eq 'default' -and -not $ConfirmSlotConversion) {
@@ -484,7 +493,7 @@ function Invoke-Up([string] $Release) {
     }
     $slot = (Get-SlotState)?.active ?? 'blue'
     $slots = [ordered] @{ $slot = [ordered] @{ release = $Release; images = $images } }
-    Save-SlotState (New-SlotState $slot $Release $images (Get-KeycloakImage $images))
+    Save-SlotState (New-UpState $slot $Release $images)
     if (-not $converting) {
         Write-Host 'Provisioning network, PostgreSQL and Garage ...'
         Invoke-Plan -Apply -ImageOverride $images -Slots $slots -Targets @('module.network', 'module.postgres', 'module.garage')
@@ -535,21 +544,17 @@ function Get-LogRedactor { New-SecretFileRedactor $secretsFile }
 
 function Invoke-Logs {
     Assert-Initialized
-    $state = Get-State
     $redact = Get-LogRedactor
-    $targets = if ($Service) {
-        if ($Service -eq 'test-mailbox') { @("$prefix-mailpit") } else { @($state.containers.value[$Service]) }
-    } else { @(Get-ServiceOrder | ForEach-Object { $state.containers.value[$_] }) }
-    foreach ($name in $targets) {
+    foreach ($name in @(Get-LogTargets $Service)) {
         Write-Host "==> $name"
         & $containerExecutable @dockerArgs logs --tail $Tail --timestamps $name 2>&1 | ForEach-Object { & $redact "$_" }
     }
 }
 
 function Invoke-Stop {
-    $containers = Get-InstanceContainers
-    $order = @(Get-ServiceOrder)
-    foreach ($service in @($order[($order.Count - 1)..0])) {
+    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $null = Invoke-ExtraContainers stop @($containers.Values)
+    foreach ($service in @(Get-StopOrder @($containers.Keys))) {
         Invoke-Docker stop $containers[$service] | Out-Null
         Write-Host "Stopped $($containers[$service])."
     }
@@ -557,12 +562,12 @@ function Invoke-Stop {
 
 function Invoke-Start {
     $state = Get-State
-    $containers = Get-InstanceContainers
-    foreach ($service in Get-ServiceOrder) {
+    $containers = Get-InstanceContainers (Get-GoneStandby)
+    foreach ($service in @($containers.Keys)) {
         Invoke-Docker start $containers[$service] | Out-Null
         if ($service -eq 'garage') { Wait-Healthy @($containers.postgres, $containers.garage) }
     }
-    Wait-Healthy @($containers.Values) 300
+    Wait-Healthy (@($containers.Values) + @(Invoke-ExtraContainers start @($containers.Values))) 300
     Initialize-Garage $state $containers.garage
     Write-Host "Instance '$Instance' is running."
 }
@@ -608,9 +613,7 @@ function Invoke-MigrateStatus {
 
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
 
-. (Join-Path $PSScriptRoot 'demo/slots.ps1')
-. (Join-Path $PSScriptRoot 'demo/recovery.ps1')
-. (Join-Path $PSScriptRoot 'demo/report.ps1')
+foreach ($part in 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
 
 # --- Backup and restore: demo/backup.ps1 ----------------------------------------------
 
