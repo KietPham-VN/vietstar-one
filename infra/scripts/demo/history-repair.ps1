@@ -38,6 +38,7 @@ function Format-HistoryCut($Cut, $Entries) {
     # One line can hold parts of several entries (an entry written after a cut without a line end, or lost blocks
     # between two): the facts of each part stay apart, so none is read as another entry's.
     $parts = @($Cut.Text -split '\x00+|(?=\{"at":")' | Where-Object { $_ })
+    if (-not $parts.Count) { $parts = @('') }
     if ($parts.Count -gt 1) { "    it holds $($parts.Count) parts, perhaps of different entries:" }
     foreach ($part in $parts) {
         $facts = @(foreach ($name in $fragmentFacts.Keys) {

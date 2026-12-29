@@ -77,7 +77,8 @@ function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, 
 #             out (its history-repair entry says where it was); $null when no line is known to have been cut
 #   Bytes     the file
 # What a cut line recorded is lost, so it may have been the failure of a release whose last entry comes before it
-# (Test-OutcomeLost). Entries are only ever added, so the number of those before a line stays true.
+# (Test-OutcomeLost). Entries are only ever added; where damage took some out, a repair's position counts at most the
+# entries that still come before it, and the last known cut decides.
 function Read-DemoHistory {
     $entries, $cuts = [Collections.Generic.List[object]]::new(), [Collections.Generic.List[object]]::new()
     $bytes, $doubt = [byte[]] @(), $null
@@ -95,9 +96,10 @@ function Read-DemoHistory {
         if (-not $text) { continue }
         # The JSON reader accepts zeros (a disk block that was lost) inside a value, where they can hide a failure or
         # join two entries. No entry is written with one, so such a line is not an entry either.
-        $entry = try { if (-not $text.Contains([char] 0)) { $text | ConvertFrom-Json -AsHashtable } } catch { $null }
+        $entry = try { if (-not $text.Contains([char] 0)) { $text | ConvertFrom-Json -AsHashtable -NoEnumerate } } catch { $null }
         if ($entry -is [Collections.IDictionary]) {
-            if ($entry['action'] -ceq 'history-repair') { $doubt = [Math]::Max([int] $doubt, [int] ($entry['cuts']?[-1]?['after'] ?? $entries.Count)) }
+            # Never beyond the repair itself: entries before it can have been lost since it was written.
+            if ($entry['action'] -ceq 'history-repair') { $doubt = [Math]::Max([int] $doubt, [Math]::Min($entries.Count, [int] ($entry['cuts']?[-1]?['after'] ?? $entries.Count))) }
             $entries.Add($entry)
         } else {
             $doubt = $entries.Count

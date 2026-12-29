@@ -67,9 +67,9 @@ $damaged = [ordered] @{
     'zeros inside a value' = $utf8.GetBytes("$a`n$($b.Replace('succeeded', "fa$("$([char] 0)" * 8)ed"))`n$c`n")
     'zeros between the parts of two entries' = $utf8.GetBytes("$a`n$($b.Substring(0, $b.IndexOf('"slot"')))$("$([char] 0)" * 8)$($c.Substring($c.IndexOf('"slot"')))`n$c`n")
     'Windows line ends and blank lines' = $utf8.GetBytes("$a`r`n`r`n$cut`r`n$b`r`n")
-    'JSON that is not an entry' = $utf8.GetBytes("$a`nnull`n[]`n`"text`"`n12`n$b`n")
+    'JSON that is not an entry' = $utf8.GetBytes("$a`nnull`n[]`n`"text`"`n12`n[$b]`n$b`n")
 }
-$cutsIn = @{ 'two, and an entry without its line end' = 2; 'JSON that is not an entry' = 4 }
+$cutsIn = @{ 'two, and an entry without its line end' = 2; 'JSON that is not an entry' = 5 }
 
 try {
     New-PrivateDirectory $scratch
@@ -209,6 +209,31 @@ Repair-DemoHistory
     function Invoke-Killed([string] $Point) {
         $said = & pwsh -NoProfile -NonInteractive -File $child (Join-Path $PSScriptRoot '../demo') $historyFile $Point 2>&1 | Out-String
         if ($LASTEXITCODE -notin 137, -1) { throw "$($Point): the process was not killed: $said" }
+    }
+
+    Test-Case 'the doubt follows the last cut that is known, also after damage took out entries before an older repair' {
+        $repair = '{"at":"2026-12-22T00:00:00.0000000Z","action":"history-repair","removed":1,"cuts":[{"after":5}]}'
+        # The five entries before the repair are one cut line now, and another line was cut after it: only what comes
+        # before that last cut is in doubt, before the next repair and after it.
+        Set-History $utf8.GetBytes("$cut`n$repair`n$cut`n$a`n")
+        foreach ($repaired in $false, $true) {
+            if ($repaired) { $null = Invoke-Repair }
+            $history = Read-DemoHistory
+            Assert-Equal "$($history.Doubt) $(Test-OutcomeLost $history $releaseA) $(Test-OutcomeLost $history $releaseB)" '1 False True'
+        }
+        # A line damaged before an older cut does not lift the doubt of that cut.
+        Set-History $utf8.GetBytes("$cut`n$a`n$b`n$($repair.Replace('5', '2'))`n$c`n")
+        foreach ($repaired in $false, $true) {
+            if ($repaired) { $null = Invoke-Repair }
+            $history = Read-DemoHistory
+            Assert-Equal "$($history.Doubt) $(Test-OutcomeLost $history $releaseA) $(Test-OutcomeLost $history $releaseC)" '2 True False'
+        }
+    }
+
+    Test-Case 'a line of nothing but zeros is shown as one in which nothing is readable' {
+        Set-History ([byte[]] ($utf8.GetBytes("$a`n") + [byte[]]::new(64) + [byte[]] @(10)))
+        $shown = Invoke-Repair -Show
+        Assert-Equal ($shown -like '*Line 2 is not an entry: 65 bytes*nothing in it is readable*') $true
     }
 
     Test-Case 'a repair that is killed before the replacement leaves the history as it was, and is completed by repeating it' {
