@@ -4,9 +4,11 @@
 //               "### <alert>" in docs/infrastructure/monitoring.md, whose anchor the alert messages link to;
 //   references  every documentation path that a tracked file of this repository cites exists there,
 //               and so does the heading of a cited anchor (a path followed by #heading).
-//   bun scripts/ci/docs-contract.ts --docs <checkout of vietstar-docs> [--only alerts|references]
-// The documentation repository's CI runs it from a checkout of this repository, which is public and needs
-// no credential; task test:monitoring runs the alerts part when VIETSTAR_DOCS_ROOT names a checkout.
+//   bun scripts/ci/docs-contract.ts --docs <checkout of vietstar-docs> [--code <checkout of this repository>] [--only alerts|references]
+// --code names the checkout whose rules and citations are read; without it, the one this script is in.
+// The documentation repository keeps its own reviewed copy of this script and of docs.ts and gives --code a
+// checkout of this repository, which it only reads: it runs nothing from it and needs no credential for it.
+// task test:monitoring runs the alerts part when VIETSTAR_DOCS_ROOT names a checkout.
 // Nothing here may make this repository's build, tests or CI need the documentation: without --docs
 // the script fails instead of reporting success.
 
@@ -97,25 +99,26 @@ export function citedBy(root: string): Map<string, Citation[]> {
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
-  const code = resolve(import.meta.dir, '../..')
+  let code = resolve(import.meta.dir, '../..')
   let docs: string | undefined
   let only: string | undefined
   try {
     docs = option(args, '--docs')
     only = option(args, '--only')
+    code = option(args, '--code') ?? code
   } catch (error) {
     console.error((error as Error).message)
   }
   if (!docs || (only && only !== 'alerts' && only !== 'references')) {
-    console.error('usage: bun scripts/ci/docs-contract.ts --docs <checkout of vietstar-docs> [--only alerts|references]')
+    console.error('usage: bun scripts/ci/docs-contract.ts --docs <checkout of vietstar-docs> [--code <checkout of the code>] [--only alerts|references]')
     console.error('Nothing was checked. This repository does not hold the documentation; give the path of a checkout.')
     process.exit(2)
   }
   const inDocs = (path: string) => join(docs, path)
   const problems: string[] = []
   if (only !== 'references') {
-    const alerts = alertNames(readFileSync(join(code, RULES), 'utf8'))
-    if (!alerts.length) problems.push(`${RULES} names no alert: the rule file or this check changed`)
+    const alerts = existsSync(join(code, RULES)) ? alertNames(readFileSync(join(code, RULES), 'utf8')) : []
+    if (!alerts.length) problems.push(`${join(code, RULES)} names no alert: the rule file or this check changed, or --code is not a checkout of the code`)
     if (existsSync(inDocs(RUNBOOK))) {
       const missing = alertsWithoutSection(alerts, readFileSync(inDocs(RUNBOOK), 'utf8'))
       problems.push(...missing.map((alert) => `${RUNBOOK} has no section '### ${alert}'.`))

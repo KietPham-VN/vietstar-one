@@ -89,6 +89,27 @@ describe('command line', () => {
     }
   })
 
+  test('the code is read from the checkout --code names, and a directory without the rules fails', () => {
+    const code = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
+    const docs = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
+    try {
+      mkdirSync(join(docs, 'docs/infrastructure'), { recursive: true })
+      writeFileSync(join(docs, 'docs/infrastructure/monitoring.md'), '### EndpointDown\n')
+      const empty = run('--docs', docs, '--code', code, '--only', 'alerts')
+      expect(empty.exitCode).toBe(1)
+      expect(empty.stdout.toString()).toContain('names no alert')
+      mkdirSync(join(code, 'infra/config/monitoring/prometheus'), { recursive: true })
+      writeFileSync(join(code, 'infra/config/monitoring/prometheus/alerts.yml'), RULES)
+      const result = run('--docs', docs, '--code', code, '--only', 'alerts')
+      expect(result.exitCode).toBe(1)
+      expect(result.stdout.toString()).toContain("has no section '### DiskFull'")
+      expect(result.stdout.toString()).not.toContain('EndpointDown')
+    } finally {
+      rmSync(code, { recursive: true })
+      rmSync(docs, { recursive: true })
+    }
+  })
+
   test('a runbook that lacks one alert fails and names it; with every section it passes', async () => {
     const docs = mkdtempSync(join(tmpdir(), 'vietstar-docs-contract-'))
     try {
