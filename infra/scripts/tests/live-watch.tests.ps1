@@ -38,7 +38,8 @@ function Invoke-Http([string] $Method, [string] $Url) {
     [pscustomobject] @{ Status = $answer ?? 200; Headers = @{ 'grpc-status' = '0' }; Body = '' }
 }
 function Get-Settings { @{ http_port = 18190; public_url = 'https://verify.example.test' } }
-function Start-Sleep { $script:calls.Add('sleep') }
+function Skip-Wait { $script:calls.Add('sleep') }
+Set-Alias -Name Start-Sleep -Value Skip-Wait
 function Reset-Watch([hashtable] $Status = @{}, [hashtable] $Answers = @{}, [hashtable] $Exit = @{}) {
     $script:calls.Clear()
     $script:answers = $Answers
@@ -56,32 +57,23 @@ Test-Case 'A healthy slot passes: both containers are read, then the three reque
     Assert-Equal @(Invoke-Probe).Count 0
     Assert-Equal ($script:calls -join ', ') (@('inspect server-green', 'inspect web-green') + $requests -join ', ')
 }
-Test-Case 'A stopped server fails the probe without a request through the edge' {
-    Reset-Watch @{ 'server-green' = 'exited healthy' }
-    Assert-Equal ((Invoke-Probe) -join '; ') "$prefix-server-green is exited healthy"
-    Assert-Equal @(Get-Sent).Count 0
+# What the engine says of a container that stopped, that its restart policy is bringing back, that has not passed
+# its health check again, or that was paused: each is an answer, and not "running" or "running healthy", so the
+# probe fails at once, as it did before, and no request goes through the edge.
+$down = [ordered] @{
+    'A stopped server fails the probe without a request through the edge'                  = 'server-green', 'exited healthy'
+    'An unhealthy renderer fails it the same way'                                          = 'web-green', 'running unhealthy'
+    'A server that its restart policy is restarting fails the probe without a request'     = 'server-green', 'restarting'
+    'A server that was restarted and has not passed its health check yet fails it too'     = 'server-green', 'running starting'
+    'A paused server fails the probe without a request'                                    = 'server-green', 'paused healthy'
 }
-Test-Case 'An unhealthy renderer fails it the same way' {
-    Reset-Watch @{ 'web-green' = 'running unhealthy' }
-    Assert-Equal ((Invoke-Probe) -join '; ') "$prefix-web-green is running unhealthy"
-    Assert-Equal @(Get-Sent).Count 0
-}
-# What the engine says of a container that its restart policy is bringing back, and of one that was paused: each
-# is an answer, and not "running" or "running healthy", so the probe fails at once, as it did before.
-Test-Case 'A server that its restart policy is restarting fails the probe without a request' {
-    Reset-Watch @{ 'server-green' = 'restarting' }
-    Assert-Equal ((Invoke-Probe) -join '; ') "$prefix-server-green is restarting"
-    Assert-Equal @(Get-Sent).Count 0
-}
-Test-Case 'A server that was restarted and has not passed its health check yet fails it too' {
-    Reset-Watch @{ 'server-green' = 'running starting' }
-    Assert-Equal ((Invoke-Probe) -join '; ') "$prefix-server-green is running starting"
-    Assert-Equal @(Get-Sent).Count 0
-}
-Test-Case 'A paused server fails the probe without a request' {
-    Reset-Watch @{ 'server-green' = 'paused healthy' }
-    Assert-Equal ((Invoke-Probe) -join '; ') "$prefix-server-green is paused healthy"
-    Assert-Equal @(Get-Sent).Count 0
+foreach ($case in $down.GetEnumerator()) {
+    $container, $state = $case.Value
+    Test-Case $case.Key {
+        Reset-Watch @{ $container = $state }
+        Assert-Equal ((Invoke-Probe) -join '; ') "$prefix-$container is $state"
+        Assert-Equal @(Get-Sent).Count 0
+    }.GetNewClosure()
 }
 # Silence is not an answer: nothing is concluded from it about the slot, so the requests are sent.
 Test-Case 'An engine that says nothing of the server fails the probe, and the requests still show that the slot serves' {
