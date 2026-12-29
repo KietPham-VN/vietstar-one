@@ -38,12 +38,15 @@ public sealed record S3Settings(Uri Endpoint, string Region, string Bucket, stri
     /// <summary>How often the SDK repeats a failed request. Every request is idempotent: a key is written with one content only.</summary>
     public const int Retries = 2;
 
-    /// <summary>
-    /// How long one attempt waits for a store that accepts connections and stays silent. An upload makes at most four
-    /// calls to such a store (two puts, two deletes): with this limit they end within 100 seconds, and the answer still
-    /// reaches the browser, which waits two minutes.
-    /// </summary>
+    /// <summary>How long one attempt waits for a store that accepts connections and stays silent.</summary>
     public TimeSpan AttemptTimeout { get; init; } = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// How long a put or a delete takes with all its attempts. The attempts alone are no limit: on a busy machine the SDK
+    /// was seen to send one of them twice. An upload makes at most four such calls (two puts, two deletes), so they end
+    /// within 100 seconds and the answer still reaches the browser, which waits two minutes.
+    /// </summary>
+    public TimeSpan CallTimeout { get; init; } = TimeSpan.FromSeconds(25);
 
     /// <summary>Plain HTTP is accepted only for a loopback endpoint such as local Garage.</summary>
     public static (Uri Endpoint, bool AllowHttp) ParseEndpoint(string value)
@@ -93,7 +96,7 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
         try
         {
             using var body = new MemoryStream(bytes, writable: false);
-            await _client.PutObjectAsync(new PutObjectRequest
+            await WithinCallTimeoutAsync(token => _client.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = settings.Bucket,
                 Key = key,
@@ -101,7 +104,7 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
                 ContentType = "image/jpeg",
                 UseChunkEncoding = false,
                 AutoCloseStream = false,
-            }, cancellationToken).ConfigureAwait(false);
+            }, token), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception error) when (IsStorageFailure(error))
         {
@@ -176,7 +179,7 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
         {
             try
             {
-                await _client.DeleteObjectAsync(settings.Bucket, key, cancellationToken).ConfigureAwait(false);
+                await WithinCallTimeoutAsync(token => _client.DeleteObjectAsync(settings.Bucket, key, token), cancellationToken).ConfigureAwait(false);
             }
             catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound)
             {
@@ -190,6 +193,20 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
     }
 
     public void Dispose() => _client.Dispose();
+
+    private async Task WithinCallTimeoutAsync(Func<CancellationToken, Task> call, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(settings.CallTimeout);
+        try
+        {
+            await call(limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("The object store did not answer in time.", error);
+        }
+    }
 
     private static bool IsStorageFailure(Exception error) =>
         error is AmazonServiceException or AmazonClientException or HttpRequestException or IOException
