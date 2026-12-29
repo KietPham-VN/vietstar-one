@@ -89,7 +89,7 @@ function Resolve-DockerEndpoint([string] $Context, [string] $Endpoint) {
     }
     if ($Context) {
         $Endpoint = & docker context inspect $Context --format '{{.Endpoints.docker.Host}}' 2>$null
-        if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the selected Docker context.' }
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect the selected Docker context $Context." }
     }
     if ($Endpoint -notmatch '^(npipe|unix)://') { throw 'Select a Docker context backed by a local named pipe or Unix socket.' }
     [pscustomobject] @{ Endpoint = $Endpoint; Source = $(if ($Context) { "context $Context" } else { 'explicit host' }) }

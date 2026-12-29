@@ -21,10 +21,13 @@ function Resolve-LocalRuntime {
 }
 
 # "<version> <os>" of the engine the local stack will use, empty when it does not answer. A selection that can never
-# work (a remote context, an unknown one) is an error, not an engine to wait for.
+# work (a remote context, an unknown one) is an error, not an engine to wait for. Docker Desktop's own contexts are
+# unknown until it has started once, so those are worth the start and the wait.
 function Get-LocalDockerVersion {
     $context, $endpoint = Get-LocalDockerSelection
-    $probe = Get-DockerVersion (Resolve-DockerEndpoint $context $endpoint).Endpoint '{{.Server.Version}} {{.Server.Os}}'
+    try { $selected = Resolve-DockerEndpoint $context $endpoint }
+    catch { if ("$_" -like '*inspect the selected Docker context desktop-*') { return '' } else { throw } }
+    $probe = Get-DockerVersion $selected.Endpoint '{{.Server.Version}} {{.Server.Os}}'
     if ($probe.ExitCode -eq 0) { $probe.Output } else { '' }
 }
 

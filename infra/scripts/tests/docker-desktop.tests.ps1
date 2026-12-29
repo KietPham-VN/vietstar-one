@@ -122,6 +122,17 @@ if ($args[4] -ceq '{{json .Server}}') { $engine | ConvertTo-Json -Compress -Dept
         $env:DOCKER_CONTEXT = 'missing'
         try { Assert-Fails { Get-LocalDockerVersion } '*inspect the selected Docker context*' } finally { $env:DOCKER_CONTEXT = $null }
     }
+    Test-Case 'task setup starts and waits for a Docker Desktop that has not written its contexts yet' {
+        Set-Docker 'default' @{}
+        $state = Get-Content -LiteralPath $env:VIETSTAR_TEST_DOCKER -Raw | ConvertFrom-Json -AsHashtable
+        $state.contexts.Remove('desktop-linux')
+        $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $env:VIETSTAR_TEST_DOCKER
+        $env:DOCKER_CONTEXT = 'desktop-linux'
+        try {
+            Assert-Equal (Get-LocalDockerVersion) ''
+            Assert-Fails { Resolve-LocalRuntime } '*inspect the selected Docker context desktop-linux*'
+        } finally { $env:DOCKER_CONTEXT = $null }
+    }
     # The checkout's own choice of engine wins over the environment: the stand-in cannot answer for it.
     if ($checkoutSettings['docker_context'] -or $checkoutSettings['docker_host']) {
         Write-Host '  skip  task doctor: local.auto.tfvars.json of this checkout selects a Docker engine'
