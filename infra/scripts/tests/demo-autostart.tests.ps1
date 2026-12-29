@@ -83,7 +83,7 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
 
     if (-not $IsLinux) {
         Test-Case 'every action is refused outside Linux' {
-            foreach ($action in 'Show-Autostart', 'Install-Autostart', 'Remove-Autostart', 'Invoke-Autostart') { Assert-Fails { & $action } '*rootless Podman on Linux*' }
+            foreach ($entryPoint in 'Show-Autostart', 'Install-Autostart', 'Remove-Autostart', 'Invoke-Autostart') { Assert-Fails { & $entryPoint } '*rootless Podman on Linux*' }
         }
         Complete-TestRun
         return
