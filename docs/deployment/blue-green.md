@@ -336,8 +336,8 @@ task demo:rollback
   and its reason, and changes nothing. A later deploy or rollback of the
   release that stood makes it a target again. A history with a line that is not
   an entry (a write that was cut) chooses nothing either, since that line may
-  be such a failure: `-Image` names the release, `-Force` chooses from the
-  entries that can be read. `-Image <release>` redeploys the
+  be such a failure, and `-Force` does not change that: `-Image` names the
+  release. The line stays in the file until the owner removes it. `-Image <release>` redeploys the
   release it names whatever its record; `-Force` redeploys the last one
   regardless, with a warning, and the history entry gets `operator override`
   (`failed` or `unverified`). Either way it goes through validation, the

@@ -238,9 +238,11 @@ try {
         $history = @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok))
         $script:historyWarned = $true
         try {
-            Assert-Fails { Get-RollbackChoice $history } 'A line of the history is not an entry*Nothing was changed.*-Image*-Force*'
+            Assert-Fails { Get-RollbackChoice $history } 'A line of the history is not an entry*Nothing was changed.*-Image*'
+            # Nor with -Force, which would also take a release that failed since.
+            Assert-Fails { Get-RollbackChoice $history -Forced } 'A line of the history is not an entry*with -Force either*'
             Assert-Equal $script:chosen.Count 0
-            Assert-Equal (Get-RollbackChoice $history -Forced) 'rollback release-a release-a-backend'
+            Assert-Equal (Get-RollbackChoice $history -Named 'release-a') 'rollback release-a release-a-backend'
         } finally { Remove-Variable -Name historyWarned -Scope Script }
         Assert-Equal (Get-RollbackChoice $history) 'rollback release-a release-a-backend'
     }
