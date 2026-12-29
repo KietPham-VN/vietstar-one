@@ -20,13 +20,13 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo recovery $([Guid]
 $privateDir = $scratch
 $Instance = 'verify'
 $purpose = 'verify'
+$scriptsDir = Join-Path $PSScriptRoot '..'
 $prefix = 'vietstar-one-demo-verify'
 $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds = -1
 $RetainMinutes = -1
 $runtime = [pscustomobject] @{ Name = 'podman' }
-$scriptsDir = Join-Path $PSScriptRoot '..'
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
 . (Join-Path $PSScriptRoot '../demo/switch.ps1')
 . (Join-Path $PSScriptRoot '../demo/recovery.ps1')

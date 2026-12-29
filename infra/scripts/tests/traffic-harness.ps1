@@ -46,6 +46,7 @@ if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'artifacts/traff
 
 # What demo.ps1 gives the product functions: the instance, its private directory and the action's parameters.
 $Instance = 'traffic'
+$scriptsDir = Join-Path $root 'infra/scripts'
 $purpose = 'verify'
 $prefix = $tag
 $privateDir = Join-Path $work 'state'
@@ -61,8 +62,7 @@ $demo = Join-Path $root 'infra/scripts/demo.ps1'
 . (Join-Path $root 'infra/scripts/lib/common.ps1')
 . (Join-Path $root 'infra/scripts/lib/private-files.ps1')
 . (Join-Path $root 'infra/scripts/lib/container-runtime.ps1')
-$scriptsDir = Join-Path $root 'infra/scripts'
-. (Join-Path $scriptsDir 'demo/slots.ps1')
+. (Join-Path $root 'infra/scripts/demo/slots.ps1')
 . (Join-Path $root 'infra/scripts/demo/switch.ps1')
 . (Join-Path $root 'infra/scripts/demo/recovery.ps1')
 $smokeDegraded = @()
