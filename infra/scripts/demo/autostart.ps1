@@ -165,22 +165,23 @@ function Wait-Engine([int] $Attempts = 20, [int] $PauseSeconds = 3) {
 # KillMode=process systemd signals this script alone, at a stop or at the start timeout; the kernel then passes it on
 # (setpriv, util-linux), so that no action goes on with the lock behind a unit that ended. The shell between them ends
 # the action in order: it halts the action, which still holds the lock, tells its engine commands to end, waits until
-# they have (after a minute it kills them), and only then ends the action. The containers' monitors are not its children and go on.
+# they have (after a minute it kills them), and only then ends the action. A shell that is killed itself takes the action
+# with it (the second setpriv), so that none is left halted with the lock. The containers' monitors are not its children and go on.
 $endInOrder = @'
 trap '
     [ -n "$!" ] || exit 143
     kill -STOP "$!"
-    kill -TERM $(ps -o pid= --ppid "$!")
+    kill -TERM $(ps -o pid= --ppid "$!") 2>/dev/null
     turns=0
     while ps -o stat= --ppid "$!" | grep -qv "^Z"; do
         sleep 0.2
         turns=$((turns + 1))
-        [ "$turns" -ne 300 ] || kill -KILL $(ps -o pid= --ppid "$!")
+        [ "$turns" -ne 300 ] || kill -KILL $(ps -o pid= --ppid "$!") 2>/dev/null
     done
     kill -KILL "$!"
     exit 143
 ' TERM
-"$@" &
+setpriv --pdeathsig KILL "$@" &
 wait "$!"
 '@ -replace "`r`n", "`n"
 function Invoke-DemoAction([string] $Name) {

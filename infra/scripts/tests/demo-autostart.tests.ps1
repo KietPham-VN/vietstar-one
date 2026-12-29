@@ -245,6 +245,27 @@ Set-Content -LiteralPath "$env:VIETSTAR_TEST_CALLS/went-on" -Value x
         }
     }
 
+    Test-Case 'an action without an engine command ends at once and quietly, and one whose shell is killed ends with it' {
+        $begun, $script, $said = 'waiting', 'wait.sh', 'said' | ForEach-Object { Join-Path $scratch $_ }
+        [IO.File]::WriteAllText($script, $endInOrder)
+        foreach ($signal in 'TERM', 'KILL') {
+            Remove-Item -LiteralPath $begun -ErrorAction Ignore
+            $env:VIETSTAR_TEST_CALLS = $begun
+            $shell = Start-Process sh -ArgumentList "`"$script`"", "`"$([Environment]::ProcessPath)`"", '-NoProfile', '-Command', '"[IO.File]::WriteAllText($env:VIETSTAR_TEST_CALLS + 1, $PID); [IO.File]::Move($env:VIETSTAR_TEST_CALLS + 1, $env:VIETSTAR_TEST_CALLS); [Threading.Thread]::Sleep(60000)"' -PassThru -RedirectStandardError $said
+            try {
+                for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath $begun); $i++) { [Threading.Thread]::Sleep(100) }
+                $action = Get-Process -Id ([int] [IO.File]::ReadAllText($begun))
+                & kill "-$signal" $shell.Id
+                if (-not $action.WaitForExit(10000)) { $action.Kill(); throw "The action went on after $signal to its shell." }
+                $null = $shell.WaitForExit(10000)
+                Assert-Equal ([IO.File]::ReadAllText($said)) ''
+            } finally {
+                $env:VIETSTAR_TEST_CALLS = $callLog
+                if (-not $shell.HasExited) { $shell.Kill() }
+            }
+        }
+    }
+
     Test-Case 'a failed start or smoke test ends the run with its step and the next command, and nothing is repeated' {
         Reset-Autostart
         $env:VIETSTAR_TEST_FAIL = 'start'
