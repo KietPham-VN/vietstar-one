@@ -6,14 +6,20 @@
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     ".": {
-      // Started by tasks, workflows, operator scripts and containers, by path.
-      "entry": ["scripts/{ci,fitness,perf}/*.ts!", "infra/scripts/**/*.ts!"],
+      // Knip finds what the tasks and workflows start. These are started by containers, shell and PowerShell scripts, or
+      // by hand (perf). An unused file under infra/scripts is therefore not reported.
+      "entry": [
+        "scripts/ci/{alert-delivery,alert-messages,log-redaction,monitoring-traffic}.ts",
+        "scripts/perf/{first-view,journeys}.ts",
+        "infra/scripts/**/*.ts",
+      ],
       "project": ["scripts/**/*.ts", "infra/scripts/**/*.ts"],
       // Pinned in mise.toml, not an npm package.
       "ignoreBinaries": ["buf"],
     },
     "apps/web": {
-      "entry": ["e2e/**/*.{spec,setup}.ts", "e2e/playwright*.config.ts", "scripts/*.ts", "proxy.conf.mjs"],
+      // public-stack.ts bundles the stub backend and imports the result by its path.
+      "entry": ["e2e/**/*.{spec,setup}.ts", "e2e/playwright*.config.ts", "scripts/ssr-stub-backend.ts", "proxy.conf.mjs"],
       "project": ["src/**/*.{ts,css,less}", "e2e/**/*.ts", "scripts/*.ts"],
     },
     // Not part of the Bun workspace: it has its own package.json and lock file.
