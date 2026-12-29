@@ -295,8 +295,6 @@ function Assert-UpRouting([string] $Release) {
         }
         return
     }
-    # The Caddy of an instance from before blue-green has no routing files to read, and nothing but this slot was recorded.
-    if ((Get-UnfinishedUp $state | Where-Object { $_.action -ceq 'conversion' }) -and $Action -ceq 'up') { return }
     if ($Action -ceq 'deploy' -and (Test-DeployedBefore $state)) {
         throw "Instance '$Instance' has deployed before (a second slot or a deployment history), but its pod $prefix-app does not exist. A deploy does not create the stack again: that takes no backup, checks no migration and removes the standby. Nothing was changed. task demo:status shows the instance; task demo:up applies the recorded release in full (owner decision on the real DEMO)."
     }
@@ -320,6 +318,8 @@ function Assert-UpRouting([string] $Release) {
         if (-not $Force) { throw "$what Nothing was changed. task demo:deploy -- -Image $Release deploys a release (blue-green); task demo:up without -Image applies the recorded release again; task demo:up -- -Image $Release -Force replaces the live slot regardless, for a release that changes a shared container (owner decision; task demo:backup first)." }
         Write-Warning "$what Doing so, because -Force was given."
     }
+    # The Caddy of an instance from before blue-green has no routing files to read, and nothing but this slot was recorded.
+    if ((Get-UnfinishedUp $state | Where-Object { $_.action -ceq 'conversion' }) -and $Action -ceq 'up') { return }
     # A -Force given for another release decides that and nothing else: where the routing disagrees with the state,
     # up stops as it does without it, and that is settled first, without -Image.
     $override = $Force -and -not $replacing -and -not $over

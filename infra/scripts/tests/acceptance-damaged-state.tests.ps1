@@ -107,6 +107,11 @@ try {
             Clear-UpFault
             $said = (Invoke-DemoAction 'status').Said
             if (-not $said.Contains("The conversion to blue-green slots with $releaseA in slot blue failed") -or -not $said.Contains("task demo:up -- -Instance $Instance completes it") -or $said -match 'demo:deploy') { throw "$($step): the status said: $said" }
+            # Once the full apply began the release runs, in part or in full: another one goes over it only with -Force.
+            if ($step -ne 'the migrations') {
+                $refused = Assert-StopsUnchanged "$step, another release" 'up' $releaseC
+                if ($refused.Thrown -notmatch 'in place with another release') { throw "$($step): another release was refused with: $($refused.Thrown)" }
+            }
         }
         Assert-Done (Invoke-DemoAction 'up') 'up'
         Assert-Equal "$(Get-SlotSummary) $(Get-CaddyView)" "blue: blue $releaseA live verified blue/blue"
