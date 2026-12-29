@@ -11,6 +11,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/test-harness.ps1"
 . "$PSScriptRoot/../lib/container-runtime.ps1"
 . "$PSScriptRoot/../lib/local-runtime.ps1"
+. "$PSScriptRoot/../lib/setup-checks.ps1"
+. "$PSScriptRoot/../lib/docker-desktop.ps1"
 
 $scripts = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $checkoutSettings = Get-LocalSettings
@@ -122,16 +124,50 @@ if ($args[4] -ceq '{{json .Server}}') { $engine | ConvertTo-Json -Compress -Dept
         $env:DOCKER_CONTEXT = 'missing'
         try { Assert-Fails { Get-LocalDockerVersion } '*inspect the selected Docker context*' } finally { $env:DOCKER_CONTEXT = $null }
     }
-    Test-Case 'task setup starts and waits for a Docker Desktop that has not written its contexts yet' {
-        Set-Docker 'default' @{}
-        $state = Get-Content -LiteralPath $env:VIETSTAR_TEST_DOCKER -Raw | ConvertFrom-Json -AsHashtable
-        $state.contexts.Remove('desktop-linux')
-        $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $env:VIETSTAR_TEST_DOCKER
+    # What setup does with an engine that is not ready: the calls it makes, with a check that passes the third time.
+    function Invoke-Start([string] $Detail, [bool] $Running, [int] $TimeoutSeconds = 60, [int] $ReadyAt = 3) {
+        $script:calls = [Collections.Generic.List[string]]::new()
+        $script:checks = 0
+        function Get-Process { if ($Running) { 'running' } }
+        function Start-Process([string] $FilePath) { $script:calls.Add("start $(Split-Path -Leaf $FilePath)") }
+        function Start-Sleep([int] $Seconds) { $script:calls.Add('wait') }
+        $final = Start-DockerDesktop (New-SetupCheck 'Docker Engine' $false $Detail) $TimeoutSeconds $desktopFolder {
+            $script:checks++
+            $answer = if ($script:checks -ge $ReadyAt) { Get-LocalDockerVersion } else { '' }
+            Test-DockerServer $answer
+        } 6>$null
+        "$($script:calls -join ', ') -> $($final.Ok)"
+    }
+    $desktopFolder = Join-Path $scratch 'Docker Desktop folder'
+    $null = New-Item -ItemType Directory -Path $desktopFolder
+    Test-Case 'task setup starts Docker Desktop and asks until the engine answers, also before its contexts exist' {
+        Set-Docker 'default' @{ $linuxPipe = $linuxEngine }
         $env:DOCKER_CONTEXT = 'desktop-linux'
         try {
+            Assert-Equal (Invoke-Start 'not reachable' $false) ' -> False'
+            Set-Content -LiteralPath (Join-Path $desktopFolder 'Docker Desktop.exe') -Value ''
+            Assert-Equal (Invoke-Start 'not reachable' $false) 'start Docker Desktop.exe, wait, wait, wait -> True'
+            Assert-Equal (Invoke-Start 'not reachable' $true) 'wait, wait, wait -> True'
+            Assert-Equal (Invoke-Start 'not reachable' $true -TimeoutSeconds 0 -ReadyAt 9) 'wait -> False'
+            $state = Get-Content -LiteralPath $env:VIETSTAR_TEST_DOCKER -Raw | ConvertFrom-Json -AsHashtable
+            $state.contexts.Remove('desktop-linux')
+            $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $env:VIETSTAR_TEST_DOCKER
             Assert-Equal (Get-LocalDockerVersion) ''
             Assert-Fails { Resolve-LocalRuntime } '*inspect the selected Docker context desktop-linux*'
+            $env:DOCKER_CONTEXT = 'desktop-typo'
+            Assert-Fails { Get-LocalDockerVersion } '*inspect the selected Docker context desktop-typo*'
         } finally { $env:DOCKER_CONTEXT = $null }
+    }
+    if (-not $IsWindows) {
+        # Windows does not run a script named .exe.
+        Test-Case 'task setup switches Docker Desktop to Linux containers instead of starting it' {
+            Set-Docker 'desktop-linux' @{ $linuxPipe = $linuxEngine }
+            $switch = Join-Path $desktopFolder 'DockerCli.exe'
+            Set-Content -LiteralPath $switch -Value "#!/bin/sh`necho `"`$@`" > '$scratch/switched'"
+            [IO.File]::SetUnixFileMode($switch, 'UserRead, UserWrite, UserExecute')
+            Assert-Equal (Invoke-Start '29.1.2 runs windows containers' $true) 'wait, wait, wait -> True'
+            Assert-Equal (Get-Content -LiteralPath (Join-Path $scratch 'switched')) '-SwitchLinuxEngine'
+        }
     }
     # The checkout's own choice of engine wins over the environment: the stand-in cannot answer for it.
     if ($checkoutSettings['docker_context'] -or $checkoutSettings['docker_host']) {

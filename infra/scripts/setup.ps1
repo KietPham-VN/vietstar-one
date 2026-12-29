@@ -32,6 +32,7 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 . (Join-Path $PSScriptRoot 'lib/common.ps1')
 . (Join-Path $PSScriptRoot 'lib/container-runtime.ps1')
 . (Join-Path $PSScriptRoot 'lib/local-runtime.ps1')
+. (Join-Path $PSScriptRoot 'lib/docker-desktop.ps1')
 . (Join-Path $PSScriptRoot 'lib/candidate-runtime.ps1')
 # A failed step prints one line, not a PowerShell stack trace.
 trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
@@ -49,32 +50,6 @@ function Get-DockerCheck {
     }
     # The engine task infra:up will use, which a setting may point away from the shell's current context.
     Test-DockerServer (Get-LocalDockerVersion)
-}
-
-# Windows: starts an installed Docker Desktop that is not running, switches it
-# to Linux containers when needed, and waits for the engine. Returns the
-# final check.
-function Start-DockerDesktop([object] $Check, [int] $TimeoutSeconds) {
-    if (-not $IsWindows) { return $Check }
-    $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-    if (-not (Test-Path -LiteralPath $desktop) -or $Check.Detail -eq 'not installed') { return $Check }
-    if ($Check.Detail -like '*windows containers') {
-        Write-Host 'Switching Docker Desktop to Linux containers ...'
-        & (Join-Path $env:ProgramFiles 'Docker\Docker\DockerCli.exe') -SwitchLinuxEngine
-    }
-    elseif (-not (Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue)) {
-        Write-Host 'Starting Docker Desktop ...'
-        Start-Process -FilePath $desktop
-    }
-    Write-Host "Waiting up to $TimeoutSeconds s for the Docker engine (accept Docker Desktop's terms if it asks on first start) " -NoNewline
-    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-    do {
-        Start-Sleep -Seconds 5
-        Write-Host '.' -NoNewline
-        $Check = Get-DockerCheck
-    } until ($Check.Ok -or [DateTime]::UtcNow -gt $deadline)
-    Write-Host ''
-    $Check
 }
 
 # Windows: keeps Bun's package cache on the checkout's drive (see Get-BunCacheChoice), as a user variable so later
@@ -298,7 +273,7 @@ try {
     if (-not $SkipInfra) {
         if ($IsWindows -and (Get-ContainerRuntimePreference) -ne 'podman') {
             $docker = Get-DockerCheck
-            if (-not $docker.Ok) { $null = Start-DockerDesktop $docker $DockerWaitSeconds }
+            if (-not $docker.Ok) { $null = Start-DockerDesktop $docker $DockerWaitSeconds (Join-Path $env:ProgramFiles 'Docker\Docker') { Get-DockerCheck } }
         }
         $requestedRuntime = $env:VIETSTAR_CONTAINER_RUNTIME
         $env:VIETSTAR_CONTAINER_RUNTIME = (Resolve-LocalRuntime).Name

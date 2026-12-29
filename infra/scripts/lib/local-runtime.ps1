@@ -26,7 +26,7 @@ function Resolve-LocalRuntime {
 function Get-LocalDockerVersion {
     $context, $endpoint = Get-LocalDockerSelection
     try { $selected = Resolve-DockerEndpoint $context $endpoint }
-    catch { if ("$_" -like '*inspect the selected Docker context desktop-*') { return '' } else { throw } }
+    catch { if ("$_" -match 'inspect the selected Docker context desktop-(linux|windows)\.$') { return '' } else { throw } }
     $probe = Get-DockerVersion $selected.Endpoint '{{.Server.Version}} {{.Server.Os}}'
     if ($probe.ExitCode -eq 0) { $probe.Output } else { '' }
 }
