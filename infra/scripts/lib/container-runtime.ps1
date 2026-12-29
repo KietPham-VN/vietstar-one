@@ -137,6 +137,14 @@ function Get-DefaultPodmanCapabilities([string] $Image) {
     } finally { Invoke-Docker rm $probe | Out-Null }
 }
 
+# The runtime an instance recorded (runtime.json), or $null without a record.
+function Read-RuntimeRecord([string] $File) {
+    if (-not (Test-Path -LiteralPath $File)) { return $null }
+    $name = "$((Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable)['runtime'])"
+    if ($name -notin 'docker', 'podman') { throw "$File names runtime '$name'; expected docker or podman." }
+    $name
+}
+
 function Use-ContainerRuntime($Runtime) {
     $script:containerExecutable = $Runtime.Executable
     $script:dockerArgs = $Runtime.Arguments
