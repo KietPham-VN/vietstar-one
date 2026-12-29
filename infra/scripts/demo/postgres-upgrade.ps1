@@ -44,6 +44,22 @@ function Switch-PostgresImage {
     } finally { $script:allowPostgresMajorChange = $false }
 }
 
+# The new container took its address from the engine while Caddy was at rest. On a network without a dynamic range
+# (demo/network.ps1) that can be Caddy's own, and Caddy could not start behind the moved data. One restart asks the
+# engine for another address; where that gives a fixed one again, this stops before the application starts.
+function Assert-PostgresAddress([string] $Container) {
+    foreach ($attempt in 1, 2) {
+        $address = "$(Invoke-Docker container inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $Container)".Trim()
+        $owner = (Get-FixedAddresses)[$address]
+        if (-not $owner) { return }
+        if ($attempt -eq 2) { break }
+        Write-Host "$Container was given $address, the fixed address of $($owner): restarting it once for another one."
+        Invoke-Docker restart $Container | Out-Null
+        Wait-Healthy @($Container)
+    }
+    throw "$Container holds $address, the fixed address of $owner, also after a restart, so $owner could not start. The application was not started."
+}
+
 function Invoke-PostgresUpgrade {
     if (-not $ConfirmUpgrade) {
         throw "The upgrade stops the application, starts PostgreSQL $(Get-PostgresMajor $helperImage) on its own volume and restores a backup taken now. Repeat with -ConfirmUpgrade."
@@ -80,6 +96,7 @@ function Invoke-PostgresUpgrade {
         Switch-PostgresImage
         $postgres = $containers.postgres
         Wait-Healthy @($postgres)
+        Assert-PostgresAddress $postgres
         Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
         try {
             Invoke-Pg $state $postgres @('pg_restore', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
@@ -132,6 +149,7 @@ function Invoke-PostgresRollback {
     Set-PostgresImageSetting $previous
     Switch-PostgresImage
     Wait-Healthy @($containers.postgres)
+    Assert-PostgresAddress $containers.postgres
     if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the previous database; the application stays stopped." }
     foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
     Wait-Healthy @($containers.Values) 300

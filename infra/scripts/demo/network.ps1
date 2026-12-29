@@ -8,6 +8,12 @@
 # setting replaces the network, which Assert-PlanSafety refuses, so an
 # instance keeps the setting it was created with.
 
+# The addresses that containers ask for by name, and which one asks (environments/demo, local.address).
+function Get-FixedAddresses {
+    $base = (Get-Settings).subnet -replace '\.\d+/24$', ''
+    @{ "$base.10" = "$prefix-caddy"; "$base.20" = "$prefix-app" }
+}
+
 # The upper half of a /24, as Terraform's cidrsubnet(var.subnet, 1, 1).
 function Get-DynamicRange([string] $Subnet) { $Subnet -replace '\.\d+/24$', '.128/25' }
 
