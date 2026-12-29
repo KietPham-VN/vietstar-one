@@ -9,7 +9,7 @@ set -euo pipefail
 # A case pattern, not a lower-casing expansion: /bin/bash on macOS is 3.2.
 case "${VIETSTAR_CONTAINER_RUNTIME:-}" in [pP][oO][dD][mM][aA][nN]) podman_selected=1 ;; *) podman_selected=0 ;; esac
 if [[ "$podman_selected" == 1 ]] || ! command -v docker > /dev/null 2>&1; then
-  echo 'task test:monitoring needs Docker: it is not on PATH, or VIETSTAR_CONTAINER_RUNTIME selects Podman. The monitoring checks do not run on rootless Podman yet (issue #140). See docs/infrastructure/container-runtime.md#tasks-and-container-runtimes.' >&2
+  echo 'task test:monitoring needs Docker: it is not on PATH, or VIETSTAR_CONTAINER_RUNTIME selects Podman. The monitoring checks do not run on rootless Podman yet (issue #140). See vietstar-docs:container-runtime#tasks-and-container-runtimes.' >&2
   exit 1
 fi
 cd "$(dirname "$0")/../.."
@@ -42,7 +42,7 @@ while read -r alert; do
 done < <(sed -n 's/^ *- alert: //p' infra/config/monitoring/prometheus/alerts.yml)
 # Every alert is on the list of the alerts whose runbook section exists, and nothing else is.
 bun scripts/ci/docs-contract.ts --only list
-# The runbook is in the private documentation (vietstar-docs: docs/infrastructure/monitoring.md), whose CI
+# The runbook is in the private documentation (vietstar-docs:monitoring), whose CI
 # checks its sections against this repository with scripts/ci/docs-contract.ts. Here the same check runs
 # when VIETSTAR_DOCS_ROOT names a checkout of it; without one, the output says what was not checked.
 if [[ -n "${VIETSTAR_DOCS_ROOT:-}" ]]; then

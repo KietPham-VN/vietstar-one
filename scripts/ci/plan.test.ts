@@ -12,7 +12,7 @@ describe('classification', () => {
     ['README.md', 'docs'],
     ['apps/web/README.md', 'docs'],
     // Documentation added again is planned for the docs job, which refuses it (docs.ts).
-    ['docs/adr/0001-terraform-local-infrastructure.md', 'docs'],
+    ['docs/adr/0001.md', 'docs'],
     ['src/Vietstar.Migrations/Legacy/README.md', 'docs'],
     ['src/Vietstar.Migrations/Migrations/20261213180643_ExternalIdentity.cs', 'database'],
     ['src/Vietstar.Migrations/Legacy/20261214000000_catalog.sql', 'database'],
@@ -70,7 +70,7 @@ describe('classification', () => {
     ['scripts/fitness/size.ts', 'architecture'],
     ['.dockerignore', 'container'],
     ['LICENSE', 'docs'],
-    ['docs/infrastructure/monitoring.md', 'docs'],
+    ['docs/a/b.md', 'docs'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
   })

@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Acceptance: the first deployment of an instance and what an interruption
-# leaves for the next run, as docs/deployment/demo.md describes them (First
+# leaves for the next run, as vietstar-docs:demo-runbook describes them (First
 # deployment; Retrying an interrupted first deployment):
 #   - the first deploy provisions storage, migrates before the server starts,
 #     starts slot blue and records the release and one history entry;

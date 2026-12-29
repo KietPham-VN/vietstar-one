@@ -2,7 +2,7 @@ version: "3"
 
 # Metrics, logs, traces and alerts (infra/terraform/environments/monitoring), a
 # stack of its own that watches the DEMO, or a candidate stack with
-# `-- -Watch vietstar-candidate`. See docs/infrastructure/monitoring.md.
+# `-- -Watch vietstar-candidate`. See vietstar-docs:monitoring.
 
 tasks:
   plan:

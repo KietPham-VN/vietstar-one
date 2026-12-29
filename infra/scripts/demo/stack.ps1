@@ -64,7 +64,7 @@ function Get-Image([string] $Reference) {
         Write-Host "Pulling $image ..."
         & $containerExecutable @dockerArgs pull --quiet $image | Out-Null
         if ($LASTEXITCODE -ne 0) {
-            throw "Could not pull $image. For private GHCR images run '$containerExecutable login ghcr.io' once with a read:packages token (see docs/deployment/demo.md, Pull access to GHCR)."
+            throw "Could not pull $image. For private GHCR images run '$containerExecutable login ghcr.io' once with a read:packages token (see vietstar-docs:demo-runbook, Pull access to GHCR)."
         }
         $digests = @(Invoke-Docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' $image |
             Where-Object { $_ -like "$repository-$name@sha256:*" })
@@ -157,7 +157,7 @@ function Sync-SecretFiles {
 # optional Cloudflare Tunnel connector gets its token file only when the
 # secrets hold cloudflare_tunnel_token; otherwise its directory is null, so
 # Terraform keeps the connector off, and a token file left from before is
-# removed (docs/deployment/cloudflare-tunnel.md).
+# removed (vietstar-docs:cloudflare-tunnel).
 function Write-StackSecretFiles([string] $Base, $Values, $Secrets, [string] $Source) {
     $token = $Secrets['cloudflare_tunnel_token']
     if ($token -and ($token -isnot [string] -or $token -match '\s')) {
@@ -184,7 +184,7 @@ function Wait-Realm([int] $Seconds = 180) {
 }
 
 # Credentials a verification instance generates for itself (the real DEMO's
-# come from Doppler, docs/security/secrets-management.md).
+# come from Doppler, vietstar-docs:secrets-management).
 function New-StackSecrets {
     $secrets = New-HexSecretSet 'keycloak_db_password', 'oidc_client_secret', 'provisioner_secret'
     $secrets['data_protection_key'] = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))

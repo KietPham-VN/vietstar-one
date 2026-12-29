@@ -64,7 +64,7 @@ tasks:
       - bun run --filter @vietstar/web dev
 
   dev:gallery:
-    desc: Start the reference gallery of screen patterns on http://localhost:4300 (docs/design/screen-patterns.md; real components, synthetic data, no backend)
+    desc: Start the reference gallery of screen patterns on http://localhost:4300 (vietstar-docs:screen-patterns; real components, synthetic data, no backend)
     cmds:
       - bun run --filter @vietstar/web gallery
 
@@ -210,7 +210,7 @@ tasks:
       - for tests in infra/terraform/environments/*/tests; do root=$(dirname "$tests"); terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly >/dev/null && terraform -chdir="$root" test || exit 1; done
 
   test:monitoring:
-    desc: "Alert rule unit tests, and a check of every monitoring configuration with the pinned images' own tools (Docker only: docs/infrastructure/container-runtime.md, issue #140)"
+    desc: "Alert rule unit tests, and a check of every monitoring configuration with the pinned images' own tools (Docker only: vietstar-docs:container-runtime, issue #140)"
     cmds:
       - bash scripts/ci/monitoring.sh
 
@@ -226,7 +226,7 @@ tasks:
       - bun run --filter @vietstar/web test
 
   test:visual:
-    desc: Layout rules and approved pictures of the reference gallery in Chromium, no stack needed (docs/design/screen-patterns.md, "Layout checks"); pictures are compared on Linux only, in the pinned Playwright container where the distribution is not Ubuntu or Debian (VIETSTAR_VISUAL_TESTS=native|container overrides)
+    desc: Layout rules and approved pictures of the reference gallery in Chromium, no stack needed (vietstar-docs:screen-patterns, "Layout checks"); pictures are compared on Linux only, in the pinned Playwright container where the distribution is not Ubuntu or Debian (VIETSTAR_VISUAL_TESTS=native|container overrides)
     cmds:
       - bun run --filter @vietstar/web gallery:build
       - pwsh -NoProfile -File infra/scripts/visual-tests.ps1 {{.CLI_ARGS}}
@@ -245,7 +245,7 @@ tasks:
     desc: .NET code coverage as the CI dotnet job - every test project with coverage (tests/coverage.config.xml), merged per assembly into artifacts/coverage/dotnet/report (index.html, Cobertura.xml, Summary.json). Needs VIETSTAR_TEST_DATABASE_URL (a disposable PostgreSQL) and Docker (the Garage and Keycloak test containers)
     preconditions:
       - sh: test -n "$VIETSTAR_TEST_DATABASE_URL"
-        msg: "Set VIETSTAR_TEST_DATABASE_URL to a disposable PostgreSQL server (docs/infrastructure/ci-pipeline.md, Code coverage)."
+        msg: "Set VIETSTAR_TEST_DATABASE_URL to a disposable PostgreSQL server (vietstar-docs:ci-pipeline, Code coverage)."
     cmds:
       - rm -rf artifacts/coverage/dotnet
       - dotnet build Vietstar.slnx -c Release
@@ -317,7 +317,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/edge-fallback.tests.ps1
 
   test:blue-green:
-    desc: Test the blue-green switch at the edge (docs/deployment/blue-green.md) under continuous traffic with stand-in slots, the pinned Caddy image and the routing files demo.ps1 writes
+    desc: Test the blue-green switch at the edge (vietstar-docs:blue-green) under continuous traffic with stand-in slots, the pinned Caddy image and the routing files demo.ps1 writes
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/blue-green.tests.ps1
 
@@ -327,12 +327,12 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/blue-green-rehearsal.ps1 {{.CLI_ARGS}}
 
   test:blue-green:traffic:
-    desc: "Measure what concurrent traffic (1, 5, 10 or 20 clients) sees while the blue-green edge deploys, rolls back, fails and recovers, with the product's slot functions on a disposable fixture of stand-in slots (docs/deployment/blue-green.md, Traffic harness; task test:blue-green:traffic -- -Concurrency 1,5 -Scenario 2,8). Needs a container runtime and Bun; not run in CI"
+    desc: "Measure what concurrent traffic (1, 5, 10 or 20 clients) sees while the blue-green edge deploys, rolls back, fails and recovers, with the product's slot functions on a disposable fixture of stand-in slots (vietstar-docs:blue-green, Traffic harness; task test:blue-green:traffic -- -Concurrency 1,5 -Scenario 2,8). Needs a container runtime and Bun; not run in CI"
     cmds:
       - pwsh -NoProfile -File infra/scripts/tests/traffic-harness.ps1 {{.CLI_ARGS}}
 
   test:e2e:
-    desc: "Run the Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack, normally the candidate (docs/deployment/candidate.md: E2E_BASE_URL, E2E_IGNORE_HTTPS_ERRORS, E2E_HOST_RESOLVER_RULES, MAILPIT_URL). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots"
+    desc: "Run the Playwright browser flows plus WCAG 2.1 AA and design-system checks against a running stack, normally the candidate (vietstar-docs:candidate-stack: E2E_BASE_URL, E2E_IGNORE_HTTPS_ERRORS, E2E_HOST_RESOLVER_RULES, MAILPIT_URL). Needs E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD; E2E_SCREENSHOTS=1 writes apps/web/e2e/screenshots"
     cmds:
       - bun run --filter @vietstar/web test:e2e
 
@@ -351,7 +351,7 @@ tasks:
       - bun scripts/ci/changes.ts {{.CLI_ARGS}}
 
   perf:baseline:
-    desc: Measure a named candidate instance - transfer sizes, latency under load, container CPU and memory, idle database activity (docs/infrastructure/application-development.md, Performance baseline), on the container runtime that holds it. Never the shared candidate, DEV or DEMO
+    desc: Measure a named candidate instance - transfer sizes, latency under load, container CPU and memory, idle database activity (vietstar-docs:application-development, Performance baseline), on the container runtime that holds it. Never the shared candidate, DEV or DEMO
     cmds:
       - node scripts/perf/baseline.ts
 

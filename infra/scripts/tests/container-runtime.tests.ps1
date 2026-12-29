@@ -185,7 +185,7 @@ esac
                 inaccessible = '*inaccessible*'; invalid = '*Linux Podman API*'; rootful = '*unprivileged*'
                 'remote-rootful' = '*must serve a rootless*'; outdated = '*6.2.1 or newer*'
                 network = '*Netavark*'; cli = '*exit 125*'; mismatch = '*different container stores*'
-                denied = '*exists but access was denied*AppArmor*never change host security policy*container-runtime.md#podman-runtime-discovery*'
+                denied = '*exists but access was denied*AppArmor*never change host security policy*vietstar-docs:container-runtime#podman-runtime-discovery*'
             }.GetEnumerator()) {
             Test-Case "Podman probe rejects $($case.Key)" {
                 $env:VIETSTAR_TEST_SOCKET_CASE = $case.Key
@@ -200,7 +200,7 @@ esac
         }
         Test-Case 'An inaccessible socket reports the Podman error and the guide section' {
             $env:VIETSTAR_TEST_SOCKET_CASE = 'inaccessible'
-            Assert-Fails { Get-PodmanRuntime } '*is inaccessible (*connection refused)*container-runtime.md#podman-runtime-discovery*'
+            Assert-Fails { Get-PodmanRuntime } '*is inaccessible (*connection refused)*vietstar-docs:container-runtime#podman-runtime-discovery*'
         }
         Test-Case 'An inaccessible socket without Podman output reports the exit code' {
             $env:VIETSTAR_TEST_SOCKET_CASE = 'silent'

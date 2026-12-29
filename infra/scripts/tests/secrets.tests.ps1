@@ -287,7 +287,7 @@ try {
         Assert-True (-not (Get-SecretSyncWarning (Join-Path $scratch 'none/secrets.json'))) 'a file never synced warned'
     }
 
-    # --- The first DEMO sync comes before demo:init (docs/deployment/demo.md, First deployment; issue #139) ---
+    # --- The first DEMO sync comes before demo:init (vietstar-docs:demo-runbook, First deployment; issue #139) ---
 
     $freshBase = Join-Path $scratch 'fresh state/demo'
     $freshScope = Join-Path $freshBase 'default'

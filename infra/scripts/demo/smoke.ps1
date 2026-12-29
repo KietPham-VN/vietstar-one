@@ -31,7 +31,7 @@ function Invoke-Http([string] $Method, [string] $Url, [string] $HostHeader, [str
 # -Port and -Slot point it at the preview listener and the slot a blue-green
 # deploy validates before the switch (demo/slots.ps1); by default the live
 # origin and the live slot. -Fault (verification instances) fails it on purpose.
-# What a smoke test requires depends on why it runs (docs/deployment/blue-green.md):
+# What a smoke test requires depends on why it runs (vietstar-docs:blue-green):
 #   full             every declared container: task demo:smoke, and after up.
 #   candidate        before a deploy's switch, and rollback-target before a
 #                    rollback's: the slot being validated and the shared

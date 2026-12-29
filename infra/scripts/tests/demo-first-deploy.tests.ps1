@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Tests the first deployment of the real DEMO as docs/deployment/demo.md
+# Tests the first deployment of the real DEMO as vietstar-docs:demo-runbook
 # orders it (task secrets:sync, then demo:init, then demo:deploy) and what an
 # interruption at each step leaves for the next run (issue #139): init keeps
 # credentials that were synchronized first, records Podman without touching

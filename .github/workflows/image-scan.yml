@@ -28,7 +28,7 @@ jobs:
             severity: high
           # Critical only: the upstream Keycloak 26.8.2 image carries fixable
           # high findings (guava, glibc) until Keycloak rebuilds it; tracked in
-          # docs/security/dependency-advisories.md, as in the release.
+          # vietstar-docs:dependency-advisories, as in the release.
           - image: keycloak
             severity: critical
     steps:

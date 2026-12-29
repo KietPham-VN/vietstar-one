@@ -25,7 +25,7 @@ function Get-RuntimeCandidates([string] $DockerState, [string] $PodmanState, [bo
 # Why the remote probe failed. Access to the user socket is the host's to grant: nothing here changes socket modes,
 # AppArmor or SELinux.
 function Get-PodmanSocketFailure([string] $Socket, [string[]] $Output, [int] $ExitCode) {
-    $guide = 'See docs/infrastructure/container-runtime.md#podman-runtime-discovery.'
+    $guide = 'See vietstar-docs:container-runtime#podman-runtime-discovery.'
     $reason = ($Output | Where-Object { $_ -match '\S' } | Select-Object -Last 1) -replace '^Error:\s*', ''
     if (-not $reason) { $reason = "exit $ExitCode" }
     if ($reason -match 'permission denied|operation not permitted') {

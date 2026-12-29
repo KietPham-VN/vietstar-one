@@ -17,7 +17,7 @@ output "caddyfile" {
 
 # The address connections through a published loopback port arrive from, as
 # Caddy sees them: the only peer an edge may trust to name the client
-# (docs/deployment/demo.md, "Proxy trust and client addresses").
+# (vietstar-docs:demo-runbook, "Proxy trust and client addresses").
 #   Docker Engine, Docker Desktop: the network's gateway (the port forwarder).
 #   Rootless Podman (rootlessport): this container's own address, which a
 #   local connection is rewritten to. No other container can hold it.

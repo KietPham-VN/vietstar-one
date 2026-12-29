@@ -1,4 +1,4 @@
-// Performance baseline of a candidate stack (docs/plans/application-performance-quick-wins.md, batch B0).
+// Performance baseline of a candidate stack (vietstar-docs:performance-quick-wins, batch B0).
 // Read-mostly: it measures transfer sizes, latency under load, container CPU and memory, and the idle database
 // activity of one isolated, disposable stack, and prints one JSON report. With an account it also seeds synthetic
 // products, measures authenticated calls and uploads images. Never point it at DEMO or a shared stack.

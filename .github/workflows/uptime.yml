@@ -1,7 +1,7 @@
 name: uptime
 
 # Asks the public site from outside its own machine and network (scripts/ci/uptime.ts,
-# docs/infrastructure/monitoring.md). Off until the owner sets the repository variable
+# vietstar-docs:monitoring). Off until the owner sets the repository variable
 # UPTIME_URL. GitHub starts scheduled runs late when it is busy, so the heartbeat of the
 # monitoring stack is the faster signal; this one also covers DNS, TLS and the way in.
 on:

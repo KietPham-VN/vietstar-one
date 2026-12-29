@@ -11,7 +11,7 @@ locals {
   # /var/lib/postgresql/18/docker on <prefix>-postgres-18-data, the image's own
   # layout. A new major version therefore starts on an empty volume, and the
   # previous one stays as it was: the copy to return to, removed only with the
-  # owner's approval (docs/deployment/postgres-upgrade.md). The operator scripts
+  # owner's approval (vietstar-docs:postgres-upgrade). The operator scripts
   # refuse a plan that changes the major version outside that procedure.
   volume = local.major >= 18 ? docker_volume.data_18 : docker_volume.data
   target = local.major >= 18 ? "/var/lib/postgresql" : "/var/lib/postgresql/data"
@@ -27,7 +27,7 @@ resource "docker_volume" "data" {
 
   # Holds the only copy of local data: Terraform refuses any plan that would
   # destroy or replace it. Removal is an owner-only procedure, see
-  # docs/infrastructure/backup-and-recovery.md.
+  # vietstar-docs:backup-and-recovery.
   lifecycle {
     prevent_destroy = true
   }

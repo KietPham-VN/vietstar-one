@@ -9,7 +9,7 @@ coverage/
 .env
 .env.*
 !.env.example
-# Machine-local mise settings (docs/infrastructure/local-development.md, State directories)
+# Machine-local mise settings (vietstar-docs:local-development, State directories)
 mise.local.toml
 
 # Testing
@@ -44,7 +44,7 @@ Thumbs.db
 *.tfvars
 *.tfvars.json
 *.tfvars.local
-# Materialized credentials (docs/security/secrets-management.md): the DEV
+# Materialized credentials (vietstar-docs:secrets-management): the DEV
 # secrets file, per-container credential files and the copies kept by
 # task secrets:sync. infra/config/secrets.json is the schema and is tracked.
 infra/terraform/environments/local/secrets.json

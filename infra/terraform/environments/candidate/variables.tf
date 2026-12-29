@@ -89,7 +89,7 @@ variable "secret_directories" {
 # The defaults are DEMO's (environments/demo: caddy_memory, caddy_cpus), so the
 # candidate tests the edge the release will run behind. A benchmark sets another
 # budget for one instance through TF_VAR_edge_cpus and TF_VAR_edge_memory
-# (docs/infrastructure/application-development.md).
+# (vietstar-docs:application-development).
 
 variable "edge_memory" {
   description = "MiB, the edge's memory limit."

@@ -1,5 +1,5 @@
 # Operator entry point for the Doppler-managed credentials
-# (docs/security/secrets-management.md). Three targets exist:
+# (vietstar-docs:secrets-management). Three targets exist:
 #   dev   local DEV        Doppler config dev, personal login, writes
 #                          infra/terraform/environments/local/secrets.json
 #   demo  DEMO default     Doppler config stg, its read-only service token,

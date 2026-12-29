@@ -4,8 +4,8 @@ name: Release images
 # commit on main only after the CI workflow passed for that exact commit.
 # Nothing is deployed here: DEMO deploys a release with
 # task demo:deploy -- -Image ghcr.io/<owner>/vietstar-one:sha-<commit>, which
-# pins the three images by digest (docs/deployment/demo.md,
-# docs/deployment/release-images.md).
+# pins the three images by digest (vietstar-docs:demo-runbook,
+# vietstar-docs:release-images).
 #
 # GitHub lists a workflow_run run under the head of main at the time it starts,
 # not under the commit whose CI run triggered it. The run name carries the
@@ -108,7 +108,7 @@ jobs:
           - image: keycloak
             # The upstream Keycloak base image carries fixable high findings
             # until Keycloak rebuilds it; critical, as in the CI scan
-            # (docs/security/dependency-advisories.md).
+            # (vietstar-docs:dependency-advisories).
             severity: critical
     env:
       SHA: ${{ needs.verify.outputs.sha }}
@@ -172,7 +172,7 @@ jobs:
       #    pushed: a failing scan publishes nothing. The web and Keycloak images
       #    use the GitHub Actions layer cache. The backend image does not: its
       #    publish layer never hits, and downloading and exporting its layers
-      #    cost more than the restore they save (docs/audits, finding F-02).
+      #    cost more than the restore they save (vietstar-docs:ci-cd-findings, finding F-02).
       - name: Build for scanning
         if: steps.published.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

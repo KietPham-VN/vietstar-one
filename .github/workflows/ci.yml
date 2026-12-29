@@ -3,7 +3,7 @@ name: CI
 # Change-aware: the changes job classifies the changed files (scripts/ci/rules.ts)
 # and every other job runs only when a change affects it. Pushes to main, manual
 # runs and the weekly schedule run the full pipeline. The CI status job is the
-# one check branch protection requires (docs/infrastructure/ci-pipeline.md).
+# one check branch protection requires (vietstar-docs:ci-pipeline).
 on:
   pull_request:
   push:

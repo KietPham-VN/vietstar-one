@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 # Acceptance: what a blue-green deploy or rollback leaves when its switch or
 # what follows it fails, and what the next action does with it
-# (docs/deployment/blue-green.md: After an interrupted switch, After a failure
+# (vietstar-docs:blue-green: After an interrupted switch, After a failure
 # behind the switch, Standby eligibility):
 #   - a forward switch that fails is undone, and the saved state names the
 #     slot Caddy serves; when that cannot be seen, both slots are kept and

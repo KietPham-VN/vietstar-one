@@ -96,7 +96,7 @@ function Invoke-TailscaleDoctor {
     Report 'Serve maps the public URL to this instance' ($target -ceq "http://127.0.0.1:$($settings.http_port)") ($target ?? 'no mapping')
     Report 'Funnel disabled (tailnet only)' (-not (Test-FunnelOn $config $deviceHost $port))
     if ($prefs['ForceDaemon']) { Write-Host '  [ok] Unattended mode: Serve keeps running while signed out' }
-    else { Write-Host '  [note] Unattended mode is off: the tailnet URL is unreachable until the owner signs in to Windows (owner decision, see docs/deployment/windows-host.md)' }
+    else { Write-Host '  [note] Unattended mode is off: the tailnet URL is unreachable until the owner signs in to Windows (owner decision, see vietstar-docs:host-lifecycle)' }
     try {
         $response = Invoke-WebRequest -Uri "$($settings.public_url)/api/readyz" -TimeoutSec 15 -SkipHttpErrorCheck
         Report 'HTTPS through Tailscale from this device' ($response.StatusCode -eq 200) "HTTP $($response.StatusCode), certificate valid"
@@ -105,6 +105,6 @@ function Invoke-TailscaleDoctor {
     } catch {
         Report 'HTTPS through Tailscale from this device' $false $_.Exception.Message
     }
-    Write-Host 'Only this device was tested. Check a second tailnet device with docs/deployment/tailscale.md (checklist).'
+    Write-Host 'Only this device was tested. Check a second tailnet device with vietstar-docs:private-access (checklist).'
     if ($script:doctorFailures) { throw "$($script:doctorFailures) check(s) failed." }
 }

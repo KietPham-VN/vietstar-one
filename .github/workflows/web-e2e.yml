@@ -1,7 +1,7 @@
 # Browser flows, WCAG 2.1 AA (axe) and design-system checks against the real
 # stack: the backend, web and Keycloak images the images job built from this
 # commit (workflow artifacts, never a registry tag), run as
-# the candidate stack (infra/scripts/candidate.ps1, docs/deployment/candidate.md)
+# the candidate stack (infra/scripts/candidate.ps1, vietstar-docs:candidate-stack)
 # with PostgreSQL, Garage, Mailpit, Caddy and the TLS front, all with synthetic
 # credentials generated on the runner. Called by ci.yml when the change
 # detection plans the web-e2e job; it never needs Doppler or real credentials.

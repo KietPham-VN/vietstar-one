@@ -8,7 +8,7 @@
 # token never passes through Terraform. Neither this root's state nor its
 # outputs hold it: the owner fetches it from Cloudflare (cloudflared tunnel
 # token, or the dashboard) straight into the secret store. See
-# docs/deployment/cloudflare-tunnel.md before enabling: Caddy's trusted
+# vietstar-docs:cloudflare-tunnel before enabling: Caddy's trusted
 # proxies and the instance public_url must change with it.
 
 terraform {

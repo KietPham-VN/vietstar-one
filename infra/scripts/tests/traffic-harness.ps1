@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Measures what concurrent traffic sees while the blue-green edge deploys, rolls back, fails and recovers
-# (docs/deployment/blue-green.md, Traffic harness), on a disposable fixture of the selected container runtime
+# (vietstar-docs:blue-green, Traffic harness), on a disposable fixture of the selected container runtime
 # (rootless Podman or Docker; traffic-fixture.ps1): the pinned Caddy with the edge template, the routing files and
 # the deploy, rollback, cleanup, switch and recovery functions of demo/slots.ps1, demo/switch.ps1 and
 # demo/recovery.ps1 themselves, and stand-in slots. Terraform, the smoke test, the worker, backups and migrations are stand-ins, so this complements

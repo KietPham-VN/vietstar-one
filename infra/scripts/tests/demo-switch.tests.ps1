@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Tests the live switch and what holds around it (infra/scripts/demo/switch.ps1,
-# demo/slots.ps1, demo/recovery.ps1; docs/deployment/blue-green.md): what each
+# demo/slots.ps1, demo/recovery.ps1; vietstar-docs:blue-green): what each
 # failure of the forward switch leaves and what the next deploy, rollback or
 # cleanup does with it; that the routing is read back from Caddy before
 # anything is claimed, and unknown routing is called unknown; that the preview

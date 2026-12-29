@@ -37,12 +37,12 @@ function Resolve-ContainerImage([string] $Image) {
     $Image
 }
 
-# The first line of a task that runs on Docker only (docs/infrastructure/container-runtime.md, "Tasks and container
+# The first line of a task that runs on Docker only (vietstar-docs:container-runtime, "Tasks and container
 # runtimes"): stops when the Docker CLI is missing or Podman is selected, before the task reads or starts anything.
 function Assert-DockerOnly([string] $What, [string] $Why) {
     $reason = if ($env:VIETSTAR_CONTAINER_RUNTIME -eq 'podman') { 'VIETSTAR_CONTAINER_RUNTIME selects Podman' }
     elseif (-not (Get-Command docker -CommandType Application -ErrorAction SilentlyContinue)) { 'the docker CLI is not on PATH' }
-    if ($reason) { throw "$What needs Docker, and $reason. $Why See docs/infrastructure/container-runtime.md#tasks-and-container-runtimes." }
+    if ($reason) { throw "$What needs Docker, and $reason. $Why See vietstar-docs:container-runtime#tasks-and-container-runtimes." }
 }
 
 function Format-Duration([TimeSpan] $Elapsed) { '{0:N1} s' -f $Elapsed.TotalSeconds }
@@ -96,7 +96,7 @@ function Resolve-DemoStateBase {
     $marker = Join-Path $base 'MOVED.txt'
     if (Test-Path -LiteralPath $marker) {
         $target = (Get-Content -LiteralPath $marker -TotalCount 1).Trim()
-        throw "The DEMO state in $base was moved to $target. Set VIETSTAR_DEMO_STATE_DIR to that directory (docs/deployment/demo.md, State directory)."
+        throw "The DEMO state in $base was moved to $target. Set VIETSTAR_DEMO_STATE_DIR to that directory (vietstar-docs:demo-runbook, State directory)."
     }
     $base
 }

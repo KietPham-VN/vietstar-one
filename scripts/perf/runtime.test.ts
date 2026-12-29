@@ -32,7 +32,7 @@ test('an instance in both engines needs an explicit choice', () => {
 })
 
 test('no engine that answers stops with what is needed, not with a missing command', () => {
-  expect(() => selectEngine(undefined, true, prefix, engines({}))).toThrow('need a container runtime, and podman or docker does not answer: start Docker, or rootless Podman on Linux (docs/infrastructure/container-runtime.md)')
+  expect(() => selectEngine(undefined, true, prefix, engines({}))).toThrow('need a container runtime, and podman or docker does not answer: start Docker, or rootless Podman on Linux (vietstar-docs:container-runtime)')
   expect(() => selectEngine(undefined, false, prefix, engines({}))).toThrow('and docker does not answer')
   expect(() => selectEngine('docker', true, prefix, engines({ podman: true }))).toThrow('and docker does not answer')
   expect(() => selectEngine('podman', true, prefix, engines({ docker: true }))).toThrow('and podman does not answer')

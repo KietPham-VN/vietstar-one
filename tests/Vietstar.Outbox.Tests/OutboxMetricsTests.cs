@@ -5,7 +5,7 @@ using Npgsql;
 
 namespace Vietstar.Outbox.Tests;
 
-/// <summary>The backlog metrics, which the outbox alerts read (docs/infrastructure/monitoring.md).</summary>
+/// <summary>The backlog metrics, which the outbox alerts read (vietstar-docs:monitoring).</summary>
 public sealed class OutboxMetricsTests : OutboxTestBase
 {
     private static readonly Dictionary<string, double> Nothing = [];

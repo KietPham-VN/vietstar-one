@@ -1,5 +1,5 @@
 <Project>
-  <!-- Central package versions. Exact pins only; docs/architecture/technology-stack.md records why. -->
+  <!-- Central package versions. Exact pins only; vietstar-docs:technology-stack records why. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>

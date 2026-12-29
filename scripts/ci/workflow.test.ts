@@ -84,7 +84,7 @@ describe('ci.yml', () => {
 // The backend image is built without the GitHub Actions layer cache: its
 // publish layer never hits (the build arguments differ per commit), and
 // downloading the restore layer takes longer than the restore
-// (docs/audits/ci-cd-performance-findings.md, F-02). The web and Keycloak
+// (vietstar-docs:ci-cd-findings, F-02). The web and Keycloak
 // images keep theirs.
 describe('image layer cache', () => {
   const scope = "matrix.image != 'backend' && format('type=gha,scope=release-{0}', matrix.image) || ''"
@@ -130,7 +130,7 @@ describe('web-e2e.yml', () => {
   })
 })
 
-// A new look is approved by a person who commits the picture, never by a run (docs/design/screen-patterns.md).
+// A new look is approved by a person who commits the picture, never by a run (vietstar-docs:screen-patterns).
 describe('web.yml layout checks', () => {
   const steps = (Bun.YAML.parse(read('web.yml')) as { jobs: { web: { steps: (Step & { run?: string })[] } } }).jobs.web.steps
   const layout = steps.findIndex((step) => step.id === 'layout')

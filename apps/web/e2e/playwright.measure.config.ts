@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
 // Measures navigation in the built staff application on synthetic answers and prints a table. A report, never a gate:
-// the numbers depend on the machine. docs/design/screen-patterns.md, "Measuring navigation".
+// the numbers depend on the machine. vietstar-docs:screen-patterns, "Measuring navigation".
 //   bun run build && bun run measure:navigation
 export default defineConfig({
   testDir: './measure',

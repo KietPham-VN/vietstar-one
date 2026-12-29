@@ -1,5 +1,5 @@
 # Records when a backup last succeeded and last failed, as metrics the
-# monitoring stack collects (docs/infrastructure/monitoring.md). Dot-source it
+# monitoring stack collects (vietstar-docs:monitoring). Dot-source it
 # after private-files.ps1. It holds two times, no name and no path.
 
 function Write-BackupMetric([string] $Directory, [switch] $Succeeded, [DateTimeOffset] $At = [DateTimeOffset]::UtcNow) {
