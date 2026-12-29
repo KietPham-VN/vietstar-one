@@ -8,7 +8,7 @@ import { type PlaceholderColumn, TablePlaceholder } from '../../../shared/ui/tab
 export const LEAD_COLUMNS: readonly PlaceholderColumn[] = [
   { title: 'Gửi lúc', lines: ['h-5 w-28', 'h-4 w-20'], width: 'w-36' },
   { title: 'Khách', lines: ['h-4.5 w-24'], width: 'w-30' },
-  { title: 'Số điện thoại', lines: ['h-11 w-26'], width: 'w-41' },
+  { title: 'Số điện thoại', lines: ['h-11 w-24'], width: 'w-41' },
   { title: 'Nhu cầu', lines: ['h-5 w-full'] },
   { title: 'Zalo', lines: ['h-11 w-38'], width: 'w-41' },
   { title: 'Liên hệ', lines: ['h-11 w-24'], width: 'w-32' },
@@ -27,7 +27,7 @@ export const LEAD_COLUMNS: readonly PlaceholderColumn[] = [
         <div class="space-y-2 border-b border-border p-4 last:border-b-0" data-placeholder="lead">
           <div>
             <div class="flex h-4.5 items-center"><div class="vs-skeleton h-3 w-32"></div></div>
-            <div class="flex h-11 items-center"><div class="vs-skeleton h-3 w-26"></div></div>
+            <div class="flex h-11 items-center"><div class="vs-skeleton h-3 w-24"></div></div>
           </div>
           <div class="flex h-5 items-center"><div class="vs-skeleton h-3 w-52"></div></div>
           <div class="flex flex-wrap gap-x-4 gap-y-2">
