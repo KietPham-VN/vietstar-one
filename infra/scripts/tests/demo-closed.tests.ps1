@@ -18,7 +18,7 @@ $Instance, $prefix, $purpose = 'verify', 'vietstar-one-demo-verify', 'verify'
 $privateDir = Join-Path $scratch $Instance
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $demoScript = Join-Path $PSScriptRoot '../demo.ps1'
-$helperImage, $helperArgs, $dockerArgs, $containerExecutable = 'postgres:18', @(), @(), 'Invoke-Docker'
+$helperImage, $helperArgs, $dockerArgs, $containerExecutable = 'cluster-image:18', @(), @(), 'Invoke-Docker'
 $ConfirmRestore, $ConfirmUpgrade, $Path = $true, $true, ''
 foreach ($part in 'closed', 'backup', 'postgres-upgrade') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
@@ -35,7 +35,7 @@ function Reset-World([int] $Major = 18) {
     Remove-Item -LiteralPath $privateDir -Recurse -Force -ErrorAction Ignore
     $null = New-Item -ItemType Directory -Path $privateDir -Force
     $settings = @{ images = @{ backend = 'backend:a' } }
-    if ($Major -ne 18) { $settings.postgres_image = "postgres:$Major" }
+    if ($Major -ne 18) { $settings.postgres_image = "cluster-image:$Major" }
     [IO.File]::WriteAllText($settingsFile, ($settings | ConvertTo-Json))
     $script:world = @{ major = $Major; clusters = @{ $Major = 'A' }; keycloak = 'A'; objects = 'A'; running = [Collections.Generic.HashSet[string]]::new([string[]] ($dataServices + $applicationServices)) }
     $script:backups = @{ '/backups/B' = @{ database = 'B'; keycloak = 'B'; objects = 'B' } }
@@ -90,12 +90,11 @@ function Invoke-Backup([string] $Label) {
     $name
 }
 function Open-Backup([string] $Source) { if (-not $backups[$Source]) { throw "$Source is not a DEMO backup." }; $Source }
-function Assert-BackupFiles([string] $Directory) { @{ instance = $prefix; latestMigration = 'm'; files = @{ 'keycloak.dump' = '' }; data = $backups[$Directory] } }
-function Assert-DemoBackup { }
+function Assert-BackupFiles([string] $Directory) { @{ instance = $prefix; latestMigration = 'm'; bucket = 'b'; objects = @(); files = @{ 'database.dump' = ''; 'keycloak.dump' = ''; 'garage-meta.tar' = ''; 'garage-data.tar' = '' }; data = $backups[$Directory] } }
 function Test-BackupStaged { Step 'staged' }
 function Resolve-UserPath([string] $Value) { $Value }
 function Resolve-ContainerImage([string] $Reference) { $Reference }
-function Assert-Initialized { }
+function Assert-Initialized { if (-not (Test-Path -LiteralPath $settingsFile)) { throw 'not initialized' } }
 function Get-Settings { Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable }
 function Get-State { @{ credentials = @{ value = @{ postgres_password = $secret } } } }
 function Get-InstanceContainers([string[]] $Without) { $all = [ordered] @{}; foreach ($name in 'pod', 'caddy', 'postgres', 'garage', 'keycloak', 'server', 'worker', 'web' | Where-Object { $_ -cnotin $Without }) { $all[$name] = $name }; $all }
@@ -107,8 +106,8 @@ function Invoke-Smoke { Step 'smoke' { if (-not (Test-Open)) { throw 'smoke fail
 function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra) { Step 'history' { $script:history += , (@{ action = $Kind } + $Extra) } }
 function Get-DemoHistory { $history }
 function Get-PostgresMajor([string] $Reference) { [int] ($Reference -split ':')[1] }
-function Get-ContainerPostgres { [pscustomobject] @{ Image = "postgres:$($world.major)"; Major = $world.major } }
-function Assert-OnlyApplicationDatabase { }
+function Get-ContainerPostgres { [pscustomobject] @{ Image = "cluster-image:$($world.major)"; Major = $world.major } }
+function Assert-OnlyApplicationDatabase { Assert-Running 'postgres' }
 function Assert-EmptyVolume { if ($world.clusters.ContainsKey(18)) { throw 'already holds a cluster' } }
 # Another major version runs on its own cluster, an empty one the first time.
 function Switch-PostgresImage {
@@ -225,7 +224,7 @@ try {
         Set-ClosedState 'restore' @{ backup = '/backups/A' } -Changed
         Assert-Equal (Get-Refused) 'up deploy rollback postgres-upgrade postgres-rollback'
         Clear-ClosedState
-        Set-ClosedState 'postgres-upgrade' @{ postgres_from = 'postgres:17' } -Changed
+        Set-ClosedState 'postgres-upgrade' @{ postgres_from = 'cluster-image:17' } -Changed
         Assert-Equal (Get-Refused) 'up deploy rollback postgres-upgrade'
     }
 
