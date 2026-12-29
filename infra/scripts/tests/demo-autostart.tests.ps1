@@ -27,7 +27,8 @@ $callLog = Join-Path $scratch 'calls'
 
 $saved = @{}
 foreach ($name in 'XDG_CONFIG_HOME', 'VIETSTAR_TEST_CALLS', 'VIETSTAR_TEST_FAIL') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
-function Start-Sleep { $script:pauses++ }
+function Skip-Wait { $script:pauses++ }
+Set-Alias -Name Start-Sleep -Value Skip-Wait
 function Get-PodmanRuntime {
     $script:asked++
     if ($script:engine) { throw $script:engine }
