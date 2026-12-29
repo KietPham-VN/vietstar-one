@@ -5,7 +5,8 @@
 # address after the last one it gave, the fixed address of a container at rest included, and the container that
 # asks for that address then cannot start. The engine here is a stand-in that allocates as Podman 6.2 with
 # Netavark was measured to (2 to 254 in rising order, wrapping, skipping what is held; an address is held only
-# while its container runs). The fixture is demo-switch-fixture.ps1. Run: task test:scripts
+# while its container runs), out of the whole subnet or, with a dynamic range (demo/network.ps1), out of its upper
+# half only. The fixture is demo-switch-fixture.ps1. Run: task test:scripts
 [CmdletBinding()]
 param()
 
@@ -15,10 +16,12 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'demo-switch-fixture.ps1')
 $demoScript = Join-Path $PSScriptRoot '../demo.ps1'
 $demoTerraform = Join-Path $PSScriptRoot '../../terraform/environments/demo/main.tf'
+. (Join-Path $PSScriptRoot '../demo/network.ps1')
 
 # The engine: $script:held maps an address (the last octet) to the running container that has it.
 $fixed = @{ "$prefix-app" = 20; "$prefix-caddy" = 10 }
-function Reset-Engine([int] $Last) { $script:held = @{}; $script:last = $Last; $script:started = [Collections.Generic.List[string]]::new(); $script:stopped = [Collections.Generic.List[string]]::new() }
+$wholeSubnet, $reservedRange = @(2, 254), @(129, 254)
+function Reset-Engine([int] $Last, [int[]] $Range = $wholeSubnet) { $script:range = $Range; $script:held = @{}; $script:last = $Last; $script:started = [Collections.Generic.List[string]]::new(); $script:stopped = [Collections.Generic.List[string]]::new() }
 function Start-Container([string] $Name) {
     if ($script:held.ContainsValue($Name)) { return }
     $address = $fixed[$Name]
@@ -26,7 +29,7 @@ function Start-Container([string] $Name) {
         if ($script:held.ContainsKey($address)) { throw "IPAM error: requested ip address 172.31.251.$address is already allocated to container $($script:held[$address])" }
     } else {
         $address = $script:last
-        do { $address = if ($address -ge 254) { 2 } else { $address + 1 } } while ($script:held.ContainsKey($address))
+        do { $address = if ($address -ge $script:range[1] -or $address -lt $script:range[0]) { $script:range[0] } else { $address + 1 } } while ($script:held.ContainsKey($address))
         $script:last = $address
     }
     $script:held[$address] = $Name
@@ -60,6 +63,9 @@ try {
         $blocks = [regex]::Matches((Get-Content -LiteralPath $demoTerraform -Raw), '(?ms)^(?<header>(?:resource|module) [^\n{]+)\{.*?^\}')
         $withAddress = @($blocks | Where-Object { $_.Value -match '(?m)^\s*ipv4_address\s*=' } | ForEach-Object { $_.Groups['header'].Value.Trim() })
         Assert-Equal ($withAddress -join ', ') 'resource "docker_container" "pod", module "caddy"'
+        # Each of them is one of local.address, which the network refuses inside its dynamic range (modules/network).
+        $named = @([regex]::Matches((Get-Content -LiteralPath $demoTerraform -Raw), '(?m)^\s*ipv4_address\s*=\s*(\S+)') | ForEach-Object { $_.Groups[1].Value })
+        Assert-Equal ($named -join ', ') 'local.address.server, local.address.caddy'
         Reset-Instance -Standby 'release-a'
         Assert-Equal (@(Get-ServiceOrder)[0..1] -join ',') 'pod,caddy'
         # Restore and the PostgreSQL upgrade stop the services that use the data and start them again: Caddy first.
@@ -87,6 +93,25 @@ try {
         $null = Invoke-Start 6>&1
         Assert-Equal "$($script:started[0..2])" "$prefix-app $prefix-caddy $prefix-postgres"
         Assert-Equal "$($script:held[20]) $($script:held[21])" "$prefix-app $prefix-postgres"
+    }
+
+    # Without the order: the engine or Terraform decides it after a restart or a replacement (issue #152).
+    Test-Case 'with a dynamic range the containers start in any order, wherever the allocator stands; without it they do not' {
+        Reset-Instance -Standby 'release-a'
+        $names = @((Get-InstanceContainers).Values)
+        $worst = @($names | Where-Object { -not $fixed.Contains($_) }) + @($fixed.Keys)
+        $failures = @{ whole = 0; reserved = 0 }
+        foreach ($last in 1..254) {
+            foreach ($kind in 'whole', 'reserved') {
+                Reset-Engine $last $(if ($kind -eq 'whole') { $wholeSubnet } else { $reservedRange })
+                try { foreach ($name in $worst) { Start-Container $name } } catch { $failures[$kind]++; continue }
+                if ($kind -eq 'whole') { continue }
+                $low = @($script:held.Keys | Where-Object { $_ -lt 128 } | Sort-Object)
+                Assert-Equal "after .$($last): $($low -join ',')" "after .$($last): 10,20"
+            }
+        }
+        Assert-Equal "reserved $($failures.reserved), whole $($failures.whole -gt 0)" 'reserved 0, whole True'
+        Assert-Equal (Get-DynamicRange '172.31.251.0/24') '172.31.251.128/25'
     }
 
     Test-Case 'the services that use the data start again after a restore wherever the allocator stands' {

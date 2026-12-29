@@ -10,6 +10,7 @@ function Get-FakeDeclared($Variables, [string[]] $Targets) {
     $declared = [Collections.Generic.List[hashtable]]::new()
     $add = { param($Address, $Type, $Object, $Image) $declared.Add(@{ Address = $Address; Type = $Type; Name = $Object; Image = $Image }) }
     & $add 'module.network.docker_network.this' 'docker_network' "$name-network"
+    $declared[-1].Range = [bool] $Variables['dynamic_range']
     & $add 'module.postgres.docker_volume.data' 'docker_volume' "$name-postgres-data"
     & $add 'module.garage.docker_volume.data' 'docker_volume' "$name-garage-data"
     & $add 'module.postgres.docker_container.postgres' 'docker_container' "$name-postgres"
@@ -32,6 +33,7 @@ function Get-FakeDeclared($Variables, [string[]] $Targets) {
 
 function New-FakeChange($Declared, [string[]] $Actions, $Before) {
     $after = if ('create' -in $Actions -or 'update' -in $Actions) { @{ name = $Declared.Name; image = $Declared.Image; healthcheck = $null } }
+    if ($after -and $Declared.Contains('Range')) { $after.range = $Declared.Range }
     @{ address = $Declared.Address; type = $Declared.Type; name = ($Declared.Address -split '\.')[-1]; change = @{ actions = $Actions; before = $Before; after = $after } }
 }
 
@@ -40,7 +42,12 @@ function Get-FakePlan($Variables, [string[]] $Targets) {
     $changes = [Collections.Generic.List[hashtable]]::new()
     foreach ($item in $declared) {
         $known = $fx.tfState.Contains($item.Address)
-        if ($item.Type -ne 'docker_container') { if (-not $known) { $changes.Add((New-FakeChange $item @('create'))) }; continue }
+        if ($item.Type -ne 'docker_container') {
+            if (-not $known) { $changes.Add((New-FakeChange $item @('create'))) }
+            # As the provider plans it: a network is replaced when its range changes, never updated.
+            elseif ($item.Type -eq 'docker_network' -and $item.Range -ne $fx.networkRange) { $changes.Add((New-FakeChange $item @('delete', 'create') @{ name = $item.Name })) }
+            continue
+        }
         $container = $fx.containers[$item.Name]
         $before = if ($container) { @{ name = $item.Name; image = $container.Image; healthcheck = $null } }
         # Not in the state, or in the state and gone from the engine (the provider's refresh): created.
@@ -69,7 +76,10 @@ function Invoke-FakeApply($Changes) {
         $name = if ($change.change.after) { $change.change.after.name } else { $change.change.before.name }
         if ($change.type -ne 'docker_container') {
             $list = $fx[$(if ($change.type -eq 'docker_volume') { 'volumes' } else { 'networks' })]
-            if ('create' -in $actions) { $list.Add($name); $fx.tfState[$address] = $name; $fx.effects.Add("create $name") }
+            if ('create' -in $actions) {
+                $list.Add($name); $fx.tfState[$address] = $name; $fx.effects.Add("create $name")
+                if ($change.type -eq 'docker_network') { $fx.networkRange = $change.change.after.range }
+            }
             else { $null = $list.Remove($name); $fx.tfState.Remove($address); $fx.effects.Add("remove $name") }
             continue
         }
@@ -81,6 +91,14 @@ function Invoke-FakeApply($Changes) {
         Add-FakeContainer $name $change.change.after.image
         $fx.tfState[$address] = $name
     }
+}
+
+# The state as terraform show -json prints it, as far as the scripts read it: the network.
+function Get-FakeState {
+    $address = @($fx.tfState.Keys | Where-Object { $_ -like '*.docker_network.*' })
+    if (-not $address.Count) { return @{ format_version = '1.0' } }
+    $network = @{ address = $address[0]; mode = 'managed'; type = 'docker_network'; values = @{ id = $fx.tfState[$address[0]]; name = $fx.tfState[$address[0]]; ipam_config = @(@{ ip_range = $(if ($fx.networkRange) { '172.31.251.128/25' } else { '' }) }) } }
+    @{ format_version = '1.0'; values = @{ root_module = @{ child_modules = @(@{ address = 'module.network'; resources = @($network) }) } } }
 }
 
 function terraform {
@@ -111,7 +129,8 @@ function terraform {
             Complete-Fake 0 @("Plan: $($fx.plans[$out].Count) to change.")
         }
         'show' {
-            if ($argv[-1] -eq '-json' -or -not $fx.plans.ContainsKey($argv[-1])) { throw "acceptance terraform: the stand-in shows saved plans only, not '$($argv -join ' ')'." }
+            if ($argv[-1] -eq '-json') { return Complete-Fake 0 @(ConvertTo-Json -InputObject (Get-FakeState) -Compress -Depth 12) }
+            if (-not $fx.plans.ContainsKey($argv[-1])) { throw "acceptance terraform: the stand-in shows saved plans only, not '$($argv -join ' ')'." }
             Complete-Fake 0 @(ConvertTo-Json -InputObject @{ format_version = '1.2'; resource_changes = @($fx.plans[$argv[-1]]) } -Compress -Depth 12)
         }
         'apply' {
