@@ -173,7 +173,7 @@ export class LeadContact {
   host: { class: 'block' },
   template: `
     <details>
-      <summary class="flex min-h-11 w-fit cursor-pointer items-center text-body-md text-primary hover:underline">
+      <summary class="min-h-11 w-fit cursor-pointer py-3 text-body-md text-primary hover:underline">
         Chi tiết<span class="sr-only"> của {{ lead().name }}</span>
       </summary>
       <p class="text-body-sm text-muted">Tự động xóa lúc<br /><vs-date-time class="text-foreground" [value]="lead().expiresAt" /></p>
