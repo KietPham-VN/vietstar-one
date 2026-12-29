@@ -1,7 +1,7 @@
 # Grafana dashboards
 
-Before you add or change a dashboard, panel or query here, read `docs/observability/dashboard-design-system.md`. In the
-pull request:
+Before you add or change a dashboard, panel or query here, read `docs/observability/dashboard-design-system.md` (private
+documentation, see the root `AGENTS.md`; without access, a maintainer reviews the change against it). In the pull request:
 
 - say which question each panel answers and why its chart fits (the matrix "Choosing a chart");
 - show that the query is right: rate before sum, `le` kept, window, denominator and unit named;

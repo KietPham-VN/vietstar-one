@@ -12,7 +12,7 @@
 
 ## Screens
 
-<!-- Only when something on a screen changes; otherwise delete this section. Rules: docs/design/screen-patterns.md -->
+<!-- Only when something on a screen changes; otherwise delete this section. Rules: docs/design/screen-patterns.md (private documentation, see AGENTS.md) -->
 
 - [ ] **Pattern:** extends <!-- /staff-list, /report, … or why none fits -->
 - [ ] **Tokens:** no new color, size, radius or motion
