@@ -42,6 +42,7 @@ function Get-ToolDirectory([string] $Name) {
 # the unit would end the containers. KillMode=process holds the same for any helper that still lands there.
 # Restart=no: a start that failed once needs a person, not a loop.
 function Get-AutostartUnit([string] $PowerShell = [Environment]::ProcessPath) {
+    if ($PowerShell.Contains("'")) { throw "systemd refuses a unit whose executable has an apostrophe in its path ($PowerShell). Install PowerShell elsewhere, then repeat. Nothing was changed." }
     $path = @(@(Get-ToolDirectory terraform) + @(Get-ToolDirectory podman) + @(Get-ToolDirectory setpriv) + '/usr/local/bin', '/usr/bin', '/bin' | Select-Object -Unique) -join ':'
     $command = @($PowerShell, '-NoProfile', '-NonInteractive', '-File', (Join-Path $scriptsDir 'demo-autostart.ps1'), 'run', '-Instance', $Instance | ForEach-Object { "`"$(ConvertTo-UnitText $_)`"" }) -join ' '
     @"

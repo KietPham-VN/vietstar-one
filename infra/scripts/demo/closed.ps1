@@ -2,7 +2,8 @@
 # restore, postgres-upgrade and postgres-rollback stop it while they change the data, and leave it stopped when they
 # fail or are cut off. The operation lock ends with its process, so without the record a later start, the one after a
 # reboot above all, would serve half-changed data. Dot-sourced by demo.ps1 and demo-autostart.ps1; reads $Instance and
-# $privateDir.
+# $privateDir;
+# what only demo.ps1 calls uses its engine functions and $prefix.
 #
 # It is written before the first stop (changed: false), again before the first change to the data (changed: true), and
 # removed when the operation succeeded or the previous service runs again on data that was proven or never changed.
@@ -45,8 +46,9 @@ function Get-ClosedReason($Closed) {
 function Get-ClosedRecovery($Closed) {
     $start = "task demo:start -- -Instance $Instance"
     if (-not $Closed.changed) { return "$start starts it again." }
-    $repair = if ($Closed.action -in 'postgres-upgrade', 'postgres-rollback') { "task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade" }
-    else { "task demo:restore -- -Instance $Instance -Path `"$($Closed['backup'] ?? '<backup>')`" -ConfirmRestore" }
+    $restore = "task demo:restore -- -Instance $Instance -Path `"$($Closed['backup'] ?? '<backup>')`" -ConfirmRestore"
+    $repair = if ($Closed.action -notin 'postgres-upgrade', 'postgres-rollback') { $restore }
+    else { "task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade$(if ($Closed['backup']) { "; if that fails too, $restore" })" }
     "$start (it starts PostgreSQL and Garage only), then $repair"
 }
 
@@ -67,13 +69,33 @@ function Show-ClosedState {
     if ($closed) { Write-Warning "Closed: $(Get-ClosedReason $closed) Next: $(Get-ClosedRecovery $closed)" }
 }
 
+# Starts the services that use the data again on data that did not change; the record goes once they are healthy.
+function Open-Application($Containers) {
+    foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $Containers[$service] | Out-Null }
+    Wait-Healthy @($Containers.Values) 300
+    Clear-ClosedState
+}
+
+# A change of PostgreSQL's version that is cut off between removing the old container and creating the new one
+# leaves none. The apply of the rollback creates it; a restore needs it.
+function Test-PostgresGone { (Get-ContainerState "$prefix-postgres") -ceq 'absent' }
+$postgresGone = "PostgreSQL has no container ($prefix-postgres): a change of its version was cut off, or it was removed. Its volumes are not touched by that"
+function Assert-PostgresContainer {
+    if (-not (Test-PostgresGone)) { return }
+    $closed = Get-ClosedState
+    $next = if ($closed -and $closed.changed -and $closed.action -in 'postgres-upgrade', 'postgres-rollback') { "task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade creates it." }
+    else { 'See vietstar-docs:demo-runbook#closed-on-purpose, "when a container is gone".' }
+    throw "$postgresGone. Nothing was changed. Next: $next"
+}
+
 # demo:start and demo:restart. With half-changed data only what a repair needs is started, and the action fails.
 function Start-Instance {
     $closed = Get-ClosedState
     if (-not $closed -or -not $closed.changed) { Invoke-Start; Clear-ClosedState; return }
-    $containers = Get-InstanceContainers @(Get-ApplicationServices)
+    $gone = Test-PostgresGone
+    $containers = Get-InstanceContainers (@(Get-ApplicationServices) + @(if ($gone) { 'postgres' }))
     foreach ($name in $containers.Values) { Invoke-Docker start $name | Out-Null }
-    $data = 'PostgreSQL and Garage run'
-    try { Wait-Healthy @($containers.Values); Initialize-Garage (Get-State) $containers.garage } catch { $data = "PostgreSQL and Garage were started, but are not ready ($_)" }
+    $data = if ($gone) { "$postgresGone. Garage runs" } else { 'PostgreSQL and Garage run' }
+    try { Wait-Healthy @($containers.Values); Initialize-Garage (Get-State) $containers.garage } catch { $data = "$(if ($gone) { "$postgresGone. Garage was" } else { 'PostgreSQL and Garage were' }) started, but not everything is ready ($_)" }
     throw "$data; the rest was not started: $(Get-ClosedReason $closed) Next: $(Get-ClosedRecovery $closed)"
 }

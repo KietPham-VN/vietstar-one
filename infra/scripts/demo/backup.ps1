@@ -45,6 +45,7 @@ function New-InstanceBackup([string] $Label) {
     $directory = Join-Path $base "$stamp-$Label"
     if (Test-Path -LiteralPath $directory) { throw "$directory exists." }
     New-PrivateDirectory $directory -AllowExisting
+    $script:backupDirectory = $directory
     $timer = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "Backing up $prefix to $directory ..."
 
@@ -84,6 +85,11 @@ function New-InstanceBackup([string] $Label) {
     $bytes = (Get-ChildItem -LiteralPath $directory -File | Measure-Object Length -Sum).Sum
     Write-Host "Backup: $(@($dumps.Values) -join ' and ') (migration $migrations), $($after.Count) objects, $(Format-Size $bytes), in $(Format-Duration $timer.Elapsed)."
 
+    Protect-BackupDirectory $directory
+}
+
+# Seals a directory of this run with age when a recipient exists; returns where its content is now.
+function Protect-BackupDirectory([string] $Directory) {
     if (Test-Path -LiteralPath (Get-RecipientsFile)) {
         & "$scriptsDir/backup-crypt.ps1" seal -Path $directory | Out-Host
         $sealed = "$directory.tar.age"
@@ -252,6 +258,7 @@ function Invoke-Restore {
     Assert-Initialized
     $source = Resolve-UserPath $Path
     $state = Get-State
+    Assert-PostgresContainer
     $containers = Get-InstanceContainers
     $image = (Get-Settings).images.backend
     $work = New-RestoreWork
@@ -268,21 +275,14 @@ function Invoke-Restore {
         Write-Host "Staging $source in disposable resources ..."
         Test-BackupStaged $directory $manifest $work $image
 
-        $preRestore = Invoke-Backup -Label 'pre-restore'
-        Write-Host "Verifying the pre-restore backup $preRestore ..."
-        $preWork = New-RestoreWork
-        try {
-            $preDirectory = Open-Backup $preRestore $preWork
-            $preManifest = Assert-BackupFiles $preDirectory
-            $null = New-Item -ItemType Directory -Force -Path $preWork
-            Test-BackupStaged $preDirectory $preManifest $preWork $null
-        } finally { if (Test-Path -LiteralPath $preWork) { Remove-Item -LiteralPath $preWork -Recurse -Force } }
+        $preRestore = New-PreRestoreBackup $earlier
 
         $postgres = $containers.postgres
         Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
         $withKeycloak = $manifest.files.Contains('keycloak.dump')
         if ($withKeycloak) { Invoke-Docker cp (Join-Path $directory 'keycloak.dump') "${postgres}:/tmp/vietstar-keycloak.dump" 2>$null | Out-Null }
-        $before = @{ database = Get-DatabaseFingerprint $state $postgres; objects = Get-InstanceInventory $state $containers.pod }
+        # What Restore-PreviousService proves the data against; half-changed data is not opened again, and may not be readable.
+        if (-not $earlier -or -not $earlier.changed) { $before = @{ database = Get-DatabaseFingerprint $state $postgres; objects = Get-InstanceInventory $state $containers.pod } }
         Set-ClosedState 'restore' @{ backup = $preRestore }
         $phase = 'stopped'
         foreach ($service in @(Get-ApplicationServices)) { Invoke-Docker stop $containers[$service] | Out-Null }
@@ -347,23 +347,50 @@ Restore failed after the database was replaced ($phase). The application stays s
     }
 }
 
+# The backup to return to: one taken and verified now. Without one nothing is replaced, except data that is recorded
+# as half changed when the backup of the last whole data is still there. Such data may not be readable any more (a
+# restore cut off while it wrote the objects), and refusing would leave no way to repair it.
+function New-PreRestoreBackup($Earlier) {
+    $script:backupDirectory, $taken = $null, $null
+    try {
+        $taken = Invoke-Backup -Label 'pre-restore'
+        Write-Host "Verifying the pre-restore backup $taken ..."
+        $work = New-RestoreWork
+        try {
+            $directory = Open-Backup $taken $work
+            $manifest = Assert-BackupFiles $directory
+            $null = New-Item -ItemType Directory -Force -Path $work
+            Test-BackupStaged $directory $manifest $work $null
+        } finally { if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force } }
+        $taken
+    } catch {
+        $failure = $_
+        if (-not $Earlier -or -not $Earlier.changed -or -not $Earlier['backup']) { throw }
+        $whole = $Earlier['backup']
+        if (-not (Test-Path -LiteralPath $whole)) { throw "The half-changed data could not be backed up ($failure), and the backup of the last whole data is not at $whole. Nothing was changed. Put it back there, then repeat." }
+        $kept = if ($taken) { "$taken, which did not pass its verification" }
+        elseif ($backupDirectory -and @(Get-ChildItem -LiteralPath $backupDirectory -File -ErrorAction Ignore).Count) {
+            try { $place = Protect-BackupDirectory $backupDirectory } catch { $place = "$backupDirectory (not sealed: $_)" }
+            "what was read before that, in $place; it is not a complete backup, and demo:restore does not take it"
+        } else { 'nothing' }
+        Write-Warning "The half-changed data could not be backed up ($failure). The restore goes on and replaces it. Not saved: every object and database that is not in the part kept. Kept: $kept. The last whole data is in $whole."
+        $whole
+    }
+}
+
 # After a failure before the database was replaced: restart the previous
 # service only when its database and objects are proven unchanged, and not on
 # data that an operation before this one ($Earlier) had left half changed.
 function Restore-PreviousService($State, $Containers, $Before, [string] $PreRestore, $Earlier) {
+    if ($Earlier -and $Earlier.changed) {
+        Write-PrivateJson $closedFile $Earlier
+        Write-Warning "Restore failed before the database was replaced. The application stays stopped, as it was before: $(Get-ClosedReason $Earlier) Recover: $(Get-ClosedRecovery $Earlier)"
+        return
+    }
     try {
         $database = Get-DatabaseFingerprint $State $Containers.postgres
         $objects = Get-InstanceInventory $State $Containers.pod
         if ($database -cne $Before.database -or ($objects -join "`n") -cne ($Before.objects -join "`n")) { throw 'the data changed' }
-        if ($Earlier -and $Earlier.changed) {
-            Write-PrivateJson $closedFile $Earlier
-            Write-Warning "Restore failed before the database was replaced. The data is what it was: $(Get-ClosedReason $Earlier) The application stays stopped. Recover: $(Get-ClosedRecovery $Earlier)"
-            return
-        }
-        foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $Containers[$service] | Out-Null }
-        Wait-Healthy @($Containers.Values) 300
-        Clear-ClosedState
-        Write-Warning "Restore failed before the database was replaced. The data was verified unchanged and the previous service restarted."
     } catch {
         Set-ClosedState 'restore' @{ backup = $PreRestore } -Changed
         Write-Warning @"
@@ -371,5 +398,13 @@ Restore failed and the previous data could not be verified unchanged ($($_.Excep
   Pre-restore backup (verified): $PreRestore
   Recover:  $(Get-ClosedRecovery (Get-ClosedState))
 "@
+        return
     }
+    # Proven: from here on a start is enough, also when a service is slow now.
+    Clear-ClosedState
+    Set-ClosedState 'restore' @{ backup = $PreRestore }
+    try {
+        Open-Application $Containers
+        Write-Warning "Restore failed before the database was replaced. The data was verified unchanged and the previous service restarted."
+    } catch { Write-Warning "Restore failed before the database was replaced. The data was verified unchanged, but the previous service did not become ready ($_). Next: $(Get-ClosedRecovery (Get-ClosedState))" }
 }

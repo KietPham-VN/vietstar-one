@@ -117,6 +117,7 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
             }
             if ($bad -cne '/a ') { Assert-Fails { Get-AutostartUnit "$bad/pwsh" } '*cannot hold the path*' }
         }
+        Assert-Fails { Get-AutostartUnit "/it's/pwsh" } '*executable has an apostrophe*Nothing was changed*'
         Assert-Equal (Get-Tree) ''
     }
 

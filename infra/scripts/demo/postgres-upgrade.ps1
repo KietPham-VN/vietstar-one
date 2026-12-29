@@ -103,9 +103,7 @@ function Invoke-PostgresUpgrade {
         $failure = $_
         if ($phase -eq 'stopped') {
             try {
-                foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
-                Wait-Healthy @($containers.Values) 300
-                Clear-ClosedState
+                Open-Application $containers
                 Write-Warning 'The upgrade stopped before PostgreSQL changed; the application was started again.'
             } catch { Write-Warning "The upgrade stopped before PostgreSQL changed, and the application did not start again ($_). Next: $(Get-ClosedRecovery (Get-ClosedState))" }
         } elseif ($phase -ne 'checking' -and $phase -ne 'done') {
@@ -136,14 +134,17 @@ function Invoke-PostgresRollback {
         throw "Returning to $previous restarts the application on the data from before the upgrade; changes made since stay on the new volume only. Repeat with -ConfirmUpgrade."
     }
     $state = Get-State
-    $containers = Get-InstanceContainers
+    # Without PostgreSQL's: a change of its version that was cut off can have left none, and the apply below creates it.
+    $containers = Get-InstanceContainers 'postgres'
     $image = (Get-Settings).images.backend
-    $facts = @{ postgres_from = $previous; postgres_to = $upgrade['postgres_to'] }
+    # The backup is the upgrade's: the way back when this cluster does not come up either.
+    $facts = @{ backup = $upgrade['backup']; postgres_from = $previous; postgres_to = $upgrade['postgres_to'] }
     Set-ClosedState 'postgres-rollback' $facts
     foreach ($service in @(Get-ApplicationServices)) { & $containerExecutable @dockerArgs stop $containers[$service] 2>$null | Out-Null }
     Set-ClosedState 'postgres-rollback' $facts -Changed
     Set-PostgresImageSetting $previous
     Switch-PostgresImage
+    $containers = Get-InstanceContainers
     Wait-Healthy @($containers.postgres)
     if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the previous database; the application stays stopped." }
     foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }

@@ -20,6 +20,7 @@ $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $demoScript = Join-Path $PSScriptRoot '../demo.ps1'
 $helperImage, $helperArgs, $dockerArgs, $containerExecutable = 'cluster-image:18', @(), @(), 'Invoke-Docker'
 $ConfirmRestore, $ConfirmUpgrade, $Path = $true, $true, ''
+$recipients, $env:VIETSTAR_BACKUP_RECIPIENTS = $env:VIETSTAR_BACKUP_RECIPIENTS, (Join-Path $scratch 'no-recipients')
 foreach ($part in 'closed', 'backup', 'postgres-upgrade') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
 . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Write-PrivateJson' }, $true).Extent.Text))
@@ -27,6 +28,7 @@ $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $nu
 $dataServices = 'pod', 'postgres', 'garage'
 $applicationServices = 'caddy', 'keycloak', 'server', 'worker', 'web'
 $secret = 'synthetic-password-0123456789'
+$backupB = Join-Path $scratch 'backups/B'
 
 # --- The stand-in instance ------------------------------------------------------------
 
@@ -37,13 +39,16 @@ function Reset-World([int] $Major = 18) {
     $settings = @{ images = @{ backend = 'backend:a' } }
     if ($Major -ne 18) { $settings.postgres_image = "cluster-image:$Major" }
     [IO.File]::WriteAllText($settingsFile, ($settings | ConvertTo-Json))
-    $script:world = @{ major = $Major; clusters = @{ $Major = 'A' }; keycloak = 'A'; objects = 'A'; running = [Collections.Generic.HashSet[string]]::new([string[]] ($dataServices + $applicationServices)) }
-    $script:backups = @{ '/backups/B' = @{ database = 'B'; keycloak = 'B'; objects = 'B' } }
+    $script:world = @{ major = $Major; clusters = @{ $Major = 'A' }; keycloak = 'A'; objects = 'A'; gone = $false; running = [Collections.Generic.HashSet[string]]::new([string[]] ($dataServices + $applicationServices)) }
+    Remove-Item -LiteralPath (Join-Path $scratch 'backups') -Recurse -Force -ErrorAction Ignore
+    $script:backups = @{}
+    New-StandInBackup $backupB @{ database = 'B'; keycloak = 'B'; objects = 'B' }
     $script:history = @()
     $script:steps = [Collections.Generic.List[string]]::new()
     $script:failAt, $script:failAfter, $script:copied = 0, $false, $null
 }
 # One backup's data throughout, on the PostgreSQL version that the settings name.
+function New-StandInBackup([string] $File, $Data) { $null = New-Item -ItemType File -Path $File -Force; $script:backups[$File] = $Data }
 function Test-Whole { $world.major -eq (Get-PostgresMajor ((Get-Settings)['postgres_image'] ?? $helperImage)) -and $world.clusters[$world.major] -ceq $world.keycloak -and $world.keycloak -ceq $world.objects }
 function Test-Open { -not @($applicationServices | Where-Object { -not $world.running.Contains($_) }).Count }
 
@@ -71,7 +76,12 @@ function Invoke-Docker {
     if ($call -match '^start (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Add($name) }; return }
     if ($call -match '^cp (\S+)/(database|keycloak)\.dump ') { $script:copied = $backups[$Matches[1]]; return }
     if ($call -match '^cp (\S+)/garage-(meta|data)\.tar ') { $script:copied = $backups[$Matches[1]]; return }
-    if ($call -like 'start --attach *') { Step $call { $world.objects = $script:copied.objects }; return }
+    # The loader empties the volumes, then unpacks the metadata, then the blocks. A cut leaves no objects, metadata
+    # that Garage does not start on, or objects that are listed and cannot be read.
+    if ($call -like 'start --attach *') {
+        foreach ($state in 'empty', 'broken', 'partial', $script:copied.objects) { Step "load $state" { $world.objects = $state } }
+        return
+    }
     if ($call -notmatch '^(create|rm|exec) ') { throw "unexpected engine call: $call" }
 }
 function Invoke-Pg($State, [string] $Container, [string[]] $Arguments, [string] $Database = 'app') {
@@ -80,13 +90,18 @@ function Invoke-Pg($State, [string] $Container, [string[]] $Arguments, [string] 
     Step "pg_restore $Database" { if ($Database -eq 'keycloak') { $world.keycloak = $script:copied.keycloak } else { $world.clusters[$world.major] = $script:copied.database } }
 }
 function Get-DatabaseFingerprint { Assert-Running 'postgres'; Step 'fingerprint'; $world.clusters[$world.major] }
-function Get-InstanceInventory { Assert-Running 'pod', 'garage'; Step 'inventory'; , @("object of $($world.objects)") }
+function Get-InstanceInventory { Assert-Running 'pod', 'garage'; if ($world.objects -in 'broken', 'partial') { throw 'Could not list the Garage bucket' }; Step 'inventory'; , @("object of $($world.objects)") }
 function Get-ObjectLines($Manifest) { , @("object of $($Manifest.data.objects)") }
 function Invoke-Backup([string] $Label) {
     Assert-Running $dataServices
     Step "backup $Label"
-    $name = "/backups/$Label-$($backups.Count)"
-    $backups[$name] = @{ database = $world.clusters[$world.major]; keycloak = $world.keycloak; objects = $world.objects }
+    # The dumps come first: they are what a backup leaves that cannot read the objects.
+    $name = Join-Path $scratch "backups/$Label-$($backups.Count)"
+    $script:backupDirectory = "$name.partial"
+    $null = New-Item -ItemType File -Path (Join-Path $backupDirectory 'database.dump') -Force
+    $null = Get-InstanceInventory
+    Remove-Item -LiteralPath $backupDirectory -Recurse
+    New-StandInBackup $name @{ database = $world.clusters[$world.major]; keycloak = $world.keycloak; objects = $world.objects }
     $name
 }
 function Open-Backup([string] $Source) { if (-not $backups[$Source]) { throw "$Source is not a DEMO backup." }; $Source }
@@ -97,13 +112,14 @@ function Resolve-ContainerImage([string] $Reference) { $Reference }
 function Assert-Initialized { if (-not (Test-Path -LiteralPath $settingsFile)) { throw 'not initialized' } }
 function Get-Settings { Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable }
 function Get-State { @{ credentials = @{ value = @{ postgres_password = $secret } } } }
-function Get-InstanceContainers([string[]] $Without) { $all = [ordered] @{}; foreach ($name in 'pod', 'caddy', 'postgres', 'garage', 'keycloak', 'server', 'worker', 'web' | Where-Object { $_ -cnotin $Without }) { $all[$name] = $name }; $all }
+function Get-ContainerState([string] $Name) { if ($Name -ceq "$prefix-postgres" -and $world.gone) { 'absent' } else { 'running' } }
+function Get-InstanceContainers([string[]] $Without) { if ($world.gone -and 'postgres' -cnotin $Without) { throw 'podman container inspect failed (exit 125)' }; $all = [ordered] @{}; foreach ($name in 'pod', 'caddy', 'postgres', 'garage', 'keycloak', 'server', 'worker', 'web' | Where-Object { $_ -cnotin $Without }) { $all[$name] = $name }; $all }
 function Get-ApplicationServices([switch] $Reverse) { if ($Reverse) { $applicationServices } else { $applicationServices[0, 4, 3, 2, 1] } }
-function Wait-Healthy([string[]] $Names) { Step 'healthy' { Assert-Running $Names } }
+function Wait-Healthy([string[]] $Names) { Step 'healthy' { Assert-Running $Names; if ('garage' -cin $Names -and $world.objects -ceq 'broken') { throw 'garage did not become ready' } } }
 function Initialize-Garage { Step 'garage' { Assert-Running 'garage' } }
 function Test-Admin { Assert-Running 'postgres'; Step 'admin'; $true }
 function Invoke-Smoke { Step 'smoke' { if (-not (Test-Open)) { throw 'smoke failed' } } }
-function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra) { Step 'history' { $script:history += , (@{ action = $Kind } + $Extra) } }
+function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra) { Step 'history' { $script:history += , (@{ action = $Kind; backup = $Backup } + $Extra) } }
 function Get-DemoHistory { $history }
 function Get-PostgresMajor([string] $Reference) { [int] ($Reference -split ':')[1] }
 function Get-ContainerPostgres { [pscustomobject] @{ Image = "cluster-image:$($world.major)"; Major = $world.major } }
@@ -111,7 +127,10 @@ function Assert-OnlyApplicationDatabase { Assert-Running 'postgres' }
 function Assert-EmptyVolume { if ($world.clusters.ContainsKey(18)) { throw 'already holds a cluster' } }
 # Another major version runs on its own cluster, an empty one the first time.
 function Switch-PostgresImage {
-    Step 'switch' {
+    # Terraform removes the container and creates the other one: a cut between leaves none.
+    Step 'remove postgres' { $world.gone = $true; $null = $world.running.Remove('postgres') }
+    Step 'create postgres' {
+        $world.gone = $false
         $world.major = Get-PostgresMajor ((Get-Settings)['postgres_image'] ?? $helperImage)
         if (-not $world.clusters.ContainsKey($world.major)) { $world.clusters[$world.major] = 'empty' }
         $null = $world.running.Add('postgres')
@@ -134,7 +153,7 @@ function Invoke-NamedRecovery {
     if (-not $closed.changed) { if ($said) { throw "demo:start failed: $said" }; return }
     if ($said -notlike "*$named*") { throw "demo:start does not name the recovery: $said" }
     if (@($applicationServices | Where-Object { $world.running.Contains($_) }).Count) { throw 'demo:start opened the application.' }
-    $said = if ($named -match 'demo:postgres-rollback') { Assert-ClosedAllows 'postgres-rollback'; Get-Outcome { Invoke-PostgresRollback } }
+    $said = if ($named -match 'then task demo:postgres-rollback') { Assert-ClosedAllows 'postgres-rollback'; Get-Outcome { Invoke-PostgresRollback } }
     elseif ($named -match 'demo:restore .*-Path "([^"]+)"') { $from = $Matches[1]; Assert-ClosedAllows 'restore'; Get-Outcome { Restore $from } }
     else { throw "No recovery command in: $named" }
     if ($said) { throw "$named failed: $said" }
@@ -169,7 +188,7 @@ function Test-EveryFailure([int] $Major, [scriptblock] $Action, [scriptblock] $B
 
 try {
     Test-Case 'a restore that fails or is cut off at any step stays closed until its named recovery opens it' {
-        $open, $unchanged, $changed = (Test-EveryFailure 18 { Restore '/backups/B' }) -split ' '
+        $open, $unchanged, $changed = (Test-EveryFailure 18 { Restore $backupB }) -split ' '
         if (-not [int] $open -or -not [int] $changed) { throw "The steps do not reach both ends: $open $unchanged $changed" }
     }
 
@@ -185,33 +204,105 @@ try {
     Test-Case 'data that a failed restore was proven to leave unchanged, or a failed upgrade had not reached, opens again, and the record goes' {
         foreach ($name in 'stop worker', 'pg_restore app') {
             Reset-World
-            $null = Get-Outcome { Restore '/backups/B' }
+            $null = Get-Outcome { Restore $backupB }
             $number = $steps.IndexOf($name) + 1
             Reset-World
             $script:failAt = $number
-            if ((Get-Outcome { Restore '/backups/B' }) -cne "injected before $name") { throw "The fault did not hit '$name'." }
+            if ((Get-Outcome { Restore $backupB }) -cne "injected before $name") { throw "The fault did not hit '$name'." }
             Assert-Equal "$(Test-Open) $(Test-Whole) $($world.objects) $([bool] (Get-ClosedState))" 'True True A False'
         }
         Reset-World 17
         $script:failAt, $script:failAfter = 6, $true
-        Assert-Equal (Get-Outcome { Invoke-PostgresUpgrade }) 'injected after stop worker'
+        Assert-Equal (Get-Outcome { Invoke-PostgresUpgrade }) 'injected after stop web'
         Assert-Equal "$(Test-Open) $($world.major) $([bool] (Get-ClosedState))" 'True 17 False'
     }
 
     Test-Case 'a second restore neither opens half-changed data it left unchanged nor loses the backup of the whole data' {
         # Fails the first restore behind the database, then the second one at every step of its own.
-        $script:first = { $null = Get-Outcome { Restore '/backups/B' }; $number = $steps.IndexOf('stop garage') + 1; Reset-World; $script:failAt = $number; $null = Get-Outcome { Restore '/backups/B' }; $script:failAt = 0; $script:good = (Get-ClosedState).backup; $null = Get-Outcome { Start-Instance } }
+        $script:first = { $null = Get-Outcome { Restore $backupB }; $number = $steps.IndexOf('load partial') + 1; Reset-World; $script:failAt = $number; $null = Get-Outcome { Restore $backupB }; $script:failAt = 0; $script:good = (Get-ClosedState).backup; $null = Get-Outcome { Start-Instance } }
         Reset-World; & $first; $skip = $steps.Count
-        Assert-Equal "$(Get-Outcome { Restore '/backups/B' })$(Get-ClosedState)$($world.objects)" 'B'
+        Assert-Equal "$(Get-Outcome { Restore $backupB })$(Get-ClosedState)$($world.objects)" 'B'
         $total = $steps.Count
+        $script:swallowed = 0
         foreach ($number in ($skip + 1)..($total - 1)) {
             Reset-World; & $first
             $script:failAt = $number
-            $null = Get-Outcome { Restore '/backups/B' }
+            # A fault in the backup of half-changed data does not stop this one.
+            if (-not (Get-Outcome { Restore $backupB })) { Assert-Equal "$number $(Test-Open) $(Test-Whole) $([bool] (Get-ClosedState))" "$number True True False"; $script:swallowed++; continue }
             $closed = Get-ClosedState
             Assert-Equal "$($closed.changed) $($closed.backup) $($backups[$closed.backup].objects)$($backups[$closed.backup].database)" "True $good AA"
             if (-not (Test-Whole) -and (Test-Open)) { throw "Step $number opened half-changed data." }
         }
+        if (-not $swallowed) { throw 'No fault reached the backup.' }
+    }
+
+    Test-Case 'whole data is never replaced without a backup: a failed one stops a restore unless the record names the last whole data' {
+        # Half-changed objects, and every state of the record that does not vouch for a backup.
+        foreach ($record in $null, @{ changed = $false; backup = $backupB }, @{ changed = $true }, @{ changed = $true; backup = "$backupB.moved" }) {
+            Reset-World
+            if ($record) { $facts = @{}; if ($record['backup']) { $facts.backup = $record.backup }; Set-ClosedState 'restore' $facts -Changed:$record.changed }
+            else { $world.objects = 'A' }
+            $kept = Get-ClosedState | ConvertTo-Json
+            function Invoke-Backup { throw 'the backup failed' }
+            $said = Get-Outcome { Restore $backupB }
+            if ($said -notlike '*the backup failed*' -or $steps -clike 'stop *' -or $steps -clike 'pg_restore*') { throw "Went on: $said; $steps" }
+            if ($record -and $record['backup'] -like '*.moved' -and $said -notlike "*is not at $backupB.moved*Nothing was changed*") { throw $said }
+            Assert-Equal (Get-ClosedState | ConvertTo-Json) $kept
+        }
+    }
+
+    Test-Case 'a restore over objects that cannot be read says what is not saved, keeps the dumps and ends on whole data' {
+        Reset-World
+        $null = Get-Outcome { Restore $backupB }
+        $number = $steps.IndexOf('load partial') + 1
+        foreach ($after in $false, $true) {
+            Reset-World
+            $script:failAt, $script:failAfter = $number, $after
+            $null = Get-Outcome { Restore $backupB }
+            $script:failAt = 0
+            $whole = (Get-ClosedState).backup
+            $world.running.Clear()
+            $started = Get-Outcome { Start-Instance }
+            if (-not $after -and $started -notlike '*not everything is ready (garage did not become ready)*') { throw $started }
+            $script:Path = $whole
+            $warned = "$(Invoke-Restore 3>&1 6>&1)"
+            foreach ($part in 'could not be backed up (Could not list the Garage bucket)', 'Not saved: every object', 'demo:restore does not take it', "The last whole data is in $whole") { if (-not $warned.Contains($part)) { throw "'$part' is not in: $warned" } }
+            Assert-Equal "$(Test-Open) $(Test-Whole) $($world.objects) $([bool] (Get-ClosedState))" 'True True A False'
+            Assert-Equal @(Get-ChildItem -LiteralPath (Join-Path $scratch 'backups') -Recurse -Filter 'database.dump').Count 1
+        }
+    }
+
+    Test-Case 'without a PostgreSQL container the start and the restore name it and the rollback, which creates it' {
+        Reset-World 17
+        $null = Get-Outcome { Invoke-PostgresUpgrade }
+        $number = $steps.IndexOf('create postgres') + 1
+        Reset-World 17
+        $script:failAt = $number
+        $null = Get-Outcome { Invoke-PostgresUpgrade }
+        $script:failAt = 0
+        Assert-Fails { Start-Instance } "PostgreSQL has no container ($prefix-postgres)*Garage runs; the rest was not started*then task demo:postgres-rollback*"
+        Assert-Fails { Restore $backupB } "PostgreSQL has no container ($prefix-postgres)*Nothing was changed*task demo:postgres-rollback -- -Instance verify -ConfirmUpgrade creates it*"
+        Assert-Equal "$(Get-Outcome { Invoke-PostgresRollback })$(Test-Open) $(Test-Whole) $($world.major)" 'True True 17'
+        $world.gone = $true
+        Set-ClosedState 'restore' @{ backup = $backupB } -Changed
+        Assert-Fails { Restore $backupB } '*has no container*closed-on-purpose*'
+    }
+
+    Test-Case 'data proven unchanged needs a start only, also when a service is slow, and a failed rollback names the backup too' {
+        Reset-World
+        $script:failAt = 7
+        $healthy = ${function:Wait-Healthy}
+        function Wait-Healthy { throw 'web did not become ready' }
+        $said = Get-Outcome { Restore $backupB }
+        Assert-Equal "$said $((Get-ClosedState).changed)" 'injected before stop caddy False'
+        if ((Get-ClosedRecovery (Get-ClosedState)) -notlike '*demo:start*starts it again*') { throw 'The recovery is more than a start.' }
+        ${function:Wait-Healthy} = $healthy
+        Assert-Equal "$(Get-Outcome { Start-Instance })$(Test-Open) $([bool] (Get-ClosedState))" 'True False'
+        Reset-World 17
+        $null = Get-Outcome { Invoke-PostgresUpgrade }
+        $script:failAt = $steps.Count + 6
+        $null = Get-Outcome { Invoke-PostgresRollback }
+        if ((Get-ClosedRecovery (Get-ClosedState)) -notlike "*then task demo:postgres-rollback *; if that fails too, task demo:restore -- -Instance verify -Path `"$scratch*pre-postgres-upgrade*`" -ConfirmRestore") { throw (Get-ClosedRecovery (Get-ClosedState)) }
     }
 
     Test-Case 'what would run a release on closed data, or repair it the wrong way, is refused with the recovery' {
@@ -263,6 +354,7 @@ try {
         if ($text.IndexOf('Assert-ClosedAllows $Action') -gt $text.IndexOf("'init' { Invoke-Init }")) { throw 'The check comes after the dispatch.' }
     }
 } finally {
+    $env:VIETSTAR_BACKUP_RECIPIENTS = $recipients
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }
 Complete-TestRun
