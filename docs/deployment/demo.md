@@ -280,7 +280,10 @@ Revoke the token on GitHub when it is no longer needed.
 ### Retrying an interrupted first deployment
 
 Every step can be run again; none needs an edit in the state directory, and none removes a volume or replaces a
-credential.
+credential. One state is not covered: when the first deployment stopped after Caddy was created and Caddy has
+since run and exited (a host restart, for example) while a slot's containers do not exist yet, the repeated
+deploy asks for `task demo:start` and `demo:start` stops at the missing containers. No task gets past it;
+it is recorded for the deployment-state follow-up.
 
 | Stopped | What is there | Next |
 |---|---|---|

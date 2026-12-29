@@ -190,7 +190,8 @@ may believe `X-Forwarded-For` from that peer alone.
 | --- | --- | --- |
 | Rootless Podman, bridge network (`rootlessport`) | The container's own address on the network | Measured on Podman 6.2.1 (`task test:proxy:client-ip`); Podman documents that loopback and same-host connections see a rewritten source |
 | Docker Desktop, Docker Engine | The network's gateway | Measured on Docker Desktop for the DEMO (ADR 0006); `task test:proxy:client-ip` checks it on the Docker Engine of CI |
-| Rootless Podman with `rootless_port_forwarder="pasta"`, rootful Podman, rootless Docker | Not measured | Run the test before relying on either rule |
+| Rootless Podman with `rootless_port_forwarder="pasta"`, rootless Docker | Not measured | Run the test before relying on either rule |
+| Rootful Podman | Not measured | The tasks refuse a rootful Podman, so the test does not run there |
 
 A container on the network cannot reach the loopback port through the gateway or `host.containers.internal`
 (connection refused on Podman). The DEMO edge is the one proxy that depends on this; its trust rule, the argument
