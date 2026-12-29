@@ -36,6 +36,8 @@ describe('the POS bar', () => {
     })
     const identity = app.root.querySelector('[data-testid="pos-identity"]')
     expect(hasText(identity ?? app.root, 'Quận 1 (Q1)Nhân viên: Admin')).toBe(true)
+    // Nothing is cut: a counter has no way to rest a pointer on it, and a keyboard does not stop at plain text.
+    expect(identity?.querySelector('.truncate')).toBeNull()
   })
 
   it('says when the branch has no open shift', async () => {
