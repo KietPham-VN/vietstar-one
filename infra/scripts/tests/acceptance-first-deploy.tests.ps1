@@ -122,7 +122,7 @@ try {
                 Assert-Done $run "start $turn after $after changes"
                 Assert-Equal ($fx.effects -join ',') (@($created[$after][0] -split ' ' | ForEach-Object { "start $prefix-$_" }) -join ',')
                 Assert-Equal "$(Get-Objects) $(Get-FileSnapshot) $(Get-RoutingFiles)" "$objects $files $routing"
-                if (-not $run.Said.Contains("Not created yet: $prefix-$($created[$after][1] -f $prefix). ") -or -not $run.Said.EndsWith("task demo:deploy -- -Image $releaseA") -or $run.Said -match 'is running') { throw "The start does not say what is missing and what to run next: $($run.Said)" }
+                if (-not $run.Said.Contains("Without a container: $prefix-$($created[$after][1] -f $prefix). ") -or -not $run.Said.EndsWith("task demo:deploy -- -Image $releaseA") -or $run.Said -match 'is running') { throw "The start does not say what is missing and what to run next: $($run.Said)" }
             }
             $fx.effects.Clear()
             Assert-Done (Invoke-DemoAction 'deploy' $releaseA) "the deploy after the start, $after"
@@ -155,6 +155,7 @@ try {
             'recorded images' = { $settings = Get-Settings; $settings['images'] = Get-ImageTags $releaseB; Write-PrivateJson $settingsFile $settings }
             'a history entry' = { Add-DemoHistory (Get-ImageTags $releaseB).backend 'deploy' $null @{ release = $releaseB; slot = 'blue'; status = 'succeeded' } }
             'a second slot' = { Add-Slot 'green' $releaseB }
+            'a history that holds only a line that was cut' = { [IO.File]::WriteAllText($historyFile, '{"at":"2026-12-20T00:00:00Z","action":"deploy","release":"release-b","sta') }
         }
         foreach ($sign in $signs.Keys) {
             New-RestingFirstDeployment 3
@@ -164,6 +165,52 @@ try {
             $run = Invoke-DemoAction 'start'
             if ($run.Thrown -notmatch 'container failed' -or $fx.log[-1] -notlike "engine container inspect * $prefix-server-blue") { throw "$($sign): expected the start to fail on the missing container, got: '$($run.Thrown)' $($run.Said)" }
             Assert-Equal "$sign $(Get-Objects) $(Get-FileSnapshot) $(Get-RoutingFiles) [$($fx.effects -join ',')]" "$sign $objects $files $routing []"
+        }
+    }
+
+    Test-Case 'B2 an unfinished first deployment whose renderer has no server is started without waiting for the renderer' {
+        New-RestingFirstDeployment 4
+        # Terraform creates both at once, so either can be the one that is missing.
+        $fx.tfState.Remove('module.backend.docker_container.server["blue"]')
+        $fx.containers.Remove("$prefix-server-blue")
+        Add-FakeContainer "$prefix-web-blue" $images.web 'exited'
+        $fx.tfState['module.web.docker_container.web["blue"]'] = "$prefix-web-blue"
+        $run = Invoke-DemoAction 'start'
+        Assert-Done $run 'start'
+        if (-not $run.Said.Contains("Without a container: $prefix-server-blue. ")) { throw "The start said: $($run.Said)" }
+        Assert-Equal "$($fx.containers["$prefix-web-blue"].Status) $($fx.log -contains 'sleep')" 'running False'
+        Assert-Done (Invoke-DemoAction 'deploy' $releaseA) 'the deploy after the start'
+        Assert-FirstDeployment 'the renderer first'
+    }
+
+    Test-Case 'B2 a history that holds only a line that was cut stops the deploy too: nothing is migrated without a backup' {
+        # Caddy at rest, running, created and never started, and no pod at all.
+        foreach ($edge in 'exited', 'running', 'created', 'gone') {
+            New-RestingFirstDeployment 3
+            [IO.File]::WriteAllText($historyFile, '{"at":"2026-12-20T00:00:00Z","action":"deploy","release":"release-b","sta')
+            if ($edge -eq 'gone') { foreach ($name in 'app', 'caddy') { $fx.containers.Remove("$prefix-$name") } } else { $fx.containers["$prefix-caddy"].Status = $edge }
+            $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+            $fx.log.Clear(); $fx.effects.Clear()
+            $problems = @(Get-ChangeProblems (Invoke-DemoAction 'deploy' $releaseA) $files $engine)
+            if ($problems.Count) { throw "$($edge): $($problems -join ' | ')" }
+        }
+    }
+
+    Test-Case 'B2 an instance applied only with up that lost its settings is not said to run, and is not sent to a deploy without the warning' {
+        foreach ($gone in $false, $true) {
+            Reset-Acceptance
+            Assert-Done (Invoke-DemoAction 'up' $releaseA) 'up'
+            Assert-Equal (Get-HistorySummary) ''
+            $settings = Get-Settings; $settings.Remove('release'); $settings.Remove('images'); Write-PrivateJson $settingsFile $settings
+            foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
+            if ($gone) { $fx.containers.Remove("$prefix-worker") }
+            $objects = Get-Objects
+            $run = Invoke-DemoAction 'start'
+            Assert-Done $run 'start'
+            Assert-Equal (Get-Objects) $objects
+            $at = @('no deployment history and no release in its settings', 'do not deploy, which migrates without a backup', "restore $settingsFile", 'Otherwise repeat the first deployment' | ForEach-Object { $run.Said.IndexOf($_) })
+            if ($at -contains -1 -or (($at | Sort-Object) -join ',') -cne ($at -join ',') -or $run.Said -match 'is running') { throw "The start does not warn of lost settings before it names the deploy: $($run.Said)" }
+            if ($gone -ne $run.Said.Contains("Without a container: $prefix-worker. ")) { throw "The start said: $($run.Said)" }
         }
     }
 

@@ -8,6 +8,7 @@
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar demo switch $([Guid]::NewGuid().ToString('N'))"
 $privateDir = $scratch
+$settingsFile = Join-Path $scratch 'settings.tfvars.json'
 $Instance, $purpose, $prefix, $Image, $Action = 'verify', 'verify', 'vietstar-one-demo-verify', '', 'up'
 $dockerArgs = @()
 $containerExecutable = 'docker'
@@ -95,6 +96,7 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
     $script:history.Add(@{ action = $Kind; release = $Release; images = $Images } + $Extra)
 }
 function Get-DemoHistory { $script:history }
+function Test-HistoryKept { @($script:history).Count -gt 0 }
 function Get-Image([string] $Release) { [ordered] @{ backend = "$Release-backend"; web = "$Release-web"; keycloak = 'kc' } }
 function Get-MigratePlan { @{ compatible = $true; pending = @(); pendingContract = @(); unknown = @() } }
 function Invoke-Backup { $script:calls.Add('backup'); 'backup.tar.age' }

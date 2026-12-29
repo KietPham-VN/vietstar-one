@@ -302,7 +302,7 @@ function Invoke-Deploy {
     # The first deployment, also one that stopped before it recorded its release: up finishes it on what is there.
     $unfinished = (Get-SlotState) -and -not (Get-Settings)['images']
     # Settings without a release beside a second slot or a history are not an unfinished first deployment.
-    if ($unfinished -and (@((Get-SlotState).slots.Keys).Count -ne 1 -or @(Get-DemoHistory).Count)) {
+    if ($unfinished -and (@((Get-SlotState).slots.Keys).Count -ne 1 -or (Test-HistoryKept))) {
         throw "The settings of instance '$Instance' name no release, although it has deployed before (a second slot or a deployment history). Restore its settings file before deploying; nothing was changed."
     }
     if (-not (Test-Provisioned) -or $unfinished) {

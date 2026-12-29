@@ -288,7 +288,7 @@ function New-UpState([string] $Slot, [string] $Release, $Images) {
 function Assert-UpRouting([string] $Release) {
     $state = Get-SlotState
     if (-not $state) { Assert-SlotStateKept; return }
-    if ($Action -ceq 'deploy' -and (@($state.slots.Keys).Count -gt 1 -or @(Get-DemoHistory).Count)) {
+    if ($Action -ceq 'deploy' -and (@($state.slots.Keys).Count -gt 1 -or (Test-HistoryKept))) {
         throw "Instance '$Instance' has deployed before (a second slot or a deployment history), but its pod $prefix-app does not exist. A deploy does not create the stack again: that takes no backup, checks no migration and removes the standby. Nothing was changed. task demo:status shows the instance; task demo:up applies the recorded release in full (owner decision on the real DEMO)."
     }
     $recorded = $state.active
@@ -317,7 +317,7 @@ function Assert-UpRouting([string] $Release) {
     }
     # A first deployment that did not finish (one slot, no history) can leave a Caddy that was created and never
     # started: nothing ever served through it, and the deploy that is repeated finishes the instance.
-    $building = $edge -ceq 'created' -and @($state.slots.Keys).Count -eq 1 -and -not @(Get-DemoHistory).Count
+    $building = $edge -ceq 'created' -and @($state.slots.Keys).Count -eq 1 -and -not (Test-HistoryKept)
     if ($edge -cin 'created', 'exited', 'stopped' -and -not $building) {
         throw "$caddy exists but does not run ($edge), and task demo:up does not start a container that is at rest: it would change the record and then fail to route through Caddy. Nothing was changed. Start the instance first (task demo:start), then repeat; the routing is then read from Caddy, and a saved state that names another slot follows it."
     }
@@ -345,13 +345,18 @@ function Get-GoneStandby {
     }
 }
 
-# A first deployment that did not finish: a slot record with one slot, no history and no release in the settings,
-# which are written only once everything was applied. Nothing was ever deployed there, so a container that does not
-# exist is one that was not created yet; on any other instance it is damage, and stays an error.
+# Whether the instance has a deployment history. Any content counts: a line that a cut write left is no entry
+# (Get-DemoHistory skips it), but it proves that an action was recorded here.
+function Test-HistoryKept { (Test-Path -LiteralPath $historyFile) -and "$(Get-Content -LiteralPath $historyFile -Raw)".Trim().Length -gt 0 }
+
+# What the records of a first deployment that did not finish look like: one slot, no history and no release in the
+# settings, which are written only once everything was applied. A container that does not exist was not created yet
+# there; on any other instance it is damage, and stays an error. An instance that was only ever applied with task
+# demo:up (which writes no history) and then lost its settings looks the same: Complete-Start says so.
 function Test-FirstDeploymentUnfinished {
     $state = Get-SlotState
     $settings = Get-Settings
-    [bool] ($state -and @($state.slots.Keys).Count -eq 1 -and -not $settings['images'] -and -not $settings['release'] -and -not @(Get-DemoHistory).Count)
+    [bool] ($state -and @($state.slots.Keys).Count -eq 1 -and -not $settings['images'] -and -not $settings['release'] -and -not (Test-HistoryKept))
 }
 
 # The services of an unfinished first deployment that have no container yet, by the engine's own answer.
@@ -364,16 +369,20 @@ function Get-UnbuiltServices {
 # The services that start and stop go on without.
 function Get-AbsentServices { @(Get-GoneStandby) + @(Get-UnbuiltServices) }
 
-# The end of task demo:start. What an unfinished first deployment left runs again, Caddy included, which is what the
-# repeated deploy needs (Assert-UpRouting); nothing else was done there, and the instance is not said to run.
+# The end of task demo:start: the containers outside the service order, then the health of all of them. What an
+# unfinished first deployment left runs again, Caddy included, which is what the repeated deploy needs
+# (Assert-UpRouting). Its health is not waited for: a renderer whose server was not created never becomes healthy, and
+# the deploy waits for every container itself. The instance is not said to run.
 function Complete-Start($State, $Containers) {
+    $extra = @(Invoke-ExtraContainers start @($Containers.Values))
     if (Test-FirstDeploymentUnfinished) {
         $names = Get-ContainerNames
         $missing = @(Get-UnbuiltServices | ForEach-Object { $names[$_] })
         $slots = Get-SlotState
-        Write-Warning "The first deployment of instance '$Instance' did not finish, and the instance is not ready. $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Not created yet: $($missing -join ', '). " })Next: repeat the first deployment, which finishes it on what is there: task demo:deploy -- -Image $($slots.slots[$slots.active].release)"
+        Write-Warning "Instance '$Instance' has one slot, no deployment history and no release in its settings, as a first deployment that did not finish leaves it. It is not ready. $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Without a container: $($missing -join ', '). " })If this instance ever held data, its settings were lost: do not deploy, which migrates without a backup, but restore $settingsFile from a copy of the state directory and start again. Otherwise repeat the first deployment, which finishes it on what is there: task demo:deploy -- -Image $($slots.slots[$slots.active].release)"
         return
     }
+    Wait-Healthy (@($Containers.Values) + $extra) 300
     Initialize-Garage $State $Containers.garage
     Write-Host "Instance '$Instance' is running."
 }
