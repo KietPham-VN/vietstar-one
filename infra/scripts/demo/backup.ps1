@@ -323,8 +323,7 @@ function Invoke-Restore {
         if (((Get-ObjectLines $manifest) -join "`n") -cne ($restored -join "`n")) { throw 'Restored objects differ from the manifest.' }
 
         $phase = 'starting'
-        foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
-        Wait-Healthy @($containers.Values) 300
+        Start-Application $containers
         $phase = 'done'
         Clear-ClosedState
         Write-Host "Restored $source into ${prefix}: migration $($manifest.latestMigration) (migrated with $image), $($restored.Count) objects."
@@ -404,7 +403,8 @@ Restore failed and the previous data could not be verified unchanged ($($_.Excep
     Clear-ClosedState
     Set-ClosedState 'restore' @{ backup = $PreRestore }
     try {
-        Open-Application $Containers
+        Start-Application $Containers
+        Clear-ClosedState
         Write-Warning "Restore failed before the database was replaced. The data was verified unchanged and the previous service restarted."
     } catch { Write-Warning "Restore failed before the database was replaced. The data was verified unchanged, but the previous service did not become ready ($_). Next: $(Get-ClosedRecovery (Get-ClosedState))" }
 }

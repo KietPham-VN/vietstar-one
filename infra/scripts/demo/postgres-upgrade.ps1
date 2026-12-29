@@ -92,8 +92,7 @@ function Invoke-PostgresUpgrade {
         if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the upgraded database." }
 
         $phase = 'starting'
-        foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
-        Wait-Healthy @($containers.Values) 300
+        Start-Application $containers
         $phase = 'done'
         Add-DemoHistory $image 'postgres-upgrade' $backup @{ postgres_from = $running; postgres_to = $helperImage }
         Clear-ClosedState
@@ -103,7 +102,8 @@ function Invoke-PostgresUpgrade {
         $failure = $_
         if ($phase -eq 'stopped') {
             try {
-                Open-Application $containers
+                Start-Application $containers
+                Clear-ClosedState
                 Write-Warning 'The upgrade stopped before PostgreSQL changed; the application was started again.'
             } catch { Write-Warning "The upgrade stopped before PostgreSQL changed, and the application did not start again ($_). Next: $(Get-ClosedRecovery (Get-ClosedState))" }
         } elseif ($phase -ne 'checking' -and $phase -ne 'done') {
@@ -147,8 +147,7 @@ function Invoke-PostgresRollback {
     $containers = Get-InstanceContainers
     Wait-Healthy @($containers.postgres)
     if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the previous database; the application stays stopped." }
-    foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] | Out-Null }
-    Wait-Healthy @($containers.Values) 300
+    Start-Application $containers
     Add-DemoHistory $image 'postgres-rollback' $null @{ postgres_from = $upgrade['postgres_to']; postgres_to = $previous }
     Clear-ClosedState
     Write-Host "PostgreSQL $previous runs $prefix again. Deploys keep it until task demo:postgres-upgrade succeeds."

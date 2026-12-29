@@ -69,11 +69,11 @@ function Show-ClosedState {
     if ($closed) { Write-Warning "Closed: $(Get-ClosedReason $closed) Next: $(Get-ClosedRecovery $closed)" }
 }
 
-# Starts the services that use the data again on data that did not change; the record goes once they are healthy.
-function Open-Application($Containers) {
+# Starts the services that use the data, and what stands outside the service order (the tunnel connector, the
+# verification mailbox): an operation leaves those alone, but after a reboot the repair finds them at rest.
+function Start-Application($Containers) {
     foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $Containers[$service] | Out-Null }
-    Wait-Healthy @($Containers.Values) 300
-    Clear-ClosedState
+    Wait-Healthy (@($Containers.Values) + @(Invoke-ExtraContainers start @($Containers.Values))) 300
 }
 
 # A change of PostgreSQL's version that is cut off between removing the old container and creating the new one
