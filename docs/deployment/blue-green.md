@@ -66,7 +66,7 @@ one reaches the file anyway, the request fails closed with 502 and never goes
 to another upstream. Both files always name a slot that exists. With one slot the preview origin follows the live
 slot: the edge needs a slot name in the file, the origin is published on loopback only, and it then shows what the
 public origin shows. With two it names the slot being validated, or the standby. A slot is removed only after the
-preview origin left it, and never while Caddy routes an origin to it or cannot be asked. An earlier design reloaded Caddy for each switch: the
+preview origin left it, and never while Caddy routes an origin to it or cannot be asked; `task demo:up` is the exception: its full apply keeps the live slot only and removes a standby before it points the preview origin at the live slot, so until that step (or after a failure before it, until `demo:up` is repeated) the preview origin names a slot that is gone and serves nothing. An earlier design reloaded Caddy for each switch: the
 edge test measured 5 connection resets in 133,397 requests over 7 reloads,
 because a reload closes idle keep-alive connections. The file switch measured
 none (`task test:blue-green`).
@@ -334,7 +334,10 @@ task demo:rollback
   release before it that stood. When none is left, the rollback stops with
   "No earlier release in the history is a rollback target", names each release
   and its reason, and changes nothing. A later deploy or rollback of the
-  release that stood makes it a target again. `-Image <release>` redeploys the
+  release that stood makes it a target again. A history with a line that is not
+  an entry (a write that was cut) chooses nothing either, since that line may
+  be such a failure: `-Image` names the release, `-Force` chooses from the
+  entries that can be read. `-Image <release>` redeploys the
   release it names whatever its record; `-Force` redeploys the last one
   regardless, with a warning, and the history entry gets `operator override`
   (`failed` or `unverified`). Either way it goes through validation, the

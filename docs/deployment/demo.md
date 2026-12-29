@@ -298,9 +298,12 @@ stays keeps its standing. Before it changes anything it asks the engine about Ca
 is what a first deployment that did not finish is recognised by. When `demo:up` fails behind it (a plan or an
 apply, the wait for PostgreSQL, the migrations, the routing, the smoke test; a kill leaves the same), the record
 names what was asked for, not what runs. `task demo:status` then shows the live slot with the release that was
-being applied, warns that the settings name another one, and lists the containers that do run; a standby that the
-record no longer names keeps running until the next `demo:up` removes it (`demo:stop` and `demo:start` still
-stop and start it, as they do every container of the instance).
+being applied and lists the containers that do run. It warns that the settings name another release only while
+they do: the full apply records the release there, so after a failure behind it (the routing, the smoke test)
+there is no warning, and the message of the failed `demo:up` is what says where it stopped. A standby that the
+record no longer names keeps running only when the failure came before the full apply, which removes it; until
+the next `demo:up` does, `demo:stop` and `demo:start` still stop and start it, as they do every container of
+the instance.
 Nothing acts on such a record unchecked:
 
 - `task demo:up` again completes it: without `-Image` it applies the recorded release, at whichever step the
@@ -407,8 +410,9 @@ Rollback changes code only. While the previous release's slot is kept (60
 minutes by default), it switches back at once (a slot kept after a failed deploy is not one:
 [standby eligibility](blue-green.md#standby-eligibility)); later it redeploys that release
 into the idle slot, unless its last deploy or rollback failed after going live: such a release is passed over
-and named, and the rollback stops when no other is left ([rollback](blue-green.md#rollback); `-Image` or
-`-Force` redeploys it regardless). It succeeds only if the older release knows every migration
+and named, and the rollback stops when no other is left ([rollback](blue-green.md#rollback); `-Image` redeploys
+it regardless, and so does `-Force` when an earlier deploy of it stood: a release that never stood is not in
+the history's choice, so name it with `-Image`). It succeeds only if the older release knows every migration
 already applied, or every one it does not know is an expansion. A contraction,
 or a migration the live release cannot classify, refuses the rollback. In that
 case, deploy a fixed newer release, or (owner decision) restore the pre-deploy
