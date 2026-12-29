@@ -43,9 +43,6 @@ apps/keycloak-theme/dist_keycloak/
 coverage/
 *.tsbuildinfo
 
-# Design exports
-docs/desgin/
-
 # Test artifacts and saved sign-in state
 test-results/
 playwright-report/

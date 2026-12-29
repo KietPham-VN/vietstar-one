@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { brokenLinks, relativeLinks } from './docs'
+import { brokenLinks, relativeLinks, strayDocumentation } from './docs'
 import { AFTER, JOB_IDS, NEEDS } from './rules'
 
 interface WorkflowJob {
@@ -238,5 +238,13 @@ describe('documentation links', () => {
     const files: Record<string, string> = { 'docs/a.md': '[ok](b.md) [missing](c.md) [up](../../x.md)', 'docs/b.md': '' }
     const problems = brokenLinks(Object.keys(files), (p) => p in files || p === 'docs', (p) => files[p])
     expect(problems).toEqual(['docs/a.md: broken link to c.md', 'docs/a.md: broken link to ../../x.md'])
+  })
+
+  test('documentation is not tracked in this repository', () => {
+    const tracked = ['README.md', 'AGENTS.md', 'apps/keycloak-theme/docs/screenshots/login-desktop.png', 'apps/web/README.md']
+    expect(strayDocumentation(tracked)).toEqual([])
+    expect(strayDocumentation([...tracked, 'DESIGN.md', 'docs/adr/0001.md', 'docs/plans/images/x.png'])).toEqual(['DESIGN.md', 'docs/adr/0001.md', 'docs/plans/images/x.png'])
+    const here = Bun.spawnSync(['git', 'ls-files', '-z'], { stdout: 'pipe' }).stdout.toString().split('\0').filter(Boolean)
+    expect(strayDocumentation(here)).toEqual([])
   })
 })

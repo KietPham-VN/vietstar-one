@@ -1,5 +1,7 @@
 // Documentation check (the `docs` job): every relative link in a tracked
-// Markdown file must point at a tracked file or directory.
+// Markdown file must point at a tracked file or directory, and this repository
+// tracks no documentation: docs/ and DESIGN.md are in the private repository
+// vietstar-docs (AGENTS.md, Private documentation).
 //   bun scripts/ci/docs.ts
 //   bun scripts/ci/docs.ts --root <checkout> [--also <checkout>]
 // --root checks another checkout instead of the current directory. --also names
@@ -33,6 +35,11 @@ export function brokenLinks(files: string[], exists: (path: string) => boolean, 
   return problems
 }
 
+/** Tracked files that belong in the private documentation repository, not in this one. */
+export function strayDocumentation(tracked: string[]): string[] {
+  return tracked.filter((path) => path.startsWith('docs/') || path === 'DESIGN.md')
+}
+
 /** The tracked files of a checkout. */
 export function trackedFiles(root: string): string[] {
   const listed = Bun.spawnSync(['git', '-C', root, 'ls-files', '-z'], { stdout: 'pipe', stderr: 'pipe' })
@@ -57,14 +64,21 @@ export function option(args: string[], name: string): string | undefined {
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
-  const root = option(args, '--root') ?? '.'
+  const elsewhereRoot = option(args, '--root')
+  const root = elsewhereRoot ?? '.'
   const also = option(args, '--also')
   const tracked = trackedFiles(root)
+  // Without --root the checkout is this repository.
+  const stray = elsewhereRoot ? [] : strayDocumentation(tracked)
   const known = knownPaths(tracked)
   const elsewhere = also ? knownPaths(trackedFiles(also)) : new Set<string>()
   const markdown = tracked.filter((f) => f.endsWith('.md') && existsSync(join(root, f)))
   const problems = brokenLinks(markdown, (p) => known.has(p) || elsewhere.has(p), (p) => readFileSync(join(root, p), 'utf8'))
   console.log(`${markdown.length} Markdown files checked; ${problems.length} broken relative links.`)
   for (const p of problems) console.log(`- ${p}`)
-  process.exit(problems.length ? 1 : 0)
+  if (stray.length) {
+    console.log(`${stray.length} tracked files are documentation, which this repository does not hold: move them to vietstar-docs.`)
+    for (const p of stray.slice(0, 20)) console.log(`- ${p}`)
+  }
+  process.exit(problems.length || stray.length ? 1 : 0)
 }

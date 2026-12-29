@@ -70,7 +70,8 @@ jobs:
       - run: task check:architecture
 
   docs:
-    # Relative links in Markdown point at tracked files.
+    # Relative links in Markdown point at tracked files, and no documentation is
+    # tracked here (it is in the private documentation repository).
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'docs')
     runs-on: ubuntu-24.04

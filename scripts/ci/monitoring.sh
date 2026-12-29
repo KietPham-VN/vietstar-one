@@ -40,13 +40,13 @@ bun scripts/ci/log-redaction.ts
 while read -r alert; do
   grep -q "alertname: ${alert}\( *$\|,\)" infra/config/monitoring/prometheus/alerts.test.yml || { echo "alerts.test.yml does not test $alert." >&2; exit 1; }
 done < <(sed -n 's/^ *- alert: //p' infra/config/monitoring/prometheus/alerts.yml)
-# The runbook is documentation: scripts/ci/docs-contract.ts checks its sections against a documentation
-# directory, here the one VIETSTAR_DOCS_ROOT names or this checkout while it holds the runbook.
-docs_root="${VIETSTAR_DOCS_ROOT:-}"
-if [[ -z "$docs_root" && -f docs/infrastructure/monitoring.md ]]; then docs_root=.; fi
-if [[ -n "$docs_root" ]]; then
-  bun scripts/ci/docs-contract.ts --docs "$docs_root" --only alerts
+# The runbook is in the private documentation (vietstar-docs: docs/infrastructure/monitoring.md), whose CI
+# checks its sections against this repository with scripts/ci/docs-contract.ts. Here the same check runs
+# when VIETSTAR_DOCS_ROOT names a checkout of it; without one, the output says what was not checked.
+if [[ -n "${VIETSTAR_DOCS_ROOT:-}" ]]; then
+  bun scripts/ci/docs-contract.ts --docs "$VIETSTAR_DOCS_ROOT" --only alerts
   echo 'monitoring configuration: valid'
 else
-  echo 'monitoring configuration: valid. NOT CHECKED HERE: the runbook section of each alert; set VIETSTAR_DOCS_ROOT to a checkout of the documentation to check it.'
+  echo 'monitoring configuration: valid. NOT CHECKED HERE: the runbook section of each alert (private documentation; its CI checks it, or set VIETSTAR_DOCS_ROOT to a checkout).'
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo '::notice title=Runbook sections not checked here::The runbook section of each alert is checked by the CI of the private documentation repository, not by this job.'; fi
 fi
