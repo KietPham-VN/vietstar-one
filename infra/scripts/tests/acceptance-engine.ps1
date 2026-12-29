@@ -52,7 +52,7 @@ function Add-FakeContainer([string] $Name, [string] $Image, [string] $Status = '
 # A container as inspect shows it. Like Docker, a paused or restarting container still counts as running.
 function Get-FakeInspect($Container) {
     $status = $Container.Status
-    @{ Id = $Container.Id; Name = "/$($Container.Name)"; Image = $Container.Image
+    @{ Id = $Container.Id; Name = "/$($Container.Name)"; Image = (Get-FakeImage "$($Container.Image)").Id
         State = @{ Status = $status; Running = ($status -in 'running', 'paused', 'restarting'); Paused = ($status -eq 'paused'); Restarting = ($status -eq 'restarting')
             Dead = $false; OOMKilled = $false; ExitCode = 0; Health = $(if ($status -eq 'running') { @{ Status = 'healthy' } }) }
         Config = @{ Labels = $Container.Labels; Image = $Container.Image; Env = @('VIETSTAR_ENVIRONMENT=production'); Cmd = @(); Entrypoint = @() }

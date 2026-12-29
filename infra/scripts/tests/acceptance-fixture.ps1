@@ -144,6 +144,33 @@ function Add-Slot([string] $Slot, [string] $Release, [string] $Role = 'standby')
     Write-EdgeRouting $state.active $Slot
 }
 
+# Saved state: blue live with release A, green the standby with release B; Caddy runs and serves blue.
+function New-RunningInstance([switch] $WithoutStandby) {
+    New-DeployedInstance
+    if (-not $WithoutStandby) { Add-Slot 'green' $releaseB }
+    $fx.log.Clear(); $fx.effects.Clear()
+}
+
+# The steps of up behind its record of the slot state, each failing once. $Reads is how many times up read the
+# routing before the record (twice where Caddy runs, never on a first deployment).
+$upSteps = [ordered] @{
+    'the storage plan' = { Set-FakeFault 'terraform plan storage' }
+    'the storage apply' = { Set-FakeFault 'terraform apply' }
+    'the wait for PostgreSQL' = { Set-FakeFault '*State.Health*-postgres' 'the engine did not answer' -Times -1 }
+    'the Garage layout' = { Set-FakeFault 'garage init*' }
+    'the migrations' = { Set-FakeFault 'engine run --rm -i*' 'the migration failed (injected)' }
+    'the full plan' = { Set-FakeFault 'terraform plan' }
+    'the full apply, before its first change' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 0 } }
+    'the full apply, between two changes' = { $fx.interrupt = @{ Apply = $fx.applies + 2; After = 1 } }
+    'the routing after the apply' = { param($Reads) $script:routingReads = 0; $script:routingKept = $Reads; $fx.caddyRead = { $script:routingReads++; if ($script:routingReads -gt $script:routingKept) { @{ Exit = 1; Out = @(); Err = 'exec failed' } } } }
+    'the wait for the instance' = { Set-FakeFault '*State.Health*-worker' 'the engine did not answer' -Times -1 }
+    'the smoke test' = { Set-FakeFault 'smoke full*' }
+}
+# The two ups of an instance that runs: the recorded release again, and another one in place (-Force).
+$upKinds = @(@{ Name = 'the recorded release'; Asked = ''; Applied = $releaseA }, @{ Name = 'another release in place'; Asked = $releaseC; Applied = $releaseC })
+# The failure is over: what it left is what the next action finds.
+function Clear-UpFault { $fx.faults.Clear(); $fx.caddyRead = $null; $fx.interrupt = $null; $fx.log.Clear(); $fx.effects.Clear() }
+
 # Every file of the instance with its content, and every object of the engine with its identity.
 function Get-FileSnapshot {
     @(Get-ChildItem -LiteralPath $privateDir -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
