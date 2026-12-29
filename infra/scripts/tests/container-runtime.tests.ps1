@@ -20,7 +20,7 @@ function Assert-Fails([scriptblock] $Action, [string] $Pattern) {
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar runtime $([guid]::NewGuid())"
 $inputs = @('VIETSTAR_CONTAINER_RUNTIME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'XDG_RUNTIME_DIR', 'PATH',
-    'VIETSTAR_TEST_SOCKET_CASE', 'TF_DATA_DIR', 'VIETSTAR_CANDIDATE_INSTANCE', 'VIETSTAR_CANDIDATE_STATE_DIR',
+    'VIETSTAR_TEST_SOCKET_CASE', 'VIETSTAR_TEST_SOCKET_UNIT', 'VIETSTAR_TEST_SYSTEMCTL_LOG', 'TF_DATA_DIR', 'VIETSTAR_CANDIDATE_INSTANCE', 'VIETSTAR_CANDIDATE_STATE_DIR',
     'TF_VAR_docker_context', 'TF_VAR_docker_host')
 $saved = @{}
 foreach ($name in $inputs) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
@@ -173,10 +173,62 @@ esac
         $file = Join-Path $scratch 'podman'
         Set-Content -LiteralPath $file -Value ($fixture -replace "\r\n", "`n")
         [IO.File]::SetUnixFileMode($file, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
-        Test-Case 'Missing socket reports activation command without writing files' {
-            Assert-Fails { Get-PodmanRuntime } '*systemctl --user enable --now podman.socket*'
+        # A stand-in systemctl: the host's own would answer for the real podman.socket of whoever runs the tests.
+        # It answers the one read the resolver may make and records every call.
+        $unitTools = Join-Path $scratch 'unit tools'
+        $null = New-Item -ItemType Directory -Path $unitTools
+        $env:VIETSTAR_TEST_SYSTEMCTL_LOG = Join-Path $scratch 'systemctl calls'
+        $systemctl = @'
+#!/bin/sh
+echo "$*" >> "$VIETSTAR_TEST_SYSTEMCTL_LOG"
+[ "$*" = '--user is-active podman.socket' ] || exit 64
+case "$VIETSTAR_TEST_SOCKET_UNIT" in
+  active) echo active ;;
+  inactive) echo inactive; exit 3 ;;
+  failed) echo failed; exit 3 ;;
+  activating) echo activating; exit 3 ;;
+  no-session) echo 'Failed to connect to user scope bus via local transport: No medium found' >&2; exit 1 ;;
+  silent) exit 0 ;;
+esac
+'@
+        $file = Join-Path $unitTools 'systemctl'
+        Set-Content -LiteralPath $file -Value ($systemctl -replace "\r\n", "`n")
+        [IO.File]::SetUnixFileMode($file, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+        $withoutSystemctl = $env:PATH
+        $env:PATH = "$unitTools$([IO.Path]::PathSeparator)$env:PATH"
+        $activation = '*The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.'
+        foreach ($state in 'inactive', 'failed', 'activating', 'no-session', 'silent') {
+            Test-Case "Missing socket reports activation command without writing files when the socket unit is $state" {
+                $env:VIETSTAR_TEST_SOCKET_UNIT = $state
+                Assert-Fails { Get-PodmanRuntime } $activation
+                if (Test-Path -LiteralPath (Join-Path $scratch 'podman/podman.sock')) { throw 'Probe created a socket.' }
+            }
+        }
+        Test-Case 'A missing socket file behind a listening socket unit names the restart and the likely cause' {
+            $env:VIETSTAR_TEST_SOCKET_UNIT = 'active'
+            Remove-Item -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG -ErrorAction SilentlyContinue
+            $want = "*$scratch/podman/podman.sock is missing*podman.socket is active*another program*same path*removed it*systemctl --user restart podman.socket*never change*"
+            Assert-Fails { Get-PodmanRuntime } $want
+            try { $null = Get-PodmanRuntime } catch { if ($_.Exception.Message -like '*enable --now*') { throw "A no-op was advised: $($_.Exception.Message)" } }
+            Assert-Equal ((Get-Content -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG) -join ',') '--user is-active podman.socket,--user is-active podman.socket'
             if (Test-Path -LiteralPath (Join-Path $scratch 'podman/podman.sock')) { throw 'Probe created a socket.' }
         }
+        Test-Case 'A missing socket file behind a listening unit fails an explicit Podman selection with the restart' {
+            $env:VIETSTAR_TEST_SOCKET_UNIT = 'active'
+            $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
+            try { Assert-Fails { Resolve-ContainerRuntime } 'podman: *systemctl --user restart podman.socket*' }
+            finally { $env:VIETSTAR_CONTAINER_RUNTIME = 'auto' }
+        }
+        Test-Case 'A missing socket reports the activation command on a host without systemctl' {
+            $env:VIETSTAR_TEST_SOCKET_UNIT = 'active'
+            $path = $env:PATH
+            $env:PATH = $scratch
+            try {
+                if (Get-Command systemctl -CommandType Application -ErrorAction SilentlyContinue) { throw 'systemctl is still on PATH.' }
+                Assert-Fails { Get-PodmanRuntime } $activation
+            } finally { $env:PATH = $path }
+        }
+        $env:VIETSTAR_TEST_SOCKET_UNIT = 'inactive'
         # Simulate a separate runtime directory because the mock CLI is a file.
         $env:XDG_RUNTIME_DIR = Join-Path $scratch 'runtime dir'
         $null = New-Item -ItemType Directory -Path (Join-Path $env:XDG_RUNTIME_DIR 'podman')
@@ -240,6 +292,15 @@ esac
             [IO.File]::SetUnixFileMode($docker, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
             try { Assert-Fails { Get-DockerRuntime -Endpoint 'unix:///run/user/1000/podman/podman.sock' } '*belongs to Podman*VIETSTAR_CONTAINER_RUNTIME=podman*' }
             finally { Remove-Item -LiteralPath $docker }
+        }
+    }
+    Test-Case 'Runtime discovery only reads the state of the socket unit' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($helper, [ref] $null, [ref] $null)
+        $calls = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^(systemctl|loginctl|journalctl)$' }, $true))
+        if (-not $calls.Count) { throw 'container-runtime.ps1 no longer asks systemctl for the unit state.' }
+        foreach ($call in $calls) {
+            $text = ($call.CommandElements | ForEach-Object { $_.Extent.Text }) -join ' '
+            if ($text -cne 'systemctl --user is-active podman.socket') { throw "Line $($call.Extent.StartLineNumber) runs '$text'." }
         }
     }
     Test-Case 'Runtime discovery never calls curl' {
