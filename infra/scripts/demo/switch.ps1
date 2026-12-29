@@ -180,7 +180,8 @@ function Assert-SlotIdle([string] $Slot) {
 # preview origin that points at a slot the state does not expect (one that was
 # removed, say) is pointed at the standby again, or at the live slot when there
 # is none: it is loopback-only, and the edge needs a slot name in the file.
-function Confirm-LiveSlot($State) {
+# An action that puts another release live ($Task) is refused behind an unproven live slot before anything is written.
+function Confirm-LiveSlot($State, [string] $Task) {
     $recorded = $State.active
     $release = $State.slots[$recorded].release
     try { $seen = Get-EdgeRouting }
@@ -188,6 +189,7 @@ function Confirm-LiveSlot($State) {
         throw "Which slot serves the live origin is unknown: the routing could not be read from Caddy ($_). The saved slot state names slot $recorded ($release), which proves nothing about traffic. Nothing was changed. Start the instance (task demo:start) or see task demo:logs -- -Service caddy, then repeat."
     }
     if ($seen.live -cne $recorded) { Sync-SlotState $State $seen.live }
+    if ($Task) { Assert-LiveVerified $State $Task }
     $other = Get-OtherSlot $recorded
     $preview = if ($State.slots.Contains($other)) { $other } else { $recorded }
     if ($seen.preview -cne $preview) {
@@ -263,7 +265,7 @@ function Get-UpRelease([string] $Asked, [string] $Recorded) {
 # that slot. So it runs only where no slot can be serving that the state does not name, by the engine's own answer:
 #   no saved state                       a first deployment or an instance from before blue-green: up continues,
 #                                        unless slot containers exist (Assert-SlotStateKept)
-#   a conversion that did not finish     as without a saved state: up continues
+#   a conversion that did not finish     a running Caddy that shows no routing is the one from before: up continues
 #   a deploy that found no pod           (Invoke-Deploy calls up then) continues only as a first deployment: one
 #                                        slot and no history. An instance that has deployed before is not created
 #                                        again by a deploy, which would take no backup and check no migration
@@ -313,13 +315,11 @@ function Assert-UpRouting([string] $Release) {
     }
     $replacing = -not $building -and $Release -and ($Release -cne $live -or $partial) -and (-not $up -or $Release -cne $up.release) -and ($partial -or (Get-Settings)['release'])
     if ($replacing) {
-        $runs = if ($partial) { "$(Format-Operation $up), so live slot $recorded runs $live, $($up.release) or a part of each" } else { "Live slot $recorded runs $live" }
+        $runs = if ($partial) { "$(Format-Operation $up), so live slot $recorded runs $(@(@($live) + @(Get-EarlierReleases $up | ForEach-Object { $_.release }) + $up.release | Select-Object -Unique) -join ', ') or a part of each" } elseif (Test-ConversionWaiting $state) { "$(Format-Operation $up), and its migrations may have run" } else { "Live slot $recorded runs $live" }
         $what = "$runs, and task demo:up -- -Image $Release would replace it in place with another release: without a backup, without validating it before it takes traffic, and removing the standby."
         if (-not $Force) { throw "$what Nothing was changed. task demo:deploy -- -Image $Release deploys a release (blue-green); task demo:up without -Image applies the recorded release again; task demo:up -- -Image $Release -Force replaces the live slot regardless, for a release that changes a shared container (owner decision; task demo:backup first)." }
         Write-Warning "$what Doing so, because -Force was given."
     }
-    # The Caddy of an instance from before blue-green has no routing files to read, and nothing but this slot was recorded.
-    if ((Get-UnfinishedUp $state | Where-Object { $_.action -ceq 'conversion' }) -and $Action -ceq 'up') { return }
     # A -Force given for another release decides that and nothing else: where the routing disagrees with the state,
     # up stops as it does without it, and that is settled first, without -Image.
     $override = $Force -and -not $replacing -and -not $over
@@ -330,7 +330,11 @@ function Assert-UpRouting([string] $Release) {
     try { $edge = Get-ContainerState $caddy } catch { throw "$unknown $_ $rest Repeat once the engine answers." }
     if ($edge -ceq 'running') {
         try { $seen = Get-EdgeRouting }
-        catch { throw "$unknown $caddy is running, but the routing could not be read from it ($_). $rest Repair the edge, then repeat; stopping the instance first (task demo:stop) is the owner's decision on the real DEMO." }
+        catch {
+            # The Caddy of an instance from before blue-green has no routing files to read, and nothing but this slot was recorded.
+            if ($up -and $up.action -ceq 'conversion' -and $Action -ceq 'up') { return }
+            throw "$unknown $caddy is running, but the routing could not be read from it ($_). $rest Repair the edge, then repeat; stopping the instance first (task demo:stop) is the owner's decision on the real DEMO."
+        }
         if ($seen.live -ceq $recorded) { return }
         if (-not $override -or $state.slots.Contains($seen.live)) { try { Sync-SlotState $state $seen.live } catch { throw "$_$first" } }
         Write-Warning "Caddy serves the live origin from slot $($seen.live), for which the saved slot state holds no release: applying the saved state for slot $recorded in full, because -Force was given."
@@ -434,6 +438,8 @@ function Complete-Start($State, $Containers) {
         Write-Warning "$what $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Without a container: $($missing -join ', '). " })$next"
         return
     }
+    $slots = Get-SlotState
+    if (Test-ConversionWaiting $slots) { $up = Get-UnfinishedUp $slots; Write-Warning "$(Format-Operation $up), before it changed a container: what starts is the instance from before blue-green. Next: $(Get-UpAdvice $slots $up)." }
     Wait-Healthy (@($Containers.Values) + $extra) 300
     Initialize-Garage $State $Containers.garage
     Write-Host "Instance '$Instance' is running."

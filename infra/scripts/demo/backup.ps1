@@ -37,7 +37,8 @@ function Invoke-Backup([string] $Label = 'manual') {
 # Returns the path of the sealed file (or the plaintext directory).
 function New-InstanceBackup([string] $Label) {
     $state = Get-State
-    $containers = Get-InstanceContainers
+    # Also behind an up that stopped with application containers missing: what holds the data has to exist, nothing else.
+    $containers = Get-InstanceContainers @(Get-AbsentServices | Where-Object { $_ -cnotin 'pod', 'postgres', 'garage' })
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
     $base = Join-Path $root "backups/demo/$prefix"
     New-PrivateDirectory (Join-Path $root 'backups/demo') -AllowExisting

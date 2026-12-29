@@ -156,6 +156,19 @@ function New-RunningInstance([switch] $WithoutStandby) {
     $fx.log.Clear(); $fx.effects.Clear()
 }
 
+# One server and one renderer without a slot in their names, no slot state and no routing files.
+function New-InstanceBeforeSlots {
+    New-DeployedInstance
+    Remove-Item -LiteralPath $slotStateFile
+    Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
+    foreach ($role in 'server', 'web') {
+        $old = $fx.containers["$prefix-$role-blue"]; $fx.containers.Remove("$prefix-$role-blue")
+        $old.Name = "$prefix-$role"; $old.Labels['io.vietstar-one.managed-by'] = 'terraform'; $fx.containers["$prefix-$role"] = $old
+    }
+    foreach ($address in @($fx.tfState.Keys | Where-Object { $_ -match '\["blue"\]$' })) { $fx.tfState.Remove($address) }
+    $fx.tfState['module.backend.docker_container.server'] = "$prefix-server"; $fx.tfState['module.web.docker_container.web'] = "$prefix-web"
+}
+
 # The steps of up behind its record of the slot state, each failing once. $Reads is how many times up read the
 # routing before the record (twice where Caddy runs, never on a first deployment).
 $upSteps = [ordered] @{

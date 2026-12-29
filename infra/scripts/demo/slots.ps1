@@ -25,10 +25,11 @@ function Get-OtherSlot([string] $Slot) { if ($Slot -eq 'blue') { 'green' } else 
 # Nothing when there is no file. A file that is empty or damaged is not "no state": everything that acts on the
 # slots would take the instance for one without them, so it stops whatever reads it.
 function Get-SlotState {
+    $script:overtakenOperation = $null
     if (-not (Test-Path -LiteralPath $slotStateFile)) { return }
     $state = try { Read-Json $slotStateFile } catch { $null }
     if ($state -is [Collections.IDictionary] -and $state['active'] -and $state['slots'] -and ($null -eq $state['operation'] -or (Test-OperationRecord $state['operation']))) {
-        if ($state['operation'] -and (Test-OperationOvertaken $state)) { $state.Remove('operation') }
+        if ($state['operation'] -and (Test-OperationOvertaken $state)) { $script:overtakenOperation = $state.operation; $state.Remove('operation') }
         return $state
     }
     throw "The slot state file $slotStateFile holds no slot state (it is empty or damaged), so which slot is live and what the slots run is not known. Nothing was changed. Restore the file from a copy of the state directory (owner decision); task demo:logs -- -Service caddy and the engine show what runs."
@@ -74,9 +75,11 @@ function Get-SharedContainerNames {
     [ordered] @{ postgres = "$prefix-postgres"; pod = "$prefix-app"; garage = "$prefix-garage"; keycloak = "$prefix-keycloak"
         worker = "$prefix-worker"; caddy = "$prefix-caddy" }
 }
+# The slot state where its slots were built: none before blue-green, and none while a conversion waits for its full apply.
+function Get-BuiltState { $state = Get-SlotState; if (-not (Test-ConversionWaiting $state)) { $state } }
 function Get-ContainerNames {
     $names = Get-SharedContainerNames
-    $state = Get-SlotState
+    $state = Get-BuiltState
     if (-not $state) { $names.server = "$prefix-server"; $names.web = "$prefix-web"; return $names }
     foreach ($slot in $slotNames | Where-Object { $state.slots.Contains($_) }) {
         $names["server-$slot"] = "$prefix-server-$slot"; $names["web-$slot"] = "$prefix-web-$slot"
@@ -94,7 +97,7 @@ function Get-ContainerNames {
 # ("IPAM error: requested ip address ... is already allocated"). So they start before
 # every container that takes its address from the engine.
 function Get-ServiceOrder {
-    $state = Get-SlotState
+    $state = Get-BuiltState
     $slots = if ($state) { @($slotNames | Where-Object { $state.slots.Contains($_) }) } else { @() }
     $servers = if ($state) { @($slots | ForEach-Object { "server-$_" }) } else { @('server') }
     $webs = if ($state) { @($slots | ForEach-Object { "web-$_" }) } else { @('web') }
@@ -291,7 +294,8 @@ function Switch-LiveSlot($State, [string] $Slot) {
 
 # --- Actions: deploy, rollback, cleanup ------------------------------------------------
 
-function Assert-SlotsReady {
+# $Task: the action puts another release live, so the live slot has to be a proven one (Assert-LiveVerified).
+function Assert-SlotsReady([string] $Task) {
     Assert-Initialized
     $state = Get-SlotState
     if (-not $state) {
@@ -303,7 +307,7 @@ function Assert-SlotsReady {
     # leaves the file only once the routing was read: where that stops the action, nothing was changed.
     $gone = @($state.slots.Keys | Where-Object { $state.slots[$_].role -eq 'candidate' -and -not (Get-SlotContainers $_) })
     foreach ($slot in $gone) { $release = $state.slots[$slot].release; $state.slots.Remove($slot); if ($state['operation'] -and $state.operation.slot -ceq $slot) { $state.Remove('operation') } }
-    Confirm-LiveSlot $state
+    Confirm-LiveSlot $state $Task
     if ($gone.Count) { Save-SlotState $state; Write-Host "Slot $($gone -join ', ') ($release) was recorded but never started: it was forgotten." }
     $state
 }
@@ -315,6 +319,7 @@ function Invoke-Deploy {
     $unfinished = (Get-SlotState) -and -not (Get-Settings)['images']
     # Settings without a release on an instance that deployed before are not an unfinished first deployment.
     if ($unfinished -and (Test-DeployedBefore (Get-SlotState))) {
+        Assert-SlotsApplied (Get-SlotState)
         throw "The settings of instance '$Instance' name no release, although it has deployed before (a second slot, a deployment history or an action that completed). Restore its settings file before deploying; nothing was changed."
     }
     if (-not (Test-Provisioned) -or $unfinished) {
@@ -322,8 +327,7 @@ function Invoke-Deploy {
         Add-ReleaseHistory 'deploy' $Image (Get-Settings).images $null @{ slot = (Get-SlotState).active; status = 'succeeded' }
         return
     }
-    $state = Assert-SlotsReady
-    Assert-LiveVerified $state
+    $state = Assert-SlotsReady 'deploy'
     $report = New-DeployReport 'deploy' $Image $state
     try {
         $images = Get-Image $Image
@@ -455,8 +459,7 @@ function Watch-LiveSlot([string] $Slot, [int] $Seconds) {
 }
 
 function Invoke-Rollback {
-    $state = Assert-SlotsReady
-    if ($Image) { Assert-LiveVerified $state 'rollback' }
+    $state = Assert-SlotsReady $(if ($Image) { 'rollback' })
     $current = $state.slots[$state.active].release
     $standby = Get-OtherSlot $state.active
     $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'

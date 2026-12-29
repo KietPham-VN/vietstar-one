@@ -106,6 +106,82 @@ try {
         foreach ($part in "server-blue holds $releaseB (running)", "web-blue holds $releaseC or $releaseA (running)") { if (-not $said.Contains($part)) { throw "The status does not say '$part': $said" } }
     }
 
+    Test-Case 'the releases of earlier full applies stay named until one was carried out' {
+        Stop-At $starts['another release, without a standby'] 'the full apply, between two changes' $true
+        $fx.containers["$prefix-worker"].Image = (Get-ImageTags $releaseC).backend
+        foreach ($release in $releaseB, 'vietstar-one:local-a8four') {
+            & $upSteps['the migrations']
+            if (-not (Invoke-DemoAction 'up' $release -Forced).Thrown) { throw 'The fixture did not stop the up.' }
+            Clear-UpFault
+            $said = (Invoke-DemoAction 'status').Said
+            if (-not $said.Contains("worker holds $releaseC")) { throw "The status lost the release that runs: $said" }
+        }
+        Assert-Equal "$(@((Get-SlotState).operation.earlier.release) -join ' ')" "$releaseC $releaseB"
+        $run = Invoke-DemoAction 'up' $releaseA
+        if (-not $run.Thrown.Contains("runs $releaseA, $releaseC, $releaseB, vietstar-one:local-a8four or a part of each")) { throw "The refusal: $($run.Thrown)" }
+        Assert-Done (Invoke-DemoAction 'up') 'up'
+        Assert-Equal "$((Get-SlotState).operation.Contains('earlier'))" 'False'
+    }
+
+    Test-Case 'a refused deploy or rollback writes nothing, also where a slot that never started would be forgotten and the preview corrected' {
+        foreach ($action in 'deploy', 'rollback') {
+            Stop-At $starts['a first deployment'] 'the smoke test' $false
+            $state = Get-SlotState
+            $state.slots['green'] = New-SlotEntry $releaseB (Get-ImageTags $releaseB) 'candidate'
+            $state['operation'] = New-Operation 'deploy' 'green' $releaseB (Get-ImageTags $releaseB) 'applying' 'slot-apply'
+            Save-SlotState $state
+            Write-EdgeRouting 'blue' 'green'
+            $bytes, $files, $engine = (Get-RecordBytes), (Get-FileSnapshot), (Get-EngineSnapshot)
+            $fx.log.Clear(); $fx.effects.Clear()
+            $run = Invoke-DemoAction $action $releaseC
+            $problems = @(Get-ChangeProblems $run $files $engine)
+            if ($problems.Count -or $run.Thrown -notmatch 'never passed its validation') { throw "$($action): $($problems -join ' | ') $($run.Thrown)" }
+            Assert-Equal "$action $(Get-RecordBytes)" "$action $bytes"
+        }
+    }
+
+    Test-Case 'the status says one record, also where an action writes another meanwhile' {
+        # Overtaken when it was read, and written anew before it is printed.
+        Stop-At $starts['another release, without a standby'] 'the migrations' $true
+        Complete-DeployBefore
+        $readStanding = ${function:Get-SlotStanding}
+        function Get-SlotStanding($Entry, $Slot) { $state = Get-Content -LiteralPath $slotStateFile -Raw | ConvertFrom-Json -AsHashtable; $state.operation.release = 'written-meanwhile'; & $writeRecord $slotStateFile $state; & $readStanding $Entry $Slot }
+        try { $said = (Invoke-DemoAction 'status').Said } finally { Set-Item function:Get-SlotStanding $readStanding }
+        if (-not $said.Contains("none that counts. The task demo:up to $releaseC") -or $said.Contains('written-meanwhile')) { throw "The status said: $said" }
+        # Unfinished when it was read, and verified before the lock was seen free.
+        Stop-At $starts['another release, without a standby'] 'the migrations' $true
+        $script:ended = $false
+        $running = ${function:Test-OperationRunning}
+        function Test-OperationRunning { if (-not $script:ended) { $script:ended = $true; $state = Get-Content -LiteralPath $slotStateFile -Raw | ConvertFrom-Json -AsHashtable; $state.operation.state = 'verified'; & $writeRecord $slotStateFile $state }; $false }
+        try { $said = (Invoke-DemoAction 'status').Said } finally { Set-Item function:Test-OperationRunning $running }
+        if ($said -notmatch 'passed its checks' -or $said -match 'interrupted|completes it') { throw "The status said: $said" }
+    }
+
+    Test-Case 'a time or images that cannot be read do not end the status' {
+        foreach ($damage in { param($Operation) $Operation.updatedAt = 'not-a-date' }, { param($Operation) $Operation.Remove('updatedAt') }, { param($Operation) $Operation.Remove('images') }, { param($Operation) $Operation.images = 'none' }) {
+            Stop-At $starts['another release, without a standby'] 'the full apply, between two changes' $true
+            $state = Get-Content -LiteralPath $slotStateFile -Raw | ConvertFrom-Json -AsHashtable
+            & $damage $state.operation
+            & $writeRecord $slotStateFile $state
+            $run = Invoke-DemoAction 'status'
+            Assert-Done $run "status, $damage"
+            if ("$damage" -match 'updatedAt' -and -not $run.Said.Contains('(at an unknown time)') -or $run.Said -notmatch 'Routing    : Caddy serves' -or -not $run.Said.Contains("$prefix-postgres")) { throw "$($damage): the status said: $($run.Said)" }
+        }
+    }
+
+    Test-Case 'a cleanup keeps the images of the release an up is still to apply' {
+        New-RunningInstance
+        Add-ReleaseHistory 'deploy' $releaseC (Get-ImageTags $releaseC) $null @{ slot = 'green'; status = 'failed' }
+        & $upSteps['the migrations'] 2
+        if (-not (Invoke-DemoAction 'up' $releaseC -Forced).Thrown) { throw 'The fixture did not stop the up.' }
+        Clear-UpFault
+        $run = Invoke-DemoAction 'cleanup' -Forced
+        Assert-Done $run 'cleanup'
+        if ($run.Said.Contains("Removed image $((Get-ImageTags $releaseC).backend)")) { throw "It removed what up needs: $($run.Said)" }
+        Assert-Done (Invoke-DemoAction 'up') 'up'
+        Assert-Equal (Get-SlotState).slots['blue'].release $releaseC
+    }
+
     Test-Case 'a deploy that was killed behind its switch is named, and the way back is the slot it left, not an up that removes it' {
         Stop-At $starts['a first deployment'] 'the smoke test' $true
         Assert-Done (Invoke-DemoAction 'up') 'up'

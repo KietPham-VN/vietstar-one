@@ -3,7 +3,7 @@
 #
 # active and slots say what was applied. The optional operation object says which action is in progress or ended last:
 # action (first-deployment, conversion, up, deploy, rollback, reconcile), slot, release, images, state, step, partial, startedAt, updatedAt,
-# live (the live slot and its release in the record it was last written with).
+# live (the live slot and its release in the record it was last written with), earlier (below).
 #
 #   pending      the intent is recorded, nothing was applied
 #   applying     an apply or a migration runs, or was started
@@ -14,7 +14,8 @@
 #   reconciling  the record is brought in line with the routing (Sync-SlotState), or with a full apply that did not end
 #
 # partial: a full apply of task demo:up was started and none has been carried out since, so which release a container runs
-# is not known from the record. It outlives a repeated up that fails before its own full apply.
+# is not known from the record. It outlives a repeated up that fails before its own full apply; earlier then names the
+# other releases such an apply was started for, with their images, because containers can still run them.
 # A record without operation is from before it, or of an instance on which nothing ran since: it means what it meant, and
 # reading it writes nothing. The scripts from before it read active and slots, ignore the rest and write it back as it was:
 # an operation whose live is not the record's was overtaken by them and does not count (Get-SlotState drops it).
@@ -59,6 +60,13 @@ function Get-UnfinishedUp($State) {
 # Up to and including the full plan nothing of a slot changed; from the full apply on, partial says so until it ended.
 $stepsBeforeSlots = 'storage-plan', 'storage-apply', 'storage-health', 'migrations', 'full-plan'
 
+# Whether a conversion from before blue-green stopped before its full apply: the slot of the record does not exist yet, and
+# what runs, starts, stops and is backed up are the containers from before (Get-BuiltState).
+function Test-ConversionWaiting($State) { $up = Get-UnfinishedUp $State; [bool] ($up -and $up.action -ceq 'conversion' -and -not $up['partial'] -and $up.step -cin $stepsBeforeSlots) }
+
+# The other releases that an earlier full apply was started for, where none has been carried out since.
+function Get-EarlierReleases($Operation) { @($Operation['earlier'] | Where-Object { $_ -is [Collections.IDictionary] -and $_['release'] }) }
+
 # What an operation is and where it stopped, for messages.
 function Format-Operation($Operation) {
     $what = switch ($Operation.action) { 'first-deployment' { 'The first deployment of' } 'up' { 'The task demo:up to' } 'conversion' { 'The conversion to blue-green slots with' } default { "The $($Operation.action) to" } }
@@ -90,7 +98,7 @@ function Get-UpAdvice($State, $Up) {
 # --- What the other actions do behind an up that did not finish --------------------------
 
 # Before a deploy, a rollback or a cleanup acts on the recorded slots: they stop where an up stopped in its full apply,
-# and go on, saying so, where it stopped before it.
+# and go on, saying so, where it stopped before it. Behind a conversion there is no slot, or no routing to one, to go on with.
 function Assert-SlotsApplied($State) {
     $up = Get-UnfinishedUp $State
     if (-not $up) { return }
@@ -100,6 +108,7 @@ function Assert-SlotsApplied($State) {
         $back = if ($live -cne $up.release -and $up.slot -ceq $State.active) { " $(Get-TaskCommand up "-Image $live -Force") goes back to $live instead (owner decision on the real DEMO)." }
         throw "$what, and a full apply that was started has not been carried out: which release each container runs is not known from the record, and an action on the slots would rest on a guess. Nothing was changed. $(Get-TaskCommand status) shows the containers; $(Get-UpAdvice $State $up).$back"
     }
+    if ($up.action -ceq 'conversion' -and $up.step -cin ($stepsBeforeSlots + 'routing')) { throw "$what, so the instance has no slots to act on yet. Nothing was changed. Correct what stopped it, then $(Get-UpAdvice $State $up)." }
     if ($up.step -cin $stepsBeforeSlots) { Write-Warning "$what, before it changed a slot: going on with the slots as they are recorded. $(Get-UpCommand $up.release $up) would complete it." }
 }
 
@@ -161,14 +170,15 @@ function Invoke-UpOperation([string] $Slot, [string] $Release, $Images, [scriptb
     $kept = Get-SlotState
     $earlier = Get-UnfinishedUp $kept
     $settings = Get-Settings
-    $first = if ($kept -and (Test-DeployedBefore $kept)) { $false } else { -not ($settings['images'] -or $settings['release'] -or $settings['image']) -or ($earlier -and $earlier.action -ceq 'first-deployment') }
+    $converts = if ($kept) { $earlier -and $earlier.action -ceq 'conversion' } else { Test-Provisioned }
+    $first = if ($converts -or ($kept -and (Test-DeployedBefore $kept))) { $false } else { -not ($settings['images'] -or $settings['release'] -or $settings['image']) -or ($earlier -and $earlier.action -ceq 'first-deployment') }
     $script:upApplied = New-UpState $Slot $Release $Images
     $script:upRecord = $kept ?? $script:upApplied
     $partial = [bool] ($earlier -and $earlier['partial'])
     $standing = $script:upApplied.slots[$Slot].standing
-    $converts = if ($kept) { $earlier -and $earlier.action -ceq 'conversion' } else { Test-Provisioned }
     $operation = New-Operation $(if ($first) { 'first-deployment' } elseif ($converts) { 'conversion' } else { 'up' }) $Slot $Release $Images $(if ($partial) { 'reconciling' } else { 'pending' }) 'storage-plan'
     $operation.partial = $partial
+    if ($partial) { $operation['earlier'] = @(@(Get-EarlierReleases $earlier) + [ordered] @{ release = $earlier.release; images = $earlier['images'] } | Where-Object { $_['release'] -cne $Release }) }
     $script:upRecord['operation'] = $operation
     try {
         Save-SlotState $script:upRecord
@@ -205,6 +215,7 @@ function Start-UpApply {
 function Save-UpApplied([string] $Release, $Images) {
     $script:upApplied['operation'] = $script:upRecord.operation
     $script:upApplied.operation.partial = $false
+    $script:upApplied.operation.Remove('earlier')
     $script:upRecord = $script:upApplied
     Enter-UpStep 'routing' 'validating'
     Save-Release $Release $Images
