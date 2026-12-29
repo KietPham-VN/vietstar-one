@@ -1,6 +1,7 @@
 #Requires -Version 7.4
 # Tests that the containers with a fixed address start before every container that takes its address from the
-# engine (infra/scripts/demo/slots.ps1, Get-ServiceOrder; demo.ps1, Invoke-Start): rootless Podman hands out the
+# engine, and that Caddy still stops first (infra/scripts/demo/slots.ps1, Get-ServiceOrder and Get-StopOrder;
+# demo.ps1, Invoke-Start and Invoke-Stop): rootless Podman hands out the
 # address after the last one it gave, the fixed address of a container at rest included, and the container that
 # asks for that address then cannot start. The engine here is a stand-in that allocates as Podman 6.2 with
 # Netavark was measured to (2 to 254 in rising order, wrapping, skipping what is held; an address is held only
@@ -17,7 +18,7 @@ $demoTerraform = Join-Path $PSScriptRoot '../../terraform/environments/demo/main
 
 # The engine: $script:held maps an address (the last octet) to the running container that has it.
 $fixed = @{ "$prefix-app" = 20; "$prefix-caddy" = 10 }
-function Reset-Engine([int] $Last) { $script:held = @{}; $script:last = $Last; $script:started = [Collections.Generic.List[string]]::new() }
+function Reset-Engine([int] $Last) { $script:held = @{}; $script:last = $Last; $script:started = [Collections.Generic.List[string]]::new(); $script:stopped = [Collections.Generic.List[string]]::new() }
 function Start-Container([string] $Name) {
     if ($script:held.ContainsValue($Name)) { return }
     $address = $fixed[$Name]
@@ -31,7 +32,7 @@ function Start-Container([string] $Name) {
     $script:held[$address] = $Name
     $script:started.Add($Name)
 }
-function Stop-Container([string] $Name) { foreach ($address in @($script:held.Keys | Where-Object { $script:held[$_] -ceq $Name })) { $script:held.Remove($address) } }
+function Stop-Container([string] $Name) { $script:stopped.Add($Name); foreach ($address in @($script:held.Keys | Where-Object { $script:held[$_] -ceq $Name })) { $script:held.Remove($address) } }
 $extra = "$prefix-mailpit", "$prefix-cloudflared"
 function Invoke-Docker {
     if ($args[0] -eq 'start') { Start-Container $args[1]; return }
@@ -47,12 +48,14 @@ function Get-InstanceContainers {
 function Initialize-Garage($State, [string] $Container) { if (-not $script:held.ContainsValue($Container)) { throw "$Container is not running." } }
 function Wait-Healthy([string[]] $Names) { foreach ($name in $Names) { if (-not $script:held.ContainsValue($name)) { throw "$name is not running." } } }
 $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
-. ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-Start' }, $true).Extent.Text))
+foreach ($name in 'Invoke-Start', 'Invoke-Stop') {
+    . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
+}
 
 try {
     $null = New-Item -ItemType Directory -Path $scratch
 
-    Test-Case 'the containers Terraform gives a fixed address are the first to start and the last to stop' {
+    Test-Case 'the containers Terraform gives a fixed address are the first to start, and Caddy is still the first to stop' {
         # Every top-level block of the DEMO environment that sets ipv4_address, by its header.
         $blocks = [regex]::Matches((Get-Content -LiteralPath $demoTerraform -Raw), '(?ms)^(?<header>(?:resource|module) [^\n{]+)\{.*?^\}')
         $withAddress = @($blocks | Where-Object { $_.Value -match '(?m)^\s*ipv4_address\s*=' } | ForEach-Object { $_.Groups['header'].Value.Trim() })
@@ -61,7 +64,12 @@ try {
         Assert-Equal (@(Get-ServiceOrder)[0..1] -join ',') 'pod,caddy'
         # Restore and the PostgreSQL upgrade stop the services that use the data and start them again: Caddy first.
         Assert-Equal ((Get-ApplicationServices -Reverse) -join ',') 'caddy,keycloak,server-blue,server-green,worker,web-blue,web-green'
-        Assert-Equal @(Get-ApplicationServices)[-1] 'caddy'
+        # A stop takes no address: Caddy stops first, so the requests in flight finish while the services behind it run.
+        Assert-Equal ((Get-ApplicationServices) -join ',') 'caddy,web-green,web-blue,worker,server-green,server-blue,keycloak'
+        Reset-Engine 1
+        $null = Invoke-Start 6>&1
+        $null = Invoke-Stop 6>&1
+        Assert-Equal "$($script:stopped -join ' ') | $($script:held.Count)" "$(@($extra + @('caddy', 'web-green', 'web-blue', 'worker', 'server-green', 'server-blue', 'keycloak', 'garage', 'postgres', 'app' | ForEach-Object { "$prefix-$_" })) -join ' ') | 0"
     }
 
     Test-Case 'task demo:start succeeds wherever the allocator stands, and every fixed address goes to its container' {

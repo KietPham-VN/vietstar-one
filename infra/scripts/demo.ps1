@@ -554,7 +554,7 @@ function Invoke-Logs {
 function Invoke-Stop {
     $containers = Get-InstanceContainers (Get-GoneStandby)
     $null = Invoke-ExtraContainers stop @($containers.Values)
-    foreach ($service in @(@($containers.Keys)[($containers.Count - 1)..0])) {
+    foreach ($service in @(Get-StopOrder @($containers.Keys))) {
         Invoke-Docker stop $containers[$service] | Out-Null
         Write-Host "Stopped $($containers[$service])."
     }

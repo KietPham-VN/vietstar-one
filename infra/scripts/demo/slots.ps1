@@ -83,7 +83,7 @@ function Get-ContainerNames {
 # rootless Podman gives a container without one the address after the last it gave,
 # also when that is the fixed address of a container at rest, which then cannot start
 # ("IPAM error: requested ip address ... is already allocated"). So they start before
-# every container that takes its address from the engine, and stop after them.
+# every container that takes its address from the engine.
 function Get-ServiceOrder {
     $state = Get-SlotState
     $slots = if ($state) { @($slotNames | Where-Object { $state.slots.Contains($_) }) } else { @() }
@@ -101,10 +101,19 @@ function Invoke-ExtraContainers([string] $Verb, [string[]] $Started) {
     $extra
 }
 
+# The stop order of services given in start order: the reverse, but Caddy first. Nothing takes an address
+# during a stop, and the edge that stops first refuses new requests and lets the ones in flight finish
+# (its grace period) while the services behind it still run.
+function Get-StopOrder([string[]] $Started) {
+    $rest = @($Started | Where-Object { $_ -ne 'caddy' })
+    [array]::Reverse($rest)
+    @($Started | Where-Object { $_ -eq 'caddy' }) + $rest
+}
+
 # The services that use the data, in stop order; -Reverse gives the start order.
 function Get-ApplicationServices([switch] $Reverse) {
     $order = @(Get-ServiceOrder | Where-Object { $_ -notin 'postgres', 'pod', 'garage' })
-    if ($Reverse) { $order } else { @($order[($order.Count - 1)..0]) }
+    if ($Reverse) { $order } else { @(Get-StopOrder $order) }
 }
 
 # The release variables of a plan: the shared services' images and the slots.
