@@ -87,8 +87,12 @@ function Assert-LiveVerified($State) {
 
 # --- Writing -----------------------------------------------------------------------------
 
+# In whole seconds: a fraction that ends in a zero would be written shorter once the record was read, and a refused action
+# leaves the record byte for byte as it was.
+function Get-OperationTime { [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') }
+
 function New-Operation([string] $Kind, [string] $Slot, [string] $Release, $Images, [string] $State, [string] $Step) {
-    $now = [DateTime]::UtcNow.ToString('o')
+    $now = Get-OperationTime
     [ordered] @{ action = $Kind; slot = $Slot; release = $Release; images = [ordered] @{ backend = $Images.backend; web = $Images.web; keycloak = $Images.keycloak }
         state = $State; step = $Step; partial = $false; startedAt = $now; updatedAt = $now }
 }
@@ -98,7 +102,7 @@ function Set-Operation($State, [string] $To, [string] $Step) {
     if (-not $State['operation']) { return }
     $State.operation.state = $To
     if ($Step) { $State.operation.step = $Step }
-    $State.operation.updatedAt = [DateTime]::UtcNow.ToString('o')
+    $State.operation.updatedAt = Get-OperationTime
 }
 
 # The record of the up that runs in this process, and the one it saves once its full apply was carried out.

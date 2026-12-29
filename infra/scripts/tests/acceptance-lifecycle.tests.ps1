@@ -237,6 +237,9 @@ try {
             if (-not (Invoke-DemoAction 'deploy' $releaseB).Thrown) { throw "$($fault): the fixture did not fail the deploy." }
             Assert-Equal "$fault -> $(Get-SlotSummary) | $(Get-OperationSummary)" "$fault -> $($faults[$fault])"
         }
+        # Its times keep their text when the record is read and written again.
+        $text = [IO.File]::ReadAllText($slotStateFile)
+        if ([regex]::Matches($text, '"(started|updated)At": "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"').Count -ne 2) { throw "The times of the operation: $text" }
         New-DeployedInstance
         Assert-Done (Invoke-DemoAction 'deploy' $releaseB) 'deploy'
         Assert-Equal (Get-OperationSummary) "deploy green $releaseB verified live"
