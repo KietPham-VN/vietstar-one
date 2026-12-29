@@ -86,6 +86,7 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
         Test-Case 'every action is refused outside Linux' {
             foreach ($entryPoint in 'Show-Autostart', 'Install-Autostart', 'Remove-Autostart', 'Invoke-Autostart') { Assert-Fails { & $entryPoint } '*rootless Podman on Linux*' }
         }
+        Write-Host '  skip  the unit, its installation and its run: systemd, setpriv and Unix paths are Linux only, and the case above shows that nothing else is reached here'
         Complete-TestRun
         return
     }

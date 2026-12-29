@@ -374,7 +374,7 @@ try {
         Set-ClosedState 'restore' @{ backup = '/backups/A' } -Changed
         Assert-Equal ((Get-ClosedState).Keys -join ',') 'action,at,changed,backup'
         if ((Get-Content -LiteralPath $closedFile -Raw).Contains($secret)) { throw 'The record holds a credential.' }
-        if ($IsLinux) { Assert-Equal ([IO.File]::GetUnixFileMode($closedFile)) 'UserWrite, UserRead' }
+        Assert-Equal (Test-PrivateFile $closedFile) 'True'
         Assert-Equal (@(Get-ChildItem -LiteralPath $privateDir -Force | Sort-Object Name | ForEach-Object Name) -join ',') 'closed.json,settings.tfvars.json'
     }
 
