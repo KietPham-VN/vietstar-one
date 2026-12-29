@@ -137,8 +137,11 @@ function Invoke-PostgresRollback {
     # Without PostgreSQL's: a change of its version that was cut off can have left none, and the apply below creates it.
     $containers = Get-InstanceContainers 'postgres'
     $image = (Get-Settings).images.backend
-    # The backup is the upgrade's: the way back when this cluster does not come up either.
-    $facts = @{ backup = $upgrade['backup']; postgres_from = $previous; postgres_to = $upgrade['postgres_to'] }
+    # The backup of an upgrade that succeeded is older than the data: named as the second way, never relied on.
+    # After one that failed, the record still has its own, which Set-ClosedState keeps.
+    $facts = @{ postgres_from = $previous; postgres_to = $upgrade['postgres_to'] }
+    $old = if ($closed -and $closed.changed) { $closed['upgrade_backup'] } else { $upgrade['backup'] }
+    if ($old) { $facts['upgrade_backup'] = $old }
     Set-ClosedState 'postgres-rollback' $facts
     foreach ($service in @(Get-ApplicationServices)) { & $containerExecutable @dockerArgs stop $containers[$service] 2>$null | Out-Null }
     Set-ClosedState 'postgres-rollback' $facts -Changed

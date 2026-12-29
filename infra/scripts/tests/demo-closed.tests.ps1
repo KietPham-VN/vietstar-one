@@ -76,8 +76,8 @@ function Invoke-Docker {
     $call = "$args"
     if ($call -match '^stop (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Remove($name) }; return }
     if ($call -match '^start (\S+)$') { $name = $Matches[1]; Step $call { $null = $world.running.Add($name) }; return }
-    if ($call -match '^cp (\S+)/(database|keycloak)\.dump ') { $script:copied = $backups[$Matches[1]]; return }
-    if ($call -match '^cp (\S+)/garage-(meta|data)\.tar ') { $script:copied = $backups[$Matches[1]]; return }
+    if ($call -match '^cp (.+)[\\/](database|keycloak)\.dump ') { $script:copied = $backups[$Matches[1]]; return }
+    if ($call -match '^cp (.+)[\\/]garage-(meta|data)\.tar ') { $script:copied = $backups[$Matches[1]]; return }
     # The loader empties the volumes, then unpacks the metadata, then the blocks. A cut leaves no objects, metadata
     # that Garage does not start on, or objects that are listed and cannot be read.
     if ($call -like 'start --attach *') {
@@ -314,7 +314,38 @@ try {
         $null = Get-Outcome { Invoke-PostgresUpgrade }
         $script:failAt = $steps.Count + 6
         $null = Get-Outcome { Invoke-PostgresRollback }
-        if ((Get-ClosedRecovery (Get-ClosedState)) -notlike "*then task demo:postgres-rollback *; if that fails too, task demo:restore -- -Instance verify -Path `"$scratch*pre-postgres-upgrade*`" -ConfirmRestore") { throw (Get-ClosedRecovery (Get-ClosedState)) }
+        if ((Get-ClosedRecovery (Get-ClosedState)) -notlike "*then task demo:postgres-rollback *; if that fails too, task demo:restore -- -Instance verify -Path `"$scratch*pre-postgres-upgrade*`" -ConfirmRestore, which returns all data to the time of the upgrade") { throw (Get-ClosedRecovery (Get-ClosedState)) }
+    }
+
+    Test-Case 'a rollback that failed never lets the backup of the upgrade stand in for the data written since' {
+        # The settings name one PostgreSQL version and the other runs, which the step check takes for half-changed data.
+        function Assert-Recorded([string] $Step) { if (-not (Test-Open) -and -not (Get-ClosedState)) { throw "INVARIANT: closed at '$Step' without a record." } }
+        function Get-Data { "$($world.major) $($world.clusters[$world.major])$($world.keycloak)$($world.objects)" }
+        Reset-World 17
+        $null = Get-Outcome { Invoke-PostgresUpgrade }
+        $world.clusters[18], $world.keycloak, $world.objects = 'C', 'C', 'C'
+        $number = $steps.Count + 6
+        foreach ($repeat in 1, 2) {
+            $script:failAt = $number
+            if (($said = Get-Outcome { Invoke-PostgresRollback }) -cne 'injected before remove postgres') { throw $said }
+            $closed = Get-ClosedState
+            Assert-Equal "$($closed.action) $($closed.changed) $([bool] $closed['backup']) $($backups[$closed.upgrade_backup].objects) $(Get-Data)" 'postgres-rollback True False A 18 CCC'
+            $number = $steps.Count + 6
+        }
+        $script:failAt = 0
+        $null = Get-Outcome { Start-Instance }
+        $working, $record = ${function:Invoke-Backup}, ($closed | ConvertTo-Json)
+        function Invoke-Backup { throw 'No space left on device' }
+        Assert-Equal (Get-Outcome { Restore $closed.upgrade_backup }) 'No space left on device'
+        Assert-Equal "$(Get-Data) $(Get-ClosedState | ConvertTo-Json)" "18 CCC $record"
+        # With a backup it goes on; when it fails behind the database, the record names that backup and not the old one.
+        ${function:Invoke-Backup} = $working
+        $known = @($backups.Keys)
+        function Test-Admin { throw 'migrations failed' }
+        Assert-Equal (Get-Outcome { Restore $closed.upgrade_backup }) 'migrations failed'
+        $kept = (Get-ClosedState).backup
+        if ($kept -cin $known) { throw "The record names $kept." }
+        Assert-Equal $backups[$kept].objects 'C'
     }
 
     Test-Case 'what would run a release on closed data, or repair it the wrong way, is refused with the recovery' {

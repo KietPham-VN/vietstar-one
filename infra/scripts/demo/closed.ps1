@@ -2,12 +2,14 @@
 # restore, postgres-upgrade and postgres-rollback stop it while they change the data, and leave it stopped when they
 # fail or are cut off. The operation lock ends with its process, so without the record a later start, the one after a
 # reboot above all, would serve half-changed data. Dot-sourced by demo.ps1 and demo-autostart.ps1; reads $Instance and
-# $privateDir;
-# what only demo.ps1 calls uses its engine functions and $prefix.
+# $privateDir; what only demo.ps1 calls uses its engine functions and $prefix.
 #
 # It is written before the first stop (changed: false), again before the first change to the data (changed: true), and
 # removed when the operation succeeded or the previous service runs again on data that was proven or never changed.
-# It holds the action, the time, the backup to return to and PostgreSQL image references, and no secret.
+# It holds the action, the time and PostgreSQL image references, and no secret, and up to two backups that differ:
+# backup holds the last whole data, taken right before the application was closed, so a restore over data that cannot
+# be read any more may rely on it. upgrade_backup is only the second way that a rollback names: it is as old as the
+# upgrade, and what was written since is not in it.
 
 $closedFile = Join-Path $privateDir 'closed.json'
 
@@ -46,9 +48,10 @@ function Get-ClosedReason($Closed) {
 function Get-ClosedRecovery($Closed) {
     $start = "task demo:start -- -Instance $Instance"
     if (-not $Closed.changed) { return "$start starts it again." }
-    $restore = "task demo:restore -- -Instance $Instance -Path `"$($Closed['backup'] ?? '<backup>')`" -ConfirmRestore"
+    $second = $Closed['backup'] ?? $Closed['upgrade_backup']
+    $restore = "task demo:restore -- -Instance $Instance -Path `"$($second ?? '<backup>')`" -ConfirmRestore"
     $repair = if ($Closed.action -notin 'postgres-upgrade', 'postgres-rollback') { $restore }
-    else { "task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade$(if ($Closed['backup']) { "; if that fails too, $restore" })" }
+    else { "task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade$(if ($second) { "; if that fails too, $restore, which returns all data to the time of the upgrade" })" }
     "$start (it starts PostgreSQL and Garage only), then $repair"
 }
 
