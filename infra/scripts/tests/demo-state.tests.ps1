@@ -318,6 +318,24 @@ try {
         Assert-Equal "$(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = 'verified' } 'blue') $(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = 'verified' } 'green')" 'outcome-unknown verified'
     }
 
+    Test-Case 'after a cut line neither a reconcile nor a deploy promises a rollback that is refused' {
+        function Read-DemoHistory { [pscustomobject] @{ Entries = @(); Cuts = @(); Doubt = 0 } }
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Assert-SlotsReady } '*slot blue (release-a, outcome-unknown) is live*Slot green is not a rollback target (outcome-unknown): task demo:rollback refuses it without -Force.'
+        # The slot that serves keeps the doubt in the record; the one that was live is held to the history.
+        Assert-Equal "$((Get-SlotState).slots['blue'].standing) $((Get-SlotState).slots['green'].standing)" 'outcome-unknown verified'
+        Reset-Instance -Standby 'release-a'
+        $run = Invoke-TestDeploy
+        Assert-Like $run.Said '*Slot blue (release-a) is replaced; slot green (release-b) becomes the standby.*not as a rollback target (outcome-unknown)*'
+        Assert-Equal "$($run.Said -match 'will return|returns to it')" 'False'
+        # Without one the reconcile names the way back, as before.
+        function Read-DemoHistory { [pscustomobject] @{ Entries = @(); Cuts = @(); Doubt = $null } }
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Assert-SlotsReady } '*task demo:rollback returns to slot green.'
+    }
+
     Test-Case 'a switch that was interrupted while Caddy stayed on the other slot says nothing about a slot from before standings' {
         Reset-Instance -Standby 'release-a'
         $state = Get-SlotState

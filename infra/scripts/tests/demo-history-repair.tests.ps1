@@ -64,6 +64,8 @@ $damaged = [ordered] @{
     'nothing else' = $utf8.GetBytes($cut)
     'inside a character' = [byte[]] ($utf8.GetBytes("$a`n{`"backup`":`"") + [byte[]] @(0xC4, 10) + $utf8.GetBytes("$b`n"))
     'zeros of a lost block' = [byte[]] ($utf8.GetBytes("$a`n") + [byte[]]::new(64) + [byte[]] @(10) + $utf8.GetBytes("$b`n"))
+    'zeros inside a value' = $utf8.GetBytes("$a`n$($b.Replace('succeeded', "fa$("$([char] 0)" * 8)ed"))`n$c`n")
+    'zeros between the parts of two entries' = $utf8.GetBytes("$a`n$($b.Substring(0, $b.IndexOf('"slot"')))$("$([char] 0)" * 8)$($c.Substring($c.IndexOf('"slot"')))`n$c`n")
     'Windows line ends and blank lines' = $utf8.GetBytes("$a`r`n`r`n$cut`r`n$b`r`n")
     'JSON that is not an entry' = $utf8.GetBytes("$a`nnull`n[]`n`"text`"`n12`n$b`n")
 }
@@ -120,6 +122,34 @@ try {
             $lead = if ($case -eq 'two, and an entry without its line end') { [byte[]] @(10) } else { [byte[]] @() }
             Assert-Equal "$case $(Get-Restored $read.Bytes ([IO.File]::ReadAllBytes($files[0].FullName)) $entry)" "$case $([Convert]::ToHexString([byte[]] ($reference + $lead)))"
         }
+    }
+
+    Test-Case 'the parts of several entries on one line are shown apart, so that no fact is read as another entry''s' {
+        $failed = $b.Replace('succeeded', 'failed')
+        foreach ($joined in "$($a.Substring(0, $a.IndexOf(',"slot"')))$failed", "$($a.Substring(0, $a.IndexOf(',"slot"')))$("$([char] 0)" * 8)$failed") {
+            Set-History $utf8.GetBytes("$joined`n$c`n")
+            $shown = @((Invoke-Repair -Show) -split "`n" | Where-Object { $_ -match '^    ' })
+            Assert-Equal ($shown -join '|') (@('    it holds 2 parts, perhaps of different entries:',
+                    "    readable in it: at: 2026-12-20T03:04:05.1234567Z; action: deploy; release: $releaseA; the rest is not shown",
+                    "    readable in it: at: 2026-12-20T03:04:05.1234567Z; action: deploy; release: $releaseB; status: failed; slot: blue; the rest is not shown") -join '|')
+        }
+        # The start of the second entry is lost as well.
+        Set-History $utf8.GetBytes("$($a.Substring(0, $a.IndexOf(',"slot"')))$("$([char] 0)" * 8)$($failed.Substring($failed.IndexOf('"status"')))`n$c`n")
+        Assert-Equal (@((Invoke-Repair -Show) -split "`n" | Where-Object { $_ -match '^    readable' })[1]) '    readable in it: status: failed; the rest is not shown'
+    }
+
+    Test-Case 'the history is replaced by one rename: whoever has the old file open still reads all of it' {
+        # Windows does not replace a file that is open; there the repair stops with the history as it was.
+        if ($IsWindows) { Write-Host '  skip  needs a file system that replaces an open file'; return }
+        $reference = $damaged['in the middle']
+        Set-History $reference
+        $open = [IO.File]::Open($historyFile, 'Open', 'Read', 'ReadWrite, Delete')
+        try {
+            $null = Invoke-Repair
+            $copy = [IO.MemoryStream]::new(); $open.CopyTo($copy)
+            Assert-Equal ([Convert]::ToHexString($copy.ToArray())) ([Convert]::ToHexString($reference))
+        } finally { $open.Dispose() }
+        Assert-Equal (Read-DemoHistory).Cuts.Count 0
     }
 
     Test-Case 'a second repair, and one of a history without a cut line, write nothing' {

@@ -19,8 +19,9 @@
 #                      not live it is kept for diagnostics, not as a way back
 #   operator-selected  a rollback returned to it with -Force although it was none
 #                      of the first two
-#   outcome-unknown    never recorded, only read: a line of the history was cut after the
-#                      last entry that says it stood, and may have been its failure
+#   outcome-unknown    read from the history: a line of it was cut after the last entry that says
+#                      it stood, and may have been its failure. Recorded only for a slot that a
+#                      reconcile makes live (Sync-SlotState); a deploy or rollback replaces it
 #
 # task demo:rollback returns at once to a verified standby, and to a degraded
 # one that passes validation again. A slot state from before the field is read
@@ -386,8 +387,9 @@ function Sync-SlotState($State, [string] $Live) {
     $worker = "the worker runs $($entry.release)"
     try { Update-SharedServices $State $entry.images $State.keycloak; Save-Release $entry.release (Get-ServiceImages $entry.images $State.keycloak) }
     catch { $worker = "the worker did not follow ($_), which a deploy or rollback that completes corrects" }
-    $standing = Get-SlotStanding $entry $Live
-    $message = "$what The saved state now follows the routing: slot $Live ($($entry.release), $standing) is live, slot $recorded is the standby until $($State.slots[$recorded].retainUntil), and $worker. Nothing else was done, since this action was chosen for another state: check task demo:status, then repeat it. task demo:rollback returns to slot $recorded."
+    $standing, $left = (Get-SlotStanding $entry $Live), (Get-SlotStanding $State.slots[$recorded] $recorded)
+    $back = if ($left -in 'verified', 'degraded') { "task demo:rollback returns to slot $recorded." } else { "Slot $recorded is not a rollback target ($left): task demo:rollback refuses it without -Force." }
+    $message = "$what The saved state now follows the routing: slot $Live ($($entry.release), $standing) is live, slot $recorded is the standby until $($State.slots[$recorded].retainUntil), and $worker. Nothing else was done, since this action was chosen for another state: check task demo:status, then repeat it. $back"
     $extra = @{ slot = $Live; previous = $State.slots[$recorded].release; status = 'interrupted'; recovery = 'reconciled'; live = $Live; standing = $standing }
     try { Add-ReleaseHistory 'reconcile' $entry.release $entry.images $null $extra } catch { $message += " The history entry could not be written: $_" }
     throw $message

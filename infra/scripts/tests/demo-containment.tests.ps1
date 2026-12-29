@@ -320,6 +320,9 @@ try {
             Assert-Equal (Get-RollbackChoice @() 'release-a' -Forced) 'instant blue release-a'
             Assert-Equal (Get-RollbackChoice @() 'release-b') 'instant blue release-b'
         }
+        # A failure with a lost block in it, which the JSON reader takes, is no entry that stood.
+        Set-HistoryFile $a, ($b | ConvertTo-Json -Compress -Depth 5).Replace('succeeded', "fa$([char] 0)ed"), $d
+        Assert-Fails { Get-RollbackChoice @() 'release-b' } 'Slot blue (release-b) is not a rollback target: a line of the history was cut*'
         # A repair whose entry does not say where the line was leaves every release before it in doubt.
         Set-HistoryFile $a, $b, @{ action = 'history-repair' }, $d
         Assert-Fails { Get-RollbackChoice @() 'release-b' } 'Slot blue (release-b) is not a rollback target*'
@@ -393,6 +396,33 @@ try {
 
     Test-Case 'a rollback with a standby returns to it at once, whatever the history holds' {
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok)) 'release-b') 'instant blue release-b'
+    }
+
+    Test-Case 'a return to the PostgreSQL before an upgrade is refused when a cut line may have recorded a later change' {
+        . $readHistory
+        . (Join-Path $PSScriptRoot '../lib/common.ps1')
+        . (Join-Path $PSScriptRoot '../demo/postgres-upgrade.ps1')
+        $ConfirmUpgrade = $false
+        function Get-InstanceContainers { @{ postgres = "$prefix-postgres" } }
+        function Get-ContainerPostgres { if ($runs) { @{ Major = $runs; Image = "postgres:$runs.1" } } }
+        $first = @{ action = 'postgres-upgrade'; postgres_from = 'postgres:16.4-alpine'; postgres_to = 'postgres:17.2-alpine' }
+        # Allowed as far as the confirmation, which these cases do not give.
+        $allowed, $refused = 'Returning to postgres:16.4-alpine*-ConfirmUpgrade.', 'A line of the history was cut after its last PostgreSQL change*Nothing was changed.*'
+        foreach ($repaired in $false, $true) {
+            Set-HistoryFile $a, $first, $cut, $d
+            if ($repaired) { Invoke-FileRepair }
+            foreach ($case in @(17, $allowed), @(18, $refused), @(16, $refused), @($null, $refused)) {
+                $runs = $case[0]
+                Assert-Fails { Invoke-PostgresRollback } $case[1]
+            }
+        }
+        # Two versions that cannot be read are not the same one.
+        $runs = $null
+        Set-HistoryFile $a, @{ action = 'postgres-upgrade'; postgres_from = 'postgres:16.4-alpine'; postgres_to = 'unreadable' }, $cut, $d
+        Assert-Fails { Invoke-PostgresRollback } $refused
+        # Without a cut line after the upgrade the history decides, as before.
+        $runs = $null
+        foreach ($lines in @($a, $first, $d), @($a, $cut, $first, $d)) { Set-HistoryFile $lines; Assert-Fails { Invoke-PostgresRollback } $allowed }
     }
 } finally {
     if (Test-Path -LiteralPath $privateDir) { Remove-Item -LiteralPath $privateDir -Recurse -Force }

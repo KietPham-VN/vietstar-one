@@ -93,7 +93,9 @@ function Read-DemoHistory {
         $number++
         $text = [Text.Encoding]::UTF8.GetString($bytes, $start, $end - $start).TrimStart([char] 0xFEFF).Trim()
         if (-not $text) { continue }
-        $entry = try { $text | ConvertFrom-Json -AsHashtable } catch { $null }
+        # The JSON reader accepts zeros (a disk block that was lost) inside a value, where they can hide a failure or
+        # join two entries. No entry is written with one, so such a line is not an entry either.
+        $entry = try { if (-not $text.Contains([char] 0)) { $text | ConvertFrom-Json -AsHashtable } } catch { $null }
         if ($entry -is [Collections.IDictionary]) {
             if ($entry['action'] -ceq 'history-repair') { $doubt = [Math]::Max([int] $doubt, [int] ($entry['cuts']?[-1]?['after'] ?? $entries.Count)) }
             $entries.Add($entry)

@@ -35,11 +35,17 @@ $fragmentFacts = [ordered] @{
 function Format-HistoryCut($Cut, $Entries) {
     $before = if ($Cut.After) { "after entry $($Cut.After) ($(Get-HistoryText $Entries[$Cut.After - 1] 'action'))" } else { 'before every entry' }
     "Line $($Cut.Number) is not an entry: $($Cut.Length) bytes at offset $($Cut.Offset), $before."
-    $facts = @(foreach ($name in $fragmentFacts.Keys) {
-            $found = [regex]::Match($Cut.Text, "(?<!\\)`"$name`":`"($($fragmentFacts[$name]))`"")
-            if ($found.Success) { "$($name): $($found.Groups[1].Value)" }
-        })
-    "    $(if ($facts.Count) { "readable in it: $($facts -join '; '); the rest is not shown" } else { 'nothing in it is readable as a fact of an entry; it is not shown' })"
+    # One line can hold parts of several entries (an entry written after a cut without a line end, or lost blocks
+    # between two): the facts of each part stay apart, so none is read as another entry's.
+    $parts = @($Cut.Text -split '\x00+|(?=\{"at":")' | Where-Object { $_ })
+    if ($parts.Count -gt 1) { "    it holds $($parts.Count) parts, perhaps of different entries:" }
+    foreach ($part in $parts) {
+        $facts = @(foreach ($name in $fragmentFacts.Keys) {
+                $found = [regex]::Match($part, "(?<!\\)`"$name`":`"($($fragmentFacts[$name]))`"")
+                if ($found.Success) { "$($name): $($found.Groups[1].Value)" }
+            })
+        "    $(if ($facts.Count) { "readable in it: $($facts -join '; '); the rest is not shown" } else { 'nothing in it is readable as a fact of an entry; it is not shown' })"
+    }
 }
 
 # A new owner-only file with these bytes, on the disk when this returns.
