@@ -225,6 +225,9 @@ export class Hint {
       this.refresh()
     })
     resized.observe(this.host)
+    // The label beside an icon can change its width while the element keeps its own.
+    const label = this.label()
+    if (label) resized.observe(label)
     const changed = new MutationObserver(() => {
       this.refresh()
     })
@@ -249,8 +252,12 @@ export class Hint {
     const named = this.detail() || words(this.host.getAttribute('aria-label'))
     if (named) return named
     // The text that is cut may be a part of the element: the label beside an icon.
-    const cut = this.host.querySelector('.truncate') ?? this.host
+    const cut = this.label() ?? this.host
     return cut.scrollWidth > cut.clientWidth ? words(this.host.textContent) : ''
+  }
+
+  private label(): Element | null {
+    return this.host.querySelector('.truncate')
   }
 
   private after(delay: number, run: () => void): void {

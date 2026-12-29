@@ -6,7 +6,7 @@ import { Hint } from './hint'
 
 /** jsdom has neither layout nor element sizes: a test says how wide a text is, when its box changes and what is on screen. */
 const LONG = 'Cà phê sữa đá Sài Gòn đặc biệt cỡ lớn'
-const resizes = new Set<() => void>()
+const resizes = new Map<Element, () => void>()
 const moves = new Set<(entries: readonly { isIntersecting: boolean }[]) => void>()
 
 @Component({
@@ -50,10 +50,10 @@ const width = (id: string, content: number, box: number) => {
     clientWidth: { configurable: true, value: box },
   })
 }
-/** The box of `id` changes, with no other sign from its element. */
+/** The box of `id` changes, with no other sign from its element: only who observes that element hears of it. */
 const resize = (id: string, content: number, box: number) => {
   width(id, content, box)
-  for (const changed of [...resizes]) changed()
+  resizes.get(byId(id))?.()
 }
 const move = (isIntersecting: boolean) => {
   for (const moved of [...moves]) moved([{ isIntersecting }])
@@ -86,8 +86,10 @@ describe('vsHint', () => {
       'ResizeObserver',
       class {
         constructor(private readonly changed: () => void) {}
-        observe = () => resizes.add(this.changed)
-        disconnect = () => resizes.delete(this.changed)
+        observe = (target: Element) => resizes.set(target, this.changed)
+        disconnect = () => {
+          for (const [target, changed] of resizes) if (changed === this.changed) resizes.delete(target)
+        }
       },
     )
     vi.stubGlobal(
