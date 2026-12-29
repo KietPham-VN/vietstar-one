@@ -27,6 +27,8 @@ import { P } from '../../../core/identity/permissions'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
+const WEEK_REST = 'Thứ ba, Thứ tư, Thứ năm, Thứ sáu, Thứ bảy, Chủ nhật'
+
 type Contact = MessageInitShape<typeof SiteContactSchema>
 
 const week = (hours: (weekday: Weekday) => [string, string][]): Contact['businessSchedule'] => ({
@@ -268,6 +270,8 @@ describe('opening hours of the website', () => {
     await click(app, button(app.root, 'Thay bằng lịch theo tuần'))
     await choose(app, 'Thứ hai', 'Nghỉ')
     await click(app, button(day(app, 'Thứ hai'), 'Áp dụng cho cả tuần, từ Thứ hai'))
+    const status = () => app.root.querySelector('vs-business-hours-editor > [role="status"]')?.textContent.trim()
+    expect(status()).toBe(`Đã sao chép giờ của Thứ hai sang ${WEEK_REST}. Bấm “Lưu” để cập nhật website.`)
     await save(app)
     await findBy(app, () => {
       expect(requests).toHaveLength(2)
@@ -275,6 +279,7 @@ describe('opening hours of the website', () => {
     expect(sentDays(requests[1])).toEqual(Array.from({ length: 7 }, () => 'Nghỉ'))
     await findBy(app, () => {
       expect(hasText(app.root, legacy)).toBe(false)
+      expect(status()).toBe('')
     })
   })
 

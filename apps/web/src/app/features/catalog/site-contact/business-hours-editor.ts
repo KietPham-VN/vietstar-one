@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, inject, Injector, input, signal } from '@angular/core'
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, inject, Injector, input, linkedSignal, signal } from '@angular/core'
 import type { FieldTree } from '@angular/forms/signals'
 import type { SiteContact } from '@vietstar/api-client/catalog'
 import { NzButtonModule } from 'ng-zorro-antd/button'
@@ -131,7 +131,8 @@ export class BusinessHoursEditor {
   protected readonly publishedText = computed(() => this.saved().text)
   /** The draft has another kind of hours than what is saved, which one button takes back. */
   protected readonly changed = computed(() => this.hours().mode !== this.saved().mode)
-  protected readonly notice = signal('')
+  /** What the last copy did; a save makes it old news. */
+  protected readonly notice = linkedSignal({ source: this.contact, computation: () => '' })
   protected readonly copySource = signal<number | null>(null)
   protected readonly overwriting = new ConfirmTarget<Copy>()
   protected readonly clearing = new ConfirmTarget<true>()
