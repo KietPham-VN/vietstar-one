@@ -142,7 +142,7 @@ export class BusinessHoursEditor {
   protected readonly overwriteText = computed(() => {
     const copy = this.overwriting.target()
     if (!copy) return ''
-    const lost = copy.overwritten.map((index) => `${names([index])} (${this.textOf(index) || 'chưa nhập đủ'})`).join('; ')
+    const lost = copy.overwritten.map((index) => `${names([index])} (${this.textOf(index) || 'chưa hợp lệ'})`).join('; ')
     return `Giờ của ${names([copy.source])} (${this.textOf(copy.source)}) sẽ thay cho: ${lost}.`
   })
 

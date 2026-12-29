@@ -467,6 +467,8 @@ test('the opening hours can be set with the keyboard alone and by touch', async 
     await page.keyboard.press('ArrowRight')
     await monday.expectHours()
     await page.keyboard.press('ArrowLeft')
+    // The fields are back with the choice; Tab goes to them once they are on the page.
+    await expect(monday.time(1, 'mở cửa')).toBeVisible()
     await page.keyboard.press('Tab')
     await expect(monday.time(1, 'mở cửa')).toBeFocused()
     await page.keyboard.press('ControlOrMeta+a')
