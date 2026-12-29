@@ -96,7 +96,7 @@ const COLUMNS: readonly SortColumn[] = [
                         roleName(role.name)
                       }}</a>
                       @if (description(role); as text) {
-                        <p class="max-w-xl truncate text-body-sm text-muted">{{ text }}</p>
+                        <p class="max-w-xl text-body-sm break-words text-muted">{{ text }}</p>
                       }
                     </div>
                   </td>

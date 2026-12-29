@@ -6,6 +6,7 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { formatVnd, parseVnd } from '../../../core/operations/values'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { optionalTextError, textError } from '../shared/validation'
+import { Hint } from '../../../shared/ui/hint'
 
 /** The server's price limit for sizes and modifiers (CreateMenuItem.MaxPrice): whole VND from 0 to 100 million. */
 export const MAX_MENU_PRICE_VND = 100_000_000n
@@ -71,7 +72,7 @@ export function rowChanges(rows: readonly PricedRow[], named = true) {
 @Component({
   selector: 'vs-priced-rows',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzInputModule, FormFieldFrame],
+  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzInputModule, FormFieldFrame, Hint],
   host: { class: 'block space-y-3' },
   template: `
     @for (row of rows(); track row.key; let i = $index) {
@@ -123,7 +124,15 @@ export function rowChanges(rows: readonly PricedRow[], named = true) {
             Đang bán<span class="sr-only"> ({{ noun() }} {{ i + 1 }})</span>
           </label>
         } @else if (rows().length > 1) {
-          <button nz-button nzType="text" type="button" class="mt-6" [attr.aria-label]="'Bỏ ' + noun() + ' ' + (i + 1)" (click)="remove(i)">
+          <button
+            nz-button
+            nzType="text"
+            type="button"
+            class="mt-6"
+            vsHint
+            [attr.aria-label]="'Bỏ ' + noun() + ' ' + (i + 1)"
+            (click)="remove(i)"
+          >
             <svg lucideX class="size-4" aria-hidden="true"></svg>
           </button>
         }

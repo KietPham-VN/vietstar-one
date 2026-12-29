@@ -4,6 +4,7 @@ import { LucideLogOut, LucideWifiOff } from '@lucide/angular'
 import { branchClock, DEFAULT_TIME_ZONE, shiftStart } from '../../core/operations/shift-time'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
+import { Hint } from '../../shared/ui/hint'
 import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { ErrorState } from '../../shared/ui/states'
@@ -17,7 +18,7 @@ import { PosSession } from './pos-session'
 @Component({
   selector: 'vs-pos-frame',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, LucideLogOut, LucideWifiOff, SkipLink, PendingLink, RouteReveal, ErrorState],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, LucideLogOut, LucideWifiOff, Hint, SkipLink, PendingLink, RouteReveal, ErrorState],
   providers: [PosSession],
   host: { class: 'vs-pos flex h-svh flex-col overflow-hidden bg-background text-foreground' },
   template: `
@@ -35,17 +36,17 @@ import { PosSession } from './pos-session'
         <p class="m-0 flex max-w-full min-w-0 gap-x-2">
           <span class="flex min-w-0 text-label-sm text-foreground">
             @if (session.branch(); as branch) {
-              <span class="truncate">{{ branch.name }}</span><span class="shrink-0">&nbsp;({{ branch.code }})</span>
+              <span vsHint class="truncate">{{ branch.name }}</span><span class="shrink-0">&nbsp;({{ branch.code }})</span>
             } @else {
               Quầy POS
             }
           </span>
           @if (session.userName(); as name) {
-            <span class="truncate text-muted"><span class="sr-only">Nhân viên: </span>{{ name }}</span>
+            <span vsHint class="truncate text-muted"><span class="sr-only">Nhân viên: </span>{{ name }}</span>
           }
         </p>
         @if (shiftText(); as text) {
-          <p class="m-0 max-w-full shrink-0 truncate text-muted tabular-nums" data-testid="pos-shift">{{ text }}</p>
+          <p vsHint class="m-0 max-w-full shrink-0 truncate text-muted tabular-nums" data-testid="pos-shift">{{ text }}</p>
         }
       </div>
       @if (session.branch(); as branch) {
