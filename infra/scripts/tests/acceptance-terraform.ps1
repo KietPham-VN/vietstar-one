@@ -9,7 +9,7 @@ function Get-FakeDeclared($Variables, [string[]] $Targets) {
     $name = $Variables['name_prefix']
     $declared = [Collections.Generic.List[hashtable]]::new()
     $add = { param($Address, $Type, $Object, $Image) $declared.Add(@{ Address = $Address; Type = $Type; Name = $Object; Image = $Image }) }
-    & $add 'module.network.docker_network.this' 'docker_network' "$name-network"
+    & $add 'module.network.docker_network.local' 'docker_network' "$name-network"
     $declared[-1].Range = [bool] $Variables['dynamic_range']
     & $add 'module.postgres.docker_volume.data' 'docker_volume' "$name-postgres-data"
     & $add 'module.garage.docker_volume.data' 'docker_volume' "$name-garage-data"

@@ -150,7 +150,11 @@ function Test-DynamicRange {
     Write-Host "      $($seen.Count) starts took .$($range.Minimum) to .$($range.Maximum) ($(@($seen | Select-Object -Unique).Count) different addresses)"
     if ($seen.Count -lt 100 -or $range.Minimum -lt 128 -or $range.Maximum -gt 254) { throw 'an address outside .128 to .254 was given out' }
     Assert-Equal ((Get-Address @("$prefix-app", $caddy)) -join ' ') "$base.20 $base.10" 'fixed addresses'
-    $others = @(Invoke-Docker container ls --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}' | Where-Object { $_ -notin "$prefix-app", $caddy })
+    # Not the containers in the pod's network namespace either: Podman shows the pod's address for them, Docker none.
+    $all = @(Invoke-Docker container ls --quiet --filter "label=io.vietstar-one.instance=$prefix")
+    $others = @(Invoke-Docker container inspect --format '{{.Name}} {{.HostConfig.NetworkMode}}' @all | Where-Object { $_ -notlike '* container:*' } |
+        ForEach-Object { ($_ -split ' ')[0].TrimStart('/') } | Where-Object { $_ -notin "$prefix-app", $caddy })
+    if (-not $others.Count) { throw 'no container of the instance has an address of its own' }
     $low = @(Get-Address $others | Where-Object { $_ -and [int] ($_ -split '\.')[-1] -lt 128 })
     if ($low.Count) { throw "a container of the instance without a fixed address has $($low -join ', ')" }
 }
