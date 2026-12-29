@@ -31,6 +31,7 @@ $runtime = [pscustomobject] @{ Name = 'podman' }
 . (Join-Path $PSScriptRoot '../demo/recovery.ps1')
 . (Join-Path $PSScriptRoot '../demo/report.ps1')
 . (Join-Path $PSScriptRoot '../demo/smoke.ps1')
+. (Join-Path $PSScriptRoot '../demo/watch.ps1')
 . (Join-Path $PSScriptRoot '../demo/hardening.ps1')
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }
@@ -191,7 +192,8 @@ try {
     function Get-SlotContainers { '' }
     function Invoke-Plan { $script:calls.Add('apply') }
     function Get-ResourceSnapshot { @{} }
-    function Watch-LiveSlot { if ($script:fail['watch']) { $script:fail['watch'] } }
+    function Start-LiveWatch([string] $Slot) { $script:calls.Add("watch $Slot") }
+    function Complete-LiveWatch { $script:calls.Add('watched'); if ($script:fail['watch']) { $script:fail['watch'] } }
     function Save-SlotLogs { }
     # A deploy of release C into blue while B is live in green; what was said, thrown and left behind.
     function Invoke-FailingDeploy([hashtable] $Fail, [string[]] $Unsafe = @()) {
@@ -303,7 +305,7 @@ try {
         $script:standbyDown = $false
         $said = "$(Publish-Slot (New-Report) $state 'release-c' $releaseC 'kc' 3> $null 6>&1)"
         if ($said -notlike '*Slot blue is live with release-c. Slot green (release-b) stays ready until *') { throw "Message: $said" }
-        Assert-Equal (@($script:calls | Where-Object { $_ -notlike 'wait *' }) -join '|') 'apply|edge green/blue|smoke candidate blue|edge blue/green|shared|smoke post-switch blue'
+        Assert-Equal (@($script:calls | Where-Object { $_ -notlike 'wait *' }) -join '|') 'apply|edge green/blue|smoke candidate blue|edge blue/green|watch blue|shared|watched|smoke post-switch blue'
         $saved = Get-SlotState
         Assert-Equal "$($saved.active) $($saved.slots['blue'].role) $($saved.slots['blue'].release) $($saved.slots['green'].role) $([bool] $saved.slots['green'].retainUntil)" 'blue live release-c standby True'
         Assert-Equal "$($script:edge.live)/$($script:edge.preview) $($script:history -join '|')" 'blue/green deploy release-c previous=release-b report=r1 slot=blue standby=healthy status=succeeded'

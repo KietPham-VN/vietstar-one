@@ -13,7 +13,7 @@ $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $Force, $ConfirmContract, $UpdateKeycloak = $false, $false, $false
-foreach ($part in 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
+foreach ($part in 'slots', 'watch', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 # The real schema guards, for the cases that put them back in place of the stand-ins below.
 $realRollbackSafe, $realMigratePlan = (Get-Item function:Assert-RollbackSafe).ScriptBlock, (Get-Item function:Get-MigratePlan).ScriptBlock
 
@@ -101,7 +101,7 @@ function Invoke-Backup { $script:calls.Add('backup'); 'backup.tar.age' }
 function Get-State { @{} }
 function Get-ReleaseRevision { 'test' }
 function Get-ResourceSnapshot { @{} }
-foreach ($name in 'Assert-Initialized', 'Assert-Image', 'Assert-RollbackSafe', 'Wait-Healthy', 'Watch-LiveSlot', 'Save-SlotLogs', 'Send-DeployNotification', 'Remove-UnusedReleaseImages') { Set-Item "function:$name" { } }
+foreach ($name in 'Assert-Initialized', 'Assert-Image', 'Assert-RollbackSafe', 'Wait-Healthy', 'Start-LiveWatch', 'Complete-LiveWatch', 'Save-SlotLogs', 'Send-DeployNotification', 'Remove-UnusedReleaseImages') { Set-Item "function:$name" { } }
 function Test-Provisioned { $true }
 
 # Release B is live in green; -Standby or -Candidate name the release in blue.

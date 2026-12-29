@@ -60,7 +60,7 @@ $acceptanceDispatch = [scriptblock]::Create($acceptanceSwitch.Extent.Text)
 if ($Instance -eq 'default' -or $prefix -eq 'vietstar-one-demo' -or -not $privateDir.StartsWith($acceptanceScratch)) { throw "The acceptance fixture resolved the real DEMO ($prefix, $privateDir)." }
 
 # A stand-in replaces something that exists: one whose original is gone would hide that.
-foreach ($name in 'Initialize-Garage', 'Invoke-Backup', 'Invoke-Smoke', 'Invoke-Http', 'Assert-FreePort', 'Start-Sleep') {
+foreach ($name in 'Initialize-Garage', 'Invoke-Backup', 'Invoke-Smoke', 'Invoke-Http', 'Start-LiveWatch', 'Complete-LiveWatch', 'Assert-FreePort', 'Start-Sleep') {
     if (-not (Get-Command $name -CommandType Function, Cmdlet -ErrorAction Ignore)) { throw "The operator scripts no longer define $name, which the acceptance fixture stands in for." }
 }
 . (Join-Path $PSScriptRoot 'acceptance-engine.ps1')
@@ -81,6 +81,9 @@ function Initialize-Garage($State, [string] $Container) {
 }
 function Invoke-Backup([string] $Label = 'manual') { Invoke-Boundary "backup $Label" 'backup'; Join-Path (Join-Path $privateDir 'backups') "acceptance-$Label.tar.age" }
 function Invoke-Http { throw "acceptance tests: an HTTP request was attempted ($args)." }
+# The real watch probes from a thread that these stand-ins do not reach (live-watch.tests.ps1 runs it). The observation time is 0 here.
+function Start-LiveWatch([string] $Slot) { $fx.log.Add("watch $Slot"); @{ Slot = $Slot } }
+function Complete-LiveWatch($Report, $Watch) { $fx.log.Add("watched $($Watch.Slot)") }
 function Assert-FreePort([int] $Number) { $fx.log.Add("port $Number") }
 # The actions' waits are counted, not slept: an alias, which PowerShell resolves before the cmdlet of that name.
 function Skip-Wait { $fx.log.Add('sleep'); if (@($fx.log | Where-Object { $_ -eq 'sleep' }).Count -gt 200) { throw 'acceptance tests: the action keeps waiting.' } }

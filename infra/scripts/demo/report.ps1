@@ -19,7 +19,7 @@ function New-DeployReport([string] $Action, [string] $Release, $State) {
         startedAt = [DateTime]::UtcNow.ToString('o'); switchedAt = $null; finishedAt = $null; durationSeconds = $null
         revision = Get-ReleaseRevision $Release
         steps = [Collections.Generic.List[object]]::new()
-        migrations = $null; backup = $null; resources = $null; removedImages = @(); logs = @(); error = $null
+        migrations = $null; backup = $null; watch = $null; resources = $null; removedImages = @(); logs = @(); error = $null
     }
 }
 
@@ -59,6 +59,7 @@ function Format-DeployReport($Report) {
     )
     if ($Report.migrations) { $lines += "- Migrations: pending [$($Report.migrations.pending -join ', ')], contracting [$($Report.migrations.contract -join ', ')]" }
     if ($Report.backup) { $lines += "- Pre-deploy backup: $(Split-Path -Leaf $Report.backup)" }
+    if ($Report['watch']) { $lines += "- Watch: $($Report.watch.probes) probes since $($Report.watch.firstProbeAt), $(@($Report.watch.failures).Count) failed, $(@($Report.watch.failures | Where-Object { $_.shared }).Count) of them shared by both slots" }
     if ($Report.error) { $lines += @('', '## Error', '', $Report.error) }
     $lines += @('', '## Steps', '')
     $lines += @($Report.steps | ForEach-Object { "- $($_.at) $($_.step) $($_.status): $($_.detail)" })
