@@ -118,6 +118,11 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 postgres-rollback {{.CLI_ARGS}}
 
+  network-migrate:
+    desc: "Replace the network of an existing DEMO instance with one that has a dynamic address range (-Off: back to one without): checks and shows the plan; with -ConfirmNetworkReplacement backs up, recreates every container (an outage), keeps the volumes, smoke tests, and restores the previous network on failure (owner decision)"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo.ps1 network-migrate {{.CLI_ARGS}}
+
   smoke:
     desc: "Check routing, security headers, exposure and health of the DEMO through its loopback origin"
     cmds:

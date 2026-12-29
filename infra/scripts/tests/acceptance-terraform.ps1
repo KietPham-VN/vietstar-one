@@ -9,7 +9,7 @@ function Get-FakeDeclared($Variables, [string[]] $Targets) {
     $name = $Variables['name_prefix']
     $declared = [Collections.Generic.List[hashtable]]::new()
     $add = { param($Address, $Type, $Object, $Image) $declared.Add(@{ Address = $Address; Type = $Type; Name = $Object; Image = $Image }) }
-    & $add 'module.network.docker_network.this' 'docker_network' "$name-network"
+    & $add 'module.network.docker_network.local' 'docker_network' "$name-network"
     $declared[-1].Range = [bool] $Variables['dynamic_range']
     & $add 'module.postgres.docker_volume.data' 'docker_volume' "$name-postgres-data"
     & $add 'module.garage.docker_volume.data' 'docker_volume' "$name-garage-data"
@@ -37,7 +37,7 @@ function New-FakeChange($Declared, [string[]] $Actions, $Before) {
     @{ address = $Declared.Address; type = $Declared.Type; name = ($Declared.Address -split '\.')[-1]; change = @{ actions = $Actions; before = $Before; after = $after } }
 }
 
-function Get-FakePlan($Variables, [string[]] $Targets) {
+function Get-FakePlan($Variables, [string[]] $Targets, [string[]] $Replace) {
     $declared = @(Get-FakeDeclared $Variables $Targets)
     $changes = [Collections.Generic.List[hashtable]]::new()
     foreach ($item in $declared) {
@@ -52,8 +52,9 @@ function Get-FakePlan($Variables, [string[]] $Targets) {
         $before = if ($container) { @{ name = $item.Name; image = $container.Image; healthcheck = $null } }
         # Not in the state, or in the state and gone from the engine (the provider's refresh): created.
         if (-not $known -or -not $container) { $changes.Add((New-FakeChange $item @('create'))) }
-        elseif ($item.Image -and $container.Image -cne $item.Image) { $changes.Add((New-FakeChange $item @('delete', 'create') $before)) }
+        elseif ($item.Address -in $Replace -or ($item.Image -and $container.Image -cne $item.Image)) { $changes.Add((New-FakeChange $item @('delete', 'create') $before)) }
         elseif ($container.Status -ne 'running') { $changes.Add((New-FakeChange $item @('update') $before)) }
+        else { $changes.Add((New-FakeChange $item @('no-op') $before)) }
     }
     if (-not $Targets.Count) {
         foreach ($address in @($fx.tfState.Keys | Where-Object { $_ -notin @($declared | ForEach-Object { $_.Address }) })) {
@@ -64,9 +65,23 @@ function Get-FakePlan($Variables, [string[]] $Targets) {
     $changes
 }
 
+# The order of an apply. A network is replaced as Terraform does it: what is on it is removed first and created again last.
+function Get-FakeSteps($Changes) {
+    $network = $Changes | Where-Object { $_.type -eq 'docker_network' -and 'delete' -in $_.change.actions -and 'create' -in $_.change.actions }
+    if (-not $network) { return $Changes }
+    $half = { param($Change, $Action) @{ address = $Change.address; type = $Change.type; change = @{ actions = @($Action); before = $Change.change.before; after = $(if ($Action -eq 'create') { $Change.change.after }) } } }
+    $containers = @($Changes | Where-Object { $_.type -eq 'docker_container' })
+    $containers | Where-Object { 'delete' -in $_.change.actions } | ForEach-Object { & $half $_ 'delete' }
+    & $half $network 'delete'
+    & $half $network 'create'
+    $Changes | Where-Object { $_.type -notin 'docker_container', 'docker_network' }
+    $containers | Where-Object { 'create' -in $_.change.actions } | ForEach-Object { & $half $_ 'create' }
+}
+
 # Carries a plan out; $fx.interrupt stops one apply after some of its changes, as an interrupted apply does.
 function Invoke-FakeApply($Changes) {
     $fx.applies++
+    $Changes = @(Get-FakeSteps @($Changes | Where-Object { ($_.change.actions -join ',') -ne 'no-op' }))
     $limit = if ($fx.interrupt -and $fx.interrupt.Apply -eq $fx.applies) { $fx.interrupt.After } else { -1 }
     $done = 0
     foreach ($change in $Changes) {
@@ -78,9 +93,11 @@ function Invoke-FakeApply($Changes) {
             $list = $fx[$(if ($change.type -eq 'docker_volume') { 'volumes' } else { 'networks' })]
             if ('create' -in $actions) {
                 $list.Add($name); $fx.tfState[$address] = $name; $fx.effects.Add("create $name")
-                if ($change.type -eq 'docker_network') { $fx.networkRange = $change.change.after.range }
-            }
-            else { $null = $list.Remove($name); $fx.tfState.Remove($address); $fx.effects.Add("remove $name") }
+                if ($change.type -eq 'docker_network') { $fx.networkRange = $change.change.after.range; $fx.networkId = ('{0:x}' -f ++$fx.serial).PadLeft(64, 'e') }
+                else { $fx.volumeBirth[$name] = "created-$((++$fx.serial))" }
+            } elseif ($change.type -eq 'docker_network' -and (Get-FakeAttached $name)) {
+                return "Error: unable to remove network $($name): it is in use by $(@(Get-FakeAttached $name) -join ', ')"
+            } else { $null = $list.Remove($name); $fx.tfState.Remove($address); $fx.effects.Add("remove $name") }
             continue
         }
         $kind = if ('delete' -in $actions -and 'create' -in $actions) { 'replace' } elseif ('delete' -in $actions) { 'remove' } elseif ('create' -in $actions) { 'create' } else { 'start' }
@@ -93,12 +110,17 @@ function Invoke-FakeApply($Changes) {
     }
 }
 
-# The state as terraform show -json prints it, as far as the scripts read it: the network.
+# The state as terraform show -json prints it, as far as the scripts read it: networks and containers by ID.
 function Get-FakeState {
-    $address = @($fx.tfState.Keys | Where-Object { $_ -like '*.docker_network.*' })
-    if (-not $address.Count) { return @{ format_version = '1.0' } }
-    $network = @{ address = $address[0]; mode = 'managed'; type = 'docker_network'; values = @{ id = $fx.tfState[$address[0]]; name = $fx.tfState[$address[0]]; ipam_config = @(@{ ip_range = $(if ($fx.networkRange) { '172.31.251.128/25' } else { '' }) }) } }
-    @{ format_version = '1.0'; values = @{ root_module = @{ child_modules = @(@{ address = 'module.network'; resources = @($network) }) } } }
+    if (-not $fx.tfState.Count) { return @{ format_version = '1.0' } }
+    $modules = foreach ($address in $fx.tfState.Keys) {
+        if ($address -notmatch '^(module\.\w+)\.(docker_\w+)\.') { continue }
+        $module, $type, $name = $Matches[1], $Matches[2], $fx.tfState[$address]
+        $values = @{ name = $name; id = $(switch ($type) { 'docker_network' { $fx.networkId } 'docker_container' { $fx.containers[$name]?.Id ?? "gone-$name" } default { $name } }) }
+        if ($type -eq 'docker_network') { $values.ipam_config = @(@{ ip_range = $(if ($fx.networkRange) { '172.31.251.128/25' } else { '' }) }) }
+        @{ address = $module; resources = @(@{ address = $address; mode = 'managed'; type = $type; values = $values }) }
+    }
+    @{ format_version = '1.0'; values = @{ root_module = @{ child_modules = @($modules) } } }
 }
 
 function terraform {
@@ -124,7 +146,9 @@ function terraform {
                 foreach ($key in $values.Keys) { $variables[$key] = $values[$key] }
             }
             $out = @($argv | Where-Object { $_ -like '-out=*' })[0].Substring(5)
-            $fx.plans[$out] = @(Get-FakePlan $variables $targets)
+            foreach ($item in @($argv | Where-Object { $_ -like '-var=dynamic_range=*' })) { $variables['dynamic_range'] = $item.EndsWith('=true') }
+            $replace = @($argv | Where-Object { $_ -like '-replace=*' } | ForEach-Object { $_.Substring(9) })
+            $fx.plans[$out] = @(Get-FakePlan $variables $targets $replace)
             [IO.File]::WriteAllText($out, 'plan')
             Complete-Fake 0 @("Plan: $($fx.plans[$out].Count) to change.")
         }
@@ -136,7 +160,8 @@ function terraform {
         'apply' {
             $changes = $fx.plans[$argv[-1]]
             if ($null -eq $changes) { throw "acceptance terraform: apply of a plan that was never made ($($argv[-1]))." }
-            $fx.effects.Add("apply$(if ($changes.Count) { " $($changes.Count)" })")
+            $count = @($changes | Where-Object { ($_.change.actions -join ',') -ne 'no-op' }).Count
+            $fx.effects.Add("apply$(if ($count) { " $count" })")
             $failure = Invoke-FakeApply $changes
             if ($failure) { return Complete-Fake 1 @() $failure }
             Complete-Fake 0 @('Apply complete!')

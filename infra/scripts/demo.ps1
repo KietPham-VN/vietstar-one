@@ -17,7 +17,7 @@ param(
     [ValidateSet('init', 'validate', 'plan', 'up', 'status', 'outputs', 'logs', 'stop', 'start', 'restart',
         'bootstrap-admin', 'recover-admin', 'migrate-status', 'deploy', 'rollback', 'history', 'backup', 'restore',
         'restore-verify', 'smoke', 'remove-instance', 'image-build', 'postgres-upgrade', 'postgres-rollback',
-        'cleanup', 'tailscale-status', 'tailscale-serve', 'tailscale-stop', 'tailscale-doctor', 'tailscale-funnel')]
+        'network-migrate', 'cleanup', 'tailscale-status', 'tailscale-serve', 'tailscale-stop', 'tailscale-doctor', 'tailscale-funnel')]
     [string] $Action,
     [ValidatePattern('^(default|[a-z0-9]{1,16})$')]
     [string] $Instance = $(if ($env:VIETSTAR_DEMO_INSTANCE) { $env:VIETSTAR_DEMO_INSTANCE } else { 'default' }),
@@ -53,6 +53,8 @@ param(
     [switch] $ConfirmRestore,
     [switch] $ConfirmRecover,
     [switch] $ConfirmUpgrade,
+    # network-migrate: replace the network and every container (an outage); -Off goes back to a network without the range.
+    [switch] $ConfirmNetworkReplacement,
     [switch] $ConfirmRemove, [switch] $ConfirmEngineReplaced,
     [switch] $ConfirmPublicExposure,
     # Blue-green (vietstar-docs:blue-green). deploy and rollback: how long the
@@ -223,7 +225,8 @@ function Get-DefaultHttpsPort { if ($Instance -eq 'default') { 443 } else { 8443
 # Names every Docker object a plan creates must carry: the instance prefix.
 # -Allowed (address patterns) confines a blue-green step to its own resources:
 # anything else in the plan is drift, and the step stops before applying.
-function Assert-PlanSafety($Plan, [string[]] $Allowed = @()) {
+# -ReplaceNetwork is demo:network-migrate's alone (demo/network-migration.ps1).
+function Assert-PlanSafety($Plan, [string[]] $Allowed = @(), [switch] $ReplaceNetwork) {
     $changes = @($Plan['resource_changes'] | Where-Object { $_ -and (($_.change.actions -join ',') -notin @('no-op', 'read')) })
     if (-not $changes.Count) { Write-Host "Plan summary: no changes. Instance '$Instance' matches the configuration."; return }
     $outside = @($changes | Where-Object { $address = $_.address; $Allowed.Count -and -not ($Allowed | Where-Object { $address -match $_ }) })
@@ -240,8 +243,8 @@ function Assert-PlanSafety($Plan, [string[]] $Allowed = @()) {
         $actions = $change.change.actions
         $kind = if ('delete' -in $actions -and 'create' -in $actions) { 'replace' } elseif ('delete' -in $actions) { 'delete' } elseif ('create' -in $actions) { 'create' } else { $actions -join '+' }
         Write-Host ('  {0,-8} {1}' -f $kind, $change.address)
-        if ($change.type -in @('docker_volume', 'docker_network') -and 'delete' -in $actions) {
-            throw "The plan would $kind $($change.address). Volumes and the network are never removed by this wrapper."
+        if ('delete' -in $actions -and ($change.type -eq 'docker_volume' -or ($change.type -eq 'docker_network' -and -not $ReplaceNetwork))) {
+            throw "The plan would $kind $($change.address). Volumes and the network are never removed by this wrapper; only task demo:network-migrate replaces a network, to give it a dynamic range."
         }
         if ($change.type -in @('docker_container', 'docker_volume', 'docker_network') -and 'create' -in $actions) {
             $name = $change.change.after.name
@@ -663,6 +666,10 @@ function Invoke-ImageBuild {
 $script:allowPostgresMajorChange = $false
 . (Join-Path $PSScriptRoot 'demo/postgres-upgrade.ps1')
 
+# --- Moving an instance onto a network with a dynamic range: demo/network-migration.ps1 --
+
+. (Join-Path $PSScriptRoot 'demo/network-migration.ps1')
+
 # --- Dispatch ---------------------------------------------------------------------------
 
 # Actions that change the instance hold an exclusive per-instance lock for
@@ -670,7 +677,7 @@ $script:allowPostgresMajorChange = $false
 # with another one (audit defect D12). Read-only actions do not take it. The
 # operating system releases the lock when the process ends, also on a crash.
 $exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'recover-admin', 'deploy', 'rollback', 'cleanup', 'backup',
-    'restore', 'restore-verify', 'smoke', 'remove-instance', 'postgres-upgrade', 'postgres-rollback', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
+    'restore', 'restore-verify', 'smoke', 'remove-instance', 'postgres-upgrade', 'postgres-rollback', 'network-migrate', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
 $operationLock = $null
 if ($Action -in $exclusive) {
     if ($Action -eq 'init') { New-PrivateDirectory $stateBase -AllowExisting }
@@ -720,6 +727,7 @@ switch ($Action) {
     'remove-instance' { Invoke-RemoveInstance }
     'postgres-upgrade' { Invoke-PostgresUpgrade }
     'postgres-rollback' { Invoke-PostgresRollback }
+    'network-migrate' { Invoke-NetworkMigration }
     'image-build' { Invoke-ImageBuild }
     'tailscale-status' { Invoke-TailscaleStatus }
     'tailscale-serve' { Invoke-TailscaleServe }
