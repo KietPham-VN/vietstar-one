@@ -24,6 +24,8 @@ export async function openContactForm(page: Page): Promise<void> {
 }
 
 export async function saveContactForm(page: Page): Promise<void> {
+  // The message of the save before stays for a few seconds: this save is known by a message of its own.
+  await expect(page.getByText('Đã lưu thông tin liên hệ.')).toHaveCount(0)
   await page.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(page.getByText('Đã lưu thông tin liên hệ.')).toBeVisible()
 }

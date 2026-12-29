@@ -546,7 +546,7 @@ test('a week saved from an older version is refused, and every device reads the 
     await other.context.close()
     await openContactForm(page)
     await new DayRow(page, 'Thứ hai').expectHours(DAY)
-    await expectPublicHours(page, TYPICAL_TEXT)
+    await expectPublicHours(page, 'Thứ hai – Thứ năm: 07:00–17:00\nThứ sáu: 07:00–11:30, 13:00–22:00\nThứ bảy: 07:00–17:00\nChủ nhật: Nghỉ')
   })
 })
 
@@ -557,11 +557,9 @@ test('the old text stays until staff replace it, and hours can be removed again'
     await check(page, 'light-site-hours-text')
     await page.getByLabel('Địa chỉ', { exact: true }).fill('Địa chỉ thử nghiệm mới')
     await saveContactForm(page)
-    expect(await publishedContact(page)).toMatchObject({
-      address: 'Địa chỉ thử nghiệm mới',
-      businessHours: legacy,
-      businessSchedule: undefined,
-    })
+    const published = await publishedContact(page)
+    expect(published).toMatchObject({ address: 'Địa chỉ thử nghiệm mới', businessHours: legacy })
+    expect(published.businessSchedule).toBeUndefined()
     await expectPublicHours(page, legacy)
 
     // Closed all week is something visitors read; no hours at all is not.
