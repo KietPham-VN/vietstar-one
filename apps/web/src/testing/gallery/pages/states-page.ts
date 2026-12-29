@@ -101,7 +101,7 @@ function held(error?: ConnectError, data = false): QueryLike {
         id="changed-elsewhere"
         data-testid="state-changed-elsewhere"
         title="Người khác vừa sửa"
-        description="Báo ngay khi đang nhập, không đợi đến lúc lưu."
+        description="Báo khi trang nhận được bản mới hơn, kể cả lúc đang nhập."
       >
         <div class="space-y-section p-panel">
           <vs-changed-elsewhere-alert [baseline]="edited" />
