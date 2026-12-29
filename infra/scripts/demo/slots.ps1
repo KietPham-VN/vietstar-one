@@ -327,7 +327,7 @@ function Invoke-Deploy {
 # validated through the preview origin, switched live, watched.
 # The smoke tests validate the destination only: the slot being left may be
 # the broken one (demo/smoke.ps1, Get-SmokeOptional).
-function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind = 'deploy') {
+function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Keycloak, [string] $Kind = 'deploy', [string] $Override) {
     $preScope, $postScope = if ($Kind -eq 'rollback') { 'rollback-target', 'post-rollback' } else { 'candidate', 'post-switch' }
     $previous = $State.active
     $target = Get-OtherSlot $previous
@@ -381,7 +381,10 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
     }
     $standby = Get-StandbyHealth $Report
     Save-SlotStanding $State $target 'verified' $previous $standby
-    Add-OutcomeHistory $Report $Kind $Release $Images @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
+    $extra = @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
+    # What a rollback with -Force redeployed although its last attempt had failed (Get-RollbackEntry).
+    if ($Override) { $extra.override = $Override }
+    Add-OutcomeHistory $Report $Kind $Release $Images $extra
     Write-Host "Slot $target is live with $Release. $(Get-StandbyMessage $State $previous $standby)"
 }
 
@@ -437,18 +440,15 @@ function Invoke-Rollback {
     $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'
     # A standby that is not a verified release is refused here, or chosen with -Force.
     $standing = if ($instant) { Assert-StandbyEligible $state $standby }
-    $entry = if ($Image -or $instant) { $null } else {
-        # Not a release whose deploy failed and stayed (status failed), nor one an interrupted switch left live (interrupted).
-        @(@(Get-DemoHistory) | Where-Object { $_['images'] -and $_['release'] -cne $current -and $_['status'] -cnotin 'failed', 'interrupted' }) | Select-Object -Last 1
-    }
-    if (-not $Image -and -not $instant -and -not $entry) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
+    # Not a release whose last deploy or rollback failed behind the switch, nor one an interrupted switch left live: stops when none is left.
+    $entry = if (-not $Image -and -not $instant) { Get-RollbackEntry $current }
     $release = if ($Image) { $Image } elseif ($instant) { $state.slots[$standby].release } else { $entry['release'] }
     $images = if ($Image) { Get-Image $Image } elseif ($instant) { $state.slots[$standby].images } else { Restore-ReleaseImages $entry['images'] }
     $report = New-DeployReport 'rollback' $release $state
     try {
         Assert-RollbackSafe (Get-State) $release $images $state.slots[$state.active].images.backend
         if ($instant) { Invoke-InstantRollback $report $state $standby $standing }
-        else { Publish-Slot $report $state $release $images $state.keycloak 'rollback' }
+        else { Publish-Slot $report $state $release $images $state.keycloak 'rollback' $(if ($entry) { $entry['override'] }) }
         Complete-DeployReport $report 'succeeded'
     } catch { Complete-DeployReport $report $(if ($report.status -eq 'rolled-back') { 'rolled-back' } else { 'failed' }) $_; throw }
 }

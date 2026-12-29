@@ -66,7 +66,8 @@ param(
     [switch] $UpdateKeycloak,
     # up: convert an instance from before blue-green (Garage and Caddy are recreated once).
     [switch] $ConfirmSlotConversion,
-    # cleanup: remove the previous slot before its retention ends. rollback: return to a standby that is not a verified release.
+    # cleanup: remove the previous slot before its retention ends. rollback: return to a standby that is not a verified release,
+    # or redeploy from the history a release whose last attempt failed.
     # up: apply the saved slot state although the routing names another slot (no Caddy, or a slot the state does not hold), or
     # replace the live slot in place with the release -Image names.
     [switch] $Force

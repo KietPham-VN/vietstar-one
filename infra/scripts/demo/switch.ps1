@@ -31,12 +31,13 @@
 function Get-SlotStanding($Entry, [string] $Slot) {
     if ($Entry['standing'] -and $Entry['standing'] -cne 'verified') { return $Entry['standing'] }
     if (-not $Entry['standing'] -and $Entry.role -eq 'candidate') { return 'unverified' }
-    # A switch that was undone, or interrupted while Caddy was not seen on the slot, says nothing about the slot
-    # it did not reach.
-    $reached = { param($e) $e['recovery'] -cne 'switch-undone' -and ($e['recovery'] -cne 'switch-interrupted' -or $e['live'] -ceq $e['slot']) -and (-not $Slot -or -not $e['slot'] -or $e['slot'] -ceq $Slot) }
-    $last = @(@(Get-DemoHistory) | Where-Object { $_['release'] -ceq $Entry.release -and (& $reached $_) }) | Select-Object -Last 1
+    $last = @(@(Get-DemoHistory) | Where-Object { $_['release'] -ceq $Entry.release -and (Test-SwitchReached $_) -and (-not $Slot -or -not $_['slot'] -or $_['slot'] -ceq $Slot) }) | Select-Object -Last 1
     if ($last -and $last['status'] -ceq 'failed') { 'failed' } else { 'verified' }
 }
+
+# A switch that was undone, or interrupted while Caddy was not seen on the slot, says nothing about the slot it
+# did not reach, nor about the release in it.
+function Test-SwitchReached($Entry) { $Entry['recovery'] -cne 'switch-undone' -and ($Entry['recovery'] -cne 'switch-interrupted' -or $Entry['live'] -ceq $Entry['slot']) }
 
 # Records how a switch ended for the slot it made live and, when its containers
 # were found down, for the verified slot it left. A record that cannot be saved
@@ -64,6 +65,51 @@ function Assert-StandbyEligible($State, [string] $Slot) {
     }
     Write-Warning "Returning to slot $Slot ($($entry.release)) although $why, because -Force was given. It is recorded as operator-selected."
     'operator-selected'
+}
+
+# The history entry a rollback redeploys when there is no standby: the last one that stood (neither failed nor
+# interrupted) of another release than the live one. A release is held to its latest outcome, as a standby is:
+# an entry that stood proves nothing once the release failed behind a switch afterwards (status failed), was
+# left live by an interrupted switch (interrupted), or failed while live and was rolled back automatically, which
+# only the 'failed' field of the auto-rollback entry of the other release records. Such a release is passed
+# over, with a warning that names it and the reason, for the last release before it that stood; a later entry
+# of it that stood makes it a target again. Where none is left the rollback stops, and nothing was changed.
+# -Force takes the last entry regardless, which is said and returned as 'override' for the history;
+# -Image names a release and does not come here.
+function Get-RollbackEntry([string] $Current) {
+    $history = @(Get-DemoHistory)
+    $ruled = [ordered] @{}
+    foreach ($entry in $history) {
+        $report = if ($entry['report']) { " (report $($entry['report']))" }
+        if ($entry['failed']) { $ruled[$entry['failed']] = @('failed', "it failed while live and was rolled back automatically$report") }
+        if (-not $entry['release']) { continue }
+        if ($entry['status'] -cnotin 'failed', 'interrupted') { $ruled.Remove($entry['release']) }
+        elseif ($entry['status'] -ceq 'interrupted') { $ruled[$entry['release']] = @('unverified', "an interrupted switch left it live and nothing verified it since$report") }
+        elseif (Test-SwitchReached $entry) { $ruled[$entry['release']] = @('failed', "its last $($entry['action']) failed behind the switch ($($entry['recovery']))$report") }
+    }
+    $ruled.Remove($Current)
+    $stood = @($history | Where-Object { $_['images'] -and $_['release'] -cne $Current -and $_['status'] -cnotin 'failed', 'interrupted' })
+    [array]::Reverse($stood)
+    $chosen = $stood | Where-Object { $Force -or -not $ruled.Contains($_['release']) } | Select-Object -First 1
+    if (-not $chosen) {
+        if (-not $ruled.Count) { throw 'No earlier release in the history. Pass -Image <repo>:sha-<commit>.' }
+        $forced = @($stood | Where-Object { $ruled.Contains($_['release']) } | Select-Object -First 1 | ForEach-Object { "; task demo:rollback -- -Force redeploys $($_['release']) regardless" })
+        throw "No earlier release in the history is a rollback target: $(@($ruled.Keys | ForEach-Object { "$_ is not, because $($ruled[$_][1])" }) -join '; '). Nothing was changed. task demo:rollback -- -Image <release> redeploys the release it names$forced; or deploy a fix (task demo:deploy)."
+    }
+    $release = $chosen['release']
+    $chosen['override'] = $null
+    if ($ruled.Contains($release)) {
+        Write-Warning "Redeploying $release although $($ruled[$release][1]), because -Force was given."
+        $chosen['override'] = $ruled[$release][0]
+        return $chosen
+    }
+    foreach ($entry in $stood) {
+        if ($entry['release'] -ceq $release) { break }
+        if (-not $ruled.Contains($entry['release'])) { continue }
+        Write-Warning "$($entry['release']) is not a rollback target: $($ruled[$entry['release']][1]). Rolling back to $release, the last release before it that stood; task demo:rollback -- -Image $($entry['release']) (or -Force) redeploys it regardless."
+        $ruled.Remove($entry['release'])
+    }
+    $chosen
 }
 
 # The history entry of a change that stands. A history that cannot be written

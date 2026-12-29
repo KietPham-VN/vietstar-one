@@ -158,7 +158,8 @@ both slots need.
 Only the first row is called a rollback. The others end with a non-zero exit code, a message that names the live
 slot, both failures and the next step, and both slots kept for a manual recovery: repair the previous slot or
 deploy a fix, then `task demo:smoke`. A later `task demo:rollback` to an earlier release never picks one whose
-deploy is recorded as failed. The new slot that was kept is recorded as `failed`: it stays for diagnostics, and a
+last deploy or rollback failed behind the switch, the release of the first row included
+([Rollback](#rollback)). The new slot that was kept is recorded as `failed`: it stays for diagnostics, and a
 rollback does not return to it unless `-Force` says so ([Standby eligibility](#standby-eligibility)).
 
 An instant rollback (`task demo:rollback` to the standby) that fails after its switch is not undone, since the
@@ -256,6 +257,22 @@ task demo:rollback
 - Afterwards (standby removed), rollback redeploys the previous release from
   the history into the idle slot, through the same validated path as a deploy.
   `-Image <release>` picks another release.
+- **The release from the history is one whose latest outcome stands.** It is the
+  last entry that stood (neither `failed` nor `interrupted`) of another release
+  than the live one, unless that release has since failed behind a switch
+  (`status: failed`, except a switch that was undone or never reached it), been
+  left live by an interrupted switch (`interrupted`), or failed while live and
+  been rolled back automatically (the `failed release` of an `auto-rollback`
+  entry). An earlier success of such a release does not make it a way back: it
+  is passed over, with a warning that names it and the reason, for the last
+  release before it that stood. When none is left, the rollback stops with
+  "No earlier release in the history is a rollback target", names each release
+  and its reason, and changes nothing. A later deploy or rollback of the
+  release that stood makes it a target again. `-Image <release>` redeploys the
+  release it names whatever its record; `-Force` redeploys the last one
+  regardless, with a warning, and the history entry gets `operator override`
+  (`failed` or `unverified`). Either way it goes through validation, the
+  switch and the observation window like any deploy.
 - **Refused when the database is not compatible.** The target release must know
   every applied migration, or every migration it does not know must be an
   expansion as classified by the live release. A contraction, or a migration
@@ -389,8 +406,11 @@ was not rolled back) or `interrupted` (a `reconcile` entry: the release a switch
 left live without finishing); `recovery` and `live slot` say how such a failure ended
 and which slot the live origin points at; `standby` is `healthy` or `degraded`
 after a change that stands; `operator override` is the standing of a standby that
-`-Force` returned to. Neither a failed nor an interrupted release is a rollback
-target from the history or takes a place among the three kept by the image cleanup. The backup is named without its directory
+`-Force` returned to, or what was known of a release that `-Force` redeployed
+from the history. An entry that failed or was interrupted is never the one a rollback
+redeploys, and neither is a release whose latest outcome is one of those or the
+`failed release` of an automatic rollback ([Rollback](#rollback)); a failed or interrupted entry
+takes no place among the three kept by the image cleanup. The backup is named without its directory
 (`backups/demo/<prefix>/`). Only these fields are printed; the image
 references stay in the file. A failed or
 rolled-back change is announced on the console and, when the instance's
@@ -481,7 +501,7 @@ Deploy, rollback and cleanup refuse to run on an unconverted instance.
 | `task test:proxy:fallback` (in `task test:proxy`) | the page of an upstream that is down, with upstreams that fail on request: who gets it, status, headers, time limits, recovery, and that Terraform and the tests render the same Caddyfile |
 | `task test:scripts` (`demo-recovery.tests.ps1`) | what each smoke scope requires: a stopped live server or renderer does not block a rollback or a deploy; a stopped destination, database or shared service does; hardening findings block in every scope; the history records a degraded standby. After a failure behind the switch: a verified automatic rollback, no rollback to a previous slot that fails validation, a rollback that fails, an unsafe new slot taken out of service only when Caddy is seen to serve the previous slot (routing refused, slot state not saved, worker not following, routing unreadable, previous slot unsafe too), an instant rollback that fails after its switch |
 | `task test:scripts` (`demo-switch.tests.ps1`) | the forward switch with the real routing files and a stand-in for Caddy's view of them: each step that fails (routing write, half a routing write, read-back, slot state, settings) is undone and verified, or reported with the slot Caddy shows or `unknown`; the next deploy, rollback or cleanup reconciles the saved state to the routing and stops, or stops for the operator; the preview origin after every removal; no removal of a slot Caddy routes to; which standby a rollback returns to, with `-Force` and with a slot state from before standings; repeated deploys keep one live slot with routing, state, settings and worker in agreement |
-| `task test:scripts` (`demo-containment.tests.ps1`) | the real smoke test: which failed checks are security findings; a finding survives a later request or engine inspection that throws; no finding carries over to the next run; a rollback to an earlier release never picks one whose deploy failed |
+| `task test:scripts` (`demo-containment.tests.ps1`) | the real smoke test: which failed checks are security findings; a finding survives a later request or engine inspection that throws; no finding carries over to the next run; a rollback to an earlier release never picks one whose deploy failed, nor one that deployed and has failed behind a switch since (automatic rollback, each recovery outcome, an interrupted switch) unless it is named or `-Force` is given; it names what it passed over and stops when nothing is left |
 | `task test:scripts` (`demo-retention.tests.ps1`, `demo-history.tests.ps1`) | image cleanup keeps the last three successful releases whatever failed after them, and never an image of a slot or container; what `task demo:history` prints for each kind of entry, and that it prints only known fields |
 | `task test:scripts` (`slots.tests.ps1`) | a release that changes shared containers refused before any backup, and no slot left behind; the schema guards: unconfirmed contraction refused before any backup; rollback refused past a contraction or an unclassified migration; routing files; service order; resource snapshot |
 | `task test:blue-green:rehearsal -- -From <release> -To <release>` | the whole procedure on a disposable instance (needs `VIETSTAR_DEMO_STATE_DIR`): a deploy refused because it changes the edge, one failing validation, one failing while live (automatic rollback), a successful deploy, an instant rollback and cleanup, under continuous load and with a signed-in session; fails on any failed request or lapsed session |

@@ -391,7 +391,9 @@ task demo:rollback -- -Image <release>
 Rollback changes code only. While the previous release's slot is kept (60
 minutes by default), it switches back at once (a slot kept after a failed deploy is not one:
 [standby eligibility](blue-green.md#standby-eligibility)); later it redeploys that release
-into the idle slot. It succeeds only if the older release knows every migration
+into the idle slot, unless its last deploy or rollback failed after going live: such a release is passed over
+and named, and the rollback stops when no other is left ([rollback](blue-green.md#rollback); `-Image` or
+`-Force` redeploys it regardless). It succeeds only if the older release knows every migration
 already applied, or every one it does not know is an expansion. A contraction,
 or a migration the live release cannot classify, refuses the rollback. In that
 case, deploy a fixed newer release, or (owner decision) restore the pre-deploy
