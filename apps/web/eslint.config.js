@@ -52,11 +52,12 @@ export default tseslint.config(
       '@typescript-eslint/prefer-nullish-coalescing': ['error', { ignorePrimitives: { string: true, boolean: true } }],
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
       'no-restricted-imports': restricted(),
+      // A title set by code (`element.title`, setAttribute, @HostBinding) and an SVG <title> are left to review.
       'no-restricted-syntax': [
         'error',
         {
           selector:
-            'ClassDeclaration:has(PropertyDefinition[key.name="title"] > CallExpression:matches([callee.name="input"], [callee.object.name="input"])):not(:has(Decorator Property[key.value="[attr.title]"]))',
+            'ClassDeclaration:has(PropertyDefinition[key.name="title"]:matches(:has(> CallExpression:matches([callee.name=/^(input|model)$/], [callee.object.name=/^(input|model)$/])), :has(> Decorator > CallExpression[callee.name="Input"]))):not(:has(Decorator Property[key.value="[attr.title]"]))',
           message:
             "Angular also writes a literal title on the element, where the browser shows it as a hint: add '[attr.title]': 'null' to the host, and the selector to TITLED in eslint.config.js.",
         },
