@@ -7,6 +7,11 @@ name: Release images
 # pins the three images by digest (vietstar-docs:demo-runbook,
 # vietstar-docs:release-images).
 #
+# The namespace the images are published to is written out below, once
+# (REGISTRY_NAMESPACE), and the verify job fails when it is not the namespace
+# of the account that owns this repository. A transfer or a fork therefore
+# publishes nothing until a reviewed change names the new namespace.
+#
 # GitHub lists a workflow_run run under the head of main at the time it starts,
 # not under the commit whose CI run triggered it. The run name carries the
 # revision that is published; the verify job's output is the only revision the
@@ -34,6 +39,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # The only namespace this workflow publishes to: ghcr.io/<account that owns the repository>, in lower case.
+  REGISTRY_NAMESPACE: ghcr.io/kietpham-vn
+
 concurrency:
   group: release-${{ github.event.workflow_run.head_sha || inputs.sha }}
   cancel-in-progress: false
@@ -51,6 +60,20 @@ jobs:
     outputs:
       sha: ${{ steps.revision.outputs.sha }}
     steps:
+      # The token of a run can only write to the namespace of the repository's owner. When that is not the
+      # namespace named above, the run fails here, before the job that holds packages: write starts.
+      - id: namespace
+        name: Require the repository's owner to match the publishing namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          owner="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          if [ "$owner" != "$REGISTRY_NAMESPACE" ]; then
+            echo "::error title=Unexpected publishing namespace::$GITHUB_REPOSITORY would publish to $owner, but release.yml names $REGISTRY_NAMESPACE. Nothing is published. If the repository changed owner on purpose, change REGISTRY_NAMESPACE in .github/workflows/release.yml through a reviewed pull request."
+            exit 1
+          fi
+          echo "Publishing namespace: $REGISTRY_NAMESPACE"
+
       - id: revision
         name: Require a successful CI push run on main for the commit
         env:
@@ -126,7 +149,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          repository="ghcr.io/${GITHUB_REPOSITORY,,}-$IMAGE"
+          name="${GITHUB_REPOSITORY#*/}"
+          repository="$REGISTRY_NAMESPACE/${name,,}-$IMAGE"
           {
             echo "repository=$repository"
             echo "tag=$repository:sha-$SHA"
