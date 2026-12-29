@@ -78,8 +78,10 @@ function deviceLabel(session: Session): string {
                           </div>
                           <code class="font-mono text-body-sm text-muted">{{ kindLabel(session.kind) }}</code>
                           @if (session.userAgent) {
-                            <details class="text-body-sm text-muted">
-                              <summary class="w-fit cursor-pointer rounded-sm">Chuỗi nhận dạng</summary>
+                            <details class="text-muted">
+                              <summary class="flex min-h-11 w-fit cursor-pointer items-center text-body-md text-primary hover:underline">
+                                Chuỗi nhận dạng<span class="sr-only"> của {{ device(session) }}</span>
+                              </summary>
                               <code class="block max-w-md font-mono text-mono-sm break-words">{{ session.userAgent }}</code>
                             </details>
                           }
