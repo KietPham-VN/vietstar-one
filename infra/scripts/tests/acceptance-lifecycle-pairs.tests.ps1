@@ -56,6 +56,10 @@ function Get-FalseClaims([string] $Said) {
     $state = Get-SlotState
     $slot = $state.active
     $runs = @(foreach ($role in 'server', 'web') { $container = $fx.containers["$prefix-$role-$slot"]; if ($container) { $releaseOf[$container.Image] } else { 'nothing' } }) | Select-Object -Unique
+    # The worker follows a full apply too, and can be all that one changed before it stopped.
+    $worker = if ($fx.containers["$prefix-worker"]) { $releaseOf[$fx.containers["$prefix-worker"].Image] } else { 'nothing' }
+    if ($Said -match 'No slot was applied yet') { if ($worker -ceq $state.operation.release) { "no slot was applied, but the worker runs $worker" } }
+    elseif ("$(@(@($runs) + $worker | Select-Object -Unique))" -cne $state.slots[$slot].release -and $Said -notmatch 'By the engine: ') { "nothing of the containers, but slot $slot runs $runs and the worker $worker, not $($state.slots[$slot].release)" }
     if ($Said -match 'No slot was applied yet' -and "$runs" -ne 'nothing') { "no slot was applied, but slot $slot runs $runs" }
     if ($Said -match 'the slots are as shown above' -and "$runs" -cne $state.slots[$slot].release) { "slot $slot is as shown above ($($state.slots[$slot].release)), but it runs $runs" }
     if ($Said -match '(\S+) is applied and has not passed' -and "$runs" -cne $Matches[1]) { "$($Matches[1]) is applied, but slot $slot runs $runs" }
