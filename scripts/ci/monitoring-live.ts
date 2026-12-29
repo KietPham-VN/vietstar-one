@@ -80,17 +80,36 @@ async function data() {
       return true
     })
   })
-  await check('every panel of the dashboard returns data', async () => {
+  await check('every panel of the dashboards returns data', async () => {
+    // A rate needs a second visit: the first one only begins the series.
+    await until('what the browser measured', 150, async () => (await query('vietstar_client_cls_count')).length > 0)
+    await visit()
     const quiet = ['Backup age', 'Failed RPCs', 'Restarts (a deployment counts once)', ...(PUBLIC_REACHABLE ? [] : ['Certificate'])]
-    const panels = dashboard.panels.flatMap((panel) => ('targets' in panel && !quiet.includes(panel.title) ? [panel] : [])) as { title: string; datasource: { type: string }; targets: { expr: string }[] }[]
+    const frontend = (await Bun.file(join(ROOT, 'infra/config/monitoring/grafana/frontend.json')).json()) as typeof dashboard
+    const panels = [...dashboard.panels, ...frontend.panels].flatMap((panel) => ('targets' in panel && !quiet.includes(panel.title) ? [panel] : [])) as { title: string; datasource: { type: string }; targets: { expr: string }[] }[]
     const expression = (text: string) => text.replaceAll('$__rate_interval', '5m').replaceAll('$__range', '15m').replaceAll('$__auto', '15m')
+    const isNumber = (answer: unknown) => !(answer as Partial<Series>).value?.includes('NaN')
     for (const panel of panels) {
       for (const { expr } of panel.targets) {
-        const logSource = expr.startsWith('sum') ? lokiMetric : logs
+        const logSource = /^(?:sum|topk)/.test(expr) ? lokiMetric : logs
         const source = panel.datasource.type === 'prometheus' ? query : logSource
-        await until(`"${panel.title}" (${expr})`, 150, async () => (await source(expression(expr))).length > 0)
+        await until(`"${panel.title}" (${expr})`, 150, async () => (await source(expression(expr))).some(isNumber))
       }
     }
+  })
+  await check('a call the browser saw fail leads by its request ID to the line and the trace of the server', async () => {
+    expectThat(/^[0-9a-f-]{36}$/.test(requestId), `no request ID: ${requestId}`)
+    await until('the browser and the server naming the call', 60, async () => {
+      const lines = await logs(`{role="server"} |= "${requestId}"`)
+      return lines.some((line) => line.includes('browser call failed')) && lines.some((line) => line.includes(' rpc '))
+    })
+    const search = `/api/datasources/proxy/uid/tempo/api/search?q=${encodeURIComponent(`{ span.vietstar.request_id = "${requestId}" }`)}`
+    await until('its trace', 60, async () => ((await ask<{ traces?: unknown[] }>(search)).traces?.length ?? 0) > 0)
+  })
+  await check('what a page measured has the labels of the closed lists only', async () => {
+    const series = await query('{__name__=~"vietstar_client_(lcp_seconds|inp_seconds|cls)_count"}')
+    const labels = [...new Set(series.map(({ metric }) => `${metric.route} ${metric.device}`))].sort((a, b) => a.localeCompare(b))
+    expectThat(labels.join() === '/contact mobile,/products/:slug mobile,other mobile', `found: ${labels.join(', ')}`)
   })
   await check('a quiet stack raises no alert', async () => {
     const active = (await alerts('alertname!="Watchdog"')).filter(({ metric }) => PUBLIC_REACHABLE || metric.probe !== 'public')
@@ -231,14 +250,17 @@ async function alerting() {
   })
 }
 
+let answers: Awaited<ReturnType<typeof visit>> = {}
+let requestId = ''
 try {
   await monitoring(['up'])
   password = (await monitoring(['password'])).trim()
-  const answers = await visit()
+  answers = await visit()
+  requestId = String(answers.leadRequest)
   console.log(`visited: ${JSON.stringify(answers)}`)
   await check('the visit went through every path', async () => {
-    const { search, catalog, lead, invalidLead, browserError, signIn } = answers
-    expectThat(search === 200 && catalog === '0' && lead === '0' && invalidLead === '3' && browserError === 204 && signIn === 200, JSON.stringify(answers))
+    const { search, catalog, lead, invalidLead, browserError, browserMetrics, signIn } = answers
+    expectThat(search === 200 && catalog === '0' && lead === '0' && invalidLead === '3' && browserError === 204 && browserMetrics === 204 && signIn === 200, JSON.stringify(answers))
   })
   await data()
   await privacy()

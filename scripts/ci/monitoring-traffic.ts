@@ -34,7 +34,7 @@ const text = (field: number, value: string) => {
 }
 
 /** One gRPC-Web call; returns the gRPC status and the body's bytes. */
-async function rpc(method: string, message: number[]): Promise<{ status: string; body: Uint8Array }> {
+async function rpc(method: string, message: number[]): Promise<{ status: string; body: Uint8Array; request: string }> {
   const response = await visit(`/vietstar.catalog.v1.${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/grpc-web+proto', 'X-Grpc-Web': '1' },
@@ -42,7 +42,7 @@ async function rpc(method: string, message: number[]): Promise<{ status: string;
   })
   const body = new Uint8Array(await response.arrayBuffer())
   const status = response.headers.get('grpc-status') ?? /grpc-status:\s*(\d+)/.exec(new TextDecoder('latin1').decode(body))?.[1] ?? `HTTP ${response.status}`
-  return { status, body }
+  return { status, body, request: response.headers.get('x-request-id') ?? '' }
 }
 
 const results: Record<string, string | number> = {}
@@ -56,7 +56,9 @@ const consent = (await rpc('PublicCatalogService/GetLeadConsent', [])).body
 const versionAt = consent.findIndex((byte, index) => index > 5 && byte < 128) + 2
 const version = new TextDecoder().decode(consent.slice(versionAt + 1, versionAt + 1 + consent[versionAt]))
 const lead = [...text(1, typed.name), ...text(2, typed.phone), ...text(3, `${typed.email} ${typed.secret}`), 32, 1, ...text(5, version), 48, 1]
-results.lead = (await rpc('PublicCatalogService/SubmitLead', lead)).status
+const submitted = await rpc('PublicCatalogService/SubmitLead', lead)
+results.lead = submitted.status
+results.leadRequest = submitted.request
 results.invalidLead = (await rpc('PublicCatalogService/SubmitLead', [...text(1, typed.name), ...text(2, `${mark}phone`)])).status
 
 const report = {
@@ -68,6 +70,20 @@ const report = {
 }
 const reported = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(report) }
 results.browserError = (await visit(`/api/client-errors?token=${typed.secret}`, reported)).status
+
+// What a page measured, and the lead above as a call it saw fail: its request ID leads to the server's line and the trace.
+const measured = {
+  release: typed.name,
+  device: 'mobile',
+  url: `/products?q=${typed.phone}&token=${typed.secret}`,
+  vitals: [
+    { name: 'LCP', value: 1830, route: '/products/:slug', element: typed.name },
+    { name: 'INP', value: 96, route: '/contact' },
+    { name: 'CLS', value: 0.02, route: `/products/${mark}slug` },
+  ],
+  calls: [{ method: 'vietstar.catalog.v1.PublicCatalogService/SubmitLead', status: 'Internal', requestId: submitted.request, message: typed.email }],
+}
+results.browserMetrics = (await visit(`/api/client-metrics?token=${typed.secret}`, { ...reported, body: JSON.stringify(measured) })).status
 
 const page = await (await visit('/api/auth/login?returnUrl=%2Fadmin')).text()
 const action = /"loginAction"\s*:\s*"([^"]+)"/.exec(page)?.[1] ?? /<form[^>]*action="([^"]+)"/.exec(page)?.[1]

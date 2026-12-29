@@ -189,7 +189,13 @@ export const RULES: Rule[] = [
   },
   {
     category: 'backend',
-    patterns: ['src/Vietstar.Hosting/**', 'src/Vietstar.Server/ClientErrors.cs'],
+    patterns: ['src/Vietstar.Server/ClientRoutes.cs'],
+    jobs: ['architecture', 'dotnet', 'web', 'codeql', ...IMAGES, 'monitoring-live', 'sonar'],
+    why: 'as the rule below, and a frontend test compares the routes it lists with the application',
+  },
+  {
+    category: 'backend',
+    patterns: ['src/Vietstar.Hosting/**', 'src/Vietstar.Server/Client*.cs'],
     jobs: ['architecture', 'dotnet', 'codeql', ...IMAGES, 'monitoring-live', 'sonar'],
     why: 'as the backend, and they decide the metrics, traces and log lines the monitoring stack reads',
   },
