@@ -128,9 +128,12 @@ if ($args[4] -ceq '{{json .Server}}') { $engine | ConvertTo-Json -Compress -Dept
     function Invoke-Start([string] $Detail, [bool] $Running, [int] $TimeoutSeconds = 60, [int] $ReadyAt = 3) {
         $script:calls = [Collections.Generic.List[string]]::new()
         $script:checks = 0
-        function Get-Process { if ($Running) { 'running' } }
-        function Start-Process([string] $FilePath) { $script:calls.Add("start $(Split-Path -Leaf $FilePath)") }
-        function Start-Sleep([int] $Seconds) { $script:calls.Add('wait') }
+        function Find-StandIn { if ($Running) { 'running' } }
+        function Add-Start([string] $FilePath) { $script:calls.Add("start $(Split-Path -Leaf $FilePath)") }
+        function Skip-Wait { $script:calls.Add('wait') }
+        Set-Alias -Name Get-Process -Value Find-StandIn -Scope Local
+        Set-Alias -Name Start-Process -Value Add-Start -Scope Local
+        Set-Alias -Name Start-Sleep -Value Skip-Wait -Scope Local
         $final = Start-DockerDesktop (New-SetupCheck 'Docker Engine' $false $Detail) $TimeoutSeconds $desktopFolder {
             $script:checks++
             $answer = if ($script:checks -ge $ReadyAt) { Get-LocalDockerVersion } else { '' }
@@ -162,9 +165,9 @@ if ($args[4] -ceq '{{json .Server}}') { $engine | ConvertTo-Json -Compress -Dept
         # Windows does not run a script named .exe.
         Test-Case 'task setup switches Docker Desktop to Linux containers instead of starting it' {
             Set-Docker 'desktop-linux' @{ $linuxPipe = $linuxEngine }
-            $switch = Join-Path $desktopFolder 'DockerCli.exe'
-            Set-Content -LiteralPath $switch -Value "#!/bin/sh`necho `"`$@`" > '$scratch/switched'"
-            [IO.File]::SetUnixFileMode($switch, 'UserRead, UserWrite, UserExecute')
+            $client = Join-Path $desktopFolder 'DockerCli.exe'
+            Set-Content -LiteralPath $client -Value "#!/bin/sh`necho `"`$@`" > '$scratch/switched'"
+            [IO.File]::SetUnixFileMode($client, 'UserRead, UserWrite, UserExecute')
             Assert-Equal (Invoke-Start '29.1.2 runs windows containers' $true) 'wait, wait, wait -> True'
             Assert-Equal (Get-Content -LiteralPath (Join-Path $scratch 'switched')) '-SwitchLinuxEngine'
         }
