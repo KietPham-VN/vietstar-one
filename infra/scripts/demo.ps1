@@ -566,7 +566,7 @@ function Invoke-Start {
     $containers = Get-InstanceContainers (Get-AbsentServices)
     foreach ($service in @($containers.Keys)) {
         Invoke-Docker start $containers[$service] | Out-Null
-        if ($service -eq 'garage') { Wait-Healthy @($containers['postgres'], $containers['garage'] | Where-Object { $_ }) }
+        if ($service -eq 'garage') { Wait-Stores $containers }
     }
     Complete-Start $state $containers
 }

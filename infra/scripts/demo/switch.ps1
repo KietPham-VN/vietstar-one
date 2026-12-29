@@ -389,9 +389,20 @@ function Get-UnbuiltServices {
 # The services that start and stop go on without.
 function Get-AbsentServices { @(Get-GoneStandby) + @(Get-UnbuiltServices) }
 
+# PostgreSQL and Garage are healthy before what uses them starts. In an unfinished first deployment one that is not is
+# named and the start goes on: nothing serves there, and the deploy to repeat needs Caddy and must be named. An
+# instance that has deployed holds data, so there it stops the start, behind a full apply that did not end too.
+function Wait-Stores($Containers) {
+    $stores = @($Containers['postgres'], $Containers['garage'] | Where-Object { $_ })
+    if (-not (Test-FirstDeploymentUnfinished)) { Wait-Healthy $stores; return }
+    foreach ($store in $stores) {
+        try { Wait-Healthy $store 60 } catch { Write-Warning "$store is not healthy. The start goes on, because the first deployment has to be repeated anyway. $_" }
+    }
+}
+
 # The end of task demo:start: the containers outside the service order, then the health of all of them. What an
 # unfinished first deployment or full apply left runs again, Caddy included, which is what the repeated deploy or up
-# needs (Assert-UpRouting). Its health is not waited for: a renderer whose server was not created never becomes healthy,
+# needs (Assert-UpRouting). Its health is not waited for here: a renderer whose server was not created never becomes healthy,
 # and the repeat waits for every container itself. The instance is not said to run.
 function Complete-Start($State, $Containers) {
     $extra = @(Invoke-ExtraContainers start @($Containers.Values))

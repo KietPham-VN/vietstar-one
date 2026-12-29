@@ -183,6 +183,27 @@ try {
         Assert-FirstDeployment 'the renderer first'
     }
 
+    Test-Case 'B2 a store that never becomes healthy does not stop the start of an unfinished first deployment, and stops every other one' {
+        foreach ($store in 'postgres', 'garage') {
+            New-RestingFirstDeployment 3
+            $fx.sick = @("$prefix-$store")
+            $run = Invoke-DemoAction 'start'
+            Assert-Done $run "start without $store"
+            Assert-Equal "$store $($fx.effects -join ',')" "$store $(@('app', 'caddy', 'postgres', 'garage', 'keycloak', 'worker' | ForEach-Object { "start $prefix-$_" }) -join ',')"
+            if (-not $run.Said.Contains("$prefix-$store is not healthy. ") -or -not $run.Said.EndsWith("task demo:deploy -- -Instance $Instance -Image $releaseA")) { throw "The start said: $($run.Said)" }
+            $fx.sick = @(); $fx.log.Clear()
+            Assert-Done (Invoke-DemoAction 'deploy' $releaseA) "the deploy once $store is healthy"
+            Assert-FirstDeployment "$store healthy again"
+            # The same instance, deployed: what uses the store is not started.
+            foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
+            $fx.sick = @("$prefix-$store"); $fx.log.Clear(); $fx.effects.Clear()
+            $run = Invoke-DemoAction 'start'
+            $fx.sick = @()
+            if (-not $run.Thrown) { throw "The start of a deployed instance went on without $($store): $($run.Said)" }
+            Assert-Equal "$store $($fx.effects -join ',')" "$store $(@('app', 'caddy', 'postgres', 'garage' | ForEach-Object { "start $prefix-$_" }) -join ',')"
+        }
+    }
+
     Test-Case 'B2 a history that holds only a line that was cut stops the deploy too: nothing is migrated without a backup' {
         # Caddy at rest, running, created and never started, and no pod at all. up is the explicit full apply where
         # Caddy runs or does not exist; at rest or never started it stops as the deploy does.
