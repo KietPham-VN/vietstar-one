@@ -191,6 +191,8 @@ case "$VIETSTAR_TEST_SOCKET_UNIT" in
   unknown) echo unknown; exit 4 ;;
   no-session) echo 'Failed to connect to user scope bus via local transport: No medium found' >&2; exit 1 ;;
   silent) exit 0 ;;
+  active-but-failed) echo active; exit 1 ;;
+  two-answers) echo active; echo inactive ;;
 esac
 '@
         $file = Join-Path $unitTools 'systemctl'
@@ -199,7 +201,7 @@ esac
         $env:PATH = "$unitTools$([IO.Path]::PathSeparator)$env:PATH"
         # No wildcard: the message is the one from before the unit was read, unchanged.
         $activation = 'The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.'
-        foreach ($state in 'inactive', 'failed', 'activating', 'deactivating', 'unknown', 'no-session', 'silent') {
+        foreach ($state in 'inactive', 'failed', 'activating', 'deactivating', 'unknown', 'no-session', 'silent', 'active-but-failed', 'two-answers') {
             Test-Case "Missing socket reports activation command without writing files when the socket unit is $state" {
                 $env:VIETSTAR_TEST_SOCKET_UNIT = $state
                 Remove-Item -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG -ErrorAction SilentlyContinue
