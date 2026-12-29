@@ -204,6 +204,16 @@ try {
         }
     }
 
+    Test-Case 'B2 an unhealthy PostgreSQL is named also where Garage was never created' {
+        New-RestingFirstDeployment 3
+        $null = $fx.containers.Remove("$prefix-garage")
+        $fx.sick = @("$prefix-postgres")
+        $run = Invoke-DemoAction 'start'
+        $fx.sick = @()
+        Assert-Done $run 'start without Garage'
+        if (-not $run.Said.Contains("$prefix-postgres is not healthy. ") -or -not $run.Said.Contains("$prefix-garage")) { throw "The start said: $($run.Said)" }
+    }
+
     Test-Case 'B2 an engine that does not answer while the health is read stops the start of an unfinished first deployment' {
         New-RestingFirstDeployment 3
         Set-FakeFault "engine container inspect *Health*$prefix-postgres" 'cannot connect to the engine'
