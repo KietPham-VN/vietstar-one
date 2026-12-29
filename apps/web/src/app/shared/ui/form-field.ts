@@ -16,7 +16,9 @@ import { formatTimestamp } from '../../core/format/format'
   host: { class: 'block space-y-1.5' },
   template: `
     <span class="block">
-      <label [for]="for()" class="text-label-lg text-foreground">{{ label() }}</label>
+      <label [for]="for()" class="text-label-lg text-foreground"
+        >{{ label() }}@if (context()) {<span class="sr-only">, {{ context() }}</span>}
+      </label>
       @if (required()) {
         <span class="ml-0.5 text-label-lg text-error" aria-hidden="true">*</span>
       }
@@ -32,6 +34,8 @@ import { formatTimestamp } from '../../core/format/format'
 export class FormFieldFrame {
   readonly label = input.required<string>()
   readonly for = input.required<string>()
+  /** Read out after the label where the same label repeats on the page, such as the day and the interval of a time. */
+  readonly context = input<string>()
   readonly error = input<string>()
   readonly hint = input<string>()
   readonly required = input(false)

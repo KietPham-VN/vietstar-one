@@ -76,4 +76,9 @@
     background: var(--on-error-container);
     border-color: var(--on-error-container);
   }
+
+  // "Now" takes the device's time. The time picker (shared/ui/time-picker.ts) holds times of the shop's time zone.
+  .vs-time-panel .ant-picker-now {
+    display: none;
+  }
 }

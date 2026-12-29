@@ -1,0 +1,160 @@
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, Injector, input, output } from '@angular/core'
+import { LucidePlus, LucideX } from '@lucide/angular'
+import { NzButtonModule } from 'ng-zorro-antd/button'
+import { type DayDraft, dayProblem, type IntervalDraft, MAX_INTERVALS } from '../../../core/catalog/business-hours'
+import { FormFieldFrame } from '../../../shared/ui/form-field'
+import { TimePicker } from '../../../shared/ui/time-picker'
+
+/** One weekday of the opening hours: open or closed, its intervals, and the ways to copy it to other days. */
+@Component({
+  selector: 'vs-business-day-row',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [LucidePlus, LucideX, NzButtonModule, FormFieldFrame, TimePicker],
+  host: {
+    class: 'block py-bar',
+    role: 'group',
+    '[attr.aria-labelledby]': "fieldId() + '-name'",
+    '[attr.aria-describedby]': 'errorId()',
+    '(focusout)': 'leave($event)',
+  },
+  template: `
+    <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
+      <div class="w-full sm:w-40">
+        <p class="text-label-lg text-foreground" [id]="fieldId() + '-name'">{{ label() }}</p>
+        <div
+          class="flex h-9 items-center gap-4"
+          role="radiogroup"
+          [attr.aria-labelledby]="fieldId() + '-name'"
+          [attr.aria-invalid]="!!problem() && day().open === null"
+          [attr.aria-describedby]="errorId()"
+        >
+          @for (choice of choices; track choice.open) {
+            <label class="inline-flex h-9 cursor-pointer items-center gap-2 text-body-md text-foreground">
+              <input
+                type="radio"
+                class="size-4 accent-primary"
+                [name]="fieldId() + '-open'"
+                [checked]="day().open === choice.open"
+                (change)="dayChange.emit({ open: choice.open, intervals: day().intervals })"
+              />
+              <span>{{ choice.label }}<span class="sr-only">, {{ label() }}</span></span>
+            </label>
+          }
+        </div>
+      </div>
+      <div class="min-w-0 flex-1 space-y-2">
+        @if (day().open) {
+          @for (interval of day().intervals; track $index; let i = $index) {
+            <div class="flex items-end gap-2" role="group" [attr.aria-label]="place(i)">
+              <vs-form-field class="w-28" label="Giờ mở cửa" [context]="place(i)" [for]="timeId(i, 'opens')">
+                <vs-time-picker
+                  [controlId]="timeId(i, 'opens')"
+                  [time]="interval.opensAt"
+                  [invalid]="wrong(i)"
+                  [describedBy]="wrong(i) ? errorId() : null"
+                  (timeChange)="setTime(i, { opensAt: $event })"
+                />
+              </vs-form-field>
+              <vs-form-field class="w-28" label="Giờ đóng cửa" [context]="place(i)" [for]="timeId(i, 'closes')">
+                <vs-time-picker
+                  [controlId]="timeId(i, 'closes')"
+                  [time]="interval.closesAt"
+                  [invalid]="wrong(i)"
+                  [describedBy]="wrong(i) ? errorId() : null"
+                  (timeChange)="setTime(i, { closesAt: $event })"
+                />
+              </vs-form-field>
+              @if (day().intervals.length > 1) {
+                <button nz-button nzType="text" type="button" [attr.aria-label]="'Bỏ ' + place(i)" (click)="remove(i)">
+                  <svg lucideX class="size-4" aria-hidden="true"></svg>
+                </button>
+              }
+            </div>
+          }
+          @if (day().intervals.length < maxIntervals) {
+            <button nz-button nzSize="small" type="button" [id]="fieldId() + '-add'" (click)="add()">
+              <svg lucidePlus class="size-4" aria-hidden="true"></svg>Thêm khoảng giờ<span class="sr-only">, {{ label() }}</span>
+            </button>
+          }
+        }
+      </div>
+      @if (day().open !== null) {
+        <div class="flex flex-wrap gap-actions sm:w-40 sm:flex-col sm:items-stretch">
+          <button nz-button nzSize="small" type="button" (click)="copyToWeek.emit()">
+            Áp dụng cho cả tuần<span class="sr-only">, từ {{ label() }}</span>
+          </button>
+          <button nz-button nzSize="small" type="button" (click)="copyToDays.emit()">
+            Sao chép sang…<span class="sr-only">, từ {{ label() }}</span>
+          </button>
+        </div>
+      }
+    </div>
+    @if (problem(); as shown) {
+      <p role="alert" class="mt-1 text-body-sm text-error" [id]="fieldId() + '-error'">{{ shown.message }}</p>
+    }
+  `,
+})
+export class BusinessDayRow {
+  private readonly injector = inject(Injector)
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
+
+  /** The start of the ids in the row, unique on the page. */
+  readonly fieldId = input.required<string>()
+  readonly label = input.required<string>()
+  readonly day = input.required<DayDraft>()
+  /** Whether to say what is wrong: the user has left the day or tried to save. */
+  readonly touched = input(false)
+  readonly dayChange = output<DayDraft>()
+  /** The focus went from this day to somewhere else. */
+  readonly left = output()
+  readonly copyToWeek = output()
+  readonly copyToDays = output()
+
+  protected readonly maxIntervals = MAX_INTERVALS
+  protected readonly choices = [
+    { open: true, label: 'Mở cửa' },
+    { open: false, label: 'Nghỉ' },
+  ]
+  protected readonly problem = computed(() => (this.touched() ? dayProblem(this.day()) : undefined))
+  protected readonly errorId = computed(() => (this.problem() ? `${this.fieldId()}-error` : null))
+
+  protected place(index: number): string {
+    return `khoảng ${index + 1}, ${this.label()}`
+  }
+
+  protected timeId(index: number, end: 'opens' | 'closes'): string {
+    return `${this.fieldId()}-${end}-${index}`
+  }
+
+  protected wrong(index: number): boolean {
+    return this.problem()?.intervals.includes(index) ?? false
+  }
+
+  protected leave(event: FocusEvent): void {
+    if (!(event.relatedTarget instanceof Node && this.host.contains(event.relatedTarget))) this.left.emit()
+  }
+
+  protected setTime(index: number, change: Partial<IntervalDraft>): void {
+    this.setIntervals(this.day().intervals.map((interval, i) => (i === index ? { ...interval, ...change } : interval)))
+  }
+
+  protected add(): void {
+    const index = this.day().intervals.length
+    this.setIntervals([...this.day().intervals, { opensAt: '', closesAt: '' }])
+    this.focusLater(this.timeId(index, 'opens'))
+  }
+
+  protected remove(index: number): void {
+    this.setIntervals(this.day().intervals.filter((_, i) => i !== index))
+    this.focusLater(`${this.fieldId()}-add`)
+  }
+
+  private setIntervals(intervals: IntervalDraft[]): void {
+    this.dayChange.emit({ open: this.day().open, intervals })
+  }
+
+  /** The button that was pressed may be gone, and with it the focus. */
+  private focusLater(id: string): void {
+    afterNextRender({ read: () => document.getElementById(id)?.focus() }, { injector: this.injector })
+  }
+}
