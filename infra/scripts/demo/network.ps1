@@ -15,9 +15,10 @@ function Get-FixedAddresses {
 }
 
 # For a container that took its address from the engine while Caddy was at rest: PostgreSQL after an upgrade or its
-# rollback, Garage in a restore. Without a dynamic range that can be Caddy's own, and Caddy could not start on the
-# data that was changed. One restart asks the engine for another address; where that gives a fixed one again, this
-# stops before the application starts. $Next is what to do once the address is free.
+# rollback. Without a dynamic range that can be Caddy's own, and Caddy could not start on the data that was changed.
+# One restart asks the engine for another address; where that gives a fixed one again, this stops before the
+# application starts. $Next is what to do once the address is free. Not for Garage or a server: they share the pod's
+# network and have no address of their own.
 function Assert-DynamicAddress([string] $Container, [string] $Next) {
     $fixed = Get-FixedAddresses
     foreach ($attempt in 1, 2) {

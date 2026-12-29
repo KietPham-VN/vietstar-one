@@ -313,7 +313,6 @@ function Invoke-Restore {
         } finally { & $containerExecutable @dockerArgs rm --force $loader 2>$null | Out-Null }
         Invoke-Docker start $garage | Out-Null
         Wait-Healthy @($garage)
-        Assert-DynamicAddress $garage 'repeat the restore'
         Initialize-Garage $state $garage
         $restored = Get-InstanceInventory $state $containers.pod
         if (((Get-ObjectLines $manifest) -join "`n") -cne ($restored -join "`n")) { throw 'Restored objects differ from the manifest.' }
