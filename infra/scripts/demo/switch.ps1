@@ -396,7 +396,11 @@ function Wait-Stores($Containers) {
     $stores = @($Containers['postgres'], $Containers['garage'] | Where-Object { $_ })
     if (-not (Test-FirstDeploymentUnfinished)) { Wait-Healthy $stores; return }
     foreach ($store in $stores) {
-        try { Wait-Healthy $store 60 } catch { Write-Warning "$store is not healthy. The start goes on, because the first deployment has to be repeated anyway. $_" }
+        try { Wait-Healthy $store 60 } catch {
+            # Only its health: an engine that does not answer still stops the start.
+            if ("$_" -notlike "$store did not become ready (*") { throw }
+            Write-Warning "$store is not healthy. The start goes on, because the first deployment has to be repeated anyway. $_"
+        }
     }
 }
 
