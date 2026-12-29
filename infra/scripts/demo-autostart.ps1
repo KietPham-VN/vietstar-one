@@ -21,6 +21,7 @@ $stateBase = Resolve-DemoStateBase
 $privateDir = Join-Path $stateBase $Instance
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $prefix = if ($Instance -eq 'default') { 'vietstar-one-demo' } else { "vietstar-one-demo-$Instance" }
+. (Join-Path $PSScriptRoot 'demo/closed.ps1')
 . (Join-Path $PSScriptRoot 'demo/autostart.ps1')
 
 switch ($Action) {

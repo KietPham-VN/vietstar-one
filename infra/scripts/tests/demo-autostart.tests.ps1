@@ -22,6 +22,7 @@ $privateDir = Join-Path $stateBase $Instance
 $settingsFile = Join-Path $privateDir 'settings.tfvars.json'
 $demoScript = Join-Path $scratch 'demo.ps1'
 $callLog = Join-Path $scratch 'calls'
+. (Join-Path $PSScriptRoot '../demo/closed.ps1')
 . (Join-Path $PSScriptRoot '../demo/autostart.ps1')
 
 $saved = @{}
@@ -94,17 +95,29 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
     Test-Case 'the unit starts one instance once, after the socket, and carries what a service manager lacks' {
         $unit = Get-AutostartUnit '/opt/pwsh'
         foreach ($line in 'After=podman.socket', 'Type=oneshot', 'RemainAfterExit=yes', 'Restart=no', 'KillMode=process', 'TimeoutStartSec=20min', 'UnsetEnvironment=INVOCATION_ID', "SyslogIdentifier=$prefix-autostart", 'Environment=NO_COLOR=1', 'WantedBy=default.target', "WorkingDirectory=$root",
-            'Environment="PATH=/tools/terraform:/tools/podman:/usr/local/bin:/usr/bin:/bin"', "Environment=`"VIETSTAR_DEMO_STATE_DIR=$stateBase`"",
+            'Environment="PATH=/tools/terraform:/tools/podman:/tools/setpriv:/usr/local/bin:/usr/bin:/bin"', "Environment=`"VIETSTAR_DEMO_STATE_DIR=$stateBase`"",
             "ExecStart=`"/opt/pwsh`" `"-NoProfile`" `"-NonInteractive`" `"-File`" `"$scriptsDir/demo-autostart.ps1`" `"run`" `"-Instance`" `"verify`"") {
             if (@($unit -split "`n" | Where-Object { $_ -ceq $line }).Count -ne 1) { throw "'$line' is not once in: $unit" }
         }
         if ($unit -match '(?im)^Exec\w+=.*(--all|podman|deploy|demo:up|apply|pull)' -or $unit -match 'podman-restart|\r' -or @([regex]::Matches($unit, '(?m)^Exec')).Count -ne 1) { throw $unit }
     }
 
-    Test-Case 'a path with a space, a quote, a percent or a dollar sign reaches systemd as it is' {
-        Assert-Equal (ConvertTo-UnitWord '/a b/100%/"x"\y$z') '"/a b/100%%/\"x\"\\y$z"'
-        Assert-Equal (ConvertTo-UnitWord '/a$b' -Command) '"/a$$b"'
-        Assert-Fails { ConvertTo-UnitWord "/a`nExecStart=/bin/x" } '*control character*'
+    Test-Case 'a path with a space or a percent sign reaches systemd as it is, in every line that holds one' {
+        $root, $scriptsDir, $stateBase = '/a b/100%h', '/a b/100%h/infra/scripts', '/st%t'
+        $unit = (Get-AutostartUnit '/p%n/pwsh') -split "`n"
+        foreach ($line in 'WorkingDirectory=/a b/100%%h', 'Environment="VIETSTAR_DEMO_STATE_DIR=/st%%t"') { if ($line -cnotin $unit) { throw "'$line' is not in: $unit" } }
+        if (-not @($unit -clike 'ExecStart="/p%%n/pwsh" * "/a b/100%%h/infra/scripts/demo-autostart.ps1" *').Count) { throw "$unit" }
+    }
+
+    Test-Case 'install refuses a path the unit cannot hold safely, whichever it is, and writes nothing' {
+        Reset-Autostart
+        foreach ($bad in '/a"b', '/a\b', '/a\', '/a$b', "/a`nExecStart=/bin/x", '/a ') {
+            foreach ($name in 'root', 'stateBase') {
+                Assert-Fails { Set-Variable -Name $name -Value $bad; Install-Autostart } '*cannot hold the path*Nothing was changed*'
+            }
+            if ($bad -cne '/a ') { Assert-Fails { Get-AutostartUnit "$bad/pwsh" } '*cannot hold the path*' }
+        }
+        Assert-Equal (Get-Tree) ''
     }
 
     Test-Case 'install writes the unit file and nothing else, names the owner''s steps, and changes nothing the second time' {
@@ -182,6 +195,37 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
             function Get-PodmanRuntime { $script:asked++; throw $script:engine }
             Assert-Fails { Invoke-Autostart } "*did not answer after 20 attempts, and no container was started. $why"
             Assert-Equal "$script:asked $script:pauses $(Get-Calls)" '20 19 '
+        }
+    }
+
+    Test-Case 'an instance closed on purpose stays closed: nothing is asked or started, and the recovery is named' {
+        foreach ($case in @{ changed = $false; next = 'its data was not changed*Next: task demo:start -- -Instance verify starts it again*' },
+            @{ changed = $true; next = 'half changed*Next: task demo:start -- -Instance verify *, then task demo:restore -- -Instance verify -Path "/backups/a" -ConfirmRestore' }) {
+            Reset-Autostart
+            [IO.File]::WriteAllText($closedFile, (@{ action = 'restore'; at = 'then'; changed = $case.changed; backup = '/backups/a' } | ConvertTo-Json))
+            Assert-Fails { Invoke-Autostart } "*closed on purpose by restore (then)*No container was started*"
+            Assert-Fails { Invoke-Autostart } "*$($case.next)"
+            Assert-Equal "$script:asked$(Get-Calls)$(Test-Path -LiteralPath $closedFile)" '0True'
+        }
+    }
+
+    Test-Case 'an action ends with the unit''s script, so none keeps the instance''s lock behind a stopped unit' {
+        Reset-Autostart
+        $keep = [IO.File]::ReadAllText($demoScript)
+        $pidFile = Join-Path $scratch 'child'
+        [IO.File]::WriteAllText($demoScript, "[IO.File]::WriteAllText('$pidFile.tmp', `$PID); Move-Item '$pidFile.tmp' '$pidFile'; while (`$true) { & sleep 1 }")
+        $run = Join-Path $scratch 'run.ps1'
+        [IO.File]::WriteAllText($run, "`$demoScript, `$Instance = '$demoScript', 'verify'`nfunction Invoke-DemoAction { $((Get-Command Invoke-DemoAction).Definition) }`nInvoke-DemoAction start")
+        $unit = Start-Process ([Environment]::ProcessPath) -ArgumentList '-NoProfile', '-File', "`"$run`"" -PassThru
+        try {
+            for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath $pidFile); $i++) { [Threading.Thread]::Sleep(100) }
+            $child = Get-Process -Id ([int] [IO.File]::ReadAllText($pidFile))
+            # What systemd sends to the main process alone.
+            & kill -TERM $unit.Id
+            if (-not $child.WaitForExit(20000)) { $child.Kill(); throw 'The action went on after the script had ended.' }
+        } finally {
+            if (-not $unit.HasExited) { $unit.Kill() }
+            [IO.File]::WriteAllText($demoScript, $keep)
         }
     }
 

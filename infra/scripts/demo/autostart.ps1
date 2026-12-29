@@ -23,12 +23,11 @@ function Test-UnitEnabled([string] $Name) {
     [bool] [IO.FileInfo]::new((Join-Path (Get-UserUnitDirectory) "default.target.wants/$Name")).LinkTarget
 }
 
-# One quoted word of a unit file: % starts a specifier there, and $ a variable in a command line.
-function ConvertTo-UnitWord([string] $Value, [switch] $Command) {
-    if ($Value -match '[\x00-\x1f]') { throw 'A path in the unit would hold a control character; move it.' }
-    $word = $Value.Replace('\', '\\').Replace('"', '\"').Replace('%', '%%')
-    if ($Command) { $word = $word.Replace('$', '$$') }
-    "`"$word`""
+# A path as the unit's text: % starts a specifier everywhere in it. What systemd reads in one way in a command and in
+# another in WorkingDirectory (a quote, a backslash, a dollar sign, a space at an end) is refused, not escaped.
+function ConvertTo-UnitText([string] $Value) {
+    if ($Value -match '[\x00-\x1f\x7f"\\$]|^\s|\s$') { throw "The unit cannot hold the path '$($Value -replace '\p{Cc}', '?')' safely: a quote, a backslash, a dollar sign, a control character or a space at an end. Move it, then repeat. Nothing was changed." }
+    $Value.Replace('%', '%%')
 }
 
 function Get-ToolDirectory([string] $Name) {
@@ -43,8 +42,8 @@ function Get-ToolDirectory([string] $Name) {
 # the unit would end the containers. KillMode=process holds the same for any helper that still lands there.
 # Restart=no: a start that failed once needs a person, not a loop.
 function Get-AutostartUnit([string] $PowerShell = [Environment]::ProcessPath) {
-    $path = @(@(Get-ToolDirectory terraform) + @(Get-ToolDirectory podman) + '/usr/local/bin', '/usr/bin', '/bin' | Select-Object -Unique) -join ':'
-    $command = @($PowerShell, '-NoProfile', '-NonInteractive', '-File', (Join-Path $scriptsDir 'demo-autostart.ps1'), 'run', '-Instance', $Instance | ForEach-Object { ConvertTo-UnitWord $_ -Command }) -join ' '
+    $path = @(@(Get-ToolDirectory terraform) + @(Get-ToolDirectory podman) + @(Get-ToolDirectory setpriv) + '/usr/local/bin', '/usr/bin', '/bin' | Select-Object -Unique) -join ':'
+    $command = @($PowerShell, '-NoProfile', '-NonInteractive', '-File', (Join-Path $scriptsDir 'demo-autostart.ps1'), 'run', '-Instance', $Instance | ForEach-Object { "`"$(ConvertTo-UnitText $_)`"" }) -join ' '
     @"
 $autostartMarker
 # Do not edit it: install writes it again, task demo:autostart:remove deletes it.
@@ -61,9 +60,9 @@ KillMode=process
 TimeoutStartSec=20min
 UnsetEnvironment=INVOCATION_ID
 SyslogIdentifier=$prefix-autostart
-WorkingDirectory=$($root.Replace('%', '%%'))
-Environment=$(ConvertTo-UnitWord "PATH=$path")
-Environment=$(ConvertTo-UnitWord "VIETSTAR_DEMO_STATE_DIR=$stateBase")
+WorkingDirectory=$(ConvertTo-UnitText $root)
+Environment="PATH=$(ConvertTo-UnitText $path)"
+Environment="VIETSTAR_DEMO_STATE_DIR=$(ConvertTo-UnitText $stateBase)"
 Environment=NO_COLOR=1
 ExecStart=$command
 
@@ -84,7 +83,7 @@ function Assert-AutostartInstance {
     if ($name -cne 'podman') { throw "Instance '$Instance' runs on Docker, whose daemon starts its containers after a reboot. The unit is for rootless Podman." }
 }
 
-# missing, current, outdated (this instance's unit with another text: a tool or a directory moved) or foreign.
+# missing, current, outdated (this instance's unit with another text: a tool or a directory moved, or a tool was updated) or foreign.
 function Get-AutostartUnitState([string] $Text) {
     $file = Get-AutostartUnitFile
     if (-not (Test-Path -LiteralPath $file)) { return 'missing' }
@@ -161,9 +160,11 @@ function Wait-Engine([int] $Attempts = 20, [int] $PauseSeconds = 3) {
     }
 }
 
-# Each action is a process of its own, as task demo:* runs it: it takes the instance's lock and gives it back.
+# Each action is a process of its own, as task demo:* runs it: it takes the instance's lock and gives it back. Under
+# KillMode=process systemd signals this script alone, at a stop or at the start timeout; the kernel then passes it on
+# (setpriv, util-linux), so that no action goes on with the lock behind a unit that ended.
 function Invoke-DemoAction([string] $Name) {
-    & ([Environment]::ProcessPath) -NoProfile -NonInteractive -File $demoScript $Name -Instance $Instance | Out-Host
+    & setpriv --pdeathsig TERM ([Environment]::ProcessPath) -NoProfile -NonInteractive -File $demoScript $Name -Instance $Instance | Out-Host
     $LASTEXITCODE
 }
 
@@ -176,6 +177,8 @@ function Test-NeverDeployed {
 function Invoke-Autostart {
     Assert-AutostartHost
     Assert-AutostartInstance
+    # Closed on purpose stays closed over a reboot, whether or not the data was changed: a person decides (demo/closed.ps1).
+    if ($closed = Get-ClosedState) { throw "$(Get-ClosedReason $closed) No container was started. Next: $(Get-ClosedRecovery $closed)" }
     Write-Host "Engine: $((Wait-Engine).Detail)"
     $exit = Invoke-DemoAction start
     if (Test-NeverDeployed) {
