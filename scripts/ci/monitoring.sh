@@ -40,6 +40,8 @@ bun scripts/ci/log-redaction.ts
 while read -r alert; do
   grep -q "alertname: ${alert}\( *$\|,\)" infra/config/monitoring/prometheus/alerts.test.yml || { echo "alerts.test.yml does not test $alert." >&2; exit 1; }
 done < <(sed -n 's/^ *- alert: //p' infra/config/monitoring/prometheus/alerts.yml)
+# Every alert is on the list of the alerts whose runbook section exists, and nothing else is.
+bun scripts/ci/docs-contract.ts --only list
 # The runbook is in the private documentation (vietstar-docs: docs/infrastructure/monitoring.md), whose CI
 # checks its sections against this repository with scripts/ci/docs-contract.ts. Here the same check runs
 # when VIETSTAR_DOCS_ROOT names a checkout of it; without one, the output says what was not checked.
@@ -47,7 +49,7 @@ if [[ -n "${VIETSTAR_DOCS_ROOT:-}" ]]; then
   bun scripts/ci/docs-contract.ts --docs "$VIETSTAR_DOCS_ROOT" --only alerts
   echo 'monitoring configuration: valid'
 else
-  echo 'SKIPPED, not a pass: the runbook section of each alert. The runbook is private documentation: its own CI checks the sections, or set VIETSTAR_DOCS_ROOT to a checkout of it.'
+  echo 'SKIPPED, not a pass: the runbook section of each alert. Checked here: every alert is listed as documented (runbook-sections.txt). The runbook is private documentation: its own CI checks that the listed sections exist, or set VIETSTAR_DOCS_ROOT to a checkout of it.'
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo '::warning title=Runbook sections skipped, not passed::This job did not read the runbook: the section of each alert is checked by the CI of the private documentation repository.'; fi
   echo 'monitoring configuration: valid for what was checked here (alert unit tests, service configurations, messages, delivery, log redaction).'
 fi

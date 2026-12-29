@@ -1,0 +1,28 @@
+# The alerts whose runbook section exists: "### <alert>" in docs/infrastructure/monitoring.md of the private
+# documentation, the heading the alert messages link to. Names only, one a line, in the order of alerts.yml.
+# An alert of alerts.yml that is not listed here fails task test:monitoring and task test:ci, so add the name
+# in the pull request that adds the alert, when its section is written; the documentation's own CI checks that
+# every name listed here has its section (scripts/ci/docs-contract.ts).
+EndpointDown
+ProbeMissing
+WorkerDown
+ContainerRestarting
+CertificateExpiring
+HighErrorRate
+HighHttpErrorRate
+HighLatency
+BrowserErrors
+OutboxStuck
+OutboxDeadLetters
+OutboxBacklogGrowing
+DiskAlmostFull
+DiskFull
+HostMemoryLow
+ContainerMemoryHigh
+BackupFailed
+BackupMissing
+TelemetryMissing
+MonitoringComponentDown
+CollectorDown
+NotificationsFailing
+Watchdog

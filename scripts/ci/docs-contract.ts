@@ -1,16 +1,19 @@
 // What this repository requires of the private documentation (vietstar-docs),
 // which keeps the layout it had here (docs/..., DESIGN.md at the root):
-//   alerts      every alert of infra/config/monitoring/prometheus/alerts.yml has its section
-//               "### <alert>" in docs/infrastructure/monitoring.md, whose anchor the alert messages link to;
+//   list        every alert of infra/config/monitoring/prometheus/alerts.yml is named in runbook-sections.txt
+//               beside it, and nothing else is: the part this repository checks by itself, without --docs;
+//   alerts      the list, and every alert and every listed name has its section "### <alert>" in
+//               docs/infrastructure/monitoring.md, whose anchor the alert messages link to;
 //   references  every documentation path that a tracked file of this repository cites exists there,
 //               and so does the heading of a cited anchor (a path followed by #heading).
 //   bun scripts/ci/docs-contract.ts --docs <checkout of vietstar-docs> [--code <checkout of this repository>] [--only alerts|references]
+//   bun scripts/ci/docs-contract.ts --only list
 // --code names the checkout whose rules and citations are read; without it, the one this script is in.
 // The documentation repository keeps its own reviewed copy of this script and of docs.ts and gives --code a
 // checkout of this repository, which it only reads: it runs nothing from it and needs no credential for it.
 // task test:monitoring runs the alerts part when VIETSTAR_DOCS_ROOT names a checkout.
 // Nothing here may make this repository's build, tests or CI need the documentation: without --docs
-// the script fails instead of reporting success.
+// only the list is checked, and asking for anything else fails instead of reporting success.
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -18,6 +21,7 @@ import { option, trackedFiles } from './docs'
 
 const RUNBOOK = 'docs/infrastructure/monitoring.md'
 const RULES = 'infra/config/monitoring/prometheus/alerts.yml'
+const LISTED = 'infra/config/monitoring/prometheus/runbook-sections.txt'
 
 /** The alert names of a Prometheus rule file. */
 export function alertNames(rules: string): string[] {
@@ -28,6 +32,22 @@ export function alertNames(rules: string): string[] {
 export function alertsWithoutSection(alerts: string[], runbook: string): string[] {
   const sections = new Set([...runbook.matchAll(/^### (.+?)[ \t]*$/gm)].map((m) => m[1]))
   return alerts.filter((alert) => !sections.has(alert))
+}
+
+/** The names of a list file: one a line, `#` starts a comment. */
+export function listedNames(text: string): string[] {
+  return text.split('\n').map((line) => line.replace(/#.*/, '').trim()).filter(Boolean)
+}
+
+/** Alerts that are not listed as documented, and listed names that are no alert or are listed twice. */
+export function listProblems(alerts: string[], listed: string[]): string[] {
+  const known = new Set(alerts)
+  const named = new Set(listed)
+  return [
+    ...alerts.filter((alert) => !named.has(alert)).map((alert) => `${RULES} has the alert ${alert}, which ${LISTED} does not list: write its runbook section and list it.`),
+    ...[...named].filter((name) => !known.has(name)).map((name) => `${LISTED} lists ${name}, which is not an alert of ${RULES}.`),
+    ...[...named].filter((name) => listed.indexOf(name) !== listed.lastIndexOf(name)).map((name) => `${LISTED} lists ${name} more than once.`),
+  ]
 }
 
 export interface Citation {
@@ -109,25 +129,33 @@ if (import.meta.main) {
   } catch (error) {
     console.error((error as Error).message)
   }
-  if (!docs || (only && only !== 'alerts' && only !== 'references')) {
+  if ((!docs && only !== 'list') || (only && only !== 'alerts' && only !== 'references' && only !== 'list')) {
     console.error('usage: bun scripts/ci/docs-contract.ts --docs <checkout of vietstar-docs> [--code <checkout of the code>] [--only alerts|references]')
+    console.error('       bun scripts/ci/docs-contract.ts --only list')
     console.error('Nothing was checked. This repository does not hold the documentation; give the path of a checkout.')
     process.exit(2)
   }
-  const inDocs = (path: string) => join(docs, path)
+  const inDocs = (path: string) => join(docs ?? '', path)
   const problems: string[] = []
   if (only !== 'references') {
     const alerts = existsSync(join(code, RULES)) ? alertNames(readFileSync(join(code, RULES), 'utf8')) : []
     if (!alerts.length) problems.push(`${join(code, RULES)} names no alert: the rule file or this check changed, or --code is not a checkout of the code`)
-    if (existsSync(inDocs(RUNBOOK))) {
-      const missing = alertsWithoutSection(alerts, readFileSync(inDocs(RUNBOOK), 'utf8'))
+    const listed = existsSync(join(code, LISTED)) ? listedNames(readFileSync(join(code, LISTED), 'utf8')) : []
+    if (!existsSync(join(code, LISTED))) problems.push(`${join(code, LISTED)} does not exist.`)
+    const unlisted = listProblems(alerts, listed)
+    problems.push(...unlisted)
+    console.log(`${alerts.length} alerts, ${listed.length} listed as documented; ${unlisted.length} differences.`)
+    if (only === 'list') {
+      // Nothing else: the documentation is not read.
+    } else if (existsSync(inDocs(RUNBOOK))) {
+      const missing = alertsWithoutSection([...new Set([...alerts, ...listed])], readFileSync(inDocs(RUNBOOK), 'utf8'))
       problems.push(...missing.map((alert) => `${RUNBOOK} has no section '### ${alert}'.`))
-      console.log(`${alerts.length} alerts; ${missing.length} without a runbook section.`)
+      console.log(`${new Set([...alerts, ...listed]).size} alerts and listed names; ${missing.length} without a runbook section.`)
     } else {
       problems.push(`${inDocs(RUNBOOK)} does not exist: is ${docs} a checkout of the documentation?`)
     }
   }
-  if (only !== 'alerts') {
+  if (only !== 'alerts' && only !== 'list') {
     const cited = citedBy(code)
     const isFile = (path: string) => existsSync(inDocs(path)) && statSync(inDocs(path)).isFile()
     const broken = unresolved(cited, (path) => existsSync(inDocs(path)), (path) => (isFile(path) ? readFileSync(inDocs(path), 'utf8') : null))

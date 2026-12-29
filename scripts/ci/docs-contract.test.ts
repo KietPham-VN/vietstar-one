@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { alertNames, alertsWithoutSection, citations, headingAnchors, unresolved, type Citation } from './docs-contract'
+import { alertNames, alertsWithoutSection, citations, headingAnchors, listProblems, listedNames, unresolved, type Citation } from './docs-contract'
 
 const RULES = ['groups:', '  - name: x', '    rules:', '      - alert: EndpointDown', '        expr: up == 0', '      - alert: DiskFull', '        expr: 1'].join('\n')
 
@@ -23,6 +23,26 @@ describe('alert sections', () => {
     expect(alertsWithoutSection(['EndpointDown', 'DiskFull'], runbook)).toEqual(['DiskFull'])
     expect(alertsWithoutSection(['EndpointDown', 'DiskFull'], `${runbook}\n### DiskFull\n`)).toEqual([])
     expect(alertsWithoutSection(['EndpointDown'], '')).toEqual(['EndpointDown'])
+  })
+})
+
+describe('list of documented alerts', () => {
+  const real = (path: string) => Bun.file(join(import.meta.dir, '../../infra/config/monitoring/prometheus', path)).text()
+
+  test('reads names and ignores comments and blank lines', () => {
+    expect(listedNames('# why\nEndpointDown\n\n  DiskFull  # soon\n')).toEqual(['EndpointDown', 'DiskFull'])
+  })
+
+  test('an alert that is not listed, a listed name that is no alert and a repeated name are problems', () => {
+    expect(listProblems(['EndpointDown', 'DiskFull'], ['EndpointDown', 'DiskFull'])).toEqual([])
+    expect(listProblems(['EndpointDown', 'DiskFull'], ['EndpointDown'])).toHaveLength(1)
+    expect(listProblems(['EndpointDown', 'DiskFull'], ['EndpointDown'])[0]).toContain('has the alert DiskFull, which')
+    expect(listProblems(['EndpointDown'], ['EndpointDown', 'Gone'])[0]).toContain('lists Gone, which is not an alert')
+    expect(listProblems(['EndpointDown'], ['EndpointDown', 'EndpointDown'])[0]).toContain('more than once')
+  })
+
+  test('every alert of this repository is listed as documented, and nothing else is', async () => {
+    expect(listProblems(alertNames(await real('alerts.yml')), listedNames(await real('runbook-sections.txt')))).toEqual([])
   })
 })
 
@@ -73,6 +93,9 @@ describe('command line', () => {
   const run = (...args: string[]) => Bun.spawnSync(['bun', script, ...args], { stdout: 'pipe', stderr: 'pipe' })
 
   test('without a documentation checkout it fails instead of passing', () => {
+    expect(run('--only', 'alerts').exitCode).toBe(2)
+    expect(run('--only', 'references').exitCode).toBe(2)
+    expect(run('--only', 'list').exitCode).toBe(0)
     const result = run()
     expect(result.exitCode).toBe(2)
     expect(result.stderr.toString()).toContain('Nothing was checked')
@@ -95,15 +118,23 @@ describe('command line', () => {
     try {
       mkdirSync(join(docs, 'docs/infrastructure'), { recursive: true })
       writeFileSync(join(docs, 'docs/infrastructure/monitoring.md'), '### EndpointDown\n')
+      mkdirSync(join(code, 'infra/config/monitoring/prometheus'), { recursive: true })
+      writeFileSync(join(code, 'infra/config/monitoring/prometheus/runbook-sections.txt'), 'EndpointDown\nRetired\n')
       const empty = run('--docs', docs, '--code', code, '--only', 'alerts')
       expect(empty.exitCode).toBe(1)
       expect(empty.stdout.toString()).toContain('names no alert')
-      mkdirSync(join(code, 'infra/config/monitoring/prometheus'), { recursive: true })
       writeFileSync(join(code, 'infra/config/monitoring/prometheus/alerts.yml'), RULES)
       const result = run('--docs', docs, '--code', code, '--only', 'alerts')
       expect(result.exitCode).toBe(1)
-      expect(result.stdout.toString()).toContain("has no section '### DiskFull'")
-      expect(result.stdout.toString()).not.toContain('EndpointDown')
+      const output = result.stdout.toString()
+      expect(output).toContain("has no section '### DiskFull'")
+      expect(output).toContain('has the alert DiskFull, which')
+      expect(output).toContain("has no section '### Retired'")
+      expect(output).toContain('lists Retired, which is not an alert')
+      expect(output).not.toContain("'### EndpointDown'")
+      const list = run('--code', code, '--only', 'list')
+      expect(list.exitCode).toBe(1)
+      expect(list.stdout.toString()).not.toContain('has no section')
     } finally {
       rmSync(code, { recursive: true })
       rmSync(docs, { recursive: true })
