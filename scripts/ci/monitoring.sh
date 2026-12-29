@@ -47,6 +47,7 @@ if [[ -n "${VIETSTAR_DOCS_ROOT:-}" ]]; then
   bun scripts/ci/docs-contract.ts --docs "$VIETSTAR_DOCS_ROOT" --only alerts
   echo 'monitoring configuration: valid'
 else
-  echo 'monitoring configuration: valid. NOT CHECKED HERE: the runbook section of each alert (private documentation; its CI checks it, or set VIETSTAR_DOCS_ROOT to a checkout).'
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo '::notice title=Runbook sections not checked here::The runbook section of each alert is checked by the CI of the private documentation repository, not by this job.'; fi
+  echo 'SKIPPED, not a pass: the runbook section of each alert. The runbook is private documentation: its own CI checks the sections, or set VIETSTAR_DOCS_ROOT to a checkout of it.'
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo '::warning title=Runbook sections skipped, not passed::This job did not read the runbook: the section of each alert is checked by the CI of the private documentation repository.'; fi
+  echo 'monitoring configuration: valid for what was checked here (alert unit tests, service configurations, messages, delivery, log redaction).'
 fi

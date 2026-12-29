@@ -265,7 +265,7 @@ jobs:
           done
       - name: Parse every operator script; test owner-only files and backup encryption
         run: task test:scripts
-      - name: Test the alert rules and the monitoring configuration
+      - name: Test the alert rules and the monitoring configuration (public half; runbook sections are skipped here)
         run: task test:monitoring
       - name: Test the DEMO proxy chain and the candidate edge routing
         run: task test:proxy
