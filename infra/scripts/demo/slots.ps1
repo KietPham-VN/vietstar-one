@@ -1,4 +1,4 @@
-# Blue-green deployment of a DEMO instance (docs/deployment/blue-green.md).
+# Blue-green deployment of a DEMO instance (vietstar-docs:blue-green).
 # Dot-sourced by demo.ps1; uses its instance state and helpers.
 #
 # Two slots, blue and green, each run a release's server and renderer; the
@@ -524,5 +524,5 @@ function Show-SlotState {
     # Read, never changed: where requests go is what Caddy shows, not what the lines above record.
     try { $seen = Get-EdgeRouting } catch { Write-Host "  Routing    : unknown ($_)"; return }
     Write-Host "  Routing    : Caddy serves the live origin from slot $($seen.live) and the preview origin from slot $($seen.preview)"
-    if ($seen.live -cne $state.active) { Write-Warning "Caddy serves the live origin from slot $($seen.live), but the saved slot state names slot $($state.active): the next deploy, rollback or cleanup makes the saved state follow the routing and stops (docs/deployment/blue-green.md, After an interrupted switch)." }
+    if ($seen.live -cne $state.active) { Write-Warning "Caddy serves the live origin from slot $($seen.live), but the saved slot state names slot $($state.active): the next deploy, rollback or cleanup makes the saved state follow the routing and stops (vietstar-docs:blue-green, After an interrupted switch)." }
 }

@@ -1,5 +1,5 @@
--- Fills a DISPOSABLE, migrated database with the volumes of measurement batch M3 (docs/plans/
--- application-performance-quick-wins.md): 100,000 products, 100,000 orders of one branch with two lines each, and
+-- Fills a DISPOSABLE, migrated database with the volumes of measurement batch M3
+-- (vietstar-docs:performance-quick-wins): 100,000 products, 100,000 orders of one branch with two lines each, and
 -- 2,000,000 audit records of which 1 % are identity records. Never run it against a database anyone uses: it
 -- switches foreign-key checks off for its session and writes rows no command would write.
 --

@@ -9,7 +9,7 @@ set -euo pipefail
 # A case pattern, not a lower-casing expansion: /bin/bash on macOS is 3.2.
 case "${VIETSTAR_CONTAINER_RUNTIME:-}" in [pP][oO][dD][mM][aA][nN]) podman_selected=1 ;; *) podman_selected=0 ;; esac
 if [[ "$podman_selected" == 1 ]] || ! command -v docker > /dev/null 2>&1; then
-  echo 'task test:monitoring needs Docker: it is not on PATH, or VIETSTAR_CONTAINER_RUNTIME selects Podman. The monitoring checks do not run on rootless Podman yet (issue #140). See docs/infrastructure/container-runtime.md#tasks-and-container-runtimes.' >&2
+  echo 'task test:monitoring needs Docker: it is not on PATH, or VIETSTAR_CONTAINER_RUNTIME selects Podman. The monitoring checks do not run on rootless Podman yet (issue #140). See vietstar-docs:container-runtime#tasks-and-container-runtimes.' >&2
   exit 1
 fi
 cd "$(dirname "$0")/../.."
@@ -36,10 +36,20 @@ bun scripts/ci/alert-messages.ts
 bun scripts/ci/alert-delivery.ts
 bun scripts/ci/log-redaction.ts
 
-# Every alert has a unit test, and its section in the runbook, whose anchor the messages link to.
-runbook=docs/infrastructure/monitoring.md
+# Every alert has a unit test, and its section in the runbook, whose anchor the messages name.
 while read -r alert; do
   grep -q "alertname: ${alert}\( *$\|,\)" infra/config/monitoring/prometheus/alerts.test.yml || { echo "alerts.test.yml does not test $alert." >&2; exit 1; }
-  grep -qx "### $alert" "$runbook" || { echo "$runbook has no section '### $alert'." >&2; exit 1; }
 done < <(sed -n 's/^ *- alert: //p' infra/config/monitoring/prometheus/alerts.yml)
-echo 'monitoring configuration: valid'
+# Every alert is on the list of the alerts whose runbook section exists, and nothing else is.
+bun scripts/ci/docs-contract.ts --only list
+# The runbook is in the private documentation (vietstar-docs:monitoring), whose CI
+# checks its sections against this repository with scripts/ci/docs-contract.ts. Here the same check runs
+# when VIETSTAR_DOCS_ROOT names a checkout of it; without one, the output says what was not checked.
+if [[ -n "${VIETSTAR_DOCS_ROOT:-}" ]]; then
+  bun scripts/ci/docs-contract.ts --docs "$VIETSTAR_DOCS_ROOT" --only alerts
+  echo 'monitoring configuration: valid'
+else
+  echo 'SKIPPED, not a pass: the runbook section of each alert. Checked here: every alert is listed as documented (runbook-sections.txt). The runbook is private documentation: its own CI checks that the listed sections exist, or set VIETSTAR_DOCS_ROOT to a checkout of it.'
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo '::warning title=Runbook sections skipped, not passed::This job did not read the runbook: the section of each alert is checked by the CI of the private documentation repository.'; fi
+  echo 'monitoring configuration: valid for what was checked here (alert unit tests, service configurations, messages, delivery, log redaction).'
+fi

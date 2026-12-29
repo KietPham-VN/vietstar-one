@@ -24,7 +24,7 @@ function held(error?: ConnectError, data = false): QueryLike {
 
 /**
  * Every data state side by side, each with an address of its own (`/states#refresh`) and a `data-testid`
- * (`state-refresh`). When to use which: the decision table of docs/design/screen-patterns.md.
+ * (`state-refresh`). When to use which: the decision table of vietstar-docs:screen-patterns.
  */
 @Component({
   selector: 'vs-gallery-states',

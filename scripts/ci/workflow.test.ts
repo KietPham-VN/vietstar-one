@@ -4,8 +4,10 @@
 // the gate.
 
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { brokenLinks, relativeLinks } from './docs'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { brokenLinks, relativeLinks, strayDocumentation } from './docs'
 import { AFTER, JOB_IDS, NEEDS } from './rules'
 
 interface WorkflowJob {
@@ -19,6 +21,7 @@ interface Step {
   name?: string
   uses?: string
   if?: string
+  run?: string
   with?: Record<string, unknown>
   env?: Record<string, string>
 }
@@ -38,7 +41,11 @@ const release = Bun.YAML.parse(releaseText) as {
   'run-name': string
   on: { workflow_dispatch: { inputs: Record<string, unknown> } }
   concurrency: Record<string, unknown>
-  jobs: { verify: { outputs: Record<string, string> }; image: { needs: string; env: Record<string, string>; steps: Step[] } }
+  env: Record<string, string>
+  jobs: {
+    verify: { outputs: Record<string, string>; permissions: Record<string, string>; steps: Step[] }
+    image: { needs: string; env: Record<string, string>; permissions: Record<string, string>; steps: Step[] }
+  }
 }
 
 describe('ci.yml', () => {
@@ -84,7 +91,7 @@ describe('ci.yml', () => {
 // The backend image is built without the GitHub Actions layer cache: its
 // publish layer never hits (the build arguments differ per commit), and
 // downloading the restore layer takes longer than the restore
-// (docs/audits/ci-cd-performance-findings.md, F-02). The web and Keycloak
+// (vietstar-docs:ci-cd-findings, F-02). The web and Keycloak
 // images keep theirs.
 describe('image layer cache', () => {
   const scope = "matrix.image != 'backend' && format('type=gha,scope=release-{0}', matrix.image) || ''"
@@ -130,7 +137,7 @@ describe('web-e2e.yml', () => {
   })
 })
 
-// A new look is approved by a person who commits the picture, never by a run (docs/design/screen-patterns.md).
+// A new look is approved by a person who commits the picture, never by a run (vietstar-docs:screen-patterns).
 describe('web.yml layout checks', () => {
   const steps = (Bun.YAML.parse(read('web.yml')) as { jobs: { web: { steps: (Step & { run?: string })[] } } }).jobs.web.steps
   const layout = steps.findIndex((step) => step.id === 'layout')
@@ -221,6 +228,62 @@ describe('release.yml', () => {
   })
 })
 
+// A run's token writes only to the namespace of the account that owns the
+// repository. The workflow names its namespace once and refuses any other
+// owner, so a transfer or a fork publishes nothing until that line changes.
+describe('release.yml publishing namespace', () => {
+  const namespace = release.env.REGISTRY_NAMESPACE
+  const guard = release.jobs.verify.steps[0]
+  const meta = release.jobs.image.steps.find((step) => step.id === 'meta')
+  const bash = (script: string, env: Record<string, string>) => {
+    const result = Bun.spawnSync(['bash', '-c', script], { env: { PATH: process.env.PATH ?? '', REGISTRY_NAMESPACE: namespace, ...env } })
+    return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() }
+  }
+  const owner = namespace.slice('ghcr.io/'.length)
+
+  test('one namespace, in lower case, written once', () => {
+    expect(namespace).toMatch(/^ghcr\.io\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/)
+    expect(releaseText.match(/ghcr\.io\/[a-z0-9]/gi)).toHaveLength(1)
+    expect(releaseText).not.toMatch(/github\.repository_owner|vars\.|GITHUB_REPOSITORY,,/)
+  })
+
+  test('the first step of the run refuses another owner, and nothing skips it', () => {
+    expect(guard.id).toBe('namespace')
+    expect(guard.if).toBeUndefined()
+    expect(guard).not.toHaveProperty('continue-on-error')
+    expect(release.jobs.image.needs).toBe('verify')
+    expect(release.jobs.verify.permissions).toEqual({ actions: 'read', contents: 'read' })
+    expect(release.jobs.image.permissions).toEqual({ contents: 'read', packages: 'write' })
+  })
+
+  test.each([owner, owner.toUpperCase()])('the owner %s passes, whatever its case', (login) => {
+    expect(bash(guard.run ?? '', { GITHUB_REPOSITORY_OWNER: login, GITHUB_REPOSITORY: `${login}/vietstar-one` }).code).toBe(0)
+  })
+
+  test.each(['another-owner', `${owner}-fork`, ''])('the owner "%s" fails the run and says why', (login) => {
+    const result = bash(guard.run ?? '', { GITHUB_REPOSITORY_OWNER: login, GITHUB_REPOSITORY: `${login}/vietstar-one` })
+    expect(result.code).toBe(1)
+    expect(result.output).toContain('::error title=Unexpected publishing namespace::')
+    expect(result.output).toContain(`release.yml names ${namespace}`)
+  })
+
+  test('image names are that namespace and the repository name, in lower case', () => {
+    const output = join(mkdtempSync(join(tmpdir(), 'release-meta-')), 'output')
+    const env = { GITHUB_REPOSITORY: 'Another-Owner/Vietstar-One', IMAGE: 'backend', SHA: 'HEAD', GITHUB_OUTPUT: output }
+    expect(bash(meta?.run ?? '', env).code).toBe(0)
+    const lines = readFileSync(output, 'utf8').split('\n')
+    expect(lines).toContain(`repository=${namespace}/vietstar-one-backend`)
+    expect(lines).toContain(`tag=${namespace}/vietstar-one-backend:sha-HEAD`)
+  })
+
+  // The label links a package to its repository; it changes with the namespace, in the same pull request.
+  test.each(['backend', 'web', 'keycloak'])('the %s image names the repository of the same owner as its source', (image) => {
+    const dockerfile = readFileSync(new URL(`../../docker/${image}.Dockerfile`, import.meta.url), 'utf8')
+    const sources = [...dockerfile.matchAll(/org\.opencontainers\.image\.source="([^"]+)"/g)].map((match) => match[1].toLowerCase())
+    expect(sources).toEqual([`https://github.com/${owner}/vietstar-one`])
+  })
+})
+
 describe('documentation links', () => {
   test('finds relative links and ignores external ones, anchors and code', () => {
     const markdown = [
@@ -238,5 +301,21 @@ describe('documentation links', () => {
     const files: Record<string, string> = { 'docs/a.md': '[ok](b.md) [missing](c.md) [up](../../x.md)', 'docs/b.md': '' }
     const problems = brokenLinks(Object.keys(files), (p) => p in files || p === 'docs', (p) => files[p])
     expect(problems).toEqual(['docs/a.md: broken link to c.md', 'docs/a.md: broken link to ../../x.md'])
+  })
+
+  test('a link to a file that is held back is reported as held, not as broken', () => {
+    const files: Record<string, string> = { 'docs/a.md': '[held](held.md) [missing](c.md)' }
+    const heldLinks: string[] = []
+    const problems = brokenLinks(Object.keys(files), (p) => p in files, (p) => files[p], new Set(['docs/held.md']), heldLinks)
+    expect(problems).toEqual(['docs/a.md: broken link to c.md'])
+    expect(heldLinks).toEqual(['docs/a.md: link to held.md, which is held for review and not published'])
+  })
+
+  test('documentation is not tracked in this repository', () => {
+    const tracked = ['README.md', 'AGENTS.md', 'apps/keycloak-theme/docs/screenshots/login-desktop.png', 'apps/web/README.md']
+    expect(strayDocumentation(tracked)).toEqual([])
+    expect(strayDocumentation([...tracked, 'DESIGN.md', 'docs/adr/0001.md', 'docs/plans/images/x.png'])).toEqual(['DESIGN.md', 'docs/adr/0001.md', 'docs/plans/images/x.png'])
+    const here = Bun.spawnSync(['git', 'ls-files', '-z'], { stdout: 'pipe' }).stdout.toString().split('\0').filter(Boolean)
+    expect(strayDocumentation(here)).toEqual([])
   })
 })

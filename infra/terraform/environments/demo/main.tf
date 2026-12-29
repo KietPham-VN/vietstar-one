@@ -7,7 +7,7 @@ locals {
   }
 
   # Volumes and networks keep `labels` exactly: a label change replaces them. Containers add the owner and the
-  # Docker Desktop group (docs/infrastructure/docker-desktop-groups.md); each module adds its service as
+  # Docker Desktop group (vietstar-docs:docker-desktop-groups); each module adds its service as
   # io.vietstar-one.role. com.docker.compose.project is the only Compose label: never add Compose's own labels.
   # Docker Desktop group: the real DEMO, or one group per verification instance.
   group = var.instance_purpose == "demo" ? "vietstar-one-demo" : (var.name_prefix == "vietstar-one-demo-verify" ? "vietstar-one-verify" : replace(var.name_prefix, "vietstar-one-demo-", "vietstar-one-verify-"))
@@ -25,7 +25,7 @@ locals {
 
   public_host = regex("^https://([^/:]+)", var.public_url)[0]
 
-  # Blue-green (docs/deployment/blue-green.md): each slot's server listens on its
+  # Blue-green (vietstar-docs:blue-green): each slot's server listens on its
   # own ports in the shared pod; its renderer reads from it. Without slots (an
   # instance from before blue-green, or a plan preview), the release runs in blue.
   slot_ports = {

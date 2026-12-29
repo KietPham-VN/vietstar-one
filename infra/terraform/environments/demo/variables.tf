@@ -46,7 +46,7 @@ variable "subnet" {
 }
 
 variable "edge_forwarders" {
-  description = "Peers of the edge that may name the client in X-Forwarded-For, each one IPv4 host of the subnet in CIDR form (\"172.31.250.1/32\"). Null derives the one peer the engine delivers the loopback port's connections from (modules/caddy, published_port_peer). Set it only for an engine that delivers them from elsewhere, after measuring, or to add a connector with a fixed address beside that peer (docs/deployment/demo.md)."
+  description = "Peers of the edge that may name the client in X-Forwarded-For, each one IPv4 host of the subnet in CIDR form (\"172.31.250.1/32\"). Null derives the one peer the engine delivers the loopback port's connections from (modules/caddy, published_port_peer). Set it only for an engine that delivers them from elsewhere, after measuring, or to add a connector with a fixed address beside that peer (vietstar-docs:demo-runbook)."
   type        = list(string)
   default     = null
 
@@ -112,7 +112,7 @@ variable "images" {
 }
 
 variable "slots" {
-  description = "Blue-green deployment slots (docs/deployment/blue-green.md): the backend and web images each running slot serves. demo.ps1 sets it; null runs var.images in blue (plan previews, instances from before blue-green)."
+  description = "Blue-green deployment slots (vietstar-docs:blue-green): the backend and web images each running slot serves. demo.ps1 sets it; null runs var.images in blue (plan previews, instances from before blue-green)."
   type = map(object({
     backend = string
     web     = string
@@ -208,7 +208,7 @@ variable "worker_memory" {
 }
 
 variable "keycloak_memory" {
-  description = "MiB. The tested configuration (peak 588 MiB under concurrent sign-ins); not lowered (docs/plans/phase-05.6-benchmarks.md)."
+  description = "MiB. The tested configuration (peak 588 MiB under concurrent sign-ins); not lowered (vietstar-docs:benchmarks-05-6)."
   type        = number
   default     = 768
 }
@@ -219,10 +219,10 @@ variable "web_memory" {
 }
 
 # The edge's budget is the laptop's (owner decision of 2026-12-22, measured in
-# docs/audits/application-performance-phase-2-results.md): at 0.25 CPU the edge
+# vietstar-docs:performance-phase-2-results): at 0.25 CPU the edge
 # was the first limit of every request. A host with two cores sets
 # caddy_cpus = "0.5" in its settings file, so the server and PostgreSQL keep
-# their share (docs/audits/application-capacity-report.md).
+# their share (vietstar-docs:capacity-report).
 variable "caddy_memory" {
   description = "MiB. The edge peaked at 58 MiB of 64 under load."
   type        = number

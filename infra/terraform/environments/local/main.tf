@@ -8,7 +8,7 @@ locals {
   }
 
   # Volumes and networks keep `labels` exactly: a label change replaces them. Containers add the owner and the
-  # Docker Desktop group (docs/infrastructure/docker-desktop-groups.md); each module adds its service as
+  # Docker Desktop group (vietstar-docs:docker-desktop-groups); each module adds its service as
   # io.vietstar-one.role. com.docker.compose.project is the only Compose label: never add Compose's own labels.
   # Docker Desktop group: vietstar-one-dev, or vietstar-one-dev-<suffix> for another DEV prefix.
   group = var.name_prefix == "vietstar-one-local" ? "vietstar-one-dev" : replace(var.name_prefix, "vietstar-one-", "vietstar-one-dev-")

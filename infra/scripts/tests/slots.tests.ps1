@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Tests the blue-green decisions of infra/scripts/demo/slots.ps1 that need no
-# running instance (docs/deployment/blue-green.md): a release that changes shared
+# running instance (vietstar-docs:blue-green): a release that changes shared
 # containers is refused before the backup and leaves no slot behind; the schema guards (a deploy
 # refuses an unconfirmed contraction before any backup or migration; a rollback
 # is refused when the database has a contraction, or a migration the live

@@ -1,5 +1,5 @@
 # Doppler as the source of the managed credentials
-# (docs/security/secrets-management.md). The CLI gets explicit arguments that
+# (vietstar-docs:secrets-management). The CLI gets explicit arguments that
 # never hold a value or a token: values travel through its standard output and
 # input only and stay in memory, and every message names settings, never
 # values. A target describes one deployment: Name, Environment ('dev',
@@ -178,7 +178,7 @@ function Write-SecretSyncRecord($Target, [switch] $Written) {
 }
 
 # The DEMO secrets file lives in the instance's state directory, which the
-# first sync finds missing: it comes before demo:init (docs/deployment/demo.md,
+# first sync finds missing: it comes before demo:init (vietstar-docs:demo-runbook,
 # First deployment). Creates it as init does, the state base and the instance
 # directory, owner-only. One that exists is left as it is and must be the
 # current user's alone; nothing in it is touched.
@@ -213,7 +213,7 @@ function Sync-SecretTarget($Target, [switch] $AcceptChanges) {
     }
     $rotated = @(if ($current) { Get-RotatedSecretNames $current $values $Target.Environment })
     if ($rotated.Count -and -not $AcceptChanges) {
-        throw "Doppler config '$($Target.Config)' differs from $($Target.File) for $($rotated -join ', '). Nothing was written. A changed value is a rotation (docs/security/secrets-management.md, Rotation); rerun with -AcceptChanges only as part of one."
+        throw "Doppler config '$($Target.Config)' differs from $($Target.File) for $($rotated -join ', '). Nothing was written. A changed value is a rotation (vietstar-docs:secrets-management, Rotation); rerun with -AcceptChanges only as part of one."
     }
     $merged = if ($current) { $current } else { [ordered] @{} }
     foreach ($definition in Get-SecretDefinitions $Target.Environment) {
@@ -243,7 +243,7 @@ function Publish-SecretTarget($Target, [switch] $Confirm) {
         else { $conflicts += $definition.name }
     }
     if ($conflicts.Count) {
-        throw "Doppler config '$($Target.Config)' already holds different values for $($conflicts -join ', '). Nothing was uploaded; decide which value is current before migrating (docs/security/secrets-management.md, Migration)."
+        throw "Doppler config '$($Target.Config)' already holds different values for $($conflicts -join ', '). Nothing was uploaded; decide which value is current before migrating (vietstar-docs:secrets-management, Migration)."
     }
     if (-not $upload.Count) {
         Write-SecretSyncRecord $Target

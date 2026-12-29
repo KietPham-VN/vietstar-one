@@ -8,7 +8,7 @@ export interface Engine { name: 'docker' | 'podman'; executable: string; args: r
 // Podman as the operator scripts run it: the local engine, whatever CONTAINER_HOST says.
 export const DOCKER: Engine = { name: 'docker', executable: 'docker', args: [] }
 export const PODMAN: Engine = { name: 'podman', executable: 'podman', args: ['--remote=false'] }
-const GUIDE = 'docs/infrastructure/container-runtime.md'
+const GUIDE = 'vietstar-docs:container-runtime'
 
 /**
  * `holds` answers for one engine: true when it has containers of the instance, false when it has none, undefined

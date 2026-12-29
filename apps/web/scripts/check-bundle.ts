@@ -10,14 +10,14 @@
 //   dropdown included) nor any staff feature code;
 // - no JavaScript file at all may contain the development call log
 //   (src/app/core/api/rpc-debug.ts, loaded behind ngDevMode) nor anything of src/testing, where the test harness and
-//   the reference gallery live (docs/design/screen-patterns.md).
+//   the reference gallery live (vietstar-docs:screen-patterns).
 // Never raise the budget to make a change pass: report and shrink instead.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const INITIAL_JS_GZIP_BUDGET = 212_000
-// Measured 232,240 and 34,611 bytes on 2026-12-22 (docs/audits/application-performance-phase-2-results.md).
+// Measured 232,240 and 34,611 bytes on 2026-12-22 (vietstar-docs:performance-phase-2-results).
 const PUBLIC_JS_GZIP_BUDGET = 240_000
 // The stylesheet budget went from 36,000 to 39,000 on 2026-12-23 with the owner's approval, for NG-ZORRO's date
 // picker (measured 38,237 with it).

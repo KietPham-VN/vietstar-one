@@ -13,7 +13,7 @@
 
 $runtimeUnverified = $null
 
-# What an action can do to the instance (docs/deployment/demo.md#container-runtime):
+# What an action can do to the instance (vietstar-docs:demo-runbook#container-runtime):
 #   read         shows or checks; the Tailscale actions, which change the
 #                host's Tailscale and no engine object, are here too.
 #   new          init of an instance that does not exist yet (Test-DemoInitialized).
@@ -146,7 +146,7 @@ function Assert-EngineOwnership($Objects, [switch] $Removal) {
     if ($Removal -and -not $evidence.Missing.Count) { return 'removed' }
     $summary = "$($runtime.Name) at $($runtime.Endpoint) holds none of the $($Objects.Count) objects that the Terraform state of instance '$Instance' records ($((@($Objects | Where-Object Kind -ne 'volume' | Select-Object -First 3 | ForEach-Object { "$($_.Kind) $($_.Name)" }) + '...') -join ', '))"
     if ($ConfirmEngineReplaced) { Write-Warning "$summary. Continuing because of -ConfirmEngineReplaced: the state's objects are treated as gone."; return 'confirmed' }
-    throw "$summary. Another engine may hold them: a different Docker context or host, or the other runtime. Select that engine and repeat. If this engine was replaced or reset and the objects are gone for good, repeat with -ConfirmEngineReplaced (docs/deployment/demo.md#engine-ownership)."
+    throw "$summary. Another engine may hold them: a different Docker context or host, or the other runtime. Select that engine and repeat. If this engine was replaced or reset and the objects are gone for good, repeat with -ConfirmEngineReplaced (vietstar-docs:demo-runbook#engine-ownership)."
 }
 
 function Assert-InstanceEngine { $null = Assert-EngineOwnership @(Get-StateObjects (Get-WorkspaceDocument)) }

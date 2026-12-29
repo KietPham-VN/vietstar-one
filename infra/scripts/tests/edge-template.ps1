@@ -29,7 +29,7 @@ function Receive-ClientReport([string] $Container) {
 # forwarder at .2 and Caddy at .10, the public host and a work directory.
 function Initialize-EdgeTest([string] $Name, [string] $Subnet, [string] $PublicHost) {
     try { $runtime = Resolve-ContainerRuntime '' '' $env:TF_VAR_docker_context $env:TF_VAR_docker_host } catch {
-        throw "The $Name test needs a container runtime: Docker, or rootless Podman on Linux (docs/infrastructure/container-runtime.md). $($_.Exception.Message)"
+        throw "The $Name test needs a container runtime: Docker, or rootless Podman on Linux (vietstar-docs:container-runtime). $($_.Exception.Message)"
     }
     Use-ContainerRuntime $runtime
     $script:root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))

@@ -3,7 +3,7 @@ name: CI
 # Change-aware: the changes job classifies the changed files (scripts/ci/rules.ts)
 # and every other job runs only when a change affects it. Pushes to main, manual
 # runs and the weekly schedule run the full pipeline. The CI status job is the
-# one check branch protection requires (docs/infrastructure/ci-pipeline.md).
+# one check branch protection requires (vietstar-docs:ci-pipeline).
 on:
   pull_request:
   push:
@@ -70,7 +70,8 @@ jobs:
       - run: task check:architecture
 
   docs:
-    # Relative links in Markdown point at tracked files.
+    # Relative links in Markdown point at tracked files, and no documentation is
+    # tracked here (it is in the private documentation repository).
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'docs')
     runs-on: ubuntu-24.04
@@ -264,7 +265,7 @@ jobs:
           done
       - name: Parse every operator script; test owner-only files and backup encryption
         run: task test:scripts
-      - name: Test the alert rules and the monitoring configuration
+      - name: Test the alert rules and the monitoring configuration (public half, with every alert listed as documented; the sections themselves are skipped here)
         run: task test:monitoring
       - name: Test the DEMO proxy chain and the candidate edge routing
         run: task test:proxy

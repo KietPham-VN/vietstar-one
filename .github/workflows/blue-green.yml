@@ -1,4 +1,4 @@
-# Blue-green deployment rehearsal (docs/deployment/blue-green.md): a disposable
+# Blue-green deployment rehearsal (vietstar-docs:blue-green): a disposable
 # DEMO instance on the runner, deployed with demo.ps1 from the backend, web and
 # Keycloak images the images job built from this commit (workflow artifacts,
 # never a registry tag), through a deploy that fails validation, one that fails

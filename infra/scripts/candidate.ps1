@@ -29,7 +29,7 @@ param(
     [string] $PostgresImage,
     # remove: required; deletes the candidate's containers, volumes, network and state.
     [switch] $Confirm,
-    # up: send metrics and traces to a monitoring stack watching this candidate (docs/infrastructure/monitoring.md).
+    # up: send metrics and traces to a monitoring stack watching this candidate (vietstar-docs:monitoring).
     [switch] $Telemetry,
     # build: use the images vietstar-{backend,web,keycloak}:local-ci that CI's images job built from this commit and
     # web-e2e loaded, instead of building them again.

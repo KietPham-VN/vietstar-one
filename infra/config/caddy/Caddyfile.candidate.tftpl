@@ -125,7 +125,7 @@ ${unavailable_page}FALLBACK_PAGE {err.status_code}
 #
 # Each site's slot comes from site.source, evaluated on every request: either a
 # slot name, or {file./etc/caddy/live/<role>}, a file demo.ps1 replaces
-# atomically (docs/deployment/blue-green.md). A switch is that rename alone, so
+# atomically (vietstar-docs:blue-green). A switch is that rename alone, so
 # no reload ever closes a connection and requests in flight finish on the slot
 # that took them. An unknown slot name matches no upstream and fails with 502.
 %{ for site in sites ~}
@@ -212,7 +212,7 @@ ${unavailable_page}FALLBACK_PAGE {err.status_code}
 			# compressing them next to a reflected query leaks nothing.
 			# No Zstandard: measured on this edge it saved no bytes over gzip,
 			# held two to three times the memory, and under 48 connections
-			# served a third of the pages (docs/audits/application-performance-audit.md).
+			# served a third of the pages (vietstar-docs:performance-audit).
 			encode {
 				gzip
 				minimum_length 1024

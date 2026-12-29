@@ -10,7 +10,9 @@ const pr = (changes: Change[] | null) => jobsToRun(plan({ event: 'pull_request',
 describe('classification', () => {
   test.each([
     ['README.md', 'docs'],
-    ['docs/adr/0001-terraform-local-infrastructure.md', 'docs'],
+    ['apps/web/README.md', 'docs'],
+    // Documentation added again is planned for the docs job, which refuses it (docs.ts).
+    ['docs/adr/0001.md', 'docs'],
     ['src/Vietstar.Migrations/Legacy/README.md', 'docs'],
     ['src/Vietstar.Migrations/Migrations/20261213180643_ExternalIdentity.cs', 'database'],
     ['src/Vietstar.Migrations/Legacy/20261214000000_catalog.sql', 'database'],
@@ -68,7 +70,7 @@ describe('classification', () => {
     ['scripts/fitness/size.ts', 'architecture'],
     ['.dockerignore', 'container'],
     ['LICENSE', 'docs'],
-    ['docs/infrastructure/monitoring.md', 'runbook'],
+    ['docs/a/b.md', 'docs'],
   ])('%s is %s', (path, category) => {
     expect(ruleFor(path)?.category).toBe(category as never)
   })
@@ -76,6 +78,8 @@ describe('classification', () => {
   test('an unknown path has no rule', () => {
     expect(ruleFor('tools/new-thing.py')).toBeNull()
     expect(ruleFor('.github/dependabot.yml')).toBeNull()
+    // A picture added under docs/ runs everything, the docs job that refuses it included.
+    expect(ruleFor('docs/plans/images/x.png')).toBeNull()
   })
 
   test('every tracked file is classified', () => {
@@ -86,7 +90,7 @@ describe('classification', () => {
 
 describe('pull request decisions', () => {
   test('documentation only runs the docs check only', () => {
-    expect(pr(modified('README.md', 'docs/deployment/demo.md'))).toEqual(['docs'])
+    expect(pr(modified('README.md', 'apps/web/README.md'))).toEqual(['docs'])
   })
 
   test('frontend only does not run the backend checks', () => {
@@ -160,7 +164,7 @@ describe('pull request decisions', () => {
   })
 
   test('cross-component changes run the union of their checks', () => {
-    expect(pr(modified('apps/web/src/main.ts', 'src/Vietstar.Outbox/OutboxWorker.cs', 'docs/plans/x.md'))).toEqual([
+    expect(pr(modified('apps/web/src/main.ts', 'src/Vietstar.Outbox/OutboxWorker.cs', 'THIRD-PARTY-NOTICES.md'))).toEqual([
       'architecture',
       'docs',
       'dotnet',
@@ -196,7 +200,7 @@ describe('pull request decisions', () => {
   })
 
   test('a renamed file counts for both its old and its new component', () => {
-    const jobs = pr([{ status: 'R', from: 'docs/notes.md', path: 'apps/web/src/notes.ts' }])
+    const jobs = pr([{ status: 'R', from: 'notes.md', path: 'apps/web/src/notes.ts' }])
     expect(jobs).toEqual(['architecture', 'docs', 'web', 'codeql', 'images', 'image-scan', 'web-e2e', 'sonar'])
   })
 
@@ -267,7 +271,7 @@ describe('git output and reporting', () => {
   })
 
   test('the summary names every job and why it runs or is skipped', () => {
-    const text = summary(plan({ event: 'pull_request', ref: '', changes: modified('docs/x.md') }))
+    const text = summary(plan({ event: 'pull_request', ref: '', changes: modified('README.md') }))
     for (const job of JOB_IDS) expect(text).toContain(`\`${job}\``)
     expect(text).toContain('| `docs` | yes | docs changed (1 file) |')
     expect(text).toContain('| `dotnet` | skipped | no affecting change |')

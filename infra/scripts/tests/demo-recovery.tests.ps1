@@ -5,7 +5,7 @@
 # every container's hardening still are, and the ordinary smoke test still
 # requires every declared container; and what a failure behind the switch
 # leaves, as verified at the edge. The engine and Terraform are stand-ins;
-# the Podman rehearsal in docs/audits/demo-container-runtime.md exercises the
+# the Podman rehearsal in vietstar-docs:container-runtime-audit exercises the
 # real ones. Run: task test:scripts
 [CmdletBinding()]
 param()

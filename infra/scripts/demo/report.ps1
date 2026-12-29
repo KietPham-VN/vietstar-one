@@ -131,7 +131,7 @@ function Restore-ReleaseImages($Images) {
         if ($reference -notmatch '@sha256:') { throw "Local image $reference is gone; rebuild it or roll back to a published release with -Image." }
         Write-Host "Pulling $reference ..."
         & $containerExecutable @dockerArgs pull --quiet $reference | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Could not pull $reference (see docs/deployment/demo.md, pull access to GHCR)." }
+        if ($LASTEXITCODE -ne 0) { throw "Could not pull $reference (see vietstar-docs:demo-runbook, pull access to GHCR)." }
     }
     $Images
 }

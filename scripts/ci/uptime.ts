@@ -1,4 +1,4 @@
-// The outside uptime check (.github/workflows/uptime.yml, docs/infrastructure/monitoring.md): asks the public site
+// The outside uptime check (.github/workflows/uptime.yml, vietstar-docs:monitoring): asks the public site
 // from GitHub's network, so it also notices what the monitoring stack on the same machine cannot. A check fails only
 // after every attempt failed. One GitHub issue is open for as long as anything fails; GitHub mails the repository's
 // watchers when it opens, when a comment reports that other checks fail than before, and when it closes. The issue
@@ -92,7 +92,7 @@ export function announce(results: Result[], before: string[], run: string): stri
     ...results.map((r) => `- ${r.ok ? 'ok' : '**failed**'}: ${r.name}, ${r.detail}`),
     '',
     `Run: ${run}`,
-    'What to do: docs/infrastructure/monitoring.md#uptime-from-outside. This issue closes itself when every check passes.',
+    'What to do: vietstar-docs:monitoring#uptime-from-outside in the private documentation (vietstar-docs, team members). This issue closes itself when every check passes.',
     stateLine(failing),
   ].join('\n')
 }

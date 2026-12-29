@@ -5,7 +5,7 @@
 #
 # The access policy itself is NOT managed here: tailscale_acl replaces the
 # whole policy file, including rules unrelated to Vietstar. The policy
-# fragment to merge by hand is in docs/deployment/tailscale.md.
+# fragment to merge by hand is in vietstar-docs:private-access.
 
 terraform {
   required_version = "= 1.17.3"

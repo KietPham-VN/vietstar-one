@@ -36,7 +36,7 @@ test('assigning a role grants access and removing it revokes access on the next 
   // from the accessibility tree while the request runs, so the role link
   // "disappears" before the server has removed anything; the user page would
   // then load its permissions too early and keep the Users link (the flake
-  // recorded in docs/adr/0005-storefront-hardening.md). The dialog closes only
+  // recorded in vietstar-docs:adr-0005). The dialog closes only
   // once the server confirmed the removal. Holding the request makes that
   // race certain instead of load-dependent.
   await page.route('**/RemoveRoleAssignment', async (route) => {

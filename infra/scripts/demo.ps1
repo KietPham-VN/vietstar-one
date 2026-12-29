@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 # Operates the self-hosted DEMO deployment (infra/terraform/environments/demo):
 # a production-configured Vietstar One on this machine, separate from the
-# local development stack in every resource. See docs/deployment/demo.md.
+# local development stack in every resource. See vietstar-docs:demo-runbook.
 #
 # Instances: `default` is the real demo; any other name (e.g. `verify`) is a
 # disposable verification instance with its own prefix, network, volumes,
@@ -55,7 +55,7 @@ param(
     [switch] $ConfirmUpgrade,
     [switch] $ConfirmRemove, [switch] $ConfirmEngineReplaced,
     [switch] $ConfirmPublicExposure,
-    # Blue-green (docs/deployment/blue-green.md). deploy and rollback: how long the
+    # Blue-green (vietstar-docs:blue-green). deploy and rollback: how long the
     # new live slot is watched before it counts as healthy, and how long the previous
     # slot stays ready for an instant rollback (task demo:cleanup removes it afterwards).
     [ValidateRange(0, 3600)] [int] $ObserveSeconds = -1,
@@ -228,7 +228,7 @@ function Assert-PlanSafety($Plan, [string[]] $Allowed = @()) {
     if (-not $changes.Count) { Write-Host "Plan summary: no changes. Instance '$Instance' matches the configuration."; return }
     $outside = @($changes | Where-Object { $address = $_.address; $Allowed.Count -and -not ($Allowed | Where-Object { $address -match $_ }) })
     if ($outside.Count) {
-        throw "This step may change only its own slot, but the plan also changes $(($outside | ForEach-Object { $_.address }) -join ', '). Nothing was applied; shared containers change with one full apply (docs/deployment/blue-green.md, 'Changes to shared containers')."
+        throw "This step may change only its own slot, but the plan also changes $(($outside | ForEach-Object { $_.address }) -join ', '). Nothing was applied; shared containers change with one full apply (vietstar-docs:blue-green, 'Changes to shared containers')."
     }
     Write-Host 'Plan summary:'
     $existing = @{

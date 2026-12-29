@@ -2,7 +2,7 @@
 # its cluster on its own volume (infra/terraform/modules/postgres), so a plan
 # that changes the major version would start the stack on an empty database.
 # The wrappers refuse such a plan unless the upgrade procedure runs it
-# (docs/deployment/postgres-upgrade.md). Dot-sourced by lib/common.ps1.
+# (vietstar-docs:postgres-upgrade). Dot-sourced by lib/common.ps1.
 
 # Helper containers for volume copies and dumps run the pinned image (cached by
 # the postgres module; it has tar and a shell). Memory replaces its declared
@@ -79,7 +79,7 @@ function Test-PlanCreatesPostgresVolume($Plan, [int] $Major) {
 # upgrade (or its rollback) runs it with -Allow. A minor version change passes,
 # and so does a stack whose previous cluster no longer exists: with its volume
 # gone there is no data to leave behind (restore a backup afterwards).
-function Assert-PostgresMajorPlan($Plan, [switch] $Allow, [string] $Procedure = 'docs/deployment/postgres-upgrade.md') {
+function Assert-PostgresMajorPlan($Plan, [switch] $Allow, [string] $Procedure = 'vietstar-docs:postgres-upgrade') {
     $change = Get-PostgresImageChange $Plan
     if (-not $change) { return }
     $from, $to = (Get-PostgresMajor $change.Before), (Get-PostgresMajor $change.After)

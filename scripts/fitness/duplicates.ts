@@ -1,5 +1,5 @@
 // F10 — duplicated blocks (advisory only). Similar code is not always shared
-// responsibility (see docs/plans/phase-05.4-codebase-refactoring.md §7), so this
+// responsibility (see vietstar-docs:refactoring-plan-05-4 §7), so this
 // reports clone groups for review and never fails.
 //   bun scripts/fitness/duplicates.ts [--window 8]
 

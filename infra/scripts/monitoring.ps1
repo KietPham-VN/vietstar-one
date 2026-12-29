@@ -2,7 +2,7 @@
 # Operates the monitoring stack (infra/terraform/environments/monitoring):
 # metrics, logs, traces and alerts of one running Vietstar One stack. It is
 # separate from what it watches: its own prefix, network, volumes and state.
-# See docs/infrastructure/monitoring.md.
+# See vietstar-docs:monitoring.
 #
 # Private files (Terraform state, credentials, the mounted configuration) live
 # in an owner-only directory outside the repository:
@@ -220,7 +220,7 @@ function Invoke-Up {
     Write-Host "Watching $Watch. Grafana: http://localhost:$($settings.grafana_port) (user admin; task monitoring:password)."
     $channels = Get-Channels
     foreach ($channel in $channels.Keys) { Write-Host "  $channel`: $(if ($channels[$channel]) { 'configured' } else { 'NOT configured' })" }
-    if (-not ($channels['Telegram'] -or $channels['Email'])) { Write-Warning 'No alert reaches anyone yet: set a channel (docs/infrastructure/monitoring.md, Set it up).' }
+    if (-not ($channels['Telegram'] -or $channels['Email'])) { Write-Warning 'No alert reaches anyone yet: set a channel (vietstar-docs:monitoring, Set it up).' }
 }
 
 function Invoke-Configure {

@@ -3,7 +3,7 @@ version: "3"
 # The Phase 05.6 migration candidate (infra/terraform/environments/candidate):
 # .NET backend, Angular renderer and Keycloak on an isolated stack with
 # synthetic credentials, at https://localhost:18443. It shares nothing with
-# DEV or DEMO. See docs/deployment/candidate.md.
+# DEV or DEMO. See vietstar-docs:candidate-stack.
 
 tasks:
   build:

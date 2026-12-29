@@ -27,7 +27,7 @@ jobs:
       # fails here, as it would in the release, instead of after the merge.
       # The backend image is built without it, here and in the release: its
       # publish layer never hits and its 575 MB restore layer takes longer to
-      # download than the restore takes (docs/audits, finding F-02).
+      # download than the restore takes (vietstar-docs:ci-cd-findings, finding F-02).
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Exported straight to a tar archive instead of `load: true`, so the
       # runner holds no second copy in Docker's image store. The keycloak image

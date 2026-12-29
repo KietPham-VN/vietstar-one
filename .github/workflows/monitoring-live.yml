@@ -1,5 +1,5 @@
 # The monitoring stack against a running candidate stack
-# (scripts/ci/monitoring-live.ts, docs/infrastructure/monitoring.md): metrics
+# (scripts/ci/monitoring-live.ts, vietstar-docs:monitoring): metrics
 # and dashboard queries, alerts that fire and recover, what logs and traces
 # hold after a visit with synthetic personal data, plans and refused
 # configurations. On the weekly and on manual runs it also measures what the

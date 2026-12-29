@@ -149,7 +149,7 @@ function Get-PodmanSocketCheck {
 }
 
 # task doctor: where the state of DEMO, its monitoring and the candidate is
-# kept and which setting chose it (docs/infrastructure/local-development.md,
+# kept and which setting chose it (vietstar-docs:local-development,
 # State directories). DEV needs none of them. Only the paths are resolved.
 function Get-StateDirectoryChecks($Candidate) {
     $user = { param($Variable) if ($IsWindows) { [Environment]::GetEnvironmentVariable($Variable, 'User') } }
@@ -292,7 +292,7 @@ try {
     Invoke-Step 'Install the pinned tools and the locked Bun and NuGet dependencies (task install)' task @('install')
     if (-not $SkipBrowsers) {
         Invoke-Step 'Install Playwright Chromium for task test:e2e' bun @('x', 'playwright', 'install', 'chromium')
-        if ($IsLinux) { Write-Host 'For Chromium system libraries and CachyOS/Arch guidance, see docs/infrastructure/container-runtime.md.' }
+        if ($IsLinux) { Write-Host 'For Chromium system libraries and CachyOS/Arch guidance, see vietstar-docs:container-runtime.' }
     }
     if (-not $SkipInfra) {
         if ($IsWindows -and (Get-ContainerRuntimePreference) -ne 'podman') {

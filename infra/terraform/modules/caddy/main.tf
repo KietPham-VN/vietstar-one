@@ -60,7 +60,7 @@ resource "docker_container" "this" {
   }
 
   # The routing files, read on every request and replaced atomically by the
-  # deploy (docs/deployment/blue-green.md); the directory, so a replaced file is seen.
+  # deploy (vietstar-docs:blue-green); the directory, so a replaced file is seen.
   dynamic "mounts" {
     for_each = var.live_directory == null || var.container_runtime == "podman" ? [] : [var.live_directory]
     content {

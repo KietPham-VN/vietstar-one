@@ -49,7 +49,7 @@ function Get-PicturesSkippedMessage([string] $Reason) {
         'APPROVED PICTURES NOT COMPARED: this is NOT a full pass of the layout checks.'
         "$Reason."
         'Only the layout rules ran, so the task fails. Start rootless Podman or Docker and run task test:visual again to compare the'
-        'pictures in the pinned Playwright image (docs/infrastructure/container-runtime.md, "Layout checks").'
+        'pictures in the pinned Playwright image (vietstar-docs:container-runtime, "Layout checks").'
         $line) -join [Environment]::NewLine
 }
 

@@ -10,7 +10,7 @@ namespace Vietstar.Migrations.Tests;
 
 /// <summary>
 /// Expand/contract classification of migrations, which the blue-green deploy relies on
-/// (docs/deployment/blue-green.md): a pending contraction blocks a switch while the previous release serves traffic,
+/// (vietstar-docs:blue-green): a pending contraction blocks a switch while the previous release serves traffic,
 /// and an applied one blocks rolling back past it.
 /// </summary>
 public sealed class SchemaCompatibilityTests

@@ -2,7 +2,7 @@
 <!--
   Code coverage settings for every .NET test project (Microsoft.Testing.Extensions.CodeCoverage,
   https://github.com/microsoft/codecoverage/blob/main/docs/configuration.md), passed as
-  coverage-settings by the dotnet CI job and task coverage:dotnet (docs/infrastructure/ci-pipeline.md).
+  coverage-settings by the dotnet CI job and task coverage:dotnet (vietstar-docs:ci-pipeline).
   Only the product assemblies are measured; the test projects and the shared test support are not.
   Only generated code is excluded: build output under obj (the Protobuf and gRPC services generated
   from contracts/proto), and the EF Core migration designer files and model snapshot. Generated

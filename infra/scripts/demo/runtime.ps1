@@ -32,13 +32,13 @@ function Read-DemoRuntimeRecord {
 function Get-DemoRuntimeChoice([string] $Recorded, [bool] $Initialized, [string] $Preference, [bool] $DockerConfigured, [bool] $Linux = $IsLinux) {
     if ($Recorded) {
         if ($Preference -ne 'auto' -and $Preference -cne $Recorded) {
-            throw "Instance '$Instance' runs on $Recorded (recorded at init). VIETSTAR_CONTAINER_RUNTIME=$Preference would switch it to another engine's volumes and state; unset it (docs/deployment/demo.md#container-runtime)."
+            throw "Instance '$Instance' runs on $Recorded (recorded at init). VIETSTAR_CONTAINER_RUNTIME=$Preference would switch it to another engine's volumes and state; unset it (vietstar-docs:demo-runbook#container-runtime)."
         }
         return $Recorded
     }
     if ($Initialized) {
         if ($Preference -eq 'podman') {
-            throw "Instance '$Instance' was initialized before runtimes were recorded, so it runs on Docker. It cannot switch to Podman (docs/deployment/demo.md#container-runtime)."
+            throw "Instance '$Instance' was initialized before runtimes were recorded, so it runs on Docker. It cannot switch to Podman (vietstar-docs:demo-runbook#container-runtime)."
         }
         return 'docker'
     }
@@ -115,7 +115,7 @@ function Select-ContainerRuntime([string] $Impact = 'read') {
     if (-not $script:runtime) {
         # Never moved to the engine that is there: its volumes are not this instance's.
         if (-not $recorded -and $initialized) {
-            throw "Instance '$Instance' has settings or Terraform state but no runtime record, so it runs on Docker, which is not available here ($($errors -join ' | ')). Start Docker or select its host. If the instance was created on Podman, its record $(Get-DemoRuntimeFile) is missing: restore it (docs/deployment/demo.md#container-runtime). Nothing was changed."
+            throw "Instance '$Instance' has settings or Terraform state but no runtime record, so it runs on Docker, which is not available here ($($errors -join ' | ')). Start Docker or select its host. If the instance was created on Podman, its record $(Get-DemoRuntimeFile) is missing: restore it (vietstar-docs:demo-runbook#container-runtime). Nothing was changed."
         }
         throw ($errors -join ' | ')
     }

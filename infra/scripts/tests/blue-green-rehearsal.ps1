@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Rehearses blue-green deployment end to end (docs/deployment/blue-green.md) on
+# Rehearses blue-green deployment end to end (vietstar-docs:blue-green) on
 # a disposable DEMO verification instance, through demo.ps1 itself, while two
 # probes run against the live origin the whole time:
 #

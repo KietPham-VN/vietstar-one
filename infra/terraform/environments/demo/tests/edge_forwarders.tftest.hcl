@@ -1,4 +1,4 @@
-# Who the DEMO edge trusts to name the client (docs/deployment/demo.md, "Proxy
+# Who the DEMO edge trusts to name the client (vietstar-docs:demo-runbook, "Proxy
 # trust and client addresses"): the rendered Caddyfile's trusted_proxies for
 # each engine and for edge_forwarders, and every value edge_forwarders refuses.
 # Plans the whole root with a mocked Docker provider; nothing is created and no

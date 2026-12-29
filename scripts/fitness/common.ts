@@ -21,7 +21,6 @@ export function categorize(path: string): Category | null {
   if (path.includes('/gen/')) return null // generated protobuf clients
   // Applied migrations are immutable; EF Core migrations, their designer files and the model snapshot are generated.
   if (/\/migrations\//i.test(path) || path.endsWith('.sql')) return null
-  if (path.startsWith('docs/')) return null
   if (path.endsWith('.cs')) return path.startsWith('tests/') ? 'csharp-test' : 'csharp'
   if (/\.(test|spec)\.ts$/.test(path) || /^apps\/[^/]+\/e2e\//.test(path) || path.includes('/src/testing/')) return 'web-test'
   if (path.endsWith('.ts')) return 'typescript'

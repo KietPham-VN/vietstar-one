@@ -1,4 +1,4 @@
-// Session continuity probe for a blue-green rehearsal (docs/deployment/blue-green.md):
+// Session continuity probe for a blue-green rehearsal (vietstar-docs:blue-green):
 // signs in once through the BFF and Keycloak, as a browser would, then calls
 // AuthService.GetCurrentUser with that session cookie every $INTERVAL_MS for
 // $DURATION_MS (or until the file $STOP_FILE exists) while deploys and
