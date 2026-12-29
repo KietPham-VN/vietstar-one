@@ -86,6 +86,28 @@ try {
         Assert-True ($refused -eq $IsWindows) "refused=$refused on Windows=$IsWindows"
     }
 
+    Test-Case 'a directory that others can reach, or that is no directory, fails the owner-only check' {
+        $own = Join-Path $scratch 'owner-only'
+        New-PrivateDirectory $own
+        Assert-OwnerOnlyDirectory $own
+        $message = { param($Path) try { Assert-OwnerOnlyDirectory $Path; '' } catch { $_.Exception.Message } }
+        $file = Join-Path $scratch 'a-file'
+        [IO.File]::WriteAllText($file, 'x')
+        Assert-True ((& $message $file) -match 'is not a directory') 'a file passed'
+        Assert-True ((& $message (Join-Path $scratch 'absent')) -match 'is not a directory') 'a missing path passed'
+        $shared = Join-Path $scratch 'shared'
+        $null = New-Item -ItemType Directory -Path $shared
+        if ($IsWindows) { Assert-True ((& $message $shared) -match 'not restricted to the current user') 'an inherited ACL passed' }
+        else {
+            foreach ($mode in 'UserRead, UserWrite, UserExecute, GroupRead', 'UserRead, UserWrite, UserExecute, OtherExecute', 'UserRead, UserWrite, UserExecute, GroupRead, GroupWrite, GroupExecute, OtherRead, OtherExecute') {
+                [IO.File]::SetUnixFileMode($shared, [IO.UnixFileMode] $mode)
+                Assert-True ((& $message $shared) -match 'open to its group or to other users \(mode 7\d\d\).*chmod 700') "mode $mode passed: $(& $message $shared)"
+            }
+            [IO.File]::SetUnixFileMode($shared, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+            Assert-OwnerOnlyDirectory $shared
+        }
+    }
+
     Test-Case 'git-ignored and outside paths pass the repository check, tracked paths do not' {
         $repository = Join-Path $scratch 'repo'
         $null = New-Item -ItemType Directory -Path $repository

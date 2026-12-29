@@ -177,6 +177,24 @@ function Write-SecretSyncRecord($Target, [switch] $Written) {
     Move-Item -LiteralPath $temp -Destination $file -Force
 }
 
+# The DEMO secrets file lives in the instance's state directory, which the
+# first sync finds missing: it comes before demo:init (docs/deployment/demo.md,
+# First deployment). Creates it as init does, the state base and the instance
+# directory, owner-only. One that exists is left as it is and must be the
+# current user's alone; nothing in it is touched.
+function Initialize-SecretDirectory($Target) {
+    $directory = Split-Path -Parent $Target.File
+    try {
+        New-PrivateDirectory (Split-Path -Parent $directory) -AllowExisting
+        New-PrivateDirectory $directory -AllowExisting
+        Assert-OwnerOnlyDirectory $directory
+    } catch {
+        $reason = $_.Exception.GetBaseException().Message
+        if (Test-Path -LiteralPath $directory) { throw "$($Target.Name) keeps its secrets file in a directory that is not its owner's alone: $reason Nothing was written." }
+        throw "Could not create the owner-only directory $directory for $($Target.Name): $reason Nothing was written."
+    }
+}
+
 # Materializes the target's config into its secrets file. A file that differs
 # from Doppler is replaced only with -AcceptChanges, as part of a rotation.
 function Sync-SecretTarget($Target, [switch] $AcceptChanges) {

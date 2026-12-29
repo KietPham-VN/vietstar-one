@@ -5,7 +5,9 @@
 # the secrets file untouched, changed values need -AcceptChanges and keep the
 # last known-good file, migration never overwrites Doppler and survives a
 # partial failure, the service token goes through standard input only, and no
-# value or token appears in output or on a command line. Run: task test:scripts
+# value or token appears in output or on a command line; the first DEMO sync
+# creates the instance's state directory owner-only, before demo:init, and a
+# repeated one changes nothing (issue #139). Run: task test:scripts
 [CmdletBinding()]
 param()
 
@@ -283,6 +285,147 @@ try {
         Set-Content -LiteralPath $record -Value ($old | ConvertTo-Json) -Encoding utf8NoBOM
         Assert-True (-not (Get-SecretSyncWarning $dev.File)) 'a fresh record warned'
         Assert-True (-not (Get-SecretSyncWarning (Join-Path $scratch 'none/secrets.json'))) 'a file never synced warned'
+    }
+
+    # --- The first DEMO sync comes before demo:init (docs/deployment/demo.md, First deployment; issue #139) ---
+
+    $freshBase = Join-Path $scratch 'fresh state/demo'
+    $freshScope = Join-Path $freshBase 'default'
+    $fresh = [pscustomobject] @{ Name = 'DEMO default'; Environment = 'demo'; Config = 'stg'; Authentication = 'service_token'
+        File = Join-Path $freshScope 'secrets.tfvars.json'; Scope = $freshScope; WriteScope = $devDir }
+    function Get-Snapshot([string[]] $Paths) {
+        @(foreach ($path in $Paths) {
+                $item = Get-Item -LiteralPath $path -Force
+                $content = if ($item.PSIsContainer) { 'directory' } else { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($path))) }
+                $mode = if ($IsWindows) { [IO.FileSystemAclExtensions]::GetAccessControl($item).GetSecurityDescriptorSddlForm('Access') } else { [IO.File]::GetUnixFileMode($path) }
+                "$path|$content|$mode|$(if (-not $item.PSIsContainer) { $item.LastWriteTimeUtc.Ticks })"
+            }) -join "`n"
+    }
+    function Assert-OwnerOnly([string] $Directory) {
+        if ($IsWindows) { Assert-PrivateDirectory $Directory }
+        else { Assert-True ([IO.File]::GetUnixFileMode($Directory) -eq [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') "$Directory is not mode 0700" }
+    }
+
+    Test-Case 'the first DEMO sync creates the missing state directory owner-only and writes the file' {
+        New-World @{ scopes = [ordered] @{ $freshScope = @{ type = 'service_token'; config = 'stg' } } }
+        Assert-True (-not (Test-Path -LiteralPath (Split-Path -Parent $freshBase))) 'the scratch state already exists'
+        $text = Invoke-Captured { Initialize-SecretDirectory $fresh; Sync-SecretTarget $fresh }
+        Assert-True ($text -match 'wrote POSTGRES_PASSWORD') $text
+        Assert-OwnerOnly $freshBase
+        Assert-OwnerOnly $freshScope
+        Assert-True ((Read-SecretFile $fresh.File).postgres_password -ceq (Get-World).configs.stg.POSTGRES_PASSWORD) 'the stg config was not written'
+        if ($IsWindows) { Assert-True (Test-PrivateFile $fresh.File) 'the secrets file is not owner-only' }
+        else { Assert-True ([IO.File]::GetUnixFileMode($fresh.File) -eq [IO.UnixFileMode] 'UserRead, UserWrite') 'the secrets file is not mode 0600' }
+        # Nothing an instance is recognized by: init still chooses the runtime and writes the settings.
+        $unexpected = @(Get-ChildItem -LiteralPath $freshScope -Force | Where-Object { $_.FullName -cnotin $fresh.File, (Get-SecretSyncRecordPath $fresh.File) })
+        Assert-True (-not $unexpected.Count) "unexpected files in the new directory: $(@($unexpected | ForEach-Object Name) -join ' ')"
+        Assert-NoSecretLeak $text
+    }
+
+    Test-Case 'a repeated DEMO sync leaves the directory, the credentials and their permissions as they are' {
+        $paths = $freshBase, $freshScope, $fresh.File
+        $before = Get-Snapshot $paths
+        foreach ($round in 1..2) {
+            $text = Invoke-Captured { Initialize-SecretDirectory $fresh; Sync-SecretTarget $fresh }
+            Assert-True ($text -match 'nothing to write') $text
+        }
+        Assert-True ((Get-Snapshot $paths) -ceq $before) 'a repeated sync changed the directory or the file'
+        Assert-True (-not (Test-Path -LiteralPath "$($fresh.File).last-known-good")) 'a last known-good file appeared'
+    }
+
+    Test-Case 'a sync into an initialized directory keeps every other file and never rewrites valid credentials' {
+        $others = [ordered] @{ 'runtime.json' = '{"runtime":"podman"}'; 'settings.tfvars.json' = '{"http_port":18090}'; 'terraform.tfstate' = '{"resources":[]}' }
+        foreach ($name in $others.Keys) { New-PrivateFile (Join-Path $freshScope $name) $others[$name] }
+        $paths = @($freshScope, $fresh.File) + @($others.Keys | ForEach-Object { Join-Path $freshScope $_ })
+        $before = Get-Snapshot $paths
+        $null = Invoke-Captured { Initialize-SecretDirectory $fresh; Sync-SecretTarget $fresh }
+        Assert-True ((Get-Snapshot $paths) -ceq $before) 'the sync changed an existing file'
+        # A value that differs is a rotation: refused without -AcceptChanges, here as everywhere.
+        $changed = (Get-World).configs; $changed.stg.OIDC_CLIENT_SECRET = 'a' * 64
+        New-World @{ configs = $changed; scopes = [ordered] @{ $freshScope = @{ type = 'service_token'; config = 'stg' } } }
+        $text = Invoke-Captured { Initialize-SecretDirectory $fresh; Sync-SecretTarget $fresh }
+        Assert-True ($text -match 'differs from .* for OIDC_CLIENT_SECRET\.' -and $text -match 'Nothing was written') $text
+        Assert-True ((Get-Snapshot $paths) -ceq $before) 'a refused rotation changed a file'
+        Assert-NoSecretLeak $text
+        foreach ($name in $others.Keys) { Remove-Item -LiteralPath (Join-Path $freshScope $name) }
+    }
+
+    Test-Case 'a state directory that is a file, or open to group or others, is refused before Doppler is asked' {
+        New-World @{ scopes = [ordered] @{ $freshScope = @{ type = 'service_token'; config = 'stg' } } }
+        $occupied = Join-Path $scratch 'occupied/demo'
+        $null = New-Item -ItemType Directory -Path $occupied
+        Set-Content -LiteralPath (Join-Path $occupied 'default') -Value 'not a directory'
+        $target = [pscustomobject] @{ Name = 'DEMO default'; File = Join-Path $occupied 'default/secrets.tfvars.json' }
+        $text = Invoke-Captured { Initialize-SecretDirectory $target }
+        Assert-True ($text -match 'is not a directory') $text
+        if (-not $IsWindows) {
+            $before = Get-Snapshot @($fresh.File)
+            foreach ($mode in 'UserRead, UserWrite, UserExecute, GroupRead, GroupExecute', 'UserRead, UserWrite, UserExecute, OtherExecute') {
+                [IO.File]::SetUnixFileMode($freshScope, [IO.UnixFileMode] $mode)
+                try {
+                    $text = Invoke-Captured { Initialize-SecretDirectory $fresh; Sync-SecretTarget $fresh }
+                    Assert-True ($text -match 'open to its group or to other users' -and $text -match 'chmod 700' -and $text -match 'Nothing was written') $text
+                    # Refused, not repaired: the operator decides what the directory was shared for.
+                    Assert-True ([IO.File]::GetUnixFileMode($freshScope) -eq [IO.UnixFileMode] $mode) 'the mode was changed'
+                } finally { [IO.File]::SetUnixFileMode($freshScope, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') }
+            }
+            Assert-True ((Get-Snapshot @($fresh.File)) -ceq $before) 'the secrets file changed'
+        }
+        Assert-True (-not @((Get-World).calls).Count) 'Doppler was asked'
+    }
+
+    Test-Case 'a state directory that cannot be created fails with its path and writes nothing' {
+        # Mode bits do not stop root, and Windows denies through the ACL, which the helper's own tests cover.
+        if ($IsWindows -or [Environment]::UserName -eq 'root') { return }
+        New-World
+        $locked = Join-Path $scratch 'locked'
+        $null = New-Item -ItemType Directory -Path $locked
+        [IO.File]::SetUnixFileMode($locked, [IO.UnixFileMode] 'UserRead, UserExecute')
+        try {
+            foreach ($file in (Join-Path $locked 'default/secrets.tfvars.json'), (Join-Path $locked 'demo/default/secrets.tfvars.json')) {
+                $target = [pscustomobject] @{ Name = 'DEMO default'; File = $file }
+                $text = Invoke-Captured { Initialize-SecretDirectory $target }
+                Assert-True ($text -match 'Could not create the owner-only directory' -and $text.Contains((Split-Path -Parent $file)) -and $text -match 'denied' -and $text -match 'Nothing was written') $text
+            }
+            Assert-True (-not @(Get-ChildItem -LiteralPath $locked -Force).Count) 'something was created'
+        } finally { [IO.File]::SetUnixFileMode($locked, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') }
+        Assert-True (-not @((Get-World).calls).Count) 'Doppler was asked'
+    }
+
+    # The operator's entry point, as the Taskfile runs it, with the fake CLI as the doppler on PATH.
+    Test-Case 'task secrets:sync for DEMO works on a host without a state directory, and again' {
+        if (-not $IsLinux) { return }
+        $bin = Join-Path $scratch 'bin'
+        $null = New-Item -ItemType Directory -Path $bin
+        $shim = Join-Path $bin 'doppler'
+        Set-Content -LiteralPath $shim -Value "#!/bin/sh`nexec '$((Get-Process -Id $PID).Path)' -NoProfile -File '$(Join-Path $PSScriptRoot 'fake-doppler.ps1')' '$worldFile' `"`$@`"`n" -NoNewline
+        [IO.File]::SetUnixFileMode($shim, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+        $stateBase = Join-Path $scratch 'entry/demo'
+        $scope = Join-Path $stateBase 'default'
+        New-World @{ scopes = [ordered] @{ $scope = @{ type = 'service_token'; config = 'stg' } } }
+        $savedPath, $savedState = $env:PATH, $env:VIETSTAR_DEMO_STATE_DIR
+        $run = {
+            $output = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot '../secrets.ps1') sync -Environment demo @args 2>&1 | Out-String
+            [pscustomobject] @{ Exit = $LASTEXITCODE; Output = $output }
+        }
+        try {
+            $env:PATH = "$bin$([IO.Path]::PathSeparator)$savedPath"; $env:VIETSTAR_DEMO_STATE_DIR = $stateBase
+            $first = & $run
+            Assert-True ($first.Exit -eq 0 -and $first.Output -match 'wrote POSTGRES_PASSWORD') "exit $($first.Exit): $($first.Output)"
+            Assert-OwnerOnly $stateBase
+            Assert-OwnerOnly $scope
+            $file = Join-Path $scope 'secrets.tfvars.json'
+            $before = Get-Snapshot @($stateBase, $scope, $file)
+            $second = & $run
+            Assert-True ($second.Exit -eq 0 -and $second.Output -match 'nothing to write') "exit $($second.Exit): $($second.Output)"
+            Assert-True ((Get-Snapshot @($stateBase, $scope, $file)) -ceq $before) 'the second sync changed something'
+            $changed = (Get-World).configs; $changed.stg.POSTGRES_PASSWORD = 'pw-rotated-' + ('0' * 53)
+            New-World @{ configs = $changed; scopes = [ordered] @{ $scope = @{ type = 'service_token'; config = 'stg' } } }
+            $third = & $run
+            Assert-True ($third.Exit -ne 0 -and $third.Output -match '-AcceptChanges') "exit $($third.Exit): $($third.Output)"
+            Assert-True ((Get-Snapshot @($stateBase, $scope, $file)) -ceq $before) 'a refused rotation changed something'
+            Assert-NoSecretLeak ($first.Output + $second.Output + $third.Output)
+        } finally { $env:PATH = $savedPath; $env:VIETSTAR_DEMO_STATE_DIR = $savedState }
     }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }

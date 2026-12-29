@@ -92,6 +92,19 @@ function Assert-PrivateDirectory([string] $Directory) {
     }
 }
 
+# Throws unless the directory is the current user's alone: the owner-only ACL
+# on Windows; elsewhere the user's own, with no access for its group or for
+# others. For a directory that was perhaps not created here (the one a secrets
+# file is first written into); it is refused, never repaired.
+function Assert-OwnerOnlyDirectory([string] $Directory) {
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { throw "$Directory is not a directory." }
+    if ($IsWindows) { Assert-PrivateDirectory $Directory; return }
+    $owner = (Get-Item -LiteralPath $Directory -Force).User
+    if ($owner -cne [Environment]::UserName) { throw "$Directory belongs to $owner, not to $([Environment]::UserName). Use a directory of your own." }
+    $mode = [int] [IO.File]::GetUnixFileMode($Directory)
+    if ($mode -band 0x3F) { throw "$Directory is open to its group or to other users (mode $([Convert]::ToString($mode, 8))). Restrict it with chmod 700 before continuing." }
+}
+
 # Throws unless $Target is outside the repository at $Root or Git-ignored, so
 # secrets and backups never reach a commit. $Message is a format string; {0}
 # is the path relative to the repository.

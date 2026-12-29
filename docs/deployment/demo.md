@@ -58,8 +58,12 @@ All commands are Taskfile tasks. Options follow `--`, for example
 (ADR 0017): Docker Desktop on Windows, rootless Podman on Linux, Docker Engine on Linux when
 `VIETSTAR_CONTAINER_RUNTIME=docker` is set or a Docker host or context is configured. Every later task uses the
 recorded engine; `VIETSTAR_CONTAINER_RUNTIME` naming the other one is refused, because each engine has its own
-volumes and the instance's Terraform state describes one engine's objects. An instance initialized before the
-record existed keeps running on Docker. When an instance has no record and both engines hold objects labelled with
+volumes and the instance's Terraform state describes one engine's objects. An instance that has settings or
+Terraform state and no record was initialized before the record existed and keeps running on Docker; on a host
+without Docker it is refused, never moved to Podman (if it was created on Podman and its `runtime.json` was lost,
+restore that file from the backup of the state directory). The secrets file is no such evidence: `task
+secrets:sync` writes it before the first `demo:init`, so an instance with nothing else is new and `init` chooses
+its engine. When an instance has no record and both engines hold objects labelled with
 its prefix, every task refuses to guess until `VIETSTAR_CONTAINER_RUNTIME` names the engine that holds its data.
 Moving an instance to another engine is not supported yet: a restore checks the staged Garage metadata with the
 destination instance's own Garage key, which a new instance does not share, and no procedure that carries the
@@ -82,7 +86,7 @@ the Terraform state declares with the engine's view of it (`demo/hardening.ps1`)
 - A different memory limit or log driver is reported as a warning only.
 
 An instance that init has not finished keeps the engine it was given: `runtime.json` is written before the
-secrets and settings. `remove-instance` inspects the whole engine first and deletes nothing when an object is
+Terraform workspace, the secrets and the settings. `remove-instance` inspects the whole engine first and deletes nothing when an object is
 named like the instance without its labels, carries its label with another purpose, or when a container outside it
 joins one of its namespaces, mounts one of its volumes or is attached to its network. It keeps the private state
 until the Terraform workspace is gone, so a failed removal can be repeated. Reboot recovery of a Podman instance and
@@ -99,7 +103,7 @@ which another engine can repeat, so they never count.
 | Class | Actions | Engine the state proves | Other engine of an unrecorded instance cannot be asked |
 |---|---|---|---|
 | read | `validate`, `plan`, `status`, `outputs`, `logs`, `history`, `migrate-status`, `smoke`, `image-build`, `tailscale-*` | not required: they show what the selected engine has | warning |
-| new | `init` of an instance that does not exist | nothing to compare | warning |
+| new | `init` of an instance that does not exist, or has nothing but its synchronized secrets | nothing to compare | warning |
 | persist | `init` of an existing instance: it rewrites the settings, and may write the runtime record or new credentials | required first | allowed only with the proof |
 | change | `up`, `deploy`, `cleanup`, `stop`, `start`, `restart`, `backup`, `restore-verify`, `bootstrap-admin`, `recover-admin` | required | allowed only with the proof |
 | recovery | `rollback` | required | allowed only with the proof |
@@ -195,14 +199,22 @@ Revoke the token on GitHub when it is no longer needed.
    printed; see `docs/security/secrets-management.md`). Besides the
    PostgreSQL and Garage credentials, the stack needs `KEYCLOAK_DB_PASSWORD`,
    `OIDC_CLIENT_SECRET`, `KEYCLOAK_PROVISIONER_SECRET` (64 lowercase hex
-   characters each) and `DATA_PROTECTION_KEY` (32 random bytes, base64):
+   characters each) and `DATA_PROTECTION_KEY` (32 random bytes, base64).
+   The host needs the read-only service token of that config once
+   (`task secrets:token -- -Environment demo -Confirm`):
 
    ```powershell
    task secrets:sync -- -Environment demo
    ```
 
-3. **Initialize** (creates the private state directory and detects the
-   MagicDNS name):
+   On a new host this creates the instance's state directory
+   (`<state directory>/default`), owner-only, and writes the secrets file
+   into it; nothing has to be created by hand. A directory that is already
+   there is left as it is and must be the operator's alone (on Linux mode
+   `700`; the task names `chmod 700` otherwise). Repeating the task changes
+   nothing while the file matches Doppler.
+3. **Initialize** (detects the MagicDNS name, chooses and records the
+   [container runtime](#container-runtime), writes the settings):
 
    ```powershell
    task demo:init
@@ -210,14 +222,22 @@ Revoke the token on GitHub when it is no longer needed.
 
    The defaults are subnet `172.31.250.0/24`, origin port `18090` and the
    public URL `https://<this device>.<tailnet>.ts.net`. Override them with
-   `-Subnet`, `-HttpPort` or `-PublicUrl` if they collide. `init` refuses to
-   generate credentials while DEMO volumes exist without their secrets file.
+   `-Subnet`, `-HttpPort` or `-PublicUrl` if they collide. `init` keeps the
+   synchronized secrets file as it is and never generates credentials for the
+   real DEMO over it; it refuses to generate credentials while DEMO volumes
+   exist without their secrets file. The synchronized secrets do not decide
+   the runtime: a Linux host with rootless Podman gets Podman, with or
+   without `VIETSTAR_CONTAINER_RUNTIME=podman`, and Docker Desktop on Windows
+   gets Docker.
 4. **Deploy.** This provisions everything, applies migrations, starts the
    services and runs the smoke test:
 
    ```powershell
    task demo:deploy -- -Image ghcr.io/kietpham-vn/vietstar-one:sha-<commit>
    ```
+
+   If a step of the first deployment stops, see
+   [Retrying an interrupted first deployment](#retrying-an-interrupted-first-deployment).
 
 5. **Create the first administrator**: the application account and its
    Keycloak user. Without a password, Keycloak emails a set-password link
@@ -251,6 +271,25 @@ Revoke the token on GitHub when it is no longer needed.
 
 7. Sign in at `https://<device>.<tailnet>.ts.net/login`. Check from a second
    device with the [Tailscale checklist](tailscale.md#second-device-checklist).
+
+### Retrying an interrupted first deployment
+
+Every step can be run again; none needs an edit in the state directory, and none removes a volume or replaces a
+credential.
+
+| Stopped | What is there | Next |
+|---|---|---|
+| `secrets:sync` | Possibly the empty owner-only state directory; the secrets file is written in one step or not at all | Run `task secrets:sync -- -Environment demo` again |
+| `demo:init`, at any point | The runtime record first, then the Terraform workspace, then the settings; the secrets file is untouched | Run `task demo:init` again: it keeps the recorded runtime and the credentials and writes what is missing |
+| `demo:deploy`, before the release was recorded: while pulling the images, creating the network, the volumes, PostgreSQL and Garage, migrating, or creating the remaining containers | `slots.json` names slot blue; the settings name no release; the volumes and containers that Terraform created are in its state | Run the same `task demo:deploy -- -Image <release>` again: it runs the first deployment again on what is there. Terraform creates only what is missing, the migrations that were applied are skipped, and the history gets its entry at the end |
+| `demo:deploy`, after the release was recorded: the routing check, the health wait or the smoke test failed | Every container exists and the settings name the release, but the history has no entry | Fix the cause, then `task demo:up` repeats the health checks and the smoke test (`task demo:smoke` alone does too). A `demo:deploy` is from now on a blue-green deploy into slot green, and records itself in the history |
+
+When Terraform was killed between creating an object and writing its state, the next plan stops with
+"already exists but is not in this instance's state": the wrapper never adopts an object it cannot prove it
+created. Inspect the named object on the instance's engine; a volume or container that the interrupted run just
+created is empty and can be removed there by hand, after which the deploy is repeated. `init` refuses to generate
+new credentials while volumes of the instance exist without their secrets file, so a retry cannot leave PostgreSQL
+or Garage with a password that no longer matches their data.
 
 ## Everyday operations
 

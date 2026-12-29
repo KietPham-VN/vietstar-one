@@ -16,7 +16,7 @@ $runtimeUnverified = $null
 # What an action can do to the instance (docs/deployment/demo.md#container-runtime):
 #   read         shows or checks; the Tailscale actions, which change the
 #                host's Tailscale and no engine object, are here too.
-#   new          init of an instance that does not exist yet.
+#   new          init of an instance that does not exist yet (Test-DemoInitialized).
 #   persist      init of an existing instance: it rewrites the settings and may
 #                write the runtime record or new credentials.
 #   change       starts, stops, creates or replaces the instance's containers,

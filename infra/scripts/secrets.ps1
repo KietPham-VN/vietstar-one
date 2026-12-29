@@ -159,7 +159,9 @@ function Invoke-Validate {
 }
 
 # monitoring:up writes the same file, so the monitoring target is written under its lock.
+# DEMO is synced before its first demo:init, which is what creates its state directory otherwise.
 function Invoke-Sync($Target) {
+    if ($Target.Environment -eq 'demo') { Initialize-SecretDirectory $Target }
     if ($Target.Environment -ne 'monitoring') { Sync-SecretTarget $Target -AcceptChanges:$AcceptChanges; return }
     $directory = Split-Path -Parent $Target.File
     Assert-GitIgnoredPath $repositoryRoot $directory 'The monitoring state directory {0} must be outside the repository or Git-ignored.'
