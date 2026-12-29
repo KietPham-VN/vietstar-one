@@ -54,7 +54,7 @@ const EVIDENCE: Record<string, RegExp> = {
   'Microsoft.Extensions.Hosting': /\b(Microsoft\.Extensions\.Hosting|BackgroundService|IHostedService|Host\.CreateApplicationBuilder)\b/,
   'Microsoft.Extensions.Logging.Console': /\bMicrosoft\.Extensions\.Logging\.Console\b/,
   'Microsoft.AspNetCore.DataProtection.EntityFrameworkCore': /\bIDataProtectionKeyContext\b/,
-  'Microsoft.Extensions.Http': /\b(AddHttpClient|IHttpClientFactory)\b/,
+  'Microsoft.Extensions.Http.Resilience': /\bAddResilienceHandler\b/,
   'Microsoft.AspNetCore.Authentication.OpenIdConnect': /\bOpenIdConnect\b/,
   'OpenTelemetry.Extensions.Hosting': /\bAddOpenTelemetry\(/,
   'OpenTelemetry.Exporter.OpenTelemetryProtocol': /\bAddOtlpExporter\(/,

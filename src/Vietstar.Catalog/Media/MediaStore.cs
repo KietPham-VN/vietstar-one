@@ -35,6 +35,16 @@ public interface IMediaStore
 /// <summary>Where the photograph bucket is and how to reach it (legacy <c>catalog_config.rs</c>).</summary>
 public sealed record S3Settings(Uri Endpoint, string Region, string Bucket, string AccessKeyId, string SecretAccessKey)
 {
+    /// <summary>How often the SDK repeats a failed request. Every request is idempotent: a key is written with one content only.</summary>
+    public const int Retries = 2;
+
+    /// <summary>
+    /// How long one attempt waits for a store that accepts connections and stays silent. An upload makes at most three
+    /// calls to such a store (one put, two deletes): with this limit its answer still reaches the browser, which waits
+    /// two minutes.
+    /// </summary>
+    public TimeSpan AttemptTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     /// <summary>Plain HTTP is accepted only for a loopback endpoint such as local Garage.</summary>
     public static (Uri Endpoint, bool AllowHttp) ParseEndpoint(string value)
     {
@@ -74,8 +84,8 @@ internal sealed partial class S3MediaStore(S3Settings settings, ILogger<S3MediaS
             // Garage and other S3-compatible stores do not all implement the SDK's newer default checksums.
             RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
             ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
-            MaxErrorRetry = 2,
-            Timeout = TimeSpan.FromSeconds(30),
+            MaxErrorRetry = S3Settings.Retries,
+            Timeout = settings.AttemptTimeout,
         });
 
     public async Task PutAsync(string key, byte[] bytes, CancellationToken cancellationToken)
