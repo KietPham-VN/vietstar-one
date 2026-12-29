@@ -1,0 +1,218 @@
+#Requires -Version 7.4
+# Tests the start of a DEMO instance after a reboot (infra/scripts/demo-autostart.ps1, demo/autostart.ps1) in a
+# scratch home: the text of the systemd user unit, the file that install and remove touch, and what the unit runs
+# against a stand-in engine and a stand-in demo.ps1 that records its calls. No systemd, engine or instance is used.
+# Run: task test:scripts
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'test-harness.ps1')
+. (Join-Path $PSScriptRoot '../lib/common.ps1')
+. (Join-Path $PSScriptRoot '../lib/container-runtime.ps1')
+
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "vietstar autostart $([Guid]::NewGuid().ToString('N'))"
+$entry = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../demo-autostart.ps1'))
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+$scriptsDir = Join-Path $root 'infra/scripts'
+$Instance, $prefix = 'verify', 'vietstar-one-demo-verify'
+$stateBase = Join-Path $scratch 'state'
+$privateDir = Join-Path $stateBase $Instance
+$settingsFile = Join-Path $privateDir 'settings.tfvars.json'
+$demoScript = Join-Path $scratch 'demo.ps1'
+$callLog = Join-Path $scratch 'calls'
+. (Join-Path $PSScriptRoot '../demo/autostart.ps1')
+
+$saved = @{}
+foreach ($name in 'XDG_CONFIG_HOME', 'VIETSTAR_TEST_CALLS', 'VIETSTAR_TEST_FAIL') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+function Start-Sleep { $script:pauses++ }
+function Get-PodmanRuntime {
+    $script:asked++
+    if ($script:engine) { throw $script:engine }
+    [pscustomobject] @{ Detail = 'stand-in engine' }
+}
+function Get-Calls { if (Test-Path -LiteralPath $callLog) { (Get-Content -LiteralPath $callLog) -join ',' } }
+
+# An initialized instance on $Runtime ('': no record) that runs release-a ($Deployed), and nothing in the unit directory.
+function Reset-Autostart([string] $Runtime = 'podman', [bool] $Deployed = $true) {
+    Remove-Item -LiteralPath $stateBase, $env:XDG_CONFIG_HOME, $callLog -Recurse -Force -ErrorAction Ignore
+    $null = New-Item -ItemType Directory -Path $privateDir -Force
+    if ($Runtime) { [IO.File]::WriteAllText((Join-Path $privateDir 'runtime.json'), "{`"runtime`":`"$Runtime`"}") }
+    $settings = @{ http_port = 18190 }
+    if ($Deployed) { $settings.release = 'release-a'; $settings.images = @{ backend = 'a' } }
+    [IO.File]::WriteAllText($settingsFile, ($settings | ConvertTo-Json))
+    $script:engine = ''; $script:asked = 0; $script:pauses = 0; $env:VIETSTAR_TEST_FAIL = ''
+}
+# What a call said, on every stream.
+function Get-Said([scriptblock] $Action) { "$(& $Action 3>&1 6>&1)" }
+function Get-Tree { @(Get-ChildItem -LiteralPath $env:XDG_CONFIG_HOME -Recurse -Force -ErrorAction Ignore | Where-Object { -not $_.PSIsContainer } | ForEach-Object Name) -join ',' }
+function Enable-StandIn([string] $Name) {
+    $wants = Join-Path (Get-UserUnitDirectory) 'default.target.wants'
+    $null = New-Item -ItemType Directory -Path $wants -Force
+    $null = New-Item -ItemType SymbolicLink -Path (Join-Path $wants $Name) -Target "../$Name"
+}
+
+try {
+    $null = New-Item -ItemType Directory -Path $scratch
+    $env:XDG_CONFIG_HOME = Join-Path $scratch 'config'
+    $env:VIETSTAR_TEST_CALLS = $callLog
+    [IO.File]::WriteAllText($demoScript, @'
+param([string] $Action, [string] $Instance)
+Add-Content -LiteralPath $env:VIETSTAR_TEST_CALLS -Value "$Action $Instance"
+if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
+'@)
+
+    Test-Case 'no operator script enables, starts or stops a unit, or changes lingering' {
+        $checked = 0
+        foreach ($file in Get-ChildItem -LiteralPath $scriptsDir -Recurse -Filter '*.ps1' | Where-Object FullName -NotLike (Join-Path $scriptsDir 'tests/*')) {
+            $ast = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref] $null, [ref] $null)
+            foreach ($call in $ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^(systemctl|loginctl)$' }, $true)) {
+                $checked++
+                if ($call.Extent.Text -match '\b(enable|disable|enable-linger|disable-linger|start|stop|restart|reenable|mask|link|daemon-reload)\b') { throw "$($file.Name):$($call.Extent.StartLineNumber) runs '$($call.Extent.Text)'." }
+            }
+        }
+        if (-not $checked) { throw 'The check found no systemctl call at all, not even the reads.' }
+    }
+
+    Test-Case 'the operator tasks are show, install and remove; the run action is the unit''s alone' {
+        $tasks = Get-Content -LiteralPath (Join-Path $root 'infra/tasks/demo.yml') -Raw
+        Assert-Equal (@([regex]::Matches($tasks, 'demo-autostart\.ps1 (\S+)') | ForEach-Object { $_.Groups[1].Value }) -join ',') 'show,install,remove'
+    }
+
+    if (-not $IsLinux) {
+        Test-Case 'every action is refused outside Linux' {
+            foreach ($action in 'Show-Autostart', 'Install-Autostart', 'Remove-Autostart', 'Invoke-Autostart') { Assert-Fails { & $action } '*rootless Podman on Linux*' }
+        }
+        Complete-TestRun
+        return
+    }
+
+    # The tools' directories come from PATH; the unit's text must not depend on this machine's.
+    function Get-ToolDirectory([string] $Name) { "/tools/$Name" }
+
+    Test-Case 'the unit starts one instance once, after the socket, and carries what a service manager lacks' {
+        $unit = Get-AutostartUnit '/opt/pwsh'
+        foreach ($line in 'After=podman.socket', 'Type=oneshot', 'RemainAfterExit=yes', 'Restart=no', 'KillMode=process', 'TimeoutStartSec=20min', 'WantedBy=default.target', "WorkingDirectory=$root",
+            'Environment="PATH=/tools/terraform:/tools/podman:/usr/local/bin:/usr/bin:/bin"', "Environment=`"VIETSTAR_DEMO_STATE_DIR=$stateBase`"",
+            "ExecStart=`"/opt/pwsh`" `"-NoProfile`" `"-NonInteractive`" `"-File`" `"$scriptsDir/demo-autostart.ps1`" `"run`" `"-Instance`" `"verify`"") {
+            if (@($unit -split "`n" | Where-Object { $_ -ceq $line }).Count -ne 1) { throw "'$line' is not once in: $unit" }
+        }
+        if ($unit -match '(?im)^Exec\w+=.*(--all|podman|deploy|demo:up|apply|pull)' -or $unit -match 'podman-restart|\r' -or @([regex]::Matches($unit, '(?m)^Exec')).Count -ne 1) { throw $unit }
+    }
+
+    Test-Case 'a path with a space, a quote, a percent or a dollar sign reaches systemd as it is' {
+        Assert-Equal (ConvertTo-UnitWord '/a b/100%/"x"\y$z') '"/a b/100%%/\"x\"\\y$z"'
+        Assert-Equal (ConvertTo-UnitWord '/a$b' -Command) '"/a$$b"'
+        Assert-Fails { ConvertTo-UnitWord "/a`nExecStart=/bin/x" } '*control character*'
+    }
+
+    Test-Case 'install writes the unit file and nothing else, names the owner''s steps, and changes nothing the second time' {
+        Reset-Autostart
+        $said = Get-Said { Install-Autostart }
+        foreach ($step in 'Nothing was enabled or started', 'loginctl enable-linger', 'systemctl --user enable --now podman.socket', "systemctl --user enable $prefix.service") { if (-not $said.Contains($step)) { throw "'$step' is not in: $said" } }
+        Assert-Equal (Get-Tree) "$prefix.service"
+        Assert-Equal ([IO.File]::ReadAllText((Get-AutostartUnitFile))) (Get-AutostartUnit)
+        $written = (Get-Item -LiteralPath (Get-AutostartUnitFile)).LastWriteTimeUtc.Ticks
+        if ((Get-Said { Install-Autostart }) -notlike '*is up to date*') { throw 'The second install did not find it up to date.' }
+        Assert-Equal (Get-Item -LiteralPath (Get-AutostartUnitFile)).LastWriteTimeUtc.Ticks $written
+        Assert-Equal "$(Get-Calls)$script:asked" '0'
+    }
+
+    Test-Case 'install brings an older text of this unit up to date, and leaves a file it did not write alone' {
+        Reset-Autostart
+        $null = Get-Said { Install-Autostart }
+        $file = Get-AutostartUnitFile
+        [IO.File]::WriteAllText($file, [IO.File]::ReadAllText($file).Replace('/tools/terraform', '/tools/old'))
+        if ((Get-Said { Show-Autostart }) -notlike '*installed with another text*not enabled*') { throw 'show did not tell.' }
+        $null = Get-Said { Install-Autostart }
+        Assert-Equal ([IO.File]::ReadAllText($file)) (Get-AutostartUnit)
+        [IO.File]::WriteAllText($file, "[Service]`nExecStart=/bin/true`n")
+        Assert-Fails { Install-Autostart } '*was not written by this task*'
+        Assert-Fails { Remove-Autostart } '*was not written by this task*'
+        Assert-Equal ([IO.File]::ReadAllText($file)) "[Service]`nExecStart=/bin/true`n"
+    }
+
+    Test-Case 'install refuses an instance that is not initialized or runs on Docker' {
+        foreach ($runtime in 'docker', '') { Reset-Autostart $runtime; Assert-Fails { Install-Autostart } '*runs on Docker*' }
+        Reset-Autostart
+        Remove-Item -LiteralPath $settingsFile
+        Assert-Fails { Install-Autostart } '*not initialized*'
+        Assert-Equal (Get-Tree) ''
+    }
+
+    Test-Case 'podman-restart.service beside the unit is warned about' {
+        Reset-Autostart
+        if ((Get-Said { Install-Autostart }) -like '*starts every container*') { throw 'Warned without a reason.' }
+        Enable-StandIn 'podman-restart.service'
+        if ((Get-Said { Install-Autostart }) -notlike '*podman-restart.service is enabled*starts every container*') { throw 'No warning.' }
+    }
+
+    Test-Case 'remove deletes this instance''s unit file once the owner disabled it, and nothing else' {
+        Reset-Autostart
+        $null = Get-Said { Install-Autostart }
+        [IO.File]::WriteAllText((Join-Path (Get-UserUnitDirectory) 'vietstar-one-demo.service'), 'another instance')
+        Enable-StandIn "$prefix.service"
+        Assert-Fails { Remove-Autostart } "*still enabled*systemctl --user disable $prefix.service*"
+        Assert-Equal (Test-Path -LiteralPath (Get-AutostartUnitFile)) 'True'
+        Remove-Item -LiteralPath (Join-Path (Get-UserUnitDirectory) "default.target.wants/$prefix.service")
+        if ((Get-Said { Remove-Autostart }) -notlike '*keeps running*') { throw 'It did not say what stays.' }
+        Assert-Equal (Get-Tree) 'vietstar-one-demo.service'
+        if ((Get-Said { Remove-Autostart }) -notlike '*nothing to remove*') { throw 'The second removal is not a no-op.' }
+        Assert-Equal "$(Get-Calls)" ''
+    }
+
+    Test-Case 'the unit runs the ordered start, then the smoke test, each time it is started' {
+        Reset-Autostart
+        if ((Get-Said { Invoke-Autostart }) -notlike '*started in order and passed the smoke test*') { throw 'No success line.' }
+        Assert-Equal (Get-Calls) 'start verify,smoke verify'
+        $null = Get-Said { Invoke-Autostart }
+        Assert-Equal (Get-Calls) 'start verify,smoke verify,start verify,smoke verify'
+    }
+
+    Test-Case 'an engine that comes late is waited for; one that never answers ends the run, with the resolver''s diagnosis' {
+        Reset-Autostart
+        function Get-PodmanRuntime { if (++$script:asked -lt 3) { throw 'not yet' }; [pscustomobject] @{ Detail = 'late engine' } }
+        $null = Get-Said { Invoke-Autostart }
+        Assert-Equal "$script:asked $script:pauses $(Get-Calls)" '3 2 start verify,smoke verify'
+        foreach ($why in 'The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.',
+            'The rootless Podman socket /run/x is missing although podman.socket is active (listening). Run systemctl --user restart podman.socket') {
+            Reset-Autostart
+            $script:engine = $why
+            function Get-PodmanRuntime { $script:asked++; throw $script:engine }
+            Assert-Fails { Invoke-Autostart } "*did not answer after 20 attempts, and no container was started. $why"
+            Assert-Equal "$script:asked $script:pauses $(Get-Calls)" '20 19 '
+        }
+    }
+
+    Test-Case 'a failed start or smoke test ends the run with its step and the next command, and nothing is repeated' {
+        Reset-Autostart
+        $env:VIETSTAR_TEST_FAIL = 'start'
+        Assert-Fails { $null = Get-Said { Invoke-Autostart } } '*the ordered start failed (exit 1*task demo:status -- -Instance verify*'
+        Assert-Equal (Get-Calls) 'start verify'
+        Reset-Autostart
+        $env:VIETSTAR_TEST_FAIL = 'smoke'
+        Assert-Fails { $null = Get-Said { Invoke-Autostart } } '*smoke test failed (exit 1*task demo:status -- -Instance verify*'
+        Assert-Equal (Get-Calls) 'start verify,smoke verify'
+    }
+
+    Test-Case 'an unfinished first deployment is reported, whether or not the start could run, and is never deployed' {
+        foreach ($fail in '', 'start') {
+            Reset-Autostart -Deployed $false
+            $env:VIETSTAR_TEST_FAIL = $fail
+            Assert-Fails { $null = Get-Said { Invoke-Autostart } } '*first deployment of this instance never finished*task demo:deploy -- -Instance verify -Image*'
+            Assert-Equal (Get-Calls) 'start verify'
+        }
+    }
+
+    Test-Case 'the script itself ends failed, and its last line names the instance, the reason and the next command' {
+        $env:VIETSTAR_DEMO_STATE_DIR, $keep = (Join-Path $scratch 'nowhere'), $env:VIETSTAR_DEMO_STATE_DIR
+        try { $said = @(& ([Environment]::ProcessPath) -NoProfile -File $entry run -Instance verify 2>&1 | ForEach-Object { "$_" }) } finally { $env:VIETSTAR_DEMO_STATE_DIR = $keep }
+        Assert-Equal $LASTEXITCODE 1
+        if ($said[-1] -notlike "DEMO instance 'verify' was not brought back: *not initialized*task demo:init*") { throw $said[-1] }
+    }
+} finally {
+    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+}
+Complete-TestRun
