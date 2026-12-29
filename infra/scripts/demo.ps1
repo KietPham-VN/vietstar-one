@@ -568,7 +568,6 @@ function Invoke-Start {
         Invoke-Docker start $containers[$service] | Out-Null
         if ($service -eq 'garage') { Wait-Healthy @($containers['postgres'], $containers['garage'] | Where-Object { $_ }) }
     }
-    Wait-Healthy (@($containers.Values) + @(Invoke-ExtraContainers start @($containers.Values))) 300
     Complete-Start $state $containers
 }
 

@@ -79,7 +79,7 @@ function Assert-SlotsApplied($State) {
 # be the slot a rollback returns to. Its slot is unverified and nothing was recorded in the history.
 function Assert-LiveVerified($State) {
     $entry = $State.slots[$State.active]
-    if ((Get-SlotStanding $entry $State.active) -cne 'unverified' -or @(Get-DemoHistory).Count) { return }
+    if ((Get-SlotStanding $entry $State.active) -cne 'unverified' -or (Test-HistoryKept)) { return }
     $what = "Live slot $($State.active) ($($entry.release)) is a first deployment that never passed its validation and smoke test"
     if (-not $Force) { throw "$what. Nothing was changed. task demo:up repeats them and completes it; task demo:deploy -- -Image $Image -Force deploys regardless and keeps slot $($State.active) for diagnostics, not as a rollback target." }
     Write-Warning "$what. Deploying regardless, because -Force was given: it is kept for diagnostics, not as a rollback target."
@@ -126,7 +126,7 @@ function Invoke-UpOperation([string] $Slot, [string] $Release, $Images, [scriptb
     $kept = Get-SlotState
     $earlier = Get-UnfinishedUp $kept
     $settings = Get-Settings
-    $first = -not ($settings['images'] -or $settings['release'] -or $settings['image']) -or ($earlier -and $earlier.action -ceq 'first-deployment')
+    $first = if ($kept -and (Test-DeployedBefore $kept)) { $false } else { -not ($settings['images'] -or $settings['release'] -or $settings['image']) -or ($earlier -and $earlier.action -ceq 'first-deployment') }
     $script:upApplied = New-UpState $Slot $Release $Images
     $script:upRecord = $kept ?? $script:upApplied
     $partial = [bool] ($earlier -and $earlier['partial'])

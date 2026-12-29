@@ -99,7 +99,7 @@ try {
         $said = "$(Invoke-Start 3>&1 6>&1)"
         $exist = @($complete | Where-Object { $_ -notin 'server-green', 'web-green' } | ForEach-Object { if ($_ -eq 'pod') { "$prefix-app" } else { "$prefix-$_" } })
         Assert-Equal "$($script:started)" "$($exist + $extra)"
-        if ($said -notmatch "Not created yet: $prefix-server-green, $prefix-web-green\." -or $said -match 'is running') { throw "The start said: $said" }
+        if ($said -notmatch "Without a container: $prefix-server-green, $prefix-web-green\." -or $said -match 'is running') { throw "The start said: $said" }
     }
 
     Test-Case 'the services that use the data start again after a restore wherever the allocator stands' {

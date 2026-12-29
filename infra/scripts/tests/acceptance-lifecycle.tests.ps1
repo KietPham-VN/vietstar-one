@@ -175,7 +175,7 @@ try {
         foreach ($part in "server-blue holds $releaseC (exited)", 'web-blue does not exist', "server-green holds $releaseB (exited)", "web-green holds $releaseB (exited)") { if (-not $said.Contains($part)) { throw "The status does not say '$part': $said" } }
         $run = Invoke-DemoAction 'start'
         Assert-Done $run 'start'
-        if (-not $run.Said.Contains("Not created yet: $prefix-web-blue. ") -or -not $run.Said.EndsWith('task demo:up') -or $run.Said -match 'is running') { throw "The start said: $($run.Said)" }
+        if (-not $run.Said.Contains("Without a container: $prefix-web-blue. ") -or -not $run.Said.EndsWith('task demo:up') -or $run.Said -match 'is running') { throw "The start said: $($run.Said)" }
         Assert-Done (Invoke-DemoAction 'up') 'up'
         Assert-Equal "$(Get-SlotSummary) $(Get-SlotIds 'green')" "blue: blue $releaseC live verified gone gone"
     }
