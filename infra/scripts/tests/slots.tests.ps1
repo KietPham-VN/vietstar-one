@@ -32,6 +32,7 @@ $Force = $false
 $Image = 'vietstar-one:local-new'
 . (Join-Path $PSScriptRoot '../lib/private-files.ps1')
 . (Join-Path $PSScriptRoot '../demo/stack.ps1')
+$scriptsDir = Join-Path $PSScriptRoot '..'
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
 . (Join-Path $PSScriptRoot '../demo/switch.ps1')
 . (Join-Path $PSScriptRoot '../demo/report.ps1')

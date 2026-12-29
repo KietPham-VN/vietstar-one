@@ -14,6 +14,7 @@ $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $Force, $ConfirmContract, $UpdateKeycloak = $false, $false, $false
+$scriptsDir = Join-Path $PSScriptRoot '..'
 foreach ($part in 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 # The real schema guards, for the cases that put them back in place of the stand-ins below.
 $realRollbackSafe, $realMigratePlan = (Get-Item function:Assert-RollbackSafe).ScriptBlock, (Get-Item function:Get-MigratePlan).ScriptBlock

@@ -22,6 +22,7 @@ $dockerArgs = @()
 $containerExecutable = 'docker'
 $ObserveSeconds, $RetainMinutes = -1, -1
 $runtime = [pscustomobject] @{ Name = 'podman' }
+$scriptsDir = Join-Path $PSScriptRoot '..'
 foreach ($part in 'slots', 'switch', 'report', 'smoke', 'hardening') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 
 function Read-Json([string] $File) { Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -AsHashtable }

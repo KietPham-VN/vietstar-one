@@ -13,8 +13,8 @@
 
 $slotNames = @('blue', 'green')
 $slotStateFile = Join-Path $privateDir 'slots.json'
-. (Join-Path $PSScriptRoot 'lifecycle.ps1')
-. (Join-Path $PSScriptRoot 'status.ps1')
+. (Join-Path $scriptsDir 'demo/lifecycle.ps1')
+. (Join-Path $scriptsDir 'demo/status.ps1')
 
 function Get-OtherSlot([string] $Slot) { if ($Slot -eq 'blue') { 'green' } else { 'blue' } }
 
