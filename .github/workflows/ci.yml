@@ -52,7 +52,8 @@ jobs:
 
   architecture:
     # File sizes, frontend imports, public surface, unused .NET dependencies,
-    # duplicates and image pins (task check:architecture). .NET layering and
+    # duplicates and image pins (task check:architecture), then dead TypeScript
+    # and unused npm packages (task check:dead-code). .NET layering and
     # domain purity are architecture tests in the dotnet job.
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'architecture')
@@ -68,6 +69,8 @@ jobs:
           install_args: bun task
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: task check:architecture
+      # Installs the npm packages (no dependency runs code at install time) and runs Knip.
+      - run: task check:dead-code
 
   docs:
     # Relative links in Markdown point at tracked files, and no documentation is
