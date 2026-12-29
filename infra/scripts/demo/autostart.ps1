@@ -38,8 +38,10 @@ function Get-ToolDirectory([string] $Name) {
 }
 
 # The user's service manager has its own short PATH, so the unit carries the directories of the tools the start uses.
-# KillMode=process: helpers of a running container may live in the unit's control group, and a failed smoke test or a
-# stopped unit must not end them. No Restart=: a start that failed once needs a person, not a loop.
+# Without INVOCATION_ID Podman gives each container's monitor a scope of its own, as in an operator's start. With it
+# (systemd sets it for every service) the monitors stay in the unit: their logs would mix with the unit's, and ending
+# the unit would end the containers. KillMode=process holds the same for any helper that still lands there.
+# Restart=no: a start that failed once needs a person, not a loop.
 function Get-AutostartUnit([string] $PowerShell = [Environment]::ProcessPath) {
     $path = @(@(Get-ToolDirectory terraform) + @(Get-ToolDirectory podman) + '/usr/local/bin', '/usr/bin', '/bin' | Select-Object -Unique) -join ':'
     $command = @($PowerShell, '-NoProfile', '-NonInteractive', '-File', (Join-Path $scriptsDir 'demo-autostart.ps1'), 'run', '-Instance', $Instance | ForEach-Object { ConvertTo-UnitWord $_ -Command }) -join ' '
@@ -57,9 +59,12 @@ RemainAfterExit=yes
 Restart=no
 KillMode=process
 TimeoutStartSec=20min
+UnsetEnvironment=INVOCATION_ID
+SyslogIdentifier=$prefix-autostart
 WorkingDirectory=$($root.Replace('%', '%%'))
 Environment=$(ConvertTo-UnitWord "PATH=$path")
 Environment=$(ConvertTo-UnitWord "VIETSTAR_DEMO_STATE_DIR=$stateBase")
+Environment=NO_COLOR=1
 ExecStart=$command
 
 [Install]
