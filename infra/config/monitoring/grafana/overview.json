@@ -395,7 +395,7 @@
           "range": false
         }
       ],
-      "description": "/var/lib/alloy/data is Docker's data disk; /host/metrics is the operator's disk with the state and the backups.",
+      "description": "/var/lib/alloy/data is the containers' data disk; /host/metrics is the operator's disk with the state and the backups.",
       "id": 7
     },
     {
@@ -544,7 +544,7 @@
             "mode": "palette-classic"
           },
           "unit": "reqps",
-          "noValue": "none"
+          "noValue": "No failure measured, or no telemetry: see Alerts"
         },
         "overrides": []
       },
@@ -869,6 +869,7 @@
             "mode": "palette-classic"
           },
           "unit": "percentunit",
+          "noValue": "No memory measured, or no telemetry: see Alerts",
           "max": 1,
           "min": 0
         },
@@ -895,6 +896,7 @@
           "legendFormat": "{{name}}"
         }
       ],
+      "description": "Memory in use without cached files, of the container's limit; 1 is where it is killed. Containers without a limit are left out. An engine that measures no memory shows nothing here, never 0: TelemetryMissing says so after 15 minutes. ContainerMemoryHigh fires over 0.9 for 10 minutes.",
       "id": 19
     },
     {
@@ -915,7 +917,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No processor use measured, or no telemetry: see Alerts"
         },
         "overrides": []
       },
@@ -958,6 +961,7 @@
       },
       "fieldConfig": {
         "defaults": {
+          "noValue": "No restart measured, or no telemetry: see Alerts",
           "color": {
             "mode": "palette-classic"
           },

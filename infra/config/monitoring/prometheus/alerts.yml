@@ -129,7 +129,7 @@ groups:
         for: 10m
         labels: { severity: warning }
         annotations:
-          summary: "{{ $value | humanizePercentage }} of Docker's memory is available"
+          summary: "{{ $value | humanizePercentage }} of the container host's memory is available"
       # Memory the kernel cannot take back: the working set also counts cached files and would cry wolf.
       - alert: ContainerMemoryHigh
         expr: container_memory_rss / (container_spec_memory_limit_bytes > 0) > 0.9
@@ -155,11 +155,13 @@ groups:
 
   - name: monitoring
     rules:
-      # Only metrics that exist without a visitor: a request histogram is empty until the first request.
+      # Only metrics that exist without a visitor: a request histogram is empty until the first request. An engine that
+      # measures no container memory (monitoring.ps1 asked it) leaves ContainerMemoryHigh blind, which is not "0 used".
       - alert: TelemetryMissing
         expr: >-
           (absent(dotnet_process_memory_working_set_bytes{job="vietstar-server"}) or absent(vietstar_outbox_waiting{job="vietstar-worker"})
-          or absent(container_last_seen{job="containers"}) or absent(node_memory_MemTotal_bytes{job="host"}) or absent(vietstar_backup_expected{job="host"}))
+          or absent(container_last_seen{job="containers"}) or absent(node_memory_MemTotal_bytes{job="host"}) or absent(vietstar_backup_expected{job="host"})
+          or label_replace(max(vietstar_container_memory_measured) == 0, "job", "container memory", "", ""))
           unless on () absent(up{job="monitoring"})
         for: 15m
         labels: { severity: warning }
