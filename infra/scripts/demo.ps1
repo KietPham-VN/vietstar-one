@@ -479,9 +479,8 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
 # schema exists before the server starts, then everything else in slot blue.
 # An instance from before blue-green is converted with one full apply instead
 # (the pod changes its alias, so Garage and Caddy are recreated): a short
-# interruption, the owner's decision for the real demo. Once that apply was
-# started it can have left the storage without its containers, so a repeated
-# up applies the storage first, as on every other instance.
+# interruption, the owner's decision for the real demo. (Test-WholeApply,
+# demo/lifecycle.ps1).
 function Invoke-Up([string] $Release) {
     Assert-Initialized
     $asked, $Release = $Release, (Get-UpRelease $Release (Get-Settings)['release'])
@@ -489,7 +488,7 @@ function Invoke-Up([string] $Release) {
     # Before anything else asks the engine or writes: an engine that does not answer is said as that.
     Assert-UpRouting $asked
     $images = Get-Image $Release
-    $converting = (Test-Provisioned) -and (-not (Get-SlotState) -or (Test-ConversionWaiting (Get-SlotState)))
+    $converting = Test-WholeApply (Get-SlotState)
     $slot = (Get-SlotState)?.active ?? 'blue'
     $slots = [ordered] @{ $slot = [ordered] @{ release = $Release; images = $images } }
     # Each step is recorded before it begins, and what the steps applied once it was (demo/lifecycle.ps1).

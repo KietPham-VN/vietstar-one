@@ -67,6 +67,18 @@ $stepsBeforeSlots = 'storage-plan', 'storage-apply', 'storage-health', 'migratio
 # what runs, starts, stops and is backed up are the containers from before (Get-BuiltState).
 function Test-ConversionWaiting($State) { $up = Get-UnfinishedUp $State; [bool] ($up -and $up.action -ceq 'conversion' -and -not $up['partial'] -and -not $up['built']) }
 
+# Whether an up leaves out the apply of the storage: for a conversion, where that apply would replace the pod under the
+# containers from before, which would serve nothing during the migrations. A full apply that stopped can have removed the
+# pod, PostgreSQL or Garage already; then nothing serves, and they have to come back before anything can wait for them.
+function Test-WholeApply($State) {
+    if (-not (Test-Provisioned)) { return $false }
+    if (-not $State -or (Test-ConversionWaiting $State)) { return $true }
+    $up = Get-UnfinishedUp $State
+    if (-not $up -or $up.action -cne 'conversion' -or $up['built']) { return $false }
+    $there = @(Invoke-Docker container ls --all --format '{{.Names}}')
+    -not (@('postgres', 'garage') | Where-Object { "$prefix-$_" -cnotin $there })
+}
+
 # The other releases that containers can still run (earlier).
 function Get-EarlierReleases($Operation) { if (-not $Operation) { return }; @($Operation['earlier'] | Where-Object { $_ -is [Collections.IDictionary] -and $_['release'] }) }
 

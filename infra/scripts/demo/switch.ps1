@@ -309,7 +309,7 @@ function Assert-UpRouting([string] $Release) {
     $building = $partial -and $up.action -ceq 'first-deployment' -and -not (Get-Settings)['release']
     $over = $building -and $Release -and $Release -cne $up.release
     if ($over) {
-        $what = "$(Format-Operation $up), so parts of $($up.release) may run and its migrations did."
+        $what = "$(Format-Operation $up), so parts of $(@(@(Get-EarlierReleases $up | ForEach-Object { $_.release }) + $up.release | Select-Object -Unique) -join ' or ') may run and its migrations did."
         if (-not $Force) { throw "$what Nothing was changed. $(Get-UpAdvice $state $up); $(Get-TaskCommand deploy "-Image $Release -Force") puts $Release in its place." }
         Write-Warning "$what Putting $Release in its place, because -Force was given."
     }

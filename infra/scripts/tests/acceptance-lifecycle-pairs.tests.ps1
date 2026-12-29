@@ -135,6 +135,8 @@ try {
         Test-Case "every pair of stopped attempts keeps the rules: $kind" {
             $how = $kinds[$kind]
             $steps = @($upSteps.Keys); $steps = @($steps[$steps.IndexOf($how.First)..($steps.Count - 1)])
+            # Behind an apply that was carried out, the next one has nothing to change and cannot be stopped between changes.
+            $applied = $steps.IndexOf('the routing after the apply')
             $failed = [Collections.Generic.List[string]]::new()
             $pairs, $seen = 0, [Collections.Generic.HashSet[string]]::new()
             foreach ($first in $steps) {
@@ -146,7 +148,7 @@ try {
                     $pairs++
                     Restore-World $world
                     try {
-                        if (-not (Invoke-Attempt $second $task $image $false ($steps.IndexOf($second) % 2 -eq 0))) { Assert-Completed $how.Release }
+                        if (-not (Invoke-Attempt $second $task $image $false ($steps.IndexOf($second) % 2 -eq 0))) { if (-not ($second -like 'the full apply, *' -and $steps.IndexOf($first) -ge $applied)) { throw 'the second attempt was not stopped' }; Assert-Completed $how.Release }
                         elseif ($seen.Add((Get-WorldKey))) { Assert-Rules $how.Release }
                     } catch { $failed.Add("$first, then $($second): $_") }
                 }

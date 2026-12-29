@@ -89,6 +89,36 @@ try {
         } finally { Set-Item function:Invoke-Pg $pg }
     }
 
+    Test-Case 'behind a full apply that changed nothing, up migrates before it touches the instance that serves' {
+        Stop-Conversion 'the full apply, before its first change' $false
+        $serving = Get-Running
+        & $upSteps['the migrations']
+        $applies = $fx.applies
+        if (-not (Invoke-DemoAction 'up').Thrown) { throw 'the migrations did not stop the up' }
+        Clear-UpFault
+        # The stand-in does not replace a pod, which is what an apply of the storage would do here: none may run.
+        Assert-Equal "$(Get-Running) $($fx.applies - $applies)" "$serving 0"
+        Assert-Done (Invoke-DemoAction 'up') 'up'
+        Assert-Equal (Get-SlotSummary) "blue: blue $releaseA live verified"
+    }
+
+    Test-Case 'the status and the refusal name every release that was asked for' {
+        Stop-Conversion 'the migrations' $true
+        & $upSteps['the migrations']
+        $null = Invoke-DemoAction 'up' $releaseB -Forced
+        Clear-UpFault
+        $said = (Invoke-DemoAction 'status').Said
+        if (-not $said.Contains("$releaseB was asked for")) { throw "the status said: $said" }
+        Reset-Acceptance
+        $fx.interrupt = @{ Apply = $fx.applies + 2; After = 1 }
+        $null = Invoke-DemoAction 'deploy' $releaseA
+        Clear-UpFault
+        & $upSteps['the migrations']
+        $null = Invoke-DemoAction 'deploy' $releaseB -Forced
+        Clear-UpFault
+        Assert-Unchanged 'a third release' 'deploy' $releaseC "parts of $releaseA or $releaseB may run"
+    }
+
     Test-Case 'up brings back the storage that a stopped full apply took away' {
         foreach ($gone in @('garage', 'caddy'), @('postgres', 'garage', 'caddy')) {
             Stop-Conversion 'the full apply, between two changes' $true
