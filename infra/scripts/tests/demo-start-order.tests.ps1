@@ -13,6 +13,7 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test-harness.ps1')
+. (Join-Path $PSScriptRoot '../demo/backup.ps1')
 . (Join-Path $PSScriptRoot 'demo-switch-fixture.ps1')
 $demoScript = Join-Path $PSScriptRoot '../demo.ps1'
 $demoTerraform = Join-Path $PSScriptRoot '../../terraform/environments/demo/main.tf'
@@ -22,7 +23,7 @@ $demoTerraform = Join-Path $PSScriptRoot '../../terraform/environments/demo/main
 # The engine: $script:held maps an address (the last octet) to the running container that has it.
 $fixed = @{ "$prefix-app" = 20; "$prefix-caddy" = 10 }
 $wholeSubnet, $reservedRange = @(2, 254), @(129, 254)
-function Reset-Engine([int] $Last, [int[]] $Range = $wholeSubnet) { $script:range = $Range; $script:held = @{}; $script:last = $Last; $script:started = [Collections.Generic.List[string]]::new(); $script:stopped = [Collections.Generic.List[string]]::new(); $script:restarted = [Collections.Generic.List[string]]::new(); $script:stuck = 0 }
+function Reset-Engine([int] $Last, [int[]] $Range = $wholeSubnet) { $script:range = $Range; $script:held = @{}; $script:last = $Last; $script:started = [Collections.Generic.List[string]]::new(); $script:stopped = [Collections.Generic.List[string]]::new(); $script:restarted = [Collections.Generic.List[string]]::new(); $script:stuck = 0; $script:answer = '' }
 function Start-Container([string] $Name) {
     if ($script:held.ContainsValue($Name)) { return }
     $address = $fixed[$Name]
@@ -41,13 +42,16 @@ function Start-Container([string] $Name) {
 function Stop-Container([string] $Name) { $script:stopped.Add($Name); foreach ($address in @($script:held.Keys | Where-Object { $script:held[$_] -ceq $Name })) { $script:held.Remove($address) } }
 $extra = "$prefix-mailpit", "$prefix-cloudflared"
 function Invoke-Docker {
+    # The loader of a restore has no network, so it takes no address.
+    if ("$args" -match '^(create|start|rm) .*-restore-loader') { return }
     if ($args[0] -eq 'start') { Start-Container $args[1]; return }
     if ($args[0] -eq 'stop') { Stop-Container $args[1]; return }
     if ($args[0] -eq 'restart') { $script:restarted.Add($args[1]); Stop-Container $args[1]; Start-Container $args[1]; return }
     if ($args[0] -in 'cp', 'exec') { return }
     if ("$args" -like 'container inspect --format *IPAddress*') {
         $asked = $args[-1]
-        return @($script:held.Keys | Where-Object { $script:held[$_] -ceq $asked } | ForEach-Object { "172.31.251.$_" })
+        if ($script:answer) { return $script:answer }
+        return "$(@($script:held.Keys | Where-Object { $script:held[$_] -ceq $asked } | ForEach-Object { "172.31.251.$_" }) -join ' ') "
     }
     if ("$args" -notlike 'container ls --all *') { throw "unexpected engine call: $args" }
     @((Get-InstanceContainers).Values) + $extra
@@ -80,20 +84,29 @@ function Assert-OnlyApplicationDatabase { $script:calls.Add('one database') }
 function Assert-EmptyVolume { $script:calls.Add('empty volume') }
 function New-RestoreWork { Join-Path $scratch 'work' }
 function Open-Backup { $scratch }
-function Assert-BackupFiles { @{} }
+function Assert-BackupFiles { @{ instance = $prefix; latestMigration = 'last'; files = @{} } }
 function Test-BackupStaged { $script:calls.Add('staged') }
 function Get-DatabaseFingerprint { 'same' }
 function Invoke-Pg { $script:calls.Add('restored') }
 function Add-DemoHistory([string] $Reference, [string] $Kind) { $script:history.Add(@{ action = $Kind; postgres_from = "${pg}:17.12-alpine3.24"; postgres_to = "${pg}:18.7-alpine3.24" }) }
 
+# A restore, beside what it shares with the upgrade.
+$ConfirmRestore, $Path = $true, 'backup'
+function Resolve-UserPath { $scratch }
+function Assert-DemoBackup($Manifest) { Assert-Equal $Manifest.instance $prefix }
+function Get-InstanceInventory { 'object', 'another' }
+function Get-ObjectLines { 'object', 'another' }
+function Test-RestoreFault([string] $At) { $script:calls.Add($At) }
+function Resolve-ContainerImage([string] $Image) { $Image }
+
 # A running instance whose last PostgreSQL change is an upgrade, with the allocator at $Last; then the action.
-function Invoke-PostgresAction([string] $Name, [int] $Last, [int[]] $Range = $wholeSubnet, [int] $Stuck = 0) {
+function Invoke-DataAction([string] $Name, [int] $Last, [int[]] $Range = $wholeSubnet, [int] $Stuck = 0, [string] $Answer) {
     Reset-Instance -Standby 'release-a'
     $script:settings.subnet = '172.31.251.0/24'
     $script:history.Add(@{ action = 'postgres-upgrade'; postgres_from = "${pg}:17.12-alpine3.24"; postgres_to = "${pg}:18.7-alpine3.24" })
     Reset-Engine 1 $Range
     $null = Invoke-Start 6>&1
-    $script:last, $script:stuck = $Last, $Stuck
+    $script:last, $script:stuck, $script:answer = $Last, $Stuck, $Answer
     $script:started.Clear()
     $script:thrown = ''
     try { $null = & $Name 3>&1 6>&1 } catch { $script:thrown = $_.Exception.Message }
@@ -158,20 +171,6 @@ try {
         Assert-Equal (Get-DynamicRange '172.31.251.0/24') '172.31.251.128/25'
     }
 
-    Test-Case 'the services that use the data start again after a restore wherever the allocator stands' {
-        Reset-Instance -Standby 'release-a'
-        $containers = Get-InstanceContainers
-        $failed = [Collections.Generic.List[string]]::new()
-        foreach ($last in 1..254) {
-            Reset-Engine 1
-            $null = Invoke-Start 6>&1
-            foreach ($service in @(Get-ApplicationServices)) { Invoke-Docker stop $containers[$service] }
-            $script:last = $last
-            try { foreach ($service in @(Get-ApplicationServices -Reverse)) { Invoke-Docker start $containers[$service] } } catch { $failed.Add("after .$last, $($_.Exception.Message)") }
-        }
-        Assert-Equal "$($failed.Count) $($failed | Select-Object -First 2)" '0 '
-    }
-
     Test-Case 'the fixed addresses the scripts compare with are the ones Terraform gives out' {
         Reset-Instance
         $script:settings.subnet = '172.31.251.0/24'
@@ -182,43 +181,58 @@ try {
         Assert-Equal "$($addresses.Count) $($addresses["172.31.251.$($declared.caddy)"]) $($addresses["172.31.251.$($declared.server)"])" "2 $prefix-caddy $prefix-app"
     }
 
-    # PostgreSQL is replaced while Caddy is at rest: the engine can give it Caddy's address (issue #153).
-    Test-Case 'the PostgreSQL upgrade and its rollback end with Caddy on its address wherever the allocator stands' {
-        foreach ($action in 'Invoke-PostgresUpgrade', 'Invoke-PostgresRollback') {
+    # An upgrade or rollback replaces PostgreSQL and a restore starts Garage again, while Caddy is at rest: the engine
+    # can give either Caddy's address (issue #153).
+    $changing = [ordered] @{ 'Invoke-PostgresUpgrade' = 'postgres'; 'Invoke-PostgresRollback' = 'postgres'; 'Invoke-Restore' = 'garage' }
+    Test-Case 'the PostgreSQL upgrade, its rollback and a restore end with Caddy on its address wherever the allocator stands' {
+        foreach ($action in $changing.Keys) {
             $failed, $moved = [Collections.Generic.List[string]]::new(), 0
             foreach ($last in 1..254) {
-                Invoke-PostgresAction $action $last
+                Invoke-DataAction $action $last
                 if ($script:thrown) { $failed.Add("after .$last, $($script:thrown)"); continue }
                 if ("$($script:held[10]) $($script:held[20])" -cne "$prefix-caddy $prefix-app") { $failed.Add("after .$last, .10 is $($script:held[10])") }
-                if ($script:restarted.Count) { $moved++; Assert-Equal "$($script:restarted)" "$prefix-postgres" }
+                if ($script:restarted.Count) { $moved++; Assert-Equal "$($script:restarted)" "$prefix-$($changing[$action])" }
             }
             Assert-Equal "$action $($failed.Count) $($failed | Select-Object -First 2)" "$action 0 "
-            if (-not $moved) { throw "$($action): no position gave PostgreSQL Caddy's address, so nothing was tested." }
+            if (-not $moved) { throw "$($action): no position gave $($changing[$action]) Caddy's address, so nothing was tested." }
         }
     }
 
-    Test-Case 'without a conflict the upgrade and the rollback stop and start what they did before, in the same order' {
+    Test-Case 'without a conflict the upgrade, the rollback and a restore start what they did before, in the same order' {
         $services = 'caddy', 'keycloak', 'server-blue', 'server-green', 'worker', 'web-blue', 'web-green' | ForEach-Object { "$prefix-$_" }
-        $expected = @("$prefix-postgres", 'operator-cli') + $services
-        foreach ($action in 'Invoke-PostgresUpgrade', 'Invoke-PostgresRollback') {
-            Invoke-PostgresAction $action 100
+        foreach ($action in $changing.Keys) {
+            $expected = @($(if ($action -eq 'Invoke-Restore') { 'operator-cli', "$prefix-garage" } else { "$prefix-postgres", 'operator-cli' })) + $services
+            Invoke-DataAction $action 100
             Assert-Equal "$($script:thrown)|$($script:started -join ' ')|$($script:restarted.Count)" "|$($expected -join ' ')|0"
         }
     }
 
-    Test-Case 'a conflict that a restart does not clear stops both before the application starts and names the container and the address' {
-        foreach ($action in 'Invoke-PostgresUpgrade', 'Invoke-PostgresRollback') {
-            Invoke-PostgresAction $action 100 -Stuck 10
-            Assert-Equal $script:thrown "$prefix-postgres holds 172.31.251.10, the fixed address of $prefix-caddy, also after a restart, so $prefix-caddy could not start. The application was not started."
-            Assert-Equal "$($script:started -join ' ')|$($script:restarted)" "$prefix-postgres $prefix-postgres|$prefix-postgres"
-            Assert-Equal ($script:calls -contains 'restored') $false
+    Test-Case 'a conflict that a restart does not clear stops each before the application starts and names the container, the address and the next step' {
+        $next = @{ 'Invoke-PostgresUpgrade' = 'return with task demo:postgres-rollback'; 'Invoke-PostgresRollback' = 'repeat task demo:postgres-rollback'; 'Invoke-Restore' = 'repeat the restore' }
+        foreach ($action in $changing.Keys) {
+            $container = "$prefix-$($changing[$action])"
+            Invoke-DataAction $action 100 -Stuck 10
+            Assert-Like $script:thrown "$container holds 172.31.251.10, the fixed address of $prefix-caddy, also after a restart, so $prefix-caddy could not start. The application was not started. Next: free the address (stop $container, start $prefix-caddy, start $container), then $($next[$action])*, which compares the addresses again."
+            Assert-Equal "$(@($script:started | Where-Object { $_ -ne 'operator-cli' }) -join ' ')|$($script:restarted)" "$container $container|$container"
+            if ($action -ne 'Invoke-Restore') { Assert-Equal ($script:calls -contains 'restored') $false }
         }
     }
 
-    Test-Case 'with a dynamic range the PostgreSQL address is never a fixed one' {
-        foreach ($action in 'Invoke-PostgresUpgrade', 'Invoke-PostgresRollback') {
+    Test-Case 'an address on any network of the container is compared, and no address is not taken for a free one' {
+        foreach ($action in $changing.Keys) {
+            $container = "$prefix-$($changing[$action])"
+            foreach ($case in @(' ', "The engine names no address of $container*"), @('10.0.0.7 172.31.251.10 ', "$container holds 172.31.251.10,*")) {
+                Invoke-DataAction $action 100 -Answer $case[0]
+                Assert-Like $script:thrown $case[1]
+                Assert-Equal ($script:started -contains "$prefix-caddy") $false
+            }
+        }
+    }
+
+    Test-Case 'with a dynamic range neither PostgreSQL nor Garage gets a fixed address' {
+        foreach ($action in $changing.Keys) {
             foreach ($last in 1..254) {
-                Invoke-PostgresAction $action $last $reservedRange
+                Invoke-DataAction $action $last $reservedRange
                 Assert-Equal "after .$($last): $($script:thrown)|$($script:restarted.Count)|$($script:held[10])" "after .$($last): |0|$prefix-caddy"
             }
         }
