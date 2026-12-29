@@ -56,8 +56,14 @@ function Format-Operation($Operation) {
     "$what $($Operation.release) in slot $($Operation.slot) $how"
 }
 
+# A task as the operator types it for this instance.
+function Get-TaskCommand([string] $Task, [string] $Options) {
+    $all = @(if ($Instance -cne 'default') { "-Instance $Instance" }; if ($Options) { $Options }) -join ' '
+    "task demo:$Task$(if ($all) { " -- $all" })"
+}
+
 # What completes an up that did not finish: the deploy, until the release was recorded in the settings.
-function Get-UpCommand([string] $Release) { if ((Get-Settings)['images']) { 'task demo:up' } else { "task demo:deploy -- -Image $Release" } }
+function Get-UpCommand([string] $Release) { if ((Get-Settings)['images']) { Get-TaskCommand up } else { Get-TaskCommand deploy "-Image $Release" } }
 
 # --- What the other actions do behind an up that did not finish --------------------------
 
@@ -69,8 +75,8 @@ function Assert-SlotsApplied($State) {
     $what = Format-Operation $up
     $live = $State.slots[$State.active].release
     if ($up['partial']) {
-        $back = if ($live -cne $up.release) { " task demo:up -- -Image $live -Force goes back to $live instead (owner decision on the real DEMO)." }
-        throw "$what, and a full apply that was started has not been carried out: which release each container runs is not known from the record, and an action on the slots would rest on a guess. Nothing was changed. task demo:status shows the containers; $(Get-UpCommand $up.release) completes it.$back"
+        $back = if ($live -cne $up.release) { " $(Get-TaskCommand up "-Image $live -Force") goes back to $live instead (owner decision on the real DEMO)." }
+        throw "$what, and a full apply that was started has not been carried out: which release each container runs is not known from the record, and an action on the slots would rest on a guess. Nothing was changed. $(Get-TaskCommand status) shows the containers; $(Get-UpCommand $up.release) completes it.$back"
     }
     if ($up.step -cin $stepsBeforeSlots) { Write-Warning "$what, before it changed a slot: going on with the slots as they are recorded. $(Get-UpCommand $up.release) would complete it." }
 }
@@ -81,7 +87,7 @@ function Assert-LiveVerified($State) {
     $entry = $State.slots[$State.active]
     if ((Get-SlotStanding $entry $State.active) -cne 'unverified' -or (Test-HistoryKept)) { return }
     $what = "Live slot $($State.active) ($($entry.release)) is a first deployment that never passed its validation and smoke test"
-    if (-not $Force) { throw "$what. Nothing was changed. task demo:up repeats them and completes it; task demo:deploy -- -Image $Image -Force deploys regardless and keeps slot $($State.active) for diagnostics, not as a rollback target." }
+    if (-not $Force) { throw "$what. Nothing was changed. $(Get-TaskCommand up) repeats them and completes it; $(Get-TaskCommand deploy "-Image $Image -Force") deploys regardless and keeps slot $($State.active) for diagnostics, not as a rollback target." }
     Write-Warning "$what. Deploying regardless, because -Force was given: it is kept for diagnostics, not as a rollback target."
 }
 

@@ -122,7 +122,7 @@ try {
                 Assert-Done $run "start $turn after $after changes"
                 Assert-Equal ($fx.effects -join ',') (@($created[$after][0] -split ' ' | ForEach-Object { "start $prefix-$_" }) -join ',')
                 Assert-Equal "$(Get-Objects) $(Get-FileSnapshot) $(Get-RoutingFiles)" "$objects $files $routing"
-                if (-not $run.Said.Contains("Without a container: $prefix-$($created[$after][1] -f $prefix). ") -or -not $run.Said.EndsWith("task demo:deploy -- -Image $releaseA") -or $run.Said -match 'is running') { throw "The start does not say what is missing and what to run next: $($run.Said)" }
+                if (-not $run.Said.Contains("Without a container: $prefix-$($created[$after][1] -f $prefix). ") -or -not $run.Said.EndsWith("task demo:deploy -- -Instance $Instance -Image $releaseA") -or $run.Said -match 'is running') { throw "The start does not say what is missing and what to run next: $($run.Said)" }
             }
             $fx.effects.Clear()
             Assert-Done (Invoke-DemoAction 'deploy' $releaseA) "the deploy after the start, $after"
@@ -184,15 +184,17 @@ try {
     }
 
     Test-Case 'B2 a history that holds only a line that was cut stops the deploy too: nothing is migrated without a backup' {
-        # Caddy at rest, running, created and never started, and no pod at all.
-        foreach ($edge in 'exited', 'running', 'created', 'gone') {
+        # Caddy at rest, running, created and never started, and no pod at all. up is the explicit full apply where
+        # Caddy runs or does not exist; at rest or never started it stops as the deploy does.
+        foreach ($case in 'deploy exited', 'deploy running', 'deploy created', 'deploy gone', 'up exited', 'up created') {
+            $task, $edge = -split $case
             New-RestingFirstDeployment 3
             [IO.File]::WriteAllText($historyFile, '{"at":"2026-12-20T00:00:00Z","action":"deploy","release":"release-b","sta')
             if ($edge -eq 'gone') { foreach ($name in 'app', 'caddy') { $fx.containers.Remove("$prefix-$name") } } else { $fx.containers["$prefix-caddy"].Status = $edge }
             $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
             $fx.log.Clear(); $fx.effects.Clear()
-            $problems = @(Get-ChangeProblems (Invoke-DemoAction 'deploy' $releaseA) $files $engine)
-            if ($problems.Count) { throw "$($edge): $($problems -join ' | ')" }
+            $problems = @(Get-ChangeProblems (Invoke-DemoAction $task $releaseA) $files $engine)
+            if ($problems.Count) { throw "$($case): $($problems -join ' | ')" }
         }
     }
 

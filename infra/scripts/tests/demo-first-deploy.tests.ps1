@@ -242,7 +242,7 @@ try {
             Assert-Fails { Invoke-QuietDeploy } "interrupted at $step"
             Assert-Equal "$step -> $((Get-Settings).release)" "$step -> $release"
             # It never passed its checks, so another deploy would keep it as the standby: only with -Force.
-            Assert-Fails { Invoke-QuietDeploy } '*first deployment that never passed its validation and smoke test. Nothing was changed. task demo:up repeats them*-Force*'
+            Assert-Fails { Invoke-QuietDeploy } '*first deployment that never passed its validation and smoke test. Nothing was changed. task demo:up*repeats them*-Force*'
             $Force = $true
             Assert-Fails { Invoke-QuietDeploy } 'the blue-green path was taken'
             $Force = $false

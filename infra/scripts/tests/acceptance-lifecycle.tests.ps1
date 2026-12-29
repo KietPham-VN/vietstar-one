@@ -71,7 +71,7 @@ try {
                     Assert-Done $status "$($what): status"
                     Assert-Equal "$what -> $(Get-RecordBytes) $(Get-EngineSnapshot)" "$what -> $bytes $engine"
                     $stepName = ($recordedStep[$step] -split ' ')[0]
-                    $next = if ((Get-Settings)['images']) { 'task demo:up' } else { "task demo:deploy -- -Image $($start.Release)" }
+                    $next = if ((Get-Settings)['images']) { "task demo:up -- -Instance $Instance completes" } else { "task demo:deploy -- -Instance $Instance -Image $($start.Release) completes" }
                     foreach ($part in "$($start.Release) in slot blue $(if ($killed) { 'was interrupted' } else { 'failed' }) at step $stepName", $next) { if (-not $status.Said.Contains($part)) { throw "$($what): the status does not say '$part': $($status.Said)" } }
                     if ($status.Said -match 'a switch was interrupted') { throw "$($what): the status blames a switch: $($status.Said)" }
                     # Every container of the instance stops and starts, the standby's too, and up completes.
@@ -118,7 +118,7 @@ try {
                     if ($after[$state][$action] -eq 'refuses') {
                         $problems = @(Get-ChangeProblems $run $files $engine)
                         if ($problems.Count) { throw "$($what): $($problems -join ' | ')" }
-                        foreach ($part in 'full-apply', 'task demo:status', 'task demo:up completes it', "-Image $releaseA -Force") { if (-not $run.Thrown.Contains($part)) { throw "$($what): the refusal does not say '$part': $($run.Thrown)" } }
+                        foreach ($part in 'full-apply', "task demo:status -- -Instance $Instance shows", "task demo:up -- -Instance $Instance completes it", "task demo:up -- -Instance $Instance -Image $releaseA -Force") { if (-not $run.Thrown.Contains($part)) { throw "$($what): the refusal does not say '$part': $($run.Thrown)" } }
                         continue
                     }
                     Assert-Done $run $what
@@ -175,7 +175,7 @@ try {
         foreach ($part in "server-blue holds $releaseC (exited)", 'web-blue does not exist', "server-green holds $releaseB (exited)", "web-green holds $releaseB (exited)") { if (-not $said.Contains($part)) { throw "The status does not say '$part': $said" } }
         $run = Invoke-DemoAction 'start'
         Assert-Done $run 'start'
-        if (-not $run.Said.Contains("Without a container: $prefix-web-blue. ") -or -not $run.Said.EndsWith('task demo:up') -or $run.Said -match 'is running') { throw "The start said: $($run.Said)" }
+        if (-not $run.Said.Contains("Without a container: $prefix-web-blue. ") -or -not $run.Said.EndsWith("task demo:up -- -Instance $Instance") -or $run.Said -match 'is running') { throw "The start said: $($run.Said)" }
         Assert-Done (Invoke-DemoAction 'up') 'up'
         Assert-Equal "$(Get-SlotSummary) $(Get-SlotIds 'green')" "blue: blue $releaseC live verified gone gone"
     }
@@ -187,7 +187,7 @@ try {
         $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
         $run = Invoke-DemoAction 'deploy' $releaseB
         $problems = @(Get-ChangeProblems $run $files $engine)
-        if ($problems.Count -or $run.Thrown -notmatch 'task demo:up repeats them' -or $run.Thrown -notmatch '-Force') { throw "$($problems -join ' | ') $($run.Thrown)" }
+        if ($problems.Count -or $run.Thrown -notmatch "task demo:up -- -Instance $Instance repeats them" -or $run.Thrown -notmatch '-Force') { throw "$($problems -join ' | ') $($run.Thrown)" }
         # A forced deploy that fails before its switch does not make the next one go on unasked.
         Set-FakeFault 'smoke candidate*'
         if (-not (Invoke-DemoAction 'deploy' $releaseB -Forced).Thrown) { throw 'The fixture did not fail the deploy.' }

@@ -254,7 +254,7 @@ function Get-UpRelease([string] $Asked, [string] $Recorded) {
     if ($Asked -or -not $state) { return $(if ($Asked) { $Asked } else { $Recorded }) }
     $live = $state.slots[$state.active].release
     $up = Get-UnfinishedUp $state
-    if ($up -and $up.release -cne $live) { Write-Warning "$(Format-Operation $up): task demo:up completes it."; return $up.release }
+    if ($up -and $up.release -cne $live) { Write-Warning "$(Format-Operation $up): $(Get-TaskCommand up) completes it."; return $up.release }
     if (-not $up -and $Recorded -and $Recorded -cne $live) { Write-Warning "The settings name $Recorded as deployed, but live slot $($state.active) runs $($live): task demo:up applies $live, the release of the live slot, and records it in the settings." }
     $live
 }

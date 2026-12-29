@@ -58,7 +58,7 @@ function Show-Operation($State) {
         return
     }
     $next = "$(Get-UpCommand $up.release) completes it"
-    if ($up['partial']) { Write-Warning "Its full apply was started and has not been carried out, so the slots above are not known to be what runs. By the engine: $(@(Get-ContainerReleases $State $up) -join '; '). Look at the containers that do not run (task demo:logs), then $next; a deploy, a rollback and a cleanup stop until then." }
+    if ($up['partial']) { Write-Warning "Its full apply was started and has not been carried out, so the slots above are not known to be what runs. By the engine: $(@(Get-ContainerReleases $State $up) -join '; '). Look at the containers that do not run ($(Get-TaskCommand logs)), then $next; a deploy, a rollback and a cleanup stop until then." }
     elseif ($up.step -cin $stepsBeforeSlots) { Write-Warning "$(if ($up.action -ceq 'first-deployment') { 'Nothing runs in a slot yet: the slot above is the one that was asked for' } else { 'Nothing of a slot was changed: the slots are as shown above' }). Correct what stopped it, then $next." }
     else { Write-Warning "$($up.release) is applied and has not passed its health checks and smoke test: $next by repeating them." }
 }
