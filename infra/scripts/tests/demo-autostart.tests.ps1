@@ -287,7 +287,7 @@ Set-Content -LiteralPath "$env:VIETSTAR_TEST_CALLS/went-on" -Value x
     Test-Case 'a failed start or smoke test ends the run with its step and the next command, and nothing is repeated' {
         Reset-Autostart
         $env:VIETSTAR_TEST_FAIL = 'start'
-        Assert-Fails { $null = Get-Said { Invoke-Autostart } } '*the ordered start failed (exit 1*task demo:status -- -Instance verify*'
+        Assert-Fails { $null = Get-Said { Invoke-Autostart } } '*the ordered start failed (exit 1*task demo:status -- -Instance verify*a container already exists, task demo:restart -- -Instance verify*'
         Assert-Equal (Get-Calls) 'start verify'
         Reset-Autostart
         $env:VIETSTAR_TEST_FAIL = 'smoke'

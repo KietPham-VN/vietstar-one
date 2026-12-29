@@ -211,7 +211,7 @@ function Invoke-Autostart {
     Write-Host "Engine: $((Wait-Engine).Detail)"
     $exit = Invoke-DemoAction start
     if ($exit -ne 0) {
-        throw "the ordered start failed (exit $exit; the reason is above). Next: task demo:status -- -Instance $Instance, then task demo:logs -- -Instance $Instance -Service <name>; when an address is already allocated, task demo:restart -- -Instance $Instance"
+        throw "the ordered start failed (exit $exit; the reason is above). Next: task demo:status -- -Instance $Instance, then task demo:logs -- -Instance $Instance -Service <name>; when an address is already allocated or a container already exists, task demo:restart -- -Instance $Instance"
     }
     $exit = Invoke-DemoAction smoke
     if ($exit -ne 0) { throw "the containers were started, but the smoke test failed (exit $exit; the failed checks are above). Next: task demo:status -- -Instance $Instance" }
