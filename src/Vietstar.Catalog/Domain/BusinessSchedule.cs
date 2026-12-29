@@ -11,8 +11,12 @@ public sealed record OpeningInterval(TimeOnly OpensAt, TimeOnly ClosesAt)
 
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{OpensAt:HH:mm}–{ClosesAt:HH:mm}");
 
+    // .NET reads 24:00 as midnight, the start of the day: only a time that is written back the same way is taken.
     private static TimeOnly Time(string value) =>
-        TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : throw CatalogText.Invalid();
+        TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            && time.ToString("HH:mm", CultureInfo.InvariantCulture) == value
+            ? time
+            : throw CatalogText.Invalid();
 }
 
 /// <summary>One weekday: open with at least one interval, or closed with none.</summary>
