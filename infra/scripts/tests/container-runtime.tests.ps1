@@ -187,6 +187,8 @@ case "$VIETSTAR_TEST_SOCKET_UNIT" in
   inactive) echo inactive; exit 3 ;;
   failed) echo failed; exit 3 ;;
   activating) echo activating; exit 3 ;;
+  deactivating) echo deactivating; exit 3 ;;
+  unknown) echo unknown; exit 4 ;;
   no-session) echo 'Failed to connect to user scope bus via local transport: No medium found' >&2; exit 1 ;;
   silent) exit 0 ;;
 esac
@@ -194,13 +196,15 @@ esac
         $file = Join-Path $unitTools 'systemctl'
         Set-Content -LiteralPath $file -Value ($systemctl -replace "\r\n", "`n")
         [IO.File]::SetUnixFileMode($file, [IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
-        $withoutSystemctl = $env:PATH
         $env:PATH = "$unitTools$([IO.Path]::PathSeparator)$env:PATH"
-        $activation = '*The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.'
-        foreach ($state in 'inactive', 'failed', 'activating', 'no-session', 'silent') {
+        # No wildcard: the message is the one from before the unit was read, unchanged.
+        $activation = 'The rootless Podman socket is missing. Run systemctl --user enable --now podman.socket.'
+        foreach ($state in 'inactive', 'failed', 'activating', 'deactivating', 'unknown', 'no-session', 'silent') {
             Test-Case "Missing socket reports activation command without writing files when the socket unit is $state" {
                 $env:VIETSTAR_TEST_SOCKET_UNIT = $state
+                Remove-Item -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG -ErrorAction SilentlyContinue
                 Assert-Fails { Get-PodmanRuntime } $activation
+                Assert-Equal ((Get-Content -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG) -join ',') '--user is-active podman.socket'
                 if (Test-Path -LiteralPath (Join-Path $scratch 'podman/podman.sock')) { throw 'Probe created a socket.' }
             }
         }
@@ -209,8 +213,8 @@ esac
             Remove-Item -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG -ErrorAction SilentlyContinue
             $want = "*$scratch/podman/podman.sock is missing*podman.socket is active*another program*same path*removed it*systemctl --user restart podman.socket*never change*"
             Assert-Fails { Get-PodmanRuntime } $want
+            Assert-Equal ((Get-Content -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG) -join ',') '--user is-active podman.socket'
             try { $null = Get-PodmanRuntime } catch { if ($_.Exception.Message -like '*enable --now*') { throw "A no-op was advised: $($_.Exception.Message)" } }
-            Assert-Equal ((Get-Content -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG) -join ',') '--user is-active podman.socket,--user is-active podman.socket'
             if (Test-Path -LiteralPath (Join-Path $scratch 'podman/podman.sock')) { throw 'Probe created a socket.' }
         }
         Test-Case 'A missing socket file behind a listening unit fails an explicit Podman selection with the restart' {
@@ -228,7 +232,9 @@ esac
                 Assert-Fails { Get-PodmanRuntime } $activation
             } finally { $env:PATH = $path }
         }
-        $env:VIETSTAR_TEST_SOCKET_UNIT = 'inactive'
+        # From here on the path exists. An active unit must not matter: its state is read only for an absent file.
+        $env:VIETSTAR_TEST_SOCKET_UNIT = 'active'
+        Remove-Item -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG -ErrorAction SilentlyContinue
         # Simulate a separate runtime directory because the mock CLI is a file.
         $env:XDG_RUNTIME_DIR = Join-Path $scratch 'runtime dir'
         $null = New-Item -ItemType Directory -Path (Join-Path $env:XDG_RUNTIME_DIR 'podman')
@@ -263,6 +269,13 @@ esac
             $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
             try { Assert-Fails { Resolve-ContainerRuntime } 'podman: *access was denied*AppArmor*' }
             finally { $env:VIETSTAR_CONTAINER_RUNTIME = 'auto' }
+        }
+        Test-Case 'A socket path that exists never leads to a question about the unit' {
+            foreach ($case in 'denied', 'inaccessible', 'ok') {
+                $env:VIETSTAR_TEST_SOCKET_CASE = $case
+                try { $null = Get-PodmanRuntime } catch { if ($_.Exception.Message -like '*is missing*') { throw } }
+            }
+            if (Test-Path -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG) { throw "systemctl ran: $(Get-Content -LiteralPath $env:VIETSTAR_TEST_SYSTEMCTL_LOG)" }
         }
         # Issue #134: an AppArmor profile for /usr/bin/curl denies it the user socket. Discovery uses the Podman CLI only.
         Test-Case 'Podman discovery succeeds when curl is confined and never runs it' {
