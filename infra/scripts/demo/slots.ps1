@@ -27,10 +27,16 @@ function Get-OtherSlot([string] $Slot) { if ($Slot -eq 'blue') { 'green' } else 
 function Get-SlotState {
     if (-not (Test-Path -LiteralPath $slotStateFile)) { return }
     $state = try { Read-Json $slotStateFile } catch { $null }
-    if ($state -is [Collections.IDictionary] -and $state['active'] -and $state['slots'] -and ($null -eq $state['operation'] -or (Test-OperationRecord $state['operation']))) { return $state }
+    if ($state -is [Collections.IDictionary] -and $state['active'] -and $state['slots'] -and ($null -eq $state['operation'] -or (Test-OperationRecord $state['operation']))) {
+        if ($state['operation'] -and (Test-OperationOvertaken $state)) { $state.Remove('operation') }
+        return $state
+    }
     throw "The slot state file $slotStateFile holds no slot state (it is empty or damaged), so which slot is live and what the slots run is not known. Nothing was changed. Restore the file from a copy of the state directory (owner decision); task demo:logs -- -Service caddy and the engine show what runs."
 }
-function Save-SlotState($State) { Write-PrivateJson $slotStateFile $State }
+function Save-SlotState($State) {
+    if ($State['operation'] -is [Collections.IDictionary]) { $State.operation['live'] = Get-LiveStamp $State }
+    Write-PrivateJson $slotStateFile $State
+}
 
 # When the standby's retention ends, in UTC. Read back from the file it is a date already: as text it would lose its zone.
 function Get-RetentionEnd($Entry) { if ($Entry.retainUntil) { ([DateTime] $Entry.retainUntil).ToUniversalTime() } }
@@ -450,6 +456,7 @@ function Watch-LiveSlot([string] $Slot, [int] $Seconds) {
 
 function Invoke-Rollback {
     $state = Assert-SlotsReady
+    if ($Image) { Assert-LiveVerified $state 'rollback' }
     $current = $state.slots[$state.active].release
     $standby = Get-OtherSlot $state.active
     $instant = -not $Image -and $state.slots.Contains($standby) -and $state.slots[$standby].role -eq 'standby'

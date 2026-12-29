@@ -2,7 +2,8 @@
 # an action). Dot-sourced by demo/slots.ps1, whose slot state it extends.
 #
 # active and slots say what was applied. The optional operation object says which action is in progress or ended last:
-# action (first-deployment, up, deploy, rollback, reconcile), slot, release, images, state, step, partial, startedAt, updatedAt.
+# action (first-deployment, conversion, up, deploy, rollback, reconcile), slot, release, images, state, step, partial, startedAt, updatedAt,
+# live (the live slot and its release in the record it was last written with).
 #
 #   pending      the intent is recorded, nothing was applied
 #   applying     an apply or a migration runs, or was started
@@ -15,7 +16,8 @@
 # partial: a full apply of task demo:up was started and none has been carried out since, so which release a container runs
 # is not known from the record. It outlives a repeated up that fails before its own full apply.
 # A record without operation is from before it, or of an instance on which nothing ran since: it means what it meant, and
-# reading it writes nothing. The scripts from before it read active and slots and ignore the rest.
+# reading it writes nothing. The scripts from before it read active and slots, ignore the rest and write it back as it was:
+# an operation whose live is not the record's was overtaken by them and does not count (Get-SlotState drops it).
 
 # --- Reading -----------------------------------------------------------------------------
 
@@ -38,11 +40,20 @@ function Test-OperationRecord($Operation) {
     $Operation -is [Collections.IDictionary] -and -not @('action', 'slot', 'release', 'state', 'step' | Where-Object { $Operation[$_] -isnot [string] -or -not $Operation[$_] }).Count
 }
 
-# The up (a first deployment is one) that did not end verified; nothing where the last action was another one.
+# The live slot and its release, as an operation is stamped with them.
+function Get-LiveStamp($State) { [ordered] @{ slot = $State.active; release = $State.slots[$State.active].release } }
+
+# Whether scripts that do not write the operation have changed what is live since it was written.
+function Test-OperationOvertaken($State) {
+    $stamp = $State.operation['live']
+    $stamp -isnot [Collections.IDictionary] -or $stamp['slot'] -cne $State.active -or $stamp['release'] -cne $State.slots[$State.active].release
+}
+
+# The up (a first deployment and the conversion of an instance from before blue-green are one) that did not end verified; nothing where the last action was another one.
 function Get-UnfinishedUp($State) {
     if (-not $State -or -not $State['operation']) { return }
     $operation = $State['operation']
-    if ($operation.action -cin 'up', 'first-deployment' -and (Get-OperationState $operation) -cne 'verified') { $operation }
+    if ($operation.action -cin 'up', 'conversion', 'first-deployment' -and (Get-OperationState $operation) -cne 'verified') { $operation }
 }
 
 # Up to and including the full plan nothing of a slot changed; from the full apply on, partial says so until it ended.
@@ -50,7 +61,7 @@ $stepsBeforeSlots = 'storage-plan', 'storage-apply', 'storage-health', 'migratio
 
 # What an operation is and where it stopped, for messages.
 function Format-Operation($Operation) {
-    $what = switch ($Operation.action) { 'first-deployment' { 'The first deployment of' } 'up' { 'The task demo:up to' } default { "The $($Operation.action) to" } }
+    $what = switch ($Operation.action) { 'first-deployment' { 'The first deployment of' } 'up' { 'The task demo:up to' } 'conversion' { 'The conversion to blue-green slots with' } default { "The $($Operation.action) to" } }
     $state = Get-OperationState $Operation
     $how = switch ($state) { 'verified' { 'passed its checks' } 'failed' { "failed at step $($Operation.step)" } 'interrupted' { "was interrupted at step $($Operation.step)" } default { "is running ($state, step $($Operation.step))" } }
     "$what $($Operation.release) in slot $($Operation.slot) $how"
@@ -62,8 +73,19 @@ function Get-TaskCommand([string] $Task, [string] $Options) {
     "task demo:$Task$(if ($all) { " -- $all" })"
 }
 
-# What completes an up that did not finish: the deploy, until the release was recorded in the settings.
-function Get-UpCommand([string] $Release) { if ((Get-Settings)['images']) { Get-TaskCommand up } else { Get-TaskCommand deploy "-Image $Release" } }
+# What completes an up that did not finish: for a first deployment the deploy, until the release was recorded in the
+# settings. Without an up in the record it is a first deployment from before the lifecycle.
+function Get-UpCommand([string] $Release, $Up) {
+    if ((Get-Settings)['images'] -or ($Up -and $Up.action -cne 'first-deployment')) { Get-TaskCommand up } else { Get-TaskCommand deploy "-Image $Release" }
+}
+
+# What that command does. Where the live slot is another one by now (Sync-SlotState behind a full apply that did not end),
+# up does not put the release of that up into it: it applies the release that is live.
+function Get-UpAdvice($State, $Up) {
+    $command = Get-UpCommand $Up.release $Up
+    if ($Up.slot -ceq $State.active) { return "$command completes it" }
+    "$command applies $($State.slots[$State.active].release), the release of live slot $($State.active), in full instead"
+}
 
 # --- What the other actions do behind an up that did not finish --------------------------
 
@@ -75,20 +97,27 @@ function Assert-SlotsApplied($State) {
     $what = Format-Operation $up
     $live = $State.slots[$State.active].release
     if ($up['partial']) {
-        $back = if ($live -cne $up.release) { " $(Get-TaskCommand up "-Image $live -Force") goes back to $live instead (owner decision on the real DEMO)." }
-        throw "$what, and a full apply that was started has not been carried out: which release each container runs is not known from the record, and an action on the slots would rest on a guess. Nothing was changed. $(Get-TaskCommand status) shows the containers; $(Get-UpCommand $up.release) completes it.$back"
+        $back = if ($live -cne $up.release -and $up.slot -ceq $State.active) { " $(Get-TaskCommand up "-Image $live -Force") goes back to $live instead (owner decision on the real DEMO)." }
+        throw "$what, and a full apply that was started has not been carried out: which release each container runs is not known from the record, and an action on the slots would rest on a guess. Nothing was changed. $(Get-TaskCommand status) shows the containers; $(Get-UpAdvice $State $up).$back"
     }
-    if ($up.step -cin $stepsBeforeSlots) { Write-Warning "$what, before it changed a slot: going on with the slots as they are recorded. $(Get-UpCommand $up.release) would complete it." }
+    if ($up.step -cin $stepsBeforeSlots) { Write-Warning "$what, before it changed a slot: going on with the slots as they are recorded. $(Get-UpCommand $up.release $up) would complete it." }
 }
 
-# A first deployment that never passed its smoke test is not made the standby of another release unasked: it would
-# be the slot a rollback returns to. Its slot is unverified and nothing was recorded in the history.
-function Assert-LiveVerified($State) {
+# A live slot that never passed its smoke test is not made the standby of another release unasked: it would be the slot a
+# rollback returns to. That is a first deployment or an up that stopped; with a second slot it is a deploy that was
+# interrupted behind its switch, and the verified slot it left is the way back. An instance on which a deploy or a
+# rollback stood goes on; an entry of one that failed, or of what followed it, proves no such thing.
+function Assert-LiveVerified($State, [string] $Task = 'deploy') {
     $entry = $State.slots[$State.active]
-    if ((Get-SlotStanding $entry $State.active) -cne 'unverified' -or (Test-HistoryKept)) { return }
-    $what = "Live slot $($State.active) ($($entry.release)) is a first deployment that never passed its validation and smoke test"
-    if (-not $Force) { throw "$what. Nothing was changed. $(Get-TaskCommand up) repeats them and completes it; $(Get-TaskCommand deploy "-Image $Image -Force") deploys regardless and keeps slot $($State.active) for diagnostics, not as a rollback target." }
-    Write-Warning "$what. Deploying regardless, because -Force was given: it is kept for diagnostics, not as a rollback target."
+    if ((Get-SlotStanding $entry $State.active) -cne 'unverified' -or @(Get-DemoHistory | Where-Object { $_['action'] -cin 'deploy', 'rollback' -and $_['status'] -cnotin 'failed', 'interrupted' }).Count) { return }
+    $operation = $State['operation']
+    $its = $operation -and $operation.slot -ceq $State.active
+    $what = "Live slot $($State.active) ($($entry.release)) $(if ($its -and $operation.action -ceq 'first-deployment') { 'is a first deployment that ' })never passed its validation and smoke test"
+    if ($its -and $operation.action -ceq 'deploy') { $what = "$(Format-Operation $operation). $what" }
+    $back = @($State.slots.Keys | Where-Object { $_ -cne $State.active -and (Get-SlotStanding $State.slots[$_] $_) -cin 'verified', 'degraded' }) | Select-Object -First 1
+    $next = if ($back) { "$(Get-TaskCommand rollback) returns to slot $back ($($State.slots[$back].release)), which a $Task with -Force replaces" } else { "$(Get-TaskCommand up) repeats them and completes it" }
+    if (-not $Force) { throw "$what. Nothing was changed. $next; $(Get-TaskCommand $Task "-Image $Image -Force") puts it live regardless and keeps slot $($State.active) for diagnostics, not as a rollback target." }
+    Write-Warning "$what. Going on regardless, because -Force was given: it is kept for diagnostics, not as a rollback target."
 }
 
 # --- Writing -----------------------------------------------------------------------------
@@ -137,7 +166,8 @@ function Invoke-UpOperation([string] $Slot, [string] $Release, $Images, [scriptb
     $script:upRecord = $kept ?? $script:upApplied
     $partial = [bool] ($earlier -and $earlier['partial'])
     $standing = $script:upApplied.slots[$Slot].standing
-    $operation = New-Operation $(if ($first) { 'first-deployment' } else { 'up' }) $Slot $Release $Images $(if ($partial) { 'reconciling' } else { 'pending' }) 'storage-plan'
+    $converts = if ($kept) { $earlier -and $earlier.action -ceq 'conversion' } else { Test-Provisioned }
+    $operation = New-Operation $(if ($first) { 'first-deployment' } elseif ($converts) { 'conversion' } else { 'up' }) $Slot $Release $Images $(if ($partial) { 'reconciling' } else { 'pending' }) 'storage-plan'
     $operation.partial = $partial
     $script:upRecord['operation'] = $operation
     try {

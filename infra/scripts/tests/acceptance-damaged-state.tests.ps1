@@ -77,8 +77,8 @@ try {
         }
     }
 
-    Test-Case 'R2i an instance from before blue-green slots is still converted by up' {
-        # One server and one renderer without a slot in their names, no slot state and no routing files.
+    # One server and one renderer without a slot in their names, no slot state and no routing files.
+    function New-InstanceBeforeSlots {
         New-DeployedInstance
         Remove-Item -LiteralPath $slotStateFile
         Remove-Item -LiteralPath (Get-EdgeDirectory) -Recurse
@@ -88,10 +88,28 @@ try {
         }
         foreach ($address in @($fx.tfState.Keys | Where-Object { $_ -match '\["blue"\]$' })) { $fx.tfState.Remove($address) }
         $fx.tfState['module.backend.docker_container.server'] = "$prefix-server"; $fx.tfState['module.web.docker_container.web'] = "$prefix-web"
+    }
+    Test-Case 'R2i an instance from before blue-green slots is still converted by up' {
+        New-InstanceBeforeSlots
         $volumes = @($fx.volumes) -join ','
         Assert-Done (Invoke-DemoAction 'up') 'the conversion'
         Assert-Equal "$(Get-SlotSummary) | $(Get-CaddyView) | $(@((Get-SlotIds 'blue') -split ' ' | Where-Object { $_ }).Count) slot containers | $(@($fx.volumes) -join ',')" "blue: blue $releaseA live verified | blue/blue | 2 slot containers | $volumes"
         if ($fx.containers.Contains("$prefix-server") -or $fx.effects -match '-data$|-network$') { throw "The conversion left the old server or touched storage: $($fx.effects -join '; ')" }
+    }
+
+    Test-Case 'R2i a conversion that stopped names the up that completes it, also where the settings hold only the old image' {
+        New-InstanceBeforeSlots
+        $settings = Get-Settings; $settings['image'] = $settings.release; $settings.Remove('release'); $settings.Remove('images'); Write-PrivateJson $settingsFile $settings
+        foreach ($step in 'the migrations', 'the full apply, before its first change', 'the smoke test') {
+            & $upSteps[$step]
+            if ($step -like 'the full apply*') { $fx.interrupt.Apply = $fx.applies + 1 }
+            if (-not (Invoke-DemoAction 'up' $releaseA).Thrown) { throw "The fixture did not stop the conversion at $step." }
+            Clear-UpFault
+            $said = (Invoke-DemoAction 'status').Said
+            if (-not $said.Contains("The conversion to blue-green slots with $releaseA in slot blue failed") -or -not $said.Contains("task demo:up -- -Instance $Instance completes it") -or $said -match 'demo:deploy') { throw "$($step): the status said: $said" }
+        }
+        Assert-Done (Invoke-DemoAction 'up') 'up'
+        Assert-Equal "$(Get-SlotSummary) $(Get-CaddyView)" "blue: blue $releaseA live verified blue/blue"
     }
 
     # --- (ii) Caddy does not run, and the routing file it will read ---------------------------------

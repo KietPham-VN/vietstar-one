@@ -487,7 +487,7 @@ function Invoke-Up([string] $Release) {
     # Before anything else asks the engine or writes: an engine that does not answer is said as that.
     Assert-UpRouting $asked
     $images = Get-Image $Release
-    $converting = (Test-Provisioned) -and -not (Get-SlotState)
+    $converting = (Test-Provisioned) -and (-not (Get-SlotState) -or (Get-UnfinishedUp (Get-SlotState) | Where-Object { $_.action -ceq 'conversion' }))
     $slot = (Get-SlotState)?.active ?? 'blue'
     $slots = [ordered] @{ $slot = [ordered] @{ release = $Release; images = $images } }
     # Each step is recorded before it begins, and what the steps applied once it was (demo/lifecycle.ps1).

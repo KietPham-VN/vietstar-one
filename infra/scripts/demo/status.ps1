@@ -22,24 +22,23 @@ function Show-SlotState {
     if ($seen.live -cne $state.active) { Write-Warning "Caddy serves the live origin from slot $($seen.live), but the saved slot state names slot $($state.active): the next deploy, rollback or cleanup makes the saved state follow the routing and stops (vietstar-docs:blue-green, After an interrupted switch)." }
 }
 
-# Which of the releases it may run a container does run, by the engine's image IDs.
+# Which of the recorded releases a container runs, by the engine's image IDs: releases can share an image, and then all
+# of them are named.
 function Get-ContainerRelease([string] $Name, [string] $Kind, $Releases) {
     $running = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('container', 'inspect', '--format', '{{.Image}}', $Name))
     if ($running.ExitCode -ne 0) { return 'unknown' }
-    foreach ($release in $Releases.Keys) {
+    $holds = foreach ($release in $Releases.Keys) {
         $image = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('image', 'inspect', '--format', '{{.Id}}', $Releases[$release][$Kind]))
-        if ($image.ExitCode -eq 0 -and "$($image.Output)".Trim() -ceq "$($running.Output)".Trim()) { return $release }
+        if ($image.ExitCode -eq 0 -and "$($image.Output)".Trim() -ceq "$($running.Output)".Trim()) { $release }
     }
-    'another image'
+    if ($holds) { @($holds) -join ' or ' } else { 'another image' }
 }
 
 function Get-ContainerReleases($State, $Up) {
     $releases = [ordered] @{}
     $releases[$Up.release] = $Up.images
-    $releases[$State.slots[$State.active].release] = $State.slots[$State.active].images
+    foreach ($entry in $State.slots.Values) { $releases[$entry.release] = $entry.images }
     foreach ($service in @(@($State.slots.Keys | ForEach-Object { "server-$_"; "web-$_" }) + 'worker')) {
-        $null, $slot = $service -split '-'
-        if ($slot -and $slot -cne $State.active) { $releases[$State.slots[$slot].release] = $State.slots[$slot].images }
         $kind = if ($service -like 'web-*') { 'web' } else { 'backend' }
         $exists = try { Get-ContainerState "$prefix-$service" } catch { '' }
         "$service $(if ($exists -ceq 'absent') { 'does not exist' } else { "holds $(Get-ContainerRelease "$prefix-$service" $kind $releases) ($exists)" })"
@@ -49,16 +48,24 @@ function Get-ContainerReleases($State, $Up) {
 # The action in progress or the last one, and for one that did not finish what is known and what to run next.
 function Show-Operation($State) {
     $operation = $State['operation']
-    if (-not $operation) { return }
+    if (-not $operation) {
+        # Get-SlotState dropped it: said, so that nobody goes by it, and left in the file.
+        if ($operation = (Read-Json $slotStateFile)['operation']) { Write-Host "  Operation  : none that counts. $(Format-Operation $operation), but scripts that do not record actions have changed the live slot since." }
+        return
+    }
     Write-Host "  Operation  : $(Format-Operation $operation) ($(([DateTime] $operation.updatedAt).ToUniversalTime().ToString('s'))Z)"
-    if ((Get-OperationState $operation) -cnotin 'failed', 'interrupted') { return }
     $up = Get-UnfinishedUp $State
+    $holds = if ($up -and $up['partial']) { "By the engine: $(@(Get-ContainerReleases $State $up) -join '; ')." }
+    if ((Get-OperationState $operation) -cnotin 'failed', 'interrupted') {
+        if ($holds) { Write-Host "               Its full apply was started, so the slots above are not known to be what runs. $holds" }
+        return
+    }
     if (-not $up) {
         if ($operation.state -cne 'failed') { Write-Warning 'The next deploy, rollback or cleanup reads the routing from Caddy first and makes the record follow it (vietstar-docs:blue-green, After an interrupted switch).' }
         return
     }
-    $next = "$(Get-UpCommand $up.release) completes it"
-    if ($up['partial']) { Write-Warning "Its full apply was started and has not been carried out, so the slots above are not known to be what runs. By the engine: $(@(Get-ContainerReleases $State $up) -join '; '). Look at the containers that do not run ($(Get-TaskCommand logs)), then $next; a deploy, a rollback and a cleanup stop until then." }
+    $next = Get-UpAdvice $State $up
+    if ($up['partial']) { Write-Warning "Its full apply was started and has not been carried out, so the slots above are not known to be what runs. $holds Look at the containers that do not run ($(Get-TaskCommand logs)), then $next; a deploy, a rollback and a cleanup stop until then." }
     elseif ($up.step -cin $stepsBeforeSlots) { Write-Warning "$(if ($up.action -ceq 'first-deployment') { 'Nothing runs in a slot yet: the slot above is the one that was asked for' } else { 'Nothing of a slot was changed: the slots are as shown above' }). Correct what stopped it, then $next." }
     else { Write-Warning "$($up.release) is applied and has not passed its health checks and smoke test: $next by repeating them." }
 }

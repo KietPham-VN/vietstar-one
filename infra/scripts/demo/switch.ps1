@@ -247,14 +247,14 @@ function Get-HostLiveSlot {
 
 # The release task demo:up applies. With a slot state it is the live slot's, whatever the settings say: they name
 # the release before it after a switch that was interrupted, or a reconcile whose worker did not follow, and up
-# would then put that other release into the live slot. Behind an up that did not finish it is the release that one was
-# to apply. Without a state, the one asked for or the settings'.
+# would then put that other release into the live slot. Behind an up of the live slot that did not finish it is the release
+# that one was to apply. Without a state, the one asked for or the settings'.
 function Get-UpRelease([string] $Asked, [string] $Recorded) {
     $state = Get-SlotState
     if ($Asked -or -not $state) { return $(if ($Asked) { $Asked } else { $Recorded }) }
     $live = $state.slots[$state.active].release
     $up = Get-UnfinishedUp $state
-    if ($up -and $up.release -cne $live) { Write-Warning "$(Format-Operation $up): $(Get-TaskCommand up) completes it."; return $up.release }
+    if ($up -and $up.slot -ceq $state.active -and $up.release -cne $live) { Write-Warning "$(Format-Operation $up): $(Get-TaskCommand up) completes it."; return $up.release }
     if (-not $up -and $Recorded -and $Recorded -cne $live) { Write-Warning "The settings name $Recorded as deployed, but live slot $($state.active) runs $($live): task demo:up applies $live, the release of the live slot, and records it in the settings." }
     $live
 }
@@ -263,6 +263,7 @@ function Get-UpRelease([string] $Asked, [string] $Recorded) {
 # that slot. So it runs only where no slot can be serving that the state does not name, by the engine's own answer:
 #   no saved state                       a first deployment or an instance from before blue-green: up continues,
 #                                        unless slot containers exist (Assert-SlotStateKept)
+#   a conversion that did not finish     as without a saved state: up continues
 #   a deploy that found no pod           (Invoke-Deploy calls up then) continues only as a first deployment: one
 #                                        slot and no history. An instance that has deployed before is not created
 #                                        again by a deploy, which would take no backup and check no migration
@@ -294,14 +295,25 @@ function Assert-UpRouting([string] $Release) {
         }
         return
     }
+    # The Caddy of an instance from before blue-green has no routing files to read, and nothing but this slot was recorded.
+    if ((Get-UnfinishedUp $state | Where-Object { $_.action -ceq 'conversion' }) -and $Action -ceq 'up') { return }
     if ($Action -ceq 'deploy' -and (Test-DeployedBefore $state)) {
         throw "Instance '$Instance' has deployed before (a second slot or a deployment history), but its pod $prefix-app does not exist. A deploy does not create the stack again: that takes no backup, checks no migration and removes the standby. Nothing was changed. task demo:status shows the instance; task demo:up applies the recorded release in full (owner decision on the real DEMO)."
     }
     $recorded = $state.active
     $live = $state.slots[$recorded].release
-    $up = Get-UnfinishedUp $state
+    # An up of another slot says nothing about what the live one runs.
+    $up = Get-UnfinishedUp $state | Where-Object { $_.slot -ceq $recorded }
     $partial = $up -and $up['partial']
-    $replacing = $Release -and ($Release -cne $live -or $partial) -and (-not $up -or $Release -cne $up.release) -and (Get-Settings)['release']
+    # A first deployment serves nothing yet, but another release would go over parts of this one and its migrations.
+    $building = $partial -and $up.action -ceq 'first-deployment' -and -not (Get-Settings)['release']
+    $over = $building -and $Release -and $Release -cne $up.release
+    if ($over) {
+        $what = "$(Format-Operation $up), so parts of $($up.release) may run and its migrations did."
+        if (-not $Force) { throw "$what Nothing was changed. $(Get-UpAdvice $state $up); $(Get-TaskCommand deploy "-Image $Release -Force") puts $Release in its place." }
+        Write-Warning "$what Putting $Release in its place, because -Force was given."
+    }
+    $replacing = -not $building -and $Release -and ($Release -cne $live -or $partial) -and (-not $up -or $Release -cne $up.release) -and ($partial -or (Get-Settings)['release'])
     if ($replacing) {
         $runs = if ($partial) { "$(Format-Operation $up), so live slot $recorded runs $live, $($up.release) or a part of each" } else { "Live slot $recorded runs $live" }
         $what = "$runs, and task demo:up -- -Image $Release would replace it in place with another release: without a backup, without validating it before it takes traffic, and removing the standby."
@@ -310,8 +322,8 @@ function Assert-UpRouting([string] $Release) {
     }
     # A -Force given for another release decides that and nothing else: where the routing disagrees with the state,
     # up stops as it does without it, and that is settled first, without -Image.
-    $override = $Force -and -not $replacing
-    $first = if ($replacing) { ' The -Force given with -Image is for the other release only: settle this first, without -Image.' }
+    $override = $Force -and -not $replacing -and -not $over
+    $first = if ($replacing -or $over) { ' The -Force given with -Image is for the other release only: settle this first, without -Image.' }
     $caddy = "$prefix-caddy"
     $unknown = 'Which slot serves the live origin is unknown:'
     $rest = "The saved slot state names slot $recorded ($live), which proves nothing about traffic, and task demo:up would apply it in full and remove any other slot. Nothing was changed. task demo:status and task demo:logs -- -Service caddy show the instance."
@@ -377,7 +389,7 @@ function Test-FirstDeploymentUnfinished {
 
 # Whether an up of an instance that has deployed stopped in its full apply, which can leave a container removed and not
 # created again. That is not damage either: the record says so.
-function Test-FullApplyUnfinished { $up = Get-UnfinishedUp (Get-SlotState); [bool] ($up -and $up.action -ceq 'up' -and $up['partial']) }
+function Test-FullApplyUnfinished { $up = Get-UnfinishedUp (Get-SlotState); [bool] ($up -and $up.action -cne 'first-deployment' -and $up['partial']) }
 
 # The services of an unfinished first deployment or full apply that have no container, by the engine's own answer.
 function Get-UnbuiltServices {
@@ -418,8 +430,8 @@ function Complete-Start($State, $Containers) {
         $release = ${up}?.release ?? $slots.slots[$slots.active].release
         $what = if ($up) { "$(Format-Operation $up), and instance '$Instance' is not ready." } else { "Instance '$Instance' has one slot, no deployment history and no release in its settings, as a first deployment that did not finish leaves it. It is not ready." }
         # Only a record from before the lifecycle leaves open whether this instance ever finished one.
-        $next = if ($up) { "Next: repeat it, which finishes it on what is there:" } else { "If this instance ever held data, its settings were lost: do not deploy, which migrates without a backup, but restore $settingsFile from a copy of the state directory and start again. Otherwise repeat the first deployment, which finishes it on what is there:" }
-        Write-Warning "$what $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Without a container: $($missing -join ', '). " })$next $(Get-UpCommand $release)"
+        $next = if ($up -and $up.slot -cne $slots.active) { "Next: $(Get-UpAdvice $slots $up)" } elseif ($up) { "Next: repeat it, which finishes it on what is there: $(Get-UpCommand $release $up)" } else { "If this instance ever held data, its settings were lost: do not deploy, which migrates without a backup, but restore $settingsFile from a copy of the state directory and start again. Otherwise repeat the first deployment, which finishes it on what is there: $(Get-UpCommand $release)" }
+        Write-Warning "$what $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Without a container: $($missing -join ', '). " })$next"
         return
     }
     Wait-Healthy (@($Containers.Values) + $extra) 300

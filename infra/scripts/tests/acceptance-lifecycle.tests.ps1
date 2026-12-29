@@ -12,45 +12,7 @@
 [CmdletBinding()]
 param()
 
-. (Join-Path $PSScriptRoot 'acceptance-fixture.ps1')
-
-# While $script:killed, the process does not live to record its own failure.
-$script:killed = $false
-$writeRecord = ${function:Write-PrivateJson}
-function Write-PrivateJson([string] $File, $Value) {
-    if ($script:killed -and $File -ceq $slotStateFile -and $Value['operation'] -and $Value['operation'].state -ceq 'failed') { throw 'the process had ended' }
-    & $writeRecord $File $Value
-}
-function Get-Applied { $state = Get-SlotState; $state.Remove('operation'); $state | ConvertTo-Json -Depth 10 }
-function Get-OperationSummary {
-    $operation = (Get-SlotState)['operation']
-    if ($operation) { "$($operation.action) $($operation.slot) $($operation.release) $(Get-OperationState $operation) $($operation.step)$(if ($operation.partial) { ' partial' })" } else { 'none' }
-}
-function Get-RecordBytes { "$([Convert]::ToHexString([IO.File]::ReadAllBytes($slotStateFile))) $((Get-Item -LiteralPath $slotStateFile).LastWriteTimeUtc.Ticks)" }
-
-# What a stop at each step of $upSteps (acceptance-fixture.ps1) is recorded as.
-$recordedStep = @{
-    'the storage plan' = 'storage-plan'; 'the storage apply' = 'storage-apply'; 'the wait for PostgreSQL' = 'storage-health'; 'the Garage layout' = 'storage-health'
-    'the migrations' = 'migrations'; 'the full plan' = 'full-plan'; 'the full apply, before its first change' = 'full-apply partial'
-    'the full apply, between two changes' = 'full-apply partial'; 'the routing after the apply' = 'routing'; 'the wait for the instance' = 'health'; 'the smoke test' = 'smoke-test'
-}
-$starts = [ordered] @{
-    'a first deployment' = @{ Reads = 0; Asked = $releaseA; Action = 'deploy'; Kind = 'first-deployment'; Release = $releaseA; New = { Reset-Acceptance } }
-    'the same release, with a standby' = @{ Reads = 2; Asked = ''; Action = 'up'; Kind = 'up'; Release = $releaseA; New = { New-RunningInstance } }
-    'another release, with a standby' = @{ Reads = 2; Asked = $releaseC; Action = 'up'; Kind = 'up'; Release = $releaseC; New = { New-RunningInstance } }
-    'another release, without a standby' = @{ Reads = 2; Asked = $releaseC; Action = 'up'; Kind = 'up'; Release = $releaseC; New = { New-RunningInstance -WithoutStandby } }
-}
-# The start, and the action stopped at one step: it failed, or its process was killed there.
-function Stop-At($Start, [string] $Step, [bool] $Killed) {
-    $script:killed = $false
-    & $Start.New
-    $script:before = if (Test-Path -LiteralPath $slotStateFile) { Get-Applied }
-    & $upSteps[$Step] $Start.Reads
-    $script:killed = $Killed
-    try { $run = Invoke-DemoAction $Start.Action $Start.Asked -Forced:($Start.Action -eq 'up' -and [bool] $Start.Asked) } finally { $script:killed = $false }
-    if (-not $run.Thrown) { throw "$($Step): the step did not stop the action." }
-    Clear-UpFault
-}
+. (Join-Path $PSScriptRoot 'acceptance-lifecycle-fixture.ps1')
 
 try {
     Test-Case 'an up that stops at any step leaves the applied slots as they are until its full apply was carried out, and records what was asked for and the step' {
@@ -274,6 +236,19 @@ try {
         Write-EdgeRouting 'green' 'blue'
         if (-not (Invoke-DemoAction 'up').Thrown) { throw 'up went on.' }
         Assert-Equal "$((Get-SlotState).active) $(Get-OperationSummary)" "green up blue $releaseC interrupted full-apply partial"
+        # That up was of slot blue: nothing puts its release into the slot that serves now, unless it is asked for with -Force.
+        $clears = "task demo:up -- -Instance $Instance applies $releaseB, the release of live slot green"
+        if (-not (Invoke-DemoAction 'status').Said.Contains($clears)) { throw 'The status does not say what up applies.' }
+        foreach ($case in @('deploy', $releaseA), @('rollback', ''), @('up', $releaseC)) {
+            $files, $engine = (Get-FileSnapshot), (Get-EngineSnapshot)
+            $fx.log.Clear(); $fx.effects.Clear()
+            $run = Invoke-DemoAction $case[0] $case[1]
+            $problems = @(Get-ChangeProblems $run $files $engine)
+            if ($problems.Count -or ($case[0] -ne 'up' -and -not $run.Thrown.Contains($clears))) { throw "$($case[0]): $($problems -join ' | ') $($run.Thrown)" }
+        }
+        $green = Get-SlotIds 'green'
+        Assert-Done (Invoke-DemoAction 'up') 'up behind the reconcile'
+        Assert-Equal "$(Get-SlotSummary) $(Get-SlotIds 'green')" "green: green $releaseB live verified $green"
     }
 
     Test-Case 'an unfinished state is a running action while another process holds the operation lock' {
@@ -283,6 +258,14 @@ try {
             $said = (Invoke-DemoAction 'status').Said
             if (-not $said.Contains("The task demo:up to $releaseC in slot blue is running (applying, step migrations)") -or $said -match 'completes it') { throw "The status said: $said" }
         } finally { $lock.Dispose() }
+        # A full apply that runs: the containers, and nothing to run next.
+        Stop-At $starts['another release, with a standby'] 'the full apply, between two changes' $true
+        $lock = [IO.File]::Open((Join-Path $stateBase "$Instance.lock"), 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            $said = (Invoke-DemoAction 'status').Said
+            if ($said -notmatch 'By the engine: server-blue holds' -or $said -match 'completes it') { throw "The status said: $said" }
+        } finally { $lock.Dispose() }
+        Stop-At $starts['another release, with a standby'] 'the migrations' $true
         $said = (Invoke-DemoAction 'status').Said
         if ($said -notmatch 'was interrupted at step migrations') { throw "The status said: $said" }
     }
