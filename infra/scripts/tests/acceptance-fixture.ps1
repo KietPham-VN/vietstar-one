@@ -83,7 +83,12 @@ function Invoke-Backup([string] $Label = 'manual') { Invoke-Boundary "backup $La
 function Invoke-Http { throw "acceptance tests: an HTTP request was attempted ($args)." }
 function Assert-FreePort([int] $Number) { $fx.log.Add("port $Number") }
 # The actions' waits are counted, not slept: an alias, which PowerShell resolves before the cmdlet of that name.
-function Skip-Wait { $fx.log.Add('sleep'); if (@($fx.log | Where-Object { $_ -eq 'sleep' }).Count -gt 200) { throw 'acceptance tests: the action keeps waiting.' } }
+# A wait that lasts ends, for a container in $fx.sick with the message Wait-Healthy has at its deadline.
+function Skip-Wait {
+    $fx.log.Add('sleep')
+    if (@($fx.log | Where-Object { $_ -eq 'sleep' }).Count -le 200) { return }
+    throw "$(if ($fx['sick']) { "$(@($fx.sick)[0]) did not become ready (unhealthy). " })acceptance tests: the action keeps waiting."
+}
 Set-Alias -Name Start-Sleep -Value Skip-Wait
 function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault, [string] $Scope = 'full') {
     $script:smokeUnsafe = @(); $script:smokeDegraded = @()

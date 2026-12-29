@@ -204,6 +204,14 @@ try {
         }
     }
 
+    Test-Case 'B2 an engine that does not answer while the health is read stops the start of an unfinished first deployment' {
+        New-RestingFirstDeployment 3
+        Set-FakeFault "engine container inspect *Health*$prefix-postgres" 'cannot connect to the engine'
+        $run = Invoke-DemoAction 'start'
+        if ($run.Thrown -notmatch 'cannot connect to the engine|container failed') { throw "The start went on: $($run.Thrown) $($run.Said)" }
+        Assert-Equal ($fx.effects -join ',') (@('app', 'caddy', 'postgres', 'garage' | ForEach-Object { "start $prefix-$_" }) -join ',')
+    }
+
     Test-Case 'B2 a history that holds only a line that was cut stops the deploy too: nothing is migrated without a backup' {
         # Caddy at rest, running, created and never started, and no pod at all. up is the explicit full apply where
         # Caddy runs or does not exist; at rest or never started it stops as the deploy does.
