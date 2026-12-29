@@ -148,12 +148,14 @@ Test-Case 'A probe that passes between two failures starts the count again' {
 $harness = [ordered] @{
     'The harness probe reads both containers, then sends its requests'           = 'running', 'running', 'inspect server-green, inspect web-green, requests', 'slot answer'
     'The harness probe sends no request once a container does not run'           = 'running', 'exited', 'inspect server-green, inspect web-green', "$prefix-web-green is exited"
+    'The harness probe that stops also names the container the engine is silent on' = 'exited', $null, 'inspect server-green, inspect web-green', "$prefix-server-green is exited; the engine did not say whether $prefix-web-green runs"
     'The harness probe still sends its requests when the engine says nothing'    = $null, 'running', 'inspect server-green, inspect web-green, requests', "slot answer; the engine did not say whether $prefix-server-green runs"
 }
 foreach ($case in $harness.GetEnumerator()) {
     $server, $web, $order, $expected = $case.Value
     Test-Case $case.Key {
         Reset-Watch @{ 'server-green' = $server; 'web-green' = $web }
+        $work = $privateDir # the fixture builds its trace path from it when VIETSTAR_TRAFFIC_TRACE=1
         . (Join-Path $PSScriptRoot 'traffic-fixture.ps1')
         function Get-SlotState { @{ slots = @{ green = @{ release = 'r2' } } } }
         function Get-SlotProblems { $script:calls.Add('requests'); 'slot answer' }

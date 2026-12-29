@@ -206,9 +206,10 @@ function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [
     # In the product's order: a container that the engine says does not run fails the probe without a request.
     $states = @(foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") { @{ Name = $name; Status = Get-ContainerStatus $name } })
     $down = @($states | Where-Object { $_.Status -and $_.Status -ne 'running' } | ForEach-Object { "$($_.Name) is $($_.Status)" })
-    if ($down.Count) { return $down }
+    $silent = @($states | Where-Object { -not $_.Status } | ForEach-Object { "the engine did not say whether $($_.Name) runs" })
+    if ($down.Count) { return $down + $silent }
     Get-SlotProblems 8080 (Get-SlotState).slots[$Slot].release
-    $states | Where-Object { -not $_.Status } | ForEach-Object { "the engine did not say whether $($_.Name) runs" }
+    $silent
 }
 
 # --- The fixture -------------------------------------------------------------------------
