@@ -412,7 +412,7 @@ test('staff set up the opening hours of a week and visitors read them', async ({
     await friday.expectHours(...SPLIT)
     await saturday.expectHours(...SPLIT)
     await sunday.expectHours()
-    for (const width of [1440, 1280, 1279, 768, 480, 414, 390, 360]) {
+    for (const width of [1440, 1280, 1279, 768, 640, 480, 414, 390, 360]) {
       await page.setViewportSize({ width, height: 900 })
       await check(page, `light-site-hours-${String(width)}`)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

@@ -19,7 +19,7 @@ import { TimePicker } from '../../../shared/ui/time-picker'
   },
   template: `
     <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
-      <div class="w-full sm:w-40">
+      <div class="w-full md:w-40">
         <p class="text-label-lg text-foreground" [id]="fieldId() + '-name'">{{ label() }}</p>
         <div
           class="flex h-9 items-center gap-4"
@@ -42,7 +42,7 @@ import { TimePicker } from '../../../shared/ui/time-picker'
           }
         </div>
       </div>
-      <div class="min-w-0 flex-1 basis-full space-y-2 sm:basis-0">
+      <div class="min-w-0 flex-1 basis-full space-y-2 md:basis-0">
         @if (day().open) {
           @for (interval of day().intervals; track $index; let i = $index) {
             <div class="flex items-end gap-2" role="group" [attr.aria-label]="place(i)">
@@ -79,7 +79,7 @@ import { TimePicker } from '../../../shared/ui/time-picker'
         }
       </div>
       @if (day().open !== null) {
-        <div class="flex flex-wrap gap-actions sm:w-40 sm:flex-col sm:items-stretch">
+        <div class="flex flex-wrap gap-actions md:w-40 md:flex-col md:items-stretch">
           <button nz-button nzSize="small" type="button" (click)="copyToWeek.emit()">
             Áp dụng cho cả tuần<span class="sr-only">, từ {{ label() }}</span>
           </button>
