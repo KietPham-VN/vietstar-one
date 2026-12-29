@@ -435,29 +435,6 @@ function Watch-LiveSlot([string] $Slot, [int] $Seconds) {
     }
 }
 
-# One probe of the watch; what it returns are its problems. The containers first: one that the engine says does
-# not run (stopped, restarting, paused, not healthy) has failed the probe, and the requests could only wait until
-# the edge gives up on it (lb_try_duration, 5 s each) to say the same. Only on that answer: an engine that says
-# nothing of a container (no status, or an inspect that failed) fails the probe too, as it always did, but nothing
-# is concluded from silence, so the requests still go out and the report shows whether the slot served.
-function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [string] $PublicUrl) {
-    $down = @(); $silent = @()
-    foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") {
-        $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('container', 'inspect', '--format', '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}', $name))
-        $status = ($read.Output -join ' ').Trim()
-        if ($read.ExitCode -ne 0 -or -not $status) { $silent += "the engine did not say whether $name runs (exit $($read.ExitCode))" }
-        elseif ($status -notmatch '^running( healthy)?$') { $down += "$name is $status" }
-    }
-    if ($down.Count) { return $down + $silent }
-    try {
-        if ((Invoke-Http GET "$Origin/api/readyz" $PublicHost).Status -ne 200) { 'server not ready' }
-        if ((Invoke-Http GET "$Origin/" $PublicHost).Status -ne 200) { 'storefront not rendered' }
-        $rpc = Invoke-Http POST "$Origin/vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts" $PublicHost 'application/grpc-web+proto' ([byte[]] @(0, 0, 0, 0, 0)) $PublicUrl
-        if ($rpc.Status -ne 200 -or ($rpc.Headers['grpc-status'] ?? [regex]::Match($rpc.Body, 'grpc-status:\s*(\d+)').Groups[1].Value) -ne '0') { 'catalog call failed' }
-    } catch { "request failed: $($_.Exception.Message)" }
-    $silent
-}
-
 function Invoke-Rollback {
     $state = Assert-SlotsReady
     $current = $state.slots[$state.active].release

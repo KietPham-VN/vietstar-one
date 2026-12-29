@@ -1,5 +1,5 @@
-# The DEMO smoke test through a loopback origin of the edge. Dot-sourced by
-# demo.ps1; uses its instance state and helpers.
+# The DEMO smoke test through a loopback origin of the edge, and the probe of
+# the watch after a switch. Dot-sourced by demo.ps1; uses its instance state and helpers.
 
 function Invoke-Http([string] $Method, [string] $Url, [string] $HostHeader, [string] $ContentType, [byte[]] $Body, [string] $Origin) {
     $handler = [Net.Http.SocketsHttpHandler]::new()
@@ -199,4 +199,27 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault,
     if ($check['degraded'].Count) { Write-Warning "Not required by the $Scope check, and not running: $($check['degraded'] -join '; ')" }
     if ($failures.Count) { throw "Smoke test failed: $($failures -join ', ')." }
     Write-Host "Smoke test passed (slot $Slot, from this machine through $origin)."
+}
+
+# One probe of the watch; what it returns are its problems. The containers first: one that the engine says does
+# not run (stopped, restarting, paused, not healthy) has failed the probe, and the requests could only wait until
+# the edge gives up on it (lb_try_duration, 5 s each) to say the same. Only on that answer: an engine that says
+# nothing of a container (no status, or an inspect that failed) fails the probe too, as it always did, but nothing
+# is concluded from silence, so the requests still go out and the report shows whether the slot served.
+function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [string] $PublicUrl) {
+    $down = @(); $silent = @()
+    foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") {
+        $read = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('container', 'inspect', '--format', '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}', $name))
+        $status = ($read.Output -join ' ').Trim()
+        if ($read.ExitCode -ne 0 -or -not $status) { $silent += "the engine did not say whether $name runs (exit $($read.ExitCode))" }
+        elseif ($status -notmatch '^running( healthy)?$') { $down += "$name is $status" }
+    }
+    if ($down.Count) { return $down + $silent }
+    try {
+        if ((Invoke-Http GET "$Origin/api/readyz" $PublicHost).Status -ne 200) { 'server not ready' }
+        if ((Invoke-Http GET "$Origin/" $PublicHost).Status -ne 200) { 'storefront not rendered' }
+        $rpc = Invoke-Http POST "$Origin/vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts" $PublicHost 'application/grpc-web+proto' ([byte[]] @(0, 0, 0, 0, 0)) $PublicUrl
+        if ($rpc.Status -ne 200 -or ($rpc.Headers['grpc-status'] ?? [regex]::Match($rpc.Body, 'grpc-status:\s*(\d+)').Groups[1].Value) -ne '0') { 'catalog call failed' }
+    } catch { "request failed: $($_.Exception.Message)" }
+    $silent
 }

@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Tests the watch of a slot that just went live (infra/scripts/demo/slots.ps1, Watch-LiveSlot and Test-LiveSlot):
+# Tests the watch of a slot that just went live (Watch-LiveSlot, infra/scripts/demo/slots.ps1; Test-LiveSlot, demo/smoke.ps1):
 # what a probe asks and in which order, and that three failed probes in a row end the watch. A slot container
 # that the engine says does not run fails the probe by itself; the requests through the edge are then not sent,
 # because each would only wait for the edge to give up on the slot. Only on that answer: an engine that says
@@ -19,6 +19,7 @@ $dockerArgs = @()
 # A function of this name stands in for the engine: it prints a container's status and sets the exit code.
 $containerExecutable = 'Invoke-FakeEngine'
 . (Join-Path $PSScriptRoot '../demo/slots.ps1')
+. (Join-Path $PSScriptRoot '../demo/smoke.ps1')
 
 $script:status = @{}
 $script:exit = @{}
