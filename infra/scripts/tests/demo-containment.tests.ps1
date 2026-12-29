@@ -234,6 +234,17 @@ try {
         }
     }
 
+    Test-Case 'a history with a line that was cut chooses no release unasked, since the line may be a failure' {
+        $history = @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok))
+        $script:historyWarned = $true
+        try {
+            Assert-Fails { Get-RollbackChoice $history } 'A line of the history is not an entry*Nothing was changed.*-Image*-Force*'
+            Assert-Equal $script:chosen.Count 0
+            Assert-Equal (Get-RollbackChoice $history -Forced) 'rollback release-a release-a-backend'
+        } finally { Remove-Variable -Name historyWarned -Scope Script }
+        Assert-Equal (Get-RollbackChoice $history) 'rollback release-a release-a-backend'
+    }
+
     Test-Case 'an entry from before deploys recorded a status, and the release an automatic rollback returned to, can be chosen' {
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-b'), (New-Entry 'release-c' $stayed), (New-Entry 'release-d' $ok))) 'rollback release-b release-b-backend'
         Assert-Equal (Get-RollbackChoice @((New-Entry 'release-a' $ok), (New-Entry 'release-d' $ok), (New-Entry 'release-d' @{ failed = 'release-c' }))) 'rollback release-a release-a-backend'

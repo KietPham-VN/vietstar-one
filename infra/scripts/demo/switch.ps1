@@ -78,6 +78,10 @@ function Assert-StandbyEligible($State, [string] $Slot) {
 # -Image names a release and does not come here.
 function Get-RollbackEntry([string] $Current) {
     $history = @(Get-DemoHistory)
+    # A line that was cut may be the failure of a release whose earlier entry stood: nothing is chosen over it unasked.
+    if (-not $Force -and (Get-Variable -Name historyWarned -Scope Script -ErrorAction Ignore)) {
+        throw 'A line of the history is not an entry (a write that was cut), so what it recorded, possibly a failure, is not known and no release is chosen from the history. Nothing was changed. task demo:rollback -- -Image <release> redeploys the release it names; task demo:rollback -- -Force chooses from the entries that can be read.'
+    }
     $ruled = [ordered] @{}
     foreach ($entry in $history) {
         $report = if ($entry['report']) { " (report $($entry['report']))" }
