@@ -56,7 +56,7 @@ and open `http://localhost:4200`. The local stack runs no Keycloak, so nobody ca
 
 ## Documentation
 
-Architecture decisions, the design contract, runbooks, plans, audits and product documents are kept in the private repository `vietstar-docs`; access is restricted to team members. A path beginning with `docs/`, and `DESIGN.md`, in this repository's code, comments and messages names a file at that path in `vietstar-docs`. The code builds, tests and runs without it.
+Architecture decisions, the design contract, runbooks, plans, audits and product documents are kept in the private repository `vietstar-docs`; access is restricted to team members. In this repository's code, comments and messages, `vietstar-docs:<name>` names a document there by its role, and `DESIGN.md` is the design contract (`AGENTS.md`, Private documentation). The code builds, tests and runs without it.
 
 ## License
 
