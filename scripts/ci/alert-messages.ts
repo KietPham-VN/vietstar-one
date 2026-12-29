@@ -5,7 +5,8 @@ import images from '../../infra/config/images.json'
 
 const START = '2026-12-24T11:30:00Z' // 18:30 in Vietnam
 const END = '2026-12-24T11:45:00Z'
-const RUNBOOK = 'Runbook: https://github.com/KietPham-VN/vietstar-one/blob/main/docs/infrastructure/monitoring.md#'
+// The runbook is in the private documentation repository: the link opens for signed-in team members only.
+const RUNBOOK = 'Runbook: https://github.com/VietstarCoffee/vietstar-docs/blob/main/docs/infrastructure/monitoring.md#'
 
 const alert = (status: 'firing' | 'resolved', labels: Record<string, string>, summary?: string) => ({
   status,

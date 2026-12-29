@@ -92,7 +92,7 @@ export function announce(results: Result[], before: string[], run: string): stri
     ...results.map((r) => `- ${r.ok ? 'ok' : '**failed**'}: ${r.name}, ${r.detail}`),
     '',
     `Run: ${run}`,
-    'What to do: docs/infrastructure/monitoring.md#uptime-from-outside. This issue closes itself when every check passes.',
+    'What to do: docs/infrastructure/monitoring.md#uptime-from-outside in the private documentation (vietstar-docs, team members). This issue closes itself when every check passes.',
     stateLine(failing),
   ].join('\n')
 }

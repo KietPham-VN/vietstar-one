@@ -25,4 +25,4 @@ RECOVERED
   at {{ template "vietstar.time" .EndsAt }}
 {{ else if eq $i 10 }}- and more: see Grafana
 {{ end }}{{ end }}{{ end }}
-Runbook: https://github.com/KietPham-VN/vietstar-one/blob/main/docs/infrastructure/monitoring.md#{{ .GroupLabels.alertname | toLower }}{{ end }}
+Runbook: https://github.com/VietstarCoffee/vietstar-docs/blob/main/docs/infrastructure/monitoring.md#{{ .GroupLabels.alertname | toLower }}{{ end }}
