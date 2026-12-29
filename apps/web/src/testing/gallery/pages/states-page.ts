@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { ErrorAlert } from '../../../app/shared/ui/alerts'
+import { ChangedElsewhereAlert, ErrorAlert } from '../../../app/shared/ui/alerts'
 import { FormFieldFrame } from '../../../app/shared/ui/form-field'
 import { PageHeader, Panel } from '../../../app/shared/ui/page-header'
 import { type QueryLike, QueryState } from '../../../app/shared/ui/query-state'
@@ -30,6 +30,7 @@ function held(error?: ConnectError, data = false): QueryLike {
   selector: 'vs-gallery-states',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ChangedElsewhereAlert,
     NgTemplateOutlet,
     RouterLink,
     NzButtonModule,
@@ -96,6 +97,20 @@ function held(error?: ConnectError, data = false): QueryLike {
         </div>
       </vs-panel>
 
+      <vs-panel
+        id="changed-elsewhere"
+        data-testid="state-changed-elsewhere"
+        title="Người khác vừa sửa"
+        description="Báo ngay khi đang nhập, trước khi lưu hỏng."
+      >
+        <div class="space-y-section p-panel">
+          <vs-changed-elsewhere-alert [baseline]="edited" />
+          <vs-form-field label="Số điện thoại" for="state-phone">
+            <input nz-input id="state-phone" value="028 0000 0000" />
+          </vs-form-field>
+        </div>
+      </vs-panel>
+
       <vs-panel id="denied" data-testid="state-denied" title="Bị từ chối" description="Người dùng không có quyền xem.">
         <vs-permission-denied-state [compact]="true" needed="Xem sản phẩm" />
       </vs-panel>
@@ -121,6 +136,7 @@ export class StatesPage {
   protected readonly outdated = held(new ConnectError('unavailable', Code.Unavailable), true)
   protected readonly unavailable = held(new ConnectError('unavailable', Code.Unavailable))
   protected readonly conflict = new ConnectError('changed elsewhere', Code.Aborted)
+  protected readonly edited = { changedElsewhere: signal(true), discard: () => undefined }
   protected readonly stock = [
     { name: 'Cà phê hạt', quantity: '12.840 g' },
     { name: 'Sữa tươi', quantity: '8.500,5 ml' },
