@@ -3,7 +3,7 @@
 # /run/secrets mount, read through the NAME_FILE form of its setting; nothing
 # secret is in the environment, the command line or Terraform state.
 #
-# Blue-green (docs/deployment/blue-green.md): one server per deployment slot,
+# Blue-green (vietstar-docs:blue-green): one server per deployment slot,
 # each from its own release, all in the pod's network namespace on the slot's
 # own ports; one worker, from the active release (never two: the outbox and the
 # media sweep run once).
@@ -48,7 +48,7 @@ locals {
   ])
 
   # Metrics and traces go to the monitoring stack's collector when there is one
-  # (docs/infrastructure/monitoring.md). Without it the applications export nothing.
+  # (vietstar-docs:monitoring). Without it the applications export nothing.
   telemetry_env = var.otlp_endpoint == null ? [] : ["OTEL_EXPORTER_OTLP_ENDPOINT=${var.otlp_endpoint}"]
 
   hardening = {

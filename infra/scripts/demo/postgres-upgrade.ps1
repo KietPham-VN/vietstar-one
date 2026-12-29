@@ -1,5 +1,5 @@
 # PostgreSQL major-version upgrade of a DEMO instance, and the way back
-# (docs/deployment/postgres-upgrade.md). Dot-sourced by demo.ps1; uses its
+# (vietstar-docs:postgres-upgrade). Dot-sourced by demo.ps1; uses its
 # instance state and helpers.
 #
 # Each major version keeps its cluster on its own volume (modules/postgres):
@@ -18,7 +18,7 @@ function Set-PostgresImageSetting([string] $Reference) {
 
 # The upgrade copies the application database only. It refuses a cluster
 # with any other database (Keycloak's, after the cutover): moving both is a
-# change of its own (docs/deployment/postgres-upgrade.md).
+# change of its own (vietstar-docs:postgres-upgrade).
 function Assert-OnlyApplicationDatabase($State, [string] $Container) {
     $databases = @(Invoke-Pg $State $Container @('psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c',
             'select datname from pg_database where not datistemplate order by 1') | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
@@ -33,7 +33,7 @@ function Assert-EmptyVolume([string] $Volume) {
     if ($LASTEXITCODE -ne 0) { return }
     $entries = @(Invoke-Docker run --rm @helperArgs -v "${Volume}:/volume:ro" (Resolve-ContainerImage $helperImage) -c 'ls -A /volume')
     if ($entries.Count) {
-        throw "$Volume already holds a cluster (an earlier upgrade that was rolled back). Its data is not the current one; removing the volume deletes it and needs the owner's approval (docs/deployment/postgres-upgrade.md, ""Upgrading again"")."
+        throw "$Volume already holds a cluster (an earlier upgrade that was rolled back). Its data is not the current one; removing the volume deletes it and needs the owner's approval (vietstar-docs:postgres-upgrade, ""Upgrading again"")."
     }
 }
 

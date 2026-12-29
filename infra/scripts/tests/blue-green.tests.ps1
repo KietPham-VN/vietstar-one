@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Tests the blue-green switch at the edge (docs/deployment/blue-green.md) with
+# Tests the blue-green switch at the edge (vietstar-docs:blue-green) with
 # the pinned Caddy image, the edge template as environments/demo renders it and
 # the routing files demo.ps1 writes (Set-EdgeRouting, demo/slots.ps1), on a
 # disposable internal Docker network with stand-in slots:

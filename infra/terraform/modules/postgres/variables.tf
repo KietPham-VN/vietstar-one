@@ -58,7 +58,7 @@ variable "keycloak_database" {
 }
 
 variable "image" {
-  description = "PostgreSQL image; null uses the pin in infra/config/images.json. The DEMO wrapper sets it only to return to the previous major version after an upgrade (docs/deployment/postgres-upgrade.md)."
+  description = "PostgreSQL image; null uses the pin in infra/config/images.json. The DEMO wrapper sets it only to return to the previous major version after an upgrade (vietstar-docs:postgres-upgrade)."
   type        = string
   default     = null
   nullable    = true

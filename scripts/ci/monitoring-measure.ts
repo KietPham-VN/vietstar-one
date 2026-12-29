@@ -1,6 +1,6 @@
 // Measures what the monitoring stack costs beside a candidate stack: memory and processor use of every part, what it
 // stores, and the latency of the same paced load without it, with it, and with its collector gone. It prints a Markdown
-// report; the numbers hold for the machine that ran it (docs/infrastructure/monitoring.md, "What it costs").
+// report; the numbers hold for the machine that ran it (vietstar-docs:monitoring, "What it costs").
 //   candidate.ps1 up (without -Telemetry), then: VIETSTAR_MONITORING_STATE_DIR=<new directory> bun scripts/ci/monitoring-measure.ts
 // PHASE_SECONDS sets the length of each phase (45); a soak test uses hours. It leaves the stack running, with telemetry on.
 import { appendFileSync } from 'node:fs'

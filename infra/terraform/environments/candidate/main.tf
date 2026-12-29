@@ -12,7 +12,7 @@ locals {
   }
 
   # Volumes and networks keep `labels` exactly: a label change replaces them. Containers add the owner and the
-  # Docker Desktop group (docs/infrastructure/docker-desktop-groups.md); each module adds its service as
+  # Docker Desktop group (vietstar-docs:docker-desktop-groups); each module adds its service as
   # io.vietstar-one.role. com.docker.compose.project is the only Compose label: never add Compose's own labels.
   # Docker Desktop group: vietstar-one-candidate, or vietstar-one-candidate-<suffix> for another candidate stack.
   group = replace(var.name_prefix, "vietstar-candidate", "vietstar-one-candidate")
@@ -63,7 +63,7 @@ module "postgres" {
 
 # The pod: holds the server's fixed address (alias "app"); Garage joins it so S3
 # is on the server's loopback (as in DEMO). The candidate runs one deployment
-# slot, blue; DEMO switches between blue and green (docs/deployment/blue-green.md).
+# slot, blue; DEMO switches between blue and green (vietstar-docs:blue-green).
 resource "docker_image" "pause" {
   name         = local.images.pause
   keep_locally = true

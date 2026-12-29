@@ -113,7 +113,7 @@ src/app/
   staff.routes.ts   staff routes and their NG-ZORRO providers
 src/server.ts      Express + AngularNodeAppEngine (SSR), /healthz
 src/testing/       component-test harness (real routes over an in-memory backend)
-src/testing/gallery/  reference gallery and starters (docs/design/screen-patterns.md); never in the application's build
+src/testing/gallery/  reference gallery and starters (vietstar-docs:screen-patterns); never in the application's build
 e2e/               Playwright specs (Keycloak sign-in) and configs
 scripts/           SSR smoke test, bundle budget, public e2e stack
 ```
@@ -133,7 +133,7 @@ scripts/           SSR smoke test, bundle budget, public e2e stack
 | `bun run typecheck` | `tsc` over the app, spec and e2e/scripts projects |
 | `bun run fmt` / `fmt:check` | Oxfmt |
 | `bun run test:e2e:public` | public `@website` specs against the built server and a stub catalog (needs `bun run build`) |
-| `bun run test:visual` | layout rules and approved pictures of the gallery (needs `bun run gallery:build`; `docs/design/screen-patterns.md`, "Layout checks") |
+| `bun run test:visual` | layout rules and approved pictures of the gallery (needs `bun run gallery:build`; `vietstar-docs:screen-patterns`, "Layout checks") |
 | `bun run measure:navigation` | times and shifts of navigation on synthetic answers, as a report (needs `bun run build`) |
 | `bun run test:e2e` | every spec against a running stack (BFF, Keycloak, API, Mailpit) |
 
@@ -198,6 +198,6 @@ reset runs through Keycloak's form and email, and the old sessions still end. Th
 stack and are type-checked by `bun run typecheck`.
 
 `task test:e2e` runs every spec against the candidate stack (`task candidate:*`,
-see `docs/deployment/candidate.md`); CI does the same in its `web-e2e` job. The
+see `vietstar-docs:candidate-stack`); CI does the same in its `web-e2e` job. The
 E2E administrator is created with a temporary password: `e2e/auth.setup.ts`
 completes Keycloak's required password update with the same password.

@@ -5,7 +5,7 @@ using Vietstar.SharedKernel;
 namespace Vietstar.Operations;
 
 /// <summary>
-/// Row locks taken before a change (<c>FOR UPDATE</c>, docs/architecture/persistence.md): NOT_FOUND when the row does
+/// Row locks taken before a change (<c>FOR UPDATE</c>, vietstar-docs:persistence): NOT_FOUND when the row does
 /// not exist, CONCURRENCY_CONFLICT when the caller edited from another version.
 /// </summary>
 internal static class RowLocks

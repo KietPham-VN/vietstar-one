@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { check } from './a11y'
 import { createActivatedUser, expect, expectDashboard, signIn, test, uniqueUsername } from './support'
 
-// The 06.2 demonstration S2 (implementation-plan-06.2.md, section 10): the Owner creates two branches, makes a role
+// The 06.2 demonstration S2 (vietstar-docs:plan-06-2, section 10): the Owner creates two branches, makes a role
 // from the "Nhân viên kho" template and assigns it at branch A only. The employee works at A without any Global grant
 // and is refused at B, even by address. A branch change shows its values before and after in the operational audit
 // trail, and removing the assignment ends the access on the next request.

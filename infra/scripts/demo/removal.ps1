@@ -182,7 +182,7 @@ function Invoke-RemoveInstance {
     if ($basis -in 'none', 'removed' -and $found -and -not $ConfirmEngineReplaced) {
         $why = if ($basis -eq 'removed') { 'an earlier removal deleted every object in its Terraform state' } else { "it has no Terraform state that proves $($runtime.Name) at $($runtime.Endpoint) holds it" }
         $names = @(@($plan.Containers | ForEach-Object { $_.Name }) + @($plan.Volumes) + @($plan.Networks | ForEach-Object { $_.Name }) | Select-Object -First 4) -join ', '
-        throw "Refusing to remove $($prefix): $why, yet $($runtime.Name) at $($runtime.Endpoint) holds $found object(s) with its labels ($names ...). They may be another engine's instance of the same name. Inspect them, and repeat with -ConfirmEngineReplaced only if they belong to this instance (docs/deployment/demo.md#engine-ownership)."
+        throw "Refusing to remove $($prefix): $why, yet $($runtime.Name) at $($runtime.Endpoint) holds $found object(s) with its labels ($names ...). They may be another engine's instance of the same name. Inspect them, and repeat with -ConfirmEngineReplaced only if they belong to this instance (vietstar-docs:demo-runbook#engine-ownership)."
     }
     foreach ($container in $plan.Containers) { Remove-InstanceObject container $container.Id $container.Name }
     Write-Host "Removed $($plan.Containers.Count) container(s) of $prefix."

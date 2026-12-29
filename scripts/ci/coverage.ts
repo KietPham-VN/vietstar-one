@@ -1,4 +1,4 @@
-// Code coverage tables for the job summary (docs/infrastructure/ci-pipeline.md).
+// Code coverage tables for the job summary (vietstar-docs:ci-pipeline).
 //   bun scripts/ci/coverage.ts dotnet artifacts/coverage/dotnet/report/Summary.json
 //   bun scripts/ci/coverage.ts web apps/web/coverage/web/coverage-summary.json
 // Reads the ReportGenerator JSON summary of the merged .NET reports or the

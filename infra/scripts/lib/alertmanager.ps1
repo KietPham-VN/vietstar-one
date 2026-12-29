@@ -3,7 +3,7 @@
 # YAML, so no value needs quoting rules of its own.
 
 # smtp://user:password@host[:587] (STARTTLS required) or smtps://...[:465]
-# (implicit TLS), as SMTP_URL of the DEMO (docs/deployment/smtp.md).
+# (implicit TLS), as SMTP_URL of the DEMO (vietstar-docs:smtp).
 function ConvertFrom-SmtpUrl([string] $Url) {
     $uri = $null
     if (-not [uri]::TryCreate($Url, [UriKind]::Absolute, [ref] $uri) -or $uri.Scheme -notin 'smtp', 'smtps' -or $uri.UserInfo -notmatch '^[^:]+:.+$') {

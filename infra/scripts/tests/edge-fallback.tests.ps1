@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Tests the fallback page of the edge (issue #59, docs/deployment/blue-green.md, "When an upstream is down") with the
+# Tests the fallback page of the edge (issue #59, vietstar-docs:blue-green, "When an upstream is down") with the
 # pinned Caddy image on a disposable internal Docker network: who gets the page, its status and headers, what every
 # other client gets, how long each failure takes, and recovery without restarting Caddy. The upstreams are stand-ins
 # that fail on request (fault-service.ts). The live origin uses slot blue; the preview origin uses slot green, whose

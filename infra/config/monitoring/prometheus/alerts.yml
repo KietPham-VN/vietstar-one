@@ -1,4 +1,4 @@
-# The alert rules. Each one names its section of docs/infrastructure/monitoring.md (what it means, what to do);
+# The alert rules. Each one names its section of vietstar-docs:monitoring (what it means, what to do);
 # alerts.test.yml proves when it fires. critical: users are affected now or soon; warning: look at it today.
 # A rule that looks for missing data ends in `unless on () absent(up{job="monitoring"})`: when the collector itself is
 # gone everything is missing, and CollectorDown says so once.

@@ -40,7 +40,7 @@ function Undo-Switch($Report, $State, [string] $Target, [string] $Previous, [str
     $stale = {
         $saved = (Get-SlotState)?.active
         if ($saved -and $recovery.live -notin 'unknown', $saved) {
-            "The saved slot state names slot $saved as live, not slot $($recovery.live): correct what stopped the write. Before any deploy, rollback or cleanup runs, it makes the saved state follow the routing and stops (docs/deployment/blue-green.md, After an interrupted switch)."
+            "The saved slot state names slot $saved as live, not slot $($recovery.live): correct what stopped the write. Before any deploy, rollback or cleanup runs, it makes the saved state follow the routing and stops (vietstar-docs:blue-green, After an interrupted switch)."
         }
     }
     $next = "Next: task demo:status and task demo:logs show the slots; repair slot $Previous or deploy a fix (task demo:deploy), then check with task demo:smoke."

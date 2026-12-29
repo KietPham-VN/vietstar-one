@@ -2,7 +2,7 @@
 # assets and rendered pages. It reads catalog data from the backend over the
 # internal network; it holds no credentials.
 #
-# One renderer per deployment slot (docs/deployment/blue-green.md), named and
+# One renderer per deployment slot (vietstar-docs:blue-green), named and
 # aliased after it, each reading from its own slot's server.
 resource "docker_image" "web" {
   for_each     = toset([for slot in var.slots : slot.image])

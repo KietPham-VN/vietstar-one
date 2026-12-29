@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Tests what stands between a saved record that cannot be trusted and an action that would act on it
-# (infra/scripts/demo/switch.ps1, demo/slots.ps1, demo.ps1; docs/deployment/demo.md, blue-green.md): task demo:up
+# (infra/scripts/demo/switch.ps1, demo/slots.ps1, demo.ps1; vietstar-docs:demo-runbook, vietstar-docs:blue-green): task demo:up
 # asks the engine about Caddy before it applies the saved slot state, and stops where the live slot is unknown; a
 # slot state that is lost or damaged is never read as an instance from before blue-green; a deploy never creates
 # the stack again on an instance that has deployed before; an instant rollback looks at the plan of its shared

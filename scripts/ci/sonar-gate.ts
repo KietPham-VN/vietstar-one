@@ -1,4 +1,4 @@
-// The stricter gate of the sonar job on a pull request's new code (docs/infrastructure/code-quality.md, SonarQube Cloud).
+// The stricter gate of the sonar job on a pull request's new code (vietstar-docs:code-quality, SonarQube Cloud).
 //   SONAR_TOKEN=... PULL_REQUEST=<number> bun scripts/ci/sonar-gate.ts <project key>
 // SonarQube Cloud's free plan offers only the built-in Sonar way quality gate
 // (80 % coverage, 3 % duplication, every hotspot reviewed). After the analysis

@@ -1,4 +1,4 @@
-// The reference gallery (docs/design/screen-patterns.md): `task dev:gallery`. Its own build target (`web:gallery`);
+// The reference gallery (vietstar-docs:screen-patterns): `task dev:gallery`. Its own build target (`web:gallery`);
 // the application never imports it and scripts/check-bundle.ts fails a production build that contains it.
 import './fixed-environment'
 import { bootstrapApplication } from '@angular/platform-browser'

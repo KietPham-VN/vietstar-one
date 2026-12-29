@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Tests that the operator tasks and local test suites either run on the selected container runtime or stop at once
-# naming Docker (issue #132, docs/infrastructure/container-runtime.md, "Tasks and container runtimes"), without a
+# naming Docker (issue #132, vietstar-docs:container-runtime, "Tasks and container runtimes"), without a
 # running engine:
 #
 #   - the scripts that run on either runtime never start a bare docker or podman executable: every call goes through
@@ -25,7 +25,7 @@ $bash = if (-not $IsWindows) { (Get-Command bash -CommandType Application -Error
 $work = Join-Path ([IO.Path]::GetTempPath()) "vietstar-runtime-tasks-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
 $empty = Join-Path $work 'empty'
 $standIn = Join-Path $work 'docker on path'
-$guide = 'docs/infrastructure/container-runtime.md'
+$guide = 'vietstar-docs:container-runtime'
 
 # PowerShell: every command whose name is the bare executable, wherever it stands (a pipeline, a subexpression,
 # after the call operator). Comments, strings and arguments are not commands.

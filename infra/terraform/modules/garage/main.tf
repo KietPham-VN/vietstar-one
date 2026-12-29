@@ -15,7 +15,7 @@ resource "docker_volume" "garage" {
 
   # Holds the only copy of local data: Terraform refuses any plan that would
   # destroy or replace it. Removal is an owner-only procedure, see
-  # docs/infrastructure/backup-and-recovery.md.
+  # vietstar-docs:backup-and-recovery.
   lifecycle {
     prevent_destroy = true
   }

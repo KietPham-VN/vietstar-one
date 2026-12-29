@@ -6,7 +6,7 @@
 # kept its database. No password is kept between runs. The password is temporary
 # at Keycloak: apps/web/e2e/auth.setup.ts completes the required password update
 # with the same password. Needs E2E_ADMIN_IDENTIFIER and the E2E_* / MAILPIT_URL
-# settings of docs/deployment/candidate.md.
+# settings of vietstar-docs:candidate-stack.
 set -eo pipefail
 
 E2E_ADMIN_PASSWORD="e2e-$(openssl rand -hex 16)" # NOSONAR: generated at random for this run, never stored

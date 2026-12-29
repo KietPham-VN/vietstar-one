@@ -17,7 +17,7 @@ param(
     [switch] $ConfirmDestroy,
     [switch] $ConfirmRestore,
     [switch] $ConfirmReplace,
-    [switch] $ConfirmPostgresUpgrade # apply: docs/deployment/postgres-upgrade.md
+    [switch] $ConfirmPostgresUpgrade # apply: vietstar-docs:postgres-upgrade
 )
 
 Set-StrictMode -Version Latest
@@ -369,7 +369,7 @@ try {
             throw ("The data volumes $($volumes -join ', ') are protected with lifecycle prevent_destroy, so Terraform " +
                 'refuses to destroy this stack and infra:destroy stops here. To stop the services and keep the data, run task infra:stop. ' +
                 'Deleting the data is an owner-only procedure (back up, then remove the protection deliberately): see ' +
-                'docs/infrastructure/backup-and-recovery.md, "Removing the local stack and its data".')
+                'vietstar-docs:backup-and-recovery, "Removing the local stack and its data".')
         }
         if (-not $ConfirmDestroy) { throw 'Destroy requires -ConfirmDestroy.' }
         Invoke-Plan -Apply -Destroy

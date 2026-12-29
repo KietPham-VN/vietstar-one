@@ -29,7 +29,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { outputFolder: './playwright-report', open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:4000',
-    // The candidate stack (docs/deployment/candidate.md) serves a certificate
+    // The candidate stack (vietstar-docs:candidate-stack) serves a certificate
     // from its own internal CA; set E2E_IGNORE_HTTPS_ERRORS=1 there only.
     ignoreHTTPSErrors: process.env.E2E_IGNORE_HTTPS_ERRORS === '1',
     locale: 'vi-VN',

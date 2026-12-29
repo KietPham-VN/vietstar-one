@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Acceptance: task demo:up never removes or replaces the slot that carries
-# live traffic (docs/deployment/blue-green.md, After an interrupted switch).
+# live traffic (vietstar-docs:blue-green, After an interrupted switch).
 # up applies the saved slot state in full: where the saved state is not what
 # Caddy serves, that removes the slot requests go to. So up may go on only
 # when the edge is known not to serve because there is no Caddy container (up

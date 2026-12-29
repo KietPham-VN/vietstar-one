@@ -9,7 +9,7 @@ using OpenTelemetry.Trace;
 namespace Vietstar.Hosting;
 
 /// <summary>
-/// Metrics and traces over OTLP (docs/infrastructure/monitoring.md), off until <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
+/// Metrics and traces over OTLP (vietstar-docs:monitoring), off until <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
 /// names a collector; the exporter reads the standard <c>OTEL_*</c> variables. ASP.NET Core, HttpClient, the runtime
 /// and Npgsql publish the instruments and activities themselves. An unreachable collector never affects a request:
 /// the exporters drop what they cannot send. Logs stay on standard output, where the collector reads them.

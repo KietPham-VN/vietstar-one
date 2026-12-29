@@ -1,4 +1,4 @@
-// User journeys against a named candidate instance (docs/plans/application-performance-phase-2.md, batch B16):
+// User journeys against a named candidate instance (vietstar-docs:performance-phase-2, batch B16):
 // visitors browsing the storefront, staff in the management screens, tills taking and preparing orders, and photo
 // uploads, as virtual users with think time, in stages of a growing (or spiking) number of users. One JSON report.
 // Never point it at DEMO or a shared stack: it creates a branch, a menu, stock, orders and draft products.

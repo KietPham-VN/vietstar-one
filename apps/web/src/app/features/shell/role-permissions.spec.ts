@@ -6,7 +6,7 @@ import { holdsSomewhere, P, type PermissionCode } from '../../core/identity/perm
 import { canOpenStaffPath, postLoginTarget, routePermissions, STAFF_ROUTES } from '../../core/routing/staff-routes'
 import { ROLE_TEMPLATES } from '../identity'
 
-// The role templates of PBD-33 (implementation-plan-06.2.md, section 7). Since 06.2 a branchable operations code
+// The role templates of PBD-33 (vietstar-docs:plan-06-2, section 7). Since 06.2 a branchable operations code
 // counts at a branch too (ADR 0014): it opens the page, and the page then works at the branches that grant it.
 
 const template = (id: string) => {

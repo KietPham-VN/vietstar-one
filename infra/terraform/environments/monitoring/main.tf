@@ -1,4 +1,4 @@
-# Monitoring, logging and alerting (docs/infrastructure/monitoring.md), a stack
+# Monitoring, logging and alerting (vietstar-docs:monitoring), a stack
 # of its own beside the one it watches. Alloy collects; Prometheus, Loki and
 # Tempo store metrics, logs and traces; Alertmanager notifies; Grafana shows.
 # Only Alloy joins the watched network (alias `telemetry`), only Grafana is
@@ -12,7 +12,7 @@ locals {
     "io.vietstar-one.instance"    = var.name_prefix
     "io.vietstar-one.purpose"     = "monitoring"
   }
-  # Docker Desktop group (docs/infrastructure/docker-desktop-groups.md); volumes and networks keep `labels` exactly.
+  # Docker Desktop group (vietstar-docs:docker-desktop-groups); volumes and networks keep `labels` exactly.
   container_labels = merge(local.labels, {
     "io.vietstar-one.managed-by" = "terraform"
     "com.docker.compose.project" = var.name_prefix

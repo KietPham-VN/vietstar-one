@@ -3,7 +3,7 @@
 # disagrees with the edge, the preview origin, the standby's eligibility, repeated deploys, a cleanup that fails,
 # and the edge's security properties after a recovery.
 #
-# Scenarios 15 to 19 assert what the procedure guarantees (docs/deployment/blue-green.md, After an interrupted
+# Scenarios 15 to 19 assert what the procedure guarantees (vietstar-docs:blue-green, After an interrupted
 # switch; Standby eligibility): slot state that is stale never overwrites a different live routing, it follows the
 # routing and the action that was asked for stops; the preview origin never names a removed slot; a slot whose
 # deploy failed, or that never finished its validation as the live slot, is an instant rollback target only with
@@ -50,7 +50,7 @@ function Add-PreviewCheck([string] $When) {
     Add-Check "the preview origin names a slot that exists $When" ([bool] $ok) "it names slot $slot, which $(if ($known) { 'is' } else { 'is not' }) in the slot state ($(Get-StateSummary)); the preview origin answered $($answer.status)"
 }
 
-# What an action must do when Caddy serves another slot than the saved state names (docs/deployment/blue-green.md,
+# What an action must do when Caddy serves another slot than the saved state names (vietstar-docs:blue-green,
 # After an interrupted switch): stop with the reconcile message, leave the routing as it is, and write one
 # reconcile entry in the history and none of its own.
 function Add-Reconciled([string] $Action, [string] $Thrown, [string] $Live, [string] $Release) {

@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { brokenLinks, relativeLinks } from './docs'
+import { brokenLinks, relativeLinks, strayDocumentation } from './docs'
 import { AFTER, JOB_IDS, NEEDS } from './rules'
 
 interface WorkflowJob {
@@ -91,7 +91,7 @@ describe('ci.yml', () => {
 // The backend image is built without the GitHub Actions layer cache: its
 // publish layer never hits (the build arguments differ per commit), and
 // downloading the restore layer takes longer than the restore
-// (docs/audits/ci-cd-performance-findings.md, F-02). The web and Keycloak
+// (vietstar-docs:ci-cd-findings, F-02). The web and Keycloak
 // images keep theirs.
 describe('image layer cache', () => {
   const scope = "matrix.image != 'backend' && format('type=gha,scope=release-{0}', matrix.image) || ''"
@@ -137,7 +137,7 @@ describe('web-e2e.yml', () => {
   })
 })
 
-// A new look is approved by a person who commits the picture, never by a run (docs/design/screen-patterns.md).
+// A new look is approved by a person who commits the picture, never by a run (vietstar-docs:screen-patterns).
 describe('web.yml layout checks', () => {
   const steps = (Bun.YAML.parse(read('web.yml')) as { jobs: { web: { steps: (Step & { run?: string })[] } } }).jobs.web.steps
   const layout = steps.findIndex((step) => step.id === 'layout')
@@ -301,5 +301,21 @@ describe('documentation links', () => {
     const files: Record<string, string> = { 'docs/a.md': '[ok](b.md) [missing](c.md) [up](../../x.md)', 'docs/b.md': '' }
     const problems = brokenLinks(Object.keys(files), (p) => p in files || p === 'docs', (p) => files[p])
     expect(problems).toEqual(['docs/a.md: broken link to c.md', 'docs/a.md: broken link to ../../x.md'])
+  })
+
+  test('a link to a file that is held back is reported as held, not as broken', () => {
+    const files: Record<string, string> = { 'docs/a.md': '[held](held.md) [missing](c.md)' }
+    const heldLinks: string[] = []
+    const problems = brokenLinks(Object.keys(files), (p) => p in files, (p) => files[p], new Set(['docs/held.md']), heldLinks)
+    expect(problems).toEqual(['docs/a.md: broken link to c.md'])
+    expect(heldLinks).toEqual(['docs/a.md: link to held.md, which is held for review and not published'])
+  })
+
+  test('documentation is not tracked in this repository', () => {
+    const tracked = ['README.md', 'AGENTS.md', 'apps/keycloak-theme/docs/screenshots/login-desktop.png', 'apps/web/README.md']
+    expect(strayDocumentation(tracked)).toEqual([])
+    expect(strayDocumentation([...tracked, 'DESIGN.md', 'docs/adr/0001.md', 'docs/plans/images/x.png'])).toEqual(['DESIGN.md', 'docs/adr/0001.md', 'docs/plans/images/x.png'])
+    const here = Bun.spawnSync(['git', 'ls-files', '-z'], { stdout: 'pipe' }).stdout.toString().split('\0').filter(Boolean)
+    expect(strayDocumentation(here)).toEqual([])
   })
 })

@@ -1,4 +1,4 @@
-// The collector of the monitoring stack (docs/infrastructure/monitoring.md). It receives metrics and traces from the
+// The collector of the monitoring stack (vietstar-docs:monitoring). It receives metrics and traces from the
 // server and the worker, reads the containers' logs, probes the edge, and measures containers and the host.
 // WATCHED is the container prefix of the stack it watches; everything it keeps belongs to that stack.
 

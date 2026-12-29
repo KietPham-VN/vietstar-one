@@ -1,4 +1,4 @@
-# The live switch and what has to hold around it (docs/deployment/blue-green.md,
+# The live switch and what has to hold around it (vietstar-docs:blue-green,
 # After an interrupted switch; Standby eligibility). Dot-sourced by demo.ps1
 # after demo/slots.ps1, whose routing, slot state and shared-service functions it uses.
 #
@@ -155,7 +155,7 @@ function Invoke-LiveSwitch($Report, $State, [string] $Slot, [string] $Kind) {
         "The switch to slot $Slot ($($entry.release)) did not complete and was undone: Caddy serves the live origin from slot $previous ($old) and the saved slot state names it. Slot $Slot is kept as it was. Correct the cause, then repeat the $Kind. Switch failure: $failure"
     } else {
         $where = if ($live -eq 'unknown') { 'which slot serves the live origin is unknown, because the routing could not be read from Caddy' } else { "Caddy serves the live origin from slot $live" }
-        "The switch to slot $Slot ($($entry.release)) was interrupted and could not be undone: $where, and the saved slot state names slot $recorded as live. Both slots are kept. Switch failure: $failure Undo failure: $($undo ?? 'none reported.') Next: correct the cause; task demo:status shows the slots. The next deploy, rollback or cleanup reads the routing from Caddy first: where the saved state differs, it makes the state follow the routing and stops (docs/deployment/blue-green.md, After an interrupted switch)."
+        "The switch to slot $Slot ($($entry.release)) was interrupted and could not be undone: $where, and the saved slot state names slot $recorded as live. Both slots are kept. Switch failure: $failure Undo failure: $($undo ?? 'none reported.') Next: correct the cause; task demo:status shows the slots. The next deploy, rollback or cleanup reads the routing from Caddy first: where the saved state differs, it makes the state follow the routing and stops (vietstar-docs:blue-green, After an interrupted switch)."
     }
     $extra = @{ slot = $Slot; previous = $old; report = $Report.id; status = 'failed'; recovery = $outcome; live = $live }
     try { Add-ReleaseHistory $Kind $entry.release $entry.images $Report['backup'] $extra } catch { $message += " The history entry could not be written: $_" }

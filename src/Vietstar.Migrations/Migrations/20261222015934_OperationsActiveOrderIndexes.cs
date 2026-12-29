@@ -8,7 +8,7 @@ namespace Vietstar.Migrations.Migrations;
 /// Two partial indexes for the POS order board: the unpaid orders
 /// and the lines not yet served, a handful beside a branch's history. Plain indexes, so the previous release is
 /// unaffected. They are built inside the migration's transaction, which holds off writes to the two tables for the
-/// build: about 0.2 s at a million orders (docs/audits/application-performance-phase-2-results.md).
+/// build: about 0.2 s at a million orders (vietstar-docs:performance-phase-2-results).
 /// </summary>
 public partial class OperationsActiveOrderIndexes : Migration
 {

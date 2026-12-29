@@ -1,6 +1,6 @@
 version: "3"
 
-# Self-hosted DEMO deployment. See docs/deployment/demo.md.
+# Self-hosted DEMO deployment. See vietstar-docs:demo-runbook.
 # Pass options after --, e.g. task demo:status -- -Instance verify
 # DEMO runs a release: the three images backend, web and keycloak, published
 # by the release workflow (deployed by digest) or built locally.
@@ -74,7 +74,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 migrate-status {{.CLI_ARGS}}
 
   deploy:
-    desc: "Deploy a release blue-green (docs/deployment/blue-green.md): schema plan (expansions only unless -ConfirmContract), pre-deploy backup, migrate, start in the idle slot, validate on the preview origin, switch, watch, roll back automatically on failure (task demo:deploy -- -Image ghcr.io/<owner>/vietstar-one:sha-<commit>)"
+    desc: "Deploy a release blue-green (vietstar-docs:blue-green): schema plan (expansions only unless -ConfirmContract), pre-deploy backup, migrate, start in the idle slot, validate on the preview origin, switch, watch, roll back automatically on failure (task demo:deploy -- -Image ghcr.io/<owner>/vietstar-one:sha-<commit>)"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 deploy {{.CLI_ARGS}}
 

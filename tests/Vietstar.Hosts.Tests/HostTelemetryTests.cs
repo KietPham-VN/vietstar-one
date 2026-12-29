@@ -12,7 +12,7 @@ using Vietstar.Worker;
 
 namespace Vietstar.Hosts.Tests;
 
-/// <summary>What the OTLP export sends and what never leaves the process (docs/infrastructure/monitoring.md).</summary>
+/// <summary>What the OTLP export sends and what never leaves the process (vietstar-docs:monitoring).</summary>
 [Collection("environment")]
 public sealed class HostTelemetryTests
 {
