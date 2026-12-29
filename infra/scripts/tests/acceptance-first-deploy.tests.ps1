@@ -7,6 +7,8 @@
 #   - stopped before the release was recorded, the same deploy run again
 #     finishes it on what is there: nothing is removed or created twice, and
 #     the credentials stay;
+#   - stopped there with Caddy created, and then at rest (a reboot), task demo:start
+#     starts what exists and says what is missing, and the same deploy finishes it;
 #   - stopped after the release was recorded, task demo:up repeats the checks,
 #     and a deploy is from then on a blue-green one into slot green;
 #   - settings that lost their release on an instance that deployed before are
@@ -86,6 +88,82 @@ try {
             $again = @($fx.effects | Where-Object { $_ -in $created })
             if ($again.Count -or @(Get-Removals).Count) { throw "$($case): the retry created again or removed: $(@($again + @(Get-Removals)) -join '; ')" }
             Assert-Equal "$case -> $(Get-SecretsHash) $((Get-FileHash -LiteralPath (Get-DemoRuntimeFile)).Hash)" "$case -> $secrets $runtimeRecord"
+        }
+    }
+
+    # Issue #151. A first deployment that stopped in its full apply, whose containers then came to rest: a reboot, a
+    # power loss, the end of the session of a rootless engine.
+    function New-RestingFirstDeployment([int] $After) {
+        Reset-Acceptance
+        $fx.interrupt = @{ Apply = 2; After = $After }
+        if (-not (Invoke-DemoAction 'deploy' $releaseA).Thrown) { throw 'The fixture did not interrupt the deploy.' }
+        $fx.interrupt = $null
+        foreach ($container in $fx.containers.Values) { $container.Status = 'exited' }
+        $fx.log.Clear(); $fx.effects.Clear()
+    }
+    function Get-RoutingFiles { @('live', 'preview' | ForEach-Object { "$(Get-Content -LiteralPath (Join-Path (Get-EdgeDirectory) $_) -Raw)".Trim() }) -join '/' }
+    function Get-Objects { (@($fx.containers.Values | ForEach-Object { "$($_.Name) $($_.Id)" }) + @($fx.volumes) + @($fx.networks) | Sort-Object) -join ',' }
+
+    Test-Case 'B2 a first deploy interrupted after Caddy was created, and at rest since, is started as far as it exists and finished by the same deploy' {
+        # What the full apply had created: the containers at rest, in start order, and what start says is missing.
+        $created = [ordered] @{
+            '3' = @('app caddy postgres garage keycloak worker', 'server-blue, {0}-web-blue')
+            '4' = @('app caddy postgres garage keycloak server-blue worker', 'web-blue')
+        }
+        foreach ($after in $created.Keys) {
+            New-RestingFirstDeployment ([int] $after)
+            $refused = Invoke-DemoAction 'deploy' $releaseA
+            if ($refused.Thrown -notmatch 'does not run \(exited\)' -or $refused.Thrown -notmatch 'demo:start') { throw "Expected the deploy to ask for a start, got: $($refused.Thrown)" }
+            $objects, $files, $routing = (Get-Objects), (Get-FileSnapshot), (Get-RoutingFiles)
+            # The second start finds the instance as the first one left it.
+            foreach ($turn in 1, 2) {
+                $fx.log.Clear(); $fx.effects.Clear()
+                $run = Invoke-DemoAction 'start'
+                Assert-Done $run "start $turn after $after changes"
+                Assert-Equal ($fx.effects -join ',') (@($created[$after][0] -split ' ' | ForEach-Object { "start $prefix-$_" }) -join ',')
+                Assert-Equal "$(Get-Objects) $(Get-FileSnapshot) $(Get-RoutingFiles)" "$objects $files $routing"
+                if (-not $run.Said.Contains("Not created yet: $prefix-$($created[$after][1] -f $prefix). ") -or -not $run.Said.EndsWith("task demo:deploy -- -Image $releaseA") -or $run.Said -match 'is running') { throw "The start does not say what is missing and what to run next: $($run.Said)" }
+            }
+            $fx.effects.Clear()
+            Assert-Done (Invoke-DemoAction 'deploy' $releaseA) "the deploy after the start, $after"
+            Assert-FirstDeployment "after $after"
+            Assert-Equal "$(@($fx.effects | Where-Object { $_ -like 'create *' }) -join ',') $(@(Get-Removals).Count)" "$(@("$prefix-$($created[$after][1] -f $prefix)" -split ', ' | ForEach-Object { "create $_" }) -join ',') 0"
+            if (-not ($fx.log -contains 'smoke passed full blue')) { throw 'The repeated deploy ended without a smoke test that passed.' }
+            $plan = Invoke-DemoAction 'plan'
+            if ($plan.Thrown -or $plan.Said -notmatch 'no changes') { throw "The plan after it: $($plan.Thrown) $($plan.Said)" }
+            $started = Invoke-DemoAction 'start'
+            Assert-Equal "$($started.Thrown)$($started.Said)" "Instance '$Instance' is running."
+        }
+    }
+
+    Test-Case 'B2 an unfinished first deployment stops as far as it exists, and starts with its storage alone' {
+        New-RestingFirstDeployment 0
+        $run = Invoke-DemoAction 'start'
+        Assert-Done $run 'start'
+        Assert-Equal ($fx.effects -join ',') (@('app', 'postgres', 'garage' | ForEach-Object { "start $prefix-$_" }) -join ',')
+        $fx.effects.Clear()
+        Assert-Done (Invoke-DemoAction 'stop') 'stop'
+        Assert-Equal ($fx.effects -join ',') (@('garage', 'postgres', 'app' | ForEach-Object { "stop $prefix-$_" }) -join ',')
+        Assert-Done (Invoke-DemoAction 'start') 'start after the stop'
+        Assert-Done (Invoke-DemoAction 'deploy' $releaseA) 'the deploy after the start'
+        Assert-FirstDeployment 'storage alone'
+    }
+
+    Test-Case 'B2 a missing container still fails the start of an instance that shows any sign of an earlier deployment' {
+        $signs = [ordered] @{
+            'a recorded release' = { $settings = Get-Settings; $settings['release'] = $releaseB; Write-PrivateJson $settingsFile $settings }
+            'recorded images' = { $settings = Get-Settings; $settings['images'] = Get-ImageTags $releaseB; Write-PrivateJson $settingsFile $settings }
+            'a history entry' = { Add-DemoHistory (Get-ImageTags $releaseB).backend 'deploy' $null @{ release = $releaseB; slot = 'blue'; status = 'succeeded' } }
+            'a second slot' = { Add-Slot 'green' $releaseB }
+        }
+        foreach ($sign in $signs.Keys) {
+            New-RestingFirstDeployment 3
+            & $signs[$sign]
+            $objects, $files, $routing = (Get-Objects), (Get-FileSnapshot), (Get-RoutingFiles)
+            $fx.effects.Clear()
+            $run = Invoke-DemoAction 'start'
+            if ($run.Thrown -notmatch 'container failed' -or $fx.log[-1] -notlike "engine container inspect * $prefix-server-blue") { throw "$($sign): expected the start to fail on the missing container, got: '$($run.Thrown)' $($run.Said)" }
+            Assert-Equal "$sign $(Get-Objects) $(Get-FileSnapshot) $(Get-RoutingFiles) [$($fx.effects -join ',')]" "$sign $objects $files $routing []"
         }
     }
 

@@ -38,11 +38,11 @@ function Invoke-Docker {
     if ($args[0] -eq 'start') { Start-Container $args[1]; return }
     if ($args[0] -eq 'stop') { Stop-Container $args[1]; return }
     if ("$args" -notlike 'container ls --all *') { throw "unexpected engine call: $args" }
-    @((Get-InstanceContainers).Values) + $extra
+    @((Get-InstanceContainers (Get-AbsentServices)).Values) + $extra
 }
-function Get-InstanceContainers {
+function Get-InstanceContainers([string[]] $Without) {
     $ordered = [ordered] @{}
-    foreach ($service in Get-ServiceOrder) { $ordered[$service] = if ($service -eq 'pod') { "$prefix-app" } else { "$prefix-$service" } }
+    foreach ($service in Get-ServiceOrder | Where-Object { $_ -cnotin $Without }) { $ordered[$service] = if ($service -eq 'pod') { "$prefix-app" } else { "$prefix-$service" } }
     $ordered
 }
 function Initialize-Garage($State, [string] $Container) { if (-not $script:held.ContainsValue($Container)) { throw "$Container is not running." } }
@@ -87,6 +87,19 @@ try {
         $null = Invoke-Start 6>&1
         Assert-Equal "$($script:started[0..2])" "$prefix-app $prefix-caddy $prefix-postgres"
         Assert-Equal "$($script:held[20]) $($script:held[21])" "$prefix-app $prefix-postgres"
+    }
+
+    # Issue #151: an unfinished first deployment, whose slot has no container yet.
+    Test-Case 'the containers that exist of an unfinished first deployment start in the same order' {
+        Reset-Instance
+        $complete = @(Get-ServiceOrder)
+        $script:settings.release = $null; $script:settings.images = $null
+        $script:containers = @()
+        Reset-Engine 19
+        $said = "$(Invoke-Start 3>&1 6>&1)"
+        $exist = @($complete | Where-Object { $_ -notin 'server-green', 'web-green' } | ForEach-Object { if ($_ -eq 'pod') { "$prefix-app" } else { "$prefix-$_" } })
+        Assert-Equal "$($script:started)" "$($exist + $extra)"
+        if ($said -notmatch "Not created yet: $prefix-server-green, $prefix-web-green\." -or $said -match 'is running') { throw "The start said: $said" }
     }
 
     Test-Case 'the services that use the data start again after a restore wherever the allocator stands' {

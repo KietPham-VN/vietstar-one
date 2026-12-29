@@ -441,6 +441,27 @@ try {
         Assert-Equal ($started -join ' ') (@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')
         Assert-Equal $script:calls[-2] "healthy $(@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')"
     }
+
+    # Issue #151: only an unfinished first deployment starts without a declared container.
+    Test-Case 'task demo:start of a complete instance fails on a slot container that was removed, and starts nothing' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
+        foreach ($name in 'Invoke-Start', 'Get-InstanceContainers') {
+            . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
+        }
+        function Get-State { @{} }
+        function Invoke-Docker {
+            if ($args[0] -eq 'start') { $script:calls.Add("start $($args[1])"); return }
+            if ("$args" -notlike 'container inspect *') { throw "unexpected engine call: $args" }
+            if ($args[-1] -like '*-green') { throw "no such container $($args[-1])" }
+            '{"io.vietstar-one.environment":"demo","io.vietstar-one.instance":"' + $prefix + '"}'
+        }
+        foreach ($standby in '', 'release-a') {
+            Reset-Instance -Standby $standby
+            $script:containers = @('blue')
+            Assert-Fails { Invoke-Start } "no such container $prefix-server-green"
+            Assert-Equal "[$($script:calls -join ',')]" '[]'
+        }
+    }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }

@@ -552,7 +552,7 @@ function Invoke-Logs {
 }
 
 function Invoke-Stop {
-    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $containers = Get-InstanceContainers (Get-AbsentServices)
     $null = Invoke-ExtraContainers stop @($containers.Values)
     foreach ($service in @(Get-StopOrder @($containers.Keys))) {
         Invoke-Docker stop $containers[$service] | Out-Null
@@ -562,14 +562,13 @@ function Invoke-Stop {
 
 function Invoke-Start {
     $state = Get-State
-    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $containers = Get-InstanceContainers (Get-AbsentServices)
     foreach ($service in @($containers.Keys)) {
         Invoke-Docker start $containers[$service] | Out-Null
-        if ($service -eq 'garage') { Wait-Healthy @($containers.postgres, $containers.garage) }
+        if ($service -eq 'garage') { Wait-Healthy @($containers['postgres'], $containers['garage'] | Where-Object { $_ }) }
     }
     Wait-Healthy (@($containers.Values) + @(Invoke-ExtraContainers start @($containers.Values))) 300
-    Initialize-Garage $state $containers.garage
-    Write-Host "Instance '$Instance' is running."
+    Complete-Start $state $containers
 }
 
 # The first administrator (bootstrap-admin: the account and its Keycloak user),

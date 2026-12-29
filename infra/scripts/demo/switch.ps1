@@ -345,6 +345,39 @@ function Get-GoneStandby {
     }
 }
 
+# A first deployment that did not finish: a slot record with one slot, no history and no release in the settings,
+# which are written only once everything was applied. Nothing was ever deployed there, so a container that does not
+# exist is one that was not created yet; on any other instance it is damage, and stays an error.
+function Test-FirstDeploymentUnfinished {
+    $state = Get-SlotState
+    $settings = Get-Settings
+    [bool] ($state -and @($state.slots.Keys).Count -eq 1 -and -not $settings['images'] -and -not $settings['release'] -and -not @(Get-DemoHistory).Count)
+}
+
+# The services of an unfinished first deployment that have no container yet, by the engine's own answer.
+function Get-UnbuiltServices {
+    if (-not (Test-FirstDeploymentUnfinished)) { return }
+    $names = Get-ContainerNames
+    @(Get-ServiceOrder | Where-Object { (Get-ContainerState $names[$_]) -ceq 'absent' })
+}
+
+# The services that start and stop go on without.
+function Get-AbsentServices { @(Get-GoneStandby) + @(Get-UnbuiltServices) }
+
+# The end of task demo:start. What an unfinished first deployment left runs again, Caddy included, which is what the
+# repeated deploy needs (Assert-UpRouting); nothing else was done there, and the instance is not said to run.
+function Complete-Start($State, $Containers) {
+    if (Test-FirstDeploymentUnfinished) {
+        $names = Get-ContainerNames
+        $missing = @(Get-UnbuiltServices | ForEach-Object { $names[$_] })
+        $slots = Get-SlotState
+        Write-Warning "The first deployment of instance '$Instance' did not finish, and the instance is not ready. $(if ($Containers.Count) { "Started: $(@($Containers.Values) -join ', '). " })$(if ($missing.Count) { "Not created yet: $($missing -join ', '). " })Next: repeat the first deployment, which finishes it on what is there: task demo:deploy -- -Image $($slots.slots[$slots.active].release)"
+        return
+    }
+    Initialize-Garage $State $Containers.garage
+    Write-Host "Instance '$Instance' is running."
+}
+
 # Caddy serves another slot than the saved state names: an interrupted switch,
 # or routing files changed by hand. Always throws. When the state holds that
 # slot's release, the state is made to follow the routing (roles, then the
