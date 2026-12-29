@@ -5,7 +5,7 @@
 # one answered. Checks the routing table, that Keycloak's admin console, master
 # realm, health and metrics never leave the network, that native gRPC is
 # refused, the host allow-list, the request body limit and the forwarding
-# headers. Needs Docker. Run: task test:proxy:candidate
+# headers. Needs Docker or rootless Podman. Run: task test:proxy:candidate
 [CmdletBinding()]
 param()
 
@@ -29,7 +29,7 @@ function Get-RenderedCaddyfile {
 function Invoke-Edge([string] $Path, [hashtable] $Headers = @{}, [string] $Method = 'GET', [int] $BodyBytes = 0, [string] $HostName = $publicHost, [int] $Port = 8080) {
     $request = @{ url = "http://${caddyIp}:$Port$Path"; method = $Method; headers = $Headers + @{ Host = $HostName }; bodyBytes = $BodyBytes } | ConvertTo-Json -Compress
     $script = 'const q=JSON.parse(process.env.Q);const r=await fetch(q.url,{method:q.method,headers:q.headers,body:q.bodyBytes?new Uint8Array(q.bodyBytes):undefined,decompress:false});const a=new Uint8Array(await r.arrayBuffer());let b=null;try{b=JSON.parse(new TextDecoder().decode(a))}catch{}console.log(JSON.stringify({status:r.status,body:b,bytes:a.length,encoding:r.headers.get("content-encoding")??"",vary:r.headers.get("vary")??""}))'
-    $json = docker run --rm --label $label --network $tag --ip $forwarderIp -e "Q=$request" $bunImage bun -e $script
+    $json = Invoke-Engine run --rm --label $label --network $tag --ip $forwarderIp -e "Q=$request" $bunImage bun -e $script
     $json | Out-String | ConvertFrom-Json -AsHashtable
 }
 
@@ -44,20 +44,20 @@ try {
     $null = New-Item -ItemType Directory -Path $work
     [IO.File]::WriteAllText((Join-Path $work 'Caddyfile'), (Get-RenderedCaddyfile))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'echo-service.ts') (Join-Path $work 'echo-service.ts')
-    docker network create --internal --subnet "$subnet.0/24" --label $label $tag | Out-Null
+    Invoke-Engine network create --internal --subnet "$subnet.0/24" --label $label $tag | Out-Null
     $upstreams = @{ server = 8000; keycloak = 8080; web = 4000 }
     $address = 20
     foreach ($service in $upstreams.Keys) {
         # Fixed addresses keep the forwarder's address free for the clients.
         $ip = "$subnet.$address"; $address++
-        docker run --detach --name "$tag-$service" --network-alias $service --label $label --network $tag --ip $ip --read-only `
+        Invoke-Engine run --detach @logArgs --name "$tag-$service" --network-alias $service --label $label --network $tag --ip $ip --read-only `
             -e "SERVICE=$service" -e "PORT=$($upstreams[$service])" -v "${work}:/test:ro" $bunImage bun /test/echo-service.ts | Out-Null
     }
-    docker run --detach --name "$tag-caddy" --label $label --network $tag --ip $caddyIp --read-only --tmpfs /data --tmpfs /config `
+    Invoke-Engine run --detach @logArgs --name "$tag-caddy" --label $label --network $tag --ip $caddyIp --read-only --tmpfs /data --tmpfs /config `
         -v "$(Join-Path $work 'Caddyfile'):/etc/caddy/Caddyfile:ro" $caddyImage | Out-Null
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     foreach ($service in $upstreams.Keys) {
-        while (-not ((docker logs "$tag-$service" 2>&1 | Out-String) -match "$service ready")) {
+        while (-not ((Invoke-Engine logs "$tag-$service" 2>&1 | Out-String) -match "$service ready")) {
             if ([DateTime]::UtcNow -gt $deadline) { throw "The $service stand-in did not start." }
             Start-Sleep -Milliseconds 300
         }
@@ -134,13 +134,13 @@ try {
         $headers = @{ 'X-Vietstar-Csrf' = 'ONE-TIME'; 'Sec-Ch-Ua' = '"ONE-TIME"'; 'User-Agent' = 'ONE-TIME'; 'X-Unknown-Tomorrow' = 'ONE-TIME' }
         $null = Invoke-Edge '/products/logged-marker?q=0912345678&code=ONE-TIME' $headers
         $null = Invoke-Edge '/products/logged-marker?redirect=/logged-redirect%3Fcode=ONE-TIME' $headers
-        docker stop --time 1 "$tag-keycloak" | Out-Null
+        Invoke-Engine stop --time 1 "$tag-keycloak" | Out-Null
         try { Assert-Equal (Invoke-Edge '/auth/realms/vietstar/logged-failure?code=ONE-TIME' $headers).status 502 'status without an upstream' }
-        finally { docker start "$tag-keycloak" | Out-Null }
+        finally { Invoke-Engine start "$tag-keycloak" | Out-Null }
         $deadline = [DateTime]::UtcNow.AddSeconds(10)
         do {
             Start-Sleep -Milliseconds 200
-            $log = docker logs "$tag-caddy" 2>&1 | Out-String
+            $log = Invoke-Engine logs "$tag-caddy" 2>&1 | Out-String
         } until ([regex]::Matches($log, 'vietstar/logged-failure').Count -ge 2 -or [DateTime]::UtcNow -gt $deadline)
         Assert-Equal ($log -match '"uri":"/products/logged-marker"') $true 'a page request is logged, without its query string'
         Assert-Equal ($log -match '"Location":\["/logged-redirect"\]') $true 'a redirect is logged, without its query string'
@@ -153,9 +153,7 @@ try {
         Assert-Equal (Invoke-Edge '/vietstar.catalog.v1.ProductService/UploadProductImage' @{ 'Content-Type' = 'application/grpc-web+proto' } 'POST' (2MB)).status 200 'status for a 2 MiB upload'
     }
 } finally {
-    foreach ($id in @(docker ps --all --quiet --filter "label=$label")) { docker rm --force $id 2>$null | Out-Null }
-    docker network rm $tag 2>$null | Out-Null
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-EdgeTest
 }
 
 Complete-TestRun

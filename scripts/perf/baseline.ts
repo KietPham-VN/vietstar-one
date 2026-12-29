@@ -10,11 +10,11 @@
 // (vietstar-candidate-bench), PERF_DURATION_MS (15000 per load phase), PERF_CONCURRENCY (8), PERF_PRODUCTS (24),
 // PERF_PHASES (comma-separated: transfer, load, staff, upload, idle; all by default), PERF_ACCEPT_ENCODING (what the
 // load phases ask for; a current browser's list by default), PERF_LABEL, PERF_OUT (a file).
-import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { Caller, keepAlive, pbBytes, pbFields, pbInt, pbString, send, type Reply, type Target } from './client.ts'
-import { afterSetUp, cpuCounters, cpuDelta, mebibytes, summarize, type CpuCounters, type LoadSummary } from './stats.ts'
+import { instance, type Usage } from './containers.ts'
+import { afterSetUp, cpuDelta, summarize, usageSummary, type CpuCounters, type LoadSummary } from './stats.ts'
 import { png } from './synthetic.ts'
 
 const target: Target = { origin: new URL(process.env.PERF_URL ?? 'https://bench.candidate.vietstar.test:18444'), address: process.env.PERF_ADDRESS ?? '127.0.0.1', ca: '' }
@@ -29,86 +29,37 @@ const password = username ? (await new Promise<string>((resolve) => {
   process.stdin.on('data', (chunk) => (text += chunk)).on('end', () => resolve(text.trim()))
 })) : ''
 if (username && !password) throw new Error('PERF_USERNAME needs the password on standard input')
-if (!/^vietstar-candidate-[a-z0-9]+$/.test(prefix)) throw new Error('PERF_PREFIX must name a named candidate instance, never the shared stack, DEV or DEMO')
+// The engine that holds the instance: Docker, or rootless Podman on Linux (runtime.ts). Refuses any other prefix.
+const stack = instance(prefix)
 // The TLS front issues its certificate from its own CA, new with each instance: its root is read from the container
 // (a public certificate), so the connection is verified like any other.
-target.ca = docker(['exec', `${prefix}-tls`, 'cat', '/data/caddy/pki/authorities/local/root.crt'])
+target.ca = stack.docker(['exec', `${prefix}-tls`, 'cat', '/data/caddy/pki/authorities/local/root.crt'])
 if (!target.ca.includes('BEGIN CERTIFICATE')) throw new Error(`cannot read the CA certificate of ${prefix}-tls; is the instance up?`)
 
 const BROWSER_ENCODINGS = process.env.PERF_ACCEPT_ENCODING ?? 'gzip, deflate, br, zstd'
 const note = (text: string) => process.stderr.write(`${text}\n`)
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// --- Docker: CPU and memory of the stack's containers ---------------------------------------------------------
+// --- CPU and memory of the stack's containers --------------------------------------------------------------------
 
-// S4036 (a command found through PATH) is a false positive at the two calls below: this is an operator's tool on a
-// developer machine, and the Docker CLI it must drive is the operator's own, which has no fixed path across
-// Windows, macOS and Linux. Nothing here runs in the application or in CI.
-function docker(args: string[]): string {
-  try {
-    return execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) // NOSONAR
-  } catch {
-    return ''
-  }
-}
-
-/** Docker without blocking the event loop: the load loops keep their timing while a sample is taken. */
-function dockerLater(args: string[]): Promise<string> {
-  return new Promise((resolve) => execFile('docker', args, { encoding: 'utf8' }, (error, stdout) => resolve(error ? '' : stdout))) // NOSONAR
-}
-
-interface Usage { cpuPercent: number; memoryMiB: number }
-
-async function stats(): Promise<Record<string, Usage>> {
-  const usage: Record<string, Usage> = {}
-  for (const line of (await dockerLater(['stats', '--no-stream', '--format', '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'])).split('\n')) {
-    const [name, cpu, memory] = line.split('\t')
-    if (name?.startsWith(`${prefix}-`) && cpu && memory) usage[name.slice(prefix.length + 1)] = { cpuPercent: Number.parseFloat(cpu), memoryMiB: mebibytes(memory) }
-  }
-  return usage
-}
-
-/** Samples docker stats until `stop` is called; returns each container's peak. */
+/** Samples the engine's stats until `stop` is called; returns each container's peak. */
 function watch(): () => Promise<Record<string, Usage>> {
-  let running = true
-  const peak: Record<string, Usage> = {}
-  const loop = (async () => {
-    while (running) {
-      for (const [name, usage] of Object.entries(await stats())) {
-        const seen = peak[name] ?? { cpuPercent: 0, memoryMiB: 0 }
-        peak[name] = { cpuPercent: Math.max(seen.cpuPercent, usage.cpuPercent), memoryMiB: Math.max(seen.memoryMiB, usage.memoryMiB) }
-      }
-      await sleep(200)
-    }
-  })()
-  return async () => {
-    running = false
-    await loop
-    return peak
-  }
+  const stop = stack.watch()
+  return async () => (await stop()).peak
 }
 
 // The two Caddy containers are the measured ceiling: their cgroup counters give exact CPU time and throttling.
 const CGROUP_CONTAINERS = ['caddy', 'tls', 'postgres']
-function cgroups(): Record<string, CpuCounters> {
-  return Object.fromEntries(CGROUP_CONTAINERS.map((name) => [name, cpuCounters(docker(['exec', `${prefix}-${name}`, 'cat', '/sys/fs/cgroup/cpu.stat']))]))
-}
+const cgroups = () => stack.cgroups(CGROUP_CONTAINERS)
 
-function limits(): Record<string, { cpus: number; memoryMiB: number }> {
-  const result: Record<string, { cpus: number; memoryMiB: number }> = {}
-  const names = docker(['ps', '--filter', `label=io.vietstar-one.instance=${prefix}`, '--format', '{{.Names}}']).split('\n').filter(Boolean)
-  for (const name of names) {
-    const [cpus, memory] = docker(['inspect', '--format', '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}', name]).trim().split(' ')
-    result[name.slice(prefix.length + 1)] = { cpus: Number(cpus) / 1e9, memoryMiB: Number(memory) / (1024 * 1024) }
-  }
-  return result
-}
+/** Null when either count could not be read. */
+const commitsPerMinute = (before: number | null, after: number | null) => (before === null || after === null ? null : after - before)
 
 /** Committed transactions of the application database; the password stays inside the container. */
-function commits(): number {
+function commits(): number | null {
   const sql = 'SELECT xact_commit FROM pg_stat_database WHERE datname = current_database()'
-  const script = `PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAtc "${sql}"`
-  return Number(docker(['exec', `${prefix}-postgres`, 'sh', '-c', script]).trim())
+  const count = stack.sql(sql)
+  return /^\d+$/.test(count) ? Number(count) : null
 }
 
 // --- Phases -----------------------------------------------------------------------------------------------------
@@ -130,7 +81,7 @@ async function transfer(paths: string[]): Promise<TransferRow[]> {
   return rows
 }
 
-interface LoadRow extends LoadSummary { name: string; concurrency: number; bytesPerResponse: number; containers: Record<string, Usage>; cpu: Record<string, CpuCounters> }
+interface LoadRow extends LoadSummary { name: string; concurrency: number; bytesPerResponse: number; containers: Record<string, Usage>; cpu: Record<string, CpuCounters | null> }
 
 /** `concurrency` closed loops, each on its own kept-alive connection, for the phase duration after a warm-up. */
 async function load(name: string, connections: number, call: (index: number, worker: number) => Promise<{ ok: boolean; bytes: number; setUpMs?: number }>, ms = duration): Promise<LoadRow> {
@@ -166,7 +117,7 @@ async function load(name: string, connections: number, call: (index: number, wor
   const elapsed = performance.now() - started - setUp / connections
   const after = cgroups()
   const containers = await stop()
-  const cpu = Object.fromEntries(CGROUP_CONTAINERS.map((container) => [container, cpuDelta(before[container] as CpuCounters, after[container] as CpuCounters)]))
+  const cpu = Object.fromEntries(CGROUP_CONTAINERS.map((container) => [container, cpuDelta(before[container], after[container]) ?? null]))
   return { name, concurrency: connections, ...summarize(latencies, errors, elapsed), bytesPerResponse: latencies.length ? Math.round(bytes / latencies.length) : 0, containers, cpu }
 }
 
@@ -223,12 +174,13 @@ async function newDraft(staff: Caller): Promise<{ id: string; version: bigint }>
 
 const report: Record<string, unknown> = {
   label: process.env.PERF_LABEL ?? '',
-  commit: docker(['inspect', '--format', '{{.Config.Image}}', `${prefix}-server-blue`]).trim(),
+  commit: stack.docker(['inspect', '--format', '{{.Config.Image}}', `${prefix}-server-blue`]).trim(),
   at: new Date().toISOString(),
   url: target.origin.origin,
   durationMs: duration,
   concurrency,
-  limits: limits(),
+  runtime: stack.engine.name,
+  limits: stack.limits(),
 }
 const agent = keepAlive(concurrency * 2)
 const browser = { 'Accept-Encoding': BROWSER_ENCODINGS }
@@ -329,17 +281,18 @@ report.load = rows
 if (phases.has('idle')) {
   note('idle (60 s)')
   await sleep(5000)
-  const before = commits()
+  const commitsBefore = commits()
   const samples: Record<string, Usage>[] = []
   const until = Date.now() + 60_000
   while (Date.now() < until) {
-    samples.push(await stats())
+    samples.push(await stack.stats())
     await sleep(3000)
   }
-  const mean = (name: string, key: keyof Usage) => Number((samples.reduce((sum, sample) => sum + (sample[name]?.[key] ?? 0), 0) / samples.length).toFixed(2))
+  // The mean over the samples that have the reading; null when the engine gave none.
+  const mean = (name: string) => usageSummary(samples.flatMap((sample) => sample[name] ?? []), 2).mean
   report.idle = {
-    commitsPerMinute: commits() - before,
-    containers: Object.fromEntries(Object.keys(samples[0] ?? {}).map((name) => [name, { cpuPercent: mean(name, 'cpuPercent'), memoryMiB: mean(name, 'memoryMiB') }])),
+    commitsPerMinute: commitsPerMinute(commitsBefore, commits()),
+    containers: Object.fromEntries(Object.keys(samples[0] ?? {}).map((name) => [name, mean(name)])),
   }
 }
 agent.destroy()

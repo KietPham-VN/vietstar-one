@@ -42,6 +42,9 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/lib/mounted-generations.ps1"
 . "$PSScriptRoot/lib/tailscale.ps1"
 
+# Docker only: Alloy and the socket proxy read the watched stack through the Docker socket. Rootless Podman is issue #140.
+Assert-DockerOnly "task monitoring:$Action" 'The monitoring stack does not run on rootless Podman yet (issue #140).'
+
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $environmentDir = Join-Path $root 'infra/terraform/environments/monitoring'
 $configDir = Join-Path $root 'infra/config/monitoring'

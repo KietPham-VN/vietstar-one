@@ -5,6 +5,13 @@
 # they arrive, at stand-ins without internet, and what the collector removes
 # from a log line. Needs no credential.
 set -euo pipefail
+# Docker only, like the stack it checks (issue #140): say so instead of failing at the first container.
+# A case pattern, not a lower-casing expansion: /bin/bash on macOS is 3.2.
+case "${VIETSTAR_CONTAINER_RUNTIME:-}" in [pP][oO][dD][mM][aA][nN]) podman_selected=1 ;; *) podman_selected=0 ;; esac
+if [[ "$podman_selected" == 1 ]] || ! command -v docker > /dev/null 2>&1; then
+  echo 'task test:monitoring needs Docker: it is not on PATH, or VIETSTAR_CONTAINER_RUNTIME selects Podman. The monitoring checks do not run on rootless Podman yet (issue #140). See docs/infrastructure/container-runtime.md#tasks-and-container-runtimes.' >&2
+  exit 1
+fi
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 # Git Bash would rewrite the containers' paths.
 config="$(pwd -W 2>/dev/null || pwd)/infra/config/monitoring"

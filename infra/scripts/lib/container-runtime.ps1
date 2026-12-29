@@ -22,6 +22,18 @@ function Get-RuntimeCandidates([string] $DockerState, [string] $PodmanState, [bo
     'podman', 'docker'
 }
 
+# Why the remote probe failed. Access to the user socket is the host's to grant: nothing here changes socket modes,
+# AppArmor or SELinux.
+function Get-PodmanSocketFailure([string] $Socket, [string[]] $Output, [int] $ExitCode) {
+    $guide = 'See docs/infrastructure/container-runtime.md#podman-runtime-discovery.'
+    $reason = ($Output | Where-Object { $_ -match '\S' } | Select-Object -Last 1) -replace '^Error:\s*', ''
+    if (-not $reason) { $reason = "exit $ExitCode" }
+    if ($reason -match 'permission denied|operation not permitted') {
+        return "The rootless Podman socket $Socket exists but access was denied. Check that your user owns it and that no AppArmor or SELinux policy confines the podman client. These scripts never change host security policy. $guide"
+    }
+    "The rootless Podman socket $Socket is inaccessible ($reason). Check systemctl --user status podman.socket and socket permissions. $guide"
+}
+
 function Get-PodmanRuntime {
     if (-not $IsLinux) { throw 'Native rootless Podman is supported on Linux.' }
     if (-not (Get-Command podman -CommandType Application -ErrorAction SilentlyContinue)) {
@@ -40,10 +52,9 @@ function Get-PodmanRuntime {
     if (-not $info.host.security.rootless) { throw 'Run Podman as an unprivileged user.' }
     if ($info.host.networkBackend -ne 'netavark') { throw 'Use Podman with Netavark and aardvark-dns for service aliases.' }
     $endpoint = "unix://$socket"
-    $remoteJson = & podman --remote --url $endpoint info --format json 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        throw 'The rootless Podman socket is inaccessible. Check systemctl --user status podman.socket and socket permissions.'
-    }
+    $remoteOutput = @(& podman --remote --url $endpoint info --format json 2>&1)
+    $remoteErrors, $remoteJson = $remoteOutput.Where({ $_ -is [Management.Automation.ErrorRecord] }, 'Split')
+    if ($LASTEXITCODE -ne 0) { throw (Get-PodmanSocketFailure $socket @($remoteErrors | ForEach-Object { "$_" }) $LASTEXITCODE) }
     $remote = ($remoteJson | Out-String) | ConvertFrom-Json -AsHashtable
     $version = $remote['version']
     if (-not $version -or $version['Os'] -ne 'linux' -or $version['APIVersion'] -notmatch '^\d+\.\d+\.\d+$') {
