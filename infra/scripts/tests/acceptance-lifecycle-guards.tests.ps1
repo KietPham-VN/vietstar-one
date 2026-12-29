@@ -210,5 +210,24 @@ try {
         $run = Invoke-DemoAction 'deploy' $releaseB
         if (-not $run.Thrown -or $run.Thrown -match 'first deployment' -or $run.Thrown -notmatch 'never passed its validation' -or -not $run.Thrown.Contains("task demo:up -- -Instance $Instance repeats them")) { throw "The deploy: $($run.Thrown)" }
     }
+
+    Test-Case 'an instance starts with what is there when another release stopped in its full apply over a first deployment' {
+        Reset-Acceptance
+        & $upSteps['the smoke test']
+        if (-not (Invoke-DemoAction 'deploy' $releaseA).Thrown) { throw 'the smoke test did not stop the first deployment' }
+        Clear-UpFault
+        $fx.interrupt = @{ Apply = $fx.applies + 2; After = 1 }
+        if (-not (Invoke-DemoAction 'up' $releaseB -Forced).Thrown) { throw 'the full apply was not stopped' }
+        Clear-UpFault
+        $fx.containers.Remove("$prefix-server-blue")
+        Assert-Equal "$((Get-SlotState).operation.action) $((Get-SlotState).operation.partial) $((Get-Settings).release)" "first-deployment True $releaseA"
+        Assert-Done (Invoke-DemoAction 'stop') 'stop'
+        $run = Invoke-DemoAction 'start'
+        Assert-Done $run 'start'
+        if (-not $run.Said.Contains("Without a container: $prefix-server-blue")) { throw "the start said: $($run.Said)" }
+        Assert-Equal "$(@($fx.containers.Values | Where-Object Status -CNE 'running').Count)" '0'
+        Assert-Done (Invoke-DemoAction 'up') 'up'
+        Assert-Equal (Get-SlotSummary) "blue: blue $releaseB live verified"
+    }
 } finally { Complete-Acceptance }
 Complete-TestRun

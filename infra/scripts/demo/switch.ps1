@@ -391,9 +391,9 @@ function Test-FirstDeploymentUnfinished {
     [bool] ($state -and -not $settings['images'] -and -not $settings['release'] -and -not (Test-DeployedBefore $state))
 }
 
-# Whether an up of an instance that has deployed stopped in its full apply, which can leave a container removed and not
-# created again. That is not damage either: the record says so.
-function Test-FullApplyUnfinished { $up = Get-UnfinishedUp (Get-SlotState); [bool] ($up -and $up.action -cne 'first-deployment' -and $up['partial']) }
+# Whether an up stopped in its full apply over slots that an earlier one built, which can leave a container removed and not
+# created again. That is not damage either: the record says so. A first deployment that never had its slots is the function above.
+function Test-FullApplyUnfinished { $up = Get-UnfinishedUp (Get-SlotState); [bool] ($up -and $up['partial'] -and ($up.action -cne 'first-deployment' -or $up['built'])) }
 
 # The services of an unfinished first deployment or full apply that have no container, by the engine's own answer.
 function Get-UnbuiltServices {
