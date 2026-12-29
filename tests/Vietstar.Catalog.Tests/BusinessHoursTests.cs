@@ -178,6 +178,27 @@ public sealed class BusinessHoursTests
     }
 
     [Fact]
+    public async Task a_client_that_predates_the_week_may_send_back_a_text_longer_than_it_could_write()
+    {
+        await using var h = await CatalogHost.StartAsync();
+        // The longest text a week can have: no two days alike, each with every interval it may hold.
+        var longest = Week(static d => [.. Enumerable.Range(0, BusinessSchedule.MaxIntervals).Select(i => $"{(i * 3) + 2:00}:00-{(i * 3) + 3:00}:{(int)d:00}")]);
+        var contact = new SiteContact { CompanyName = "Vietstar" };
+        var saved = await SaveAsync(h, 0, contact, new BusinessHoursChange(longest));
+        Assert.True(saved.BusinessHours.Length > 200);
+
+        var edited = await SaveAsync(h, 1, contact with { Address = "TP. Hồ Chí Minh", BusinessHours = saved.BusinessHours });
+        Assert.Equal((2L, "TP. Hồ Chí Minh", saved.BusinessHours), (edited.Version, edited.Address, edited.BusinessSchedule?.ToText()));
+
+        // Another text is an edit it cannot make, however long; and as a text of its own it stays within the column.
+        var other = contact with { BusinessHours = new string('x', 201) };
+        Assert.Equal(ErrorCode.ConcurrencyConflict, await CodeAsync(() => SaveAsync(h, 2, other)));
+        await SaveAsync(h, 2, contact, new BusinessHoursChange(null));
+        Assert.Equal(ErrorCode.InvalidInput, await CodeAsync(() => SaveAsync(h, 3, other)));
+        Assert.Equal(4, (await SaveAsync(h, 3, contact with { BusinessHours = new string('x', 200) })).Version);
+    }
+
+    [Fact]
     public async Task clients_set_keep_and_clear_the_week_over_the_transport()
     {
         await using var host = await CatalogHost.StartAsync(listen: true);

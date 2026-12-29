@@ -29,6 +29,8 @@ public sealed record BusinessDay(DayOfWeek Weekday, bool Open, IReadOnlyList<Ope
 public sealed record BusinessSchedule(string TimeZone, IReadOnlyList<BusinessDay> Days)
 {
     public const int MaxIntervals = 6;
+    /// <summary>What <see cref="ToText"/> stays within: seven lines of the longest name and <see cref="MaxIntervals"/> intervals.</summary>
+    internal const int MaxText = 7 * (10 + (MaxIntervals * 13));
 
     private static readonly (DayOfWeek Weekday, string Name)[] Week =
     [

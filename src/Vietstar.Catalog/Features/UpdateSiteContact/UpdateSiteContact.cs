@@ -46,7 +46,12 @@ internal sealed class UpdateSiteContactHandler(DatabaseSession session, AuditLog
     {
         var contact = SiteContact.Parse(command.Contact);
         var schedule = await ScheduleAsync(command.Hours, contact, cancellationToken).ConfigureAwait(false);
-        var hours = command.Hours is null && schedule is null ? contact.BusinessHours : FittingText(schedule);
+        var hours = command.Hours is null && schedule is null ? contact.BusinessHours : schedule?.ToText() ?? string.Empty;
+        if (!SiteContact.FitsBusinessHours(hours))
+        {
+            // Beside a schedule the text is for the previous release, which shows no hours when they do not fit.
+            hours = schedule is null ? throw CatalogText.Invalid() : string.Empty;
+        }
         var actor = CatalogAccess.Staff(request.Current);
         int written;
         // Version 0 creates the row; otherwise the stored version must match.
@@ -109,8 +114,4 @@ internal sealed class UpdateSiteContactHandler(DatabaseSession session, AuditLog
         }
         return stored.BusinessSchedule;
     }
-
-    /// <summary>The text column beside a schedule, for the previous release; empty when the text is longer than the column.</summary>
-    private static string FittingText(BusinessSchedule? schedule) =>
-        schedule?.ToText() is { } text && CatalogText.Length(text) <= SiteContact.MaxBusinessHoursText ? text : string.Empty;
 }
