@@ -5,12 +5,14 @@ import { closeSessionChannel } from '../app/core/session/session-broadcast'
 // jsdom does not implement scrolling; the router's scroll restoration calls it.
 window.scrollTo = () => undefined
 Element.prototype.scrollIntoView = () => undefined
-// Nor layout: an open hint (shared/ui/hint.ts) watches its element's size.
-globalThis.ResizeObserver = class {
+// Nor layout: a hint in use (shared/ui/hint.ts) watches the size of its element, and whether it is on screen.
+class NoLayout {
   observe = () => undefined
   unobserve = () => undefined
   disconnect = () => undefined
 }
+globalThis.ResizeObserver = NoLayout
+globalThis.IntersectionObserver = NoLayout as unknown as typeof IntersectionObserver
 
 afterEach(() => {
   // Shared between tabs in a browser; between tests here.

@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dialog } from './dialog'
 import { Hint } from './hint'
 
-/** jsdom has neither layout nor element sizes: a test says how wide a text is, and when its box changes. */
+/** jsdom has neither layout nor element sizes: a test says how wide a text is, when its box changes and what is on screen. */
 const LONG = 'Cà phê sữa đá Sài Gòn đặc biệt cỡ lớn'
 const resizes = new Set<() => void>()
+const moves = new Set<(entries: readonly { isIntersecting: boolean }[]) => void>()
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -18,8 +19,8 @@ const resizes = new Set<() => void>()
     <button id="next" type="button" vsHint aria-label="Xóa ảnh 2"></button>
     <a id="cut" href="#cut" vsHint>{{ name() }}</a>
     <span id="plain" vsHint>{{ name() }}</span>
-    <label id="box" vsHint="Xem tài khoản người dùng"><input type="checkbox" /> Xem</label>
-    <div class="vs-pos"><button id="pos" type="button" vsHint vsHintBeside aria-label="Quầy"></button></div>
+    <label id="box" [vsHint]="present() ? 'Xem tài khoản người dùng' : ''"><input type="checkbox" /> Xem</label>
+    <a id="item" href="#item" vsHint vsHintBeside><svg aria-hidden="true"></svg><span id="label" class="truncate">{{ name() }}</span></a>
     <vs-dialog title="Hộp thoại" [open]="open()" (closed)="open.set(false)">
       <button id="inside" type="button" vsHint aria-label="Bỏ dòng 1"></button>
     </vs-dialog>
@@ -48,6 +49,14 @@ const width = (id: string, content: number, box: number) => {
     scrollWidth: { configurable: true, value: content },
     clientWidth: { configurable: true, value: box },
   })
+}
+/** The box of `id` changes, with no other sign from its element. */
+const resize = (id: string, content: number, box: number) => {
+  width(id, content, box)
+  for (const changed of [...resizes]) changed()
+}
+const move = (isIntersecting: boolean) => {
+  for (const moved of [...moves]) moved([{ isIntersecting }])
 }
 const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 
@@ -81,6 +90,14 @@ describe('vsHint', () => {
         disconnect = () => resizes.delete(this.changed)
       },
     )
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly moved: (entries: readonly { isIntersecting: boolean }[]) => void) {}
+        observe = () => moves.add(this.moved)
+        disconnect = () => moves.delete(this.moved)
+      },
+    )
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] })
     fixture = TestBed.createComponent(Page)
     document.body.append(fixture.nativeElement as HTMLElement)
@@ -90,8 +107,9 @@ describe('vsHint', () => {
   afterEach(() => {
     fixture.destroy()
     expect(hint()).toBeNull()
-    expect(resizes.size).toBe(0)
+    expect(resizes.size + moves.size).toBe(0)
     resizes.clear()
+    moves.clear()
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
@@ -119,7 +137,8 @@ describe('vsHint', () => {
   it('waits for the pointer to move onto the hint, and closes when it leaves both', async () => {
     await hover('icon')
     pointer(byId('icon'), 'pointerleave')
-    await pass(100)
+    // A hand that is slow to cross the gap.
+    await pass(250)
     const pane = document.querySelector('.cdk-overlay-pane')
     if (!pane) throw new Error('no hint')
     pointer(pane, 'pointerenter')
@@ -128,7 +147,7 @@ describe('vsHint', () => {
     pointer(pane, 'pointerdown')
     expect(hint()).toBe('Thu gọn thanh điều hướng')
     pointer(pane, 'pointerleave')
-    await pass(200)
+    await pass(400)
     expect(hint()).toBeNull()
   })
 
@@ -213,6 +232,27 @@ describe('vsHint', () => {
     expect(hint()).toBeNull()
   })
 
+  it('does not open after a press that came before it', async () => {
+    pointer(byId('icon'), 'pointerenter')
+    await pass(200)
+    pointer(byId('icon'), 'pointerdown')
+    await pass(1000)
+    expect(hint()).toBeNull()
+  })
+
+  it('listens to the page only while it is in use', async () => {
+    const added = vi.spyOn(document, 'addEventListener')
+    await hover('icon')
+    const signals = added.mock.calls.flatMap(([type, , options]) =>
+      ['scroll', 'pointerdown'].includes(type) && typeof options === 'object' ? [options.signal] : [],
+    )
+    expect(signals.map((signal) => signal?.aborted)).toEqual([false, false])
+    pointer(byId('icon'), 'pointerleave')
+    await pass(1000)
+    expect(hint()).toBeNull()
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true, true])
+  })
+
   it('closes when the page scrolls under the pointer, and follows an element the keyboard scrolled to', async () => {
     await hover('icon')
     document.dispatchEvent(new Event('scroll'))
@@ -223,6 +263,59 @@ describe('vsHint', () => {
     expect(hint()).toBe('Xóa ảnh 2')
   })
 
+  it('leaves the screen with its element, and comes back with it', async () => {
+    await tabTo('icon')
+    move(false)
+    expect(hint()).toBeNull()
+    move(true)
+    await pass()
+    expect(hint()).toBe('Thu gọn thanh điều hướng')
+  })
+
+  it.each([
+    { by: 'the focus', reach: async () => tabTo('cut') },
+    {
+      by: 'the pointer',
+      reach: async () => {
+        vi.spyOn(byId('cut'), 'matches').mockReturnValue(true)
+        await hover('cut')
+      },
+    },
+  ])('comes and goes as the text is cut or fits while $by stays, until Escape', async ({ reach }) => {
+    width('cut', 100, 100)
+    await reach()
+    expect(hint()).toBeNull()
+    for (const box of [100, 240, 100]) {
+      resize('cut', 240, box)
+      await pass()
+      expect(hint(), String(box)).toBe(box < 240 ? LONG : null)
+    }
+    press('Escape')
+    expect(hint()).toBeNull()
+    resize('cut', 240, 240)
+    resize('cut', 240, 100)
+    await pass(1000)
+    expect(hint()).toBeNull()
+  })
+
+  it('does not come for a text that is cut after the pointer has left it', async () => {
+    width('cut', 100, 100)
+    await hover('cut')
+    pointer(byId('cut'), 'pointerleave')
+    await pass(1000)
+    resize('cut', 240, 100)
+    expect(hint()).toBeNull()
+  })
+
+  it('shows the label beside an icon while the label is cut', async () => {
+    width('item', 200, 200)
+    width('label', 240, 100)
+    await hover('item')
+    expect(hint()).toBe(LONG)
+    resize('label', 100, 100)
+    expect(hint()).toBeNull()
+  })
+
   it('shows a cut text while it is cut, until it fits again', async () => {
     width('cut', 100, 100)
     await hover('cut')
@@ -231,8 +324,7 @@ describe('vsHint', () => {
     width('cut', 240, 100)
     await hover('cut')
     expect(hint()).toBe(LONG)
-    width('cut', 240, 240)
-    for (const changed of resizes) changed()
+    resize('cut', 240, 240)
     expect(hint()).toBeNull()
   })
 
@@ -284,18 +376,13 @@ describe('vsHint', () => {
     expect(hint()).toBe('Xem tài khoản người dùng')
   })
 
-  it('keeps the counter scale on a counter screen', async () => {
-    await hover('pos')
-    expect(document.querySelector('.cdk-overlay-pane')?.classList.contains('vs-pos')).toBe(true)
-    pointer(byId('pos'), 'pointerleave')
-    await hover('icon')
-    expect(document.querySelector('.cdk-overlay-pane')?.classList.contains('vs-pos')).toBe(false)
-  })
-
-  it('goes with its element', async () => {
+  it('goes with its element, and so does the description', async () => {
     await tabTo('icon')
+    const input = byId('box').querySelector('input')
+    expect(input?.hasAttribute('aria-describedby')).toBe(true)
     fixture.componentInstance.present.set(false)
     await pass()
     expect(hint()).toBeNull()
+    expect(input?.hasAttribute('aria-describedby')).toBe(false)
   })
 })

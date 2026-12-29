@@ -23,6 +23,9 @@ import { PageHeader, Panel } from '../../../app/shared/ui/page-header'
         <div class="grid grid-cols-2 gap-4 px-panel py-4 text-body-md">
           <a routerLink="/" vsHint class="truncate text-primary hover:underline" data-testid="cut-link">{{ name }}</a>
           <span vsHint class="truncate text-foreground" data-testid="cut-text">{{ name }}</span>
+          <a routerLink="/" vsHint class="flex items-center gap-2 text-primary hover:underline" data-testid="cut-label">
+            <svg lucideRefreshCw class="size-4 shrink-0" aria-hidden="true"></svg><span class="truncate">{{ name }}</span>
+          </a>
         </div>
       </vs-panel>
       <vs-panel title="Chi tiết thêm" description="Nhãn là bản tóm tắt; gợi ý nói đầy đủ và trình đọc màn hình đọc như mô tả.">

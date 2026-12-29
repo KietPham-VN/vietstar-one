@@ -93,15 +93,36 @@ test('a cut text has a hint until the window gives it room, without a reload', a
   await expectInside(page, hint(page))
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(hint(page)).toHaveCount(0)
-  for (const cut of ['cut-link', 'cut-text']) {
+  for (const cut of ['cut-link', 'cut-text', 'cut-label']) {
     await page.getByTestId(cut).hover()
     await rest(page)
     await expect(hint(page)).toHaveCount(0)
   }
   await page.setViewportSize({ width: 390, height: 900 })
   await page.mouse.move(5, 890)
-  await page.getByTestId('cut-text').hover()
+  for (const cut of ['cut-text', 'cut-label']) {
+    await page.getByTestId(cut).hover()
+    await expect(hint(page)).toHaveText(NAME)
+    await page.mouse.move(5, 890)
+    await expect(hint(page)).toHaveCount(0)
+  }
+})
+
+test('a link that keeps the focus has its hint whenever the window cuts it, until Escape', async ({ page }) => {
+  await open(page, '/hints', 1440)
+  await refresh(page).focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByTestId('cut-link')).toBeFocused()
+  for (const width of [390, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(hint(page)).toHaveCount(width === 390 ? 1 : 0)
+  }
   await expect(hint(page)).toHaveText(NAME)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 390, height: 900 })
+  await rest(page)
+  await expect(hint(page)).toHaveCount(0)
 })
 
 test('the keyboard scrolls a table to its action and the hint is there', async ({ page }) => {
@@ -115,6 +136,12 @@ test('the keyboard scrolls a table to its action and the hint is there', async (
   await expectInside(page, hint(page))
   await page.keyboard.press('Tab')
   await expect(hint(page)).toHaveText('Xóa ảnh 2')
+  // Scrolled out of the table, the focused button takes its hint with it.
+  await page.getByTestId('scroller').evaluate((element) => {
+    element.scrollLeft = 0
+  })
+  await expect(page.getByRole('button', { name: 'Xóa ảnh 2' })).not.toBeInViewport()
+  await expect(hint(page)).toHaveCount(0)
 })
 
 test('Escape closes the hint in a dialog first, then the dialog', async ({ page }) => {

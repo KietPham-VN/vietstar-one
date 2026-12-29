@@ -18,7 +18,7 @@ import {
 
 /** How long the pointer rests on an element before its hint, and how long the hint waits for the pointer to reach it. */
 const SHOW_DELAY = 300
-const LEAVE_DELAY = 150
+const LEAVE_DELAY = 300
 const GAP = 6
 const MARGIN = 8
 
@@ -53,9 +53,10 @@ let shown: Hint | undefined
  * - `vsHint="…"` shows a detail that the element does not say; assistive technology reads it as the description.
  *
  * It opens when the pointer rests on the element or the keyboard reaches it, stays while the pointer is on it, and
- * closes on Escape (before the dialog around it), a press, scrolling, or when pointer and focus have left. A tap opens
- * it only on what is not a link or a button, whose one tap stays the action. Nothing needed to finish a task may be in
- * a hint: write it on the page. Not `nz-tooltip`, which opens on hover or on focus but not on both, does not close on
+ * closes on Escape (before the dialog around it), a press, scrolling, or when pointer and focus have left. Until then
+ * it comes and goes as the text is cut or fits. A tap opens it only on what is not a link or a button, whose one tap
+ * stays the action. Nothing needed to finish a task may be in a hint, and plain text that is cut has one for a pointer
+ * only: write it on the page, or let it wrap. Not `nz-tooltip`, which opens on hover or on focus but not on both, does not close on
  * Escape and cannot tell whether a text is cut. The public website does not load it.
  */
 @Directive({
@@ -85,6 +86,7 @@ export class Hint {
   private timer: ReturnType<typeof setTimeout> | undefined
   private hovered = false
   private focused = false
+  private onScreen = true
 
   constructor() {
     // The control that takes the focus is the one described: a checkbox inside its label.
@@ -135,21 +137,40 @@ export class Hint {
     if (event.pointerType === 'touch' && !this.host.closest('a, button')) this.show()
   }
 
-  /** Closes the hint, whatever opened it. */
+  /** Closes the hint, whatever opened it, until the pointer or the keyboard comes again. */
   hide(): void {
     clearTimeout(this.timer)
     this.watching?.abort()
-    this.overlay?.dispose()
-    this.watching = this.overlay = this.panel = undefined
+    this.watching = undefined
+    this.close()
     // A hint closed under the pointer never sees it leave.
     this.hovered = false
-    if (shown === this) shown = undefined
   }
 
   private show(): void {
     clearTimeout(this.timer)
+    this.watch()
+    this.refresh()
+  }
+
+  /** Opens, updates or closes the hint, by what there is to show now. */
+  private refresh(): void {
     const text = this.text()
-    if (this.overlay || !text) return
+    if (text) {
+      if (!this.overlay) this.open()
+      this.panel?.setInput('text', text)
+      this.overlay?.updatePosition()
+      return
+    }
+    if (this.overlay) {
+      this.close()
+      // The pointer may have been on the hint, which is gone.
+      this.hovered = this.host.matches(':hover')
+    }
+    if (!this.hovered && !this.focused) this.hide()
+  }
+
+  private open(): void {
     shown?.hide()
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the one hint on screen, closed by the next
     shown = this
@@ -161,75 +182,75 @@ export class Hint {
         .withPush(true),
       // A long name wraps. The stylesheet budget has no room for a class of its own.
       maxWidth: 'min(20rem, calc(100vw - 1rem))',
-      // The hint sits outside the page: the counter screens keep their larger scale.
-      panelClass: this.host.closest('.vs-pos') ? 'vs-pos' : [],
       // Every other key belongs to what is below: the dialog, the menu.
       eventPredicate: (event) => event instanceof KeyboardEvent && event.key === 'Escape',
     })
     this.overlay = overlay
     this.panel = overlay.attach(new ComponentPortal(HintPanel))
-    this.panel.setInput('text', text)
     overlay.keydownEvents().subscribe((event) => {
       event.preventDefault()
       this.hide()
     })
-    this.watch(overlay)
+    // The pointer may move onto the hint.
+    overlay.overlayElement.addEventListener('pointerenter', () => {
+      this.hovered = true
+    })
+    overlay.overlayElement.addEventListener('pointerleave', (event) => {
+      this.leave(event)
+    })
   }
 
-  /** While open: the pointer may move onto the hint, and the element may move, change its words or fit them again. */
-  private watch(overlay: OverlayRef): void {
-    const watching = new AbortController()
-    this.watching = watching
-    const { signal } = watching
-    const pane = overlay.overlayElement
-    const refresh = () => {
-      const text = this.text()
-      if (!text) {
-        this.hide()
-        return
-      }
-      this.panel?.setInput('text', text)
-      overlay.updatePosition()
-    }
-    pane.addEventListener(
-      'pointerenter',
-      () => {
-        this.hovered = true
-      },
-      { signal },
-    )
-    pane.addEventListener(
-      'pointerleave',
-      (event) => {
-        this.leave(event)
-      },
-      { signal },
-    )
+  private close(): void {
+    this.overlay?.dispose()
+    this.overlay = this.panel = undefined
+    if (shown === this) shown = undefined
+  }
+
+  /** While the pointer or the focus is here, open or not: the element may move, change its words, be cut or fit. */
+  private watch(): void {
+    if (this.watching) return
+    this.watching = new AbortController()
+    const { signal } = this.watching
     // A keyboard focus scrolls its element into view: the hint follows it. Any other scrolling closes the hint.
     const scrolled = () => {
-      if (this.focused) refresh()
+      if (this.focused) this.refresh()
       else this.hide()
     }
     const pressed = ({ target }: Event) => {
-      if (!(target instanceof Node && (pane.contains(target) || this.host.contains(target)))) this.hide()
+      if (!(target instanceof Node && (this.overlay?.overlayElement.contains(target) || this.host.contains(target)))) this.hide()
     }
     this.document.addEventListener('scroll', scrolled, { signal, capture: true, passive: true })
     this.document.addEventListener('pointerdown', pressed, { signal, capture: true, passive: true })
-    const resized = new ResizeObserver(refresh)
+    const resized = new ResizeObserver(() => {
+      this.refresh()
+    })
     resized.observe(this.host)
-    const changed = new MutationObserver(refresh)
+    const changed = new MutationObserver(() => {
+      this.refresh()
+    })
     changed.observe(this.host, { attributes: true, attributeFilter: ['aria-label'], characterData: true, childList: true, subtree: true })
+    // Scrolled out of its table or of the window, the element takes its hint with it.
+    this.onScreen = true
+    const moved = new IntersectionObserver((entries) => {
+      this.onScreen = entries.at(-1)?.isIntersecting ?? true
+      this.refresh()
+    })
+    moved.observe(this.host)
     signal.addEventListener('abort', () => {
       resized.disconnect()
       changed.disconnect()
+      moved.disconnect()
     })
   }
 
   /** What there is to show now; empty when the element already says it all. */
   private text(): string {
+    if (!this.onScreen) return ''
     const named = this.detail() || words(this.host.getAttribute('aria-label'))
     if (named) return named
-    return this.host.scrollWidth > this.host.clientWidth ? words(this.host.textContent) : ''
+    // The text that is cut may be a part of the element: the label beside an icon.
+    const cut = this.host.querySelector('.truncate') ?? this.host
+    return cut.scrollWidth > cut.clientWidth ? words(this.host.textContent) : ''
   }
 
   private after(delay: number, run: () => void): void {
