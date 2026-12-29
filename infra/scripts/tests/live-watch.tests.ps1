@@ -4,6 +4,7 @@
 # that the engine says does not run fails the probe by itself; the requests through the edge are then not sent,
 # because each would only wait for the edge to give up on the slot. Only on that answer: an engine that says
 # nothing fails the probe as before, and the requests still go out, so the report shows whether the slot served.
+# The traffic harness's stand-in for the probe (traffic-fixture.ps1) is held to the same order here.
 # The engine, the edge and the clock are stand-ins. Run: task test:scripts
 [CmdletBinding()]
 param()
@@ -35,10 +36,12 @@ function Invoke-Http([string] $Method, [string] $Url) {
     $script:calls.Add("$Method $path")
     $answer = $script:answers[$path]
     if ($answer -is [string]) { throw $answer }
+    # A table is a 200 with these headers and this body: the gRPC status of a gRPC-Web answer is in either.
+    if ($answer -is [hashtable]) { return [pscustomobject] @{ Status = 200; Headers = $answer['Headers'] ?? @{}; Body = $answer['Body'] ?? '' } }
     [pscustomobject] @{ Status = $answer ?? 200; Headers = @{ 'grpc-status' = '0' }; Body = '' }
 }
 function Get-Settings { @{ http_port = 18190; public_url = 'https://verify.example.test' } }
-function Skip-Wait { $script:calls.Add('sleep') }
+function Skip-Wait { $script:calls.Add("sleep $args") }
 Set-Alias -Name Start-Sleep -Value Skip-Wait
 function Reset-Watch([hashtable] $Status = @{}, [hashtable] $Answers = @{}, [hashtable] $Exit = @{}) {
     $script:calls.Clear()
@@ -48,7 +51,7 @@ function Reset-Watch([hashtable] $Status = @{}, [hashtable] $Answers = @{}, [has
     $script:status = @{ "$prefix-server-green" = 'running healthy'; "$prefix-web-green" = 'running healthy' }
     foreach ($name in $Status.Keys) { $script:status["$prefix-$name"] = $Status[$name] }
 }
-function Get-Sent { @($script:calls | Where-Object { $_ -notlike 'inspect *' -and $_ -ne 'sleep' }) }
+function Get-Sent { @($script:calls | Where-Object { $_ -notlike 'inspect *' -and $_ -notlike 'sleep *' }) }
 function Invoke-Probe { @(Test-LiveSlot 'http://127.0.0.1:18190' 'verify.example.test' 'green' 'https://verify.example.test') }
 $requests = 'GET /api/readyz', 'GET /', 'POST /vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts'
 
@@ -112,8 +115,24 @@ Test-Case 'The watch still needs three failed probes in a row, two seconds apart
     Reset-Watch @{ 'server-green' = 'exited healthy' }
     $problems = @(Watch-LiveSlot 'green' 30)
     Assert-Equal ($problems -join '; ') "$prefix-server-green is exited healthy"
-    Assert-Equal (@($script:calls | Where-Object { $_ -eq 'inspect server-green' }).Count) 3
-    Assert-Equal (@($script:calls | Where-Object { $_ -eq 'sleep' }).Count) 2
+    $probe = 'inspect server-green, inspect web-green'
+    Assert-Equal ($script:calls -join ', ') ($probe, 'sleep -Seconds 2', $probe, 'sleep -Seconds 2', $probe -join ', ')
+}
+# The catalog call alone decides here: the other two requests pass. Its gRPC status is a header, or a trailer in the body.
+$catalog = [ordered] @{
+    'A catalog call that the edge refuses fails the probe by itself'           = 503, 'catalog call failed'
+    'A catalog call with a gRPC error in its headers fails it'                 = @{ Headers = @{ 'grpc-status' = '14' } }, 'catalog call failed'
+    'A catalog call with a gRPC error in its body fails it'                    = @{ Body = "grpc-status: 13`r`n" }, 'catalog call failed'
+    'A catalog call that names no gRPC status fails it'                        = @{}, 'catalog call failed'
+    'A catalog call whose body says the gRPC status is 0 passes'               = @{ Body = "grpc-status:0`r`n" }, ''
+}
+foreach ($case in $catalog.GetEnumerator()) {
+    $answer, $expected = $case.Value
+    Test-Case $case.Key {
+        Reset-Watch -Answers @{ $requests[2].Split(' ')[1] = $answer }
+        Assert-Equal ((Invoke-Probe) -join '; ') $expected
+        Assert-Equal ((Get-Sent) -join ', ') ($requests -join ', ')
+    }.GetNewClosure()
 }
 Test-Case 'A probe that passes between two failures starts the count again' {
     Reset-Watch
@@ -123,6 +142,27 @@ Test-Case 'A probe that passes between two failures starts the count again' {
     Assert-Equal $problems.Count 1
     # Failed, failed, passed, then three failures: six probes.
     Assert-Equal $script:round 6
+}
+# The traffic harness's own probe (traffic-fixture.ps1) asks its stand-in slots in the product's order. Its
+# containers have no health check, so "running" is the whole answer; its three requests are one stand-in here.
+$harness = [ordered] @{
+    'The harness probe reads both containers, then sends its requests'           = 'running', 'running', 'inspect server-green, inspect web-green, requests', 'slot answer'
+    'The harness probe sends no request once a container does not run'           = 'running', 'exited', 'inspect server-green, inspect web-green', "$prefix-web-green is exited"
+    'The harness probe that stops also names the container the engine is silent on' = 'exited', $null, 'inspect server-green, inspect web-green', "$prefix-server-green is exited; the engine did not say whether $prefix-web-green runs"
+    'The harness probe does not trust what a failed inspect printed'                = 'exited', 'running', 'inspect server-green, inspect web-green, requests', "slot answer; the engine did not say whether $prefix-server-green runs", 125
+    'The harness probe still sends its requests when the engine says nothing'    = $null, 'running', 'inspect server-green, inspect web-green, requests', "slot answer; the engine did not say whether $prefix-server-green runs"
+}
+foreach ($case in $harness.GetEnumerator()) {
+    $server, $web, $order, $expected, $exit = $case.Value
+    Test-Case $case.Key {
+        Reset-Watch @{ 'server-green' = $server; 'web-green' = $web } -Exit @{ 'server-green' = $exit ?? 0 }
+        $work = $privateDir # the fixture builds its trace path from it when VIETSTAR_TRAFFIC_TRACE=1
+        . (Join-Path $PSScriptRoot 'traffic-fixture.ps1')
+        function Get-SlotState { @{ slots = @{ green = @{ release = 'r2' } } } }
+        function Get-SlotProblems { $script:calls.Add('requests'); 'slot answer' }
+        Assert-Equal (@(Test-LiveSlot '' '' 'green' '') -join '; ') $expected
+        Assert-Equal ($script:calls -join ', ') $order
+    }.GetNewClosure()
 }
 
 Complete-TestRun

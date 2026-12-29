@@ -7,7 +7,8 @@
 # demo.ps1 is a stand-in here, named as the product names it, and says so in the report:
 #   Invoke-Plan      Terraform: starts and removes the stand-in containers of the slots it is given
 #   Wait-Healthy     container health: the stand-in's own readiness, for at most $ReadinessSeconds
-#   Invoke-Smoke, Test-LiveSlot   the smoke test and the live watch: the same three requests through the edge
+#   Invoke-Smoke, Test-LiveSlot   the smoke test and the live watch: the same three requests through the edge; the
+#                    watch reads the slot's containers first, as the product's does (live-watch.tests.ps1)
 #   the worker and Keycloak       no container: a name that only fails when a scenario injects it
 #   backup, migrations, schema guards, history, reports, release images and the release in the settings:
 #                    recorded in memory, nothing else
@@ -54,7 +55,11 @@ function Get-Fault([string] $Name) {
 }
 
 function Invoke-Engine([string[]] $Arguments) { Invoke-NativeCapture $containerExecutable ($dockerArgs + $Arguments) }
-function Get-ContainerStatus([string] $Name) { ((Invoke-Engine @('container', 'inspect', '--format', '{{.State.Status}}', $Name)).Output -join '').Trim() }
+# Nothing when the inspect failed, whatever it printed.
+function Get-ContainerStatus([string] $Name) {
+    $read = Invoke-Engine @('container', 'inspect', '--format', '{{.State.Status}}', $Name)
+    if ($read.ExitCode -eq 0) { ($read.Output -join '').Trim() }
+}
 
 # --- Containers -------------------------------------------------------------------------
 
@@ -202,8 +207,13 @@ function Invoke-Smoke([int] $Port, [string] $Slot, [string] $Fault, [string] $Sc
 }
 
 function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [string] $PublicUrl) {
+    # In the product's order: a container that the engine says does not run fails the probe without a request.
+    $states = @(foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") { @{ Name = $name; Status = Get-ContainerStatus $name } })
+    $down = @($states | Where-Object { $_.Status -and $_.Status -ne 'running' } | ForEach-Object { "$($_.Name) is $($_.Status)" })
+    $silent = @($states | Where-Object { -not $_.Status } | ForEach-Object { "the engine did not say whether $($_.Name) runs" })
+    if ($down.Count) { return $down + $silent }
     Get-SlotProblems 8080 (Get-SlotState).slots[$Slot].release
-    foreach ($name in "$prefix-server-$Slot", "$prefix-web-$Slot") { if (($status = Get-ContainerStatus $name) -ne 'running') { "$name is $status" } }
+    $silent
 }
 
 # --- The fixture -------------------------------------------------------------------------
