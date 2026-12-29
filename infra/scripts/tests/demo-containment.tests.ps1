@@ -405,9 +405,9 @@ try {
         $ConfirmUpgrade = $false
         function Get-InstanceContainers { @{ postgres = "$prefix-postgres" } }
         function Get-ContainerPostgres { if ($runs) { @{ Major = $runs; Image = "postgres:$runs.1" } } }
-        $first = @{ action = 'postgres-upgrade'; postgres_from = 'postgres:16.4-alpine'; postgres_to = 'postgres:17.2-alpine' }
+        $first = @{ action = 'postgres-upgrade'; postgres_from = 'docker.io/library/postgres:16.4-alpine'; postgres_to = 'docker.io/library/postgres:17.2-alpine' }
         # Allowed as far as the confirmation, which these cases do not give.
-        $allowed, $refused = 'Returning to postgres:16.4-alpine*-ConfirmUpgrade.', 'A line of the history was cut after its last PostgreSQL change*Nothing was changed.*'
+        $allowed, $refused = 'Returning to docker.io/library/postgres:16.4-alpine*-ConfirmUpgrade.', 'A line of the history was cut after its last PostgreSQL change*Nothing was changed.*'
         foreach ($repaired in $false, $true) {
             Set-HistoryFile $a, $first, $cut, $d
             if ($repaired) { Invoke-FileRepair }
@@ -418,7 +418,7 @@ try {
         }
         # Two versions that cannot be read are not the same one.
         $runs = $null
-        Set-HistoryFile $a, @{ action = 'postgres-upgrade'; postgres_from = 'postgres:16.4-alpine'; postgres_to = 'unreadable' }, $cut, $d
+        Set-HistoryFile $a, @{ action = 'postgres-upgrade'; postgres_from = 'docker.io/library/postgres:16.4-alpine'; postgres_to = 'unreadable' }, $cut, $d
         Assert-Fails { Invoke-PostgresRollback } $refused
         # Without a cut line after the upgrade the history decides, as before.
         $runs = $null
