@@ -54,7 +54,13 @@ try {
             $run = Invoke-DemoAction $action
             if ($run.Thrown -notlike '*would replace module.network.docker_network.*never removed*') { throw "$action was not refused: $($run.Thrown)" }
         }
+        foreach ($action in 'status', 'init') {
+            $said = (Invoke-DemoAction $action).Said
+            if ($said -notlike '*without a reserved range*but the settings ask for one with*' -or $said -match 'get theirs from') { throw "$action names a range the network does not have: $said" }
+        }
         if ((Get-EngineSnapshot) -cne $engine -or $fx.networkRange) { throw 'The engine changed.' }
+        Set-RangeSetting $null
+        if ((Invoke-DemoAction 'status').Said -notlike '*, without a reserved range for containers without a fixed address*') { throw 'The status does not name the layout.' }
     }
 } finally { Complete-Acceptance }
 Complete-TestRun
