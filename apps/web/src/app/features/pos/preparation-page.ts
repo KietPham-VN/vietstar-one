@@ -29,10 +29,17 @@ import { PaymentTag, PreparationTag } from './pos-tags'
 import { applyOrder, freshBoard, mergeBoard, PREP_FILTERS, type PrepCard, type PrepFilter, waitingMinutes } from './prep-board'
 
 const POLL_MS = 10_000
-const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'start' | 'prepared' | 'served' }>> = {
-  [LineStatus.CREATED]: { label: 'Bắt đầu pha', method: 'start' },
-  [LineStatus.PREPARING]: { label: 'Pha xong', method: 'prepared' },
-  [LineStatus.PREPARED]: { label: 'Đã giao khách', method: 'served' },
+/** How long a card takes no tap after its step changed: the button of the next step is in the same place. */
+const SETTLE_MS = 1_000
+/** The step each status waits for. Its button has the look of the status it ends, so a card that moved on is seen to have. */
+const ACTIONS: Partial<Record<LineStatus, { label: string; method: 'start' | 'prepared' | 'served'; look: string }>> = {
+  [LineStatus.CREATED]: { label: 'Bắt đầu pha', method: 'start', look: 'vs-button-primary' },
+  [LineStatus.PREPARING]: { label: 'Pha xong', method: 'prepared', look: 'border border-info bg-info-container text-on-info-container' },
+  [LineStatus.PREPARED]: {
+    label: 'Đã giao khách',
+    method: 'served',
+    look: 'border border-success bg-success-container text-on-success-container',
+  },
 }
 
 const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
@@ -49,92 +56,106 @@ const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digi
   host: { class: 'flex min-h-0 flex-1 flex-col gap-pos-gap p-4' },
   template: `
     <h1 class="sr-only">Pha chế</h1>
-    @if (unavailable()) {
-      <div class="mx-auto max-w-lg space-y-4 p-8">
-        <vs-empty-state
-          title="Không pha chế được tại chi nhánh này"
-          description="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền pha chế tại đó."
-        />
-        <a class="vs-button vs-button-secondary" routerLink="/pos">Chọn chi nhánh khác</a>
-      </div>
-    } @else {
-      <div class="flex flex-wrap items-center gap-pos-gap">
-        <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Lọc theo trạng thái">
-          @for (f of filters; track f.id) {
-            <button
-              type="button"
-              class="vs-button border"
-              [class]="
-                filter() === f.id ? 'border-primary bg-primary-container text-on-primary-container' : 'border-border-strong bg-surface'
-              "
-              [attr.aria-pressed]="filter() === f.id"
-              (click)="filter.set(f.id)"
-            >
-              {{ f.label }} ({{ count(f.id) }})
-            </button>
+    <vs-query-state class="flex min-h-0 flex-1 flex-col gap-pos-gap" [query]="session.branchesQuery">
+      <ng-template>
+        @if (unavailable()) {
+          <div class="mx-auto max-w-lg space-y-4 p-8">
+            <vs-empty-state
+              title="Không pha chế được tại chi nhánh này"
+              description="Chi nhánh không tồn tại, đã ngừng hoạt động hoặc bạn không có quyền pha chế tại đó."
+            />
+            <a class="vs-button vs-button-secondary" routerLink="/pos">Chọn chi nhánh khác</a>
+          </div>
+        } @else {
+          <div class="flex flex-wrap items-center gap-pos-gap">
+            <div class="flex flex-wrap gap-pos-gap" role="group" aria-label="Lọc theo trạng thái">
+              @for (f of filters; track f.id) {
+                <button
+                  type="button"
+                  class="vs-button border"
+                  [class]="
+                    filter() === f.id ? 'border-primary bg-primary-container text-on-primary-container' : 'border-border-strong bg-surface'
+                  "
+                  [attr.aria-pressed]="filter() === f.id"
+                  (click)="filter.set(f.id)"
+                >
+                  {{ f.label }}{{ refreshedAt() ? ' (' + count(f.id) + ')' : '' }}
+                </button>
+              }
+            </div>
+            <span class="ml-auto text-body-sm text-muted tabular-nums" aria-live="polite">{{
+              refreshedAt() ? 'Cập nhật ' + refreshedAt() : ''
+            }}</span>
+            <button type="button" class="vs-button vs-button-secondary" (click)="refresh()">Làm mới</button>
+          </div>
+          @if (actionError()) {
+            <vs-error-alert [error]="actionError()" [overrides]="overrides" />
           }
-        </div>
-        <span class="ml-auto text-body-sm text-muted tabular-nums" aria-live="polite">Cập nhật {{ refreshedAt() }}</span>
-        <button type="button" class="vs-button vs-button-secondary" (click)="refresh()">Làm mới</button>
-      </div>
-      @if (actionError()) {
-        <vs-error-alert [error]="actionError()" [overrides]="overrides" />
-      }
-      <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="active">
-        <ng-template>
-          @if (shown().length === 0) {
-            <vs-empty-state title="Không có món nào cần pha" description="Món mới sẽ hiện ở đây khi quầy thêm vào đơn." />
-          }
-          <ul
-            class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] content-start gap-pos-gap overflow-y-auto"
-            aria-label="Món cần pha"
-          >
-            @for (card of shown(); track card.lineId) {
-              <li
-                class="flex flex-col gap-3 rounded-md border bg-surface p-4"
-                [class]="card.changedElsewhere ? 'border-info' : 'border-border'"
-                [attr.aria-label]="'Vé ' + card.ticket + ', ' + card.quantity + ' ' + card.item"
+          <vs-query-state class="flex min-h-0 flex-1 flex-col" [query]="active">
+            <ng-template>
+              @if (shown().length === 0) {
+                <vs-empty-state title="Không có món nào cần pha" description="Món mới sẽ hiện ở đây khi quầy thêm vào đơn." />
+              }
+              <ul
+                class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] content-start gap-pos-gap overflow-y-auto"
+                aria-label="Món cần pha"
               >
-                <div class="flex items-baseline justify-between gap-2">
-                  <span class="text-headline-md">Vé {{ card.ticket }}</span>
-                  <span class="flex items-center gap-1 text-body-sm text-muted tabular-nums">
-                    <svg lucideClock class="size-4" aria-hidden="true"></svg>{{ waiting(card) }} phút
-                  </span>
-                </div>
-                <p class="text-label-lg">{{ card.quantity }} × {{ card.item }}{{ card.variant ? ' · ' + card.variant : '' }}</p>
-                @if (card.note) {
-                  <p class="text-body-sm text-muted">Ghi chú: {{ card.note }}</p>
-                }
-                <div class="flex flex-wrap gap-2">
-                  <vs-payment-tag [status]="card.payment" />
-                  <vs-preparation-tag [status]="card.status" />
-                </div>
-                @if (card.changedElsewhere) {
-                  <p class="flex items-start gap-2 text-body-sm text-on-info-container">
-                    <svg lucideInfo class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>Một nhân viên khác vừa cập nhật món này. Làm mới
-                    để xem.
-                  </p>
-                }
-                @if (action(card); as a) {
-                  <button
-                    type="button"
-                    class="vs-button vs-button-primary mt-auto w-full"
-                    [disabled]="busy() !== null || card.changedElsewhere || active.isOutdated()"
-                    [attr.aria-busy]="busy() === card.lineId"
-                    (click)="act(card, a.method)"
+                @for (card of shown(); track card.lineId) {
+                  <li
+                    class="flex flex-col gap-3 rounded-md border bg-surface p-4"
+                    [class]="card.changedElsewhere ? 'border-info' : 'border-border'"
+                    [attr.aria-label]="'Vé ' + card.ticket + ', ' + card.quantity + ' ' + card.item"
                   >
-                    @if (busy() === card.lineId) {
-                      <span class="vs-spinner" aria-hidden="true"></span>
+                    <div class="flex items-baseline justify-between gap-2">
+                      <span class="text-headline-md">Vé {{ card.ticket }}</span>
+                      <span class="flex items-center gap-1 text-body-sm text-muted tabular-nums">
+                        <svg lucideClock class="size-4" aria-hidden="true"></svg>{{ waiting(card) }} phút
+                      </span>
+                    </div>
+                    <div>
+                      <p class="text-label-lg" [class.mb-1]="card.modifiers">
+                        {{ card.quantity }} × {{ card.item }}{{ card.variant ? ' · ' + card.variant : '' }}
+                      </p>
+                      @if (card.modifiers) {
+                        <p class="text-body-md">{{ card.modifiers }}</p>
+                      }
+                    </div>
+                    @if (card.note) {
+                      <p class="text-body-sm text-muted">Ghi chú: {{ card.note }}</p>
                     }
-                    {{ a.label }}
-                  </button>
+                    <div class="flex flex-wrap gap-2">
+                      <vs-payment-tag [status]="card.payment" />
+                      <vs-preparation-tag [status]="card.status" />
+                    </div>
+                    @if (card.changedElsewhere) {
+                      <p class="flex items-start gap-2 text-body-sm text-on-info-container">
+                        <svg lucideInfo class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>Một nhân viên khác vừa cập nhật món này. Làm
+                        mới để xem.
+                      </p>
+                    }
+                    @if (action(card); as a) {
+                      <button
+                        type="button"
+                        class="vs-button mt-auto w-full"
+                        [class]="a.look"
+                        [disabled]="busy() !== null || settling().has(card.lineId) || card.changedElsewhere || active.isOutdated()"
+                        [attr.aria-busy]="busy() === card.lineId"
+                        (click)="act(card, a.method)"
+                      >
+                        @if (busy() === card.lineId) {
+                          <span class="vs-spinner" aria-hidden="true"></span>
+                        }
+                        {{ a.label }}
+                      </button>
+                    }
+                  </li>
                 }
-              </li>
-            }
-          </ul>
-        </ng-template>
-      </vs-query-state>
-    }
+              </ul>
+            </ng-template>
+          </vs-query-state>
+        }
+      </ng-template>
+    </vs-query-state>
   `,
 })
 export class PreparationPage {
@@ -160,8 +181,11 @@ export class PreparationPage {
     const statuses: readonly LineStatus[] = PREP_FILTERS.find((f) => f.id === this.filter())?.statuses ?? []
     return this.cards().filter((card) => statuses.includes(card.status))
   })
+  /** When the list last answered; empty while how many lines wait is not known yet. */
   protected readonly refreshedAt = linkedSignal({ source: this.board, computation: () => '' })
   protected readonly busy = signal<string | null>(null)
+  /** The line whose step just changed. */
+  protected readonly settling = signal<ReadonlySet<string>>(new Set())
   protected readonly actionError = linkedSignal<string, unknown>({ source: this.board, computation: () => undefined })
   private readonly start = injectMutation(OrderService.method.startLinePreparation)
   private readonly prepared = injectMutation(OrderService.method.markLinePrepared)
@@ -217,10 +241,11 @@ export class PreparationPage {
     return ACTIONS[card.status]
   }
 
-  /** The deliberate refresh: the list is rebuilt from the server, marks cleared. */
+  /** The deliberate refresh: the list is rebuilt from the server, marks cleared; branches that did not load are asked for too. */
   protected refresh(): void {
     this.replaceNext = true
     this.actionError.set(undefined)
+    if (this.session.branchesQuery.isError()) this.session.branchesQuery.refetch()
     this.active.refetch()
   }
 
@@ -241,6 +266,7 @@ export class PreparationPage {
       const response = await key.run(fingerprintOf({ ...input, method }), send)
       this.session.report(undefined)
       if (response.order) this.applyOwn(response.order)
+      this.settle(card.lineId)
     } catch (error) {
       this.session.report(error)
       if (board !== this.board()) return
@@ -251,6 +277,13 @@ export class PreparationPage {
     } finally {
       this.busy.set(null)
     }
+  }
+
+  private settle(lineId: string): void {
+    this.settling.update((lines) => new Set(lines).add(lineId))
+    setTimeout(() => {
+      this.settling.update((lines) => new Set([...lines].filter((line) => line !== lineId)))
+    }, SETTLE_MS)
   }
 
   private applyOwn(order: Order): void {

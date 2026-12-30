@@ -129,11 +129,11 @@ export function initialSize(item: BranchMenuItem, tapped: string | undefined): s
           <dl class="m-0 flex w-full flex-wrap items-baseline justify-between gap-x-4 tabular-nums" data-testid="line-preview">
             <div class="flex gap-2" data-testid="unit-preview">
               <dt class="text-muted">Đơn giá{{ p.size }}:</dt>
-              <dd class="text-label-lg">{{ vnd(p.unit) }} đ</dd>
+              <dd class="text-label-lg">{{ vnd(p.unit) }}</dd>
             </div>
             <div class="flex gap-2">
               <dt class="text-muted">Tạm tính ({{ quantity() }} × {{ vnd(p.unit) }}):</dt>
-              <dd class="text-label-lg">{{ vnd(p.line) }} đ</dd>
+              <dd class="text-label-lg">{{ vnd(p.line) }}</dd>
             </div>
           </dl>
         }

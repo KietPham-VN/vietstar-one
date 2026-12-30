@@ -5,7 +5,7 @@ import { OrderService } from '@vietstar/api-client/operations/orders'
 import { PaymentService } from '@vietstar/api-client/operations/payments'
 import { ShiftService } from '@vietstar/api-client/operations/shifts'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dialogNamed, recorder, refused, renderStaff } from '../../../testing/operations-menu'
+import { dialogNamed, part, recorder, refused, renderStaff } from '../../../testing/operations-menu'
 import { byText, click, findBy, hasText, PRELOAD_TIMEOUT_MS, preloadApp, type RenderedApp } from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
 import { QueryClient } from '../../core/query/query-client'
@@ -45,6 +45,14 @@ const BRANCH_MENU = {
                 modifiers: [modifier('m-1', 'Trân châu', 5_000n), modifier('m-2', 'Thạch', 6_000n), modifier('m-5', 'Pudding', 7_000n)],
               },
               { groupId: 'g-4', name: 'Đá', minSelected: 0, maxSelected: 1, modifiers: [modifier('m-6', 'Ít đá', 0n)] },
+            ],
+          },
+          {
+            itemId: 'i-5',
+            name: 'Bạc xỉu',
+            variants: [
+              { variantId: 'v-8', name: 'M', priceVnd: 32_000n },
+              { variantId: 'v-9', name: 'L', priceVnd: 38_000n },
             ],
           },
           { itemId: 'i-3', name: 'Trà đào', soldOut: true, variants: [{ variantId: 'v-5', name: '', priceVnd: 35_000n }] },
@@ -136,6 +144,36 @@ describe('the order screen with modifiers and sold-out items', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
+  it('opens the sheet from the name of an item in several sizes, with no size chosen for the cashier', async () => {
+    const { app } = await counter()
+    await click(app, byText(app.root, 'button', 'Bạc xỉu, chọn cỡ'))
+    const dialog = await findBy(app, () => dialogNamed(app, 'Bạc xỉu'))
+    expect(dialog.querySelector('[aria-pressed="true"]')).toBeNull()
+    expect((byText(dialog, 'button', 'Chọn cỡ để thêm') as HTMLButtonElement).disabled).toBe(true)
+    await click(app, byText(dialog, 'button', 'Hủy'))
+    // A size tapped on the tile is the one chosen.
+    // The name spoken holds the words shown, in the same order.
+    expect(byText(app.root, 'button', 'Bạc xỉu cỡ L, 38.000 đồng').textContent.trim()).toBe('L 38.000')
+    await click(app, byText(app.root, 'button', 'Bạc xỉu cỡ L, 38.000 đồng'))
+    const again = await findBy(app, () => dialogNamed(app, 'Bạc xỉu'))
+    expect(byText(again, 'button', /^L/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('does not open the sheet from the name of a sold-out item', async () => {
+    const { app } = await counter()
+    expect((byText(app.root, 'button', 'Trà sữa, chọn cỡ') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('shows as tags only what changes: the order is for takeaway in plain words', async () => {
+    const { app } = await counter(ORDER, ORDER, '/pos/Q1?order=o-1')
+    const panel = await findBy(app, () => {
+      expect(hasText(part(app.root, 'vs-order-panel'), 'Vé 7')).toBe(true)
+      return part(app.root, 'vs-order-panel')
+    })
+    expect(hasText(panel, 'Mang đi')).toBe(true)
+    expect([...panel.querySelectorAll('vs-pos-tag')].map((tag) => tag.textContent.trim())).toEqual(['Chưa thanh toán', 'Mới tạo'])
+  })
+
   it('keeps the line unsent until each group is within its limits, with a preview of the unit price', async () => {
     const { app } = await counter()
     const dialog = await openCoffee(app)
@@ -146,20 +184,20 @@ describe('the order screen with modifiers and sold-out items', () => {
     expect(hasText(dialog, 'Không bắt buộc, tối đa 2')).toBe(true)
     expect(hasText(dialog, 'Không bắt buộc, chọn 1')).toBe(true)
     expect(box(dialog, /^Nhiều đường/).disabled).toBe(true)
-    expect(hasText(dialog, 'Đơn giá cỡ M:29.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:29.000')).toBe(true)
 
     await click(app, box(dialog, /^Ít đường/))
     await click(app, box(dialog, /^Ít đường/))
     await click(app, box(dialog, /^Trân châu/))
     await click(app, box(dialog, /^Thạch/))
     expect(box(dialog, /^Pudding/).disabled).toBe(true)
-    expect(hasText(dialog, 'Đơn giá cỡ M:40.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:40.000')).toBe(true)
     await click(app, box(dialog, /^Thạch/))
     expect(box(dialog, /^Pudding/).disabled).toBe(false)
     await click(app, box(dialog, /^Ít đá/))
     await click(app, box(dialog, /^Không chọn/))
     expect(box(dialog, /^Ít đá/).checked).toBe(false)
-    expect(hasText(dialog, 'Đơn giá cỡ M:34.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Đơn giá cỡ M:34.000')).toBe(true)
     expect(submit.disabled).toBe(false)
     expect(hasText(dialog, 'Chọn Đường: ít nhất 1.')).toBe(false)
   })
@@ -266,11 +304,11 @@ describe('the add-item sheet', () => {
     expect(less.disabled).toBe(true)
     await click(app, box(dialog, /^Trân châu/))
     await click(app, more)
-    expect(hasText(dialog, 'Tạm tính (2 × 34.000):68.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Tạm tính (2 × 34.000):68.000')).toBe(true)
     for (let i = 2; i < 99; i++) more.click()
     await app.stable()
     expect(more.disabled).toBe(true)
-    expect(hasText(dialog, 'Tạm tính (99 × 34.000):3.366.000 đ')).toBe(true)
+    expect(hasText(dialog, 'Tạm tính (99 × 34.000):3.366.000')).toBe(true)
 
     const submit = byText(actions(dialog), 'button', 'Thêm 99 × Cà phê sữa · M')
     expect(submit.getAttribute('aria-describedby')).toContain('add-item-warning')
@@ -345,6 +383,25 @@ describe('the add-item sheet', () => {
     })
     expect(document.activeElement?.id).toBe('cash-received')
   })
+
+  it.each([Code.Internal, Code.FailedPrecondition, Code.Unavailable])(
+    'says that a cash payment failed (code %i) beside the button pressed, outside what scrolls, and keeps the amount',
+    async (code) => {
+      const { app, sent } = await counter(ORDER, ORDER, '/pos/Q1?order=o-1', refused(code))
+      await click(app, await findBy(app, () => byText(app.root, 'button', /^Thu tiền/)))
+      const dialog = await findBy(app, () => dialogNamed(app, 'Thu tiền mặt'))
+      const confirm = byText(dialog, 'button', 'Xác nhận đã thu')
+      expect(dialog.querySelector('[role="alert"]')).toBeNull()
+      await click(app, byText(dialog, 'button', '50.000'))
+      await click(app, confirm)
+      const alert = await findBy(app, () => part(dialog, '[role="alert"]'))
+      expect(sent['cash']).toHaveLength(1)
+      const actions = confirm.parentElement
+      expect([actions?.contains(alert), actions?.contains(part(dialog, '[data-testid="expected-change"]'))]).toEqual([true, true])
+      expect(part(dialog, '[data-testid="expected-change"]').textContent.trim()).toBe('16.000')
+      expect((part(dialog, '#cash-received') as HTMLInputElement).value).toBe('50.000')
+    },
+  )
 
   it('resends only the payment without an answer, with its key, for an order it could not read again', async () => {
     const answers = { fail: false }

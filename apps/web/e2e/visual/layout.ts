@@ -131,6 +131,20 @@ export async function expectVisibleFocus(control: Locator, focus: () => Promise<
   await expect.poll(ring, 'the focus is visible').not.toBe(atRest)
 }
 
+/** The middles of `parts` are on one line: side by side (`y`) or one below the other (`x`), within half a pixel. */
+export async function expectInLine(axis: 'x' | 'y', parts: Record<string, Locator>): Promise<void> {
+  const middles = await Promise.all(
+    Object.entries(parts).map(async ([name, locator]) => {
+      const box = await locator.boundingBox()
+      expect(box, `${name} is drawn`).not.toBeNull()
+      if (!box) return 0
+      return axis === 'x' ? box.x + box.width / 2 : box.y + box.height / 2
+    }),
+  )
+  const spread = Math.max(...middles) - Math.min(...middles)
+  expect(spread, `${Object.keys(parts).join(', ')}: middles at ${middles.join(', ')}`).toBeLessThanOrEqual(0.5)
+}
+
 /** Runs `act`, and fails when any of `fixed` moved, changed its size or went away. */
 export async function expectStill(page: Page, fixed: Record<string, Locator>, what: string, act: () => Promise<void>): Promise<void> {
   // On the page, not on the screen: a list that goes back to its top after "Sau" has not moved.

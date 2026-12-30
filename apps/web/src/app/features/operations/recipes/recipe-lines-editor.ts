@@ -8,6 +8,7 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { enteredUnitLabel, enteredUnitsFor } from '../../../core/operations/values'
+import { BesideFields } from '../../../shared/ui/beside-fields'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draft'
@@ -19,7 +20,7 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
 @Component({
   selector: 'vs-recipe-lines-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, FormFieldFrame, Hint],
+  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, BesideFields, FormFieldFrame, Hint],
   host: { class: 'block space-y-3' },
   template: `
     @for (line of lines(); track line.key; let i = $index) {
@@ -78,7 +79,9 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
           </select>
         </vs-form-field>
         <fieldset class="min-w-64" [attr.aria-describedby]="errors()['modes-' + i] ? fieldId() + '-modes-' + i + '-error' : null">
-          <legend class="mb-1 text-label-md text-foreground">Áp dụng cho<span class="sr-only"> dòng {{ i + 1 }}</span></legend>
+          <legend class="mb-1.5 text-body-md">
+            <span class="text-label-lg text-foreground">Áp dụng cho<span class="sr-only"> dòng {{ i + 1 }}</span></span>
+          </legend>
           <div class="flex h-9 flex-wrap items-center gap-x-3">
             @for (option of modes; track option.mode) {
               <label
@@ -95,9 +98,11 @@ import { type DraftLine, emptyLine, SERVICE_MODES, unitFor } from './recipe-draf
           }
         </fieldset>
         @if (lines().length > 1) {
-          <button nz-button nzType="text" type="button" class="mt-6" vsHint [attr.aria-label]="'Bỏ dòng ' + (i + 1)" (click)="remove(i)">
-            <svg lucideX class="size-4" aria-hidden="true"></svg>
-          </button>
+          <vs-beside-fields>
+            <button nz-button nzType="text" type="button" vsHint [attr.aria-label]="'Bỏ dòng ' + (i + 1)" (click)="remove(i)">
+              <svg lucideX class="size-4" aria-hidden="true"></svg>
+            </button>
+          </vs-beside-fields>
         }
       </div>
     }

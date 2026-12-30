@@ -1,9 +1,15 @@
 import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
 import type { BranchMenuModifierGroup } from '@vietstar/api-client/operations/menu'
+import type { OrderLine } from '@vietstar/api-client/operations/orders'
 import { formatVnd } from '../../core/operations/values'
 import { PosTag } from './pos-tags'
 
 type Group = Pick<BranchMenuModifierGroup, 'groupId' | 'name' | 'minSelected' | 'maxSelected' | 'modifiers'>
+
+/** `Ít đường, Trân châu`: the modifiers of an order line; empty without any. */
+export function modifierNames(line: Pick<OrderLine, 'modifiers'>): string {
+  return line.modifiers.map((modifier) => modifier.name).join(', ')
+}
 
 /** How many modifiers of the group a line takes, in the cashier's words. */
 export function choiceRule(group: Pick<Group, 'minSelected' | 'maxSelected'>): string {
@@ -57,7 +63,13 @@ export function previewUnitPrice(sizePrice: bigint, groups: readonly Group[], ch
         <div class="flex flex-wrap gap-pos-gap">
           @if (group.maxSelected === 1 && group.minSelected === 0) {
             <label class="flex h-control cursor-pointer items-center gap-2 rounded-sm border border-border-strong bg-surface px-3">
-              <input type="radio" [name]="'group-' + group.groupId" [checked]="count(group) === 0" (change)="clear(group)" />
+              <input
+                type="radio"
+                class="vs-native-checkbox mt-0"
+                [name]="'group-' + group.groupId"
+                [checked]="count(group) === 0"
+                (change)="clear(group)"
+              />
               Không chọn
             </label>
           }
@@ -72,6 +84,7 @@ export function previewUnitPrice(sizePrice: bigint, groups: readonly Group[], ch
             >
               <input
                 [type]="group.maxSelected === 1 ? 'radio' : 'checkbox'"
+                class="vs-native-checkbox mt-0"
                 [name]="'group-' + group.groupId"
                 [checked]="chosen().includes(modifier.modifierId)"
                 [disabled]="

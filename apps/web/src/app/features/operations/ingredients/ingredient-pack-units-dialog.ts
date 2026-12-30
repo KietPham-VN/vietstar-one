@@ -15,6 +15,7 @@ import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { Dialog } from '../../../shared/ui/dialog'
+import { BesideFields } from '../../../shared/ui/beside-fields'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { textError } from '../shared/validation'
 import { Hint } from '../../../shared/ui/hint'
@@ -58,7 +59,19 @@ export function checkPackUnits(rows: readonly PackUnitRow[]) {
 @Component({
   selector: 'vs-ingredient-pack-units-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, Dialog, ErrorAlert, FormFieldFrame, Hint],
+  imports: [
+    FormsModule,
+    LucidePlus,
+    LucideX,
+    NzButtonModule,
+    NzCheckboxModule,
+    NzInputModule,
+    BesideFields,
+    Dialog,
+    ErrorAlert,
+    FormFieldFrame,
+    Hint,
+  ],
   template: `
     <vs-dialog
       #dialog
@@ -120,26 +133,24 @@ export function checkPackUnits(rows: readonly PackUnitRow[]) {
                 />
               </vs-form-field>
               @if (row.id) {
-                <label
-                  nz-checkbox
-                  class="mt-8"
-                  [nzDisabled]="saving()"
-                  [nzChecked]="row.active"
-                  (nzCheckedChange)="update(i, { active: $event })"
-                  >Đang dùng</label
-                >
+                <vs-beside-fields>
+                  <label nz-checkbox [nzDisabled]="saving()" [nzChecked]="row.active" (nzCheckedChange)="update(i, { active: $event })"
+                    >Đang dùng</label
+                  >
+                </vs-beside-fields>
               } @else {
-                <button
-                  nz-button
-                  nzType="text"
-                  type="button"
-                  class="mt-6"
-                  vsHint
-                  [attr.aria-label]="'Bỏ đơn vị đóng gói ' + (i + 1)"
-                  (click)="remove(i)"
-                >
-                  <svg lucideX class="size-4" aria-hidden="true"></svg>
-                </button>
+                <vs-beside-fields>
+                  <button
+                    nz-button
+                    nzType="text"
+                    type="button"
+                    vsHint
+                    [attr.aria-label]="'Bỏ đơn vị đóng gói ' + (i + 1)"
+                    (click)="remove(i)"
+                  >
+                    <svg lucideX class="size-4" aria-hidden="true"></svg>
+                  </button>
+                </vs-beside-fields>
               }
             </div>
           }

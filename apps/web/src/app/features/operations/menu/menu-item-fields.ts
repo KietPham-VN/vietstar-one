@@ -79,6 +79,7 @@ export function menuItemErrors(draft: {
         noun="cỡ"
         [named]="named()"
         [optionalAlone]="optionalAlone()"
+        [disabled]="disabled()"
         [maxRows]="maxSizes"
         [errors]="errors()"
         [rows]="draft().sizes"
@@ -94,6 +95,8 @@ export class MenuItemFields {
   /** Sizes have names (false: an item with one unnamed size, while adding it). */
   readonly named = input(true)
   readonly optionalAlone = input(false)
+  /** The form is locked (`PricedRows`). */
+  readonly disabled = input(false)
   protected readonly maxSizes = MAX_SIZES
   protected readonly describedBy = describedBy
 

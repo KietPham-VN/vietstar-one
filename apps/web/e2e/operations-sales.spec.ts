@@ -175,10 +175,10 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
   await page.getByRole('button', { name: '0 vào tiền đầu ca', exact: true }).click()
   await expect(page.getByLabel('Tiền đầu ca (VND)')).toHaveValue('500.000')
   await checkSizes(page, 'open-shift', () => expect(page.getByRole('heading', { name: 'Mở ca' })).toBeVisible())
-  await page.getByRole('button', { name: 'Mở ca với 500.000 đ' }).click()
+  await page.getByRole('button', { name: 'Mở ca với 500.000' }).click()
 
   await late.getByLabel('Tiền đầu ca (VND)').fill('100000')
-  await late.getByRole('button', { name: 'Mở ca với 100.000 đ' }).click()
+  await late.getByRole('button', { name: 'Mở ca với 100.000' }).click()
   await expect(late.getByText('Chi nhánh đã có ca đang mở. Tải lại để bán hàng trong ca đó.')).toBeVisible()
   await late.close()
 
@@ -232,9 +232,14 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
       await route.continue()
     }
   })
+  // On a low counter screen (1366 × 768) the form scrolls; what the cashier must see does not scroll away.
+  await page.setViewportSize({ width: 1366, height: 768 })
   await cash.getByRole('button', { name: 'Xác nhận đã thu' }).click()
   // The modal hides the page's banner from assistive technology; the dialog shows the error itself.
-  await expect(cash.getByRole('alert')).toBeVisible()
+  await expect(cash.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(cash.getByText('42.000')).toBeInViewport({ ratio: 1 })
+  await check(page, 'pos-cash-failed')
+  await page.setViewportSize({ width: 1280, height: 800 })
   await cash.getByRole('button', { name: 'Hủy' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Mất kết nối máy chủ' })).toBeVisible()
   const recover = page.getByRole('button', { name: 'Xem lại lần thu tiền' })

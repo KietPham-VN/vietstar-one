@@ -1,5 +1,16 @@
 import { isPlatformBrowser } from '@angular/common'
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, PLATFORM_ID, signal } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  PLATFORM_ID,
+  signal,
+  untracked,
+} from '@angular/core'
 import { type Client, Code, createClient } from '@connectrpc/connect'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { API_TRANSPORT } from '../../core/api/api-transport'
@@ -73,7 +84,7 @@ async function announceSignOut(auth: Client<typeof AuthService>): Promise<void> 
         </div>
         <a [href]="target()" class="vs-button vs-button-primary">Đăng nhập lại</a>
       } @else if (waiting()) {
-        <button type="button" class="vs-button vs-button-primary" (click)="signInAgain()">Đăng nhập lại</button>
+        <button type="button" class="vs-button vs-button-primary" (click)="waiting.set(false)">Đăng nhập lại</button>
       } @else {
         <p class="text-body-md text-muted" role="status" aria-live="polite">
           <span class="vs-spinner mr-2 align-[-2px]" aria-hidden="true"></span>Đang chuyển đến trang đăng nhập…
@@ -101,6 +112,16 @@ export class LoginPage {
   private readonly auth = inject(AuthFlow)
 
   constructor() {
+    // The wait ends with the button, or with a navigation to this page without the notice (Back to a staff page).
+    let waited = false
+    effect(() => {
+      const waiting = this.waiting()
+      if (waited && !waiting)
+        untracked(() => {
+          this.signIn()
+        })
+      waited = waiting
+    })
     const me = createClient(AuthService, inject(API_TRANSPORT))
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
       // Inputs are bound before the first change detection; read them then.
@@ -117,11 +138,6 @@ export class LoginPage {
         } else if (!this.waiting()) this.signIn()
       })
     }
-  }
-
-  protected signInAgain(): void {
-    this.waiting.set(false)
-    this.signIn()
   }
 
   private signIn(): void {

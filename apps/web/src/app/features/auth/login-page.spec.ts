@@ -62,6 +62,15 @@ describe('sign-in page', () => {
     expect(hasText(app.root, 'Đang chuyển đến trang đăng nhập…')).toBe(true)
   })
 
+  it('signs in at once when Back leads from the notice to a page that asks for a session', async () => {
+    const app = await renderApp('/login?redirect=%2Fadmin%2Fusers&expired=true', signedOut)
+    await findBy(app, () => byText(app.root, 'button', 'Đăng nhập lại'))
+    await TestBed.inject(Router).navigateByUrl('/login?redirect=%2Fprofile')
+    await findBy(app, () => {
+      expect(app.assigned).toEqual(['/api/auth/login?returnUrl=%2Fprofile'])
+    })
+  })
+
   it("after a refused callback signs in once more for the tab's own target", async () => {
     sessionStorage.setItem('vietstar.pending-sign-in', JSON.stringify({ target: '/profile', startedAt: Date.now(), retried: false }))
     const first = await renderApp('/login?error=sign_in_failed', signedOut)

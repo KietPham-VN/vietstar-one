@@ -71,19 +71,21 @@ import { invalid, textError } from '../shared/validation'
           </p>
           <vs-query-state [query]="activity" [currentOnly]="true" [skeleton]="{ columns: 1, rows: 2 }">
             <ng-template>
-              @if (blockers().length > 0) {
-                <div class="space-y-1 rounded-sm border border-border bg-surface-subtle p-3" data-testid="branch-blockers">
-                  <p class="text-label-lg">Chưa ngừng hoạt động được:</p>
-                  <ul class="list-disc pl-5 text-body-sm">
-                    @for (blocker of blockers(); track blocker) {
-                      <li>{{ blocker }}</li>
-                    }
-                  </ul>
-                </div>
-              }
-              <button nz-button nzDanger type="button" [disabled]="blockers().length > 0" (click)="confirming.set('deactivate')">
-                Ngừng hoạt động
-              </button>
+              <div class="space-y-3">
+                @if (blockers().length > 0) {
+                  <div class="space-y-1 rounded-sm border border-border bg-surface-subtle p-3" data-testid="branch-blockers">
+                    <p class="text-label-lg">Chưa ngừng hoạt động được:</p>
+                    <ul class="list-disc pl-5 text-body-sm">
+                      @for (blocker of blockers(); track blocker) {
+                        <li>{{ blocker }}</li>
+                      }
+                    </ul>
+                  </div>
+                }
+                <button nz-button nzDanger type="button" [disabled]="blockers().length > 0" (click)="confirming.set('deactivate')">
+                  Ngừng hoạt động
+                </button>
+              </div>
             </ng-template>
           </vs-query-state>
         } @else {

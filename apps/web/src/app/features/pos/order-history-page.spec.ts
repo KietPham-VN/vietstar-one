@@ -15,6 +15,7 @@ import {
   preloadApp,
   type RenderedApp,
   texts,
+  typeDay,
 } from '../../../testing/render-app'
 import { P } from '../../core/identity/permissions'
 import { QueryClient } from '../../core/query/query-client'
@@ -26,7 +27,7 @@ const READER = [P.branchesRead, P.ordersRead]
 const CASHIER = [...READER, P.menuRead, P.shiftsRead, P.ordersCreate]
 const TODAY = businessDate('Asia/Ho_Chi_Minh')
 
-const order = (number: number, paid: boolean, served: boolean) => ({
+const order = (number: number, paid: boolean, served: boolean, modifiers: readonly string[] = []) => ({
   id: `o-${number}`,
   branchId: 'b-1',
   number: BigInt(number),
@@ -38,7 +39,17 @@ const order = (number: number, paid: boolean, served: boolean) => ({
   // 09:41 in Ho Chi Minh City.
   createdAt: timestampFromDate(new Date('2026-12-20T02:41:00Z')),
   version: 2n,
-  lines: [{ id: `l-${number}`, lineNo: 1, itemName: 'Cà phê sữa', variantName: 'M', quantity: 2, amountVnd: 58_000n }],
+  lines: [
+    {
+      id: `l-${number}`,
+      lineNo: 1,
+      itemName: 'Cà phê sữa',
+      variantName: 'M',
+      quantity: 2,
+      amountVnd: 58_000n,
+      modifiers: modifiers.map((name) => ({ name })),
+    },
+  ],
 })
 
 /** The history at `url` for a user holding `codes`, answering each page asked for from `pages`. */
@@ -74,14 +85,27 @@ describe('the POS order history', () => {
     })
     expect(last(requests)).toMatchObject({ branchId: 'b-1', businessDate: TODAY, paymentStatus: PaymentStatus.UNSPECIFIED, pageSize: 25 })
     const [owed, done] = rows(app)
-    for (const text of ['Vé 2', 'Q1-0002', '2 × Cà phê sữa · M', '09:41', 'Chưa thanh toán', 'Đã giao khách', '58.000 đ']) {
+    for (const text of ['Vé 2', 'Q1-0002', '2 × Cà phê sữa · M', '09:41', 'Chưa thanh toán', 'Đã giao khách', '58.000']) {
       expect(owed).toContain(text)
     }
+    // As everywhere at the counter, an amount has no sign of its own.
+    expect(owed).not.toContain('58.000 đ')
     expect(done).toContain('Đã thanh toán')
     // The order opens at the counter, where its payment is collected.
     const open = byText(app.root, 'a', 'Mở đơn vé 2, Q1-0002')
     expect(open.getAttribute('href')).toBe('/pos/Q1?order=o-2')
     expect(byText(app.root, 'a', 'Lịch sử đơn').getAttribute('aria-current')).toBe('page')
+  })
+
+  it('names the modifiers of a line, and adds nothing to a line without any', async () => {
+    const { app } = await history('/pos/Q1/orders?date=all', READER, [
+      [order(12, true, false, ['Ít đường', 'Trân châu']), order(11, true, false)],
+    ])
+    await findBy(app, () => {
+      expect(rows(app)).toHaveLength(2)
+    })
+    expect(rows(app)[0]).toContain('2 × Cà phê sữa · M (Ít đường, Trân châu)')
+    expect(rows(app)[1]).not.toContain('(')
   })
 
   it('asks the server for the filters and keeps them in the address', async () => {
@@ -105,7 +129,9 @@ describe('the POS order history', () => {
   it('reads the filters from the address', async () => {
     const { app, requests } = await history('/pos/Q1/orders?date=2026-12-19&payment=paid', CASHIER)
     expect(last(requests)).toMatchObject({ businessDate: '2026-12-19', paymentStatus: PaymentStatus.PAID })
-    expect(dateField(app).value).toBe('2026-12-19')
+    // As every date of the application, whatever the language of the browser.
+    expect(dateField(app).value).toBe('19/12/2026')
+    expect(dateField(app).type).toBe('text')
     await findBy(app, () => {
       expect(hasText(app.root, 'Không có đơn đã thanh toán trong ngày 19/12/2026.')).toBe(true)
     })
@@ -116,6 +142,15 @@ describe('the POS order history', () => {
     await findBy(app, () => {
       expect(hasText(app.root, 'Chi nhánh chưa có đơn nào.')).toBe(true)
     })
+  })
+
+  it('lists the day typed into the date field', async () => {
+    const { app, requests } = await history('/pos/Q1/orders?date=2026-12-19', CASHIER)
+    await typeDay(app, dateField(app), '05/12/2026')
+    await findBy(app, () => {
+      expect(last(requests)).toMatchObject({ businessDate: '2026-12-05' })
+    })
+    expect(dateField(app).value).toBe('05/12/2026')
   })
 
   it('treats a malformed date in the address as today', async () => {
