@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import pins from '../../infra/config/images.json'
 import { monitoringPrefix, qualified, selectEngine } from './live.ts'
 
 test('the checks run on Docker where it is, on Podman where it is not, and on the one that is named', () => {
@@ -11,10 +12,12 @@ test('the checks run on Docker where it is, on Podman where it is not, and on th
 
 test('Podman gets image names with their registry, Docker the pins as they are', () => {
   const podman = selectEngine('podman', true)
-  expect(qualified('postgres:18@sha256:0', podman)).toBe('docker.io/library/postgres:18@sha256:0')
-  expect(qualified('grafana/loki:3@sha256:0', podman)).toBe('docker.io/grafana/loki:3@sha256:0')
-  expect(qualified('registry.k8s.io/pause:3@sha256:0', podman)).toBe('registry.k8s.io/pause:3@sha256:0')
-  expect(qualified('grafana/loki:3@sha256:0', ['docker'])).toBe('grafana/loki:3@sha256:0')
+  expect(qualified(pins.postgres, podman)).toBe(`docker.io/library/${pins.postgres}`)
+  expect(qualified(pins.loki, podman)).toBe(`docker.io/${pins.loki}`)
+  // One that names its registry stays as it is.
+  expect(pins.pause).toStartWith('registry.k8s.io/')
+  expect(qualified(pins.pause, podman)).toBe(pins.pause)
+  expect(qualified(pins.loki, ['docker'])).toBe(pins.loki)
 })
 
 test('the monitoring stack is named as monitoring.ps1 names it', () => {
