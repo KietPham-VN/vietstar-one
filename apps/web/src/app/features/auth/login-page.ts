@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common'
-import { ChangeDetectionStrategy, Component, computed, inject, input, PLATFORM_ID, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, PLATFORM_ID, signal } from '@angular/core'
 import { type Client, Code, createClient } from '@connectrpc/connect'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { API_TRANSPORT } from '../../core/api/api-transport'
@@ -11,9 +11,9 @@ import { SessionExpiredBanner } from '../../shared/ui/states'
 
 /**
  * `/login?redirect=&expired=`: sign-in happens on Keycloak's pages behind the
- * BFF. This page only explains an expired session and leaves at once for
- * `/api/auth/login`, which returns to the (safe, existing) redirect target.
- * It never asks for a password.
+ * BFF. This page leaves at once for `/api/auth/login`, which returns to the
+ * (safe, existing) redirect target; after an expired session it says so first
+ * and waits for the user. It never asks for a password.
  *
  * `/login?error=sign_in_failed` is where the server sends a refused callback:
  * the tab signs in once more for its own target (see pending-sign-in.ts), and
@@ -72,6 +72,8 @@ async function announceSignOut(auth: Client<typeof AuthService>): Promise<void> 
           <p class="text-body-sm">{{ message.text }}</p>
         </div>
         <a [href]="target()" class="vs-button vs-button-primary">Đăng nhập lại</a>
+      } @else if (waiting()) {
+        <button type="button" class="vs-button vs-button-primary" (click)="signInAgain()">Đăng nhập lại</button>
       } @else {
         <p class="text-body-md text-muted" role="status" aria-live="polite">
           <span class="vs-spinner mr-2 align-[-2px]" aria-hidden="true"></span>Đang chuyển đến trang đăng nhập…
@@ -91,11 +93,14 @@ export class LoginPage {
   /** `signed-out` on the page a sign-out lands on, once Keycloak ended its session (see the server's logout). */
   readonly state = input<string>()
   protected readonly isExpired = computed(() => optionalBoolean(this.expired()) === true)
+  /** The session expired and the user has not asked to sign in again yet. */
+  protected readonly waiting = linkedSignal(this.isExpired)
   protected readonly target = computed(() => signInUrl(optionalString(this.redirect())))
   protected readonly failure = signal<{ title: string; text: string } | undefined>(undefined)
 
+  private readonly auth = inject(AuthFlow)
+
   constructor() {
-    const auth = inject(AuthFlow)
     const me = createClient(AuthService, inject(API_TRANSPORT))
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
       // Inputs are bound before the first change detection; read them then.
@@ -104,13 +109,22 @@ export class LoginPage {
         if (error === 'account_unavailable') this.failure.set(ACCOUNT_UNAVAILABLE)
         else if (error === 'provider_unavailable') this.failure.set(PROVIDER_UNAVAILABLE)
         else if (error !== undefined) {
-          if (!auth.retrySignIn()) this.failure.set(SIGN_IN_FAILED)
+          if (!this.auth.retrySignIn()) this.failure.set(SIGN_IN_FAILED)
         } else if (optionalString(this.state()) === SIGNED_OUT_STATE) {
           void announceSignOut(me).then(() => {
-            auth.signIn(undefined)
+            this.auth.signIn(undefined)
           })
-        } else auth.signIn(optionalString(this.redirect()))
+        } else if (!this.waiting()) this.signIn()
       })
     }
+  }
+
+  protected signInAgain(): void {
+    this.waiting.set(false)
+    this.signIn()
+  }
+
+  private signIn(): void {
+    this.auth.signIn(optionalString(this.redirect()))
   }
 }
