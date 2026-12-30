@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { RouterLink } from '@angular/router'
-import { NzButtonModule } from 'ng-zorro-antd/button'
+import { Router } from '@angular/router'
 import { permissionLabel } from '../../../core/identity/labels'
 import { P, type PermissionCode } from '../../../core/identity/permissions'
 import { CurrentUser } from '../../../core/session/current-user'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState, PermissionDeniedState } from '../../../shared/ui/states'
 import { BranchModifiersPanel } from '../menu/branch-modifiers-panel'
@@ -19,20 +20,19 @@ import { BranchMenuItems } from './branch-menu-items'
 @Component({
   selector: 'vs-branch-menu-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzButtonModule, PageHeader, QueryState, EmptyState, PermissionDeniedState, BranchMenuItems, BranchModifiersPanel],
+  imports: [BackLink, PageHeader, PanelPlaceholder, QueryState, EmptyState, PermissionDeniedState, BranchMenuItems, BranchModifiersPanel],
   template: `
-    <vs-query-state [query]="branches.query">
+    <vs-back-link [to]="branchPath()" [label]="'Chi nhánh ' + code()" />
+    <vs-page-header
+      [title]="'Thực đơn chi nhánh ' + code()"
+      description="Giá bán là giá riêng của chi nhánh nếu có, nếu không là giá mặc định. Món hết hàng vẫn hiện tại POS nhưng không thêm được vào đơn."
+    />
+    <vs-query-state [query]="branches.query" [loading]="shape" loadingLabel="Đang tải thực đơn chi nhánh…">
       <ng-template>
         @if (branch(); as branch) {
           @if (!canRead()) {
             <vs-permission-denied-state [needed]="menuRead" />
           } @else {
-            <vs-page-header
-              [title]="'Thực đơn chi nhánh ' + branch.code"
-              description="Giá bán là giá riêng của chi nhánh nếu có, nếu không là giá mặc định. Món hết hàng vẫn hiện tại POS nhưng không thêm được vào đơn."
-            >
-              <a vsActions nz-button [routerLink]="['/operations/branches', branch.code]">Về chi nhánh</a>
-            </vs-page-header>
             <div class="flex flex-col gap-4">
               <vs-branch-menu-items [branchId]="branch.id" [canManage]="canManage()" />
               <vs-branch-modifiers-panel [branchId]="branch.id" [canManage]="canManage()" />
@@ -43,11 +43,19 @@ import { BranchMenuItems } from './branch-menu-items'
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <div class="flex flex-col gap-4">
+        <vs-panel-placeholder [columns]="4" [rows]="5" />
+        <vs-panel-placeholder [columns]="4" />
+      </div>
+    </ng-template>
   `,
 })
 export class BranchMenuPage {
   private readonly currentUser = inject(CurrentUser)
   readonly code = input.required<string>()
+  private readonly router = inject(Router)
+  protected readonly branchPath = computed(() => this.router.createUrlTree(['/operations/branches', this.code()]).toString())
   protected readonly menuRead = permissionLabel(P.menuRead)
   protected readonly branches = injectBranches()
   protected readonly branch = computed(() => this.branches.branches().find((branch) => branch.code === this.code()))

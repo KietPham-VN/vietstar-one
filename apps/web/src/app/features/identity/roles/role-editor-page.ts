@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { form, FormField, readonly, submit, validate } from '@angular/forms/signals'
 import { Router, RouterLink } from '@angular/router'
 import { Code } from '@connectrpc/connect'
-import { LucideArrowLeft, LucideLock, LucideTrash } from '@lucide/angular'
+import { LucideLock, LucideTrash } from '@lucide/angular'
 import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { type Role, RoleService } from '@vietstar/api-client/identity/roles'
@@ -22,13 +22,18 @@ import { permissionLabel, roleDescriptionLabel, roleNameLabel } from '../../../c
 import { P } from '../../../core/identity/permissions'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
+import { injectListAddress } from '../../../core/routing/list-address'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { BackLink } from '../../../shared/ui/back-link'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
+import { CRUD_ACTIONS } from './permission-catalog'
 import { PermissionMatrix } from './permission-matrix'
 import { extraPermissionCodes, roleReadOnly } from './role-access'
 import { ROLE_TEMPLATES, type RoleTemplate, templateCodes } from './role-templates'
@@ -186,7 +191,7 @@ const valuesOf = (role: Role): RoleValues => ({
       </section>
       @if (!readOnly()) {
         <div class="flex justify-end gap-2">
-          <a nz-button routerLink="/admin/roles">Hủy</a>
+          <a nz-button [routerLink]="list()">Hủy</a>
           <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()" [disabled]="!catalog.data()">
             {{ role() ? 'Lưu' : 'Tạo vai trò' }}
           </button>
@@ -212,6 +217,7 @@ export class RoleForm {
   readonly role = input<Role>()
   private readonly current = inject(CurrentUser)
   private readonly router = inject(Router)
+  protected readonly list = injectListAddress(() => '/admin/roles')
   private readonly queryClient = inject(QueryClient)
   private readonly notify = inject(NzMessageService)
   private readonly idempotency = new IdempotencyKey()
@@ -336,7 +342,7 @@ export class RoleForm {
     // The role is gone, and the changes to it.
     this.baseline.discard()
     this.refresh()
-    await this.router.navigate(['/admin/roles'])
+    await this.router.navigateByUrl(this.list())
   }
 }
 
@@ -344,22 +350,27 @@ export class RoleForm {
 @Component({
   selector: 'vs-role-editor-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideArrowLeft, PageHeader, QueryState, RoleForm],
+  imports: [BackLink, PageHeader, PanelPlaceholder, QueryState, RoleForm],
   template: `
-    <div class="mb-3">
-      <a routerLink="/admin/roles" class="inline-flex items-center gap-1.5 text-label-md text-muted hover:text-foreground">
-        <svg lucideArrowLeft class="size-3.5" aria-hidden="true"></svg>
-        Danh sách vai trò
-      </a>
-    </div>
+    <vs-back-link to="/admin/roles" label="Vai trò &amp; phân quyền" />
     @if (roleId(); as roleId) {
-      <vs-query-state [query]="roleQuery">
+      <!-- The form brings the role's own header, with its actions. -->
+      @if (!roleQuery.data()) {
+        <vs-page-header title="Chi tiết vai trò" />
+      }
+      <vs-query-state [query]="roleQuery" [loading]="shape" loadingLabel="Đang tải vai trò…">
         <ng-template>
           @if (roleQuery.data()?.role; as role) {
             <vs-role-form [role]="role" />
           }
         </ng-template>
       </vs-query-state>
+      <ng-template #shape>
+        <div class="space-y-4">
+          <vs-panel-placeholder layout="md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" />
+          <vs-panel-placeholder [columns]="matrixColumns" [rows]="8" />
+        </div>
+      </ng-template>
     } @else {
       <vs-page-header title="Thêm vai trò" description="Nhóm các quyền để gán cho người dùng." />
       <vs-role-form />
@@ -367,9 +378,18 @@ export class RoleForm {
   `,
 })
 export class RoleEditorPage {
+  /** The matrix: the group, an action each, and the group's other actions. */
+  protected readonly matrixColumns = CRUD_ACTIONS.length + 2
   readonly roleId = input<string>()
   protected readonly roleQuery = injectQuery(() => {
     const roleId = this.roleId()
     return roleId ? { method: RoleService.method.getRole, input: { roleId } } : null
   })
+
+  constructor() {
+    showRecordName(() => {
+      const role = this.roleQuery.data()?.role
+      return role && roleNameLabel(role.name)
+    })
+  }
 }

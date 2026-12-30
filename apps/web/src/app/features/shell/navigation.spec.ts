@@ -1,50 +1,70 @@
 import { describe, expect, it } from 'vitest'
 import { P, type PermissionCode } from '../../core/identity/permissions'
+import { STAFF_ROUTES } from '../../core/routing/staff-routes'
 import { breadcrumbTrail, DASHBOARD_LINKS, NAV_SECTIONS, QUICK_ACTIONS, visible } from './navigation'
 
-const labels = (path: string) => breadcrumbTrail(path).map((c) => (c.to ? `${c.label}>${c.to}` : c.label))
+const labels = (path: string, record?: string) => breadcrumbTrail(path, record).map((c) => (c.to ? `${c.label}>${c.to}` : c.label))
+const HOME = 'Tổng quan>/dashboard'
 
 describe('breadcrumbTrail', () => {
-  it('shows the dashboard alone and single pages under home', () => {
+  it('shows the dashboard alone and the lists and single pages under it', () => {
     expect(labels('/dashboard')).toEqual(['Tổng quan'])
-    expect(labels('/profile')).toEqual(['Trang chủ>/dashboard', 'Hồ sơ của tôi'])
-    expect(labels('/sessions')).toEqual(['Trang chủ>/dashboard', 'Phiên đăng nhập'])
-    expect(labels('/admin/audit')).toEqual(['Trang chủ>/dashboard', 'Nhật ký kiểm tra'])
-    expect(labels('/admin/site')).toEqual(['Trang chủ>/dashboard', 'Thông tin liên hệ'])
+    for (const { to, label } of NAV_SECTIONS.flatMap((section) => section.items)) {
+      if (to !== '/dashboard' && to !== '/pos' && to !== '/') expect(labels(to)).toEqual([HOME, label])
+    }
   })
 
-  it('links create and detail pages to their section', () => {
-    expect(labels('/admin/users')).toEqual(['Trang chủ>/dashboard', 'Người dùng'])
-    expect(labels('/admin/users/new')).toEqual(['Trang chủ>/dashboard', 'Người dùng>/admin/users', 'Thêm người dùng'])
-    expect(labels('/admin/users/0190')).toEqual(['Trang chủ>/dashboard', 'Người dùng>/admin/users', 'Chi tiết người dùng'])
-    expect(labels('/admin/roles/new')).toEqual(['Trang chủ>/dashboard', 'Vai trò & phân quyền>/admin/roles', 'Thêm vai trò'])
-    expect(labels('/admin/roles/0190')).toEqual(['Trang chủ>/dashboard', 'Vai trò & phân quyền>/admin/roles', 'Ma trận phân quyền'])
-    expect(labels('/admin/products/new')).toEqual(['Trang chủ>/dashboard', 'Sản phẩm>/admin/products', 'Thêm sản phẩm'])
-    expect(labels('/admin/products/0190')).toEqual(['Trang chủ>/dashboard', 'Sản phẩm>/admin/products', 'Thông tin'])
+  it('names the task of a page that adds something', () => {
+    expect(labels('/admin/users/new')).toEqual([HOME, 'Người dùng>/admin/users', 'Thêm người dùng'])
+    expect(labels('/admin/roles/new')).toEqual([HOME, 'Vai trò & phân quyền>/admin/roles', 'Thêm vai trò'])
+    expect(labels('/admin/products/new')).toEqual([HOME, 'Sản phẩm>/admin/products', 'Thêm sản phẩm'])
+    expect(labels('/operations/branches/new')).toEqual([HOME, 'Chi nhánh>/operations/branches', 'Thêm chi nhánh'])
+    expect(labels('/operations/menu/items/new')).toEqual([HOME, 'Thực đơn>/operations/menu', 'Thêm món'])
+    expect(labels('/operations/menu/modifier-groups/new')).toEqual([HOME, 'Thực đơn>/operations/menu', 'Thêm nhóm tùy chọn'])
+    expect(labels('/operations/stock/receive')).toEqual([HOME, 'Tồn kho>/operations/stock', 'Nhập kho'])
   })
 
-  it('places the operations pages under their section', () => {
-    expect(labels('/operations/figures')).toEqual(['Trang chủ>/dashboard', 'Doanh thu trong ngày'])
-    expect(labels('/operations/ingredients')).toEqual(['Trang chủ>/dashboard', 'Nguyên liệu'])
-    expect(labels('/operations/audit')).toEqual(['Trang chủ>/dashboard', 'Nhật ký vận hành'])
-    expect(labels('/operations/branches/new')).toEqual(['Trang chủ>/dashboard', 'Chi nhánh>/operations/branches', 'Thêm chi nhánh'])
-    expect(labels('/operations/branches/Q1')).toEqual(['Trang chủ>/dashboard', 'Chi nhánh>/operations/branches', 'Chi tiết chi nhánh'])
-    expect(labels('/operations/menu/items/new')).toEqual(['Trang chủ>/dashboard', 'Thực đơn>/operations/menu', 'Thêm món'])
-    expect(labels('/operations/recipes/0190')).toEqual(['Trang chủ>/dashboard', 'Công thức>/operations/recipes', 'Công thức của cỡ món'])
-    expect(labels('/operations/recipes/modifiers/0190')).toEqual([
-      'Trang chủ>/dashboard',
-      'Công thức>/operations/recipes',
-      'Công thức của tùy chọn',
-    ])
-    expect(labels('/operations/stock/receive')).toEqual(['Trang chủ>/dashboard', 'Tồn kho>/operations/stock', 'Nhập kho'])
+  it.each([
+    ['/admin/users/0190', 'Người dùng>/admin/users', 'Chi tiết người dùng'],
+    ['/admin/roles/0190', 'Vai trò & phân quyền>/admin/roles', 'Chi tiết vai trò'],
+    ['/admin/products/0190', 'Sản phẩm>/admin/products', 'Chi tiết sản phẩm'],
+    ['/operations/branches/Q1', 'Chi nhánh>/operations/branches', 'Chi tiết chi nhánh'],
+    ['/operations/menu/items/0190', 'Thực đơn>/operations/menu', 'Chi tiết món'],
+    ['/operations/menu/modifier-groups/0190', 'Thực đơn>/operations/menu', 'Chi tiết nhóm tùy chọn'],
+    ['/operations/recipes/0190', 'Công thức>/operations/recipes', 'Công thức của cỡ món'],
+    ['/operations/recipes/modifiers/0190', 'Công thức>/operations/recipes', 'Công thức của tùy chọn'],
+  ])('ends %s with the name of the record, once it is known', (path, parent, waiting) => {
+    expect(labels(path)).toEqual([HOME, parent, waiting])
+    expect(labels(path, 'Tên bản ghi')).toEqual([HOME, parent, 'Tên bản ghi'])
   })
 
-  it('falls back to home for unknown paths', () => {
-    expect(labels('/admin/unknown')).toEqual(['Trang chủ>/dashboard'])
+  it('puts the menu of a branch under that branch', () => {
+    const branches = 'Chi nhánh>/operations/branches'
+    expect(labels('/operations/branches/Q1/menu')).toEqual([HOME, branches, 'Chi nhánh Q1>/operations/branches/Q1', 'Thực đơn chi nhánh'])
+    expect(labels('/operations/branches/Q%201/menu')[2]).toBe('Chi nhánh Q 1>/operations/branches/Q%201')
+  })
+
+  it('repeats no label on any staff page', () => {
+    for (const { path } of STAFF_ROUTES) {
+      if (path.startsWith('pos')) continue
+      const trail = breadcrumbTrail(`/${path.replace(/:[^/]+/g, 'Q1')}`).map((crumb) => crumb.label)
+      expect(new Set(trail).size, path).toBe(trail.length)
+      expect(trail, path).not.toContain('Không tìm thấy trang')
+    }
+  })
+
+  it('says that an unknown path is no page', () => {
+    expect(labels('/admin/unknown')).toEqual([HOME, 'Không tìm thấy trang'])
+    expect(labels('/admin/users/0190/more')).toEqual([HOME, 'Không tìm thấy trang'])
   })
 })
 
 describe('navigation table', () => {
+  it('gives every page an icon of its own', () => {
+    const icons = NAV_SECTIONS.flatMap((section) => section.items).map((item) => item.icon)
+    expect(new Set(icons).size).toBe(icons.length)
+  })
+
   const none = () => false
   const holding =
     (...codes: PermissionCode[]) =>

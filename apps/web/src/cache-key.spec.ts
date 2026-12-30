@@ -100,6 +100,14 @@ describe('cacheKey', () => {
     }
   })
 
+  it('keeps apart the contact pages whose form starts with another product, topic or search', () => {
+    const pages = ['', '?product=may-a', '?product=may-b', '?topic=vita-coffee', '?q=ek43', '?q=ek44'].map((query) =>
+      cacheKey('shop.test', `/contact${query}`),
+    )
+    expect(new Set(pages).size).toBe(pages.length)
+    expect(cacheKey('shop.test', '/contact?utm_source=mail&product=may-a')).toBe(cacheKey('shop.test', '/contact?product=may-a'))
+  })
+
   it('separates hosts and paths', () => {
     expect(cacheKey('a.test', '/')).not.toBe(cacheKey('b.test', '/'))
     expect(cacheKey('a.test', '/products/a')).not.toBe(cacheKey('a.test', '/products/b'))

@@ -14,6 +14,7 @@ import { canOpenStaffPath } from '../../../core/routing/staff-routes'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
+import { BackLink } from '../../../shared/ui/back-link'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { invalid, textError } from '../shared/validation'
@@ -24,8 +25,9 @@ const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
 @Component({
   selector: 'vs-branch-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, RouterLink, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, PageHeader, Panel],
+  imports: [FormField, RouterLink, NzButtonModule, NzInputModule, BackLink, ErrorAlert, FormFieldFrame, PageHeader, Panel],
   template: `
+    <vs-back-link [to]="back()" [label]="back() === '/dashboard' ? 'Tổng quan' : 'Chi nhánh'" />
     <vs-page-header title="Thêm chi nhánh" description="Chi nhánh mới bán hàng theo giờ Việt Nam." />
     <vs-panel title="Thông tin chi nhánh" class="max-w-3xl">
       <form novalidate (submit)="$event.preventDefault(); save()">

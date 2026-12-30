@@ -61,12 +61,18 @@ describe('readDateTime', () => {
     expect(readDateTime('2026-12-24T17:58')).toEqual(new Date(2026, 11, 24, 17, 58))
   })
 
-  it.each(['', 'T17:58', '2026-12-24T', '2026-12-24T25:99', '2026-12-24T17:58Z', '2026-02-31T08:00', '24/12/2026 17:58'])(
-    'reads nothing from "%s"',
-    (value) => {
-      expect(readDateTime(value)).toBeUndefined()
-    },
-  )
+  it.each([
+    '',
+    'T17:58',
+    '2026-12-24T',
+    '2026-12-24T25:99',
+    '2026-12-23T24:00',
+    '2026-12-24T17:58Z',
+    '2026-02-31T08:00',
+    '24/12/2026 17:58',
+  ])('reads nothing from "%s"', (value) => {
+    expect(readDateTime(value)).toBeUndefined()
+  })
 })
 
 describe('DateTimePicker', () => {

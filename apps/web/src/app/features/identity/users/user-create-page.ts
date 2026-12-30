@@ -11,8 +11,10 @@ import { TakenValue } from '../../../core/forms/taken-value'
 import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
+import { injectListAddress } from '../../../core/routing/list-address'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
+import { BackLink } from '../../../shared/ui/back-link'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 
@@ -21,8 +23,9 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
 @Component({
   selector: 'vs-user-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, RouterLink, NzAlertModule, NzButtonModule, NzInputModule, ErrorAlert, FormFieldFrame, PageHeader, Panel],
+  imports: [FormField, RouterLink, NzAlertModule, NzButtonModule, NzInputModule, BackLink, ErrorAlert, FormFieldFrame, PageHeader, Panel],
   template: `
+    <vs-back-link to="/admin/users" label="Người dùng" />
     <vs-page-header
       title="Thêm người dùng"
       description="Tài khoản mới ở trạng thái chờ kích hoạt. Người dùng sẽ nhận email để tự đặt mật khẩu."
@@ -76,7 +79,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
           />
         </div>
         <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
-          <a nz-button routerLink="/admin/users">Hủy</a>
+          <a nz-button [routerLink]="list()">Hủy</a>
           <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">Tạo người dùng</button>
         </div>
       </form>
@@ -85,6 +88,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
 })
 export class UserCreatePage {
   private readonly router = inject(Router)
+  protected readonly list = injectListAddress(() => '/admin/users')
   private readonly queryClient = inject(QueryClient)
   private readonly idempotency = new IdempotencyKey()
   protected readonly create = injectMutation(UserService.method.createUser)

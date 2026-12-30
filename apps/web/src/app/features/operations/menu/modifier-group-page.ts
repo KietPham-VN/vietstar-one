@@ -7,11 +7,14 @@ import { NzInputModule } from 'ng-zorro-antd/input'
 import { P } from '../../../core/identity/permissions'
 import { TakenValue } from '../../../core/forms/taken-value'
 import { injectQuery } from '../../../core/query/query'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
 import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { textError } from '../shared/validation'
@@ -74,8 +77,10 @@ export function modifierGroupErrors(draft: GroupDraft): Record<string, string> {
     ChangedElsewhereAlert,
     ErrorAlert,
     FormFieldFrame,
+    BackLink,
     PageHeader,
     Panel,
+    PanelPlaceholder,
     QueryState,
     EmptyState,
     MenuStatus,
@@ -83,19 +88,20 @@ export function modifierGroupErrors(draft: GroupDraft): Record<string, string> {
     StatusToggle,
   ],
   template: `
-    <vs-query-state [query]="menu">
+    <vs-back-link to="/operations/menu" label="Thực đơn" />
+    <vs-page-header
+      [title]="group()?.name ?? (groupId() ? 'Chi tiết nhóm tùy chọn' : 'Thêm nhóm tùy chọn')"
+      description="Tùy chọn như topping hay mức đá. Giá của tùy chọn được cộng vào đơn giá của món; thu ngân chọn trong khoảng tối thiểu đến tối đa."
+    >
+      @if (group(); as current) {
+        <vs-menu-status vsMeta [active]="current.active" />
+      }
+    </vs-page-header>
+    <vs-query-state [query]="menu" [loading]="shape" loadingLabel="Đang tải nhóm tùy chọn…">
       <ng-template>
         @if (groupId() && !group()) {
           <vs-empty-state title="Không tìm thấy nhóm tùy chọn" description="Nhóm này không có trong thực đơn chung." />
         } @else {
-          <vs-page-header
-            [title]="group()?.name ?? 'Thêm nhóm tùy chọn'"
-            description="Tùy chọn như topping hay mức đá. Giá của tùy chọn được cộng vào đơn giá của món; thu ngân chọn trong khoảng tối thiểu đến tối đa."
-          >
-            @if (group(); as current) {
-              <vs-menu-status vsMeta [active]="current.active" />
-            }
-          </vs-page-header>
           <div class="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
             <vs-panel title="Thông tin nhóm">
               <form novalidate (submit)="$event.preventDefault(); save()">
@@ -181,6 +187,14 @@ export function modifierGroupErrors(draft: GroupDraft): Record<string, string> {
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <div class="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
+        <vs-panel-placeholder [fields]="4" layout="sm:grid-cols-4" />
+        @if (canManage()) {
+          <vs-panel-placeholder [fields]="1" />
+        }
+      </div>
+    </ng-template>
   `,
 })
 export class ModifierGroupPage {
@@ -196,7 +210,8 @@ export class ModifierGroupPage {
     { field: 'max', label: 'Chọn tối đa' },
   ] as const
   protected readonly canManage = computed(() => this.currentUser.can(P.menuManage))
-  protected readonly menu = injectQuery(() => ({ method: MenuService.method.getMenu, input: {} }))
+  /** The group's menu; a new group is an empty form, which waits for nothing. */
+  protected readonly menu = injectQuery(() => (this.groupId() ? { method: MenuService.method.getMenu, input: {} } : null))
   protected readonly group = computed(() => {
     const id = this.groupId()
     return id ? this.menu.data()?.modifierGroups.find((group) => group.id === id) : undefined
@@ -231,6 +246,7 @@ export class ModifierGroupPage {
   constructor() {
     // What a new group starts from; the group being edited replaces it once it is read.
     this.baseline.sync(this.draft(), 0n)
+    showRecordName(() => this.group()?.name)
   }
 
   protected readonly applyStatus = async (active: boolean): Promise<boolean> => {

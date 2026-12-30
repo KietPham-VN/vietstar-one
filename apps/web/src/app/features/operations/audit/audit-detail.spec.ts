@@ -60,6 +60,18 @@ describe('operational audit detail', () => {
     expect(labels({ name: '' }, '')).toEqual(['Tên'])
   })
 
+  it('keeps a unit that the name of the object happens to contain', () => {
+    const detail = JSON.stringify({ name: 'Sữa · ml', baseUnit: 'millilitre' })
+    expect(detailFields(detail, {}, 'Sữa · ml')).toEqual([{ label: 'Đơn vị', value: 'ml' }])
+  })
+
+  it('names another object that is called the same, and leaves out the identifier of the object itself', () => {
+    const labels = (detail: object, objectId: string) =>
+      detailFields(JSON.stringify(detail), { c1: 'Cà phê', m1: 'Cà phê' }, 'Cà phê', objectId).map((field) => field.label)
+    expect(labels({ name: 'Cà phê', categoryId: 'c1' }, ITEM)).toEqual(['Danh mục'])
+    expect(labels({ modifierId: 'm1', version: 2 }, 'm1')).toEqual(['Phiên bản'])
+  })
+
   it('sums up a record: what changed first, nothing empty or zero', () => {
     const detail = { itemId: ITEM, modifiers: 0, code: null, soldOut: false, price: { before: 0, after: 45000 } }
     expect(detailSummary(JSON.stringify(detail), { [ITEM]: 'Bạc xỉu' }, 'M')).toEqual([

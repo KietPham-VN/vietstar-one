@@ -270,6 +270,13 @@ try {
   check('a missing build file is a plain 404', gone.status === 404 && !(await gone.text()).includes('<html'), String(gone.status))
   const unknown = await page('/khong-co-trang-nay')
   check('unknown path 404', unknown.status === 404, String(unknown.status))
+  const unknownStaff = await page('/admin/khong-co')
+  check('unknown staff path 404', unknownStaff.status === 404, String(unknownStaff.status))
+  for (const area of ['/admin', '/operations']) {
+    const opened = await fetch(`${base}${area}`, { redirect: 'manual' })
+    const target = opened.headers.get('location')
+    check(`${area} moves to the dashboard`, opened.status === 302 && target === '/dashboard', `${opened.status} ${target}`)
+  }
 
   check('no visitor cookie reaches the API', backend.headers.length > 0 && backend.headers.every((h) => h.cookie === undefined))
 

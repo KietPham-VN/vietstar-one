@@ -5,7 +5,17 @@ import { TestBed } from '@angular/core/testing'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { formatPhone } from './contact-details'
-import { byText, click, findBy, type RenderedApp, renderApp, preloadApp, PRELOAD_TIMEOUT_MS } from '../../../testing/render-app'
+import {
+  byText,
+  click,
+  fieldByLabel,
+  findBy,
+  type RenderedApp,
+  renderApp,
+  preloadApp,
+  PRELOAD_TIMEOUT_MS,
+  type,
+} from '../../../testing/render-app'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)
 
@@ -133,6 +143,149 @@ describe('contact page', () => {
   })
 })
 
+describe('the way back from a product', () => {
+  const back = (app: RenderedApp) => byText(app.root, 'main a', 'Quay lại danh mục').getAttribute('href')
+  const backend = (path: string) =>
+    renderApp(path, (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({}),
+        getPublishedProduct: ({ slug }) => ({ product: { id: '1', slug, name: 'Máy pha' } }),
+      }),
+    )
+
+  it('leads to the catalog as the visitor left it, with its search, group and condition', async () => {
+    const app = await backend('/products?q=may&category=grinder&condition=used')
+    await TestBed.inject(Router).navigateByUrl('/products/aurora')
+    await app.stable()
+    expect(back(app)).toBe('/products?q=may&category=grinder&condition=used')
+  })
+
+  it('still leads there after the visitor went on to the contact page and came back', async () => {
+    const app = await backend('/products?q=may&category=grinder')
+    for (const url of ['/products/aurora', '/contact?product=aurora', '/products/aurora']) await TestBed.inject(Router).navigateByUrl(url)
+    await app.stable()
+    expect(back(app)).toBe('/products?q=may&category=grinder')
+  })
+
+  it.each(['/', '/products/aurora'])('leads to the plain catalog for somebody who came from %s', async (from) => {
+    const app = await backend(from)
+    await TestBed.inject(Router).navigateByUrl('/products/other')
+    await app.stable()
+    expect(back(app)).toBe('/products')
+  })
+})
+
+describe('what a visitor asks about', () => {
+  const NAME = 'Máy pha cà phê Aurora hai group'
+  const site = (path: string, contact: object = {}) =>
+    renderApp(path, (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({ contact }),
+        getLeadConsent: () => ({ consent: { version: 'v1', text: 'Tôi đồng ý.' } }),
+        getPublishedProduct: ({ slug }) => {
+          if (slug !== 'aurora') throw new ConnectError('no product', Code.NotFound)
+          return { product: { id: '1', slug, name: NAME } }
+        },
+      }),
+    )
+  const note = (app: RenderedApp) => fieldByLabel(app.root, 'Nhu cầu của bạn') as HTMLTextAreaElement
+
+  it('goes from the product page into the contact form, where it can be changed', async () => {
+    const app = await site('/products/aurora', { phone: '0900000000' })
+    await click(app, await findBy(app, () => byText(app.root, 'main a', 'Liên hệ về sản phẩm này')))
+    await findBy(app, () => {
+      expect(note(app).value).toBe(`Tôi quan tâm: ${NAME}`)
+    })
+    expect(TestBed.inject(Router).url).toBe('/contact?product=aurora#contact-form')
+    await type(app, note(app), '')
+    expect(note(app).value).toBe('')
+  })
+
+  it('follows the address while it is untouched, and stays as the visitor left it afterwards', async () => {
+    const app = await site('/contact?topic=vita-coffee')
+    await findBy(app, () => {
+      expect(note(app).value).toBe('Tôi quan tâm: Cà phê hạt Vita')
+    })
+    const shows = async (url: string, text: string) => {
+      await TestBed.inject(Router).navigateByUrl(url)
+      await app.stable()
+      await findBy(app, () => {
+        expect(note(app).value).toBe(text)
+      })
+    }
+    await shows('/contact', '')
+    await shows('/contact?topic=takeaway-cart', 'Tôi quan tâm: Xe cà phê mang đi')
+    await type(app, note(app), '')
+    await shows('/contact?topic=vita-coffee', '')
+  })
+
+  it('is still there after the jump to the form', async () => {
+    const app = await site('/contact?topic=vita-coffee')
+    await click(app, await findBy(app, () => byText(app.root, 'main a', 'Đến biểu mẫu gọi lại')))
+    await app.stable()
+    expect(TestBed.inject(Router).url).toBe('/contact?topic=vita-coffee#contact-form')
+    expect(note(app).value).toBe('Tôi quan tâm: Cà phê hạt Vita')
+  })
+
+  it('stays usable for an address that names two products', async () => {
+    const app = await site('/contact?product=aurora&product=other')
+    expect((await findBy(app, () => note(app))).value).toBe('')
+  })
+
+  it('is asked for by the contact link that stands in for missing numbers too', async () => {
+    const app = await site('/products/aurora')
+    const link = await findBy(app, () => byText(app.root, '[data-testid="mobile-contact-bar"] a', 'Liên hệ về sản phẩm này'))
+    expect(link.getAttribute('href')).toBe('/contact?product=aurora#contact-form')
+  })
+
+  it.each([
+    ['?topic=takeaway-cart', 'Tôi quan tâm: Xe cà phê mang đi'],
+    ['?topic=vita-coffee', 'Tôi quan tâm: Cà phê hạt Vita'],
+    ['?q=ek43', 'Tôi quan tâm: ek43'],
+    ['', ''],
+    ['?q=%20', ''],
+    [`?q=${'x'.repeat(101)}`, ''],
+    ['?topic=constructor', ''],
+    ['?product=%3Cb%3Eunknown%3C%2Fb%3E', ''],
+  ])('opens the form for /contact%s with "%s"', async (query, text) => {
+    const app = await site(`/contact${query}`)
+    await findBy(app, () => {
+      expect(note(app).value).toBe(text)
+    })
+    await app.stable()
+    expect(note(app).value).toBe(text)
+    expect(app.root.querySelector('main')?.textContent).not.toMatch(/unknown|constructor/)
+  })
+
+  it('keeps what the visitor typed before the product was known', async () => {
+    const app = await site('/contact')
+    await findBy(app, () => note(app))
+    await type(app, note(app), 'Tôi cần báo giá')
+    await TestBed.inject(Router).navigateByUrl('/contact?product=aurora')
+    await app.stable()
+    expect(note(app).value).toBe('Tôi cần báo giá')
+  })
+
+  it('offers contact, and the catalog once, where a product is not there', async () => {
+    const app = await site('/products/gone', { phone: '0900000000' })
+    const ask = await findBy(app, () => byText(app.root, 'main a', 'Hỏi Vietstar'))
+    expect(ask.getAttribute('href')).toBe('/contact#contact-form')
+    expect(app.root.querySelector('main a[href="tel:0900000000"]')).not.toBeNull()
+    expect(app.root.querySelectorAll('main a[href="/products"]')).toHaveLength(1)
+  })
+
+  it('names the number in the short call button of the bar on phones', async () => {
+    const app = await site('/products/aurora', { phone: '0900000000', zaloPhone: '0901234568' })
+    const links = await findBy(app, () => {
+      const found = [...app.root.querySelectorAll('[data-testid="mobile-contact-bar"] a')]
+      expect(found).toHaveLength(2)
+      return found
+    })
+    expect(links[0]?.textContent.trim()).toBe('Gọi 0900000000')
+    expect(links[0]?.querySelector('.sr-only')?.textContent).toBe('0900000000')
+  })
+})
+
 describe('public catalog states', () => {
   const catalog = (path: string, list: () => object) =>
     renderApp(path, (router) => router.service(PublicCatalogService, { getSiteContact: () => ({}), listPublishedProducts: list }))
@@ -145,11 +298,31 @@ describe('public catalog states', () => {
     expect(main(app).textContent).not.toContain('Xóa bộ lọc')
   })
 
-  it('offers to clear the filters when none matches', async () => {
-    const app = await catalog('/products?category=grinder', () => ({ products: [] }))
-    const link = await findBy(app, () => byText(main(app), 'vs-empty-state a', 'Xóa bộ lọc'))
-    expect(link.getAttribute('href')).toBe('/products')
+  it('invites a visitor who found nothing to ask Vietstar, with the words searched for', async () => {
+    const app = await renderApp('/products?q=ek43&category=grinder', (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({ contact: { phone: '0900000000', zaloPhone: '0901234568' } }),
+        listPublishedProducts: () => ({ products: [] }),
+      }),
+    )
+    const ask = await findBy(app, () => byText(main(app), 'vs-empty-state a', 'Hỏi Vietstar'))
+    expect(ask.getAttribute('href')).toBe('/contact?q=ek43#contact-form')
+    await findBy(app, () => {
+      expect(main(app).querySelector('vs-empty-state a[href="tel:0900000000"]')).not.toBeNull()
+    })
+    expect(main(app).querySelector('vs-empty-state a[href="https://zalo.me/0901234568"]')).not.toBeNull()
     expect(main(app).textContent).toContain('Không có sản phẩm phù hợp')
+    // Clearing the filters is offered once, in the filter bar.
+    const clear = [...main(app).querySelectorAll('a')].filter((link) => link.textContent.includes('Xóa bộ lọc'))
+    expect(clear.map((link) => link.getAttribute('href'))).toEqual(['/products'])
+  })
+
+  it.each([
+    ['', '1 sản phẩm'],
+    ['next', '1+ sản phẩm'],
+  ])('counts the products shown (next page: "%s")', async (nextPageToken, text) => {
+    const app = await catalog('/products', () => ({ products: [{ id: '1', slug: 'may-1', name: 'Máy 1' }], nextPageToken }))
+    await findBy(app, () => byText(main(app), 'p', text))
   })
 
   it('offers a retry when the catalog cannot be read', async () => {

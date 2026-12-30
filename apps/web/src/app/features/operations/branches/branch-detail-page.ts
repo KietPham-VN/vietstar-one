@@ -12,9 +12,12 @@ import { P, type PermissionCode } from '../../../core/identity/permissions'
 import { formatVnd } from '../../../core/operations/values'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
+import { showRecordName } from '../../../core/routing/record-name'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { BackLink } from '../../../shared/ui/back-link'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
+import { PanelPlaceholder } from '../../../shared/ui/panel-placeholder'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches, injectRecipes } from '../shared/operations-data'
@@ -43,28 +46,33 @@ interface ItemRow {
     NzTableModule,
     NzTagModule,
     ErrorAlert,
+    BackLink,
     PageHeader,
     Panel,
+    PanelPlaceholder,
     QueryState,
     EmptyState,
     BranchSettings,
     BranchTables,
   ],
   template: `
-    <vs-query-state [query]="branches.query">
+    <vs-back-link to="/operations/branches" label="Chi nhánh" />
+    @if (branch(); as branch) {
+      <vs-page-header [title]="branch.name" [description]="branch.address">
+        <code vsMeta class="rounded-xs border border-border px-1.5 font-mono text-mono-sm text-muted">{{ branch.code }}</code>
+        <nz-tag vsMeta [nzColor]="branch.active ? 'success' : 'default'">{{ branch.active ? 'Đang hoạt động' : 'Ngừng hoạt động' }}</nz-tag>
+        @if (canSell()) {
+          <a vsActions nz-button [routerLink]="['/pos', branch.code]"
+            ><svg lucideStore class="size-4" aria-hidden="true"></svg>Mở POS của chi nhánh</a
+          >
+        }
+      </vs-page-header>
+    } @else {
+      <vs-page-header title="Chi tiết chi nhánh" />
+    }
+    <vs-query-state [query]="branches.query" [loading]="shape" loadingLabel="Đang tải chi nhánh…">
       <ng-template>
         @if (branch(); as branch) {
-          <vs-page-header [title]="branch.name" [description]="branch.address">
-            <code vsMeta class="rounded-xs border border-border px-1.5 font-mono text-mono-sm text-muted">{{ branch.code }}</code>
-            <nz-tag vsMeta [nzColor]="branch.active ? 'success' : 'default'">{{
-              branch.active ? 'Đang hoạt động' : 'Ngừng hoạt động'
-            }}</nz-tag>
-            @if (canSell()) {
-              <a vsActions nz-button [routerLink]="['/pos', branch.code]"
-                ><svg lucideStore class="size-4" aria-hidden="true"></svg>Mở POS của chi nhánh</a
-              >
-            }
-          </vs-page-header>
           @if (canManage()) {
             <vs-branch-settings class="mb-4" [branch]="branch" />
           }
@@ -152,6 +160,17 @@ interface ItemRow {
         }
       </ng-template>
     </vs-query-state>
+    <ng-template #shape>
+      <div class="space-y-4">
+        @if (canManage()) {
+          <div class="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
+            <vs-panel-placeholder layout="sm:grid-cols-2" />
+            <vs-panel-placeholder [fields]="1" />
+          </div>
+        }
+        <vs-panel-placeholder [columns]="4" />
+      </div>
+    </ng-template>
   `,
 })
 export class BranchDetailPage {
@@ -206,6 +225,10 @@ export class BranchDetailPage {
         }
       })
   })
+
+  constructor() {
+    showRecordName(() => this.branch()?.name)
+  }
 
   private holdsHere(code: PermissionCode): boolean {
     const branch = this.branch()
