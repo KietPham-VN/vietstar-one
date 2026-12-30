@@ -101,6 +101,20 @@ async function data() {
       }
     }
   })
+  await check('every rule was evaluated, without an error', async () => {
+    interface Rule {
+      name: string
+      health: string
+      lastEvaluation: string
+    }
+    const wanted = (await Bun.file(join(ROOT, 'infra/config/monitoring/prometheus/alerts.yml')).text()).match(/^ +- (?:alert|record): /gm)?.length
+    const answer = await ask<{ data: { groups: { rules: Rule[] }[] } }>('/api/datasources/proxy/uid/prometheus/api/v1/rules')
+    const rules = answer.data.groups.flatMap((group) => group.rules)
+    // The zero time stands for a rule that never ran.
+    const bad = rules.filter((rule) => rule.health !== 'ok' || !(Date.parse(rule.lastEvaluation) > 0))
+    expectThat(rules.length === wanted && !bad.length, `${rules.length} of ${wanted} rules; not evaluated: ${bad.map((rule) => rule.name).join(', ')}`)
+    console.log(`        ${rules.length} rules`)
+  })
   await check('a quiet stack raises no alert', async () => {
     const active = (await alerts('alertname!="Watchdog"')).filter(({ metric }) => PUBLIC_REACHABLE || metric.probe !== 'public')
     expectThat(!active.length, active.map(({ metric }) => `${metric.alertname} ${metric.alertstate} ${metric.job ?? metric.probe ?? ''}`).join('; '))
