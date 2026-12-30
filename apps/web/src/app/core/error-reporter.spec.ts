@@ -1,8 +1,10 @@
-import { Component, ErrorHandler, PLATFORM_ID } from '@angular/core'
+import { Component, ErrorHandler, Injector } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { provideRouter, Router } from '@angular/router'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { describe as describeError, provideErrorReporting, ReportingErrorHandler } from './error-reporter'
+import { describe as describeError, errorReporter, provideErrorReporting } from './error-reporter'
+import { provideServerErrorReporting } from './server-error-handler'
 
 @Component({ template: '' })
 class Page {}
@@ -26,7 +28,6 @@ describe('error reporting', () => {
     vi.stubGlobal('fetch', fetch)
     TestBed.configureTestingModule({
       providers: [
-        ReportingErrorHandler,
         provideErrorReporting(),
         provideRouter([
           { path: '', component: Page },
@@ -42,7 +43,7 @@ describe('error reporting', () => {
     fetch.mockReset()
   })
 
-  const handler = () => TestBed.inject(ReportingErrorHandler)
+  const reporter = () => errorReporter(TestBed.inject(Injector))
 
   /** The first request, with its body as text. */
   function sent() {
@@ -50,17 +51,13 @@ describe('error reporting', () => {
     return { url, init, body: init?.body as string }
   }
 
-  it('replaces the handler Angular uses', () => {
-    expect(TestBed.inject(ErrorHandler)).toBeInstanceOf(ReportingErrorHandler)
-  })
-
   it('sends the class, code, route pattern and positions, and nothing somebody typed', async () => {
     await TestBed.inject(Router).navigateByUrl('/admin/users/0191f3a2?q=0912345678#an')
-    handler().report(thrown(`NG0100: ${TYPED}`))
+    reporter()(thrown(`NG0100: ${TYPED}`))
 
     const { url, init, body } = sent()
     expect(url).toBe('/api/client-errors')
-    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true })
+    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true })
     expect(JSON.parse(body)).toEqual({
       name: 'TypeError',
       code: 'NG0100',
@@ -69,9 +66,44 @@ describe('error reporting', () => {
     })
   })
 
+  it('tells a script that did not load from another error, which is then not hidden by the first', () => {
+    // As browsers report them: without a position.
+    const without = (error: Error) => Object.assign(error, { stack: '' })
+    const chunk = () => without(new TypeError('Failed to fetch dynamically imported module: https://site.example.test/chunk-BT_7bJSX.js'))
+    const report = reporter()
+    report(chunk())
+    report(chunk())
+    report(without(new TypeError('x is undefined')))
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init?.body as string) as unknown)).toEqual([
+      { name: 'TypeError', route: '/', frames: [], kind: 'chunk' },
+      { name: 'TypeError', route: '/', frames: [] },
+    ])
+  })
+
+  it('names the release where the environment collects telemetry', () => {
+    const meta = document.createElement('meta')
+    meta.name = 'vietstar-telemetry'
+    meta.content = '0.25;sha-1a2b3c4'
+    document.head.append(meta)
+    reporter()('x')
+    meta.remove()
+    expect(JSON.parse(sent().body)).toMatchObject({ release: 'sha-1a2b3c4' })
+  })
+
+  it.each([
+    ['Error', 'Error'],
+    ['DataCloneError', 'DataCloneError'],
+    ['HttpErrorResponse', 'HttpErrorResponse'],
+    ['0912345678 TypeError', 'Other'],
+    ['TypeError 0912345678', 'Other'],
+    ['TypeError\n', 'Other'],
+    ['VisitorError', 'Other'],
+  ])('repeats the name of an error only when it is a known one: %j', (name, reported) => {
+    expect(describeError(thrown('x', name), '/').name).toBe(reported)
+  })
+
   it('names the status of a failed call and keeps ten positions at most', () => {
-    const failed = Object.assign(thrown(TYPED, 'ConnectError'), {
-      code: 14,
+    const failed = Object.assign(new ConnectError(TYPED, Code.Unavailable), {
       stack: 'save@https://site.example.test/main-Q4FBSTRU.js:1:2\n'.repeat(20),
     })
     expect(describeError(failed, '/')).toMatchObject({ name: 'ConnectError', code: 'RPC14' })
@@ -86,23 +118,29 @@ describe('error reporting', () => {
       '/#/chunk-SECRET99.js:1:2',
     ]
     const calls = lines.map((path) => `    at save (https://site.example.test${path})`).join('\n')
-    const stack = `Error: ${typed}\n${typed}\n${calls}\n    at file:///app/server/server.mjs:3:4`
+    const stack = `Error: ${typed}\n${typed}\n${calls}\n    at https://site.example.test/main-Q4FBSTRU.js:5:6\n    at file:///app/server/server.mjs:3:4`
     const error = Object.assign(new Error(`${typed}\n${typed}`), { stack })
-    expect(describeError(error, '/').frames).toEqual(['server.mjs:3:4'])
+    expect(describeError(error, '/').frames).toEqual(['main-Q4FBSTRU.js:5:6'])
+
+    // The renderer's own files are modules.
+    const write = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    TestBed.configureTestingModule({ providers: [provideServerErrorReporting()] })
+    TestBed.inject(ErrorHandler).handleError(error)
+    expect(JSON.parse(write.mock.calls[0]?.[1] as string)).toMatchObject({ frames: ['server.mjs:3:4'] })
   })
 
   it('reports each error once and stops after five', () => {
-    const reporter = handler()
+    const report = reporter()
     for (let i = 0; i < 10; i++) {
-      reporter.report(thrown(`NG010${i}: x`))
-      reporter.report(thrown(`NG010${i}: y`))
+      report(thrown(`NG010${i}: x`))
+      report(thrown(`NG010${i}: y`))
     }
     expect(fetch).toHaveBeenCalledTimes(5)
   })
 
   it('accepts anything thrown, and a failed report stays silent', async () => {
     fetch.mockRejectedValue(new TypeError('offline'))
-    handler().report(TYPED)
+    reporter()(TYPED)
     await Promise.resolve()
     expect(JSON.parse(sent().body)).toEqual({ name: 'NonError', route: '/', frames: [] })
   })
@@ -116,19 +154,20 @@ describe('error reporting', () => {
         throw new Error('unreadable')
       },
     })
-    const reporter = handler()
+    const report = reporter()
     expect(() => {
-      reporter.report(new Error('x'))
-      reporter.report(unreadable)
+      report(new Error('x'))
+      report(unreadable)
     }).not.toThrow()
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('writes the report, not the error, to the log of the server that renders a page', () => {
     const write = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    TestBed.overrideProvider(PLATFORM_ID, { useValue: 'server' })
-    handler().handleError(thrown(TYPED))
-    handler().handleError(thrown('x', TYPED))
+    TestBed.configureTestingModule({ providers: [provideServerErrorReporting()] })
+    const handler = TestBed.inject(ErrorHandler)
+    handler.handleError(thrown(TYPED))
+    handler.handleError(thrown('x', TYPED))
     const line = write.mock.calls.flat().join(' ')
     expect(line).toContain('"name":"TypeError"')
     expect(line).toContain('"name":"Other"')
@@ -136,7 +175,7 @@ describe('error reporting', () => {
     expect(fetch).not.toHaveBeenCalled()
 
     expect(() => {
-      handler().handleError(Object.assign(new Error('x'), { stack: 5 }))
+      handler.handleError(Object.assign(new Error('x'), { stack: 5 }))
     }).not.toThrow()
     expect(write).toHaveBeenLastCalledWith('ERROR', 'unreadable error')
   })
@@ -144,7 +183,9 @@ describe('error reporting', () => {
   it('writes to the console and sends nothing from a development build', () => {
     const write = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const error = new Error('development')
-    handler().handleError(error)
+    const handler = TestBed.inject(ErrorHandler)
+    expect(handler, "Angular's own").not.toBeInstanceOf(ErrorHandler)
+    handler.handleError(error)
     expect(write).toHaveBeenCalledWith('ERROR', error)
     expect(fetch).not.toHaveBeenCalled()
   })

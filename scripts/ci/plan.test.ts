@@ -219,9 +219,10 @@ describe('pull request decisions', () => {
   })
 
   test('the monitoring stack runs when its own files or what the applications report change', () => {
-    for (const path of ['infra/config/monitoring/alloy/monitoring.alloy', 'src/Vietstar.Hosting/HostTelemetry.cs', 'src/Vietstar.Server/ClientErrors.cs']) {
+    for (const path of ['infra/config/monitoring/alloy/monitoring.alloy', 'src/Vietstar.Hosting/HostTelemetry.cs', 'src/Vietstar.Server/ClientErrors.cs', 'src/Vietstar.Server/ClientMetrics.cs']) {
       expect(pr(modified(path))).toContain('monitoring-live')
     }
+    expect(pr(modified('src/Vietstar.Server/ClientRoutes.cs'))).toEqual(expect.arrayContaining(['monitoring-live', 'web']))
     for (const path of ['src/Vietstar.Catalog/CatalogModule.cs', 'apps/web/src/main.ts']) expect(pr(modified(path))).not.toContain('monitoring-live')
     const both = ['src/Vietstar.Catalog/CatalogModule.cs', 'src/Vietstar.Hosting/HostTelemetry.cs']
     for (const paths of [both, both.toReversed()]) expect(pr(modified(...paths))).toContain('monitoring-live')

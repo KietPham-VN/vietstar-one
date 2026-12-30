@@ -53,11 +53,22 @@ async function waitForServer(url: string, child: ChildProcess): Promise<void> {
   throw new Error('server did not start')
 }
 
-export async function startPublicStack(options: { port: number; publicUrl: string }): Promise<PublicStack> {
+export async function startPublicStack(options: {
+  port: number
+  publicUrl: string
+  /** Settings of the renderer beside those of the stack. */
+  env?: Record<string, string>
+}): Promise<PublicStack> {
   const startStubBackend = await loadStubBackend()
   const backend = await startStubBackend(new URL(options.publicUrl).origin)
   const server = spawn(process.execPath, [join(root, 'dist', 'web', 'server', 'server.mjs')], {
-    env: { ...process.env, PORT: String(options.port), VIETSTAR_API_INTERNAL_URL: backend.url, VIETSTAR_PUBLIC_URL: options.publicUrl },
+    env: {
+      ...process.env,
+      ...options.env,
+      PORT: String(options.port),
+      VIETSTAR_API_INTERNAL_URL: backend.url,
+      VIETSTAR_PUBLIC_URL: options.publicUrl,
+    },
     stdio: ['ignore', 'inherit', 'inherit'],
   })
   const base = `http://127.0.0.1:${String(options.port)}`

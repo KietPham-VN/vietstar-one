@@ -71,6 +71,20 @@ const report = {
 const reported = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(report) }
 results.browserError = (await visit(`/api/client-errors?token=${typed.secret}`, reported)).status
 
+// What a page measured, and the lead above as a call it saw fail: its request ID leads to the server's line and the trace.
+const measured = {
+  release: typed.name,
+  device: 'mobile',
+  url: `/products?q=${typed.phone}&token=${typed.secret}`,
+  vitals: [
+    { name: 'LCP', value: 1830, route: '/products/:slug', element: typed.name },
+    { name: 'INP', value: 96, route: '/contact' },
+    { name: 'CLS', value: 0.02, route: `/products/${mark}slug` },
+  ],
+  calls: [{ method: 'vietstar.catalog.v1.PublicCatalogService/SubmitLead', status: 'Internal', requestId: submitted.request, message: typed.email }],
+}
+results.browserMetrics = (await visit(`/api/client-metrics?token=${typed.secret}`, { ...reported, body: JSON.stringify(measured) })).status
+
 const page = await (await visit('/api/auth/login?returnUrl=%2Fadmin')).text()
 const action = /"loginAction"\s*:\s*"([^"]+)"/.exec(page)?.[1] ?? /<form[^>]*action="([^"]+)"/.exec(page)?.[1]
 if (!action) throw new Error('no sign-in form')

@@ -276,6 +276,17 @@ variable "otlp_endpoint" {
   default     = null
 }
 
+variable "browser_telemetry_sample" {
+  description = "Share of page views (0 to 1) that report Core Web Vitals and failed calls, or null to collect nothing from browsers (vietstar-docs:monitoring)."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.browser_telemetry_sample == null ? true : var.browser_telemetry_sample >= 0 && var.browser_telemetry_sample <= 1
+    error_message = "browser_telemetry_sample must be between 0 and 1."
+  }
+}
+
 variable "container_runtime" {
   description = "The engine behind docker_host, recorded per instance by demo.ps1 (ADR 0017). Podman gets the provider attributes that its compatibility API reads back."
   type        = string

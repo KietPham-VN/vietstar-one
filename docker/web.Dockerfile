@@ -52,7 +52,8 @@ WORKDIR /app
 COPY --from=build --chown=0:0 /src/apps/web/dist/web/ /app/
 ENV NODE_ENV=production \
     PORT=4000 \
-    VIETSTAR_API_INTERNAL_URL=http://server:8000
+    VIETSTAR_API_INTERNAL_URL=http://server:8000 \
+    VIETSTAR_RELEASE=${VERSION}
 USER 65532:65532
 EXPOSE 4000
 STOPSIGNAL SIGTERM

@@ -117,7 +117,7 @@ function Get-MountedDirectories([string] $PublicUrl, [switch] $Write) {
         loki = [ordered] @{ 'loki.yml' = Get-ConfigText 'loki/loki.yml' }
         tempo = [ordered] @{ 'tempo.yml' = Get-ConfigText 'tempo/tempo.yml' }
         grafana_datasources = [ordered] @{ 'datasources.yml' = Get-ConfigText 'grafana/datasources.yml' }
-        grafana_dashboards = [ordered] @{ 'dashboards.yml' = Get-ConfigText 'grafana/dashboards.yml'; 'overview.json' = Get-ConfigText 'grafana/overview.json' }
+        grafana_dashboards = [ordered] @{ 'dashboards.yml' = Get-ConfigText 'grafana/dashboards.yml'; 'overview.json' = Get-ConfigText 'grafana/overview.json'; 'frontend.json' = Get-ConfigText 'grafana/frontend.json' }
     }
     $smtpPassword = if ($secrets['smtpUrl']) { (ConvertFrom-SmtpUrl $secrets['smtpUrl']).password }
     $credentials = [ordered] @{

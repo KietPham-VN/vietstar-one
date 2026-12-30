@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Vietstar.Database;
 using Vietstar.Hosting;
@@ -15,6 +16,9 @@ public sealed record ServerSettings(
     DatabaseOptions? Database,
     string? PublicUrl)
 {
+    /// <summary>Whether browsers may report Core Web Vitals and failed calls (<see cref="ClientMetrics"/>); off unless asked for.</summary>
+    public bool BrowserMetrics { get; init; }
+
     public static ServerSettings FromEnvironment()
     {
         var environment = HostSettings.Environment();
@@ -47,7 +51,21 @@ public sealed record ServerSettings(
             MinPoolSize = 4,
             ApplicationName = "vietstar-server",
         };
-        return new ServerSettings(environment, grpc, http, reflection, web, database, Settings.Read("VIETSTAR_PUBLIC_URL"));
+        return new ServerSettings(environment, grpc, http, reflection, web, database, Settings.Read("VIETSTAR_PUBLIC_URL"))
+        {
+            BrowserMetrics = BrowserSample() > 0,
+        };
+    }
+
+    /// <summary>
+    /// The share of page views that measure themselves. The web renderer reads the same setting and tells the pages;
+    /// the server only needs to know whether it is more than none. A setting for measuring never stops the site: what is
+    /// no share is none, the dashboard says "off" and the renderer names the setting in its log.
+    /// </summary>
+    private static double BrowserSample()
+    {
+        var value = Settings.Read("VIETSTAR_BROWSER_TELEMETRY_SAMPLE");
+        return double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var share) && share <= 1 ? share : 0;
     }
 
     private static WebSecurity WebSecurityFromEnvironment(HostEnvironment environment, IPEndPoint grpc, CookieMode cookie)

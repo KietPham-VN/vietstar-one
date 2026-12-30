@@ -32,14 +32,15 @@ resource "docker_container" "web" {
   security_opts = [var.container_runtime == "podman" ? "no-new-privileges" : "no-new-privileges:true"]
   tmpfs         = { "/tmp" = "rw,noexec,nosuid,nodev,size=16m${var.container_runtime == "podman" ? ",rprivate,tmpcopyup" : ""}" }
 
-  env = [
+  env = concat([
     "NODE_ENV=production",
     "PORT=4000",
     "VIETSTAR_PUBLIC_URL=${var.public_url}",
     "VIETSTAR_API_INTERNAL_URL=${each.value.api_internal_url}",
     # Bounded heap: the container limit, not the host, sizes V8.
     "NODE_OPTIONS=--max-old-space-size=${floor(var.memory * 0.75)}",
-  ]
+    # Off without it: the pages then measure nothing and load no code for it.
+  ], var.browser_telemetry_sample == null ? [] : ["VIETSTAR_BROWSER_TELEMETRY_SAMPLE=${var.browser_telemetry_sample}"])
 
   networks_advanced {
     name    = var.network_name

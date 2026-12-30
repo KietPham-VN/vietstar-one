@@ -63,6 +63,7 @@ try {
     home.jsonLd.some((data) => data['@type'] === 'Organization' && data.address === '12 Nguyễn Huệ, Quận 1, TP.HCM'),
   )
   check('/ body', home.body.includes('Máy pha cà phê</span> cho quán và doanh nghiệp') && home.body.includes('Máy xay Mahlkönig EK43'))
+  check('/ has no telemetry tag by default', !home.html.includes('vietstar-telemetry'))
   check('/ hydration state', home.body.includes('id="ng-state"'))
 
   const products = await page('/products')
@@ -285,6 +286,24 @@ try {
       stopped.code === 0 && stopped.milliseconds < 5_000,
       `exit ${String(stopped.code)} after ${String(stopped.milliseconds)} ms`,
     )
+  }
+}
+
+// Browser telemetry (telemetry-tag.ts): the pages above had no tag; with the setting every page has one, under a policy
+// that is otherwise the same.
+{
+  const measured = await startPublicStack({
+    port: randomInt(4810, 4990),
+    publicUrl: PUBLIC_URL,
+    env: { VIETSTAR_BROWSER_TELEMETRY_SAMPLE: '0.25', VIETSTAR_RELEASE: 'sha-smoke' },
+  })
+  try {
+    for (const path of ['/', '/dashboard']) {
+      const html = await (await fetch(`${measured.base}${path}`)).text()
+      check(`${path} carries the telemetry tag`, html.includes('<meta name="vietstar-telemetry" content="0.25;sha-smoke"></head>'))
+    }
+  } finally {
+    await measured.stop()
   }
 }
 

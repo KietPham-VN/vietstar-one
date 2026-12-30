@@ -379,7 +379,8 @@ public sealed class TransportLayerTests
     }
 
     /// <summary>The server without a database: the system, health and (optionally) reflection services only.</summary>
-    internal static async Task<RunningServer> StartServerAsync(bool reflection, Action<WebApplicationBuilder>? configure = null)
+    internal static async Task<RunningServer> StartServerAsync(
+        bool reflection, Action<WebApplicationBuilder>? configure = null, string? browserSample = null)
     {
         var (grpc, http) = (FreePort(), FreePort());
         WebApplication? app = null;
@@ -390,6 +391,7 @@ public sealed class TransportLayerTests
             ["VIETSTAR_TRUSTED_ORIGINS"] = null,
             ["VIETSTAR_TRUSTED_PROXIES"] = null,
             ["VIETSTAR_GRPC_REFLECTION"] = reflection ? "1" : null,
+            ["VIETSTAR_BROWSER_TELEMETRY_SAMPLE"] = browserSample,
         }, () => app = ServerApplication.Build([], builder =>
         {
             builder.Logging.SetMinimumLevel(LogLevel.Warning);

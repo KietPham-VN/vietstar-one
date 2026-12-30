@@ -34,6 +34,7 @@ public static class ServerApplication
         builder.Services.AddSingleton(settings);
         builder.Services.AddVietstarTelemetry("vietstar-server");
         builder.Services.AddSingleton<ClientErrors>();
+        builder.Services.AddSingleton<ClientMetrics>();
         builder.Services.AddRequestTimeouts(o => o.DefaultPolicy = new Microsoft.AspNetCore.Http.Timeouts.RequestTimeoutPolicy
         {
             Timeout = TimeSpan.FromSeconds(30),
@@ -67,6 +68,13 @@ public static class ServerApplication
         app.MapGet("/api/healthz", () => Results.Text("ok"));
         app.MapGet("/api/readyz", (Delegate)ReadinessAsync);
         app.MapPost(ClientErrors.Path, static (HttpContext context, ClientErrors errors) => errors.HandleAsync(context));
+        // Once the telemetry listens: what is counted before that is lost.
+        app.Lifetime.ApplicationStarted.Register(app.Services.GetRequiredService<ClientErrors>().Announce);
+        if (settings.BrowserMetrics)
+        {
+            app.MapPost(ClientMetrics.Path, static (HttpContext context, ClientMetrics metrics) => metrics.HandleAsync(context));
+            app.Lifetime.ApplicationStarted.Register(app.Services.GetRequiredService<ClientMetrics>().Announce);
+        }
         if (settings.Database is not null)
         {
             ModuleComposition.MapModules(app, settings);
