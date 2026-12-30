@@ -52,12 +52,12 @@ describe('browser metrics', () => {
 
   const start = () => startMeasuring(TestBed.inject(ApplicationRef))
 
-  function measure(name: Metric['name'], value: number, startTime?: number, id: string = name, navigationType = 'navigate'): void {
+  function measure(name: Metric['name'], value: number, startTime?: number, id: string = name, navigationStartTime = 0): void {
     vitals.report[0]?.({
       id,
       name,
       value,
-      navigationType,
+      navigationStartTime,
       entries: startTime === undefined ? [] : [{ startTime, name: 'https://site.example.test/?q=0912345678' }],
     })
   }
@@ -111,13 +111,18 @@ describe('browser metrics', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
-  it('counts a metric without an entry for the page the view began on, which is the open one after a restore', async () => {
+  it('counts a metric without an entry for the page the view began on, however many were opened since', async () => {
     const router = TestBed.inject(Router)
+    const now = vi.spyOn(performance, 'now')
     await router.navigateByUrl('/products/may-xay')
     start()
-    await router.navigateByUrl('/contact')
+    for (let page = 1; page <= 60; page++) {
+      now.mockReturnValue(page * 1_000)
+      await router.navigateByUrl(page % 2 ? '/contact' : '/products/may-xay')
+    }
     measure('CLS', 0)
-    measure('LCP', 12, undefined, 'restored', 'back-forward-cache')
+    // The browser restored the document while /contact was open; its visitor has gone on since.
+    measure('LCP', 12, undefined, 'restored', 59_500)
     hide()
     expect(bodies()[0]?.['vitals']).toEqual([
       { name: 'CLS', value: 0, route: '/products/:slug' },

@@ -14,8 +14,6 @@ const MAX_CALLS = 20
 const CALLS_IN_REPORT = 5
 /** Failures come in groups (a page's calls, their retries): they wait this long for each other. */
 const CALL_DELAY_MS = 2_000
-/** Navigations remembered to tell on which page something was measured. */
-const MAX_VISITS = 50
 
 interface Vital {
   name: string
@@ -36,7 +34,10 @@ function deviceClass(width: number): string {
 class BrowserMetrics {
   private readonly release = telemetrySettings()[1]
   private readonly device = deviceClass(globalThis.innerWidth)
-  /** When each page of this visit was opened: one document sees many routes, and a slow interaction belongs to one. */
+  /**
+   * When each page of this visit was opened: one document sees many routes, and a slow interaction belongs to one. All
+   * are kept, because the report of the first one may come last; a person opens too few for them to matter.
+   */
   private readonly visits: { at: number; route: string }[]
   private readonly measured = new Set<string>()
   private vitals: Vital[] = []
@@ -77,17 +78,16 @@ class BrowserMetrics {
   private opened(route: string): void {
     if (this.visits.at(-1)?.route === route) return
     this.visits.push({ at: performance.now(), route })
-    if (this.visits.length > MAX_VISITS) this.visits.shift()
   }
 
   /** web-vitals reports again when a page that was hidden goes on; a histogram counts each page view once. */
-  private add({ id, name, value, entries, navigationType }: Metric): void {
+  private add({ id, name, value, entries, navigationStartTime = 0 }: Metric): void {
     if (this.measured.has(id)) return
     this.measured.add(id)
     // Without an entry (no shift, or a page restored from the browser's cache) it belongs to the page the view began on:
-    // the first of the document, or the one that was restored, which is open now.
-    const at = entries[0]?.startTime ?? (navigationType === 'back-forward-cache' ? Infinity : 0)
-    const route = (this.visits.findLast((visit) => visit.at <= at) ?? this.visits[0])?.route ?? '/'
+    // the first of the document (its time is 0), or the one that was open when the browser restored it.
+    const at = entries[0]?.startTime ?? navigationStartTime
+    const route = this.visits.findLast((visit) => visit.at <= at)?.route ?? '/'
     this.vitals.push({ name, value: name === 'CLS' ? Math.round(value * 10_000) / 10_000 : Math.round(value), route })
   }
 
