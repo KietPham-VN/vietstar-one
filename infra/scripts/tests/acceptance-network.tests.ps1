@@ -87,5 +87,39 @@ try {
             if ($run.Thrown -notlike $expected -or ("restart $prefix-postgres" -cin $fx.effects) -ne $restarts -or -not $created -or [bool] $down.Count -eq $restarts) { throw "restarts: $restarts, PostgreSQL created $created times, down: $($down -join ', '): $($run.Thrown) $($run.Said)" }
         }
     }
+
+    # Cut off behind the smoke test: the instance is in order on the new network, and only the record is left.
+    Test-Case 'closing the record of an interrupted migration refuses unexplained data and names a stack that came late' {
+        New-OldInstance
+        $ConfirmNetworkReplacement = $true
+        $complete = ${function:Complete-MigrationRecord}
+        function Complete-MigrationRecord { throw 'killed here' }
+        $restore = ${function:Restore-InstanceNetwork}
+        function Restore-InstanceNetwork { throw 'killed here' }
+        if ((Invoke-DemoAction 'network-migrate').Thrown -notlike '*killed here*') { throw 'fixture: the migration was not cut off.' }
+        ${function:Complete-MigrationRecord}, ${function:Restore-InstanceNetwork} = $complete, $restore
+        $cluster, $fx.cluster = $fx.cluster, 'another'
+        $run = Invoke-DemoAction 'network-migrate'
+        if ($run.Thrown -notlike '*no PostgreSQL upgrade since then explains it*record stays*' -or -not (Test-Path -LiteralPath (Get-MigrationFile))) { throw "unexplained data: $($run.Thrown) $($run.Said)" }
+        $fx.cluster = $cluster
+        Add-FakeContainer 'other-stack-alloy' 'alloy'
+        $fx.containers['other-stack-alloy'].Labels = @{ 'io.vietstar-one.instance' = 'other-stack' }
+        $run = Invoke-DemoAction 'network-migrate'
+        $entry = @(Get-DemoHistory)[-1]
+        if ($run.Thrown -or $run.Said -notlike '*ATTENTION: other-stack-alloy*' -or "$($entry.status) $($entry['cut_off'])" -cne 'succeeded other-stack-alloy' -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw "a late stack: $($run.Thrown) $($run.Said) $($entry | ConvertTo-Json -Compress)" }
+    }
+
+    Test-Case 'demo:status names the direction that was chosen last' {
+        New-OldInstance
+        $ConfirmNetworkReplacement = $true
+        $restore = ${function:Restore-InstanceNetwork}
+        function Restore-InstanceNetwork { throw 'killed here' }
+        foreach ($Off in $false, $true) {
+            $fx.interrupt = @{ Apply = $fx.applies + 1; After = 5 }
+            if ((Invoke-DemoAction 'network-migrate').Thrown -notlike '*killed here*') { throw 'fixture: the migration was not cut off.' }
+            if (((Invoke-DemoAction 'status').Said -match "network-migrate -- -Instance $Instance -Off") -ne $Off) { throw "-Off $($Off): demo:status names the other direction." }
+        }
+        ${function:Restore-InstanceNetwork} = $restore
+    }
 } finally { Complete-Acceptance }
 Complete-TestRun

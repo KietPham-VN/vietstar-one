@@ -311,7 +311,7 @@ try {
         if ($run.Thrown -or (Get-EngineSnapshot) -cne $engine -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw "closing the record beside another stack: $($run.Thrown)" }
 
         # A PostgreSQL upgrade in between is said, not reported as a failure.
-        New-InterruptedInstance; $fx.cluster = 'upgraded'
+        New-InterruptedInstance; $fx.cluster = 'upgraded'; Add-DemoHistory (Get-Settings).images.backend 'postgres-upgrade' $null
         $run = Invoke-Migration -Confirmed
         Assert-Done $run 'after an upgrade'
         if ($run.Said -notlike '*not the ones the migration began with*' -or (Test-Path -LiteralPath (Get-MigrationFile))) { throw $run.Said }

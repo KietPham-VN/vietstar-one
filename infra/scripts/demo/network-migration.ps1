@@ -245,38 +245,48 @@ function Get-Outage($Record) {
     [int] [Math]::Ceiling(($Record['backAt'] - ([DateTime] $Record['downSince']).ToUniversalTime()).TotalSeconds)
 }
 
+# Names in $Facts and to the operator what stands on the network from outside the instance, where a migration replaced
+# the network. Only a look: the instance is in order, and nothing is undone for it.
+function Get-LateAttachment($Record, [hashtable] $Facts) {
+    if ((Get-StateNetwork (Get-WorkspaceDocument))['id'] -ceq $Record['network']) { return '' }
+    $names = ''
+    try { $names = @(Get-CurrentForeign | ForEach-Object { Get-ContainerName $_ }) -join ', ' } catch { Write-Warning "Whether another stack attached itself to $prefix-network meanwhile is not known: $($_.Exception.Message)" }
+    if (-not $names) { return '' }
+    $Facts['cut_off'] = $names
+    " ATTENTION: $names attached itself to $prefix-network while it was replaced, or later. If it was there before the new one, it runs without a network that exists and fails at its next start: its owner must remove and create it again."
+}
+
 # The history entry of a finished run, and only then the end of its record: a kill in between leaves both, never none.
 # Returns what the operator is told about the outage and about a container that attached itself during the apply.
 function Complete-MigrationRecord($Record, [hashtable] $Facts, [switch] $Resumed) {
     $Facts['outage_seconds'] = Get-Outage $Record
     $said = "it was down for $($Facts['outage_seconds']) s$(if ($Resumed -and $Facts['outage_seconds']) { ', counted from the first stop of the interrupted run' })."
-    if ((Get-StateNetwork (Get-WorkspaceDocument))['id'] -cne $Record['network']) {
-        # Only a look: the instance is in order, and nothing is undone for it.
-        $names = ''
-        try { $names = @(Get-CurrentForeign | ForEach-Object { Get-ContainerName $_ }) -join ', ' } catch { Write-Warning "Whether another stack attached itself to $prefix-network meanwhile is not known: $($_.Exception.Message)" }
-        if ($names) {
-            $Facts['cut_off'] = $names
-            $said += " ATTENTION: $names attached itself to $prefix-network while it was replaced. If it was there before the new one, it runs without a network that exists and fails at its next start: its owner must remove and create it again."
-        }
-    }
+    $said += Get-LateAttachment $Record $Facts
     Add-DemoHistory (Get-Settings).images.backend 'network-migration' $Record['backup'] $Facts
     Remove-Item -LiteralPath (Get-MigrationFile)
     $said
 }
 
 # An earlier run did not finish, but the instance runs in order on the layout that is asked for: only the record is
-# left of it. What changed the volumes since then (a PostgreSQL upgrade) is no fault of the instance, so it is said.
+# left of it. Other volumes or another database cluster than then are said where the history has a PostgreSQL upgrade
+# or its rollback since, which explains them, and refused otherwise: the record stays.
 function Complete-EarlierMigration($Record, [bool] $Range) {
     $layout = Get-NetworkLayout $Range
     if (-not $ConfirmNetworkReplacement) { Write-Host "Dry run: nothing was changed. The instance is in order on a network $layout; with -ConfirmNetworkReplacement the record of the interrupted migration is closed, without an outage."; return }
-    Set-DynamicRangeSetting $Range
     if ((@(Get-VolumeIdentities) -join '|') -cne (@($Record['volumes']) -join '|') -or (Get-ClusterIdentity) -cne $Record['cluster']) {
-        Write-Warning "The volumes or the database cluster are not the ones the migration began with, which a PostgreSQL upgrade since then explains and nothing in the migration does. The backup from before it: $($Record['backup'])."
+        $began = ([DateTime] $Record['startedAt']).ToUniversalTime()
+        if (-not @(Get-DemoHistory | Where-Object { $_['action'] -cin 'postgres-upgrade', 'postgres-rollback' -and ([DateTime] $_['at']).ToUniversalTime() -gt $began }).Count) {
+            throw "The volumes or the database cluster are not the ones the migration began with, and no PostgreSQL upgrade since then explains it. Nothing was changed and the record stays. Compare the data with the backup from before the migration ($($Record['backup'])) and restore it if they differ; if the data is right, remove $(Get-MigrationFile) by hand."
+        }
+        Write-Warning "The volumes or the database cluster are not the ones the migration began with, which a PostgreSQL upgrade since then explains. The backup from before it: $($Record['backup'])."
     }
+    Set-DynamicRangeSetting $Range
     $facts = if ($Range -eq [bool] $Record['from']) { @{ status = 'failed'; recovery = 'restored' } } else { @{ status = 'succeeded'; recovery = 'found in order by a later run' } }
-    Add-DemoHistory (Get-Settings).images.backend 'network-migration' $Record['backup'] ($facts + @{ network = $layout })
+    $facts['network'] = $layout
+    $late = Get-LateAttachment $Record $facts
+    Add-DemoHistory (Get-Settings).images.backend 'network-migration' $Record['backup'] $facts
     Remove-Item -LiteralPath (Get-MigrationFile)
-    Write-Host "Instance '$Instance' is in order on a network $layout; there was nothing left to do, and the record of the interrupted migration is closed. How long the instance was down then is not known."
+    Write-Host "Instance '$Instance' is in order on a network $layout; there was nothing left to do, and the record of the interrupted migration is closed. How long the instance was down then is not known.$late"
 }
 
 function Invoke-NetworkMigration {
@@ -330,6 +340,9 @@ function Invoke-NetworkMigration {
         # An instance that runs has been up since the interrupted run: its outage begins now.
         if (-not @(Get-DownContainers).Count) { $record.Remove('downSince') }
         $resumed = [bool] $record['downSince']
+        # The direction chosen now is what demo:status names if this run is cut off as well; "from" stays for the way back.
+        $record['to'] = $range
+        Save-MigrationRecord $record
         Remove-UnrecordedObjects $record
     } else {
         Use-PlanFile { param($file) $null = New-NetworkPlan $file $range }
