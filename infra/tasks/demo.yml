@@ -56,6 +56,21 @@ tasks:
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 restart {{.CLI_ARGS}}
 
+  autostart:show:
+    desc: "Start after a reboot, rootless Podman only: print the instance's systemd user unit, whether its file is installed and enabled, and the owner's steps (task demo:autostart:show -- [-Instance verify])"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo-autostart.ps1 show {{.CLI_ARGS}}
+
+  autostart:install:
+    desc: "Write that unit file (ordered start, then the smoke test, once per boot); enables and starts nothing"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo-autostart.ps1 install {{.CLI_ARGS}}
+
+  autostart:remove:
+    desc: "Delete that unit file once the owner has disabled the unit; the instance keeps running"
+    cmds:
+      - pwsh -NoProfile -File infra/scripts/demo-autostart.ps1 remove {{.CLI_ARGS}}
+
   bootstrap-admin:
     desc: "Create the first DEMO administrator (task demo:bootstrap-admin -- -Username <name> -Email <address>; password prompted)"
     interactive: true
