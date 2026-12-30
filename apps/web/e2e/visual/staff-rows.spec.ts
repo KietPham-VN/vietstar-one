@@ -86,13 +86,25 @@ test('"Xem thêm" is there exactly where two lines hide a part of the note (#233
   await openStaff(page, '/admin/leads', 360)
   for (const width of [360, 390, 768, 1024, 1280, 1366, 1920]) {
     await page.setViewportSize({ width, height: 844 })
-    const notes = main(page).locator('vs-lead-note')
-    await expect(notes).toHaveCount(3)
-    for (const note of await notes.all()) {
-      const cut = await note.locator('p').evaluate((text) => text.scrollHeight > text.clientHeight + 1)
-      seen.add(cut)
-      await expect(note.getByRole('button'), `at ${String(width)} px`).toHaveCount(cut ? 1 : 0)
-    }
+    // Text and button in one look, until they agree: at 1280 px the cards give way to a table with notes of another width.
+    const look = () =>
+      main(page)
+        .locator('vs-lead-note')
+        .evaluateAll((notes) =>
+          notes.map((note) => {
+            const text = note.querySelector('p')
+            return { cut: !!text && text.scrollHeight > text.clientHeight + 1, button: note.querySelector('button') !== null }
+          }),
+        )
+    await expect(
+      async () => {
+        const notes = await look()
+        expect(notes).toHaveLength(3)
+        expect(notes.map(({ button }) => button)).toEqual(notes.map(({ cut }) => cut))
+      },
+      `at ${String(width)} px`,
+    ).toPass()
+    for (const { cut } of await look()) seen.add(cut)
   }
   expect(seen).toEqual(new Set([true, false]))
 })
