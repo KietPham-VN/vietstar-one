@@ -399,22 +399,27 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
     Add-ReportStep $Report 'switch' 'running' "Switching the live origin to slot $target ..."
     Invoke-LiveSwitch $Report $State $target $Kind
     $Report.switchedAt = [DateTime]::UtcNow.ToString('o')
+    $watch = $null
     try {
+        # Probed from here on, while the shared services follow (demo/watch.ps1). A failure in that time is acted on
+        # once they have: two steps never change the instance at once.
+        $watch = Start-LiveWatch $target
         Update-SharedServices $State $Images $Keycloak
         $Report.resources = Get-ResourceSnapshot
         Add-ReportStep $Report 'observe' 'running' "Watching slot $target for $(Get-ObserveSeconds) s ..."
-        $problems = @(Watch-LiveSlot $target (Get-ObserveSeconds))
+        $problems = @(Complete-LiveWatch $Report $watch (Get-ObserveSeconds))
         if ($problems.Count) { throw "Slot $target failed while live: $($problems -join '; ')" }
         Invoke-Smoke -Slot $target -Fault (Get-DeployFault 'post-switch') -Scope $postScope
     } catch {
         $failure = "$_"
+        Stop-LiveWatch $Report $watch
         # Of the last smoke test, which starts empty and was of this slot: the post-switch one that
         # failed, or the candidate one that passed (nothing) when the shared services or the watch failed.
         $unsafe = @($script:smokeUnsafe)
         Add-ReportStep $Report 'observe' 'failed' $failure
         Save-FailedSlot $Report $State $target
         Undo-Switch $Report $State $target $previous $Release $Images $Kind $failure $unsafe
-    }
+    } finally { Stop-LiveWatch $Report $watch } # Also when the operator interrupts: no catch runs then.
     $standby = Get-StandbyHealth $Report
     Save-SlotStanding $State $target 'verified' $previous $standby
     $extra = @{ slot = $target; previous = $State.slots[$previous].release; report = $Report.id; standby = $standby; status = 'succeeded' }
@@ -446,21 +451,6 @@ function Get-StandbyMessage($State, [string] $Slot, [string] $Health) {
     if ($standing -notin 'verified', 'degraded') { return "Slot $Slot ($($entry.release)) is kept until $($entry.retainUntil) for diagnostics, not as a rollback target ($standing): task demo:rollback refuses it without -Force; task demo:cleanup -- -Force removes it." }
     if ($Health -eq 'healthy') { return "Slot $Slot ($($entry.release)) stays ready until $($entry.retainUntil): task demo:rollback returns to it at once; task demo:cleanup removes it afterwards." }
     "Slot $Slot ($($entry.release)) is degraded: a rollback to it is refused until its containers run again; task demo:cleanup -- -Force removes it."
-}
-
-# Probes the live origin every two seconds; three failures in a row end the watch.
-function Watch-LiveSlot([string] $Slot, [int] $Seconds) {
-    $settings = Get-Settings
-    $origin = "http://127.0.0.1:$($settings.http_port)"
-    $publicHost = ([uri] $settings.public_url).Authority
-    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
-    $streak = 0
-    while ([DateTime]::UtcNow -lt $deadline) {
-        $problems = @(Test-LiveSlot $origin $publicHost $Slot $settings.public_url)
-        $streak = if ($problems.Count) { $streak + 1 } else { 0 }
-        if ($streak -ge 3) { return $problems }
-        Start-Sleep -Seconds 2
-    }
 }
 
 function Invoke-Rollback {

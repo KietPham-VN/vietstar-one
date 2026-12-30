@@ -602,7 +602,7 @@ function Invoke-MigrateStatus {
 
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
 
-foreach ($part in 'closed', 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
+foreach ($part in 'closed', 'slots', 'watch', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
 
 # --- Backup and restore: demo/backup.ps1 ----------------------------------------------
 

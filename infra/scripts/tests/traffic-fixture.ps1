@@ -217,6 +217,14 @@ function Test-LiveSlot([string] $Origin, [string] $PublicHost, [string] $Slot, [
     $silent
 }
 
+# The product's watch probes in a thread from the switch on, where these stand-ins do not exist: here the same loop
+# runs in the observation time only, in step with the hooks. No database stands behind the harness.
+function Test-DatabaseLost { $false }
+function Start-LiveWatch([string] $Slot) {
+    @{ Slot = $Slot; Origin = ''; Preview = ''; PublicHost = $publicHost; PublicUrl = "https://$publicHost"; Until = [DateTime]::MaxValue; FirstProbeAt = $null; Probes = 0; Failures = [Collections.Generic.List[object]]::new() }
+}
+function Complete-LiveWatch($Report, $Watch, [int] $Seconds) { $Watch.Until = [DateTime]::UtcNow.AddSeconds($Seconds); Watch-LiveSlot $Watch }
+
 # --- The fixture -------------------------------------------------------------------------
 
 function Start-Fixture {

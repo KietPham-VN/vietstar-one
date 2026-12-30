@@ -64,6 +64,7 @@ $demo = Join-Path $root 'infra/scripts/demo.ps1'
 . (Join-Path $root 'infra/scripts/lib/container-runtime.ps1')
 . (Join-Path $root 'infra/scripts/demo/history.ps1')
 . (Join-Path $root 'infra/scripts/demo/slots.ps1')
+. (Join-Path $root 'infra/scripts/demo/watch.ps1')
 . (Join-Path $root 'infra/scripts/demo/switch.ps1')
 . (Join-Path $root 'infra/scripts/demo/recovery.ps1')
 $smokeDegraded = @()
