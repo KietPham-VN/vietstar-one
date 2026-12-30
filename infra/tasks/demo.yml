@@ -89,7 +89,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 cleanup {{.CLI_ARGS}}
 
   history:
-    desc: "Show the DEMO deployment history"
+    desc: "Show the DEMO deployment history; -Repair shows the lines that a cut write left, -Repair -ConfirmRepair moves them to a file beside it"
     cmds:
       - pwsh -NoProfile -File infra/scripts/demo.ps1 history {{.CLI_ARGS}}
 

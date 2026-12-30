@@ -249,8 +249,19 @@ try {
             # Each complete entry is a line of its own.
             $lines = @(Get-Content -LiteralPath $historyFile | Where-Object { $_ -match [regex]::Escape($releaseB) -and $_ -match '"action":"deploy"' })
             if ($lines.Count -ne 1 -or -not $lines[0].StartsWith('{"at"')) { throw "'$torn': the new entry shares a line with the cut one." }
-            # The rollback that reads this history still finds its way back.
-            Assert-Done (Invoke-DemoAction 'rollback') "'$torn': the rollback"
+            # The cut line may have recorded that release A failed, so the rollback does not return to it unasked,
+            # before the line is taken out of the history or after; the operator still finds the way back.
+            foreach ($repaired in $false, $true) {
+                if ($repaired) {
+                    $Repair, $ConfirmRepair = $true, $true
+                    Assert-Done (Invoke-DemoAction 'history') "'$torn': the repair"
+                    $Repair, $ConfirmRepair = $false, $false
+                }
+                $refused = Assert-StopsUnchanged "'$torn', repaired $repaired" 'rollback' -AnyWording
+                if ($refused.Thrown -notlike "Slot blue ($releaseA) is not a rollback target: a line of the history was cut*-Force*") { throw "'$torn': the refusal does not give the reason: $($refused.Thrown)" }
+            }
+            Assert-Equal "$torn -> $(@(Get-DemoHistory | ForEach-Object { "$($_['action']) $($_['release'])" }) -join '|')" "$torn -> deploy $releaseA|deploy $releaseB|history-repair "
+            Assert-Done (Invoke-DemoAction 'rollback' -Forced) "'$torn': the rollback"
             Assert-Equal "$((Get-SlotState).active) $((Get-Settings)['release'])" "blue $releaseA"
         }
     }
