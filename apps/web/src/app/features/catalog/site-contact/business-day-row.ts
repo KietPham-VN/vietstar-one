@@ -4,13 +4,14 @@ import { NzButtonModule } from 'ng-zorro-antd/button'
 import { type DayDraft, dayProblem, type IntervalDraft, MAX_INTERVALS } from '../../../core/catalog/business-hours'
 import { parseTime } from '../../../core/format/time-of-day'
 import { FormFieldFrame } from '../../../shared/ui/form-field'
+import { Hint } from '../../../shared/ui/hint'
 import { TimePicker } from '../../../shared/ui/time-picker'
 
 /** One weekday of the opening hours: open or closed, its intervals, and the ways to copy it to other days. */
 @Component({
   selector: 'vs-business-day-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LucidePlus, LucideX, NzButtonModule, FormFieldFrame, TimePicker],
+  imports: [LucidePlus, LucideX, NzButtonModule, FormFieldFrame, Hint, TimePicker],
   host: {
     class: 'block py-bar',
     role: 'group',
@@ -66,7 +67,7 @@ import { TimePicker } from '../../../shared/ui/time-picker'
                 />
               </vs-form-field>
               @if (day().intervals.length > 1) {
-                <button nz-button nzType="text" type="button" [attr.aria-label]="'Bỏ ' + place(i)" (click)="remove(i)">
+                <button nz-button nzType="text" type="button" vsHint [attr.aria-label]="'Bỏ ' + place(i)" (click)="remove(i)">
                   <svg lucideX class="size-4" aria-hidden="true"></svg>
                 </button>
               }
