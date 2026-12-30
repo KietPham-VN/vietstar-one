@@ -322,6 +322,7 @@ function Invoke-Restore {
         $restored = Get-InstanceInventory $state $containers.pod
         if (((Get-ObjectLines $manifest) -join "`n") -cne ($restored -join "`n")) { throw 'Restored objects differ from the manifest.' }
 
+        Set-ClosedState 'restore' @{ backup = $preRestore } -Proven
         $phase = 'starting'
         Start-Application $containers
         $phase = 'done'

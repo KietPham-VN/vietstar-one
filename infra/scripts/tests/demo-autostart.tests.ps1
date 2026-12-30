@@ -204,7 +204,7 @@ if ($env:VIETSTAR_TEST_FAIL -eq $Action) { exit 1 }
     }
 
     Test-Case 'an instance closed on purpose stays closed: nothing is asked or started, and the recovery is named' {
-        foreach ($case in @{ changed = $false; next = 'its data was not changed*Next: task demo:start -- -Instance verify starts it again*' },
+        foreach ($case in @{ changed = $false; next = 'its data is whole*Next: task demo:start -- -Instance verify starts it again*' },
             @{ changed = $true; next = 'half changed*Next: task demo:start -- -Instance verify *, then task demo:restore -- -Instance verify -Path "/backups/a" -ConfirmRestore' }) {
             Reset-Autostart
             [IO.File]::WriteAllText($closedFile, (@{ action = 'restore'; at = 'then'; changed = $case.changed; backup = '/backups/a' } | ConvertTo-Json))

@@ -121,12 +121,15 @@ try {
             # A fault in the backup of half-changed data does not stop this one.
             if (-not (Get-Outcome { Restore $backupB })) { Assert-Equal "$number $(Test-Open) $(Test-Whole) $([bool] (Get-ClosedState))" "$number True True False"; $script:swallowed++; continue }
             $closed = Get-ClosedState
-            Assert-Equal "$($closed.changed) $($closed.backup) $($backups[$closed.backup].objects)$($backups[$closed.backup].database)" "True $good AA"
+            # Once the data was replaced and checked, the record says so and a start is enough.
+            $checked = 'start caddy' -cin @($steps | Select-Object -Skip $skip)
+            Assert-Equal "$number $($closed.changed) $($closed.backup) $($backups[$closed.backup].objects)$($backups[$closed.backup].database)" "$number $(-not $checked) $good AA"
             if (-not (Test-Whole) -and (Test-Open)) { throw "Step $number opened half-changed data." }
         }
         if (-not $swallowed) { throw 'No fault reached the backup.' }
         # The record of an operation that was not a restore stays what it is, until this one changes the data.
         Reset-World
+        foreach ($name in $applicationServices) { $null = $world.running.Remove($name) }
         Set-ClosedState 'postgres-upgrade' @{ backup = $backupB; postgres_from = 'cluster-image:17' } -Changed
         $script:failAt = $steps.Count + 6
         if (($said = Get-Outcome { Restore $backupB }) -notlike 'injected before stop *') { throw $said }
@@ -137,6 +140,7 @@ try {
         # Half-changed objects, and every state of the record that does not vouch for a backup.
         foreach ($record in $null, @{ changed = $false; backup = $backupB }, @{ changed = $true }, @{ changed = $true; backup = "$backupB.moved" }) {
             Reset-World
+            if ($record -and $record.changed) { foreach ($name in $applicationServices) { $null = $world.running.Remove($name) } }
             if ($record) { $facts = @{}; if ($record['backup']) { $facts.backup = $record.backup }; Set-ClosedState 'restore' $facts -Changed:$record.changed }
             else { $world.objects = 'A' }
             $kept = Get-ClosedState | ConvertTo-Json
@@ -220,6 +224,32 @@ try {
             Set-ClosedState 'restore' @{ backup = $backupB } -Changed
             Assert-Equal $toolExit 0
         }
+    }
+
+    Test-Case 'an application that does not start on a checked upgrade needs a start only, and the way back stays open' {
+        Reset-World 17
+        $healthy = ${function:Wait-Healthy}
+        function Wait-Healthy([string[]] $Names) { if ('web' -cin $Names) { throw 'web did not become ready' }; & $healthy $Names }
+        $script:said = ''
+        try { Invoke-PostgresUpgrade 3>&1 6>&1 | ForEach-Object { $script:said += "$_ " } } catch { Assert-Equal $_ 'web did not become ready' }
+        if ($said -notlike '*did not become ready. Next: task demo:start*starts it again. To return to PostgreSQL 17 instead*task demo:postgres-rollback*') { throw $said }
+        Assert-Equal "$((Get-ClosedState).changed) $($history[-1].action)" 'False postgres-upgrade'
+        ${function:Wait-Healthy} = $healthy
+        $record = Get-Content -LiteralPath $closedFile -Raw
+        Assert-Equal "$(Get-Outcome { Start-Instance })$(Test-Open) $($world.major) $([bool] (Get-ClosedState))" 'True 18 False'
+        Set-Content -LiteralPath $closedFile -Value $record
+        Assert-ClosedAllows 'postgres-rollback'
+        Assert-Equal "$(Get-Outcome { Invoke-PostgresRollback })$(Test-Open) $($world.major) $([bool] (Get-ClosedState))" 'True 17 False'
+    }
+
+    Test-Case 'the removal of the record is flushed too, and a flush that fails is said without failing the operation' {
+        Reset-World
+        $null = Get-Outcome { Restore $backupB }
+        Assert-Equal "$durable$(Test-Path -LiteralPath $closedFile)" 'False'
+        Set-ClosedState 'restore' @{ backup = $backupB } -Proven
+        function sync { $global:LASTEXITCODE = 1 }
+        if (($said = Get-Outcome { Clear-ClosedState }) -notlike '*removal of*could not be written to the disk (sync ended with 1)*task demo:status*') { throw $said }
+        Assert-Equal ([bool] (Get-ClosedState)) 'False'
     }
 
     Test-Case 'where a directory cannot be flushed, the record never says that the data is unchanged' {

@@ -28,7 +28,7 @@ function Reset-World([int] $Major = 18) {
 # The record that a power loss leaves for certain: what the directory held when it was last flushed.
 function sync([string] $Directory) {
     if ($Directory -cne $privateDir) { throw "flushed $Directory" }
-    $script:durable = Get-Content -LiteralPath $closedFile -Raw
+    $script:durable = if (Test-Path -LiteralPath $closedFile) { Get-Content -LiteralPath $closedFile -Raw } else { '' }
     $global:LASTEXITCODE = 0
 }
 # One backup's data throughout, on the PostgreSQL version that the settings name.
@@ -42,6 +42,8 @@ function Assert-Recorded([string] $Step) {
     $closed = Get-ClosedState
     if (-not (Test-Whole) -and -not ($closed -and $closed.changed)) { throw "INVARIANT: the data is half changed at '$Step', and the record does not say so." }
     if ($canSyncDirectory -and -not (Test-Whole) -and $durable -notmatch '"changed": true') { throw "INVARIANT: the data is half changed at '$Step', and a power loss could leave a record that does not say so." }
+    # The repair of half-changed data drops what the application writes. Where no directory is flushed the record never says less.
+    if ($canSyncDirectory -and $closed -and $closed.changed -and @('server', 'worker', 'keycloak' | Where-Object { $world.running.Contains($_) }).Count) { throw "INVARIANT: the application runs at '$Step' on data that the record calls half changed." }
     if (-not (Test-Open) -and -not $closed) { throw "INVARIANT: the application is closed at '$Step', and there is no record." }
 }
 # One step of an operation: fails when its turn has come, before or after its effect.

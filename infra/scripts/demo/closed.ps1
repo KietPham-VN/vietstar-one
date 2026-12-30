@@ -29,7 +29,8 @@ function Get-ClosedState {
 
 # Changed data stays recorded as that until it is repaired: a later attempt that has not changed anything yet writes
 # nothing over it, and one that has keeps the backup of the first, the last one of whole data. $Proven: the data was
-# compared and is unchanged. A write that fails leaves the record that was there.
+# checked and is whole, unchanged or completely replaced. That is recorded before the application starts: a repair from
+# then on would drop what it has written since. A write that fails leaves the record that was there.
 function Set-ClosedState([string] $Name, [hashtable] $Facts, [switch] $Changed, [switch] $Proven) {
     $earlier = Get-ClosedState
     $broken = $earlier -and $earlier.changed -and -not $Proven
@@ -50,10 +51,18 @@ function Set-ClosedState([string] $Name, [hashtable] $Facts, [switch] $Changed, 
     }
 }
 
-function Clear-ClosedState { if (Test-Path -LiteralPath $closedFile) { Remove-Item -LiteralPath $closedFile -Force } }
+# A removal that is not on the disk is only said: the operation is done, and a power loss brings back a record that
+# asks for a start.
+function Clear-ClosedState {
+    if (-not (Test-Path -LiteralPath $closedFile)) { return }
+    Remove-Item -LiteralPath $closedFile -Force
+    if (-not $canSyncDirectory) { return }
+    try { & sync $privateDir; if ($LASTEXITCODE -ne 0) { throw "sync ended with $LASTEXITCODE" } }
+    catch { Write-Warning "The removal of $closedFile could not be written to the disk ($_): after a power loss the instance may count as closed again, and task demo:status names the way out." }
+}
 
 function Get-ClosedReason($Closed) {
-    "the application was closed on purpose by $($Closed.action) ($($Closed.at)), which has not finished$(if ($Closed.changed) { ': its data may be half changed' } else { '; its data was not changed' })."
+    "the application was closed on purpose by $($Closed.action) ($($Closed.at)), which has not finished$(if ($Closed.changed) { ': its data may be half changed' } else { '; its data is whole' })."
 }
 
 # The commands that end it. A backup and a rollback need PostgreSQL and Garage, which are down after a reboot.
