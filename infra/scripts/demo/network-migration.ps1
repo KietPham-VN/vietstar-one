@@ -79,7 +79,8 @@ function Assert-StateHoldsVolumes($Document, [string[]] $Volumes) {
 # not hold: another stack's (monitoring, a connector) or one started by hand. The plan would not replace them.
 function Get-ForeignAttachments($Inventory, [string[]] $Known) {
     $containers = @($Inventory['Containers'] | Where-Object { $_ })
-    $members = @($containers | Where-Object { "$($_['Id'])" -cin $Known })
+    # A pod that an interrupted apply created without recording it is the instance's too, and is about to be removed.
+    $members = @($containers | Where-Object { "$($_['Id'])" -cin $Known -or (Test-LeftBehind $_ -Container) })
     foreach ($container in @($containers | Where-Object { "$($_['Id'])" -cnotin $Known })) {
         $networks = @(if ($container['Networks']) { $container['Networks'].Keys }) + "$($container['NetworkMode'])"
         $joined = @(Get-JoinedContainer $container | Where-Object { $reference = $_; $members | Where-Object { Test-ContainerReference $reference $_ } })

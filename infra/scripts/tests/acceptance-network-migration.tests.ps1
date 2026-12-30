@@ -282,7 +282,9 @@ try {
         # Labelled like the instance's own, but no container it has.
         Add-FakeContainer "$prefix-debug" 'debug'
         Assert-RecordKept 'own labels' "*$prefix-debug is attached*Nothing was changed.*"
-        $fx.containers.Remove("$prefix-debug")
+        $fx.containers.Remove("$prefix-debug"); Add-OtherStack
+        $other = $fx.containers['other-stack-alloy']; $other.Networks = @(); $other.NetworkMode = "container:$($fx.containers["$prefix-app"].Id)"
+        Assert-RecordKept 'joined to the unrecorded pod' '*other-stack-alloy is attached to it or joined*Nothing was changed.*'; $fx.containers.Remove('other-stack-alloy')
         Assert-Done (Invoke-Migration -Confirmed) 'the next run'
         Assert-Whole 'on' $true $kept $slots
     }

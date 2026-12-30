@@ -59,13 +59,18 @@ function Get-InitialDynamicRange {
 # What a network migration that is under way or was interrupted left (demo/network-migration.ps1).
 function Get-MigrationFile { Join-Path $privateDir 'network-migration.json' }
 
+function Get-MigrationCommand([bool] $Range) { "task demo:network-migrate -- -Instance $Instance$(if (-not $Range) { ' -Off' })" }
+
 # By the network where the state holds one: the setting alone can be edited, and gives an existing network no range.
 function Get-NetworkSummary($Settings) {
-    if (Test-Path -LiteralPath (Get-MigrationFile)) { return "$($Settings.subnet); a network migration did not finish: repeat task demo:network-migrate" }
+    if (Test-Path -LiteralPath (Get-MigrationFile)) {
+        $next = try { Get-MigrationCommand (Read-Json (Get-MigrationFile))['to'] } catch { "the record $(Get-MigrationFile) cannot be read ($_)" }
+        return "$($Settings.subnet); a network migration did not finish. Next: $next"
+    }
     $network = try { Get-StateNetwork (Get-WorkspaceDocument) } catch { $null }
     if ($network -and (Test-NetworkRange $network) -ne [bool] $Settings['dynamic_range']) {
         $has, $asks = if ($Settings['dynamic_range']) { 'without', 'with' } else { 'with', 'without' }
-        return "$($Settings.subnet), $has a reserved range for containers without a fixed address, but the settings ask for one $($asks): demo:plan and demo:up refuse to replace the network, and task demo:network-migrate moves the instance"
+        return "$($Settings.subnet), $has a reserved range for containers without a fixed address, but the settings ask for one $($asks): demo:plan and demo:up refuse to replace the network, and $(Get-MigrationCommand ([bool] $Settings['dynamic_range'])) moves the instance"
     }
     if ($Settings['dynamic_range']) { "$($Settings.subnet); containers without a fixed address get theirs from $(Get-DynamicRange $Settings.subnet)" }
     else { "$($Settings.subnet), without a reserved range for containers without a fixed address" }

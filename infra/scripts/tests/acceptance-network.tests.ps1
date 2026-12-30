@@ -56,11 +56,18 @@ try {
         }
         foreach ($action in 'status', 'init') {
             $said = (Invoke-DemoAction $action).Said
-            if ($said -notlike '*without a reserved range*but the settings ask for one with*' -or $said -match 'get theirs from') { throw "$action names a range the network does not have: $said" }
+            if ($said -notlike "*without a reserved range*but the settings ask for one with*task demo:network-migrate -- -Instance $Instance moves*" -or $said -match 'get theirs from') { throw "$action names a range the network does not have: $said" }
         }
         if ((Get-EngineSnapshot) -cne $engine -or $fx.networkRange) { throw 'The engine changed.' }
         Set-RangeSetting $null
         if ((Invoke-DemoAction 'status').Said -notlike '*, without a reserved range for containers without a fixed address*') { throw 'The status does not name the layout.' }
+        foreach ($to in $true, $false) {
+            Write-PrivateJson (Get-MigrationFile) @{ to = $to }
+            $next = "did not finish. Next: task demo:network-migrate -- -Instance $Instance$(if (-not $to) { ' -Off' })"
+            if (@((Invoke-DemoAction 'status').Said -split "`r?`n| {2,}" | Where-Object { $_.TrimEnd().EndsWith($next) }).Count -ne 1) { throw "The status does not name: $next" }
+        }
+        [IO.File]::WriteAllText((Get-MigrationFile), '{')
+        if ((Invoke-DemoAction 'status').Said -notlike '*did not finish. Next: the record * cannot be read*') { throw 'The status does not name a record that cannot be read.' }
     }
 
     # The network stays where a migration fails before it is replaced; the engine then goes on from the last address it
