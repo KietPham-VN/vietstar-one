@@ -20,6 +20,7 @@ import { type QueryLike, QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
 import { type PlaceholderColumn, TablePlaceholder } from '../../../shared/ui/table-placeholder'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { MovementSource } from './movement-source'
 
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
@@ -88,6 +89,7 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
     EmptyState,
     MovementSource,
     TablePlaceholder,
+    TableScroll,
   ],
   template: `
     <div class="mb-3 space-y-2 rounded-md border border-border bg-surface p-3" role="search" aria-label="Lọc lịch sử kho">
@@ -136,47 +138,57 @@ export function periodBounds(fromDay: string, toDay: string): { from?: Date; to?
       <vs-query-state [query]="listed" [loading]="placeholder" loadingLabel="Đang tải lịch sử kho…">
         <ng-template>
           <div class="overflow-hidden rounded-md border border-border bg-surface">
-            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-              <caption class="sr-only">
-                Lịch sử kho
-              </caption>
-              <thead>
-                <tr>
-                  <th vsSort="occurred_at" fallback="-occurred_at" [sort]="order()" (sortChange)="url.go({ sort: $event })">Thời điểm</th>
-                  <th>Loại</th>
-                  <th class="text-right">Số lượng</th>
-                  <th class="text-right">Tồn sau</th>
-                  <th>Chi tiết</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of table.data; track row.movement.id) {
+            <vs-table-scroll>
+              <nz-table
+                #table
+                class="block min-w-160"
+                [nzData]="rows()"
+                [nzFrontPagination]="false"
+                [nzShowPagination]="false"
+                [nzNoResult]="empty"
+                nzSize="middle"
+              >
+                <caption class="sr-only">
+                  Lịch sử kho
+                </caption>
+                <thead>
                   <tr>
-                    <td><vs-date-time [value]="row.movement.occurredAt" /></td>
-                    <td>
-                      <nz-tag [nzColor]="row.receipt ? 'success' : 'processing'">{{ row.receipt ? 'Nhập kho' : 'Pha chế' }}</nz-tag>
-                    </td>
-                    <td class="text-right tabular-nums">{{ row.quantity }}</td>
-                    <td class="text-right tabular-nums">{{ row.balance }}</td>
-                    <td class="text-body-sm text-muted">
-                      {{ row.detail }}
-                      @if (!row.receipt && canReadOrders() && row.movement.sourceId) {
-                        <button
-                          nz-button
-                          nzType="link"
-                          nzSize="small"
-                          type="button"
-                          [attr.aria-label]="'Xem đơn hàng đã trừ kho lúc ' + row.at"
-                          (click)="source.set(row.movement)"
-                        >
-                          Xem đơn
-                        </button>
-                      }
-                    </td>
+                    <th vsSort="occurred_at" fallback="-occurred_at" [sort]="order()" (sortChange)="url.go({ sort: $event })">Thời điểm</th>
+                    <th>Loại</th>
+                    <th class="text-right">Số lượng</th>
+                    <th class="text-right">Tồn sau</th>
+                    <th>Chi tiết</th>
                   </tr>
-                }
-              </tbody>
-            </nz-table>
+                </thead>
+                <tbody>
+                  @for (row of table.data; track row.movement.id) {
+                    <tr>
+                      <td><vs-date-time [value]="row.movement.occurredAt" /></td>
+                      <td>
+                        <nz-tag [nzColor]="row.receipt ? 'success' : 'processing'">{{ row.receipt ? 'Nhập kho' : 'Pha chế' }}</nz-tag>
+                      </td>
+                      <td class="text-right whitespace-nowrap tabular-nums">{{ row.quantity }}</td>
+                      <td class="text-right whitespace-nowrap tabular-nums">{{ row.balance }}</td>
+                      <td class="text-body-sm text-muted">
+                        {{ row.detail }}
+                        @if (!row.receipt && canReadOrders() && row.movement.sourceId) {
+                          <button
+                            nz-button
+                            nzType="link"
+                            nzSize="small"
+                            type="button"
+                            [attr.aria-label]="'Xem đơn hàng đã trừ kho lúc ' + row.at"
+                            (click)="source.set(row.movement)"
+                          >
+                            Xem đơn
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            </vs-table-scroll>
             <ng-template #empty
               ><vs-empty-state [title]="filtered() ? 'Không có biến động kho phù hợp với bộ lọc' : 'Chưa có biến động kho'"
             /></ng-template>

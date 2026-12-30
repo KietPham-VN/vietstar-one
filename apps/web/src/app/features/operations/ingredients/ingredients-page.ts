@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { LucidePlus } from '@lucide/angular'
 import { type Ingredient, InventoryService, type PackUnit } from '@vietstar/api-client/operations/inventory'
@@ -13,10 +14,12 @@ import { CurrentUser } from '../../../core/session/current-user'
 import { Can } from '../../../shared/ui/can'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { ListStatus } from '../../../shared/ui/list-status'
+import { injectNarrowerThan } from '../../../shared/ui/narrow'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { IngredientFormDialog, ingredientKindLabel } from './ingredient-form-dialog'
 import { IngredientPackUnitsDialog } from './ingredient-pack-units-dialog'
 import { IngredientStatusDialog } from './ingredient-status-dialog'
@@ -39,6 +42,7 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
   selector: 'vs-ingredients-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     LucidePlus,
     NzButtonModule,
     NzTableModule,
@@ -53,6 +57,7 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
     IngredientFormDialog,
     IngredientPackUnitsDialog,
     IngredientStatusDialog,
+    TableScroll,
   ],
   template: `
     <vs-page-header
@@ -71,82 +76,125 @@ export function packUnitText(pack: PackUnit, unit: BaseUnit): string {
       fallback="name"
       (sortChange)="url.go({ sort: $event })"
     />
-    <vs-query-state [query]="pages" [skeleton]="{ columns: 5 }">
+    <vs-query-state [query]="pages" [skeleton]="{ columns: narrow() ? 1 : canManage() ? 6 : 5 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
-          <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">
-              Nguyên liệu
-            </caption>
-            <thead>
-              <tr>
-                <th vsSort="name" fallback="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Nguyên liệu</th>
-                <th vsSort="kind" fallback="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Loại</th>
-                <th>Đơn vị cơ bản</th>
-                <th>Đơn vị đóng gói</th>
-                <th>Trạng thái</th>
-                @if (canManage()) {
-                  <th><span class="sr-only">Thao tác</span></th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (ingredient of table.data; track ingredient.id) {
-                <tr>
-                  <td class="text-label-lg">{{ ingredient.name }}</td>
-                  <td>{{ kind(ingredient.kind) }}</td>
-                  <td>{{ unit(ingredient.baseUnit) }}</td>
-                  <td class="text-body-sm">
-                    @for (pack of ingredient.packUnits; track pack.id) {
-                      <span class="block tabular-nums" [class.text-muted]="!pack.active">{{ packText(pack, ingredient.baseUnit) }}</span>
-                    } @empty {
-                      <span class="text-muted">Không có</span>
-                    }
-                  </td>
-                  <td>
+          @if (narrow()) {
+            <ul class="divide-y divide-border" aria-label="Nguyên liệu">
+              @for (ingredient of rows(); track ingredient.id) {
+                <li class="space-y-1 p-4">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="min-w-0 text-label-lg break-words">{{ ingredient.name }}</span>
                     <nz-tag [nzColor]="ingredient.active ? 'success' : 'default'">{{
                       ingredient.active ? 'Đang dùng' : 'Ngừng dùng'
                     }}</nz-tag>
-                  </td>
+                  </div>
+                  <p class="text-body-sm text-muted">{{ kind(ingredient.kind) }} · {{ unit(ingredient.baseUnit) }}</p>
+                  <div class="text-body-sm">
+                    <span class="text-muted">Đơn vị đóng gói:</span>
+                    <ng-container [ngTemplateOutlet]="packUnits" [ngTemplateOutletContext]="{ $implicit: ingredient }" />
+                  </div>
                   @if (canManage()) {
-                    <td class="text-right whitespace-nowrap">
-                      <button
-                        nz-button
-                        nzType="link"
-                        nzSize="small"
-                        type="button"
-                        [attr.aria-label]="'Sửa ' + ingredient.name"
-                        (click)="openForm(ingredient)"
-                      >
-                        Sửa
-                      </button>
-                      <button
-                        nz-button
-                        nzType="link"
-                        nzSize="small"
-                        type="button"
-                        [attr.aria-label]="'Đơn vị đóng gói của ' + ingredient.name"
-                        (click)="packing.set(ingredient)"
-                      >
-                        Đơn vị đóng gói
-                      </button>
-                      <button
-                        nz-button
-                        nzType="link"
-                        nzSize="small"
-                        type="button"
-                        [nzDanger]="ingredient.active"
-                        [attr.aria-label]="(ingredient.active ? 'Ngừng dùng ' : 'Dùng lại ') + ingredient.name"
-                        (click)="status.set(ingredient)"
-                      >
-                        {{ ingredient.active ? 'Ngừng dùng' : 'Dùng lại' }}
-                      </button>
-                    </td>
+                    <!-- The first word starts at the edge of the text above it. -->
+                    <div class="-ml-2 flex flex-wrap items-center">
+                      <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ $implicit: ingredient }" />
+                    </div>
                   }
-                </tr>
+                </li>
+              } @empty {
+                <li><ng-container [ngTemplateOutlet]="empty" /></li>
               }
-            </tbody>
-          </nz-table>
+            </ul>
+          } @else {
+            <vs-table-scroll>
+              <nz-table
+                #table
+                [nzData]="rows()"
+                [nzFrontPagination]="false"
+                [nzShowPagination]="false"
+                [nzNoResult]="empty"
+                nzSize="middle"
+              >
+                <caption class="sr-only">
+                  Nguyên liệu
+                </caption>
+                <thead>
+                  <tr>
+                    <th vsSort="name" fallback="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Nguyên liệu</th>
+                    <th vsSort="kind" fallback="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Loại</th>
+                    <th>Đơn vị cơ bản</th>
+                    <th>Đơn vị đóng gói</th>
+                    <th>Trạng thái</th>
+                    @if (canManage()) {
+                      <th><span class="sr-only">Thao tác</span></th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (ingredient of table.data; track ingredient.id) {
+                    <tr>
+                      <td class="text-label-lg">{{ ingredient.name }}</td>
+                      <td>{{ kind(ingredient.kind) }}</td>
+                      <td>{{ unit(ingredient.baseUnit) }}</td>
+                      <td class="text-body-sm">
+                        <ng-container [ngTemplateOutlet]="packUnits" [ngTemplateOutletContext]="{ $implicit: ingredient }" />
+                      </td>
+                      <td>
+                        <nz-tag [nzColor]="ingredient.active ? 'success' : 'default'">{{
+                          ingredient.active ? 'Đang dùng' : 'Ngừng dùng'
+                        }}</nz-tag>
+                      </td>
+                      @if (canManage()) {
+                        <td class="text-right whitespace-nowrap">
+                          <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ $implicit: ingredient }" />
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            </vs-table-scroll>
+          }
+          <ng-template #packUnits let-ingredient>
+            @for (pack of ingredient.packUnits; track pack.id) {
+              <span class="block tabular-nums" [class.text-muted]="!pack.active">{{ packText(pack, ingredient.baseUnit) }}</span>
+            } @empty {
+              <span class="text-muted">Không có</span>
+            }
+          </ng-template>
+          <ng-template #actions let-ingredient>
+            <button
+              nz-button
+              nzType="link"
+              nzSize="small"
+              type="button"
+              [attr.aria-label]="'Sửa ' + ingredient.name"
+              (click)="openForm(ingredient)"
+            >
+              Sửa
+            </button>
+            <button
+              nz-button
+              nzType="link"
+              nzSize="small"
+              type="button"
+              [attr.aria-label]="'Đơn vị đóng gói của ' + ingredient.name"
+              (click)="packing.set(ingredient)"
+            >
+              Đơn vị đóng gói
+            </button>
+            <button
+              nz-button
+              nzType="link"
+              nzSize="small"
+              type="button"
+              [nzDanger]="ingredient.active"
+              [attr.aria-label]="(ingredient.active ? 'Ngừng dùng ' : 'Dùng lại ') + ingredient.name"
+              (click)="status.set(ingredient)"
+            >
+              {{ ingredient.active ? 'Ngừng dùng' : 'Dùng lại' }}
+            </button>
+          </ng-template>
           <ng-template #empty><vs-empty-state title="Chưa có nguyên liệu nào" /></ng-template>
           <vs-cursor-footer [pages]="pages" [rowCount]="rows().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
         </div>
@@ -165,6 +213,8 @@ export class IngredientsPage {
   protected readonly kind = ingredientKindLabel
   protected readonly packText = packUnitText
   protected readonly canManage = computed(() => this.currentUser.can(P.ingredientsManage))
+  /** Ingredients are cards where the table has no room for its actions. */
+  protected readonly narrow = injectNarrowerThan('md')
   protected readonly url = injectUrlState()
   protected readonly columns = COLUMNS
   protected readonly order = computed(() => sortOf(COLUMNS, this.url.param('sort'), 'name'))

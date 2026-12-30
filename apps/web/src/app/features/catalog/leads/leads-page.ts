@@ -1,14 +1,11 @@
-import { BreakpointObserver } from '@angular/cdk/layout'
 import { NgTemplateOutlet } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
-import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import { ContactedFilter, type Lead, LeadErasureReason, LeadService, ZaloStatus } from '@vietstar/api-client/catalog/leads'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { NzTableModule } from 'ng-zorro-antd/table'
-import { map } from 'rxjs'
 import { injectCursorPages } from '../../../core/query/cursor-pages'
 import { injectMutation } from '../../../core/query/query'
 import { definedOnly, optionalEnum } from '../../../core/routing/search-params'
@@ -17,6 +14,7 @@ import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DateTime } from '../../../shared/ui/form-field'
 import { ListStatus } from '../../../shared/ui/list-status'
+import { injectNarrowerThan } from '../../../shared/ui/narrow'
 import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -235,12 +233,7 @@ export class LeadsPage {
   /** The field used last, which gets the focus back once its save ends. */
   private lastField: Element | null = null
   /** Below Tailwind's `xl`, where the columns no longer fit beside the navigation. */
-  protected readonly narrow = toSignal(
-    inject(BreakpointObserver)
-      .observe('(max-width: 1279.98px)')
-      .pipe(map((state) => state.matches)),
-    { initialValue: false },
-  )
+  protected readonly narrow = injectNarrowerThan('xl')
 
   protected readonly pages = injectCursorPages(() => ({
     method: LeadService.method.listLeads,

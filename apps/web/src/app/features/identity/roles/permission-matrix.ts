@@ -1,23 +1,11 @@
-import { BreakpointObserver } from '@angular/cdk/layout'
 import { NgTemplateOutlet } from '@angular/common'
-import {
-  afterRenderEffect,
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  input,
-  output,
-  viewChildren,
-} from '@angular/core'
-import { toSignal } from '@angular/core/rxjs-interop'
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, input, output, viewChildren } from '@angular/core'
 import type { Permission } from '@vietstar/api-client/identity'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzTableModule } from 'ng-zorro-antd/table'
-import { map } from 'rxjs'
 import { permissionLabel } from '../../../core/identity/labels'
 import { Hint } from '../../../shared/ui/hint'
+import { injectNarrowerThan } from '../../../shared/ui/narrow'
 import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupName, groupRows, toggleCodes } from './permission-catalog'
 
 /**
@@ -194,12 +182,7 @@ export class PermissionMatrix {
   protected readonly selected = computed(() => new Set(this.value()))
   protected readonly rows = computed(() => groupRows(this.matrix(), this.selected()))
   /** Below Tailwind's `md`, where the columns no longer fit (also a 1363 px window at 200 % zoom). */
-  protected readonly narrow = toSignal(
-    inject(BreakpointObserver)
-      .observe('(max-width: 767.98px)')
-      .pipe(map((state) => state.matches)),
-    { initialValue: false },
-  )
+  protected readonly narrow = injectNarrowerThan('md')
   private readonly groupLabels = viewChildren<string, ElementRef<HTMLElement>>('groupLabelElement', { read: ElementRef })
 
   constructor() {

@@ -15,6 +15,7 @@ import { DateTime } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { injectModifierRecipes, injectRecipes, type RecipeMap } from '../shared/operations-data'
 
 /** A row of either table: the subject, whether its recipe has loaded, and its current company version. */
@@ -77,6 +78,7 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
     Panel,
     QueryState,
     EmptyState,
+    TableScroll,
   ],
   template: `
     <vs-page-header
@@ -88,45 +90,55 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
         <vs-query-state [query]="itemPages" [skeleton]="{ columns: 5 }">
           <ng-template>
             <ng-container *ngTemplateOutlet="recipeError; context: { $implicit: items }" />
-            <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="noItem" nzSize="middle">
-              <caption class="sr-only">
-                Công thức theo cỡ món
-              </caption>
-              <thead>
-                <tr>
-                  <th>Món</th>
-                  <th>Cỡ</th>
-                  <th>Công thức</th>
-                  <th>Ban hành lúc</th>
-                  <th><span class="sr-only">Thao tác</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of table.data; track row.id) {
+            <vs-table-scroll>
+              <nz-table
+                #table
+                class="block min-w-160"
+                [nzData]="rows()"
+                [nzFrontPagination]="false"
+                [nzShowPagination]="false"
+                [nzNoResult]="noItem"
+                nzSize="middle"
+              >
+                <caption class="sr-only">
+                  Công thức theo cỡ món
+                </caption>
+                <thead>
                   <tr>
-                    <td>
-                      <a [routerLink]="['/operations/recipes', row.id]" class="text-label-lg text-primary hover:underline">{{
-                        row.item
-                      }}</a>
-                    </td>
-                    <td>{{ row.size || 'Một cỡ' }}</td>
-                    <td>
-                      @if (!row.loaded) {
-                        <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
-                      } @else if (row.version) {
-                        <nz-tag class="min-w-28 text-center" nzColor="success">Phiên bản {{ row.version }}</nz-tag>
-                      } @else {
-                        <nz-tag class="min-w-28 text-center" nzColor="warning">Chưa có</nz-tag>
-                      }
-                    </td>
-                    <td><vs-date-time [value]="row.publishedAt" /></td>
-                    <td class="text-right">
-                      <vs-detail-link [link]="['/operations/recipes', row.id]" [name]="row.item + ' cỡ ' + (row.size || 'Một cỡ')" />
-                    </td>
+                    <th>Món</th>
+                    <th>Cỡ</th>
+                    <th>Công thức</th>
+                    <th>Ban hành lúc</th>
+                    <th><span class="sr-only">Thao tác</span></th>
                   </tr>
-                }
-              </tbody>
-            </nz-table>
+                </thead>
+                <tbody>
+                  @for (row of table.data; track row.id) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/operations/recipes', row.id]" class="text-label-lg text-primary hover:underline">{{
+                          row.item
+                        }}</a>
+                      </td>
+                      <td>{{ row.size || 'Một cỡ' }}</td>
+                      <td>
+                        @if (!row.loaded) {
+                          <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
+                        } @else if (row.version) {
+                          <nz-tag class="min-w-28 text-center" nzColor="success">Phiên bản {{ row.version }}</nz-tag>
+                        } @else {
+                          <nz-tag class="min-w-28 text-center" nzColor="warning">Chưa có</nz-tag>
+                        }
+                      </td>
+                      <td><vs-date-time [value]="row.publishedAt" /></td>
+                      <td class="text-right">
+                        <vs-detail-link [link]="['/operations/recipes', row.id]" [name]="row.item + ' cỡ ' + (row.size || 'Một cỡ')" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            </vs-table-scroll>
             <ng-template #noItem><vs-empty-state title="Thực đơn chưa có món nào đang bán" /></ng-template>
             <vs-cursor-footer
               [pages]="itemPages"
@@ -145,50 +157,53 @@ function pagedRecipes(recipes: ResourceRef<RecipeMap | undefined>): PagedRecipes
         <vs-query-state [query]="groupPages" [skeleton]="{ columns: 5 }">
           <ng-template>
             <ng-container *ngTemplateOutlet="recipeError; context: { $implicit: modifiers }" />
-            <nz-table
-              #modifierTable
-              [nzData]="modifierRows()"
-              [nzFrontPagination]="false"
-              [nzShowPagination]="false"
-              [nzNoResult]="noModifier"
-              nzSize="middle"
-            >
-              <caption class="sr-only">
-                Công thức theo tùy chọn
-              </caption>
-              <thead>
-                <tr>
-                  <th>Tùy chọn</th>
-                  <th>Nhóm</th>
-                  <th>Công thức</th>
-                  <th>Ban hành lúc</th>
-                  <th><span class="sr-only">Thao tác</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of modifierTable.data; track row.id) {
+            <vs-table-scroll>
+              <nz-table
+                #modifierTable
+                class="block min-w-160"
+                [nzData]="modifierRows()"
+                [nzFrontPagination]="false"
+                [nzShowPagination]="false"
+                [nzNoResult]="noModifier"
+                nzSize="middle"
+              >
+                <caption class="sr-only">
+                  Công thức theo tùy chọn
+                </caption>
+                <thead>
                   <tr>
-                    <td>
-                      <a [routerLink]="['/operations/recipes/modifiers', row.id]" class="text-label-lg text-primary hover:underline">{{
-                        row.name
-                      }}</a>
-                    </td>
-                    <td>{{ row.group }}</td>
-                    <td>
-                      @if (!row.loaded) {
-                        <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
-                      } @else if (row.version) {
-                        <nz-tag class="min-w-28 text-center" nzColor="success">Phiên bản {{ row.version }}</nz-tag>
-                      } @else {
-                        <nz-tag class="min-w-28 text-center">Chưa có công thức công ty</nz-tag>
-                      }
-                    </td>
-                    <td><vs-date-time [value]="row.publishedAt" /></td>
-                    <td class="text-right"><vs-detail-link [link]="['/operations/recipes/modifiers', row.id]" [name]="row.name" /></td>
+                    <th>Tùy chọn</th>
+                    <th>Nhóm</th>
+                    <th>Công thức</th>
+                    <th>Ban hành lúc</th>
+                    <th><span class="sr-only">Thao tác</span></th>
                   </tr>
-                }
-              </tbody>
-            </nz-table>
+                </thead>
+                <tbody>
+                  @for (row of modifierTable.data; track row.id) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/operations/recipes/modifiers', row.id]" class="text-label-lg text-primary hover:underline">{{
+                          row.name
+                        }}</a>
+                      </td>
+                      <td>{{ row.group }}</td>
+                      <td>
+                        @if (!row.loaded) {
+                          <span class="text-muted">{{ row.failed ? 'Chưa tải được' : 'Đang tải…' }}</span>
+                        } @else if (row.version) {
+                          <nz-tag class="min-w-28 text-center" nzColor="success">Phiên bản {{ row.version }}</nz-tag>
+                        } @else {
+                          <nz-tag class="min-w-28 text-center">Chưa có công thức công ty</nz-tag>
+                        }
+                      </td>
+                      <td><vs-date-time [value]="row.publishedAt" /></td>
+                      <td class="text-right"><vs-detail-link [link]="['/operations/recipes/modifiers', row.id]" [name]="row.name" /></td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            </vs-table-scroll>
             <ng-template #noModifier><vs-empty-state title="Trang này không có tùy chọn đang bán" /></ng-template>
             <vs-cursor-footer
               [pages]="groupPages"

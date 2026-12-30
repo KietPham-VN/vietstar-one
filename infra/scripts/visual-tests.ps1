@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# The layout checks of the reference gallery (apps/web/e2e/visual) on its last build: natively where Playwright has a
+# The layout checks (apps/web/e2e/visual) on the last builds of the reference gallery and the application: natively where Playwright has a
 # profile (Ubuntu, Debian, CI) and on Windows and macOS, otherwise in the pinned Playwright image on the selected
 # container runtime, where the approved pictures come from (issue #133; vietstar-docs:container-runtime,
 # "Layout checks"). VIETSTAR_VISUAL_TESTS=native|container overrides. Arguments go to Playwright.

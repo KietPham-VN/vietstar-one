@@ -22,6 +22,7 @@ import { PageHeader, Panel } from '../../../app/shared/ui/page-header'
 import { QueryState } from '../../../app/shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../app/shared/ui/sort'
 import { EmptyState } from '../../../app/shared/ui/states'
+import { TableScroll } from '../../../app/shared/ui/table-scroll'
 
 const COLUMNS: readonly SortColumn[] = [
   { key: 'name', label: 'Tên sản phẩm' },
@@ -51,6 +52,7 @@ const LAST_CHANGED_FIRST = '-updated_at'
     Panel,
     QueryState,
     SortHeader,
+    TableScroll,
   ],
   template: `
     <!-- In the application, show the action only to a user who may take it: *vsCan="P.productsCreate". -->
@@ -112,49 +114,56 @@ const LAST_CHANGED_FIRST = '-updated_at'
     <vs-panel>
       <vs-query-state [query]="pages" [skeleton]="{ columns: 6, rows: 10 }">
         <ng-template>
-          <nz-table
-            #table
-            [nzData]="rows()"
-            [nzFrontPagination]="false"
-            [nzShowPagination]="false"
-            [nzNoResult]="empty"
-            [nzScroll]="{ x: '880px' }"
-            nzSize="middle"
-          >
-            <caption class="sr-only">
-              Sản phẩm
-            </caption>
-            <thead>
-              <tr>
-                <!-- A table that scrolls shares its width equally: give the long column more. -->
-                <th nzWidth="32%" vsSort="name" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Sản phẩm</th>
-                <th>Nhóm</th>
-                <th>Trạng thái</th>
-                <!-- The unit is in the heading; the cells hold numbers only, on the right. -->
-                <th vsSort="price" class="text-right" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">
-                  Giá (VND)
-                </th>
-                <th vsSort="updated_at" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
-                <th><span class="sr-only">Thao tác</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of table.data; track row.id) {
+          <vs-table-scroll>
+            <nz-table
+              #table
+              class="block min-w-220"
+              [nzData]="rows()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="empty"
+              nzTableLayout="fixed"
+              nzSize="middle"
+            >
+              <caption class="sr-only">
+                Sản phẩm
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <a [routerLink]="['/staff-detail', row.id]" class="text-label-lg text-primary hover:underline">{{ row.name }}</a>
-                  </td>
-                  <td>{{ categoryText(row.category) }}</td>
-                  <td>
-                    <nz-tag [nzColor]="row.status === published ? 'success' : 'default'">{{ statusText(row.status) }}</nz-tag>
-                  </td>
-                  <td class="text-right tabular-nums">{{ row.priceVnd === undefined ? '—' : vnd(row.priceVnd) }}</td>
-                  <td><vs-date-time [value]="row.updatedAt" /></td>
-                  <td class="text-right"><vs-detail-link [link]="['/staff-detail', row.id]" [name]="row.name" /></td>
+                  <!-- A fixed layout shares the width equally: give the long column more. -->
+                  <th nzWidth="32%" vsSort="name" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">
+                    Sản phẩm
+                  </th>
+                  <th>Nhóm</th>
+                  <th>Trạng thái</th>
+                  <!-- The unit is in the heading; the cells hold numbers only, on the right. -->
+                  <th vsSort="price" class="text-right" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">
+                    Giá (VND)
+                  </th>
+                  <th vsSort="updated_at" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">
+                    Cập nhật lần cuối
+                  </th>
+                  <th><span class="sr-only">Thao tác</span></th>
                 </tr>
-              }
-            </tbody>
-          </nz-table>
+              </thead>
+              <tbody>
+                @for (row of table.data; track row.id) {
+                  <tr>
+                    <td>
+                      <a [routerLink]="['/staff-detail', row.id]" class="text-label-lg text-primary hover:underline">{{ row.name }}</a>
+                    </td>
+                    <td>{{ categoryText(row.category) }}</td>
+                    <td>
+                      <nz-tag [nzColor]="row.status === published ? 'success' : 'default'">{{ statusText(row.status) }}</nz-tag>
+                    </td>
+                    <td class="text-right tabular-nums">{{ row.priceVnd === undefined ? '—' : vnd(row.priceVnd) }}</td>
+                    <td><vs-date-time [value]="row.updatedAt" /></td>
+                    <td class="text-right"><vs-detail-link [link]="['/staff-detail', row.id]" [name]="row.name" /></td>
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+          </vs-table-scroll>
           <ng-template #empty>
             @if (filtered()) {
               <vs-empty-state title="Không có sản phẩm phù hợp với bộ lọc" description="Bỏ bớt bộ lọc hoặc tìm bằng từ khác.">

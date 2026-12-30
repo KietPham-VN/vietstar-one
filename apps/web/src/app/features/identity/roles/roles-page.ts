@@ -19,6 +19,7 @@ import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortKey, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 
 const COLUMNS: readonly SortColumn[] = [
   { key: 'name', label: 'Tên' },
@@ -44,6 +45,7 @@ const COLUMNS: readonly SortColumn[] = [
     QueryState,
     SortHeader,
     EmptyState,
+    TableScroll,
   ],
   template: `
     <vs-page-header title="Vai trò" description="Nhóm các quyền để gán cho người dùng.">
@@ -75,44 +77,54 @@ const COLUMNS: readonly SortColumn[] = [
     <vs-query-state [query]="roles" [skeleton]="{ columns: 4 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
-          <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">
-              Vai trò
-            </caption>
-            <thead>
-              <tr>
-                <th vsSort="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Tên</th>
-                <th vsSort="permissions" class="text-right" [sort]="order()" (sortChange)="url.go({ sort: $event })">Số quyền</th>
-                <th>Loại</th>
-                <th><span class="sr-only">Thao tác</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (role of table.data; track role.id) {
+          <vs-table-scroll>
+            <nz-table
+              #table
+              class="block min-w-140"
+              [nzData]="rows()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="empty"
+              nzSize="middle"
+            >
+              <caption class="sr-only">
+                Vai trò
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <div class="min-w-0">
-                      <a [routerLink]="['/admin/roles', role.id]" class="text-label-lg text-primary hover:underline">{{
-                        roleName(role.name)
-                      }}</a>
-                      @if (description(role); as text) {
-                        <p class="max-w-xl text-body-sm break-words text-muted">{{ text }}</p>
-                      }
-                    </div>
-                  </td>
-                  <td class="text-right tabular-nums">{{ role.permissionCodes.length }}</td>
-                  <td>
-                    @if (role.system) {
-                      <nz-tag nzColor="blue"><svg lucideLock class="mr-1 inline size-3" aria-hidden="true"></svg>Vai trò hệ thống</nz-tag>
-                    } @else {
-                      <nz-tag>Tùy chỉnh</nz-tag>
-                    }
-                  </td>
-                  <td class="text-right"><vs-detail-link [link]="['/admin/roles', role.id]" [name]="roleName(role.name)" /></td>
+                  <th vsSort="name" [sort]="order()" (sortChange)="url.go({ sort: $event })">Tên</th>
+                  <th vsSort="permissions" class="text-right" [sort]="order()" (sortChange)="url.go({ sort: $event })">Số quyền</th>
+                  <th>Loại</th>
+                  <th><span class="sr-only">Thao tác</span></th>
                 </tr>
-              }
-            </tbody>
-          </nz-table>
+              </thead>
+              <tbody>
+                @for (role of table.data; track role.id) {
+                  <tr>
+                    <td>
+                      <div class="min-w-0">
+                        <a [routerLink]="['/admin/roles', role.id]" class="text-label-lg text-primary hover:underline">{{
+                          roleName(role.name)
+                        }}</a>
+                        @if (description(role); as text) {
+                          <p class="max-w-xl text-body-sm break-words text-muted">{{ text }}</p>
+                        }
+                      </div>
+                    </td>
+                    <td class="text-right tabular-nums">{{ role.permissionCodes.length }}</td>
+                    <td>
+                      @if (role.system) {
+                        <nz-tag nzColor="blue"><svg lucideLock class="mr-1 inline size-3" aria-hidden="true"></svg>Vai trò hệ thống</nz-tag>
+                      } @else {
+                        <nz-tag>Tùy chỉnh</nz-tag>
+                      }
+                    </td>
+                    <td class="text-right"><vs-detail-link [link]="['/admin/roles', role.id]" [name]="roleName(role.name)" /></td>
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+          </vs-table-scroll>
           <ng-template #empty><vs-empty-state [title]="filter() ? 'Không có vai trò phù hợp.' : 'Chưa có vai trò nào.'" /></ng-template>
         </div>
       </ng-template>

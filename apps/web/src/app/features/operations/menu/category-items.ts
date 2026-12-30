@@ -8,6 +8,7 @@ import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { DetailLink } from '../../../shared/ui/detail-link'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { MenuStatus } from './status-toggle'
 
 /**
@@ -17,12 +18,11 @@ import { MenuStatus } from './status-toggle'
 @Component({
   selector: 'vs-category-items',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NzTableModule, CursorFooter, DetailLink, QueryState, EmptyState, MenuStatus],
+  imports: [RouterLink, NzTableModule, CursorFooter, DetailLink, QueryState, EmptyState, TableScroll, MenuStatus],
   template: `
     <vs-query-state [query]="pages" [compact]="true" [skeleton]="{ columns: 5, rows: 3 }">
       <ng-template>
-        <!-- Below its minimum width the table scrolls sideways instead of squeezing the fixed columns into each other. -->
-        <div class="overflow-x-auto">
+        <vs-table-scroll>
           <nz-table
             #table
             class="block min-w-160"
@@ -72,7 +72,7 @@ import { MenuStatus } from './status-toggle'
               }
             </tbody>
           </nz-table>
-        </div>
+        </vs-table-scroll>
         <ng-template #noItems><vs-empty-state title="Danh mục chưa có món" /></ng-template>
         <vs-cursor-footer [pages]="pages" [rowCount]="items().length" [pageSize]="pageSize()" (pageSizeChange)="pageSize.set($event)" />
       </ng-template>

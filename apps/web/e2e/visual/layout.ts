@@ -16,7 +16,7 @@ declare global {
   }
 }
 
-// The functions down to `expectSoundLayout` run in the page: they share only `window.layoutTools`.
+// The functions down to `tableProblems` run in the page: they share only `window.layoutTools`.
 
 function installTools(slack: number): void {
   // NG-ZORRO's row of tabs moves by swiping and with the arrow keys, without a scrollbar.
@@ -108,12 +108,53 @@ function controlProblems(root: Element, { slack, minimum }: { slack: number; min
   })
 }
 
+/** Tables wider than their frame that cannot be scrolled there, or not with the keyboard, and cells squeezed to hardly more than a word a line, in words. */
+function tableProblems(root: Element, slack: number): string[] {
+  const { seen, scrolls } = window.layoutTools
+  const frameOf = (element: Element): Element =>
+    element.parentElement && getComputedStyle(element).overflowX === 'visible' ? frameOf(element.parentElement) : element
+  const squeezed = (cell: Element): boolean => {
+    const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      const { parentElement: parent, textContent } = texts.currentNode
+      const words = textContent?.trim().split(/\s+/).length ?? 0
+      if (!parent || words < 3 || !seen(parent)) continue
+      const range = document.createRange()
+      range.selectNodeContents(texts.currentNode)
+      const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size
+      if (lines >= 3 && lines > words * 0.6) return true
+    }
+    return false
+  }
+  return [...root.querySelectorAll('table')].filter(seen).flatMap((table) => {
+    const name = `the table "${table.caption?.textContent.trim() ?? ''}"`
+    const frame = frameOf(table.parentElement ?? table)
+    const more = table.getBoundingClientRect().width - frame.clientWidth
+    const problems = [...table.querySelectorAll('td')]
+      .filter(squeezed)
+      .map((cell) => `${name} squeezes "${cell.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}" to hardly a word a line`)
+    if (more > slack && !scrolls(frame)) problems.push(`${name} is ${more.toFixed()} px wider than its frame and cannot be scrolled`)
+    else if (more > slack && (frame as HTMLElement).tabIndex < 0) problems.push(`${name} cannot be scrolled with the keyboard`)
+    return problems
+  })
+}
+
+/** What is wrong with the tables in `region`, in words. */
+export async function tableProblemsOf(region: Locator): Promise<string[]> {
+  await region.page().evaluate(installTools, SLACK)
+  return region.evaluate(tableProblems, SLACK)
+}
+
 /** Nothing inside `region` is cut off, overlaps, leaves the screen or, with `minimum`, is too small to touch. A picture is still compared after. */
 export async function expectSoundLayout(region: Locator, name: string, minimum = 0): Promise<void> {
   const page = region.page()
   await page.evaluate(installTools, SLACK)
   const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-  const problems = [...(await region.evaluate(textProblems, SLACK)), ...(await region.evaluate(controlProblems, { slack: SLACK, minimum }))]
+  const problems = [
+    ...(await region.evaluate(textProblems, SLACK)),
+    ...(await region.evaluate(tableProblems, SLACK)),
+    ...(await region.evaluate(controlProblems, { slack: SLACK, minimum })),
+  ]
   if (wider > 0) problems.unshift(`the page is ${String(wider)} px wider than the screen`)
   expect.soft([...new Set(problems)], `${name} has layout problems`).toEqual([])
 }

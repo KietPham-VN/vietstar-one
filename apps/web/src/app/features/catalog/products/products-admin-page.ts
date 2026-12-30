@@ -30,6 +30,7 @@ import { PageHeader } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { type SortColumn, SortHeader, sortOf } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { productStatusColor } from './store-product'
 
 const COLUMNS: readonly SortColumn[] = [
@@ -62,6 +63,7 @@ const LAST_CHANGED_FIRST = '-updated_at'
     QueryState,
     SortHeader,
     EmptyState,
+    TableScroll,
   ],
   template: `
     <vs-page-header title="Sản phẩm" description="Quản lý sản phẩm hiển thị trên website công khai.">
@@ -131,56 +133,68 @@ const LAST_CHANGED_FIRST = '-updated_at'
     <vs-query-state [query]="pages" [skeleton]="{ columns: 7 }">
       <ng-template>
         <div class="overflow-hidden rounded-md border border-border bg-surface">
-          <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
-            <caption class="sr-only">
-              Sản phẩm
-            </caption>
-            <thead>
-              <tr>
-                <th vsSort="name" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Sản phẩm</th>
-                <th>Nhóm sản phẩm</th>
-                <th>Trạng thái</th>
-                <th vsSort="price" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Giá tham khảo (VND)</th>
-                <th>Ảnh</th>
-                <th vsSort="updated_at" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
-                <th><span class="sr-only">Thao tác</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (product of table.data; track product.id) {
+          <vs-table-scroll>
+            <nz-table
+              #table
+              class="block min-w-180"
+              [nzData]="rows()"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              [nzNoResult]="empty"
+              nzSize="middle"
+            >
+              <caption class="sr-only">
+                Sản phẩm
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <div class="flex items-center gap-3">
-                      @if (product.cover; as cover) {
-                        <img [src]="cover.thumbnailUrl" alt="" class="size-9 shrink-0 rounded-xs border border-border object-cover" />
-                      } @else {
-                        <span
-                          class="flex size-9 shrink-0 items-center justify-center rounded-xs border border-border bg-surface-subtle text-faint"
-                        >
-                          <svg lucideImageOff class="size-4" [strokeWidth]="1.75" aria-hidden="true"></svg>
-                        </span>
-                      }
-                      <div class="min-w-0">
-                        <a
-                          [routerLink]="['/admin/products', product.id]"
-                          vsHint
-                          class="block truncate text-label-lg text-primary hover:underline"
-                          >{{ product.name }}</a
-                        >
-                        <code class="font-mono text-mono-sm text-muted">{{ product.slug }}</code>
-                      </div>
-                    </div>
-                  </td>
-                  <td>{{ categoryText(product.category) }}</td>
-                  <td><nz-tag [nzColor]="statusColor(product.status)">{{ statusText(product.status) }}</nz-tag></td>
-                  <td class="tabular-nums">{{ price(product.priceVnd) }}</td>
-                  <td><nz-tag [nzColor]="product.imageCount > 0 ? 'default' : 'warning'">{{ product.imageCount }}</nz-tag></td>
-                  <td><vs-date-time [value]="product.updatedAt" /></td>
-                  <td class="text-right"><vs-detail-link [link]="['/admin/products', product.id]" [name]="product.name" /></td>
+                  <th vsSort="name" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Sản phẩm</th>
+                  <th class="whitespace-nowrap">Nhóm sản phẩm</th>
+                  <th>Trạng thái</th>
+                  <th vsSort="price" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Giá tham khảo (VND)</th>
+                  <th>Ảnh</th>
+                  <th vsSort="updated_at" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">
+                    Cập nhật lần cuối
+                  </th>
+                  <th><span class="sr-only">Thao tác</span></th>
                 </tr>
-              }
-            </tbody>
-          </nz-table>
+              </thead>
+              <tbody>
+                @for (product of table.data; track product.id) {
+                  <tr>
+                    <td>
+                      <div class="flex items-center gap-3">
+                        @if (product.cover; as cover) {
+                          <img [src]="cover.thumbnailUrl" alt="" class="size-9 shrink-0 rounded-xs border border-border object-cover" />
+                        } @else {
+                          <span
+                            class="flex size-9 shrink-0 items-center justify-center rounded-xs border border-border bg-surface-subtle text-faint"
+                          >
+                            <svg lucideImageOff class="size-4" [strokeWidth]="1.75" aria-hidden="true"></svg>
+                          </span>
+                        }
+                        <div class="min-w-0">
+                          <a
+                            [routerLink]="['/admin/products', product.id]"
+                            vsHint
+                            class="block truncate text-label-lg text-primary hover:underline"
+                            >{{ product.name }}</a
+                          >
+                          <code class="font-mono text-mono-sm text-muted">{{ product.slug }}</code>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{{ categoryText(product.category) }}</td>
+                    <td><nz-tag [nzColor]="statusColor(product.status)">{{ statusText(product.status) }}</nz-tag></td>
+                    <td class="tabular-nums">{{ price(product.priceVnd) }}</td>
+                    <td><nz-tag [nzColor]="product.imageCount > 0 ? 'default' : 'warning'">{{ product.imageCount }}</nz-tag></td>
+                    <td><vs-date-time [value]="product.updatedAt" /></td>
+                    <td class="text-right"><vs-detail-link [link]="['/admin/products', product.id]" [name]="product.name" /></td>
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+          </vs-table-scroll>
           <ng-template #empty
             ><vs-empty-state [title]="filtered() ? 'Không có sản phẩm phù hợp với bộ lọc' : 'Chưa có sản phẩm nào'"
           /></ng-template>

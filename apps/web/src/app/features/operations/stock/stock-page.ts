@@ -15,6 +15,7 @@ import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { combineQueries, QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 import { type PlaceholderColumn, TablePlaceholder } from '../../../shared/ui/table-placeholder'
+import { TableScroll } from '../../../shared/ui/table-scroll'
 import { BranchChoicePanel, injectBranches } from '../shared/operations-data'
 import { StockMovements } from './stock-movements'
 
@@ -47,6 +48,7 @@ const PLACEHOLDER_COLUMNS: readonly PlaceholderColumn[] = [
     BranchChoicePanel,
     StockMovements,
     TablePlaceholder,
+    TableScroll,
   ],
   template: `
     <vs-page-header title="Tồn kho" description="Tồn kho theo đơn vị cơ bản và lịch sử nhập kho, pha chế của chi nhánh.">
@@ -71,52 +73,55 @@ const PLACEHOLDER_COLUMNS: readonly PlaceholderColumn[] = [
         <vs-panel title="Tồn kho hiện tại">
           <vs-query-state [query]="loading" [loading]="placeholder" loadingLabel="Đang tải tồn kho…">
             <ng-template>
-              <nz-table
-                #table
-                [nzData]="rows()"
-                [nzFrontPagination]="false"
-                [nzShowPagination]="false"
-                [nzNoResult]="empty"
-                nzSize="middle"
-              >
-                <caption class="sr-only">
-                  Tồn kho hiện tại
-                </caption>
-                <thead>
-                  <tr>
-                    <th>Nguyên liệu</th>
-                    <th class="text-right">Tồn kho</th>
-                    <th>Ghi chú</th>
-                    <th><span class="sr-only">Lịch sử</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of table.data; track row.ingredientId) {
-                    <tr [class.bg-primary-container]="row.ingredientId === historyOf()">
-                      <td class="text-label-lg">{{ row.ingredientName }}</td>
-                      <td class="text-right tabular-nums">{{ quantity(row.quantity?.milli, row.baseUnit) }}</td>
-                      <td>
-                        @if (row.negative) {
-                          <nz-tag nzColor="error">Âm kho</nz-tag>
-                        }
-                      </td>
-                      <td class="text-right">
-                        <button
-                          nz-button
-                          nzType="link"
-                          nzSize="small"
-                          type="button"
-                          [attr.aria-label]="'Xem lịch sử kho của ' + row.ingredientName"
-                          [attr.aria-pressed]="row.ingredientId === historyOf()"
-                          (click)="showHistory(row.ingredientId)"
-                        >
-                          Xem lịch sử
-                        </button>
-                      </td>
+              <vs-table-scroll>
+                <nz-table
+                  #table
+                  class="block min-w-110"
+                  [nzData]="rows()"
+                  [nzFrontPagination]="false"
+                  [nzShowPagination]="false"
+                  [nzNoResult]="empty"
+                  nzSize="middle"
+                >
+                  <caption class="sr-only">
+                    Tồn kho hiện tại
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>Nguyên liệu</th>
+                      <th class="text-right">Tồn kho</th>
+                      <th>Ghi chú</th>
+                      <th><span class="sr-only">Lịch sử</span></th>
                     </tr>
-                  }
-                </tbody>
-              </nz-table>
+                  </thead>
+                  <tbody>
+                    @for (row of table.data; track row.ingredientId) {
+                      <tr [class.bg-primary-container]="row.ingredientId === historyOf()">
+                        <td class="text-label-lg">{{ row.ingredientName }}</td>
+                        <td class="text-right whitespace-nowrap tabular-nums">{{ quantity(row.quantity?.milli, row.baseUnit) }}</td>
+                        <td>
+                          @if (row.negative) {
+                            <nz-tag nzColor="error">Âm kho</nz-tag>
+                          }
+                        </td>
+                        <td class="text-right">
+                          <button
+                            nz-button
+                            nzType="link"
+                            nzSize="small"
+                            type="button"
+                            [attr.aria-label]="'Xem lịch sử kho của ' + row.ingredientName"
+                            [attr.aria-pressed]="row.ingredientId === historyOf()"
+                            (click)="showHistory(row.ingredientId)"
+                          >
+                            Xem lịch sử
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </nz-table>
+              </vs-table-scroll>
               <ng-template #empty><vs-empty-state title="Chi nhánh chưa có tồn kho" description="Nhập kho để bắt đầu." /></ng-template>
             </ng-template>
           </vs-query-state>

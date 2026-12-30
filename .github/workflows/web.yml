@@ -58,7 +58,7 @@ jobs:
       # data. The headless shell only, without --with-deps: the runner image, which has Chrome, has its libraries.
       - run: bun run gallery:build
       - run: bun run visual:browsers
-      - name: Layout checks of the reference gallery
+      - name: Layout checks of the reference gallery and the staff tables
         id: layout
         run: bun run test:visual
       # Expected, actual and difference of each picture, and in candidates/ the new pictures to look at and commit
