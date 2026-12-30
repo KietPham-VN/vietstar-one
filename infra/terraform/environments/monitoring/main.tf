@@ -29,7 +29,7 @@ locals {
       user = "65534:${local.podman ? 65534 : var.docker_socket_group}", memory = 32, data = null
       # Reading lists, states, statistics, events and logs. Not /containers/<id>/archive, which would read any
       # file of any container, /run/secrets included.
-      command = concat(local.podman ? ["-socketpath=/run/podman/podman.sock"] : [], [
+      command = concat(local.podman ? ["-socketpath=/var/run/docker.sock/podman.sock"] : [], [
         "-listenip=0.0.0.0", "-allowfrom=alloy", "-loglevel=WARN",
         "-allowHEAD=/_ping",
         # The proxy anchors the whole expression, so the alternatives need their own group.
@@ -109,7 +109,9 @@ locals {
   # What each container sees of the host, read-only: its own files, the engine's socket for the proxy, and the control
   # groups for cAdvisor in Alloy (processor and memory use of every container).
   binds = { for name, service in local.services : name => merge(service.mounts,
-    name != "socket-proxy" ? {} : local.podman ? { "/run/podman" = var.podman_socket_directory } : { "/var/run/docker.sock" = "/var/run/docker.sock" },
+    # One target for the socket's directory on Podman and the socket on Docker: the image declares a volume there, and an
+    # engine puts an anonymous one, which no plan knows and no removal deletes, where nothing is mounted.
+    name != "socket-proxy" ? {} : { "/var/run/docker.sock" = local.podman ? var.podman_socket_directory : "/var/run/docker.sock" },
     name != "alloy" ? {} : { "/sys/fs/cgroup" = "/sys/fs/cgroup" },
   ) }
   # Rootless Podman hands out addresses in rising order and would give the collector that of a watched container at
@@ -120,6 +122,8 @@ locals {
 resource "docker_network" "this" {
   name   = "${var.name_prefix}-network"
   driver = "bridge"
+  # What Podman reports for a network it chose the addresses of; without it every plan would replace the network.
+  ipam_options = local.podman ? { driver = "host-local" } : null
 
   dynamic "labels" {
     for_each = local.labels
@@ -256,5 +260,8 @@ resource "docker_container" "this" {
 
   lifecycle {
     replace_triggered_by = [terraform_data.mounts[each.key]]
+    # Podman reports "private" for keep-id, and every plan would replace the proxy. It follows the engine, which a
+    # stack never changes.
+    ignore_changes = [userns_mode]
   }
 }

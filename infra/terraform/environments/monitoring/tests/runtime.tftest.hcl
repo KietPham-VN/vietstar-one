@@ -39,6 +39,10 @@ run "docker_keeps_its_containers" {
     error_message = "Docker's log driver, security options, capabilities or user namespace changed."
   }
   assert {
+    condition     = docker_network.this.ipam_options == null
+    error_message = "Docker chooses the driver of the network's addresses."
+  }
+  assert {
     condition     = { for mount in docker_container.this["socket-proxy"].mounts : mount.target => mount.source } == { "/var/run/docker.sock" = "/var/run/docker.sock" }
     error_message = "The socket proxy mounts the Docker socket, and nothing else."
   }
@@ -73,8 +77,12 @@ run "podman_gets_what_its_api_reads_back" {
     error_message = "Podman takes the journal, plain bind mounts and its own list of capabilities."
   }
   assert {
-    condition     = { for volume in docker_container.this["socket-proxy"].volumes : volume.container_path => volume.host_path } == { "/run/podman" = "/run/user/1000/podman" } && alltrue([for volume in docker_container.this["socket-proxy"].volumes : volume.read_only])
-    error_message = "The socket proxy mounts the directory of the user's socket, read-only, and nothing else."
+    condition     = docker_network.this.ipam_options == tomap({ driver = "host-local" })
+    error_message = "The network names the address driver Podman reports, or the next plan replaces it."
+  }
+  assert {
+    condition     = { for volume in docker_container.this["socket-proxy"].volumes : volume.container_path => volume.host_path } == { "/var/run/docker.sock" = "/run/user/1000/podman" } && alltrue([for volume in docker_container.this["socket-proxy"].volumes : volume.read_only])
+    error_message = "The socket proxy mounts the directory of the user's socket, read-only, where its image declares a volume, and nothing else."
   }
   assert {
     condition     = [for name, container in docker_container.this : name if container.userns_mode != null] == ["socket-proxy"] && docker_container.this["socket-proxy"].user == "65534:65534"
