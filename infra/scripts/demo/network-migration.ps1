@@ -104,6 +104,10 @@ function Test-LeftBehind($Object, [switch] $Container) {
         (Get-ContainerName $Object) -cin (@((Get-ContainerNames).Values) + "$prefix-mailpit" + "$prefix-cloudflared"))
 }
 
+function Start-Outage($Record) {
+    if (-not $Record['downSince']) { $Record['downSince'] = [DateTime]::UtcNow.ToString('o'); Save-MigrationRecord $Record }
+}
+
 # Removes what the state does not hold of those, which the next plan would refuse as unknown: first the containers in
 # the namespace of another one, which the engine does not remove before them. Volumes are never removed.
 function Remove-UnrecordedObjects($Record) {
@@ -111,6 +115,8 @@ function Remove-UnrecordedObjects($Record) {
     Assert-StateHoldsVolumes $document $Record['volumes']
     $known, $inventory = (Get-RecordedIds $document), (Get-RemovalInventory)
     $containers = @($inventory['Containers'] | Where-Object { $_ -and "$($_['Id'])" -cnotin $known -and (Test-LeftBehind $_ -Container) })
+    # They can be what serves: the outage begins with the first.
+    if ($containers.Count) { Start-Outage $Record }
     foreach ($container in @($containers | Sort-Object -Stable { @(Get-JoinedContainer $_).Count -eq 0 })) {
         Invoke-Docker rm --force $container['Id'] | Out-Null
         Write-Host "Removed $(Get-ContainerName $container), which the interrupted migration created and did not record."
@@ -179,7 +185,7 @@ function Set-InstanceNetwork([bool] $Range, $Record) {
         if ($removed) { Assert-NoForeignAttachment (Get-CurrentForeign) }
         Set-DynamicRangeSetting $Range
         if (-not $changes.Count) { return }
-        if (-not $Record['downSince']) { $Record['downSince'] = [DateTime]::UtcNow.ToString('o'); Save-MigrationRecord $Record }
+        Start-Outage $Record
         Stop-PresentContainers
         if ($removed) { Assert-NoForeignAttachment (Get-CurrentForeign) }
         Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file
@@ -253,8 +259,9 @@ function Invoke-NetworkMigration {
     $range = -not $Off
     $recordFile = Get-MigrationFile
     $record = if (Test-Path -LiteralPath $recordFile) { Read-Json $recordFile }
-    $current = [bool] (Get-Settings)['dynamic_range']
     $document = Get-WorkspaceDocument
+    # What the network is, not what the settings say: they can be edited, and the plan follows them.
+    $current = Test-NetworkRange (Get-StateNetwork $document)
     Assert-StateHoldsVolumes $document @(if ($record) { $record['volumes'] } else { Get-VolumeIdentities })
     if (-not (Get-StateNetwork $document) -and -not $record) {
         if (-not $ConfirmNetworkReplacement) { Write-Host "Instance '$Instance' has no network yet. With -ConfirmNetworkReplacement its first deployment creates one $(Get-NetworkLayout $range). Nothing was changed."; return }
@@ -262,7 +269,14 @@ function Invoke-NetworkMigration {
         Write-Host "Instance '$Instance' has no network yet: its first deployment creates one $(Get-NetworkLayout $range)."
         return
     }
-    if ($current -eq $range -and -not $record) { Write-Host "Instance '$Instance' is already on a network $(Get-NetworkLayout $range). Nothing was changed."; return }
+    if ($current -eq $range -and -not $record) {
+        $said = "Instance '$Instance' is already on a network $(Get-NetworkLayout $range)"
+        if ([bool] (Get-Settings)['dynamic_range'] -eq $range) { Write-Host "$said. Nothing was changed."; return }
+        if (-not $ConfirmNetworkReplacement) { Write-Host "$said, but its settings name the other one: with -ConfirmNetworkReplacement they are corrected, without an outage. Nothing was changed."; return }
+        Set-DynamicRangeSetting $range
+        Write-Host "$said. Its settings named the other one and were corrected; nothing else was changed."
+        return
+    }
 
     # --- Checks: nothing below changes the instance until the outage begins.
     $foreign = @(Get-ForeignAttachments (Get-RemovalInventory) (Get-RecordedIds $document) | Where-Object { -not $record -or -not (Test-LeftBehind $_ -Container) })
@@ -271,12 +285,11 @@ function Invoke-NetworkMigration {
     Assert-SlotsSettled $slots
     if ($record) {
         # The instance may have run for days since: then this is a new migration, with its own checks and backup.
-        $actual = Test-NetworkRange (Get-StateNetwork $document)
         $earlier = "A network migration that began at $(([DateTime] $record['startedAt']).ToUniversalTime().ToString('yyyy-MM-dd HH:mm "UTC"', [cultureinfo]::InvariantCulture)) did not finish"
-        $problem = try { Assert-InstanceInOrder $slots $actual } catch { $_.Exception.Message }
+        $problem = try { Assert-InstanceInOrder $slots $current } catch { $_.Exception.Message }
         if ($problem) { Write-Warning "$($earlier): continuing from what is there, onto a network $(Get-NetworkLayout $range). The backup is the one from then, $($record['backup']). The instance is not in order: $problem" }
-        elseif ($actual -eq $range) { Write-Warning "$earlier, but the instance is in order."; Complete-EarlierMigration $record $range; return }
-        else { Write-Warning "$earlier, but the instance is in order on a network $(Get-NetworkLayout $actual): this is a new migration, with a new backup. The one from then is $($record['backup'])."; $current, $record = $actual, $null }
+        elseif ($current -eq $range) { Write-Warning "$earlier, but the instance is in order."; Complete-EarlierMigration $record $range; return }
+        else { Write-Warning "$earlier, but the instance is in order on a network $(Get-NetworkLayout $current): this is a new migration, with a new backup. The one from then is $($record['backup'])."; $record = $null }
         # Not where only the record is closed: nothing is replaced then, and a stack belongs on the finished network.
         Assert-NoForeignAttachment $foreign ' Nothing was changed.'
     } else { try { Assert-InstanceInOrder $slots $current } catch { throw "$($_.Exception.Message) Nothing was changed." } }
@@ -291,13 +304,13 @@ function Invoke-NetworkMigration {
     if ($resumed) {
         # An instance that runs has been up since the interrupted run: its outage begins now.
         if (-not @(Get-DownContainers).Count) { $record.Remove('downSince') }
+        $resumed = [bool] $record['downSince']
         Remove-UnrecordedObjects $record
     } else {
         Use-PlanFile { param($file) $null = New-NetworkPlan $file $range }
         $record = [ordered] @{ startedAt = [DateTime]::UtcNow.ToString('o'); from = $current; to = $range; network = (Get-StateNetwork $document)['id']; backup = Invoke-Backup -Label 'pre-network-migration'; cluster = Get-ClusterIdentity; volumes = $volumes }
     }
     Save-MigrationRecord $record
-    $resumed = $resumed -and [bool] $record['downSince']
 
     # --- The outage.
     try { Set-InstanceNetwork $range $record }

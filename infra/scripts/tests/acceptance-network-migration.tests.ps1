@@ -91,6 +91,21 @@ try {
         Assert-Untouched 'dry run' { Invoke-Migration } '*replace*module.network.docker_network.local*Dry run: nothing was changed.*keeps its 2 volumes*-ConfirmNetworkReplacement*'
     }
 
+    Test-Case 'the network decides which layout the instance has, and a setting edited by hand is corrected without an outage' {
+        New-OldInstance
+        $kept, $slots = (Get-Kept), (Get-SlotSummary)
+        Set-DynamicRangeSetting $true
+        Assert-Untouched 'the setting leads' { Invoke-Migration } '*Dry run: nothing was changed.*keeps its 2 volumes*'
+        Assert-Untouched 'the setting to correct' { Invoke-Migration -Back } '*already on a network without a dynamic range, but its settings name the other one*Nothing was changed.*'
+        $engine = Get-EngineSnapshot
+        Assert-Done (Invoke-Migration -Back -Confirmed) 'the correction'
+        if ((Get-EngineSnapshot) -cne $engine -or $fx.effects.Count) { throw "The correction did more: $($fx.effects -join '; ')" }
+        Assert-Whole 'corrected' $false $kept $slots
+        Set-DynamicRangeSetting $true
+        Assert-Done (Invoke-Migration -Confirmed) 'the migration behind an edited setting'
+        Assert-Whole 'migrated' $true $kept $slots
+    }
+
     Test-Case 'the confirmed migration replaces the network, keeps volumes, slots and release, and converges; -Off goes back' {
         New-OldInstance
         $kept, $slots, $network = (Get-Kept), (Get-SlotSummary), $fx.networkId
@@ -329,6 +344,15 @@ try {
         New-InterruptedInstance 12; Set-OldRecord
         $run = Invoke-Migration -Confirmed
         if ($run.Thrown -or $run.Said -notlike '*did not finish: continuing*do not run*counted from the first stop of the interrupted run*' -or (Get-LastEntry).outage_seconds -lt 250000) { throw "$($run.Thrown) $($run.Said)" }
+
+        # A Caddy that serves and was never recorded: the outage begins before it is removed, not with the later stop.
+        New-InterruptedInstance; Set-OldRecord
+        $fx.tfState.Remove('module.edge.docker_container.caddy')
+        $docker, $script:counted = ${function:Invoke-Docker}, $null
+        function Invoke-Docker { if ("$args" -like 'rm --force *') { $script:counted ??= ([DateTime] (Read-Json (Get-MigrationFile))['downSince']).ToUniversalTime() }; & $docker @args }
+        $run = Invoke-Migration -Confirmed
+        if ($run.Thrown -or -not $counted -or $counted -lt [DateTime]::UtcNow.AddHours(-1) -or $run.Said -like '*counted from the first stop*' -or (Get-LastEntry).outage_seconds -gt 3600) { throw "$($run.Thrown) '$counted' $($run.Said)" }
+        ${function:Invoke-Docker} = $docker
 
         New-InterruptedInstance
         $state = Get-SlotState; $state.slots['blue'].role = 'candidate'; Save-SlotState $state

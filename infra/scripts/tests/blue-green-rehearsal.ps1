@@ -334,6 +334,8 @@ try {
 
     Test-Case 'a network migration keeps volumes and data and converges, off the dynamic range and onto it' {
         $marker = [Guid]::NewGuid().ToString('N')
+        # With -Keep, one from a run that failed can be there.
+        Invoke-RehearsalSql 'drop table if exists rehearsal_marker' | Out-Null
         Invoke-RehearsalSql "create table rehearsal_marker as select '$marker'::text as value" | Out-Null
         $kept, $slots = (Get-Kept), [IO.File]::ReadAllText((Join-Path $stateDir 'slots.json'))
         foreach ($step in @('without the range', @('-Off'), $false), @('onto the range', @(), $true)) {
