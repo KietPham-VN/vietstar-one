@@ -6,9 +6,9 @@
 #   - the scripts that run on either runtime never start a bare docker or podman executable: every call goes through
 #     the runtime resolver (lib/container-runtime.ps1, Invoke-Docker in lib/common.ps1, Invoke-Engine in
 #     edge-template.ps1, scripts/perf/runtime.ts). A finding names file:line.
-#   - the Docker-only entry points (task monitoring:*, task test:monitoring, the CI blue-green step) say so before
-#     they do anything, when the docker CLI is not on PATH or Podman is selected: never "command not found".
-#   - the edge tests name the runtimes they can use when there is none.
+#   - the Docker-only entry point (the CI blue-green step) says so before it does anything, when the docker CLI is not
+#     on PATH or Podman is selected: never "command not found".
+#   - the edge tests, task monitoring:* and task test:monitoring name the runtimes they can use when there is none.
 #
 # The performance scripts' own choice of engine is scripts/perf/runtime.test.ts (task test:ci).
 # Run with: task test:scripts
@@ -90,9 +90,9 @@ try {
         Assert-Equal ((Find-BareEngineSpawn 'x.ts' $module) -join ' | ') 'x.ts:1: docker | x.ts:4: docker | x.ts:5: podman'
     }
 
-    Test-Case 'the edge tests, the rehearsal and the DEMO scripts reach the engine through the runtime resolver only' {
+    Test-Case 'the edge tests, the rehearsal, the monitoring and the DEMO scripts reach the engine through the runtime resolver only' {
         # Every script beside this one, not a list of them: a test or a fixture added later is checked without being named here.
-        $files = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' | ForEach-Object FullName) + (Join-Path $root 'infra/scripts/demo.ps1') + @(Get-ChildItem -LiteralPath (Join-Path $root 'infra/scripts/demo') -Filter '*.ps1' | ForEach-Object FullName)
+        $files = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' | ForEach-Object FullName) + (Join-Path $root 'infra/scripts/demo.ps1') + (Join-Path $root 'infra/scripts/monitoring.ps1') + (Join-Path $root 'infra/scripts/lib/monitoring-runtime.ps1') + @(Get-ChildItem -LiteralPath (Join-Path $root 'infra/scripts/demo') -Filter '*.ps1' | ForEach-Object FullName)
         foreach ($name in 'proxy-chain.tests.ps1', 'edge-template.ps1', 'blue-green-rehearsal.ps1') { if ((Join-Path $PSScriptRoot $name) -notin $files) { throw "$name was not found." } }
         if ($files.Count -lt 40) { throw "Only $($files.Count) scripts were found." }
         $found = @(foreach ($file in $files) { Find-BareEngineCall ([IO.Path]::GetRelativePath($root, $file) -replace '\\', '/') (Get-Content -LiteralPath $file -Raw) })
@@ -106,35 +106,37 @@ try {
         if ($found) { throw "Bare engine calls: $($found -join ', ')" }
     }
 
-    Test-Case 'a Docker-only task passes with the docker CLI and stops without it, or with Podman selected' {
-        $bin = Join-Path $work 'bin'
-        $null = New-Item -ItemType Directory -Path $bin
-        if ($IsWindows) { [IO.File]::WriteAllText((Join-Path $bin 'docker.cmd'), "@exit /b 0`r`n") }
-        else { [IO.File]::WriteAllText((Join-Path $bin 'docker'), "#!/bin/sh`nexit 0`n"); [IO.File]::SetUnixFileMode((Join-Path $bin 'docker'), 'UserRead, UserWrite, UserExecute') }
-        $path, $choice = $env:PATH, $env:VIETSTAR_CONTAINER_RUNTIME
-        try {
-            $env:PATH = $bin
-            foreach ($selected in $null, 'auto', 'docker') { $env:VIETSTAR_CONTAINER_RUNTIME = $selected; Assert-DockerOnly 'task example' 'Why.' }
-            $env:VIETSTAR_CONTAINER_RUNTIME = 'podman'
-            Assert-Fails { Assert-DockerOnly 'task example' 'Why.' } "task example needs Docker, and VIETSTAR_CONTAINER_RUNTIME selects Podman. Why. See $guide*"
-            $env:VIETSTAR_CONTAINER_RUNTIME = $null
-            $env:PATH = $empty
-            Assert-Fails { Assert-DockerOnly 'task example' 'Why.' } "task example needs Docker, and the docker CLI is not on PATH. Why. See $guide*"
-        } finally { $env:PATH, $env:VIETSTAR_CONTAINER_RUNTIME = $path, $choice }
+    Test-Case 'task monitoring:* without an engine names the two it can use, before it writes anything' {
+        foreach ($action in 'status', 'up', 'plan', 'remove') {
+            $run = Invoke-Script $pwsh @('-NoProfile', '-File', (Join-Path $root 'infra/scripts/monitoring.ps1'), $action) ($sandbox + @{ PATH = $empty; VIETSTAR_CONTAINER_RUNTIME = $null })
+            Assert-Precondition $run 'needs Docker, or rootless Podman on Linux'
+        }
+        if (Test-Path -LiteralPath $sandbox.VIETSTAR_MONITORING_STATE_DIR) { throw 'It created its state directory.' }
+    }
+
+    Test-Case 'task test:monitoring without an engine names the two it can use' {
+        if (-not $bash) { Write-Host '        (the Bash step scripts are checked on Linux: not run here)'; return }
+        Assert-Precondition (Invoke-Script $bash @((Join-Path $root 'scripts/ci/monitoring.sh')) ($sandbox + @{ PATH = $empty; VIETSTAR_CONTAINER_RUNTIME = $null })) 'Docker, or rootless Podman on Linux'
+    }
+
+    Test-Case 'task test:monitoring asks the local Podman, also when CONTAINER_HOST names another one' {
+        if (-not $bash) { Write-Host '        (the Bash step scripts are checked on Linux: not run here)'; return }
+        # Writes down how it was called, and ends the script at the Alertmanager check, its last own call.
+        $recorder = Join-Path $work 'podman on path'
+        $calls = Join-Path $work 'podman calls'
+        $null = New-Item -ItemType Directory -Path $recorder -Force
+        Set-Content -LiteralPath (Join-Path $recorder 'podman') -Value "#!/bin/sh`necho `"`$*`" >> '$calls'`ncase `"`$*`" in *check-config*) exit 1 ;; esac" -NoNewline
+        [IO.File]::SetUnixFileMode((Join-Path $recorder 'podman'), 'UserRead, UserWrite, UserExecute')
+        $run = Invoke-Script $bash @((Join-Path $root 'scripts/ci/monitoring.sh')) ($sandbox + @{ PATH = "$recorder$([IO.Path]::PathSeparator)$env:PATH"; VIETSTAR_CONTAINER_RUNTIME = 'podman'; CONTAINER_HOST = 'unix:///nonexistent/podman.sock' })
+        $lines = @(if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls })
+        if ($lines.Count -ne 6 -or $lines[-1] -notlike '*amtool check-config*') { throw "It made $($lines.Count) calls: $($run.Output)" }
+        $remote = @($lines | Where-Object { $_ -notlike '--remote=false run *' })
+        if ($remote) { throw "Not asked of the local engine: $($remote -join ' | ')" }
     }
 
     foreach ($case in $withoutDocker.GetEnumerator()) {
-        Test-Case "task monitoring:* stops $($case.Key), before it reads or resolves anything" {
-            foreach ($action in 'status', 'up', 'plan', 'remove') {
-                $run = Invoke-Script $pwsh @('-NoProfile', '-File', (Join-Path $root 'infra/scripts/monitoring.ps1'), $action) ($sandbox + $case.Value)
-                Assert-Precondition $run "task monitoring:$action needs Docker", '#140'
-            }
-            if (Test-Path -LiteralPath $sandbox.VIETSTAR_MONITORING_STATE_DIR) { throw 'It created its state directory.' }
-        }
-
-        Test-Case "task test:monitoring and the CI blue-green step stop $($case.Key)" {
+        Test-Case "the CI blue-green step stops $($case.Key)" {
             if (-not $bash) { Write-Host '        (the Bash step scripts are checked on Linux: not run here)'; return }
-            Assert-Precondition (Invoke-Script $bash @((Join-Path $root 'scripts/ci/monitoring.sh')) ($sandbox + $case.Value)) 'task test:monitoring needs Docker', '#140'
             Assert-Precondition (Invoke-Script $bash @((Join-Path $root 'scripts/ci/blue-green.sh')) ($sandbox + $case.Value)) 'scripts/ci/blue-green.sh needs Docker', 'task test:blue-green:rehearsal'
         }
     }

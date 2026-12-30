@@ -92,4 +92,9 @@ const form = new URLSearchParams({ username: typed.email, password: typed.secret
 const address = action.replaceAll('&amp;', '&').replaceAll(String.raw`\u0026`, '&').replaceAll(String.raw`\/`, '/')
 results.signIn = (await visit(address, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form })).status
 
+// Nothing here leads to the monitoring stack: neither a path of the edge nor the name its own network knows.
+const routes = await Promise.all(['/grafana/', '/grafana/login', '/d/vietstar-overview', '/api/ds/query', '/api/datasources', '/login'].map(async (path) => [path, await (await visit(path)).text()]))
+results.grafanaRoutes = routes.filter(([, body]) => /grafana/i.test(body)).map(([path]) => path).join(' ')
+results.grafanaDirect = await fetch('http://grafana:3000/login', { signal: AbortSignal.timeout(5000) }).then((response) => `HTTP ${response.status}`, () => 'unreachable')
+
 console.log(JSON.stringify(results))

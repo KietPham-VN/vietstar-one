@@ -61,3 +61,10 @@ function New-AlertmanagerConfig($Channels, [string] $Environment) {
         receivers = @($owner, $heartbeat)
     } | ConvertTo-Json -Depth 10
 }
+
+# One line of `monitoring:status`. An alert has only the labels of its metric: BackupFailed names neither a probe nor a
+# container.
+function Format-FiringAlert([Collections.IDictionary] $Labels) {
+    $subject = 'probe', 'name', 'component', 'integration', 'mountpoint', 'job' | Where-Object { $Labels[$_] } | Select-Object -First 1
+    "FIRING $($Labels['severity']): $($Labels['alertname']) $(if ($subject) { $Labels[$subject] })".TrimEnd()
+}

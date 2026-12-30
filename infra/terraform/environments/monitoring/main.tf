@@ -2,9 +2,10 @@
 # of its own beside the one it watches. Alloy collects; Prometheus, Loki and
 # Tempo store metrics, logs and traces; Alertmanager notifies; Grafana shows.
 # Only Alloy joins the watched network (alias `telemetry`), only Grafana is
-# published, on loopback, and only the socket proxy sees the Docker socket.
+# published, on loopback, and only the socket proxy sees the engine's socket.
 locals {
   images = jsondecode(file("${path.module}/../../../config/images.json"))
+  podman = var.container_runtime == "podman"
 
   labels = {
     "io.vietstar-one.project"     = "vietstar-one"
@@ -24,15 +25,16 @@ locals {
 
   services = {
     socket-proxy = {
-      user = "65534:${var.docker_socket_group}", memory = 32, data = null
+      # On Podman this user is mapped to the one who owns the socket (userns_mode below).
+      user = "65534:${local.podman ? 65534 : var.docker_socket_group}", memory = 32, data = null
       # Reading lists, states, statistics, events and logs. Not /containers/<id>/archive, which would read any
       # file of any container, /run/secrets included.
-      command = [
+      command = concat(local.podman ? ["-socketpath=/var/run/docker.sock/podman.sock"] : [], [
         "-listenip=0.0.0.0", "-allowfrom=alloy", "-loglevel=WARN",
         "-allowHEAD=/_ping",
         # The proxy anchors the whole expression, so the alternatives need their own group.
         "-allowGET=(/_ping|(/v1\\.[0-9]+)?/(version|info|events|networks|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs|stats)))",
-      ]
+      ])
       env    = []
       mounts = {}
     }
@@ -103,9 +105,25 @@ data "docker_network" "watched" {
   name = "${var.watched}-network"
 }
 
+locals {
+  # What each container sees of the host, read-only: its own files, the engine's socket for the proxy, and the control
+  # groups for cAdvisor in Alloy (processor and memory use of every container).
+  binds = { for name, service in local.services : name => merge(service.mounts,
+    # One target for the socket's directory on Podman and the socket on Docker: the image declares a volume there, and an
+    # engine puts an anonymous one, which no plan knows and no removal deletes, where nothing is mounted.
+    name != "socket-proxy" ? {} : { "/var/run/docker.sock" = local.podman ? var.podman_socket_directory : "/var/run/docker.sock" },
+    name != "alloy" ? {} : { "/sys/fs/cgroup" = "/sys/fs/cgroup" },
+  ) }
+  # Rootless Podman hands out addresses in rising order and would give the collector that of a watched container at
+  # rest, which then could not start. This one is below the dynamic range of a watched network that has one.
+  collector_address = local.podman ? cidrhost(one(data.docker_network.watched.ipam_config).subnet, 30) : null
+}
+
 resource "docker_network" "this" {
   name   = "${var.name_prefix}-network"
   driver = "bridge"
+  # What Podman reports for a network it chose the addresses of; without it every plan would replace the network.
+  ipam_options = local.podman ? { driver = "host-local" } : null
 
   dynamic "labels" {
     for_each = local.labels
@@ -160,10 +178,12 @@ resource "docker_container" "this" {
   # With the network itself as network_mode the provider ignores the aliases (as for fixed addresses, modules/caddy).
   network_mode = "bridge"
   read_only    = true
-  tmpfs        = { "/tmp" = "rw,noexec,nosuid,nodev,size=64m" }
+  tmpfs        = { "/tmp" = "rw,noexec,nosuid,nodev,size=64m${local.podman ? ",rprivate,tmpcopyup" : ""}" }
 
-  security_opts = ["no-new-privileges:true"]
-  capabilities { drop = ["ALL"] }
+  security_opts = [local.podman ? "no-new-privileges" : "no-new-privileges:true"]
+  capabilities { drop = var.capabilities_to_drop }
+  # The user's own socket is not group-readable: the proxy's unprivileged user is that user outside the container.
+  userns_mode = local.podman && each.key == "socket-proxy" ? "keep-id:uid=65534,gid=65534" : null
 
   networks_advanced {
     name    = docker_network.this.name
@@ -174,8 +194,9 @@ resource "docker_container" "this" {
   dynamic "networks_advanced" {
     for_each = each.key == "alloy" ? [data.docker_network.watched.name] : []
     content {
-      name    = networks_advanced.value
-      aliases = ["telemetry"]
+      name         = networks_advanced.value
+      aliases      = ["telemetry"]
+      ipv4_address = local.collector_address
     }
   }
 
@@ -205,7 +226,7 @@ resource "docker_container" "this" {
   }
 
   dynamic "mounts" {
-    for_each = each.value.mounts
+    for_each = local.podman ? {} : local.binds[each.key]
     content {
       type      = "bind"
       source    = mounts.value
@@ -214,29 +235,18 @@ resource "docker_container" "this" {
     }
   }
 
-  dynamic "mounts" {
-    for_each = each.key == "socket-proxy" ? { "/var/run/docker.sock" = "/var/run/docker.sock" } : {}
+  # Podman's compatibility API does not read back structured mounts (ADR 0017).
+  dynamic "volumes" {
+    for_each = local.podman ? local.binds[each.key] : {}
     content {
-      type      = "bind"
-      source    = mounts.value
-      target    = mounts.key
-      read_only = true
+      host_path      = volumes.value
+      container_path = volumes.key
+      read_only      = true
     }
   }
 
-  # Processor and memory use of every container, for cAdvisor in Alloy.
-  dynamic "mounts" {
-    for_each = each.key == "alloy" ? { "/sys/fs/cgroup" = "/sys/fs/cgroup" } : {}
-    content {
-      type      = "bind"
-      source    = mounts.value
-      target    = mounts.key
-      read_only = true
-    }
-  }
-
-  log_driver = "local"
-  log_opts   = { max-size = "5m", max-file = "2" }
+  log_driver = local.podman ? "journald" : "local"
+  log_opts   = local.podman ? null : { max-size = "5m", max-file = "2" }
 
   dynamic "labels" {
     for_each = merge(local.container_labels, {
@@ -250,5 +260,8 @@ resource "docker_container" "this" {
 
   lifecycle {
     replace_triggered_by = [terraform_data.mounts[each.key]]
+    # Podman reports "private" for keep-id, and every plan would replace the proxy. It follows the engine, which a
+    # stack never changes.
+    ignore_changes = [userns_mode]
   }
 }
