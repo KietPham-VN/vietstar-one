@@ -40,15 +40,17 @@ function Set-ClosedState([string] $Name, [hashtable] $Facts, [switch] $Changed, 
     if ($broken -and $earlier['backup']) { $entry['backup'] = $earlier['backup'] }
     Write-PrivateJson $closedFile $entry
     # On the disk before the data changes, or a power loss could keep the change and lose the record.
-    try {
-        $stream = [IO.File]::Open($closedFile, 'Open', 'ReadWrite')
-        try { $stream.Flush($true) } finally { $stream.Dispose() }
-        if ($canSyncDirectory) { & sync $privateDir; if ($LASTEXITCODE -ne 0) { throw "sync ended with $LASTEXITCODE" } }
-    } catch {
+    try { Sync-ClosedState } catch {
         # The first record comes before the first stop: without it nothing is closed.
         if (-not $earlier) { Clear-ClosedState }
         throw "The record $closedFile could not be written to the disk ($_), so the operation does not go on."
     }
+}
+
+function Sync-ClosedState {
+    $stream = [IO.File]::Open($closedFile, 'Open', 'ReadWrite')
+    try { $stream.Flush($true) } finally { $stream.Dispose() }
+    if ($canSyncDirectory) { & sync $privateDir; if ($LASTEXITCODE -ne 0) { throw "sync ended with $LASTEXITCODE" } }
 }
 
 # A removal that is not on the disk is only said: the operation is done, and a power loss brings back a record that
@@ -118,7 +120,12 @@ function Assert-PostgresContainer {
 # behind it, until PostgreSQL has its own, and a PostgreSQL that runs gives up the one it has.
 function Start-Instance {
     $closed = Get-ClosedState
-    if (-not $closed -or -not $closed.changed) { Invoke-Start; Clear-ClosedState; return }
+    if (-not $closed -or -not $closed.changed) {
+        # A record of whole data may be the one whose flush failed: a power loss would bring back the one that asks for a
+        # repair, which drops what is written from now on.
+        if ($closed) { try { Sync-ClosedState } catch { throw "The record $closedFile could not be written to the disk ($_). Nothing was started. Next: free or repair the disk, then repeat." } }
+        Invoke-Start; Clear-ClosedState; return
+    }
     $gone = Test-PostgresGone
     $containers = Get-InstanceContainers (@(Get-ApplicationServices) + @(if ($gone) { 'postgres' }))
     $holder = $null
