@@ -105,7 +105,8 @@ function Invoke-FakeApply($Changes) {
         $kind = if ('delete' -in $actions -and 'create' -in $actions) { 'replace' } elseif ('delete' -in $actions) { 'remove' } elseif ('create' -in $actions) { 'create' } else { 'start' }
         if ($kind -in 'remove', 'replace' -and (Get-FakeDependents $name)) { return "Error: unable to remove container $($name): $(Get-FakeDependents $name)" }
         $holder = if ($name -ceq "$prefix-caddy" -and $kind -ne 'remove') { $fx.containers.Values | Where-Object { $_.Address -cmatch '\.10$' } | Select-Object -First 1 }
-        if ($holder) { return "Error: unable to start container ${name}: address $($holder.Address) is already in use" }
+        # The harder of two outcomes: the container exists, did not start and is not in the state.
+        if ($holder) { $fx.containers.Remove($name); $fx.tfState.Remove($address); Add-FakeContainer $name $change.change.after.image 'created'; return "Error: unable to start container ${name}: address $($holder.Address) is already in use" }
         $fx.effects.Add("$kind $name")
         if ($kind -eq 'start') { $fx.containers[$name].Status = 'running'; continue }
         $fx.containers.Remove($name)
