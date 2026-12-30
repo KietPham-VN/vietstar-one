@@ -6,8 +6,7 @@
 import { appendFileSync } from 'node:fs'
 import { cpus, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
-import images from '../../infra/config/images.json'
-import { command, docker, PREFIX, PUBLIC_URL, WATCHED } from './live'
+import { command, docker, images, PREFIX, PUBLIC_URL, useWatchedEngine, WATCHED } from './live'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const SECONDS = Number(process.env.PHASE_SECONDS ?? 45)
@@ -30,7 +29,8 @@ async function load(seconds = SECONDS): Promise<Load> {
 }
 
 type Usage = Map<string, { memory: number[]; processor: number[] }>
-const UNITS: Record<string, number> = { B: 1 / 1048576, KiB: 1 / 1024, MiB: 1, GiB: 1024 }
+// Docker prints binary units, Podman decimal ones.
+const UNITS: Record<string, number> = { B: 1 / 1048576, KiB: 1 / 1024, MiB: 1, GiB: 1024, kB: 1e3 / 1048576, MB: 1e6 / 1048576, GB: 1e9 / 1048576 }
 const megabytes = (value: string) => Number.parseFloat(value) * (UNITS[value.replace(/[\d.\s]/g, '')] ?? Number.NaN)
 
 /** Samples `docker stats` until the work is done. */
@@ -74,6 +74,7 @@ const memory = (usage: Usage, name: string) => Math.max(...(usage.get(name)?.mem
 const processor = (usage: Usage, name: string) => average(usage.get(name)?.processor ?? [Number.NaN]).toFixed(1)
 const total = (usage: Usage) => [...usage.values()].reduce((sum, { memory: values }) => sum + Math.max(...values), 0).toFixed(0)
 
+await useWatchedEngine()
 await load(15) // Warms the application up; not counted.
 const without = [await load()]
 await script('candidate', 'up', '-Telemetry')

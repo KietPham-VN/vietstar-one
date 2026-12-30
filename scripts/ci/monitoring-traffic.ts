@@ -34,7 +34,7 @@ const text = (field: number, value: string) => {
 }
 
 /** One gRPC-Web call; returns the gRPC status and the body's bytes. */
-async function rpc(method: string, message: number[]): Promise<{ status: string; body: Uint8Array }> {
+async function rpc(method: string, message: number[]): Promise<{ status: string; body: Uint8Array; request: string }> {
   const response = await visit(`/vietstar.catalog.v1.${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/grpc-web+proto', 'X-Grpc-Web': '1' },
@@ -42,7 +42,7 @@ async function rpc(method: string, message: number[]): Promise<{ status: string;
   })
   const body = new Uint8Array(await response.arrayBuffer())
   const status = response.headers.get('grpc-status') ?? /grpc-status:\s*(\d+)/.exec(new TextDecoder('latin1').decode(body))?.[1] ?? `HTTP ${response.status}`
-  return { status, body }
+  return { status, body, request: response.headers.get('x-request-id') ?? '' }
 }
 
 const results: Record<string, string | number> = {}
@@ -56,7 +56,9 @@ const consent = (await rpc('PublicCatalogService/GetLeadConsent', [])).body
 const versionAt = consent.findIndex((byte, index) => index > 5 && byte < 128) + 2
 const version = new TextDecoder().decode(consent.slice(versionAt + 1, versionAt + 1 + consent[versionAt]))
 const lead = [...text(1, typed.name), ...text(2, typed.phone), ...text(3, `${typed.email} ${typed.secret}`), 32, 1, ...text(5, version), 48, 1]
-results.lead = (await rpc('PublicCatalogService/SubmitLead', lead)).status
+const submitted = await rpc('PublicCatalogService/SubmitLead', lead)
+results.lead = submitted.status
+results.leadRequest = submitted.request
 results.invalidLead = (await rpc('PublicCatalogService/SubmitLead', [...text(1, typed.name), ...text(2, `${mark}phone`)])).status
 
 const report = {
@@ -75,5 +77,10 @@ if (!action) throw new Error('no sign-in form')
 const form = new URLSearchParams({ username: typed.email, password: typed.secret, credentialId: '' }).toString()
 const address = action.replaceAll('&amp;', '&').replaceAll(String.raw`\u0026`, '&').replaceAll(String.raw`\/`, '/')
 results.signIn = (await visit(address, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form })).status
+
+// Nothing here leads to the monitoring stack: neither a path of the edge nor the name its own network knows.
+const routes = await Promise.all(['/grafana/', '/grafana/login', '/d/vietstar-overview', '/api/ds/query', '/api/datasources', '/login'].map(async (path) => [path, await (await visit(path)).text()]))
+results.grafanaRoutes = routes.filter(([, body]) => /grafana/i.test(body)).map(([path]) => path).join(' ')
+results.grafanaDirect = await fetch('http://grafana:3000/login', { signal: AbortSignal.timeout(5000) }).then((response) => `HTTP ${response.status}`, () => 'unreachable')
 
 console.log(JSON.stringify(results))

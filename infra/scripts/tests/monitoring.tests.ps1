@@ -65,6 +65,13 @@ Test-Case 'the SMTP address gives the port, the encryption and the decoded passw
     Assert-Throws { ConvertFrom-SmtpUrl 'smtp://mail.example.test' } 'user:password'
 }
 
+Test-Case 'a firing alert is named by the labels it has, also when it has none of its subject' {
+    $line = { param($Json) Format-FiringAlert ($Json | ConvertFrom-Json -AsHashtable) }
+    Assert-Equal 'FIRING critical: EndpointDown keycloak' (& $line '{ "alertname": "EndpointDown", "severity": "critical", "probe": "keycloak", "job": "probes" }') 'probe'
+    Assert-Equal 'FIRING critical: BackupFailed host' (& $line '{ "alertname": "BackupFailed", "severity": "critical", "job": "host" }') 'job'
+    Assert-Equal 'FIRING critical: WorkerDown' (& $line '{ "alertname": "WorkerDown", "severity": "critical" }') 'no subject'
+}
+
 $directory = Join-Path ([IO.Path]::GetTempPath()) "vietstar-monitoring-tests-$([Guid]::NewGuid().ToString('N'))"
 try {
     Test-Case 'a failed backup keeps the time of the last good one' {

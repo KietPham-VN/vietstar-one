@@ -29,6 +29,34 @@ variable "docker_socket_group" {
   default     = 0
 }
 
+variable "container_runtime" {
+  description = "The engine behind docker_host, which is the watched stack's (ADR 0017). Podman gets the provider attributes that its compatibility API reads back."
+  type        = string
+  default     = "docker"
+
+  validation {
+    condition     = contains(["docker", "podman"], var.container_runtime)
+    error_message = "Use docker or podman."
+  }
+}
+
+variable "podman_socket_directory" {
+  description = "Podman only: the host directory of the user's API socket podman.sock. The directory is mounted, so a socket that systemd creates again is seen."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = (var.container_runtime == "podman") == (var.podman_socket_directory != null)
+    error_message = "podman_socket_directory is required on Podman and unused on Docker."
+  }
+}
+
+variable "capabilities_to_drop" {
+  description = "Capabilities the containers drop: ALL on Docker; on Podman its default bounding set, which it reports instead of ALL."
+  type        = list(string)
+  default     = ["ALL"]
+}
+
 variable "directories" {
   description = "Host directories monitoring.ps1 writes: one per service (configuration), <service>_secrets, and metrics. A change comes in a new directory, which replaces the container that mounts it."
   type        = map(string)

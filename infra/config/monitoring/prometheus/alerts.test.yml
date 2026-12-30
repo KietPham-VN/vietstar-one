@@ -143,7 +143,7 @@ tests:
       - eval_time: 35m
         alertname: HostMemoryLow
         exp_alerts:
-          - { exp_labels: { severity: warning, job: host }, exp_annotations: { summary: "5% of Docker's memory is available" } }
+          - { exp_labels: { severity: warning, job: host }, exp_annotations: { summary: "5% of the container host's memory is available" } }
       - { eval_time: 45m, alertname: HostMemoryLow, exp_alerts: [] }
 
   - name: disks, memory and restarts
@@ -351,6 +351,8 @@ tests:
         values: "0x20 stale _x40"
       - series: container_last_seen{job="containers",role="server"}
         values: "0+60x20 stale _x40"
+      - series: container_memory_rss{job="containers",role="server"}
+        values: "1000x20 stale _x40"
       - series: node_memory_MemTotal_bytes{job="host"}
         values: "1x60"
       - series: vietstar_backup_expected{job="host"}
@@ -365,6 +367,33 @@ tests:
           - { exp_labels: { severity: warning, job: host }, exp_annotations: { summary: "host sends no metrics, so the alerts about it are blind" } }
       # No container is measured at all: that says nothing about the worker.
       - { eval_time: 50m, alertname: WorkerDown, exp_alerts: [] }
+
+  - name: an engine that measures no container memory says so, and one that does stays silent
+    interval: 1m
+    input_series:
+      - series: up{job="monitoring"}
+        values: "1x120"
+      - series: dotnet_process_memory_working_set_bytes{job="vietstar-server"}
+        values: "1x120"
+      - series: vietstar_outbox_waiting{job="vietstar-worker"}
+        values: "0x120"
+      - series: container_last_seen{job="containers",role="server"}
+        values: "0+60x120"
+      - series: node_memory_MemTotal_bytes{job="host"}
+        values: "1x120"
+      - series: vietstar_backup_expected{job="host"}
+        values: "0x120"
+      # From minute 61 on the engine measures no memory: 0 for every container. One at 0 beside others says nothing.
+      - series: container_memory_rss{job="containers",name="server"}
+        values: "1000x60 0x60"
+      - series: container_memory_rss{job="containers",name="pause"}
+        values: "0x120"
+    alert_rule_test:
+      - { eval_time: 60m, alertname: TelemetryMissing, exp_alerts: [] }
+      - eval_time: 90m
+        alertname: TelemetryMissing
+        exp_alerts:
+          - { exp_labels: { severity: warning, job: container memory }, exp_annotations: { summary: "container memory sends no metrics, so the alerts about it are blind" } }
 
   - name: an empty outbox
     interval: 1m

@@ -2,13 +2,13 @@
 // alerts and the dashboard ask for exist, that alerts fire and recover, that nothing a person typed is stored, and that
 // neither a plan, a refused configuration nor a missing collector disturbs anything (the monitoring-live job).
 //   candidate.ps1 up -Telemetry, then: VIETSTAR_MONITORING_STATE_DIR=<new directory> bun scripts/ci/monitoring-live.ts
-// It stops the candidate's worker and Keycloak for some minutes and removes the monitoring stack at the end.
+// On Docker or rootless Podman; MONITORING_WATCHED and E2E_BASE_URL name a disposable DEMO instance instead.
+// It stops the watched worker and Keycloak for some minutes and removes the monitoring stack at the end.
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import images from '../../infra/config/images.json'
 import dashboard from '../../infra/config/monitoring/grafana/overview.json'
-import { check, command, docker, finish, PREFIX, printed, PUBLIC_URL, pwsh, until, WATCHED } from './live'
+import { check, command, docker, finish, images, PREFIX, printed, PUBLIC_URL, pwsh, until, useWatchedEngine, WATCHED } from './live'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const STATE = join(process.env.VIETSTAR_MONITORING_STATE_DIR ?? '', PREFIX)
@@ -42,6 +42,15 @@ async function logs(selector: string): Promise<string[]> {
   const answer = await ask<{ data: { result: { values: [string, string][] }[] } }>(`/api/datasources/proxy/uid/loki/loki/api/v1/query_range?query=${encodeURIComponent(selector)}${range}`)
   return answer.data.result.flatMap((stream) => stream.values.map(([, line]) => line))
 }
+
+// A stack beside the watched one: labelled like it, but another instance's.
+const STRANGER = `${PREFIX}-stranger`
+const startStranger = () =>
+  docker([
+    ...['run', '-d', '--name', STRANGER, '--memory', '64m', '--network', 'none'],
+    ...['--label', `io.vietstar-one.instance=${WATCHED}-other`, '--label', 'io.vietstar-one.role=server'],
+    ...[images.bun, 'bun', '-e', `setInterval(() => console.log('info: stranger ${MARK}stranger'), 1000)`],
+  ])
 
 const containers = () => docker(['ps', '--no-trunc', '--filter', `label=io.vietstar-one.instance=${PREFIX}`, '--format', '{{.ID}} {{.Names}}'])
 
@@ -92,6 +101,20 @@ async function data() {
       }
     }
   })
+  await check('every rule was evaluated, without an error', async () => {
+    interface Rule {
+      name: string
+      health: string
+      lastEvaluation: string
+    }
+    const wanted = (await Bun.file(join(ROOT, 'infra/config/monitoring/prometheus/alerts.yml')).text()).match(/^ +- (?:alert|record): /gm)?.length
+    const answer = await ask<{ data: { groups: { rules: Rule[] }[] } }>('/api/datasources/proxy/uid/prometheus/api/v1/rules')
+    const rules = answer.data.groups.flatMap((group) => group.rules)
+    // The zero time stands for a rule that never ran.
+    const bad = rules.filter((rule) => rule.health !== 'ok' || !(Date.parse(rule.lastEvaluation) > 0))
+    expectThat(rules.length === wanted && !bad.length, `${rules.length} of ${wanted} rules; not evaluated: ${bad.map((rule) => rule.name).join(', ')}`)
+    console.log(`        ${rules.length} rules`)
+  })
   await check('a quiet stack raises no alert', async () => {
     const active = (await alerts('alertname!="Watchdog"')).filter(({ metric }) => PUBLIC_REACHABLE || metric.probe !== 'public')
     expectThat(!active.length, active.map(({ metric }) => `${metric.alertname} ${metric.alertstate} ${metric.job ?? metric.probe ?? ''}`).join('; '))
@@ -99,6 +122,59 @@ async function data() {
 }
 const lokiMetric = async (expression: string) =>
   (await ask<{ data: { result: unknown[] } }>(`/api/datasources/proxy/uid/loki/loki/api/v1/query?query=${encodeURIComponent(expression)}`)).data.result
+
+async function scope() {
+  await check('one request is found in the metrics, in the log and as a trace, by its identifier', async () => {
+    expectThat(/^[0-9a-f-]{36}$/.test(requestId), `the answer names no request: ${requestId}`)
+    await until('the metric', 120, async () => (await query('vietstar_rpc_server_duration_seconds_count{rpc_method=~".*SubmitLead",rpc_grpc_status_code="OK"} > 0')).length > 0)
+    await until('the log line', 60, async () => (await logs(`{role="server"} |= "id ${requestId}"`)).some((line) => line.includes('SubmitLead')))
+    const search = `/api/datasources/proxy/uid/tempo/api/search?q=${encodeURIComponent(`{ span.vietstar.request_id = "${requestId}" }`)}`
+    await until('the trace', 60, async () => ((await ask<{ traces?: unknown[] }>(search)).traces ?? []).length === 1)
+  })
+  await check('every container of the watched stack and of this one is measured, and no other', async () => {
+    const instances = await Promise.all([WATCHED, PREFIX].map((name) => docker(['ps', '--filter', `label=io.vietstar-one.instance=${name}`, '--format', '{{.Names}}'])))
+    const running = instances.flatMap((names) => names.split('\n').filter(Boolean)).sort((a, b) => a.localeCompare(b))
+    await until('the containers', 150, async () => {
+      const names = (await query('container_last_seen > time() - 90')).map(({ metric }) => metric.name).sort((a, b) => a.localeCompare(b))
+      if (names.join() !== running.join()) throw new Error(`measured ${names.join(', ')}; running ${running.join(', ')}`)
+      return true
+    })
+    // It ran and printed all the while; a missing line would otherwise prove nothing.
+    expectThat((await printed(STRANGER)).includes(`${MARK}stranger`), 'the other stack printed nothing')
+    expectThat(!(await logs(`{role="server"} |= "${MARK}stranger"`)).length, "another stack's log was collected")
+  })
+  await check('the engine is read through the proxy only by the collector, and only what it needs', async () => {
+    // From a container's network position: the collector's own, or another one in this network.
+    const ask = async (network: string, requests: string[][]) => {
+      const script = `const found = []
+        for (const [method, path] of ${JSON.stringify(requests)}) found.push(await fetch('http://socket-proxy:2375' + path, { method }).then((r) => r.status, () => 0))
+        console.log(JSON.stringify(found))`
+      return JSON.parse(await docker(['run', '--rm', '--network', network, images.bun, 'bun', '-e', script])) as number[]
+    }
+    const [allowed, ...refused] = await ask(`container:${PREFIX}-alloy`, [
+      ['GET', '/version'],
+      // Would change the engine, read any file of a container, and use Podman's own interface.
+      ['POST', '/containers/create'],
+      ['GET', `/containers/${PREFIX}-grafana/archive?path=/etc/hostname`],
+      ['GET', '/v5.0.0/libpod/info'],
+      ['GET', '/libpod/info'],
+    ])
+    expectThat(allowed === 200 && refused.every((status) => status === 403 || status === 405), `the collector got ${allowed}; ${refused.join(', ')}`)
+    const [other] = await ask(`${PREFIX}-network`, [['GET', '/version']])
+    expectThat(other === 403, `another container got ${other}`)
+  })
+  await check('the disks are the two that hold data, and no memory file system', async () => {
+    const disks = (await query('node_filesystem_size_bytes')).map(({ metric }) => metric.mountpoint).sort((a, b) => a.localeCompare(b))
+    expectThat(disks.join() === '/host/metrics,/var/lib/alloy/data', `measured: ${disks.join(', ')}`)
+  })
+  await check('Grafana answers on loopback only: no other port, no route of the edge, no name in the watched network', async () => {
+    const ports = await docker(['ps', '--filter', `label=io.vietstar-one.instance=${PREFIX}`, '--format', '{{.Names}}\t{{.Ports}}'])
+    // An exposed port without an address in front is not published.
+    const published = ports.split('\n').flatMap((line) => (line.split('\t')[1] ?? '').split(', ').filter((port) => port.includes('->')))
+    expectThat(published.join() === '127.0.0.1:3301->3000/tcp', `published: ${published.join(', ')}`)
+    expectThat(answers.grafanaRoutes === '' && answers.grafanaDirect === 'unreachable', `from the watched network: ${JSON.stringify(answers)}`)
+  })
+}
 
 async function privacy() {
   const raw = (role: string) => printed(`${WATCHED}-${role}`)
@@ -213,6 +289,8 @@ async function alerting() {
     ])
     const known = await docker(['exec', `${PREFIX}-alertmanager`, 'amtool', '--alertmanager.url=http://127.0.0.1:9093', 'alert', 'query'])
     for (const name of ['BackupFailed', 'EndpointDown', 'WorkerDown']) expectThat(known.includes(name), `Alertmanager does not know ${name}`)
+    const status = await monitoring(['status'])
+    for (const line of ['BackupFailed', 'EndpointDown keycloak', 'WorkerDown']) expectThat(status.includes(`: ${line}`), `status does not show ${line}: ${status}`)
   })
   await check('they recover when the cause is gone', async () => {
     await docker(['start', `${WATCHED}-worker`, `${WATCHED}-keycloak`])
@@ -231,27 +309,34 @@ async function alerting() {
   })
 }
 
+let answers: Awaited<ReturnType<typeof visit>> = {}
+let requestId = ''
+await useWatchedEngine()
 try {
+  await startStranger()
   await monitoring(['up'])
   password = (await monitoring(['password'])).trim()
-  const answers = await visit()
+  answers = await visit()
+  requestId = String(answers.leadRequest)
   console.log(`visited: ${JSON.stringify(answers)}`)
   await check('the visit went through every path', async () => {
     const { search, catalog, lead, invalidLead, browserError, signIn } = answers
     expectThat(search === 200 && catalog === '0' && lead === '0' && invalidLead === '3' && browserError === 204 && signIn === 200, JSON.stringify(answers))
   })
   await data()
+  await scope()
   await privacy()
   await configuration()
   await alerting()
   await check('no part of the monitoring was killed or restarted itself', async () => {
     const names = (await containers()).split('\n').filter(Boolean).map((line) => line.split(' ')[1])
-    const states = await docker(['inspect', '--format', '{{.Name}} killed={{.State.OOMKilled}} restarts={{.RestartCount}}', ...names])
+    const states = await docker(['container', 'inspect', '--format', '{{.Name}} killed={{.State.OOMKilled}} restarts={{.RestartCount}}', ...names])
     const bad = states.split('\n').filter((line) => line && !line.endsWith('killed=false restarts=0'))
-    for (const line of bad) console.log(await printed(line.slice(1).split(' ')[0]).then((log) => log.slice(-1500)))
+    for (const line of bad) console.log(await printed(line.replace(/^\//, '').split(' ')[0]).then((log) => log.slice(-1500)))
     expectThat(!bad.length, bad.join('; '))
   })
 } finally {
+  await docker(['rm', '-f', STRANGER]).catch(() => '')
   if (process.env.KEEP_MONITORING !== '1') await monitoring(['remove', '-Confirm'])
 }
 finish()

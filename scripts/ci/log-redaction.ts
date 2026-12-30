@@ -4,8 +4,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import images from '../../infra/config/images.json'
-import { check, docker, finish, printed, until } from './live'
+import { check, docker, finish, images, printed, until } from './live'
 
 const NAME = `vietstar-log-redaction-${process.pid}`
 const entry = (id: string, logger: string, message: string) => ({

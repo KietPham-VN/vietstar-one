@@ -17,13 +17,7 @@ $podmanCapabilities = $null
 
 function Get-DemoRuntimeFile { Join-Path $privateDir 'runtime.json' }
 
-function Read-DemoRuntimeRecord {
-    $file = Get-DemoRuntimeFile
-    if (-not (Test-Path -LiteralPath $file)) { return $null }
-    $name = "$((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable)['runtime'])"
-    if ($name -notin 'docker', 'podman') { throw "$file names runtime '$name'; expected docker or podman." }
-    $name
-}
+function Read-DemoRuntimeRecord { Read-RuntimeRecord (Get-DemoRuntimeFile) }
 
 # The runtime an instance uses. Recorded: that one, and an explicit different
 # choice is refused. Initialized without a record: Docker, the only runtime
