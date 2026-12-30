@@ -678,7 +678,7 @@ if ($Action -in $exclusive -or ($Action -eq 'history' -and $ConfirmRepair)) {
 if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime (Get-ActionImpact $Action) }
 if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
     (Test-Path -LiteralPath $privateDir)) {
-    Connect-StateBackend; Assert-ActionEngine $Action; Assert-ClosedAllows $Action
+    Connect-StateBackend; Assert-ActionEngine $Action; Assert-ClosedAllows $Action; Show-UnfinishedMigration $Action
 }
 switch ($Action) {
     'init' { Invoke-Init }

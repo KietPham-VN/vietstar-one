@@ -344,6 +344,49 @@ try {
         if ($thrown -notlike '*network migration did not finish*demo:network-migrate*Nothing was changed.*' -or $fx.effects.Count -or (Get-EngineSnapshot) -cne $engine) { throw "$thrown $($fx.effects -join '; ')" }
     }
 
+    # The harness runs the dispatch without what stands before it, so the notice is called here and its place is read.
+    Test-Case 'while a migration is unfinished every action that could be taken for the way on names the one that is' {
+        function Get-Notice([string] $Name) { "$(Show-UnfinishedMigration $Name 3>&1)" }
+        New-InterruptedInstance
+        foreach ($to in $true, $false) {
+            $record = Read-Json (Get-MigrationFile); $record['to'] = $to; Write-PrivateJson (Get-MigrationFile) $record
+            $next = "task demo:network-migrate -- -Instance $Instance$(if (-not $to) { ' -Off' }) checks and changes nothing, and with -ConfirmNetworkReplacement as well it goes on."
+            foreach ($name in 'up', 'deploy', 'rollback', 'start', 'restart') { if ((Get-Notice $name) -notlike "*did not finish. Finish it first: $next") { throw "$($name): $(Get-Notice $name)" } }
+        }
+        foreach ($name in 'status', 'plan', 'stop', 'network-migrate') { Assert-Equal (Get-Notice $name) '' }
+        & { function Get-ClosedState { @{ changed = $true } }; Assert-Equal (Get-Notice 'start') '' }
+        # Closed with whole data: a start opens the instance, and nothing else would mention the migration.
+        & { function Get-ClosedState { @{ changed = $false } }; if (-not (Get-Notice 'start')) { throw 'A start of an instance that is closed with whole data says nothing.' } }
+        foreach ($text in '', 'null', '{}', '{') {
+            [IO.File]::WriteAllText((Get-MigrationFile), $text)
+            if ((Get-Notice 'up') -notlike '*did not finish. Its record *cannot be read*demo-runbook#network-migration.') { throw "'$text': $(Get-Notice 'up')" }
+        }
+        Remove-Item -LiteralPath (Get-MigrationFile)
+        Assert-Equal (Get-Notice 'up') ''
+        $text = [IO.File]::ReadAllText((Join-Path $acceptanceScripts 'demo.ps1'))
+        $at = $text.IndexOf('Show-UnfinishedMigration $Action')
+        if ($at -lt 0 -or $at -gt $text.IndexOf("'init' { Invoke-Init }")) { throw 'demo.ps1 does not say it before the dispatch.' }
+    }
+
+    # As the provider plans it: an image that has another name is replaced, once.
+    Test-Case 'an interrupted migration ends also where the checkout has another image pin by now; a new one is refused' {
+        $plainPlan, $plainApply = ${function:Get-FakePlan}, ${function:Invoke-FakeApply}
+        function Get-FakePlan { & $plainPlan @args; if ($fx['newPin']) { @{ address = 'module.caddy.docker_image.this'; type = 'docker_image'; name = 'this'; change = @{ actions = @('delete', 'create'); before = @{ name = 'old' }; after = @{ name = 'new' } } } } }
+        function Invoke-FakeApply($Changes) { $fx['newPin'] = $false; & $plainApply @($Changes | Where-Object { $_.type -ne 'docker_image' }) }
+        foreach ($after in -1, 5, 12) {
+            foreach ($back in $false, $true) {
+                $fx['newPin'] = $false; New-InterruptedInstance $after
+                $kept, $slots = (Get-Kept), (Get-SlotSummary)
+                $fx.interrupt = $null; $fx['newPin'] = $true
+                $what = "cut off after $after, $(if ($back) { 'back' } else { 'on' })"
+                Assert-Done (Invoke-Migration -Back:$back -Confirmed) $what
+                Assert-Whole $what (-not $back) $kept $slots
+            }
+        }
+        New-OldInstance; $fx['newPin'] = $true
+        Assert-Untouched 'a new migration with another pin' { Invoke-Migration -Confirmed } '*docker_image*'
+    }
+
     Test-Case 'a resumed run checks the instance, names the old backup and counts its own outage where the instance had been up' {
         New-InterruptedInstance; Set-OldRecord
         $kept, $slots = (Get-Kept), (Get-SlotSummary)

@@ -61,6 +61,19 @@ function Get-MigrationFile { Join-Path $privateDir 'network-migration.json' }
 
 function Get-MigrationCommand([bool] $Range) { "task demo:network-migrate -- -Instance $Instance$(if (-not $Range) { ' -Off' })" }
 
+# Said before an action that could be taken for the way on: until the migration's own command has ended it, nobody has
+# compared the volumes and the database cluster with its record. No refusal: one of these can be the only way out.
+# Data that is closed half changed comes first, and its own message names the repair.
+function Show-UnfinishedMigration([string] $Name) {
+    if ($Name -notin 'up', 'deploy', 'rollback', 'start', 'restart' -or -not (Test-Path -LiteralPath (Get-MigrationFile)) -or (Get-ClosedState)?['changed']) { return }
+    $next = try {
+        $record = Read-Json (Get-MigrationFile)
+        if (-not $record.Contains('to')) { throw 'it names no direction' }
+        "Finish it first: $(Get-MigrationCommand $record['to']) checks and changes nothing, and with -ConfirmNetworkReplacement as well it goes on."
+    } catch { "Its record $(Get-MigrationFile) cannot be read; how to go on without it: vietstar-docs:demo-runbook#network-migration." }
+    Write-Warning "A network migration of instance '$Instance' did not finish. $next"
+}
+
 # By the network where the state holds one: the setting alone can be edited, and gives an existing network no range.
 function Get-NetworkSummary($Settings) {
     if (Test-Path -LiteralPath (Get-MigrationFile)) {
