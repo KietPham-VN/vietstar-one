@@ -38,15 +38,16 @@ function Invoke-Docker {
     if ($args[0] -eq 'start') { Start-Container $args[1]; return }
     if ($args[0] -eq 'stop') { Stop-Container $args[1]; return }
     if ("$args" -notlike 'container ls --all *') { throw "unexpected engine call: $args" }
-    @((Get-InstanceContainers).Values) + $extra
+    @((Get-InstanceContainers (Get-AbsentServices)).Values) + $extra
 }
-function Get-InstanceContainers {
+function Get-InstanceContainers([string[]] $Without) {
     $ordered = [ordered] @{}
-    foreach ($service in Get-ServiceOrder) { $ordered[$service] = if ($service -eq 'pod') { "$prefix-app" } else { "$prefix-$service" } }
+    foreach ($service in Get-ServiceOrder | Where-Object { $_ -cnotin $Without }) { $ordered[$service] = if ($service -eq 'pod') { "$prefix-app" } else { "$prefix-$service" } }
     $ordered
 }
 function Initialize-Garage($State, [string] $Container) { if (-not $script:held.ContainsValue($Container)) { throw "$Container is not running." } }
-function Wait-Healthy([string[]] $Names) { foreach ($name in $Names) { if (-not $script:held.ContainsValue($name)) { throw "$name is not running." } } }
+$script:sick = @()
+function Wait-Healthy([string[]] $Names) { foreach ($name in $Names) { if (-not $script:held.ContainsValue($name)) { throw "$name is not running." }; if ($name -cin $script:sick) { throw "$name did not become ready (unhealthy)." } } }
 $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
 foreach ($name in 'Invoke-Start', 'Invoke-Stop') {
     . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
@@ -87,6 +88,34 @@ try {
         $null = Invoke-Start 6>&1
         Assert-Equal "$($script:started[0..2])" "$prefix-app $prefix-caddy $prefix-postgres"
         Assert-Equal "$($script:held[20]) $($script:held[21])" "$prefix-app $prefix-postgres"
+    }
+
+    # Issue #151: an unfinished first deployment, whose slot has no container yet.
+    Test-Case 'the containers that exist of an unfinished first deployment start in the same order' {
+        Reset-Instance
+        $complete = @(Get-ServiceOrder)
+        $script:settings.release = $null; $script:settings.images = $null
+        $script:containers = @()
+        Reset-Engine 19
+        $said = "$(Invoke-Start 3>&1 6>&1)"
+        $exist = @($complete | Where-Object { $_ -notin 'server-green', 'web-green' } | ForEach-Object { if ($_ -eq 'pod') { "$prefix-app" } else { "$prefix-$_" } })
+        Assert-Equal "$($script:started)" "$($exist + $extra)"
+        if ($said -notmatch "Without a container: $prefix-server-green, $prefix-web-green\." -or $said -match 'is running') { throw "The start said: $said" }
+    }
+
+    Test-Case 'a store that does not become healthy is named and passed over by the start of an unfinished first deployment only' {
+        $script:sick = "$prefix-postgres", "$prefix-garage"
+        try {
+            Reset-Instance
+            Reset-Engine 19
+            Assert-Fails { Invoke-Start 6>&1 } "$prefix-postgres did not become ready*"
+            Assert-Equal "$($script:started)" "$prefix-app $prefix-caddy $prefix-postgres $prefix-garage"
+            $script:settings.release = $null; $script:settings.images = $null
+            Reset-Engine 19
+            $said = "$(Invoke-Start 3>&1 6>&1)"
+            Assert-Equal "$($script:started)" "$(@((Get-InstanceContainers).Values) + $extra)"
+            foreach ($part in "$prefix-postgres is not healthy.", "$prefix-garage is not healthy.", 'repeat the first deployment') { if (-not $said.Contains($part)) { throw "The start does not say '$part': $said" } }
+        } finally { $script:sick = @() }
     }
 
     Test-Case 'the services that use the data start again after a restore wherever the allocator stands' {

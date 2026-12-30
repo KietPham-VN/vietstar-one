@@ -26,6 +26,7 @@ $purpose = 'verify'
 $dockerArgs = @()
 $ObserveSeconds = -1
 $RetainMinutes = -1
+$scriptsDir = Join-Path $PSScriptRoot '..'
 $ConfirmContract = $false
 $UpdateKeycloak = $false
 $Force = $false

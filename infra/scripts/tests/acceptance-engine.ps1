@@ -49,12 +49,16 @@ function Add-FakeContainer([string] $Name, [string] $Image, [string] $Status = '
         Labels = @{ 'io.vietstar-one.environment' = 'demo'; 'io.vietstar-one.instance' = $prefix } }
 }
 
-# A container as inspect shows it. Like Docker, a paused or restarting container still counts as running.
+# A container as inspect shows it. Like Docker, a paused or restarting container still counts as running. A slot's
+# renderer is healthy only while its server runs, as on a real engine: its health check asks the server. The containers
+# named in $fx.sick never become healthy.
 function Get-FakeInspect($Container) {
     $status = $Container.Status
-    @{ Id = $Container.Id; Name = "/$($Container.Name)"; Image = $Container.Image
+    $server = $fx.containers[($Container.Name -replace '-web-(blue|green)$', '-server-$1')]
+    $health = if ($server -and $server.Status -eq 'running' -and $Container.Name -cnotin $fx['sick']) { 'healthy' } else { 'unhealthy' }
+    @{ Id = $Container.Id; Name = "/$($Container.Name)"; Image = (Get-FakeImage "$($Container.Image)").Id
         State = @{ Status = $status; Running = ($status -in 'running', 'paused', 'restarting'); Paused = ($status -eq 'paused'); Restarting = ($status -eq 'restarting')
-            Dead = $false; OOMKilled = $false; ExitCode = 0; Health = $(if ($status -eq 'running') { @{ Status = 'healthy' } }) }
+            Dead = $false; OOMKilled = $false; ExitCode = 0; Health = $(if ($status -eq 'running') { @{ Status = $health } }) }
         Config = @{ Labels = $Container.Labels; Image = $Container.Image; Env = @('VIETSTAR_ENVIRONMENT=production'); Cmd = @(); Entrypoint = @() }
         HostConfig = @{ Memory = 268435456 } }
 }
