@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
-import { FormsModule } from '@angular/forms'
 import { Router, RouterLink } from '@angular/router'
 import { MenuService } from '@vietstar/api-client/operations/menu'
 import { NzButtonModule } from 'ng-zorro-antd/button'
+import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { injectQuery } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
@@ -18,7 +18,7 @@ export { menuItemErrors } from './menu-item-fields'
 @Component({
   selector: 'vs-menu-item-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, NzButtonModule, ErrorAlert, PageHeader, Panel, QueryState, EmptyState, MenuItemFields],
+  imports: [RouterLink, NzButtonModule, NzCheckboxModule, ErrorAlert, PageHeader, Panel, QueryState, EmptyState, MenuItemFields],
   template: `
     <vs-page-header
       title="Thêm món"
@@ -36,10 +36,7 @@ export { menuItemErrors } from './menu-item-fields'
                   <vs-error-alert [error]="create.mutation.error()" [overrides]="errorTexts" />
                 }
                 <vs-menu-item-fields [categories]="categories()" [named]="!single()" [errors]="shown()" [(draft)]="draft">
-                  <label class="flex items-center gap-2 text-body-md">
-                    <input type="checkbox" name="single" [ngModel]="single()" (ngModelChange)="setSingle($event)" />
-                    Món chỉ có một cỡ
-                  </label>
+                  <label nz-checkbox [nzChecked]="single()" (nzCheckedChange)="setSingle($event)">Món chỉ có một cỡ</label>
                 </vs-menu-item-fields>
               </div>
               <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">

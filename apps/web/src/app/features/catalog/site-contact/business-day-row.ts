@@ -21,7 +21,7 @@ import { TimePicker } from '../../../shared/ui/time-picker'
   template: `
     <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
       <div class="w-full md:w-40">
-        <p class="text-label-lg text-foreground" [id]="fieldId() + '-name'">{{ label() }}</p>
+        <p class="mb-2 text-label-lg text-foreground" [id]="fieldId() + '-name'">{{ label() }}</p>
         <div
           class="flex h-9 items-center gap-4"
           role="radiogroup"

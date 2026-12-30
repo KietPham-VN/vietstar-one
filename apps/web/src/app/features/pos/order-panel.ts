@@ -56,7 +56,7 @@ import { PaymentTag, PreparationTag } from './pos-tags'
       <ul id="order-lines" class="min-h-0 flex-1 divide-y divide-border overflow-y-auto" aria-label="Các món trong đơn">
         @for (line of order()?.lines ?? []; track line.id) {
           <li class="flex justify-between gap-3 px-4 py-3">
-            <div class="min-w-0">
+            <div class="min-w-0 space-y-1">
               <p>{{ line.quantity }} × {{ line.itemName }}{{ line.variantName ? ' · ' + line.variantName : '' }}</p>
               @if (line.modifiers.length > 0) {
                 <p class="text-body-sm text-muted">{{ modifierNames(line) }}</p>
@@ -68,7 +68,7 @@ import { PaymentTag, PreparationTag } from './pos-tags'
             <span class="tabular-nums">{{ vnd(line.amountVnd) }}</span>
           </li>
         } @empty {
-          <li class="px-4 py-6 text-center text-muted">
+          <li class="space-y-1 px-4 py-6 text-center text-muted">
             <p class="text-label-lg text-foreground">Chưa có món nào trong đơn</p>
             <p class="text-body-sm">Chọn món trong thực đơn để bắt đầu.</p>
           </li>

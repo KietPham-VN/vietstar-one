@@ -14,6 +14,7 @@ import {
 } from '../../../../testing/operations-menu'
 import {
   byText,
+  checkboxNamed,
   click,
   fieldByLabel,
   findBy,
@@ -172,11 +173,15 @@ describe('MenuItemEditPage', () => {
     const saved = held({ item: { ...menuFixture().items[0], name: 'Cà phê sữa đá', version: 5n } })
     const app = await itemPage(MANAGER, { updateMenuItem: answer('update', saved.answer) })
     const fields = fieldsetOf(input(app, 'Tên món'))
+    const onSale = checkboxNamed(app.root, 'Đang bán (cỡ 1)')
+    expect(onSale.disabled).toBe(false)
     await type(app, input(app, 'Tên món'), 'Cà phê sữa đá')
     await click(app, byText(app.root, 'button', 'Lưu thay đổi'))
     await findBy(app, () => {
       expect(fields.disabled).toBe(true)
     })
+    // NG-ZORRO's checkbox is not locked by the fieldset around it.
+    expect(onSale.disabled).toBe(true)
     saved.release()
     await findBy(app, () => {
       expect(hasText(document.body, 'Đã lưu món.')).toBe(true)
@@ -306,6 +311,7 @@ describe('MenuItemEditPage', () => {
   it('is read-only without operations.menu.manage', async () => {
     const app = await itemPage([P.menuRead])
     expect(app.root.querySelector('fieldset[disabled]')).not.toBeNull()
+    expect(checkboxNamed(app.root, 'Đang bán (cỡ 1)').disabled).toBe(true)
     expect(hasText(app.root, 'Lưu thay đổi')).toBe(false)
     expect(hasText(app.root, 'Lưu nhóm tùy chọn')).toBe(false)
     expect(hasText(app.root, 'Trạng thái')).toBe(false)

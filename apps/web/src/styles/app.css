@@ -198,6 +198,12 @@ a[data-pending] {
   background: var(--overlay);
 }
 
+/* A wrong value, in any field of any form (NG-ZORRO's and native ones). Outside the layers, so that hovering and focusing
+   the field keep the colour; the focus still shows as the ring around it. */
+:is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
 /* A native select (public website filters): no NG-ZORRO on the public pages. */
 @utility vs-native-select {
   height: var(--size-control);
@@ -237,10 +243,6 @@ a[data-pending] {
 .vs-native-input:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
-}
-
-.vs-native-input[aria-invalid='true'] {
-  border-color: var(--error);
 }
 
 @utility vs-native-checkbox {

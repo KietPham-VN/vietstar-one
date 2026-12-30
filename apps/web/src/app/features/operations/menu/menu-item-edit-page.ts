@@ -68,7 +68,13 @@ export function itemEditErrors(draft: ItemDraft): Record<string, string> {
                   @if (update.mutation.error()) {
                     <vs-error-alert [error]="update.mutation.error()" [overrides]="errorTexts" />
                   }
-                  <vs-menu-item-fields [categories]="categories()" [optionalAlone]="true" [errors]="shown()" [(draft)]="draft" />
+                  <vs-menu-item-fields
+                    [categories]="categories()"
+                    [optionalAlone]="true"
+                    [disabled]="!canManage() || saving()"
+                    [errors]="shown()"
+                    [(draft)]="draft"
+                  />
                   @if (shown()['sizes']; as sizesError) {
                     <p class="text-body-sm text-error" role="alert">{{ sizesError }}</p>
                   }
