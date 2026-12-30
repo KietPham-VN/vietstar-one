@@ -1,8 +1,10 @@
-import { NavigationEnd, type Router } from '@angular/router'
+import type { ApplicationRef } from '@angular/core'
+import { NavigationEnd, Router } from '@angular/router'
 import { type Metric, onCLS, onINP, onLCP } from 'web-vitals'
 import { type FailedCall, failedCall } from './failed-calls'
 import { routeTemplate } from './route-template'
 import { sendReport } from './send-report'
+import { telemetrySettings } from './telemetry-settings'
 
 /** The server's endpoint (src/Vietstar.Server/ClientMetrics.cs), which accepts only values of these shapes. */
 const ENDPOINT = '/api/client-metrics'
@@ -31,7 +33,8 @@ function deviceClass(width: number): string {
  * Measures LCP, INP and CLS of this page view and collects its failed calls. Loaded only when an environment asks for
  * it (telemetry.ts). web-vitals is used without its attribution build, whose reports name elements and addresses.
  */
-export class BrowserMetrics {
+class BrowserMetrics {
+  private readonly release = telemetrySettings()[1]
   private readonly device = deviceClass(globalThis.innerWidth)
   /** When each page of this visit was opened: one document sees many routes, and a slow interaction belongs to one. */
   private readonly visits: { at: number; route: string }[]
@@ -41,10 +44,8 @@ export class BrowserMetrics {
   private callCount = 0
   private timer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(
-    router: Router,
-    private readonly release: string,
-  ) {
+  constructor(app: ApplicationRef) {
+    const router = app.injector.get(Router)
     this.visits = [{ at: 0, route: routeTemplate(router) }]
     router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) this.opened(routeTemplate(router))
@@ -61,8 +62,8 @@ export class BrowserMetrics {
     })
   }
 
-  callFailed(method: string, error: unknown): void {
-    const call = failedCall(method, error)
+  readonly callFailed = (...failure: Parameters<typeof failedCall>): void => {
+    const call = failedCall(...failure)
     if (!call || this.callCount >= MAX_CALLS) return
     this.callCount++
     this.calls.push(call)
@@ -96,4 +97,11 @@ export class BrowserMetrics {
     this.vitals = []
     this.calls = []
   }
+}
+
+export type ReportFailedCall = BrowserMetrics['callFailed']
+
+/** Measures from now on; returns what reports a call that failed. */
+export function measure(app: ApplicationRef): ReportFailedCall {
+  return new BrowserMetrics(app).callFailed
 }

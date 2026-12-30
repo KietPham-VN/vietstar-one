@@ -1,10 +1,11 @@
-import { Component } from '@angular/core'
+import { ApplicationRef, Component } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { provideRouter, Router } from '@angular/router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Metric } from 'web-vitals'
 import { Code, ConnectError } from '@connectrpc/connect'
-import { BrowserMetrics } from './browser-metrics'
+import { SystemService } from '@vietstar/api-client/system'
+import { measure as startMeasuring } from './browser-metrics'
 
 const vitals = vi.hoisted(() => ({ report: [] as ((metric: unknown) => void)[] }))
 vi.mock('web-vitals', () => {
@@ -16,12 +17,16 @@ vi.mock('web-vitals', () => {
 class Page {}
 
 const PING = 'vietstar.system.v1.SystemService/Ping'
+const REQUEST = { service: SystemService, method: SystemService.method.ping }
 
 describe('browser metrics', () => {
   const fetch = vi.fn<typeof globalThis.fetch>()
   let visibility: DocumentVisibilityState = 'visible'
 
+  const tag = Object.assign(document.createElement('meta'), { name: 'vietstar-telemetry', content: '0.25;sha-1a2b3c4' })
+
   beforeEach(() => {
+    document.head.append(tag)
     vitals.report.length = 0
     visibility = 'visible'
     fetch.mockResolvedValue(new Response(null, { status: 204 }))
@@ -38,13 +43,14 @@ describe('browser metrics', () => {
   })
 
   afterEach(() => {
+    tag.remove()
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     fetch.mockReset()
   })
 
-  const start = () => new BrowserMetrics(TestBed.inject(Router), 'sha-1a2b3c4')
+  const start = () => startMeasuring(TestBed.inject(ApplicationRef))
 
   function measure(name: Metric['name'], value: number, startTime?: number, id: string = name): void {
     vitals.report[0]?.({
@@ -119,10 +125,10 @@ describe('browser metrics', () => {
 
   it('sends failed calls together, and stops after twenty a page', () => {
     vi.useFakeTimers()
-    const metrics = start()
-    metrics.callFailed(PING, new ConnectError('typed 0912345678', Code.Unavailable))
-    metrics.callFailed(PING, new ConnectError('refused', Code.InvalidArgument))
-    metrics.callFailed(PING, new ConnectError('fault', Code.Internal, { 'x-request-id': 'id' }))
+    const callFailed = start()
+    callFailed(REQUEST, new ConnectError('typed 0912345678', Code.Unavailable))
+    callFailed(REQUEST, new ConnectError('refused', Code.InvalidArgument))
+    callFailed(REQUEST, new ConnectError('fault', Code.Internal, { 'x-request-id': 'id' }))
     expect(fetch).not.toHaveBeenCalled()
     vi.advanceTimersByTime(2_000)
     expect(bodies()).toEqual([
@@ -136,7 +142,7 @@ describe('browser metrics', () => {
         ],
       },
     ])
-    for (let i = 0; i < 100; i++) metrics.callFailed(PING, new ConnectError('no', Code.Unavailable))
+    for (let i = 0; i < 100; i++) callFailed(REQUEST, new ConnectError('no', Code.Unavailable))
     vi.advanceTimersByTime(10_000)
     expect(bodies().flatMap((body) => body['calls'])).toHaveLength(20)
     expect(bodies().every((body) => (body['calls'] as unknown[]).length <= 5)).toBe(true)

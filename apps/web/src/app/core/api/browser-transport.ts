@@ -1,7 +1,5 @@
 import { DOCUMENT, inject, type Provider } from '@angular/core'
-import type { Interceptor } from '@connectrpc/connect'
 import { createGrpcWebTransport } from '@connectrpc/connect-web'
-import { failedCallInterceptor } from '../telemetry/telemetry'
 import { API_TRANSPORT, SESSION_HOOKS } from './api-transport'
 import { CsrfToken } from './csrf'
 import { createAppInterceptors, DEFAULT_TIMEOUT_MS, lazyInterceptor, sameOriginFetch } from './transport'
@@ -9,29 +7,23 @@ import { createAppInterceptors, DEFAULT_TIMEOUT_MS, lazyInterceptor, sameOriginF
 /** Angular's build constant: `false` in a production build, where everything behind it is removed. */
 declare const ngDevMode: boolean | undefined
 
-/**
- * The development call log (rpc-debug.ts), innermost so it times each call on
- * the wire. Behind `ngDevMode`: a production build has neither the
- * interceptor nor the module.
- */
-function debugInterceptors(): Interceptor[] {
-  // Angular's own guard: the build folds it to a constant, which drops the import with the branch.
-  if (typeof ngDevMode === 'undefined' || ngDevMode) {
-    return [lazyInterceptor(async () => (await import('./rpc-debug')).createRpcDebugInterceptor())]
-  }
-  return []
-}
-
-/** gRPC-Web on this origin, with the CSRF, session-activity, session-expiry and failed-call interceptors. */
+/** gRPC-Web on this origin, with the application's interceptor (CSRF, session, telemetry). */
 export function provideBrowserTransport(): Provider {
   return {
     provide: API_TRANSPORT,
-    useFactory: () =>
-      createGrpcWebTransport({
+    useFactory: () => {
+      const interceptors = createAppInterceptors(inject(CsrfToken), inject(SESSION_HOOKS))
+      // The development call log, innermost so it times each call on the wire. Angular's own guard: the build folds it to
+      // a constant, so a production build has neither the interceptor nor the module.
+      if (typeof ngDevMode === 'undefined' || ngDevMode) {
+        interceptors.push(lazyInterceptor(async () => (await import('./rpc-debug')).createRpcDebugInterceptor()))
+      }
+      return createGrpcWebTransport({
         baseUrl: inject(DOCUMENT).location.origin,
         defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
         fetch: sameOriginFetch,
-        interceptors: [...createAppInterceptors(inject(CsrfToken), inject(SESSION_HOOKS)), failedCallInterceptor, ...debugInterceptors()],
-      }),
+        interceptors,
+      })
+    },
   }
 }

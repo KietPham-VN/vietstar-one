@@ -1,4 +1,4 @@
-import { Code, ConnectError } from '@connectrpc/connect'
+import { Code, type ConnectError, type StreamRequest, type UnaryRequest } from '@connectrpc/connect'
 
 export interface FailedCall {
   /** The gRPC method: vietstar.catalog.v1.PublicCatalogService/ListPublishedProducts. */
@@ -13,9 +13,11 @@ export interface FailedCall {
 const FAILURES = new Set([Code.Internal, Code.Unknown, Code.Unavailable, Code.DataLoss, Code.DeadlineExceeded])
 
 /** What is told of a failed call: never its content or its message. Nothing for the answer of a working server. */
-export function failedCall(method: string, error: unknown): FailedCall | undefined {
-  const { code, metadata } = ConnectError.from(error)
+export function failedCall(
+  { service, method }: Pick<UnaryRequest | StreamRequest, 'service' | 'method'>,
+  { code, metadata }: ConnectError,
+): FailedCall | undefined {
   if (!FAILURES.has(code)) return undefined
   const requestId = metadata.get('x-request-id')
-  return { method, status: Code[code], ...(requestId ? { requestId } : {}) }
+  return { method: `${service.typeName}/${method.name}`, status: Code[code], ...(requestId ? { requestId } : {}) }
 }

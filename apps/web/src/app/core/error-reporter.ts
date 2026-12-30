@@ -1,6 +1,6 @@
-import { DOCUMENT, ErrorHandler, inject, Injectable, Injector, isDevMode, PLATFORM_ID, type Provider } from '@angular/core'
-import { isPlatformBrowser } from '@angular/common'
+import { ErrorHandler, inject, Injector, isDevMode, type Provider } from '@angular/core'
 import { Router } from '@angular/router'
+import { ConnectError } from '@connectrpc/connect'
 import { isStaleChunkError } from './routing/chunk-reload'
 import { routeTemplate } from './telemetry/route-template'
 import { sendReport } from './telemetry/send-report'
@@ -9,9 +9,8 @@ import { telemetrySettings } from './telemetry/telemetry-settings'
 /** The server's endpoint (src/Vietstar.Server/ClientErrors.cs), which accepts only values of these shapes. */
 const ENDPOINT = '/api/client-errors'
 
-/** A broken screen can throw on every change: a page reports each error once, and at most this many. */
-const MAX_REPORTS = 5
-const MAX_FRAMES = 10
+/** What the scripts of the browser build are called; the renderer's files are in server-error-handler.ts. */
+const BROWSER_FILE = /^:\/\/[^\s?#]*\/((?:main|polyfills|chunk)-[\w-]{8}\.js:\d+:\d+)\)?$/
 
 /** Code can set an error's name to anything, so only these are repeated; the server has the same list. */
 const NAMES = new Set(
@@ -32,86 +31,72 @@ export interface ErrorReport {
   frames: string[]
   /** Set for a script that did not load: without it such a failure and another error without a stack would look the same. */
   kind?: 'chunk'
+  /** The release the page came from, known only where the environment collects telemetry; the frames name the build anyway. */
+  release?: string
 }
 
 /**
  * The positions of a stack that lie in the build's own files. The message, which most browsers repeat at the top, is cut
- * off, and a line counts only when its whole address, from its first scheme on, ends in such a file without a query.
+ * off, and a line counts only when its whole address, from its first scheme on, ends in such a file without a query. Ten
+ * positions at most.
  */
-function framesOf({ stack = '', message }: Error): string[] {
+function framesOf({ stack = '', message }: Error, file: RegExp): string[] {
   const start = stack.indexOf(message)
   const lines = (start < 0 ? stack : stack.slice(start + message.length)).split('\n')
   return lines
-    .map(
-      (line) =>
-        /^:\/\/[^\s?#]*\/((?:(?:main|polyfills|chunk)-[\w-]{8}\.js|[\w.-]{1,40}\.mjs):\d+:\d+)\)?$/.exec(
-          line.slice(line.indexOf('://')),
-        )?.[1],
-    )
+    .map((line) => file.exec(line.slice(line.indexOf('://')))?.[1])
     .filter((frame) => frame !== undefined)
-    .slice(0, MAX_FRAMES)
+    .slice(0, 10)
 }
 
-export function describe(error: unknown, route: string): ErrorReport {
+/** `file` finds the position in the part of a stack line from its scheme on. */
+export function describe(error: unknown, route: string, file = BROWSER_FILE): ErrorReport {
   if (!(error instanceof Error)) return { name: 'NonError', route, frames: [] }
-  const status = error.name === 'ConnectError' && 'code' in error && typeof error.code === 'number' ? `RPC${error.code}` : undefined
+  const status = error instanceof ConnectError ? `RPC${error.code}` : undefined
   return {
     name: NAMES.has(error.name) ? error.name : 'Other',
     code: /^NG0\d{2,5}\b/.exec(error.message)?.[0] ?? status,
     route,
-    frames: framesOf(error),
-    ...(isStaleChunkError(error) ? { kind: 'chunk' as const } : {}),
+    frames: framesOf(error, file),
+    kind: isStaleChunkError(error) ? 'chunk' : undefined,
   }
 }
 
 /**
- * Unhandled errors go to the visitor's own console whole, as Angular's handler
- * sends them, and from a production build also to the server's log, as an
- * `ErrorReport`. While rendering on the server the console is the container's
- * log, so the report is written there as well, never the error.
+ * Sends the reports of one page view. A broken screen can throw on every change, so each error is reported once and at
+ * most five are. The router is read then: it needs the error handler itself.
  */
-@Injectable()
-export class ReportingErrorHandler implements ErrorHandler {
-  private readonly injector = inject(Injector)
-  private readonly inBrowser = isPlatformBrowser(inject(PLATFORM_ID))
-  private readonly enabled = this.inBrowser && !isDevMode()
-  private readonly reported = new Set<string>()
-
-  handleError(error: unknown): void {
-    console.error('ERROR', this.inBrowser ? error : this.line(error))
-    if (this.enabled) this.report(error)
-  }
-
-  /** The report as a line of the server's log. An error object can throw when it is read. */
-  private line(error: unknown): string {
+export function errorReporter(injector: Injector): (error: unknown) => void {
+  const reported = new Set<string>()
+  return (error) => {
     try {
-      return JSON.stringify(describe(error, this.route()))
-    } catch {
-      return 'unreadable error'
-    }
-  }
-
-  /** Sends one report; an error object can throw when it is read, and that is not an error of its own. */
-  report(error: unknown): void {
-    try {
-      const report = describe(error, this.route())
+      const report = describe(error, routeTemplate(injector.get(Router)))
+      report.release = telemetrySettings()[1]
       const body = JSON.stringify(report)
-      if (this.reported.has(body) || this.reported.size >= MAX_REPORTS) return
-      this.reported.add(body)
-      // Known only where the environment collects telemetry; the frames name the build in any case.
-      const release = telemetrySettings(this.injector.get(DOCUMENT))?.release
-      void sendReport(ENDPOINT, release ? JSON.stringify({ ...report, release }) : body)
+      if (reported.has(body) || reported.size >= 5) return
+      reported.add(body)
+      void sendReport(ENDPOINT, body)
     } catch {
-      // Nothing to send.
+      // An error object can throw when it is read, and that is not an error of its own.
     }
-  }
-
-  /** Read when an error happens: the router itself needs the error handler. */
-  private route(): string {
-    return routeTemplate(this.injector.get(Router))
   }
 }
 
+/**
+ * Unhandled errors go to the visitor's own console whole, as Angular's handler sends them, and from a production build
+ * also to the server's log, as an `ErrorReport`. The renderer has a handler of its own (server-error-handler.ts).
+ */
 export function provideErrorReporting(): Provider {
-  return { provide: ErrorHandler, useClass: ReportingErrorHandler }
+  return {
+    provide: ErrorHandler,
+    useFactory: () => {
+      const report = errorReporter(inject(Injector))
+      return {
+        handleError: (error: unknown) => {
+          console.error('ERROR', error)
+          if (!isDevMode()) report(error)
+        },
+      }
+    },
+  }
 }

@@ -1,22 +1,23 @@
 import { ApplicationRef } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { provideRouter, type Router } from '@angular/router'
+import { provideRouter } from '@angular/router'
 import { create } from '@bufbuild/protobuf'
 import { Code, ConnectError, type UnaryRequest, type UnaryResponse } from '@connectrpc/connect'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { failedCallInterceptor, startTelemetry } from './telemetry'
+import { CsrfToken } from '../api/csrf'
+import { createAppInterceptors } from '../api/transport'
+import type { ReportFailedCall } from './browser-metrics'
+import { startTelemetry } from './telemetry'
 import { telemetrySettings } from './telemetry-settings'
 
-const loaded = { releases: [] as string[], calls: [] as unknown[] }
+const loaded = { started: 0, calls: [] as unknown[] }
 
 /** Stands in for browser-metrics.ts and records what reaches it. */
-class Metrics {
-  constructor(_router: Router, release: string) {
-    loaded.releases.push(release)
-  }
-  callFailed(method: string, error: unknown): void {
-    loaded.calls.push([method, error])
+function measure(): ReportFailedCall {
+  loaded.started++
+  return ({ service, method }, error) => {
+    loaded.calls.push([`${service.typeName}/${method.name}`, error])
   }
 }
 
@@ -30,42 +31,44 @@ function tag(content: string): void {
   document.head.append(meta)
 }
 
-/** One call through the interceptor, answered by `answer`. */
+/** One call through the application's interceptors, answered by `answer`. */
 function call(answer: () => Promise<UnaryResponse>) {
   const method = PublicCatalogService.method.listPublishedProducts
   const request = { stream: false, service: PublicCatalogService, method, message: create(method.input) } as unknown as UnaryRequest
-  return failedCallInterceptor(answer)(request)
+  const session = { unauthenticated: vi.fn(), used: vi.fn() }
+  const [outcome] = createAppInterceptors(new CsrfToken(), session)
+  if (!outcome) throw new Error('no interceptor')
+  return outcome(answer)(request)
 }
 
 describe('browser telemetry', () => {
   afterEach(() => {
     document.querySelector('meta[name="vietstar-telemetry"]')?.remove()
-    Object.assign(loaded, { releases: [], calls: [] })
+    Object.assign(loaded, { started: 0, calls: [] })
+    vi.restoreAllMocks()
   })
 
-  const start = (random: number, load = vi.fn(() => Promise.resolve({ BrowserMetrics: Metrics }))) => {
+  const start = (random: number, load = vi.fn(() => Promise.resolve({ measure }))) => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] })
-    startTelemetry(TestBed.inject(ApplicationRef), load, random)
+    vi.spyOn(Math, 'random').mockReturnValue(random)
+    startTelemetry(TestBed.inject(ApplicationRef), load)
     return load
   }
 
-  it.each(['', '1', '1;'])('reads nothing from "%s"', (content) => {
-    tag(content)
-    expect(telemetrySettings(document)).toBeUndefined()
-  })
-
-  it('reads the share and the release', () => {
+  it('reads the share and the release, and neither without the tag', () => {
+    expect(telemetrySettings()).toEqual([''])
     tag('.25;0.1.0-local-1a2b3c4')
-    expect(telemetrySettings(document)).toEqual({ sample: 0.25, release: '0.1.0-local-1a2b3c4' })
+    expect(telemetrySettings()).toEqual(['.25', '0.1.0-local-1a2b3c4'])
   })
 
   it.each([
-    ['the environment does not ask', undefined],
-    ['the page view is outside the sample', '0.5;sha-1'],
-    ['the share is no number', 'x;sha-1'],
-  ])('loads nothing where %s, and a failed call still fails', async (_case, content) => {
-    if (content) tag(content)
-    const load = start(0.5)
+    ['the environment does not ask', undefined, 0],
+    ['the tag is empty', '', 0],
+    ['the share is no number', 'x;sha-1', 0],
+    ['the page view is outside the sample', '0.5;sha-1', 0.5],
+  ])('loads nothing where %s, and a failed call still fails', async (_case, content, random) => {
+    if (content !== undefined) tag(content)
+    const load = start(random)
     await expect(call(() => Promise.reject(FAULT))).rejects.toBe(FAULT)
     await TestBed.inject(ApplicationRef).whenStable()
     expect(load).not.toHaveBeenCalled()
@@ -79,7 +82,7 @@ describe('browser telemetry', () => {
     await vi.waitFor(() => {
       expect(loaded.calls).toEqual([[NAME, FAULT]])
     })
-    expect(loaded.releases).toEqual(['sha-1'])
+    expect(loaded.started).toBe(1)
   })
 
   it('leaves a call that succeeds alone', async () => {
@@ -88,7 +91,7 @@ describe('browser telemetry', () => {
     const response = {} as UnaryResponse
     await expect(call(() => Promise.resolve(response))).resolves.toBe(response)
     await vi.waitFor(() => {
-      expect(loaded.releases).toEqual(['sha-1'])
+      expect(loaded.started).toBe(1)
     })
     expect(loaded.calls).toEqual([])
   })
