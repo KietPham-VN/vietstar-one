@@ -391,8 +391,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
             throw "Slot $target was not changed; slot $previous keeps serving. $_"
         }
         Add-ReportStep $Report 'validate' 'failed' "$_"
-        Set-Operation $State 'failed'
-        Save-SlotLogs $Report $target
+        Save-FailedSlot $Report $State $target
         Set-EdgeRouting $previous $previous
         Remove-Slot $State $target
         throw "Slot $target failed before the switch; slot $previous kept serving throughout. $_"
@@ -413,8 +412,7 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
         # failed, or the candidate one that passed (nothing) when the shared services or the watch failed.
         $unsafe = @($script:smokeUnsafe)
         Add-ReportStep $Report 'observe' 'failed' $failure
-        Set-Operation $State 'failed'
-        Save-SlotLogs $Report $target
+        Save-FailedSlot $Report $State $target
         Undo-Switch $Report $State $target $previous $Release $Images $Kind $failure $unsafe
     }
     $standby = Get-StandbyHealth $Report
@@ -424,6 +422,13 @@ function Publish-Slot($Report, $State, [string] $Release, $Images, [string] $Key
     if ($Override) { $extra.override = $Override }
     Add-OutcomeHistory $Report $Kind $Release $Images $extra
     Write-Host "Slot $target is live with $Release. $(Get-StandbyMessage $State $previous $standby)"
+}
+
+# Records the failure and keeps the logs. What follows, the clean-up or the way back, never waits for either.
+function Save-FailedSlot($Report, $State, [string] $Slot) {
+    Set-Operation $State 'failed'
+    try { Save-SlotState $State } catch { Write-Warning "The failed operation on slot $Slot could not be recorded ($_)." }
+    try { Save-SlotLogs $Report $Slot } catch { Write-Warning "The logs of slot $Slot could not be kept ($_)." }
 }
 
 # What the last post-switch smoke test found of the containers it does not

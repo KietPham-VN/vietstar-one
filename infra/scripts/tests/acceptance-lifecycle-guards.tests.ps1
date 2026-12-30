@@ -106,6 +106,16 @@ try {
         foreach ($part in "server-blue holds $releaseB (running)", "web-blue holds $releaseC or $releaseA (running)") { if (-not $said.Contains($part)) { throw "The status does not say '$part': $said" } }
     }
 
+    Test-Case 'the status calls a container''s release unknown, not another image, when an image cannot be inspected' {
+        Stop-At $starts['another release, with a standby'] 'the full apply, between two changes' $true
+        $fx.containers["$prefix-server-blue"].Image = 'sha256:of-no-recorded-release'
+        foreach ($case in @($null, 'another image'), @((Get-ImageTags $releaseA).backend, 'unknown')) {
+            if ($case[0]) { $fx.missingImages.Add($case[0]) }
+            $said = (Invoke-DemoAction 'status').Said
+            if (-not $said.Contains("server-blue holds $($case[1]) (running)")) { throw "The status does not say '$($case[1])': $said" }
+        }
+    }
+
     Test-Case 'the releases of earlier full applies stay named until one was carried out' {
         Stop-At $starts['another release, without a standby'] 'the full apply, between two changes' $true
         $fx.containers["$prefix-worker"].Image = (Get-ImageTags $releaseC).backend

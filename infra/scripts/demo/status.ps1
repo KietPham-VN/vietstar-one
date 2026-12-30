@@ -28,16 +28,18 @@ function Show-SlotState {
 }
 
 # Which of the recorded releases a container runs, by the engine's image IDs: releases can share an image, and then all
-# of them are named.
+# of them are named. An image that could not be inspected may be the one that runs, so no match is then unknown.
 function Get-ContainerRelease([string] $Name, [string] $Kind, $Releases) {
     $running = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('container', 'inspect', '--format', '{{.Image}}', $Name))
     if ($running.ExitCode -ne 0) { return 'unknown' }
+    $unread = $false
     $holds = foreach ($release in $Releases.Keys) {
         if ($Releases[$release] -isnot [Collections.IDictionary] -or -not $Releases[$release][$Kind]) { continue }
         $image = Invoke-NativeCapture $containerExecutable ($dockerArgs + @('image', 'inspect', '--format', '{{.Id}}', $Releases[$release][$Kind]))
-        if ($image.ExitCode -eq 0 -and "$($image.Output)".Trim() -ceq "$($running.Output)".Trim()) { $release }
+        if ($image.ExitCode -ne 0) { $unread = $true }
+        elseif ("$($image.Output)".Trim() -ceq "$($running.Output)".Trim()) { $release }
     }
-    if ($holds) { @($holds) -join ' or ' } else { 'another image' }
+    if ($holds) { @($holds) -join ' or ' } elseif ($unread) { 'unknown' } else { 'another image' }
 }
 
 function Get-ContainerReleases($State, $Up) {
