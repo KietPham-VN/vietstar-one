@@ -25,7 +25,7 @@ describe('new product slug suggestion', () => {
       router.service(SystemService, { ping: () => ({ message: 'pong', version: '0.1.0' }) })
     })
     const name = () => fieldByLabel(app.root, /^Tên sản phẩm/) as HTMLInputElement
-    const slug = () => fieldByLabel(app.root, /^Đường dẫn \(slug\)/) as HTMLInputElement
+    const slug = () => fieldByLabel(app.root, 'Địa chỉ trang') as HTMLInputElement
     await findBy(app, () => {
       expect(name()).toBeTruthy()
     })

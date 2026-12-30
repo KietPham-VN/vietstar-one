@@ -57,7 +57,7 @@ function deviceLabel(session: Session): string {
                   <th>Bắt đầu</th>
                   <th>Hoạt động gần nhất</th>
                   <th>Hết hạn nếu không hoạt động</th>
-                  <th>Hết hạn tuyệt đối</th>
+                  <th>Tự đăng xuất lúc</th>
                   <th class="text-right"><span class="sr-only">Thao tác</span></th>
                 </tr>
               </thead>
@@ -80,7 +80,7 @@ function deviceLabel(session: Session): string {
                           @if (session.userAgent) {
                             <details class="text-muted">
                               <summary class="min-h-11 w-fit cursor-pointer py-3 text-body-md text-primary hover:underline">
-                                Chuỗi nhận dạng<span class="sr-only"> của {{ device(session) }}</span>
+                                Chi tiết trình duyệt<span class="sr-only"> của {{ device(session) }}</span>
                               </summary>
                               <code class="block max-w-md font-mono text-mono-sm break-words">{{ session.userAgent }}</code>
                             </details>

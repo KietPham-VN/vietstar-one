@@ -103,7 +103,7 @@ for (const theme of THEMES) {
       await page.getByRole('tab', { name: 'Vai trò & quyền trực tiếp' }).click()
       await expect(page.getByRole('table', { name: 'Vai trò được gán' })).toBeVisible()
       await check(page, `${theme}-user-detail-access`)
-      await page.getByRole('tab', { name: 'Kiểm tra quyền hiệu lực (PBAC)' }).click()
+      await page.getByRole('tab', { name: 'Kiểm tra quyền hiệu lực' }).click()
       await expect(page.getByRole('table', { name: 'Quyền hiệu lực' })).toBeVisible()
       await page.getByLabel('Quyền cần kiểm tra').selectOption('identity.users.read')
       await check(page, `${theme}-user-detail-effective`)

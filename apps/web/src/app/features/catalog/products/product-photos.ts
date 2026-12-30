@@ -70,7 +70,7 @@ export function fileProblem(file: { type: string; size: number }): string | null
                 class="block w-full cursor-pointer rounded-sm border border-border-strong bg-surface text-body-md text-foreground file:mr-3 file:h-9 file:cursor-pointer file:border-0 file:border-r file:border-border file:bg-surface-subtle file:px-3 file:text-label-lg file:text-foreground"
               />
             </vs-form-field>
-            <vs-form-field label="Mô tả ảnh (alt)" for="photo-alt" hint="Mô tả ngắn nội dung ảnh cho người dùng trình đọc màn hình.">
+            <vs-form-field label="Mô tả ảnh" for="photo-alt" hint="Mô tả ngắn nội dung ảnh cho người dùng trình đọc màn hình.">
               <input nz-input id="photo-alt" aria-describedby="photo-alt-hint" [formField]="model.altText" />
             </vs-form-field>
           </fieldset>
@@ -175,7 +175,7 @@ export class PhotoUploadForm {
     @if (editable()) {
       <form novalidate class="space-y-2" (submit)="$event.preventDefault(); save()">
         <div class="flex flex-wrap items-end gap-2">
-          <vs-form-field class="min-w-48 flex-1" [label]="'Mô tả ảnh (alt) (' + (index() + 1) + ')'" [for]="id()">
+          <vs-form-field class="min-w-48 flex-1" [label]="'Mô tả ảnh ' + (index() + 1)" [for]="id()">
             <input nz-input [id]="id()" [formField]="model" />
           </vs-form-field>
           <button nz-button type="submit" [disabled]="!changed()" [nzLoading]="model().submitting()">Lưu mô tả</button>

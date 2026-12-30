@@ -74,7 +74,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
   // Create a draft; the slug is suggested from the name.
   await page.goto('/admin/products/new')
   await page.getByLabel('Tên sản phẩm', { exact: true }).fill(name)
-  await expect(page.getByLabel('Đường dẫn (slug)', { exact: true })).toHaveValue(slug)
+  await expect(page.getByLabel('Địa chỉ trang', { exact: true })).toHaveValue(slug)
   await page.getByLabel('Thương hiệu', { exact: true }).fill('Vietstar E2E')
   await page.getByLabel('Model', { exact: true }).fill(`E2E-${suffix}`)
   await page.getByLabel('Nhóm sản phẩm', { exact: true }).selectOption('grinder')
@@ -105,7 +105,7 @@ test('staff publish a product with a photograph and visitors can browse it', asy
     mimeType: 'image/png',
     buffer: testPng(),
   })
-  await page.getByLabel('Mô tả ảnh (alt)', { exact: true }).fill('Ảnh kiểm thử máy xay')
+  await page.getByLabel('Mô tả ảnh', { exact: true }).fill('Ảnh kiểm thử máy xay')
   await page.getByRole('button', { name: 'Tải ảnh lên' }).click()
   await expect(page.getByText('Đã tải ảnh lên.')).toBeVisible()
   const photo = page.getByRole('img', { name: 'Ảnh kiểm thử máy xay' })
@@ -355,7 +355,7 @@ test('staff set up the opening hours of a week and visitors read them', async ({
       DayRow,
       DayRow,
     ]
-    await expect(page.getByText('Múi giờ · Asia/Ho_Chi_Minh (UTC+7)')).toBeVisible()
+    await expect(page.getByText('Giờ Việt Nam', { exact: true })).toBeVisible()
     await expect(page.getByText('Chưa thiết lập. Website không hiển thị giờ làm việc.')).toBeVisible()
     await check(page, 'light-site-hours-none')
     await page.getByRole('button', { name: 'Thiết lập lịch theo tuần' }).click()

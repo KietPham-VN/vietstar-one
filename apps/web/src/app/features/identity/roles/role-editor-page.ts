@@ -95,7 +95,7 @@ const valuesOf = (role: Role): RoleValues => ({
             nzType="info"
             nzShowIcon
             nzMessage="Vai trò hệ thống"
-            nzDescription="Đây là vai trò hệ thống do máy chủ quản lý, không thể chỉnh sửa hoặc xóa."
+            nzDescription="Vai trò này có sẵn, không sửa hay xóa được. Cần bộ quyền khác thì thêm một vai trò mới."
           />
         }
       }
@@ -145,8 +145,7 @@ const valuesOf = (role: Role): RoleValues => ({
         <div class="space-y-0.5 border-b border-border px-4 py-3">
           <h2 id="role-matrix-title" class="text-headline-sm text-foreground">Ma trận phân quyền</h2>
           <p class="m-0 text-body-sm text-muted">
-            Danh mục quyền do máy chủ quản lý. Ô đầu mỗi nhóm chọn hoặc bỏ cả nhóm; các ô còn lại chọn từng thao tác. Thao tác riêng của
-            từng nhóm nằm sau cùng.
+            Ô đầu mỗi nhóm chọn hoặc bỏ cả nhóm; các ô còn lại chọn từng thao tác. Thao tác riêng của từng nhóm nằm sau cùng.
           </p>
         </div>
         @if (catalogDenied()) {

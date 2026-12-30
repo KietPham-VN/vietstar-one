@@ -20,7 +20,7 @@ import { Expiry } from '../shared/expiry'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, LucideCircleCheck, LucideCircleSlash, NzTagModule, Expiry, Panel, ScopeLabel, SourceBadge],
   template: `
-    <vs-panel title="Kiểm tra một quyền" description="Kết quả tính từ quyền hiệu lực do máy chủ trả về, với phạm vi toàn hệ thống.">
+    <vs-panel title="Kiểm tra một quyền" description="Xem người dùng này có dùng được một quyền ở phạm vi toàn hệ thống hay không.">
       <div class="space-y-4 p-4">
         <div class="space-y-1.5">
           <label for="inspect-code" class="block text-label-lg text-foreground">Quyền cần kiểm tra</label>

@@ -185,7 +185,7 @@ export class UserHeader {
             ><svg lucideKeyRound class="mr-1.5 inline size-4" aria-hidden="true"></svg>Vai trò &amp; quyền trực tiếp</ng-template
           >
           <ng-template #effectiveTitle
-            ><svg lucideShieldCheck class="mr-1.5 inline size-4" aria-hidden="true"></svg>Kiểm tra quyền hiệu lực (PBAC)</ng-template
+            ><svg lucideShieldCheck class="mr-1.5 inline size-4" aria-hidden="true"></svg>Kiểm tra quyền hiệu lực</ng-template
           >
         }
       </ng-template>

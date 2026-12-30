@@ -68,8 +68,8 @@ interface Page {
 const PAGES: Page[] = [
   { name: 'a new product', at: '/admin/products/new', label: 'Mô tả chi tiết' },
   { name: 'a product', at: '/admin/products/p-1', label: 'Tên sản phẩm' },
-  { name: 'a photo to upload', at: '/admin/products/p-1?tab=photos', label: /^Mô tả ảnh(?!.*\d)/ },
-  { name: "a photo's description", at: '/admin/products/p-1?tab=photos', label: /^Mô tả ảnh.*1/ },
+  { name: 'a photo to upload', at: '/admin/products/p-1?tab=photos', label: 'Mô tả ảnh' },
+  { name: "a photo's description", at: '/admin/products/p-1?tab=photos', label: 'Mô tả ảnh 1' },
   { name: 'the public contact information', at: '/admin/site', label: 'Địa chỉ' },
   { name: 'a new user', at: '/admin/users/new', label: 'Tên hiển thị' },
   { name: 'a user', at: '/admin/users/u-2', label: 'Tên hiển thị' },

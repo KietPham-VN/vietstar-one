@@ -13,9 +13,9 @@ describe('product validation', () => {
   it('accepts slugs of 3 to 120 lowercase letters, digits and single hyphens', () => {
     expect(slugError('may-pha-espresso')).toBeUndefined()
     expect(slugError('')).toBe('Vui lòng nhập trường này.')
-    expect(slugError('ab')).toBe('Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
-    expect(slugError('a'.repeat(121))).toBe('Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
-    expect(slugError('Có-dấu')).toBe('Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
+    expect(slugError('ab')).toBe('Địa chỉ trang gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
+    expect(slugError('a'.repeat(121))).toBe('Địa chỉ trang gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
+    expect(slugError('Có-dấu')).toBe('Địa chỉ trang gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.')
   })
 
   it('checks prices and required choices', () => {

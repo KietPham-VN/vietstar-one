@@ -42,7 +42,7 @@ describe('AppShell navigation', () => {
       expect(allByText(app.root, 'a', 'Tổng quan').length).toBeGreaterThan(0)
     })
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
-    expect(hasText(app.root, 'Quản trị truy cập (IAM)')).toBe(false)
+    expect(hasText(app.root, 'Quản trị truy cập')).toBe(false)
   })
 
   it('shows the Users nav item with a global identity.users.read grant', async () => {
@@ -257,7 +257,7 @@ describe('system ping', () => {
   it('uses the generated method and shows the server version', async () => {
     const app = await appWith('/dashboard', [])
     await findBy(app, () => {
-      expect(hasText(app.root, 'Đã kết nối máy chủ phiên bản 0.1.0')).toBe(true)
+      expect(hasText(app.root, 'Đã kết nối · phiên bản 0.1.0')).toBe(true)
     })
   })
 })

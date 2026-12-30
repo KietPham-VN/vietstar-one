@@ -85,10 +85,7 @@ import { ProfileNameForm } from './profile-name-form'
         </vs-panel>
         <vs-panel title="Đổi mật khẩu" description="Sau khi đổi mật khẩu, các phiên đăng nhập khác có thể bị đăng xuất.">
           <div class="space-y-4 p-4">
-            <p class="text-body-md text-muted">
-              Mật khẩu được quản lý bởi hệ thống đăng nhập tập trung. Bạn sẽ được chuyển đến trang đổi mật khẩu và quay lại đây sau khi hoàn
-              tất.
-            </p>
+            <p class="text-body-md text-muted">Bạn sẽ được chuyển đến trang đổi mật khẩu và quay lại đây sau khi hoàn tất.</p>
             <div class="flex justify-end">
               <button nz-button nzType="primary" type="button" (click)="auth.changePassword()">
                 <svg lucideKeyRound class="size-4" aria-hidden="true"></svg>Đổi mật khẩu

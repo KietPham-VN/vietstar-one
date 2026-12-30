@@ -31,7 +31,7 @@ export function slugError(value: string): string | undefined {
   const slug = value.trim()
   if (!slug) return 'Vui lòng nhập trường này.'
   return slug.length < PRODUCT_LIMITS.slugMin || slug.length > PRODUCT_LIMITS.slug || !SLUG_PATTERN.test(slug)
-    ? 'Slug gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.'
+    ? 'Địa chỉ trang gồm 3–120 ký tự: chữ thường không dấu, chữ số, nối bằng dấu gạch ngang.'
     : undefined
 }
 

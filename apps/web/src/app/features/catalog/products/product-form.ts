@@ -64,7 +64,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
               [attr.aria-describedby]="describedBy('product-name', err.name())"
             />
           </vs-form-field>
-          <vs-form-field label="Đường dẫn (slug)" for="product-slug" [required]="true" [error]="err.slug()" [hint]="slugHint">
+          <vs-form-field label="Địa chỉ trang" for="product-slug" [required]="true" [error]="err.slug()" [hint]="slugHint">
             <input
               nz-input
               id="product-slug"
@@ -236,7 +236,8 @@ export class ProductForm {
   protected readonly conditionLabels = CONDITION_LABELS
   protected readonly maxSpecifications = MAX_SPECIFICATIONS
   protected readonly describedBy = describedBy
-  protected readonly slugHint = 'Chữ thường không dấu, số và dấu gạch ngang. Ví dụ: may-pha-la-marzocco-linea-mini'
+  protected readonly slugHint =
+    'Phần cuối địa chỉ của sản phẩm trên website: chữ thường không dấu, số và dấu gạch ngang, ví dụ may-pha-la-marzocco-linea-mini.'
   protected readonly priceHint = 'Để trống để hiển thị “Liên hệ báo giá”.'
   protected readonly summaryHint = 'Hiển thị trong danh mục, tối đa 300 ký tự.'
   protected readonly descriptionHint = 'Văn bản thuần; để một dòng trống giữa các đoạn.'
@@ -270,7 +271,7 @@ export class ProductForm {
   })
   protected readonly baseline = signalFormBaseline(this.values, this.model)
   private readonly focusMistake = injectFocusMistake()
-  private readonly slugTaken = new TakenValue(() => this.values().slug, 'Slug này đã được dùng cho một sản phẩm khác.')
+  private readonly slugTaken = new TakenValue(() => this.values().slug, 'Địa chỉ trang này đã được dùng cho một sản phẩm khác.')
   protected readonly err = {
     name: () => shownError(this.model.name()),
     slug: () => shownError(this.model.slug()) ?? this.slugTaken.error(),

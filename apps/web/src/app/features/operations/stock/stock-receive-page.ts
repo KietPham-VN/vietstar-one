@@ -38,7 +38,7 @@ import { injectBranches } from '../shared/operations-data'
 import { optionalTextError, QUANTITY_ERROR } from '../shared/validation'
 import { localInputValue, receiptBaseMilli, receiptSummary, receiptUnits } from './receipt-unit'
 
-const UNANSWERED = 'Máy chủ chưa trả lời, nên chưa rõ hàng đã được ghi nhận hay chưa. Gửi lại đúng nội dung này sẽ không bị ghi trùng.'
+const UNANSWERED = 'Chưa nhận được trả lời, nên chưa rõ hàng đã được ghi nhận hay chưa. Gửi lại đúng nội dung này sẽ không bị ghi trùng.'
 
 /**
  * Records a delivery into a branch's stock (ReceiveStock), in the unit and at the price on the supplier's document: a
