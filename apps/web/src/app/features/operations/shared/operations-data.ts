@@ -1,15 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  Injector,
-  input,
-  output,
-  resource,
-  type ResourceRef,
-  type Signal,
-} from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, Injector, input, output, resource, type Signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Code, createClient } from '@connectrpc/connect'
 import type { Branch } from '@vietstar/api-client/operations/branches'
@@ -21,7 +10,6 @@ import { connectCode } from '../../../core/errors'
 import { injectQuery } from '../../../core/query/query'
 import type { BranchChoice } from '../../../core/operations/working-branch'
 import { QueryClient } from '../../../core/query/query-client'
-import type { QueryLike } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
 
 /** The company's branches (ListBranches), active ones first, then by code. */
@@ -168,16 +156,4 @@ export function injectModifierRecipes(modifierIds: Signal<readonly string[]>, in
     const history = await client.getRecipeHistory({ subject: { subject: { case: 'modifierId', value } } }, { signal })
     return history.effective ?? null
   })
-}
-
-/** A resource as the loading and error states read a query (`vs-query-state`). */
-export function resourceQuery<T>(ref: ResourceRef<T | undefined>): QueryLike {
-  return {
-    isPending: computed(() => ref.isLoading() && !ref.hasValue()),
-    isError: computed(() => ref.status() === 'error'),
-    error: computed(() => ref.error()),
-    refetch: () => {
-      ref.reload()
-    },
-  }
 }

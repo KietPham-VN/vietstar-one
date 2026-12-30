@@ -9,6 +9,7 @@ import { userStatusColor, userStatusLabel } from '../../core/identity/labels'
 import { holdsSomewhere, type PermissionCode } from '../../core/identity/permissions'
 import { injectQuery } from '../../core/query/query'
 import { CurrentUser } from '../../core/session/current-user'
+import { Hint } from '../../shared/ui/hint'
 import { PageHeader, Panel } from '../../shared/ui/page-header'
 import { DASHBOARD_LINKS, visible } from './navigation'
 
@@ -16,7 +17,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
 @Component({
   selector: 'vs-dashboard-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideChevronRight, LucideDynamicIcon, LucideRefreshCw, NzButtonModule, NzTagModule, PageHeader, Panel],
+  imports: [RouterLink, LucideChevronRight, LucideDynamicIcon, LucideRefreshCw, NzButtonModule, NzTagModule, Hint, PageHeader, Panel],
   template: `
     <vs-page-header title="Tổng quan" [description]="'Xin chào, ' + name()" />
     <div class="grid gap-4 lg:grid-cols-[1fr_360px]">
@@ -52,7 +53,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
                   >{{ initials() }}</span
                 >
                 <div class="min-w-0">
-                  <p class="truncate text-label-lg text-foreground">{{ name() }}</p>
+                  <p class="text-label-lg break-words text-foreground">{{ name() }}</p>
                   <code class="font-mono text-mono-sm text-muted">{{ u.username }}</code>
                 </div>
               </div>
@@ -72,7 +73,7 @@ import { DASHBOARD_LINKS, visible } from './navigation'
             type="button"
             class="inline-flex items-center px-2"
             aria-label="Kiểm tra kết nối"
-            title="Kiểm tra kết nối"
+            vsHint
             [disabled]="ping.isFetching()"
             (click)="ping.refetch()"
           >

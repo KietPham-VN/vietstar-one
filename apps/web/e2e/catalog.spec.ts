@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { check, type Theme, THEMES } from './a11y'
 import { testPng } from './images'
-import { createActivatedUser, expect, expectDashboard, interpolate, signIn, test, uniqueUsername } from './support'
+import { DayRow, openContactForm, publishedContact, restoreContact, saveContactAs, saveContactForm } from './site-contact'
+import { adminContext, createActivatedUser, expect, expectDashboard, interpolate, signIn, test, uniqueUsername } from './support'
 
 /** The price as the website formats it (vi-VN, whole đồng). */
 const formatVnd = (value: number) =>
@@ -299,4 +300,290 @@ test('changing a live product needs the permission to publish', async ({ browser
   await page.getByRole('button', { name: 'Lưu trữ' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Lưu trữ' }).click()
   await expect(page.getByText('Sản phẩm đã lưu trữ chỉ có thể xem. Khôi phục để chỉnh sửa.')).toBeVisible()
+})
+
+// The opening hours (#143). In this file because its tests run one after another, and every one of them saves the same
+// contact details.
+const WEEKDAYS = ['Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật']
+const DAY = ['07:00', '17:00'] as const
+const SPLIT = [
+  ['07:00', '11:30'],
+  ['13:00', '22:00'],
+] as const
+const TYPICAL_TEXT = 'Thứ hai – Thứ năm: 07:00–17:00\nThứ sáu – Thứ bảy: 07:00–11:30, 13:00–22:00\nChủ nhật: Nghỉ'
+const FULL_DAY = { opensAt: DAY[0], closesAt: DAY[1] }
+
+/** What the contact page's first response says about the hours, once a save has reached it. */
+async function expectPublicHours(page: Page, text: string | undefined) {
+  await expect(async () => {
+    const { html } = await crawl(page, '/contact')
+    if (text === undefined) expect(html).not.toContain('Giờ làm việc')
+    else expect(html).toContain(text)
+  }).toPass({ timeout: 30_000 })
+}
+
+/** Runs `use` with contact details that start as `hours`, and puts the site's own back afterwards. */
+async function withContact(page: Page, hours: Parameters<typeof saveContactAs>[1], use: () => Promise<void>) {
+  const original = await publishedContact(page)
+  try {
+    await saveContactAs(page, { businessHoursChange: { case: 'clearBusinessHours', value: true } })
+    if (Object.keys(hours).length > 0) await saveContactAs(page, { address: 'Địa chỉ thử nghiệm', ...hours })
+    await openContactForm(page)
+    await use()
+  } finally {
+    await restoreContact(page, original)
+  }
+}
+
+/** Every day open 07:00–17:00, as a client sends it. */
+const wholeWeek = () => ({
+  businessHoursChange: {
+    case: 'setBusinessSchedule' as const,
+    value: { timeZone: 'Asia/Ho_Chi_Minh', days: WEEKDAYS.map((_, index) => ({ weekday: index + 1, open: true, intervals: [FULL_DAY] })) },
+  },
+})
+
+test('staff set up the opening hours of a week and visitors read them', async ({ adminPage: page, browser }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await withContact(page, {}, async () => {
+    const [monday, , , thursday, friday, saturday, sunday] = WEEKDAYS.map((name) => new DayRow(page, name)) as [
+      DayRow,
+      DayRow,
+      DayRow,
+      DayRow,
+      DayRow,
+      DayRow,
+      DayRow,
+    ]
+    await expect(page.getByText('Múi giờ · Asia/Ho_Chi_Minh (UTC+7)')).toBeVisible()
+    await expect(page.getByText('Chưa thiết lập. Website không hiển thị giờ làm việc.')).toBeVisible()
+    await check(page, 'light-site-hours-none')
+    await page.getByRole('button', { name: 'Thiết lập lịch theo tuần' }).click()
+    await expect(page.getByRole('radio', { checked: true })).toHaveCount(0)
+    await check(page, 'light-site-hours-new')
+
+    await monday.choose('Mở cửa')
+    await monday.setInterval(1, ...DAY)
+    await monday.action('Áp dụng cho cả tuần').click()
+    await sunday.expectHours(DAY)
+    await friday.setInterval(1, ...SPLIT[0])
+    await friday.action('Thêm khoảng giờ').click()
+    await expect(friday.time(2, 'mở cửa')).toBeFocused()
+    await friday.setInterval(2, ...SPLIT[1])
+
+    // Canceling the overwrite leaves the target as it was; accepting it changes the chosen day only.
+    const copyFriday = async () => {
+      await friday.action('Sao chép sang…').click()
+      const dialog = page.getByRole('dialog', { name: 'Sao chép giờ của Thứ sáu' })
+      await expect(dialog.getByText('07:00–11:30, 13:00–22:00')).toBeVisible()
+      await dialog.getByRole('checkbox', { name: 'Thứ bảy' }).check()
+      await check(page, 'light-site-hours-copy')
+      await dialog.getByRole('button', { name: 'Sao chép', exact: true }).click()
+    }
+    const overwrite = page.getByRole('alertdialog', { name: 'Ghi đè giờ đã nhập?' })
+    await copyFriday()
+    await expect(overwrite).toContainText('Thứ bảy (07:00–17:00)')
+    await check(page, 'light-site-hours-overwrite')
+    await overwrite.getByRole('button', { name: 'Hủy' }).click()
+    await saturday.expectHours(DAY)
+    await copyFriday()
+    await overwrite.getByRole('button', { name: 'Ghi đè' }).click()
+    await saturday.expectHours(...SPLIT)
+    await thursday.expectHours(DAY)
+    await sunday.expectHours(DAY)
+    // A copy has times of its own.
+    await saturday.time(2, 'đóng cửa').fill('21:00')
+    await saturday.time(2, 'đóng cửa').press('Tab')
+    await friday.expectHours(...SPLIT)
+    await saturday.time(2, 'đóng cửa').fill('22:00')
+    await saturday.time(2, 'đóng cửa').press('Tab')
+    await sunday.choose('Nghỉ')
+
+    // Nothing of this is public before the save.
+    expect((await publishedContact(page)).businessHours).toBe('')
+    await saveContactForm(page)
+    // The form knows its own save again: no reload is needed before the next one.
+    await page.getByLabel('Địa chỉ', { exact: true }).fill('Địa chỉ sau lần lưu đầu')
+    await saveContactForm(page)
+    await expect(page.locator('nz-alert')).toHaveCount(0)
+    expect((await publishedContact(page)).address).toBe('Địa chỉ sau lần lưu đầu')
+    await page.reload()
+    for (const name of WEEKDAYS.slice(0, 4)) await new DayRow(page, name).expectHours(DAY)
+    await friday.expectHours(...SPLIT)
+    await saturday.expectHours(...SPLIT)
+    await sunday.expectHours()
+    for (const width of [1440, 1280, 1279, 768, 640, 480, 414, 390, 360]) {
+      await page.setViewportSize({ width, height: 900 })
+      await check(page, `light-site-hours-${String(width)}`)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow, `no sideways scrolling at ${String(width)} px`).toBe(0)
+      await saturday.expectReadableTimes()
+    }
+
+    await expectPublicHours(page, TYPICAL_TEXT)
+    const visitor = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1440, height: 900 } })
+    const visitorPage = await visitor.newPage()
+    for (const width of [1440, 390]) {
+      await visitorPage.setViewportSize({ width, height: 900 })
+      await visitorPage.goto('/contact')
+      await expect(visitorPage.getByRole('main').getByText('Thứ sáu – Thứ bảy: 07:00–11:30, 13:00–22:00')).toBeVisible()
+      await check(visitorPage, `light-site-contact-hours-${String(width)}`)
+    }
+    await visitor.close()
+  })
+})
+
+test('opening hours that overlap or pass midnight stay a draft with the mistake beside its day', async ({ adminPage: page }) => {
+  await withContact(page, wholeWeek(), async () => {
+    const wednesday = new DayRow(page, 'Thứ tư')
+    await wednesday.setInterval(1, '07:00', '11:30')
+    await wednesday.action('Thêm khoảng giờ').click()
+    await wednesday.setInterval(2, '11:00', '17:00')
+    await page.getByRole('button', { name: 'Lưu', exact: true }).click()
+    await expect(wednesday.row.getByRole('alert')).toHaveText('Khoảng 07:00–11:30 và 11:00–17:00 chồng lên nhau.')
+    await expect(wednesday.time(1, 'mở cửa')).toBeFocused()
+    await expect(wednesday.time(1, 'mở cửa')).toHaveAccessibleDescription('Khoảng 07:00–11:30 và 11:00–17:00 chồng lên nhau.')
+    await check(page, 'light-site-hours-overlap')
+
+    await wednesday.setInterval(2, '22:00', '02:00')
+    await expect(wednesday.row.getByRole('alert')).toContainText('Chưa hỗ trợ khoảng giờ qua nửa đêm.')
+    await wednesday.setInterval(2, '25:00', '26:00')
+    await expect(wednesday.row.getByRole('alert')).toContainText('“25:00” không phải giờ hợp lệ.')
+    expect((await publishedContact(page)).businessHours).toBe('Thứ hai – Chủ nhật: 07:00–17:00')
+
+    // Intervals that only touch are accepted.
+    await wednesday.setInterval(2, '11:30', '17:00')
+    await expect(wednesday.row.getByRole('alert')).toHaveCount(0)
+    await saveContactForm(page)
+    await page.reload()
+    await wednesday.expectHours(['07:00', '11:30'], ['11:30', '17:00'])
+  })
+})
+
+test('the opening hours can be set with the keyboard alone and by touch', async ({ adminPage: page, browser }) => {
+  await withContact(page, wholeWeek(), async () => {
+    const monday = new DayRow(page, 'Thứ hai')
+    await monday.row.getByRole('radio', { name: 'Mở cửa, Thứ hai' }).focus()
+    await page.keyboard.press('ArrowRight')
+    await monday.expectHours()
+    await page.keyboard.press('ArrowLeft')
+    // The fields are back with the choice; Tab goes to them once they are on the page.
+    await expect(monday.time(1, 'mở cửa')).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(monday.time(1, 'mở cửa')).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('0830')
+    let saves = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('/UpdateSiteContact')) saves++
+    })
+    await page.keyboard.press('Enter')
+    await expect(monday.time(1, 'mở cửa')).toHaveValue('08:30')
+    await page.keyboard.press('Tab')
+    await expect(monday.time(1, 'đóng cửa')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(monday.time(2, 'mở cửa')).toBeFocused()
+    await page.keyboard.type('18:00')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('20:00')
+    await page.keyboard.press('Tab')
+    await monday.expectHours(['08:30', '17:00'], ['18:00', '20:00'])
+    expect(saves, 'Enter takes a time and does not save').toBe(0)
+
+    // On a phone the times come from the panel, which has no "now": that is the device's time.
+    const phone = await adminContext(browser, { hasTouch: true, viewport: { width: 390, height: 844 } })
+    await openContactForm(phone.page)
+    const tuesday = new DayRow(phone.page, 'Thứ ba')
+    await tuesday.time(1, 'mở cửa').tap()
+    const panel = phone.page.locator('.ant-picker-dropdown')
+    await expect(panel).toBeInViewport({ ratio: 1 })
+    await expect(panel.locator('.ant-picker-now')).toBeHidden()
+    const [hours, minutes] = [panel.locator('.ant-picker-time-panel-column').nth(0), panel.locator('.ant-picker-time-panel-column').nth(1)]
+    await hours.getByText('06', { exact: true }).tap()
+    await minutes.getByText('15', { exact: true }).tap()
+    await check(phone.page, 'light-site-hours-picker-390')
+    await panel.getByRole('button').tap()
+    await expect(panel).toHaveCount(0)
+    await tuesday.expectHours(['06:15', '17:00'])
+    await phone.context.close()
+  })
+})
+
+test('a week saved from an older version is refused, and every device reads the same hours', async ({ adminPage: page, browser }) => {
+  await withContact(page, wholeWeek(), async () => {
+    const other = await adminContext(browser, { timezoneId: 'UTC' })
+    await openContactForm(other.page)
+    await new DayRow(other.page, 'Chủ nhật').choose('Nghỉ')
+
+    // The first session, in the shop's time zone, saves split shifts for Friday.
+    const local = await adminContext(browser, { timezoneId: 'Asia/Ho_Chi_Minh' })
+    await openContactForm(local.page)
+    const friday = new DayRow(local.page, 'Thứ sáu')
+    await friday.setInterval(1, ...SPLIT[0])
+    await friday.action('Thêm khoảng giờ').click()
+    await friday.setInterval(2, ...SPLIT[1])
+    await saveContactForm(local.page)
+    await local.context.close()
+
+    // The second one started from the version before: refused, with its draft still on screen.
+    await other.page.getByRole('button', { name: 'Lưu', exact: true }).click()
+    await expect(other.page.locator('vs-error-alert')).toBeInViewport({ ratio: 1 })
+    await expect(other.page.locator('vs-error-alert')).toBeFocused()
+    await new DayRow(other.page, 'Chủ nhật').expectHours()
+    await check(other.page, 'light-site-hours-conflict')
+    await other.page.reload()
+    await new DayRow(other.page, 'Thứ sáu').expectHours(...SPLIT)
+    await new DayRow(other.page, 'Chủ nhật').expectHours(DAY)
+
+    // Saving from a device in UTC moves nothing.
+    const monday = new DayRow(other.page, 'Thứ hai')
+    await monday.expectHours(DAY)
+    await new DayRow(other.page, 'Chủ nhật').choose('Nghỉ')
+    await saveContactForm(other.page)
+    await other.page.reload()
+    await monday.expectHours(DAY)
+    await other.context.close()
+    await openContactForm(page)
+    await new DayRow(page, 'Thứ hai').expectHours(DAY)
+    await expectPublicHours(page, 'Thứ hai – Thứ năm: 07:00–17:00\nThứ sáu: 07:00–11:30, 13:00–22:00\nThứ bảy: 07:00–17:00\nChủ nhật: Nghỉ')
+  })
+})
+
+test('the old text stays until staff replace it, and hours can be removed again', async ({ adminPage: page }) => {
+  const legacy = 'Thứ hai đến thứ bảy, 8 giờ đến 17 giờ 30'
+  await withContact(page, { businessHours: legacy }, async () => {
+    await expect(page.getByText(legacy)).toBeVisible()
+    await check(page, 'light-site-hours-text')
+    await page.getByLabel('Địa chỉ', { exact: true }).fill('Địa chỉ thử nghiệm mới')
+    await saveContactForm(page)
+    const published = await publishedContact(page)
+    expect(published).toMatchObject({ address: 'Địa chỉ thử nghiệm mới', businessHours: legacy })
+    expect(published.businessSchedule).toBeUndefined()
+    await expectPublicHours(page, legacy)
+
+    // Closed all week is something visitors read; no hours at all is not.
+    await page.getByRole('button', { name: 'Thay bằng lịch theo tuần' }).click()
+    await expect(page.getByText(legacy)).toBeVisible()
+    const monday = new DayRow(page, 'Thứ hai')
+    await monday.choose('Nghỉ')
+    await monday.action('Áp dụng cho cả tuần').click()
+    await saveContactForm(page)
+    await page.reload()
+    for (const name of WEEKDAYS) await new DayRow(page, name).expectHours()
+    await expect(page.getByText(legacy)).toHaveCount(0)
+    await expectPublicHours(page, 'Thứ hai – Chủ nhật: Nghỉ')
+    await page.goto('/contact')
+    await check(page, 'light-site-contact-closed-week')
+
+    await openContactForm(page)
+    await page.getByRole('button', { name: 'Xóa giờ làm việc' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Xóa', exact: true }).click()
+    await saveContactForm(page)
+    await page.reload()
+    await expect(page.getByText('Chưa thiết lập. Website không hiển thị giờ làm việc.')).toBeVisible()
+    await expectPublicHours(page, undefined)
+    await page.goto('/contact')
+    await check(page, 'light-site-contact-no-hours')
+  })
 })

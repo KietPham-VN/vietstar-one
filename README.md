@@ -48,6 +48,7 @@ and open `http://localhost:4200`. The local stack runs no Keycloak, so nobody ca
 | `task verify` | The checks to run before pushing (its parts and the further checks: `AGENTS.md`) |
 | `task test:integration`, `task test:security` | Tests on real PostgreSQL and Keycloak |
 | `task check:architecture` | Architecture fitness checks |
+| `task check:dead-code` | Unused TypeScript files, exports and npm packages (Knip) |
 | `task test:e2e` | Browser flows on the candidate stack |
 
 ## Contributing

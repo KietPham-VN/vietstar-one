@@ -10,7 +10,7 @@ import { ProductCard, ProductGridSkeleton } from './catalog-ui'
   selector: 'vs-product-shelf',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucideArrowRight, ErrorState, ProductCard, ProductGridSkeleton],
-  host: { class: 'block' },
+  host: { '[attr.title]': 'null', class: 'block' },
   template: `
     @if (pending() || error() || products().length > 0) {
       <section [attr.aria-labelledby]="headingId()" class="space-y-6">

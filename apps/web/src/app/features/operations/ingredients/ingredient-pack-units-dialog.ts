@@ -17,6 +17,7 @@ import { ErrorAlert } from '../../../shared/ui/alerts'
 import { Dialog } from '../../../shared/ui/dialog'
 import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { textError } from '../shared/validation'
+import { Hint } from '../../../shared/ui/hint'
 
 /** At most ten pack units per ingredient (SetIngredientPackUnits). */
 export const MAX_PACK_UNITS = 10
@@ -57,7 +58,7 @@ export function checkPackUnits(rows: readonly PackUnitRow[]) {
 @Component({
   selector: 'vs-ingredient-pack-units-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, Dialog, ErrorAlert, FormFieldFrame],
+  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, Dialog, ErrorAlert, FormFieldFrame, Hint],
   template: `
     <vs-dialog
       #dialog
@@ -133,6 +134,7 @@ export function checkPackUnits(rows: readonly PackUnitRow[]) {
                   nzType="text"
                   type="button"
                   class="mt-6"
+                  vsHint
                   [attr.aria-label]="'Bỏ đơn vị đóng gói ' + (i + 1)"
                   (click)="remove(i)"
                 >

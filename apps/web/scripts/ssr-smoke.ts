@@ -115,6 +115,11 @@ try {
   check('/contact status', contactPage.status === 200)
   check('/contact title', contactPage.title === 'Liên hệ | Vietstar Test', contactPage.title)
   check('/contact body', contactPage.body.includes('sales@example.test'))
+  // The opening hours arrive as the server wrote them, so neither the renderer's nor the visitor's time zone is in them.
+  check(
+    '/contact opening hours',
+    contactPage.body.includes('Thứ sáu – Thứ bảy: 07:00–11:30, 13:00–22:00\nChủ nhật: Nghỉ') && contactPage.body.includes('Giờ làm việc'),
+  )
   // The lead form is rendered with its consent wording, so the visitor reads it before the page hydrates.
   check('/contact lead form', contactPage.body.includes('Tôi đồng ý để Vietstar Test liên hệ') && contactPage.body.includes('Gửi yêu cầu'))
 

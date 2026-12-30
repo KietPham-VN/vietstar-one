@@ -25,6 +25,7 @@ import { injectMutation } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { Hint } from '../../../shared/ui/hint'
 import { Panel } from '../../../shared/ui/page-header'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectStoreProduct } from './store-product'
@@ -226,6 +227,7 @@ export class AltTextForm {
     NzButtonModule,
     NzTagModule,
     ErrorAlert,
+    Hint,
     ConfirmDialog,
     Panel,
     EmptyState,
@@ -274,6 +276,7 @@ export class AltTextForm {
                     nz-button
                     nzType="text"
                     type="button"
+                    vsHint
                     [attr.aria-label]="'Chuyển ảnh ' + (i + 1) + ' lên trước'"
                     [disabled]="i === 0 || reorder.isPending()"
                     (click)="move(i, -1)"
@@ -284,13 +287,21 @@ export class AltTextForm {
                     nz-button
                     nzType="text"
                     type="button"
+                    vsHint
                     [attr.aria-label]="'Chuyển ảnh ' + (i + 1) + ' ra sau'"
                     [disabled]="last || reorder.isPending()"
                     (click)="move(i, 1)"
                   >
                     <svg lucideArrowDown class="size-4" aria-hidden="true"></svg>
                   </button>
-                  <button nz-button nzType="text" type="button" [attr.aria-label]="'Xóa ảnh ' + (i + 1)" (click)="removing.open(image)">
+                  <button
+                    nz-button
+                    nzType="text"
+                    type="button"
+                    vsHint
+                    [attr.aria-label]="'Xóa ảnh ' + (i + 1)"
+                    (click)="removing.open(image)"
+                  >
                     <svg lucideTrash class="size-4" aria-hidden="true"></svg>
                   </button>
                 </div>

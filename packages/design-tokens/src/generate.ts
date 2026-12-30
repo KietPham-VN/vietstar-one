@@ -183,6 +183,7 @@ export function renderNgZorroLess(tokens: Tokens): string {
     ['drawer-header-padding', '12px 16px'],
     ['tabs-card-head-background', c('surface-subtle')],
     ['tooltip-bg', c('foreground')],
+    ['calendar-item-active-bg', c('primary-container')],
     ['alert-success-bg-color', c('success-container')],
     ['alert-success-border-color', c('success')],
     ['alert-info-bg-color', c('info-container')],

@@ -25,8 +25,6 @@ export const JOB_IDS = [
 ] as const
 export type Job = (typeof JOB_IDS)[number]
 
-export const ALL: readonly Job[] = JOB_IDS
-
 /**
  * Jobs that a push to main does not force. The Windows job checks the operator
  * scripts on the owner's platform only, so on main it keeps running only when
@@ -106,7 +104,7 @@ export const RULES: Rule[] = [
       '.github/workflows/sonar.yml',
       'scripts/ci/**',
     ],
-    jobs: ALL,
+    jobs: JOB_IDS,
     why: 'the CI pipeline and its change detection decide every other job',
   },
   {
@@ -210,7 +208,7 @@ export const RULES: Rule[] = [
   {
     category: 'toolchain',
     patterns: ['mise.toml', 'Taskfile.yml', 'infra/tasks/**', '.gitattributes'],
-    jobs: ALL,
+    jobs: JOB_IDS,
     why: 'pinned tools, tasks and line endings are used by every job',
   },
   {
@@ -292,9 +290,9 @@ export const RULES: Rule[] = [
   },
   {
     category: 'architecture',
-    patterns: ['scripts/fitness/**'],
+    patterns: ['scripts/fitness/**', 'knip.jsonc'],
     jobs: ['architecture', 'codeql', 'sonar'],
-    why: 'the architecture fitness checks themselves',
+    why: 'the architecture fitness and dead-code checks themselves',
   },
   {
     category: 'repository',

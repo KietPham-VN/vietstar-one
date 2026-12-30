@@ -1,0 +1,84 @@
+catalog.product.add_image
+  ["0000038e-0000-7000-8000-000000000001",1560,"AltText","010203"]
+catalog.product.create
+  ["slug","name","brand","model","espresso_machine","new","summary","description",[{"label":"label","value":"value"}],1000]
+identity.role.create
+  ["Name","Description",["identity.users.read"]]
+identity.user.create
+  ["username","email@example.vn","DisplayName"]
+operations.branch.create
+  ["Code","Name","Address"]
+operations.branch.deactivate
+  ["000002fb-0000-7000-8000-000000000001",1560]
+operations.branch.reactivate
+  ["000002fb-0000-7000-8000-000000000001",1560]
+operations.branch.update
+  ["000002fb-0000-7000-8000-000000000001","Name","Address",1560]
+operations.branch_menu.list_item
+  ["000002fb-0000-7000-8000-000000000001","0000023c-0000-7000-8000-000000000001"]
+operations.branch_menu.set_item_sold_out
+  ["000002fb-0000-7000-8000-000000000001","0000023c-0000-7000-8000-000000000001",1]
+operations.branch_menu.set_modifier_sold_out
+  ["000002fb-0000-7000-8000-000000000001","000003dc-0000-7000-8000-000000000001",1]
+operations.branch_menu.set_price
+  ["000002fb-0000-7000-8000-000000000001","00000382-0000-7000-8000-000000000001",1499]
+operations.branch_menu.unlist_item
+  ["000002fb-0000-7000-8000-000000000001","0000023c-0000-7000-8000-000000000001"]
+operations.ingredient.create
+  ["Name","g"]
+operations.ingredient.set_active
+  ["000000ce-0000-7000-8000-000000000001",1,1560]
+operations.ingredient.set_pack_units
+  ["000000ce-0000-7000-8000-000000000001",[["000000ad-0000-7000-8000-000000000001","Name",1110,1]],1560]
+operations.ingredient.update
+  ["000000ce-0000-7000-8000-000000000001","Name","raw","g",1560]
+operations.menu_category.create
+  ["Name"]
+operations.menu_category.set_active
+  ["00000003-0000-7000-8000-000000000001",1,1560]
+operations.menu_category.update
+  ["00000003-0000-7000-8000-000000000001","Name",853,1560]
+operations.menu_item.create
+  ["00000003-0000-7000-8000-000000000001","Name",[["Name",1499]]]
+operations.menu_item.set_active
+  ["0000023c-0000-7000-8000-000000000001",1,1560]
+operations.menu_item.set_modifier_groups
+  ["0000023c-0000-7000-8000-000000000001",["0000032d-0000-7000-8000-000000000001"],1560]
+operations.menu_item.update
+  ["0000023c-0000-7000-8000-000000000001","00000003-0000-7000-8000-000000000001","Name",[["000000ad-0000-7000-8000-000000000001","Name",1499,1]],1560]
+operations.modifier_group.create
+  ["Name",101,103,[["Name",1499]]]
+operations.modifier_group.set_active
+  ["000002ba-0000-7000-8000-000000000001",1,1560]
+operations.modifier_group.update
+  ["000002ba-0000-7000-8000-000000000001","Name",101,103,[["000000ad-0000-7000-8000-000000000001","Name",1499,1]],1560]
+operations.order.add_line
+  ["000002a9-0000-7000-8000-000000000001","00000382-0000-7000-8000-000000000001",863,"Note",["000003a2-0000-7000-8000-000000000001"]]
+operations.order.create
+  ["000002fb-0000-7000-8000-000000000001","Label"]
+operations.order_line.mark_prepared
+  ["00000235-0000-7000-8000-000000000001"]
+operations.order_line.mark_served
+  ["00000235-0000-7000-8000-000000000001"]
+operations.order_line.start_preparation
+  ["00000235-0000-7000-8000-000000000001"]
+operations.payment.collect_cash
+  ["000002a9-0000-7000-8000-000000000001",1807]
+operations.recipe.publish
+  ["00000382-0000-7000-8000-000000000001",[["000000ce-0000-7000-8000-000000000001",1366,"g",0]]]
+operations.recipe.publish_branch
+  ["000002fb-0000-7000-8000-000000000001","00000382-0000-7000-8000-000000000001","000003dc-0000-7000-8000-000000000001",[["000000ce-0000-7000-8000-000000000001",1366,"g",0]]]
+operations.recipe.publish_modifier
+  ["000003dc-0000-7000-8000-000000000001",[["000000ce-0000-7000-8000-000000000001",1366,"g",0]]]
+operations.recipe.withdraw_branch
+  ["000002fb-0000-7000-8000-000000000001","00000382-0000-7000-8000-000000000001","000003dc-0000-7000-8000-000000000001",560]
+operations.shift.open
+  ["000002fb-0000-7000-8000-000000000001",1103]
+operations.stock.receive
+  ["000002fb-0000-7000-8000-000000000001","000000ce-0000-7000-8000-000000000001",1366,"g",1331,1797755415123,"Reference","Note","000003cc-0000-7000-8000-000000000001"]
+operations.table.create
+  ["000002fb-0000-7000-8000-000000000001","Code"]
+operations.table.set_active
+  ["00000295-0000-7000-8000-000000000001",1,1560]
+operations.table.update
+  ["00000295-0000-7000-8000-000000000001","Code",1560]

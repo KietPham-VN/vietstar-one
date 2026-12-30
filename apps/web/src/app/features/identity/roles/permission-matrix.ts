@@ -17,6 +17,7 @@ import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { map } from 'rxjs'
 import { permissionLabel } from '../../../core/identity/permissions'
+import { Hint } from '../../../shared/ui/hint'
 import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupName, groupRows, toggleCodes } from './permission-catalog'
 
 /**
@@ -30,7 +31,7 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
 @Component({
   selector: 'vs-permission-matrix',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, NzCheckboxModule, NzTableModule],
+  imports: [NgTemplateOutlet, NzCheckboxModule, NzTableModule, Hint],
   // A focused checkbox is scrolled clear of the top bar, the count and the column labels.
   host: { class: 'block [&_input]:scroll-mt-36 [&_input]:scroll-mb-4' },
   template: `
@@ -68,7 +69,7 @@ import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupNa
     <ng-template #actionBox let-code let-group="group" let-action="action" let-labelled="labelled">
       <label
         nz-checkbox
-        [title]="permissionLabel(code)"
+        [vsHint]="permissionLabel(code)"
         [nzChecked]="selected().has(code)"
         [nzDisabled]="readOnly()"
         (nzCheckedChange)="toggle([code], $event)"

@@ -30,8 +30,9 @@ interface Tracked {
  * - its edited fields are unchanged (only photos, status or other parts
  *   moved): the edits stay and saving uses the new version;
  * - this form's own save stored it (the change arrives while the submit
- *   is running), the form has no edits, or it already holds what the form
- *   holds: the form adopts the saved values;
+ *   is running, or the form passed the save's answer to `saved`), the form
+ *   has no edits, or it already holds what the form holds: the form adopts
+ *   the saved values;
  * - otherwise someone changed these fields elsewhere: the edits stay but the
  *   save keeps the version they were based on, so the server refuses it as
  *   a conflict instead of overwriting the other change. `changedElsewhere`
@@ -68,6 +69,18 @@ export class EditBaseline<Values> {
     } else {
       this.tracked.set({ ...tracked, key, version, changedElsewhere: true })
     }
+  }
+
+  /**
+   * Reports what this form's own save stored, from the answer to it. The server may store other values than the form
+   * holds (trimmed, sorted), and the reload that shows them arrives after the submit: without this it would look like
+   * a change made elsewhere. `sent` is what the form held when the save was sent; edits made since then stay.
+   */
+  saved(values: Values, version: bigint, sent: Values): void {
+    const key = fingerprintOf(values)
+    this.latest = { values, version }
+    if (fingerprintOf(this.form.values()) === fingerprintOf(sent)) this.adopt(values, version, key)
+    else this.tracked.set({ key, version, baseKey: key, baseVersion: version, changedElsewhere: false })
   }
 
   /** Drops the unsaved edits and adopts the latest saved values. */

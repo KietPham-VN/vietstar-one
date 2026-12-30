@@ -35,7 +35,15 @@ describe('the POS bar', () => {
       expect(shown(app)).toBe('Ca mở hôm qua, 21:15 (19/12/2026)')
     })
     const identity = app.root.querySelector('[data-testid="pos-identity"]')
-    expect(hasText(identity ?? app.root, 'Quận 1 (Q1)Nhân viên: Admin')).toBe(true)
+    expect(hasText(identity ?? app.root, 'Quận 1 (Q1) Nhân viên: Admin')).toBe(true)
+    // Nothing is cut: a counter has no way to rest a pointer on it, and a keyboard does not stop at plain text.
+    // jsdom has no layout, so this looks for the classes that cut a text.
+    const cutting = ['truncate', 'overflow-hidden', 'overflow-clip', 'whitespace-nowrap', 'text-nowrap', 'text-ellipsis', 'line-clamp-']
+    const classes = [identity, ...(identity?.querySelectorAll('*:not(.sr-only)') ?? [])].flatMap((element) => [
+      ...(element?.classList ?? []),
+    ])
+    expect(classes.length).toBeGreaterThan(0)
+    expect(classes.filter((name) => cutting.some((each) => name.split(':').at(-1)?.startsWith(each)))).toEqual([])
   })
 
   it('says when the branch has no open shift', async () => {
