@@ -330,17 +330,29 @@ describe('vsHint', () => {
     expect(hint()).toBeNull()
   })
 
-  it('closes when the text fits again before the next frame, of which no observer tells', async () => {
-    width('cut', 300, 120)
+  it('follows the window where it opened or closed at a size that no frame has shown, of which no observer tells', async () => {
+    width('cut', 240, 300)
     await tabTo('cut')
-    expect(hint()).toBe(LONG)
-    width('cut', 120, 120)
-    await pass(20)
+    for (const [between, then] of [
+      [100, 300],
+      [100, 100],
+      [300, 100],
+    ] as const) {
+      // Something else asks at a size that is gone when the browser draws; then only the window says that it changed.
+      width('cut', 240, between)
+      move(true)
+      await pass()
+      expect(hint()).toBe(between < 240 ? LONG : null)
+      width('cut', 240, then)
+      window.dispatchEvent(new Event('resize'))
+      await pass()
+      expect(hint()).toBe(then < 240 ? LONG : null)
+    }
+    // Escape closes it for good.
+    press('Escape')
+    window.dispatchEvent(new Event('resize'))
+    await pass()
     expect(hint()).toBeNull()
-    // The focus is still there: cut again, the text has its hint again.
-    resize('cut', 300, 120)
-    await pass(20)
-    expect(hint()).toBe(LONG)
   })
 
   it('follows the words of its element while open', async () => {
