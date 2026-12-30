@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { check } from './a11y'
 import { createActivatedUser, expect, expectDashboard, signIn, test, uniqueUsername } from './support'
+import { expectInLine } from './visual/layout'
 
 // The 06.2 demonstration S2 (vietstar-docs:plan-06-2, section 10): the Owner creates two branches, makes a role
 // from the "Nhân viên kho" template and assigns it at branch A only. The employee works at A without any Global grant
@@ -84,6 +85,7 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await page.goto(`/operations/branches/${B.code}`)
   await page.getByRole('button', { name: 'Ngừng hoạt động' }).click()
   const dialog = page.getByRole('alertdialog')
+  await expectInLine('y', { code: page.getByLabel('Mã bàn mới'), add: page.getByRole('button', { name: 'Thêm bàn' }) })
   await dialog.getByRole('button', { name: 'Ngừng hoạt động' }).click()
   await expect(page.getByText('Đã ngừng hoạt động chi nhánh.')).toBeVisible()
   await page.getByRole('button', { name: 'Kích hoạt lại' }).click()

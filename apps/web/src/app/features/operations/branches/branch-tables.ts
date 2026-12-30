@@ -18,7 +18,7 @@ import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { Dialog } from '../../../shared/ui/dialog'
-import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { BesideFields, describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
@@ -48,6 +48,7 @@ const OVERRIDES = {
     NzInputModule,
     NzTableModule,
     NzTagModule,
+    BesideFields,
     ErrorAlert,
     ConfirmDialog,
     CursorFooter,
@@ -71,7 +72,9 @@ const OVERRIDES = {
               [attr.aria-describedby]="describedBy('table-code', codeError())"
             />
           </vs-form-field>
-          <button nz-button nzType="primary" type="submit" class="mt-6" [nzLoading]="addModel().submitting()">Thêm bàn</button>
+          <vs-beside-fields>
+            <button nz-button nzType="primary" type="submit" [nzLoading]="addModel().submitting()">Thêm bàn</button>
+          </vs-beside-fields>
           @if (create.error()) {
             <vs-error-alert class="basis-full" [error]="create.error()" [overrides]="overrides" />
           }
