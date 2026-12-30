@@ -19,8 +19,8 @@ $runtimeUnverified = $null
 #   new          init of an instance that does not exist yet (Test-DemoInitialized).
 #   persist      init of an existing instance: it rewrites the settings and may
 #                write the runtime record or new credentials.
-#   change       starts, stops, creates or replaces the instance's containers,
-#                or writes its data.
+#   change       starts, stops, creates or replaces the instance's containers
+#                or its network, or writes its data.
 #   recovery     rollback: returns to a release that ran before.
 #   destructive  deletes or overwrites data: remove-instance, restore and the
 #                PostgreSQL major upgrade and its rollback.

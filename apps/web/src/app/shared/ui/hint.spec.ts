@@ -330,6 +330,19 @@ describe('vsHint', () => {
     expect(hint()).toBeNull()
   })
 
+  it('closes when the text fits again before the next frame, of which no observer tells', async () => {
+    width('cut', 300, 120)
+    await tabTo('cut')
+    expect(hint()).toBe(LONG)
+    width('cut', 120, 120)
+    await pass(20)
+    expect(hint()).toBeNull()
+    // The focus is still there: cut again, the text has its hint again.
+    resize('cut', 300, 120)
+    await pass(20)
+    expect(hint()).toBe(LONG)
+  })
+
   it('follows the words of its element while open', async () => {
     width('cut', 240, 100)
     await hover('cut')

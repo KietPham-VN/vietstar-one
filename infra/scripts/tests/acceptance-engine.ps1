@@ -8,6 +8,9 @@
 # $fx is the world of one scenario:
 #   containers  name -> Id, Image, Status (running, exited, created, paused, ...)
 #   tfState     Terraform's state: address -> object name
+#   networkRange  whether the instance network was created with a dynamic range
+#   networkId, volumeBirth  the identity of the network, and when each volume was created
+#   cluster     PostgreSQL's identifier of its cluster
 #   log         every call across the boundary, in order
 #   effects     what changed: create, remove, replace or start of an object, migrate, garage, backup
 #   faults      Set-FakeFault: the calls that fail, by wildcard over the log line
@@ -20,9 +23,11 @@ function New-FakeWorld {
         missingImages = [Collections.Generic.List[string]]::new(); tfState = [ordered] @{}; plans = @{}
         workspaces = [Collections.Generic.List[string]]::new(); log = [Collections.Generic.List[string]]::new()
         effects = [Collections.Generic.List[string]]::new(); faults = [Collections.Generic.List[hashtable]]::new()
-        caddyRead = $null; interrupt = $null; applies = 0; serial = 0
+        caddyRead = $null; interrupt = $null; networkRange = $false; given = @{}; networkId = ''; volumeBirth = @{}; cluster = '7400000000000000001'; applies = 0; serial = 0
     }
 }
+
+function Get-FakeAttached([string] $Network) { @($fx.containers.Values | Where-Object { $Network -in $_.Networks } | ForEach-Object { $_.Name }) }
 
 # The next -Times calls whose log line matches fail (-1: every one).
 function Set-FakeFault([string] $Pattern, [string] $Message = 'injected failure', [int] $Times = 1) {
@@ -43,10 +48,21 @@ function Complete-Fake([int] $Exit, $Out, [string] $Diagnostic) {
     $Out
 }
 
+# Garage and the servers live in the pod's network namespace (network_mode "container:<pod>"): no network and no address
+# of their own, and the pod cannot be removed before them. Inspect shows the pod's for them, as Podman does (Docker: none).
 function Add-FakeContainer([string] $Name, [string] $Image, [string] $Status = 'running') {
     $fx.serial++
+    $pod = if ($Name -cmatch "^$prefix-(garage|server-\w+)$") { $fx.containers["$prefix-app"]?.Id }
     $fx.containers[$Name] = @{ Id = ('{0:x}' -f $fx.serial).PadLeft(64, 'c'); Name = $Name; Image = $Image; Status = $Status
-        Labels = @{ 'io.vietstar-one.environment' = 'demo'; 'io.vietstar-one.instance' = $prefix } }
+        Labels = @{ 'io.vietstar-one.environment' = 'demo'; 'io.vietstar-one.instance' = $prefix; 'io.vietstar-one.purpose' = 'verify'; 'io.vietstar-one.managed-by' = 'terraform' }
+        Networks = @(if (-not $pod) { "$prefix-network" }); NetworkMode = $(if ($pod) { "container:$pod" } else { 'bridge' })
+        # The address the engine gives, where a test names one ($fx.given), until the next start.
+        Address = "$($fx.given[$Name])" }
+}
+# What an engine answers when a container is removed that others are joined to; nothing when none is.
+function Get-FakeDependents([string] $Name) {
+    $id = $fx.containers[$Name]?.Id
+    if (@($fx.containers.Values | Where-Object { $id -and $_.NetworkMode -ceq "container:$id" }).Count) { "container $id has dependent containers which must be removed before it" }
 }
 
 # A container as inspect shows it. Like Docker, a paused or restarting container still counts as running. A slot's
@@ -56,11 +72,24 @@ function Get-FakeInspect($Container) {
     $status = $Container.Status
     $server = $fx.containers[($Container.Name -replace '-web-(blue|green)$', '-server-$1')]
     $health = if ($server -and $server.Status -eq 'running' -and $Container.Name -cnotin $fx['sick']) { 'healthy' } else { 'unhealthy' }
+    $holder = if ($Container.NetworkMode -like 'container:*') { @($fx.containers.Values | Where-Object { "container:$($_.Id)" -ceq $Container.NetworkMode })[0] } else { $Container }
+    $networks = @{}
+    foreach ($network in @(if ($holder) { $holder.Networks })) {
+        $fixed = (Get-FixedAddresses).GetEnumerator() | Where-Object { $_.Value -ceq $holder.Name } | ForEach-Object { $_.Key }
+        $networks[$network] = @{ IPAddress = $(if ($holder.Address) { $holder.Address } else { "$fixed" }) }
+    }
     @{ Id = $Container.Id; Name = "/$($Container.Name)"; Image = (Get-FakeImage "$($Container.Image)").Id
         State = @{ Status = $status; Running = ($status -in 'running', 'paused', 'restarting'); Paused = ($status -eq 'paused'); Restarting = ($status -eq 'restarting')
             Dead = $false; OOMKilled = $false; ExitCode = 0; Health = $(if ($status -eq 'running') { @{ Status = $health } }) }
         Config = @{ Labels = $Container.Labels; Image = $Container.Image; Env = @('VIETSTAR_ENVIRONMENT=production'); Cmd = @(); Entrypoint = @() }
-        HostConfig = @{ Memory = 268435456 } }
+        HostConfig = @{ Memory = 268435456; NetworkMode = $Container.NetworkMode; PidMode = ''; IpcMode = ''; UTSMode = '' }; Mounts = @()
+        NetworkSettings = @{ Networks = $(if ($networks.Count) { $networks }) } }
+}
+# A volume and a network as inspect shows them, by name or, for the network, by its identity.
+function Get-FakeObject([string] $Kind, [string] $Name) {
+    $labels = @{ 'io.vietstar-one.instance' = $prefix; 'io.vietstar-one.purpose' = 'verify' }
+    if ($Kind -eq 'volume' -and $Name -in $fx.volumes) { return @{ Name = $Name; CreatedAt = $fx.volumeBirth[$Name]; Mountpoint = "/volumes/$Name"; Labels = $labels } }
+    if ($Kind -eq 'network' -and $fx.networks.Count -and $Name -in $fx.networks[0], $fx.networkId) { return @{ Name = $fx.networks[0]; Id = $fx.networkId; Labels = $labels } }
 }
 function Get-FakeRow($Container) {
     $status = if ($Container.Status -eq 'running') { 'Up 2 hours (healthy)' } else { "$($Container.Status)" }
@@ -136,7 +165,7 @@ function Invoke-FakeInspect([string] $Kind, [string[]] $Argv) {
     $format = $read.Options['--format'] ?? $read.Options['-f']
     $out = [Collections.Generic.List[string]]::new()
     foreach ($name in $read.Rest) {
-        $model = if ($Kind -eq 'image') { if ($name -notin $fx.missingImages) { Get-FakeImage $name } } elseif ($fx.containers.Contains($name)) { Get-FakeInspect $fx.containers[$name] }
+        $model = if ($Kind -eq 'image') { if ($name -notin $fx.missingImages) { Get-FakeImage $name } } elseif ($Kind -in 'volume', 'network') { Get-FakeObject $Kind $name } elseif ($fx.containers.Contains($name)) { Get-FakeInspect $fx.containers[$name] }
         if (-not $model) { return Complete-Fake 1 $out "Error: no such $Kind $name" }
         if ($format) { foreach ($line in Expand-FakeTemplate $format $model) { $out.Add($line) } } else { $out.Add((ConvertTo-Json -InputObject @($model) -Compress -Depth 8)) }
     }
@@ -149,7 +178,7 @@ function Invoke-FakeList([string] $Kind, [string[]] $Argv) {
     $rows = if ($Kind -eq 'container') {
         @($fx.containers.Values | Where-Object { $_.Status -eq 'running' -or '--all' -in $read.Switches -or '-a' -in $read.Switches -or ($read.Filters | Where-Object { $_ -like 'status=*' }) } | ForEach-Object { Get-FakeRow $_ })
     } else {
-        @($(if ($Kind -eq 'volume') { $fx.volumes } else { $fx.networks }) | ForEach-Object { @{ Name = $_; Names = $_; ID = $_; State = ''; Labels = "io.vietstar-one.environment=demo,io.vietstar-one.instance=$prefix" } })
+        @($(if ($Kind -eq 'volume') { $fx.volumes } else { $fx.networks }) | ForEach-Object { @{ Name = $_; Names = $_; ID = $(if ($Kind -eq 'network') { $fx.networkId } else { $_ }); State = ''; Labels = "io.vietstar-one.environment=demo,io.vietstar-one.instance=$prefix" } })
     }
     $rows = Select-FakeObjects $rows $read.Filters
     $format = $read.Options['--format'] ?? $(if ($Kind -eq 'container') { '{{.ID}}' } else { '{{.Name}}' })
@@ -158,6 +187,11 @@ function Invoke-FakeList([string] $Kind, [string[]] $Argv) {
 
 # Caddy's view of a routing file through its mount: only a running container can be asked.
 function Invoke-FakeExec([string[]] $Argv) {
+    # psql, whose options come before the container: the one question the scripts ask here is the cluster's identity.
+    if ("$prefix-postgres" -in $Argv -and "$Argv" -like '*pg_control_system*') {
+        if ($fx.containers["$prefix-postgres"]?.Status -ne 'running') { return Complete-Fake 125 @() "Error: $prefix-postgres is not running" }
+        return Complete-Fake 0 @($fx.cluster)
+    }
     $name, $command = $Argv[0], @($Argv | Select-Object -Skip 1)
     if (-not $fx.containers.Contains($name)) { return Complete-Fake 125 @() "Error: no container with name or ID "$name" found: no such container" }
     $status = $fx.containers[$name].Status
@@ -202,10 +236,17 @@ function docker {
         'pull' { Complete-Fake 0 @() }
         'logs' { Complete-Fake 0 @("2026-01-01T00:00:00Z a line of $($rest[-1])") }
         'stats' { Complete-Fake 0 @($fx.containers.Values | Where-Object { $_.Name -in $rest } | ForEach-Object { Expand-FakeTemplate ($rest[[array]::IndexOf($rest, '--format') + 1]) (Get-FakeRow $_) }) }
-        { $_ -in 'start', 'restart', 'unpause' } { foreach ($name in $rest) { $fx.containers[$name].Status = 'running'; $fx.effects.Add("$verb $name") }; Complete-Fake 0 @() }
+        { $_ -in 'start', 'restart', 'unpause' } { foreach ($name in $rest) { $fx.containers[$name].Status = 'running'; if ($verb -eq 'restart') { $fx.containers[$name].Address = '' }; $fx.effects.Add("$verb $name") }; Complete-Fake 0 @() }
         { $_ -in 'stop', 'kill', 'pause' } { foreach ($name in @($rest | Where-Object { $fx.containers.Contains($_) })) { $fx.containers[$name].Status = if ($verb -eq 'pause') { 'paused' } else { 'exited' }; $fx.effects.Add("$verb $name") }; Complete-Fake 0 @() }
         'rm' {
             foreach ($name in @($rest | Where-Object { -not $_.StartsWith('-') })) {
+                # By ID as well as by name; the network only while nothing is attached to it.
+                if ($kind -eq 'container') { $name = @($fx.containers.Values | Where-Object { $_.Id -eq $name } | ForEach-Object { $_.Name }) + $name | Select-Object -First 1 }
+                if ($kind -eq 'network') {
+                    if ($name -eq $fx.networkId) { $name = $fx.networks[0] }
+                    if (Get-FakeAttached $name) { return Complete-Fake 1 @() "Error: network $name has active endpoints" }
+                }
+                if ($kind -eq 'container' -and (Get-FakeDependents $name)) { return Complete-Fake 125 @() "Error: $(Get-FakeDependents $name)" }
                 if ($kind -eq 'container') { $fx.containers.Remove($name) } elseif ($kind -eq 'image') { $fx.missingImages.Add($name) } elseif ($kind -eq 'volume') { $null = $fx.volumes.Remove($name) } else { $null = $fx.networks.Remove($name) }
                 $fx.effects.Add("remove $name")
             }

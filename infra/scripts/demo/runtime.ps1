@@ -169,7 +169,9 @@ function Get-RuntimeVarArgs {
     $varArgs
 }
 
-# --- Engine ownership and action classes: demo/ownership.ps1. Removing a verification instance: demo/removal.ps1
+# --- Engine ownership and action classes: demo/ownership.ps1. Removing a verification instance: demo/removal.ps1.
+# The addresses of the instance network: demo/network.ps1
 
 . (Join-Path $scriptsDir 'demo/ownership.ps1')
 . (Join-Path $scriptsDir 'demo/removal.ps1')
+. (Join-Path $scriptsDir 'demo/network.ps1')

@@ -76,7 +76,7 @@ try {
             read = 'validate', 'plan', 'status', 'outputs', 'logs', 'history', 'migrate-status', 'smoke', 'image-build', 'tailscale-status', 'tailscale-serve',
             'tailscale-stop', 'tailscale-doctor', 'tailscale-funnel'
             new = , 'init'
-            change = 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'recover-admin', 'deploy', 'cleanup', 'backup', 'restore-verify'
+            change = 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'recover-admin', 'deploy', 'cleanup', 'backup', 'restore-verify', 'network-migrate'
             recovery = , 'rollback'
             destructive = 'remove-instance', 'restore', 'postgres-upgrade', 'postgres-rollback'
         }

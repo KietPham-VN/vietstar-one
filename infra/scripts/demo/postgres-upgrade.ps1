@@ -49,6 +49,9 @@ function Invoke-PostgresUpgrade {
         throw "The upgrade stops the application, starts PostgreSQL $(Get-PostgresMajor $helperImage) on its own volume and restores a backup taken now. Repeat with -ConfirmUpgrade."
     }
     Assert-Initialized
+    # Its plan would replace the network once the application had stopped, and be refused then; and the record keeps the
+    # data from before the upgrade as its reference. Not for the rollback, the way out of an upgrade that failed.
+    if (Test-Path -LiteralPath (Get-MigrationFile)) { throw "A network migration did not finish: $(Get-NetworkSummary (Get-Settings)). Nothing was changed. Complete it first, then upgrade PostgreSQL." }
     $state = Get-State
     $containers = Get-InstanceContainers
     $image = (Get-Settings).images.backend
@@ -83,6 +86,7 @@ function Invoke-PostgresUpgrade {
         Switch-PostgresImage
         $postgres = $containers.postgres
         Wait-Healthy @($postgres)
+        Assert-DynamicAddress $postgres "return with task demo:postgres-rollback -- -Instance $Instance -ConfirmUpgrade"
         Invoke-Docker cp (Join-Path $directory 'database.dump') "${postgres}:/tmp/vietstar-restore.dump" 2>$null | Out-Null
         try {
             Invoke-Pg $state $postgres @('pg_restore', '--no-owner', '--single-transaction', '--exit-on-error', '/tmp/vietstar-restore.dump')
@@ -163,6 +167,7 @@ function Invoke-PostgresRollback {
     Switch-PostgresImage
     $containers = Get-InstanceContainers
     Wait-Healthy @($containers.postgres)
+    Assert-DynamicAddress $containers.postgres 'repeat task demo:postgres-rollback'
     if (-not (Test-Admin $state $image @('migrate-status'))) { throw "$image does not accept the previous database; the application stays stopped." }
     Add-DemoHistory $image 'postgres-rollback' $null @{ postgres_from = $upgrade['postgres_to']; postgres_to = $previous }
     Set-ClosedState 'postgres-rollback' $facts -Proven
