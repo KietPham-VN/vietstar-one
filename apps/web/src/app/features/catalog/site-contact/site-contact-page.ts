@@ -184,7 +184,9 @@ export class SiteContactForm {
   /** `save` tells it what this form stored: a change that is read while a save runs is not taken for this form's own. */
   protected readonly baseline = signalFormBaseline(this.values, () => ({
     submitting: () => false,
-    reset: (next) => this.model().reset(next),
+    reset: (next) => {
+      this.model().reset(next)
+    },
   }))
   protected readonly err = {
     companyName: () => shownError(this.model.companyName()),

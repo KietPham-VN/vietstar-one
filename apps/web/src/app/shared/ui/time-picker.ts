@@ -109,7 +109,15 @@ export class TimePicker {
     this.confirmed = false
     event.stopPropagation()
     const field = event.target
-    if (field instanceof HTMLElement) afterNextRender({ read: () => field.focus() }, { injector: this.injector })
+    if (field instanceof HTMLElement)
+      afterNextRender(
+        {
+          read: () => {
+            field.focus()
+          },
+        },
+        { injector: this.injector },
+      )
   }
 
   protected textOf(event: Event): string | undefined {
