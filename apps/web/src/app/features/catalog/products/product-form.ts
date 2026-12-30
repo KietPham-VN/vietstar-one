@@ -128,7 +128,7 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
               nz-input
               id="product-price"
               inputmode="numeric"
-              class="tabular-nums"
+              class="text-right tabular-nums"
               [formField]="model.price"
               [attr.aria-invalid]="!!err.price()"
               [attr.aria-describedby]="describedBy('product-price', err.price(), priceHint)"
