@@ -108,8 +108,7 @@ const valuesOf = (role: Role): RoleValues => ({
       @if (mutationError()) {
         <vs-error-alert [error]="mutationError()" />
       }
-      <!-- While a new role is stored: what is typed then would be saved as a second role. -->
-      <fieldset class="min-w-0 space-y-4" [disabled]="!role() && model().submitting()">
+      <fieldset class="min-w-0 space-y-4" [disabled]="creating()">
         @if (!role() && catalog.data(); as data) {
           <vs-panel
             title="Bắt đầu từ mẫu"
@@ -170,7 +169,7 @@ const valuesOf = (role: Role): RoleValues => ({
                       [permissions]="permissions"
                       [extra]="extra()"
                       [value]="values().permissionCodes"
-                      [readOnly]="readOnly()"
+                      [readOnly]="readOnly() || creating()"
                       (valueChange)="setCodes($event)"
                     />
                   }
@@ -252,6 +251,8 @@ export class RoleForm {
     readonly(path, { when: () => this.readOnly() })
     validate(path.name, ({ value }) => message(requiredError(value())))
   })
+  /** While a new role is stored nothing can be changed: it would be saved as a second role. */
+  protected readonly creating = computed(() => !this.role() && this.model().submitting())
   protected readonly baseline = signalFormBaseline(this.values, this.model)
   private readonly focusMistake = injectFocusMistake()
   private readonly nameTaken = new TakenValue(() => this.values().name, 'Tên này đã được dùng cho một vai trò khác.')

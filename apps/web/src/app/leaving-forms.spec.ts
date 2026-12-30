@@ -115,6 +115,10 @@ async function send(app: RenderedApp, button: string, answerSave: () => void): P
     const controls = [...app.root.querySelectorAll<HTMLInputElement>('form input, form select, form textarea')]
     expect(controls.length).toBeGreaterThan(0)
     expect(controls.filter((control) => !control.disabled && !control.closest('fieldset[disabled]')).map(({ id }) => id)).toEqual([])
+    // These answer a click on their label or icon by themselves, whatever the fieldset says.
+    expect(
+      app.root.querySelectorAll('form .ant-checkbox:not(.ant-checkbox-disabled), form .ant-picker:not(.ant-picker-disabled)'),
+    ).toHaveLength(0)
   })
   answerSave()
 }

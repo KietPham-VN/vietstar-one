@@ -54,7 +54,9 @@ export { menuItemErrors } from './menu-item-fields'
                   <vs-error-alert [error]="create.mutation.error()" [overrides]="errorTexts" />
                 }
                 <vs-menu-item-fields [categories]="categories()" [named]="!single()" [errors]="shown()" [(draft)]="draft">
-                  <label nz-checkbox [nzChecked]="single()" (nzCheckedChange)="setSingle($event)">Món chỉ có một cỡ</label>
+                  <label nz-checkbox [nzDisabled]="saving()" [nzChecked]="single()" (nzCheckedChange)="setSingle($event)"
+                    >Món chỉ có một cỡ</label
+                  >
                 </vs-menu-item-fields>
               </fieldset>
               <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">

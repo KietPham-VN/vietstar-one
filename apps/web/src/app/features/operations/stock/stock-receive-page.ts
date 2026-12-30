@@ -200,6 +200,7 @@ const UNANSWERED = 'Chưa nhận được trả lời, nên chưa rõ hàng đã
                       controlId="receipt-at"
                       timeLabel="Giờ nhận hàng"
                       [max]="now()"
+                      [disabled]="!!saving()"
                       [(value)]="receivedAt"
                       [invalid]="!!shown()['at']"
                       [describedBy]="describedBy('receipt-at', shown()['at'], timeText())"
