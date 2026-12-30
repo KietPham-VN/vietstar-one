@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, InjectionToken, input } from '@angular/core'
 import { Router, RouterLink, type UrlTree } from '@angular/router'
 import { Code } from '@connectrpc/connect'
 import { LucideArrowLeft } from '@lucide/angular'
@@ -11,8 +11,14 @@ import { ContactActions, ProductDetail } from './catalog-ui'
 import { productMeta, productNotFoundMeta } from './seo'
 import { injectResponseStatus, injectSiteContact } from './site-data'
 
-function catalogLeft(from: UrlTree | undefined): UrlTree | string {
-  return from?.root.children['primary']?.segments.join('/') === 'products' ? from : '/products'
+/** The catalog as this tab last left it for a product, with its search and filters; the plain one until then. */
+const CATALOG_LEFT = new InjectionToken<{ address: UrlTree | string }>('catalog left', { factory: () => ({ address: '/products' }) })
+
+function injectCatalogLeft(): UrlTree | string {
+  const left = inject(CATALOG_LEFT)
+  const from = inject(Router).currentNavigation()?.previousNavigation?.finalUrl
+  if (from?.root.children['primary']?.segments.join('/') === 'products') left.address = from
+  return left.address
 }
 
 /** A published product. An unknown slug answers 404 with a `noindex` page; a catalog failure answers 503. */
@@ -69,8 +75,7 @@ function catalogLeft(from: UrlTree | undefined): UrlTree | string {
 export class ProductPage {
   /** Route parameter, bound by the router. */
   readonly slug = input.required<string>()
-  /** The catalog as the visitor left it to come here, with its search and filters; else the plain one. */
-  protected readonly catalog = catalogLeft(inject(Router).currentNavigation()?.previousNavigation?.finalUrl)
+  protected readonly catalog = injectCatalogLeft()
   protected readonly siteContact = injectSiteContact()
   protected readonly query = injectQuery(() => ({ method: PublicCatalogService.method.getPublishedProduct, input: { slug: this.slug() } }))
   protected readonly product = computed(() => this.query.data()?.product)

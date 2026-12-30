@@ -33,6 +33,7 @@ import { initials } from '../../core/format/format'
 import { holdsSomewhere, type PermissionCode } from '../../core/identity/permissions'
 import { ListAddresses } from '../../core/routing/list-address'
 import { RecordName } from '../../core/routing/record-name'
+import { canOpenStaffPath } from '../../core/routing/staff-routes'
 import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
@@ -134,11 +135,11 @@ export class AppShell {
     return this.router.url.split(/[?#]/, 1)[0] ?? '/'
   })
   /**
-   * The trail with where each level leads: a list as it was left. A phone has room for the level above the page only,
+   * The trail with where each level leads: a list as it was left. A level the user may not open is left out. A phone has room for the level above the page only,
    * a tablet for every level but the first.
    */
   protected readonly crumbs = computed(() => {
-    const trail = breadcrumbTrail(this.pathname(), this.record())
+    const trail = breadcrumbTrail(this.pathname(), this.record()).filter(({ to }) => !to || canOpenStaffPath(to, this.can))
     const page = trail.length - 1
     return trail.map(({ label, to }, index) => {
       const link = to && index < page ? this.router.parseUrl(this.lists.last(to)) : undefined

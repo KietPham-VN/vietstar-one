@@ -74,6 +74,18 @@ describe('AppShell navigation', () => {
     expect(allByText(app.root, 'a', 'Người dùng')).toHaveLength(0)
   })
 
+  it.each([
+    [
+      [P.branchesManage, P.branchesRead],
+      ['Tổng quan', 'Chi nhánh', 'Thêm chi nhánh'],
+    ],
+    [[P.branchesManage], ['Tổng quan', 'Thêm chi nhánh']],
+  ])('leaves a level the user may not open out of the breadcrumb (%j)', async (codes, expected) => {
+    const app = await appWith('/operations/branches/new', codes)
+    const trail = await findBy(app, () => byText(app.root, 'nav', 'Đường dẫn'))
+    expect([...trail.querySelectorAll('li')].map((level) => level.querySelector('a, [aria-current]')?.textContent.trim())).toEqual(expected)
+  })
+
   it('refuses the branch form to a reader instead of opening "new" as a branch', async () => {
     const app = await appWith('/operations/branches/new', [P.branchesRead])
     await findBy(app, () => {
