@@ -347,6 +347,14 @@ tasks:
       - bun scripts/fitness/duplicates.ts
       - bun scripts/fitness/images.ts
 
+  check:dead-code:
+    desc: Unused files, exports and npm packages, and packages used but not listed, in the TypeScript packages and scripts (Knip, knip.jsonc; the files of infra/scripts count as used, since PowerShell and containers start them); check:architecture does it for the .NET packages
+    cmds:
+      # Knip reads the tools' own configuration, so it needs both sets of packages; the theme is not in the Bun workspace.
+      - bun install --frozen-lockfile --ignore-scripts
+      - cd apps/keycloak-theme && bun install --frozen-lockfile --ignore-scripts
+      - bun run --bun knip --no-progress --treat-config-hints-as-errors
+
   ci:plan:
     desc: Preview which CI jobs this branch's changes run, and why (task ci:plan -- --base origin/main --head HEAD)
     cmds:

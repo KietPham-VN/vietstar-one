@@ -15,8 +15,10 @@
     "proto:lint": "buf lint"
   },
   "devDependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
     "@bufbuild/protoc-gen-es": "^2.17.0",
     "@playwright/test": "^1.66.0",
+    "knip": "6.59.0",
     "oxfmt": "0.82.0"
   }
 }
