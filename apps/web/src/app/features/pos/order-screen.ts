@@ -160,16 +160,16 @@ export function orderAtBranch(a: Order | undefined, b: Order | undefined, id: st
                         <vs-pos-tag text="Hết hàng" tone="warning" icon="alert" />
                       }
                     </span>
-                    <div class="relative z-1 grid grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-pos-gap">
+                    <div class="pointer-events-none relative z-1 grid grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-pos-gap">
                       @for (variant of item.variants; track variant.variantId) {
                         <button
                           type="button"
-                          class="vs-button vs-button-secondary h-auto min-h-control flex-col gap-0 px-1 py-1 text-body-sm tabular-nums"
+                          class="vs-button vs-button-secondary pointer-events-auto h-auto min-h-control flex-col gap-0 px-1 py-1 text-body-sm tabular-nums"
                           [disabled]="item.soldOut"
                           [attr.aria-label]="item.name + ' cỡ ' + variant.name + ', ' + vnd(variant.priceVnd) + ' đồng'"
                           (click)="choose(item, variant.variantId)"
                         >
-                          <span class="font-semibold">{{ variant.name }}</span>
+                          <span class="font-semibold">{{ variant.name }}</span>&ngsp;
                           <span>{{ vnd(variant.priceVnd) }}</span>
                         </button>
                       }
