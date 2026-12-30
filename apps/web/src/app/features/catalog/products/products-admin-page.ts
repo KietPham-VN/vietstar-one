@@ -140,7 +140,9 @@ const LAST_CHANGED_FIRST = '-updated_at'
                 <th vsSort="name" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Sản phẩm</th>
                 <th>Nhóm sản phẩm</th>
                 <th>Trạng thái</th>
-                <th vsSort="price" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Giá tham khảo (VND)</th>
+                <th vsSort="price" class="text-right" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">
+                  Giá tham khảo (VND)
+                </th>
                 <th>Ảnh</th>
                 <th vsSort="updated_at" [fallback]="fallback" [sort]="order()" (sortChange)="apply({ sort: $event })">Cập nhật lần cuối</th>
                 <th><span class="sr-only">Thao tác</span></th>
@@ -173,7 +175,7 @@ const LAST_CHANGED_FIRST = '-updated_at'
                   </td>
                   <td>{{ categoryText(product.category) }}</td>
                   <td><nz-tag [nzColor]="statusColor(product.status)">{{ statusText(product.status) }}</nz-tag></td>
-                  <td class="tabular-nums">{{ price(product.priceVnd) }}</td>
+                  <td class="text-right tabular-nums">{{ price(product.priceVnd) }}</td>
                   <td><nz-tag [nzColor]="product.imageCount > 0 ? 'default' : 'warning'">{{ product.imageCount }}</nz-tag></td>
                   <td><vs-date-time [value]="product.updatedAt" /></td>
                   <td class="text-right"><vs-detail-link [link]="['/admin/products', product.id]" [name]="product.name" /></td>

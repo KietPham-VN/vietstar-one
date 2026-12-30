@@ -1,17 +1,19 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { form, FormField, submit, validate } from '@angular/forms/signals'
 import { Router, RouterLink } from '@angular/router'
-import { Code } from '@connectrpc/connect'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzMessageService } from 'ng-zorro-antd/message'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { TakenValue } from '../../../core/forms/taken-value'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { canOpenStaffPath } from '../../../core/routing/staff-routes'
 import { CurrentUser } from '../../../core/session/current-user'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { BackLink } from '../../../shared/ui/back-link'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
@@ -26,12 +28,12 @@ const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
   imports: [FormField, RouterLink, NzButtonModule, NzInputModule, BackLink, ErrorAlert, FormFieldFrame, PageHeader, Panel],
   template: `
     <vs-back-link [to]="back()" [label]="back() === '/dashboard' ? 'Tổng quan' : 'Chi nhánh'" />
-    <vs-page-header title="Thêm chi nhánh" description="Chi nhánh mới bán hàng theo giờ Việt Nam (UTC+07:00)." />
+    <vs-page-header title="Thêm chi nhánh" description="Chi nhánh mới bán hàng theo giờ Việt Nam." />
     <vs-panel title="Thông tin chi nhánh" class="max-w-3xl">
       <form novalidate (submit)="$event.preventDefault(); save()">
         <div class="space-y-4 p-4">
           @if (create.error()) {
-            <vs-error-alert [error]="create.error()" [overrides]="overrides" />
+            <vs-error-alert [error]="create.error()" />
           }
           <div class="grid gap-4 sm:grid-cols-2">
             <vs-form-field label="Mã chi nhánh" for="branch-code" [required]="true" [error]="errors.code()" [hint]="codeHint">
@@ -68,7 +70,7 @@ const CODE_PATTERN = /^[A-Z0-9]{2,10}$/
               />
             </vs-form-field>
           </div>
-          <p class="text-body-sm text-muted">Múi giờ: Giờ Việt Nam (UTC+07:00). Ngày kinh doanh của mọi đơn và ca tính theo múi giờ này.</p>
+          <p class="text-body-sm text-muted">Ngày kinh doanh của mọi đơn và ca tính theo giờ Việt Nam.</p>
         </div>
         <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
           <a nz-button [routerLink]="back()">Hủy</a>
@@ -90,7 +92,6 @@ export class BranchCreatePage {
   protected readonly create = injectMutation(BranchService.method.createBranch)
   protected readonly describedBy = describedBy
   protected readonly codeHint = 'Từ 2 đến 10 chữ in hoa hoặc chữ số, ví dụ Q1. Không đổi được sau khi tạo.'
-  protected readonly overrides = { [Code.AlreadyExists]: 'Mã chi nhánh này đã được dùng.' }
 
   private readonly values = signal({ code: '', name: '', address: '' })
   protected readonly model = form(this.values, (path) => {
@@ -100,8 +101,11 @@ export class BranchCreatePage {
     validate(path.name, ({ value }) => invalid(textError(value(), 100)))
     validate(path.address, ({ value }) => invalid(textError(value(), 300)))
   })
+  private readonly entry = askBeforeLeavingEntry(this.values)
+  private readonly focusMistake = injectFocusMistake()
+  private readonly codeTaken = new TakenValue(() => this.values().code, 'Mã chi nhánh này đã được dùng.')
   protected readonly errors = {
-    code: () => shownError(this.model.code()),
+    code: () => shownError(this.model.code()) ?? this.codeTaken.error(),
     name: () => shownError(this.model.name()),
     address: () => shownError(this.model.address()),
   }
@@ -113,13 +117,15 @@ export class BranchCreatePage {
       try {
         await this.idempotency.run(fingerprintOf(input), (idempotencyKey) => this.create.mutate({ ...input, idempotencyKey }))
       } catch {
+        this.codeTaken.settle(this.create, value.code)
         return undefined
       }
+      this.entry.saved(value)
       this.queryClient.invalidate(BranchService)
       this.notify.success('Đã tạo chi nhánh.')
       const created = `/operations/branches/${input.code}`
       await this.router.navigateByUrl(this.canOpen(created) ? created : this.back())
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }

@@ -38,6 +38,7 @@ import { AuthFlow } from '../../core/session/auth-flow'
 import { CurrentUser } from '../../core/session/current-user'
 import { rematchOnPermissionChange } from '../../core/session/permission-rematch'
 import { Hint } from '../../shared/ui/hint'
+import { LeaveQuestion } from '../../shared/ui/leave-question'
 import { SkipLink } from '../../shared/ui/skip-link'
 import { PendingLink, RouteReveal } from '../../shared/ui/route-feedback'
 import { ErrorState, LoadingState } from '../../shared/ui/states'
@@ -84,6 +85,7 @@ function leaf(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
     LucideLogOut,
     LucideX,
     Hint,
+    LeaveQuestion,
     SkipLink,
     PendingLink,
     RouteReveal,
@@ -143,9 +145,9 @@ export class AppShell {
     const page = trail.length - 1
     return trail.map(({ label, to }, index) => {
       const link = to && index < page ? this.router.parseUrl(this.lists.last(to)) : undefined
-      if (index === page) return { label, link, fit: page > 0 ? 'max-md:hidden' : '' }
-      if (index === page - 1) return { label, link, fit: 'md:shrink-0' }
-      return { label, link, fit: index === 0 ? 'shrink-0 max-lg:hidden' : 'shrink-0 max-md:hidden' }
+      if (index === page) return { label, link, fit: page > 0 ? 'shrink-999 max-md:hidden' : '' }
+      if (index === page - 1) return { label, link, fit: '' }
+      return { label, link, fit: index === 0 ? 'max-lg:hidden' : 'max-md:hidden' }
     })
   })
   protected readonly desktop = toSignal(

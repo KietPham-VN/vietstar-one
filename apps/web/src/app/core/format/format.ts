@@ -20,7 +20,7 @@ export function formatTimestamp(ts: Timestamp | undefined, timeZone?: string): s
   return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`
 }
 
-/** Converts a `datetime-local` input value to a Timestamp; empty means none. */
+/** Converts a local day and time (`YYYY-MM-DDThh:mm`) to a Timestamp; empty means none. */
 export function timestampFromLocalInput(value: string): Timestamp | undefined {
   if (!value) return undefined
   const date = new Date(value)

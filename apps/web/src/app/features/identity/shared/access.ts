@@ -6,14 +6,15 @@ import { AuthService } from '@vietstar/api-client/identity/auth'
 import { PermissionService } from '@vietstar/api-client/identity/permissions'
 import { RoleService } from '@vietstar/api-client/identity/roles'
 import { UserService } from '@vietstar/api-client/identity/users'
-import { NzInputModule } from 'ng-zorro-antd/input'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { grantSourceLabel, permissionLabel, roleNameLabel, scopeKindLabel } from '../../../core/identity/labels'
 import { QueryClient } from '../../../core/query/query-client'
-import { describedBy, Expiry, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
+import { DateTimePicker, readDateTime } from '../../../shared/ui/date-time-picker'
+import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectAccessLookups } from './access-lookups'
+import { Expiry } from './expiry'
 
 /** Refreshes everything that a change to a user's access can affect. */
 export function injectRefreshAccess(): () => void {
@@ -218,18 +219,45 @@ export class EffectivePermissionsTable {
   protected readonly permissionLabel = permissionLabel
 }
 
-/** Optional expiry of an assignment or grant, as a `datetime-local` value. */
+/** The server's limit for a grant with an expiry, in days (its `MaxGrantLifetimeDays`). */
+const MAX_LIFETIME_DAYS = 5 * 366
+
+/** The problem of an optional expiry, as the server would refuse it. */
+export function expiryError(value: string): string | undefined {
+  if (value === '') return undefined
+  const at = readDateTime(value)?.getTime()
+  if (at === undefined) return 'Nhập đủ ngày và giờ, ví dụ 24/12/2027 và 17:30, hoặc xóa ngày để không giới hạn.'
+  if (at <= Date.now()) return 'Thời điểm hết hạn phải ở tương lai.'
+  return at > Date.now() + MAX_LIFETIME_DAYS * 86_400_000 ? 'Thời điểm hết hạn phải trong vòng 5 năm tới.' : undefined
+}
+
+/**
+ * Optional expiry of an assignment or grant, as a `YYYY-MM-DDTHH:mm` value. Bound as a value: `[formField]` would mark the
+ * two fields as wrong while the time is still to be entered.
+ */
 @Component({
   selector: 'vs-expires-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, NzInputModule],
-  host: { class: 'block space-y-1.5' },
+  imports: [DateTimePicker, FormFieldFrame],
+  // The id is the field's: two elements with it would leave the label without its field.
+  host: { '[attr.id]': 'null' },
   template: `
-    <label [for]="id()" class="block text-label-lg text-foreground">Hết hạn <span class="text-muted">(không bắt buộc)</span></label>
-    <input [id]="id()" type="datetime-local" nz-input class="tabular-nums" [formField]="field()" />
+    <vs-form-field label="Hết hạn (không bắt buộc)" [for]="id()" [error]="error()">
+      <vs-date-time-picker
+        [controlId]="id()"
+        timeLabel="Giờ hết hạn"
+        clearable
+        [value]="field()().value()"
+        (valueChange)="field()().value.set($event)"
+        [invalid]="!!error()"
+        [describedBy]="describedBy(id(), error())"
+      />
+    </vs-form-field>
   `,
 })
 export class ExpiresField {
   readonly id = input.required<string>()
   readonly field = input.required<FieldTree<string>>()
+  protected readonly describedBy = describedBy
+  protected readonly error = () => shownError(this.field()())
 }

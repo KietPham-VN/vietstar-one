@@ -9,6 +9,8 @@ import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { connectCode } from '../../../core/errors'
 import { fingerprintOf, IdempotencyKey } from '../../../core/forms/idempotency'
+import { TakenValue } from '../../../core/forms/taken-value'
+import { askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { P } from '../../../core/identity/permissions'
 import { injectCursorPages } from '../../../core/query/cursor-pages'
 import { injectMutation } from '../../../core/query/query'
@@ -18,6 +20,7 @@ import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog'
 import { CursorFooter } from '../../../shared/ui/cursor-footer'
 import { Dialog } from '../../../shared/ui/dialog'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { BesideFields } from '../../../shared/ui/beside-fields'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Panel } from '../../../shared/ui/page-header'
@@ -234,7 +237,9 @@ export class BranchTables {
   protected readonly addModel = form(this.addValues, (path) => {
     validate(path.code, ({ value }) => invalid(textError(value(), CODE_LENGTH)))
   })
-  protected readonly codeError = () => shownError(this.addModel.code())
+  private readonly focusMistake = injectFocusMistake()
+  private readonly codeTaken = new TakenValue(() => this.addValues().code, OVERRIDES[Code.AlreadyExists])
+  protected readonly codeError = () => shownError(this.addModel.code()) ?? this.codeTaken.error()
 
   private readonly renameValues = signal({ code: '' })
   protected readonly renameModel = form(this.renameValues, (path) => {
@@ -242,16 +247,22 @@ export class BranchTables {
   })
   protected readonly renameError = () => shownError(this.renameModel.code())
 
+  constructor() {
+    askBeforeLeavingEntry(this.addValues)
+  }
+
   protected add(): void {
     void submit(this.addModel, async () => {
-      const input = { branchId: this.branch().id, code: this.addValues().code.trim() }
-      if ((await this.send(this.keys.create, input, (key) => this.create.mutate({ ...input, idempotencyKey: key }))) !== 'done')
-        return undefined
+      const { code } = this.addValues()
+      const input = { branchId: this.branch().id, code: code.trim() }
+      const sent = await this.send(this.keys.create, input, (key) => this.create.mutate({ ...input, idempotencyKey: key }))
+      this.codeTaken.settle(this.create, code)
+      if (sent !== 'done') return undefined
       // Text typed while the table was added stays: only the code just added is cleared.
       if (this.addValues().code.trim() === input.code) this.addModel().reset({ code: '' })
       this.notify.success(`Đã thêm bàn ${input.code}.`)
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 
   protected openRename(table: Table): void {

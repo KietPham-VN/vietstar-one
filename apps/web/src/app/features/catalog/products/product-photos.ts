@@ -21,9 +21,11 @@ import { UPLOAD_TIMEOUT_MS } from '../../../core/api/transport'
 import { ACCEPTED_IMAGE_TYPES, MAX_PHOTOS, MAX_UPLOAD_BYTES } from '../../../core/catalog/catalog'
 import { formatFileSize } from '../../../core/format/format'
 import { IdempotencyKey } from '../../../core/forms/idempotency'
+import { askBeforeLeaving, askBeforeLeavingEntry } from '../../../core/forms/unsaved-changes'
 import { injectMutation } from '../../../core/query/query'
 import { ErrorAlert } from '../../../shared/ui/alerts'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { Hint } from '../../../shared/ui/hint'
 import { Panel } from '../../../shared/ui/page-header'
@@ -68,7 +70,7 @@ export function fileProblem(file: { type: string; size: number }): string | null
                 class="block w-full cursor-pointer rounded-sm border border-border-strong bg-surface text-body-md text-foreground file:mr-3 file:h-9 file:cursor-pointer file:border-0 file:border-r file:border-border file:bg-surface-subtle file:px-3 file:text-label-lg file:text-foreground"
               />
             </vs-form-field>
-            <vs-form-field label="Mô tả ảnh (alt)" for="photo-alt" hint="Mô tả ngắn nội dung ảnh cho người dùng trình đọc màn hình.">
+            <vs-form-field label="Mô tả ảnh" for="photo-alt" hint="Mô tả ngắn nội dung ảnh cho người dùng trình đọc màn hình.">
               <input nz-input id="photo-alt" aria-describedby="photo-alt-hint" [formField]="model.altText" />
             </vs-form-field>
           </fieldset>
@@ -93,6 +95,7 @@ export class PhotoUploadForm {
   protected readonly upload = injectMutation(ProductService.method.uploadProductImage)
   protected readonly accept = ACCEPTED_IMAGE_TYPES.join(',')
   protected readonly describedBy = describedBy
+  private readonly focusMistake = injectFocusMistake()
   private readonly values = signal<{ file: File | null; altText: string }>({ file: null, altText: '' })
   protected readonly model = form(this.values, (path) => {
     validate(path.file, ({ value }) => {
@@ -118,6 +121,10 @@ export class PhotoUploadForm {
     return this.busy() && details ? `Đang tải lên ${details.name} (${details.size}). Ảnh lớn có thể mất đến hai phút.` : ''
   })
 
+  constructor() {
+    askBeforeLeavingEntry(this.values)
+  }
+
   /** A chosen file is checked at once (type and size); a missing one only on submit. */
   protected choose(next: File | null): void {
     const field = this.model.file()
@@ -126,7 +133,7 @@ export class PhotoUploadForm {
   }
 
   protected save(): void {
-    void submit(this.model, () => this.send())
+    void submit(this.model, () => this.send()).then(this.focusMistake)
   }
 
   private async send(): Promise<undefined> {
@@ -168,7 +175,7 @@ export class PhotoUploadForm {
     @if (editable()) {
       <form novalidate class="space-y-2" (submit)="$event.preventDefault(); save()">
         <div class="flex flex-wrap items-end gap-2">
-          <vs-form-field class="min-w-48 flex-1" [label]="'Mô tả ảnh (alt) (' + (index() + 1) + ')'" [for]="id()">
+          <vs-form-field class="min-w-48 flex-1" [label]="'Mô tả ảnh ' + (index() + 1)" [for]="id()">
             <input nz-input [id]="id()" [formField]="model" />
           </vs-form-field>
           <button nz-button type="submit" [disabled]="!changed()" [nzLoading]="model().submitting()">Lưu mô tả</button>
@@ -188,6 +195,7 @@ export class AltTextForm {
   readonly index = input.required<number>()
   readonly editable = input.required<boolean>()
   private readonly store = injectStoreProduct()
+  private readonly focusMistake = injectFocusMistake()
   protected readonly update = injectMutation(ProductService.method.updateProductImage)
   /** A new saved caption (or another image) replaces the edit, as the legacy form's key did. */
   private readonly value = linkedSignal(() => this.image().altText)
@@ -196,6 +204,10 @@ export class AltTextForm {
   })
   protected readonly id = computed(() => `photo-alt-${this.image().id}`)
   protected readonly changed = computed(() => this.value().trim() !== this.image().altText)
+
+  constructor() {
+    askBeforeLeaving(this.changed)
+  }
 
   protected save(): void {
     void submit(this.model, async () => {
@@ -212,7 +224,7 @@ export class AltTextForm {
         // Shown by the error alert.
       }
       return undefined
-    })
+    }).then(this.focusMistake)
   }
 }
 

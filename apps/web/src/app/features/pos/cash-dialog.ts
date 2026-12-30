@@ -67,7 +67,7 @@ import { PosSession } from './pos-session'
         <form id="cash-form" novalidate class="space-y-4" (submit)="$event.preventDefault(); confirm()">
           @if (recovering()) {
             <p class="text-body-md" role="status">
-              Đơn đã được ghi nhận thanh toán. Xác nhận lại với số tiền đã nhập để xem lần thu đó; máy chủ không thu thêm lần nữa.
+              Đơn đã được ghi nhận thanh toán. Xác nhận lại với số tiền đã nhập để xem lần thu đó; đơn không bị thu thêm lần nữa.
             </p>
           }
           <div class="flex items-baseline justify-between">
@@ -111,7 +111,7 @@ import { PosSession } from './pos-session'
           <div class="flex w-full items-center justify-between gap-3">
             <div>
               <p class="m-0 text-label-lg">Tiền thối dự kiến</p>
-              <p id="cash-change-hint" class="m-0 text-body-sm text-muted">Chỉ để đối chiếu: máy chủ xác nhận số tiền thu và tiền thối.</p>
+              <p id="cash-change-hint" class="m-0 text-body-sm text-muted">Chỉ để đối chiếu. Thối theo số hiện ra sau khi xác nhận.</p>
             </div>
             <span class="text-headline-md tabular-nums" data-testid="expected-change">{{ change() === null ? '—' : vnd(change()) }}</span>
           </div>

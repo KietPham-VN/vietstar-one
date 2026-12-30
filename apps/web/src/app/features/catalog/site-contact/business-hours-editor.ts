@@ -15,6 +15,7 @@ import {
   overwrittenDays,
   WEEK,
 } from '../../../core/catalog/business-hours'
+import { timeZoneLabel } from '../../../core/operations/receive-time'
 import { ConfirmDialog, ConfirmTarget } from '../../../shared/ui/confirm-dialog'
 import { BusinessDayRow } from './business-day-row'
 import { CopyDayDialog } from './copy-day-dialog'
@@ -40,7 +41,7 @@ const names = (days: readonly number[]) => days.map((index) => WEEK[index]?.labe
   template: `
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h3 id="site-hours-title" class="text-label-lg text-foreground">Giờ làm việc</h3>
-      <p class="text-body-sm text-muted">Múi giờ · {{ timeZone }} (UTC+7)</p>
+      <p class="text-body-sm text-muted">{{ timeZone }}</p>
     </div>
     @if (publishedText()) {
       <div class="rounded-sm border border-border bg-surface-subtle p-bar">
@@ -125,7 +126,7 @@ export class BusinessHoursEditor {
   readonly contact = input.required<SiteContact>()
 
   protected readonly week = WEEK
-  protected readonly timeZone = BUSINESS_TIME_ZONE
+  protected readonly timeZone = timeZoneLabel(BUSINESS_TIME_ZONE)
   protected readonly hours = computed(() => this.field()().value())
   protected readonly saved = computed(() => hoursOf(this.contact()))
   protected readonly publishedText = computed(() => this.saved().text)

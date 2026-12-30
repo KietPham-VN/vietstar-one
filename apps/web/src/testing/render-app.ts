@@ -57,7 +57,11 @@ export async function renderApp(url: string, backend: (router: ConnectRouter) =>
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
-      provideRouter(routes, withComponentInputBinding(), withRouterConfig({ paramsInheritanceStrategy: 'always' })),
+      provideRouter(
+        routes,
+        withComponentInputBinding(),
+        withRouterConfig({ paramsInheritanceStrategy: 'always', canceledNavigationResolution: 'computed' }),
+      ),
       provideSessionHooks(),
       {
         provide: API_TRANSPORT,

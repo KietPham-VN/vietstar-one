@@ -1,4 +1,5 @@
 import type { Route, Routes } from '@angular/router'
+import { confirmLeaving } from './core/forms/unsaved-changes'
 import { staffPermissions } from './core/routing/staff-routes'
 import { requirePermission, requireSession, requireSessionInStaffArea, unknownAddress } from './core/session/session-guards'
 import { provideZorro } from './core/ui-config/zorro'
@@ -6,13 +7,13 @@ import { AppShell, DashboardPage, DeniedPage, UnknownPage } from './features/she
 
 /**
  * A staff page, with its permissions from the staff route table (checked by its guard) and its title. `parent` is the
- * path of the group it sits in ('' for the shell, 'pos' for the POS frame).
+ * path of the group it sits in ('' for the shell, 'pos' for the POS frame). Unsaved changes are asked about when it is
+ * left.
  */
 function staff(path: string, title: string, loadComponent: NonNullable<Route['loadComponent']>, parent = ''): Route {
   const permissions = staffPermissions(parent && path ? `${parent}/${path}` : parent || path)
-  return permissions.length > 0
-    ? { path, title, loadComponent, canMatch: [requirePermission], data: { permissions } }
-    : { path, title, loadComponent }
+  const page = { path, title, loadComponent, canDeactivate: [confirmLeaving] }
+  return permissions.length > 0 ? { ...page, canMatch: [requirePermission], data: { permissions } } : page
 }
 
 const NOT_FOUND = 'Không tìm thấy trang'

@@ -10,6 +10,7 @@ import {
   conditionCode,
   parsePrice,
 } from '../../../core/catalog/catalog'
+import { formatVnd } from '../../../core/operations/values'
 
 export const MAX_SPECIFICATIONS = 40
 
@@ -49,7 +50,7 @@ export function productValues(product: Product): ProductFormValues {
     condition: conditionCode(product.condition) ?? '',
     summary: product.summary,
     description: product.description,
-    price: product.priceVnd === undefined ? '' : product.priceVnd.toString(),
+    price: product.priceVnd === undefined ? '' : formatVnd(product.priceVnd),
     specifications: product.specifications.map(({ label, value }) => ({ label, value })),
   }
 }

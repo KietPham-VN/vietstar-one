@@ -1,17 +1,4 @@
-import {
-  afterNextRender,
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  ElementRef,
-  inject,
-  Injector,
-  input,
-  linkedSignal,
-  signal,
-  untracked,
-} from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core'
 import { applyEach, form, FormField, maxLength, submit, validate } from '@angular/forms/signals'
 import type { SiteContact } from '@vietstar/api-client/catalog'
 import { PublicCatalogService } from '@vietstar/api-client/catalog/public'
@@ -24,9 +11,11 @@ import { formatTimestamp } from '../../../core/format/format'
 import { phoneError } from '../../../core/format/phone'
 import { isContactEmail, isMapUrl } from '../../../core/format/validation'
 import { signalFormBaseline } from '../../../core/forms/edit-baseline'
+import { askBeforeLeaving } from '../../../core/forms/unsaved-changes'
 import { injectMutation, injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ChangedElsewhereAlert, ErrorAlert } from '../../../shared/ui/alerts'
+import { injectFocusMistake } from '../../../shared/ui/focus-mistake'
 import { describedBy, FormFieldFrame, shownError } from '../../../shared/ui/form-field'
 import { PageHeader, Panel } from '../../../shared/ui/page-header'
 import { QueryState } from '../../../shared/ui/query-state'
@@ -65,7 +54,7 @@ const valuesOf = (contact: SiteContact): ContactValues => ({
         <div class="space-y-section p-panel">
           <vs-changed-elsewhere-alert [baseline]="baseline" />
           @if (update.error()) {
-            <vs-error-alert tabindex="-1" [error]="update.error()" />
+            <vs-error-alert [error]="update.error()" />
           }
           <div class="grid gap-fields sm:grid-cols-2">
             <vs-form-field class="sm:col-span-2" label="Tên đơn vị" for="site-company" [error]="err.companyName()">
@@ -144,8 +133,7 @@ const valuesOf = (contact: SiteContact): ContactValues => ({
 })
 export class SiteContactForm {
   readonly contact = input.required<SiteContact>()
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
-  private readonly injector = inject(Injector)
+  private readonly focusMistake = injectFocusMistake()
   private readonly notify = inject(NzMessageService)
   private readonly queryClient = inject(QueryClient)
   protected readonly update = injectMutation(SiteSettingsService.method.updateSiteContact)
@@ -199,6 +187,7 @@ export class SiteContactForm {
   }
 
   constructor() {
+    askBeforeLeaving(this.baseline.dirty)
     effect(() => {
       const stored = this.stored()
       untracked(() => {
@@ -229,20 +218,10 @@ export class SiteContactForm {
         this.notify.success('Đã lưu thông tin liên hệ.')
         this.queryClient.invalidate(PublicCatalogService)
       } catch {
-        this.focusLater(() => this.host.querySelector<HTMLElement>('vs-error-alert'))
+        // Shown by the error alert.
       }
       return undefined
-    })
-    if (this.model().invalid())
-      this.focusLater(() => {
-        const mistake = this.host.querySelector<HTMLElement>('[aria-invalid="true"]')
-        return mistake?.matches('input, textarea') ? mistake : mistake?.querySelector('input')
-      })
-  }
-
-  /** The hours make the form longer than a screen: what went wrong may be far above the button. */
-  private focusLater(find: () => HTMLElement | null | undefined): void {
-    afterNextRender({ read: () => find()?.focus() }, { injector: this.injector })
+    }).then(this.focusMistake)
   }
 }
 

@@ -47,7 +47,7 @@
       <div class="flex min-w-0 flex-1 items-center gap-3">
         <nav aria-label="Đường dẫn" class="min-w-0 flex-1">
           <ol class="m-0 flex min-w-0 items-center gap-1.5 text-body-sm text-muted">
-            <!-- When they do not fit, only the page's own name is cut, never a level above it. -->
+            <!-- When they do not fit, the page's own name is cut first, and the levels above it only when that is not enough. -->
             @for (crumb of crumbs(); track $index) {
             <li [class]="'flex min-w-0 items-center gap-1.5 ' + crumb.fit">
               @if (crumb.link; as link) {
@@ -89,6 +89,7 @@
     <main id="main" tabindex="-1" class="mx-auto w-full max-w-content-max flex-1 px-4 py-5 focus:outline-none lg:px-6">
       <router-outlet vsRouteReveal />
     </main>
+    <vs-leave-question />
   </div>
 </div>
 }
