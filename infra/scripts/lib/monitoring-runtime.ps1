@@ -23,11 +23,13 @@ function Get-WatchedRuntime([string] $Watch) {
     if ((Test-Path -LiteralPath (Join-Path $directory 'settings.tfvars.json')) -or (Test-Path -LiteralPath $state)) { return 'docker' }
 }
 
-# Whether Terraform created anything of the stack. A state that cannot be read counts as created: something wrote it.
+# Whether Terraform created anything of the stack. A state that cannot be read, an empty file included, counts as
+# created: something wrote it.
 function Test-StackCreated([string] $StateFile) {
     if (-not (Test-Path -LiteralPath $StateFile)) { return $false }
     try { $state = Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json -AsHashtable } catch { return $true }
-    [bool] @(${state}?['resources'] | Where-Object { $_ -and $_['mode'] -eq 'managed' })
+    if ($null -eq $state) { return $true }
+    [bool] @($state['resources'] | Where-Object { $_ -and $_['mode'] -eq 'managed' })
 }
 
 # The engine that holds the monitoring stack itself, from the inputs of its last up; one from before them is Docker's.
@@ -56,6 +58,13 @@ function Get-MonitoringRuntimeChoice([string] $Watch, [string] $StateDirectory, 
         throw "$(if ($own) { "The monitoring stack of $Watch" } else { $Watch }) runs on $recorded, and VIETSTAR_CONTAINER_RUNTIME=$preference selects another engine. Unset it. Nothing was changed."
     }
     $recorded
+}
+
+# Inside the lock of plan and up: the engine was chosen before it, and another up may have made the stack on the other
+# one since.
+function Assert-RuntimeStillRight($Runtime, [string] $Watch, [string] $StateDirectory) {
+    $choice = Get-MonitoringRuntimeChoice $Watch $StateDirectory -Changes
+    if ($choice -and $choice -cne $Runtime.Name) { throw "The monitoring stack of $Watch was created on $choice meanwhile, and this command chose $($Runtime.Name). Nothing was changed. Repeat it." }
 }
 
 function Resolve-MonitoringRuntime([string] $Watch, [string] $StateDirectory, [switch] $Changes) {

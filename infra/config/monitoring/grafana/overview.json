@@ -896,7 +896,7 @@
           "legendFormat": "{{name}}"
         }
       ],
-      "description": "Memory in use without cached files, of the container's limit; 1 is where it is killed. Containers without a limit are left out. A reported 0 means that the engine measures no memory and is not drawn: TelemetryMissing says so after 15 minutes. ContainerMemoryHigh fires over 0.9 for 10 minutes.",
+      "description": "Memory in use without cached files, of the container's limit; 1 is where it is killed. Containers without a limit are left out. A container at 0 is left out. When all are at 0 the engine measures no memory: the panel stays empty, and TelemetryMissing says so after 15 minutes. ContainerMemoryHigh fires over 0.9 for 10 minutes.",
       "id": 19
     },
     {
