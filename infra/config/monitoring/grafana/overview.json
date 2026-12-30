@@ -892,11 +892,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "container_memory_rss / (container_spec_memory_limit_bytes > 0)",
+          "expr": "(container_memory_rss > 0) / (container_spec_memory_limit_bytes > 0)",
           "legendFormat": "{{name}}"
         }
       ],
-      "description": "Memory in use without cached files, of the container's limit; 1 is where it is killed. Containers without a limit are left out. An engine that measures no memory shows nothing here, never 0: TelemetryMissing says so after 15 minutes. ContainerMemoryHigh fires over 0.9 for 10 minutes.",
+      "description": "Memory in use without cached files, of the container's limit; 1 is where it is killed. Containers without a limit are left out. A reported 0 means that the engine measures no memory and is not drawn: TelemetryMissing says so after 15 minutes. ContainerMemoryHigh fires over 0.9 for 10 minutes.",
       "id": 19
     },
     {

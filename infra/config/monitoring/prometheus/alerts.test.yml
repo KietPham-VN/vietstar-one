@@ -351,6 +351,8 @@ tests:
         values: "0x20 stale _x40"
       - series: container_last_seen{job="containers",role="server"}
         values: "0+60x20 stale _x40"
+      - series: container_memory_rss{job="containers",role="server"}
+        values: "1000x20 stale _x40"
       - series: node_memory_MemTotal_bytes{job="host"}
         values: "1x60"
       - series: vietstar_backup_expected{job="host"}
@@ -381,8 +383,11 @@ tests:
         values: "1x120"
       - series: vietstar_backup_expected{job="host"}
         values: "0x120"
-      - series: vietstar_container_memory_measured{job="host",instance="alloy"}
-        values: "1x60 0x60"
+      # From minute 61 on the engine measures no memory: 0 for every container. One at 0 beside others says nothing.
+      - series: container_memory_rss{job="containers",name="server"}
+        values: "1000x60 0x60"
+      - series: container_memory_rss{job="containers",name="pause"}
+        values: "0x120"
     alert_rule_test:
       - { eval_time: 60m, alertname: TelemetryMissing, exp_alerts: [] }
       - eval_time: 90m

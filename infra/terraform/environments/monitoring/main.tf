@@ -46,7 +46,7 @@ locals {
         # prometheus.enrich, which names the containers' metrics.
         "--stability.level=public-preview",
       ]
-      env = concat(["WATCHED=${var.watched}", "MONITORING=${var.name_prefix}", "UNMEASURED=${var.memory_measured ? "none" : "container_memory_rss"}"],
+      env = concat(["WATCHED=${var.watched}", "MONITORING=${var.name_prefix}"],
       var.public_url == null ? [] : ["PUBLIC_URL=${var.public_url}", "PUBLIC_TLS_INSECURE=${local.test_host}"])
       mounts = { "/etc/monitoring" = var.directories.alloy, "/host/metrics" = var.directories.metrics }
     }

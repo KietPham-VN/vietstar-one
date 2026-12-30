@@ -155,13 +155,14 @@ groups:
 
   - name: monitoring
     rules:
-      # Only metrics that exist without a visitor: a request histogram is empty until the first request. An engine that
-      # measures no container memory (monitoring.ps1 asked it) leaves ContainerMemoryHigh blind, which is not "0 used".
+      # Only metrics that exist without a visitor: a request histogram is empty until the first request. Where
+      # the engine has no memory controller the collector reports 0 for every container. Even the pause
+      # container uses 40 KiB, so 0 everywhere means "not measured", and ContainerMemoryHigh is blind.
       - alert: TelemetryMissing
         expr: >-
           (absent(dotnet_process_memory_working_set_bytes{job="vietstar-server"}) or absent(vietstar_outbox_waiting{job="vietstar-worker"})
           or absent(container_last_seen{job="containers"}) or absent(node_memory_MemTotal_bytes{job="host"}) or absent(vietstar_backup_expected{job="host"})
-          or label_replace(max(vietstar_container_memory_measured) == 0, "job", "container memory", "", ""))
+          or label_replace(absent(container_memory_rss{job="containers"} > 0) and on () container_last_seen{job="containers"}, "job", "container memory", "", ""))
           unless on () absent(up{job="monitoring"})
         for: 15m
         labels: { severity: warning }

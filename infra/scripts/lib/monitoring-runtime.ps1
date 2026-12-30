@@ -59,16 +59,16 @@ function Resolve-MonitoringRuntime([string] $Watch, [string] $StateDirectory, [s
     }
 }
 
-# Whether the engine measures a container's memory. Without the control group's memory controller, which a rootless
-# engine has only when systemd delegates it, the collector would report 0 for every container.
-function Test-MemoryMeasured($Runtime) {
-    if ($Runtime.Name -eq 'podman') { return 'memory' -in @(Invoke-Docker info --format '{{json .Host.CgroupControllers}}' | ConvertFrom-Json) }
-    (Invoke-Docker info --format '{{.MemoryLimit}}') -eq 'true'
+# Before plan and up write anything: this engine has the network of the watched stack. The only guard where nothing was
+# recorded and the engine is a guess.
+function Assert-Watched($Runtime, [string] $Watch) {
+    & $containerExecutable @dockerArgs network inspect "$Watch-network" 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "$($Runtime.Name) has no network $Watch-network: $Watch was not created there. Nothing was changed." }
 }
 
 # Terraform inputs that depend on the runtime (environments/monitoring/variables.tf).
 function Get-MonitoringRuntimeVariables($Runtime) {
-    $variables = @{ container_runtime = $Runtime.Name; docker_host = $Runtime.Endpoint; memory_measured = Test-MemoryMeasured $Runtime }
+    $variables = @{ container_runtime = $Runtime.Name; docker_host = $Runtime.Endpoint }
     if ($Runtime.Name -eq 'podman') {
         # A path of the engine's Linux, whatever this runs on: Split-Path would write it the Windows way there.
         $variables['podman_socket_directory'] = $Runtime.Endpoint -replace '\Aunix://|/[^/]+\z'

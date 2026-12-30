@@ -25,7 +25,7 @@ run() { "$engine" run --rm --network none -v "$config:/config:ro" "$@"; }
 
 run -v "$config/prometheus:/etc/monitoring:ro" --entrypoint promtool "$(image prometheus)" check config /etc/monitoring/prometheus.yml
 run --entrypoint promtool -w /config/prometheus "$(image prometheus)" test rules alerts.test.yml
-run -e WATCHED=vietstar-check -e MONITORING=vietstar-check-monitoring -e UNMEASURED=none -e PUBLIC_URL=https://check.example.test \
+run -e WATCHED=vietstar-check -e MONITORING=vietstar-check-monitoring -e PUBLIC_URL=https://check.example.test \
   -e PUBLIC_TLS_INSECURE=false "$(image alloy)" validate --stability.level=public-preview /config/alloy
 run "$(image loki)" -config.file=/config/loki/loki.yml -verify-config
 run "$(image tempo)" -config.file=/config/tempo/tempo.yml -config.verify=true

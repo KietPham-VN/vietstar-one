@@ -57,12 +57,6 @@ variable "capabilities_to_drop" {
   default     = ["ALL"]
 }
 
-variable "memory_measured" {
-  description = "Whether the engine measures the containers' memory. When it does not, the collector drops the zeros it would otherwise report."
-  type        = bool
-  default     = true
-}
-
 variable "directories" {
   description = "Host directories monitoring.ps1 writes: one per service (configuration), <service>_secrets, and metrics. A change comes in a new directory, which replaces the container that mounts it."
   type        = map(string)

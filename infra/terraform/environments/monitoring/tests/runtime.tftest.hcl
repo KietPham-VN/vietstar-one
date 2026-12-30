@@ -54,10 +54,6 @@ run "docker_keeps_its_containers" {
     condition     = alltrue([for network in docker_container.this["alloy"].networks_advanced : network.ipv4_address == null])
     error_message = "On Docker the collector has no fixed address."
   }
-  assert {
-    condition     = contains(docker_container.this["alloy"].env, "UNMEASURED=none")
-    error_message = "Every container metric is kept where the engine measures all of them."
-  }
 }
 
 run "podman_gets_what_its_api_reads_back" {
@@ -67,7 +63,6 @@ run "podman_gets_what_its_api_reads_back" {
     container_runtime       = "podman"
     podman_socket_directory = "/run/user/1000/podman"
     capabilities_to_drop    = ["CHOWN", "KILL"]
-    memory_measured         = false
   }
 
   assert {
@@ -91,10 +86,6 @@ run "podman_gets_what_its_api_reads_back" {
   assert {
     condition     = [for network in docker_container.this["alloy"].networks_advanced : network.ipv4_address if network.ipv4_address != null] == ["172.31.249.30"]
     error_message = "The collector takes one address of the watched network that no watched container asks for."
-  }
-  assert {
-    condition     = contains(docker_container.this["alloy"].env, "UNMEASURED=container_memory_rss")
-    error_message = "Without a memory controller the collector drops the zeros."
   }
 }
 

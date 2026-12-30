@@ -147,7 +147,7 @@ function Test-MountedConfiguration($Directories, [string] $PublicUrl) {
         alertmanager = @('--entrypoint', 'amtool', '-v', "$($Directories.alertmanager_secrets):/run/secrets:ro"), @('check-config', '/etc/monitoring/alertmanager.json')
         loki = @(), @('-config.file=/etc/monitoring/loki.yml', '-verify-config')
         tempo = @(), @('-config.file=/etc/monitoring/tempo.yml', '-config.verify=true')
-        alloy = (@('-e', "WATCHED=$Watch", '-e', "MONITORING=$prefix", '-e', 'UNMEASURED=none') + $public), @('validate', '--stability.level=public-preview', '/etc/monitoring')
+        alloy = (@('-e', "WATCHED=$Watch", '-e', "MONITORING=$prefix") + $public), @('validate', '--stability.level=public-preview', '/etc/monitoring')
     }
     foreach ($service in $checks.Keys) {
         $options, $command = $checks[$service]
@@ -157,12 +157,6 @@ function Test-MountedConfiguration($Directories, [string] $PublicUrl) {
 }
 
 function Get-GrafanaPort($Settings) { $Settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 }) }
-
-# Before anything is written: the runtime is that of the watched stack, and this engine has its network.
-function Assert-Watched {
-    & $containerExecutable @dockerArgs network inspect "$Watch-network" 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "$($runtime.Name) has no network $Watch-network: $Watch was not created there. Nothing was changed." }
-}
 
 function Invoke-Terraform([switch] $Apply) {
     Initialize-State
@@ -192,8 +186,7 @@ function Invoke-Terraform([switch] $Apply) {
     if (-not $Apply) { return }
     Write-MetricFile (Join-Path $metrics 'monitoring.prom') @(
         '# TYPE vietstar_backup_expected gauge', "vietstar_backup_expected $([int] $watchesDemo)"
-        '# TYPE vietstar_public_probe_expected gauge', "vietstar_public_probe_expected $([int] [bool] $publicUrl)"
-        '# TYPE vietstar_container_memory_measured gauge', "vietstar_container_memory_measured $([int] $variables.memory_measured)")
+        '# TYPE vietstar_public_probe_expected gauge', "vietstar_public_probe_expected $([int] [bool] $publicUrl)")
     Remove-OldGeneration $mountedDir @($directories.Values)
     Remove-OldGeneration $mountedSecretsDir @($directories.Values)
 }
@@ -296,7 +289,7 @@ if ($Action -notin 'configure', 'tailscale') {
     $runtime = Resolve-MonitoringRuntime $Watch $stateDir -Changes:($Action -in 'plan', 'up')
     Use-ContainerRuntime $runtime
 }
-if ($Action -in 'plan', 'up') { Assert-Watched }
+if ($Action -in 'plan', 'up') { Assert-Watched $runtime $Watch }
 
 switch ($Action) {
     'plan' { Invoke-InState { Invoke-Terraform } }

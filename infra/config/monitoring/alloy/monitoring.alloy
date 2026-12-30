@@ -259,13 +259,6 @@ prometheus.relabel "cgroups" {
 		action        = "keep"
 	}
 
-	// The engine measures no memory: cAdvisor's 0 would read as a container that uses none.
-	rule {
-		source_labels = ["__name__"]
-		regex         = sys.env("UNMEASURED")
-		action        = "drop"
-	}
-
 	// /docker/<id> with cgroupfs, /system.slice/docker-<id>.scope with systemd, and .../user.slice/libpod-<id>.scope with
 	// rootless Podman, whose libpod-conmon-<id>.scope (the container's monitor) is not the container.
 	rule {

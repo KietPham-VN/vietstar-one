@@ -49,6 +49,10 @@ try {
         Reset-Work
         Set-File 'demo/default/runtime.json' '{ "runtime": "other" }'
         Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } "*names runtime 'other'*"
+        foreach ($empty in '', 'null') {
+            Set-File 'demo/default/runtime.json' $empty
+            Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } "*runtime.json names runtime ''*"
+        }
     }
 
     Test-Case 'a candidate runs where its state is; with state on both, the named one' {
@@ -102,29 +106,32 @@ try {
         Assert-Fails { Resolve-MonitoringRuntime 'vietstar-one-demo' $own -Changes } '*needs docker: Docker was asked.*'
     }
 
-    Test-Case 'Podman gets its socket directory and capabilities, and memory counts as measured only with its controller' {
+    Test-Case 'Podman gets its socket directory and capabilities' {
         $podman = @{ Name = 'podman'; Endpoint = 'unix:///run/user/1000/podman/podman.sock' }
-        $script:controllers = '["cpu","memory","pids"]'
-        # Stands in for the engine: Invoke-Docker, and the image check that calls the executable itself.
+        # Stands in for the engine: the image check calls the executable itself, and finds the image.
         function Test-Engine { $global:LASTEXITCODE = 0 }
         $containerExecutable, $dockerArgs = 'Test-Engine', @()
-        function Invoke-Docker { if ($args[0] -eq 'info') { $script:controllers } else { throw "unexpected: $args" } }
+        function Invoke-Docker { throw "unexpected: $args" }
         function Get-DefaultPodmanCapabilities { 'CHOWN', 'KILL' }
         $variables = Get-MonitoringRuntimeVariables $podman
         Assert-Equal $variables.podman_socket_directory '/run/user/1000/podman'
         Assert-Equal ($variables.capabilities_to_drop -join ',') 'CHOWN,KILL'
-        Assert-Equal $variables.memory_measured $true
         if ($variables.ContainsKey('docker_socket_group')) { throw 'Podman has no socket group.' }
-        $script:controllers = '["pids"]'
-        Assert-Equal (Test-MemoryMeasured $podman) $false
     }
 
     Test-Case 'Docker keeps its inputs: no Podman socket, the default capabilities' {
-        function Invoke-Docker { 'true' }
         function stat { 988 }
         $variables = Get-MonitoringRuntimeVariables @{ Name = 'docker'; Endpoint = 'unix:///var/run/docker.sock' }
-        Assert-Equal (($variables.Keys | Sort-Object) -join ',') $(if ($IsLinux) { 'container_runtime,docker_host,docker_socket_group,memory_measured' } else { 'container_runtime,docker_host,memory_measured' })
-        Assert-Equal $variables.memory_measured $true
+        Assert-Equal (($variables.Keys | Sort-Object) -join ',') $(if ($IsLinux) { 'container_runtime,docker_host,docker_socket_group' } else { 'container_runtime,docker_host' })
+    }
+
+    Test-Case 'plan and up stop on an engine that does not have the network of the watched stack' {
+        $script:asked = ''
+        function Test-Engine { $script:asked = "$args"; $global:LASTEXITCODE = [int] ("$args" -notmatch 'vietstar-one-demo-check-network\z') }
+        $containerExecutable, $dockerArgs = 'Test-Engine', @('--url', 'unix:///selected.sock')
+        Assert-Watched @{ Name = 'podman' } 'vietstar-one-demo-check'
+        Assert-Equal $script:asked '--url unix:///selected.sock network inspect vietstar-one-demo-check-network'
+        Assert-Fails { Assert-Watched @{ Name = 'podman' } 'vietstar-one-demo-other' } 'podman has no network vietstar-one-demo-other-network*Nothing was changed.'
     }
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
