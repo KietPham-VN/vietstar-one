@@ -28,5 +28,8 @@ export function reloadOnStaleChunk(
   } catch {
     // Storage unavailable: reload anyway; the browser's own cache breaks the loop.
   }
-  open(error.url)
+  // In a task of its own: the error is reported right after this handler, and a slow page would be gone before.
+  setTimeout(() => {
+    open(error.url)
+  })
 }
