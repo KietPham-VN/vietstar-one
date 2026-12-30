@@ -1,5 +1,4 @@
-import { permissionLabel } from '../../../core/identity/permissions'
-import { roleNameLabel } from '../../../core/identity/labels'
+import { permissionLabel, roleNameLabel } from '../../../core/identity/labels'
 import { auditOptions } from '../../../shared/ui/audit-filters'
 
 /**

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute } from '@angular/router'
-import { permissionLabel } from '../../core/identity/permissions'
+import { permissionLabel } from '../../core/identity/labels'
 import { matchStaffRoute, routePermissions } from '../../core/routing/staff-routes'
 import { CurrentUser } from '../../core/session/current-user'
 import { PermissionDeniedState } from '../../shared/ui/states'

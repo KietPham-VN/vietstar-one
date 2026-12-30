@@ -16,7 +16,7 @@ import type { Permission } from '@vietstar/api-client/identity'
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { map } from 'rxjs'
-import { permissionLabel } from '../../../core/identity/permissions'
+import { permissionLabel } from '../../../core/identity/labels'
 import { Hint } from '../../../shared/ui/hint'
 import { actionLabel, actionName, buildMatrix, CRUD_ACTIONS, groupLabel, groupName, groupRows, toggleCodes } from './permission-catalog'
 

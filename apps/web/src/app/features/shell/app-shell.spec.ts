@@ -20,7 +20,8 @@ import {
   preloadApp,
   PRELOAD_TIMEOUT_MS,
 } from '../../../testing/render-app'
-import { P, permissionLabel } from '../../core/identity/permissions'
+import { permissionLabel } from '../../core/identity/labels'
+import { P } from '../../core/identity/permissions'
 import { QueryClient } from '../../core/query/query-client'
 
 beforeAll(preloadApp, PRELOAD_TIMEOUT_MS)

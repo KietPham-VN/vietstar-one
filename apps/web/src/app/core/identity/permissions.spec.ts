@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compareCodeUnits } from '../format/text'
-import { P, permissionLabel } from './permissions'
+import { permissionLabel } from './labels'
+import { P } from './permissions'
 
 describe('permissionLabel', () => {
   it('names every permission the application knows in Vietnamese', () => {
