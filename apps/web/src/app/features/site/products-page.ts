@@ -10,7 +10,7 @@ import { definedOnly, optionalEnum, optionalString } from '../../core/routing/se
 import { DocumentMeta } from '../../core/seo/document-meta'
 import { PageHeader } from '../../shared/ui/page-header'
 import { EmptyState, ErrorState } from '../../shared/ui/states'
-import { ProductCard, ProductGridSkeleton } from './catalog-ui'
+import { ContactActions, ProductCard, ProductGridSkeleton } from './catalog-ui'
 import { productsMeta } from './seo'
 import { injectResponseStatus, injectSiteContact } from './site-data'
 
@@ -21,12 +21,12 @@ const SEARCH_MAX = 100
 @Component({
   selector: 'vs-products-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideSearch, LucideX, PageHeader, EmptyState, ErrorState, ProductCard, ProductGridSkeleton],
+  imports: [RouterLink, LucideSearch, LucideX, PageHeader, EmptyState, ErrorState, ContactActions, ProductCard, ProductGridSkeleton],
   template: `
     <vs-page-header title="Danh mục sản phẩm" description="Thiết bị và phụ kiện pha chế cà phê đang được Vietstar phân phối." />
     <form role="search" (submit)="$event.preventDefault(); apply()">
-      <div class="mb-3 flex flex-col gap-2 rounded-md border border-border bg-surface p-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div class="relative sm:min-w-56 sm:flex-1">
+      <div class="mb-3 grid grid-cols-2 gap-2 rounded-md border border-border bg-surface p-2 sm:flex sm:flex-wrap sm:items-center">
+        <div class="relative max-sm:col-span-full max-sm:row-start-1 max-sm:mr-14.5 sm:min-w-56 sm:flex-1">
           <label for="catalog-search" class="sr-only">Tìm theo tên, thương hiệu hoặc model</label>
           <svg lucideSearch class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint"></svg>
           <input
@@ -45,7 +45,7 @@ const SEARCH_MAX = 100
           <select
             #categoryField
             id="catalog-category"
-            class="vs-native-select w-full sm:w-64"
+            class="vs-native-select w-full text-ellipsis max-sm:pl-2 max-sm:text-body-sm sm:w-64"
             [value]="categoryFilter() ?? ''"
             (change)="apply({ category: categoryField.value })"
           >
@@ -60,7 +60,7 @@ const SEARCH_MAX = 100
           <select
             #conditionField
             id="catalog-condition"
-            class="vs-native-select w-full sm:w-56"
+            class="vs-native-select w-full text-ellipsis max-sm:pl-2 max-sm:text-body-sm sm:w-56"
             [value]="conditionFilter() ?? ''"
             (change)="apply({ condition: conditionField.value })"
           >
@@ -70,9 +70,15 @@ const SEARCH_MAX = 100
             }
           </select>
         </div>
-        <button type="submit" class="vs-button vs-button-secondary"><svg lucideSearch></svg>Tìm kiếm</button>
+        <!-- Phones: beside the search box, in the place its margin leaves. -->
+        <button
+          type="submit"
+          class="vs-button vs-button-secondary max-sm:col-start-2 max-sm:row-start-1 max-sm:justify-self-end max-sm:px-3"
+        >
+          <svg lucideSearch></svg><span class="max-sm:sr-only">Tìm kiếm</span>
+        </button>
         @if (filtered()) {
-          <a routerLink="/products" class="vs-button vs-button-ghost"><svg lucideX></svg>Xóa bộ lọc</a>
+          <a routerLink="/products" class="vs-button vs-button-ghost max-sm:col-span-2"><svg lucideX></svg>Xóa bộ lọc</a>
         }
       </div>
     </form>
@@ -84,8 +90,13 @@ const SEARCH_MAX = 100
     } @else if (items().length === 0) {
       <div class="rounded-md border border-border bg-surface">
         @if (filtered()) {
-          <vs-empty-state title="Không có sản phẩm phù hợp" description="Thử bỏ bớt bộ lọc hoặc tìm với từ khóa khác.">
-            <a routerLink="/products" class="vs-button vs-button-secondary vs-button-sm"><svg lucideX></svg>Xóa bộ lọc</a>
+          <vs-empty-state title="Không có sản phẩm phù hợp" description="Thử bỏ bớt bộ lọc, tìm với từ khóa khác hoặc hỏi Vietstar.">
+            <vs-contact-actions
+              class="justify-center"
+              ask="Hỏi Vietstar"
+              [contact]="siteContact.data()?.contact"
+              [topic]="{ q: search() }"
+            />
           </vs-empty-state>
         } @else {
           <vs-empty-state title="Danh mục đang được cập nhật. Vui lòng liên hệ để được tư vấn thiết bị phù hợp.">
@@ -94,7 +105,7 @@ const SEARCH_MAX = 100
         }
       </div>
     } @else {
-      <div class="space-y-6">
+      <div class="flex flex-col gap-6 max-sm:gap-3">
         <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <!-- The first row is on screen when the page opens: its photos load at once, the rest when they come near. -->
           @for (product of items(); track product.id) {
@@ -119,9 +130,11 @@ const SEARCH_MAX = 100
               Xem thêm sản phẩm
             </button>
           </div>
-        } @else {
-          <p class="text-center text-body-sm text-muted tabular-nums">{{ items().length }} sản phẩm</p>
         }
+        <!-- Phones: above the list. "+": there are more than the ones shown. -->
+        <p class="text-body-sm text-muted tabular-nums max-sm:order-first sm:text-center" [class.sm:hidden]="products.hasNext()">
+          {{ items().length }}{{ products.hasNext() ? '+' : '' }} sản phẩm
+        </p>
       </div>
     }
   `,
@@ -164,7 +177,7 @@ export class ProductsPage {
   }))
   protected readonly items = computed(() => this.products.pages().flatMap((page) => page.products))
 
-  private readonly siteContact = injectSiteContact()
+  protected readonly siteContact = injectSiteContact()
 
   constructor() {
     const meta = inject(DocumentMeta)

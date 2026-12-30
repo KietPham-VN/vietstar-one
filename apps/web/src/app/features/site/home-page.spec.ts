@@ -42,7 +42,7 @@ describe('storefront home', () => {
     expect(requests).toEqual(
       expect.arrayContaining([
         { pageSize: 4, category: ProductCategory.UNSPECIFIED },
-        { pageSize: 4, category: ProductCategory.ACCESSORY },
+        { pageSize: 8, category: ProductCategory.ACCESSORY },
       ]),
     )
     expect(requests).toHaveLength(2)
@@ -55,6 +55,53 @@ describe('storefront home', () => {
     )
     expect(app.root.querySelector('a[href="/products/tamper"]')).not.toBeNull()
     expect(app.root.querySelector('a[href^="https://zalo.me"]')).toBeNull()
+  })
+
+  it('shows a product on one shelf only, and four per shelf', async () => {
+    const accessory = (index: number) => ({
+      id: String(index),
+      slug: `accessory-${String(index)}`,
+      name: `Phụ kiện ${String(index)}`,
+      category: ProductCategory.ACCESSORY,
+    })
+    const app = await renderApp('/', (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({}),
+        listPublishedProducts: ({ pageSize }) => ({ products: Array.from({ length: pageSize }, (_, index) => accessory(index)) }),
+      }),
+    )
+    const links = await findBy(app, () => {
+      const found = [...app.root.querySelectorAll('vs-product-card a')].map((link) => link.getAttribute('href'))
+      expect(found).toHaveLength(8)
+      return found
+    })
+    expect(new Set(links).size).toBe(8)
+    expect(app.root.querySelector('#home-latest')?.textContent).toBe('Mới cập nhật')
+  })
+
+  it('leaves the accessories out when the first shelf shows them all', async () => {
+    const app = await renderApp('/', (router) =>
+      router.service(PublicCatalogService, {
+        getSiteContact: () => ({}),
+        listPublishedProducts: () => ({ products: [{ id: '1', slug: 'tamper', name: 'Tamper', category: ProductCategory.ACCESSORY }] }),
+      }),
+    )
+    await findBy(app, () => {
+      expect(app.root.querySelectorAll('vs-product-card')).toHaveLength(1)
+    })
+    expect(app.root.querySelector('#home-accessories')).toBeNull()
+  })
+
+  it('names a line after what its link opens, and carries the topic into the contact form', async () => {
+    const app = await renderApp('/', (router) =>
+      router.service(PublicCatalogService, { getSiteContact: () => ({}), listPublishedProducts: () => ({ products: [] }) }),
+    )
+    const href = (text: RegExp) => byText(app.root, 'main a', text).getAttribute('href')
+    const machines = await findBy(app, () => byText(app.root, 'a.line-card', /Xem máy pha/))
+    expect(machines.querySelector('.line-card__title')?.textContent).toBe('Máy pha espresso')
+    expect(machines.getAttribute('href')).toBe('/products?category=espresso_machine')
+    expect(href(/Liên hệ đặt hàng/)).toBe('/contact?topic=vita-coffee#contact-form')
+    expect(href(/Trao đổi về xe cà phê/)).toBe('/contact?topic=takeaway-cart#contact-form')
   })
 
   it('leaves empty shelves out without inventing products or contact details', async () => {

@@ -52,7 +52,9 @@ export class NoPhoto {}
       }
       <span class="flex flex-1 flex-col gap-1 p-3">
         <span class="text-label-sm text-muted uppercase">{{ category() }} · {{ condition() }}</span>
-        <span class="text-headline-sm text-foreground group-hover:text-primary group-hover:underline">{{ item.name }}</span>
+        <span class="line-clamp-2 text-headline-sm text-foreground group-hover:text-primary group-hover:underline sm:min-h-[2lh]">{{
+          item.name
+        }}</span>
         @if (brandModel()) {
           <span class="text-body-sm text-muted">{{ brandModel() }}</span>
         }
@@ -102,17 +104,26 @@ export class ProductGridSkeleton {
   protected readonly items = computed(() => Array.from({ length: this.count() }))
 }
 
-/** Call and Zalo actions from the contact details staff entered; without a number, a link to the contact page. */
+/**
+ * Call and Zalo actions from the contact details staff entered. The contact form leads where `ask` names the question, and
+ * stands in for missing numbers; `topic` tells it what the visitor asks about. `stretch`: one row of short buttons.
+ */
 @Component({
   selector: 'vs-contact-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucidePhone, LucideMessageCircle, LucideMail],
-  host: { class: 'flex flex-wrap gap-2' },
+  host: { class: 'gap-2', '[class]': "stretch() ? 'grid auto-cols-fr grid-flow-col' : 'flex flex-wrap'" },
   template: `
+    @if (ask() || (!phone() && !zalo())) {
+      <a routerLink="/contact" fragment="contact-form" [queryParams]="topic()" class="vs-button vs-button-primary">
+        <svg lucideMail></svg>
+        {{ ask() || 'Liên hệ về sản phẩm này' }}
+      </a>
+    }
     @if (phone()) {
-      <a [href]="telHref(phone())" class="vs-button vs-button-primary" [class.flex-1]="stretch()">
+      <a [href]="telHref(phone())" class="vs-button" [class]="ask() ? 'vs-button-secondary' : 'vs-button-primary'">
         <svg lucidePhone></svg>
-        <span>Gọi <span class="tabular-nums">{{ phone() }}</span></span>
+        <span>Gọi <span class="tabular-nums" [class.sr-only]="stretch()">{{ phone() }}</span></span>
       </a>
     }
     @if (zalo()) {
@@ -121,19 +132,11 @@ export class ProductGridSkeleton {
         target="_blank"
         rel="noopener noreferrer"
         class="vs-button"
-        [class.vs-button-secondary]="phone()"
-        [class.vs-button-primary]="!phone()"
-        [class.flex-1]="stretch()"
+        [class]="ask() || phone() ? 'vs-button-secondary' : 'vs-button-primary'"
       >
         <svg lucideMessageCircle></svg>
         Nhắn Zalo
         <span class="sr-only">(mở trong thẻ mới)</span>
-      </a>
-    }
-    @if (!phone() && !zalo()) {
-      <a routerLink="/contact" class="vs-button vs-button-primary" [class.flex-1]="stretch()">
-        <svg lucideMail></svg>
-        Liên hệ về sản phẩm này
       </a>
     }
   `,
@@ -141,6 +144,8 @@ export class ProductGridSkeleton {
 export class ContactActions {
   readonly contact = input<SiteContact>()
   readonly stretch = input(false)
+  readonly ask = input('')
+  readonly topic = input<Record<string, string | undefined>>()
   protected readonly phone = computed(() => this.contact()?.phone ?? '')
   protected readonly zalo = computed(() => this.contact()?.zaloPhone ?? '')
   protected readonly telHref = telHref

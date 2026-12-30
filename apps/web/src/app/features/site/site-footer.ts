@@ -18,6 +18,13 @@ import { injectSiteContact } from './site-data'
     a:focus-visible {
       outline-color: var(--on-primary);
     }
+    @media (width < 40rem) {
+      a {
+        display: inline-flex;
+        min-height: var(--size-control);
+        align-items: center;
+      }
+    }
   `,
   template: `
     @let contact = siteContact.data()?.contact;

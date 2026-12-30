@@ -34,6 +34,7 @@ interface StorefrontLine {
   readonly action: string
   readonly link: string
   readonly queryParams?: Readonly<Record<string, string>>
+  readonly fragment?: string
 }
 
 /** The 256 px rendition (a phone shows the photograph 112 px wide), the 640 px one and the large one, whose width differs per photograph. */
@@ -46,8 +47,8 @@ function photo(name: string, width: number): Pick<StorefrontLine, 'src' | 'srcse
 const LINES: readonly StorefrontLine[] = [
   {
     ...photo('machine-grinder', 928),
-    title: 'Máy pha & máy xay',
-    description: 'Máy pha espresso đi cùng máy xay cho quầy pha máy.',
+    title: 'Máy pha espresso',
+    description: 'Máy pha cho quầy pha máy. Máy xay có nhóm riêng trong danh mục.',
     action: 'Xem máy pha',
     link: '/products',
     queryParams: { category: 'espresso_machine' },
@@ -74,6 +75,8 @@ const LINES: readonly StorefrontLine[] = [
     description: 'Cà phê hạt rang đóng túi mang nhãn Vita của Vietstar.',
     action: 'Liên hệ đặt hàng',
     link: '/contact',
+    queryParams: { topic: 'vita-coffee' },
+    fragment: 'contact-form',
   },
 ]
 
@@ -111,10 +114,14 @@ export class HomePage {
   }))
   protected readonly accessories = injectQuery(() => ({
     method: PublicCatalogService.method.listPublishedProducts,
-    input: { pageSize: 4, category: ProductCategory.ACCESSORY },
+    input: { pageSize: 8, category: ProductCategory.ACCESSORY },
   }))
   protected readonly products = computed(() => this.latest.data()?.products ?? [])
-  protected readonly accessoryProducts = computed(() => this.accessories.data()?.products ?? [])
+  /** Four accessories the first shelf does not show already: twice as many are read, since it may show four. */
+  protected readonly accessoryProducts = computed(() => {
+    const shown = new Set(this.products().map((product) => product.id))
+    return (this.accessories.data()?.products ?? []).filter((product) => !shown.has(product.id)).slice(0, 4)
+  })
   /**
    * The server answered that nothing is published: consultation leads the introduction. The answer is the first shelf's,
    * rendered with the page and reused in the browser, so no request is added and the actions do not swap on hydration.
