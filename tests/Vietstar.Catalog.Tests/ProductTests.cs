@@ -13,6 +13,7 @@ using Vietstar.Catalog.Tests.Support;
 using Vietstar.Catalog.Views;
 using Vietstar.Database.Pipeline;
 using Vietstar.SharedKernel;
+using Vietstar.TestSupport;
 using static Vietstar.Catalog.Tests.Support.Fixtures;
 
 namespace Vietstar.Catalog.Tests;
@@ -68,24 +69,14 @@ public sealed class ProductTests
         Assert.Equal(restored.Version, await h.CountAsync("SELECT count(*) FROM outbox_events WHERE aggregate_id = $1", draft.Id));
         Assert.Equal(restored.Version,
             await h.CountAsync("SELECT count(*) FROM audit_records WHERE resource_id = $1 AND resource_type = 'catalog.product'", draft.Id));
-        // The events carry the legacy types and payload.
-        var types = await h.ScalarAsync<string[]>(
-            "SELECT array_agg(event_type ORDER BY aggregate_version) FROM outbox_events WHERE aggregate_id = $1", draft.Id);
-        Assert.Equal(
-            ["catalog.product.created", "catalog.product.images_changed", "catalog.product.published", "catalog.product.unpublished",
-                "catalog.product.archived", "catalog.product.restored"],
-            types);
+        // The events carry the legacy types and payload: undelivered ones must stay readable after a deployment.
+        Snapshot.Matches("product-events", await StoredEvents.ReadAsync(h.Database.ConnectionString, draft.Id, TestContext.Current.CancellationToken));
         var actions = await h.ScalarAsync<string[]>(
             "SELECT array_agg(action ORDER BY occurred_at, id) FROM audit_records WHERE resource_id = $1", draft.Id);
         Assert.Equal(
             ["catalog.product.created", "catalog.product.image_added", "catalog.product.published", "catalog.product.unpublished",
                 "catalog.product.archived", "catalog.product.restored"],
             actions);
-        var payload = await h.ScalarAsync<string>(
-            "SELECT payload::text FROM outbox_events WHERE aggregate_id = $1 AND aggregate_version = 6", draft.Id);
-        using var document = JsonDocument.Parse(payload);
-        Assert.Equal(draft.Id.ToString(), document.RootElement.GetProperty("product_id").GetString());
-        Assert.Equal(6, document.RootElement.GetProperty("version").GetInt64());
     }
 
     [Fact]

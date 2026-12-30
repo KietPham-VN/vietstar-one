@@ -35,7 +35,7 @@
         type="button"
         class="inline-flex w-control-sm items-center justify-center px-0"
         [attr.aria-label]="toggleLabel()"
-        [title]="toggleLabel()"
+        vsHint
         [attr.aria-expanded]="desktop() ? !collapsed() : false"
         (click)="toggleSidebar()"
       >
@@ -47,10 +47,10 @@
             @for (crumb of crumbs(); track $index; let last = $last) {
             <li class="flex min-w-0 items-center gap-1.5">
               @if (crumb.to && !last) {
-              <a [routerLink]="crumb.to" class="truncate hover:text-foreground hover:underline">{{ crumb.label }}</a>
+              <a [routerLink]="crumb.to" vsHint class="truncate hover:text-foreground hover:underline">{{ crumb.label }}</a>
               <span aria-hidden="true">/</span>
               } @else {
-              <span class="truncate text-foreground" aria-current="page">{{ crumb.label }}</span>
+              <span vsHint class="truncate text-foreground" aria-current="page">{{ crumb.label }}</span>
               }
             </li>
             }
@@ -89,8 +89,8 @@
 <ng-template #userMenu>
   <div cdkMenu class="w-60 overflow-hidden rounded-md border border-border bg-surface py-1 shadow-overlay">
     <div class="px-3 py-2">
-      <span class="block truncate text-label-lg text-foreground">{{ name() }}</span>
-      <span class="block truncate font-mono text-mono-sm text-muted">{{ user()?.username }}</span>
+      <span class="block text-label-lg break-words text-foreground">{{ name() }}</span>
+      <span class="block font-mono text-mono-sm break-words text-muted">{{ user()?.username }}</span>
     </div>
     <div class="my-1 h-px bg-border" role="separator"></div>
     <a cdkMenuItem routerLink="/profile" class="vs-menu-item"><svg lucideUserRound></svg>Hồ sơ của tôi</a>
@@ -138,7 +138,8 @@
           ariaCurrentWhenActive="page"
           [routerLinkActiveOptions]="{ exact: item.to === '/' }"
           [attr.aria-label]="compact ? item.label : null"
-          [title]="compact ? item.label : ''"
+          vsHint
+          vsHintBeside
           (click)="closeDrawer()"
           class="flex h-9 items-center gap-3 rounded-sm px-2 text-label-lg text-sidebar-foreground transition-colors duration-100 ease-out hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-sidebar-active aria-[current=page]:text-sidebar-on-active"
           [class.justify-center]="compact"

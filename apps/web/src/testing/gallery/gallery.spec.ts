@@ -27,6 +27,7 @@ const SHOWN: Readonly<Record<string, string>> = {
   report: '1.100.000',
   leads: '3 yêu cầu trên trang này',
   states: 'Phiên làm việc đã hết hạn',
+  hints: 'Gợi ý chỉ hiện khi chữ không đủ chỗ.',
   'pos-sheet': 'Bạc xỉu',
   'public-card': 'Bộ dụng cụ pha chế',
 }
@@ -47,6 +48,13 @@ describe('the reference gallery', () => {
     expect(text).toContain(SHOWN[path])
     if (path !== 'states') expect(text).not.toContain('Không thể tải dữ liệu')
     expect(root.querySelectorAll('h1')).toHaveLength(1)
+  })
+
+  it('shows what a form says when somebody else changed its record', async () => {
+    const { root } = await open('/states')
+    const state = root.querySelector('[data-testid="state-changed-elsewhere"]')
+    expect(state?.querySelector('[role="alert"]')?.textContent).toContain('Đã được người khác thay đổi')
+    expect(state?.querySelector('button')?.textContent).toContain('Bỏ thay đổi của tôi')
   })
 
   it('links every example from the index', async () => {

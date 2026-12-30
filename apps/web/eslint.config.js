@@ -14,6 +14,11 @@ const BANNED_LIBRARIES = [
   { group: ['@ngrx/*'], message: 'State lives in signals and the query layer (core/query).' },
 ]
 
+/** Components whose `title` is an input for their heading; each drops the attribute (the TypeScript rule below). */
+const TITLED = 'vs-(page-header|panel|empty-state|error-state|dialog|confirm-dialog|product-shelf)'
+const NATIVE_TITLE =
+  'The browser shows a native title only to a resting mouse, over everything inside the element. Use vsHint (shared/ui/hint.ts) for an icon or a cut text; write anything else on the page.'
+
 /** no-restricted-imports patterns: the banned libraries plus `extra`. */
 const restricted = (...extra) => ['error', { patterns: [...BANNED_LIBRARIES, ...extra] }]
 
@@ -47,6 +52,21 @@ export default tseslint.config(
       '@typescript-eslint/prefer-nullish-coalescing': ['error', { ignorePrimitives: { string: true, boolean: true } }],
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
       'no-restricted-imports': restricted(),
+      // A title set by code (`element.title`, setAttribute, @HostBinding) and an SVG <title> are left to review.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'ClassDeclaration:has(PropertyDefinition[key.name="title"]:matches(:has(> CallExpression:matches([callee.name=/^(input|model)$/], [callee.object.name=/^(input|model)$/])), :has(Decorator[expression.callee.name="Input"]))):not(:has(Decorator Property[key.value="[attr.title]"]))',
+          message:
+            "Angular also writes a literal title on the element, where the browser shows it as a hint: add '[attr.title]': 'null' to the host, and the selector to TITLED in eslint.config.js.",
+        },
+        { selector: 'Decorator Property[key.value="[attr.title]"]:not([value.value="null"])', message: NATIVE_TITLE },
+        {
+          selector: 'Decorator Property[key.name="host"] Property:matches([key.name="title"], [key.value=/^\\[?title\\]?$/])',
+          message: NATIVE_TITLE,
+        },
+      ],
     },
   },
   {
@@ -57,6 +77,15 @@ export default tseslint.config(
       '@angular-eslint/template/label-has-associated-control': [
         'error',
         { labelComponents: [{ selector: 'label', inputs: ['for', 'htmlFor', 'nz-checkbox'] }] },
+      ],
+      // An iframe's title is its accessible name, and the browser shows none over its document.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `Element:not([name=/^(${TITLED}|iframe)$/]) > :matches(TextAttribute, BoundAttribute)[name="title"]`,
+          message: NATIVE_TITLE,
+        },
+        { selector: 'BoundAttribute[name="title"][__originalType=1]', message: NATIVE_TITLE },
       ],
     },
   },

@@ -10,7 +10,7 @@ import {
 import type { Page } from '@playwright/test'
 
 /** One frame of a gRPC-Web body: a flag (0 for the message, 0x80 for the trailers), the length and the bytes. */
-function frame(flag: number, bytes: Uint8Array): Buffer {
+export function frame(flag: number, bytes: Uint8Array): Buffer {
   const head = Buffer.alloc(5)
   head.writeUInt8(flag)
   head.writeUInt32BE(bytes.length, 1)

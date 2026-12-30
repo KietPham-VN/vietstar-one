@@ -24,6 +24,7 @@ let nextId = 0
 @Component({
   selector: 'vs-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[attr.title]': 'null' },
   template: `
     <ng-template #panel>
       <div

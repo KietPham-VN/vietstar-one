@@ -58,11 +58,14 @@ internal sealed class SiteSettingsConfiguration : IEntityTypeConfiguration<SiteS
 {
     public void Configure(EntityTypeBuilder<SiteSettingsRow> builder)
     {
-        builder.ToTable("catalog_site_settings");
+        builder.ToTable("catalog_site_settings", t => t.HasCheckConstraint(
+            "catalog_site_settings_business_schedule_check",
+            "business_schedule IS NULL OR jsonb_array_length(business_schedule -> 'days') IS NOT DISTINCT FROM 7"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.Property(x => x.ZaloPhone).HasDefaultValue(string.Empty);
+        builder.Property(x => x.BusinessSchedule).HasColumnType("jsonb");
     }
 }
 

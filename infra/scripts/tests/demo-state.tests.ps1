@@ -4,7 +4,7 @@
 # asks the engine about Caddy before it applies the saved slot state, and stops where the live slot is unknown; a
 # slot state that is lost or damaged is never read as an instance from before blue-green; a deploy never creates
 # the stack again on an instance that has deployed before; an instant rollback looks at the plan of its shared
-# step and at the schema as the live slot knows it before traffic moves; a torn history line is skipped; and the
+# step before traffic moves; a torn history line is skipped; and the
 # status shows what Caddy serves. The fixture is demo-switch-fixture.ps1. Run: task test:scripts
 [CmdletBinding()]
 param()
@@ -270,47 +270,49 @@ try {
         Assert-Equal "[$((Invoke-TestRollback).Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
     }
 
-    Test-Case 'a rollback classifies the migrations by the release of the live slot, not by settings an interrupted switch left behind' {
-        Reset-Instance -Standby 'release-a'
-        # The switch to release-b was killed before it recorded the release: the settings still name release-a.
-        $script:settings.release = 'release-a'; $script:settings.images = Get-Image 'release-a'
-        Set-Item function:Assert-RollbackSafe $realRollbackSafe
-        Set-Item function:Get-MigratePlan $realMigratePlan
-        function Invoke-Admin($State, [string] $Reference, [string[]] $Arguments, [switch] $Capture) {
-            $script:calls.Add("admin $Reference $Arguments")
-            $script:adminOutput = switch ("$Reference $Arguments") {
-                'release-a-backend migrate-status' { 'schema: Current; applied 1, pending [], unknown to this release [M2]' }
-                'release-b-backend migrate-plan' { '{"migrations":[{"id":"M1","phase":"expand"},{"id":"M2","phase":"expand"}]}' }
-                default { '{"migrations":[{"id":"M1","phase":"expand"}]}' }
-            }
-        }
-        $run = Invoke-TestRollback
-        Assert-Equal "[$($run.Thrown)] $(Get-Slots)" '[] blue: blue release-a live verified, green release-b standby verified'
-        Assert-Like $run.Said '*Schema: release-a does not know M2, all expansions it tolerates.*'
-        Assert-Equal "$('admin release-b-backend migrate-plan' -in $script:calls) $('admin release-a-backend migrate-plan' -in $script:calls)" 'True False'
-    }
-
     # --- The history ---
-
     Test-Case 'a torn line in the history is skipped and said once, and the next entry starts on a line of its own' {
         $historyFile = Join-Path $scratch 'deployments.jsonl'
-        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
-        foreach ($name in 'Add-DemoHistory', 'Get-DemoHistory') {
-            . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
-        }
+        . (Join-Path $PSScriptRoot '../demo/history.ps1')
         function Invoke-Docker { 'sha256:test' }
         Remove-Variable -Name historyWarned -Scope Script -ErrorAction Ignore
         Add-DemoHistory 'release-a-backend' 'deploy' $null @{ release = 'release-a'; status = 'succeeded' }
         # A write that was cut: half an entry and no line end.
         [IO.File]::AppendAllText($historyFile, '{"at":"2026-12-28T00:00:00Z","action":"deploy","release":"release-b","sta')
         $said = "$(@(Get-DemoHistory 3>&1 | Where-Object { $_ -is [Management.Automation.WarningRecord] }))"
-        Assert-Like $said "A line of $historyFile is not an entry (a write that was cut) and is skipped."
+        Assert-Like $said "A line of $historyFile is not an entry (a write that was cut) and is skipped. task demo:history -- -Repair shows it*"
         Assert-Equal "$(@(Get-DemoHistory 3>&1).Count)" '1'
         Add-DemoHistory 'release-c-backend' 'deploy' $null @{ release = 'release-c'; status = 'succeeded' }
         Assert-Equal "$(@(Get-Content -LiteralPath $historyFile).Count) $(@(Get-DemoHistory | ForEach-Object { $_['release'] }) -join ',')" '3 release-a,release-c'
-        # The standing of a slot from before standings is read from what is intact.
+        # A slot is held to what is intact: the line that was cut may be the failure of a release that has not stood
+        # since, whatever its standing was recorded as, but says nothing about one that has, nor about the live slot.
+        foreach ($recorded in $null, 'verified', 'degraded') {
+            Assert-Equal "$recorded $(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = $recorded })" "$recorded outcome-unknown"
+            Assert-Equal "$recorded $(Get-SlotStanding @{ role = 'standby'; release = 'release-c'; standing = $recorded })" "$recorded $($recorded ?? 'verified')"
+            Assert-Equal "$recorded $(Get-SlotStanding @{ role = 'live'; release = 'release-a'; standing = $recorded })" "$recorded $($recorded ?? 'verified')"
+        }
+        foreach ($recorded in 'failed', 'unverified', 'operator-selected') { Assert-Equal (Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = $recorded }) $recorded }
+        # Its entry after the line was about the other slot.
+        Add-DemoHistory 'release-a-backend' 'deploy' $null @{ release = 'release-a'; slot = 'green'; status = 'succeeded' }
+        Assert-Equal "$(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = 'verified' } 'blue') $(Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = 'verified' } 'green')" 'outcome-unknown verified'
+    }
+
+    Test-Case 'after a cut line neither a reconcile nor a deploy promises a rollback that is refused' {
+        function Read-DemoHistory { [pscustomobject] @{ Entries = @(); Cuts = @(); Doubt = 0 } }
         Reset-Instance -Standby 'release-a'
-        Assert-Equal (Get-SlotStanding @{ role = 'standby'; release = 'release-a'; standing = $null }) 'verified'
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Assert-SlotsReady } '*slot blue (release-a, outcome-unknown) is live*Slot green is not a rollback target (outcome-unknown): task demo:rollback refuses it without -Force.'
+        # The slot that serves keeps the doubt in the record; the one that was live is held to the history.
+        Assert-Equal "$((Get-SlotState).slots['blue'].standing) $((Get-SlotState).slots['green'].standing)" 'outcome-unknown verified'
+        Reset-Instance -Standby 'release-a'
+        $run = Invoke-TestDeploy
+        Assert-Like $run.Said '*Slot blue (release-a) is replaced; slot green (release-b) becomes the standby.*not as a rollback target (outcome-unknown)*'
+        Assert-Equal "$($run.Said -match 'will return|returns to it')" 'False'
+        # Without one the reconcile names the way back, as before.
+        function Read-DemoHistory { [pscustomobject] @{ Entries = @(); Cuts = @(); Doubt = $null } }
+        Reset-Instance -Standby 'release-a'
+        Write-EdgeRouting 'blue' 'green'
+        Assert-Fails { Assert-SlotsReady } '*task demo:rollback returns to slot green.'
     }
 
     Test-Case 'a switch that was interrupted while Caddy stayed on the other slot says nothing about a slot from before standings' {
@@ -440,6 +442,27 @@ try {
         $started = @($script:calls | Where-Object { $_ -like 'start *' } | ForEach-Object { $_.Substring(6) })
         Assert-Equal ($started -join ' ') (@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')
         Assert-Equal $script:calls[-2] "healthy $(@(@($ordered.Values) + "$prefix-mailpit", "$prefix-cloudflared") -join ' ')"
+    }
+
+    # Issue #151: only an unfinished first deployment starts without a declared container.
+    Test-Case 'task demo:start of a complete instance fails on a slot container that was removed, and starts nothing' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
+        foreach ($name in 'Invoke-Start', 'Get-InstanceContainers') {
+            . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
+        }
+        function Get-State { @{} }
+        function Invoke-Docker {
+            if ($args[0] -eq 'start') { $script:calls.Add("start $($args[1])"); return }
+            if ("$args" -notlike 'container inspect *') { throw "unexpected engine call: $args" }
+            if ($args[-1] -like '*-green') { throw "no such container $($args[-1])" }
+            '{"io.vietstar-one.environment":"demo","io.vietstar-one.instance":"' + $prefix + '"}'
+        }
+        foreach ($standby in '', 'release-a') {
+            Reset-Instance -Standby $standby
+            $script:containers = @('blue')
+            Assert-Fails { Invoke-Start } "no such container $prefix-server-green"
+            Assert-Equal "[$($script:calls -join ',')]" '[]'
+        }
     }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }

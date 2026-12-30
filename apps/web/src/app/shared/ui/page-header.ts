@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core'
 
+// A component with a `title` input drops the attribute of the same name: Angular also writes `title="…"` on the element,
+// and the browser would show it as a hint over everything inside. ESLint asks for the binding (apps/web/eslint.config.js).
+
 /**
  * Page title row: compact headline, optional meta (code, status badge) and
  * actions. Project `[vsMeta]`, `[vsActions]` and `[vsLeading]` content.
@@ -12,7 +15,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core'
 @Component({
   selector: 'vs-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'mb-section flex flex-wrap items-start justify-between gap-x-4 gap-y-3' },
+  host: { '[attr.title]': 'null', class: 'mb-section flex flex-wrap items-start justify-between gap-x-4 gap-y-3' },
   template: `
     <div class="flex min-w-0 items-start gap-3">
       <ng-content select="[vsLeading]" />
@@ -38,7 +41,7 @@ export class PageHeader {
 @Component({
   selector: 'vs-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block overflow-hidden rounded-md border border-border bg-surface' },
+  host: { '[attr.title]': 'null', class: 'block overflow-hidden rounded-md border border-border bg-surface' },
   template: `
     @if (title()) {
       <div class="flex flex-wrap items-start justify-between gap-3 border-b border-border px-panel py-bar">

@@ -51,6 +51,8 @@ param(
     [switch] $Off,
     [switch] $Keep,
     [switch] $ConfirmRestore,
+    # history: show the lines a cut write left; with -ConfirmRepair, take them out (demo/history-repair.ps1).
+    [switch] $Repair, [switch] $ConfirmRepair,
     [switch] $ConfirmRecover,
     [switch] $ConfirmUpgrade,
     [switch] $ConfirmRemove, [switch] $ConfirmEngineReplaced,
@@ -278,6 +280,7 @@ function Invoke-Plan([switch] $Apply, $ImageOverride, [string[]] $Targets = @(),
         Assert-PlanSafety $plan $Allowed
         Assert-PostgresMajorPlan $plan -Allow:$script:allowPostgresMajorChange
         if ($Apply) {
+            Start-UpApply
             Invoke-Terraform apply -input=false -lock-timeout=30s -compact-warnings $file
             # A new pod means a new network namespace behind the same name and
             # address; Caddy's pooled upstream connections must not outlive it.
@@ -370,26 +373,6 @@ function Initialize-Garage($State, [string] $Container) {
     finally { Remove-Item Env:VIETSTAR_GARAGE_ACCESS_KEY, Env:VIETSTAR_GARAGE_SECRET_KEY -ErrorAction SilentlyContinue }
 }
 
-function Add-DemoHistory([string] $Reference, [string] $Kind, [string] $Backup, [hashtable] $Extra = @{}) {
-    $id = Invoke-Docker image inspect --format '{{.Id}}' $Reference
-    $revision = Invoke-Docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' $Reference
-    $entry = [ordered] @{ at = [DateTime]::UtcNow.ToString('o'); action = $Kind; image = $Reference; imageId = $id; revision = $revision; backup = $Backup }
-    foreach ($key in $Extra.Keys) { $entry[$key] = $Extra[$key] }
-    if (-not (Test-Path -LiteralPath $historyFile)) { [IO.File]::WriteAllText($historyFile, ''); Protect-PrivateFile $historyFile }
-    # On a line of its own, also after a write that was cut before its line end.
-    Add-Content -LiteralPath $historyFile -Value "$(if ("$(Get-Content -LiteralPath $historyFile -Raw)" -match '[^\n]\z') { "`n" })$($entry | ConvertTo-Json -Compress)" -Encoding utf8NoBOM
-}
-
-# Emits the entries one by one (oldest first); wrap calls in @() for an array. A line that is not an entry (a
-# write that was cut) is skipped and said once: the history decides rollback targets, so it must stay readable.
-function Get-DemoHistory {
-    if (-not (Test-Path -LiteralPath $historyFile)) { return }
-    foreach ($line in Get-Content -LiteralPath $historyFile | Where-Object { $_.Trim() }) {
-        try { $line | ConvertFrom-Json -AsHashtable }
-        catch { if (-not (Get-Variable -Name historyWarned -Scope Script -ErrorAction Ignore)) { $script:historyWarned = $true; Write-Warning "A line of $historyFile is not an entry (a write that was cut) and is skipped." } }
-    }
-}
-
 # --- Actions: lifecycle --------------------------------------------------------------
 
 function Invoke-Init {
@@ -479,39 +462,40 @@ function Add-ReleaseHistory([string] $Kind, [string] $Release, $Images, [string]
 # schema exists before the server starts, then everything else in slot blue.
 # An instance from before blue-green is converted with one full apply instead
 # (the pod changes its alias, so Garage and Caddy are recreated): a short
-# interruption, the owner's decision for the real demo.
+# interruption, the owner's decision for the real demo. (Test-WholeApply,
+# demo/lifecycle.ps1).
 function Invoke-Up([string] $Release) {
     Assert-Initialized
-    $settings = Get-Settings
-    $asked, $Release = $Release, (Get-UpRelease $Release $settings['release'])
+    $asked, $Release = $Release, (Get-UpRelease $Release (Get-Settings)['release'])
     if (-not $Release) { throw 'Pass the release with -Image <repo>:sha-<commit>.' }
     # Before anything else asks the engine or writes: an engine that does not answer is said as that.
     Assert-UpRouting $asked
     $images = Get-Image $Release
-    $converting = (Test-Provisioned) -and -not (Get-SlotState)
-    if ($converting -and $Instance -eq 'default' -and -not $ConfirmSlotConversion) {
-        throw 'This DEMO predates blue-green slots. Converting it recreates Garage and Caddy once (a short interruption): repeat with -ConfirmSlotConversion (owner decision).'
-    }
+    $converting = Test-WholeApply (Get-SlotState)
     $slot = (Get-SlotState)?.active ?? 'blue'
     $slots = [ordered] @{ $slot = [ordered] @{ release = $Release; images = $images } }
-    Save-SlotState (New-UpState $slot $Release $images)
-    if (-not $converting) {
-        Write-Host 'Provisioning network, PostgreSQL and Garage ...'
-        Invoke-Plan -Apply -ImageOverride $images -Slots $slots -Targets @('module.network', 'module.postgres', 'module.garage')
+    # Each step is recorded before it begins, and what the steps applied once it was (demo/lifecycle.ps1).
+    Invoke-UpOperation $slot $Release $images {
+        if (-not $converting) {
+            Write-Host 'Provisioning network, PostgreSQL and Garage ...'
+            Invoke-Plan -Apply -ImageOverride $images -Slots $slots -Targets @('module.network', 'module.postgres', 'module.garage')
+        }
+        $state = Get-State
+        Enter-UpStep 'storage-health' 'applying'
+        Wait-Healthy @($state.containers.value.postgres, $state.containers.value.garage)
+        Initialize-Garage $state $state.containers.value.garage
+        Enter-UpStep 'migrations' 'applying' "Applying migrations with $($images.backend) ..."
+        if (-not (Test-Admin $state $images.backend @('migrate'))) { throw 'Migrations failed; the application was not started.' }
+        Enter-UpStep 'full-plan' 'applying' 'Applying the full configuration ...'
+        Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $images) -Slots $slots
+        Save-UpApplied $Release (Get-ServiceImages $images)
+        Set-EdgeRouting $slot $slot
+        Enter-UpStep 'health' 'validating'
+        Wait-Healthy @((Get-InstanceContainers).Values) 300
+        Initialize-Garage $state $state.containers.value.garage
+        Enter-UpStep 'smoke-test' 'validating'
+        Invoke-Smoke
     }
-    $state = Get-State
-    Wait-Healthy @($state.containers.value.postgres, $state.containers.value.garage)
-    Initialize-Garage $state $state.containers.value.garage
-    Write-Host "Applying migrations with $($images.backend) ..."
-    if (-not (Test-Admin $state $images.backend @('migrate'))) { throw 'Migrations failed; the application was not started.' }
-    Write-Host 'Applying the full configuration ...'
-    Invoke-Plan -Apply -ImageOverride (Get-ServiceImages $images) -Slots $slots
-    Save-Release $Release (Get-ServiceImages $images)
-    Set-EdgeRouting $slot $slot
-    $containers = Get-InstanceContainers
-    Wait-Healthy @($containers.Values) 300
-    Initialize-Garage $state $containers.garage
-    Invoke-Smoke
 }
 
 function Invoke-Status {
@@ -522,7 +506,7 @@ function Invoke-Status {
     Write-Host "  Origin     : http://127.0.0.1:$($settings.http_port)"
     Write-Host "  Network    : $(Get-NetworkSummary $settings)"
     Write-Host "  Release    : $($settings['release'] ?? $settings['image'])"
-    Show-SlotState
+    Show-SlotState; Show-ClosedState
     $rows = @(Invoke-Docker ps --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}|{{.Status}}|{{.Ports}}')
     if (-not $rows.Count) { Write-Host '  No containers.'; return }
     $stats = @{}
@@ -554,7 +538,7 @@ function Invoke-Logs {
 }
 
 function Invoke-Stop {
-    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $containers = Get-InstanceContainers (Get-AbsentServices)
     $null = Invoke-ExtraContainers stop @($containers.Values)
     foreach ($service in @(Get-StopOrder @($containers.Keys))) {
         Invoke-Docker stop $containers[$service] | Out-Null
@@ -564,14 +548,13 @@ function Invoke-Stop {
 
 function Invoke-Start {
     $state = Get-State
-    $containers = Get-InstanceContainers (Get-GoneStandby)
+    $containers = Get-InstanceContainers (Get-AbsentServices)
     foreach ($service in @($containers.Keys)) {
         Invoke-Docker start $containers[$service] | Out-Null
-        if ($service -eq 'garage') { Wait-Healthy @($containers.postgres, $containers.garage) }
+        if ($service -eq 'garage') { Wait-Stores $containers }
     }
-    Wait-Healthy (@($containers.Values) + @(Invoke-ExtraContainers start @($containers.Values))) 300
-    Initialize-Garage $state $containers.garage
-    Write-Host "Instance '$Instance' is running."
+    if (-not $containers.Contains('garage')) { Wait-Stores $containers }
+    Complete-Start $state $containers
 }
 
 # The first administrator (bootstrap-admin: the account and its Keycloak user),
@@ -608,14 +591,15 @@ function Invoke-MigrateStatus {
     if (-not (Test-Admin $state $reference @('migrate-status'))) { throw "The database does not match $reference's migrations." }
 }
 
-# --- History display and smoke test: demo/history.ps1, demo/smoke.ps1 -------------------
+# --- History, its repair and smoke test: demo/history.ps1, demo/history-repair.ps1, demo/smoke.ps1 ---
 
 . (Join-Path $PSScriptRoot 'demo/history.ps1')
+. (Join-Path $PSScriptRoot 'demo/history-repair.ps1')
 . (Join-Path $PSScriptRoot 'demo/smoke.ps1')
 
 # --- Blue-green slots, deploy and rollback: demo/slots.ps1, demo/report.ps1 ------------
 
-foreach ($part in 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
+foreach ($part in 'closed', 'slots', 'switch', 'recovery', 'report') { . (Join-Path $PSScriptRoot "demo/$part.ps1") }
 
 # --- Backup and restore: demo/backup.ps1 ----------------------------------------------
 
@@ -672,7 +656,7 @@ $script:allowPostgresMajorChange = $false
 $exclusive = @('init', 'up', 'stop', 'start', 'restart', 'bootstrap-admin', 'recover-admin', 'deploy', 'rollback', 'cleanup', 'backup',
     'restore', 'restore-verify', 'smoke', 'remove-instance', 'postgres-upgrade', 'postgres-rollback', 'tailscale-serve', 'tailscale-stop', 'tailscale-funnel')
 $operationLock = $null
-if ($Action -in $exclusive) {
+if ($Action -in $exclusive -or ($Action -eq 'history' -and $ConfirmRepair)) {
     if ($Action -eq 'init') { New-PrivateDirectory $stateBase -AllowExisting }
     if (-not (Test-Path -LiteralPath $stateBase)) { throw "Instance '$Instance' is not initialized. Run task demo:init first." }
     Assert-PrivateDirectory $stateBase
@@ -687,7 +671,7 @@ if ($Action -in $exclusive) {
 if ($Action -notin @('tailscale-status')) { Select-ContainerRuntime (Get-ActionImpact $Action) }
 if ($Action -notin @('init', 'validate', 'image-build') -and -not $Action.StartsWith('tailscale-') -and
     (Test-Path -LiteralPath $privateDir)) {
-    Connect-StateBackend; Assert-ActionEngine $Action
+    Connect-StateBackend; Assert-ActionEngine $Action; Assert-ClosedAllows $Action
 }
 switch ($Action) {
     'init' { Invoke-Init }
@@ -705,14 +689,14 @@ switch ($Action) {
     }
     'logs' { Invoke-Logs }
     'stop' { Invoke-Stop }
-    'start' { Invoke-Start }
-    'restart' { Invoke-Stop; Invoke-Start }
+    'start' { Start-Instance }
+    'restart' { if (-not (Test-PostgresGone)) { Invoke-Stop }; Start-Instance }
     { $_ -in 'bootstrap-admin', 'recover-admin' } { Invoke-AdminAccount $Action }
     'migrate-status' { Invoke-MigrateStatus }
     'deploy' { Invoke-Deploy }
     'rollback' { Invoke-Rollback }
     'cleanup' { Invoke-SlotCleanup }
-    'history' { Show-DemoHistory }
+    'history' { if ($Repair -or $ConfirmRepair) { Repair-DemoHistory } else { Show-DemoHistory } }
     'backup' { $null = Invoke-Backup -Label 'manual' }
     'restore' { Invoke-Restore }
     'restore-verify' { Invoke-RestoreVerify }
