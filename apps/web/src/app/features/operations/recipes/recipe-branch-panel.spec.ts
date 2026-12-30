@@ -21,6 +21,7 @@ import {
   preloadApp,
   PRELOAD_TIMEOUT_MS,
   renderApp,
+  type RenderedApp,
   type,
   gate,
   HELD_WAIT,
@@ -57,6 +58,23 @@ interface Options {
   withdrawFailures?: (call: number) => ConnectError | undefined
   /** The publish answer, instead of version 3 of the own recipe. */
   publishAnswer?: object
+}
+
+/** Changes the first quantity of the branch's draft, then publishes it through the confirmation. */
+async function publishChanged(app: RenderedApp, panel: HTMLElement, name: string): Promise<void> {
+  await type(app, await findBy(app, () => fieldByLabel(panel, 'Định lượng 1')), '21')
+  await click(app, byText(panel, 'button', name))
+  byText(await findBy(app, alertDialog), 'button', name).click()
+}
+
+/** The wait for the version published is over: the draft can be changed and published under `name`. */
+async function expectPublishable(app: RenderedApp, panel: HTMLElement, name: string): Promise<void> {
+  await findBy(app, () => {
+    expect(hasText(panel, 'Đang chờ tải phiên bản vừa ban hành')).toBe(false)
+    byText(panel, 'button', name)
+  })
+  await type(app, fieldByLabel(panel, 'Định lượng 1'), '99')
+  expect((byText(panel, 'button', name) as HTMLButtonElement).disabled).toBe(false)
 }
 
 /** The confirm button of the open withdrawal dialog. */
@@ -128,17 +146,56 @@ describe('RecipeBranchPanel', () => {
     expect(hasText(panel, 'Q2 · Quận 2')).toBe(false)
     // A branch grant manages the branch's recipe, not the company's.
     expect(hasText(app.root, 'Ban hành phiên bản mới')).toBe(false)
-    await findBy(app, () => fieldByLabel(panel, 'Nguyên liệu 1'))
-    await click(app, byText(panel, 'button', 'Ban hành phiên bản riêng 3'))
+    await publishChanged(app, panel, 'Ban hành phiên bản riêng 3')
     await findBy(app, () => {
       expect(sent['publish']).toMatchObject([
         {
           branchId: 'b-1',
           subject: { subject: { case: 'variantId', value: 'v-1' } },
-          lines: [{ ingredientId: 'g-1', quantity: { milli: 20_000n }, serviceModes: [] }],
+          lines: [{ ingredientId: 'g-1', quantity: { milli: 21_000n }, serviceModes: [] }],
         },
       ])
     })
+  })
+
+  const KEEP = 'Giống công thức công ty. Ban hành để chi nhánh giữ nguyên công thức này khi công ty đổi.'
+
+  it.each([
+    ['never had a recipe of its own', [], 'Ban hành phiên bản riêng 1'],
+    ['withdrew its own', [WITHDRAWN], 'Ban hành phiên bản riêng 2'],
+  ])('lets a branch that %s keep the company recipe as it is now', async (_, versions, name) => {
+    const { app, panel, sent } = await branchRecipe('/operations/recipes/v-1', { branch: { versions, effective: COMPANY } })
+    const button = (await findBy(app, () => byText(panel, 'button', name))) as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+    const reason = document.getElementById(button.getAttribute('aria-describedby') ?? '')
+    expect(reason?.textContent.trim()).toBe(KEEP)
+    await click(app, button)
+    const dialog = await findBy(app, alertDialog)
+    expect(hasText(dialog, KEEP)).toBe(true)
+    expect(dialog.querySelector('li')).toBeNull()
+    expect(sent['publish']).toEqual([])
+    await click(app, byText(dialog, 'button', name))
+    await findBy(app, () => {
+      expect(sent['publish']).toMatchObject([{ branchId: 'b-1', lines: [{ ingredientId: 'g-1', quantity: { milli: 18_000n } }] }])
+    })
+  })
+
+  it('lists the changes, and no longer says the recipe is kept, once the branch draft differs from the company recipe', async () => {
+    const { app, panel } = await branchRecipe('/operations/recipes/v-1', { branch: { versions: [], effective: COMPANY } })
+    await type(app, await findBy(app, () => fieldByLabel(panel, 'Định lượng 1')), '21')
+    expect(hasText(panel, KEEP)).toBe(false)
+    await click(app, byText(panel, 'button', 'Ban hành phiên bản riêng 1'))
+    const dialog = await findBy(app, alertDialog)
+    expect(hasText(dialog, KEEP)).toBe(false)
+    expect(hasText(dialog, '18 g → 21 g')).toBe(true)
+  })
+
+  it('publishes no copy of the recipe a branch already has of its own', async () => {
+    const { app, panel } = await branchRecipe('/operations/recipes/v-1')
+    const button = await findBy(app, () => byText(panel, 'button', 'Ban hành phiên bản riêng 3'))
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    expect(hasText(panel, 'Chưa có thay đổi so với công thức đang áp dụng.')).toBe(true)
+    expect(hasText(panel, KEEP)).toBe(false)
   })
 
   it('withdraws the own version from its number after confirmation', async () => {
@@ -229,9 +286,8 @@ describe('RecipeBranchPanel', () => {
         return { versions: [PUBLISHED, OWN], effective: PUBLISHED }
       },
     })
-    await findBy(app, () => fieldByLabel(panel, 'Nguyên liệu 1'))
     // The held read keeps the application busy: wait for the screen without waiting for it to settle.
-    byText(panel, 'button', 'Ban hành phiên bản riêng 3').click()
+    await publishChanged(app, panel, 'Ban hành phiên bản riêng 3')
     await vi.waitFor(() => {
       expect(sent['publish']).toHaveLength(1)
       // The label still comes from the history before; publishing waits for the read.
@@ -240,9 +296,7 @@ describe('RecipeBranchPanel', () => {
     byText(panel, 'button', 'Ban hành phiên bản riêng 3').click()
     expect(sent['publish']).toHaveLength(1)
     reload.open()
-    await findBy(app, () => {
-      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 4') as HTMLButtonElement).disabled).toBe(false)
-    })
+    await expectPublishable(app, panel, 'Ban hành phiên bản riêng 4')
   })
 
   it.each([
@@ -261,19 +315,17 @@ describe('RecipeBranchPanel', () => {
       publishAnswer: answer,
       reads: (_branch, call) => reads[call] ?? { versions: [own, WITHDRAWN], effective: own },
     })
-    await click(app, await findBy(app, () => byText(panel, 'button', 'Ban hành phiên bản riêng 2')))
+    await publishChanged(app, panel, 'Ban hành phiên bản riêng 2')
     await findBy(app, () => {
       expect(sent['read']).toHaveLength(2)
       expect(hasText(panel, 'Đang chờ tải phiên bản vừa ban hành')).toBe(true)
       expect((byText(panel, 'button', 'Ban hành phiên bản riêng 2') as HTMLButtonElement).disabled).toBe(true)
     })
-    // The draft is not replaced by the company's new version.
-    expect(panel.querySelector<HTMLInputElement>('#branch-line-quantity-0')?.value).toBe('18')
+    // The draft is not replaced by the company's new version: it is the version published, or as it was sent.
+    expect(panel.querySelector<HTMLInputElement>('#branch-line-quantity-0')?.value).toBe('recipe' in answer ? '18' : '21')
     await click(app, byText(panel, 'button', 'Tải lại'))
-    await findBy(app, () => {
-      expect(sent['read']).toHaveLength(3)
-      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 3') as HTMLButtonElement).disabled).toBe(false)
-    })
+    await expectPublishable(app, panel, 'Ban hành phiên bản riêng 3')
+    expect(sent['read']).toHaveLength(3)
   })
 
   it('does not take a version another author published meanwhile for the one named in the answer', async () => {
@@ -289,17 +341,15 @@ describe('RecipeBranchPanel', () => {
       publishAnswer: { recipe: mine },
       reads: (_branch, call) => reads[call] ?? { versions: [mine, theirs, WITHDRAWN], effective: mine },
     })
-    await click(app, await findBy(app, () => byText(panel, 'button', 'Ban hành phiên bản riêng 2')))
+    await publishChanged(app, panel, 'Ban hành phiên bản riêng 2')
     await findBy(app, () => {
       expect(sent['read']).toHaveLength(2)
       expect(hasText(panel, 'Đang chờ tải phiên bản vừa ban hành')).toBe(true)
       expect((byText(panel, 'button', 'Ban hành phiên bản riêng 3') as HTMLButtonElement).disabled).toBe(true)
     })
     await click(app, byText(panel, 'button', 'Tải lại'))
-    await findBy(app, () => {
-      expect(sent['read']).toHaveLength(3)
-      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 4') as HTMLButtonElement).disabled).toBe(false)
-    })
+    await expectPublishable(app, panel, 'Ban hành phiên bản riêng 4')
+    expect(sent['read']).toHaveLength(3)
   })
 
   it('takes the version published as read when it was withdrawn before the read', async () => {
@@ -310,13 +360,13 @@ describe('RecipeBranchPanel', () => {
       // Withdrawn by another manager before the read: the branch is back on the company's recipe.
       reads: (_branch, call) => (call === 0 ? { versions: [OWN], effective: OWN } : { versions: [withdrawn, OWN], effective: COMPANY }),
     })
-    await click(app, await findBy(app, () => byText(panel, 'button', 'Ban hành phiên bản riêng 3')))
+    await publishChanged(app, panel, 'Ban hành phiên bản riêng 3')
     await findBy(app, () => {
       expect(hasText(panel, 'Đang chờ tải phiên bản vừa ban hành')).toBe(false)
-      expect((byText(panel, 'button', 'Ban hành phiên bản riêng 4') as HTMLButtonElement).disabled).toBe(false)
       // The draft starts from the recipe in force there.
       expect(panel.querySelector<HTMLInputElement>('#branch-line-quantity-0')?.value).toBe('18')
     })
+    await expectPublishable(app, panel, 'Ban hành phiên bản riêng 4')
   })
 
   it('reads the branch recipe again after a withdrawal refused as already withdrawn, and closes when it is gone', async () => {

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { check } from './a11y'
-import { createActivatedUser, expect, expectDashboard, signIn, test, uniqueUsername } from './support'
+import { createActivatedUser, expect, expectDashboard, publishRecipe, signIn, test, uniqueUsername } from './support'
 
 // The 06.1 demonstration (roadmap §9.2) through the production screens: set up a branch, its menu, ingredients,
 // recipes and stock; open a shift; sell two iced coffees for cash; prepare and serve them; read the day's figures.
@@ -120,7 +120,7 @@ test('the 06.1 demonstration runs through the production screens', async ({ admi
     await page.getByLabel(`Đơn vị ${i + 1}`).selectOption({ label: unit })
   }
   await check(page, 'operations-recipe-editor')
-  await page.getByRole('button', { name: 'Ban hành phiên bản 1' }).click()
+  await publishRecipe(page, page, 'Ban hành phiên bản 1', `${BEANS}: 18 g`)
   await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   for (const [name, shown] of [
     [BEANS, '18 g'],
