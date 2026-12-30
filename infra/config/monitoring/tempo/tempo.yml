@@ -23,5 +23,7 @@ backend_scheduler:
       compaction:
         block_retention: 72h
 backend_worker:
+  # The default is the 30 s after which the engine kills the container (stop_timeout).
+  finish_on_shutdown_timeout: 10s
   compaction:
     block_retention: 72h
