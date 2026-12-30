@@ -201,15 +201,15 @@ const message = (text: string | undefined) => (text ? { kind: 'invalid', message
             </button>
           }
         </fieldset>
+        @if (!disabled()) {
+          <div class="flex justify-end gap-actions border-t border-border bg-surface-subtle px-panel py-bar">
+            <ng-content select="[vsFooter]" />
+            <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">
+              {{ model().submitting() ? submittingLabel() : submitLabel() }}
+            </button>
+          </div>
+        }
       </vs-panel>
-      @if (!disabled()) {
-        <div class="flex flex-wrap items-center gap-2">
-          <button nz-button nzType="primary" type="submit" [nzLoading]="model().submitting()">
-            {{ model().submitting() ? submittingLabel() : submitLabel() }}
-          </button>
-          <ng-content select="[vsFooter]" />
-        </div>
-      }
     </form>
   `,
 })

@@ -28,7 +28,7 @@ import { injectStoreProduct } from './store-product'
       [save]="save"
       [leave]="open"
     >
-      <a vsFooter nz-button nzType="text" routerLink="/admin/products">Hủy</a>
+      <a vsFooter nz-button routerLink="/admin/products">Hủy</a>
     </vs-product-form>
   `,
 })
