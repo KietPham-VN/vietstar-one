@@ -159,6 +159,7 @@ function Test-MountedConfiguration($Directories, [string] $PublicUrl) {
 function Get-GrafanaPort($Settings) { $Settings['grafanaPort'] ?? $(if ($watchesDemo) { 3300 } else { 3301 }) }
 
 function Invoke-Terraform([switch] $Apply) {
+    Assert-RuntimeStillRight $runtime $Watch $stateDir
     Initialize-State
     $settings = Read-Json $settingsFile
     if ($GrafanaPort) { $settings['grafanaPort'] = $GrafanaPort; if ($Apply) { Write-PrivateJson $settingsFile $settings } }

@@ -121,8 +121,18 @@ try {
             Assert-Equal (Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own) 'podman'
         }
         # A state that cannot be read was written by a stack: no change goes past it to the other engine.
-        Set-File 'monitoring/stack/terraform.tfstate' '{ "resources": ['
-        Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } '*its monitoring stack was created on podman*'
+        foreach ($damaged in '{ "resources": [', '', 'null') {
+            Set-File 'monitoring/stack/terraform.tfstate' $damaged
+            Assert-Fails { Get-MonitoringRuntimeChoice 'vietstar-one-demo' $own -Changes } '*its monitoring stack was created on podman*'
+        }
+    }
+
+    Test-Case 'an up that waited for the lock does not go past a stack made on the other engine meanwhile' {
+        Reset-Work
+        Assert-RuntimeStillRight @{ Name = 'podman' } 'vietstar-one-demo' $own
+        Set-CreatedStack '{ "container_runtime": "docker" }'
+        Assert-RuntimeStillRight @{ Name = 'docker' } 'vietstar-one-demo' $own
+        Assert-Fails { Assert-RuntimeStillRight @{ Name = 'podman' } 'vietstar-one-demo' $own } '*was created on docker meanwhile*Nothing was changed.*'
     }
 
     Test-Case 'the recorded engine is used or its absence said; the other one is never tried' {
