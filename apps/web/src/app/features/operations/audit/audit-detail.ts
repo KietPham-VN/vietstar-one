@@ -83,12 +83,12 @@ export function actionLabel(action: string): string {
   return ACTION_LABELS.get(action) ?? 'Hành động khác'
 }
 
-type Kind = 'vnd' | 'id' | 'flag' | 'word' | 'name'
+type Kind = 'vnd' | 'id' | 'flag' | 'word'
 
 /** The detail fields, in words; amounts are whole VND, quantities base units (ADR 0015). */
 const FIELDS: Record<string, { label: string; kind?: Kind }> = {
-  code: { label: 'Mã', kind: 'name' },
-  name: { label: 'Tên', kind: 'name' },
+  code: { label: 'Mã' },
+  name: { label: 'Tên' },
   address: { label: 'Địa chỉ' },
   active: { label: 'Hoạt động', kind: 'flag' },
   soldOut: { label: 'Hết hàng', kind: 'flag' },
@@ -122,7 +122,7 @@ const FIELDS: Record<string, { label: string; kind?: Kind }> = {
   received: { label: 'Khách đưa', kind: 'vnd' },
   change: { label: 'Tiền thối', kind: 'vnd' },
   openingCash: { label: 'Tiền đầu ca', kind: 'vnd' },
-  number: { label: 'Số đơn', kind: 'name' },
+  number: { label: 'Số đơn' },
   stockMovements: { label: 'Biến động kho' },
 }
 
@@ -165,13 +165,16 @@ interface ReadField extends DetailField {
   readonly weight: 'change' | 'plain' | 'nothing'
 }
 
+/** What an object's name is made of: a size is named with its item, a branch with its code. */
+const NAME_PARTS: ReadonlySet<string> = new Set(['code', 'name', 'number', 'itemId', 'variantId', 'branchId'])
+
 /** Whether a name or a code says again what `object` ("Cà phê sữa · M") already names. */
 function repeats(value: string, object: string): boolean {
   return object !== '' && ` · ${object} · `.includes(` · ${value} · `)
 }
 
 /** The fields of a record's detail, without those that only name the `object` the record is about again. */
-function readDetail(json: string, names: AuditNames, object: string): ReadField[] {
+function readDetail(json: string, names: AuditNames, object: string, objectId: string): ReadField[] {
   if (!json) return []
   let detail: unknown
   try {
@@ -190,7 +193,7 @@ function readDetail(json: string, names: AuditNames, object: string): ReadField[
       return [{ label, value: `${show(change.before, kind, names)} → ${show(change.after, kind, names)}`, weight: 'change' }]
     }
     const shown = show(value, kind, names)
-    if (typeof value === 'string' && (kind === 'id' || kind === 'name') && repeats(shown, object)) return []
+    if (typeof value === 'string' && value && (value === objectId || (NAME_PARTS.has(key) && repeats(shown, object)))) return []
     return [{ label, value: shown, weight: value === null || value === 0 ? 'nothing' : 'plain' }]
   })
 }
@@ -199,13 +202,13 @@ function readDetail(json: string, names: AuditNames, object: string): ReadField[
  * A record's detail as label and value pairs; a change shows "before → after". Unreadable detail shows nothing, and a
  * field this screen does not know yet is "Thông tin khác". What only repeats the name of the `object` is left out.
  */
-export function detailFields(json: string, names: AuditNames = {}, object = ''): DetailField[] {
-  return readDetail(json, names, object).map(({ label, value }) => ({ label, value }))
+export function detailFields(json: string, names: AuditNames = {}, object = '', objectId = ''): DetailField[] {
+  return readDetail(json, names, object, objectId).map(({ label, value }) => ({ label, value }))
 }
 
 /** What matters in a record's detail at a glance: what changed, then the rest, without what is empty or zero. */
-export function detailSummary(json: string, names: AuditNames = {}, object = ''): DetailField[] {
-  const fields = readDetail(json, names, object)
+export function detailSummary(json: string, names: AuditNames = {}, object = '', objectId = ''): DetailField[] {
+  const fields = readDetail(json, names, object, objectId)
   return (['change', 'plain'] as const).flatMap((weight) =>
     fields.filter((field) => field.weight === weight).map(({ label, value }) => ({ label, value })),
   )

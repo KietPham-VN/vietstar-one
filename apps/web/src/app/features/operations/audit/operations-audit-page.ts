@@ -238,8 +238,8 @@ export class OperationalAuditPage {
       branch,
       actor: record.actorName || (record.actorId ? 'Không rõ người dùng' : 'Hệ thống'),
       refused: !!record.outcome && record.outcome !== 'succeeded',
-      summary: [...detailSummary(record.detailJson, this.names(), object), ...note],
-      fields: [...detailFields(record.detailJson, this.names(), object), ...note],
+      summary: [...detailSummary(record.detailJson, this.names(), object, record.resourceId), ...note],
+      fields: [...detailFields(record.detailJson, this.names(), object, record.resourceId), ...note],
     }
   }
 
