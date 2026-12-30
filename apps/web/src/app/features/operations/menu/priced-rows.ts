@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, input, model } from '@ang
 import { FormsModule } from '@angular/forms'
 import { LucidePlus, LucideX } from '@lucide/angular'
 import { NzButtonModule } from 'ng-zorro-antd/button'
+import { NzCheckboxModule } from 'ng-zorro-antd/checkbox'
 import { NzInputModule } from 'ng-zorro-antd/input'
 import { formatVnd, parseVnd } from '../../../core/operations/values'
-import { describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
+import { BesideFields, describedBy, FormFieldFrame } from '../../../shared/ui/form-field'
 import { optionalTextError, textError } from '../shared/validation'
 import { Hint } from '../../../shared/ui/hint'
 
@@ -72,7 +73,7 @@ export function rowChanges(rows: readonly PricedRow[], named = true) {
 @Component({
   selector: 'vs-priced-rows',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzInputModule, FormFieldFrame, Hint],
+  imports: [FormsModule, LucidePlus, LucideX, NzButtonModule, NzCheckboxModule, NzInputModule, BesideFields, FormFieldFrame, Hint],
   host: { class: 'block space-y-3' },
   template: `
     @for (row of rows(); track row.key; let i = $index) {
@@ -119,22 +120,17 @@ export function rowChanges(rows: readonly PricedRow[], named = true) {
           />
         </vs-form-field>
         @if (row.id) {
-          <label class="mt-8 flex items-center gap-2 text-body-md">
-            <input type="checkbox" [name]="id('active', i)" [ngModel]="row.active" (ngModelChange)="update(i, { active: $event })" />
-            Đang bán<span class="sr-only"> ({{ noun() }} {{ i + 1 }})</span>
-          </label>
+          <vs-beside-fields>
+            <label nz-checkbox [nzChecked]="row.active" [nzDisabled]="disabled()" (nzCheckedChange)="update(i, { active: $event })"
+              >Đang bán<span class="sr-only"> ({{ noun() }} {{ i + 1 }})</span></label
+            >
+          </vs-beside-fields>
         } @else if (rows().length > 1) {
-          <button
-            nz-button
-            nzType="text"
-            type="button"
-            class="mt-6"
-            vsHint
-            [attr.aria-label]="'Bỏ ' + noun() + ' ' + (i + 1)"
-            (click)="remove(i)"
-          >
-            <svg lucideX class="size-4" aria-hidden="true"></svg>
-          </button>
+          <vs-beside-fields>
+            <button nz-button nzType="text" type="button" vsHint [attr.aria-label]="'Bỏ ' + noun() + ' ' + (i + 1)" (click)="remove(i)">
+              <svg lucideX class="size-4" aria-hidden="true"></svg>
+            </button>
+          </vs-beside-fields>
         }
       </div>
     }
@@ -153,6 +149,8 @@ export class PricedRows {
   readonly maxRows = input(10)
   readonly named = input(true)
   readonly optionalAlone = input(false)
+  /** NG-ZORRO's checkbox ignores a disabled fieldset, so the form passes its locked state too. */
+  readonly disabled = input(false)
   protected readonly describedBy = describedBy
   private readonly nextKey = computed(() => Math.max(-1, ...this.rows().map((row) => row.key)) + 1)
 

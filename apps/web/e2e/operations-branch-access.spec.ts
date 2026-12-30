@@ -36,6 +36,17 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await expect(page.getByLabel('Chi nhánh: Quản lý', { exact: true })).not.toBeChecked()
   await page.getByLabel('Tên', { exact: true }).fill(roleName)
   await check(page, 'operations-role-template')
+  const matrix = page.getByRole('table', { name: 'Ma trận phân quyền' })
+  await expectInLine('x', {
+    heading: matrix.getByRole('columnheader', { name: 'Tạo', exact: true }),
+    box: matrix.getByRole('checkbox', { name: 'Người dùng: Tạo', exact: true }),
+    // "Kho" has no "Tạo"; the group's own column comes first.
+    dash: matrix
+      .getByRole('row', { name: /^Chọn tất cả quyền của nhóm Kho / })
+      .locator('td')
+      .nth(2)
+      .getByText('—'),
+  })
   await page.getByRole('button', { name: 'Tạo vai trò' }).click()
   await expect(page.getByText('Đã tạo vai trò.')).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/roles\/(?!new$)[^/]+$/)
@@ -78,6 +89,7 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   const renamed = `${A.name} mới`
   await page.getByLabel('Tên chi nhánh').fill(renamed)
   await check(page, 'operations-branch-settings')
+  await expectInLine('y', { code: page.getByLabel('Mã bàn mới'), add: page.getByRole('button', { name: 'Thêm bàn' }) })
   await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
   await expect(page.getByText('Đã lưu thông tin chi nhánh.')).toBeVisible()
 
@@ -85,7 +97,6 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await page.goto(`/operations/branches/${B.code}`)
   await page.getByRole('button', { name: 'Ngừng hoạt động' }).click()
   const dialog = page.getByRole('alertdialog')
-  await expectInLine('y', { code: page.getByLabel('Mã bàn mới'), add: page.getByRole('button', { name: 'Thêm bàn' }) })
   await dialog.getByRole('button', { name: 'Ngừng hoạt động' }).click()
   await expect(page.getByText('Đã ngừng hoạt động chi nhánh.')).toBeVisible()
   await page.getByRole('button', { name: 'Kích hoạt lại' }).click()

@@ -102,6 +102,11 @@
     border-color: var(--on-error-container);
   }
 
+  // A checkbox whose label only screen readers get: the space around the label would move the box off its column's axis.
+  .vs-checkbox-only > .ant-checkbox + span {
+    padding-inline: 0;
+  }
+
   // "Now" takes the device's time. The time picker (shared/ui/time-picker.ts) holds times of the shop's time zone.
   .vs-time-panel .ant-picker-now {
     display: none;

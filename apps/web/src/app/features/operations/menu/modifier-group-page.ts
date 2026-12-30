@@ -141,6 +141,7 @@ export function modifierGroupErrors(draft: GroupDraft): Record<string, string> {
                       noun="tùy chọn"
                       [nameMax]="60"
                       [maxRows]="maxModifiers"
+                      [disabled]="!canManage() || saving()"
                       [errors]="shown()"
                       [rows]="draft().modifiers"
                       (rowsChange)="patch({ modifiers: $event })"

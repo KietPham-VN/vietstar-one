@@ -57,7 +57,13 @@ export function previewUnitPrice(sizePrice: bigint, groups: readonly Group[], ch
         <div class="flex flex-wrap gap-pos-gap">
           @if (group.maxSelected === 1 && group.minSelected === 0) {
             <label class="flex h-control cursor-pointer items-center gap-2 rounded-sm border border-border-strong bg-surface px-3">
-              <input type="radio" [name]="'group-' + group.groupId" [checked]="count(group) === 0" (change)="clear(group)" />
+              <input
+                type="radio"
+                class="vs-native-checkbox mt-0"
+                [name]="'group-' + group.groupId"
+                [checked]="count(group) === 0"
+                (change)="clear(group)"
+              />
               Không chọn
             </label>
           }
@@ -72,6 +78,7 @@ export function previewUnitPrice(sizePrice: bigint, groups: readonly Group[], ch
             >
               <input
                 [type]="group.maxSelected === 1 ? 'radio' : 'checkbox'"
+                class="vs-native-checkbox mt-0"
                 [name]="'group-' + group.groupId"
                 [checked]="chosen().includes(modifier.modifierId)"
                 [disabled]="

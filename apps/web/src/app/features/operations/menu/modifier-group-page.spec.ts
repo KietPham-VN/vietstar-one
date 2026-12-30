@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { dialogNamed, fieldsetOf, held, menuFixture, recorder, refused, renderStaff } from '../../../../testing/operations-menu'
 import {
   byText,
+  checkboxNamed,
   click,
   fieldByLabel,
   findBy,
@@ -155,11 +156,13 @@ describe('ModifierGroupPage', () => {
     const saved = held({ group: { ...menuFixture().modifierGroups[0], name: 'Topping mới', version: 3n } })
     const app = await groupPage('g-1', { updateModifierGroup: answer('update', saved.answer) })
     const fields = fieldsetOf(field(app, 'Tên nhóm'))
+    expect(checkboxNamed(app.root, 'Đang bán (tùy chọn 1)').disabled).toBe(false)
     await type(app, field(app, 'Tên nhóm'), 'Topping mới')
     await click(app, byText(app.root, 'button', 'Lưu thay đổi'))
     await findBy(app, () => {
       expect(fields.disabled).toBe(true)
     })
+    expect(checkboxNamed(app.root, 'Đang bán (tùy chọn 1)').disabled).toBe(true)
     saved.release()
     await findBy(app, () => {
       expect(hasText(document.body, 'Đã lưu nhóm tùy chọn.')).toBe(true)
@@ -187,6 +190,7 @@ describe('ModifierGroupPage', () => {
   it('is read-only without operations.menu.manage', async () => {
     const reader = await groupPage('g-1', {}, [menuFixture()], [P.menuRead])
     expect(reader.root.querySelector('fieldset[disabled]')).not.toBeNull()
+    expect(checkboxNamed(reader.root, 'Đang bán (tùy chọn 1)').disabled).toBe(true)
     expect(hasText(reader.root, 'Lưu thay đổi')).toBe(false)
     expect(hasText(reader.root, 'Bán lại')).toBe(false)
   })
