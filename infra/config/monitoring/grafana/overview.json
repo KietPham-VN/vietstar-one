@@ -12,6 +12,14 @@
     "from": "now-6h",
     "to": "now"
   },
+  "links": [
+    {
+      "title": "Frontend",
+      "type": "link",
+      "url": "/d/vietstar-frontend",
+      "keepTime": true
+    }
+  ],
   "panels": [
     {
       "type": "row",
@@ -796,6 +804,12 @@
     {
       "type": "timeseries",
       "title": "Errors browsers reported",
+      "links": [
+        {
+          "title": "Which page, and since which release",
+          "url": "/d/vietstar-frontend?${__url_time_range}"
+        }
+      ],
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
