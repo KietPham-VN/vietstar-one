@@ -336,6 +336,14 @@ try {
         Assert-Equal "$((Get-LastEntry).status) $((Get-LastEntry).recovery)" 'failed restored'
     }
 
+    Test-Case 'PostgreSQL is not upgraded while a migration is unfinished: nothing is read, backed up or stopped' {
+        New-InterruptedInstance; $fx.effects.Clear()
+        $engine = Get-EngineSnapshot
+        $ConfirmUpgrade = $true
+        $thrown = try { Invoke-PostgresUpgrade; $null } catch { $_.Exception.Message }
+        if ($thrown -notlike '*network migration did not finish*demo:network-migrate*Nothing was changed.*' -or $fx.effects.Count -or (Get-EngineSnapshot) -cne $engine) { throw "$thrown $($fx.effects -join '; ')" }
+    }
+
     Test-Case 'a resumed run checks the instance, names the old backup and counts its own outage where the instance had been up' {
         New-InterruptedInstance; Set-OldRecord
         $kept, $slots = (Get-Kept), (Get-SlotSummary)
