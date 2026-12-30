@@ -30,7 +30,7 @@ import { dateToTime, parseTime, timeToDate } from '../../core/format/time-of-day
     // Enter takes the time; without this it would also submit the form, with the time before it.
     '(keydown.enter)': '$event.preventDefault()',
     '(keyup.enter)': 'commit($event)',
-    '(focusout)': 'commit($event)',
+    '(focusout)': 'leave($event)',
   },
   template: `
     <nz-time-picker
@@ -44,7 +44,7 @@ import { dateToTime, parseTime, timeToDate } from '../../core/format/time-of-day
       [nzStatus]="invalid() ? 'error' : ''"
       [ngModel]="date()"
       (ngModelChange)="pick($event)"
-      (nzOpenChange)="$event && nameColumns()"
+      (nzOpenChange)="$event && preparePanel()"
     />
   `,
 })
@@ -64,6 +64,8 @@ export class TimePicker {
   protected readonly midnight = timeToDate('00:00') ?? undefined
   /** What the user typed and has not left yet. */
   protected typed: string | undefined
+  /** The panel's button was pressed: the picker takes the focus from its field, though the user has not left it. */
+  private confirmed = false
 
   private readonly injector = inject(Injector)
 
@@ -80,18 +82,34 @@ export class TimePicker {
   }
 
   /** The panel's columns scroll, but the picker gives them neither a tab stop nor a name. */
-  protected nameColumns(): void {
+  protected preparePanel(): void {
+    this.confirmed = false
     afterNextRender(
       {
         write: () => {
-          for (const [index, column] of document.querySelectorAll('.vs-time-panel .ant-picker-time-panel-column').entries()) {
-            column.setAttribute('tabindex', '0')
-            column.setAttribute('aria-label', index === 0 ? 'Giờ' : 'Phút')
+          // The panel of the field before may still be there, closing.
+          for (const panel of document.querySelectorAll('.vs-time-panel')) {
+            for (const [index, column] of panel.querySelectorAll('.ant-picker-time-panel-column').entries()) {
+              column.setAttribute('tabindex', '0')
+              column.setAttribute('aria-label', index === 0 ? 'Giờ' : 'Phút')
+            }
+            // Capturing, so that it is known before the picker acts on the press.
+            panel.querySelector('.ant-picker-ok')?.addEventListener('click', () => (this.confirmed = true), { capture: true })
           }
         },
       },
       { injector: this.injector },
     )
+  }
+
+  /** After the panel's button the focus goes back to the field, and nothing around it hears that it was gone. */
+  protected leave(event: FocusEvent): void {
+    this.commit(event)
+    if (!this.confirmed) return
+    this.confirmed = false
+    event.stopPropagation()
+    const field = event.target
+    if (field instanceof HTMLElement) afterNextRender({ read: () => field.focus() }, { injector: this.injector })
   }
 
   protected textOf(event: Event): string | undefined {

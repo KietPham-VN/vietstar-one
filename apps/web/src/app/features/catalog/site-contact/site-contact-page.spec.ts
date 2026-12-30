@@ -413,6 +413,24 @@ describe('opening hours of the website', () => {
     expect(alerts('Thứ ba')).toEqual(['“25:99” không phải giờ hợp lệ. Nhập giờ theo dạng 24 giờ, ví dụ 07:00.'])
   })
 
+  it('goes on from a time chosen in the panel without calling the interval wrong', async () => {
+    const { app } = await open({ businessHours: 'x', businessSchedule: week(() => [['07:00', '17:00']]) })
+    const alerts = () => texts(day(app, 'Thứ hai'), '[role="alert"]')
+    await click(app, button(day(app, 'Thứ hai'), 'Thêm khoảng giờ, Thứ hai'))
+    const opens = time(app, 'Thứ hai', 2, 'mở cửa')
+    await click(app, opens)
+    const panel = document.querySelector<HTMLElement>('.vs-time-panel') ?? document.body
+    await click(app, byText(panel, '[aria-label="Giờ"] .ant-picker-time-panel-cell-inner', '18'))
+    await click(app, button(panel, /./))
+    expect(opens.value).toBe('18:00')
+    expect(document.activeElement).toBe(opens)
+    expect(alerts()).toEqual([])
+    // Leaving the day from there still counts.
+    fieldByLabel(app.root, 'Địa chỉ').focus()
+    await app.stable()
+    expect(alerts()).toEqual(['Nhập đủ giờ mở cửa và giờ đóng cửa.'])
+  })
+
   it('refuses a week with a day nobody chose, at the first such day', async () => {
     const { app, requests } = await open({})
     await click(app, button(app.root, 'Thiết lập lịch theo tuần'))

@@ -15,6 +15,7 @@ import { TimePicker } from './time-picker'
       [describedBy]="invalid() ? 'why' : null"
       (timeChange)="changes.push($event); time.set($event)"
     />
+    <vs-time-picker controlId="closes" time="17:00" />
   `,
 })
 class Host {
@@ -98,6 +99,22 @@ describe('TimePicker', () => {
       ['0', 'Giờ'],
       ['0', 'Phút'],
     ])
+  })
+
+  it('names the columns of each panel, also when another one is just closing', async () => {
+    const { fixture, field } = await render()
+    field.click()
+    await fixture.whenStable()
+    // A browser still shows the closing panel when the next one opens; here a copy stays in its place.
+    const closing = document.querySelector('.vs-time-panel')?.cloneNode(true) as HTMLElement
+    document.body.prepend(closing)
+    document.getElementById('closes')?.click()
+    await fixture.whenStable()
+    const panel = [...document.querySelectorAll('.vs-time-panel')].at(-1)
+    const names = [...(panel?.querySelectorAll('.ant-picker-time-panel-column') ?? [])].map((column) => column.getAttribute('aria-label'))
+    closing.remove()
+    expect(panel).not.toBe(closing)
+    expect(names).toEqual(['Giờ', 'Phút'])
   })
 
   it('tells assistive technology about a mistake', async () => {
