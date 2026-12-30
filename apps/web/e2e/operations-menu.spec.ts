@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { check } from './a11y'
-import { expect, pageTo, test } from './support'
+import { expect, pageTo, publishRecipe, test } from './support'
 
 // The 06.3 demonstration S3 through the production screens: the company menu with sizes and a modifier group, the
 // branch menu with its own price and sold-out marks, and a takeaway sale with a topping at the POS, paid in cash and
@@ -152,7 +152,7 @@ test('the 06.3 demonstration runs through the menu, the branch menu and the POS'
     await cup.getByRole('checkbox', { name: 'Tại chỗ' }).uncheck()
     await cup.getByRole('checkbox', { name: 'Giao hàng' }).uncheck()
     await expect(cup.getByRole('checkbox', { name: 'Mang đi' })).toBeChecked()
-    await page.getByRole('button', { name: 'Ban hành phiên bản 1' }).click()
+    await publishRecipe(page, page, 'Ban hành phiên bản 1', `${CUPS}: 1 cái · Mang đi`)
     await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   }
 

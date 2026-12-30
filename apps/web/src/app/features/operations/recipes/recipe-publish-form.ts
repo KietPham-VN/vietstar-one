@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core'
 import { Code } from '@connectrpc/connect'
 import { InventoryService } from '@vietstar/api-client/operations/inventory'
 import { MenuService } from '@vietstar/api-client/operations/menu'
@@ -9,8 +9,10 @@ import { fingerprintOf } from '../../../core/forms/idempotency'
 import { injectQuery } from '../../../core/query/query'
 import { QueryClient } from '../../../core/query/query-client'
 import { ErrorAlert } from '../../../shared/ui/alerts'
+import { ConfirmDialog } from '../../../shared/ui/confirm-dialog'
 import { QueryState } from '../../../shared/ui/query-state'
 import { EmptyState } from '../../../shared/ui/states'
+import { type RecipeChange, RecipeChanges, recipeChanges } from './recipe-changes'
 import { checkDraft, draftFrom, type LineInput } from './recipe-draft'
 import { RecipeLinesEditor } from './recipe-lines-editor'
 import { confirmsWait, type PublishTarget, RecipePublishState, type RecipeSeries } from './recipe-publish-state'
@@ -21,14 +23,25 @@ export type SendRecipe = (lines: LineInput[], idempotencyKey: string) => Promise
 /** The message for lines the server refused. */
 export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng không hợp lệ hoặc hình thức phục vụ bị trùng. Vui lòng kiểm tra lại.'
 
+const UNCHANGED = 'Chưa có thay đổi so với công thức đang áp dụng.'
+const KEEPS_COMPANY = 'Giống công thức công ty. Ban hành để chi nhánh giữ nguyên công thức này khi công ty đổi.'
+
+/** A publish waiting for its confirmation: the lines as they were shown, which are the ones sent. */
+interface Confirmation {
+  readonly lines: LineInput[]
+  readonly changes: readonly RecipeChange[]
+}
+
 /**
  * Publishing the next version of a recipe (company, modifier or branch): the lines start from `start`, are checked
- * here and sent by `send`. A version never changes once published; the draft starts again from the new one.
+ * here, confirmed with what they change and sent by `send`. A draft that changes nothing is not published, except by a
+ * branch without a recipe of its own: its copy of the company recipe no longer follows the company's next versions. A
+ * version never changes once published; the draft starts again from the new one.
  */
 @Component({
   selector: 'vs-recipe-publish-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NzButtonModule, ErrorAlert, QueryState, EmptyState, RecipeLinesEditor],
+  imports: [NzButtonModule, ConfirmDialog, ErrorAlert, QueryState, EmptyState, RecipeChanges, RecipeLinesEditor],
   host: { class: 'block' },
   template: `
     <!-- The ingredient list loads (and fails) here, so the versions shown around the form stay readable. -->
@@ -46,7 +59,7 @@ export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng
           }
           <!-- Locked while publishing, so an edit cannot be lost when the published version reloads the draft. -->
           <fieldset class="space-y-3 p-4" [disabled]="locked()">
-            @if (error()) {
+            @if (error() && !confirming()) {
               <vs-error-alert [error]="error()" [overrides]="overrides()" />
             }
             @if (shown()['lines']; as linesError) {
@@ -64,11 +77,45 @@ export const INVALID_LINES = 'Nguyên liệu không còn dùng, định lượng
               [errors]="shown()"
             />
           </fieldset>
-          <div class="flex justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
+          <div class="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-subtle px-4 py-3">
+            @if (same() && !awaitingRead()) {
+              <p [id]="fieldId() + '-same'" class="m-0 text-body-sm text-muted">{{ unchanged() ? unchangedText : keepsText }}</p>
+            }
             <ng-content />
-            <button nz-button nzType="primary" type="submit" [disabled]="awaitingRead()" [nzLoading]="saving()">{{ submitLabel() }}</button>
+            <button
+              nz-button
+              nzType="primary"
+              type="submit"
+              [disabled]="awaitingRead() || unchanged()"
+              [nzLoading]="saving()"
+              [attr.aria-describedby]="same() && !awaitingRead() ? fieldId() + '-same' : null"
+            >
+              {{ submitLabel() }}
+            </button>
           </div>
         </form>
+        @if (confirming(); as confirmed) {
+          <vs-confirm-dialog
+            [open]="true"
+            [title]="submitLabel() + '?'"
+            description="Áp dụng từ lần pha tiếp theo. Phiên bản đã ban hành không sửa hay xóa được."
+            [confirmLabel]="submitLabel()"
+            [pending]="saving()"
+            [error]="error()"
+            [overrides]="overrides()"
+            (confirm)="publish(confirmed.lines)"
+            (closed)="confirming.set(undefined)"
+          >
+            @if (confirmed.changes.length > 0) {
+              <vs-recipe-changes
+                [changes]="confirmed.changes"
+                [label]="state().baseline() ? 'So với công thức đang áp dụng' : 'Công thức gồm'"
+              />
+            } @else {
+              <p class="m-0 text-body-md text-foreground">{{ keepsText }}</p>
+            }
+          </vs-confirm-dialog>
+        }
       </ng-template>
     </vs-query-state>
   `,
@@ -122,6 +169,22 @@ export class RecipePublishForm {
   private readonly submitted = signal(false)
   private readonly checked = computed(() => checkDraft(this.state().draft(), this.byId()))
   protected readonly shown = computed(() => (this.submitted() ? this.checked().errors : {}))
+  private readonly changes = computed(() => recipeChanges(this.state().baseline(), this.checked().lines, this.byId()))
+  /** The draft is the recipe it started from. One with mistakes is not: submitting it names them. */
+  protected readonly same = computed(
+    () => this.state().baseline() !== null && this.changes().length === 0 && Object.keys(this.checked().errors).length === 0,
+  )
+  /** Publishing the draft would do nothing. A branch's first copy of the company recipe does: it stays when the company's changes. */
+  protected readonly unchanged = computed(
+    () => this.same() && (this.state().baseline()?.branchId ?? '') === (this.series()?.branchId ?? ''),
+  )
+  protected readonly unchangedText = UNCHANGED
+  protected readonly keepsText = KEEPS_COMPANY
+  /** The publish being confirmed; another target, or a draft that starts again, needs a new confirmation. */
+  protected readonly confirming = linkedSignal<PublishTarget, Confirmation | undefined>({
+    source: this.state,
+    computation: () => undefined,
+  })
 
   constructor() {
     // Start the draft from the version given once it is known, when the target or the version changes, and after this
@@ -154,18 +217,28 @@ export class RecipePublishForm {
     if (from === state.startedFrom) return
     state.startedFrom = from
     state.draft.set(draftFrom(recipe, () => state.nextKey++))
+    state.baseline.set(recipe)
     this.submitted.set(false)
+    this.confirming.set(undefined)
   }
 
   protected reread(): void {
     this.queryClient.invalidate(RecipeService)
   }
 
-  protected async submit(): Promise<void> {
+  /** Checks the draft and asks to confirm what it changes. */
+  protected submit(): void {
     this.submitted.set(true)
     const { errors, lines } = this.checked()
     const state = this.state()
-    if (Object.keys(errors).length > 0 || state.sending() || state.wait()) return
+    if (Object.keys(errors).length > 0 || this.unchanged() || state.sending() || state.wait()) return
+    this.error.set(undefined)
+    this.confirming.set({ lines, changes: this.changes() })
+  }
+
+  protected async publish(lines: LineInput[]): Promise<void> {
+    const state = this.state()
+    if (state.sending() || state.wait()) return
     // Recorded before sending, so a form that comes back meanwhile does not send another version.
     state.sending.set(true)
     this.error.set(undefined)
@@ -176,6 +249,7 @@ export class RecipePublishForm {
       const recipe = await state.idempotency.run(fingerprintOf({ target, lines }), (key) => this.send()(lines, key))
       // The session ended meanwhile: the next one starts again, without this answer.
       if (this.queryClient.generation() !== generation) return
+      this.confirming.set(undefined)
       // The published version is the next draft's baseline at once; its reload then changes nothing.
       if (recipe) this.startFrom(state, recipe)
       this.staleRead.set(false)

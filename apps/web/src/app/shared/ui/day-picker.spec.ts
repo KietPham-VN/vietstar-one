@@ -90,6 +90,34 @@ describe('DayPicker', () => {
     expect(fixture.componentInstance.changes).toEqual(['2026-12-19'])
   })
 
+  it.each([
+    ['one keystroke', '16/12/2026'],
+    ['a day without its zeros', '6/2/2027'],
+  ])('takes a typed day when the field is left: %s', async (_, typed) => {
+    const { fixture, field } = await render()
+    field.focus()
+    field.value = typed
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await fixture.whenStable()
+    field.blur()
+    await fixture.whenStable()
+    expect(fixture.componentInstance.changes).toEqual([typed === '6/2/2027' ? '2027-02-06' : '2026-12-16'])
+  })
+
+  it.each(['31/02/2026', '16/12', '21/12/2026'])('keeps the day when what was typed cannot be taken: %s', async (typed) => {
+    const { fixture, field } = await render()
+    fixture.componentInstance.max.set('2026-12-20')
+    await fixture.whenStable()
+    field.focus()
+    field.value = typed
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await fixture.whenStable()
+    field.blur()
+    await fixture.whenStable()
+    expect(fixture.componentInstance.changes).toEqual([])
+    expect(field.value).toBe('10/12/2026')
+  })
+
   it('takes a day clicked in the calendar, but not one outside the limits', async () => {
     const { fixture, field } = await render()
     fixture.componentInstance.min.set('2026-12-05')

@@ -42,6 +42,8 @@ export function confirmsWait(wait: PublishWait, recipe: Recipe | null): boolean 
  */
 export class PublishTarget {
   readonly draft = signal<DraftLine[]>([])
+  /** The version the draft started from (none for a first one): what publishing the draft would change. */
+  readonly baseline = signal<Recipe | null>(null)
   /** A publish is being sent: nothing else is sent for the target until it settles. */
   readonly sending = signal(false)
   /** After publishing, the version the next one waits for, so it is not published under the label of the history before. */

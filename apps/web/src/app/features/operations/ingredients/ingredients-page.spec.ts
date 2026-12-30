@@ -119,6 +119,12 @@ describe('IngredientsPage', () => {
     expect(hasText(app.root, 'Thêm nguyên liệu')).toBe(false)
   })
 
+  it('marks only the action that takes an ingredient out of use as a warning', async () => {
+    const { app } = await page(MANAGER)
+    const warns = (name: string) => byText(app.root, 'button', name).classList.contains('ant-btn-dangerous')
+    expect(['Sửa Đường', 'Đơn vị đóng gói của Đường', 'Ngừng dùng Đường', 'Dùng lại Siro'].map(warns)).toEqual([false, false, true, false])
+  })
+
   it('requests the next page with the first page token, and manages the ingredients shown there', async () => {
     const { app, sent } = await page(
       MANAGER,

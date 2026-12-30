@@ -92,7 +92,7 @@
   <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     @for (line of lines; track line.title) {
     <li class="min-w-0">
-      <a [routerLink]="line.link" [queryParams]="line.queryParams" class="line-card">
+      <a [routerLink]="line.link" [queryParams]="line.queryParams" [fragment]="line.fragment" class="line-card">
         <img
           [src]="line.src"
           [srcset]="line.srcset"
@@ -119,8 +119,8 @@
   <div class="storefront-container space-y-12 py-12">
     <vs-product-shelf
       headingId="home-latest"
-      title="Thiết bị cà phê nổi bật"
-      description="Khám phá các sản phẩm mới cập nhật trong danh mục Vietstar."
+      title="Mới cập nhật"
+      description="Những sản phẩm mới nhất trong danh mục Vietstar."
       [products]="products()"
       [pending]="latest.isPending()"
       [error]="latest.error()"
@@ -132,7 +132,7 @@
       description="Hoàn thiện góc pha chế từ những dụng cụ và phụ kiện phù hợp."
       category="accessory"
       [products]="accessoryProducts()"
-      [pending]="accessories.isPending()"
+      [pending]="accessories.isPending() || latest.isPending()"
       [error]="accessories.error()"
       (retry)="accessories.refetch()"
     />
@@ -166,7 +166,7 @@
         <li><svg lucideCupSoda [strokeWidth]="1.75"></svg>Giá để ly và khay dụng cụ trong tầm tay</li>
         <li><svg lucideStore [strokeWidth]="1.75"></svg>Bảng hiệu in sẵn trên thân xe</li>
       </ul>
-      <a routerLink="/contact" class="vs-button vs-button-primary"
+      <a routerLink="/contact" [queryParams]="{ topic: 'takeaway-cart' }" fragment="contact-form" class="vs-button vs-button-primary"
         >Trao đổi về xe cà phê <svg lucideArrowRight [strokeWidth]="1.75"></svg
       ></a>
     </div>

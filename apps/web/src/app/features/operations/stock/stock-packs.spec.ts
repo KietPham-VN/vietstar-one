@@ -17,6 +17,7 @@ import {
   type RenderedApp,
   tableByCaption,
   type,
+  typeDay,
 } from '../../../../testing/render-app'
 import { P } from '../../../core/identity/permissions'
 
@@ -76,6 +77,14 @@ function stock(path: string, codes: string[], received: object[] = []) {
       },
     })
   })
+}
+
+async function typeTime(app: RenderedApp, time: string): Promise<void> {
+  const field = fieldByLabel(app.root, 'Giờ nhận hàng')
+  field.focus()
+  await type(app, field, time)
+  field.blur()
+  await app.stable()
 }
 
 async function pick(app: RenderedApp, label: string, value: string): Promise<void> {
@@ -147,7 +156,14 @@ describe('the receiving time', () => {
     await pick(app, 'Đơn vị', 'unit-2')
     await type(app, fieldByLabel(app.root, 'Số lượng'), '1,25')
     await type(app, fieldByLabel(app.root, /^Đơn giá/), '12,5')
-    await type(app, fieldByLabel(app.root, 'Thời điểm nhận hàng'), '2026-01-15T11:58')
+    await typeDay(app, fieldByLabel(app.root, 'Thời điểm nhận hàng'), '15/01/2026')
+    await typeTime(app, '25:99')
+    // Nothing is said about a moment that is not one, and nothing is sent for it.
+    expect(described(app, 'Thời điểm nhận hàng')).toBe('')
+    await click(app, byText(app.root, 'button', 'Ghi nhận nhập kho'))
+    expect(described(app, 'Giờ nhận hàng')).toBe('Nhập ngày và giờ nhận hàng, ví dụ 24/12/2026 và 17:58.')
+    expect(received).toEqual([])
+    await typeTime(app, '11:58')
     expect(described(app, 'Thời điểm nhận hàng')).toBe('15/01/2026 17:58 · Giờ Việt Nam. Ô nhập dùng giờ của thiết bị này.')
     await click(app, byText(app.root, 'button', 'Ghi nhận nhập kho'))
     await findBy(app, () => {

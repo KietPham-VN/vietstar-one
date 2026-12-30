@@ -265,3 +265,12 @@ export async function pageTo(scope: Page | Locator, row: Locator): Promise<void>
     })
   await expect(row).toBeVisible()
 }
+
+/** Publishes the recipe drafted in `form` through the button `name` and the confirmation of what it changes, naming `change`. */
+export async function publishRecipe(page: Page, form: Page | Locator, name: string, change: string): Promise<void> {
+  await form.getByRole('button', { name }).click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm.getByRole('listitem').filter({ hasText: change })).toBeVisible()
+  await confirm.getByRole('button', { name }).click()
+  await expect(confirm).toHaveCount(0)
+}

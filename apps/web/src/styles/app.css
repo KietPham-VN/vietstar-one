@@ -226,6 +226,13 @@ a[data-pending] {
   cursor: not-allowed;
 }
 
+/* The mark of a required choice, after its text; screen readers get `aria-required`. */
+.vs-required::after {
+  content: '*' / '';
+  margin-left: 0.125rem;
+  color: var(--error);
+}
+
 /* A native text field and checkbox (the public lead form): no NG-ZORRO on the public pages. */
 @utility vs-native-input {
   display: block;

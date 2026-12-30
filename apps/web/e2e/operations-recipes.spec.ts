@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { check } from './a11y'
-import { expect, pageTo, test } from './support'
+import { expect, pageTo, publishRecipe, test } from './support'
 import { expectInLine } from './visual/layout'
 
 // The 06.3 screens: ingredients with a kind, pack units and a status; a company recipe whose packaging applies to
@@ -202,7 +202,7 @@ test('a company recipe applies packaging to takeaway only and keeps its versions
     takeaway: cups.getByRole('checkbox', { name: 'Mang đi' }),
     remove: cups.getByRole('button', { name: /^Bỏ dòng \d+$/ }),
   })
-  await form.getByRole('button', { name: 'Ban hành phiên bản 1' }).click()
+  await publishRecipe(page, form, 'Ban hành phiên bản 1', `${CUPS}: 1 cái · Mang đi`)
   await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   // The draft starts again from the version published.
   await expect(page.getByRole('heading', { name: 'Phiên bản hiện hành 1' })).toBeVisible()
@@ -210,12 +210,18 @@ test('a company recipe applies packaging to takeaway only and keeps its versions
   await expect(current.getByRole('row').filter({ hasText: CUPS })).toContainText('Mang đi')
   await expect(current.getByRole('row').filter({ hasText: BEANS })).toContainText('Mọi hình thức')
 
-  // Version 2 starts from version 1 and adds the lid, for takeaway only.
+  // Version 2 starts from version 1 and adds the lid, for takeaway only. Until then there is nothing to publish.
+  await expect(form.getByRole('button', { name: 'Ban hành phiên bản 2' })).toBeDisabled()
+  await expect(form.getByText('Chưa có thay đổi so với công thức đang áp dụng.')).toBeVisible()
   await form.getByRole('button', { name: 'Thêm nguyên liệu' }).click()
   await fillLine(form, 5, LIDS, '1', 'cái')
   await takeawayOnly(form, 5)
   await expect(lineOf(form, CUPS).getByRole('checkbox', { name: 'Tại chỗ' })).not.toBeChecked()
   await form.getByRole('button', { name: 'Ban hành phiên bản 2' }).click()
+  await expect(page.getByRole('alertdialog').getByRole('listitem')).toHaveCount(1)
+  await check(page, 'recipes-publish-confirm')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Hủy' }).click()
+  await publishRecipe(page, form, 'Ban hành phiên bản 2', `${LIDS}: 1 cái · Mang đi`)
   await expect(page.getByText('Đã ban hành phiên bản 2.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Phiên bản hiện hành 2' })).toBeVisible()
   await expect(current.getByRole('row').filter({ hasText: LIDS })).toContainText('Mang đi')
@@ -267,7 +273,7 @@ test('a modifier has its own recipe, and a branch its own until withdrawn', asyn
   const form = panel(page, 'Ban hành phiên bản mới')
   await fillLine(form, 1, PEARLS, '30', 'g')
   await check(page, 'recipes-modifier')
-  await form.getByRole('button', { name: 'Ban hành phiên bản 1' }).click()
+  await publishRecipe(page, form, 'Ban hành phiên bản 1', `${PEARLS}: 30 g`)
   await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   await expect(page.getByRole('table', { name: 'Phiên bản hiện hành', exact: true })).toContainText('30 g')
   await page.goto('/operations/recipes')
@@ -285,11 +291,14 @@ test('a modifier has its own recipe, and a branch its own until withdrawn', asyn
   await page.goto(`${page.url()}?branch=${CODE}`)
   const branch = panel(page, 'Công thức tại chi nhánh')
   await expect(branch.getByText('Đang áp dụng công thức của công ty, phiên bản 2.')).toBeVisible()
+  // Even without a change the branch may publish: its copy stays when the company's recipe changes.
+  await expect(branch.getByText('Giống công thức công ty. Ban hành để chi nhánh giữ nguyên công thức này khi công ty đổi.')).toBeVisible()
+  await expect(branch.getByRole('button', { name: 'Ban hành phiên bản riêng 1' })).toBeEnabled()
   await lineOf(branch, ICE)
     .getByLabel(/^Định lượng \d+$/)
     .fill('200')
   await check(page, 'recipes-branch')
-  await branch.getByRole('button', { name: 'Ban hành phiên bản riêng 1' }).click()
+  await publishRecipe(page, branch, 'Ban hành phiên bản riêng 1', `${ICE}: 150 g → 200 g`)
   await expect(page.getByText('Đã ban hành phiên bản 1.')).toBeVisible()
   await expect(branch.getByText('Đang áp dụng công thức riêng của chi nhánh, phiên bản 1.')).toBeVisible()
   const applied = branch.getByRole('table', { name: `Công thức đang áp dụng tại ${CODE}`, exact: true })
@@ -339,6 +348,19 @@ test('stock is received in packs, and a takeaway sale consumes the packaging', a
     await page.getByLabel(`Đơn giá (VND / ${unit})`).fill(cost)
     await page.getByLabel('Số chứng từ').fill(`PN-${suffix}`)
     if (preview) await expect(page.getByText(preview)).toBeVisible()
+    if (ingredient === BEANS) {
+      // The moment is typed, the day as dd/mm/yyyy and the time in 24 hours; Enter in it does not record the receipt.
+      const now = new Date()
+      const two = (part: number) => String(part).padStart(2, '0')
+      const day = `${two(now.getDate())}/${two(now.getMonth() + 1)}/${String(now.getFullYear())}`
+      const time = [two(now.getHours()), two(now.getMinutes())]
+      await page.getByLabel('Thời điểm nhận hàng').fill(day)
+      await page.getByLabel('Giờ nhận hàng').fill(time.join(''))
+      await page.keyboard.press('Enter')
+      await expect(page.getByLabel('Giờ nhận hàng')).toHaveValue(time.join(':'))
+      await expect(page.getByLabel('Thời điểm nhận hàng')).toHaveValue(day)
+      await expect(page).toHaveURL(/\/stock\/receive/)
+    }
     if (ingredient === CUPS) await check(page, 'recipes-stock-receive-pack')
     await page.getByRole('button', { name: 'Ghi nhận nhập kho' }).click()
     await expect(page.getByText('Đã ghi nhận nhập kho.')).toBeVisible()

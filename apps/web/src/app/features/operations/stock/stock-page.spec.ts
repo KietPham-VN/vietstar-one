@@ -2,7 +2,7 @@ import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect'
 import { BranchService } from '@vietstar/api-client/operations/branches'
 import { InventoryService, StockMovementType } from '@vietstar/api-client/operations/inventory'
 import { BaseUnit } from '@vietstar/api-client/operations/values'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Q1, renderStaff } from '../../../../testing/operations-menu'
 import {
   allByText,
@@ -28,11 +28,14 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-const BALANCES = {
-  balances: [
-    { ingredientId: 'g-1', ingredientName: 'Cà phê hạt', baseUnit: BaseUnit.GRAM, quantity: { milli: 1_840_000n }, negative: false },
-  ],
+const COFFEE = {
+  ingredientId: 'g-1',
+  ingredientName: 'Cà phê hạt',
+  baseUnit: BaseUnit.GRAM,
+  quantity: { milli: 1_840_000n },
+  negative: false,
 }
+const BALANCES = { balances: [COFFEE] }
 
 /** The stock page with an answer held for each of its three loads; `calls` are the requests, in order. */
 async function heldStock() {
@@ -139,6 +142,51 @@ describe('the stock page while it loads', () => {
     await click(app, byText(app.root, 'button', 'Thử lại'))
     await findBy(app, () => tableByCaption(app.root, 'Lịch sử kho'))
     expect(calls).toEqual(['branches', 'branches', 'balances', 'movements'])
+  })
+})
+
+describe('choosing the ingredient whose history is shown', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** The page with two ingredients, its history ending `below` px under the edge of the window. */
+  async function twoIngredients(below: number) {
+    const app = await renderStaff('/operations/stock?branch=Q1', { global: [P.branchesRead, P.stockRead] }, (router) =>
+      router.service(InventoryService, {
+        listStockBalances: () => ({ balances: [COFFEE, { ...COFFEE, ingredientId: 'g-2', ingredientName: 'Đá viên' }] }),
+        listStockMovements: () => ({ movements: [] }),
+      }),
+    )
+    const table = await findBy(app, () => tableByCaption(app.root, 'Tồn kho hiện tại'))
+    const history = app.root.querySelector('section[aria-labelledby="movements-title"]')
+    if (!history) throw new Error('no history')
+    vi.spyOn(history, 'getBoundingClientRect').mockReturnValue({ bottom: window.innerHeight + below } as DOMRect)
+    const scrolled = vi.spyOn(history, 'scrollIntoView')
+    const marked = () => texts(table, 'tr.bg-primary-container td:first-child')
+    return { app, scrolled, marked }
+  }
+
+  it('brings the history into view and marks the row', async () => {
+    const { app, scrolled, marked } = await twoIngredients(1)
+    expect(marked()).toEqual(['Cà phê hạt'])
+    await click(app, byText(app.root, 'button', 'Xem lịch sử kho của Đá viên'))
+    await findBy(app, () => {
+      expect(marked()).toEqual(['Đá viên'])
+    })
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    // Also for the ingredient already shown: the press is always answered.
+    await click(app, byText(app.root, 'button', 'Xem lịch sử kho của Đá viên'))
+    expect(scrolled).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not move a page that shows the whole history already', async () => {
+    const { app, scrolled, marked } = await twoIngredients(0)
+    await click(app, byText(app.root, 'button', 'Xem lịch sử kho của Đá viên'))
+    await findBy(app, () => {
+      expect(marked()).toEqual(['Đá viên'])
+    })
+    expect(scrolled).not.toHaveBeenCalled()
   })
 })
 

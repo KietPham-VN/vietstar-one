@@ -21,9 +21,9 @@ function zonedDateTime(instant: Date, timeZone?: string): string {
 }
 
 /**
- * The time typed in a `datetime-local` field, read back in the branch's time zone: `24/12/2026 17:58 · Giờ Việt Nam`.
- * The browser reads the field in its own zone and shows it in its own format, so when the two clocks differ the text
- * says which one the field uses. For display only: the instant sent is `new Date(value)`, as here.
+ * The time chosen in a date and time field (`2026-12-24T17:58`), read back in the branch's time zone:
+ * `24/12/2026 17:58 · Giờ Việt Nam`. The field takes the time in the device's own zone, so when the two clocks differ
+ * the text says which one it uses. For display only: the instant sent is `new Date(value)`, as here.
  */
 export function receiveTimeText(value: string, timeZone: string | undefined): string | undefined {
   const instant = new Date(value)

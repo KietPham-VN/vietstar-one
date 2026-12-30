@@ -16,10 +16,13 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
   selector: 'vs-product-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucideArrowLeft, ErrorState, LoadingState, ContactActions, ProductDetail],
-  host: { '[class]': "product() ? 'block space-y-4 pb-20 sm:pb-0' : 'block space-y-4'" },
+  host: { class: 'block space-y-4' },
   template: `
     @let contact = siteContact.data()?.contact;
-    <a routerLink="/products" class="inline-flex items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline">
+    <a
+      routerLink="/products"
+      class="inline-flex max-sm:min-h-control items-center gap-1.5 text-label-lg text-primary underline-offset-2 hover:underline"
+    >
       <svg lucideArrowLeft class="size-4"></svg>
       Quay lại danh mục
     </a>
@@ -30,7 +33,7 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
         <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <h1 class="text-headline-md text-foreground">Không tìm thấy sản phẩm</h1>
           <p class="max-w-md text-body-md text-muted">Sản phẩm không tồn tại hoặc đã ngừng hiển thị.</p>
-          <a routerLink="/products" class="vs-button vs-button-secondary vs-button-sm">Xem danh mục sản phẩm</a>
+          <vs-contact-actions class="justify-center" ask="Hỏi Vietstar" [contact]="contact" />
         </div>
       </div>
     } @else if (product(); as item) {
@@ -38,17 +41,21 @@ import { injectResponseStatus, injectSiteContact } from './site-data'
         <div class="space-y-2">
           <p class="text-label-lg text-foreground">Liên hệ để được tư vấn và báo giá</p>
           <!-- On phones the same actions sit in the bar at the bottom. -->
-          <div class="hidden sm:block"><vs-contact-actions [contact]="contact" /></div>
+          <div class="hidden sm:block"><vs-contact-actions [contact]="contact" [topic]="{ product: slug() }" /></div>
           @if (contact?.phone || contact?.zaloPhone) {
-            <a routerLink="/contact" class="inline-block text-label-lg text-primary underline-offset-2 hover:underline"
+            <a
+              routerLink="/contact"
+              fragment="contact-form"
+              [queryParams]="{ product: slug() }"
+              class="inline-flex items-center max-sm:min-h-control text-label-lg text-primary underline-offset-2 hover:underline"
               >Liên hệ về sản phẩm này</a
             >
           }
         </div>
       </vs-product-detail>
-      <!-- Kept in reach on phones, where the actions above scroll away. -->
+      <!-- Kept in reach on phones, where the actions above scroll away. The website's frame keeps its place free after the footer. -->
       <div data-testid="mobile-contact-bar" class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface px-4 py-3 sm:hidden">
-        <vs-contact-actions [contact]="contact" [stretch]="true" />
+        <vs-contact-actions [contact]="contact" [stretch]="true" [topic]="{ product: slug() }" />
       </div>
     } @else {
       <vs-error-state [error]="query.error()" (retry)="query.refetch()" />

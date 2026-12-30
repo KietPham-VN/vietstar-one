@@ -50,7 +50,7 @@ export function receiptSummary(milli: bigint | null, unit: ReceiptUnit, ingredie
   return unit.pack ? `Xem trước: ${total} (${one})` : total
 }
 
-/** `2026-12-18T09:30` for a `datetime-local` input, in the browser's local time. */
+/** `2026-12-18T09:30`, as the date and time picker holds a moment: in the device's local time. */
 export function localInputValue(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
