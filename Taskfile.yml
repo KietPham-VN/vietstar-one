@@ -281,6 +281,7 @@ tasks:
       - pwsh -NoProfile -File infra/scripts/tests/demo-autostart.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/demo-closed.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/acceptance-demo-up.tests.ps1
+      - pwsh -NoProfile -File infra/scripts/tests/acceptance-network.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/acceptance-first-deploy.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/acceptance-lifecycle.tests.ps1
       - pwsh -NoProfile -File infra/scripts/tests/acceptance-lifecycle-guards.tests.ps1

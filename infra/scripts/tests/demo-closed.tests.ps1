@@ -20,7 +20,7 @@ $demoScript = Join-Path $PSScriptRoot '../demo.ps1'
 $helperImage, $helperArgs, $dockerArgs, $containerExecutable = 'cluster-image:18', @(), @(), 'Invoke-Docker'
 $ConfirmRestore, $ConfirmUpgrade, $Path = $true, $true, ''
 $recipients, $env:VIETSTAR_BACKUP_RECIPIENTS = $env:VIETSTAR_BACKUP_RECIPIENTS, (Join-Path $scratch 'no-recipients')
-foreach ($part in 'closed', 'backup', 'postgres-upgrade') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
+foreach ($part in 'closed', 'network', 'backup', 'postgres-upgrade') { . (Join-Path $PSScriptRoot "../demo/$part.ps1") }
 $ast = [Management.Automation.Language.Parser]::ParseFile($demoScript, [ref] $null, [ref] $null)
 . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Write-PrivateJson' }, $true).Extent.Text))
 

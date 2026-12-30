@@ -1,0 +1,66 @@
+#Requires -Version 7.4
+# Acceptance: the dynamic range of an instance network (infra/scripts/demo/network.ps1). A new instance is created
+# with it; an instance from before it, whose settings do not name it, keeps planning "no changes" and no action
+# replaces its network, also not when the setting is switched by hand. demo.ps1's real actions run against
+# stand-ins for the engine and Terraform (acceptance-fixture.ps1), whose Terraform plans a replacement for a
+# network whose range changes, as the provider does.
+# Run: pwsh -NoProfile -File infra/scripts/tests/acceptance-network.tests.ps1
+[CmdletBinding()]
+param()
+
+. (Join-Path $PSScriptRoot 'acceptance-fixture.ps1')
+
+function Set-RangeSetting($Value) {
+    $settings = Get-Settings
+    if ($null -eq $Value) { $settings.Remove('dynamic_range') } else { $settings['dynamic_range'] = $Value }
+    Write-PrivateJson $settingsFile $settings
+}
+# An instance deployed before the range existed: neither its settings nor its network know it.
+function New-OldInstance {
+    Reset-Acceptance
+    Set-RangeSetting $null
+    Assert-Done (Invoke-DemoAction 'deploy' $releaseA) 'fixture: the first deployment'
+    if ($fx.networkRange) { throw 'fixture: the old network has a range.' }
+    $fx.log.Clear(); $fx.effects.Clear()
+}
+function Assert-NoChanges([string] $What) {
+    $run = Invoke-DemoAction 'plan'
+    Assert-Done $run "$($What): plan"
+    if ($run.Said -notmatch 'Plan summary: no changes') { throw "$($What): the plan is not empty: $($run.Said)" }
+}
+
+try {
+    Test-Case 'a new instance is deployed on a network with the range, and the next plan is empty' {
+        New-DeployedInstance
+        Assert-Equal "$((Get-Settings).dynamic_range) $($fx.networkRange)" 'True True'
+        Assert-NoChanges 'new instance'
+    }
+
+    Test-Case 'an instance from before the range plans no change, and no action gives it the range' {
+        New-OldInstance
+        Assert-NoChanges 'old instance'
+        foreach ($action in 'init', 'up', 'stop', 'start', 'status') { Assert-Done (Invoke-DemoAction $action) $action }
+        Assert-Done (Invoke-DemoAction 'deploy' $releaseB) 'deploy'
+        $touched = @($fx.effects | Where-Object { $_ -like "* $prefix-network" })
+        if ($touched.Count -or $fx.networkRange -or (Get-Settings).Contains('dynamic_range')) { throw "The network or its setting changed: $($touched -join '; ')" }
+        Assert-NoChanges 'old instance after every action'
+    }
+
+    Test-Case 'a setting switched by hand is refused before anything is applied' {
+        New-OldInstance
+        Set-RangeSetting $true
+        $engine = Get-EngineSnapshot
+        foreach ($action in 'plan', 'up') {
+            $run = Invoke-DemoAction $action
+            if ($run.Thrown -notlike '*would replace module.network.docker_network.*never removed*') { throw "$action was not refused: $($run.Thrown)" }
+        }
+        foreach ($action in 'status', 'init') {
+            $said = (Invoke-DemoAction $action).Said
+            if ($said -notlike '*without a reserved range*but the settings ask for one with*' -or $said -match 'get theirs from') { throw "$action names a range the network does not have: $said" }
+        }
+        if ((Get-EngineSnapshot) -cne $engine -or $fx.networkRange) { throw 'The engine changed.' }
+        Set-RangeSetting $null
+        if ((Invoke-DemoAction 'status').Said -notlike '*, without a reserved range for containers without a fixed address*') { throw 'The status does not name the layout.' }
+    }
+} finally { Complete-Acceptance }
+Complete-TestRun

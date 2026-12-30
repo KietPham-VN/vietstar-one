@@ -414,7 +414,8 @@ function Invoke-Init {
         if ($missing.Count) { Write-PrivateJson $secretsFile $secrets; Write-Host "Generated $($missing -join ', ') in $secretsFile." }
     }
 
-    $settings = if (Test-Path -LiteralPath $settingsFile) { Get-Settings } else { [ordered] @{} }
+    # A new instance reserves a range for dynamic addresses; an existing one keeps its network (demo/network.ps1).
+    $settings = if (Test-Path -LiteralPath $settingsFile) { Get-Settings } else { [ordered] @{ dynamic_range = Get-InitialDynamicRange } }
     $settings['name_prefix'] = $prefix
     $settings['instance_purpose'] = $purpose
     if ($Subnet) { $settings['subnet'] = $Subnet }
@@ -439,7 +440,7 @@ function Invoke-Init {
         $settings.Remove('smtp')
     }
     Write-PrivateJson $settingsFile $settings
-    Write-Host "Instance '$Instance' ($prefix): $($settings.public_url) -> http://127.0.0.1:$($settings.http_port), subnet $($settings.subnet)."
+    Write-Host "Instance '$Instance' ($prefix): $($settings.public_url) -> http://127.0.0.1:$($settings.http_port), subnet $(Get-NetworkSummary $settings)."
     Write-Host "Private state directory: $privateDir"
     if (-not $settings['images']) { Write-Host 'Next: task demo:deploy -- -Image <repo>:sha-<commit>' }
 }
@@ -503,6 +504,7 @@ function Invoke-Status {
     Write-Host "Instance '$Instance' ($prefix, purpose $purpose)"
     Write-Host "  Public URL : $($settings.public_url)"
     Write-Host "  Origin     : http://127.0.0.1:$($settings.http_port)"
+    Write-Host "  Network    : $(Get-NetworkSummary $settings)"
     Write-Host "  Release    : $($settings['release'] ?? $settings['image'])"
     Show-SlotState; Show-ClosedState
     $rows = @(Invoke-Docker ps --all --filter "label=io.vietstar-one.instance=$prefix" --format '{{.Names}}|{{.Status}}|{{.Ports}}')

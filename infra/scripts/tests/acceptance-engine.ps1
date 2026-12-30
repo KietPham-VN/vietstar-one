@@ -8,6 +8,7 @@
 # $fx is the world of one scenario:
 #   containers  name -> Id, Image, Status (running, exited, created, paused, ...)
 #   tfState     Terraform's state: address -> object name
+#   networkRange  whether the instance network was created with a dynamic range
 #   log         every call across the boundary, in order
 #   effects     what changed: create, remove, replace or start of an object, migrate, garage, backup
 #   faults      Set-FakeFault: the calls that fail, by wildcard over the log line
@@ -20,7 +21,7 @@ function New-FakeWorld {
         missingImages = [Collections.Generic.List[string]]::new(); tfState = [ordered] @{}; plans = @{}
         workspaces = [Collections.Generic.List[string]]::new(); log = [Collections.Generic.List[string]]::new()
         effects = [Collections.Generic.List[string]]::new(); faults = [Collections.Generic.List[hashtable]]::new()
-        caddyRead = $null; interrupt = $null; applies = 0; serial = 0
+        caddyRead = $null; interrupt = $null; networkRange = $false; applies = 0; serial = 0
     }
 }
 
