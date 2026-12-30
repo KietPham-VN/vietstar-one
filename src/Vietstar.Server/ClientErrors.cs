@@ -15,8 +15,9 @@ internal sealed record ClientErrorReport(string? Name, string? Code, string? Rou
 /// <summary>
 /// Receives the browser's unhandled errors and writes each as one log line and one count. It trusts nothing: behind
 /// the <see cref="ClientReportGate"/> only values of a known shape are kept. Whatever else a caller sends is dropped,
-/// not cleaned, so the log line cannot hold what somebody typed. It works without the monitoring stack: the line goes
-/// to the server's own log.
+/// not cleaned, so the log line cannot hold what somebody typed; a forger chooses at most the eight characters of a
+/// build file's name and the numbers after it. It works without the monitoring stack: the line goes to the server's
+/// own log.
 /// </summary>
 internal sealed partial class ClientErrors : IDisposable
 {

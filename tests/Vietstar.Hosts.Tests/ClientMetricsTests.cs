@@ -82,6 +82,8 @@ public sealed class ClientMetricsTests
     [InlineData("https://site.example.test/products?q=0912345678#access_token=synthetic")]
     [InlineData("/products/nguyen-van-an")]
     [InlineData("/products/products/products")]
+    // An ID, but not one of this server's (UUID version 4).
+    [InlineData("0d3b0f9e-8a55-4a3e-9c1d-2f1f0a6b7c8d")]
     public async Task Free_text_in_any_field_becomes_neither_a_label_nor_a_log_line(string text)
     {
         var (status, measured, lines) = await SendAsync(
