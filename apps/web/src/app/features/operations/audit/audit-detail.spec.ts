@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, detailFields, OPERATIONS_AUDIT } from './audit-detail'
+import { actionLabel, detailFields, detailSummary, OPERATIONS_AUDIT } from './audit-detail'
 
 const ITEM = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee01'
 const GONE = '0193f1c2-7a5e-7c11-9d1a-5be0c0ffee02'
@@ -47,6 +47,27 @@ describe('operational audit detail', () => {
       { label: 'Đơn vị', value: 'Khác' },
     ])
     expect(detailFields('[1]')).toEqual([])
+  })
+
+  it('does not name the object of the record again, but keeps what changed about it', () => {
+    const names = { [ITEM]: 'Cà phê sữa' }
+    const labels = (detail: object, object: string) => detailFields(JSON.stringify(detail), names, object).map((field) => field.label)
+    expect(labels({ itemId: ITEM, name: 'M', price: 29000 }, 'Cà phê sữa · M')).toEqual(['Giá'])
+    expect(labels({ code: 'Q1', name: 'Quận 1', address: '1 Lê Lợi' }, 'Q1 · Quận 1')).toEqual(['Địa chỉ'])
+    expect(labels({ name: { before: 'Sữa', after: 'Cà phê sữa' }, quantity: 2 }, 'Cà phê sữa')).toEqual(['Tên', 'Số lượng'])
+    // A number is never a name, and without an object nothing is one.
+    expect(labels({ quantity: 2 }, '2')).toEqual(['Số lượng'])
+    expect(labels({ name: '' }, '')).toEqual(['Tên'])
+  })
+
+  it('sums up a record: what changed first, nothing empty or zero', () => {
+    const detail = { itemId: ITEM, modifiers: 0, code: null, soldOut: false, price: { before: 0, after: 45000 } }
+    expect(detailSummary(JSON.stringify(detail), { [ITEM]: 'Bạc xỉu' }, 'M')).toEqual([
+      { label: 'Giá', value: '0 ₫ → 45.000 ₫' },
+      { label: 'Món', value: 'Bạc xỉu' },
+      { label: 'Hết hàng', value: 'Không' },
+    ])
+    expect(detailSummary('')).toEqual([])
   })
 
   it('never shows a field name it does not know, and nothing for unreadable detail', () => {

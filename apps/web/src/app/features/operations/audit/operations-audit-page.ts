@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { OperationalActorKind, OperationalAuditService } from '@vietstar/api-client/operations/audit'
+import { OperationalActorKind, type OperationalAuditRecord, OperationalAuditService } from '@vietstar/api-client/operations/audit'
+import { NzButtonModule } from 'ng-zorro-antd/button'
 import { NzTableModule } from 'ng-zorro-antd/table'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { BUSINESS_TIME_ZONE } from '../../../core/format/format'
@@ -16,7 +17,7 @@ import { QueryState } from '../../../shared/ui/query-state'
 import { SortHeader } from '../../../shared/ui/sort'
 import { EmptyState } from '../../../shared/ui/states'
 import { injectBranches } from '../shared/operations-data'
-import { actionLabel, detailFields, OPERATIONS_AUDIT } from './audit-detail'
+import { actionLabel, detailFields, detailSummary, OPERATIONS_AUDIT } from './audit-detail'
 
 const OUTCOMES = ['succeeded', 'denied'] as const
 
@@ -35,7 +36,19 @@ const ACTOR_KINDS = {
 @Component({
   selector: 'vs-operations-audit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NzTableModule, NzTagModule, AuditFilters, CursorFooter, DateTime, PageHeader, QueryState, SortHeader, EmptyState],
+  imports: [
+    FormsModule,
+    NzButtonModule,
+    NzTableModule,
+    NzTagModule,
+    AuditFilters,
+    CursorFooter,
+    DateTime,
+    PageHeader,
+    QueryState,
+    SortHeader,
+    EmptyState,
+  ],
   template: `
     <vs-page-header
       title="Nhật ký vận hành"
@@ -74,7 +87,7 @@ const ACTOR_KINDS = {
         description="Chi nhánh này không tồn tại hoặc bạn không được xem nhật ký của chi nhánh."
       />
     } @else if (!audit.problem()) {
-      <vs-query-state [query]="list()" [skeleton]="{ columns: 5, rows: 8 }">
+      <vs-query-state [query]="list()" [skeleton]="{ columns: 6, rows: 8 }">
         <ng-template>
           <div class="overflow-hidden rounded-md border border-border bg-surface">
             <nz-table #table [nzData]="rows()" [nzFrontPagination]="false" [nzShowPagination]="false" [nzNoResult]="empty" nzSize="middle">
@@ -90,33 +103,60 @@ const ACTOR_KINDS = {
                   <th>Chi nhánh</th>
                   <th>Người thực hiện</th>
                   <th>Chi tiết</th>
+                  <th><span class="sr-only">Thao tác</span></th>
                 </tr>
               </thead>
               <tbody>
-                @for (record of table.data; track record.id) {
-                  <tr>
-                    <td><vs-date-time [value]="record.occurredAt" [timeZone]="timeZone" /></td>
+                @for (row of table.data; track row.id) {
+                  <!-- Closed, a record takes two lines from 1024 px: each cell cuts its text there, and opening it shows the whole. -->
+                  @let open = opened().has(row.id);
+                  <tr class="align-top">
+                    <td><vs-date-time [value]="row.occurredAt" [timeZone]="timeZone" /></td>
                     <td>
-                      <div class="text-label-lg">{{ actionLabel(record.action) }}</div>
-                      @if (resourceName(record); as name) {
-                        <div class="text-body-sm text-muted">{{ name }}</div>
-                      }
-                      @if (record.outcome && record.outcome !== 'succeeded') {
-                        <nz-tag nzColor="error">Bị từ chối</nz-tag>
+                      <div class="text-label-lg lg:whitespace-nowrap">{{ row.action }}</div>
+                      <div class="flex items-start gap-1">
+                        @if (row.refused) {
+                          <nz-tag nzColor="error">Bị từ chối</nz-tag>
+                        }
+                        @if (row.name) {
+                          <div class="text-body-sm leading-5 text-muted" [class.line-clamp-1]="!open">{{ row.name }}</div>
+                        }
+                      </div>
+                    </td>
+                    <td><div [class.line-clamp-2]="!open">{{ row.branch }}</div></td>
+                    <td><div [class.line-clamp-2]="!open">{{ row.actor }}</div></td>
+                    <td [id]="'audit-detail-' + row.id">
+                      @if (open && row.fields.length === 0) {
+                        <p class="m-0 text-body-sm leading-5 text-muted">Không có thông tin nào khác.</p>
+                      } @else if (open) {
+                        <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-body-sm">
+                          @for (field of row.fields; track $index) {
+                            <dt class="text-muted">{{ field.label }}</dt>
+                            <dd class="m-0 tabular-nums">{{ field.value }}</dd>
+                          }
+                        </dl>
+                      } @else {
+                        <p class="m-0 line-clamp-2 text-body-sm leading-5 tabular-nums">
+                          @for (field of row.summary; track $index) {
+                            <span class="text-muted">{{ field.label }}:</span> {{ field.value }}{{ $last ? '' : '; ' }}
+                          }
+                        </p>
                       }
                     </td>
-                    <td>{{ branchLabel(record.branchId) }}</td>
-                    <td>{{ record.actorName || (record.actorId ? 'Không rõ người dùng' : 'Hệ thống') }}</td>
-                    <td>
-                      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-body-sm">
-                        @for (field of detailFields(record.detailJson, names()); track $index) {
-                          <dt class="text-muted">{{ field.label }}</dt>
-                          <dd class="tabular-nums">{{ field.value }}</dd>
-                        }
-                      </dl>
-                      @if (record.note) {
-                        <p class="text-body-sm text-muted">{{ record.note }}</p>
-                      }
+                    <td class="text-right">
+                      <button
+                        nz-button
+                        nzType="link"
+                        nzSize="small"
+                        type="button"
+                        class="-mt-1.5"
+                        [attr.aria-expanded]="open"
+                        [attr.aria-controls]="'audit-detail-' + row.id"
+                        [attr.aria-label]="(open ? 'Thu gọn: ' : 'Chi tiết: ') + row.label"
+                        (click)="toggle(row.id)"
+                      >
+                        {{ open ? 'Thu gọn' : 'Chi tiết' }}
+                      </button>
                     </td>
                   </tr>
                 }
@@ -137,8 +177,6 @@ export class OperationalAuditPage {
   protected readonly audit = injectAuditFilters(OPERATIONS_AUDIT)
   protected readonly pageSize = signal(25)
   protected readonly timeZone = BUSINESS_TIME_ZONE
-  protected readonly actionLabel = actionLabel
-  protected readonly detailFields = detailFields
 
   private readonly branches = injectBranches()
   private readonly reach = computed(() => this.currentUser.branchesWith(P.operationsAuditRead))
@@ -173,19 +211,46 @@ export class OperationalAuditPage {
   })
   /** What the page waits for: the branches while one is looked up (or could not be), then the records. */
   protected readonly list = computed(() => (this.branchCode() && !this.branches.query.data() ? this.branches.query : this.pages))
-  protected readonly rows = computed(() => this.pages.page()?.records ?? [])
+  protected readonly rows = computed(() => (this.pages.page()?.records ?? []).map((record) => this.rowOf(record)))
+  /** The records opened to their whole detail. */
+  protected readonly opened = signal<ReadonlySet<string>>(new Set())
   protected readonly count = computed(() => (this.pages.page() ? `${String(this.rows().length)} bản ghi trên trang này` : ''))
   /** What the page's identifiers are called now; the server sends them with the records. */
-  protected readonly names = computed(() => this.pages.page()?.names ?? {})
+  private readonly names = computed(() => this.pages.page()?.names ?? {})
 
-  protected branchLabel(branchId: string): string {
+  protected toggle(id: string): void {
+    this.opened.update((opened) => (opened.has(id) ? new Set([...opened].filter((other) => other !== id)) : new Set([...opened, id])))
+  }
+
+  private rowOf(record: OperationalAuditRecord) {
+    const action = actionLabel(record.action)
+    const name = this.resourceName(record)
+    const branch = this.branchLabel(record.branchId)
+    const note = record.note ? [{ label: 'Ghi chú', value: record.note }] : []
+    // A branch's own records name it in the branch column.
+    const object = name || branch
+    return {
+      id: record.id,
+      occurredAt: record.occurredAt,
+      action,
+      name,
+      label: [action, object].join(', '),
+      branch,
+      actor: record.actorName || (record.actorId ? 'Không rõ người dùng' : 'Hệ thống'),
+      refused: !!record.outcome && record.outcome !== 'succeeded',
+      summary: [...detailSummary(record.detailJson, this.names(), object), ...note],
+      fields: [...detailFields(record.detailJson, this.names(), object), ...note],
+    }
+  }
+
+  private branchLabel(branchId: string): string {
     if (!branchId) return 'Dữ liệu chung'
     const branch = this.branches.branches().find((b) => b.id === branchId)
     return branch ? `${branch.code} · ${branch.name}` : 'Không rõ chi nhánh'
   }
 
   /** What the record is about, by name; a branch's own records name it in the branch column already. */
-  protected resourceName(record: { resourceType: string; resourceId: string }): string {
+  private resourceName(record: { resourceType: string; resourceId: string }): string {
     return record.resourceType === 'operations.branch' ? '' : (this.names()[record.resourceId] ?? '')
   }
 }

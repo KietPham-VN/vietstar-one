@@ -93,6 +93,9 @@ test('a branch-scoped role works at its branch only, and branch changes are audi
   await page.goto(`/operations/audit?branch=${A.code}&action=operations.branch.updated`)
   const record = page.getByRole('row').filter({ hasText: 'Sửa chi nhánh' }).first()
   await expect(record).toContainText(`${A.name} → ${renamed}`)
+  // The whole detail opens below the record.
+  await record.getByRole('button', { name: /^Chi tiết/ }).click()
+  await expect(record.getByRole('button', { name: /^Thu gọn/ })).toHaveAttribute('aria-expanded', 'true')
   await check(page, 'operations-audit')
 
   // Removing the assignment ends the access on the employee's next request.
